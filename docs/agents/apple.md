@@ -147,13 +147,20 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   in the middle (`CanvasView.reveal`). Results are buttons `found: <name>`.
 - The reader's lens ("Tags" below, the web's "Tags and perspectives", J12, and its sticky notes,
   J69) is the session's (`session_set`, `Session.set`), not a change of the workspace, and stays
-  from view to view: a perspective of one tag group and sticky notes hidden. The canvas is drawn
-  with the same reader (`Lens.input`: the group as the workspace holds it, `notesHidden`) in the
-  display list and the core's scene, and a card the core's scene leaves out is no element: the
-  cards are the scene's, by id. Under a
-  perspective a card's element says its tag ("Customer, Person, Team: Shop"). Focus on tags and
-  tags hidden are not offered: which boxes they leave out is the session's rule (`hiddenOf` in
-  session/read.rs), which no function of the core gives, and the app does not port it.
+  from view to view: tags focused on ("Focus Shop": only the boxes with one of them), tags hidden
+  ("Hide Shop"), a perspective of one tag group, sticky notes hidden; each tag with how many boxes
+  have it ("2 boxes"). Which boxes it leaves out is the session's (`session_shown`'s `hidden`);
+  the canvas is drawn with them, the group as the workspace holds it and `notesHidden`
+  (`Lens.input`) in the display list and the core's scene, so the cards, their lines, the key, the
+  minimap and VoiceOver's elements follow, and the core's key is the lens's. Under a perspective a
+  card's element says its tag ("Customer, Person, Team: Shop"). While a tag is focused on, hidden
+  or a perspective is on, "Tags" in the bar is filled and named "Tags and perspectives, on" (the
+  web marks its "Model views"; a bar's button takes no value, so it is in its name); "Show all"
+  in the panel, or held on "Tags", leaves them all (the web's `clear`, notes hidden stay). A view
+  whose every card the lens leaves out says "The tags leave out every card of this view." with
+  "Show all": the web says its empty view's "Nothing here yet. Add something from the bar below."
+  there, which is not true of it. The search finds a box the lens hides, as the web's does
+  (`searchable` reads where a box stands, not the lens); its view opens with nothing selected.
 - The key ("Key" below) is the core's key of the view open as the reader sees it, read through
   the session (`read_diagram`'s `key`, `Session.key`) when it opens and again for another view or
   lens: each entry's words and what the workspace says it means, an element each, `key: <words>`.

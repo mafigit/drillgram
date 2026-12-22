@@ -77,7 +77,7 @@ public struct Scene: Sendable {
 
   /// A view of a workspace through a lens, drawn by the core with the bundled fonts (none where
   /// there are none) and the icons the app carries. Its cards are those the core's scene shows.
-  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled, lens: Lens = Lens()) {
+  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled, lens: Lens = Lens(), hidden: Set<String> = []) {
     guard let view = workspace.views.first(where: { $0.id == id }) else {
       cards = []; lines = []; routes = []; bounds = .zero; scope = nil; frame = nil; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
     }
@@ -96,7 +96,7 @@ public struct Scene: Sendable {
     var picture: Picture?, failure: String?, boundary: CGRect?, routes: [Route] = []
     if let faces {
       do {
-        let input = try lens.input(in: workspace)
+        let input = try lens.input(in: workspace, hidden: hidden)
         let drawn = try Picture.of(workspace: workspace, view: id, faces: faces, icons: icons, input: input)
         picture = drawn
         let seen = try Scene.seen(workspace: workspace, view: id, faces: faces, input: input)

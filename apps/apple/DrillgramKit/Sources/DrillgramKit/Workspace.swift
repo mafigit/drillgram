@@ -51,7 +51,12 @@ public struct Workspace: Equatable, Sendable {
     public let technology: String?
     public let external: Bool?
     public let shape: String?
+    /// The ids of its tags.
+    public let tags: [String]?
   }
+
+  /// How many boxes have a tag (the web's `taggedWith`).
+  public func boxes(taggedWith tag: String) -> Int { model.objects.filter { $0.tags?.contains(tag) == true }.count }
 
   public struct Connection: Decodable, Sendable {
     public let id: String

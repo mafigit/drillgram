@@ -59,6 +59,19 @@ struct WorkspaceScreen: View {
         }
         if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
         if let failed { ErrorCard(text: failed) { self.failed = nil } }
+        // The lens leaves out every card the view has: said, with the way back.
+        if let scene, let shown, scene.cards.isEmpty, !shown.hidden.isEmpty,
+           shown.workspace.views.first(where: { $0.id == shown.view })?.positions.isEmpty == false {
+          // On a card of its own: the core still draws the diagram's title where the cards were.
+          VStack(spacing: 12) {
+            Text("The tags leave out every card of this view.").multilineTextAlignment(.center)
+            Button("Show all") { look(shown.lens.cleared) }.buttonStyle(.bordered)
+          }
+          .padding(20)
+          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+          .padding()
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
       }
       .overlay(alignment: compact ? .bottom : .topTrailing) {
         if let shown, shown.kinds[view] == "flow" {
@@ -141,12 +154,20 @@ struct WorkspaceScreen: View {
             .accessibilityIdentifier("Fit")
         }
         ToolbarItem(placement: .bottomBar) {
-          Button("Tags", systemImage: "tag") { lensing.toggle() }
+          // Filled while a tag is focused on, hidden or a perspective is on, as the web marks its
+          // "Model views"; held, "Show all" clears it.
+          Button("Tags", systemImage: shown?.lens.active == true ? "tag.fill" : "tag") { lensing.toggle() }
             .disabled(shown == nil)
-            .accessibilityLabel("Tags and perspectives")
+            // A bar's button takes its name alone, not a value: "on" is in its name.
+            .accessibilityLabel(shown?.lens.active == true ? "Tags and perspectives, on" : "Tags and perspectives")
             .accessibilityIdentifier("Tags")
+            .contextMenu {
+              if let lens = shown?.lens, lens.active { Button("Show all", systemImage: "eye") { look(lens.cleared) } }
+            }
             .popover(isPresented: $lensing) {
-              if let shown { LensPanel(groups: shown.workspace.tags, lens: shown.lens) { look($0) } }
+              if let shown {
+                LensPanel(groups: shown.workspace.tags, lens: shown.lens, count: { shown.workspace.boxes(taggedWith: $0) }) { look($0) }
+              }
             }
         }
         ToolbarItem(placement: .bottomBar) {
@@ -230,7 +251,7 @@ struct WorkspaceScreen: View {
         if let name { self.name = name }
         shown = now
         selected = nil
-        draw(now.view, of: now.workspace, through: now.lens)
+        draw(now.view, of: now.workspace, through: now.lens, hidden: now.hidden)
       } catch {
         done()
         if number > answered { failed = failing(error) }
@@ -246,11 +267,11 @@ struct WorkspaceScreen: View {
 
   /// The view as the core draws it through the reader's lens, laid out off the main thread; what
   /// was shown stays until then.
-  private func draw(_ id: String, of workspace: Workspace, through lens: Lens) {
+  private func draw(_ id: String, of workspace: Workspace, through lens: Lens, hidden: Set<String>) {
     drawing += 1
     let asked = drawing
     Task {
-      let drawn = await Task.detached { DrillgramKit.Scene(workspace: workspace, view: id, lens: lens) }.value
+      let drawn = await Task.detached { DrillgramKit.Scene(workspace: workspace, view: id, lens: lens, hidden: hidden) }.value
       guard asked == drawing else { return }
       scene = drawn
       if let card = revealing {
@@ -449,6 +470,8 @@ struct LensPanel: View {
   @Environment(\.dismiss) private var dismiss
   let groups: [Workspace.TagGroup]
   @State var lens: Lens
+  /// How many boxes have a tag.
+  let count: (String) -> Int
   let set: (Lens) -> Void
 
   var body: some View {
@@ -469,7 +492,7 @@ struct LensPanel: View {
               .accessibilityLabel("Perspective \(group.name)")
               .accessibilityIdentifier("Perspective \(group.name)")
             ForEach(group.tags, id: \.id) { tag in
-              Label(tag.name, systemImage: "tag").foregroundStyle(.secondary)
+              row(of: tag)
             }
           } header: {
             Text(group.name)
@@ -478,10 +501,46 @@ struct LensPanel: View {
       }
       .navigationTitle("Tags and perspectives")
       .navigationBarTitleDisplayMode(.inline)
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      .toolbar {
+        if lens.active {
+          ToolbarItem(placement: .cancellationAction) {
+            Button("Show all") { lens = lens.cleared; set(lens) }
+              .accessibilityHint("Leaves every focus, hidden tag and perspective.")
+          }
+        }
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
     }
-    .frame(minWidth: 320, idealWidth: 360, minHeight: 320, idealHeight: 440)
+    .frame(minWidth: 320, idealWidth: 380, minHeight: 320, idealHeight: 480)
     .presentationDetents([.medium, .large])
+  }
+
+  /// A tag: its name, how many boxes have it, "Focus" (only its boxes) and "Hide" (not them).
+  func row(of tag: Workspace.Tag) -> some View {
+    let focused = lens.focus.contains(tag.id), hidden = lens.hidden.contains(tag.id)
+    return HStack(spacing: 8) {
+      VStack(alignment: .leading, spacing: 0) {
+        Text(tag.name)
+        Text(Lens.counted(count(tag.id))).font(.footnote).foregroundStyle(.secondary)
+      }
+      Spacer()
+      Button { lens.focus = focused ? lens.focus.filter { $0 != tag.id } : lens.focus + [tag.id]; set(lens) } label: {
+        Image(systemName: focused ? "scope" : "scope").fontWeight(focused ? .bold : .regular)
+          .padding(6).background(focused ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 6))
+      }
+      .buttonStyle(.borderless)
+      .accessibilityLabel("Focus \(tag.name)")
+      .accessibilityHint("Shows only the boxes tagged \(tag.name).")
+      .accessibilityAddTraits(focused ? .isSelected : [])
+      Button { lens.hidden = hidden ? lens.hidden.filter { $0 != tag.id } : lens.hidden + [tag.id]; set(lens) } label: {
+        Image(systemName: hidden ? "eye.slash.fill" : "eye.slash")
+          .padding(6).background(hidden ? Color.accentColor.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 6))
+      }
+      .buttonStyle(.borderless)
+      .accessibilityLabel("Hide \(tag.name)")
+      .accessibilityHint("Hides the boxes tagged \(tag.name).")
+      .accessibilityAddTraits(hidden ? .isSelected : [])
+    }
   }
 }
 

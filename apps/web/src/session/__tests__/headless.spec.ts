@@ -65,6 +65,27 @@ describe('a session with no editor (#114)', () => {
     expect(read['key']).toEqual(expect.arrayContaining([expect.objectContaining({ label: 'Person' }), expect.objectContaining({ label: 'Software System' })]))
   })
 
+  it('reads of the history what is asked for, and has no other change put in words', async () => {
+    const asked: number[][] = []
+    const store = memoryStore(emptyWorkspace())
+    const { words } = store
+    store.words = (from, to) => (asked.push([from, to]), words(from, to))
+    const editor = sessionEditor(openSession(store), platform)
+    const call = async (name: string, args: Record<string, unknown>) => runAgentTool(await parseAgentTool({ name, args }), editor, new AbortController().signal)
+    for (const name of ['Shop', 'Bank', 'Mail', 'Till']) await call('add_box', { name, kind: 'softwareSystem' })
+    const read = await call('read_history', { after: 1, limit: 2 })
+    expect(read).toMatchObject({
+      position: 4,
+      total: 4,
+      entries: [
+        { position: 2, text: 'Added software system "Bank"' },
+        { position: 3, text: 'Added software system "Mail"' },
+      ],
+    })
+    expect(asked).toEqual([[1, 3]])
+    expect(await call('read_history', { after: 3, limit: 50 })).toMatchObject({ entries: [{ position: 4, text: 'Added software system "Till"' }] })
+  })
+
   it('grows a card whose new text needs more room, as the platform measures it', async () => {
     const store = memoryStore(emptyWorkspace())
     const tall = { width: CARD.width, height: CARD.height + 80 }

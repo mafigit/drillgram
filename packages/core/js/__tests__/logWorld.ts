@@ -6,6 +6,7 @@
 // the order it does it (`told`).
 import type { ChangeAuthor, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 import { canonical } from '../canonical'
+import type { ChangeWords } from '../index'
 import type { LogDeps, LogProblem, ServerEntry } from '../workspaceLog'
 
 /** What the world uses of a log: the interface both have. */
@@ -23,6 +24,7 @@ export interface AnyLog {
   pull(): Promise<void>
   received(head: number, entries: ServerEntry[]): void
   tentative(after: number, entries: LogEntry[]): void
+  words(from: number, to: number): ChangeWords[]
   unwritten(): LogEntry[]
   settled(): Promise<void>
 }

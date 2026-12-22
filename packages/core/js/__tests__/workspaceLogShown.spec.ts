@@ -92,7 +92,7 @@ describe('what the log in the core shows', () => {
     const all = chains().filter((chain, at) => at % every === 0 || JSON.stringify(chain).includes('sysmlSources'))
     expect(all.length, 'the corpus: pnpm corpus:record').toBeGreaterThan(100)
     const random = seeded(120)
-    const counts = { chains: 0, shown: 0, refused: 0, notPorted: 0, moved: 0, others: 0 }
+    const counts = { chains: 0, shown: 0, refused: 0, notPorted: 0, moved: 0, others: 0, words: 0 }
     const fields = new Set<string>()
     const kept = { same: 0 }
     for (const [at, { file, base, events }] of all.entries()) {
@@ -140,8 +140,14 @@ describe('what the log in the core shows', () => {
           before = now
         }
         counts.shown++
+        // The words of a stretch: of the last change, of some that were asked for before and some not, or of all.
+        const long = theirs.log.history.log.length
+        const [from, to] = random() < 0.5 ? [long - 1, long] : [Math.floor(random() * long), Math.floor(random() * (long + 3))]
+        expect(ours.log.words(from, to), where).toEqual(theirs.log.words(from, to))
+        counts.words += Math.max(0, Math.min(to, long) - from)
         await drained()
       }
+      expect(ours.log.words(0, Infinity), where).toEqual(theirs.log.words(0, Infinity))
       expect(wholeOf(ours.log.history), where).toBe(wholeOf(theirs.log.history))
       expect(ours.shown.length, where).toBe(theirs.shown.length)
       ;(ours.log as WorkspaceLog).free()
@@ -155,6 +161,7 @@ describe('what the log in the core shows', () => {
     expect(counts.moved).toBeGreaterThan(700)
     expect(counts.others).toBeGreaterThan(350)
     expect(kept.same).toBeGreaterThan(300_000)
+    expect(counts.words).toBeGreaterThan(6_000)
   })
 
   it('shows a log longer than a history keeps as the reference does, whoever writes', { timeout: 60_000 }, async () => {
@@ -243,6 +250,63 @@ describe('what the log in the core shows', () => {
       expect(states[3]!.model.objects.map(({ name }) => name)).toEqual(['Shop', 'Bank', 'Mail'])
     } finally {
       logs.state = state
+    }
+  })
+
+  it('asks the core for the words of the changes they are asked of, once, and for no state', async () => {
+    const names = Array.from({ length: 40 }, (_, i) => `Box ${i}`)
+    const { log } = await page(CORE, names.map((name, i) => change(`c${i}`, added(name))))
+    const asked: string[] = []
+    const logs = core.logs
+    const { state, words } = logs
+    logs.state = (...of) => (asked.push('a state'), state(...of))
+    logs.words = (of, from, to) => (asked.push(`${from} to ${to}`), words(of, from, to))
+    const says = (from: number, to: number) => log.words(from, to).map((said) => said.says)
+    const news = () => asked.splice(0)
+    const all = names.map((name) => `Added person "${name}"`)
+    try {
+      // What an undo says, right after a reload.
+      expect(says(39, 40)).toEqual([all[39]])
+      log.goTo(39)
+      expect(news()).toEqual(['39 to 40'])
+      // An agent reads some, then the history is opened, and stays open while the log goes on.
+      expect(says(10, 15)).toEqual(all.slice(10, 15))
+      expect(says(12, 18)).toEqual(all.slice(12, 18))
+      expect(news()).toEqual(['10 to 15', '15 to 18'])
+      expect(says(0, 40)).toEqual(all)
+      expect(news()).toEqual(['0 to 39'])
+      expect(says(0, 40)).toEqual(all)
+      log.goTo(40)
+      expect(says(0, 40)).toEqual(all)
+      expect(news()).toEqual([])
+      log.dispatch({ type: 'connected', view: 'landscape', from: 'Box0', to: 'Box1' }, AT)
+      expect(says(0, 41)).toEqual([...all, 'Connected "Box 0" to "Box 1"'])
+      expect(news()).toEqual(['40 to 41'])
+      // The label typed right after joins the change: its words are others.
+      log.dispatch({ type: 'connectionLabelled', connection: log.history.states[41]!.model.connections[0]!.id, label: 'Uses' }, AT)
+      expect(log.history.log).toHaveLength(41)
+      expect(says(0, 41)).toEqual([...all, 'Connected "Box 0" to "Box 1": Uses'])
+      expect(news()).toEqual(['40 to 41'])
+      // A change after an undo takes the place of what came after.
+      log.goTo(20)
+      log.dispatch({ type: 'objectsRemoved', objects: ['Box3'] }, AT)
+      expect(log.words(19, 30)).toEqual([{ says: all[19] }, { says: 'Deleted "Box 3"', deleted: 'Deleted "Box 3"' }])
+      expect(news()).toEqual(['20 to 21'])
+      expect([log.words(21, 30), log.words(30, 40), log.words(5, 5), log.words(8, 5)]).toEqual([[], [], [], []])
+      expect(news()).toEqual([])
+    } finally {
+      Object.assign(logs, { state, words })
+    }
+  })
+
+  it('has words for a change the core has none for', async () => {
+    const { log } = await page(CORE, [change('a', added('Shop'))])
+    const { words } = core.logs
+    core.logs.words = () => [{ unported: 'why' }]
+    try {
+      expect(log.words(0, 1)).toEqual([{ says: 'Made a change' }])
+    } finally {
+      core.logs.words = words
     }
   })
 

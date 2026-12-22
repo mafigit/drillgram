@@ -4,6 +4,7 @@ import { applyEvent } from '../events'
 import type { WorkspaceEvent } from '../events'
 import {
   MAX_LOG,
+  changeWords,
   goTo,
   parseHistory,
   record,
@@ -214,6 +215,25 @@ describe('any sequence of changes, undos and redos', () => {
         expect(parseHistory(serializeHistory(h))).toEqual(h)
       }),
     )
+  })
+})
+
+describe('changeWords', () => {
+  const played = recordAll([add('Shop'), add('Bank'), { type: 'objectRenamed', object: 'Shop', name: 'Store' }, { type: 'objectsRemoved', objects: ['Shop'] }])
+
+  it('says what each change of a stretch did, to the workspace as it was, and what a delete takes back', () => {
+    const said = [{ says: 'Added software system "Shop"' }, { says: 'Added software system "Bank"' }, { says: 'Renamed "Shop" to "Store"' }, { says: 'Deleted "Store"', deleted: 'Deleted "Store"' }]
+    expect(changeWords(played, 0, 4)).toEqual(said)
+    expect(changeWords(played, 1, 3)).toEqual(said.slice(1, 3))
+    expect(changeWords(played, 3, 100)).toEqual(said.slice(3))
+    expect(changeWords(played, 4, 5)).toEqual([])
+  })
+
+  it('looks at no other state than those before the changes asked for', () => {
+    const asked: string[] = []
+    const states = new Proxy(played.states, { get: (list, at) => (asked.push(String(at)), Reflect.get(list, at)) })
+    changeWords({ ...played, states }, 1, 3)
+    expect(asked).toEqual(['1', '2'])
   })
 })
 

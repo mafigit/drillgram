@@ -274,6 +274,55 @@ public actor Session {
     return read.entries.first { $0.position == position }?.text
   }
 
+  /// What "Delete" on cards of the view open takes with it, as the web's editor asks it: its title,
+  /// its words (`deletion_impact`: `deletionImpact`, `impactText`), and whether it asks first, as
+  /// the web's does where it takes the cards off another view or steps off a flow (J88).
+  public struct Deleting: Sendable, Equatable {
+    public let title: String
+    public let text: String?
+    public let asks: Bool
+  }
+
+  public func deleting(_ cards: [String]) throws -> Deleting {
+    let shown = Core.ask("session_shown", Core.object([it]))
+    guard let workspace = RawJSON.member("workspace", of: shown), let view = RawJSON.member("view", of: shown) else {
+      throw CoreError(try Core.said(shown))
+    }
+    let answer = Core.ask("deletion_impact", Core.object([
+      ("workspace", workspace), ("view", view), ("objects", try JSONSerialization.data(withJSONObject: cards)),
+    ]))
+    struct Impact: Decodable { let views: Int; let steps: Int }
+    struct Said: Decodable { let impact: Impact; let text: String? }
+    guard let said = try? JSONDecoder().decode(Said.self, from: answer) else {
+      let said = try Core.said(answer)
+      if let why = said["unported"] as? String { throw CoreError.unported(why) }
+      throw CoreError(said)
+    }
+    let names = try Workspace(json: workspace).model.objects
+    let name = cards.count == 1 ? (names.first { $0.id == cards[0] }?.name ?? cards[0]) : nil
+    return Deleting(title: name.map { "Delete \"\($0)\"?" } ?? "Delete \(cards.count) cards?", text: said.text,
+                    asks: said.text != nil && (said.impact.views > 0 || said.impact.steps > 0))
+  }
+
+  /// An event of the editor's own, as the web's DiagramEditor.vue dispatches it (`session_event`),
+  /// written in the reference's order of keys: whether it changed anything, and what stands
+  /// around the view then. A refusal is `CoreError.refused` in the core's words.
+  public func event(json event: Data) throws -> (changed: Bool, shown: Shown) {
+    let at = ISO8601DateFormatter.withFractionalSeconds.string(from: Date())
+    let said = try Core.said(Core.ask("session_event", Core.object([it, ("event", event), ("at", Core.text(at))])))
+    if let words = said["refused"] as? String { throw CoreError.refused(words) }
+    if let why = said["unported"] as? String { throw CoreError.unported(why) }
+    guard let changed = said["changed"] as? Bool else { throw CoreError(said) }
+    return (changed, try shown())
+  }
+
+  /// "Delete" on cards of a view, as the web's editor does it (`cardsRemoved`).
+  public func removeCards(_ cards: [String], from view: String) throws -> (changed: Bool, shown: Shown) {
+    try event(json: Core.object([
+      ("type", Core.text("cardsRemoved")), ("view", Core.text(view)), ("objects", try JSONSerialization.data(withJSONObject: cards)),
+    ]))
+  }
+
   /// Where a box is used (`find_usages`): the views it stands on, how, and its lines.
   public struct Usages: Sendable, Equatable {
     public struct View: Decodable, Sendable, Equatable {

@@ -26,6 +26,8 @@ pub mod constraint;
 pub mod decisions;
 pub mod describe;
 #[cfg(feature = "full")]
+pub mod deleting;
+#[cfg(feature = "full")]
 pub mod display;
 pub mod event;
 pub mod events;

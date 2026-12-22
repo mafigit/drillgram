@@ -841,6 +841,33 @@ pub fn shown_json(input: &str) -> String {
 }
 
 #[derive(Deserialize)]
+struct EventAsked {
+    handle: usize,
+    event: Value,
+    /// The client's clock.
+    at: String,
+}
+
+/// `{handle, event, at}` → `{changed}`, `{refused: words}` or `{unported}`: an event of the editor's
+/// own, as the web's DiagramEditor.vue dispatches it on the view open (#105: `cardsRemoved` for its
+/// Delete), recorded as the session records a tool's change (`commit`: a person's where the session
+/// says so). What the reducer makes nothing of is `{changed: false}`, nothing logged.
+pub fn event_json(input: &str) -> String {
+    let asked: EventAsked = match serde_json::from_str(input) {
+        Ok(asked) => asked,
+        Err(why) => return error(format!("no event to apply: {why}")),
+    };
+    let handle = asked.handle;
+    with(handle, |session| match session.commit(&asked.event, &asked.at) {
+        Ok(changed) => json!({ "changed": changed }).to_string(),
+        Err(Fault::Refused(words)) => json!({ "refused": words }).to_string(),
+        Err(Fault::Unported(why)) => json!({ "unported": why }).to_string(),
+        Err(fault) => error(format!("{fault:?}")),
+    })
+    .unwrap_or_else(|| error(format!("no session {handle}")))
+}
+
+#[derive(Deserialize)]
 struct ToolAsked {
     handle: usize,
     name: String,

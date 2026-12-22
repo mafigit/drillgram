@@ -1354,6 +1354,19 @@ workspace, the first, last and a seeded box of each view; 40 s); and on files wr
 corpus and files that are none. A file with a number beyond a double or a lone surrogate the reference reads; the
 core says `unported` (serde_json reads neither).
 
+## What a native editor asks around a change (#105)
+
+`src/deleting.rs`, in the full build: `kind_details` (`kindDetails` of workspace.ts: which details a
+box of a kind takes, as the web's form, AddObjectForm.vue, shows them), `deletion_impact` (`deletionImpact`
+of usages.ts, the delete itself through `remove_cards`, counted, with `impactText`'s words) and
+`impact_text`. `session_event` (`src/session/mod.rs`) gives a session an event of the editor's own,
+as DiagramEditor.vue dispatches it (`cardsRemoved` for its Delete), recorded as a tool's change
+(`commit`: a person's where the session says so); what the reducer makes nothing of is `{changed:
+false}`. `js/__tests__/deleting.spec.ts` compares them with the model: every kind; every view of
+every workspace of the corpus with cards picked by seed (the first, the last, some, all, one twice,
+one that is not there), with floors on every part of the answer; `impactText` by hand; and
+`cardsRemoved` through a session against `applyEvent`, the log's entry and the workspace.
+
 ## The scene of a view (#116)
 
 `src/scene/` is apps/web's `scene/` (stage 2.4 of #105): what a view shows, worked out from the

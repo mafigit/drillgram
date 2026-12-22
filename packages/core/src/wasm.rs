@@ -591,6 +591,34 @@ pub unsafe extern "C" fn session_tool(ptr: *const u8, len: usize) -> u64 {
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_event(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::event_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kind_details(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::deleting::kind_details_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn deletion_impact(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::deleting::deletion_impact_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn impact_text(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::deleting::impact_text_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn session_tools(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::session::tools_json) }
 }

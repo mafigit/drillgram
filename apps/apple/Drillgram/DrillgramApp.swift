@@ -577,9 +577,11 @@ struct WorkspaceScreen: View {
     let leave: Bool
   }
 
-  /// Delete: the selected line, or the selected box. A box on another view, or in a flow, is not
-  /// deleted at once: where it is used is said first, as the core finds it (`find_usages`); a card
-  /// from outside the box the view is of is offered to be left off instead (J94).
+  /// Delete: the selected line, or the selected box, as the web's editor deletes it: the card
+  /// taken off the view open (`cardsRemoved`), which deletes the box where the view is its place.
+  /// Where it takes the box off another view or steps off a flow, what goes with it is said first
+  /// in the web's words (`deletion_impact`, J88); a card from outside the box the view is of is
+  /// offered to be left off instead (J94).
   private func delete() {
     guard editing, let session else { return }
     switch selected {
@@ -595,19 +597,14 @@ struct WorkspaceScreen: View {
         let used = try await session.usages(of: id)
         if used.views.first(where: { $0.viewId == open })?.as == "around" {
           deleting = Deleting(id: id, title: "Leave \"\(name)\" off this view?", text: "A card outside the frame is deleted on its own diagram. Here it can be left off: the note \"Left off this view\" beside the key names it, and the view no longer brings it. Undo brings it back.", leave: true)
-        } else {
-          let elsewhere = used.views.filter { $0.viewId != open }.map(\.title)
-          var said: [String] = []
-          if !elsewhere.isEmpty { said.append("It is also on \(ListFormatter.localizedString(byJoining: elsewhere)).") }
-          if !used.flows.isEmpty { said.append("It has steps in \(ListFormatter.localizedString(byJoining: used.flows)).") }
-          if said.isEmpty {
-            let now = try await session.change("delete_boxes", Arguments(["box_ids": [id]])).shown
-            if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
-            return (session, now, nil)
-          }
-          deleting = Deleting(id: id, title: "Delete \"\(name)\"?", text: "\(said.joined(separator: " ")) Undo brings it back.", leave: false)
+          return (session, try await session.shown(), nil)
         }
-        return (session, try await session.shown(), nil)
+        let asked = try await session.deleting([id])
+        if asked.asks, let text = asked.text {
+          deleting = Deleting(id: id, title: asked.title, text: "\(text) Undo brings it back.", leave: false)
+          return (session, try await session.shown(), nil)
+        }
+        return try await removeCard(id, from: open, of: session)
       }
     case nil: break
     }
@@ -615,8 +612,23 @@ struct WorkspaceScreen: View {
 
   private func confirm(_ asked: Deleting) {
     deleting = nil
+    guard let session else { return }
     if asked.leave { change("leave_off_view", ["box_ids": [asked.id]], words: true) }
-    else { change("delete_boxes", ["box_ids": [asked.id]], words: true) }
+    else {
+      let open = view
+      ask(failing: { said($0) }, keep: true) { try await removeCard(asked.id, from: open, of: session) }
+    }
+  }
+
+  /// The card taken off the view (`cardsRemoved`), said in the history's words; one that stays,
+  /// a card from outside the frame, is said on the error card in the web's words.
+  private func removeCard(_ id: String, from open: String, of session: Session) async throws -> (Session, Session.Shown, String?) {
+    let now = try await session.removeCards([id], from: open).shown
+    if now.place.cursor > 0, let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+    if now.workspace.views.first(where: { $0.id == open })?.positions[id] != nil {
+      failed = "Cards outside the frame are deleted on their own diagram, not here."
+    }
+    return (session, now, nil)
   }
 
   /// What Delete deletes, as the web's title says it.
@@ -1344,7 +1356,10 @@ struct BoxFields: View {
       // A box gathered from other workspaces says their name, description and technology (J99).
       let linked = box.linkedFrom
       Field(title: "Name", value: box.name, answers: answers, fixed: linked != nil, focus: naming == box.id ? { naming = nil } : nil) { change("edit_box", ["box_id": box.id, "name": $0]) }
-      Field(title: "Technology", value: box.technology ?? "", answers: answers, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "technology": $0]) }
+      // Only what its kind takes, as the core says (the web's form): a person has no technology.
+      if (try? Core.kindDetails(box.kind))?.technologyField ?? true {
+        Field(title: "Technology", value: box.technology ?? "", answers: answers, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "technology": $0]) }
+      }
       Field(title: "Description", value: box.description ?? "", answers: answers, lines: true, fixed: linked != nil) { change("edit_box", ["box_id": box.id, "description": $0]) }
       if let linked {
         Text("From \(linked): change its name and description there. \"Update from sources\" on the Overview brings them here.")

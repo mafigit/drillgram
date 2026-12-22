@@ -147,6 +147,37 @@ public enum Core {
     }
   }
 
+  /// Which details a box of a kind takes beside its name and description (`kindDetails`, the web's
+  /// form): the inspector shows only those.
+  public struct KindDetails: Decodable, Equatable, Sendable {
+    /// How it is made: "Spring Boot".
+    public let technology: Bool
+    /// Code says its technology as a language and what it is there ("Go struct").
+    public let language: Bool
+    /// How many instances it runs: a deployment node.
+    public let instances: Bool
+    /// It can be marked as not ours.
+    public let external: Bool
+    /// It can take an outline that says what it is.
+    public let shape: Bool
+
+    public init(technology: Bool, language: Bool, instances: Bool, external: Bool, shape: Bool) {
+      (self.technology, self.language, self.instances, self.external, self.shape) = (technology, language, instances, external, shape)
+    }
+
+    /// It takes a technology, said as words or as a language.
+    public var technologyField: Bool { technology || language }
+  }
+
+  /// The details a box of `kind` takes (`kind_details`); what is no kind is refused in the core's words.
+  public static func kindDetails(_ kind: String) throws -> KindDetails {
+    let answer = ask("kind_details", object([("kind", text(kind))]))
+    if let details = try? JSONDecoder().decode(KindDetails.self, from: answer) { return details }
+    let said = try said(answer)
+    if let words = said["refused"] as? String { throw CoreError.refused(words) }
+    throw CoreError(said)
+  }
+
   /// `{"key":value,…}` of values that are JSON already.
   static func object(_ members: [(String, Data)]) -> Data {
     var out = Data("{".utf8)

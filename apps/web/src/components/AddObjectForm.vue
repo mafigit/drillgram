@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, shallowRef, useId, watch } from 'vue'
-import { BOX_SHAPES, PSEUDOSTATE_KINDS, canHaveShape, elementHas, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
+import { BOX_SHAPES, PSEUDOSTATE_KINDS, elementHas, kindDetails, extendsMetaclass, isClassifier, isStateVertex, parseSlot, umlShape } from '@drillgram/model'
 import type { BoxShape, ElementKind, UmlStereotype } from '@drillgram/model'
 import { ChevronDownIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -56,12 +56,12 @@ const details = defineModel<{ description: string; technology: string; instances
 })
 const emit = defineEmits<{ add: []; cancel: []; openDefinition: [] }>()
 
-const hasTechnology = computed(
-  () => props.kind === 'container' || props.kind === 'component' || props.kind === 'infrastructureNode' || props.kind === 'deploymentNode',
-)
-const canBeExternal = computed(() => props.kind === 'person' || props.kind === 'softwareSystem')
+// Which details the kind takes is the model's (`kindDetails`), as a native editor asks the core.
+const takes = computed(() => kindDetails(props.kind))
+const hasTechnology = computed(() => takes.value.technology)
+const canBeExternal = computed(() => takes.value.external)
 /** A box says its shape: a rectangle, or an outline that says what it is (not a person, not code). */
-const hasShape = computed(() => canHaveShape(props.kind))
+const hasShape = computed(() => takes.value.shape)
 // A table says its columns, row by row; there is always a row to type into.
 const isTable = computed(() => hasShape.value && details.value.shape === 'table')
 watch(
@@ -74,7 +74,7 @@ watch(
 
 // Code says its language and what it is there, picked from what the language has; both together
 // are its technology ("Go struct"). Any other language: the words are written out.
-const isCode = computed(() => props.kind === 'code')
+const isCode = computed(() => takes.value.language)
 const code = ref(codeOf(details.value.technology))
 const constructs = computed(() => CODE_LANGUAGES.find((language) => language.name === code.value.language)?.constructs ?? [])
 watch(
@@ -522,7 +522,7 @@ function add() {
           <Input :id="`${id}-technology`" v-model="details.technology" placeholder="e.g. Vue 3 or PostgreSQL" class="h-9" />
         </div>
         <!-- C4's instance count of a deployment node: "1..10" is drawn "x1..10" (J84). -->
-        <div v-if="kind === 'deploymentNode'" class="flex w-24 flex-col gap-1">
+        <div v-if="takes.instances" class="flex w-24 flex-col gap-1">
           <label :for="`${id}-instances`" class="field-label">Instances</label>
           <Input :id="`${id}-instances`" v-model="details.instances" title="How many instances it runs, e.g. 1..10" placeholder="x1..10" maxlength="20" class="h-9" />
         </div>

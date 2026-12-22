@@ -8,7 +8,7 @@ the core's ([core.md](core.md)).
 
 | Path | What |
 | --- | --- |
-| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes; `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
+| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes, `session_event` for an event of the editor's own (`cardsRemoved`), `kind_details` and `deletion_impact` (#105); `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
 | `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Session.Step` and `Scene.route` what playing a flow reads; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
@@ -246,15 +246,18 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   it"). Every change is a tool of the session (`session_tool`, `Session.change`, the agent's
   tools), so the app has no rule of its own about what a change does; a refusal is said on the
   error card in the core's words ("Input validation error: …"), and `{changed: false}` as
-  "Nothing changed." (a person has no technology in C4: which details a kind takes, the core
-  does not say). Every ask of the session, a view or a change, goes through `Changes`, one after
+  "Nothing changed." (a name the core trims to what it was). Where the web's editor dispatches an
+  event of its own rather than a tool's (Delete's `cardsRemoved`), the app gives the session that
+  event (`session_event`, `Session.event`), recorded as a tool's change, a person's. Every ask of the session, a view or a change, goes through `Changes`, one after
   the other in the order asked, so two presses keep their order; while one is under way the bar
   shows a spinner ("Changing") and Undo, Redo and Delete wait.
 - While editing, the inspector (`.inspector`: a column beside the canvas, a sheet where the
   width is compact, which leaves the canvas and the top bar to be pressed up to its lower
   detent and carries its own 'Delete "Customer"', as it lies over the bottom bar) shows what is
-  selected; an empty field says "None". A box: Name, Technology, Description (lines of their
-  own), Kind (the web's `KIND_LABEL`, `Kinds`), its colour (the web's swatches, "No colour"
+  selected; an empty field says "None". A box: Name, Technology where its kind takes one (the
+  core's `kind_details`, the web's `kindDetails` that its form shows: not a person, not a software
+  system; code's language is its Technology here, picked from a list on the web), Description
+  (lines of their own), Kind (the web's `KIND_LABEL`, `Kinds`), its colour (the web's swatches, "No colour"
   first) and its tags ("Team: Shop", "Untag …", a group and a tag to add, `tag_box`). A line: its
   Label and Technology, and its direction, "From Customer to Support Desk" (neither the model
   nor the core has a change that turns a line round). A field is sent when it is left or Return
@@ -297,13 +300,16 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   selected kept where the scene still has it, the old picture fading over the new); a view that
   was fitted and untouched is fitted again. The selection is told to SwiftUI after its update
   pass, not inside it.
-- Delete (the bar, `trash`): a line at once (`delete_relationships`); a box used nowhere else at
-  once (`delete_boxes`), else first `Delete "Customer"?` with where else it stands and the flows
-  it has steps in, as `find_usages` says, "Undo brings it back."; a card from outside the box the
-  view is of (`as: around`) is offered to be left off instead (`leave_off_view`, the web's J94
-  words). The history's sentence of the change is said after it ('Deleted "Ad Network"', J151).
-  The web counts what goes with a box (`deletionImpact`, `impactText` in packages/model): no tool
-  of the core says it, so the app says only where the box is used.
+- Delete (the bar, `trash`): a line at once (`delete_relationships`); a card as the web's editor
+  deletes it, taken off the view open (`cardsRemoved` through `session_event`), which deletes the
+  box where the view is its place. Where that takes it off another view or steps off a flow it asks
+  first, as the web does, `Delete "Customer"?` with what goes with it in the web's words
+  (`deletion_impact`: the model's `deletionImpact` and `impactText`, "Deletes 3 connections, and
+  takes it off 1 view.") and "Undo brings it back."; a box whose lines alone go with it goes at
+  once. A card from outside the box the view is of (`find_usages`' `as: around`) is offered to be
+  left off instead (`leave_off_view`, the web's J94 words); one that stays after the delete is
+  said on the error card in the web's words. The history's sentence of the change is said after
+  it ('Deleted "Ad Network"', J151).
 - Undo and Redo (the bar, ⌘Z, ⇧⌘Z; `move_history`) are disabled while locked, at the floor of
   undo and at the end of the history, and say what they did in the history's words
   (`read_history`): 'Undid: Edited "Customer"' (J125), a note under the bar for 5 seconds,

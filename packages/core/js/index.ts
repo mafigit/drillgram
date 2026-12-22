@@ -366,6 +366,15 @@ export interface Core extends SmallCore {
   displayListOf(request: DisplayRequest, measure?: ClientMeasure): unknown
   /** A card's Markdown text as the plain lines a picture draws (`plainLines`, apps/web lib/markdown.ts); `{unported}` for what it does not read yet. */
   plainLines(text: string): string[] | { unported: string }
+  /** Which details a box of a kind takes (`kindDetails`, #105); `{refused}` for what is no kind. */
+  kindDetails(kind: string): KindDetails | { refused: string }
+  /**
+   * What "Delete" on cards of a view takes with it (`deletionImpact`) and its words (`impactText`),
+   * `workspace` with the view opened; `{unported}` where the core does not take them off yet.
+   */
+  deletionImpact(request: { workspace: unknown; view: string; objects: readonly string[] }): { impact: DeletionImpact; text?: string } | { unported: string }
+  /** A delete's impact in words, for `cards` cards (`impactText`); null where it takes nothing. */
+  impactText(impact: DeletionImpact, cards: number): string | null
   /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
   text: CoreText
   /** Where cards go and lines run (#119): the layout engine, for a client with none of its own. */
@@ -544,6 +553,8 @@ export interface SessionSettings {
   notesHidden?: boolean
   /** Locked, or looking at the past (J66, J149). */
   locked?: boolean
+  /** The changes are a person's, not an agent's: a native editor's (#105). */
+  person?: boolean
   platform?: SessionPlatform
 }
 
@@ -768,6 +779,11 @@ export interface CoreSessions {
    */
   tool(handle: number, name: string, args: unknown, options?: ToolOptions, measure?: ClientMeasure): ToolAnswer
   /**
+   * An event of the editor's own, as DiagramEditor.vue dispatches it on the view open (#105:
+   * `cardsRemoved`), recorded as a tool's change: `{changed}`, `{refused}` or `{unported}`.
+   */
+  event(handle: number, event: unknown, at: string): { changed: boolean } | { refused: string } | { unported: string }
+  /**
    * The same for a client that answers later (its server, its storage, a worker): what the tool
    * wants beside its arguments is asked of `client` and given with the next ask, so that a tool
    * brings a workspace, a library or a picture across only where it reads it. The tool runs from
@@ -778,6 +794,26 @@ export interface CoreSessions {
   ported(): string[]
   /** How many sessions it keeps. */
   kept(): number
+}
+
+/** Which details a box of a kind takes beside its name and description (`KindDetails` of the model). */
+export interface KindDetails {
+  technology: boolean
+  language: boolean
+  instances: boolean
+  external: boolean
+  shape: boolean
+}
+
+/** What a delete takes with it (`DeletionImpact` of the model). */
+export interface DeletionImpact {
+  deleted: string[]
+  parts: Partial<Record<string, number>>
+  diagrams: number
+  flows: { name: string; steps: number }[]
+  connections: number
+  steps: number
+  views: number
 }
 
 /** A font the app writes in, by name (src/text/roles.rs). */
@@ -1019,6 +1055,10 @@ interface CoreExports extends SmallExports {
   lines_of_view(pointer: number, length: number): bigint
   display_list(pointer: number, length: number): bigint
   plain_lines(pointer: number, length: number): bigint
+  kind_details(pointer: number, length: number): bigint
+  deletion_impact(pointer: number, length: number): bigint
+  impact_text(pointer: number, length: number): bigint
+  session_event(pointer: number, length: number): bigint
   text_layout(pointer: number, length: number): bigint
   text_roles(pointer: number, length: number): bigint
   session_open(pointer: number, length: number): bigint
@@ -1241,6 +1281,9 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       evaluate: (workspace, world, asks) => answered(ask(core.ocl, { op: 'evaluate', workspace, world, asks })),
     },
     plainLines: (said) => answered<string[] | { unported: string }>(ask(core.plain_lines, { text: said })),
+    kindDetails: (kind) => answered<KindDetails | { refused: string }>(ask(core.kind_details, { kind })),
+    deletionImpact: (request) => answered<{ impact: DeletionImpact; text?: string } | { unported: string }>(ask(core.deletion_impact, request)),
+    impactText: (impact, cards) => answered<string | null>(ask(core.impact_text, { impact, cards })),
     sessions: {
       open: (start) => {
         const answer = answered<{ handle: number } | { unported: string } | { odd: string }>(ask(core.session_open, start ?? {}))
@@ -1248,6 +1291,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       },
       free: (handle) => void answered<object>(ask(core.session_free, { handle })),
       set: (handle, settings) => void answered<object>(ask(core.session_set, { handle, ...settings })),
+      event: (handle, event, at) => answered<{ changed: boolean } | { refused: string } | { unported: string }>(ask(core.session_event, { handle, event, at })),
       state: (handle, from = 0) => answered<SessionState>(ask(core.session_state, { handle, from })),
       shown: (handle) => {
         const answer = answered<SessionShown | { unported: string }>(ask(core.session_shown, { handle }))

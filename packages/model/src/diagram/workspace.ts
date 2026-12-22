@@ -558,6 +558,31 @@ const hasTechnology = (kind: ElementKind) =>
 /** The kinds that can be marked as not ours (C4: people and software systems). */
 const canBeExternal = (kind: ElementKind) => kind === 'person' || kind === 'softwareSystem'
 
+/** Which details a box of a kind takes beside its name and description, as the editor's form shows them. */
+export interface KindDetails {
+  /** How it is made: "Spring Boot", "PostgreSQL". */
+  technology: boolean
+  /** Code says its technology as a language and what it is there ("Go struct"), picked. */
+  language: boolean
+  /** How many instances it runs ("x1..10"): a deployment node. */
+  instances: boolean
+  /** It can be marked as not ours. */
+  external: boolean
+  /** It can take an outline that says what it is (a cylinder, a table). */
+  shape: boolean
+}
+
+/** Which details a box of `kind` takes (#105): the web's form shows these, and a native editor. */
+export function kindDetails(kind: ElementKind): KindDetails {
+  return {
+    technology: hasTechnology(kind) && kind !== 'code',
+    language: kind === 'code',
+    instances: kind === 'deploymentNode',
+    external: canBeExternal(kind),
+    shape: canHaveShape(kind),
+  }
+}
+
 /**
  * Whether an object is C4's infrastructure node (DNS, a load balancer, a firewall): it belongs on
  * deployment diagrams and stands only on the views it was added to or placed on (J82). Nothing

@@ -100,6 +100,146 @@ export interface CanvasConstants {
   said: number
 }
 
+/** The panels that float over the page by the point they were asked for at (floating.ts `FLOATS`). */
+export type FloatingPanel = 'tags' | 'icons' | 'adding' | 'group' | 'comment'
+
+/** Where a form goes beside a line or a card (`placeForm` of formPlace.ts), px of the canvas. */
+export interface CanvasForm {
+  at: CanvasPoint
+  across: boolean
+  above?: boolean
+  size: CanvasSize
+  ends: readonly CanvasBox[]
+  cards?: readonly CanvasBox[]
+  room: CanvasSize
+  panels: readonly CanvasBox[]
+}
+/** The form of a line's label, drawn on the diagram (`placeLineForm`): `label`, `route` and `ends` in px of the diagram. */
+export interface CanvasLineForm {
+  label: CanvasPoint
+  route: readonly CanvasPoint[]
+  form: CanvasSize
+  ends: readonly CanvasBox[]
+  camera: Camera
+  room: CanvasSize
+  panels: readonly CanvasBox[]
+  cards?: readonly CanvasBox[]
+}
+/** What the bar over a selected card is placed by (`BarAsked` of barPlace.ts). */
+export interface CanvasBar {
+  card: CanvasBox
+  size: CanvasSize
+  plain: number
+  words: number
+  saying: boolean
+  fine: boolean
+  cards: readonly CanvasBox[]
+  labels: readonly CanvasBox[]
+  own: readonly CanvasBox[]
+  tools?: CanvasBox
+  panels: readonly CanvasBox[]
+  room: CanvasSize
+  /** Where the names of the other cards are drawn: asked for only where the bar has to dock. */
+  names: () => readonly CanvasBox[]
+}
+export interface PlacedBar {
+  middle: CanvasPoint
+  width: number
+  height: number
+  beside: boolean
+  words: boolean
+}
+
+/**
+ * A turn of the wheel, or two fingers on a trackpad, as the browser says it: `x` and `y` its
+ * `deltaX` and `deltaY`, `mode` its `deltaMode`. `ctrl`: with Ctrl, as a pinch on a trackpad comes
+ * too; `zoomKey`: the key that makes the wheel zoom is down (Ctrl, on a Mac Cmd).
+ */
+export interface WheelTurn {
+  /** The pointer, px of the canvas. */
+  at: CanvasPoint
+  x: number
+  y: number
+  mode?: number
+  ctrl?: boolean
+  shift?: boolean
+  zoomKey?: boolean
+  mac?: boolean
+  /** Over the minimap: it always zooms, about the middle of the canvas. */
+  minimap?: boolean
+}
+/** A finger on the canvas, or the pointer with its button down, px of the canvas. */
+export type Finger = CanvasPoint & { id: number }
+/**
+ * The fingers that move the view, as the core keeps them from one event to the next: to be given
+ * back as they are. `camera`: where they left the view; moved by anything else since, they take
+ * hold anew. `from`: the first of them, while it moved no more than a px.
+ */
+export interface CanvasHand {
+  fingers: { id: number; at: CanvasPoint; on: CanvasPoint }[]
+  camera: Camera
+  from?: { id: number; at: CanvasPoint }
+}
+
+/** Where a view looks (cameraMarks.ts): its middle, in px of the diagram, and how near. */
+export type CanvasMark = Camera
+export interface MarkKeys {
+  held: boolean
+  open: boolean
+  set: boolean
+}
+export type MarkPressed = { type: 'down'; key: string; code?: string; repeat?: boolean; mod?: boolean } | { type: 'up'; key: string; code?: string } | { type: 'blur' }
+export type MarkDeed = { do: 'open' } | { do: 'set'; mark: number } | { do: 'jump'; mark: number } | { do: 'close'; eaten: boolean }
+
+/** A key pressed, where the keyboard is, and what is open (keys.ts). */
+export interface PressedKey {
+  key: string
+  mod?: boolean
+  alt?: boolean
+  shift?: boolean
+}
+export interface KeyWhere {
+  nowhere?: boolean
+  field?: boolean
+  modal?: boolean
+  dialog?: boolean
+  line?: string
+  card?: { id: string; opens: boolean }
+}
+/** What only the client knows of what is open. */
+export interface KeyOpen {
+  picking?: boolean
+  typedAhead?: boolean
+  icons?: boolean
+  playing?: number
+  form?: 'label' | 'card' | 'adding'
+  corner?: boolean
+  comments?: boolean
+  past?: boolean
+}
+/** That, and what a session knows itself. */
+export interface KeyBefore extends KeyOpen {
+  up?: boolean
+  locked?: boolean
+  cards?: number
+  groupable?: boolean
+  item?: boolean
+}
+export type KeyDoes =
+  | { do: 'stopPicking' | 'closeIcons' | 'closeLabel' | 'closeCard' | 'stopAdding' | 'closeCorner' | 'leaveAhead' | 'commitAhead' | 'shortenAhead' }
+  | { do: 'typeAhead'; text: string }
+  | { do: 'search' | 'goUp' | 'comment' | 'undo' | 'redo' | 'duplicate' | 'group' | 'whyNoGroup' | 'arrange' | 'addShape' | 'deleteItem' | 'deleteSelection' }
+  | { do: 'play'; to?: number }
+  | { do: 'editLine' | 'deleteLine'; line: string }
+  | { do: 'openCard'; card: string }
+export interface KeyAnswered {
+  deed?: KeyDoes
+  /** The browser does not get the key too. */
+  taken: boolean
+}
+export type KeyOnCard = { do: 'bar' } | { do: 'move'; by: CanvasPoint } | { do: 'go'; direction: CanvasDirection }
+export type KeyOnLine = { do: 'back' | 'leave' } | { do: 'line'; to: number }
+
 /** The core's canvas rules. What measures text (the labels) takes the client's measure for the runs no font of the core draws. */
 export interface CoreCanvas<Measure> {
   constants(): CanvasConstants
@@ -148,6 +288,49 @@ export interface CoreCanvas<Measure> {
   partShown(camera: Camera, canvas: CanvasSize): CanvasBox
   sameView(a: Camera, b: Camera): boolean
   minimapOf(o: { cards: number; cornerTaken: boolean; ownList: boolean; marks: number; fits: boolean }): { room: boolean; kept: boolean; shown: boolean }
+
+  /** The top left corner of a panel asked for at a point of the window, moved in from its edges where it must be. */
+  placeFloating(what: FloatingPanel, at: CanvasPoint, window: CanvasSize): { left: number; top: number }
+  /** The quick menu's ring: its middle, and its buttons from there. */
+  placeRing(count: number, at: CanvasPoint, window: CanvasSize): { centre: CanvasPoint; buttons: CanvasPoint[] }
+  /** The middle of a form beside a line or a card. */
+  placeForm(o: CanvasForm): CanvasPoint
+  placeLineForm(o: CanvasLineForm): { at: CanvasPoint; scale: number }
+  cardFormRoom(o: { at: CanvasPoint; width: number; canvas: CanvasBox; toolbar?: CanvasBox }): { left: number; top: number; height: number; offset: number }
+  /** Whether a card's tools float under it rather than over its top edge. */
+  toolsBelow(card: CanvasBox, panels: readonly CanvasBox[]): boolean
+  /** How far the view moves up so that the cards a form covers stand clear of it. */
+  liftClearOf(o: { cards: readonly CanvasBox[]; cover: CanvasBox; top: number; gap: number }): number
+  /** Where a new card goes so that it is seen (cardPlace.ts), px of the diagram. */
+  placeInSight(o: { usual: CanvasPoint; size: CanvasSize; cards: readonly CanvasBox[]; gap: number; camera: Camera; room: CanvasSize; panels: readonly CanvasBox[]; grid: number; around?: { top: number; side: number; bottom: number }; beyond?: boolean }): CanvasPoint | undefined
+  /** The bar over a selected card: beside it, further off, or docked. */
+  placeBar(o: CanvasBar): PlacedBar
+  barTakesRow(o: { narrow: boolean; width: number; forming: boolean }): boolean
+  placeInRow(o: { need: number; tools: CanvasBox; room: CanvasBox }): { left: number; width: number; bottom: number; minHeight: number }
+  toolbarLeft(o: { width: number; room: number; zoom?: number }): number
+
+  /** The camera after a turn of the wheel: it moves the view; with Ctrl or a pinch it zooms about the pointer. */
+  wheeled(camera: Camera, turn: WheelTurn, o: { canvas: CanvasSize; min: number; max: number }): Camera
+  /**
+   * The camera as fingers go down on the canvas, move and lift: `fingers` are all that are on it
+   * now. What a finger took hold of stays under it, with two the diagram grows and shrinks between
+   * them; one that moved no more than a px moves nothing. `hand`: as the answer before gave it.
+   */
+  touched(camera: Camera, hand: CanvasHand | undefined, what: 'down' | 'move' | 'up', fingers: readonly Finger[], limits: { min: number; max: number }): { camera: Camera; hand?: CanvasHand }
+
+  /** Where the view of a canvas this large looks, and the camera that looks there again. */
+  markAt(camera: Camera, canvas: CanvasSize): CanvasMark
+  lookAt(mark: CanvasMark, canvas: CanvasSize): Camera
+  markKey(state: MarkKeys, press: MarkPressed): { state: MarkKeys; action?: MarkDeed }
+  /** The marks among what was kept of a diagram: what is none is passed over. */
+  marksOf(kept: unknown): Partial<Record<number, CanvasMark>>
+  markWords: { lit(numbers: readonly number[]): string; set(mark: number): string; missing(mark: number): string }
+
+  keyPressed(press: PressedKey, where: KeyWhere, before: KeyBefore): KeyAnswered
+  keyOnCard(press: PressedKey, o: { on: boolean; last: boolean; bar: boolean; playing: boolean }): KeyOnCard | undefined
+  keyOnLine(press: PressedKey, at: number, count: number): KeyOnLine | undefined
+  lineToEnter(lines: readonly string[], last: string | undefined, forward: boolean): number | undefined
+  keyInBar(press: PressedKey): 'lines' | 'card' | 'along' | undefined
 }
 
 type WirePlaces = [string, PlacedLabel][]
@@ -212,6 +395,37 @@ export function canvasRules<Measure>(ask: <T>(rule: object) => T, measured: <T>(
     partShown: (camera, canvas) => ask({ op: 'partShown', camera, canvas }),
     sameView: (a, b) => ask({ op: 'sameView', a, b }),
     minimapOf: (o) => ask({ op: 'minimapOf', ...o }),
+    placeFloating: (what, at, window) => ask({ op: 'placeFloating', what, at, window }),
+    placeRing: (count, at, window) => ask({ op: 'placeRing', count, at, window }),
+    placeForm: (o) => ask({ op: 'placeForm', ...o }),
+    placeLineForm: (o) => ask({ op: 'placeLineForm', ...o }),
+    cardFormRoom: (o) => ask({ op: 'cardFormRoom', ...o }),
+    toolsBelow: (card, panels) => ask({ op: 'toolsBelow', card, panels }),
+    liftClearOf: (o) => ask({ op: 'liftClearOf', ...o }),
+    placeInSight: (o) => ask<CanvasPoint | null>({ op: 'placeInSight', ...o }) ?? undefined,
+    placeBar: ({ names, ...o }) => {
+      const placed = ask<PlacedBar | { names: 'wanted' }>({ op: 'placeBar', ...o })
+      return 'names' in placed ? ask({ op: 'placeBar', ...o, names: names() }) : placed
+    },
+    barTakesRow: (o) => ask({ op: 'barTakesRow', ...o }),
+    placeInRow: (o) => ask({ op: 'placeInRow', ...o }),
+    toolbarLeft: (o) => ask({ op: 'toolbarLeft', ...o }),
+    wheeled: (camera, turn, o) => ask({ op: 'wheeled', camera, turn, ...o }),
+    touched: (camera, hand, what, fingers, limits) => ask({ op: 'touched', camera, hand, what, fingers, ...limits }),
+    markAt: (camera, canvas) => ask({ op: 'markAt', camera, canvas }),
+    lookAt: (mark, canvas) => ask({ op: 'lookAt', mark, canvas }),
+    markKey: (state, press) => ask({ op: 'markKey', state, press }),
+    marksOf: (kept) => Object.fromEntries(ask<[number, CanvasMark][]>({ op: 'marksOf', kept })),
+    markWords: {
+      lit: (numbers) => ask({ op: 'markWords', numbers }),
+      set: (mark) => ask({ op: 'markWords', set: mark }),
+      missing: (mark) => ask({ op: 'markWords', missing: mark }),
+    },
+    keyPressed: (press, where, before) => ask({ op: 'keyPressed', press, where, before }),
+    keyOnCard: (press, o) => ask<KeyOnCard | null>({ op: 'keyOnCard', press, ...o }) ?? undefined,
+    keyOnLine: (press, at, count) => ask<KeyOnLine | null>({ op: 'keyOnLine', press, at, count }) ?? undefined,
+    lineToEnter: (lines, last, forward) => ask<number | null>({ op: 'lineToEnter', lines, last, forward }) ?? undefined,
+    keyInBar: (press) => ask<'lines' | 'card' | 'along' | null>({ op: 'keyInBar', press }) ?? undefined,
   }
 }
 
@@ -272,6 +486,20 @@ export type LookStep =
   | { do: 'item'; item: SelectedItem }
   /** The empty canvas pressed. */
   | { do: 'clear' }
+  /** The wheel turned, or two fingers moved on a trackpad. */
+  | { do: 'wheel'; canvas: CanvasSize; turn: WheelTurn; narrow?: boolean }
+  /** Fingers went down on the canvas, moved or lifted, or the pointer with its button down: `fingers` are all that are on it now. The session keeps what they hold. */
+  | { do: 'touch'; what: 'down' | 'move' | 'up'; fingers: readonly Finger[]; narrow?: boolean }
+  /** A camera mark gone back to (J73). */
+  | { do: 'mark'; canvas: CanvasSize; mark: CanvasMark }
+
+/** What Delete does (deletion.ts). `leaveOff`: it offers to leave cards off the view instead, the `rest` is deleted after; `ask`: it says first what goes with them. */
+export type SelectionDelete =
+  | { do: 'leaveOff'; cards: string[]; rest: string[]; title: string }
+  | { do: 'ask'; cards: string[]; title: string; text: string }
+  | { do: 'remove'; cards: string[] }
+  | { do: 'line'; line: string }
+  | { do: 'item'; item: SelectedItem }
 
 /** What an action on the selection is applied to. */
 export interface SelectionActs {

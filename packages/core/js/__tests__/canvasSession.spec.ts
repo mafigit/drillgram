@@ -15,6 +15,7 @@ import { CANVASES, corpusViews, oneOf, seeded, vueFlow } from './canvasWorld'
 import type { Flowing, Random } from './canvasWorld'
 import { clientCounting, coreMeasured } from './coreMeasure'
 import type { RouteGiven } from './coreMeasure'
+import { POWER, nextTouch, openOf, pressedOf, sameButForPower, turnOf } from './inputWorld'
 import { labelBox } from '../../../../apps/web/src/components/canvas/labelSize'
 import { LookModel, fitOf, partsOf, textOf } from './lookModel'
 import { below, counted, printed } from './sideBySide'
@@ -71,7 +72,7 @@ function routesOf(random: Random, workspace: Workspace, view: string): Record<st
 
 /** The fewest cases of each kind: a little under half of what ran on 2026-12-22. */
 const FITS = { 'a part': 630, 'all of it': 8_000, enclosure: 380, fits: 8_600, frame: 3_000, interaction: 390, sequence: 14, timing: 48, 'with a label to the frame': 360, 'with labels': 1_600 }
-const SESSIONS = { 'a card in a frame selected': 340, 'a frameLine let go': 2, 'a frameLine selected': 47, 'a item let go': 22, 'a item selected': 210, 'a line let go': 20, 'a line selected': 160, 'a selection fades': 500, 'a step or a selection fades': 120, 'a view opened again': 90, 'a view opened': 250, 'all of the selection gone': 130, 'brought into sight': 160, 'cards selected on both views': 33, 'group of several': 710, 'leaveOff of several': 400, 'look add': 340, 'look band': 350, 'look camera': 370, 'look centre': 370, 'look clear': 160, 'look fit': 350, 'look frameLine': 27, 'look group': 360, 'look item': 120, 'look line': 360, 'look near': 340, 'look pan': 360, 'look press': 710, 'look reveal': 380, 'look select': 530, 'look zoom': 380, 'move of several': 640, 'not whole after a fit': 33, 'resize of several': 650, 'seen already': 220, 'sessions: attached': 11, 'sessions: flow': 11, 'sessions: groups': 11, 'sessions: inside a box': 11, 'sessions: interaction': 11, 'sessions: many cards': 11, 'sessions: many views': 11, 'sessions: nested groups': 3, 'sessions: nested': 11, 'sessions: notes': 11, 'sessions: ports': 11, 'sessions: sequence': 7, 'sessions: timing': 11, 'set lens': 350, 'set locked': 86, 'set notesHidden': 150, 'set platform': 100, 'set view': 150, 'several cards selected': 920, 'some of the selection gone': 64, 'tool add_box': 180, 'tool delete_boxes refused': 36, 'tool delete_boxes': 150, 'tool delete_message': 3, 'tool delete_relationships refused': 190, 'tool delete_relationships': 47, 'tool group_boxes refused': 33, 'tool group_boxes': 38, 'tool leave_off_view refused': 52, 'tool leave_off_view': 41, 'tool move_history refused': 180, 'tool move_history': 230, 'tool open_view refused': 26, 'tool open_view': 320, 'tool tag_box refused': 19, 'tool tag_box': 67, 'whole after a fit': 480 }
+const SESSIONS = { 'a card in a frame selected': 340, 'a frameLine let go': 2, 'a frameLine selected': 47, 'a item let go': 22, 'a item selected': 210, 'a line let go': 20, 'a line selected': 160, 'a selection fades': 500, 'a step or a selection fades': 120, 'a view opened': 250, 'a view opened again': 90, 'all of the selection gone': 130, 'brought into sight': 160, 'cards selected on both views': 33, 'delete: ask': 330, 'delete: asks of a flow': 3, 'delete: asks of diagrams': 51, 'delete: asks of parts': 41, 'delete: asks of several': 150, 'delete: asks of steps': 66, 'delete: item': 43, 'delete: leaveOff': 110, 'delete: leaves off some': 36, 'delete: line': 35, 'delete: nothing': 1_900, 'delete: remove': 820, 'group of several': 710, 'key: addShape': 830, 'key: arrange': 160, 'key: closeCard': 12, 'key: closeCorner': 51, 'key: closeIcons': 57, 'key: closeLabel': 24, 'key: comment': 510, 'key: commitAhead': 15, 'key: deleteItem': 11, 'key: deleteLine': 70, 'key: deleteSelection': 570, 'key: duplicate': 92, 'key: editLine': 38, 'key: goUp': 39, 'key: group': 85, 'key: leaveAhead': 4, 'key: openCard': 64, 'key: play': 250, 'key: redo': 350, 'key: search': 310, 'key: shortenAhead': 9, 'key: stopAdding': 21, 'key: stopPicking': 25, 'key: typeAhead': 450, 'key: undo': 180, 'key: whyNoGroup': 13, 'leaveOff of several': 400, 'look add': 340, 'look band': 350, 'look camera': 370, 'look centre': 370, 'look clear': 160, 'look fit': 350, 'look frameLine': 27, 'look group': 360, 'look item': 120, 'look line': 360, 'look mark': 440, 'look near': 340, 'look pan': 360, 'look press': 710, 'look reveal': 380, 'look select': 530, 'look touch down': 880, 'look touch move': 1_900, 'look touch up': 510, 'look wheel': 1_600, 'look zoom': 380, 'move of several': 640, 'not whole after a fit': 33, 'resize of several': 650, 'seen already': 220, 'sessions: attached': 11, 'sessions: flow': 11, 'sessions: groups': 11, 'sessions: inside a box': 11, 'sessions: interaction': 11, 'sessions: many cards': 11, 'sessions: many views': 11, 'sessions: nested': 11, 'sessions: nested groups': 3, 'sessions: notes': 11, 'sessions: ports': 11, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 11, 'set lens': 350, 'set locked': 86, 'set notesHidden': 150, 'set platform': 100, 'set view': 150, 'several cards selected': 920, 'some of the selection gone': 64, 'tool add_box': 180, 'tool add_box refused': 1, 'tool delete_boxes': 150, 'tool delete_boxes refused': 36, 'tool delete_fragment': 1, 'tool delete_message': 3, 'tool delete_relationships': 47, 'tool delete_relationships refused': 190, 'tool delete_state_change': 3, 'tool delete_time_constraint': 1, 'tool group_boxes': 38, 'tool group_boxes refused': 33, 'tool leave_off_view': 41, 'tool leave_off_view refused': 52, 'tool move_history': 230, 'tool move_history refused': 180, 'tool open_view': 320, 'tool open_view refused': 26, 'tool tag_box': 67, 'tool tag_box refused': 19, 'whole after a fit': 480 }
 
 type World = { name: string; workspace: Workspace; view: string }
 
@@ -160,7 +161,10 @@ function runOf(random: Random, world: World, counts: Counts, said: string[]): vo
   const did: unknown[] = []
   const wrong = (what: string) => void (said.length < 5 && said.push(`${world.name}: ${what}\n  after ${text(did.slice(-6)).slice(0, 1500)}`))
 
+  // What is asked later draws from a stream of its own.
+  const later = seeded(world.name.length + 7)
   for (let step = 0; step < 60 && said.length < 5; step++) {
+    asksOf(later, handle, model, counts, wrong)
     if (random() < 0.3) {
       const change = changeOf(random, sessions.shown(handle), model)
       did.push(change)
@@ -211,6 +215,58 @@ function runOf(random: Random, world: World, counts: Counts, said: string[]): vo
     if (theirActs.grouped) counted(counts, 'a card in a frame selected')
   }
   sessions.free(handle)
+}
+
+/** The wheel, the fingers, a camera mark; then what Delete and a key do with what is selected. */
+function asksOf(random: Random, handle: number, model: LookModel, counts: Counts, wrong: (what: string) => void): void {
+  const { sessions } = core
+  const canvas = oneOf(random, Object.values(CANVASES))
+  const roll = random()
+  const narrow = random() < 0.3 && { narrow: true }
+  const touched = nextTouch(random, model.fingers, canvas, Math.floor(random() * 1e9))
+  const look: LookStep | undefined =
+    roll < 0.2
+      ? { do: 'wheel', canvas, turn: turnOf(random, canvas), ...narrow }
+      : roll < 0.6
+        ? { do: 'touch', ...touched, ...narrow }
+        : roll < 0.65
+          ? { do: 'mark', canvas, mark: { x: random() * 900 - 300, y: random() * 900 - 300, zoom: 0.2 + random() } }
+          : undefined
+  if (look) {
+    const answer = looked(sessions.look(handle, look, client.measure))
+    model.step(look)
+    counted(counts, look.do === 'touch' ? `look touch ${look.what}` : `look ${look.do}`)
+    let theirs = model.say()
+    if (look.do === 'wheel' && answer.camera && theirs.camera && sameButForPower(answer.camera, theirs.camera)) {
+      counted(counts, POWER)
+      model.step({ do: 'camera', camera: answer.camera })
+      theirs = model.say()
+    }
+    if (text(answer) !== text(theirs)) wrong(`${text(look)}: ${text(answer)}, the model ${text(theirs)}`)
+  }
+
+  const there = model.parts().cards.map((card) => card.id)
+  if (random() < 0.4) {
+    const given = random() < 0.5 ? undefined : random() < 0.1 ? ['gone'] : [...there].reverse().filter(() => random() < 0.3)
+    const left = random() < 0.3
+    const [ours, theirs] = [sessions.deletion(handle, given, left), model.deletion(given, left)]
+    if (text(ours) !== text(theirs)) wrong(`delete ${text(given)}: ${text(ours)}, the model ${text(theirs)}`)
+    counted(counts, `delete: ${theirs === null ? 'nothing' : theirs.do}`)
+    if (theirs?.do === 'leaveOff' && theirs.rest.length > 0) counted(counts, 'delete: leaves off some')
+    if (theirs?.do === 'ask' && theirs.cards.length > 1) counted(counts, 'delete: asks of several')
+    if (theirs?.do === 'ask' && /diagram/.test(theirs.text)) counted(counts, 'delete: asks of diagrams')
+    if (theirs?.do === 'ask' && /the flow/.test(theirs.text)) counted(counts, 'delete: asks of a flow')
+    if (theirs?.do === 'ask' && /its |their /.test(theirs.text)) counted(counts, 'delete: asks of parts')
+    if (theirs?.do === 'ask' && /flow step/.test(theirs.text)) counted(counts, 'delete: asks of steps')
+  }
+  for (let i = 0; i < 3; i++) {
+    const press = pressedOf(random)
+    const { where, open } = openOf(random)
+    const on = { ...where, ...(random() < 0.1 && { line: 'line' }), ...(random() < 0.4 && { card: there.length > 0 && random() < 0.9 ? oneOf(random, there) : 'gone' }) }
+    const [ours, theirs] = [sessions.key(handle, press, on, open), model.key(press, on, open)]
+    if (text(ours) !== text(theirs)) wrong(`key ${text({ press, on, open })}: ${text(ours)}, the model ${text(theirs)}`)
+    if (theirs.deed) counted(counts, `key: ${theirs.deed.do}`)
+  }
 }
 
 type Change = { set: { view?: string; lens?: { focus: string[]; hidden: string[]; perspective?: string }; notesHidden?: boolean; locked?: boolean; platform?: { routes: Record<string, RouteGiven> } } } | { name: string; args: unknown }

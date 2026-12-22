@@ -1,12 +1,13 @@
 // apps/web's own specs of the canvas's rules, every case as it is, on the core (#119): the fit, the
-// arrow keys between the cards, the labels far out, the bar over a card, what a selection fades and
-// what is in sight. Where those files take a function from its module, they are given the core's.
+// arrow keys between the cards, the labels far out, the bar over a card, what a selection fades,
+// what is in sight; the forms, a new card, what floats in the window, the camera marks and the keys. Where those files take a function from its module, they are given the core's.
 // `labelBoxes.spec.ts` tests a part the core gives out only as the fit of a session
 // (canvasSession.spec.ts); what `rovingCards` marks on the page stays the web's.
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { describe, vi } from 'vitest'
 import type { CanvasBox, ClientMeasure } from '../index'
+import { Stored } from './sideBySide'
 
 const loaded = vi.hoisted(() => {
   let core: Promise<import('../index').Core> | undefined
@@ -43,8 +44,32 @@ vi.mock('../../../../apps/web/src/components/canvas/selectionFocus', async (orig
   return { ...(await original<object>()), focusOf, leavingWith, movingWith }
 })
 vi.mock('../../../../apps/web/src/components/canvas/barPlace', async (original) => {
-  const { placeBeside, placeDocked } = (await loaded()).canvas
-  return { ...(await original<object>()), placeBeside, placeDocked }
+  const { placeBeside, placeDocked, placeBar, barTakesRow, placeInRow, toolbarLeft } = (await loaded()).canvas
+  return { ...(await original<object>()), placeBeside, placeDocked, placeBar, barTakesRow, placeInRow, toolbarLeft }
+})
+vi.mock('../../../../apps/web/src/components/canvas/formPlace', async (original) => {
+  const { canvas } = await loaded()
+  const toolsBelow = (card: CanvasBox, panels: () => readonly CanvasBox[]) => canvas.toolsBelow(card, panels())
+  return { ...(await original<object>()), placeForm: canvas.placeForm, placeLineForm: canvas.placeLineForm, cardFormRoom: canvas.cardFormRoom, toolsBelow }
+})
+vi.mock('../../../../apps/web/src/components/canvas/clearOfForm', async () => ({ liftClearOf: (await loaded()).canvas.liftClearOf }))
+vi.mock('../../../../apps/web/src/components/canvas/cardPlace', async (original) => {
+  const web = await original<{ placeInSight: (o: object) => unknown }>()
+  const { placeInSight } = (await loaded()).canvas
+  // A place turned down for reasons of the caller's own is not the core's to know.
+  return { placeInSight: (o: Parameters<typeof placeInSight>[0] & { allowed?: unknown }) => (o.allowed ? web.placeInSight(o) : placeInSight(o)) }
+})
+vi.mock('../../../../apps/web/src/components/canvas/floating', async (original) => {
+  const { placeFloating, placeRing } = (await loaded()).canvas
+  return { ...(await original<object>()), placeFloating, placeRing }
+})
+vi.mock('../../../../apps/web/src/components/canvas/cameraMarks', async (original) => {
+  const { markAt, markKey, marksOf, markWords } = (await loaded()).canvas
+  return { ...(await original<object>()), markAt, markKey, marksOf, MARK_WORDS: markWords }
+})
+vi.mock('../../../../apps/web/src/components/canvas/keys', async (original) => {
+  const { keyPressed, keyOnCard, keyOnLine, lineToEnter, keyInBar } = (await loaded()).canvas
+  return { ...(await original<object>()), keyPressed, keyOnCard, keyOnLine, lineToEnter, keyInBar }
 })
 vi.mock('../../../../apps/web/src/components/canvas/farLabels', async (original) => {
   const { canvas } = await loaded()
@@ -84,6 +109,7 @@ type Tail<T extends readonly unknown[]> = T extends readonly [unknown, ...infer 
 // A page without a browser, as apps/web's own tests have it.
 const { JSDOM } = createRequire(new URL('../../../../apps/web/package.json', import.meta.url))('jsdom') as { JSDOM: new (html: string) => { window: { document: Document } } }
 vi.stubGlobal('document', new JSDOM('<body></body>').window.document)
+vi.stubGlobal('window', { localStorage: new Stored() })
 
 describe('fit.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/fit.spec')))
 describe('cardFocus.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/cardFocus.spec')))
@@ -91,3 +117,9 @@ describe('farLabels.spec.ts', async () => void (await import('../../../../apps/w
 describe('barPlace.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/barPlace.spec')))
 describe('selectionFocus.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/selectionFocus.spec')))
 describe('camera.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/camera.spec')))
+describe('formPlace.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/formPlace.spec')))
+describe('cardPlace.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/cardPlace.spec')))
+describe('clearOfForm.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/clearOfForm.spec')))
+describe('floating.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/floating.spec')))
+describe('cameraMarks.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/cameraMarks.spec')))
+describe('keys.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/keys.spec')))

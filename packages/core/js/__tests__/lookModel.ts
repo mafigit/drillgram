@@ -2,18 +2,22 @@
 // as DiagramEditor.vue, CanvasControls.vue and Vue Flow keep them, worked out with the reference's
 // functions. It is told what `session_shown` says of the workspace (session.spec.ts compares that)
 // and says how the open view is to be looked at.
-import { cardsWithin, decisionCounts, groupable, interactionNotation, isCommunicationView, isPort, isStickyNote, stepEnds } from '@drillgram/model'
+import { breadcrumb, cardsWithin, decisionCounts, groupable, interactionNotation, isCommunicationView, isPort, isStickyNote, stepEnds } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 import { apart, inSight, onCanvas, viewShowing } from '../../../../apps/web/src/components/canvas/camera'
+import { deletionOf, removalOf } from '../../../../apps/web/src/components/canvas/deletion'
 import type { FitRoom } from '../../../../apps/web/src/components/canvas/fit'
+import { keyPressed } from '../../../../apps/web/src/components/canvas/keys'
 import { labelBoxesOf } from '../../../../apps/web/src/components/canvas/labelBoxes'
 import { focusOf, leavingWith, movingWith } from '../../../../apps/web/src/components/canvas/selectionFocus'
 import { perspectiveFadedOf } from '../../../../apps/web/src/scene/key'
 import { viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
-import type { Camera, CanvasBox, CanvasSelection, CanvasSize, LookStep, SelectionActs, SessionLook, SessionRoom, SessionShown } from '../index'
+import type { Camera, CanvasBox, CanvasSelection, CanvasSize, Finger, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SelectionActs, SelectionDelete, SessionLook, SessionRoom, SessionShown } from '../index'
 import type { Flowing } from './canvasWorld'
 import type { RouteGiven } from './coreMeasure'
+import { paneOf } from './inputWorld'
+import type { Pane } from './inputWorld'
 
 type Shown = Pick<SessionShown, 'workspace' | 'view' | 'hidden' | 'notesHidden' | 'locked' | 'lens'>
 type LabelSize = (text: string) => { width: number; height: number }
@@ -58,6 +62,9 @@ export class LookModel {
   private selection: CanvasSelection = EMPTY
   private whole: boolean | undefined
   routes: Record<string, RouteGiven> = {}
+  /** The fingers on the canvas, and the canvas they are on. */
+  fingers: readonly Finger[] = []
+  private pane: Pane | undefined
 
   constructor(
     private shown: Shown,
@@ -85,6 +92,9 @@ export class LookModel {
       if (this.placed) this.left.set(this.view, this.camera)
       this.view = shown.view
       this.placed = false
+      // What the fingers held was the view before: they let go of it.
+      this.pane?.close()
+      this.pane = undefined
       if (this.selection.cards.length === 0) this.selection = EMPTY
     }
     const { cards, line, frameLine, item } = this.selection
@@ -145,6 +155,23 @@ export class LookModel {
         return this.move(this.flow.zoomed(this.camera, step.canvas, { min: step.narrow ? 0.1 : 0.2, max: 2 }, step))
       case 'pan':
         return this.move({ x: this.camera.x + step.by.x, y: this.camera.y + step.by.y, zoom: this.camera.zoom })
+      case 'wheel': {
+        const pane = paneOf(this.flow, this.camera, step.canvas, { min: step.narrow ? 0.1 : 0.2, max: 2 }, step.turn.zoomKey)
+        const after = pane.wheel(step.turn, step.canvas)
+        pane.close()
+        return this.move(after)
+      }
+      case 'touch': {
+        const limits = { min: step.narrow ? 0.1 : 0.2, max: 2 }
+        this.pane ??= paneOf(this.flow, this.camera, { width: 1000, height: 800 }, limits)
+        this.pane.set(this.camera, limits)
+        this.fingers = step.fingers
+        return this.move(this.pane.touch(step.what, step.fingers))
+      }
+      case 'mark': {
+        const { canvas, mark } = step
+        return this.move({ x: canvas.width / 2 - mark.x * mark.zoom, y: canvas.height / 2 - mark.y * mark.zoom, zoom: mark.zoom })
+      }
       case 'fit':
         return this.fit(parts, step.canvas, step.room ?? {})
       case 'centre': {
@@ -232,6 +259,30 @@ export class LookModel {
       move: card ? movingWith(acted, card.id) : [],
       resize: cards.filter((id) => !isPort(workspace.model.objects.find((object) => object.id === id))),
     }
+  }
+
+  /** `removeSelected`, `deleteSelection` and, of what is left once cards were left off, `confirmLeaveOff`. */
+  deletion(given?: readonly string[], left = false): SelectionDelete | null {
+    const { workspace, view, locked } = this.shown
+    const { item, line } = this.selection
+    if (locked) return null
+    if (!given && item) return { do: 'item', item }
+    const there = this.parts().cards.map((card) => card.id)
+    const cards = (given ?? this.selection.cards).filter((id) => there.includes(id))
+    if (cards.length > 0) return left ? removalOf(workspace, view, cards) : deletionOf(workspace, view, cards)
+    return !given && workspace.model.connections.some((c) => c.id === line) ? { do: 'line', line: line! } : null
+  }
+
+  /** The keys of the window (DiagramEditor.vue). */
+  key(press: PressedKey, { card: on, ...where }: Omit<KeyWhere, 'card'> & { card?: string } = {}, open: KeyOpen = {}): KeyAnswered {
+    const { workspace, view, locked } = this.shown
+    const { cards, item } = this.selection
+    const card = this.parts().cards.find((one) => one.id === on)
+    return keyPressed(
+      press,
+      { ...where, ...(card && { card: { id: card.id, opens: card.data.opens === true } }) },
+      { ...open, up: breadcrumb(workspace, view).at(-2) !== undefined, locked, cards: cards.length, groupable: groupable(workspace, view, cards).length > 0, item: item !== undefined },
+    )
   }
 
   /** What is to hold of whatever it is looked at. */

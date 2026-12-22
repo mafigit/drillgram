@@ -4,7 +4,7 @@ import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { canvasRules } from './canvas'
-import type { CanvasFocus, CoreCanvas, LookStep, SelectionActs, SessionLook } from './canvas'
+import type { CanvasFocus, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SelectionActs, SelectionDelete, SessionLook } from './canvas'
 
 export type * from './canvas'
 
@@ -754,6 +754,13 @@ export interface CoreSessions {
   /** What an action on the selection is applied to; `card`: the card it is asked on. */
   acts(handle: number, card?: string): SelectionActs | { unported: string }
   /**
+   * What Delete does with the selection, or with these `cards`: nothing (`null`) where none can be
+   * deleted. `left`: those of them to be left off the view were, this is the rest.
+   */
+  deletion(handle: number, cards?: readonly string[], left?: boolean): SelectionDelete | null | { unported: string }
+  /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */
+  key(handle: number, press: PressedKey, where?: Omit<KeyWhere, 'card'> & { card?: string }, open?: KeyOpen): KeyAnswered | { unported: string }
+  /**
    * Runs an agent's tool on it, as `runAgentTool` does: `at` the client's clock for a change it
    * makes (now, unsaid), `day` its day there (YYYY-MM-DD, the client's own: today, unsaid), `ids`
    * fresh ids for what a tool makes, a comment thread and its first comment (two of
@@ -1256,6 +1263,8 @@ export async function loadCore(source: CoreSource): Promise<Core> {
         return 'unported' in answer ? answer : { cards: new Set(answer.cards), edges: new Set(answer.edges), flowing: new Set(answer.flowing) }
       },
       acts: (handle, card) => answered(ask(core.session_look, { handle, do: 'acts', card })),
+      deletion: (handle, cards, left) => answered(ask(core.session_look, { handle, do: 'deletion', cards, left })),
+      key: (handle, press, where = {}, open = {}) => answered(ask(core.session_look, { handle, do: 'key', press, where, open })),
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {
         const given = withClock(options)

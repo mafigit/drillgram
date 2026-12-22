@@ -122,6 +122,32 @@ export interface Core {
   ocl: CoreOcl
   /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, and the agent's tools run on them. */
   sessions: CoreSessions
+  /** SysML v2's textual notation, read as the model's `sysml-text` entry reads it (#119). */
+  sysml: CoreSysml
+}
+
+/** Where a SysML text does not read (`SysmlSyntaxError`): line and column from 1, the offset from 0, in UTF-16 code units. */
+export interface SysmlUnread {
+  message: string
+  line: number
+  column: number
+  offset: number
+}
+
+/** SysML v2 text in the core: read, its filters evaluated, a view's edit worked out. `{unported}` where the reference's answer depends on how deep its engine's stack goes. */
+export interface CoreSysml {
+  /**
+   * `parseSysml`: the tree (a token `[kind, offset, text]`, a node `{kind, offset, end, children, element?}`),
+   * printed again, and every element with what its names resolve to.
+   */
+  read(text: string, kerml?: boolean): { tree: unknown; printed: string; elements: unknown[] } | { refused: SysmlUnread } | { unported: string }
+  /**
+   * What filters say of every element of a text, a verdict each (kept or not, or why it is
+   * undecided): those given apart (null for one that does not read) and those written in the text.
+   */
+  judge(text: string, filters: readonly string[], kerml?: boolean): { apart: ((boolean | string)[] | null)[]; own: (boolean | string)[][] } | { refused: SysmlUnread } | { unported: string }
+  /** What an edit of a SysML view says (`sysmlViewChangeProblem`, `sysmlViewFiltered`), as the web app's worker answers it. */
+  viewEdit(workspace: unknown, view: string, change: unknown): { problem?: { field: string; problem: string }; filtered?: { shown: string[]; undecided?: unknown[] } } | { unported: string }
 }
 
 /** What OCL gives of one expression: its value as the hints print it, and whether it is true, or why that is undecided (`oclTruth`). */
@@ -462,6 +488,9 @@ interface CoreExports {
   session_tools(pointer: number, length: number): bigint
   session_kept(pointer: number, length: number): bigint
   ocl(pointer: number, length: number): bigint
+  sysml_read(pointer: number, length: number): bigint
+  sysml_judge(pointer: number, length: number): bigint
+  sysml_view_edit(pointer: number, length: number): bigint
 }
 
 /**
@@ -611,6 +640,11 @@ export async function loadCore(source: BufferSource | Response | PromiseLike<Res
       },
       ported: () => answered<string[]>(ask(core.session_tools, '')),
       kept: () => answered<{ kept: number }>(ask(core.session_kept, '')).kept,
+    },
+    sysml: {
+      read: (said, kerml = false) => answered(ask(core.sysml_read, { text: said, kerml })),
+      judge: (said, filters, kerml = false) => answered(ask(core.sysml_judge, { text: said, kerml, filters })),
+      viewEdit: (workspace, view, change) => answered(ask(core.sysml_view_edit, { workspace, view, change })),
     },
   }
 }

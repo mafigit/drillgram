@@ -1492,7 +1492,9 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
         navigate_to(session, &made, &view_id)?;
         return Ok(made);
     }
-    // A SysML v2 view (SysML 8/10): its data, and the boxes it exposes on it.
+    // A SysML v2 view (SysML 8/10): its data, and the boxes it exposes on it; its filters then
+    // applied to them, as an edit of it.
+    let mut filters = Vec::new();
     let mut change =
         json!({ "type": "viewAdded", "view": view_id, "name": args["name"], "copy": args["copy"] });
     if let Some(Value::Object(sysml)) = args.get("sysml") {
@@ -1500,14 +1502,9 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
         for one in &expose {
             box_of(ws, one)?;
         }
-        if sysml
-            .get("filters")
-            .and_then(Value::as_array)
-            .is_some_and(|f| !f.is_empty())
-        {
-            return Err(Fault::Unported(
-                "create_view of a SysML view with filters: the SysML text's evaluator works them out (sysmlViewFiltered)".into(),
-            ));
+        filters = texts(sysml, "filters");
+        if !filters.is_empty() {
+            readable(&json!({ "filters": filters }))?;
         }
         let mut data: Map<String, Value> = sysml
             .iter()
@@ -1520,12 +1517,51 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
         change["sysml"] = Value::Object(data);
         change["expose"] = json!(expose);
     }
+    // Two changes: where the core cannot say the second, it makes neither.
+    let before = (!filters.is_empty()).then(|| session.clone());
     if !session.commit(&change, at)? {
         return Ok(changed(false));
     }
-    let made = summary_of(session, |w| w.views.last())?;
+    let mut made = summary_of(session, |w| w.views.last())?;
+    if let (Some(before), Some(id)) = (before, made.get("id").and_then(Value::as_str)) {
+        let id = id.to_string();
+        if let Err(fault) = commit_sysml_view(session, &id, json!({ "filters": filters }), at) {
+            *session = before;
+            return Err(fault);
+        }
+        made = summary_of(session, |w| w.views.iter().find(|v| v.id == id))?;
+    }
     navigate_to(session, &made, &view_id)?;
     Ok(made)
+}
+
+/// `sysmlViewChangeProblem` of a change of a SysML view: refused in its words where a filter, a
+/// viewpoint or an alias does not read.
+fn readable(change: &Value) -> Result<(), Fault> {
+    match crate::sysml_text::views::change_problem(change).map_err(Fault::Unported)? {
+        Some((_, problem)) => refused(problem),
+        None => Ok(()),
+    }
+}
+
+/// The change of a SysML view's data made (`viewSysmlSet`), with what its filters now say of its
+/// boxes, as the web app's worker works it out (`sysmlViewFiltered`). Whether it changed anything.
+fn commit_sysml_view(
+    session: &mut Session,
+    id: &str,
+    change: Value,
+    at: &str,
+) -> Result<bool, Fault> {
+    let now = session.opened()?;
+    let filtered = crate::sysml_text::views::view_filtered(&now.workspace, id, &change)
+        .map_err(Fault::Unported)?;
+    let set = event(vec![
+        ("type", Some(json!("viewSysmlSet"))),
+        ("view", Some(json!(id))),
+        ("sysml", Some(change)),
+        ("filtered", filtered),
+    ]);
+    session.commit(&set, at)
 }
 
 /// `create_view` with `view_id`: a SysML view changed after it is made (SysML 8/10), moved into a
@@ -1561,24 +1597,42 @@ fn sysml_view_changed(
             target.name.as_deref().unwrap_or(&target.id)
         ));
     }
+    let mut made = false;
     if let Some(sysml) = args.get("sysml") {
         if sysml.get("expose").is_some() {
             return refused(
                 "expose names the boxes of a new view: place_box and remove_boxes_from_view change the boxes on this one.",
             );
         }
-        return Err(Fault::Unported(
-            "create_view changing a SysML view's data: the SysML text's parser reads the change (sysmlViewChangeProblem, sysmlViewFiltered)".into(),
-        ));
+        if let Some(metaclass) = sysml.get("metaclass")
+            && let Some(problem) = crate::sysml_views::metaclass_problem(target, metaclass)
+        {
+            return refused(format!("{problem}."));
+        }
+        let given = |key: &'static str| (key, sysml.get(key).cloned());
+        let change = event(
+            [
+                "filters",
+                "viewpoints",
+                "type",
+                "render",
+                "doc",
+                "aliases",
+                "metaclass",
+            ]
+            .map(given)
+            .to_vec(),
+        );
+        readable(&change)?;
+        made = commit_sysml_view(session, &target.id, change, at)?;
     }
-    let mut made = false;
     if moves {
         let change = event(vec![
             ("type", Some(json!("viewMoved"))),
             ("view", Some(json!(target.id))),
             ("into", to.map(|i| json!(i))),
         ]);
-        made = session.commit(&change, at)?;
+        made |= session.commit(&change, at)?;
     }
     let now = session.opened()?;
     let Some(view) = now.workspace.views.iter().find(|v| v.id == target_id) else {

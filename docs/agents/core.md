@@ -52,7 +52,8 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    seed of their own each run their floors held on one machine and failed on another (#105).
    `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
    The same run writes every OCL text the model's tests parse and every workspace whose
-   constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d).
+   constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d), and
+   every SysML v2 and KerML text they read to `corpus/out/sysml/` (#119).
    The scenes are a corpus of their own (#112): `pnpm scene:record` in `apps/web`, after this
    one, writes the scene of every view of every example and of every workspace of `corpus/out/`
    (`sceneOfView`, about 26,000, 1 GB with what follows, a minute) and its display list
@@ -126,7 +127,15 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    change the slots, the messages and the boxes the constraints are about; floors on the results
    that hold, break and are undecided too, and the order of the answers' keys compared as well
    (`canonical` sorts them). By hand, every one of those workspaces is checked whole
-   and constraint by constraint, and every field an answer can have must have occurred. Each ported tool by hand too, with its refusals, and
+   and constraint by constraint, and every field an answer can have must have occurred. SysML views
+   made with filters and changed after they are made likewise, in four families: on the texts of
+   the model's tests imported, on the corpus's workspaces with SysML views, on its histories, and
+   their arguments; floors on the views a filter took a box off, brought one onto or left one
+   undecided on. The reference asks a worker for these, and Node has no `Worker`:
+   `js/__tests__/sysmlWorker.ts` gives it one that loads the app's own
+   `workers/sysml.worker.ts` on the test's thread, asked by the app's own `lib/sysmlImport.ts`;
+   it stands in for the thread and the two message ports only, and clones every message as they
+   do. Each ported tool by hand too, with its refusals, and
    headless.spec.ts's cases that start with `add_box` on the core. `sessionNotPorted.json` is the
    ratchet: exactly the tools of `agentTools` the core does not port; it may only shrink.
 11. `js/__tests__/ocl.spec.ts`: OCL in the core (`src/ocl/`, slice 3d, below) against
@@ -140,6 +149,16 @@ has none of it; `release / smoke` in CI builds that image). `e2e/serve`, `e2e/se
    set. By hand: JavaScript's numbers and strings, order and identity, some 200 texts, most of
    which do not parse, texts nested as deep as anyone can write, definitions and interactions
    into one another, UML data that is not as the model writes it.
+12. `js/__tests__/sysmlText.spec.ts`: SysML v2's textual notation in the core (`src/sysml_text/`,
+   below) against `@drillgram/model/sysml-text` and its filters as they are, which need no page.
+   On every text the model's own tests read (3,943, 446 of which do not read) and nine broken
+   variants of each (cut, a token swapped, put in, taken out or doubled, names changed, a member of
+   another text put in; `sysmlTexts.ts`): the lossless tree, the text printed from it, every
+   element with what its names resolve to, or the error with its words, line, column and offset.
+   Filters, those written in the texts and seeded ones, on every element; edits of the SysML views
+   of the corpus and of the texts imported (`sysmlViewChangeProblem`, `sysmlViewFiltered`, asked as
+   the app's worker asks them). By hand: every letter of Unicode, texts nested up to 60,000 deep,
+   and what a filter can say.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
 (positions, sizes, …: `RECORDS`), where the order is compared too.
@@ -504,11 +523,28 @@ diagram, beside a view that shows it), a SysML view with its data and the boxes 
 moves a SysML view into a box or to the Overview (`edit.rs`). What these change is the reducer's
 (`boxes.rs`, `interactions.rs`, `timing.rs`, `frames.rs`, `sysml_views.rs`); what they answer is
 read as `read_diagram` reads it (`read.rs`: `stepsOf`, `interactionOf`).
-Not ported: a SysML view made with filters, and a SysML view's data changed after it is made
-(`create_view` with `view_id` and `sysml`): both need the SysML text's parser and evaluator
-(`sysmlViewChangeProblem`, `sysmlViewFiltered`, which the reference runs in a worker), a slice of
-their own; they answer `{unported}` before anything changes. In the seeded check only the family
-of SysML views stops there (39 of 700 starts on 2026-12-21).
+
+`create_view` of a SysML view with filters, and of one whose data is changed after it is made
+(`view_id` with `sysml`), run on SysML's textual notation in the core (`src/sysml_text/`, no
+crate): the lexer (`lexer.rs`), the parser with its lossless tree (`parser.rs`, `cst.rs`), its
+errors in the reference's words with line, column and offset in UTF-16 (`errors.rs`), the elements
+and what their names resolve to (`document.rs`), the filters evaluated (`filters.rs`), and what an
+edit of a view says of its boxes (`views.rs`, viewFiltered.ts and filterContext.ts). `core.sysml`
+(`sysml_read`, `sysml_judge` and `sysml_view_edit` through the boundary) asks them alone, for the
+differential. A view with filters is two changes in the log, as in the reference; where the core
+cannot say the second, it makes neither.
+
+- **Depth.** The reference recurses and goes as deep as its engine's stack, which depends on the
+  engine and on what ran before. The core counts steps (`parser.rs`, `document.rs`, `filters.rs`,
+  `views.rs`) and answers `{unported}` beyond: at least 100 brackets, blocks or conditions in one
+  another and 180 definitions each specialising the last, more than any text of the tests has.
+  Where the overflow is certain whatever the engine (a metadata value defined by itself), the
+  reference catches it and says that it does not evaluate it, and so does the core.
+- **More than four texts.** The reference joins the texts a view's boxes came from and keeps the
+  last four such texts it read, over every request (`READ` in filterContext.ts). With five or more
+  it reads one of them twice and no longer knows it as the same, so the filters a view inherits
+  and what it exposes there are left out, or not, by what was asked before. The core answers
+  `{unported}` for boxes of more than four texts.
 
 Slice 3c sized the cards (`text/card.rs`, Text layout above): every tool of slices 2, 3a and 3b
 that places or sizes a card answers for every kind of card, Markdown, UML, SysML, code elements

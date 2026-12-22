@@ -366,6 +366,67 @@ fn list_of<'v>(sysml: &'v Value, key: &str) -> Cow<'v, [Value]> {
     }
 }
 
+/// `sysmlViewMetaclassProblem`: why a view cannot become a view def, in words; nothing where it can,
+/// and a view def becomes a view whenever.
+pub(crate) fn metaclass_problem(view: &View, wanted: &Value) -> Option<String> {
+    let before = view.sysml.as_ref().and_then(|sysml| sysml.get("metaclass"));
+    let refused = wanted.as_str() == Some("ViewDefinition")
+        && before.and_then(Value::as_str) != Some("ViewDefinition")
+        && !view.positions.is_empty();
+    refused.then(|| {
+        format!(
+            "A view def exposes nothing in SysML 2.0: take the boxes off the view \"{}\" first, or keep it a view",
+            view.name.as_deref().unwrap_or(&view.id)
+        )
+    })
+}
+
+/// `changedSysmlView`: the SysML data of a view after a change, tidied: a list given replaces the one
+/// there, `null` takes a text off.
+pub(crate) fn changed_view(view: &View, before: &Value, change: &Value) -> Option<Value> {
+    let asked = |key: &str| change.as_object().and_then(|m| m.get(key));
+    let pick = |key: &str| match asked(key) {
+        None => before.get(key).cloned(),
+        Some(Value::Null) => None,
+        Some(given) => Some(given.clone()),
+    };
+    let list = |key: &str| match asked(key) {
+        None | Some(Value::Null) => before.get(key).cloned(),
+        Some(given) => Some(given.clone()),
+    };
+    // A view that exposes boxes stays a view (`sysmlViewMetaclassProblem`).
+    let metaclass = match asked("metaclass") {
+        None => before.get("metaclass").cloned(),
+        Some(wanted) => Some(if metaclass_problem(view, wanted).is_some() {
+            before.get("metaclass").cloned().unwrap_or(Value::Null)
+        } else {
+            wanted.clone()
+        }),
+    };
+    let mut wanted = before.as_object().cloned().unwrap_or_default();
+    let mut put = |key: &str, value: Option<Value>| match value {
+        Some(value) => {
+            wanted.insert(key.to_string(), value);
+        }
+        None => {
+            wanted.shift_remove(key);
+        }
+    };
+    put("metaclass", metaclass);
+    put("filters", list("filters"));
+    put("viewpoints", list("viewpoints"));
+    put("aliases", list("aliases"));
+    put("type", pick("type"));
+    put("render", pick("render"));
+    put("doc", pick("doc"));
+    tidy_view(&Value::Object(wanted))
+}
+
+/// `sameList`: whether a list of two views' SysML data is the same, none and an empty one alike.
+pub(crate) fn same_list(a: &Value, b: &Value, key: &str) -> bool {
+    list_of(a, key) == list_of(b, key)
+}
+
 /// `setSysmlView`: a view's SysML data edited, its notation as its rendering or type now says;
 /// with what its filters say (`filtered`), its cards those boxes. Unchanged for a view that is no
 /// SysML view, or when nothing changes.
@@ -392,54 +453,13 @@ pub fn set_view<'a>(
         }
         Some(change) => change,
     };
-    // `changedSysmlView`: a list given replaces the one there, `null` takes a text off.
-    let asked = |key: &str| change.as_object().and_then(|m| m.get(key));
-    let pick = |key: &str| match asked(key) {
-        None => before.get(key).cloned(),
-        Some(Value::Null) => None,
-        Some(given) => Some(given.clone()),
-    };
-    let list = |key: &str| match asked(key) {
-        None | Some(Value::Null) => before.get(key).cloned(),
-        Some(given) => Some(given.clone()),
-    };
-    // A view that exposes boxes stays a view (`sysmlViewMetaclassProblem`).
-    let metaclass = match asked("metaclass") {
-        None => before.get("metaclass").cloned(),
-        Some(wanted) => {
-            let refused = wanted.as_str() == Some("ViewDefinition")
-                && before.get("metaclass").and_then(Value::as_str) != Some("ViewDefinition")
-                && !view.positions.is_empty();
-            Some(if refused {
-                before.get("metaclass").cloned().unwrap_or(Value::Null)
-            } else {
-                wanted.clone()
-            })
-        }
-    };
-    let mut wanted = before.as_object().cloned().unwrap_or_default();
-    let mut put = |key: &str, value: Option<Value>| match value {
-        Some(value) => {
-            wanted.insert(key.to_string(), value);
-        }
-        None => {
-            wanted.shift_remove(key);
-        }
-    };
-    put("metaclass", metaclass);
-    put("filters", list("filters"));
-    put("viewpoints", list("viewpoints"));
-    put("aliases", list("aliases"));
-    put("type", pick("type"));
-    put("render", pick("render"));
-    put("doc", pick("doc"));
-    let Some(data) = tidy_view(&Value::Object(wanted)) else {
+    let Some(data) = changed_view(view, before, change) else {
         return Ok(Cow::Borrowed(ws));
     };
     let text = |of: &Value, key: &str| of.get(key).cloned();
     let same = ["filters", "viewpoints", "aliases"]
         .iter()
-        .all(|key| list_of(&data, key) == list_of(before, key))
+        .all(|key| same_list(&data, before, key))
         && ["type", "render", "doc", "metaclass"]
             .iter()
             .all(|key| text(&data, key) == text(before, key));

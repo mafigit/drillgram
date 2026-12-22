@@ -780,3 +780,24 @@ pub unsafe extern "C" fn session_kept(ptr: *const u8, len: usize) -> u64 {
 pub unsafe extern "C" fn ocl(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::ocl::ask::ocl_json) }
 }
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sysml_read(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::sysml_text::read_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sysml_judge(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::sysml_text::judge_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn sysml_view_edit(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::sysml_text::view_edit_json) }
+}

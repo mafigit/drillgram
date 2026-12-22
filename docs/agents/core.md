@@ -677,12 +677,6 @@ the differential.
   (`select(a, b | …)` on one item, then `b.name`), which the reference answers in the words of a
   TypeError; sorting by keys with no order among them; names every JavaScript object has where the
   reference looks them up on one; UML data and interactions that are not as the model writes them.
-- **One difference on purpose.** The reference keeps its checks by the model and the interactions
-  alone, though a reason can name an interaction, whose name is its view's: checked, the view
-  renamed, checked again, it says the old name (`oclCheck.ts`, `checked`). What it says then depends
-  on what was asked before, in any session of the process. The core answers for the workspace as
-  it is, which is what the reference says when it is asked afresh; a hand case of `ocl.spec.ts`
-  shows both, and the seeded families rename no view.
 
 In the seeded check no sequence stops (3000 of 3000 calls compared in each family on 2026-12-22).
 

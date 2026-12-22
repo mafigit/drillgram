@@ -426,8 +426,7 @@ describe('OCL at its edges', () => {
     else expect(why).toMatch(/^OCL /)
   })
 
-  it('checks a workspace as it is, where the reference can say an interaction\'s name of before its view was renamed', () => {
-    // A reason of a check names an interaction by its view; the reference keeps its answers by the model and the interactions alone.
+  it('checks a workspace as it is, after the view of an interaction that a reason names was renamed', () => {
     const named = recorded.flatMap((one) => one.workspaces).flatMap((ws) => {
       return ws.views.filter((view) => view.interaction !== undefined && view.name !== undefined).flatMap((view) => {
         const renamed = { ...ws, views: ws.views.map((one) => (one.id === view.id ? { ...one, name: 'Renamed afterwards' } : one)) }
@@ -436,10 +435,13 @@ describe('OCL at its edges', () => {
     })
     expect(named.length, 'workspaces whose answer names a view').toBeGreaterThan(0)
     for (const { ws, renamed } of named) {
-      const before = json(referenceChecks(ws))
+      // First what the reference says right after the workspace before, whose answer it keeps.
+      referenceChecks(ws)
       checkConstraints(ws)
-      expect(json(checkConstraints(renamed)), 'the reference, asked after the view was renamed, says what it said before').toBe(before)
-      expect(json(core.ocl.check(renamed)), 'the core says what the reference says when it is asked afresh').toBe(json(referenceChecks(renamed)))
+      const next = json(checkConstraints(renamed))
+      const afresh = json(referenceChecks(renamed))
+      expect(next, 'the reference, asked right after the workspace before').toBe(afresh)
+      expect(json(core.ocl.check(renamed)), 'the core').toBe(afresh)
     }
   })
 

@@ -9,6 +9,7 @@ import { callChecks } from './oclCalls'
 import { definitionsOf } from './oclDefinitions'
 import type { DeclaredContext } from './oclDefinitions'
 import { layered } from './oclLayers'
+import { namedInteractions } from './interactionOverview'
 import type { OclDefinition } from './oclLayers'
 import { stereotypeFor } from './profile'
 import type { UmlStereotype } from './profile'
@@ -30,10 +31,11 @@ import type { UmlStereotype } from './profile'
 //   (oclDefinitions.ts, oclLayers.ts); one that takes the name of a feature is a `conflict`. One
 //   of a stereotype (#44) by the stereotype's constraints, on its instance on each box.
 //
-// Worked out once per model and interactions (design.md: long work runs off the main thread, here
-// in the worker of the hints, and not again): the answer is kept for what it was worked out for,
-// the very objects and, through the worker, ones alike (`modelVersion`); a change of the views
-// alone (a card moved) asks nothing new.
+// Worked out once per model, interactions and names of these (design.md: long work runs off the main
+// thread, here in the worker of the hints, and not again): the answer is kept for what it was worked
+// out for, the very objects and, through the worker, ones alike (`version`). An interaction is called
+// what its view is, and a reason can say so; any other change of the views alone (a card moved) asks
+// nothing new.
 
 /** What a constraint is checked against: the objects of a class, the boxes of a metaclass, the boxes with a stereotype, one box or connection. */
 export type ConstraintLevel = 'instances' | 'model' | 'stereotype' | 'element'
@@ -279,23 +281,23 @@ function resultsOf(ws: Workspace, context: ConstraintContext, declared: OclConte
   return results
 }
 
-/**
- * A version of a model: the same text for a model alike. What the checks read is the model and
- * the interactions (their calls, #42), never where cards stand.
- */
-export function modelVersion(model: Model, interactions?: Workspace['interactions']): string {
-  return JSON.stringify(interactions === undefined ? model : [model, interactions])
+/** What the checks read of a workspace: the model, the interactions (their calls, #42) and what these are called, never where cards stand. */
+interface Read {
+  interactions: Workspace['interactions']
+  views: Workspace['views']
+  /** What the interactions are called (`namedInteractions`), as text: a ref names one by its view's name. */
+  names: string
 }
 
-const byModel = new WeakMap<Model, { interactions: Workspace['interactions']; checked: Checked }>()
+const byModel = new WeakMap<Model, Read & { checked: Checked }>()
 let last: { version: string; checked: Checked } | undefined
 const NOTHING: Checked = { checks: [], stereotypes: new Map() }
 
 /**
  * Every constraint of the workspace checked: its context, and what each element it is about says
  * of each invariant and derivation, each call of each pre- and postcondition; where one does not
- * parse or has no context, that; what is not checked. Kept for the model and the interactions:
- * asked again for them, or for ones alike, the very same answer.
+ * parse or has no context, that; what is not checked. Kept for the model, the interactions and
+ * their names: asked again for them, or for ones alike, the very same answer.
  */
 export function checkConstraints(ws: Workspace): ConstraintCheck[] {
   return checked(ws).checks
@@ -303,18 +305,21 @@ export function checkConstraints(ws: Workspace): ConstraintCheck[] {
 
 function checked(ws: Workspace): Checked {
   const kept = byModel.get(ws.model)
-  if (kept && kept.interactions === ws.interactions) return kept.checked
-  if (constraintsOf(ws.model).length === 0) return remember(ws, NOTHING)
-  const version = modelVersion(ws.model, ws.interactions)
-  if (last?.version === version) return remember(ws, last.checked)
+  const same = kept && kept.interactions === ws.interactions ? kept : undefined
+  if (same?.views === ws.views) return same.checked
+  if (constraintsOf(ws.model).length === 0) return NOTHING
+  const { interactions, views } = ws
+  const names = JSON.stringify(namedInteractions(ws))
+  const remember = (done: Checked) => {
+    byModel.set(ws.model, { interactions, views, names, checked: done })
+    return done
+  }
+  if (same?.names === names) return remember(same.checked)
+  const version = JSON.stringify([ws.model, interactions, names])
+  if (last?.version === version) return remember(last.checked)
   const done = check(ws)
   last = { version, checked: done }
-  return remember(ws, done)
-}
-
-function remember(ws: Workspace, done: Checked): Checked {
-  byModel.set(ws.model, { interactions: ws.interactions, checked: done })
-  return done
+  return remember(done)
 }
 
 /**

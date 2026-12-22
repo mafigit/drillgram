@@ -1,4 +1,6 @@
 import type { Point, Size } from '@drillgram/model'
+import { MOST_PLACES } from './formPlace'
+import { stepThrough } from './geometry'
 import type { Box } from './geometry'
 
 /** Between a card and the edge of the canvas or a panel, in px of the screen. */
@@ -51,9 +53,11 @@ export function placeInSight(o: {
     !cards.some((card) => overlaps({ x: p.x - gap, y: p.y - gap, width: size.width + 2 * gap, height: size.height + 2 * gap }, card)) && (o.allowed?.(p) ?? true)
   if (free(usual) && (seen(usual) || (o.beyond && !onCanvas(usual)))) return usual
 
-  const step = Math.max(grid, Math.ceil(STEP / zoom / grid) * grid)
   const [left, top] = [(EDGE - camera.x) / zoom + around.side, (EDGE - camera.y) / zoom + around.top]
   const [right, bottom] = [(room.width - EDGE - camera.x) / zoom - size.width - around.side, (room.height - EDGE - camera.y) / zoom - size.height - around.bottom]
+  const step = Math.max(grid, Math.ceil(stepThrough({ width: right - left, height: bottom - top }, STEP / zoom, MOST_PLACES) / grid) * grid)
+  // Where a number no longer tells a step from the next, no place on the grid is one of the canvas's.
+  if (left + step === left || top + step === top) return undefined
   let best: Point | undefined
   let nearest = Infinity
   for (let y = Math.ceil(top / grid) * grid; y <= bottom; y += step) {

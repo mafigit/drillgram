@@ -15,6 +15,14 @@ pub fn centre_of(b: &Rect) -> Point {
     }
 }
 
+/// `stepThrough`: the steps in which a room of this size is looked through for a place: `least`,
+/// larger only where that would be more than `most` places, which no canvas on a screen has.
+pub(crate) fn step_through(width: f64, height: f64, least: f64, most: f64) -> f64 {
+    let (across, down) = (js_max(0.0, width), js_max(0.0, height));
+    let places = js_max(least, ((across * down) / most).sqrt());
+    js_max(js_max(places, across / most), down / most)
+}
+
 /// `Math.max` and `Math.min` of two numbers: NaN wins, as in JavaScript.
 pub(crate) fn js_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {

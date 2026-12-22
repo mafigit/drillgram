@@ -129,6 +129,8 @@ export class Rules {
   readonly differing: string[] = []
   readonly slowest = new Map<string, number>()
   private differ = 0
+  /** What came to the checks later draws from a stream of its own: the diagrams and what is asked of them stay. */
+  private readonly later = seeded(226)
 
   constructor(
     private readonly core: Core,
@@ -291,9 +293,10 @@ export class Rules {
     const at = Math.floor(random() * screen.length)
     let card = screen[at]!
     // A card far larger than the canvas, or as large as a number can say.
-    if (random() < 0.08) {
-      const by = oneOf(random, [40, 1e6, 1e12, 1e200])
-      card = { x: card.x - random() * by * 200, y: card.y - (random() < 0.5 ? random() * by * 100 : 0), width: card.width * by, height: card.height * (random() < 0.5 ? by : 1) }
+    const { later } = this
+    if (later() < 0.08) {
+      const by = oneOf(later, [40, 1e6, 1e12, 1e200])
+      card = { x: card.x - later() * by * 200, y: card.y - (later() < 0.5 ? later() * by * 100 : 0), width: card.width * by, height: card.height * (later() < 0.5 ? by : 1) }
       counted(this.counts, 'a bar on a card far larger than the canvas')
     }
     const size = { width: oneOf(random, [180, 263.5, 340]), height: oneOf(random, [36, 44]) }
@@ -328,7 +331,9 @@ export class Rules {
       counted(this.counts, `a ${what} label placed`, placed?.places.size ?? 0)
       counted(this.counts, `a ${what} label waiting`, placed?.waiting.size ?? 0)
     }
-    const own = { labels: s.labels, obstacles, room, font: farLabelFont(zoom), ...(within && { within }) }
+    // One of a line without a route waits.
+    const loose = this.later() < 0.05 ? [{ id: 'loose', text: 'Uses', route: [], at: s.labels[0]!.at }] : []
+    const own = { labels: [...s.labels, ...loose], obstacles, room, font: farLabelFont(zoom), ...(within && { within }) }
     const far = this.same('farLabels', () => own, () => rules.farLabels(own, client), () => farLabels(own))
     count('far', far)
     const lit = { ...own, labels: s.labels.filter(() => random() < 0.4), font: Math.max(14, litFontAt(zoom)) }

@@ -860,8 +860,9 @@ port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `
 `farLabels.ts`, `barPlace.ts` and of what the web leaves to Vue Flow (rubber band, zoom about a point,
 `fitView`). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
 counts cards 64 at a time and passes over views that cannot be better (500 cards in 5 to 17 ms);
-what the reference would never finish, or throws on (a card a hundred screens wide under the bar, a
-label with no route), is `{unported}`, which `core.canvas` throws. Not here: where a form or a panel
+it answers for anything a number can say: a place beside a card, a line or on a canvas larger than
+any there is, is looked for in a bounded number of steps, as in the reference (`stepsOnCanvas`,
+`stepThrough`, `MOST_STEPS`; without them it filled the memory of the page). Not here: where a form or a panel
 goes (`formPlace.ts`, `clearOfForm.ts`), the camera marks, everything of the page, and all that glides.
 
 `session_tool(name, arguments)` answers as `runAgentTool` on a `sessionEditor` does, in its words

@@ -1174,12 +1174,6 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     throw tooMany()
   }
 
-  // A rule of the canvas on what is too large to be on one says so instead of an answer.
-  function ruled<T>(answer: unknown): T {
-    if (typeof answer === 'object' && answer !== null && 'unported' in answer) throw new CoreError(String(answer.unported))
-    return answer as T
-  }
-
   // For what is seldom asked a width of the client: a client that measures none says so.
   const noClient: ClientMeasure = () => {
     throw new CoreError('a run no font of the core draws needs the width a client measured')
@@ -1305,7 +1299,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       ported: () => answered<string[]>(ask(core.session_tools, '')),
       kept: () => answered<{ kept: number }>(ask(core.session_kept, '')).kept,
     },
-    canvas: canvasRules<ClientMeasure>((rule) => ruled(answered(ask(core.canvas_rule, rule))), (rule, measure) => ruled(measuredRounds(core.canvas_rule, rule, measure))),
+    canvas: canvasRules<ClientMeasure>((rule) => answered(ask(core.canvas_rule, rule)), <T,>(rule: object, measure: ClientMeasure) => measuredRounds(core.canvas_rule, rule, measure) as T),
     courses: { step: (request) => answered(ask(core.tutorial_step, request)) },
     layout: {
       snap: (request) => answered(ask(core.layout_snap, request)),

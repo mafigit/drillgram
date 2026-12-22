@@ -113,16 +113,9 @@ pub(crate) fn said(answer: impl Serialize) -> String {
     serde_json::to_string(&answer).expect("an answer is JSON")
 }
 
-fn or_unported(answer: Result<impl Serialize, String>) -> String {
-    match answer {
-        Ok(answer) => said(answer),
-        Err(why) => json!({ "unported": why }).to_string(),
-    }
-}
-
 /// `{op, …, widths?, forget?}` → what the rule answers (js/canvas.ts says it of each); `{needs}`
-/// where it measures text and lacks the width of a run no font of the core draws; `{unported: why}`
-/// for what is too large to be on a canvas; `{error}` for a request that is no rule.
+/// where it measures text and lacks the width of a run no font of the core draws; `{error}` for a
+/// request that is no rule.
 pub fn rule_json(input: &str) -> String {
     ruled(input).unwrap_or_else(|why| {
         json!({ "error": format!("the request is no rule of the canvas: {why}") }).to_string()
@@ -247,18 +240,18 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
         )),
         "sizes" => said(camera::sizes(o.of("zoom")?)),
         "shortLabel" => said(labels::short_label(&o.of::<String>("text")?)),
-        "farLabels" => or_unported(labels::far_labels(
+        "farLabels" => said(labels::far_labels(
             measure,
             &o.list("labels")?,
             &o.around()?,
         )),
-        "litLabels" => or_unported(labels::lit_labels(
+        "litLabels" => said(labels::lit_labels(
             measure,
             &o.list("labels")?,
             &o.around()?,
         )),
         "outOfTheWay" => said(labels::out_of_the_way(measure, o.of("far")?, &o.of("lit")?)),
-        "pointedLabel" => or_unported(labels::pointed_label(
+        "pointedLabel" => said(labels::pointed_label(
             measure,
             &o.of("label")?,
             &o.list("lines")?,
@@ -270,7 +263,7 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
             &o.of("place")?,
             o.of("font")?,
         )),
-        "placeBeside" => or_unported(bar::place_beside(&bar::Beside {
+        "placeBeside" => said(bar::place_beside(&bar::Beside {
             card: o.of("card")?,
             size: o.of("size")?,
             cards: o.list("cards")?,
@@ -280,7 +273,7 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
             panels: o.list("panels")?,
             room: o.of("room")?,
         })),
-        "placeDocked" => or_unported(bar::place_docked(&bar::Docked {
+        "placeDocked" => said(bar::place_docked(&bar::Docked {
             card: o.of("card")?,
             size: o.of("size")?,
             names: o.list("names")?,
@@ -334,14 +327,14 @@ mod tests {
     use super::rule_json;
 
     #[test]
-    fn a_request_that_is_no_rule_says_what_is_wrong_and_what_is_too_large_why() {
+    fn a_request_that_is_no_rule_says_what_is_wrong_and_what_no_canvas_has_is_answered() {
         let wrong = |request: &str| rule_json(request);
         assert!(wrong("[").contains("is no rule of the canvas"));
         assert!(wrong("{}").contains("`op` is missing"));
         assert!(wrong(r#"{"op":"paint"}"#).contains(r#"no rule is called \"paint\""#));
         assert!(wrong(r#"{"op":"sizes","zoom":"near"}"#).contains("`zoom`: invalid type"));
         let huge = r#"{"op":"placeBeside","card":{"x":0,"y":0,"width":1e9,"height":10},"size":{"width":200,"height":40},"room":{"width":900,"height":700}}"#;
-        assert!(rule_json(huge).starts_with(r#"{"unported":"a bar over a card"#));
+        assert!(rule_json(huge).starts_with(r#"{"x":"#));
     }
 
     #[test]

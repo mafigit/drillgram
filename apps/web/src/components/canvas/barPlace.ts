@@ -1,4 +1,5 @@
 import type { Point } from '@drillgram/model'
+import { stepThrough } from './geometry'
 import type { Box } from './geometry'
 
 /** How far the bar over a selected card may stand from the card, in px of the screen (#73). */
@@ -12,7 +13,33 @@ const GAPS = [12, 8, 16, 20, 24, 4]
 /** What standing on a later side costs, against a step aside along the first (px). */
 const SIDE_COST = 40
 
+/** The most steps tried along a side of a card: of 400,000 px, a hundred screens. */
+const MOST_STEPS = 100_000
+
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+/**
+ * The steps from the middle of a card's side that put the middle of the bar on the canvas (from
+ * `low` to `high`), to either side, at most `most` px from it: a card far larger than the canvas has
+ * millions of others. One to spare at either end; the place says itself whether it is on the canvas.
+ */
+function stepsOnCanvas(middle: number, low: number, high: number, most: number): [from: number, to: number][] {
+  const last = Math.floor(most / STEP)
+  const either: [number, number][] = [[low - middle, high - middle], [middle - high, middle - low]]
+  return either.flatMap(([near, far]): [number, number][] => {
+    const [from, to] = [Math.max(0, Math.floor(near / STEP) - 1), Math.min(last, Math.ceil(far / STEP) + 1)]
+    // Past what a number counts exactly there are no steps of 4 px.
+    return from <= to && to <= Number.MAX_SAFE_INTEGER ? [[from, Math.min(to, from + MOST_STEPS)]] : []
+  })
+}
+
+/** The steps of these ranges, each once, the smallest first. */
+function* stepsOf(ranges: [from: number, to: number][]): Generator<number> {
+  let next = 0
+  for (const [from, to] of ranges.sort((a, b) => a[0] - b[0])) {
+    for (next = Math.max(from, next); next <= to; next++) yield next * STEP
+  }
+}
 
 /**
  * Where the middle of the bar over a selected card goes beside it, at most `BAR_NEAR` px off, in
@@ -50,7 +77,11 @@ export function placeBeside(o: {
     const across = { most: card.width / 2 + halfW + aside, y: [card.y - gap - halfH, card.y + card.height + gap + halfH] }
     const down = { most: card.height / 2 + halfH + aside, x: [card.x + card.width + gap + halfW, card.x - gap - halfW] }
     const gapCost = 2 * Math.abs(gap - GAPS[0]!)
-    for (let step = 0; step <= Math.max(across.most, down.most); step += STEP) {
+    const ranges = [
+      ...stepsOnCanvas(middle.x, EDGE + halfW, room.width - EDGE - halfW, across.most),
+      ...stepsOnCanvas(middle.y, EDGE + halfH, room.height - EDGE - halfH, down.most),
+    ]
+    for (const step of stepsOf(ranges)) {
       for (const sign of step === 0 ? [1] : [1, -1]) {
         const off = sign * step
         if (step <= across.most) across.y.forEach((y, side) => add({ x: middle.x + off, y }, side * SIDE_COST + step + gapCost))
@@ -70,7 +101,7 @@ export function placeBeside(o: {
   return overLabels
 }
 
-/** The steps in which a place to dock is tried across the canvas (px): larger on a large canvas, to try at most DOCK_PLACES. */
+/** The steps in which a place to dock is tried across the canvas (px): larger on a large canvas, to try some DOCK_PLACES at most. */
 const DOCK_STEP = 4
 const DOCK_PLACES = 4000
 
@@ -95,7 +126,7 @@ export function placeDocked(o: {
   const hard = [card, ...o.names, ...(o.tools ? [o.tools] : [])]
   const middle = { x: card.x + card.width / 2, y: card.y + card.height / 2 }
   const span = (length: number, half: number) => Math.max(0, length - 2 * (half + EDGE))
-  const step = Math.max(DOCK_STEP, Math.sqrt((span(room.width, halfW) * span(room.height, halfH)) / DOCK_PLACES))
+  const step = stepThrough({ width: span(room.width, halfW), height: span(room.height, halfH) }, DOCK_STEP, DOCK_PLACES)
   const along = (length: number, half: number) => {
     const [low, high] = [half + EDGE, length - half - EDGE]
     if (high < low) return []

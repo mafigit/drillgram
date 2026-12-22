@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::fit::FAR_NAME_MOST;
 use crate::display::parts::timing_boxes;
 use crate::frames::Rect;
-use crate::js::{hypot, trim};
+use crate::js::{hypot, round, trim};
 use crate::model::{Point, Size};
 use crate::scene::ViewParts;
 use crate::scene::geometry::{centre_of, js_max, js_min};
@@ -35,9 +35,9 @@ const AIR_TAKEN: f64 = 16.0;
 const TIE: f64 = 3.0;
 /// Clear of each other by a gap, less a hair for the sums that put a label there.
 const HAIR: f64 = 1e-6;
-/// The most places tried along a piece of a line: one longer is none a diagram has, and the
-/// reference would not come to an end on it either.
-const MOST_STEPS: f64 = 1e6;
+/// The most places tried along a piece of a line, those nearest to where the engine put its label: a
+/// line of more than 110,000 px is longer than any diagram has.
+const MOST_STEPS: f64 = 10_000.0;
 
 /// `farLabelFont`: a label's own size near in, else at least `LEGIBLE_LABEL` px of the screen, in
 /// steps of 2; where that would be larger than a card's name it keeps its own size, and waits.
@@ -239,14 +239,8 @@ fn ground_of<'a>(
 
 /// `besideLine`: the places beside a line's pieces for a box of this size, `tie` off the piece on
 /// either side: its middle at the piece's, at the engine's place, `clear` from either end, and along
-/// the piece in steps of half its height. The nearest to `at` first.
-fn beside_line(
-    pieces: &[Rect],
-    size: Size,
-    tie: f64,
-    at: Point,
-    clear: f64,
-) -> Result<Vec<Rect>, String> {
+/// the piece in steps of half its height, `MOST_STEPS` at most about `at`. The nearest to `at` first.
+fn beside_line(pieces: &[Rect], size: Size, tie: f64, at: Point, clear: f64) -> Vec<Rect> {
     let step = size.height / 2.0;
     let mut places: Vec<(f64, Rect)> = Vec::new();
     for piece in pieces {
@@ -257,19 +251,21 @@ fn beside_line(
             (piece.x, piece.x + piece.width)
         };
         let half = if upright { size.height } else { size.width } / 2.0;
-        let count = ((high - low) / step).floor() + 1.0;
-        if count.is_nan() || count > MOST_STEPS {
-            return Err(format!("a label beside a line {} px long", high - low));
-        }
+        let along = if upright { at.y } else { at.x };
+        let last = ((high - low) / step).floor();
+        let about = round((along - low) / step);
+        let first = js_max(0.0, js_min(about - MOST_STEPS / 2.0, last - MOST_STEPS));
+        // As many as an array of that length has: none of what is no number.
+        let count = (js_min(last - first, MOST_STEPS) + 1.0) as usize;
         let fixed = [
             (low + high) / 2.0,
-            if upright { at.y } else { at.x },
+            along,
             low + clear + half,
             high - clear - half,
         ]
         .into_iter()
         .filter(|middle| *middle >= low && *middle <= high);
-        let steps = (0..count as usize).map(|i| low + i as f64 * step);
+        let steps = (0..count).map(|i| low + (first + i as f64) * step);
         for middle in fixed.chain(steps) {
             for before in [true, false] {
                 let (x, y) = match (upright, before) {
@@ -291,7 +287,7 @@ fn beside_line(
     }
     // A stable sort, as the browser's: of two as near, the one tried first.
     places.sort_by(|a, b| a.0.total_cmp(&b.0));
-    Ok(places.into_iter().map(|(_, place)| place).collect())
+    places.into_iter().map(|(_, place)| place).collect()
 }
 
 /// `placeLabel`: where a label goes, saying the first of `texts` that has room, clear of what is
@@ -305,7 +301,7 @@ fn place_label(
     texts: &[&str],
     ground: &Ground,
     taken: &[Rect],
-) -> Result<Option<(String, Rect)>, String> {
+) -> Option<(String, Rect)> {
     let scale = ground.scale;
     let own = &ground.lines[label.id.as_str()];
     let others: Vec<&Rect> = ground
@@ -318,10 +314,7 @@ fn place_label(
     let tie = TIE * scale;
     let reach = END * scale;
     let (Some(first), Some(last)) = (label.route.first(), label.route.last()) else {
-        return Err(format!(
-            "the label \"{}\" of a line without a route",
-            label.text
-        ));
+        return None;
     };
     // The ends of its own line stay in sight, its arrowhead too.
     let ends = [first, last].map(|end| Rect {
@@ -366,16 +359,16 @@ fn place_label(
             let place = if fits(&there) {
                 Some(there)
             } else {
-                beside_line(own, scaled, tie, label.at, reach + gap)?
+                beside_line(own, scaled, tie, label.at, reach + gap)
                     .into_iter()
                     .find(fits)
             };
             if let Some(place) = place {
-                return Ok(Some((text.to_string(), place)));
+                return Some((text.to_string(), place));
             }
         }
     }
-    Ok(None)
+    None
 }
 
 /// Each label, one after another, where `place_label` finds room for it saying one of `texts_of`
@@ -385,13 +378,13 @@ fn place_all<'a>(
     labels: &'a [FarLabelInput],
     texts_of: impl Fn(&'a FarLabelInput) -> Vec<&'a str>,
     ground: &Ground,
-) -> Result<Placed, String> {
+) -> Placed {
     let mut places: IndexMap<&str, FarLabel> = IndexMap::new();
     let mut waiting: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
     let mut taken: Vec<Rect> = Vec::new();
     for label in labels {
-        match place_label(measure, label, &texts_of(label), ground, &taken)? {
+        match place_label(measure, label, &texts_of(label), ground, &taken) {
             Some((text, place)) => {
                 taken.push(place);
                 let at = centre_of(&place);
@@ -401,33 +394,28 @@ fn place_all<'a>(
             None => {}
         }
     }
-    Ok(Placed {
+    Placed {
         places: places
             .into_iter()
             .map(|(id, place)| (id.to_string(), place))
             .collect(),
         waiting,
-    })
+    }
 }
 
 /// `farLabels`: far out, the labels of the whole view, each saying its words without the technology
 /// where it finds room; nothing where they are drawn at their own size.
-pub fn far_labels(
-    measure: &Measure,
-    labels: &[FarLabelInput],
-    around: &Around,
-) -> Result<Option<Placed>, String> {
+pub fn far_labels(measure: &Measure, labels: &[FarLabelInput], around: &Around) -> Option<Placed> {
     if around.font <= LABEL_FONT {
-        return Ok(None);
+        return None;
     }
     let ground = ground_of(labels.iter(), around, LEGIBLE_LABEL);
-    place_all(
+    Some(place_all(
         measure,
         labels,
         |label| vec![words_of(&label.text)],
         &ground,
-    )
-    .map(Some)
+    ))
 }
 
 fn whole_or_short(label: &FarLabelInput) -> Vec<&str> {
@@ -438,11 +426,7 @@ fn whole_or_short(label: &FarLabelInput) -> Vec<&str> {
 }
 
 /// `litLabels`: far out, the labels of a selected card's lines (#69), whole or in their short form.
-pub fn lit_labels(
-    measure: &Measure,
-    labels: &[FarLabelInput],
-    around: &Around,
-) -> Result<Placed, String> {
+pub fn lit_labels(measure: &Measure, labels: &[FarLabelInput], around: &Around) -> Placed {
     let ground = ground_of(labels.iter(), around, LIT_LABEL);
     place_all(measure, labels, whole_or_short, &ground)
 }
@@ -481,19 +465,19 @@ pub fn pointed_label(
     lines: &[FarLabelInput],
     around: &Around,
     taken: &[Rect],
-) -> Result<Option<FarLabel>, String> {
+) -> Option<FarLabel> {
     let others = lines.iter().filter(|line| line.id != label.id);
     let ground = ground_of([label].into_iter().chain(others), around, LIT_LABEL);
     let texts = whole_or_short(label);
     for taken in [taken, &[]] {
-        if let Some((text, place)) = place_label(measure, label, &texts, &ground, taken)? {
-            return Ok(Some(FarLabel {
+        if let Some((text, place)) = place_label(measure, label, &texts, &ground, taken) {
+            return Some(FarLabel {
                 text,
                 at: centre_of(&place),
-            }));
+            });
         }
     }
-    Ok(None)
+    None
 }
 
 /// `labelBoxesOf` (labelBoxes.ts): where the labels of a view's lines are drawn at their own size,

@@ -29,6 +29,12 @@ const AIR_TAKEN = 16
 const TIE = 3
 
 /**
+ * The most places tried along a piece of a line, those nearest to where the engine put its label: a
+ * line of more than 110,000 px, longer than any diagram has, filled the memory of the page.
+ */
+const MOST_STEPS = 10_000
+
+/**
  * The size a label is drawn at, px of the diagram: its own 12 near in, else at least LEGIBLE_LABEL
  * px of the screen, in steps of 2. A size that changes only in steps leaves the labels where they
  * are while the zoom glides. Where that would be larger than a card's name (below about 0.3),
@@ -145,7 +151,7 @@ function groundOf(labels: readonly FarLabelInput[], obstacles: readonly Box[], s
 /**
  * The places beside a line's pieces for a box of `size`, `tie` off the piece on either side: its
  * middle at the piece's, at the engine's place, `clear` from either end, and along the piece in
- * steps of half its height. The nearest to `at` first.
+ * steps of half its height, MOST_STEPS at most about `at`. The nearest to `at` first.
  */
 function besideLine(pieces: readonly Box[], size: { width: number; height: number }, tie: number, at: Point, clear: number): Box[] {
   const places: Box[] = []
@@ -154,7 +160,10 @@ function besideLine(pieces: readonly Box[], size: { width: number; height: numbe
     const upright = piece.width === 0
     const [low, high] = upright ? [piece.y, piece.y + piece.height] : [piece.x, piece.x + piece.width]
     const half = upright ? size.height / 2 : size.width / 2
-    const steps = Array.from({ length: Math.floor((high - low) / step) + 1 }, (_, i) => low + i * step)
+    const last = Math.floor((high - low) / step)
+    const about = Math.round(((upright ? at.y : at.x) - low) / step)
+    const first = Math.max(0, Math.min(about - MOST_STEPS / 2, last - MOST_STEPS))
+    const steps = Array.from({ length: Math.min(last - first, MOST_STEPS) + 1 }, (_, i) => low + (first + i) * step)
     const fixed = [(low + high) / 2, upright ? at.y : at.x, low + clear + half, high - clear - half].filter((middle) => middle >= low && middle <= high)
     for (const middle of [...fixed, ...steps]) {
       for (const side of [-1, 1]) {
@@ -172,13 +181,15 @@ function besideLine(pieces: readonly Box[], size: { width: number; height: numbe
 
 /**
  * Where a label goes, saying the first of `texts` that has room, clear of what is `taken`
- * already, or nothing where none has. It stays where the engine put it where it lies on nothing
+ * already, or nothing where none has, nor beside a line without a route. It stays where the engine put it where it lies on nothing
  * there and stands beside its own line, never on it (J42), at most TIE away; else it goes beside
  * its line, TIE away, as near the engine's place as it can (#79: further off it would belong to
  * no line). It stands where it crosses no other line where there is such a place; else across
  * one, whose piece its ground covers, as at its own size.
  */
 function placeLabel(label: FarLabelInput, texts: readonly string[], ground: Ground, taken: readonly Box[]): { text: string; box: Box } | undefined {
+  const [start, end] = [label.route[0], label.route.at(-1)]
+  if (!start || !end) return undefined
   const { room, obstacles, lines, scale } = ground
   const own = lines.get(label.id) ?? piecesOf(label.route)
   const others = [...lines].flatMap(([id, pieces]) => (id === label.id ? [] : pieces))
@@ -186,7 +197,7 @@ function placeLabel(label: FarLabelInput, texts: readonly string[], ground: Grou
   const tie = TIE * scale
   const reach = END * scale
   // The ends of its own line stay in sight, its arrowhead too.
-  const ends = [label.route[0]!, label.route.at(-1)!].map((end) => ({ x: end.x - reach, y: end.y - reach, width: 2 * reach, height: 2 * reach }))
+  const ends = [start, end].map((end) => ({ x: end.x - reach, y: end.y - reach, width: 2 * reach, height: 2 * reach }))
   // Beside its own line, tied to it: off it, and no further than TIE.
   const tied = (box: Box) => {
     const far = distanceTo(box, own)

@@ -1,4 +1,5 @@
 import type { Point } from '@drillgram/model'
+import { stepThrough } from './geometry'
 import type { Box } from './geometry'
 import { TOOLBAR_HEIGHT } from './fit'
 
@@ -8,6 +9,8 @@ const EDGE = 8
 const BESIDE = 12
 /** The steps in which a place is looked for when no side of the line has one (px). */
 const STEP = 16
+/** The most places looked at, in steps of 16 px those of a canvas of 51 million px: more than an 8K screen has. */
+export const MOST_PLACES = 200_000
 
 /**
  * The panels that float over the canvas (the key, the zoom buttons, the minimap, the title), those
@@ -76,8 +79,9 @@ export function placeForm(o: {
   // else the first free side, or the free place nearest.
   const wanted = sides[0]!
   const places: Point[] = []
-  for (let y = halfH + EDGE; y <= room.height - halfH - EDGE; y += STEP) {
-    for (let x = halfW + EDGE; x <= room.width - halfW - EDGE; x += STEP) if (free({ x, y })) places.push({ x, y })
+  const step = stepThrough({ width: room.width - 2 * (halfW + EDGE), height: room.height - 2 * (halfH + EDGE) }, STEP, MOST_PLACES)
+  for (let y = halfH + EDGE; y <= room.height - halfH - EDGE; y += step) {
+    for (let x = halfW + EDGE; x <= room.width - halfW - EDGE; x += step) if (free({ x, y })) places.push({ x, y })
   }
   const far = (p: Point) => Math.hypot(p.x - wanted.x, p.y - wanted.y)
   places.sort((a, b) => far(a) - far(b))

@@ -12,6 +12,16 @@ export function centreOf(box: Box): Point {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+/**
+ * The steps in which a room of this size is looked through for a place: `least`, larger only where
+ * that would be more than `most` places, which no canvas on a screen has. Without it a room as large
+ * as a number can say filled the memory of the page.
+ */
+export function stepThrough({ width, height }: { width: number; height: number }, least: number, most: number): number {
+  const [across, down] = [Math.max(0, width), Math.max(0, height)]
+  return Math.max(least, Math.sqrt((across * down) / most), across / most, down / most)
+}
+
 /** The middle of the stretch two ranges share, if they share one. */
 function sharedMiddle(a: number, aLength: number, b: number, bLength: number): number | undefined {
   const [start, end] = [Math.max(a, b), Math.min(a + aLength, b + bLength)]

@@ -50,11 +50,14 @@ import { writtenOn } from './writtenText'
 import { drawnDash, drawnText } from './drawnFigures'
 import { PIECE } from './nameBreaks'
 
-const props = defineProps<NodeProps<ObjectNode>>()
+const props = defineProps<Pick<NodeProps<ObjectNode>, 'id' | 'data' | 'selected' | 'width' | 'height'>>()
 
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
-const faded = inject(CANVAS_FADED)
+// Asked here for this card alone: the sets are made anew with every change, and read in the template
+// each of them drew every card again.
+const fadedCards = inject(CANVAS_FADED, undefined)
+const faded = computed(() => fadedCards?.value.has(props.id) === true)
 /** An agent just changed it (J7). */
 /** A sticky note is dragged over this card: let go, it sticks here (J69). */
 const noteTarget = inject(CANVAS_NOTE_TARGET, undefined)
@@ -603,7 +606,7 @@ const resized = ({ params }: OnResizeEnd) => {
     class="object-card group bg-card text-card-foreground relative flex size-full flex-col items-center rounded-xl border px-3 pt-4 pb-2 text-center shadow-xs transition-shadow duration-100 select-none hover:shadow-md"
     :class="{
       'ring-ring/60 ring-2': selected,
-      'is-faded': faded?.has(id),
+      'is-faded': faded,
       'bg-external': data.external,
       'is-external': data.external,
       'is-code': isCode,
@@ -1003,6 +1006,7 @@ const resized = ({ params }: OnResizeEnd) => {
     <Handle
       type="target"
       :position="Position.Left"
+      :is-connectable="!locked"
       :is-connectable-start="false"
       :is-valid-connection="mayEnd"
       class="drop-target"
@@ -1011,6 +1015,7 @@ const resized = ({ params }: OnResizeEnd) => {
     <Handle
       type="source"
       :position="Position.Right"
+      :is-connectable="!locked"
       class="connect-handle"
       :is-valid-connection="mayEnd"
       :class="{ invisible: locked || writing === 'text', 'is-passive': takesDrop, 'is-shown': selected || connection.inProgress }"

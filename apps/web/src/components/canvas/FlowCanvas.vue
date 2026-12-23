@@ -1,22 +1,59 @@
 <script setup lang="ts">
-import { markRaw } from 'vue'
-import { Background, EdgeLabelRenderer, VueFlow } from '@xyflow/vue'
+import { markRaw, toRef } from 'vue'
+import { Background, EdgeLabelRenderer, VueFlow, setupVueFlow, storeToRefs, useVueFlowStore } from '@xyflow/vue'
 import type { Connection, EdgeChange, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
 import { SNAP_GRID } from '../../session/places'
 import ConnectionEdge from './ConnectionEdge.vue'
-import ObjectNode from './ObjectNode.vue'
+import FlowCard from './FlowCard.vue'
 import { ALSO_SELECT, CARD_KEYS } from './editorCanvas'
 import type { CanvasGiven, CanvasTold } from './editorCanvas'
+import { useInPieces } from './inPieces'
+import { provideCards } from './surface'
+import type { ObjectNode as Card } from './types'
 
 // Vue Flow as a canvas of the editor's (editorCanvas.ts, #119): it owns pan, zoom, selection and
 // dragging, and draws cards and lines as components of ours. What it does not know of a diagram,
 // the frames, the layers of a sequence, the marks of a drag, comes in `over` and `under` and goes
 // with the camera; what stands on the canvas comes in the slot.
-defineProps<CanvasGiven>()
+const props = defineProps<CanvasGiven>()
 const emit = defineEmits<CanvasTold>()
 
-const nodeTypes = { object: markRaw(ObjectNode) }
+const nodeTypes = { object: markRaw(FlowCard) }
 const edgeTypes = { connection: markRaw(ConnectionEdge) }
+
+setupVueFlow()
+const { transform, dimensions } = storeToRefs(useVueFlowStore())
+/** Whether one of these places of a card is in sight. */
+function inSight(...cards: Card[]) {
+  const [x, y, zoom] = transform.value
+  const { width: wide, height: high } = dimensions.value
+  return cards.some(({ position, width, height }) => {
+    const [left, top] = [position.x * zoom + x, position.y * zoom + y]
+    return left < wide && top < high && left + Number(width) * zoom > 0 && top + Number(height) * zoom > 0
+  })
+}
+provideCards(toRef(props, 'nodes'))
+const cards = useInPieces(() => props.nodes, inSight)
+const lines = useInPieces(() => props.edges, () => true)
+
+/** What the canvas says of its cards, a selection or a drag: a card that waits to be drawn keeps the state it is to have. */
+function onCards(now: Card[]) {
+  const waiting = cards.waiting()
+  const pressed: string[] = []
+  if (waiting.size > 0) {
+    now = now.map((card) => {
+      const next = waiting.get(card.id)
+      if (!next) return card
+      if ((next.selected ?? false) === (card.selected ?? false)) return next
+      pressed.push(card.id)
+      return { ...next, selected: card.selected }
+    })
+  }
+  // Given a piece, Vue Flow says the list it has then: the one the editor has, no news to it.
+  if (now.length === props.nodes.length && now.every((card, at) => card === props.nodes[at])) return
+  cards.said(now, pressed)
+  emit('update:nodes', now)
+}
 
 const held = (cards: NodeDragEvent['nodes']) => cards.map(({ id, position: { x, y } }) => ({ id, at: { x, y } }))
 const onConnect = ({ source, target }: Connection) => emit('connect', { source, target })
@@ -35,8 +72,8 @@ const onCardMenu = ({ event, node }: NodeMouseEvent) => onMenu(event, node.id)
 
 <template>
   <VueFlow
-    :nodes="nodes"
-    :edges="edges"
+    :nodes="cards.drawn.value"
+    :edges="lines.drawn.value"
     :node-types="nodeTypes"
     :edge-types="edgeTypes"
     :min-zoom="minZoom"
@@ -50,10 +87,9 @@ const onCardMenu = ({ event, node }: NodeMouseEvent) => onMenu(event, node.id)
     :aria-label-config="CARD_KEYS"
     snap-to-grid
     :snap-grid="[SNAP_GRID, SNAP_GRID]"
-    :nodes-draggable="!frozen && !still"
-    :nodes-connectable="!frozen"
+    :nodes-draggable="!still"
     :pro-options="{ hideAttribution: true }"
-    @update:nodes="(now) => emit('update:nodes', now)"
+    @update:nodes="onCards"
     @connect="onConnect"
     @edges-change="onLines"
     @pane-click="emit('ground')"

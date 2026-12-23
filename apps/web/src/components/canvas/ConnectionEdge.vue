@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
-import { BaseEdge, EdgeLabelRenderer, EdgeText, useInternalNode } from '@xyflow/vue'
+import { BaseEdge, EdgeLabelRenderer, useInternalNode } from '@xyflow/vue'
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
 import type { Point } from '@drillgram/model'
 import { CARD, elbow, loopOf } from './geometry'
@@ -8,6 +8,7 @@ import type { Box } from './geometry'
 import { labelSize } from './labelSize'
 import LineForm from './LineForm.vue'
 import LineHint from './LineHint.vue'
+import LineLabel from './LineLabel.vue'
 import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
 import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
@@ -204,18 +205,7 @@ const hintAt = computed(() => {
       :class="{ 'is-near': data?.flowing || data?.keepLabel, 'is-lit': data?.flowing, 'is-legible': legible, 'is-placed': near || lit, 'is-waiting': waits, 'is-pointed': pointed }"
       :transform="farTransform"
     >
-      <!-- Keyed by what it says: Vue Flow measures its text when the words change but before they are
-           drawn, and a label that came in short stood where the whole one would have, off its place (#69). -->
-      <EdgeText
-        v-if="label"
-        :key="far?.text ?? String(label)"
-        :x="far?.at.x ?? line.labelX"
-        :y="far?.at.y ?? line.labelY"
-        :label="far?.text ?? label"
-        label-show-bg
-        :label-bg-padding="[6, 3]"
-        :label-bg-border-radius="4"
-      />
+      <LineLabel v-if="label" :text="far?.text ?? String(label)" :x="far?.at.x ?? line.labelX" :y="far?.at.y ?? line.labelY" :far="far !== undefined" />
     </g>
     <!-- Hints (J87): the line breaks a rule of its notation; pressed, the marker opens them. -->
     <LineHint v-if="hintAt && data?.hints" :hints="data.hints" v-bind="hintAt" />

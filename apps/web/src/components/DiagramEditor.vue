@@ -346,6 +346,7 @@ import { customIcon } from '@drillgram/model'
 import type { History } from '@drillgram/model'
 import LessonPanel from './tutorial/LessonPanel.vue'
 import { keepPreview, previewOfWorkspace } from '../lib/previews'
+import { sameData } from '../lib/sameData'
 import TutorialCatalogue from './tutorial/TutorialCatalogue.vue'
 import { useLesson } from '../composables/useLesson'
 import { bookmarkInWorkspace } from '../tutorials/bookmark'
@@ -2093,8 +2094,10 @@ function setNotation(value: string) {
   dispatch({ type: 'viewNotationSet', view: viewId.value, ...(isViewNotation(value) && { notation: value }) })
 }
 
+/** The cards that stand where the view puts them (a sequence): none of them is moved, locked or not. */
+let placedCards: ReadonlySet<string> = new Set()
 /** The cards as an action on one of them asks after them (canvas/selectionFocus.ts). */
-const actedOn = () => nodes.value.map((n) => ({ id: n.id, selected: n.selected, draggable: n.draggable, leavable: n.type === 'object' && (n.data as ObjectNode['data']).leavable }))
+const actedOn = () => nodes.value.map((n) => ({ id: n.id, selected: n.selected, draggable: !placedCards.has(n.id), leavable: n.type === 'object' && (n.data as ObjectNode['data']).leavable }))
 /** The cards "Leave off this view" on this one takes off (J94). */
 const leavingWith = (objectId: string) => leavingWithOf(actedOn(), objectId)
 
@@ -2161,7 +2164,8 @@ provide(CANVAS_ACTIONS, canvasActions)
 
 // Drawing: the canvas owns pan, zoom, selection and dragging (canvas/editorCanvas.ts). The workspace
 // stays the truth: nodes are rebuilt from it, and a finished drag is written back to it.
-const nodes = ref<ObjectNode[]>([])
+// A shallow list: a change of a card is another object in another list, never one inside it.
+const nodes = shallowRef<ObjectNode[]>([])
 /** Lets go of what is selected besides cards: a line, an item of a sequence or a timing diagram. */
 function letGoOfItems() {
   chosenLine.value = interactionSelected.value = timingSelected.value = undefined
@@ -2203,22 +2207,38 @@ function rebuildNodes() {
     frozen.value,
   )
   standing = cards.map(({ id, position: { x, y }, width, height, data: { name } }) => ({ id, name, x, y, width, height }))
-  nodes.value = cards.map(({ id, position, width, height, draggable, zIndex, drawn, data }) => ({
-    id,
-    type: 'object' as const,
-    position,
-    ...(draggable === false && { draggable }),
-    // A known size: Vue Flow need not measure the card before it shows it.
-    width,
-    height,
-    selected: selected.has(id),
-    // Vue Flow lifts a selected card by 1000: a sticky note or a port still lies over it.
-    ...(zIndex !== undefined && { zIndex }),
-    ariaLabel: data.name,
-    // Kept as drawn (J181): so marked for what reads the page.
-    ...(drawn && { domAttributes: { 'data-drawn': 'true' } as ObjectNode['domAttributes'] }),
-    data,
-  }))
+  // A card that is what it was stays the very object it was: the canvas draws one anew where it is given
+  // another. One that only stands elsewhere keeps what the canvas measured of it: without it Vue Flow takes
+  // the card for one that has just come, takes its lines away, measures it and draws them all once more.
+  const was = new Map(nodes.value.map((node) => [node.id, node]))
+  placedCards = new Set(cards.filter(({ draggable }) => draggable === false).map(({ id }) => id))
+  const locked = frozen.value ? { locked: { why: canvasActions.frozenWhy?.value } } : undefined
+  nodes.value = cards.map(({ id, position, width, height, draggable, zIndex, drawn, data: said }) => {
+    // Locked with the card, not for all of them at once: see FlowCard.vue.
+    const data: ObjectNode['data'] = { ...said, ...locked }
+    const node: ObjectNode = {
+      id,
+      type: 'object' as const,
+      position,
+      ...((draggable === false || locked) && { draggable: false }),
+      // A known size: Vue Flow need not measure the card before it shows it.
+      width,
+      height,
+      selected: selected.has(id),
+      // Vue Flow lifts a selected card by 1000: a sticky note or a port still lies over it.
+      ...(zIndex !== undefined && { zIndex }),
+      ariaLabel: data.name,
+      // Kept as drawn (J181): so marked for what reads the page.
+      ...(drawn && { domAttributes: { 'data-drawn': 'true' } as ObjectNode['domAttributes'] }),
+      data,
+    }
+    const old = was.get(id)
+    if (!old) return node
+    if (sameData(old.data, data)) node.data = old.data
+    if (sameData({ ...old, measured: undefined, dragging: undefined, resizing: undefined }, node)) return old
+    if (old.width === width && old.height === height) node.measured = old.measured
+    return node
+  })
 }
 watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, frozen, sequence, interactionLaid, timingLaid], rebuildNodes, { immediate: true })
 
@@ -2477,7 +2497,7 @@ function freePlaceNear(wanted: Point, size: Size = CARD, alsoTaken: readonly Box
 const noteOver = ref<string>()
 provide(CANVAS_NOTE_TARGET, noteOver)
 
-const isNoteCard = (id: string) => isStickyNote(workspace.value.model.objects.find((object) => object.id === id))
+const isNoteCard = (id: string) => noteIds.value.has(id)
 /** The sticky notes of the workspace: they make no frame of a group larger (J69). */
 const noteIds = computed(() => stickyNotes(workspace.value))
 
@@ -2579,6 +2599,8 @@ watch([workspace, viewId], clearErrors)
 const THINKING_AT_LEAST = 300
 /** How long the cards take to their new places, in ms: the glide in main.css with its delays. */
 const GLIDE = 750
+/** More cards than this stand in their places at once: a glide has the browser style each of them twice. */
+const GLIDING_AT_MOST = 300
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = shortLines.value) {
@@ -3226,59 +3248,69 @@ const faded = computed(() => focusOf({ cards: nodes.value.map((n) => n.id), sele
 const perspectiveFaded = computed(() => perspectiveFadedOf(nodes.value, perspectiveGroup.value))
 provide(CANVAS_FADED, computed(() => (perspectiveFaded.value.size === 0 ? faded.value.cards : new Set([...faded.value.cards, ...perspectiveFaded.value]))))
 
-const edges = computed<ConnectionEdge[]>(() => {
+/**
+ * The lines as the canvas is given them. One that says what it said stays the very object it was:
+ * the canvas draws a line anew where it is given another, and what is read here (the cards, the hints, the
+ * routes that come in) settles in several rounds after one change, for a line here and there.
+ */
+const edges = computed<ConnectionEdge[]>((before) => {
+  const was = new Map(before?.map((edge) => [edge.id, edge]))
   const name = new Map(workspace.value.model.objects.map((o) => [o.id, o.name]))
-  return links.value.map(({ id, from, to, label, colour, line, uml, sysml, lifted }) => ({
-    id,
-    source: from,
-    target: to,
-    type: 'connection',
-    label,
-    class: [faded.value.edges.has(id) && 'faded', agentTouched.value.has(id) && 'agent-touched'].filter(Boolean).join(' '),
-    // The line and its arrowhead in the connection's colour, the usual grey without one. A UML
-    // relationship draws its own ends (J89): a triangle, a diamond, an open arrow or none.
-    ...(!uml && !sysml && {
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        width: 16,
-        height: 16,
-        color: colour ? `var(--line-${colour})` : 'var(--muted-foreground)',
+  return links.value.map(({ id, from, to, label, colour, line, uml, sysml, lifted }) => {
+    const edge: ConnectionEdge = {
+      id,
+      source: from,
+      target: to,
+      type: 'connection',
+      label,
+      class: [faded.value.edges.has(id) && 'faded', agentTouched.value.has(id) && 'agent-touched'].filter(Boolean).join(' '),
+      // The line and its arrowhead in the connection's colour, the usual grey without one. A UML
+      // relationship draws its own ends (J89): a triangle, a diamond, an open arrow or none.
+      ...(!uml && !sysml && {
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 16,
+          height: 16,
+          color: colour ? `var(--line-${colour})` : 'var(--muted-foreground)',
+        },
+      }),
+      // A line of this diagram is reached by the keyboard (WCAG 2.1.1, J37): a button named after its
+      // ends and its label, not Vue Flow's `group` (the cards are those) nor its "edge". A lifted
+      // line is changed on the diagram its connections are on.
+      focusable: !lifted,
+      // Pressed or tapped (#72): Vue Flow's selection, kept here, as the lines are worked out anew.
+      selected: chosenLine.value === id,
+      ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
+      domAttributes: {
+        // `tabindex` in lower case: Vue Flow writes `tabIndex`, which an SVG element does not know.
+        // -1: the lines come after the cards, through the stop after them (canvas/lineFocus.ts).
+        ...(!lifted && { tabindex: '-1', role: 'button', 'aria-roledescription': undefined, 'aria-describedby': 'line-keys' }),
+        'data-testid': 'relationship',
+        ...(colour && { 'data-colour': colour }),
+        ...(line && { 'data-line': line }),
+        ...(lifted && { 'data-lifted': 'true' }),
+        ...(uml && { 'data-uml': uml.metaclass }),
+        ...(sysml && { 'data-sysml': sysml.metaclass }),
+        // The line of the flow's step that is being played (J13).
+        ...(playedLine.value?.id === id && { 'data-current': 'true' }),
+      } as ConnectionEdge['domAttributes'],
+      data: {
+        labelling: labelling.value === id,
+        colour,
+        line,
+        ...(lifted && { lifted }),
+        ...(uml && { uml }),
+        ...(sysml && { sysml }),
+        flowing: faded.value.flowing.has(id),
+        // A flow's numbered steps and a communication's messages are the diagram: their labels stay zoomed far out.
+        ...((flowView.value || communicationView.value) && { keepLabel: true }),
+        ...drawnRoutes.value.get(id),
+        ...(hintsHere.value.lines.has(id) && { hints: hintsHere.value.lines.get(id) }),
       },
-    }),
-    // A line of this diagram is reached by the keyboard (WCAG 2.1.1, J37): a button named after its
-    // ends and its label, not Vue Flow's `group` (the cards are those) nor its "edge". A lifted
-    // line is changed on the diagram its connections are on.
-    focusable: !lifted,
-    // Pressed or tapped (#72): Vue Flow's selection, kept here, as the lines are worked out anew.
-    selected: chosenLine.value === id,
-    ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
-    domAttributes: {
-      // `tabindex` in lower case: Vue Flow writes `tabIndex`, which an SVG element does not know.
-      // -1: the lines come after the cards, through the stop after them (canvas/lineFocus.ts).
-      ...(!lifted && { tabindex: '-1', role: 'button', 'aria-roledescription': undefined, 'aria-describedby': 'line-keys' }),
-      'data-testid': 'relationship',
-      ...(colour && { 'data-colour': colour }),
-      ...(line && { 'data-line': line }),
-      ...(lifted && { 'data-lifted': 'true' }),
-      ...(uml && { 'data-uml': uml.metaclass }),
-      ...(sysml && { 'data-sysml': sysml.metaclass }),
-      // The line of the flow's step that is being played (J13).
-      ...(playedLine.value?.id === id && { 'data-current': 'true' }),
-    } as ConnectionEdge['domAttributes'],
-    data: {
-      labelling: labelling.value === id,
-      colour,
-      line,
-      ...(lifted && { lifted }),
-      ...(uml && { uml }),
-      ...(sysml && { sysml }),
-      flowing: faded.value.flowing.has(id),
-      // A flow's numbered steps and a communication's messages are the diagram: their labels stay zoomed far out.
-      ...((flowView.value || communicationView.value) && { keepLabel: true }),
-      ...drawnRoutes.value.get(id),
-      ...(hintsHere.value.lines.has(id) && { hints: hintsHere.value.lines.get(id) }),
-    },
-  }))
+    }
+    const old = was.get(id)
+    return old && sameData(old, edge) ? old : edge
+  })
 })
 
 // Deleting: on the first view of its box a card's object leaves the model, with its connections,
@@ -3736,6 +3768,9 @@ const diagramFits = ref(true)
 const minimap = computed(() =>
   minimapOf({ cards: nodes.value.length, cornerTaken: Boolean(cornerTaken.value), ownList: Boolean(flowView.value || interactionView.value || communicationView.value || timingView.value), marks: Object.keys(cameraMarks.value).length, fits: diagramFits.value }),
 )
+// Asked here and not in the minimap's slot: each card there is drawn anew with what it reads, and the list is another with every change.
+const firstCard = computed(() => nodes.value[0]?.id)
+const lastCard = computed(() => nodes.value.at(-1)?.id)
 const minimapRoom = computed(() => minimap.value.room)
 const minimapKept = computed(() => minimap.value.kept)
 const minimapShown = computed(() => minimap.value.shown)
@@ -3841,7 +3876,7 @@ function travel(to: number, confirm = false) {
   const saved = confirm ? store.goToSaved(to) : store.goTo(to)
   const now = history.value.cursor
   if (now === from) return saved
-  if (viewId.value === before.id && movesCards(before.view, view.value)) {
+  if (viewId.value === before.id && nodes.value.length <= GLIDING_AT_MOST && movesCards(before.view, view.value)) {
     travelling.value = true
     clearTimeout(travelEnd)
     travelEnd = setTimeout(() => (travelling.value = false), GLIDE)
@@ -4745,7 +4780,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                  minimap's picture is in the diagram's own measures, so the frame fits as it is. -->
             <template #node-object="card">
               <rect
-                v-if="boundary && card.id === nodes[0]?.id"
+                v-if="boundary && card.id === firstCard"
                 data-testid="minimap-frame"
                 class="minimap-frame"
                 :x="boundary.x"
@@ -4764,7 +4799,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :height="card.dimensions.height"
                 rx="12"
               />
-              <MinimapMarks v-if="card.id === nodes.at(-1)?.id" :marks="cameraMarks" :lit="marksLit" :width="180" :height="120" />
+              <MinimapMarks v-if="card.id === lastCard" :marks="cameraMarks" :lit="marksLit" :width="180" :height="120" />
             </template>
           </component>
           <!-- The title and, beside it, the views of this box: in one row, so that the panel

@@ -119,7 +119,7 @@ useEventListener(strip, 'scroll', measure, { passive: true })
 useResizeObserver(strip, () => showCurrent())
 onMounted(showCurrent)
 watch(
-  () => [props.current, props.views.length],
+  [() => props.current, () => props.views.length],
   async () => {
     await nextTick()
     showCurrent()

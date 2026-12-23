@@ -6,17 +6,24 @@ import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_HINTS, h
 // What a card has to say of itself: how many decisions are about its box (J101) and which hints
 // (J87), each a button that lists them, and that an agent just changed it (J7). They stand in the card's own element on the canvas, whichever
 // canvas that is.
+const NONE: readonly string[] = []
+
 const props = defineProps<{ id: string; name: string }>()
 
 const actions = inject(CANVAS_ACTIONS)
 /** What the hints about this card say (J87): a marker beside "Open", pressed it opens them. */
 const hintsOf = inject(CANVAS_HINTS, undefined)
-const hints = computed(() => hintsOf?.value.get(props.id) ?? [])
+const hints = computed<readonly string[]>((before) => {
+  const now = hintsOf?.value.get(props.id) ?? NONE
+  // The hints are worked out anew with every change: the same ones are no reason to draw the marks again.
+  return before?.length === now.length && before.every((hint, at) => hint === now[at]) ? before : now
+})
 /** How many decisions are about this card's box (J101): a badge on its top edge, pressed it lists them. */
 const decisionsOf = inject(CANVAS_DECISIONS, undefined)
 const decisions = computed(() => decisionsOf?.value.get(props.id) ?? 0)
 /** What an agent just changed. */
-const agentTouched = inject(CANVAS_AGENT_TOUCHED, undefined)
+const touchedCards = inject(CANVAS_AGENT_TOUCHED, undefined)
+const agentTouched = computed(() => touchedCards?.value.has(props.id) === true)
 </script>
 
 <template>
@@ -54,7 +61,7 @@ const agentTouched = inject(CANVAS_AGENT_TOUCHED, undefined)
   </button>
 
   <!-- An agent just changed it (J7): an ink ring that fades (main.css). -->
-  <span v-if="agentTouched?.has(id)" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
+  <span v-if="agentTouched" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
 </template>
 
 <style scoped>

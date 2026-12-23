@@ -55,11 +55,22 @@ export const ownSurface = () => inject(KEY, undefined)
 /** Makes this component the canvas of what it holds. */
 export const provideSurface = (surface: CanvasSurface) => provide(KEY, surface)
 
+const CARDS: InjectionKey<Readonly<Ref<readonly Placed[]>>> = Symbol('cards of the canvas')
+
+/**
+ * Makes these the cards of Vue Flow's canvas for what stands on it: where they are to be. Vue Flow
+ * itself is given them in pieces (inPieces.ts), and a camera that asked it would show where some were.
+ */
+export const provideCards = (cards: Readonly<Ref<readonly Placed[]>>) => provide(CARDS, cards)
+
 /** The canvas this component stands on. */
 export function useCanvasSurface(): CanvasSurface {
   const own = ownSurface()
   if (own) return own
-  const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
+  const { zoomIn, zoomOut, fitView, setViewport, setCenter, ...flow } = useVueFlow()
+  const getNodes = inject(CARDS, flow.getNodes)
+  const byId = computed(() => new Map(getNodes.value.map((card) => [card.id, card])))
+  const getNode = (id: string) => byId.value.get(id)
   const { transform, dimensions, vueFlowRef, minZoom, maxZoom } = storeToRefs(useVueFlowStore())
   return { root: vueFlowRef, transform, dimensions, minZoom, maxZoom, getNodes, getNode, setViewport, setCenter, zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), fitView }
 }

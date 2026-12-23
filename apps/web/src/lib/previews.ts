@@ -33,10 +33,11 @@ export function previewOfWorkspace(ws: Workspace): Preview | undefined {
   const top = Math.min(...placed.map(([, at]) => at.y))
   const boxes = placed.map(([id, at]): [number, number, number, number] => [Math.round(at.x - left), Math.round(at.y - top), size(id).width, size(id).height])
   const middles = new Map(placed.map(([id], at) => [id, [boxes[at]![0] + boxes[at]![2] / 2, boxes[at]![1] + boxes[at]![3] / 2] as const]))
+  const connections = new Map(ws.model.connections.map((one) => [one.id, one]))
   const lines: [number, number, number, number][] = []
   for (const id of view.connections) {
     if (lines.length >= PREVIEW_LINES) break
-    const line = ws.model.connections.find((one) => one.id === id)
+    const line = connections.get(id)
     const [from, to] = [line && middles.get(line.from), line && middles.get(line.to)]
     if (from && to) lines.push([Math.round(from[0]), Math.round(from[1]), Math.round(to[0]), Math.round(to[1])])
   }

@@ -11,7 +11,7 @@ import { INSIDE_SHOWN } from '../../scene/kinds'
 export { INSIDE_SHOWN }
 
 /** A model object as Vue Flow draws it: a card of the scene (scene/cards.ts). */
-export type ObjectNode = Node<CardData, 'object'>
+export type ObjectNode = Node<CardData & { /** Nothing on it is changed now (J66), and why where that needs a word (J149). */ locked?: { why?: string } }, 'object'>
 
 /** A connection as Vue Flow draws it. */
 export type ConnectionEdge = Edge<

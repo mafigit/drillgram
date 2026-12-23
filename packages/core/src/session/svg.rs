@@ -549,7 +549,7 @@ pub(crate) fn export_svg(session: &mut Session, measure: &Measure) -> Answered {
     let icons: std::collections::HashSet<String> = session.platform.icons.keys().cloned().collect();
     let width = |text: &str, role: Role| measure.width(role, text);
     let drawing = crate::display::Drawing::new(&width, &icons);
-    let list = crate::display::display_list_of(&scene, &drawing)?;
+    let list = crate::display::display_list_of(&scene, &drawing);
     if !measure.needs().is_empty() {
         return Ok(Value::Null);
     }

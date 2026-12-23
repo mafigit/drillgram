@@ -570,15 +570,14 @@ pub fn picture_of_view(
         return Ok(None);
     }
     let drawing = Drawing::live(measure, icons, input.icon_title);
-    picture_of(laid, &drawing, before).map(Some)
+    Ok(Some(picture_of(laid, &drawing, before)))
 }
 
-/// `pictureOfView`: a view as a live canvas paints it; "not ported" for a card's Markdown the core
-/// does not read as the reference does.
+/// `pictureOfView`: a view as a live canvas paints it.
 ///
 /// `before`: the pieces of the picture before, drawn with the same, a lock too; what was drawn from
 /// what is the same now is taken over.
-pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Applied<Picture> {
+pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture {
     let LaidOut {
         scene,
         names,
@@ -706,19 +705,18 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Applied
             _ => unreachable!("a card is drawn from a card"),
         });
     }
-    drawing.read()?;
     let mut arrowheads: Vec<Arrowhead> = Vec::new();
     for item in made.pieces.iter().flat_map(|drawn| &drawn.piece.items) {
         if let Some(end) = item.end.as_ref().filter(|end| !arrowheads.contains(end)) {
             arrowheads.push(end.clone());
         }
     }
-    Ok(Picture {
+    Picture {
         credits,
         title: scene.title,
         arrowheads,
         pieces: made.pieces,
-    })
+    }
 }
 
 /// A lifeline, a participant's or a sequence diagram's.

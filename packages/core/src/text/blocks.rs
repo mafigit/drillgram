@@ -7,19 +7,17 @@
 //! its lines, which do not break; a rule 1 px. Bold is the font at 600 (the 700 asked for is drawn
 //! by the 600 face, no bolder), inline code Geist Mono at 10 px with 3 px of padding each side.
 //!
-//! The text is read as `display::markdown` reads it (pulldown-cmark, with what it does not read as
-//! markdown-it does answering why), but for a line of dashes under a paragraph: a rule to
-//! markdown-it, which reads no setext headings here, a heading to pulldown-cmark.
+//! `crate::markdown` reads the text.
 //!
 //! Lengths in em are a browser's layout units, 1/64 px, cut down (4.95 px is 4.9375).
 //!
 //! Not laid out (`unported`): pictures, an empty list item and one whose first block is not text
 //! (where its marker stands then), a block of code wider than the card where its height matters (a
-//! scrollbar may take room under it), what the core's reader does not read as markdown-it does (tables among it).
-
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+//! scrollbar may take room under it), a table (its columns share the room by what is in them).
 
 use std::cell::Cell;
+
+use crate::markdown::{self, Mark, Span};
 
 use super::flow::{Run, Why, cut, laid};
 use super::measure::Measure;
@@ -79,14 +77,6 @@ struct Item {
     blocks: Vec<Block>,
 }
 
-/// What is being read: the blocks open, innermost last.
-enum Open {
-    Root(Vec<Block>),
-    List(bool, Vec<Item>),
-    Item(Item),
-    Quote(Vec<Block>),
-}
-
 /// The style of the inline text being read.
 #[derive(Default)]
 struct Style {
@@ -124,220 +114,69 @@ impl Style {
     }
 }
 
-fn level(level: HeadingLevel) -> u8 {
-    match level {
-        HeadingLevel::H1 => 1,
-        HeadingLevel::H2 => 2,
-        HeadingLevel::H3 => 3,
-        HeadingLevel::H4 => 4,
-        HeadingLevel::H5 => 5,
-        HeadingLevel::H6 => 6,
-    }
-}
-
-/// Where the reading is in a list item, as `display::markdown` tracks it: just started, in its
-/// first paragraph, or neither. Its first inline run may be a task.
-#[derive(Clone, Copy, PartialEq)]
-enum Place {
-    Item,
-    Paragraph,
-    Elsewhere,
-}
-
-/// Puts a block into what is open: the text, a quote, a list item.
-fn put(open: &mut [Open], block: Block) {
-    match open.last_mut() {
-        Some(Open::Root(blocks) | Open::Quote(blocks)) => blocks.push(block),
-        Some(Open::Item(item)) => item.blocks.push(block),
-        _ => unreachable!("a block in a list, not in its item"),
-    }
-}
-
-/// Ends the text being read, a paragraph's or a tight item's, as a block.
-fn ended(open: &mut [Open], said: &mut Option<Vec<Vec<Run>>>) {
-    if let Some(lines) = said.take() {
-        put(open, Block::Text(lines));
-    }
-}
-
-/// The blocks of a text as markdown-it renders them.
-fn read(text: &str, base: Base) -> Result<Vec<Block>, Why> {
-    if let Some(why) = crate::display::markdown::unread(text) {
-        return Err(why);
-    }
-    let mut open = vec![Open::Root(Vec::new())];
-    // The inline text being read, its lines: none outside a paragraph, a heading or an item's text.
-    let mut said: Option<Vec<Vec<Run>>> = None;
-    let mut code: Option<String> = None;
-    let mut style = Style::default();
-    let mut place = Place::Elsewhere;
-    // How much of a task's mark is still to be left out of the text.
-    let mut skip = 0usize;
-    for (event, range) in Parser::new_ext(text, Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
-        let inline = code.is_none()
-            && matches!(
-                event,
-                Event::Text(_)
-                    | Event::Code(_)
-                    | Event::SoftBreak
-                    | Event::HardBreak
-                    | Event::Start(
-                        Tag::Emphasis
-                            | Tag::Strong
-                            | Tag::Strikethrough
-                            | Tag::Link { .. }
-                            | Tag::Image { .. }
-                    )
-                    | Event::End(
-                        TagEnd::Emphasis
-                            | TagEnd::Strong
-                            | TagEnd::Strikethrough
-                            | TagEnd::Link
-                            | TagEnd::Image
-                    )
-            );
-        let in_item = place != Place::Elsewhere;
-        place = match (&event, place) {
-            (Event::Start(Tag::Item), _) => Place::Item,
-            (Event::Start(Tag::Paragraph), Place::Item) => Place::Paragraph,
-            _ => Place::Elsewhere,
-        };
-        if inline {
-            // The text of a tight list item has no paragraph of its own.
-            let line = said.get_or_insert_with(|| vec![Vec::new()]);
-            // markdown-it's task rule: the first run of a list item's paragraph, starting with a
-            // box. An escaped bracket is none: its text starts after the backslash.
-            let escaped = text[..range.start].ends_with('\\');
-            let task = crate::display::markdown::task_box(&text[range.start..]).is_some();
-            if in_item && task && !escaped {
-                if let Some(Open::Item(item)) = open.last_mut() {
-                    item.task = true;
-                }
-                let line = line.last_mut().expect("a line");
-                line.push(Run {
-                    text: String::new(),
-                    font: style.font(base, false),
-                    italic: false,
-                    strong: false,
-                    code: false,
-                    atom: Some(TASK_BOX),
-                });
-                line.push(style.run(base, " ", false));
-                skip = 4;
-            }
+/// A text's runs, by the lines its breaks make.
+fn lines_of(text: &[Span], base: Base, style: &mut Style) -> Result<Vec<Vec<Run>>, Why> {
+    let mut lines = vec![Vec::new()];
+    for span in text {
+        let line = lines.last_mut().expect("a line");
+        match span {
+            Span::Text(said) => line.push(style.run(base, said, false)),
+            Span::Code(said) => line.push(style.run(base, said, true)),
+            Span::Break => lines.push(Vec::new()),
+            Span::Picture(_) => return Err("a picture"),
+            Span::Open(Mark::Strong) => style.strong += 1,
+            Span::Close(Mark::Strong) => style.strong -= 1,
+            Span::Open(Mark::Slanted) => style.em += 1,
+            Span::Close(Mark::Slanted) => style.em -= 1,
+            Span::Open(Mark::Struck | Mark::Link(_))
+            | Span::Close(Mark::Struck | Mark::Link(_)) => {}
         }
-        match event {
-            Event::Text(t) => match code.as_mut() {
-                Some(code) => code.push_str(&t),
-                None => {
-                    let mut chars = t.chars();
-                    while skip > 0 && chars.next().is_some() {
-                        skip -= 1;
-                    }
-                    let line = said.as_mut().and_then(|s| s.last_mut()).expect("a line");
-                    line.push(style.run(base, chars.as_str(), false));
-                }
-            },
-            Event::Code(t) => {
-                if text[range.clone()].contains('\n') {
-                    return Err("a code span over lines");
-                }
-                let line = said.as_mut().and_then(|s| s.last_mut()).expect("a line");
-                line.push(style.run(base, &t, true));
+    }
+    Ok(lines)
+}
+
+/// The blocks of a text with the font of each of their runs.
+fn styled(blocks: &[markdown::Block], base: Base, style: &mut Style) -> Result<Vec<Block>, Why> {
+    let block = |block: &markdown::Block| -> Result<Block, Why> {
+        Ok(match block {
+            markdown::Block::Paragraph(text) => Block::Text(lines_of(text, base, style)?),
+            markdown::Block::Heading(level, text) => {
+                style.heading = Some(*level);
+                let lines = lines_of(text, base, style)?;
+                style.heading = None;
+                Block::Heading(*level, lines)
             }
-            Event::SoftBreak | Event::HardBreak => {
-                said.as_mut().expect("a paragraph").push(Vec::new());
+            markdown::Block::Rule => Block::Rule,
+            // Each line ends with a line break; a last line without one is a line too.
+            markdown::Block::Code(text) => {
+                let lines = text.split_inclusive('\n');
+                let line = |line: &str| line.strip_suffix('\n').unwrap_or(line).to_string();
+                Block::Code(lines.map(line).collect())
             }
-            Event::Start(Tag::Paragraph) => {
-                ended(&mut open, &mut said);
-                said = Some(vec![Vec::new()]);
-            }
-            Event::End(TagEnd::Paragraph) => ended(&mut open, &mut said),
-            Event::Start(Tag::Heading { level: at, .. }) => {
-                ended(&mut open, &mut said);
-                // A line of dashes under a paragraph: a rule to markdown-it, which reads no setext
-                // headings here (`lheading` is off); `=` under one the reader refuses.
-                let setext = !text[range.clone()].trim_start_matches(' ').starts_with('#');
-                style.heading = (!setext).then(|| level(at));
-                said = Some(vec![Vec::new()]);
-            }
-            Event::End(TagEnd::Heading(_)) => {
-                let lines = said.take().unwrap_or_default();
-                match style.heading.take() {
-                    Some(at) => put(&mut open, Block::Heading(at, lines)),
-                    None => {
-                        put(&mut open, Block::Text(lines));
-                        put(&mut open, Block::Rule);
-                    }
-                }
-            }
-            Event::Start(Tag::Strong) => style.strong += 1,
-            Event::End(TagEnd::Strong) => style.strong -= 1,
-            Event::Start(Tag::Emphasis) => style.em += 1,
-            Event::End(TagEnd::Emphasis) => style.em -= 1,
-            Event::Start(Tag::Strikethrough | Tag::Link { .. })
-            | Event::End(TagEnd::Strikethrough | TagEnd::Link) => {}
-            Event::Start(Tag::BlockQuote(_)) => {
-                ended(&mut open, &mut said);
+            markdown::Block::Quote(blocks) => {
                 style.quote += 1;
-                open.push(Open::Quote(Vec::new()));
-            }
-            Event::End(TagEnd::BlockQuote(_)) => {
-                ended(&mut open, &mut said);
+                let blocks = styled(blocks, base, style)?;
                 style.quote -= 1;
-                let Some(Open::Quote(blocks)) = open.pop() else {
-                    unreachable!("a quote closed that is open");
-                };
-                put(&mut open, Block::Quote(blocks));
+                Block::Quote(blocks)
             }
-            Event::Start(Tag::List(first)) => {
-                ended(&mut open, &mut said);
-                open.push(Open::List(first.is_some(), Vec::new()));
-            }
-            Event::End(TagEnd::List(_)) => {
-                let Some(Open::List(numbered, items)) = open.pop() else {
-                    unreachable!("a list closed that is open");
-                };
-                put(&mut open, Block::List(numbered, items));
-            }
-            Event::Start(Tag::Item) => open.push(Open::Item(Item::default())),
-            Event::End(TagEnd::Item) => {
-                ended(&mut open, &mut said);
-                let Some(Open::Item(item)) = open.pop() else {
-                    unreachable!("an item closed that is open");
-                };
-                match open.last_mut() {
-                    Some(Open::List(_, items)) => items.push(item),
-                    _ => unreachable!("an item outside a list"),
+            markdown::Block::List(list) => {
+                let mut items = Vec::new();
+                for item in &list.items {
+                    let task = item.task.is_some();
+                    let mut blocks = styled(&item.blocks, base, style)?;
+                    if task && let Some(Block::Text(lines)) = blocks.first_mut() {
+                        let mut mark = style.run(base, "", false);
+                        mark.atom = Some(TASK_BOX);
+                        lines[0].splice(0..0, [mark, style.run(base, " ", false)]);
+                    }
+                    items.push(Item { task, blocks });
                 }
+                Block::List(list.from.is_some(), items)
             }
-            Event::Start(Tag::CodeBlock(_)) => {
-                ended(&mut open, &mut said);
-                code = Some(String::new());
-            }
-            Event::End(TagEnd::CodeBlock) => {
-                // Each line ends with a line break; a last line without one is a line too.
-                let content = code.take().unwrap_or_default();
-                let lines: Vec<String> = content
-                    .split_inclusive('\n')
-                    .map(|line| line.strip_suffix('\n').unwrap_or(line).to_string())
-                    .collect();
-                put(&mut open, Block::Code(lines));
-            }
-            Event::Rule => {
-                ended(&mut open, &mut said);
-                put(&mut open, Block::Rule);
-            }
-            Event::Start(Tag::Image { .. }) => return Err("a picture"),
-            Event::Html(_) | Event::InlineHtml(_) => return Err("HTML"),
-            _ => return Err("what markdown-it does not read"),
-        }
-    }
-    ended(&mut open, &mut said);
-    match open.pop() {
-        Some(Open::Root(blocks)) if open.is_empty() => Ok(blocks),
-        _ => Err("blocks left open"),
-    }
+            markdown::Block::Table(..) => return Err("a table"),
+        })
+    };
+    blocks.iter().map(block).collect()
 }
 
 /// How far a text reaches at a size of its card that its room was not made for: to the right, from
@@ -373,6 +212,12 @@ impl Layout<'_, '_> {
         let most = ((self.most / line).ceil() as usize).saturating_add(1);
         let mut over = 0.0;
         let mut height = 0.0;
+        // What stands after the last break is a line where there is something to see.
+        let seen = |run: &Run| {
+            run.code || run.atom.is_some() || !run.text.chars().all(super::flow::collapses)
+        };
+        let last = lines_of.last().is_some_and(|runs| runs.iter().any(seen));
+        let lines_of = &lines_of[..lines_of.len() - usize::from(!last)];
         for runs in lines_of {
             let joined: String = runs.iter().map(|run| run.text.as_str()).collect();
             if super::flow::breaks_otherwise(&joined) {
@@ -430,13 +275,6 @@ impl Layout<'_, '_> {
             Block::Text(lines_of) => self.text(lines_of, left, width, size * SNUG),
             Block::Heading(_, lines_of) => {
                 let size = self.size_of(block);
-                // An empty heading has no line.
-                if lines_of
-                    .iter()
-                    .all(|runs| runs.iter().all(|run| run.text.trim().is_empty()))
-                {
-                    return Ok(0.0);
-                }
                 self.text(lines_of, left, width, size * HEADING)
             }
             Block::List(numbered, items) => {
@@ -515,7 +353,7 @@ pub(super) struct Room<'r> {
 /// The height of a card's text laid out at its place in a font. `Err` says what the core does not
 /// lay out yet.
 pub(super) fn height(measure: &Measure, text: &str, base: Base, at: Room) -> Result<f64, Why> {
-    let blocks = read(text, base)?;
+    let blocks = styled(&markdown::read(text), base, &mut Style::default())?;
     if base == MONO && has_code(&blocks) {
         // Measured 2026-12-21: 10 px code in 10.5 px Geist Mono makes WebKit's lines 0.16 px
         // taller than their line height, Chromium's not.

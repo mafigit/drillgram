@@ -395,8 +395,10 @@ export interface Core extends SmallCore {
   pictureOf(request: DisplayRequest, measure?: ClientMeasure): unknown
   /** Pictures the core keeps by handle (#119): what became of one after a change, by id, and the pieces of a part of it. */
   pictures: CorePictures
-  /** A card's Markdown text as the plain lines a picture draws (`plainLines`, apps/web lib/markdown.ts); `{unported}` for what it does not read yet. */
-  plainLines(text: string): string[] | { unported: string }
+  /** A card's Markdown read, as blocks (`textBlocks`, apps/web lib/markdown.ts). */
+  textBlocks(text: string): unknown[]
+  /** A card's Markdown text as the plain lines a picture draws (`plainLines`, apps/web lib/markdown.ts). */
+  plainLines(text: string): string[]
   /** Which details a box of a kind takes (`kindDetails`, #105); `{refused}` for what is no kind. */
   kindDetails(kind: string): KindDetails | { refused: string }
   /**
@@ -1129,6 +1131,7 @@ interface CoreExports extends SmallExports {
   picture_pieces(pointer: number, length: number): bigint
   picture_free(pointer: number, length: number): bigint
   picture_kept(pointer: number, length: number): bigint
+  text_blocks(pointer: number, length: number): bigint
   plain_lines(pointer: number, length: number): bigint
   kind_details(pointer: number, length: number): bigint
   deletion_impact(pointer: number, length: number): bigint
@@ -1371,7 +1374,8 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       check: (workspace) => answered(ask(core.ocl, { op: 'check', workspace })),
       evaluate: (workspace, world, asks) => answered(ask(core.ocl, { op: 'evaluate', workspace, world, asks })),
     },
-    plainLines: (said) => answered<string[] | { unported: string }>(ask(core.plain_lines, { text: said })),
+    textBlocks: (said) => answered(ask(core.text_blocks, { text: said })),
+    plainLines: (said) => answered<string[]>(ask(core.plain_lines, { text: said })),
     kindDetails: (kind) => answered<KindDetails | { refused: string }>(ask(core.kind_details, { kind })),
     deletionImpact: (request) => answered<{ impact: DeletionImpact; text?: string } | { unported: string }>(ask(core.deletion_impact, request)),
     impactText: (impact, cards) => answered<string | null>(ask(core.impact_text, { impact, cards })),

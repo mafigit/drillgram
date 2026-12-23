@@ -59,6 +59,8 @@ pub mod line_labels;
 pub mod loaded;
 #[cfg(feature = "full")]
 mod locale;
+#[cfg(feature = "full")]
+mod markdown;
 pub mod model;
 pub mod navigate;
 pub mod nesting;

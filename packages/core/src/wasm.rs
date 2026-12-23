@@ -437,7 +437,7 @@ fn view_drawn(
                 if waits() {
                     return Ok(String::new());
                 }
-                let list = display_list_of(&scene, &Drawing::new(measure, icons))?;
+                let list = display_list_of(&scene, &Drawing::new(measure, icons));
                 serde_json::to_string(&list).expect("a display list is JSON")
             }
             Wanted::Picture => {
@@ -565,18 +565,33 @@ pub unsafe extern "C" fn picture_kept(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::display::kept::kept_json) }
 }
 
-/// `{text}` → the plain lines of a card's Markdown (`plainLines`), `{unported: why}` for a text
-/// the core does not read as the reference does yet.
+/// `{text}` → a card's Markdown as blocks (`textBlocks`, apps/web lib/markdown.ts).
+pub fn text_blocks_json(input: &str) -> String {
+    #[derive(serde::Deserialize)]
+    struct Asked {
+        text: String,
+    }
+    match serde_json::from_str::<Asked>(input) {
+        Ok(asked) => crate::markdown::blocks_json(&crate::markdown::read(&asked.text)).to_string(),
+        Err(error) => json!({ "error": format!("the request is no text: {error}") }).to_string(),
+    }
+}
+
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn text_blocks(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, text_blocks_json) }
+}
+
+/// `{text}` → the plain lines of a card's Markdown (`plainLines`).
 pub fn plain_lines_json(input: &str) -> String {
     #[derive(serde::Deserialize)]
     struct Asked {
         text: String,
     }
     match serde_json::from_str::<Asked>(input) {
-        Ok(asked) => match crate::display::markdown::plain_lines(&asked.text) {
-            Ok(lines) => serde_json::to_string(&lines).expect("lines are JSON"),
-            Err(why) => json!({ "unported": why }).to_string(),
-        },
+        Ok(asked) => json!(crate::display::markdown::plain_lines(&asked.text)).to_string(),
         Err(error) => json!({ "error": format!("the request is no text: {error}") }).to_string(),
     }
 }

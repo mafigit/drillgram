@@ -699,17 +699,15 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   element (an actor's figure, a case's subject frame, keyword, title, named compartments) and a
   table (a row per column with a name, or the line for none). The offsetHeight is rounded, the
   probe's air added (6, 2 for code, UML and SysML, none for a table), then the grid's steps.
-  Markdown is read by pulldown-cmark behind `display::markdown`'s guard and laid out in blocks
+  Markdown is read by the core's reader (`src/markdown`, below) and laid out in blocks
   (`blocks.rs`: 0.45 em apart in the block's own size, cut to 1/64 px as LayoutUnits are;
   headings, lists with their indents and a task's box, quotes, blocks of code, rules), its inline
   runs in their faces (`flow.rs`: bold, italic, inline code with its padding). Lines break where
   the browsers do, not where text.ts does: at collapsible blanks, after a hyphen or a dash, around
   an em dash, after `?` and `…`, before an opening bracket after most signs (`>[`, `)(`: the table
   Chromium and WebKit share for ASCII); a word too long anywhere where the probe says so. A line fits
-  where its width cut to 1/64 px does, in both browsers. Not yet, `{unported: why}`: what
-  markdown-it reads otherwise than the core's reader (a link found in plain text next to marks,
-  `~~` between marks, a quote beside an indented line, a line of dashes under a task's
-  paragraph), HTML and pictures; text slanted or bold in a font no face of the core draws (the
+  where its width cut to 1/64 px does, in both browsers. Not yet, `{unported: why}`: a table, a
+  picture, an item of a list that starts with neither text nor a list; text slanted or bold in a font no face of the core draws (the
   client measures the upright, regular face; the browser synthesises another); code in a code
   element's text (WebKit makes those lines 14.5 px, Chromium 14.4375); text the browsers break by
   other rules (ideographs, emoji, Thai, a soft hyphen, wide spaces).
@@ -1780,13 +1778,7 @@ request the core measures takes no `labelMeasure`. `js/index.ts` loops the round
 given a `ClientMeasure`, and hands back the `{needs}` where not. A display list of a scene the
 client already has (no workspace) is not built: no client asks for one yet.
 
-Markdown is read with `pulldown-cmark` (MIT, no default features), not markdown-it: the two read
-CommonMark alike but in corners, so `markdown.rs` answers "not ported" for what it does not read as
-markdown-it does (its head says which: HTML and autolinks, pipes, as markdown-it's tables are not
-GFM's, tabs, runs of `~` other than two and `~~` between marks, setext-like lines, links found in
-plain text next to marks (not in code) or that markdown-it would decode, a link's definition, entities
-markdown-it takes for U+FFFD, a picture's alt text with marks, corners of nested lists and quotes).
-A drawing that holds such a text answers `unported`.
+A card's Markdown comes from the core's reader (below), as lines.
 
 `display.spec.ts`: every view of the scene corpus (about 25,800; boxes, flow and interaction each
 above a floor) gives the recorded display list, none unported; then a seeded sample with what the
@@ -1802,8 +1794,42 @@ colour, style and fill and frames in colours, a use case diagram with required i
 tagged values, icons with credits, names, texts and a label of clusters of many UTF-16 units cut
 and broken, SysML's event occurrences on a sequence view (its messages', those its boxes and
 nested boxes declare), an inline interaction's message lines, more than it has room for, one cut;
-each of them measured by the core too, against the reference fed the core's widths. Markdown is compared on 60,000 generated texts (pieces plain
-and marked, blocks whole, now and then one the core does not read), above a floor of compared.
+each of them measured by the core too, against the reference fed the core's widths. A card's
+lines are compared on 60,000 generated texts too.
+
+## A card's Markdown (#116, #119)
+
+`src/markdown/` reads a card's text as the web does (`textBlocks` of apps/web `lib/markdown.ts`,
+markdown-it with its options there): CommonMark, tables, `~~`, addresses found in the text, task
+lists; every line break is seen, HTML is text, and `---` is a rule, never the line under a heading.
+All that reads a card's text asks it: the lines of a picture and an export (`display/markdown.rs`)
+and a card's height (`text/blocks.rs`). It reads every text; there is no "not ported".
+
+`blocks.rs` finds the blocks by their lines, `inline.rs` what is in a text, `links.rs` the addresses
+in it (and writes and shows them as a page does, hosts in punycode), `parts.rs` a link's
+destination, title and name, `names.rs` a character by its name (`&hearts;`: the table is
+`pulldown-cmark`'s, all it is still used for). It is written from CommonMark's rules and from what
+the web answers, never from markdown-it's code. Where the web leaves CommonMark, so does the core:
+
+- **Tables**: a row of dashes under a line with a `|` makes one, its columns as many as the head's;
+  a cell left out is empty, one too many dropped; `\|` is a `|` also in code. No dash and blank first
+  (that is a list), no other sign, and nothing but the end, an empty line or a block ends its rows.
+- **Tabs** go to the next fourth column of the line in the text, also inside lists and quotes.
+- **HTML** and comments are text; only `<https://…>` and `<a@b.c>` are links.
+- **Definitions** (`[name]: address "title"`) may go over lines; names are alike whatever their case,
+  and one that is no definition is text.
+- **Addresses** are found by the web's own rules: with a scheme, from `//` on, a mailbox alone; hosts
+  in any script, in punycode or as numbers in brackets. Written with a host in punycode and the rest
+  percent-encoded, shown in the host's own letters.
+- Which characters are signs is Unicode 17's to the web, 18's to the core's crate: the 147 that are
+  new are named in `mod.rs` (`UNKNOWN`). A new Unicode on either side shows in the spec.
+
+`js/__tests__/markdown.spec.ts` holds the two to each other: 60,000 texts drawn from the pieces of
+`markdownTexts.ts` (what a person types, what only looks like Markdown, addresses of every shape),
+120,000 of signs in any order (links, marks, blocks, tables, definitions, addresses), 1,500 long
+ones, every character of Unicode in seven places where it matters which one it is, and
+texts that nest or repeat a mark thousands of times. A text the two read differently is a fault;
+nothing is left out of the comparison.
 
 ## The picture of a live canvas (#116, #119)
 
@@ -1823,11 +1849,7 @@ from it yet. Through the boundary as `picture` (`js/index.ts`: `pictureOf`), ask
 - **An item** says its `part` of the piece (title, type, text, label, compartment, figure, icon,
   pin, open, origin, …), a text its `width`, its whole text (`full`) where it is cut, and its
   `links` (from, to, x, width, href).
-- **Links** are those markdown-it writes and finds (`links.rs`, by its rules in our own words). It
-  looks for them in each stretch of plain text by itself (an entity, an escape, a mark ends one),
-  and but for `://` only where the source of the block has what looks like one. What the core does
-  not know for sure it refuses, and with it the whole picture: a host in other letters (punycode),
-  a sign next to a link of which it does not know the kind, and what a display list refuses.
+- **Links** are those the web's reader writes and finds ("A card's Markdown", above).
 
 What today's cards and lines show (`ObjectNode.vue`, `ConnectionEdge.vue`), and where it is:
 

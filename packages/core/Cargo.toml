@@ -19,6 +19,7 @@ full = [
   "dep:rustybuzz",
   "dep:tidy-layout",
   "dep:unicode-normalization",
+  "dep:unicode-properties",
   "dep:unicode-segmentation",
 ]
 
@@ -32,9 +33,11 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 libm = { version = "0.2", optional = true }
 rustybuzz = { version = "0.20", default-features = false, features = ["std"], optional = true }
 unicode-segmentation = { version = "1", optional = true }
-# Markdown read as markdown-it reads it, for the plain lines of a card's text (`plainLines`, #116).
+# Only for the characters HTML has names for (`&hearts;`): Markdown itself is read by src/markdown.
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 unicode-normalization = { version = "0.1", default-features = false, optional = true }
+# Whether a character is a letter or a sign, for Markdown (rustybuzz brings it along).
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"], optional = true }
 # The layout engine (MPL-2.0, a git submodule): called, never copied (docs/agents/layout-engine.md).
 # Without its feature `wasm-exports`, whose functions are named as the core's own.
 tidy-layout = { path = "../layout", default-features = false, optional = true }

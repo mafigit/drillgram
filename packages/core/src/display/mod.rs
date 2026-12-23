@@ -17,7 +17,6 @@ pub mod kept;
 pub mod key;
 pub mod levels;
 pub mod lines;
-pub(crate) mod links;
 pub(crate) mod live_signs;
 pub mod markdown;
 pub mod notation;
@@ -27,14 +26,12 @@ pub mod signs;
 pub mod text;
 
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::HashSet;
 
 use indexmap::IndexMap;
 use serde::Serialize;
 use serde::ser::{SerializeMap, Serializer};
 
-use crate::event::{Applied, NotApplied};
 use crate::js::{number_string, round};
 use crate::model::Point;
 use crate::scene::Scene;
@@ -52,8 +49,6 @@ pub struct Drawing<'a> {
     /// For a live canvas (`picture.rs`) instead of the export: with the signs only the canvas has
     /// (`live_signs.rs`), its links, and an icon's title by its name.
     pub(crate) live: Option<&'a dyn Fn(&str) -> String>,
-    /// A card's Markdown the core does not read as the reference does yet, and why.
-    unread: RefCell<Option<&'static str>>,
 }
 
 impl<'a> Drawing<'a> {
@@ -62,7 +57,6 @@ impl<'a> Drawing<'a> {
             measure,
             icons,
             live: None,
-            unread: RefCell::new(None),
         }
     }
 
@@ -78,23 +72,13 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    /// `saidLines` of a card's Markdown, its links with them in a live picture; none where the
-    /// core does not read it as the reference does, and the drawing answers "not ported".
+    /// `saidLines` of a card's Markdown, its links with them in a live picture.
     pub(crate) fn said_lines(&self, said: &str) -> Vec<markdown::Said> {
-        markdown::said_lines(said, self.live.is_some()).unwrap_or_else(|why| {
-            self.unread.borrow_mut().get_or_insert(why);
-            Vec::new()
-        })
-    }
-
-    /// "Not ported" where a card's Markdown is not read yet.
-    fn read(&self) -> Applied<()> {
-        match *self.unread.borrow() {
-            Some(why) => Err(NotApplied::Unported(format!(
-                "display: Markdown with {why}"
-            ))),
-            None => Ok(()),
+        let mut lines = markdown::said_lines(said);
+        if self.live.is_none() {
+            lines.iter_mut().for_each(|line| line.links.clear());
         }
+        lines
     }
 
     /// The width of a text in a role.
@@ -625,7 +609,7 @@ fn credits_of(scene: &Scene, drawing: &Drawing) -> Vec<String> {
 
 /// `displayListOf`: how a scene is drawn, the picture of a view as the export draws it. Its width
 /// and height are whole pixels. "Not ported" where a text is cut inside a surrogate pair.
-pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> Applied<DisplayList> {
+pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
     let mut bounds = Bounds {
         left: f64::INFINITY,
         top: f64::INFINITY,
@@ -785,14 +769,13 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> Applied<DisplayList>
     if let Some(key) = &key {
         items.push(key::key_box(key, MARGIN, key_top, drawing));
     }
-    drawing.read()?;
     as_exported(&mut items);
-    Ok(DisplayList {
+    DisplayList {
         width,
         height,
         title: scene.title.clone(),
         credits: credits_of(scene, drawing),
         arrowheads: lines::arrowheads_of(scene),
         items,
-    })
+    }
 }

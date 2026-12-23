@@ -49,6 +49,99 @@ export function renderMarkdown(text: string): string {
   return markdown.render(text)
 }
 
+/** What is in a text, in its order: words, marks opened and closed around them, code, a picture by its words, a line's break. */
+export type TextSpan =
+  | string
+  | { open: 'strong' | 'em' | 's' }
+  | { open: 'link'; href: string }
+  | { close: 'strong' | 'em' | 's' | 'link' }
+  | { code: string }
+  | { picture: string }
+  | { break: true }
+
+/** A block of a Markdown text. */
+export type TextBlock =
+  | { type: 'paragraph'; text: TextSpan[] }
+  | { type: 'heading'; level: number; text: TextSpan[] }
+  | { type: 'rule' }
+  /** Lines as they are, each with its line break. */
+  | { type: 'code'; text: string }
+  | { type: 'quote'; blocks: TextBlock[] }
+  /** `from`: what a numbered one counts from; `tight`: no room between its items' paragraphs; `task`: an item to be done, or done. */
+  | { type: 'list'; from?: number; tight: boolean; items: { task?: boolean; blocks: TextBlock[] }[] }
+  /** Its rows, the head first, and to which side each column is set. */
+  | { type: 'table'; aligns: ('' | 'left' | 'center' | 'right')[]; rows: TextSpan[][][] }
+
+type Token = ReturnType<typeof markdown.parse>[number]
+
+function spansOf(token: Token): TextSpan[] {
+  const spans: TextSpan[] = []
+  for (const child of token.children ?? []) {
+    if (child.type === 'link_open') spans.push({ open: 'link', href: String(child.attrGet('href') ?? '') })
+    else if (child.type.endsWith('_open')) spans.push({ open: child.tag as 'strong' })
+    else if (child.type === 'link_close') spans.push({ close: 'link' })
+    else if (child.type.endsWith('_close')) spans.push({ close: child.tag as 'strong' })
+    else if (child.type === 'code_inline') spans.push({ code: child.content })
+    else if (child.type === 'image') spans.push({ picture: child.content })
+    else if (child.type === 'softbreak' || child.type === 'hardbreak') spans.push({ break: true })
+    // The box of a task is said of its item.
+    else if (child.type === 'text' && child.content !== '') {
+      if (typeof spans.at(-1) === 'string') spans.push(String(spans.pop()) + child.content)
+      else spans.push(child.content)
+    }
+  }
+  return spans
+}
+
+/** A Markdown text as its blocks, for where it is laid out without a page. The core reads the same (packages/core src/markdown). */
+export function textBlocks(text: string): TextBlock[] {
+  const tokens = markdown.parse(text, {})
+  let at = 0
+  /** The blocks up to the token that closes what they are in. */
+  function blocks(close?: string): TextBlock[] {
+    const found: TextBlock[] = []
+    for (; at < tokens.length && tokens[at]!.type !== close; at++) {
+      const token = tokens[at]!
+      const spans = () => spansOf(tokens[++at]!)
+      if (token.type === 'paragraph_open') found.push({ type: 'paragraph', text: spans() })
+      else if (token.type === 'heading_open') found.push({ type: 'heading', level: Number(token.tag.slice(1)), text: spans() })
+      else if (token.type === 'hr') found.push({ type: 'rule' })
+      else if (token.type === 'fence' || token.type === 'code_block') found.push({ type: 'code', text: token.content })
+      else if (token.type === 'blockquote_open') found.push({ type: 'quote', blocks: (at++, blocks('blockquote_close')) })
+      else if (token.type === 'bullet_list_open' || token.type === 'ordered_list_open') found.push(list(token))
+      else if (token.type === 'table_open') found.push(table())
+    }
+    return found
+  }
+  function list(open: Token): TextBlock {
+    const items: { task?: boolean; blocks: TextBlock[] }[] = []
+    let tight = true
+    const close = open.type.replace('open', 'close')
+    for (at++; tokens[at]!.type !== close; at++) {
+      const item = tokens[at++]!
+      const box = item.attrGet('class') === 'task' ? tokens[at + 1]!.children![0]!.content : undefined
+      const from = at
+      const inside = blocks('list_item_close')
+      if (tokens.slice(from, at).some((one) => one.type === 'paragraph_open' && one.level === item.level + 1 && !one.hidden)) tight = false
+      items.push({ ...(box !== undefined && { task: box.includes('checked') }), blocks: inside })
+    }
+    const from = open.type === 'ordered_list_open' ? Number(open.attrGet('start') ?? 1) : undefined
+    return { type: 'list', ...(from !== undefined && { from }), tight, items }
+  }
+  function table(): TextBlock {
+    const rows: TextSpan[][][] = []
+    const aligns: ('' | 'left' | 'center' | 'right')[] = []
+    for (; tokens[at]!.type !== 'table_close'; at++) {
+      const token = tokens[at]!
+      if (token.type === 'tr_open') rows.push([])
+      if (token.type === 'th_open') aligns.push((String(token.attrGet('style') ?? '').split(':')[1] ?? '') as 'left')
+      if (token.type === 'inline') rows.at(-1)!.push(spansOf(token))
+    }
+    return { type: 'table', aligns, rows }
+  }
+  return blocks()
+}
+
 /** A link in a line of text: its characters, `from` the first, `to` past the last, as JavaScript counts them. */
 export interface TextLink {
   from: number

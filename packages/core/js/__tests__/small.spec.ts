@@ -10,7 +10,7 @@ const FUNCTIONS = [
   ...['alloc', 'dealloc'],
   ...['apply', 'roundtrip', 'ported', 'replay', 'parse_history', 'drill_down', 'breadcrumb', 'read_workspace_file', 'words', 'landscape_of'],
   ...['history_open', 'history_adopt', 'history_fork', 'history_free', 'history_do', 'history_view', 'history_kept'],
-  ...['log_open', 'log_give', 'log_state', 'log_words', 'log_try', 'log_free', 'log_kept'],
+  ...['log_open', 'log_give', 'log_state', 'log_words', 'log_try', 'log_opened', 'log_free', 'log_kept'],
 ]
 
 /**

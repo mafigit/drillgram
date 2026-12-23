@@ -223,6 +223,47 @@ describe('what the core cannot do', () => {
     expect([shown.length, saves.length, problems]).toEqual([told, saved, []])
   })
 
+  it('a view is opened as the editor shows it, and nothing of that is in the log', async () => {
+    const { deps, problems, shown, saves } = page()
+    const log = await coreLog.openCoreLog(deps)
+    log.dispatch(add('Shop'), AT)
+    const [before, told, saved] = [log.history, shown.length, saves.length]
+    const stored = before.states[before.cursor]!
+    expect(log.opened(ROOT_VIEW_ID)).toBe(stored)
+    expect(log.opened('inside-Nobody')).toBe(stored)
+    const opened = log.opened(ROOT_VIEW_ID, 'inside-Shop')
+    expect(opened.views.map(({ id }) => id)).toEqual([ROOT_VIEW_ID, 'inside-Shop'])
+    expect([opened.model, opened.views[0]]).toEqual([stored.model, stored.views[0]])
+    expect(opened.model).toBe(stored.model)
+    expect(opened.views[0]).toBe(stored.views[0])
+    expect(log.history).toBe(before)
+    expect([shown.length, saves.length, problems]).toEqual([told, saved, []])
+  })
+
+  it('a view that it cannot open is shown as it was saved', async () => {
+    const told = noise()
+    const { deps, problems } = page()
+    const log = await coreLog.openCoreLog(deps)
+    log.dispatch(add('Shop'), AT)
+    const { logs } = await core.coreThere()
+    vi.spyOn(logs, 'opened').mockImplementation(() => ({ unported: 'a view of a later version' }))
+    expect(log.opened('inside-Shop')).toBe(log.history.states[log.history.cursor])
+    expect(problems).toEqual([])
+    expect(told).toHaveBeenCalledWith('The core did not open a view:', expect.stringContaining('a view of a later version'))
+  })
+
+  it('a core that breaks over a view it opens ends the log as well', async () => {
+    noise()
+    const { deps, problems } = page()
+    const log = await coreLog.openCoreLog(deps)
+    const { logs } = await core.coreThere()
+    vi.spyOn(logs, 'opened').mockImplementation(() => {
+      throw new WebAssembly.RuntimeError('unreachable')
+    })
+    expect(log.opened('inside-Shop')).toBe(log.history.states[log.history.cursor])
+    expect(problems).toEqual(['broken'])
+  })
+
   it('a core that breaks over a change that is only tried ends the log as well', async () => {
     noise()
     const { deps, problems } = page()

@@ -4,7 +4,7 @@
 // so, and a step says it by numbers alone. So two worlds, one of the reference's `WorkspaceLog`
 // and one of the core's, go through the same steps, and all each writer does is written down in
 // the order it does it (`told`).
-import type { ChangeAuthor, CommentEvent, History, LogEntry, View, WorkspaceEvent } from '@drillgram/model'
+import type { ChangeAuthor, CommentEvent, History, LogEntry, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { canonical } from '../canonical'
 import type { ChangeWords } from '../index'
 import type { LogDeps, LogProblem, ServerEntry } from '../workspaceLog'
@@ -14,6 +14,7 @@ export interface AnyLog {
   history: History
   tried(event: WorkspaceEvent, view: string): { changed: boolean; view?: View }
   wouldSay(event: WorkspaceEvent): string
+  opened(...views: string[]): Workspace
   onHistory: (history: History) => void
   dispatch(event: WorkspaceEvent, at: string, by?: ChangeAuthor): void
   dispatchSaved(event: WorkspaceEvent, at: string, by?: ChangeAuthor): Promise<boolean>
@@ -434,6 +435,7 @@ export class World {
     const last = writer.ids
     // As the editor asks before it: nobody hears of that.
     log.tried(event, 'landscape')
+    log.opened('landscape', 'inside-Shop')
     if (saved) this.confirm(writer, log.dispatchSaved(event, this.at(), by))
     else log.dispatch(event, this.at(), by)
     this.note(writer, last)

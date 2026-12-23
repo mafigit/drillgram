@@ -1546,6 +1546,42 @@ mod tests {
         asked(free_json, json!({ "log": log }));
     }
 
+    /// A view as the editor shows it: what opening adds, and nothing of it in the log.
+    #[test]
+    fn views_are_opened_in_turn_and_the_log_stays_as_it_is() {
+        let log = asked(open_json, json!({ "head": 0, "entries": [] }))["log"].clone();
+        asked(
+            give_json,
+            json!({ "log": log, "input": added("e1", "Ann") }),
+        );
+        let opened = |views: Value| asked(opened_json, json!({ "log": log, "views": views }));
+        // There as it is, or not there at all: nothing.
+        for views in [
+            json!([]),
+            json!(["landscape"]),
+            json!(["nowhere", "inside-Bob"]),
+        ] {
+            assert_eq!(opened(views.clone()), json!({}), "{views}");
+        }
+        let inside = opened(json!(["landscape", "inside-Ann"]));
+        assert_eq!(inside["views"]["from"], 1);
+        assert_eq!(inside["views"]["to"], 1);
+        assert_eq!(inside["views"]["put"][0]["id"], "inside-Ann");
+        assert_eq!(inside["views"]["put"][0]["scope"], "Ann");
+        assert_eq!(inside.as_object().map(Map::len), Some(1));
+        asked(
+            give_json,
+            json!({ "log": log, "input": added("e2", "Bob") }),
+        );
+        let both = opened(json!(["inside-Ann", "inside-Bob"]));
+        assert_eq!(both["views"]["put"].as_array().map(Vec::len), Some(2));
+        let state = asked(state_json, json!({ "log": log, "at": 2 }));
+        assert_eq!(state["views"].as_array().map(Vec::len), Some(1));
+        assert!(asked(opened_json, json!({ "log": log }))["error"].is_string());
+        assert!(asked(opened_json, json!({ "log": 99, "views": [] }))["error"].is_string());
+        asked(free_json, json!({ "log": log }));
+    }
+
     /// What is refused half-way would be there in part, and said not to be there at all.
     #[test]
     fn what_is_brought_is_taken_whole_or_not_at_all() {

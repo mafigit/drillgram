@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CARD, ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
-import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { ElementKind, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { triedOn } from '../../../lib/tried'
 import { landedBox, leastSize, resizedCard, takesSize } from '../cardResize'
 import type { CardText } from '../cardRoom'
@@ -80,6 +80,34 @@ describe('resizedCard', () => {
   it('says why a card that would reach into another one keeps its size', () => {
     expect(b).toBeDefined()
     expect(resizedCard(two, a!, { ...at, width: 600, height: 120 }, fits, tried)).toEqual({ refused: '"A" would reach into another card at that size, so it keeps its size.' })
+  })
+
+  // The log would take such a size, and move the card that the frame comes over out of its way.
+  const box = (name: string, view: string, x: number, kind: ElementKind = 'box'): WorkspaceEvent => ({ type: 'objectAdded', view, kind, name, at: { x, y: 40 } })
+  const placed = (object: string, view: string, x: number): WorkspaceEvent => ({ type: 'objectPlaced', view, object, at: { x, y: 40 } })
+  it.each<[string, string, number, WorkspaceEvent[]]>([
+    ['the frame of the opened box', 'inside-Shop', 560, [box('Shop', root, 40), box('Ann', root, 480), box('Pulled', 'inside-Shop', 40), placed('Ann', 'inside-Shop', 640)]],
+    ['the frame of a group', root, 580, [box('Pulled', root, 40), box('Ann', root, 640), { type: 'cardsGrouped', view: root, objects: ['Pulled'], name: 'Team' }]],
+    [
+      'the boundary of the box around the opened one',
+      'inside-Web',
+      620,
+      [box('Shop', root, 40, 'softwareSystem'), box('Ann', root, 480, 'person'), box('Web', 'inside-Shop', 40, 'container'), box('Pulled', 'inside-Web', 40, 'component'), placed('Ann', 'inside-Web', 740)],
+    ],
+  ])('says so too of a card that would take %s over another one', (_, view, first, events) => {
+    const workspace = after(...events)
+    const opened = { workspace, view: workspace.views.find((one) => one.id === view)! }
+    const [mine, other] = [opened.view.positions['Pulled']!, opened.view.positions['Ann']!]
+    const pulled = (width: number) => resizedCard(opened, 'Pulled', { ...mine, width, height: CARD.height }, fits, (event, on) => triedOn(workspace, event, on))
+    const widths = Array.from({ length: 40 }, (_one, step) => 240 + step * 20)
+    const least = widths.find((width) => pulled(width).refused)!
+    expect(least).toBe(first)
+    expect(pulled(least).refused).toMatch(/^"Pulled" would reach into another card/)
+    expect(pulled(least - 20).event).toBeDefined()
+    expect(mine.x + least, 'the card itself stays clear of the other').toBeLessThan(other.x)
+    const event: WorkspaceEvent = { type: 'cardResized', view, object: 'Pulled', size: { width: least, height: CARD.height } }
+    expect(triedOn(workspace, event, view).changed).toBe(true)
+    expect(applyEvent(workspace, event).views.find((one) => one.id === view)!.positions['Ann'], 'the log would move the other').not.toEqual(other)
   })
 
   it('leaves a change that the log would refuse to the log, which says so', () => {

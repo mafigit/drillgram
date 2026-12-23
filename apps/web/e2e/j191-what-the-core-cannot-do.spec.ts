@@ -27,16 +27,16 @@ async function coreFailsOver(context: BrowserContext): Promise<void> {
     const failing = async (source: WebAssembly.Module) => {
       const instance = await whole(source)
       if (!(source instanceof WebAssembly.Module)) return instance
-      const core = instance.exports as { memory: WebAssembly.Memory } & Record<'log_give' | 'log_try', (pointer: number, length: number) => bigint>
-      // A change that is made, and one that is only tried first: where a new box is to go.
-      const over = (ask: 'log_give' | 'log_try') => (pointer: number, length: number) => {
+      const core = instance.exports as { memory: WebAssembly.Memory } & Record<'log_give' | 'log_try' | 'log_opened', (pointer: number, length: number) => bigint>
+      // A change that is made, one that is only tried first (where a new box is to go), a view opened.
+      const over = (ask: 'log_give' | 'log_try' | 'log_opened') => (pointer: number, length: number) => {
         const input = new Uint8Array(core.memory.buffer, pointer, length)
         const text = new TextDecoder().decode(input)
-        if (text.includes('"name":"Break it"')) throw new WebAssembly.RuntimeError('unreachable')
+        if (text.includes('"name":"Break it"') || text.includes('"inside-FallApart"')) throw new WebAssembly.RuntimeError('unreachable')
         input.set(new TextEncoder().encode(text.replace('"name":"Refuse it"', '"name":5'.padEnd('"name":"Refuse it"'.length))))
         return core[ask](pointer, length)
       }
-      return { exports: { ...core, log_give: over('log_give'), log_try: over('log_try') } }
+      return { exports: { ...core, log_give: over('log_give'), log_try: over('log_try'), log_opened: over('log_opened') } }
     }
     Object.assign(WebAssembly, { instantiate: failing })
   })
@@ -158,6 +158,19 @@ test('J191 A core that breaks over a box about to be added, asked where it goes,
   await editor.errors.getByRole('button', { name: 'Try again' }).click()
   await expect(editor.element('Online Shop')).toBeVisible()
   await expect(editor.element('Break it')).toHaveCount(0)
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
+test('J191 A core that breaks over a view it is to open closes the editor as well', async ({ page, context, editor, consoleErrors }) => {
+  await coreFailsOver(context)
+  await editor.open()
+  await editor.addElement('Software System', 'Fall Apart')
+  await editor.waitUntilSaved()
+  const overview = page.url()
+  await editor.drillDown('Fall Apart').catch(() => {})
+  await expectStopped(editor, 'Drillgram had to stop', BROKE)
+  await page.goto(overview)
+  await expect(editor.element('Fall Apart')).toBeVisible()
   expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
 })
 

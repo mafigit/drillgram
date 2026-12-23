@@ -127,6 +127,25 @@ describe('a session with no editor (#114)', () => {
     expect(store.workspace.value.model.objects).toHaveLength(2)
   })
 
+  it('goes back to the view of the change undone, which the state it goes to does not have', async () => {
+    const { store, session, call } = headless()
+    const shop = (await call('add_box', { name: 'Shop', at: { x: 0, y: 0 } }))['id'] as string
+    await call('open_view', { inside_box_id: shop })
+    await call('add_box', { name: 'Till', at: { x: 40, y: 40 } })
+    await call('open_view', { view_id: ROOT_VIEW_ID })
+    await call('move_history', { action: 'undo' })
+    expect(store.workspace.value.views.map((view) => view.id)).toEqual([ROOT_VIEW_ID])
+    expect(session.viewId()).toBe(`inside-${shop}`)
+  })
+
+  it('checks a view that nobody opened yet, and says which one is not there', async () => {
+    const { store, call } = headless()
+    await call('add_box', { name: 'Shop', at: { x: 0, y: 0 } })
+    expect(await call('check_diagram', { view_id: 'inside-Shop' })).toMatchObject({ hints: [] })
+    expect(store.workspace.value.views).toHaveLength(1)
+    await expect(call('check_diagram', { view_id: 'inside-Nobody' })).rejects.toThrow('That view is not in this workspace.')
+  })
+
   it('exports the open view as text, from what the view draws', async () => {
     const { call } = headless()
     const shop = (await call('add_box', { name: 'Shop', kind: 'softwareSystem', at: { x: 0, y: 0 } }))['id'] as string

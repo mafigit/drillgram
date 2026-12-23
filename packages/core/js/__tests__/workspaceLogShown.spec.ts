@@ -95,7 +95,7 @@ describe('what the log in the core shows', () => {
     const all = chains().filter((chain, at) => at % every === 0 || JSON.stringify(chain).includes('sysmlSources'))
     expect(all.length, 'the corpus: pnpm corpus:record').toBeGreaterThan(100)
     const random = seeded(120)
-    const counts = { chains: 0, shown: 0, refused: 0, notPorted: 0, moved: 0, others: 0, words: 0, tried: 0, untouched: 0 }
+    const counts = { chains: 0, shown: 0, refused: 0, notPorted: 0, moved: 0, others: 0, words: 0, tried: 0, untouched: 0, opened: 0, asIs: 0, down: 0 }
     const fields = new Set<string>()
     const kept = { same: 0 }
     for (const [at, { file, base, events }] of all.entries()) {
@@ -135,6 +135,26 @@ describe('what the log in the core shows', () => {
         expect(asked[0], `${where}, ${JSON.stringify(event).slice(0, 200)}: tried`).toBe(asked[1])
         if (asked[0]!.includes('"changed":true')) counts.tried++
         else if (asked[0]!.includes('"changed":false')) counts.untouched++
+        // A view opened as the editor shows it: this one, one inside a box, one that is not there. Nothing
+        // is made of it, and what opening leaves as it is, is the object it was, the workspace too.
+        const now = workspaceOf(theirs.log.history)
+        const inside = now.model.objects[Math.floor(random() * now.model.objects.length)]
+        const other = random() < 0.1 ? 'nowhere' : random() < 0.5 && inside ? `inside-${inside.id}` : now.views[Math.floor(random() * now.views.length)]!.id
+        for (const views of [[on], [other], [on, other]]) {
+          const [is, was] = [ours, theirs].map(({ log, shown }) => {
+            const [history, heard] = [log.history, shown.length]
+            const opened = log.opened(...views)
+            expect([log.history === history, shown.length], where).toEqual([true, heard])
+            return { stored: workspaceOf(history), opened }
+          }) as [{ stored: Workspace; opened: Workspace }, { stored: Workspace; opened: Workspace }]
+          const text = canonical(was.opened)
+          if (canonical(is.opened) !== text) expect(canonical(is.opened), `${where}: ${views.join(', then ')} opened`).toBe(text)
+          expect(is.opened === is.stored, `${where}: ${views.join(', then ')} opened, as it was`).toBe(was.opened === was.stored)
+          const odd = madeAnew(is.stored, is.opened, kept)
+          if (odd) expect.fail(`${where}: ${views.join(', then ')} opened: ${odd} is another object`)
+          counts[is.opened === is.stored ? 'asIs' : 'opened']++
+          if (is.opened.views.length > is.stored.views.length + 1) counts.down++
+        }
         // Mostly this browser's own; now and then another's, told directly.
         if (roll > 0.94) {
           const said = change(`o${counts.others}`, event)
@@ -179,6 +199,9 @@ describe('what the log in the core shows', () => {
     expect(counts.words).toBeGreaterThan(6_000)
     expect(counts.tried).toBeGreaterThan(3_000)
     expect(counts.untouched).toBeGreaterThan(200)
+    expect(counts.opened).toBeGreaterThan(2_000)
+    expect(counts.asIs).toBeGreaterThan(2_000)
+    expect(counts.down).toBeGreaterThan(20)
   })
 
   it('shows a log longer than a history keeps as the reference does, whoever writes', { timeout: 60_000 }, async () => {

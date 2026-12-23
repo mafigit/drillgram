@@ -187,7 +187,7 @@ describe("the core's file", () => {
 
 describe("the model's reducer", () => {
   // What applies or says a change in TypeScript (packages/model's events.ts and history.ts).
-  const REDUCER = ['applyEvent', 'describeEvent', 'changeWords', 'record', 'replay', 'replayFrom', 'parseHistory', 'changeEntry', 'commentEntry', 'moveEntry', 'restoreEntry', 'solution']
+  const REDUCER = ['applyEvent', 'describeEvent', 'changeWords', 'record', 'replay', 'replayFrom', 'parseHistory', 'changeEntry', 'commentEntry', 'moveEntry', 'restoreEntry', 'solution', 'openView']
 
   // docs/agents/core.md, "What still asks the model's reducer": this list only gets shorter.
   it('is asked by these alone: with the log on the core, a page is to need none of it', () => {
@@ -201,6 +201,8 @@ describe("the model's reducer", () => {
     // The courses as one: what is in them is theirs.
     const parts = new Set(asking.map((path) => path.replace(/^tutorials\/.*/, 'tutorials')))
     expect([...parts].sort()).toEqual([
+      // The key of a view for the courses' checks, where there is no editor.
+      'export/viewKey.ts',
       'lib/coreBeside.ts',
       'lib/landscapes.ts',
       'lib/localWorkspace.ts',

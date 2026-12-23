@@ -9,7 +9,7 @@ import { readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, enclosingOf, ensureViewInside, groupCards, isPort, isStickyNote, openView } from '@drillgram/model'
-import type { Point, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { ElementKind, Point, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { triedOn } from '../../../../apps/web/src/lib/tried'
 import { resizedCard } from '../../../../apps/web/src/components/canvas/cardResize'
 import { linesOfView } from '../../../../apps/web/src/scene/lines'
@@ -218,6 +218,30 @@ describe('a card pulled and let go in a session (#119, J68)', () => {
     // Down to that room and no further: a side pulled in more goes back out to it.
     expect(sessions.resize(handle, card, least, undefined, client.measure)).toEqual({ box: least, resized: true })
     expect(sessions.resize(handle, card, { ...least, height: least.height - 40 }, undefined, client.measure)).toEqual({ box: least, resized: true })
+    sessions.free(handle)
+  })
+
+  // As in cardResize.spec.ts of the web app: the log would take the size and move the other card away.
+  const box = (name: string, view: string, x: number, kind: ElementKind = 'box'): WorkspaceEvent => ({ type: 'objectAdded', view, kind, name, at: { x, y: 40 } })
+  const placed = (object: string, view: string, x: number): WorkspaceEvent => ({ type: 'objectPlaced', view, object, at: { x, y: 40 } })
+  it.each<[string, string, number, WorkspaceEvent[]]>([
+    ['the frame of the opened box', 'inside-Shop', 560, [box('Shop', ROOT_VIEW_ID, 40), box('Ann', ROOT_VIEW_ID, 480), box('Pulled', 'inside-Shop', 40), placed('Ann', 'inside-Shop', 640)]],
+    ['the frame of a group', ROOT_VIEW_ID, 580, [box('Pulled', ROOT_VIEW_ID, 40), box('Ann', ROOT_VIEW_ID, 640), { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Pulled'], name: 'Team' }]],
+    [
+      'the boundary of the box around the opened one',
+      'inside-Web',
+      620,
+      [box('Shop', ROOT_VIEW_ID, 40, 'softwareSystem'), box('Ann', ROOT_VIEW_ID, 480, 'person'), box('Web', 'inside-Shop', 40, 'container'), box('Pulled', 'inside-Web', 40, 'component'), placed('Ann', 'inside-Web', 740)],
+    ],
+  ])('keeps the size of a card that would take %s over another one', (_, view, first, events) => {
+    const { sessions } = core
+    const base = events.reduce((ws, event) => applyEvent(ws, event), emptyWorkspace())
+    const handle = sessions.open({ base }) as number
+    sessions.set(handle, { view })
+    const at = base.views.find((one) => one.id === view)!.positions['Pulled']!
+    const pulled = (width: number) => sessions.resize(handle, 'Pulled', { ...at, width, height: 120 }, undefined, client.measure)
+    expect(pulled(first)).toMatchObject({ resized: false, refused: expect.stringMatching(/^"Pulled" would reach into another card/) as string })
+    expect(pulled(first - 20)).toMatchObject({ resized: true })
     sessions.free(handle)
   })
 

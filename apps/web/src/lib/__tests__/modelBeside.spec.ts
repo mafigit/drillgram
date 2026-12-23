@@ -21,6 +21,8 @@ beforeAll(async () => {
   const file = new Uint8Array(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_small.wasm')))
   vi.stubGlobal('fetch', async () => new Response(file, { headers: { 'Content-Type': 'application/wasm' } }))
   core = await coreThere()
+  // Loaded before a log is opened, as the core: a schedule waits for no file, and would be over before it came.
+  await import('../modelBeside')
   vi.unstubAllGlobals()
 })
 beforeEach(() => {
@@ -150,7 +152,7 @@ describe('the model beside the log of the core', () => {
     expect([log.tried(add('Mail'), ROOT_VIEW_ID).changed, log.wouldSay(add('Mail')), news()]).toEqual([true, 'Added software system "Mail"', []])
     lies.mockImplementation((id, asked) => ({ ...tried(id, asked), changed: false, says: 'Did nothing' }))
     log.tried(add('Mail'), ROOT_VIEW_ID)
-    expect(news()).toEqual(['tried objectAdded: true ≠ false'])
+    expect(news()).toEqual(['tried objectAdded: $.changed: true ≠ false'])
     log.wouldSay(add('Mail'))
     expect(news()).toEqual(['the words of objectAdded: Added software system "Mail" ≠ Did nothing'])
     lies.mockImplementation((id, asked) => {
@@ -159,11 +161,24 @@ describe('the model beside the log of the core', () => {
       return answer as never
     })
     log.tried(add('Mail'), ROOT_VIEW_ID)
-    expect(news()).toEqual([expect.stringMatching(/^tried objectAdded: the view: /)])
+    expect(news()).toEqual([expect.stringMatching(/^tried objectAdded: \$\.view\./)])
     // One that the model refuses, and the core as well: nothing to hold against each other.
     lies.mockRestore()
     log.tried(add(5 as unknown as string), ROOT_VIEW_ID)
     expect(news()).toEqual([])
+  })
+
+  it('says so when the core opens a view another way', async () => {
+    const log = await opened()
+    const news = () => told.splice(0)
+    expect([log.opened('inside-Shop').views.length, log.opened(ROOT_VIEW_ID), news()]).toEqual([2, log.history.states[2], []])
+    const { opened: opens } = core.logs
+    const lies = vi.spyOn(core.logs, 'opened').mockImplementation(() => ({}))
+    log.opened('inside-Shop')
+    expect(news()).toEqual([expect.stringMatching(/^the view inside-Shop opened: /)])
+    lies.mockImplementation((id) => opens(id, ['inside-Shop']))
+    log.opened(ROOT_VIEW_ID)
+    expect(news()).toEqual([expect.stringMatching(/^the view landscape opened: /)])
   })
 
   it('expects no answer of a core that broke', async () => {

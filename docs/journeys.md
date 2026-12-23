@@ -6380,7 +6380,8 @@ only a later version knows.
    Press "Try again", rename the box to something else and reload.
 4. Without a server: as the guest of a shared session (J19), rename a box so that the core breaks,
    with Enter; then "Try again".
-   Do the same with a box about to be added, whose place the core is asked for first.
+   Do the same with a box about to be added, whose place the core is asked for first, and
+   with a box about to be opened.
 5. Rename a box so that the core refuses it; add one that it refuses; add a person and reload.
 6. In an empty workspace, press "Bring the diagrams of this browser" (J61), of which the core refuses
    the second change; reload.

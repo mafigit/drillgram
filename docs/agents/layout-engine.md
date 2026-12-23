@@ -164,6 +164,11 @@ done piece by piece.
   other routes, labels placed before it, stretches that routes share.
   `routing::coordinator::route_edges_with_labels` is TALA's `RouteEdges` with labels: checked
   against 246 recorded layouts, and with the probe against TALA on 181,239 labels.
+- In large diagrams the four above ask only what lies near a point, a line or a label, where TALA
+  goes over every card and route each time (2026-12-23, the engine's `docs/router-port.md`). 1,000
+  cards in rows took 3.1 s and take 0.7, 5,000 took 83 and take 9. The answers are the same to the
+  last bit (`tests/same_routes.rs`), and `src/counted.rs` counts the work and says how it may grow.
+  Cards off the grid stay slow: each brings its own rows and columns to the search.
 - The routing stages of TALA's pipeline for plain cards, as far as they are ported
   (`routing::coordinator::route_graph`, `route_stages`; `routing::simplify`,
   `routing::swap_ports`): every group of connected cards is routed alone, with the cards of

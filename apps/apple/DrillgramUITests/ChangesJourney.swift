@@ -39,7 +39,16 @@ import XCTest
   @discardableResult func uncover(_ element: XCUIElement) -> XCUIElement {
     let sheets = [app.navigationBars["Box"], app.navigationBars["Line"]]
     if !element.isHittable, let sheet = sheets.first(where: \.exists) {
-      sheet.swipeDown()
+      // A sheet still moving takes no swipe: it is swiped once it stands still.
+      var was = sheet.frame
+      let still = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        MainActor.assumeIsolated { let now = sheet.frame; defer { was = now }; return now == was }
+      }, object: nil)
+      XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 5), .completed, "the sheet stands still")
+      // Pulled down by a finger held on its bar to the window's foot: a flick (`swipeDown`) was
+      // now and then not taken, the sheet staying where it stood (1 of 4, 2026-12-23).
+      let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+      bar.press(forDuration: 0.1, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: app.windows.firstMatch.frame.maxY - sheet.frame.midY)))
       let clear = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { element.isHittable && (!sheet.exists || sheet.frame.minY > element.frame.maxY) }
       }, object: nil)
@@ -65,6 +74,9 @@ import XCTest
       XCTAssertTrue(app.collectionViews.buttons[id].waitForExistence(timeout: 5), "\(id) under More")
     }
     app.collectionViews.buttons[id].tap()
+    // A swipe while the menu still closes is lost: the next step waits for it to be gone.
+    let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.collectionViews.buttons[id])
+    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the menu closed")
   }
 
   /// Arrange: under "More".

@@ -1568,9 +1568,9 @@ test('J7 An agent draws a UML sequence diagram: lifelines, messages, an alt frag
     expect(alt).toMatchObject({ operator: 'alt', operands: [{ guard: 'paid', message_ids: [yes.id] }, { guard: 'else', message_ids: [no.id] }] })
     const messages = editor.interactionMessages
     await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
-    await expect(editor.canvas.getByTestId('fragment-guard')).toHaveText(['[paid]', '[else]'])
+    await expect(await editor.guardsOf(editor.canvas.getByTestId('interaction-fragment'))).toHaveText(['[paid]', '[else]'])
     await call('edit_fragment', { fragment_id: alt.id, guards: ['paid in full', 'else'] })
-    await expect(editor.canvas.getByTestId('fragment-guard')).toHaveText(['[paid in full]', '[else]'])
+    await expect(await editor.guardsOf(editor.canvas.getByTestId('interaction-fragment'))).toHaveText(['[paid in full]', '[else]'])
 
     expect(await call('move_message', { message_id: created.id, position: 1 })).toMatchObject({ number: 1 })
     await call('edit_message', { message_id: created.id, text: 'new(customer)' })

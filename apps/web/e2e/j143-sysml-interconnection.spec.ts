@@ -398,7 +398,7 @@ test('J143 A box that is no SysML element says its name above what it holds, bes
   await editor.backTo('Overview')
   await editor.addExisting('Axle')
   const [trailer, axle] = [editor.element('Trailer'), editor.element('Axle')]
-  await expect(trailer.locator('[data-container="true"]')).toHaveCount(1)
+  await expect(editor.shapeOf(trailer)).toHaveAttribute('data-container', 'true')
   expect(await liesIn(axle, trailer)).toBe(true)
   const [name, held] = [(await trailer.getByText('Trailer', { exact: true }).boundingBox())!, (await axle.boundingBox())!]
   expect(name.y + name.height).toBeLessThanOrEqual(held.y)

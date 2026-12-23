@@ -11,6 +11,10 @@ export const CARD_SELECTOR = ':is(.vue-flow__node, .canvas-card)'
 /** What holds the cards. */
 export const CARDS_SELECTOR = ':is(.vue-flow__nodes, .canvas-cards)'
 export const LINE_SELECTOR = ':is(.vue-flow__edge, .canvas-line)'
+/** The label of a line, as large as it is seen and pressed. */
+export const LABEL_SELECTOR = ':is(.vue-flow__edge-textwrapper, .canvas-label-hit)'
+/** The labels brought out to be read, of the lines at a selected card. The canvas that paints does not mark them yet. */
+export const LIT_LABEL_SELECTOR = `.edge-label.is-lit ${LABEL_SELECTOR}`
 
 /** A card on the page, by its id. */
 export const cardOf = (id: string, within: ParentNode = document) => within.querySelector<HTMLElement>(`${CARD_SELECTOR}[data-id="${CSS.escape(id)}"]`) ?? undefined

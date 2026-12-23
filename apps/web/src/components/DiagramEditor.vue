@@ -264,7 +264,7 @@ import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import DragMarks from './canvas/DragMarks.vue'
 import FrameTools from './canvas/FrameTools.vue'
 import type { CanvasPick, CanvasSeen, IconTold } from './canvas/editorCanvas'
-import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LINE_SELECTOR, cardOf } from './canvas/things'
+import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LABEL_SELECTOR, LINE_SELECTOR, LIT_LABEL_SELECTOR, cardOf } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
@@ -3369,7 +3369,7 @@ const FINGER_TARGETS = [
   'input',
   'select',
   'textarea',
-  '.vue-flow__edge-textwrapper',
+  LABEL_SELECTOR,
 ].join(', ')
 const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
 const canvasRoot = useTemplateRef<HTMLElement>('canvasRoot')
@@ -3462,7 +3462,7 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     const tools = chip && chip.width > 0 && chip.height > 0 ? chip : undefined
     // The labels of the card's own lines, brought out by its selection to be read: they come a
     // moment after it (farLabels.ts), and the bar beside the card never lies over them.
-    const ownLabels = [...canvas.querySelectorAll('.edge-label.is-lit .vue-flow__edge-textwrapper')]
+    const ownLabels = [...canvas.querySelectorAll(LIT_LABEL_SELECTOR)]
       .map((label) => label.getBoundingClientRect())
       .filter((label) => label.width > 0 && label.height > 0)
     const asked = JSON.stringify([at, size, panels, room.width, room.height, tools, ownLabels])
@@ -3480,7 +3480,7 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
       (target) => target !== card && !card.contains(target) && !bar.contains(target) && !target.matches(LINE_SELECTOR) && target.checkVisibility({ visibilityProperty: true }),
     )
     const shown = (elements: Element[]) => elements.map((target) => box(target.getBoundingClientRect())).filter((other) => other.width > 0 && other.height > 0)
-    const isLabel = (target: Element) => target.matches('.vue-flow__edge-textwrapper')
+    const isLabel = (target: Element) => target.matches(LABEL_SELECTOR)
     const [cards, labels] = [shown(targets.filter((target) => !isLabel(target))), shown(targets.filter(isLabel))]
     const own = ownLabels.map(box)
     // The bar without the card's name (its line, where the card has nothing more to say), and how

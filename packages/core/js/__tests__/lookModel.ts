@@ -19,14 +19,15 @@ import { boundaryOf, enclosureOf, groupFramesOf } from '../../../../apps/web/src
 import { perspectiveFadedOf } from '../../../../apps/web/src/scene/key'
 import { boxesOf, cardsOnFrame, viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
+import { connectTargets, lineDrawn } from '../../../../apps/web/src/session/connect'
 import { draggedCards, droppedCards, linedUp, notesAlong, resizing, sameSizes } from '../../../../apps/web/src/session/drag'
 import type { Held } from '../../../../apps/web/src/session/drag'
 import type { LandingContext } from '../../../../apps/web/src/session/landing'
 import type { LayoutEngine } from '../../../layout/js/index'
-import type { Camera, CanvasBox, CanvasPoint, CanvasSelection, CanvasSize, CardResized, CardsDropped, CardsHeld, Finger, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, ResizeGrip, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook, SessionRoom, SessionShown } from '../index'
+import type { Camera, CanvasBox, CanvasPoint, CanvasSelection, CanvasSize, CardResized, CardsDropped, CardsHeld, ConnectTarget, Finger, KeyAnswered, KeyOpen, KeyWhere, LineDropped, LineHeld, LookStep, PressedKey, ResizeGrip, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook, SessionRoom, SessionShown } from '../index'
 import type { Flowing } from './canvasWorld'
 import type { RouteGiven } from './coreMeasure'
-import { Dragger, Handle, paneOf } from './inputWorld'
+import { Dragger, Handle, LineHand, paneOf } from './inputWorld'
 import type { Pane } from './inputWorld'
 
 type Shown = Pick<SessionShown, 'workspace' | 'view' | 'hidden' | 'notesHidden' | 'locked' | 'lens'>
@@ -410,6 +411,37 @@ export class LookModel {
       return was && (was.x !== x || was.y !== y) ? [{ card: id, from: { x: was.x, y: was.y }, to: { x, y } }] : []
     })
     return { said: { moved: after !== undefined, ...(refused !== undefined && { refused }), glides }, ...(event && { event }) }
+  }
+
+  /** A card's handle with the mouse on it: none on a diagram that is locked. */
+  lineFrom(id: string): LineHand | null {
+    const { cards, boxes } = this.parts()
+    if (this.shown.locked || !cards.some((card) => card.id === id)) return null
+    return new LineHand(this.flow, cards.map((card, at) => ({ id: card.id, box: boxes[at]!, over: (card.zIndex ?? 0) > 1000 })), id)
+  }
+
+  /** What is shown of a line with the hand at a point. */
+  lineTo(card: string, hand: LineHand, at: CanvasPoint): LineHeld {
+    const { to, over } = hand.to(at)
+    const { boxes, cards } = this.parts()
+    const { x, y, width, height } = boxes[cards.findIndex((one) => one.id === card)]!
+    const shown = { from: { x: x + width, y: y + height / 2 }, to, left: hand.left }
+    if (over === undefined) return shown
+    const { event, step, message, refused } = lineDrawn(this.opened(), card, over)
+    const makes = event ? 'line' : step ? 'step' : message && 'message'
+    return { ...shown, over, ...(makes && { makes }), ...(refused !== undefined && { refused }) }
+  }
+
+  /** `onConnect` of DiagramEditor.vue. */
+  lineMade(made: { source: string; target: string } | undefined): LineDropped {
+    return made ? lineDrawn(this.opened(), made.source, made.target) : {}
+  }
+
+  /** What "Connect to…" of a card's menu lists (cardMenu.ts has it where the diagram is not locked, but for a note). */
+  connectTargets(id: string): ConnectTarget[] | null {
+    const { cards } = this.parts()
+    if (this.shown.locked || !cards.some((card) => card.id === id) || isStickyNote(this.object(id))) return null
+    return connectTargets(cards, id)
   }
 
   /** `placeSeen` of DiagramEditor.vue; without a camera no canvas is looked at. */

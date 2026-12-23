@@ -11,6 +11,7 @@ import { onCanvas } from '../../../../apps/web/src/components/canvas/camera'
 import { MARK_KEYS_IDLE, MARK_WORDS, markAt, markKey, marksOf } from '../../../../apps/web/src/components/canvas/cameraMarks'
 import { placeInSight } from '../../../../apps/web/src/components/canvas/cardPlace'
 import { liftClearOf } from '../../../../apps/web/src/components/canvas/clearOfForm'
+import { isOutOf, mayEndOn } from '../../../../apps/web/src/components/canvas/connect'
 import { FLOATS, placeFloating, placeRing } from '../../../../apps/web/src/components/canvas/floating'
 import type { Floating } from '../../../../apps/web/src/components/canvas/floating'
 import { SMALLEST, leastSize } from '../../../../apps/web/src/components/canvas/cardResize'
@@ -36,6 +37,7 @@ interface System {
   XYMinimap(o: object): { update(o: object): void }
   XYResizer(o: object): { update(o: object): void }
   XYDrag(o: object): { update(o: object): void; destroy(): void }
+  XYHandle: { onPointerDown(event: object, o: object): void }
   calcAutoPan(at: CanvasPoint, canvas: CanvasSize): [number, number]
   getNodesBounds(nodes: readonly object[]): CanvasBox
   getBoundsOfRects(a: CanvasBox, b: CanvasBox): CanvasBox
@@ -279,6 +281,96 @@ export class Dragger {
     this.mouse('mouseup', at)
     this.drag.destroy()
     this.element.remove()
+  }
+}
+
+interface HandleOf {
+  nodeId: string
+  type: 'source' | 'target'
+}
+/** What Vue Flow says of a line being drawn. */
+interface Drawing {
+  isValid: boolean | null
+  to: CanvasPoint
+  toHandle: HandleOf | null
+}
+/**
+ * A line drawn from a card's handle with the mouse, with the handles ObjectNode.vue gives a card: one to
+ * draw from in the middle of its right side, and one as large as the card that takes a line's end. `over`: a
+ * note or a port, which lies over every card. Px of the diagram.
+ */
+export class LineHand {
+  /** `leftOwn` of ObjectNode.vue. */
+  left = false
+  private now: Drawing | undefined
+  private made: { source: string; target: string } | undefined
+  private readonly listens = new Map<string, (event: object) => void>()
+
+  constructor(flow: Flowing, private readonly cards: readonly { id: string; box: CanvasBox; over: boolean }[], from: string) {
+    const nodes = cards.map(({ id, box: { x, y, width, height } }) => {
+      const handle = { id: null, nodeId: id }
+      const source = [{ ...handle, type: 'source', position: 'right', x: width - 8, y: height / 2 - 8, width: 16, height: 16 }]
+      const target = [{ ...handle, type: 'target', position: 'left', x: 0, y: 0, width, height }]
+      return [id, { id, measured: { width, height }, internals: { positionAbsolute: { x, y }, handleBounds: { source, target } } }] as const
+    })
+    const own = cards.find((card) => card.id === from)!.box
+    const host = {
+      addEventListener: (type: string, then: (event: object) => void) => void this.listens.set(type, then),
+      removeEventListener: (type: string) => void this.listens.delete(type),
+      // `takesDrop`: until the line has left it, its own card takes none, nor does what lies under that.
+      elementFromPoint: (x: number, y: number) => {
+        const on = this.cards.filter(({ box }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height)
+        const top = on.filter((card) => card.over).at(-1) ?? on.at(-1)
+        return top && mayEndOn(from, top.id, this.left) ? element({ nodeId: top.id, type: 'target' }) : null
+      },
+      querySelector: (selector: string) => {
+        const [, nodeId, type] = /data-id="flow-(.*)-null-(source|target)"/s.exec(selector)!
+        return element({ nodeId: nodeId!, type: type as HandleOf['type'] })
+      },
+    }
+    const element = ({ nodeId, type }: HandleOf) => ({
+      classList: { contains: (name: string) => ['vue-flow__handle', type, 'connectable', 'connectableend'].includes(name) },
+      getAttribute: (name: string) => (name === 'data-nodeid' ? nodeId : null),
+    })
+    const start = { clientX: own.x + own.width, clientY: own.y + own.height / 2 }
+    ;(flow.system as unknown as System).XYHandle.onPointerDown(
+      happened('MouseEvent', 'mousedown', { ...start, target: { getRootNode: () => host } }),
+      {
+        connectionMode: 'strict',
+        connectionRadius: 20,
+        handleId: null,
+        nodeId: from,
+        isTarget: false,
+        domNode: { getBoundingClientRect: () => ({ left: 0, top: 0 }) },
+        handleDomNode: element({ nodeId: from, type: 'source' }),
+        nodeLookup: new Map(nodes),
+        lib: 'vue',
+        flowId: 'flow',
+        autoPanOnConnect: false,
+        getTransform: () => [0, 0, 1],
+        getFromHandle: () => ({}),
+        isValidConnection: ({ source, target }: { source: string; target: string }) => mayEndOn(source, target, this.left),
+        updateConnection: (now: Drawing) => {
+          this.now = now
+          if (isOutOf(own, now.to)) this.left = true
+        },
+        cancelConnection: () => {},
+        onConnect: (made: { source: string; target: string }) => void (this.made = made),
+      },
+    )
+  }
+
+  /** The hand goes to a point, more than a px from the handle at first: where the line ends then, and the card that takes it. */
+  to({ x, y }: CanvasPoint): { to: CanvasPoint; over?: string } {
+    this.listens.get('mousemove')!(happened('MouseEvent', 'mousemove', { clientX: x, clientY: y }))
+    const { isValid, to, toHandle } = this.now!
+    return { to, ...(isValid && toHandle && { over: toHandle.nodeId }) }
+  }
+
+  /** Let go where it is: the ends of the line, or none. */
+  letGo(): { source: string; target: string } | undefined {
+    this.listens.get('mouseup')!(happened('MouseEvent', 'mouseup', {}))
+    return this.made
   }
 }
 

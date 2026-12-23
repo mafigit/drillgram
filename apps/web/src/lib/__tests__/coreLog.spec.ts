@@ -188,6 +188,18 @@ describe('what the core cannot do', () => {
     await vi.waitFor(() => expect(entries).toHaveLength(1))
   })
 
+  it('a workspace brought from this browser that it refuses is said, and all is as it was', async () => {
+    noise()
+    const { deps, entries, problems } = page()
+    const log = await coreLog.openCoreLog(deps)
+    const before = log.history
+    log.bring({ ...before, log: [{ at: AT, event: add('Bank') }, { at: AT, event: add(5 as unknown as string) }], cursor: 2, states: [before.base, before.base, before.base] })
+    expect(problems).toEqual(['refused'])
+    expect(log.history).toBe(before)
+    log.dispatch(add('Shop'), AT)
+    await vi.waitFor(() => expect(entries).toHaveLength(1))
+  })
+
   it('a change of an agent or a dialog that it refuses is an error in plain words for who asked', async () => {
     const { deps, problems } = page()
     const log = await coreLog.openCoreLog(deps)

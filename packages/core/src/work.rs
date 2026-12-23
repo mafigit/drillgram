@@ -223,6 +223,56 @@ pub(crate) mod tests {
         assert!(much.is_empty(), "{much:#?}");
     }
 
+    /// A view that has nothing of a deleted box stays the part it is; one that has it anywhere, also
+    /// where no version of the app would leave it without a card, lets go of it.
+    #[test]
+    fn a_deleted_box_goes_from_every_view_that_has_it_anywhere() {
+        let gone = "gone";
+        let views = [
+            json!({ "id": "line", "connections": ["to-gone"] }),
+            json!({ "id": "size", "sizes": { gone: { "width": 9, "height": 9 } } }),
+            json!({ "id": "group", "groups": [{ "id": "g", "name": "G", "members": [gone, "stays"] }] }),
+            json!({ "id": "deployed", "deployed": [gone, "stays"] }),
+            json!({ "id": "around", "around": [gone, "stays"] }),
+            json!({ "id": "left", "leftOff": [gone, "stays"] }),
+            json!({ "id": "card", "positions": { gone: { "x": 0, "y": 0 } } }),
+            json!({ "id": "none", "positions": { "stays": { "x": 0, "y": 0 } } }),
+            json!({ "id": "other", "groups": [{ "id": "g", "name": "G", "members": ["stays"] }] }),
+        ]
+        .map(|mut view| {
+            for (part, empty) in [("positions", json!({})), ("connections", json!([]))] {
+                if view.get(part).is_none() {
+                    view[part] = empty;
+                }
+            }
+            view
+        });
+        let ws: Workspace = serde_json::from_value(json!({
+            "model": {
+                "objects": [
+                    { "id": gone, "kind": "person", "name": "Gone" },
+                    { "id": "stays", "kind": "person", "name": "Stays" },
+                ],
+                "connections": [{ "id": "to-gone", "from": "stays", "to": gone, "label": "" }],
+            },
+            "views": views,
+        }))
+        .expect("a workspace");
+        let after = after(&ws, &json!({ "type": "objectsRemoved", "objects": [gone] }));
+        for (was, is) in ws.views.iter().zip(&after.views) {
+            assert!(
+                !serde_json::to_string(is).expect("JSON").contains(gone),
+                "{is:?}"
+            );
+            assert_eq!(
+                was.same(is),
+                was.id == "none" || was.id == "other",
+                "{}",
+                was.id
+            );
+        }
+    }
+
     #[test]
     fn each_box_is_found_in_one_look() {
         let cost = |systems: usize| {

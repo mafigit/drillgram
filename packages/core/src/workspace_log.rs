@@ -1436,6 +1436,30 @@ mod tests {
         }
     }
 
+    /// What is refused half-way would be there in part, and said not to be there at all.
+    #[test]
+    fn what_is_brought_is_taken_whole_or_not_at_all() {
+        let opened = asked(open_json, json!({ "head": 0, "entries": [] }));
+        let log = opened["log"].clone();
+        let give = |input: Value| asked(give_json, json!({ "log": log, "input": input }));
+        let of = |name: Value| {
+            json!({ "at": "2026-01-01T00:00:00.000Z",
+                "event": { "type": "objectAdded", "view": "landscape", "kind": "person", "name": name } })
+        };
+        let bring = |last: Value| {
+            json!({ "do": "bring", "log": [of("Ann".into()), of(last)], "cursor": 2,
+                "base": { "model": { "objects": [], "connections": [] }, "views": [] },
+                "now": "2026-01-01T00:00:00.000Z", "ids": ["b1", "b2", "b3"] })
+        };
+        let refused = give(bring(5.into()));
+        assert!(refused["odd"].is_string(), "{refused}");
+        assert_eq!(does(&refused), Vec::<&str>::new());
+        let taken = give(bring("Ben".into()));
+        assert_eq!(does(&taken), ["save", "show", "append", "save", "show"]);
+        assert_eq!(taken["outputs"][0]["put"][0]["id"], "b1");
+        asked(free_json, json!({ "log": log }));
+    }
+
     #[test]
     fn a_change_is_kept_shown_and_written_and_a_late_answer_does_nothing() {
         let opened = asked(open_json, json!({ "head": 0, "entries": [] }));

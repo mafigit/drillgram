@@ -6381,6 +6381,8 @@ only a later version knows.
 4. Without a server: as the guest of a shared session (J19), rename a box so that the core breaks,
    with Enter; then "Try again".
 5. Rename a box so that the core refuses it; add a person and reload.
+6. In an empty workspace, press "Bring the diagrams of this browser" (J61), of which the core refuses
+   the second change; reload.
 
 Expected: a log the core cannot read is never opened, half shown or written to: a card, top right, says
 "This workspace holds a change that this version of Drillgram cannot read. Nothing of it was
@@ -6391,4 +6393,5 @@ stopped here. What you did is kept, perhaps without your last change.", on the p
 stop". "Try again" opens the workspace on a new core, with no page load; what waited is there, once,
 and is written. A guest has left the session for the others, joins with one press, and the Enter that
 broke it joins nobody. A change that the core refuses is said ("Drillgram could not make this change.
-Everything is as it was."), all is as it was, and the editor goes on.
+Everything is as it was."), all is as it was, and the editor goes on. Of a workspace brought from the
+browser that it refuses nothing comes in, and it is offered still.

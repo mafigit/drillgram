@@ -150,6 +150,29 @@ test('J191 A guest whose core breaks leaves the session, and joins it again', as
   await expect(ben.editor.errors).toHaveCount(0)
 })
 
+test('J191 A workspace of this browser that the core does not take is offered still', async ({ page, context, editor, consoleErrors }) => {
+  await coreFailsOver(context)
+  await editor.open()
+  await page.evaluate(() => {
+    const added = (kind: string, name: string, x: number) => ({ at: '2025-12-24T18:00:00.000Z', event: { type: 'objectAdded', view: 'landscape', kind, name, at: { x, y: 40 } } })
+    const none = { model: { objects: [], connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] }
+    const objects = [{ id: 'OnlineShop', kind: 'softwareSystem', name: 'Online Shop' }, { id: 'Refuseit', kind: 'person', name: 'Refuse it' }]
+    const workspace = { model: { objects, connections: [] }, views: [{ id: 'landscape', positions: { OnlineShop: { x: 40, y: 40 }, Refuseit: { x: 440, y: 40 } }, connections: [] }] }
+    localStorage.setItem('drillgram.workspace.v1', JSON.stringify(workspace))
+    localStorage.setItem('drillgram.history.v1', JSON.stringify({ base: none, log: [added('softwareSystem', 'Online Shop', 40), added('person', 'Refuse it', 440)], cursor: 2 }))
+  })
+  await page.reload()
+  const bring = page.getByRole('button', { name: 'Bring the diagrams of this browser' })
+  await bring.click()
+  await expect(editor.errors).toContainText(['Drillgram could not make this change. Everything is as it was.'])
+  // Not half of it either.
+  await expect(editor.element('Online Shop')).toHaveCount(0)
+  await expect(bring).toBeVisible()
+  await page.reload()
+  await expect(bring).toBeVisible()
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
 test.describe('where the core refuses what the model takes', () => {
   test.use({ coreRefuses: true })
 

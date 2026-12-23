@@ -499,4 +499,61 @@ mod tests {
         }
         assert!(slow.is_empty(), "{slow:#?}");
     }
+
+    /// The engine holds every place it looks at against all cards, a sixth of a second with 1,600 of
+    /// them: a hand that moves over cards with no place near does not have it do so at every step
+    /// (#105). The web's twin: `session/__tests__/landing.spec.ts`.
+    #[test]
+    fn the_engine_is_not_asked_where_no_place_is_near() {
+        let workspace: Workspace = serde_json::from_value(json!({
+            "model": { "connections": [], "objects": [
+                { "id": "Wall", "kind": "box", "name": "Wall" },
+                { "id": "Shop", "kind": "box", "name": "Shop" },
+            ] },
+            "views": [{
+                "id": "root", "connections": [],
+                "positions": { "Wall": { "x": 0, "y": 0 }, "Shop": { "x": -600, "y": 0 } },
+                "sizes": { "Wall": { "width": 5000, "height": 5000 } },
+            }],
+        }))
+        .expect("a workspace");
+        let opened = Opened {
+            workspace,
+            view_id: "root".to_string(),
+        };
+        let ctx = Arranging {
+            ws: &opened.workspace,
+            view: opened.view(),
+            frame_lines: vec![],
+            lines: vec![],
+            boundary: None,
+            enclosure_rect: None,
+            enclosure: None,
+            label_size: &|_| Size {
+                width: 0.0,
+                height: 0.0,
+            },
+            short: false,
+        };
+        let lands = |x: f64, y: f64| {
+            let asked = super::super::places::ASKED.get();
+            let dropped = [("Shop".to_string(), Point { x, y })];
+            let Ok(landed) = landed(&ctx, &opened, &dropped) else {
+                panic!("nothing is said");
+            };
+            let at = landed.map(|moves| moves[0].1);
+            (at, super::super::places::ASKED.get() - asked)
+        };
+        let stays = "There is no free place near there, so the card stays where it was.";
+        for step in 0..10 {
+            let said = lands(2300.0 + 20.0 * f64::from(step), 2400.0);
+            assert_eq!(said, (Err(stays), 0));
+        }
+        // As far off as the engine looks there is one: it is asked, and finds it.
+        let right = Point {
+            x: 5020.0,
+            y: 2400.0,
+        };
+        assert_eq!(lands(3040.0, 2400.0), (Ok(right), 1));
+    }
 }

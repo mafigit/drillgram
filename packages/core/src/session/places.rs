@@ -35,6 +35,10 @@ pub(super) fn unsigned_zero(at: Point) -> Point {
     }
 }
 
+// How often the engine was asked, for the test of a card held where no place is free.
+#[cfg(test)]
+thread_local!(pub(super) static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
 /// The engine asked for the free place nearest to a wanted one, on the grid; none where it says why
 /// not, which the reference says on the console alone.
 pub(super) fn snapped(
@@ -53,6 +57,8 @@ pub(super) fn snapped(
         },
         cell_size: Some(SNAP_GRID),
     };
+    #[cfg(test)]
+    ASKED.set(ASKED.get() + 1);
     match layout::snap(asked) {
         Ok(place) => Ok(Some(unsigned_zero(Point {
             x: place.x,

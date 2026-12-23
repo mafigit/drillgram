@@ -86,6 +86,21 @@ describe('the tools of dragging and pulling (#105)', () => {
     expect(core.sessions.kept(), 'every session freed').toBe(0)
   }, 600_000)
 
+  it('leaves a card where it is that no place is near for, and says why', async () => {
+    const base = handMade([{ id: 'wall', kind: 'box', name: 'Wall' }, { id: 'shop', kind: 'box', name: 'Shop' }, { id: 'bank', kind: 'box', name: 'Bank' }])
+    const view = base.views[0]!
+    const walled = { ...base, views: [{ ...view, positions: { wall: { x: 0, y: 0 }, shop: { x: -600, y: 0 }, bank: { x: -600, y: 300 } }, sizes: { wall: { width: 5000, height: 5000 } } }] }
+    const [shop, bank] = [{ box_id: 'shop', x: 2400, y: 2400 }, { box_id: 'bank', x: -1200, y: 300 }]
+    const drag = (...moves: (typeof shop)[]) => ({ name: 'drag_boxes', args: { moves } })
+    const said = await inBoth(walled, [], [{ name: 'where_box_lands', args: shop }, drag(shop), drag(bank, shop), drag(bank)])
+    expect(said).toMatchObject([
+      { answer: { x: -600, y: 0 } },
+      { refused: 'There is no free place near there, so the card stays where it was.' },
+      { refused: 'There is no free place near there for each of the cards, so they stay where they were.' },
+      { answer: { changed: true, moved: [bank] } },
+    ])
+  })
+
   it('pulls a card in as a hand on its corner does, no further than all that it says shows, its SysML too', async () => {
     const sysml = { metaclass: 'PartDefinition' as const, attributes: ['mass', 'power', 'torque', 'displacement'].map((name) => ({ name, type: 'Real' })) }
     const engine = { id: 'engine', kind: 'box' as const, name: 'Engine', sysml }

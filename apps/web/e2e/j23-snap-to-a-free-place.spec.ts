@@ -53,3 +53,41 @@ test('J23 A card dropped on another one lands on the previewed free place', asyn
   await page.reload()
   await expect.poll(beside).toEqual(before)
 })
+
+test('J23 A card held where no place is near shows that it stays, and let go says why', async ({ page, editor, consoleErrors }) => {
+  // A card as large as a diagram: from its middle no place is within reach.
+  const objects = [{ id: 'wall', kind: 'box', name: 'Wall' }, { id: 'shop', kind: 'box', name: 'Shop' }]
+  const view = { id: 'landscape', positions: { wall: { x: 0, y: 0 }, shop: { x: -600, y: 2400 } }, sizes: { wall: { width: 5000, height: 5000 } }, connections: [] }
+  await editor.open()
+  const from = page.url()
+  await editor.importWorkspace('A wall', [{ id: 'brought', type: 'change', at: '2026-12-23T09:00:00.000Z', event: { type: 'workspaceBrought', workspace: { model: { objects, connections: [] }, views: [view] } } }])
+  await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
+  await editor.element('Shop').waitFor()
+  // Far out, as the card and the middle of the wall are 3,000 px from each other, and both in sight.
+  while ((await editor.zoom()) > 0.201) await page.getByRole('button', { name: 'Zoom out' }).click()
+  const canvas = await boxOf(editor.canvas)
+  const shop = await boxOf(editor.element('Shop'))
+  const empty = { x: shop.x - 30, y: shop.y + 100 }
+  await page.mouse.move(empty.x, empty.y)
+  await page.mouse.down()
+  await page.mouse.move(canvas.x + 10, empty.y, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => (await boxOf(editor.element('Shop'))).x).toBeCloseTo(canvas.x + 40, -1)
+  await editor.takesHands()
+  const stands = await boxOf(editor.element('Shop'))
+  const wall = await boxOf(editor.element('Wall'))
+  const preview = editor.canvas.getByTestId('drop-preview')
+
+  await page.mouse.move(stands.x + stands.width / 2, stands.y + stands.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(wall.x + wall.width / 2, wall.y + wall.height / 2, { steps: 8 })
+  // While it is held, the preview is where the card stood.
+  await expect(preview).toBeVisible()
+  await expect.poll(async () => gap(await boxOf(preview), stands)).toBeLessThan(-0.9 * Math.min(stands.width, stands.height))
+
+  await page.mouse.up()
+  await expect(page.getByRole('alert')).toContainText('There is no free place near there, so the card stays where it was.')
+  await expect(preview).toHaveCount(0)
+  await expect.poll(async () => gap(await boxOf(editor.element('Shop')), stands)).toBeLessThan(-0.9 * Math.min(stands.width, stands.height))
+  expect(consoleErrors).toEqual([])
+})

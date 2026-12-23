@@ -163,6 +163,20 @@ describe('cards dragged and let go in a session (#119, J23, J26, J27)', () => {
     sessions.free(handle)
   })
 
+  it('stay where they are where no place is near, and say why when they are let go', () => {
+    const { sessions } = core
+    const places = { Wall: { x: 0, y: 0 }, Shop: { x: -600, y: 0 }, Bank: { x: -600, y: 300 } }
+    const handle = sessionOf(places, (ws) => ({ ...ws, views: ws.views.map((view) => ({ ...view, sizes: { Wall: { width: 5000, height: 5000 } } })) }))
+    const drag = { card: 'Shop', from: { x: -590, y: 10 }, to: { x: 2410, y: 2410 } }
+    expect(sessions.drag(handle, drag)).toMatchObject({ lands: places.Shop })
+    const back = { card: 'Shop', to: places.Shop }
+    expect(sessions.drop(handle, drag, NOON)).toMatchObject({ moved: false, refused: 'There is no free place near there, so the card stays where it was.', glides: [back] })
+    sessions.look(handle, { do: 'select', cards: ['Shop', 'Bank'] })
+    expect(sessions.drop(handle, drag, NOON)).toMatchObject({ moved: false, refused: 'There is no free place near there for each of the cards, so they stay where they were.' })
+    expect(sessions.state(handle).length).toBe(0)
+    sessions.free(handle)
+  })
+
   it('take a note along, and a note let go over a card sticks on it', () => {
     const { sessions } = core
     const handle = sessionOf({ Shop: { x: 0, y: 0 }, Idea: { x: 600, y: 0 } })

@@ -819,7 +819,11 @@ last.
 Tests that count, since time depends on what else the machine does: `src/work.rs` (`did`, which
 compiles to nothing outside of the Rust tests) and the model's `largeWorkspaces.spec.ts` make every
 plain change on a workspace and on one four times as large, and fail where that is much more than
-four times the work. A new search or pass through all boxes, lines or views calls `did`.
+four times the work. A new search or pass through all boxes, lines or views calls `did`. So do the
+fit of a view (`canvas/fit.rs`), the places of the cards an import brings (`place_each`, which finds
+the cards near a place by cells of the plane, as the model does) and the questions of the reader of
+XMI (`Tree::step`), each with a test of its own beside it (`assert_grows_along`). For the model and
+the web app V8 counts ([verification](verification.md)).
 `a_change_copies_only_what_it_changes` there makes the same changes and counts the parts that are
 other ones in memory afterwards: 12 at most.
 

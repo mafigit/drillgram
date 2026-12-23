@@ -102,6 +102,8 @@ pub(super) struct Gates<'t, 'd> {
     /// The actual gates of the uses of an interaction, by its id and their names.
     actual: OnceCell<Named<'d, (Option<&'d str>, &'d str)>>,
     messages: RefCell<HashMap<Node, AtGates<'d>>>,
+    /// The interaction each use refers to: a use may have many gates.
+    refers_to: RefCell<HashMap<Node, Option<Node>>>,
 }
 
 impl<'t, 'd> Gates<'t, 'd> {
@@ -111,6 +113,7 @@ impl<'t, 'd> Gates<'t, 'd> {
             formal: RefCell::default(),
             actual: OnceCell::new(),
             messages: RefCell::default(),
+            refers_to: RefCell::default(),
         }
     }
 
@@ -137,6 +140,13 @@ impl<'t, 'd> Gates<'t, 'd> {
         at_gates.get(&tree.id(gate)).copied()
     }
 
+    fn refers_to(&self, of: Node) -> Option<Node> {
+        let mut known = self.refers_to.borrow_mut();
+        *known
+            .entry(of)
+            .or_insert_with(|| self.tree.target(of, "refersTo"))
+    }
+
     /// The gates on the other side of one, of the same name: an actual gate's in the interaction
     /// its use refers to, a formal gate's at the uses of its interaction.
     fn matching(&self, gate: Node) -> Vec<Gated> {
@@ -146,7 +156,7 @@ impl<'t, 'd> Gates<'t, 'd> {
             return Vec::new();
         };
         let found = match tree.type_of(owner) {
-            Some("InteractionUse") => tree.target(owner, "refersTo").and_then(|referred| {
+            Some("InteractionUse") => self.refers_to(owner).and_then(|referred| {
                 let mut known = self.formal.borrow_mut();
                 let named = known.entry(referred).or_insert_with(|| {
                     let mut named: HashMap<&str, Vec<Gated>> = HashMap::new();

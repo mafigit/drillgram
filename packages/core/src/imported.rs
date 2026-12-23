@@ -9,13 +9,14 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::ops::RangeInclusive;
 
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::boxes::{
-    self, BOX_SHAPES, CARD, COLUMN_KEYS, FILL_COLOURS, LINE_COLOURS, LINE_STYLES, STICKY_NOTE,
-    apart, card_size, find_view, grid_slot, is_placed, replace_view,
+    self, BOX_SHAPES, CARD, CARD_GAP, COLUMN_KEYS, FILL_COLOURS, LINE_COLOURS, LINE_STYLES,
+    STICKY_NOTE, apart, card_size, find_view, grid_slot, is_placed, replace_view,
 };
 use crate::event::{Applied, NotApplied};
 use crate::frames::{self, GROUP_STYLES};
@@ -781,6 +782,70 @@ struct Card {
     as_drawn: bool,
 }
 
+/// The cards of a view by cells of the plane, for `place_each`: each where it is now, the place it
+/// was before forgotten. A drawing of thousands of cards is not gone over for each of them.
+#[derive(Default)]
+struct PlacedCards {
+    cards: Vec<Option<(Point, Size)>>,
+    of: HashMap<String, usize>,
+    cells: HashMap<(i64, i64), Vec<usize>>,
+    /// Those over more cells than are worth a list each: near every card.
+    everywhere: Vec<usize>,
+}
+
+impl PlacedCards {
+    const CELL: f64 = 256.0;
+    const MANY: f64 = 4096.0;
+
+    /// The cells a card covers with the gap round it, the first and the last each way; none where
+    /// they are too many.
+    fn cells_of(at: Point, size: Size) -> Option<[RangeInclusive<i64>; 2]> {
+        let along = |from: f64, length: f64| {
+            let first = ((from - CARD_GAP) / Self::CELL).floor();
+            (first, ((from + length + CARD_GAP) / Self::CELL).floor())
+        };
+        let (x, y) = (along(at.x, size.width), along(at.y, size.height));
+        ((x.1 - x.0 + 1.0) * (y.1 - y.0 + 1.0) <= Self::MANY)
+            .then(|| [x, y].map(|(first, last)| first as i64..=last as i64))
+    }
+
+    fn put(&mut self, id: &str, at: Point, size: Size) {
+        let index = self.cards.len();
+        self.cards.push(Some((at, size)));
+        if let Some(before) = self.of.insert(id.to_owned(), index) {
+            self.cards[before] = None;
+        }
+        match Self::cells_of(at, size) {
+            Some([xs, ys]) => {
+                for x in xs {
+                    for y in ys.clone() {
+                        self.cells.entry((x, y)).or_default().push(index);
+                    }
+                }
+            }
+            None => self.everywhere.push(index),
+        }
+    }
+
+    /// Whether a card there is clear of them all.
+    fn free(&self, at: Point, size: Size) -> bool {
+        let clear = |index: &usize| {
+            crate::work::did(1);
+            self.cards[*index].is_none_or(|(other, other_size)| apart(at, size, other, other_size))
+        };
+        match Self::cells_of(at, size) {
+            Some([xs, ys]) => {
+                self.everywhere.iter().all(clear)
+                    && xs.into_iter().all(|x| {
+                        let mut cells = ys.clone().filter_map(|y| self.cells.get(&(x, y)));
+                        cells.all(|cell| cell.iter().all(clear))
+                    })
+            }
+            None => (0..self.cards.len()).all(|index| clear(&index)),
+        }
+    }
+}
+
 /// `placeEach`: `placeWanted` for many cards in turn, each seeing those before it.
 fn place_each(view: &View, cards: &[Card]) -> View {
     if cards.is_empty() {
@@ -791,18 +856,10 @@ fn place_each(view: &View, cards: &[Card]) -> View {
     let attached = |id: &str| view.attached.as_ref().is_some_and(|a| a.contains_key(id));
     let size_of = |sizes: &IndexMap<String, Size>, id: &str| sizes.get(id).copied().unwrap_or(CARD);
     // The cards in the way of a new one: a note stuck on a card is in nobody's way.
-    let mut near: IndexMap<String, (Point, Size)> = view
-        .positions
-        .iter()
-        .filter(|(id, _)| !attached(id))
-        .map(|(id, at)| (id.clone(), (*at, size_of(&sizes, id))))
-        .collect();
-    let free = |near: &IndexMap<String, (Point, Size)>, at: Point, size: Size| {
-        near.values().all(|(other, other_size)| {
-            crate::work::did(1);
-            apart(at, size, *other, *other_size)
-        })
-    };
+    let mut near = PlacedCards::default();
+    for (id, at) in view.positions.iter().filter(|(id, _)| !attached(id)) {
+        near.put(id, *at, size_of(&sizes, id));
+    }
     let frames: Vec<frames::Rect> = if view.groups.as_ref().is_some_and(|g| !g.is_empty()) {
         frames::frame_boxes(view, &HashSet::new())
             .into_values()
@@ -815,11 +872,11 @@ fn place_each(view: &View, cards: &[Card]) -> View {
     for card in cards {
         let size = card.size.unwrap_or(CARD);
         // Kept as drawn (J181): where the drawing has it, in the way of none.
-        let mut to = card.at.filter(|at| card.as_drawn || free(&near, *at, size));
+        let mut to = card.at.filter(|at| card.as_drawn || near.free(*at, size));
         let mut index = count;
         while to.is_none() {
             let slot = grid_slot(index);
-            if free(&near, slot, size)
+            if near.free(slot, size)
                 && frames.iter().all(|f| {
                     apart(
                         slot,
@@ -850,7 +907,7 @@ fn place_each(view: &View, cards: &[Card]) -> View {
             }
         }
         if !attached(&card.id) && !card.as_drawn {
-            near.insert(card.id.clone(), (to, size_of(&sizes, &card.id)));
+            near.put(&card.id, to, size_of(&sizes, &card.id));
         }
     }
     // As `place` leaves it: the sizes last once a card brought one, and none when there are none.
@@ -2013,6 +2070,37 @@ mod tests {
             assert_eq!(placed.expect("a view").positions.len(), count + 1);
             work
         });
+    }
+
+    #[test]
+    fn a_card_is_free_by_cells_where_it_is_apart_from_every_other() {
+        let mut seed = 7u64;
+        let mut upto = |most: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) % most
+        };
+        let (mut near, mut all) = (PlacedCards::default(), IndexMap::new());
+        let mut told = [0; 2];
+        for _ in 0..3_000 {
+            let long = [300, 300, 300, 100_000, 1_000_000_000][upto(5) as usize];
+            let at = Point {
+                x: upto(40_000) as f64 - 20_000.0,
+                y: upto(40_000) as f64 - 20_000.0,
+            };
+            let size = Size {
+                width: upto(long) as f64,
+                height: upto(300) as f64,
+            };
+            let free =
+                (all.values()).all(|&(other, other_size)| apart(at, size, other, other_size));
+            assert_eq!(near.free(at, size), free, "{at:?}, {size:?}");
+            told[usize::from(free)] += 1;
+            // Some of them where another was: its old place is free again.
+            let id = format!("c{}", upto(60));
+            near.put(&id, at, size);
+            all.insert(id, (at, size));
+        }
+        assert!(told.iter().all(|times| *times > 300), "{told:?}");
     }
 
     /// What a text of SysML brings has no line of a kind that shows this whole: see js/__tests__/blocks.spec.ts.

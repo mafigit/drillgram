@@ -5223,6 +5223,11 @@ the powertrain's card, which is laid out as one card among the tank and the whee
 arranged again, nothing moves ("Already arranged: every card is in place"). Dragged, the
 powertrain takes the engine and the transmission along. The exported text is the one imported, the places of the cards in its layout's package.
 
+A box that is no SysML element does the same: on an Overview in the notation "SysML
+interconnection view" add the box "Trailer", in it the box "Axle", go back and add "Axle" to the
+Overview. Expected: it stands inside the card of "Trailer", which says its name above it, not
+behind it.
+
 ## J144 SysML requirements
 
 Test: `apps/web/e2e/j144-sysml-requirements.spec.ts`

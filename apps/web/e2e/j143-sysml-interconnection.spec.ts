@@ -390,3 +390,19 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
   expect(layout < 0 ? exported : `${exported.slice(0, layout).trimEnd()}\n`).toBe(VEHICLE)
   expect(consoleErrors).toEqual([])
 })
+
+test('J143 A box that is no SysML element says its name above what it holds', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.setNotation('SysML interconnection view')
+  await editor.addElement('Box', 'Trailer')
+  await editor.drillDown('Trailer')
+  await editor.addElement('Box', 'Axle')
+  await editor.backTo('Overview')
+  await editor.addExisting('Axle')
+  const [trailer, axle] = [editor.element('Trailer'), editor.element('Axle')]
+  await expect(trailer.locator('[data-container="true"]')).toHaveCount(1)
+  expect(await liesIn(axle, trailer)).toBe(true)
+  const [name, held] = [(await trailer.getByText('Trailer', { exact: true }).boundingBox())!, (await axle.boundingBox())!]
+  expect(name.y + name.height).toBeLessThanOrEqual(held.y)
+  expect(consoleErrors).toEqual([])
+})

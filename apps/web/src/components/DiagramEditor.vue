@@ -262,6 +262,7 @@ import { joins, routePath } from './canvas/routePath'
 import { frameEdges, framesOff, routeWithClearLabels } from './canvas/routeLabels'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import DragMarks from './canvas/DragMarks.vue'
+import FrameTools from './canvas/FrameTools.vue'
 import type { CanvasPick, CanvasSeen, IconTold } from './canvas/editorCanvas'
 import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LINE_SELECTOR, cardOf } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
@@ -4978,20 +4979,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   <span v-if="frame.type" class="text-muted-foreground max-w-full truncate text-[10px] leading-tight">[{{ frame.type }}]</span>
                 </button>
                 <!-- On the frame itself while it is pointed at, focused or chosen (#90): the cards stay, the
-                     chip's Undo brings the frame back. 24 px of the screen whatever the zoom, 44 for a finger, and a
-                     pixel to spare: the zoom's division rounds down. -->
-                <button
-                  v-if="!frozen"
-                  type="button"
-                  :aria-label="`Delete the group ${frame.name}`"
-                  title="Delete this frame: its cards stay"
-                  class="nodrag nopan text-muted-foreground hover:bg-accent hover:text-foreground pointer-events-auto absolute top-1 right-1 grid size-[calc(25px/var(--zoom,1))] place-items-center rounded-md pointer-coarse:size-[calc(45px/var(--zoom,1))]"
-                  :class="pointedFrame === frame.id || chosenFrame === frame.id ? 'visible' : 'invisible group-focus-within/frame:visible'"
-                  @click.stop="deleteGroupFrame(frame.id)"
-                  @dblclick.stop
-                >
-                  <XIcon class="size-[calc(14px/var(--zoom,1))]" aria-hidden="true" />
-                </button>
+                     chip's Undo brings the frame back. -->
+                <FrameTools v-if="!frozen" :name="frame.name" :shown="pointedFrame === frame.id || chosenFrame === frame.id" @remove="deleteGroupFrame(frame.id)" />
               </div>
               <!-- The box around the opened one (J96): its boundary, dashed, around the frame and the
                    cards of its other parts, its name and kind at its top. -->

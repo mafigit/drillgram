@@ -29,7 +29,9 @@ public enum Painter {
     paint(picture.nodes, on: surface, visible: visible, scale: scale, theme: theme)
   }
 
-  static func paint(_ nodes: [Picture.Node], on surface: Surface, visible: CGRect, scale: CGFloat, theme: Theme) {
+  /// `bars`: text too small to read is a bar of the painter's; the live picture has the core's own
+  /// (its level `names`), and none of the painter's.
+  static func paint(_ nodes: [Picture.Node], on surface: Surface, visible: CGRect, scale: CGFloat, theme: Theme, bars: Bool = true) {
     for node in nodes where node.box.intersects(visible) {
       switch node {
       case .shape(let path, let fill, let stroke, let opacity, _):
@@ -39,7 +41,7 @@ public enum Painter {
         if opacity < 1 { surface.endLayer() }
       case .text(let text, let ink, let halo, let opacity, let box):
         let size = text.runs.first?.size ?? 0
-        if size * scale < 8 {
+        if bars, size * scale < 8 {
           let bar = theme.colour(of: .token("muted-foreground"))!.copy(alpha: 0.35)!
           surface.bar(CGRect(x: box.minX, y: box.midY - size * 0.35, width: text.width, height: size * 0.7), bar)
           continue
@@ -48,11 +50,12 @@ public enum Painter {
         if opacity < 1 { surface.beginLayer(opacity: opacity) }
         surface.text(text, colour, halo: halo.flatMap { theme.colour(of: $0) })
         if opacity < 1 { surface.endLayer() }
-      case .image(let icon, let box):
-        // On a dark ground an icon drawn for a light page gets a white ground of its own, as the
-        // canvas gives it (`.dark .card-icon`, `.card-icon-large`, `.card-group-icon`).
+      case .image(let icon, let box, let tile):
+        // On a dark ground an icon drawn for a light page gets a white ground of its own: the live
+        // picture says it (`tile`), the display list does not, so there as the canvas gives it
+        // (`.dark .card-icon`, `.card-icon-large`, `.card-group-icon`).
         if theme.dark {
-          let (pad, corner): (CGFloat, CGFloat) = box.width >= 40 ? (4, 10) : box.width <= 24 ? (1, 6) : (2, 6)
+          let (pad, corner): (CGFloat, CGFloat) = tile.map { ($0.pad, $0.r) } ?? (box.width >= 40 ? (4, 10) : box.width <= 24 ? (1, 6) : (2, 6))
           surface.fill(CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil), Painter.chip)
           surface.image(icon, in: box.insetBy(dx: pad, dy: pad))
         } else {
@@ -63,7 +66,7 @@ public enum Painter {
         if opacity < 1 { surface.beginLayer(opacity: opacity) } else { surface.save() }
         surface.concat(transform)
         let grows = sqrt(abs(transform.a * transform.d - transform.b * transform.c))
-        paint(inner, on: surface, visible: visible.applying(transform.inverted()), scale: scale * grows, theme: theme)
+        paint(inner, on: surface, visible: visible.applying(transform.inverted()), scale: scale * grows, theme: theme, bars: bars)
         if opacity < 1 { surface.endLayer() } else { surface.restore() }
       }
     }

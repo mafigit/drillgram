@@ -76,14 +76,20 @@ public struct Scene: Sendable {
     public let box: CGRect
   }
   /// The view as the core draws it, in units of the picture: the view's moved by `-bounds.origin`.
+  /// None where the canvas paints the live picture.
   public let picture: Picture?
+  /// The picture the core keeps of the view, which the canvas paints (`LiveCanvas`), in the view's pixels.
+  public let live: LiveCanvas?
   /// Why there is no picture, where there are fonts to draw it with.
   public let failure: String?
   private let grid: Grid
 
   /// A view of a workspace through a lens, drawn by the core with the bundled fonts (none where
   /// there are none) and the icons the app carries. Its cards are those the core's scene shows.
-  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled, lens: Lens = Lens(), hidden: Set<String> = []) {
+  /// With `live`, the picture the core keeps of the view, the display list is not drawn: the canvas
+  /// paints the live picture, and its room is the scene's.
+  public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled, lens: Lens = Lens(), hidden: Set<String> = [], live: LiveCanvas? = nil) {
+    self.live = live
     guard let view = workspace.views.first(where: { $0.id == id }) else {
       cards = []; lines = []; routes = []; bounds = .zero; scope = nil; frame = nil; frames = []; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
     }
@@ -103,8 +109,7 @@ public struct Scene: Sendable {
     if let faces {
       do {
         let input = try lens.input(in: workspace, hidden: hidden)
-        let drawn = try Picture.of(workspace: workspace, view: id, faces: faces, icons: icons, input: input)
-        picture = drawn
+        if live == nil { picture = try Picture.of(workspace: workspace, view: id, faces: faces, icons: icons, input: input) }
         let seen = try Scene.seen(workspace: workspace, view: id, faces: faces, input: input)
         cards = Scene.shown(cards, seen: seen.cards)
         boundary = seen.boundary.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
@@ -120,7 +125,9 @@ public struct Scene: Sendable {
     self.lines = lines
     self.picture = picture
     self.failure = failure
-    if let picture {
+    if let live, !live.bounds.isEmpty {
+      bounds = live.bounds
+    } else if let picture {
       bounds = CGRect(x: -picture.offset.x, y: -picture.offset.y, width: picture.width, height: picture.height)
     } else {
       let all = (cards.map(\.frame) + lines.map { Scene.box(of: $0.points) }).reduce(CGRect.null) { $0.union($1) }

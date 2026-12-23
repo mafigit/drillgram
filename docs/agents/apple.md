@@ -299,7 +299,19 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   `Painter` paints (`pieces`, by ids, an area or all, at a zoom's level of detail), and says what a
   press at a point takes (`hit`). Another view frees the picture and keeps the new one anew; a
   session let go of frees its picture with it (`LivePictureTests` count `picture_kept`). The
-  sessions' thread lives as long as the app. The canvas does not paint from it yet.
+  sessions' thread lives as long as the app.
+- The canvas on the live picture (#105, part 2): `LiveCanvas` is the kept picture's pieces from
+  back to front, at both of the core's levels (`full`, and `names` far out: its small print a bar
+  of the core's), made and kept on the session's thread (`liveCanvas`): a change decodes only the
+  pieces it put, each over the piece the core names. The session tells the core which icons it
+  has pictures of (`platform.icons`) before it keeps. A tile paints the pieces in it at the level
+  of its zoom (0.4 and closer: all; the core's `level_at`), with no bars of the painter's; a logo
+  stands on the white `tile {pad, r}` the core gives it in the dark. Borders, shadows (a card's, a
+  note's sheets) and their opacities are the picture's; the app draws none of its own. The canvas's
+  room is the pieces' with 40 px round it: no view title and no key, which stand outside the
+  picture (the bar names the view, the Key panel holds the key). The display list stays for Share
+  (PNG, PDF), the key's signs, and the canvas where the live picture fails. `LiveCanvasTests`
+  check a canvas kept up change by change against one drawn anew.
 - Arrange (J32, J33): `arrange_diagram` on the session's thread, the view or, with two or more
   cards selected ("Select several", Shift or Command), those only; one step of the history, said
   in its words, "Already arranged: every card is in place" where nothing moved. Under "More" on

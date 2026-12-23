@@ -114,6 +114,12 @@ public actor Session {
   private let handle: Int
   /// The picture the core keeps of the view open for the canvas (`LivePicture`), and that view.
   var picture: (handle: Int, view: String)?
+  /// The icons its pieces name, as looked up so far (none where none is drawn by that name).
+  /// The icons the core was told there are pictures of (`platform.icons`), for the live picture.
+  var iconsGiven: [String]?
+  /// What the canvas paints of it (`liveCanvas`), kept up change by change.
+  var canvas: LiveCanvas?
+  var pictureIcons: [String: Icon?] = [:]
 
   private init(handle: Int) { self.handle = handle }
 
@@ -415,6 +421,7 @@ public actor Session {
       let said = try Core.said(Core.ask("session_set", Core.object([it, ("platform", Core.object(platform))])))
       guard said.isEmpty else { throw CoreError(said) }
       facesGiven = facesGiven || faces != nil
+      iconsGiven = nil
     }
     struct Read: Decodable { let file_name: String; let text: String }
     let read = try JSONDecoder().decode(Read.self, from: try tool("export_diagram", ["format": "svg"]))

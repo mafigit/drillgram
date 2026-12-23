@@ -75,6 +75,9 @@ public final class Picture: @unchecked Sendable {
   struct XY: Decodable { let x: CGFloat; let y: CGFloat }
   struct Arrowhead: Decodable { let head: String; let paint: Paint }
   struct Font: Decodable { let family: String?; let size: CGFloat; let weight: Double? }
+  /// What an icon stands on in a dark theme (`Tile` of the core): white, its corners `r`, the icon
+  /// `pad` in from its edges. Only in a live picture.
+  public struct Tile: Decodable, Sendable, Equatable { let pad: CGFloat; let r: CGFloat }
 
   /// `Item` of packages/core/src/display/mod.rs: each field only where the core writes it.
   struct Item: Decodable {
@@ -86,7 +89,7 @@ public final class Picture: @unchecked Sendable {
     var letterSpacing: CGFloat?, keepSpaces: Bool?, strokeUnder: Bool?
     var name: String?, scale: CGFloat?, items: [Item]?, icon: String?
     var fill: Paint?, fillOpacity: CGFloat?, stroke: Paint?, strokeOpacity: CGFloat?, strokeWidth: CGFloat?
-    var dash: String?, cap: String?, join: String?, opacity: CGFloat?
+    var dash: String?, cap: String?, join: String?, opacity: CGFloat?, tile: Tile?
     /// What an item is (`dataOf`): `key-sign` names the key's entry a group draws the sign of.
     var data: [String: String]?
   }
@@ -129,11 +132,11 @@ public final class Picture: @unchecked Sendable {
     case text(DrawnText, ink: Ink, halo: Ink?, opacity: CGFloat, box: CGRect)
     case group(transform: CGAffineTransform, opacity: CGFloat, nodes: [Node], box: CGRect)
     /// An icon's picture in its box, as the file draws it, in no theme's colours.
-    case image(Icon, box: CGRect)
+    case image(Icon, box: CGRect, tile: Tile?)
 
     var box: CGRect {
       switch self {
-      case .shape(_, _, _, _, let box), .text(_, _, _, _, let box), .group(_, _, _, let box), .image(_, let box): box
+      case .shape(_, _, _, _, let box), .text(_, _, _, _, let box), .group(_, _, _, let box), .image(_, let box, _): box
       }
     }
   }
@@ -272,7 +275,7 @@ public final class Picture: @unchecked Sendable {
       case "text": return text(item, style, opacity, t)
       case "image":
         guard let name = item.icon, let icon = pictures[name], let x = item.x, let y = item.y, let w = item.width, let h = item.height else { return nil }
-        return .image(icon, box: CGRect(x: x, y: y, width: w, height: h))
+        return .image(icon, box: CGRect(x: x, y: y, width: w, height: h), tile: item.tile)
       default: return nil
       }
     }

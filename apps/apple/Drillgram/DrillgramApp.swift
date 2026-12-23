@@ -242,7 +242,7 @@ struct WorkspaceScreen: View {
             Menu { shareItems } label: {
               if let sharing { ProgressView().accessibilityLabel("Making the \(sharing.uppercased())") } else { Label("Share", systemImage: "square.and.arrow.up") }
             }
-            .disabled(sharing != nil || scene?.picture == nil)
+            .disabled(sharing != nil || scene == nil)
             .accessibilityLabel("Share")
             .accessibilityValue(sharing.map { "Making the \($0.uppercased())" } ?? "")
             .accessibilityIdentifier("Share")
@@ -272,7 +272,7 @@ struct WorkspaceScreen: View {
               Menu("View", systemImage: "rectangle.stack") { viewItems }
                 .accessibilityIdentifier("View")
               Menu("Share", systemImage: "square.and.arrow.up") { shareItems }
-                .disabled(sharing != nil || scene?.picture == nil)
+                .disabled(sharing != nil || scene == nil)
                 .accessibilityIdentifier("Share")
             }
             Button("Open a file", systemImage: "folder") { picking = true }
@@ -341,7 +341,7 @@ struct WorkspaceScreen: View {
             .accessibilityIdentifier("Key")
             .popover(isPresented: $keying) {
               if let session, let shown {
-                KeyPanel(session: session, picture: scene?.picture, asked: "\(shown.view)\u{0}\(shown.lens)") { failed = $0 }
+                KeyPanel(session: session, draw: { try? await exportPicture(shown) }, asked: "\(shown.view)\u{0}\(shown.lens)") { failed = $0 }
               }
             }
         }
@@ -838,8 +838,13 @@ struct WorkspaceScreen: View {
   private func draw(_ id: String, of workspace: Workspace, through lens: Lens, hidden: Set<String>, inPlace: Bool = false) {
     drawing += 1
     let asked = drawing
+    // The canvas paints the picture the core keeps of the session's view (`LiveCanvas`), kept up on
+    // the session's thread; the old scene stays up until the new one has come.
+    let session = self.session
     Task {
-      let drawn = await Task.detached { DrillgramKit.Scene(workspace: workspace, view: id, lens: lens, hidden: hidden) }.value
+      var live: LiveCanvas?
+      if let session, let kept = try? await session.liveCanvas(in: workspace), kept.view == id { live = kept.canvas }
+      let drawn = await Task.detached { [live] in DrillgramKit.Scene(workspace: workspace, view: id, lens: lens, hidden: hidden, live: live) }.value
       guard asked == drawing else { return }
       self.inPlace = inPlace
       scene = drawn
@@ -856,6 +861,17 @@ struct WorkspaceScreen: View {
     }
   }
 
+  /// The view open as the export draws it (`display_list`), off the main thread: what Share writes
+  /// as PNG and PDF and the key's signs are painted from.
+  private func exportPicture(_ shown: Session.Shown) async throws -> Picture {
+    if let picture = scene?.picture { return picture }
+    let (workspace, view, lens, hidden) = (shown.workspace, shown.view, shown.lens, shown.hidden)
+    return try await Task.detached {
+      guard let faces = Faces.bundled else { throw CoreError.error("the app has lost its fonts") }
+      return try Picture.of(workspace: workspace, view: view, faces: faces, icons: Icons.bundled, input: try lens.input(in: workspace, hidden: hidden))
+    }.value
+  }
+
   /// Another lens, set in the session: the view drawn again through it.
   private func look(_ lens: Lens) {
     guard let session else { return }
@@ -866,7 +882,7 @@ struct WorkspaceScreen: View {
   /// picture shown, in the export's light theme; made off the main thread, then the system's share
   /// sheet. The button turns into a spinner at once and stays so until the sheet is up.
   private func share(_ format: String) {
-    guard let session, let picture = scene?.picture, let shown else { return }
+    guard let session, scene != nil, let shown else { return }
     sharing = format
     Task {
       defer { sharing = nil }
@@ -878,8 +894,12 @@ struct WorkspaceScreen: View {
         case "svg":
           guard let svg else { data = try await session.svg(faces: Faces.bundled, icons: Icons.bundled).data; break }
           data = svg.data
-        case "pdf": data = try await Task.detached { try Export.pdf(picture) }.value
-        default: data = try await Task.detached { try Export.png(picture) }.value
+        case "pdf":
+          let picture = try await exportPicture(shown)
+          data = try await Task.detached { try Export.pdf(picture) }.value
+        default:
+          let picture = try await exportPicture(shown)
+          data = try await Task.detached { try Export.png(picture) }.value
         }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1150,11 +1170,13 @@ struct KeyPanel: View {
   @Environment(\.displayScale) private var displayScale
   @ScaledMetric private var signSize: CGFloat = 22
   let session: Session
-  let picture: Picture?
+  /// The view as the export draws it, which holds the key's signs; the live canvas has no key.
+  let draw: () async -> Picture?
   /// The view and the lens the key is of: read again when either changes.
   let asked: String
   let fail: (String) -> Void
   @State private var entries: [Session.KeyEntry]?
+  @State private var picture: Picture?
 
   var body: some View {
     NavigationStack {
@@ -1185,7 +1207,11 @@ struct KeyPanel: View {
     .frame(minWidth: 320, idealWidth: 360, minHeight: 320, idealHeight: 440)
     .presentationDetents([.medium, .large])
     .task(id: asked) {
-      do { entries = try await session.key() } catch {
+      do {
+        let read = try await session.key()
+        if !read.isEmpty { picture = await draw() }
+        entries = read
+      } catch {
         entries = []
         fail("The key could not be read: \(error)")
       }
@@ -1441,7 +1467,7 @@ struct Canvas: UIViewRepresentable {
   func updateUIView(_ view: CanvasView, context: Context) {
     if view.kind != kind { view.kind = kind }
     // A new scene is a new picture: another view, or the same through another lens.
-    let changed = view.scene.picture !== scene.picture || view.scene.cards != scene.cards || view.scene.lines != scene.lines
+    let changed = view.scene.picture !== scene.picture || view.scene.live !== scene.live || view.scene.cards != scene.cards || view.scene.lines != scene.lines
     if changed {
       if inPlace { view.update(scene) } else { view.show(scene) }
       context.coordinator.played = nil

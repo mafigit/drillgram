@@ -65,8 +65,12 @@ extension Session {
 
   /// The open view's picture kept up (`picture_keep`), measured by the core; where the view is
   /// another than the one kept, the old picture is freed and the view kept anew.
-  public func keepPicture() throws -> PictureChange {
-    let view = try state().view
+  /// `icons`: the pictures the workspace's boxes may show; the core draws an icon only where it is
+  /// told there is one, else a sign that it is gone (as the web's page tells it, `IconsKnown`).
+  /// `workspace`: the session's as read already, else it is read here.
+  public func keepPicture(icons: Icons? = nil, in workspace: Workspace? = nil) throws -> PictureChange {
+    let (view, json) = try state()
+    if let icons { try give(icons.offered(for: try workspace ?? Workspace(json: json))) }
     var anew = false
     if let kept = picture, kept.view != view {
       freePicture()
@@ -80,6 +84,19 @@ extension Session {
     change.anew = anew || picture == nil
     picture = (change.handle, view)
     return change
+  }
+
+  /// The icons there are pictures of, told the core where they are others than it was told; those
+  /// the pieces draw by.
+  private func give(_ offered: [String: Icon]) throws {
+    for (name, icon) in offered { pictureIcons[name] = .some(icon) }
+    let names = offered.keys.sorted()
+    guard names != iconsGiven else { return }
+    // That there is one is all the picture needs; the SVG is given the files themselves (`svg`).
+    let known = try JSONSerialization.data(withJSONObject: Dictionary(uniqueKeysWithValues: names.map { ($0, "") }), options: .sortedKeys)
+    let said = try Core.said(Core.ask("session_set", Core.object([it, ("platform", Core.object([("icons", known)]))])))
+    guard said.isEmpty else { throw CoreError(said) }
+    iconsGiven = names
   }
 
   /// The pieces of the kept picture: those of `ids`, or those that paint in `area`, all where neither
@@ -99,8 +116,16 @@ extension Session {
     let raw: Raw
     do { raw = try JSONDecoder().decode(Raw.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
     guard let faces else { throw CoreError.error("no fonts to decode a picture with") }
-    let workspace = try Workspace(json: try state().workspace)
-    var maker = Picture.Maker(faces: faces, pictures: icons?.offered(for: workspace) ?? [:])
+    // The icons the pieces name, looked up once: the workspace is read again only for a name not
+    // looked up yet (its own sets are in it), so that a few pieces cost a few, however large it is.
+    var named: Set<String> = []
+    func walk(_ items: [Picture.Item]) { for item in items { if let icon = item.icon { named.insert(icon) }; if let inner = item.items { walk(inner) } } }
+    for piece in raw.pieces { walk(piece.items) }
+    if let icons, !named.isSubset(of: Set(pictureIcons.keys)) {
+      let offered = icons.offered(for: try Workspace(json: try state().workspace))
+      for name in named where pictureIcons[name] == nil { pictureIcons[name] = .some(offered[name]) }
+    }
+    var maker = Picture.Maker(faces: faces, pictures: pictureIcons.compactMapValues { $0 })
     let measure = Core.measuredWith(faces)
     try maker.layOut(raw.pieces.flatMap(\.items), measure: measure)
     let pieces = raw.pieces.map { piece in
@@ -124,6 +149,8 @@ extension Session {
     guard let kept = picture else { return }
     _ = Core.ask("picture_free", Core.object([("handle", Data("\(kept.handle)".utf8))]))
     picture = nil
+    pictureIcons = [:]
+    canvas = nil
   }
 
   /// How many pictures the core keeps on the sessions' thread: for tests, that what is let go of is freed.

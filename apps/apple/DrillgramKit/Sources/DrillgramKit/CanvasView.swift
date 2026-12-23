@@ -23,7 +23,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       content = Tiles()
       playVeil = nil
       playDots = nil
-      content.state = .init(scene: newValue, selected: nil, theme: theme)
+      content.state = .init(scene: newValue, selected: nil, theme: theme, screen: traitCollection.displayScale)
       content.frame = CGRect(origin: .zero, size: newValue.bounds.size)
       content.backgroundColor = backgroundColor
       let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
@@ -480,7 +480,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   public func glide(_ glide: Glide) {
     let motion = Motion(reduced: UIAccessibility.isReduceMotionEnabled)
-    guard motion.glide > 0, let picture = scene.picture else { return }
+    guard motion.glide > 0, scene.live != nil || scene.picture != nil else { return }
     let scale = (window?.screen.scale ?? 2) * scroll.zoomScale
     for move in glide.moves {
       guard let card = card(move.card) else { continue }
@@ -489,7 +489,14 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       format.scale = scale
       let image = UIGraphicsImageRenderer(size: at.size, format: format).image { drawn in
         drawn.cgContext.translateBy(x: -at.minX, y: -at.minY)
-        Painter.paint(picture, on: ContextSurface(drawn.cgContext), visible: at, scale: scale, theme: theme)
+        if let live = scene.live {
+          // The card's own pieces, in the view's pixels.
+          let own = live.pieces(in: card.frame, zoom: Double(scroll.zoomScale)).filter { $0.thing == move.card && $0.of != "line" }.flatMap(\.nodes)
+          drawn.cgContext.translateBy(x: -scene.bounds.minX, y: -scene.bounds.minY)
+          Painter.paint(own, on: ContextSurface(drawn.cgContext), visible: card.frame, scale: scale, theme: theme, bars: false)
+        } else if let picture = scene.picture {
+          Painter.paint(picture, on: ContextSurface(drawn.cgContext), visible: at, scale: scale, theme: theme)
+        }
       }
       let paper = CALayer()
       paper.frame = at.insetBy(dx: -2, dy: -2)
@@ -716,7 +723,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
 /// The content of the scroll view: the scene's bounds at zoom 1, drawn in tiles.
 final class Tiles: UIView {
-  struct State { var scene: Scene; var selected: Scene.Hit?; var theme: Theme }
+  /// `screen`: the screen's pixels to a point, for the zoom a tile is drawn at.
+  struct State { var scene: Scene; var selected: Scene.Hit?; var theme: Theme; var screen: CGFloat = 2 }
   override class var layerClass: AnyClass { Layer.self }
 
   /// Tiles show as soon as they are drawn: a fade of their own under the fade of a drill dims
@@ -765,7 +773,18 @@ final class Tiles: UIView {
     ctx.setFillColor(now.theme.paper); ctx.fill(rect)
     // The tiles' units are the picture's. The selection is on layers of its own
     // (CanvasView.mark): a tap redraws no tile.
-    if let picture = now.scene.picture { Painter.paint(picture, on: ContextSurface(ctx), visible: rect, scale: ctx.ctm.a, theme: now.theme) }
+    // The live picture is in the view's pixels: the tile's room there, the context moved to it.
+    if let live = now.scene.live {
+      let bounds = now.scene.bounds, area = rect.offsetBy(dx: bounds.minX, dy: bounds.minY)
+      ctx.saveGState()
+      ctx.translateBy(x: -bounds.minX, y: -bounds.minY)
+      // At the level of detail of the tile's zoom, as the core draws it there: no bars of the painter's.
+      let zoom = Double(ctx.ctm.a / max(now.screen, 1))
+      Painter.paint(live.nodes(in: area, zoom: zoom), on: ContextSurface(ctx), visible: area, scale: ctx.ctm.a, theme: now.theme, bars: false)
+      ctx.restoreGState()
+    } else if let picture = now.scene.picture {
+      Painter.paint(picture, on: ContextSurface(ctx), visible: rect, scale: ctx.ctm.a, theme: now.theme)
+    }
     lock.lock(); let told = drawn; drawn = nil; lock.unlock()
     told?()
   }

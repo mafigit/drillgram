@@ -100,7 +100,7 @@ describe('the words of a piece', () => {
     expect(wordsOf({ ...piece(run('title', 'AClassWith', 10), run('title', 'ALongName', 24)), name: 'AClassWithALongName' })).toMatchObject([{ said: 'AClassWithALongName' }])
   })
 
-  it('names the icons of a card, has the place of one there is none of say why, as large as it is seen with its edge, and a badge what it is', () => {
+  it('names the icons of a card, has the place of one there is none of say why, as large as it is seen with its edge, and a badge none of its own', () => {
     const box = { x: 40, y: 10, width: 26, height: 26 }
     const place = { x: 41, y: 11, width: 24, height: 24, strokeWidth: 2 }
     const missing = (title: string): DisplayItem => ({ type: 'group', part: 'icon', title, items: [{ type: 'rect', ...place }] })
@@ -109,8 +109,13 @@ describe('the words of a piece', () => {
       { name: 'Redis', title: 'Redis', box: { ...box, x: 45 } },
       { name: 'gone', title: 'gone: not in this workspace any more', box },
       { title: 'No icon yet: press Icons to give it one', box },
-      { title: 'Perspective: Risk - High', box },
     ])
+  })
+
+  it('says a badge as the word it is, with what it stands for, as large as it is seen (J12)', () => {
+    const box = { x: 40, y: 10, width: 46, height: 16 }
+    const badge: DisplayItem = { type: 'group', part: 'badge', title: 'Perspective: Risk - High', items: [{ type: 'rect', ...box }, run('badge', 'High', 20)] }
+    expect(wordsOf(piece(run('title', 'Shop', 10), badge)).at(-1)).toEqual({ part: 'badge', said: 'High', title: 'Perspective: Risk - High', box })
   })
 
   it('knows where a card opens and what its sign says', () => {

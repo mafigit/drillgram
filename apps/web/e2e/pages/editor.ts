@@ -427,6 +427,11 @@ export class DiagramEditor {
     return this.canvas.locator(this.parts.painting).locator(`[data-piece="${piece}"]`)
   }
 
+  /** How much of a card is there to see, 0 to 1: one that steps back is pale, by a mark on it or, under a perspective, as it is painted. */
+  async opacityOf(card: Locator): Promise<number> {
+    return (await this.drawn(card)).evaluate((element) => [element, ...element.querySelectorAll(':scope > [data-faded]')].reduce((seen, one) => seen * Number(getComputedStyle(one).opacity), 1))
+  }
+
   /** The line of a connector as it is drawn (`drawn`): its colour, its dashes. */
   async drawnPath(connector: Locator): Promise<Locator> {
     return this.parts.painting === undefined ? this.pathOf(connector) : (await this.drawn(connector)).locator('> path').first()

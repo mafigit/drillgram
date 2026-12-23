@@ -87,7 +87,6 @@ import {
   hintKey,
   hintsOnView,
   ruleSetsOf,
-  placeableObjects,
   taggedWith,
   tagsOf,
   viewTitle,
@@ -160,6 +159,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import AddObjectForm from './AddObjectForm.vue'
 import AppHeader from './AppHeader.vue'
 import ExistingObjectPicker from './ExistingObjectPicker.vue'
+import { placeableOffers } from '../session/offers'
 import ClearWorkspace from './ClearWorkspace.vue'
 import ExportMenu from './ExportMenu.vue'
 import FileMenu from './FileMenu.vue'
@@ -1594,14 +1594,8 @@ async function markArrived(id: string) {
 // Adding an object that is already in the model: pick it from a list.
 const pickingExisting = ref(false)
 // Every object of the model that is not here yet, from any depth, and where each is from: the
-// Overview first, then box by box as they come.
-const existing = computed(() => {
-  const all = placeableObjects(workspace.value, viewId.value).map((object) => {
-    const around = boxesAround(workspace.value, object.id).map((box) => box.name)
-    return { ...object, where: around.length === 0 ? 'Overview' : `Inside ${around.join(' › ')}` }
-  })
-  return [...all.filter((object) => object.where === 'Overview'), ...all.filter((object) => object.where !== 'Overview')]
-})
+// Overview first, then box by box as they come (session/offers.ts, which the core answers alike).
+const existing = computed(() => placeableOffers(workspace.value, viewId.value))
 
 function placeExisting(objectId: string) {
   const id = addToView({ type: 'objectPlaced', view: viewId.value, object: objectId, at: addingAt.value })

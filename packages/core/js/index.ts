@@ -802,6 +802,8 @@ export interface CoreSessions {
   focus(handle: number, played?: number): CanvasFocus | { unported: string }
   /** What an action on the selection is applied to; `card`: the card it is asked on. */
   acts(handle: number, card?: string): SelectionActs | { unported: string }
+  /** The boxes of the model the open view can take, and where each stands ("Add existing object", J48), the Overview's first. */
+  placeable(handle: number): PlaceableOffer[] | { unported: string }
   /**
    * What Delete does with the selection, or with these `cards`: nothing (`null`) where none can be
    * deleted. `left`: those of them to be left off the view were, this is the rest.
@@ -863,6 +865,14 @@ export interface CoreSessions {
   ported(): string[]
   /** How many sessions it keeps. */
   kept(): number
+}
+
+/** A box of the model a view can take, and where it stands: "Overview" or "Inside Web Shop › API" (apps/web session/offers.ts). */
+export interface PlaceableOffer {
+  id: string
+  name: string
+  kind: string
+  where: string
 }
 
 /** Which details a box of a kind takes beside its name and description (`KindDetails` of the model). */
@@ -1407,6 +1417,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
         return 'unported' in answer ? answer : { cards: new Set(answer.cards), edges: new Set(answer.edges), flowing: new Set(answer.flowing) }
       },
       acts: (handle, card) => answered(ask(core.session_look, { handle, do: 'acts', card })),
+      placeable: (handle) => answered(ask(core.session_look, { handle, do: 'placeable' })),
       deletion: (handle, cards, left) => answered(ask(core.session_look, { handle, do: 'deletion', cards, left })),
       deletionTitle: (handle) => answered(ask(core.session_look, { handle, do: 'deletionTitle' })),
       pull: (handle, pull, measure = noClient) => {

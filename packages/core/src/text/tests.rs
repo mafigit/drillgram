@@ -928,3 +928,117 @@ fn a_line_may_break_before_a_bracket_after_most_signs() {
         assert_eq!(lines(text), expected, "{text}");
     }
 }
+
+/// Numbers drawn from a seed (mulberry32), the same in every run.
+struct Draw(u32);
+
+impl Draw {
+    fn below(&mut self, below: usize) -> usize {
+        self.0 = self.0.wrapping_add(0x6D2B_79F5);
+        let mut t = (self.0 ^ (self.0 >> 15)).wrapping_mul(1 | self.0);
+        t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t;
+        ((t ^ (t >> 14)) as usize) % below
+    }
+}
+
+/// A run's advance as `rustybuzz` shapes it by itself, a plan made for it alone.
+fn shaped_alone(face: &rustybuzz::Face<'static>, run: &str) -> i64 {
+    run.split_inclusive(['\u{200B}', '\u{00AD}'])
+        .map(|word| {
+            let mut buffer = rustybuzz::UnicodeBuffer::new();
+            buffer.push_str(word);
+            rustybuzz::shape(face, &[], buffer)
+                .glyph_positions()
+                .iter()
+                .map(|position| i64::from(position.x_advance))
+                .sum::<i64>()
+        })
+        .sum()
+}
+
+/// Every instance of the faces of a subset, of all with an empty name.
+fn instances(faces: &str) -> Vec<(String, &'static rustybuzz::Face<'static>)> {
+    [
+        (roles::Family::Sans, [400, 500, 600].as_slice()),
+        (roles::Family::Mono, [400, 600].as_slice()),
+    ]
+    .into_iter()
+    .flat_map(|(family, weights)| {
+        fonts()
+            .faces(family)
+            .iter()
+            .filter(|face| faces.is_empty() || face.subset == faces)
+            .flat_map(move |face| {
+                weights
+                    .iter()
+                    .map(move |w| (format!("{family:?} {} {w}", face.subset), face.at(*w)))
+            })
+    })
+    .collect()
+}
+
+#[test]
+fn a_run_of_plain_letters_is_as_wide_as_shaping_it_says() {
+    let plain: Vec<char> = (' '..='~').collect();
+    let mut draw = Draw(1);
+    for (name, face) in instances("latin") {
+        let same = |run: &str| {
+            assert_eq!(
+                measure::shaped(face, run),
+                shaped_alone(face, run),
+                "{name}: {run:?}"
+            )
+        };
+        for a in &plain {
+            for b in &plain {
+                same(&format!("{a}{b}"));
+            }
+        }
+        // Every kind of beginning of a ligature, whatever stands around it, and any other text.
+        for _ in 0..6_000 {
+            let of: &[char] = match draw.below(3) {
+                0 => &plain,
+                1 => &['f', 'i', 'l', 't', '-', '>', '<', 'T', ' ', '.'],
+                _ => &['1', '7', '.', '-', '>', '/', ' ', '(', ','],
+            };
+            let length = 1 + draw.below(14);
+            let run: String = (0..length).map(|_| of[draw.below(of.len())]).collect();
+            same(&run);
+        }
+    }
+}
+
+#[test]
+fn a_run_in_any_script_is_as_wide_as_shaping_it_alone_says() {
+    let mut draw = Draw(2);
+    let some: Vec<char> = "afT1. é\u{301}İßŁжДіֹѢả→①…\u{200B}\u{AD}\u{200D}א"
+        .chars()
+        .collect();
+    for (name, face) in instances("") {
+        for _ in 0..400 {
+            let length = 1 + draw.below(9);
+            let run: String = (0..length).map(|_| some[draw.below(some.len())]).collect();
+            assert_eq!(
+                measure::shaped(face, &run),
+                shaped_alone(face, &run),
+                "{name}: {run:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn plain_letters_are_all_of_the_latin_face() {
+    for family in [roles::Family::Sans, roles::Family::Mono] {
+        let latin = fonts()
+            .faces(family)
+            .iter()
+            .position(|f| f.subset == "latin");
+        let plain: String = (' '..='~').collect();
+        assert_eq!(
+            runs(family, &plain),
+            vec![(Source::Face(latin.unwrap()), &plain[..])]
+        );
+        assert_eq!(runs(family, ""), vec![]);
+    }
+}

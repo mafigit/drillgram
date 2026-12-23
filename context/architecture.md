@@ -173,7 +173,11 @@ The web app needs it: see "The web app and the server" below.
   `/api/workspaces/:id/live` takes a WebSocket of a member (401 signed out, 403 from
   another site's page). Anybody else who is signed in is let up to its door and told there: the
   connection comes up and is closed with 4404, nothing before it, the same for a workspace of
-  somebody else and one that is not there. Refused, a page would take it for a network that fails. It tells who comes in who they are in the room and who is
+  somebody else and one that is not there. Refused, a page would take it for a network that fails.
+  The role of who may is read once more after a seat is kept for them (`enterRoom`): it can change
+  after the first look, and a change asks the room only for those who have a seat. No member any
+  more, they are told so at the door; with another role, they come in with that. The others hear
+  of them only then. The room tells who comes in who they are in the room and who is
   there (`welcome`: seats with id, user, name, role and a colour number, the lowest free), and
   the others `joined`, `left`, `role` (an owner changed one; taken out, the socket is closed
   with 4404, as for a deleted workspace). It passes on `signal` and `relay` to the seat named,

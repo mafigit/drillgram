@@ -355,5 +355,8 @@ test.describe('with the copy the browser keeps', () => {
     await page.reload()
     await expect(editor.element('Customer')).toBeVisible()
     expect(cores).toEqual([{ file: expect.not.stringMatching(updated), fromTheCopy: true }])
+
+    // A file the page asked for before it was reloaded may be on its way through `renamed` still.
+    await context.unrouteAll({ behavior: 'wait' })
   })
 })

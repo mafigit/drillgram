@@ -5,13 +5,15 @@
 // A new ported family adds its events to `eventOf` below.
 import { applyEvent, diagramOfView, landscapeOf, parseWorkspace, sanitiseSvg, viewToDiagram } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import { largeWorkspace } from '../../../model/src/diagram/testing/largeWorkspace'
 import fc from 'fast-check'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
 import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
-import { among, drawnFor, noted, numberOf, picker } from './byName'
+import { among, drawnFor, fewOf, noted, numberOf, picker } from './byName'
 import { corpusCases, namesAlone } from './corpus'
+import { below } from './sideBySide'
 
 let core: SmallCore
 beforeAll(async () => {
@@ -27,19 +29,27 @@ function fromAll<T>(all: readonly T[]): fc.Arbitrary<T> {
 /** The seed of the samples made for a workspace, or for a view of it. */
 const seedOf = (what: string, ws: Workspace, view = '') => numberOf(`${what} ${view} ${JSON.stringify(ws)}`) | 0
 
+/** The workspaces of the corpus, each once and in its order, read once for the whole file: all of them, and without those of names alone. */
+const [EVERY, CORPUS] = (() => {
+  const [every, corpus] = [new Map<string, Workspace>(), new Map<string, Workspace>()]
+  for (const { file, line } of corpusCases()) {
+    const { workspace } = JSON.parse(line) as { workspace: Workspace }
+    const text = JSON.stringify(workspace)
+    if (!every.has(text)) every.set(text, workspace)
+    if (!namesAlone(file) && !corpus.has(text)) corpus.set(text, every.get(text)!)
+  }
+  return [[...every.values()], [...corpus.values()]]
+})()
+
 // Some workspaces of the corpus to start from: the empty one and those with the most objects,
 // tags and decisions, so ids that exist come up as often as ids that do not.
 const starts: Workspace[] = (() => {
-  const seen = new Map<string, Workspace>()
-  for (const { file, line } of corpusCases()) {
-    if (namesAlone(file)) continue
-    const { workspace } = JSON.parse(line) as { workspace: Workspace }
-    const text = JSON.stringify(workspace)
-    if (!seen.has(text)) seen.set(text, workspace)
-  }
   const richness = (ws: Workspace) => ws.model.objects.length + 5 * (ws.tags ?? []).flatMap((g) => g.tags).length + 5 * (ws.decisions?.length ?? 0) + (ws.iconSets?.length ?? 0)
-  return [...seen.values()].sort((a, b) => richness(b) - richness(a)).slice(0, 40)
+  return [...CORPUS].sort((a, b) => richness(b) - richness(a)).slice(0, 40)
 })()
+
+/** The most boxes of a start among the others; one of more is large (`largeStarts`). */
+const LARGE = 300
 
 /** The notations of the drawings of an interaction (J107, J112, J115), which the gate lets through. */
 /** Whether the core's box family takes a workspace: no SysML view, nor an interconnection or SysML sequence view (`plain` in events.rs). */
@@ -69,15 +79,6 @@ const frames = (ws: Workspace) => ws.views.reduce((n, v) => n + (v.groups?.lengt
 
 // The plain workspaces of the corpus with the most cards, notes, views and flows, for the boxes.
 const plainStarts: Workspace[] = (() => {
-  const seen = new Map<string, Workspace>()
-  for (const { file, line } of corpusCases()) {
-    if (namesAlone(file)) continue
-    const { workspace } = JSON.parse(line) as { workspace: Workspace }
-    // Not the few of a thousand cards: a frame over hundreds of them takes the reference long.
-    if (!plain(workspace) || workspace.model.objects.length > 300) continue
-    const text = JSON.stringify(workspace)
-    if (!seen.has(text)) seen.set(text, workspace)
-  }
   const richness = (ws: Workspace) =>
     ws.model.objects.length +
     ws.model.connections.length +
@@ -85,7 +86,9 @@ const plainStarts: Workspace[] = (() => {
     5 * ws.model.objects.filter((o) => o.shape === 'stickyNote').length +
     5 * ws.views.filter((v) => v.flow || v.attached || v.leftOff).length
   // The richest, and every one with a note stuck on a card: those few would not be among them.
-  const all = [...seen.values()]
+  // Those of over 300 boxes start logs of their own (`largeStarts`): they are the richest, and would
+  // take the places of others here.
+  const all = CORPUS.filter((ws) => plain(ws) && ws.model.objects.length <= LARGE)
   const stuck = all.filter((ws) => ws.views.some((v) => Object.keys(v.attached ?? {}).length > 0))
   // And those with a flow that has steps, which are few.
   const flowing = all.filter((ws) => ws.views.some((v) => (v.flow?.steps.length ?? 0) > 0))
@@ -123,6 +126,31 @@ const plainStarts: Workspace[] = (() => {
     ...[emptyStart, ...richest.slice(0, 4)].flatMap(partsIn),
     ...[emptyStart, ...richest.slice(0, 4)].flatMap(shopIn).flatMap(sequencedIn),
   ]
+})()
+
+/**
+ * Workspaces of over 300 boxes. The corpus has many, nearly all of them one view that grew box by
+ * box: a few of those by their names, and all that have frames, up to four. The rest the model makes
+ * on them as it does on the small ones (frames, an opened shop, SysML, an interaction), and one of
+ * systems in rows with a view inside each of their boxes that has parts.
+ */
+const largeStarts: { kind: string; start: Workspace }[] = (() => {
+  const large = CORPUS.filter((ws) => plain(ws) && ws.model.objects.length > LARGE)
+  const framed = fewOf(large.filter((ws) => frames(ws) > 0), 4)
+  const grown = fewOf(large.filter((ws) => frames(ws) === 0), 3)
+  const systems = largeWorkspace(20)
+  const [first] = grown
+  const [shop] = first ? shopIn(first) : []
+  const kinds: Record<string, Workspace[]> = {
+    grown,
+    framed,
+    'framed by hand': [...grown.slice(0, 1), systems].flatMap(framedBy),
+    systems: [systems],
+    'an opened shop': [shop, ...shopIn(systems)].filter((ws) => ws !== undefined),
+    SysML: [first, systems].filter((ws) => ws !== undefined).flatMap(partsIn),
+    'an interaction': shop ? sequencedIn(shop) : [],
+  }
+  return Object.entries(kinds).flatMap(([kind, all]) => all.map((start) => ({ kind, start })))
 })()
 
 /** The examples of the catalogue (J90). */
@@ -309,18 +337,7 @@ const DATA_BROKEN: unknown[] = (() => {
 const DATA_SWEPT: unknown[] = (() => {
   const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
   // Every workspace of the corpus that holds such data, plain or not: the smallest with each kind of spot is taken.
-  const seen = new Set<string>()
-  const holding: Workspace[] = []
-  for (const { file, line } of corpusCases()) {
-    if (namesAlone(file)) continue
-    const { workspace } = JSON.parse(line) as { workspace: Workspace }
-    if (!(umlish(workspace) + sysmlish(workspace) + interacting(workspace) > 0 || workspace.views.some((v) => v.sysml)) || workspace.model.objects.length > 300) continue
-    const text = JSON.stringify(workspace)
-    if (!seen.has(text)) {
-      seen.add(text)
-      holding.push(workspace)
-    }
-  }
+  const holding = CORPUS.filter((ws) => (umlish(ws) + sysmlish(ws) + interacting(ws) > 0 || ws.views.some((v) => v.sysml)) && ws.model.objects.length <= LARGE)
   const texts = holding.slice(0, 2).map((ws) => ({
     ...structuredClone(ws),
     sysmlSources: [{ id: 's1', text: 'part def A;\npart def B;', view: 'landscape', layout: '{}', context: ['x'], files: [{ name: 'a.sysml', start: 0 }, { name: 'b.sysml', start: 12 }], unmapped: ['comment'] }],
@@ -2452,13 +2469,53 @@ const logs = fc.tuple(fromAll(starts), fromAll(plainStarts), fromAll(drawnStarts
   // core takes; the interactions (family 5) in one of eight, from one that draws an interaction;
   // the other families in one of eight each, from the richest workspaces.
   const pickFamily = n % 8 < 3 ? 0 : (n % 8) - 2
-  const start = pickFamily === 0 ? plainOne : pickFamily === 5 ? drawn : rich
+  return logFrom(pickFamily === 0 ? plainOne : pickFamily === 5 ? drawn : rich, pickFamily, 16)
+})
+
+/** A log of a start, up to so many steps, most of them of one family. */
+function logFrom(start: Workspace, pickFamily: number, most: number): fc.Arbitrary<[Workspace, WorkspaceEvent[]]> {
   const families = familiesOf(start)
   const family = families[pickFamily]!
   const event = fc.oneof({ arbitrary: fc.oneof(...family), weight: 4 }, { arbitrary: fc.oneof(...families.flat()), weight: 1 }) as fc.Arbitrary<WorkspaceEvent | WorkspaceEvent[]>
   // A generator may give steps that go together, in a row.
-  return fc.tuple(fc.constant(start), fc.array(event, { minLength: 1, maxLength: 16 }).map((events) => events.flat()))
-})
+  return fc.tuple(fc.constant(start), fc.array(event, { minLength: 1, maxLength: most }).map((events) => events.flat()))
+}
+
+/** A log played in both, which must agree at every step; how many steps of each kind they took, and how many of those changed it. */
+function playedAlike(start: Workspace, log: readonly WorkspaceEvent[], compared: Record<string, number>): number {
+  const ported = new Set(core.ported())
+  let changed = 0
+  let reference = start
+  let ours = start
+  for (const event of log) {
+    if (!ported.has(event.type)) continue
+    const answer = core.apply(JSON.stringify({ workspace: ours, event }))
+    let after: Workspace
+    try {
+      after = applyEvent(reference, event)
+    } catch (refused) {
+      // The reference refuses what is not well formed; the core must refuse it too, or not take it yet.
+      if ('odd' in answer || 'unported' in answer) continue
+      throw new Error(`${JSON.stringify(event)}: the reference refused it (${String(refused)}), the core said ${JSON.stringify(answer).slice(0, 200)}`)
+    }
+    // What the core does not take yet (a box opened, UML) ends the log: the two part there.
+    if ('unported' in answer) return changed
+    if ('odd' in answer || 'error' in answer) {
+      throw new Error(`${event.type}: the core said ${JSON.stringify(answer)} for ${JSON.stringify(event)}`)
+    }
+    if ((after === reference) !== 'same' in answer) {
+      throw new Error(`${JSON.stringify(event)}: the reference ${after === reference ? 'changed nothing' : 'changed it'}, the core did not agree`)
+    }
+    if ('workspace' in answer) {
+      if (canonical(answer.workspace) !== canonical(after)) throw new Error(`${JSON.stringify(event)}: ${firstDifference(after, answer.workspace)}`)
+      ours = answer.workspace as Workspace
+      changed++
+    }
+    compared[event.type] = (compared[event.type] ?? 0) + 1
+    reference = after
+  }
+  return changed
+}
 
 describe('the core against the reference, on random logs', () => {
   it('takes a workspace whose keys come in another order: gathering it again is no change, in both', () => {
@@ -2620,14 +2677,7 @@ describe('the core against the reference, on random logs', () => {
     // The layout is written of the view the text comes onto: its title after a System Context,
     // a deployment or a box opened, the SysML views and sequences of the start written with it,
     // the inherited boxes and lines left out. So every view of the starts that hold those.
-    const seen = new Map<string, Workspace>()
-    for (const { line } of corpusCases()) {
-      const { workspace } = JSON.parse(line) as { workspace: Workspace }
-      if (!plain(workspace) || workspace.model.objects.length > 300) continue
-      const text = JSON.stringify(workspace)
-      if (!seen.has(text)) seen.set(text, workspace)
-    }
-    const all = [...seen.values()]
+    const all = EVERY.filter((ws) => plain(ws) && ws.model.objects.length <= LARGE)
     const has = (test: (v: Workspace['views'][number], ws: Workspace) => boolean) => all.filter((ws) => ws.views.some((v) => test(v, ws)))
     const deploymentOf = (v: Workspace['views'][number], ws: Workspace) => v.name === undefined && ws.model.objects.some((o) => o.id === v.scope && o.kind === 'deploymentNode')
     const on = [
@@ -2736,46 +2786,34 @@ describe('the core against the reference, on random logs', () => {
   })
 
   it('plays every random log of the ported events as the reference does', () => {
-    const ported = new Set(core.ported())
     const compared: Record<string, number> = {}
     let played = 0
     fc.assert(
       fc.property(logs, ([start, log]) => {
         noted(`log ${played++}`, () => JSON.stringify([start, log]))
-        let reference = start
-        let ours = start
-        for (const event of log) {
-          if (!ported.has(event.type)) continue
-          const answer = core.apply(JSON.stringify({ workspace: ours, event }))
-          let after: Workspace
-          try {
-            after = applyEvent(reference, event)
-          } catch (refused) {
-            // The reference refuses what is not well formed; the core must refuse it too, or not take it yet.
-            if ('odd' in answer || 'unported' in answer) continue
-            throw new Error(`${JSON.stringify(event)}: the reference refused it (${String(refused)}), the core said ${JSON.stringify(answer).slice(0, 200)}`)
-          }
-          // What the core does not take yet (a box opened, UML) ends the log: the two part there.
-          if ('unported' in answer) return
-          if ('odd' in answer || 'error' in answer) {
-            throw new Error(`${event.type}: the core said ${JSON.stringify(answer)} for ${JSON.stringify(event)}`)
-          }
-          if ((after === reference) !== 'same' in answer) {
-            throw new Error(`${JSON.stringify(event)}: the reference ${after === reference ? 'changed nothing' : 'changed it'}, the core did not agree`)
-          }
-          if ('workspace' in answer) {
-            if (canonical(answer.workspace) !== canonical(after)) throw new Error(`${JSON.stringify(event)}: ${firstDifference(after, answer.workspace)}`)
-            ours = answer.workspace as Workspace
-          }
-          compared[event.type] = (compared[event.type] ?? 0) + 1
-          reference = after
-        }
+        playedAlike(start, log, compared)
       }),
       { seed: 20261218, numRuns: 6_000 },
     )
     // Each ported kind was played, not only ended on: the boxes' too.
-    const rare = [...ported].filter((kind) => kind !== 'changesApplied' && (compared[kind] ?? 0) < 100)
+    const rare = core.ported().filter((kind) => kind !== 'changesApplied' && (compared[kind] ?? 0) < 100)
     expect(rare).toEqual([])
     // 6,000 logs of up to 16 steps take about two minutes on a quick machine; a slow one gets ten.
+  }, 600_000)
+
+  it('plays random logs on workspaces of over 300 boxes as the reference does', () => {
+    const [compared, kinds]: Record<string, number>[] = [{}, {}]
+    for (const { kind, start } of largeStarts) {
+      expect(start.model.objects.length).toBeGreaterThan(LARGE)
+      // Of the boxes for the most part: what a change of one family does not touch is large here.
+      const log = fc.nat({ max: 7 }).chain((n) => logFrom(start, n < 6 ? 0 : n - 5, 8))
+      for (const [, events] of fc.sample(log, { seed: seedOf('large', start), numRuns: 80 })) {
+        noted(`large ${kind}`, () => JSON.stringify([start, events]))
+        kinds![kind] = (kinds![kind] ?? 0) + playedAlike(start, events, compared!)
+      }
+    }
+    // Half of what changed something on 2026-12-23, by what the start is, and of the steps that make frames or move what they may come over.
+    expect(below(kinds!, { grown: 115, framed: 78, 'framed by hand': 85, systems: 42, 'an opened shop': 80, SysML: 200, 'an interaction': 48 })).toEqual([])
+    expect(below(compared!, { cardsGrouped: 36, groupEdited: 32, cardResized: 55, objectAdded: 92, objectsMoved: 68, viewArranged: 32 })).toEqual([])
   }, 600_000)
 })

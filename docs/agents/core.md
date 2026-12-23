@@ -298,8 +298,9 @@ build for something else, which brings the courses with it.
    swept: random diagrams onto every view of the starts that hold System Context views,
    deployments, SysML views and sequences, a few each. Where the corpus has too few
    starts of a kind, the test makes them with the model's own events (`framedBy`: frames, one
-   inside another). Workspaces of more than 300 boxes are no start: a frame over hundreds of
-   cards took the reference a tenth of a second per step ([no longer](#what-a-change-costs-119)).
+   inside another). Workspaces of more than 300 boxes start logs of their own, 80 short
+   ones each: a few of the corpus, and one of every kind of diagram, made (`largeStarts`). Among
+   the starts of the other logs they would only take the places of smaller ones.
    `js/__tests__/groups.spec.ts` plays drawn views full of frames (`groupWorld.ts`), where many
    changes make a frame come over a card, and counts that they do.
    `js/__tests__/words.spec.ts` compares what each change of the corpus did in words

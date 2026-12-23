@@ -710,13 +710,7 @@ fn resize_box(session: &mut Session, args: Option<&Value>, at: &str) -> Answered
         height: args["height"].as_f64().unwrap_or_default(),
     };
     let change = json!({ "type": "cardResized", "view": view.id, "object": object_id, "size": size_json(size) });
-    let planned = crate::events::apply_event(&opened.workspace, &change)?;
-    let unchanged = planned
-        .views
-        .iter()
-        .map(|v| &**v)
-        .find(|v| v.id == view.id)
-        .is_some_and(|v| v == view);
+    let unchanged = session.tried(&change)?.is_none();
     let same = card_size(view, object_id) == size;
     if !same && (unchanged || !super::places::fits_at(&opened, object_id, size)) {
         return refused(
@@ -1055,13 +1049,19 @@ fn move_boxes(session: &mut Session, args: Option<&Value>, at: &str) -> Answered
         wanted.push((object_id.to_string(), to));
     }
     let change = json!({ "type": "objectsMoved", "view": view.id, "moves": said });
-    let planned = crate::events::apply_event(&opened.workspace, &change)?;
-    let planned_view = planned.views.iter().find(|v| v.id == view.id);
-    let fits = wanted.iter().all(|(object_id, to)| {
-        planned_view
-            .and_then(|v| v.positions.get(object_id))
-            .is_some_and(|p| p.x == to.x && p.y == to.y)
-    });
+    let fits = {
+        // Without a change the cards lie as they are shown.
+        let planned = session.tried(&change)?;
+        let moved = match &planned {
+            None => Some(view),
+            Some(after) => after.views.iter().map(|v| &**v).find(|v| v.id == view.id),
+        };
+        wanted.iter().all(|(object_id, to)| {
+            moved
+                .and_then(|v| v.positions.get(object_id))
+                .is_some_and(|p| p.x == to.x && p.y == to.y)
+        })
+    };
     if !fits {
         return refused("The requested positions do not fit on this view.");
     }

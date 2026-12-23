@@ -475,7 +475,7 @@ fn pull_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Mea
         width: args["width"].as_f64().unwrap_or_default(),
         height: args["height"].as_f64().unwrap_or_default(),
     };
-    let landed = by_hand::landed(&opened, object, to, measure)?;
+    let landed = by_hand::landed(session, &opened, object, to, measure)?;
     if !measure.needs().is_empty() {
         return Ok(Value::Null);
     }

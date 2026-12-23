@@ -37,6 +37,7 @@ mod story;
 pub mod svg;
 mod typed;
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -292,6 +293,17 @@ impl Session {
             return Err(Fault::Unported("a workspace without its Overview".into()));
         }
         Ok(Opened { workspace, view_id })
+    }
+
+    /// The workspace a change would make if it were made (`WorkspaceStore.tried`), none where it changes
+    /// nothing: tried on the workspace the log has, not on the one `opened` makes of it, for that is
+    /// where it is made. A view that was never saved places its cards as the change goes along.
+    pub(crate) fn tried(&self, event: &Value) -> Result<Option<Workspace>, Fault> {
+        let now = self.history.shared(self.history.cursor());
+        Ok(match crate::events::apply_event(&now, event)? {
+            Cow::Borrowed(_) => None,
+            Cow::Owned(after) => Some(after),
+        })
     }
 
     /// The store as an agent changes it (`agentStoreOf`): logged as the agent's (a person's where

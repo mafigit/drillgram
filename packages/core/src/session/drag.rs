@@ -6,7 +6,6 @@
 //! step before: the cards are held as Vue Flow's `XYDrag` holds them with the props the editor gives
 //! it (`snap-to-grid`, a grid of 20).
 
-use std::borrow::Cow;
 use std::collections::HashSet;
 
 use indexmap::IndexMap;
@@ -476,10 +475,7 @@ fn dropped(
     };
     let after = match &event {
         None => None,
-        Some(event) => match crate::events::apply_event(session.history.now(), event)? {
-            Cow::Owned(after) => Some(after),
-            Cow::Borrowed(_) => None,
-        },
+        Some(event) => session.tried(event)?,
     };
     let lie = match &after {
         None => drawn,

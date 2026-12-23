@@ -115,6 +115,7 @@ pub(super) struct Landed {
 }
 
 pub(super) fn landed(
+    session: &Session,
     opened: &Opened,
     object: &ModelObject,
     to: Rect,
@@ -152,11 +153,7 @@ pub(super) fn landed(
     if placed {
         event["to"] = json!(place);
     }
-    let applies = clear()
-        && matches!(
-            crate::events::apply_event(ws, &event)?,
-            std::borrow::Cow::Owned(_)
-        );
+    let applies = clear() && session.tried(&event)?.is_some();
     if applies {
         return Ok(Landed {
             lies,
@@ -203,7 +200,7 @@ pub(super) fn resize_json(
         return Ok(said(Value::Null));
     };
     let (landed, needs) = measured(widths, forget, |measure| {
-        landed(opened, object, to, measure)
+        landed(session, opened, object, to, measure)
     })?;
     if !needs.is_empty() {
         return Ok(needs_json(needs));
@@ -297,8 +294,8 @@ fn place_new(
     {
         return nothing;
     }
-    let trial = crate::events::apply_event(ws, &asked.event)?;
-    let Some(after) = find_view(&trial, &view.id) else {
+    let trial = session.tried(&asked.event)?;
+    let Some(after) = trial.as_ref().and_then(|ws| find_view(ws, &view.id)) else {
         return nothing;
     };
     let new = after

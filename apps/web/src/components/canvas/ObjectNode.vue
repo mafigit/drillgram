@@ -115,14 +115,8 @@ const takesDrop = computed(() => connection.value.inProgress && (connection.valu
 // library gives their names; it is only asked for when a card has icons.
 const library = computed(() => (props.data.icons.length > 0 ? useTechIcons().value : undefined))
 const pictures = useIconPictures()
-/**
- * Where an icon's picture is; none for one the workspace does not hold (a custom icon whose set
- * was removed, #104) or the app does not have: the card shows a placeholder with its name.
- */
-function pictureOf(icon: string): string | undefined {
-  if (!icon.includes(':') && library.value && library.value.size > 0 && !library.value.has(icon)) return undefined
-  return pictures.url(icon)
-}
+/** Where an icon's picture is; none: the card shows a placeholder with its name. */
+const pictureOf = (icon: string) => pictures.url(icon)
 const iconTitle = (icon: string) => library.value?.get(icon)?.title ?? icon
 
 /** A box with the shape `icon` is its icon, large, over its name (J76): not beside the name. */

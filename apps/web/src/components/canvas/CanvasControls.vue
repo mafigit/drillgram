@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Panel, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import { KeyboardIcon, MaximizeIcon, MinusIcon, PlusIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import CanvasPanel from './CanvasPanel.vue'
+import { useCanvasSurface, viewOf } from './surface'
 import { SHORTCUTS } from './shortcuts'
 import { CARD } from './geometry'
 import type { Box } from './geometry'
 import { TITLE_ROOM, TOOLBAR_HEIGHT } from './fit'
+import type { View } from './fit'
 import { FAR, FAR_LABELS, apart, farNameSize, inSight as boxInSight, litFontAt, onCanvas, panelsOver, partShown, sameView, underKey as boxUnderKey, viewShowing } from './camera'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
@@ -87,6 +89,8 @@ const props = defineProps<{
    * the view was moved since.
    */
   cover?: { x: number; y: number; width: number; height: number }
+  /** The lines are still being laid: a frame that reaches around them, and their labels, are not where they will be. */
+  settling?: boolean
 }>()
 
 type Room = { width: number; height: number }
@@ -110,12 +114,13 @@ const emit = defineEmits<{
   resting: [boolean]
 }>()
 
-const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
+const surface = useCanvasSurface()
+const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter, root: canvasElement, transform, dimensions, minZoom } = surface
+const view = viewOf(surface)
 /** The legend of the keys, only where there are keys to press. */
 const keyboard = useKeyboard()
-const { transform, dimensions, vueFlowRef, minZoom } = storeToRefs(useVueFlowStore())
 
-/** What Vue Flow has of a card, or a frame looked at as one. */
+/** What the canvas has of a card, or a frame looked at as one. */
 type Placed = { position: { x: number; y: number }; width?: unknown; height?: unknown }
 /** The box of a card, px of the diagram: a size it does not say is the usual one. */
 const boxOf = (node: Placed): Box => ({
@@ -125,7 +130,7 @@ const boxOf = (node: Placed): Box => ({
   height: typeof node.height === 'number' ? node.height : CARD.height,
 })
 /** Where the view is: the camera's place and zoom. */
-const viewNow = () => ({ x: transform.value[0], y: transform.value[1], zoom: transform.value[2] })
+const viewNow = () => view.value
 
 /** The room the key takes bottom left (CanvasKey.vue), as it stands now: from the left edge and from the bottom. */
 /** A phone's window: the key folds into the row above the toolbar there (CanvasKey.vue). */
@@ -134,8 +139,8 @@ const narrow = useNarrow()
 function keyRoom(): { width: number; height: number } | undefined {
   // On a phone the key folds into the row above the toolbar (CanvasKey.vue), in the toolbar's room.
   if (narrow.value) return undefined
-  const canvas = vueFlowRef.value?.getBoundingClientRect()
-  const key = vueFlowRef.value?.querySelector('[data-canvas-key]')?.getBoundingClientRect()
+  const canvas = canvasElement.value?.getBoundingClientRect()
+  const key = canvasElement.value?.querySelector('[data-canvas-key]')?.getBoundingClientRect()
   if (!canvas || !key || key.width === 0) return undefined
   return { width: key.right - canvas.left, height: canvas.bottom - key.top }
 }
@@ -151,16 +156,16 @@ const controlsPanel = ref<{ $el: HTMLElement }>()
 // So too the room left above them under the title (`--key-room`): the key, as high as that at most,
 // stays clear of the tabs on a short canvas (a lesson's sheet under it, J119).
 function controlsRoomSaid() {
-  const flow = vueFlowRef.value
+  const flow = canvasElement.value
   const high = Math.round(controlsPanel.value?.$el?.offsetHeight ?? 0)
   if (!flow) return
   flow.style.setProperty('--controls-room', `${high}px`)
   flow.style.setProperty('--key-room', `${Math.max(0, Math.round(flow.clientHeight - TOOLBAR_HEIGHT - high - 6 - TITLE_ROOM))}px`)
 }
 useResizeObserver(computed(() => controlsPanel.value?.$el), controlsRoomSaid)
-useResizeObserver(vueFlowRef, controlsRoomSaid)
+useResizeObserver(canvasElement, controlsRoomSaid)
 function controlsRoom(): { width: number; height: number } | undefined {
-  const canvas = vueFlowRef.value?.getBoundingClientRect()
+  const canvas = canvasElement.value?.getBoundingClientRect()
   const panel = controlsPanel.value?.$el?.getBoundingClientRect?.()
   if (!canvas || !panel || panel.width === 0) return undefined
   return { width: canvas.right - panel.left, height: canvas.bottom - panel.top }
@@ -172,6 +177,8 @@ function controlsRoom(): { width: number; height: number } | undefined {
  * can be read: where the whole does not fit at that zoom, the part with the people and the boxes
  * with parts, and the status says the rest is a drag away (#78).
  */
+/** The view as the last fit left it. */
+let fittedAt: View | undefined
 /** `asked`: "Fit to screen" was pressed: it is told that not all fits, however often that was said (J156). */
 async function fit(asked = false) {
   const nodes = getNodes.value
@@ -187,7 +194,7 @@ async function fit(asked = false) {
   // Beside a lesson (LessonPanel.vue) the course's diagram is shown whole as before, as small as it
   // takes: its steps are done on cards anywhere on it, and a canvas a lesson narrowed to 480 px
   // would show a few of them (#78 leaves it to the owner).
-  const lesson = vueFlowRef.value?.ownerDocument.querySelector('aside[aria-label="Lesson"]') != null
+  const lesson = canvasElement.value?.ownerDocument.querySelector('aside[aria-label="Lesson"]') != null
   // On a phone the controls stand in the toolbar's room, but for "Model views": only the part a fit
   // shows keeps clear of them. The status that says the rest is a drag away stands over the zoom
   // once it shows.
@@ -198,6 +205,7 @@ async function fit(asked = false) {
   // The press on "Fit to screen" moved the view, not the user's pan: the status is not heard by it.
   if (asked) gestured = false
   await setViewport({ x: view.x, y: view.y, zoom: view.zoom })
+  fittedAt = viewNow()
   await nextTick()
   say(cards.length > 0 && !view.whole && !allInSight(), asked)
 }
@@ -221,7 +229,7 @@ const heard = new Set<string | undefined>()
  */
 let gestured = false
 useEventListener(
-  vueFlowRef,
+  canvasElement,
   ['pointerdown', 'touchstart', 'wheel', 'keydown'],
   (event: Event) => {
     // A shortcut (Ctrl+Z, Cmd+D) changes the diagram, not where it is looked at.
@@ -258,7 +266,7 @@ let pointer: { x: number; y: number } | undefined
 let restingAt: { x: number; y: number } | undefined
 function resting() {
   restingAt = pointer ?? { x: -1, y: -1 }
-  vueFlowRef.value?.classList.add('is-resting')
+  canvasElement.value?.classList.add('is-resting')
   emit('resting', true)
 }
 function moved(event: PointerEvent) {
@@ -266,7 +274,7 @@ function moved(event: PointerEvent) {
   if (!restingAt) return
   if (event.type === 'pointermove' && Math.hypot(event.clientX - restingAt.x, event.clientY - restingAt.y) < 3) return
   restingAt = undefined
-  vueFlowRef.value?.classList.remove('is-resting')
+  canvasElement.value?.classList.remove('is-resting')
   emit('resting', false)
 }
 useEventListener(window, 'pointermove', moved, { capture: true, passive: true })
@@ -283,7 +291,7 @@ function inSight(node: Placed, corner: Room | null = cornerRoom.value ?? null, c
 
 /** Whether no panel floating over the canvas (formPlace.ts) but the title lies over a card. */
 function clearOfPanels(node: Placed): boolean {
-  const canvas = vueFlowRef.value
+  const canvas = canvasElement.value
   if (!canvas) return true
   const card = onCanvas(boxOf(node), viewNow())
   return floatingPanels(canvas, undefined, { title: false }).every((p) => apart(card, p))
@@ -295,7 +303,7 @@ function clearOfPanels(node: Placed): boolean {
  * edge is in sight).
  */
 function allClearOfTitle(): boolean {
-  const canvas = vueFlowRef.value
+  const canvas = canvasElement.value
   const title = canvas?.querySelector('.view-title-panel')?.getBoundingClientRect()
   if (!canvas || !title || title.height === 0) return true
   const room = canvas.getBoundingClientRect()
@@ -339,7 +347,7 @@ watch(
   viewStep,
   (now) =>
     requestAnimationFrame(() => {
-      const canvas = vueFlowRef.value
+      const canvas = canvasElement.value
       if (viewStep.value !== now || !canvas) return
       emit('panels', panelsOver(floatingPanels(canvas), viewNow()))
     }),
@@ -350,7 +358,7 @@ const cornerRoom = computed(() => props.corner ?? (props.minimap && !fits.value 
 
 // The zoom, for what keeps its size on the screen however the diagram is shown (ObjectNode.vue).
 watch(
-  () => [vueFlowRef.value, transform.value[2]] as const,
+  () => [canvasElement.value, transform.value[2]] as const,
   ([root, zoom]) => root?.style.setProperty('--zoom', String(zoom)),
   { immediate: true },
 )
@@ -359,14 +367,14 @@ watch(
 // under 9. The description is drawn larger then, and shown only where it fits (ObjectNode.vue
 // `textFits`). A class that changes only at the threshold, not on every step of the zoom.
 watch(
-  () => [vueFlowRef.value, transform.value[2] < FAR] as const,
+  () => [canvasElement.value, transform.value[2] < FAR] as const,
   ([root, far]) => root?.classList.toggle('is-far', far),
   { immediate: true },
 )
 // A line's label (12 px of the diagram) waits further out, below 0.7 (main.css `.is-far-labels`):
 // down to there it is 8 px of the screen or more, and a line without its label says nothing.
 watch(
-  () => [vueFlowRef.value, transform.value[2] < FAR_LABELS] as const,
+  () => [canvasElement.value, transform.value[2] < FAR_LABELS] as const,
   ([root, far]) => root?.classList.toggle('is-far-labels', far),
   { immediate: true },
 )
@@ -390,7 +398,7 @@ watch(groupFont, (font) => emit('groupFont', font), { immediate: true })
 // card), in steps of 2: a style that changes only in steps leaves the cards alone while the zoom glides.
 const farName = computed(() => farNameSize(transform.value[2]))
 watch(
-  () => [vueFlowRef.value, farName.value] as const,
+  () => [canvasElement.value, farName.value] as const,
   ([root, size]) => root?.style.setProperty('--far-name', `${size}px`),
   { immediate: true },
 )
@@ -418,7 +426,7 @@ watch(
   () => JSON.stringify(props.cover ?? null),
   () => {
     const cover = props.cover
-    const canvas = vueFlowRef.value
+    const canvas = canvasElement.value
     if (!cover || !canvas) {
       void uncover()
       return
@@ -476,7 +484,7 @@ watch(
   () => props.near,
   (near) => {
     if (!near) return
-    void then(() => fitView({ nodes: near.ids.map((id) => ({ id })), padding: { top: 56, bottom: near.room, left: 24, right: 24 }, maxZoom: near.most ?? 1 }))
+    void then(async () => fitView?.({ nodes: near.ids.map((id) => ({ id })), padding: { top: 56, bottom: near.room, left: 24, right: 24 }, maxZoom: near.most ?? 1 }))
   },
 )
 
@@ -510,6 +518,19 @@ watch(
     })
   },
   { immediate: true },
+)
+
+// Fitted before its lines were laid: it is fitted again with what they changed, unless it was
+// moved since.
+watch(
+  () => props.settling,
+  (settling) => {
+    if (settling) return
+    void then(async () => {
+      await nextTick()
+      if (fittedAt && sameView(fittedAt, viewNow())) await fit()
+    })
+  },
 )
 
 /** The next diagram to open is one a search opens to bring a card to its middle. */
@@ -614,7 +635,7 @@ watch(
 <template>
   <!-- On a phone above the toolbar of the canvas, which takes the whole width there; so too on a
        canvas as narrow beside the lesson of a tutorial (Tutorial 2/11: a tablet upright). -->
-  <Panel ref="controlsPanel" data-canvas-controls position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! @max-[40rem]:mb-20!">
+  <CanvasPanel ref="controlsPanel" data-canvas-controls position="bottom-right" class="flex flex-col items-end gap-1.5 max-sm:mb-20! @max-[40rem]:mb-20!">
     <!-- What the editor adds to the ways of looking at the view (the dependency matrix J88, the
          count of hints J87 where the header has no room, tags and perspectives J12, the model's
          graph and tree J98, the decisions J101): a bar of their own above the zoom, on every width,
@@ -674,5 +695,5 @@ watch(
         </PopoverContent>
       </Popover>
     </div>
-  </Panel>
+  </CanvasPanel>
 </template>

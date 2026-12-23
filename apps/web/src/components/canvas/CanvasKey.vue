@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
-import { Panel } from '@xyflow/vue'
+import CanvasPanel from './CanvasPanel.vue'
 import { useMedia } from '../../composables/useTouch'
 import { ChevronUpIcon, LightbulbIcon, PencilIcon, ScrollTextIcon, SquareSquareIcon, TagsIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
@@ -115,7 +115,7 @@ useEventListener(
   'pointerdown',
   (event: PointerEvent) => {
     if (!phone.value || !unfolded.value || !(event.target instanceof Element)) return
-    if (event.target.closest('.vue-flow__renderer') && !box.value?.contains(event.target)) fold()
+    if (event.target.closest('.vue-flow__renderer, .display-canvas [data-testid=canvas-pane]') && !box.value?.contains(event.target)) fold()
   },
   { capture: true, passive: true },
 )
@@ -152,7 +152,7 @@ function cancel() {
   <!-- On a phone, unfolded, it stands over the zoom and the status above it (CanvasControls.vue,
        `--controls-room`), whose buttons are a finger's size there and take that row's width (J173):
        folded it has its place beside them. -->
-  <Panel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 @max-[80rem]:mb-20!" :class="{ 'max-sm:@max-[40rem]:mb-[calc(5rem+var(--controls-room,3.5rem)+0.375rem)]!': unfolded && entries.length > 0 }">
+  <CanvasPanel v-if="entries.length > 0 || (leftOff?.length ?? 0) > 0" data-canvas-key position="bottom-left" class="mb-6! flex flex-col items-start gap-2 @max-[80rem]:mb-20!" :class="{ 'max-sm:@max-[40rem]:mb-[calc(5rem+var(--controls-room,3.5rem)+0.375rem)]!': unfolded && entries.length > 0 }">
     <!-- Left off this view (J94): what the view leaves off, as the C4 book asks a diagram to say.
          A name pressed shows it again. -->
     <div
@@ -436,5 +436,5 @@ function cancel() {
         </li>
       </ul>
     </div>
-  </Panel>
+  </CanvasPanel>
 </template>

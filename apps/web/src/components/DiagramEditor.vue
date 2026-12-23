@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeMount, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useResizeObserver, watchDebounced } from '@vueuse/core'
 import {
@@ -40,7 +40,7 @@ import {
   CheckIcon,
   ShapesIcon,
 } from '@lucide/vue'
-import { Background, EdgeLabelRenderer, MarkerType, MiniMap, Panel, VueFlow } from '@xyflow/vue'
+import { Background, EdgeLabelRenderer, MarkerType, MiniMap, VueFlow } from '@xyflow/vue'
 import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
 import type { Connection, EdgeChange, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
@@ -142,7 +142,11 @@ import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
 import type { SysmlForm } from './canvas/sysmlForm'
 import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
+import { MAX_ZOOM } from './canvas/camera'
+import CanvasPanel from './canvas/CanvasPanel.vue'
 import { MIN_ZOOM, MIN_ZOOM_NARROW } from './canvas/fit'
+import { PagePicture, pageDraws } from './canvas/livePicture'
+import { DisplayCanvas } from '../lib/displayCanvas'
 import { namedInteractions } from './canvas/interactionNodes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -1616,7 +1620,7 @@ const iconsAttached = computed(
 )
 // Custom icons (#104): the cards show the workspace's own pictures; the picker offers the sets of
 // the workspace and of its libraries, and a picked icon of a library comes into the workspace.
-provideIconPictures(workspace)
+const iconPictures = provideIconPictures(workspace)
 const iconCatalogue = useIconCatalogue(workspace, store.space)
 function pickIcons(icons: string[]): void {
   const object = iconsOf.value?.id
@@ -4255,6 +4259,29 @@ function drawnView(): DiagramLayout {
 const iconLibrary = computed(() => (nodes.value.some((node) => node.data.icons.length > 0) ? useTechIcons().value : undefined))
 
 /**
+ * The canvas that paints a view's picture (canvas/DisplayCanvas.vue, #105) in Vue Flow's place: in
+ * the viewer, where nothing is changed, behind a build flag (lib/displayCanvas.ts).
+ */
+const painted = DisplayCanvas !== undefined && readOnly
+const painting = painted ? new PagePicture() : undefined
+if (painting) {
+  // Not before all of this is set up: a picture asks for much that is made further down.
+  onBeforeMount(() =>
+    watch(
+      // The library too: which icons there are and their titles come with it, later than the diagram.
+      () => [workspace.value, viewId.value, sceneInput(), iconLibrary.value] as const,
+      async ([ws, view, input], _, onCleanup) => {
+        let stale = false
+        onCleanup(() => (stale = true))
+        const drawn = await pageDraws(ws, view, input, iconPictures.url)
+        if (!stale) painting.show(drawn)
+      },
+      { immediate: true },
+    ),
+  )
+}
+
+/**
  * What the key lists (J92, scene/key.ts): every colour, shape, icon and line on the diagram, each
  * once. The canvas and the export draw the same list (export/key.ts); an agent reads it (`read_diagram`).
  */
@@ -4699,13 +4726,16 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @focusin="canvasKeys.onFocusIn"
         @keydown.capture="canvasKeys.onKeyDown"
       >
-        <VueFlow
+        <!-- Vue Flow, or the canvas that paints the view's picture, which takes of all this the cards and the zoom. -->
+        <component
+          :is="painted ? DisplayCanvas : VueFlow"
+          v-bind="painting ? { picture: painting, icon: iconPictures.url } : {}"
           v-model:nodes="nodes"
           :edges="edges"
           :node-types="nodeTypes"
           :edge-types="edgeTypes"
           :min-zoom="narrow ? MIN_ZOOM_NARROW : MIN_ZOOM"
-          :max-zoom="2"
+          :max-zoom="MAX_ZOOM"
           pan-on-scroll
           :zoom-on-scroll="false"
           :zoom-on-double-click="false"
@@ -4729,14 +4759,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @node-drag-stop="onNodeDragStop"
         >
           <!-- After the cards: the way on to the lines (J37). It never keeps the focus. -->
-          <span v-if="edges.some((edge) => edge.focusable)" :[LINES_STOP]="''" tabindex="0" class="sr-only" aria-label="Lines" @focus="enterLines" />
-          <Background variant="dots" :gap="24" :size="1.5" />
+          <span v-if="!painted && edges.some((edge) => edge.focusable)" :[LINES_STOP]="''" tabindex="0" class="sr-only" aria-label="Lines" @focus="enterLines" />
+          <Background v-if="!painted" variant="dots" :gap="24" :size="1.5" />
           <!-- The minimap: the whole diagram small, with the part on screen marked. Dragging in it
                moves the view, the wheel over it zooms. Not on an empty diagram, not on a phone
                (no room) nor under 500 px high (a phone held sideways: a quarter of the canvas, J158), and
                it makes room for the history, which opens in the same corner. -->
           <MiniMap
-            v-if="minimapShown"
+            v-if="minimapShown && !painted"
             position="top-right"
             aria-label="Minimap"
             class="canvas-minimap max-sm:hidden [@media(max-height:499px)]:hidden"
@@ -4779,7 +4809,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                every view, and the tabs stay in place. The type of the diagram (J93) stands small
                over the box's name, in the room above the row: the row grows no wider for it. -->
           <!-- A faint ground of the canvas behind it: a card panned under the title does not print through. -->
-          <Panel ref="titleRow" position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] items-center gap-2.5 rounded-lg p-1" :class="{ 'max-sm:flex-wrap': crumbTight }">
+          <CanvasPanel ref="titleRow" position="top-left" class="view-title-panel -m-1 flex max-w-[calc(100%-30px)] items-center gap-2.5 rounded-lg p-1" :class="{ 'max-sm:flex-wrap': crumbTight }">
             <!-- On a phone in words to a screen reader only: the breadcrumb says the box there too,
                  and the tabs keep to the title's row, over less of the canvas. Where the
                  breadcrumb has no room for the box's name, the title says it, in a row of its own
@@ -4923,7 +4953,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 <span class="max-xl:hidden">{{ style }}</span>
               </button>
             </div>
-          </Panel>
+          </CanvasPanel>
           <CanvasKey
             :entries="keyEntries"
             :meanings="keyMeanings"
@@ -4936,7 +4966,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="frozen"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @group-font="(font: number) => (groupFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" @resting="(on: boolean) => (pointerResting = on)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @group-font="(font: number) => (groupFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" @resting="(on: boolean) => (pointerResting = on)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover" :settling="readOnly && linesToCome">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence
@@ -4980,10 +5010,11 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           </CanvasControls>
           <CanvasSelections v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
-          <CanvasToolDrop @drop="onToolDropped" />
+          <CanvasToolDrop v-if="!painted" @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
-          <CanvasComments :comments="comments" />
+          <CanvasComments v-if="!painted" :comments="comments" />
           <CanvasQuickMenu
+            v-if="!painted"
             :items="quickMenuCard === undefined ? quickMenuItems : cardMenuItems"
             :open-at="quickMenuAt"
             @pick="onQuickMenuPick"
@@ -5011,7 +5042,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           </template>
           <!-- The label layer moves and zooms with the diagram, which the preview must too. Its
                own wrapper is hidden: only the teleported outline shows. -->
-          <div class="hidden">
+          <div v-if="!painted" class="hidden">
             <EdgeLabelRenderer>
               <!-- From each sticky note stuck on a card to that card (J69): dashed, a dot at the card. -->
               <svg v-if="tethers.length > 0" class="pointer-events-none absolute top-0 left-0 size-px overflow-visible" aria-hidden="true">
@@ -5351,7 +5382,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               />
             </EdgeLabelRenderer>
           </div>
-        </VueFlow>
+        </component>
       </div>
 
       <CommentsPanel v-if="showComments" class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[30vh]" :comments="comments" />

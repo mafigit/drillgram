@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Panel, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import { useEventListener } from '@vueuse/core'
+import CanvasPanel from './CanvasPanel.vue'
+import { useCanvasSurface, viewOf } from './surface'
 import { showError } from '../../composables/useErrors'
 import { MARK_KEYS_IDLE, MARK_WORDS, markAt, markKey, markList, readMarks, writeMark } from './cameraMarks'
 import type { CameraMarks } from './cameraMarks'
@@ -18,8 +19,9 @@ const props = defineProps<{
 const marks = defineModel<CameraMarks>('marks', { required: true })
 const lit = defineModel<boolean>('lit', { required: true })
 
-const { viewport, setCenter } = useVueFlow()
-const { dimensions } = storeToRefs(useVueFlowStore())
+const surface = useCanvasSurface()
+const { dimensions, setCenter } = surface
+const viewport = viewOf(surface)
 
 watch(
   () => [props.workspace, props.view] as const,
@@ -105,7 +107,7 @@ useEventListener(window, 'pointerdown', () => {
 </script>
 
 <template>
-  <Panel position="top-center" class="pointer-events-none">
+  <CanvasPanel position="top-center" class="pointer-events-none">
     <!-- Only while there is something to say: the editor has other status lines (the shape search). -->
     <p
       v-if="shown"
@@ -113,5 +115,5 @@ useEventListener(window, 'pointerdown', () => {
       aria-label="Camera marks"
       class="rounded-md border bg-popover px-3 py-1.5 text-sm text-popover-foreground shadow-sm"
     >{{ shown }}</p>
-  </Panel>
+  </CanvasPanel>
 </template>

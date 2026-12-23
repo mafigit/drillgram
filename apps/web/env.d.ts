@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_CORE_BESIDE?: string
   /** "1" where a workspace opens only once the core in Rust has loaded, on which its log is to run (lib/core.ts, #119). */
   readonly VITE_CORE_LOG?: string
+  /** "1" where the viewer paints the display list itself, without Vue Flow (lib/displayCanvas.ts, #105). */
+  readonly VITE_DISPLAY_CANVAS?: string
   /** "1" where what a canvas needs of the core in Rust is loaded once a diagram is drawn (lib/coreCanvas.ts, #119). */
   readonly VITE_CORE_CANVAS?: string
 }

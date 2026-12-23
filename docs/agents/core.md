@@ -551,7 +551,8 @@ build for something else, which brings the courses with it.
    mouse and up to four fingers, from down to up, as events on Vue Flow's own `XYPanZoom` and
    `XYMinimap` in a page without a browser, Mac and not; a card pulled at each corner and side, on
    its `XYResizer`; seeded keys in seeded places with seeded
-   things open; the camera marks; and where forms, panels, a new card and the bar go. One bit is let
+   things open; the camera marks; and where forms, panels, a new card and the bar go. The page's own
+   wheel and fingers (apps/web `canvas/gesture.ts`, #105) play the same events. One bit is let
    pass, and counted: two to the power of a turn of the wheel is each engine's own in its last bit.
 
 "The same" is `js/canonical.ts`: keys sorted, except in records whose order the model keeps
@@ -2061,10 +2062,12 @@ nothing is left out of the comparison.
 
 ## The picture of a live canvas (#116, #119)
 
-What the web's canvas is to be painted from once it leaves Vue Flow: the display list's items, but
+What the web's canvas is painted from where it leaves Vue Flow: the display list's items, but
 in pieces that say what they belong to, and with what only a canvas shows. The reference is
-`pictureOfView` (apps/web `scene/picture.ts`), the core's `src/display/picture.rs`. Nothing paints
-from it yet. Through the boundary as `picture` (`js/index.ts`: `pictureOf`), asked as
+`pictureOfView` (apps/web `scene/picture.ts`), the core's `src/display/picture.rs`. It is
+painted by apps/web `components/canvas/painter.ts`, in the viewer behind `VITE_DISPLAY_CANVAS`, as the
+web makes it: the painter asks a `LivePicture` (`livePicture.ts`), whose two calls are `keep` and
+`pieces` below, so that the core can take the page's place there. Through the boundary as `picture` (`js/index.ts`: `pictureOf`), asked as
 `display_list` is, both measures alike. The export's list is made by the same painters
 (`Drawing.live` unset) and says none of it.
 
@@ -2141,6 +2144,11 @@ What only the live picture does (`Drawing.live`):
 cell, on texts by hand and 1,200 seeded ones. `textFlow.spec.ts` holds the lines: every sign that
 starts a class beside one of every class (80,000 pairs and more), 4,000 paragraphs in several fonts, and
 the two tables to each other.
+
+Where it does not look so yet, apps/web `scripts/canvas-differences.mjs` has each difference by
+name, and `scripts/compare-canvases.mjs` fails on one it does not name and on a name nothing differs
+by any longer: whoever mends one takes its name out. The names enlarged far out are to be levels of
+detail instead.
 
 `js/__tests__/picture.spec.ts`: every view of the scene corpus, two in three with boxes hidden, a
 perspective, a lock, routes and icons varied, each drawn from a stream seeded by the view itself, so

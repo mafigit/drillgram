@@ -189,6 +189,14 @@ Every change is test-driven. No production code without a failing test that dema
 - The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
   `page.route`, as a static host would.
+- A journey about looking at a diagram is played on both canvases (`VIEWERS` in
+  `e2e/support/viewer.ts`): Vue Flow's, and the one that paints a view's picture itself
+  (`VITE_DISPLAY_CANVAS`, a second viewer on port 4176, #105). J192 is; what only the painted one
+  has, a test asks for under `painted`. There a text is an SVG `<text>` in its
+  `[data-piece="card:<id>"]`, and in WebKit `toBeInViewport` is not true of it (it cuts what an SVG
+  paints at the SVG's own box): compare its box with the screen, as J192 does.
+- How long a frame takes and how the two look beside each other is measured by scripts, not by a
+  test with a limit in time: [operations](../../context/operations.md), "The viewer".
 - `lib/browserServer.ts` is tested on `fake-indexeddb`, a browser's database in memory: two
   servers on one database are two tabs.
 - Code that talks to the server is tested without one where it can be: `lib/workspaceLog.ts`

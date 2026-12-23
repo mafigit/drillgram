@@ -1,0 +1,57 @@
+import { computed, inject, provide } from 'vue'
+import type { InjectionKey, Ref } from 'vue'
+import { storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
+import type { View } from './fit'
+
+// The canvas as what stands on it needs it (the zoom buttons, the camera marks): where the camera
+// is, how large the canvas, which cards there are, and how to move the view. Vue Flow's, or that
+// of the canvas that paints the display list (DisplayCanvas.vue), so that neither the controls nor
+// their rules care which one is under them.
+
+/** A card as the canvas has it. */
+export interface Placed {
+  id: string
+  position: { x: number; y: number }
+  width?: unknown
+  height?: unknown
+  hidden?: boolean
+  data?: unknown
+}
+
+export interface CanvasSurface {
+  /** The element the canvas is, whose edges are the canvas's. */
+  root: Readonly<Ref<HTMLElement | null | undefined>>
+  /** The camera's place and zoom. */
+  transform: Readonly<Ref<readonly [number, number, number]>>
+  dimensions: Readonly<Ref<{ width: number; height: number }>>
+  minZoom: Readonly<Ref<number>>
+  getNodes: Readonly<Ref<readonly Placed[]>>
+  getNode(id: string): Placed | undefined
+  setViewport(view: View): Promise<unknown>
+  /** A point of the diagram in the middle, gliding there for so many ms. */
+  setCenter(x: number, y: number, how: { zoom: number; duration: number }): Promise<unknown>
+  zoomIn(): Promise<unknown>
+  zoomOut(): Promise<unknown>
+  /** Cards shown large (the tour's); a canvas for reading has no tour. */
+  fitView?(how: { nodes: { id: string }[]; padding: { top: number; bottom: number; left: number; right: number }; maxZoom: number }): Promise<unknown>
+}
+
+const KEY: InjectionKey<CanvasSurface> = Symbol('canvas surface')
+
+/** Whether the canvas around is not Vue Flow's. */
+export const ownSurface = () => inject(KEY, undefined)
+
+/** Makes this component the canvas of what it holds. */
+export const provideSurface = (surface: CanvasSurface) => provide(KEY, surface)
+
+/** The canvas this component stands on. */
+export function useCanvasSurface(): CanvasSurface {
+  const own = ownSurface()
+  if (own) return own
+  const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
+  const { transform, dimensions, vueFlowRef, minZoom } = storeToRefs(useVueFlowStore())
+  return { root: vueFlowRef, transform, dimensions, minZoom, getNodes, getNode, setViewport, setCenter, zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), fitView }
+}
+
+/** The camera of a canvas as a view. */
+export const viewOf = ({ transform }: CanvasSurface) => computed((): View => ({ x: transform.value[0], y: transform.value[1], zoom: transform.value[2] }))

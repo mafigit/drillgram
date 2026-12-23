@@ -21,7 +21,7 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `pnpm --filter @drillgram/web dev:viewer` | The viewer (J80) in the dev server: `/viewer.html?src=<file>` with a file exported for the viewer in `apps/web/public/`. |
 | `pnpm test` | All unit tests, headless, one run. |
 | `pnpm typecheck` | vue-tsc for `apps/web`, tsc for `packages/*`. |
-| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). J80 asks the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175). Needs Docker and Go. |
+| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). J80 and J192 ask the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175; for J192 a second one with `VITE_DISPLAY_CANVAS`, port 4176). Needs Docker and Go. |
 | `pnpm test:e2e:ui` | Playwright UI for local debugging. |
 | `pnpm build` | Build every package. |
 | `pnpm --filter @drillgram/web generate-pwa-assets` | Regenerate icons after changing `apps/web/public/logo.svg`; commit the PNGs. |
@@ -145,6 +145,16 @@ cache (scope `image`), and the release takes them from there.
 - `pnpm --filter @drillgram/web build:viewer` writes `apps/web/dist-viewer`: `viewer.html`,
   `embed.js` and their files (about 6,100, most of them card icons). Every address is relative,
   so the folder works anywhere on a static host; nothing answers for a missing file.
+- `VITE_VIEWER=1 VITE_DISPLAY_CANVAS=1 pnpm exec vite build --outDir node_modules/.cache/viewer-display`
+  in `apps/web` builds it with the canvas that paints a view's picture itself, without Vue Flow
+  (#105). Nothing that ships sets that flag. With both builds there, `node
+  scripts/compare-canvases.mjs <folder> [views] [light | dark] [views by name: a RegExp]` takes a
+  picture of some 100 views of the scene corpus (`pnpm scene:record`) and of the picture spec's
+  cases on both and writes them side by side with what differs, word by word and pixel by pixel;
+  what is known to differ has a name in `scripts/canvas-differences.mjs`, with whose it is to mend
+  (the picture's or the painter's), and it fails on anything else and on a name nothing differs by
+  any longer. `node scripts/canvas-frames.mjs [cards,…] [browser]`
+  measures the frames of a pan and a zoom on both.
 - `pnpm --filter drillgram-viewer build:package` (or `npm pack` in `packages/viewer`) puts that
   into the npm package. Use in a site: `packages/viewer/README.md`.
 - A release goes to npm by itself from `.github/workflows/viewer.yml`, after every green run of

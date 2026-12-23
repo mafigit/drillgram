@@ -15,6 +15,25 @@ export const FAR = 0.9
 /** Below it a line's label waits, or is drawn larger (main.css `.is-far-labels`). */
 export const FAR_LABELS = 0.7
 
+/** How far the canvas zooms in (how far out: fit.ts), and how much a press on a zoom button does. */
+export const MAX_ZOOM = 2
+export const ZOOM_STEP = 1.2
+
+export interface Limits {
+  min: number
+  max: number
+}
+
+/** Zoomed about a point of the canvas, within the limits: what stands under the point stays there. */
+export function zoomed(camera: View, zoom: number, at: { x: number; y: number }, limits: Limits): View {
+  const [x, y] = [(at.x - camera.x) / camera.zoom, (at.y - camera.y) / camera.zoom]
+  const to = Math.max(limits.min, Math.min(limits.max, zoom))
+  return { x: at.x - x * to, y: at.y - y * to, zoom: to }
+}
+
+/** A point of the diagram in the middle of the canvas. */
+export const centred = (at: { x: number; y: number }, zoom: number, canvas: Room): View => ({ x: canvas.width / 2 - at.x * zoom, y: canvas.height / 2 - at.y * zoom, zoom })
+
 /** Where a box of the diagram is on the canvas. */
 export function onCanvas(box: Box, { x, y, zoom }: View): Box {
   return { x: box.x * zoom + x, y: box.y * zoom + y, width: box.width * zoom, height: box.height * zoom }

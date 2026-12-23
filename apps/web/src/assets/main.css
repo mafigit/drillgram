@@ -431,16 +431,16 @@
 /* The canvas previewed (#51, useColourPreview.ts): in greyscale, or as a reader with a
    colour-vision deficiency sees it (the filters of ColourVisionFilters.vue). The canvas alone,
    with its cards, lines and key: the app around it keeps its own look. A setting of the browser. */
-:root[data-colour-preview='greyscale'] .vue-flow {
+:root[data-colour-preview='greyscale'] :is(.vue-flow, .display-canvas) {
   filter: grayscale(1);
 }
-:root[data-colour-preview='protanopia'] .vue-flow {
+:root[data-colour-preview='protanopia'] :is(.vue-flow, .display-canvas) {
   filter: url('#colour-vision-protanopia');
 }
-:root[data-colour-preview='deuteranopia'] .vue-flow {
+:root[data-colour-preview='deuteranopia'] :is(.vue-flow, .display-canvas) {
   filter: url('#colour-vision-deuteranopia');
 }
-:root[data-colour-preview='tritanopia'] .vue-flow {
+:root[data-colour-preview='tritanopia'] :is(.vue-flow, .display-canvas) {
   filter: url('#colour-vision-tritanopia');
 }
 
@@ -457,6 +457,12 @@
   --xy-connectionline-stroke: var(--primary);
   /* `clip`, not `hidden`: a hidden box can still be scrolled by the browser (focus, scrolling a
      half-visible card into view), and Vue Flow's coordinates assume it never is. */
+  overflow: clip;
+}
+
+/* The canvas that paints the display list (canvas/DisplayCanvas.vue): nothing in it scrolls either. */
+.display-canvas {
+  background: var(--canvas);
   overflow: clip;
 }
 
@@ -1272,6 +1278,15 @@
 
 .dark .card-group.is-styled .card-group-name {
   color: color-mix(in oklch, var(--group-colour) 55%, white);
+}
+
+/* So on the canvas that paints a view's picture (canvas/painter.ts `pageColour`). */
+.dark [data-of='group'] {
+  --lifted: color-mix(in oklch, var(--group-colour) 70%, white);
+}
+
+.dark [data-of='group'] [data-part='title'] {
+  --lifted: color-mix(in oklch, var(--group-colour) 55%, white);
 }
 
 /* A frame's own fill (J86): its colour, or grey, as strong as the opacity says; the tint above

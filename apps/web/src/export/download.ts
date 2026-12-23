@@ -1,11 +1,10 @@
-import fontsCss from '../assets/fonts/fonts.css?raw'
 import { DiagramFormatError, d2Format, mermaidActivityFormat, mermaidClassFormat, mermaidCommunicationFormat, mermaidFormat, mermaidSequenceFormat, mermaidStateFormat, plantumlFormat, sequenceAsD2, sequenceAsMermaid, sequenceDiagramAsD2, sysmlFormat, writableAsMermaid, workspaceAsMarkdown, writeDiagramFile, xmiFormat } from '@drillgram/model'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import { iconUrl } from '../composables/useTechIcons'
 import { svgDataUrl } from '../composables/useIconPictures'
 import { displayListOf } from '../scene/drawing'
-import { MONO, SANS } from '../scene/text'
-import { facesUsed, parseFaces } from './fonts'
+import { facesUsed } from './fonts'
+import { PAGE_FACES, measurer } from './measurer'
 import { svgOf as listSvg } from './svg'
 import type { EmbeddedFace } from './svg'
 import { writeSysmlInBackground } from '../lib/sysmlImport'
@@ -34,6 +33,8 @@ export function fileName(title: string, format: ExportFormat): string {
     .replace(/^-|-$/g, '')
   return `${slug || 'diagram'}.${EXTENSION[format]}`
 }
+
+export { measurer }
 
 export function toBase64(bytes: ArrayBuffer): string {
   const view = new Uint8Array(bytes)
@@ -64,32 +65,8 @@ async function iconPictures(scene: Scene): Promise<Map<string, string>> {
   return new Map(names.flatMap((name, i) => (pictures[i] ? [[name, pictures[i]] as const] : [])))
 }
 
-/** The faces of the page's fonts (#118), and the address the build gives each file. */
-const PAGE_FACES = parseFaces(fontsCss)
 const FONT_FILES = import.meta.glob<string>('../assets/fonts/*.woff2', { query: '?url', import: 'default', eager: true })
 const fontUrl = (file: string) => FONT_FILES[`../assets/fonts/${file}`]
-
-/** The weights of each of the page's fonts, as the stylesheet declares them. */
-const WEIGHTS = { sans: [...new Set(PAGE_FACES.filter((face) => face.family === 'sans').map((face) => face.weight))], mono: [...new Set(PAGE_FACES.filter((face) => face.family === 'mono').map((face) => face.weight))] }
-
-/**
- * Measures text in the fonts of the canvas, once they are loaded: every weight of both, the faces
- * of each subset that a character of `texts` needs (Latin with none), so no text is measured in a
- * stand-in while its face is on its way.
- */
-export async function measurer(texts = ''): Promise<(text: string, font: string) => number> {
-  const sample = texts || 'A'
-  await Promise.all([
-    ...WEIGHTS.sans.map((weight) => document.fonts.load(`${weight} 12px ${SANS}`, sample)),
-    ...WEIGHTS.mono.map((weight) => document.fonts.load(`${weight} 12px ${MONO}`, sample)),
-  ])
-  const context = document.createElement('canvas').getContext('2d')
-  if (!context) return (text, font) => text.length * (Number(/(\d+)px/.exec(font)?.[1] ?? 12) * 0.6)
-  return (text, font) => {
-    context.font = font
-    return context.measureText(text).width
-  }
-}
 
 /** The faces a drawing's texts use, each as a `data:` URL of its file. One that does not load is left out of the file. */
 async function embeddedFaces(list: ReturnType<typeof displayListOf>): Promise<EmbeddedFace[]> {

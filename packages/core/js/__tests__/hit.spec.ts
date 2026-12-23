@@ -246,6 +246,21 @@ describe('a press on a diagram', () => {
     expect(asked({ locked: true }).paper).not.toHaveProperty('twice')
   })
 
+  it('takes no link of a text where the card has no room for it any more', () => {
+    const description = Array.from({ length: 12 }, () => '- [the site](https://shop.example)').join('\n')
+    for (let height = 100; height < 130; height += 3)
+      shown(workspaceOf([box('Shop', { description })], [], { view: { sizes: { Shop: { width: 220, height } } } }), {}, (hit, piece) => {
+        const { rect, items } = piece('card:Shop')
+        const text = items.flatMap((item) => (item.type === 'group' ? item.items : [])).find((item) => item.type === 'group' && item.part === 'text')
+        if (text?.type !== 'group' || !text.at || !text.clip) throw new Error('all of the text has room')
+        const cut = text.at.y + text.clip.y + text.clip.height
+        const at = (y: number) => ({ x: text.at!.x + 40, y })
+        expect(hit(at(text.at.y + 8)).hit).toMatchObject({ part: 'link' })
+        expect(rect!.y + rect!.height - cut).toBeGreaterThan(4)
+        for (let y = cut + 0.5; y < rect!.y + rect!.height; y += 0.5) expect(hit(at(y)).hit, `at ${y} of ${height}`).toEqual({ id: 'card:Shop', of: 'card', thing: 'Shop', twice: 'write' })
+      })
+  })
+
   it('says the form is what a second press on a card is for whose text a notation has its place for', () => {
     const inForm = [{ shape: 'table' }, { uml: { metaclass: 'Class' } }, { uml: { metaclass: 'InstanceSpecification' } }, { uml: { metaclass: 'DecisionNode' } }, { sysml: { metaclass: 'PartUsage' } }, { sysml: { metaclass: 'ForkNode' } }]
     const written = [{}, { uml: { metaclass: 'CallBehaviorAction' } }, { sysml: { metaclass: 'ForkNode' }, shape: 'cylinder' }]

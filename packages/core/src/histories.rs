@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use crate::event::NotApplied;
 use crate::history::History;
+use crate::js;
 use crate::model::Workspace;
 
 thread_local! {
@@ -121,8 +122,6 @@ pub fn kept_json(_input: &str) -> String {
     json!({ "kept": count }).to_string()
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase")]
 enum Operation {
     /// `changeEntry`.
     Change {
@@ -146,17 +145,59 @@ enum Operation {
     Replay { entries: Vec<Value> },
 }
 
+/// An operation as it is written, `op` says which: all fields any of them has. Not serde's own
+/// tagged enum, for its size (`Written` in `workspace_log.rs`).
 #[derive(Deserialize)]
-struct Done {
+struct Written {
     handle: usize,
-    #[serde(flatten)]
-    operation: Operation,
+    op: String,
+    #[serde(default, deserialize_with = "js::given")]
+    event: Option<Value>,
+    at: Option<String>,
+    id: Option<String>,
+    by: Option<String>,
+    who: Option<String>,
+    position: Option<f64>,
+    entries: Option<Vec<Value>>,
+}
+
+impl Written {
+    /// The operation, or what is missing of it.
+    fn operation(self) -> Result<Operation, String> {
+        let need = js::missing;
+        Ok(match self.op.as_str() {
+            "change" => Operation::Change {
+                event: self.event.ok_or_else(need("event"))?,
+                at: self.at.ok_or_else(need("at"))?,
+                id: self.id.ok_or_else(need("id"))?,
+                by: self.by,
+                who: self.who,
+            },
+            "comment" => Operation::Comment {
+                event: self.event.ok_or_else(need("event"))?,
+                at: self.at.ok_or_else(need("at"))?,
+                id: self.id.ok_or_else(need("id"))?,
+            },
+            "move" => Operation::Move {
+                position: self.position.ok_or_else(need("position"))?,
+                id: self.id.ok_or_else(need("id"))?,
+            },
+            "restore" => Operation::Restore {
+                id: self.id.ok_or_else(need("id"))?,
+            },
+            "replay" => Operation::Replay {
+                entries: self.entries.ok_or_else(need("entries"))?,
+            },
+            other => return Err(format!("unknown operation `{other}`")),
+        })
+    }
 }
 
 /// `{handle, op, …}` → `{entry?}` (the history changed in place; no entry: it did not change),
 /// `{unported}` or `{odd}` (it is as it was).
 pub fn do_json(input: &str) -> String {
-    let Done { handle, operation } = match serde_json::from_str(input) {
+    let written = serde_json::from_str::<Written>(input).map_err(|why| why.to_string());
+    let (handle, operation) = match written.and_then(|w| Ok((w.handle, w.operation()?))) {
         Ok(done) => done,
         Err(why) => return error(format!("no operation: {why}")),
     };

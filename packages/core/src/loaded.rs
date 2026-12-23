@@ -107,7 +107,7 @@ pub fn brought(value: Option<&Value>) -> Applied<Option<Workspace>> {
     if is_of_before(value) {
         return Err(unported("a workspace of an earlier version"));
     }
-    let Ok(read) = serde_json::from_value::<Workspace>(value.clone()) else {
+    let Some(read) = crate::js::read::<Workspace>(value) else {
         return Err(unported("a workspace the core does not read"));
     };
     let kept: serde_json::Map<String, Value> = value

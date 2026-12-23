@@ -445,9 +445,7 @@ fn definition_of<'w>(
             .position(|o| around.contains(o.id.as_str()))
             .unwrap_or(usize::MAX)
     };
-    let mut sorted = named;
-    sorted.sort_by_key(|d| near(d));
-    sorted.first().copied()
+    named.into_iter().min_by_key(|d| near(d))
 }
 
 /// What makes the copies of a def's members for one usage.

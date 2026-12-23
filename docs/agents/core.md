@@ -76,8 +76,9 @@ A later visit costs nothing. What is added is the file's own weight on the line,
 0.02 to 0.04 s, within the noise, and a hint that fails makes `index.html` load the whole page anew
 (J72). Because the two share the line, the editor's page comes later as well (on slow 4G at 8.4 s
 instead of 6.7), so `App.vue` says "Opening the workspace" until it does. The server packs with
-Brotli's quick setting, 534 kB in 50 ms for the first who asks; the slowest one would make 462 kB of
-it (0.4 s on slow 4G) and takes 3.4 s, so it would have to be made with the build.
+Brotli's quick setting, 534 kB in 50 ms for the first who asks then, 489 kB since 2026-12-23
+([Two builds](#two-builds)); the slowest one would make 427 kB of it (0.35 s on slow 4G) and takes
+some 3 s, so it would have to be made with the build.
 
 ## The rule: the reference decides
 
@@ -1475,19 +1476,19 @@ unless left out:
 
 | | `cargo build …` | In it | whole | gzip | brotli |
 |---|---|---|---|---|---|
-| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 2.04 MB | 618 kB | 458 kB |
-| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 11.04 MB | 3,308 kB | |
+| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 1.75 MB | 570 kB | 427 kB |
+| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.08 MB | 3,011 kB | |
 
 The small one is what the web app is to load at once when it runs on the core (stage 3). It has a
-budget (`js/__tests__/small.spec.ts`: 645 kB with gzip, 2,090 whole, which also keeps it below the 2
-MiB the offline copy takes of a file), and the spec names its functions one by one.
+budget (`js/__tests__/small.spec.ts`: 600 kB with gzip, 1,800 whole; the offline copy takes at most 2
+MiB of a file), and the spec names its functions one by one.
 
 - **What is where.** A module with `#[cfg(feature = "full")]` in `src/lib.rs` is in the full build
   alone, one without in both, so it may use none that has it: `cargo check --no-default-features`
   says so. `src/boundary.rs` holds the crossing and the functions of both, `src/wasm.rs` those of the
   full build; in `js/index.ts` that is `SmallCore`, and `Core`, which extends it. A new function goes
   into `wasm.rs` and `Core` unless a change of a workspace needs it before anything is shown. The
-  words of a change (28 kB of the gzip) are in the small one because the first delete, undo or look
+  words of a change (24 kB of the gzip) are in the small one because the first delete, undo or look
   at the history needs them, with the states only the core has then.
 - **A crate** only the full build uses is `optional`, and named in `full`.
 - Clippy for both: `cargo clippy --all-targets --locked`, and again with `--no-default-features`.
@@ -1507,12 +1508,47 @@ functions and what only they reach (kB whole, kB with gzip; of 9,497 and 3,162, 
 | SysML's text | 430 | 150 |
 | working together (`src/room/`) | 332 | 77 |
 | workspaces without a server (`src/keeping/`) | 260 | 75 |
-| the log's client; of the small build | 131; 138 | 32; 38 |
-| the examples; of the small build | 23; 120 | 7; 26 |
+| the log's client | 131 | 32 |
+| the examples | 23 | 7 |
 
-No part of the small build is worth a feature of its own by these numbers, and none of what is left
-out is asked for before a workspace is shown. What later loads hold (the full build in a worker, or a
+And the small build, measured the same way on 2026-12-23 (of 1,752 and 570):
+
+| Left out | whole | gzip | brotli |
+|---|---|---|---|
+| events that bring a diagram (`diagramImported`: `imported.rs`, `imported_interactions.rs`) | 154 | 52 | 36 |
+| the log's client | 86 | 25 | 19 |
+| the words of a change | 86 | 24 | 17 |
+| the examples | 86 | 24 | 17 |
+| histories by handle, without a log | 30 | 9 | 6 |
+| drilling and the breadcrumb | 13 | 4 | 2 |
+| what the tests ask alone (`apply`, `roundtrip`, `ported`, `replay`) | 11 | 2 | 1 |
+| files | 5 | 2 | 1 |
+
+A log may hold any event, so the first and the examples cannot go; the rest is asked for at once, or
+too little. None of what is left out is asked for before a workspace is shown. What later loads hold (the full build in a worker, or a
 third one) is to be decided by a measurement when they come.
+
+**What makes a build large without need.** Rust writes generic code anew for each type it is used
+with, and some of it is large. In the small build that was 326 of 2,078 kB (57 of 628 with gzip) on
+2026-12-23, gone with nothing it does changed and as fast as before:
+
+- *Reading a struct from a second source.* serde makes the reader of every struct again for each
+  source. All are read from text, so one that must be read from a `Value` is read by way of its text
+  (`js::read`), never with `serde_json::from_value`: one use of it costs up to 110 kB whole.
+- *An enum with a tag inside* (`#[serde(tag = …)]`, `flatten`, `untagged`) is kept in a form of
+  serde's own first, a third source: 93 kB for the inputs of a log and the operations of a history.
+  They are read as one struct of all their fields (`Written` in `workspace_log.rs`, `histories.rs`).
+- *Sorting.* `sort_by` is 4 to 14 kB for each list: `js::sort_by` sorts places instead, once for all. Where
+  only the first is wanted, `min_by` is less still, and takes the first of what is alike too.
+- *Many steps in one function with `?`.* Each has its own way out; the examples, some hundred steps
+  each, are written with a builder that keeps the first fault (`examples.rs`), 40 kB less.
+
+Tried and not worth it: `serde_json::to_value` by way of text (4 kB more). Left, in kB of code: readers of structs
+from text 169, `describe.rs` 62, the maps of hashbrown and indexmap some 60, how Rust prints and
+reads a double some 39 (`js::number_string` rests on it), the words of panics and errors about 30 of the 99 kB of data.
+
+`bin/build` leaves the folders of the machine out of the places of panics (`--remap-path-prefix`): the
+file is served to everybody, and held the home folder of who built it.
 
 **Size and speed** (2026-12-22). `opt-level = "s"`, in the iPad's build too. `"z"` made the module
 7.96 MB instead of 9.37 (2.33 compressed with gzip) and slower, the least of seven runs each: 4,000

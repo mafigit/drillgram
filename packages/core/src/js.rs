@@ -1,7 +1,42 @@
 //! What JavaScript does to text, done the same way: the TypeScript code is the reference, and a
 //! Rust function that differs from it in one character gives another workspace.
 
+use std::cmp::Ordering;
+
+use serde::de::DeserializeOwned;
 use serde_json::Value;
+
+/// A part of the model read from JSON that is parsed already; none where it is no such part. Read
+/// by way of its text: `serde_json::from_value` needs a second reader of every struct it is asked
+/// for, 110 kB of the small build for the two places that ask.
+pub fn read<T: DeserializeOwned>(value: &Value) -> Option<T> {
+    serde_json::from_str(&value.to_string()).ok()
+}
+
+/// Sorts a list, what is alike as it stood (JavaScript's `sort`). One sort of places does it for
+/// lists of all kinds: Rust's own is made anew for each of them, 8 kB of the small build a time.
+pub(crate) fn sort_by<T>(list: &mut Vec<T>, by: impl Fn(&T, &T) -> Ordering) {
+    let places = sorted_places(list.len(), &|a, b| by(&list[a], &list[b]));
+    let mut items: Vec<Option<T>> = std::mem::take(list).into_iter().map(Some).collect();
+    list.extend(places.into_iter().filter_map(|at| items[at].take()));
+}
+
+fn sorted_places(count: usize, by: &dyn Fn(usize, usize) -> Ordering) -> Vec<usize> {
+    let mut places: Vec<usize> = (0..count).collect();
+    places.sort_by(|a, b| by(*a, *b));
+    places
+}
+
+/// Reads a field that may hold `null`, which is not the same as no field (`deserialize_with`,
+/// beside `default`).
+pub(crate) fn given<'d, D: serde::Deserializer<'d>>(from: D) -> Result<Option<Value>, D::Error> {
+    serde::Deserialize::deserialize(from).map(Some)
+}
+
+/// What is said of a field that is not there, in serde's words.
+pub(crate) fn missing(field: &'static str) -> impl FnOnce() -> String {
+    move || format!("missing field `{field}`")
+}
 
 /// White space as JavaScript's `trim` and `\s` know it: WhiteSpace and LineTerminator of
 /// ECMAScript. Not Rust's `char::is_whitespace`, which takes U+0085 and leaves U+FEFF.
@@ -300,6 +335,55 @@ fn write(value: &Value, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_is_sorted_and_what_is_alike_stays_as_it_stood() {
+        // Longer than what Rust sorts by putting each in its place (20).
+        for count in [0, 1, 2, 3, 20, 21, 400] {
+            let list: Vec<(usize, String)> =
+                (0..count).map(|n| (n * 7919 % 13, n.to_string())).collect();
+            let mut sorted = list.clone();
+            sort_by(&mut sorted, |a, b| b.0.cmp(&a.0));
+            let mut expected = list;
+            expected.sort_by_key(|one| std::cmp::Reverse(one.0));
+            assert_eq!(sorted, expected);
+        }
+    }
+
+    #[test]
+    fn a_value_is_read_as_serde_reads_it() {
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct Card {
+            x: f64,
+            name: Option<String>,
+            more: Option<Value>,
+        }
+        let numbers = [
+            0.0,
+            -0.0,
+            0.1,
+            1e21,
+            5e-324,
+            f64::MAX,
+            9_007_199_254_740_993.0,
+        ];
+        for x in numbers {
+            let value = serde_json::json!({ "x": x, "more": { "b": [x, null], "a": "\u{1}😀\"" } });
+            let card: Card = read(&value).expect("a card");
+            assert_eq!(card.x.to_bits(), x.to_bits());
+            assert_eq!(Some(card), serde_json::from_value(value).ok());
+        }
+        for value in [
+            serde_json::json!({ "x": 1, "name": null }),
+            serde_json::json!({ "x": u64::MAX, "name": "a" }),
+            serde_json::json!({ "x": "1" }),
+            serde_json::json!({ "name": "a" }),
+            serde_json::json!([1, "a", null]),
+            Value::Null,
+        ] {
+            assert_eq!(read::<Card>(&value), serde_json::from_value(value).ok());
+        }
+    }
 
     #[test]
     fn trims_as_javascript_does() {

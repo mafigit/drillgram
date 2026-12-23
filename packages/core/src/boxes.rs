@@ -565,16 +565,15 @@ fn nearest_free(view: &View, id: &str, wanted: Point) -> Option<Point> {
             }
         }
         let distance = |at: &Point| (at.x - wanted.x).powi(2) + (at.y - wanted.y).powi(2);
-        let mut free: Vec<Point> = around.into_iter().filter(|at| fits(*at)).collect();
-        free.sort_by(|a, b| {
+        let nearest = around.into_iter().filter(|at| fits(*at)).min_by(|a, b| {
             (distance(a) - distance(b))
                 .partial_cmp(&0.0)
                 .unwrap()
                 .then((a.y - b.y).partial_cmp(&0.0).unwrap())
                 .then((a.x - b.x).partial_cmp(&0.0).unwrap())
         });
-        if let Some(found) = free.first() {
-            return Some(*found);
+        if nearest.is_some() {
+            return nearest;
         }
     }
     None

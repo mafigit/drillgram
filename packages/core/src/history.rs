@@ -650,11 +650,7 @@ impl History {
 
 /// `emptyWorkspace()`: no boxes, no lines, the Overview.
 pub fn empty_workspace() -> Workspace {
-    serde_json::from_value(json!({
-        "model": { "objects": [], "connections": [] },
-        "views": [{ "id": "landscape", "positions": {}, "connections": [] }],
-    }))
-    .expect("the empty workspace reads")
+    Workspace::empty()
 }
 
 #[cfg(test)]

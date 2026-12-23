@@ -19,7 +19,7 @@ use crate::boxes::{
 };
 use crate::event::{Applied, NotApplied};
 use crate::frames::{self, GROUP_STYLES};
-use crate::js::trim;
+use crate::js::{self, trim};
 use crate::model::{Connection, ModelObject, Point, Size, TableColumn, View, Workspace};
 use crate::opened::{can_show, ensure_view_inside, find_view_inside, frame_of, is_within};
 use crate::sysml_data;
@@ -1062,8 +1062,8 @@ fn import_boxes<'a>(
         let columns = match element.columns {
             None => None,
             Some(columns) => {
-                let read: Vec<TableColumn> = serde_json::from_value(columns.clone())
-                    .map_err(|_| unported("columns the core does not read"))?;
+                let read: Vec<TableColumn> =
+                    js::read(columns).ok_or_else(|| unported("columns the core does not read"))?;
                 if serde_json::to_value(&read).ok().as_ref() != Some(columns) {
                     return Err(unported("columns with more than a name, a type and a key"));
                 }
@@ -1296,7 +1296,7 @@ fn import_boxes<'a>(
     let mut made_groups: Vec<(&str, String)> = Vec::new();
     if view.flow.is_none() {
         let mut sorted: Vec<&Frame> = diagram.frames.iter().collect();
-        sorted.sort_by_key(|frame| std::cmp::Reverse(depth(frame)));
+        js::sort_by(&mut sorted, |a, b| depth(b).cmp(&depth(a)));
         for frame in sorted {
             let cards: Vec<Value> = deep_members(frame)
                 .iter()
@@ -1812,7 +1812,9 @@ fn ports_around(
     let mut places = Vec::new();
     for (side, mut on) in sides {
         // JavaScript's sort by `a.along - b.along`: two endless ones are alike.
-        on.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        js::sort_by(&mut on, |a, b| {
+            a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal)
+        });
         let n = on.len() as f64;
         for (at, (port, _)) in on.iter().enumerate() {
             let port = &ports[*port];

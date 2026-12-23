@@ -65,7 +65,7 @@ fn text_of<'v>(item: &'v Value, key: &str) -> Option<&'v str> {
 fn with_state_changes(fields: &mut Fields, changes: Vec<Value>) {
     let mut sorted = changes;
     // A stable sort, as `a.at - b.at || a.i - b.i` sorts.
-    sorted.sort_by(|a, b| {
+    js::sort_by(&mut sorted, |a, b| {
         at(a, "at")
             .partial_cmp(&at(b, "at"))
             .unwrap_or(std::cmp::Ordering::Equal)

@@ -21,6 +21,7 @@ use serde_json::{Map, Value, json};
 
 use crate::event::{Applied, NotApplied};
 use crate::history::{History, MAX_LOG};
+use crate::js;
 use crate::model::Workspace;
 use crate::workspace_change::{Kept, nothing, shown};
 
@@ -37,8 +38,7 @@ struct ServerEntry {
 }
 
 /// What a client gives a log.
-#[derive(Debug, Deserialize)]
-#[serde(tag = "do", rename_all = "camelCase")]
+#[derive(Debug)]
 enum Input {
     /// A change (`dispatch`); `confirm`: the client is told whether its entry reached the log (`dispatchSaved`).
     Change {
@@ -46,7 +46,6 @@ enum Input {
         at: String,
         id: String,
         by: Option<String>,
-        #[serde(default)]
         confirm: bool,
     },
     Comment {
@@ -58,7 +57,6 @@ enum Input {
     Move {
         position: f64,
         id: String,
-        #[serde(default)]
         confirm: bool,
     },
     Restore {
@@ -100,17 +98,133 @@ enum Input {
         head: u64,
     },
     /// A request that failed: refused with a status, or not answered.
-    #[serde(rename_all = "camelCase")]
     Failed {
         request: u64,
         status: Option<f64>,
-        #[serde(default)]
         sign_in_ended: bool,
     },
     Waited {
         wait: u64,
     },
     GoOn,
+}
+
+/// An input as it is written, `do` says which: all fields any of them has. Read so, and not by
+/// serde's own tagged enum, which keeps the whole input in a form of its own first: with that of
+/// `histories.rs`, it was 93 kB of the small build.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Written {
+    r#do: String,
+    #[serde(default, deserialize_with = "js::given")]
+    event: Option<Value>,
+    at: Option<String>,
+    id: Option<String>,
+    by: Option<String>,
+    #[serde(default)]
+    confirm: bool,
+    position: Option<f64>,
+    #[serde(default, deserialize_with = "js::given")]
+    base: Option<Value>,
+    log: Option<Vec<Value>>,
+    cursor: Option<usize>,
+    now: Option<String>,
+    ids: Option<Vec<String>>,
+    head: Option<u64>,
+    after: Option<u64>,
+    entries: Option<Vec<Value>>,
+    request: Option<u64>,
+    ok: Option<bool>,
+    status: Option<f64>,
+    #[serde(default)]
+    sign_in_ended: bool,
+    wait: Option<u64>,
+}
+
+impl Written {
+    /// The input, or what is missing of it.
+    fn input(self) -> Result<Input, String> {
+        let need = js::missing;
+        Ok(match self.r#do.as_str() {
+            "change" => Input::Change {
+                event: self.event.ok_or_else(need("event"))?,
+                at: self.at.ok_or_else(need("at"))?,
+                id: self.id.ok_or_else(need("id"))?,
+                by: self.by,
+                confirm: self.confirm,
+            },
+            "comment" => Input::Comment {
+                event: self.event.ok_or_else(need("event"))?,
+                at: self.at.ok_or_else(need("at"))?,
+                id: self.id.ok_or_else(need("id"))?,
+            },
+            "move" => Input::Move {
+                position: self.position.ok_or_else(need("position"))?,
+                id: self.id.ok_or_else(need("id"))?,
+                confirm: self.confirm,
+            },
+            "restore" => Input::Restore {
+                id: self.id.ok_or_else(need("id"))?,
+            },
+            "bring" => Input::Bring {
+                base: self.base.ok_or_else(need("base"))?,
+                log: self.log.ok_or_else(need("log"))?,
+                cursor: self.cursor.ok_or_else(need("cursor"))?,
+                now: self.now.ok_or_else(need("now"))?,
+                ids: self.ids.ok_or_else(need("ids"))?,
+            },
+            "pull" => Input::Pull,
+            "clear" => Input::Clear,
+            "received" => Input::Received {
+                head: self.head.ok_or_else(need("head"))?,
+                entries: numbered(self.entries.ok_or_else(need("entries"))?)?,
+            },
+            "tentative" => Input::Tentative {
+                after: self.after.ok_or_else(need("after"))?,
+                entries: self.entries.ok_or_else(need("entries"))?,
+            },
+            "read" => Input::Read {
+                request: self.request.ok_or_else(need("request"))?,
+                head: self.head.ok_or_else(need("head"))?,
+                entries: numbered(self.entries.ok_or_else(need("entries"))?)?,
+            },
+            "appended" => Input::Appended {
+                request: self.request.ok_or_else(need("request"))?,
+                ok: self.ok.ok_or_else(need("ok"))?,
+                head: self.head.ok_or_else(need("head"))?,
+            },
+            "cleared" => Input::Cleared {
+                request: self.request.ok_or_else(need("request"))?,
+                head: self.head.ok_or_else(need("head"))?,
+            },
+            "failed" => Input::Failed {
+                request: self.request.ok_or_else(need("request"))?,
+                status: self.status,
+                sign_in_ended: self.sign_in_ended,
+            },
+            "waited" => Input::Waited {
+                wait: self.wait.ok_or_else(need("wait"))?,
+            },
+            "goOn" => Input::GoOn,
+            other => return Err(format!("unknown input `{other}`")),
+        })
+    }
+}
+
+/// The server's entries with their numbers.
+fn numbered(entries: Vec<Value>) -> Result<Vec<ServerEntry>, String> {
+    let read = |mut one: Value| {
+        let entry = one
+            .get_mut("entry")
+            .ok_or_else(js::missing("entry"))?
+            .take();
+        let seq = one.get("seq").and_then(Value::as_u64);
+        Ok(ServerEntry {
+            seq: seq.ok_or_else(js::missing("seq"))?,
+            entry,
+        })
+    };
+    entries.into_iter().map(read).collect()
 }
 
 /// What the user is to be told.
@@ -1167,12 +1281,13 @@ fn with(handle: usize, act: impl FnOnce(&mut Log) -> String) -> String {
 #[derive(Deserialize)]
 struct Given {
     log: usize,
-    input: Input,
+    input: Written,
 }
 
 /// `{log, input}` → `{outputs, writing, looking, odd?, unported?}`.
 pub fn give_json(input: &str) -> String {
-    let Given { log, input } = match serde_json::from_str(input) {
+    let given = serde_json::from_str(input).map_err(|why| why.to_string());
+    let (log, input) = match given.and_then(|Given { log, input }| Ok((log, input.input()?))) {
         Ok(given) => given,
         Err(why) => return error(format!("no input of a log: {why}")),
     };

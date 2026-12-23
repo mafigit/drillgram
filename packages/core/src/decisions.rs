@@ -62,7 +62,7 @@ fn tidy(mut d: Decision) -> Decision {
 
 /// The workspace with these decisions, sorted by number; without the field when there are none.
 fn with_decisions(mut ws: Workspace, mut decisions: Vec<Decision>) -> Workspace {
-    decisions.sort_by(|a, b| {
+    js::sort_by(&mut decisions, |a, b| {
         a.number
             .partial_cmp(&b.number)
             .unwrap_or(std::cmp::Ordering::Equal)

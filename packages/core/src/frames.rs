@@ -15,7 +15,7 @@ use crate::boxes::{
     is_placed, is_sticky_note, replace_view, trimmed_maybe, unported,
 };
 use crate::event::{Applied, NotApplied};
-use crate::js::{hypot, round, trim};
+use crate::js::{self, hypot, round, trim};
 use crate::model::{ModelObject, Point, Size, View, ViewGroup, Workspace};
 use crate::opened;
 
@@ -796,7 +796,7 @@ fn moved_out(
     };
     let mut leaving: HashSet<&str> = ids.iter().map(String::as_str).collect();
     let mut order: Vec<&String> = ids.iter().collect();
-    order.sort_by(|a, b| side(b).abs().total_cmp(&side(a).abs()));
+    js::sort_by(&mut order, |a, b| side(b).abs().total_cmp(&side(a).abs()));
     let mut next = view.clone();
     for id in order {
         let was = card_box(view, id);
@@ -924,17 +924,15 @@ fn gathered(
                     .filter(|id| framed.contains(id))
                     .count() as i64
         };
-        let mut candidates: Vec<(&String, i64)> = own
-            .iter()
-            .map(|id| (*id, freed(id)))
+        let candidates = own.iter().map(|id| (*id, freed(id)));
+        // The first of the reference's stable sort: of the same, the first.
+        let most = candidates
             .filter(|(_, f)| *f > 0)
-            .collect();
-        // Stable, as the reference's sort: of the same, the first.
-        candidates.sort_by_key(|c| std::cmp::Reverse(c.1));
-        let Some((member, _)) = candidates.first() else {
+            .min_by_key(|c| std::cmp::Reverse(c.1));
+        let Some((member, _)) = most else {
             return next;
         };
-        let member = (*member).clone();
+        let member = member.clone();
         let size = card_size(on, &member);
         let at = on.positions[member.as_str()];
         let distance = |id: &String| {
@@ -946,7 +944,7 @@ fn gathered(
             .iter()
             .filter(|id| **id != member && is_placed(on, id))
             .collect();
-        others.sort_by(|a, b| {
+        js::sort_by(&mut others, |a, b| {
             let d = distance(a) - distance(b);
             d.partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)
         });

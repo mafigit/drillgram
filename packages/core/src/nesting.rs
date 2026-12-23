@@ -356,7 +356,7 @@ fn nested_view(
         })
     };
     if let Some(was) = was {
-        containers.sort_by_key(|c| work.depth(c));
+        js::sort_by(&mut containers, |a, b| work.depth(a).cmp(&work.depth(b)));
         for container in &containers {
             let Some(from) = was.positions.get(container) else {
                 continue;
@@ -392,7 +392,7 @@ fn nested_view(
         .filter(|id| was.is_none_or(|was| !is_placed(was, id)))
         .cloned()
         .collect();
-    fresh.sort_by_key(|id| work.depth(id));
+    js::sort_by(&mut fresh, |a, b| work.depth(a).cmp(&work.depth(b)));
     let mut settled: IndexSet<String> = work
         .nested
         .keys()
@@ -465,7 +465,7 @@ fn nested_view(
         settled.insert(id.clone());
     }
     // Each container as large as what it holds needs, the deepest first.
-    containers.sort_by_key(|c| std::cmp::Reverse(work.depth(c)));
+    js::sort_by(&mut containers, |a, b| work.depth(b).cmp(&work.depth(a)));
     for container in &containers {
         let boxes: Vec<Rect> = work
             .held(container, false)

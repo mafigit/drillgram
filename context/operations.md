@@ -180,8 +180,8 @@ with `index.html`.
   clearing the site's data deletes them. The app asks the browser once to keep its storage
   when the disk runs full (`navigator.storage.persist`); a browser may say no.
 - With `VITE_CORE_LOG=1` in the environment (not yet for what ships, #119) the build holds the core,
-  `assets/drillgram_small-<hash>.wasm`, 2 MB as it is, and needs cargo. A host answers 404
-  for one of an earlier build (the app's page in its place is understood too) and should pack it: 534 kB
+  `assets/drillgram_small-<hash>.wasm`, 1.75 MB as it is, and needs cargo. A host answers 404
+  for one of an earlier build (the app's page in its place is understood too) and should pack it: 489 kB
   in Brotli. Cloudflare packs
   `application/wasm` by itself and has the browser ask whether a file is still the same before each
   use, one round trip where the offline copy does not answer yet; its local runtime does not pack.
@@ -421,7 +421,7 @@ that cannot work stops the start with the reason.
 | `DATABASE_URL` | none, needed | The PostgreSQL. |
 | `LISTEN` | `:8080` | The address it listens on. |
 | `PUBLIC_URL` | none | Where people reach it, behind whatever proxies it. With an `https` address the session cookie is for HTTPS only. Single sign-on needs it. |
-| `WEB_DIR` | none | The folder of the built web app (`apps/web/dist`); without it the server is the API alone. Its files go out in gzip, Brotli or zstd to a browser that reads them, compressed in memory: the folder may be read-only (`web.go`; the layout engine is 1 MB as it is, 326 kB in gzip; the core, where the app holds it, 2 MB and 534 kB in Brotli). |
+| `WEB_DIR` | none | The folder of the built web app (`apps/web/dist`); without it the server is the API alone. Its files go out in gzip, Brotli or zstd to a browser that reads them, compressed in memory: the folder may be read-only (`web.go`; the layout engine is 1 MB as it is, 326 kB in gzip; the core, where the app holds it, 1.75 MB and 489 kB in Brotli). |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first user, an admin, made when there is no user yet. Of no effect later. |
 | `SESSION_LIFE` | `720h` | How long a sign-in holds. |
 | `LOGIN_TRIES_PER_MINUTE` | `10` | Wrong passwords for one address within a minute before sign-in is refused; `0` for no limit. |

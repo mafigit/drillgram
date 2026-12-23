@@ -27,6 +27,13 @@ case "${1:-build}" in
   *) echo "usage: bin/build [build|small|test]" >&2; exit 2 ;;
 esac
 
+# A panic's place names its file: without the folders of the machine it is built on, which are nobody's
+# business in a public file. Not RUSTFLAGS, which breaks at a space in a path.
+root=$(cd ../.. && pwd)
+registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
+CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s' "--remap-path-prefix=$registry=" "--remap-path-prefix=$root=")
+export CARGO_ENCODED_RUSTFLAGS
+
 # Cargo names both the same: each is copied before the next is built.
 built=target/wasm32-unknown-unknown/release/drillgram_core.wasm
 mkdir -p pkg

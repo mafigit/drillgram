@@ -278,7 +278,7 @@ fn holds(ws: &Workspace, outer: &str, inner: &str) -> bool {
 /// The keys of a record in the order JavaScript walks them: array indexes first, rising.
 fn in_key_order<T>(mut entries: Vec<(&str, T)>) -> Vec<(&str, T)> {
     let index = |key: &str| crate::uml_data::array_index(key);
-    entries.sort_by(|(a, _), (b, _)| match (index(a), index(b)) {
+    js::sort_by(&mut entries, |(a, _), (b, _)| match (index(a), index(b)) {
         (Some(a), Some(b)) => a.cmp(&b),
         (Some(_), None) => Ordering::Less,
         (None, Some(_)) => Ordering::Greater,
@@ -755,12 +755,13 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
         ]))
         .unwrap_or_default()
     };
-    let (plain, mut own_way): (Vec<Line>, Vec<Line>) =
+    let (plain, own_way): (Vec<Line>, Vec<Line>) =
         lines.into_iter().partition(|l| l.metaclass.is_none());
-    own_way.sort_by_cached_key(|line| key(line).encode_utf16().collect::<Vec<u16>>());
+    let mut own_way: Vec<(String, Line)> = own_way.into_iter().map(|l| (key(&l), l)).collect();
+    js::sort_by(&mut own_way, |(a, _), (b, _)| js::utf16_cmp(a, b));
     let line_data = plain
         .into_iter()
-        .chain(own_way)
+        .chain(own_way.into_iter().map(|(_, line)| line))
         .map(|line| {
             let mut said = vec![
                 ("source", Said::Text(line.source)),

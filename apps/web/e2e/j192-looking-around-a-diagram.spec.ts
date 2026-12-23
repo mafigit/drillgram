@@ -516,9 +516,12 @@ for (const on of LOOKED_AT) {
 
     test("J192 A large diagram's lines in sight are laid before all the others, and stay as they are", async ({ page, consoleErrors }) => {
       // The lines in sight come without the ask for all of them, which waits here.
+      // The viewer is opened once, with that ask held: left while it still fetches its workers, it says
+      // that they did not come. The editor brings the diagram in with all lines laid, and is loaded again.
+      const heldFirst = on.url === undefined ? undefined : await holdLines(page)
       const viewer = await open(page, on, largeDiagram(12, 20, { around: true }))
-      const lines = await holdLines(page)
-      await page.reload()
+      const lines = heldFirst ?? (await holdLines(page))
+      if (!heldFirst) await page.reload()
       // Drawn first: a browser takes a while over 240 cards.
       await viewer.canvas.getByText(/^System /).first().waitFor()
       await expect.poll(lines.held).toBeGreaterThan(0)

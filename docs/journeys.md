@@ -2942,6 +2942,9 @@ Test: `apps/web/e2e/j89-uml-class-diagram.spec.ts`
 4. Add the Go struct "Invoice" from the library "Code"; in its form pick "Class" under "UML" and
    give it the attribute `+number: String`.
 5. Reload, export the diagram as Mermaid, add the empty view "Read back" and import the file.
+6. On an empty view add a class of four attributes called "Order in Classes", then "PAYMENT of my HOUSE",
+   then "Payments of a whole day"; the same with tables, and on a third view a table
+   without columns.
 
 Expected: a view's notation is a hint (`View.notation`): it opens "Add shape" on its library,
 also in the views inside its boxes that have none of their own (J93), and makes the Mermaid export a class diagram; it refuses nothing, and any shape still goes
@@ -2961,6 +2964,10 @@ form and stays code ("Go struct"). All is kept over a reload. The Mermaid export
 way); imported, it gives the same classes, compartments and ends, and the view it lands on
 takes the notation. Mermaid has no role names: they are not written. The other exports of a class
 diagram (PlantUML, D2, SVG, PNG) and the navigability of an end are J102's.
+
+A name is in the middle of its card as long as it is clear of the sign in the corner that opens
+it. A longer one goes beside the sign, as far as there is room on its right. It never takes a line
+more for it: no card is taller and no row is lost.
 
 ## J90 Start from an example of the catalogue
 

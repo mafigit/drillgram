@@ -222,6 +222,28 @@ describe('the texts of a live picture', () => {
     expect(titleOf('code1').map((one) => one.text).join('')).toBe('Donaudampfschifffahrtsgesellschaft')
   })
 
+  it('go beside the sign in the corner of a class and a table as far as there is room, never on a line more, and stay in the middle clear of it', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('names longer'))!)
+    const linesOf = (id: string) => {
+      const { rect, items } = pieceOf(picture, `card:${id}`)
+      return textsOf(partIn(items, 'title')).map((one) => ({ text: one.text, from: one.x - one.width! / 2 - rect!.x, middle: one.x - rect!.x }))
+    }
+    for (const kind of ['class', 'table']) expect(linesOf(`${kind}2`), kind).toEqual([{ text: 'Orders', from: 110 - 27, middle: 110 }])
+    for (const kind of ['near', 'nearTable']) {
+      // 171 px of the 194 there are: 4.5 px further right than in the middle, where the sign ends.
+      expect(linesOf(`${kind}0`), kind).toEqual([{ text: 'PAYMENT of my HOUSE', from: 29, middle: 114.5 }])
+      // 189 px leave 5: on one line all the same, at the end of its room.
+      expect(linesOf(`${kind}1`), kind).toEqual([{ text: 'Payments of one house', from: 13 + 5, middle: 112.5 }])
+      // One that wraps stays as it is.
+      expect(linesOf(`${kind}2`).map((one) => one.middle), kind).toEqual([110, 110])
+    }
+    // An icon stands beside the sign as well, and a name as wide as its room after it: as much is free on its right.
+    const { rect, items } = pieceOf(picture, 'card:class1')
+    const icon = [...itemsIn(items)].find(({ item }) => item.type === 'image')!.item as { x: number }
+    const [cutOff] = partIn(items, 'title') as Extract<DisplayItem, { type: 'group' }>[]
+    expect([icon.x - rect!.x, cutOff!.at!.x - rect!.x]).toEqual([29, 29 + 32])
+  })
+
   it('have on a class that is a code element what it is on top and its badge beside its name', () => {
     const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('names longer'))!)
     const yOf = (id: string, part: string) => Math.min(...textsOf(partIn(pieceOf(picture, `card:${id}`).items, part)).map((one) => one.y - pieceOf(picture, `card:${id}`).rect!.y))

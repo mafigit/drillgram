@@ -218,6 +218,8 @@ export const PICTURE_CASES: PictureCase[] = [
         box('codeAbstract', { name: 'APaymentOfAnOrderInTheShop', kind: 'code', technology: 'Java interface', uml: { metaclass: 'Class', stereotypes: ['entity'], operations: [{ name: 'pay', isAbstract: true }] }, icons: ['go'] }),
         box('codePart', { name: 'engine', kind: 'code', technology: 'Go struct', sysml: { metaclass: 'PartUsage', type: 'Engine' } }),
         box('digits', { name: 'PaymentsOfYear2026PlatformGateway' }),
+        // As wide as the sign in the corner lets them be, and up to all their line has.
+        ...['PAYMENT of my HOUSE', 'Payments of one house', 'Payments of a whole day'].flatMap((name, i) => [box(`near${i}`, { name, uml: { metaclass: 'Class', attributes: [{ name: 'id' }] } }), box(`nearTable${i}`, { name, shape: 'table', columns: i < 2 ? [{ name: 'id', type: 'int' }] : [] })]),
         box('codeTwo', { name: 'Shop', kind: 'code', technology: 'Go struct', icons: ['go', 'rust'] }),
       ],
       [],

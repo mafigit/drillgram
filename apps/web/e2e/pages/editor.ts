@@ -556,6 +556,16 @@ export class DiagramEditor {
     return (await this.drawn(card)).locator('text, tspan', { hasText: new RegExp(`^\\s*${words}\\s*$`) }).last()
   }
 
+  /** Words of a card are seen whole on it: not cut off, and none left out for want of room, as a canvas that paints does with a row. */
+  async expectWordsWhole(card: Locator, words: string): Promise<void> {
+    const drawn = await this.wordsDrawn(card, words)
+    if (!this.paints) return expect(drawn).toBeInViewport({ ratio: 1 })
+    await expect(drawn).toHaveCount(1)
+    const [run, box] = [await this.lookOf(drawn, (run) => run.evaluate((element) => element.getBoundingClientRect().toJSON() as DOMRect)), (await card.boundingBox())!]
+    expect(run.top, `"${words}" under the top of its card`).toBeGreaterThanOrEqual(box.y)
+    expect(run.bottom, `"${words}" over the foot of its card`).toBeLessThanOrEqual(box.y + box.height)
+  }
+
   /** The colour the words of a card are drawn in, by the words. */
   async inkOf(card: Locator, words: string): Promise<string> {
     return this.lookOf(await this.wordsDrawn(card, words), (drawn) => drawn.evaluate((text) => getComputedStyle(text)[text instanceof SVGElement ? 'fill' : 'color']))
@@ -652,6 +662,22 @@ export class DiagramEditor {
   /** The letters of a card's name as they are drawn: for how they stand, slanted or upright. */
   async nameDrawnOf(card: Locator): Promise<Locator> {
     return this.paints ? (await this.drawn(card)).locator('[data-part=title]').first() : this.nameOf(card)
+  }
+
+  /** Where the words of a card's name start and end on the screen, and on how many lines of 18.75 px of the diagram they stand. */
+  async nameLaidOn(card: Locator): Promise<{ left: number; right: number; lines: number }> {
+    if (this.paints)
+      return this.lookOf(await this.drawn(card), (drawn) => drawn.evaluate((piece) => {
+        const lines = [...piece.querySelectorAll('text[data-part=title]')].map((line) => line.getBoundingClientRect())
+        return { left: Math.min(...lines.map((line) => line.left)), right: Math.max(...lines.map((line) => line.right)), lines: lines.length }
+      }))
+    const zoom = await this.zoom()
+    return this.nameOf(card).evaluate((name, zoom) => {
+      const range = document.createRange()
+      range.selectNodeContents(name)
+      const { left, right, height } = range.getBoundingClientRect()
+      return { left, right, lines: Math.round(height / zoom / 18.75) }
+    }, zoom)
   }
 
   /** A card whose sign says what it is has its name for a screen reader alone: nobody sees it. */

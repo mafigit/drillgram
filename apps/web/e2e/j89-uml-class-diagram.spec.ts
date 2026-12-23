@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 // J89 A UML class diagram: docs/journeys.md#j89-a-uml-class-diagram
@@ -79,4 +80,56 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await editor.expectEndSays(editor.umlRelationship('Association'), 'target', '1..*')
   await expect(editor.notation).toHaveAccessibleName('Notation: UML class diagram')
   expect(consoleErrors).toEqual([])
+})
+
+test('J89 A long name of a class or a table goes beside the sign that opens it as far as there is room, and takes no line and no height for it', async ({ editor, page }) => {
+  await editor.open()
+  // Four rows fill a card of the usual height.
+  const ROWS = ['id', 'total', 'paidAt', 'sentAt']
+  const addTable = async (name: string, rows: string[]) => {
+    await page.getByRole('button', { name: 'Add shape' }).click()
+    await page.getByRole('searchbox', { name: 'Search shapes' }).fill('table')
+    await page.getByRole('list', { name: 'Shapes found' }).getByRole('listitem', { name: 'Add Table', exact: true }).click()
+    const form = page.getByRole('form', { name: 'New box' })
+    await form.getByRole('textbox', { name: 'Title', exact: true }).fill(name)
+    const columns = form.getByRole('textbox', { name: 'Column', exact: true })
+    for (const [at, row] of rows.entries()) {
+      if (at > 0) await form.getByRole('button', { name: 'Add column' }).click()
+      await columns.nth(at).fill(row)
+    }
+    await form.getByRole('button', { name: 'Add', exact: true }).click()
+    return editor.element(name)
+  }
+  /** How far the words of a name start from the end of the sign and from the middle of the card, how many lines they take, and how tall the card is, in px of the diagram. */
+  const laidOut = async (card: Locator, name: string) => {
+    await expect(card).toBeVisible()
+    const zoom = await editor.zoom()
+    // Further out a card says its name larger, and its sign is elsewhere.
+    expect(zoom, `the zoom at ${name}`).toBeGreaterThanOrEqual(0.9)
+    const [sign, box, words] = [await editor.openSignBox(name), (await editor.shapeOf(card).boundingBox())!, await editor.nameLaidOn(card)]
+    return { clear: (words.left - sign.x - sign.width) / zoom, middle: ((words.left + words.right) / 2 - box.x - box.width / 2) / zoom, lines: words.lines, height: Math.round(box.height / zoom) }
+  }
+  for (const [kind, add] of [
+    ['Classes', (name: string) => editor.addClass(name, { attributes: ROWS })],
+    ['Tables', (name: string) => addTable(name, ROWS)],
+  ] as const) {
+    await editor.addView(kind, { empty: true })
+    const [short, near, wide] = [`Order in ${kind}`, `PAYMENT of my ${kind === 'Classes' ? 'HOUSE' : 'HOMES'}`, `Payments of a whole ${kind === 'Classes' ? 'day' : 'era'}`]
+    const usual = await laidOut(await add(short), short)
+    expect(usual, short).toMatchObject({ lines: 1 })
+    expect(Math.abs(usual.middle), `${short} in the middle`).toBeLessThan(1)
+    for (const name of [near, wide]) {
+      const moved = await laidOut(await add(name), name)
+      expect(moved, name).toMatchObject({ lines: 1, height: usual.height })
+      expect(moved.middle, `${name} right of the middle`).toBeGreaterThan(2)
+      expect(moved.clear, `${name} beside the sign`).toBeGreaterThanOrEqual(0)
+    }
+    await editor.expectWordsWhole(editor.element(wide), ROWS.at(-1)!)
+  }
+  // One without columns says so on one line, as before.
+  await editor.addView('No columns', { empty: true })
+  const empty = 'Payments of a whole age'
+  const without = await laidOut(await addTable(empty, []), empty)
+  expect(without).toMatchObject({ lines: 1 })
+  await expect(editor.element(empty).getByText('No columns yet')).toBeVisible()
 })

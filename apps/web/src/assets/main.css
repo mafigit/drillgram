@@ -998,7 +998,8 @@
     &::after {
       content: '';
       position: absolute;
-      inset: max(calc(-10px / var(--zoom, 1)), -20px);
+      /* To the edge of its card and no further: beside the card is the canvas, which a press moves. */
+      inset: -4px max(calc(-16px / var(--zoom, 1)), -32px) max(calc(-16px / var(--zoom, 1)), -32px) -4px;
     }
   }
 }

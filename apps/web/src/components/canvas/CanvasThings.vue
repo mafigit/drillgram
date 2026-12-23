@@ -194,7 +194,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
         </template>
         <p v-else class="canvas-words" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
       </template>
-      <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
+      <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="actions && 'is-in-bar'" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
       <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
       <span v-if="nodes.has(id)" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
       <Button v-if="nodes.get(id)?.data.svg" variant="outline" size="xs" class="card-convert absolute top-full left-1/2 z-10 mt-[5px] -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm" :title="actions?.frozenWhy?.value ?? (actions?.locked.value ? 'Unlock the diagram to convert it' : 'Make it a shape of ours: pick which')" :disabled="actions?.locked.value" @click.stop="actions?.changeKind(id)" @dblclick.stop>
@@ -262,8 +262,15 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
   />
 </template>
 
-<!-- Not scoped: whether lines are drawn here the canvas says (DisplayCanvas.vue), by an attribute of its own. -->
+<!-- Not scoped: how far out the view is, and whether lines are drawn here, the canvas says (DisplayCanvas.vue). -->
 <style>
+/* Far out a finger opens a card from the bar over it, once it is selected; with more room than its 24 px this would take the taps on the card's middle, to which WebKit adds some px of its own. */
+@media (pointer: coarse) {
+  .display-canvas.is-far .canvas-open.is-in-bar::after {
+    inset: 0;
+  }
+}
+
 .canvas-connect {
   position: absolute;
   top: 50%;

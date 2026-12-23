@@ -320,3 +320,47 @@ test('J134 What the others did while the way to the room was lost shows once it 
   expect(entered).toBe(2)
   expect(consoleErrors).toEqual([])
 })
+
+test('J134 A role changed while the way to the room was lost is taken up once it is found again', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
+  const benAccount = await newAccount('Ben')
+  await editor.open()
+  await expect(editor.canvas).toBeVisible()
+  const workspace = new URL(page.url()).pathname.split('/')[2]!
+  await editor.addElement('Software System', 'Web Shop')
+  await editor.waitUntilSaved()
+  await editor.addMember(benAccount.email, 'Editor')
+  const ben = await browserOf(benAccount)
+  // Ben's way into the room is closed, and the next is let through only when the journey says so.
+  let close = () => {}
+  let open = () => {}
+  let mayEnter = Promise.resolve()
+  await ben.page.routeWebSocket(/\/api\/workspaces\/[^/]+\/live$/, async (socket) => {
+    await mayEnter
+    const room = socket.connectToServer()
+    close = () => {
+      void room.close()
+      void socket.close({ code: 1001 })
+    }
+  })
+  await ben.page.goto(`/w/${workspace}`)
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  await expect(ben.editor.people).toHaveCount(2)
+  const role = editor.shareDialog.getByRole('combobox', { name: 'Role of Ben' })
+  for (const [now, shown] of [['viewer', true], ['editor', false]] as const) {
+    mayEnter = new Promise((resolve) => (open = resolve))
+    close()
+    await expect(editor.people).toHaveCount(1)
+    await role.selectOption(now)
+    await expect(role).toHaveValue(now)
+    open()
+    await expect(ben.editor.people).toHaveCount(2)
+    // Nobody tells Ben but the room as he is in it again: his editor is the one of his new role.
+    if (shown) await expect(ben.editor.toolbar).toContainText('View only')
+    else await expect(ben.editor.toolbar).not.toContainText('View only')
+    await expect(ben.editor.element('Web Shop')).toBeVisible()
+  }
+  await ben.editor.addElement('Software System', 'Mail')
+  await expect(editor.element('Mail')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

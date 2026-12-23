@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest'
 import { CARD, ROOT_VIEW_ID } from '@drillgram/model'
 import type { Size, Workspace } from '@drillgram/model'
 import { framedWorld, nestedWorld } from './arrangeWorlds'
-import { core, pick, placeOf, runFamilies, seeded } from './sessionWorld'
+import { AT, core, handMade, inBoth, measured, pick, placeOf, runFamilies, seeded } from './sessionWorld'
 import type { Chain, FamilyOf } from './sessionWorld'
 import { around } from './sessionFamilies'
+import { clientCounting, coreFitting } from './coreMeasure'
 
 /**
  * Cards dragged and pulled as a person does in the editor (#105, session/landing.ts): where one
@@ -82,4 +83,28 @@ describe('the tools of dragging and pulling (#105)', () => {
     expect(Object.fromEntries(unported), 'nothing of it is not ported').toEqual({})
     expect(core.sessions.kept(), 'every session freed').toBe(0)
   }, 600_000)
+
+  it('pulls a card in as a hand on its corner does, no further than all that it says shows, its SysML too', async () => {
+    const sysml = { metaclass: 'PartDefinition' as const, attributes: ['mass', 'power', 'torque', 'displacement'].map((name) => ({ name, type: 'Real' })) }
+    const engine = { id: 'engine', kind: 'box' as const, name: 'Engine', sysml }
+    const base = handMade([engine])
+    const large = { x: 0, y: 0, width: 400, height: 400 }
+    const small = { x: 0, y: 0, width: 100, height: 60 }
+    const client = clientCounting(measured).measure
+    const pull = (box: typeof large) => ({ name: 'pull_box', args: { box_id: 'engine', ...box } })
+    const [grown, shrunk, again] = await inBoth(base, [], [pull(large), pull(small), pull(small)])
+    expect([grown, shrunk, again]).toEqual([{ answer: { changed: true } }, { answer: { changed: true } }, { answer: { changed: false } }])
+    const pulledBy = (hand: (handle: number) => unknown) => {
+      const handle = core.sessions.open({ base }) as number
+      core.sessions.resize(handle, 'engine', large, AT, client)
+      hand(handle)
+      const { positions, sizes } = core.sessions.shown(handle).workspace.views[0]!
+      core.sessions.free(handle)
+      return { at: positions.engine, size: sizes!.engine! }
+    }
+    const tool = pulledBy((handle) => core.sessions.tool(handle, 'pull_box', pull(small).args, { at: AT }, client))
+    expect(tool).toEqual(pulledBy((handle) => core.sessions.resize(handle, 'engine', small, AT, client)))
+    const { id: _, ...text } = engine
+    expect(coreFitting(core, client)({ ...text, icons: 0 }, tool.size), 'all of its text shows').toBe(true)
+  })
 })

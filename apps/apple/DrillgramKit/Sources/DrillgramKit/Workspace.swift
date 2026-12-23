@@ -81,6 +81,10 @@ public struct Workspace: Equatable, Sendable {
     public let to: String
     public let label: String?
     public let technology: String?
+    /// One of the line colours (`LINE_COLOURS`), none for the theme's ink.
+    public let colour: String?
+    /// `dashed` or `dotted`, none for solid.
+    public let line: String?
   }
 
   public struct View: Decodable, Sendable {

@@ -93,6 +93,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   /// Cards selected beside the one selected (Shift or Command and a tap): a drag moves them all.
   public private(set) var besides: [String] = []
+  /// Told the cards selected beside the one whenever they change.
+  public var onBesides: (([String]) -> Void)?
+  /// "Select several" (J47): a finger has no Shift, so a tap adds a card or takes it out.
+  public var severalHeld = false
   /// What a drag does while it lasts: the cards it moves, or the corner of a card it pulls.
   private enum Drag { case move([String]), pull(String, Moving.Corner) }
   private var dragging: Drag?
@@ -249,10 +253,18 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     onTap?()
     let at = tap.location(in: content)
     let hit = scene.hit(CGPoint(x: at.x + scene.bounds.minX, y: at.y + scene.bounds.minY))
-    // With Shift or Command a card joins those selected, or leaves them, as the web's (J2).
-    if editing != nil, !tap.modifierFlags.intersection([.shift, .command]).isEmpty, case .card(let id) = hit, case .card = selected {
-      besides = besides.contains(id) ? besides.filter { $0 != id } : besides + [id]
-      if case .card(let first) = selected, first == id { besides.removeAll { $0 == id } }
+    // With Shift or Command, or while "Select several" holds, a card joins those selected or
+    // leaves them, as the web's (J2, J47).
+    let adding = severalHeld || !tap.modifierFlags.intersection([.shift, .command]).isEmpty
+    if editing != nil, adding, case .card(let id) = hit, case .card(let first) = selected {
+      if first == id {
+        // The first taken out: the next is the one, else none is selected.
+        let rest = besides
+        select(rest.first.map { .card($0) })
+        besides = Array(rest.dropFirst())
+      } else {
+        besides = besides.contains(id) ? besides.filter { $0 != id } : besides + [id]
+      }
       markBesides()
       return
     }
@@ -1038,6 +1050,7 @@ extension CanvasView {
     showHandles()
     content.besides = Set(besides)
     content.updateElements()
+    onBesides?(besides)
     guard !besides.isEmpty else { return }
     let shape = CAShapeLayer()
     shape.frame = CGRect(origin: .zero, size: scene.bounds.size)

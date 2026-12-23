@@ -62,6 +62,14 @@ struct WorkspaceScreen: View {
   @State private var naming: String?
   /// The box a line is being drawn from: the card tapped next, or found, is its other end.
   @State private var connecting: String?
+  /// The cards selected beside the one selected (Shift or Command and a tap).
+  @State private var besides: [String] = []
+  /// "Select several" (J47): while it holds, a tap adds a card to the selection or takes it out.
+  @State private var several = false
+  /// Arrange asked and not answered yet: its button a spinner.
+  @State private var arranging = false
+  /// "Add existing object": what the view can take, while its picker is up.
+  @State private var offers: [Session.Offer]?
   /// "Find a card" is open; a line drawn from it takes its label's keys once it has gone.
   @State private var finderOpen = false
   @State private var labelNext: String?
@@ -87,14 +95,15 @@ struct WorkspaceScreen: View {
         if let scene {
           Canvas(scene: scene, inPlace: inPlace, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played,
                  panel: shown?.kinds[view] == "flow" ? panel : nil,
-                 undo: undo, editing: moving, step: { by in
+                 undo: undo, editing: moving, several: several && editing, besides: { besides = $0 }, step: { by in
             guard let at = playing, let count = shown?.flows[view]?.count else { return }
             playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
-          }, tapped: { inspectorAway = false }) { open($0) }
+          }, tapped: { if !several { inspectorAway = false } }) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        if arranging { ProgressView("Arranging").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("Arranging") }
         if let failed { ErrorCard(text: failed, copy: failed == notKept ? { saveCopy() } : nil) { self.failed = nil } }
         if let from = connecting {
           VStack(spacing: 8) {
@@ -187,6 +196,9 @@ struct WorkspaceScreen: View {
         ToolbarItem(placement: .topBarTrailing) {
           // The web's palette of kinds ("Add shape": Basic's box and C4's elements).
           Menu {
+            // The web's "Add existing object" (J48): a box of the model this view can take.
+            Button("Add existing object", systemImage: "plus.square.on.square") { pickExisting() }
+              .accessibilityIdentifier("Add existing object")
             ForEach(Kinds.all) { kind in
               Button { add(kind) } label: { Text(kind.label); Text(kind.about) }
                 .accessibilityIdentifier("add: \(kind.label)")
@@ -233,6 +245,15 @@ struct WorkspaceScreen: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
           Menu("More", systemImage: "ellipsis.circle") {
+            // Arrange (J32, J33), the diagram or the cards selected: here, as the bar has no room
+            // for it with the inspector beside the canvas or larger text; there it pushed View and
+            // Share into the system's own overflow menu.
+            if editing { arrangeButton }
+            // In a menu a toggle: ticked while it holds, said "selected" by VoiceOver.
+            if compact && editing {
+              Toggle("Select several", systemImage: "checklist", isOn: $several)
+                .accessibilityIdentifier("Select several")
+            }
             if compact && editing {
               Button("Lock", systemImage: "lock") { lock(true) }
                 .accessibilityHint("Look at the workspace without changing it.")
@@ -271,6 +292,9 @@ struct WorkspaceScreen: View {
             }
           }
           .lineLimit(1)
+        }
+        if !compact && editing {
+          ToolbarItem(placement: .bottomBar) { severalButton }
         }
         ToolbarItem(placement: .bottomBar) {
           Button("Delete", systemImage: "trash") { delete() }
@@ -325,7 +349,9 @@ struct WorkspaceScreen: View {
     }
     .onOpenURL { openFile($0) }
     .onChange(of: selected) { _, now in
-      inspectorAway = false
+      // While "Select several" holds, the phone's sheet put away stays away: it would lie over
+      // the cards still to be tapped.
+      if !several { inspectorAway = false }
       // Drawing a line: the card tapped is its other end.
       if let from = connecting, case .card(let to) = now, to != from { connect(from, to: to) }
     }
@@ -334,7 +360,7 @@ struct WorkspaceScreen: View {
     .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) {
       Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete,
                 history: (undo: shown?.place.canUndo == true && changes.waiting == 0, redo: shown?.place.canRedo == true && changes.waiting == 0, move: { move(back: $0) }),
-                connect: { connecting = $0; inspectorAway = true }, naming: $naming) { change($0, $1) }
+                connect: { connecting = $0; inspectorAway = true }, duplicate: { duplicate($0) }, naming: $naming) { change($0, $1) }
         .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
         // On the phone a sheet that leaves the canvas and the bar at the top to be pressed.
         .presentationDetents([.fraction(0.45), .large])
@@ -347,6 +373,12 @@ struct WorkspaceScreen: View {
       Text(asked.text)
     }
     .sheet(isPresented: $notices) { Notices() }
+    .sheet(isPresented: Binding(get: { offers != nil }, set: { if !$0 { offers = nil } })) {
+      ExistingPicker(offers: offers ?? []) { id in
+        offers = nil
+        place(id)
+      }
+    }
     .sheet(isPresented: Binding(get: { compact && searching }, set: { searching = $0 })) { searchPanel }
     .fileExporter(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy, contentType: .json, defaultFilename: Keeper.fileName(of: name)) { saved in
       if case .failure(let error) = saved { failed = "The copy was not saved: \(error.localizedDescription)" }
@@ -520,6 +552,7 @@ struct WorkspaceScreen: View {
   /// The lock (J66), on or off; what is selected stays.
   private func lock(_ on: Bool) {
     guard let session else { return }
+    if on { several = false }
     ask(failing: { "The lock did not change: \(said($0))" }, keep: true) { (session, try await session.lock(on), nil) }
   }
 
@@ -659,6 +692,70 @@ struct WorkspaceScreen: View {
       pull: { id, frame in
         change("pull_box", ["box_id": id, "x": Double(frame.minX), "y": Double(frame.minY), "width": Double(frame.width), "height": Double(frame.height)], words: true)
       })
+  }
+
+  /// The cards selected, the one first.
+  private var chosenCards: [String] {
+    guard case .card(let id) = selected else { return [] }
+    return [id] + besides.filter { $0 != id }
+  }
+
+  /// "Select several", the web's button for a finger (J47): it stays pressed, and while it is each
+  /// tap adds a card to the selection or takes it out; Shift and Command with a keyboard do so too.
+  private var severalButton: some View {
+    Button("Select several", systemImage: several ? "checklist.checked" : "checklist") { several.toggle() }
+      .disabled(!editing)
+      .tint(several ? .accentColor : nil)
+      .accessibilityAddTraits(several ? .isSelected : [])
+      .accessibilityHint("A tap adds a card or takes it out.")
+      .accessibilityIdentifier("Select several")
+  }
+
+  /// Arrange, as the web's button: the diagram, or the cards selected where there are two or more.
+  /// Busy, it is disabled; the canvas shows "Arranging".
+  private var arrangeButton: some View {
+    let some = chosenCards.count >= 2
+    return Button("Arrange", systemImage: "rectangle.3.group") { arrangeNow() }
+      .disabled(!editing || arranging || changes.waiting > 0)
+      .keyboardShortcut("a", modifiers: .shift)
+      .accessibilityHint(some ? "Arranges the \(chosenCards.count) selected cards." : "Arranges the diagram.")
+      .accessibilityIdentifier("Arrange")
+  }
+
+  /// Arranged by the core's layout engine (`arrange_diagram`) off the main thread, one step of the
+  /// history, said in its words; nothing moved is said as the web says it.
+  private func arrangeNow() {
+    guard editing, let session, !arranging else { return }
+    let chosen = chosenCards
+    var arguments: [String: Any] = ["short_paths": false]
+    if chosen.count >= 2 { arguments["box_ids"] = chosen }
+    arranging = true
+    ask(failing: { said($0) }, keep: true, {
+      let before = try await session.shown().place
+      let now = try await session.change("arrange_diagram", Arguments(arguments)).shown
+      if now.place.cursor != before.cursor, let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+      else { say("Already arranged: every card is in place") }
+      return (session, now, nil)
+    }, done: { arranging = false })
+  }
+
+  /// "Duplicate" on a card: the cards selected with it copied beside them (`duplicate_boxes`).
+  private func duplicate(_ id: String) {
+    let chosen = chosenCards.contains(id) ? chosenCards : [id]
+    change("duplicate_boxes", ["box_ids": chosen], words: true)
+  }
+
+  /// "Add existing object": the picker of what the view can take, as the core says it.
+  private func pickExisting() {
+    guard editing, let session else { return }
+    Task {
+      do { offers = try await session.placeable() } catch { failed = said(error) }
+    }
+  }
+
+  /// A box of the model put on the view open (`place_box`), then selected and brought into sight.
+  private func place(_ id: String) {
+    change("place_box", ["box_id": id], words: true) { _ in revealing = id }
   }
 
   /// What Delete deletes, as the web's title says it.
@@ -1257,6 +1354,10 @@ struct Canvas: UIViewRepresentable {
   var undo: UndoManager? = nil
   /// Moving and resizing cards, while the workspace may be changed.
   var editing: CanvasView.Editing? = nil
+  /// "Select several" holds: a tap adds a card or takes it out.
+  var several = false
+  /// Told the cards selected beside the one, after the canvas's update pass.
+  var besides: (([String]) -> Void)? = nil
   /// The keys while a flow is played: -1 back, 1 on, 0 stop.
   var step: ((Int) -> Void)? = nil
   /// A tap on the canvas, whatever it selects.
@@ -1292,6 +1393,8 @@ struct Canvas: UIViewRepresentable {
     view.onStep = played == nil ? nil : step
     view.history = undo
     view.editing = editing
+    view.onBesides = { [besides] chosen in Task { @MainActor in besides?(chosen) } }
+    view.severalHeld = several
     if view.panel != panel { view.panel = panel }
     if context.coordinator.played != played {
       context.coordinator.played = played
@@ -1329,6 +1432,8 @@ struct Inspector: View {
   @Environment(\.horizontalSizeClass) private var width
   /// "Connect to…": a line from this box to the card tapped or found next.
   let connect: (String) -> Void
+  /// "Duplicate": the box copied beside it, with those selected beside it.
+  let duplicate: (String) -> Void
   /// A box just added: its name field takes the keys, its words selected.
   @Binding var naming: String?
   let change: (String, [String: Any]) -> Void
@@ -1342,6 +1447,9 @@ struct Inspector: View {
             Section {
               Button("Connect to…", systemImage: "arrow.right") { connect(box.id) }
                 .accessibilityHint("Draws a line from \(box.name) to the card you tap or find next.")
+              Button("Duplicate", systemImage: "doc.on.doc") { duplicate(box.id) }
+                .accessibilityHint("Copies \(box.name) beside it, with its details.")
+                .accessibilityIdentifier("Duplicate")
             }
             BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, naming: $naming, change: change)
           }
@@ -1490,10 +1598,120 @@ struct LineFields: View {
       Field(title: "Technology", value: line.technology ?? "", answers: answers) { change("edit_relationship", ["relationship_id": line.id, "technology": $0]) }
     }
     Section {
+      // As the web's line form (J55): no colour first, then the line colours; a press colours it.
+      Text("Colour")
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44)), count: 5), spacing: 8) {
+        swatch(nil)
+        ForEach(LineFields.colours, id: \.self) { swatch($0) }
+      }
+      .padding(.vertical, 4)
+    }
+    Section {
+      // Solid, dashed or dotted (J85).
+      Text("Line")
+      HStack(spacing: 8) {
+        ForEach(["solid", "dashed", "dotted"], id: \.self) { style in
+          let on = (line.line ?? "solid") == style
+          Button { change("set_relationship_line", ["relationship_id": line.id, "line": style]) } label: {
+            LineSample(style: style)
+              .stroke(Color.primary, style: StrokeStyle(lineWidth: 2, dash: style == "dashed" ? [6, 4] : style == "dotted" ? [2, 3] : []))
+              .frame(width: 36, height: 4)
+              .frame(minWidth: 56, minHeight: 44)
+              .background(on ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 8))
+              .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2))
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(style.prefix(1).uppercased() + style.dropFirst())
+          .accessibilityAddTraits(on ? .isSelected : [])
+        }
+      }
+    }
+    Section {
       Text("From \(names[line.from] ?? line.from) to \(names[line.to] ?? line.to)")
     } header: {
       Text("Direction")
     }
+  }
+
+  /// The line colours, in the web's order (`LINE_COLOURS`).
+  static let colours = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
+
+  @Environment(\.colorScheme) private var scheme
+
+  private func swatch(_ colour: String?) -> some View {
+    let on = line.colour == colour
+    let theme = scheme == .dark ? Theme.dark : Theme.light
+    return Button { change("set_relationship_color", ["relationship_id": line.id, "color": colour ?? NSNull()]) } label: {
+      Circle()
+        .fill(colour.flatMap { theme.colour(of: .line($0)) }.map { Color(cgColor: $0) } ?? Color(.secondarySystemBackground))
+        .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
+        .overlay { if colour == nil { Image(systemName: "slash.circle").foregroundStyle(.secondary).accessibilityHidden(true) } }
+        .frame(width: 32, height: 32)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(colour.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "No colour")
+    .accessibilityAddTraits(on ? .isSelected : [])
+  }
+}
+
+/// A line across, for the styles of a line.
+struct LineSample: Shape {
+  let style: String
+  func path(in rect: CGRect) -> Path {
+    var path = Path()
+    path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+    path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+    return path
+  }
+}
+
+/// "Add existing object" (J48, the web's ExistingObjectPicker): the boxes of the model the view
+/// can take, under where each stands, found by a part of the name.
+struct ExistingPicker: View {
+  let offers: [Session.Offer]
+  let pick: (String) -> Void
+  @State private var find = ""
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if found.isEmpty { Text("No object found.").foregroundStyle(.secondary) }
+        ForEach(places, id: \.self) { place in
+          Section(place) {
+            ForEach(found.filter { $0.where == place }) { offer in
+              Button { pick(offer.id) } label: {
+                HStack {
+                  Text(offer.name)
+                  Spacer()
+                  Text(Kinds.label(of: offer.kind)).font(.footnote).foregroundStyle(.secondary)
+                }
+              }
+              .accessibilityIdentifier("existing: \(offer.name)")
+            }
+          }
+        }
+      }
+      .searchable(text: $find, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find an object")
+      .navigationTitle("Add existing object")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+    }
+  }
+
+  private var found: [Session.Offer] {
+    let words = find.trimmingCharacters(in: .whitespaces)
+    return words.isEmpty ? offers : offers.filter { $0.name.localizedCaseInsensitiveContains(words) }
+  }
+
+  /// The places in the order they first come in.
+  private var places: [String] {
+    var seen: [String] = []
+    for offer in found where !seen.contains(offer.where) { seen.append(offer.where) }
+    return seen
   }
 }
 

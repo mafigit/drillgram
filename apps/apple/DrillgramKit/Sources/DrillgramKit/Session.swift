@@ -332,6 +332,24 @@ public actor Session {
     return CGPoint(x: said.x, y: said.y)
   }
 
+  /// A box of the model the view open can take, and where it stands: "Overview" or "Inside Web Shop › API".
+  public struct Offer: Decodable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let kind: String
+    public let `where`: String
+  }
+
+  /// What "Add existing object" offers on the view open (`session_look`'s `placeable`), the
+  /// Overview's first, as the web's list.
+  public func placeable() throws -> [Offer] {
+    let answer = Core.ask("session_look", Core.object([it, ("do", Core.text("placeable"))]))
+    if let offers = try? JSONDecoder().decode([Offer].self, from: answer) { return offers }
+    let said = try Core.said(answer)
+    if let why = said["unported"] as? String { throw CoreError.unported(why) }
+    throw CoreError(said)
+  }
+
   /// Where a box is used (`find_usages`): the views it stands on, how, and its lines.
   public struct Usages: Sendable, Equatable {
     public struct View: Decodable, Sendable, Equatable {

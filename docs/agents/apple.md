@@ -291,6 +291,31 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   refused in the core's words. The web asks the label at once; here it is the inspector's field.
 - On the phone the inspector's sheet lies over the bar: it has Undo and Redo of its own at its top
   ("Undo in the sheet"), as it has its own Delete.
+- Arrange (J32, J33): `arrange_diagram` on the session's thread, the view or, with two or more
+  cards selected ("Select several", Shift or Command), those only; one step of the history, said
+  in its words, "Already arranged: every card is in place" where nothing moved. Under "More" on
+  both, Shift-A on a keyboard: in the iPad's bar it pushed View and Share into the system's own
+  overflow menu at larger text and with the inspector beside the canvas. While it runs it is
+  disabled and the canvas says "Arranging". With the inspector beside the canvas of a small iPad
+  the system folds "More" too into that overflow menu, which is also called "More": the journey
+  opens ours from there. The journey checks that no two cards overlap, that the cards not
+  selected stay, and that Undo brings back each place relative to another card, not coordinates.
+- In the read-through a row scrolled under the inspector's bar is not audited for contrast: the
+  system fades it there (its scroll edge), 2.48 : 1 measured on "Name" once the form grew.
+- "Select several" (J47, the web's button for a finger): while it holds, a tap adds a card to the
+  selection or takes it out, the first too, the next then the one; Shift and Command with a
+  keyboard do the same. Before Delete in the iPad's bottom bar, as the web's toolbar has it,
+  pressed (`isSelected`) while it holds; on the phone a toggle under "More" beside Arrange. Each
+  card says whether it is selected; on the phone the inspector's sheet, once put away, stays
+  away while it holds, as it would lie over the cards still to be tapped. Locking lets it go.
+  XCUITest's `perform(withKeyModifiers:)` reaches no tap's `modifierFlags` on the simulator: the
+  journeys use this button.
+- "Duplicate" in a box's inspector (`duplicate_boxes`, the cards selected): the copy is the
+  core's, "Ad Network copy". "Add existing object" first under "+": the core's offers
+  (`session_look`'s `placeable`, core.md) in a list found by name, the Overview's first, then
+  each "Inside Web Shop › API"; `place_box` and the card brought into sight. A line's inspector
+  has its colour (the web's swatches, "No colour" first) and its style (Solid, Dashed, Dotted),
+  `set_relationship_color` and `set_relationship_line`.
 - The phone's bar holds five items before the system folds the rest under its own "…": there
   View, Share and Search are under "More", Undo, Redo and "+" come with editing, "Edit" goes
   and "Lock" is under "More" while editing; a tap on the canvas brings back the inspector's

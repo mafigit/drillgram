@@ -541,6 +541,13 @@ describe('the signs of the canvas in a live picture', () => {
       expect(outlineOf('Router')).toMatchObject({ stroke: { token: 'muted-foreground' }, strokeOpacity: 0.75 })
     })
 
+    it('the head of a table that is not ours in grey, the frame of an interaction in ink, and no sign of the kind where the look says it', () => {
+      expect([...itemsIn(pieceOf(grounds, 'card:orders').items)].flatMap(({ item }) => (item.fillOpacity === 0.09 ? [item.fill] : []))).toEqual([{ token: 'muted-foreground' }])
+      expect(boxesOf(grounds, 'Pay')[1]!.stroke).toEqual({ token: 'foreground' })
+      expect(['Bank', 'orders', 'Data', 'Order'].map((id) => partIn(pieceOf(grounds, `card:${id}`).items, 'kind').length)).toEqual([1, 1, 0, 0])
+      expect(textsOf(partIn(pieceOf(grounds, 'card:Data').items, 'type')).map((one) => one.text)).toEqual(['External system'])
+    })
+
     it('a logo on white in the dark: how much of it is around it, and its corners', () => {
       const tiles = (id: string) => [...itemsIn(pieceOf(grounds, id).items)].flatMap(({ item }) => (item.type === 'image' ? [item.tile] : []))
       expect(tiles('card:Repo')).toEqual([{ pad: 2, r: 6 }])

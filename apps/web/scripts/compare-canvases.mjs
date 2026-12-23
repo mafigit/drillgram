@@ -136,7 +136,7 @@ const shapesOf = () => {
   })
 }
 
-const { pages, close } = await openCanvases({ viewport: { width: 2600, height: 2200 }, colorScheme: theme === 'dark' ? 'dark' : 'light' })
+const { pages, close } = await openCanvases({ viewport: { width: 2600, height: 3000 }, colorScheme: theme === 'dark' ? 'dark' : 'light' })
 const compare = await pages[0].page.context().newPage()
 const rows = []
 for (const [at, view] of chosen.entries()) {

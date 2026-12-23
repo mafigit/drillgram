@@ -271,7 +271,7 @@ Project started 2026-11-03.
   (`arrangeWithGroups`); the engine then pushes them together, so connected frames stand only
   as far apart as their widest label needs (`push_together`, layout-engine.md). No drag or resize takes a frame over a card that is not in it, nor a
   card into a frame it is not in (`groupFramesStayClear` in `@drillgram/model`, used by
-  `landingPlace`, `onNodeDragStop` and `resizeCardTo`); a card that stood in a frame before may
+  `landingPlace` and `landed` of apps/web's `session/landing.ts` and by `resizedCard`); a card that stood in a frame before may
   stay. The SVG and PNG export draw the frames (`groups` of the `Scene`) and "Group" in the
   key. The Mermaid export of an activity writes them as subgraphs; D2 draws the frames of a view
   in a UML notation as containers and reads them back as frames (#44, 2026-12-04); a C4 view's

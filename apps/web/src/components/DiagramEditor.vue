@@ -60,7 +60,6 @@ import {
   portPlace,
   portSide,
   framePorts,
-  notesOn,
   boxesAround,
   moveTargets,
   kindChangeProblem,
@@ -244,9 +243,7 @@ import { useComments } from './comments/useComments'
 import type { QuickMenuItem } from './canvas/CanvasQuickMenu.vue'
 import ConnectionEdgeView from './canvas/ConnectionEdge.vue'
 import ObjectNodeView from './canvas/ObjectNode.vue'
-import { gapsFor, guidesFor, sizesFor } from './canvas/alignment'
 import type { ColumnRow } from './canvas/columns'
-import type { Guide } from './canvas/alignment'
 import { CARD } from './canvas/geometry'
 import { newCardPlace } from './canvas/cardPlace'
 import type { SeenPlace } from './canvas/cardPlace'
@@ -264,21 +261,22 @@ import { focusOf, leavingWith as leavingWithOf, movingWith } from './canvas/sele
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { routeWithClearLabels } from './canvas/routeLabels'
-import { landed as landedOf, landingPlace as landingPlaceOf } from '../session/landing'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
 import { bringDiagram as bringDiagramOf, bringDrawio as bringDrawioOf, bringExcalidraw as bringExcalidrawOf, bringPlantUml as bringPlantUmlOf, bringSysml as bringSysmlOf, bringXmi as bringXmiOf } from '../session/imports'
+import { cardUnderNote, draggedCards, droppedCards, linedUp, notesAlong, resizing, sameSizes } from '../session/drag'
+import type { Held, Placed, Resizing } from '../session/drag'
 import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
-import { SNAP_GRID, copyPlacements as copyPlacementsOf, frameStaysClear as frameStaysClearOf, freePlaceNear as freePlaceNearOf, onTheGrid } from '../session/places'
+import { SNAP_GRID, copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
 import type { Opened } from '../session/places'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
 import { sessionEditor } from '../session/editor'
-import { aroundTheFrame as aroundTheFrameOf, arrangedView } from '../session/arrange'
+import { arrangedView } from '../session/arrange'
 import type { ArrangeContext } from '../session/arrange'
 import { clearErrors, showError } from '../composables/useErrors'
 import { useLock } from '../composables/useLock'
@@ -297,7 +295,6 @@ import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay
 import type { FarLabel, FarLabelInput } from './canvas/farLabels'
 import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, type GrownGroupName } from './canvas/frameNames'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
-import { noteTarget } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { laidOnPage } from '../lib/lineRouter'
@@ -591,14 +588,6 @@ function removeTimingItem() {
   timingSelected.value = undefined
   dispatch(itemRemoval(viewId.value, item))
 }
-/** A lifeline's card let go after a drag: its band takes the place nearest to where it was let go. */
-function dropBand(id: string, y: number) {
-  const laid = timingLaid.value
-  if (!laid) return
-  const middle = y + cardSize(view.value, id).height / 2
-  const position = laid.bands.filter((band) => band.id !== id && band.box.y + band.box.height / 2 < middle).length
-  if (position !== laid.order.indexOf(id)) dispatch({ type: 'lifelineMoved', view: viewId.value, object: id, position })
-}
 const shownTimelines = computed(() => (viewInteraction.value?.lifelines ?? []).map((l) => ({ id: l.object, name: objectName(l.object), style: timelineStyle(l) })))
 const shownStateChanges = computed<ShownStateChange[]>(() => viewInteraction.value?.stateChanges ?? [])
 const shownConstraints = computed<ShownConstraint[]>(() => viewInteraction.value?.timeConstraints ?? [])
@@ -703,15 +692,6 @@ function drawAgain(notation: InteractionNotation, name: string) {
   const made = workspace.value.views.find((v) => !before.has(v.id))
   if (made) router.push(viewPath(made.id, ROOT_VIEW_ID))
   else showError(`The ${INTERACTION_DIAGRAM[notation]} could not be added: a lifeline of this interaction cannot stand on a view of this box.`)
-}
-/** A lifeline let go after a drag: it takes the column nearest to where it was let go. */
-function dropLifeline(id: string, x: number) {
-  const laid = interactionLaid.value
-  if (!laid) return
-  const middle = x + cardSize(view.value, id).width / 2
-  const others = laid.lifelines.filter((line) => line.id !== id)
-  const position = others.filter((line) => line.x < middle).length
-  if (position !== laid.order.indexOf(id)) dispatch({ type: 'lifelineMoved', view: viewId.value, object: id, position })
 }
 function addFlow(name: string) {
   const before = new Set(workspace.value.views.map((v) => v.id))
@@ -1555,7 +1535,7 @@ function commitAdding() {
     // A note let go on a card sticks on it (J69), as one dragged there does.
     const to = event.type === 'objectAdded' ? event.at : undefined
     if (id && to && droppedAt.value && isNoteCard(id)) {
-      const on = cardUnderNote(id, to)
+      const on = cardUnderNote(opened(), id, to)
       if (on !== undefined) {
         dispatch({ type: 'noteAttached', view: viewId.value, note: id, object: on, to })
         rebuildNodes()
@@ -2456,15 +2436,7 @@ const boundaryLinks = computed(() => {
   return frame && framed.value ? boundaryLinesOf(frame, outsideCards.value, frameLinks.value, frameRoutes.value, labelSize) : []
 })
 
-/**
- * The connections around the frame, with the frame as one card: its own, and those of cards
- * inside with cards outside, which run to the frame at this level. For "Arrange" and for a card
- * dropped outside the frame.
- */
-function aroundTheFrame() {
-  return aroundTheFrameOf(arrangeContext())
-}
-/** What arranging the open view works from (session/arrange.ts): this editor's lines and frames, the engine in its worker. */
+/** What arranging the open view and a drag on it work from (session/arrange.ts, session/drag.ts): this editor's lines and frames, the engine in its worker. */
 function arrangeContext(): ArrangeContext {
   return { opened: opened(), lines: links.value, frameLines: frameLinks.value, boundary: boundary.value, enclosure: enclosure.value, labelSize, engine: engine.value, arrange: arrangeInBackground }
 }
@@ -2474,7 +2446,7 @@ function arrangeContext(): ArrangeContext {
 // preview shows it. Without the engine (not loaded yet) the model still refuses a bad place.
 const engine = useLayoutEngine()
 /** The card being dragged and the place it would land on now. */
-const drag = ref<{ id: string; place: Point }>()
+const drag = ref<Placed>()
 provide(CANVAS_DRAG, drag)
 
 // Lining up: a dragged card moves on the grid (Vue Flow snaps it), so it comes to lie exactly in
@@ -2484,70 +2456,23 @@ provide(CANVAS_DRAG, drag)
 // Several cards dragged together show them as well, each card of the group against the cards
 // that stay.
 /** The cards dragged together, where the hand has them now; one card alone is `drag`. */
-const groupDrag = ref<{ id: string; place: Point }[]>()
+const groupDrag = ref<Placed[]>()
 const hints = computed(() => {
-  const sizes = sizeHints()
-  if (sizes) return { guides: [], gaps: [], sizes }
-  const moving = drag.value ? [drag.value] : (groupDrag.value ?? [])
-  if (moving.length === 0) return { guides: [], gaps: [], sizes: [] }
-  const ids = new Set(moving.map((card) => card.id))
-  const others = Object.entries(view.value.positions)
-    .filter(([id]) => !ids.has(id))
-    .map(([id, place]) => ({ ...place, ...cardSize(view.value, id) }))
-  // The same line found for two cards of the group is drawn once.
-  const once = (lines: Guide[]) => [
-    ...new Map(lines.map((line) => [`${line.upright} ${line.at} ${line.from} ${line.to}`, line])).values(),
-  ]
-  const cards = moving.map((card) => ({ ...card.place, ...cardSize(view.value, card.id) }))
-  return {
-    guides: once(cards.flatMap((card) => guidesFor(card, others))),
-    gaps: once(cards.flatMap((card) => gapsFor(card, others))),
-    sizes: [],
-  }
+  if (resize.value) return { guides: [], gaps: [], sizes: sameSizes(opened(), resize.value) }
+  return { ...linedUp(view.value, drag.value ? [drag.value] : (groupDrag.value ?? [])), sizes: [] }
 })
 
 // Resizing (J68): while a card is resized, a size that is the same as that of a card nearby is
 // marked across both, as a gap is while dragging. Only a size being changed counts: one that
 // has changed since the card was taken hold of.
-const resize = ref<{ id: string; box: Point & Size; width: boolean; height: boolean }>()
+const resize = ref<Resizing>()
 function resizingCard(objectId: string, box: (Point & Size) | undefined) {
-  if (!box) {
-    resize.value = undefined
-    return
-  }
-  const was = cardSize(view.value, objectId)
-  const before = resize.value?.id === objectId ? resize.value : undefined
-  resize.value = {
-    id: objectId,
-    box: { x: box.x, y: box.y, width: box.width, height: box.height },
-    width: (before?.width ?? false) || box.width !== was.width,
-    height: (before?.height ?? false) || box.height !== was.height,
-  }
-}
-function sizeHints(): Guide[] | undefined {
-  const now = resize.value
-  if (!now) return undefined
-  const notes = new Set(workspace.value.model.objects.filter((o) => o.shape === 'stickyNote').map((o) => o.id))
-  if (notes.has(now.id)) return []
-  const others = Object.entries(view.value.positions)
-    .filter(([id]) => id !== now.id && !notes.has(id))
-    .map(([id, place]) => ({ ...place, ...cardSize(view.value, id) }))
-  return sizesFor(now.box, others, now)
+  resize.value = box && resizing(view.value, objectId, box, resize.value)
 }
 /** How long the end marks of a gap are, across it. */
 const GAP_MARK = 12
 /** How far a guide reaches past the outermost cards, so it reads as a line and not as an edge. */
 const GUIDE_OVERSHOOT = 24
-
-/** Whether the frame keeps the gap to every card outside it with a card of its own at a place (session/places.ts). */
-function frameStaysClear(objectId: string, place: Point, size?: Size): boolean {
-  return frameStaysClearOf(opened(), objectId, place, size)
-}
-
-/** Where a dragged card lands (session/landing.ts): as a session with no page lands it. */
-function landingPlace(objectId: string, wanted: Point, alone = true): Point {
-  return landingPlaceOf(arrangeContext(), objectId, wanted, alone)
-}
 
 /** The free place on the grid nearest to a wanted one, for a card that is not on the diagram yet. */
 function freePlaceNear(wanted: Point, size: Size = CARD, alsoTaken: readonly Box[] = []): Point {
@@ -2562,96 +2487,31 @@ const isNoteCard = (id: string) => isStickyNote(workspace.value.model.objects.fi
 /** The sticky notes of the workspace: they make no frame of a group larger (J69). */
 const noteIds = computed(() => stickyNotes(workspace.value))
 
-/**
- * A sticky note stuck on a card, a port stuck on its box or on the frame of the opened box (J109):
- * it may lie over anything and is in nobody's way.
- */
-function isAttached(id: string): boolean {
-  return ownOf(view.value.attached, id) !== undefined || onFrame.value.has(id)
-}
-
-/** The card a sticky note at a place would be stuck on, were it let go there. */
-function cardUnderNote(noteId: string, at: Point): string | undefined {
-  const cards = Object.entries(view.value.positions)
-    .filter(([id]) => id !== noteId)
-    .map(([id, p]) => ({ id, ...p, ...cardSize(view.value, id), note: isNoteCard(id) }))
-  return noteTarget({ ...at, ...cardSize(view.value, noteId) }, cards)
-}
-
-/**
- * The notes stuck on dragged cards come along while the hand moves, the same way; the model
- * puts them where they land (`moveObject`). A note dragged itself is not taken along.
- */
-function notesAlong(moved: readonly { id: string; position: Point }[]) {
-  const dragged = new Set(moved.map((card) => card.id))
-  const along = new Map<string, Point>()
-  for (const card of moved) {
-    const from = ownOf(view.value.positions, card.id)
-    if (!from) continue
-    for (const note of notesOn(view.value, card.id)) {
-      const at = ownOf(view.value.positions, note)
-      if (at && !dragged.has(note)) along.set(note, { x: at.x + card.position.x - from.x, y: at.y + card.position.y - from.y })
-    }
-  }
-  // A new list, where only the notes are new: Vue Flow takes a list, not a change inside one.
-  if (along.size > 0) nodes.value = nodes.value.map((node) => (along.has(node.id) ? { ...node, position: along.get(node.id)! } : node))
-}
+/** The cards a drag of Vue Flow's holds, where the hand has them. */
+const heldOf = (moved: readonly { id: string; position: Point }[]): Held[] => moved.map(({ id, position: { x, y } }) => ({ id, at: { x, y } }))
 
 function onNodeDrag({ node, nodes: moved }: NodeDragEvent) {
+  const held = heldOf(moved)
+  const shown = draggedCards(arrangeContext(), node.id, held)
   // A lifeline's head (J107) goes to a column when it is let go: no place on the grid to show.
-  if ((interactionView.value || timingView.value) && !isNoteCard(node.id)) return
-  notesAlong(moved)
-  noteOver.value = moved.length === 1 && isNoteCard(node.id) ? cardUnderNote(node.id, node.position) : undefined
-  // The preview is for one card; several dragged together each land on their own, and only
-  // show where they are in line.
-  if (moved.length !== 1) {
-    drag.value = undefined
-    groupDrag.value = moved.map((card) => ({ id: card.id, place: { ...card.position } }))
-    return
-  }
-  groupDrag.value = undefined
-  // A note stuck on a card, or let go on one, stays right where it is let go: on anything.
-  const sticks = isAttached(node.id) || noteOver.value !== undefined
-  const place = sticks ? onTheGrid(node.position) : landingPlace(node.id, node.position)
+  if (!shown) return
+  // A new list, where only the notes are new: Vue Flow takes a list, not a change inside one.
+  const along = notesAlong(view.value, held)
+  if (along.size > 0) nodes.value = nodes.value.map((other) => (along.has(other.id) ? { ...other, position: along.get(other.id)! } : other))
+  noteOver.value = shown.over
+  groupDrag.value = shown.several
   // The same place as before changes nothing: the connectors need no new routes.
-  const before = drag.value
-  if (before?.id !== node.id || before.place.x !== place.x || before.place.y !== place.y) {
-    drag.value = { id: node.id, place }
-  }
+  const [before, now] = [drag.value, shown.one]
+  if (before?.id !== now?.id || before?.place.x !== now?.place.x || before?.place.y !== now?.place.y) drag.value = now
 }
 
 function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
   drag.value = undefined
   groupDrag.value = undefined
   noteOver.value = undefined
-  const [only] = moved
-  // A lifeline's head (J107): its column changes, or it goes back.
-  if (interactionView.value && only && !isNoteCard(only.id)) {
-    if (moved.length === 1) dropLifeline(only.id, only.position.x)
-    rebuildNodes()
-    return
-  }
-  // A lifeline's card on a timing diagram (J115): its band changes place, or it goes back.
-  if (timingView.value && only && !isNoteCard(only.id)) {
-    if (moved.length === 1) dropBand(only.id, only.position.y)
-    rebuildNodes()
-    return
-  }
-  // A sticky note let go over a card sticks on it, right there (J69). One that is stuck stays
-  // stuck wherever it is moved: its pin takes it off.
-  if (moved.length === 1 && only && isNoteCard(only.id)) {
-    const on = cardUnderNote(only.id, only.position)
-    if (on !== undefined && on !== ownOf(view.value.attached, only.id)) {
-      dispatch({ type: 'noteAttached', view: viewId.value, note: only.id, object: on, to: onTheGrid(only.position) })
-      rebuildNodes()
-      return
-    }
-  }
-  // One drag is one change, however many cards went along. Several cards: where they all land, a
-  // group's frame must not run over a card outside it; then none of them moves, and a card says why.
-  const dropped = landedOf(arrangeContext(), moved.map((node) => ({ id: node.id, at: node.position })))
-  if ('refused' in dropped) showError(dropped.refused)
-  else dispatch(dropped.event)
+  const { event, refused } = droppedCards(arrangeContext(), heldOf(moved), { interaction: interactionLaid.value, timing: timingLaid.value })
+  if (event) dispatch(event)
+  else if (refused) showError(refused)
   // Also when nothing moved in the model (a refused place): the card goes back to where it is.
   rebuildNodes()
 }

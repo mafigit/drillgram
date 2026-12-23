@@ -1295,6 +1295,12 @@ Arranging is one change in the history. Cards stand no further apart than they n
 cards with four labelled connections are as far apart as their widest label is wide, or 60
 px, though TALA leaves 440 px where that label is a little wider than a card.
 
+A large diagram (`apps/web/e2e/j32-a-step-back-on-a-large-diagram.spec.ts`, 120 cards) answers a step
+back as fast: undo and redo of one moved card are work for that card and its lines alone, and where
+every card changes, by a step or by a look at the past (J149), they come in pieces, 30 with each
+frame, those in sight first. No line is taken out of the page for it and no label measured. With more
+than 300 cards nothing glides: each stands in its place at once.
+
 ## J33 Select several cards and arrange only them
 
 Test: `apps/web/e2e/j33-arrange-the-selection.spec.ts`

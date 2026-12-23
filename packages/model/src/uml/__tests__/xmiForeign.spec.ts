@@ -602,6 +602,37 @@ describe('XMI of other tools: a large model', () => {
   })
 })
 
+describe('XMI of other tools: many messages through the gates of a use', () => {
+  // Each message on a gate goes on to the gate of its name on the other side, the message there and
+  // its lifeline (#45). Nothing looks through all of them for each.
+  const parts = (size: number, part: (n: number) => string) => Array.from({ length: size }, (_, n) => part(n)).join('\n')
+  const occurrence = (id: string, lifeline: string, message: string) => `<fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="${id}" covered="${lifeline}" message="${message}"/>`
+  const interaction = (id: string, body: string) => `<packagedElement xmi:type="uml:Interaction" xmi:id="${id}" name="${id}">${body}</packagedElement>`
+  const lifeline = (id: string, name: string) => `<lifeline xmi:type="uml:Lifeline" xmi:id="${id}" name="${name}"/>`
+  /** The messages from the formal gates of `within` to its lifelines: one, or one each. */
+  const within = (size: number, far: (n: number) => number) =>
+    interaction('within', `${parts(far(size - 1) + 1, (n) => lifeline(`in${n}`, `Bed ${n}`))}${parts(size, (n) => `<formalGate xmi:type="uml:Gate" xmi:id="f${n}" name="g${n}"/><message xmi:id="n${n}" name="water" sendEvent="f${n}" receiveEvent="o${n}"/>${occurrence(`o${n}`, `in${far(n)}`, `n${n}`)}`)}`)
+  /** The messages from the lifeline of `without` to the actual gates of its use of `within`, which says that after them. */
+  const without = (size: number) =>
+    interaction('without', `${lifeline('out', 'Gardener')}${parts(size, (n) => `<message xmi:id="m${n}" name="order" sendEvent="s${n}" receiveEvent="a${n}"/>${occurrence(`s${n}`, 'out', `m${n}`)}`)}<fragment xmi:type="uml:InteractionUse" xmi:id="use" covered="out">${parts(size, (n) => `<actualGate xmi:type="uml:Gate" xmi:id="a${n}" name="g${n}"/>`)}<refersTo xmi:idref="within"/></fragment>`)
+  const read = (text: string) => readXmiDiagram(text, { interaction: true })
+
+  it.each([
+    ['one lifeline', () => 0],
+    ['a lifeline each', (n: number) => n],
+  ] as const)('reads them, on to %s, with work that grows with the file', (_, far) => {
+    // Both ways are read: the messages of `without` go on to a formal gate each, those of `within`,
+    // read beside it for its use, to an actual gate each.
+    const file = (size: number) => xmi21(within(size, far) + without(size))
+    // Of so many that looking through a use's gates or the lifelines for each outweighs the reading.
+    expect(growth(300, file, read)).toBeLessThan(FOUR_TIMES)
+    const { diagram } = read(file(400))
+    const ref = diagram.interaction!.fragments.at(-1)!.id
+    expect(diagram.interaction!.fragments[399]).toMatchObject({ from: 'out', to: `in${far(399)}`, gate: { end: 'to', name: 'g399', ref } })
+    expect(Object.values(diagram.referred!)[0]!.interaction.fragments[399]).toMatchObject({ from: 'out', to: `in${far(399)}`, gate: { end: 'from', name: 'g399' } })
+  })
+})
+
 describe("XMI of other tools: Enterprise Architect's ends of found and lost messages", () => {
   it('makes no box of the class Enterprise Architect writes for the end of a found or lost message, and counts it', () => {
     const read = readXmiDiagram(

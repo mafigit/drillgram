@@ -289,10 +289,10 @@ test('J134 What the others did while the way to the room was lost shows once it 
     await mayEnter
     entered++
     const room = socket.connectToServer()
-    close = () => {
-      void room.close()
-      void socket.close({ code: 1001 })
-    }
+    // The room's side goes after the page's, once all the page said is passed on: the other way round
+    // a word of the app would go into a way already closing, which the browser writes to the console.
+    socket.onClose(() => void room.close())
+    close = () => void socket.close({ code: 1001 })
   })
   const benAccount = await newAccount('Ben')
   await editor.open()
@@ -338,10 +338,8 @@ test('J134 A role changed while the way to the room was lost is taken up once it
   await ben.page.routeWebSocket(/\/api\/workspaces\/[^/]+\/live$/, async (socket) => {
     await mayEnter
     const room = socket.connectToServer()
-    close = () => {
-      void room.close()
-      void socket.close({ code: 1001 })
-    }
+    socket.onClose(() => void room.close())
+    close = () => void socket.close({ code: 1001 })
   })
   await ben.page.goto(`/w/${workspace}`)
   await expect(ben.editor.element('Web Shop')).toBeVisible()

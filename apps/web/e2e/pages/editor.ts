@@ -245,6 +245,16 @@ export class DiagramEditor {
     return this.page.getByRole('status', { name: 'Where you are' })
   }
 
+  /** What a screen reader is told by `announcement` from now on, one text after another. */
+  async listen(): Promise<() => Promise<string[]>> {
+    const heard = await this.announcement.evaluateHandle((region) => {
+      const texts: string[] = []
+      new MutationObserver(() => region.textContent && texts.push(region.textContent)).observe(region, { childList: true, characterData: true, subtree: true })
+      return texts
+    })
+    return () => heard.jsonValue()
+  }
+
   /** Press Tab (Shift+Tab with `back`) until the thing given has the focus: the keyboard reaches it. */
   async tabTo(target: Locator, { back = false, presses = 30 } = {}): Promise<void> {
     for (let press = 0; press < presses; press++) {

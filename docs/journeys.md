@@ -5971,6 +5971,8 @@ Test: `apps/web/e2e/j174-the-keyboard-moves-on-the-canvas.spec.ts` (with a keybo
    Tab, Shift+Tab, Shift+Tab; then Tab, ← and Enter.
 5. Inside "Online Shop" with the container "Web App", put the existing "Bank" beside the frame, as near
    on its left as it lands. Select both and press Shift+→.
+6. In a fresh app add "Online Shop" and "Bank" and give "Bank" the focus. With Shift held, press → three
+   times and ↓ once; let Shift go. Hold it again and press ↓ and ↑. Select both and press Shift+↓.
 
 Expected: the cards are one stop of Tab and the lines one more, where every card and every line
 was one (45 stops before "Add shape", the critique of 2026-12-14): only the card the keyboard was
@@ -5981,7 +5983,9 @@ before; Tab from a line leaves the canvas, Shift+Tab comes back to that line and
 left last. Shift and an arrow key move the card with the focus a step of the grid (and those
 selected with it), as a drag does: it keeps the focus, the move is kept after a reload, and each
 press is one change to undo. A part of the opened box and the card beside its frame go together:
-the frame goes with its part and makes room. Far out, Tab from a selected card goes into the bar over it, at its
+the frame goes with its part and makes room. As Shift is let go a screen reader is told, once for all the
+steps, which way the card went and beside which card it stands ('"Bank" moved right, right of "Online
+Shop".'), or that it stayed where it was; of several, how many moved. Far out, Tab from a selected card goes into the bar over it, at its
 first button in the order drawn ("Open"); the bar is one stop: the arrow keys, Home and End go
 along it, Tab goes on to the lines, Shift+Tab back to where it was in the bar and then to the
 card. Enter on the bar's "Open" opens "Web Shop". No console errors.
@@ -6567,6 +6571,8 @@ that paints the diagram itself (#119).
    core's part for a canvas has come.
 8. In a workspace of three cards, two of them joined, move the third down and let it go with the hand on the
    toolbar; move it up again. Move the view with the hand over the toolbar.
+9. In a workspace of two cards, move the second under the first and let go. Take it, move it out and back, and
+   let go.
 
 Expected: one card is selected, then several; a line lets the cards go and a card the line; the frame
 selects the cards wholly in it and no line. A card goes with the hand on the grid, its lines with it,
@@ -6578,6 +6584,8 @@ history, is saved, and the other person sees the card where it was let go. A loc
 whole. Escape puts the card back and nothing has happened. Before the core's part is there a card
 says so and stays under the hand's place, and as that comes it does not jump. No words of the panels are
 selected by a hand that goes over them.
+A screen reader is told where a card was let go ('"Bank" moved down and left, below "Shop".'), or that it
+stayed where it was; not where an error card says why it stayed (J23).
 
 ## J194 Drawing a line
 

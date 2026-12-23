@@ -101,6 +101,35 @@ test.describe('with a keyboard', () => {
     expect(consoleErrors).toEqual([])
   })
 
+  test('J174 A screen reader is told where the keys took a card, once, as Shift is let go', async ({ editor, page, consoleErrors }) => {
+    await editor.open()
+    await editor.addElement('Software System', 'Online Shop')
+    await editor.addElement('Software System', 'Bank')
+    await editor.clickCanvas()
+    await editor.element('Bank').focus()
+    const heard = await editor.listen()
+    // However many steps it takes: one sentence for the whole way, and none before it is there.
+    await page.keyboard.down('Shift')
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown']) await page.keyboard.press(key)
+    expect(await heard()).toEqual([])
+    await page.keyboard.up('Shift')
+    await expect.poll(heard).toEqual(['"Bank" moved right, right of "Online Shop".'])
+    // There and back.
+    await page.keyboard.down('Shift')
+    for (const key of ['ArrowDown', 'ArrowUp']) await page.keyboard.press(key)
+    await page.keyboard.up('Shift')
+    await expect.poll(async () => (await heard()).slice(1)).toEqual(['"Bank" stayed where it was.'])
+    // Two together; the arrow keys alone move the keyboard, and say nothing of a move.
+    await editor.element('Bank').click()
+    await editor.element('Online Shop').click({ modifiers: ['Shift'] })
+    await page.keyboard.press('Shift+ArrowDown')
+    await expect.poll(async () => (await heard()).slice(2)).toEqual(['2 cards moved down.'])
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Shift')
+    expect(await heard()).toHaveLength(3)
+    expect(consoleErrors).toEqual([])
+  })
+
   test('J174 Shift and an arrow key move a part of the opened box and the card beside its frame together', async ({ editor, page, consoleErrors }) => {
     await editor.open()
     await editor.addElement('Software System', 'Online Shop')

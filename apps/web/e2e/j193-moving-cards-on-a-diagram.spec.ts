@@ -149,6 +149,29 @@ test('J193 Several selected go together, the others stay; and one that is not se
   expect(consoleErrors).toEqual([])
 })
 
+test('J193 A screen reader is told where a card was let go, and that it stayed where it was', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  for (const name of ['Shop', 'Bank']) await editor.addElement('Software System', name)
+  const [shop, bank] = [await boxOf(editor.element('Shop')), await boxOf(editor.element('Bank'))]
+  const heard = await editor.listen()
+  // From beside the shop to under it.
+  await editor.hold('Bank', { x: (shop.x - bank.x) / (await editor.zoom()), y: 200 }, await editor.zoom())
+  expect(await heard()).toEqual([])
+  await page.mouse.up()
+  await expect.poll(heard).toEqual([expect.stringMatching(/^"Bank" moved (left and down|down and left), below "Shop"\.$/)])
+  // Let go where it was taken: it moved out and came back.
+  const now = await boxOf(editor.element('Bank'))
+  await editor.hold('Bank', { x: 80, y: 0 }, await editor.zoom())
+  await page.mouse.move(now.x + now.width / 2 - 3, now.y + now.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(async () => (await heard()).slice(1)).toEqual(['"Bank" stayed where it was.'])
+  // A press that moves nothing says nothing of a move.
+  await editor.element('Shop').click()
+  await editor.expectSelected(editor.element('Shop'))
+  expect(await heard()).toHaveLength(2)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J193 The frame of an opened box goes with a card held in it', async ({ page, editor, consoleErrors }) => {
   await openBookshop(page, editor)
   await editor.drillDown('Web Shop')

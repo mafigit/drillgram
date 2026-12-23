@@ -17,6 +17,8 @@ interface World {
   shown: (InHand | undefined)[]
   refused: string[]
   taken: number
+  /** How often it was told that cards were let go, and how many changes were made by then. */
+  letGo: number[]
   camera: View
   /** The zoom the picture is drawn at, where that is not the camera's. */
   drawnAt?: number
@@ -42,6 +44,7 @@ function world(): World {
     shown: [],
     refused: [],
     taken: 0,
+    letGo: [],
     camera: { x: 0, y: 0, zoom: 1 },
     gone: false,
     drags: ({ to }) => ({ cards: [{ card: 'a', at: to, lands: undefined }], lands: { x: Math.round(to.x / 20) * 20, y: Math.round(to.y / 20) * 20 }, guides: [], gaps: [] }) as unknown as CardsHeld,
@@ -81,6 +84,7 @@ function world(): World {
     laid: () => it.laid,
     show: (now) => void it.shown.push(now),
     refuse: (why) => void it.refused.push(why),
+    letGo: () => void it.letGo.push(it.taken),
     nextFrame: (step) => {
       waiting.push(step)
       return () => void waiting.splice(waiting.indexOf(step), 1)
@@ -140,6 +144,28 @@ describe('cards in a hand', () => {
     hand.move({ x: 400, y: 0 })
     hand.drop({ x: 400, y: 0 })
     expect([it.dropped.length, it.frame()]).toEqual([1, 0])
+  })
+
+  it('are told to be let go once the change is made, also where that is none, and not where something else says why', () => {
+    const it = world()
+    const drag = (end: 'drop' | 'cancel' = 'drop') => {
+      const hand = new CardsInHand('a', { x: 0, y: 0 }, it.on)
+      hand.move({ x: 20, y: 0 })
+      hand[end]({ x: 20, y: 0 })
+    }
+    drag()
+    expect(it.letGo).toEqual([1])
+    it.drops = { moved: false } as Partial<CardsMoved>
+    drag()
+    expect(it.letGo).toEqual([1, 1])
+    it.drops = { refused: 'No room there.' } as Partial<CardsMoved>
+    drag()
+    it.drops = undefined
+    drag()
+    it.drops = { moved: true } as Partial<CardsMoved>
+    drag('cancel')
+    new CardsInHand('a', { x: 0, y: 0 }, it.on).drop({ x: 0, y: 0 })
+    expect(it.letGo).toEqual([1, 1])
   })
 
   it('say why they stay where they are, and make no change that is none', () => {

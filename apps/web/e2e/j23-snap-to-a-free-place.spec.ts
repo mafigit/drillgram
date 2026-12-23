@@ -78,6 +78,7 @@ test('J23 A card held where no place is near shows that it stays, and let go say
   const wall = await boxOf(editor.element('Wall'))
   const preview = editor.canvas.getByTestId('drop-preview')
 
+  const heard = await editor.listen()
   await page.mouse.move(stands.x + stands.width / 2, stands.y + stands.height / 2)
   await page.mouse.down()
   await page.mouse.move(wall.x + wall.width / 2, wall.y + wall.height / 2, { steps: 8 })
@@ -89,5 +90,7 @@ test('J23 A card held where no place is near shows that it stays, and let go say
   await expect(page.getByRole('alert')).toContainText('There is no free place near there, so the card stays where it was.')
   await expect(preview).toHaveCount(0)
   await expect.poll(async () => gap(await boxOf(editor.element('Shop')), stands)).toBeLessThan(-0.9 * Math.min(stands.width, stands.height))
+  // The card is read to who hears the page: that it stayed is not said a second time (J193).
+  expect(await heard()).toEqual([])
   expect(consoleErrors).toEqual([])
 })

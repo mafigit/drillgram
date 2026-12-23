@@ -275,8 +275,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   box's: the session's view is the one open. "Connect to…" in the inspector of a box: the card
   tapped next, or found with "Find a card" (the view's cards by name, the web's
   ConnectToDialog), is the other end (`add_relationship`); the new line is selected, its label
-  next in the inspector; "Cancel" leaves it. Two cards from outside the box a view is of are
+  next in the inspector, which takes the keys: what is typed is its label (from "Find a card" once
+  its field has let go of them: both at once laid the keyboard's window out on a thread of the
+  tiles, which stopped the app); "Cancel" leaves it. Two cards from outside the box a view is of are
   refused in the core's words. The web asks the label at once; here it is the inspector's field.
+- On the phone the inspector's sheet lies over the bar: it has Undo and Redo of its own at its top
+  ("Undo in the sheet"), as it has its own Delete.
 - The phone's bar holds five items before the system folds the rest under its own "…": there
   View, Share and Search are under "More", Undo, Redo and "+" come with editing, "Edit" goes
   and "Lock" is under "More" while editing; a tap on the canvas brings back the inspector's

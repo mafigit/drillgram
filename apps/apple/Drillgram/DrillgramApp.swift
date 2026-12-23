@@ -62,6 +62,9 @@ struct WorkspaceScreen: View {
   @State private var naming: String?
   /// The box a line is being drawn from: the card tapped next, or found, is its other end.
   @State private var connecting: String?
+  /// "Find a card" is open; a line drawn from it takes its label's keys once it has gone.
+  @State private var finderOpen = false
+  @State private var labelNext: String?
   @State private var findingEnd = false
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -106,6 +109,13 @@ struct WorkspaceScreen: View {
                     connect(from, to: found.id)
                   }
                   .presentationDetents([.medium, .large])
+                  .onAppear { finderOpen = true }
+                  // The label takes the keys once the finder's field has let go of them: both at once
+                  // laid the keyboard's window out on a thread of the tiles, which stopped the app.
+                  .onDisappear {
+                    finderOpen = false
+                    if let id = labelNext { labelNext = nil; naming = id }
+                  }
                 }
               Button("Cancel", role: .cancel) { connecting = nil }
                 .accessibilityLabel("Cancel connecting")
@@ -323,6 +333,7 @@ struct WorkspaceScreen: View {
     // the canvas.
     .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) {
       Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete,
+                history: (undo: shown?.place.canUndo == true && changes.waiting == 0, redo: shown?.place.canRedo == true && changes.waiting == 0, move: { move(back: $0) }),
                 connect: { connecting = $0; inspectorAway = true }, naming: $naming) { change($0, $1) }
         .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
         // On the phone a sheet that leaves the canvas and the bar at the top to be pressed.
@@ -554,7 +565,11 @@ struct WorkspaceScreen: View {
   private func connect(_ from: String, to: String) {
     connecting = nil
     change("add_relationship", ["from": from, "to": to]) { answer in
-      if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String { selecting = .line(id) }
+      if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String {
+        selecting = .line(id)
+        // Its label next, the keys in it: what is typed is the line's label.
+        if finderOpen { labelNext = id } else { naming = id }
+      }
     }
   }
 
@@ -1309,6 +1324,9 @@ struct Inspector: View {
   /// What Delete deletes, in words: on the phone the sheet lies over the bar's.
   let deleting: String
   let delete: () -> Void
+  /// Undo and Redo, whether each can be pressed: on the phone the sheet lies over the bar's.
+  let history: (undo: Bool, redo: Bool, move: (Bool) -> Void)
+  @Environment(\.horizontalSizeClass) private var width
   /// "Connect to…": a line from this box to the card tapped or found next.
   let connect: (String) -> Void
   /// A box just added: its name field takes the keys, its words selected.
@@ -1329,7 +1347,7 @@ struct Inspector: View {
           }
         case .line(let id):
           if let line = workspace?.model.connections.first(where: { $0.id == id }) {
-            LineFields(line: line, names: names, answers: answers, change: change)
+            LineFields(line: line, names: names, answers: answers, naming: $naming, change: change)
           } else {
             Text("This line stands for lines inside its cards: change those on the view they are on.").foregroundStyle(.secondary)
           }
@@ -1344,6 +1362,18 @@ struct Inspector: View {
       }
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        if width == .compact {
+          ToolbarItemGroup(placement: .topBarLeading) {
+            Button("Undo", systemImage: "arrow.uturn.backward") { history.move(true) }
+              .disabled(!history.undo)
+              .accessibilityIdentifier("Undo in the sheet")
+            Button("Redo", systemImage: "arrow.uturn.forward") { history.move(false) }
+              .disabled(!history.redo)
+              .accessibilityIdentifier("Redo in the sheet")
+          }
+        }
+      }
     }
   }
 
@@ -1450,11 +1480,13 @@ struct LineFields: View {
   let line: Workspace.Connection
   let names: [String: String]
   let answers: Int
+  /// A line just drawn: its label takes the keys.
+  @Binding var naming: String?
   let change: (String, [String: Any]) -> Void
 
   var body: some View {
     Section {
-      Field(title: "Label", value: line.label ?? "", answers: answers) { change("edit_relationship", ["relationship_id": line.id, "label": $0]) }
+      Field(title: "Label", value: line.label ?? "", answers: answers, focus: naming == line.id ? { naming = nil } : nil) { change("edit_relationship", ["relationship_id": line.id, "label": $0]) }
       Field(title: "Technology", value: line.technology ?? "", answers: answers) { change("edit_relationship", ["relationship_id": line.id, "technology": $0]) }
     }
     Section {

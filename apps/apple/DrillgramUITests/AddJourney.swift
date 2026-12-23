@@ -116,6 +116,43 @@ import XCTest
     XCTAssertTrue(line("Ad Network → Inventory").waitForNonExistence(timeout: 5))
   }
 
+  /// After "Connect to…" the new line's label has the keyboard: what is typed is its label.
+  func testTheLabelOfANewLineTakesTheKeys() {
+    edit()
+    card("Ad Network").tap()
+    shown(app.buttons["Connect to…"]).tap()
+    card("Inventory").tap()
+    XCTAssertTrue(line("Ad Network → Inventory").waitForExistence(timeout: 5))
+    let label = app.textFields["Label"]
+    XCTAssertTrue(label.waitForExistence(timeout: 5))
+    XCTAssertTrue(until(label, "hasKeyboardFocus == true"), "the label has the keyboard")
+    app.typeText("Shows ads for\n")
+    XCTAssertTrue(until(label, "value == 'Shows ads for'"), "what was typed is the line's label")
+    press("Undo")
+    XCTAssertTrue(until(label, "value != 'Shows ads for'"), "the label undone")
+  }
+
+  func until(_ element: XCUIElement, _ predicate: String, timeout: TimeInterval = 5) -> Bool {
+    XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: predicate), object: element)], timeout: timeout) == .completed
+  }
+
+  /// On the phone the inspector's sheet lies over the bar: Undo and Redo are in the sheet too.
+  func testUndoIsInTheSheetOnThePhone() throws {
+    try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "the inspector is a column beside the canvas on the iPad")
+    edit()
+    card("Ad Network").tap()
+    XCTAssertTrue(app.navigationBars["Box"].waitForExistence(timeout: 5))
+    app.navigationBars["Box"].swipeUp()
+    let undo = app.buttons["Undo in the sheet"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    XCTAssertFalse(undo.isEnabled, "nothing to undo yet")
+    shown(app.buttons["Red"]).tap()
+    XCTAssertTrue(app.buttons["Red"].waitForSelected())
+    XCTAssertTrue(undo.waitForEnabled())
+    undo.tap()
+    XCTAssertTrue(app.buttons["No colour"].waitForSelected(), "undone from the sheet")
+  }
+
   func testConnectToACardFound() {
     edit()
     card("Ad Network").tap()
@@ -124,6 +161,8 @@ import XCTest
     app.typeText("Invent")
     app.buttons["found: Inventory"].tap()
     XCTAssertTrue(line("Ad Network → Inventory").waitForExistence(timeout: 5))
+    // Once the finder has gone, its label has the keys, as after a tap.
+    XCTAssertTrue(until(app.textFields["Label"], "hasKeyboardFocus == true"), "the label has the keyboard")
   }
 
   func testConnectingCanBeCancelled() {

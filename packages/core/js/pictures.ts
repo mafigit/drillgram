@@ -41,7 +41,7 @@ export interface PictureChanged {
 }
 
 /** How much is drawn (`Level` of apps/web scene/levels.ts). */
-export type PictureLevel = 'full' | 'names' | 'bars'
+export type PictureLevel = 'full' | 'names'
 
 export interface CorePictures {
   /**

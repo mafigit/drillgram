@@ -2,7 +2,6 @@ import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { elementOf, markerOf } from '../../export/itemElement'
 import type { Pen, SvgElement } from '../../export/itemElement'
 import type { Arrowhead, DisplayItem, Paint } from '../../scene/display'
-import { levelAt } from '../../scene/levels'
 import type { Level } from '../../scene/levels'
 import type { Piece } from '../../scene/picture'
 import type { View } from './fit'
@@ -20,8 +19,8 @@ import type { LivePicture } from './livePicture'
 const SVG = 'http://www.w3.org/2000/svg'
 const XML = 'http://www.w3.org/XML/1998/namespace'
 
-/** How wide a tile is, px of the diagram: about as much of the screen at the zooms each level is for. */
-const TILE: Record<Level, number> = { full: 1024, names: 1536, bars: 4096 }
+/** How wide a tile is at a zoom, px of the diagram: the wider the further out, as about as much of the screen. */
+const tileAt = (zoom: number): number => (zoom >= 0.4 ? 1024 : zoom >= 0.27 ? 1536 : 4096)
 
 /**
  * A colour of the picture as the page has it: a variable of the theme, so that another theme draws
@@ -137,7 +136,7 @@ export class Painter {
   private draw(): void {
     const { camera, canvas } = this
     if (!camera || canvas.width === 0 || canvas.height === 0) return
-    const tile = TILE[levelAt(camera.zoom)]
+    const tile = tileAt(camera.zoom)
     const [left, top] = [Math.floor(-camera.x / camera.zoom / tile), Math.floor(-camera.y / camera.zoom / tile)]
     const [right, bottom] = [Math.ceil((canvas.width - camera.x) / camera.zoom / tile), Math.ceil((canvas.height - camera.y) / camera.zoom / tile)]
     const drawn = `${tile} ${left} ${top} ${right} ${bottom}`

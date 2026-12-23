@@ -2189,8 +2189,10 @@ history, the open log of one or a session it keeps itself.
 - **`pieces`** gives the pieces that paint in an `area` (a tile, a view port), or of some `ids`, from
   back to front, at the level of detail of a `zoom`. `free` lets go, `kept` counts.
 - **Levels of detail** (`levels.rs`, apps/web `scene/levels.ts`) are a rule of the picture: all of it
-  from a zoom of 0.4 on (10 px of small print seen at 4), the `names` from 4/15 on (every run under
-  15 px is a bar as wide as the text), `bars` below. A bar keeps the part and the data of its text.
+  from a zoom of 0.4 on (10 px of small print seen at 4), the `names` below: every run under 15 px is a
+  bar as wide as the text, with its part and data, but a name, a label and the keywords over a name, which
+  are read at every zoom as in the page (J9, J123, J130, J136, J176). How much larger they are there is up
+  to the painter.
 - **What changed** is `changesOf` (`changes.rs`, apps/web `scene/changes.ts`). Of the pieces in both
   pictures the longest run in order stays, so a card brought to the front is one `put`, not all it
   went over.

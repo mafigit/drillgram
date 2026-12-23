@@ -1,27 +1,26 @@
-import type { DisplayItem } from './display'
+import type { DisplayItem, Part } from './display'
 import type { Piece } from './picture'
 
-// How much of a live picture is drawn when its diagram is far out (#119): all of it, the names
-// alone with a bar for every other run of text, or bars alone. What is too small to tell its letters
-// is not set as text: a bar costs a painter a fraction of a run, and says that there is text. A rule of the
-// picture, not of its painter, so that every client shows the same; the core has it too
-// (packages/core src/display/levels.rs).
+// How much of a live picture is drawn when its diagram is far out (#119): all of it, or no small
+// print. That is a bar then: too small to tell its letters, it costs a painter a fraction of a run,
+// and says that there is text. A name and a label are never one: they are read at every zoom, as a
+// diagram says by them what it shows (J9, J123, J130, J136), larger there than here, which is up to
+// the painter. A rule of the picture, not of its painter, so that every client shows the same; the
+// core has it too (packages/core src/display/levels.rs).
 
-export type Level = 'full' | 'names' | 'bars'
+export type Level = 'full' | 'names'
 
-/** The smallest a run is set as text, in pixels of the screen: small, but words are still known by it, and a diagram that opens far out says what it shows. */
+/** The smallest a run is set as text, in pixels of the screen: small, but words are still known by it. */
 const READ = 4
-/** The size of a card's name (drawing.ts, `FONT.name`), the smallest text there still is at the level `names`. */
-const NAME = 15
-/** The least zoom of the levels, the first that fits taken: the small print's 10 px and a card's name seen at 4. */
-const LEVELS: readonly { level: Level; from: number }[] = [
-  { level: 'full', from: READ / 10 },
-  { level: 'names', from: READ / NAME },
-  { level: 'bars', from: 0 },
-]
+/** The size of the small print: a card's type, what runs inside it. */
+const SMALL = 10
+/** From this size on a run is no small print, whatever it says: a card's name has it (drawing.ts, `FONT.name`), a heading and what a card kept as drawn has large. */
+const LARGE = 15
+/** What is read at every zoom: names, what lines and messages say, and the keywords over a name (J176). */
+const READABLE: readonly (Part | undefined)[] = ['title', 'label', 'keywords']
 
 /** The level a diagram is drawn at, `zoom` pixels of the screen to one of its own. */
-export const levelAt = (zoom: number): Level => LEVELS.find((one) => zoom >= one.from)?.level ?? 'bars'
+export const levelAt = (zoom: number): Level => (zoom >= READ / SMALL ? 'full' : 'names')
 
 /** A run of text as a bar as wide as it, half as high as its font, where its small letters are. */
 function bar(item: Extract<DisplayItem, { type: 'text' }>): DisplayItem {
@@ -31,12 +30,13 @@ function bar(item: Extract<DisplayItem, { type: 'text' }>): DisplayItem {
   return { type: 'rect', ...(data && { data }), ...(part && { part }), x: left, y: (middle ? y : y - 0.35 * font.size) - height / 2, width, height, r: height / 4, ...(fill !== undefined && { fill }), fillOpacity: 0.35 }
 }
 
-/** Items as they are drawn at a level. */
+/** Items as they are drawn at a level. What is in a group of a name, one cut off at its card, is of the name. */
 export function itemsAt(items: readonly DisplayItem[], level: Level): readonly DisplayItem[] {
   if (level === 'full') return items
   return items.map((item) => {
+    if (READABLE.includes(item.part)) return item
     if (item.type === 'group') return { ...item, items: itemsAt(item.items, level) }
-    return item.type === 'text' && (level === 'bars' || item.font.size < NAME) ? bar(item) : item
+    return item.type === 'text' && item.font.size < LARGE ? bar(item) : item
   })
 }
 

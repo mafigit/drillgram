@@ -6445,7 +6445,8 @@ card says instead that something in Drillgram broke over it.
 Test: `apps/web/e2e/j192-looking-around-a-diagram.spec.ts`
 
 Played on both canvases of the viewer (J80): Vue Flow's, which ships, and the one that paints the
-diagram itself (`VITE_DISPLAY_CANVAS`, #105).
+diagram itself (`VITE_DISPLAY_CANVAS`, #105). And in the project `canvas` in a locked workspace of the
+editor on the latter, but for step 6: the editor leaves the view of a diagram that is in sight where it is.
 
 1. Open a file with a person, a system, a system with a colour and an icon of its own in a frame,
    and two lines, one with a label.
@@ -6505,3 +6506,31 @@ pressed, as another line does. The note is read with its link and says what it i
 figure has "Convert to Drillgram shape" under it, which is off where nothing can be changed. The
 command scrolls with the arrow keys, and is seen as it scrolls (in Chromium, the one browser that
 brings the keyboard to what scrolls); left, it begins at its start again.
+
+## J193 Moving cards on a diagram
+
+Test: `apps/web/e2e/j193-moving-cards-on-a-diagram.spec.ts`
+
+Played on both canvases of the editor: Vue Flow's, which ships, and, in the project `canvas`, the one
+that paints the diagram itself (#119).
+
+1. Open the bookshop example. Press a card, another one, one more with Ctrl; a line; a card; the empty
+   canvas. Hold Shift and draw a frame around two cards.
+2. Hold "Customer" and move it to the right, let it go; undo, redo, reload.
+3. Draw a frame around two cards and move one of them; undo. Select one card and move another one.
+4. Open "Web Shop", hold the part furthest to the left and move it further left; let it go.
+5. With a second person at the workspace, who has it open in a browser of theirs, move a card up.
+6. Lock the workspace and drag a card.
+7. On the canvas that paints the diagram: press Escape with a card in the hand. Move a card before the
+   core's part for a canvas has come. Double-click a name; press Enter on a line.
+
+Expected: one card is selected, then several; a line lets the cards go and a card the line; the frame
+selects the cards wholly in it and no line. A card goes with the hand on the grid, its lines with it,
+an outline where it will land and a guide through the cards it is in line with; let go it stays
+there, in one step to undo, and after a reload too. Selected cards go together, each to its own
+place on the grid, without an outline; one that is not selected goes alone and is selected then. The
+frame of the opened box reaches as far as the card in the hand. The move is one change of the
+history, is saved, and the other person sees the card where it was let go. A locked diagram moves as a
+whole. Escape puts the card back and nothing has happened. Before the core's part is there a card
+says so and stays under the hand's place, and as that comes it does not jump. What the canvas that
+paints the diagram does not have yet, it says.

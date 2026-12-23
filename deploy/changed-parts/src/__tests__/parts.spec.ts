@@ -2,13 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ON_GITHUB, planFor, PROJECTS, UNCALLED } from '../parts.ts'
+import { ON_GITHUB, ON_THE_CANVAS, planFor, PROJECTS, UNCALLED } from '../parts.ts'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const nothing = { unit: false, projects: [], specs: [] }
 const unit = { unit: true, projects: [], specs: [] }
 /** All that runs before a push: WebKit's and the tablet's journeys, the slowest, run whole on GitHub alone. */
-const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only', 'on-the-model'], specs: [] }
+const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only', 'on-the-model', 'canvas'], specs: [] }
 
 describe('what a change can turn red', () => {
   it('is nothing for no change, documents, the Apple apps, the chart and what only GitHub builds', () => {
@@ -17,7 +17,7 @@ describe('what a change can turn red', () => {
   })
 
   it('is the unit tests for a part of the core the web app does not call, and for a test', () => {
-    expect(planFor(['packages/core/src/session/edit.rs', 'packages/core/src/text/card.rs', 'packages/core/src/ocl/parse.rs', 'packages/core/src/wasm/full.rs', 'packages/core/src/sysml_text/parser.rs', 'packages/core/js/__tests__/session.spec.ts', 'docs/agents/core.md'])).toEqual(unit)
+    expect(planFor(['packages/core/src/keeping/files.rs', 'packages/core/src/ocl/parse.rs', 'packages/core/src/sysml_text/parser.rs', 'packages/core/js/__tests__/session.spec.ts', 'docs/agents/core.md'])).toEqual(unit)
     expect(planFor(['apps/web/src/lib/__tests__/coreBeside.spec.ts'])).toEqual(unit)
     expect(planFor(['packages/model/src/__tests__/a.spec.ts'])).toEqual(unit)
     expect(planFor(['deploy/licences/src/cli.ts'])).toEqual(unit)
@@ -27,8 +27,12 @@ describe('what a change can turn red', () => {
     for (const file of ['apps/apple/core/Cargo.lock', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Palette.swift', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Theme.swift', 'apps/apple/DrillgramKit/Tests/DrillgramKitTests/PainterTests.swift']) expect(planFor([file]), file).toEqual(unit)
   })
 
+  it('is the canvas that paints its diagram for the parts of the core nobody else asks', () => {
+    for (const file of ['packages/core/src/session/edit.rs', 'packages/core/src/text/card.rs', 'packages/core/src/display/held.rs', 'packages/core/src/wasm/full.rs']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['canvas'], specs: [] })
+  })
+
   it('is Chromium too for the core that runs beside the model in the journeys', () => {
-    for (const file of ['packages/core/src/boxes.rs', 'packages/core/src/wasm.rs', 'packages/core/js/index.ts', 'packages/core/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['chromium'], specs: [] })
+    for (const file of ['packages/core/src/boxes.rs', 'packages/core/src/wasm.rs', 'packages/core/js/index.ts', 'packages/core/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['chromium', 'canvas'], specs: [] })
   })
 
   it('leaves the slowest projects whole to GitHub, which runs them on every push before it deploys', () => {
@@ -44,7 +48,7 @@ describe('what a change can turn red', () => {
   })
 
   it('is every project with a server for the server', () => {
-    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone', 'on-the-model'], specs: [] })
+    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone', 'on-the-model', 'canvas'], specs: [] })
   })
 
   it('is everything for the app, the model, the engine, the check itself and a file no rule names', () => {
@@ -52,7 +56,7 @@ describe('what a change can turn red', () => {
   })
 
   it('is the most any of the files asks for', () => {
-    expect(planFor(['docs/a.md', 'packages/core/src/session/mod.rs', 'packages/core/src/boxes.rs']).projects).toEqual(['chromium'])
+    expect(planFor(['docs/a.md', 'packages/core/src/session/mod.rs', 'packages/core/src/boxes.rs']).projects).toEqual(['chromium', 'canvas'])
     expect(planFor(['docs/a.md', 'packages/core/src/boxes.rs', 'apps/web/src/main.ts'])).toEqual(everything)
   })
 
@@ -60,7 +64,7 @@ describe('what a change can turn red', () => {
     const journeys = ['apps/web/e2e/j3-drill-down.spec.ts', 'apps/web/e2e/j1-open-the-app.spec.ts']
     const specs = ['j1-open-the-app.spec.ts', 'j3-drill-down.spec.ts']
     expect(planFor(journeys)).toEqual({ unit: true, projects: [], specs })
-    expect(planFor([...journeys, 'packages/core/src/boxes.rs'])).toEqual({ unit: true, projects: ['chromium'], specs })
+    expect(planFor([...journeys, 'packages/core/src/boxes.rs'])).toEqual({ unit: true, projects: ['chromium', 'canvas'], specs })
     expect(planFor([...journeys, 'apps/web/src/main.ts'])).toEqual({ ...everything, specs })
     expect(planFor(journeys, () => false)).toEqual(unit)
   })
@@ -75,25 +79,26 @@ describe('the parts of the core the journeys cannot see', () => {
       .map((path) => join(folder, path))
 
   it('are used by no module of the rest but the boundary, wasm.rs', () => {
-    const folders = UNCALLED.join('|')
+    const folders = [...UNCALLED, ...ON_THE_CANVAS].join('|')
     const uses = code('packages/core/src', /\.rs$/)
       .filter((path) => !new RegExp(`src/(${folders})/`).test(path) && !/src\/(wasm|lib)\.rs$/.test(path))
       .filter((path) => new RegExp(`\\b(crate|super)::(\\{[^}]*\\b)?(${folders})\\b`).test(read(path)))
     expect(uses).toEqual([])
   })
 
-  it('are not called by the web app: it keeps histories and logs in the core, and no more', () => {
+  it('are not called by the web app: it keeps histories and logs in the core, and on the canvas that paints its diagram a picture and a session', () => {
     const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core/.test(read(path)))
-    expect(users.sort()).toEqual(['apps/web/src/lib/canvasFile.ts', 'apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreCanvas.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts', 'apps/web/src/lib/modelBeside.ts', 'apps/web/src/lib/onCanvas.ts'])
+    const canvas = ['bandInHand.ts', 'cardsInHand.ts', 'coreView.ts', 'editorCanvas.ts', 'PaintedCanvas.vue', 'viewPicture.ts'].map((name) => `apps/web/src/components/canvas/${name}`)
+    expect(users.sort()).toEqual([...canvas, 'apps/web/src/lib/canvasFile.ts', 'apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreCanvas.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts', 'apps/web/src/lib/modelBeside.ts', 'apps/web/src/lib/onCanvas.ts'].sort())
     const called = new Set([...read('apps/web/src/lib/coreBeside.ts').matchAll(/\bcore!?\??\.(\w+)/g)].map((found) => found[1]))
     expect([...called].sort()).toEqual(['canonical', 'firstDifference', 'histories'])
     // The client of the log it opens workspaces on (apps/web/src/lib/coreLog.ts); `onBroken` tells it that a core broke.
     const asked = new Set([...read('packages/core/js/workspaceLog.ts').matchAll(/\bcore\.(?!md)(\w+)/g)].map((found) => found[1]))
     expect([...asked].sort()).toEqual(['logs', 'onBroken'])
-    // What a canvas needs of it is loaded, the log goes on in it, and nobody draws or edits by it: who does has its folders leave `UNCALLED`.
+    // What a canvas needs of it is loaded, the log goes on in it, and the canvas is given where: who asks more of it has its folders leave `UNCALLED`.
     expect(code('apps/web/src', /\.(ts|vue)$/).filter((path) => /\bcanvas(There|State)\b/.test(read(path)))).toEqual(['apps/web/src/lib/coreCanvas.ts'])
-    // Where the log is there is asked by nobody; the page that opens the workspace has it moved.
-    expect(code('apps/web/src', /\.(ts|vue)$/).filter((path) => /\bcanvas\?\.place\b/.test(read(path)))).toEqual([])
-    expect(code('apps/web/src', /\.(ts|vue)$/).filter((path) => /\bstore(\.value)?\.canvas\b/.test(read(path)))).toEqual(['apps/web/src/pages/OpenWorkspace.vue'])
+    expect(code('apps/web/src', /\.(ts|vue)$/).filter((path) => /\bcanvas\?\.place\b/.test(read(path)))).toEqual(['apps/web/src/components/DiagramEditor.vue'])
+    const onTheCanvas = new Set(users.filter((path) => path.includes('/components/')).flatMap((path) => [...read(path).matchAll(/\bcore!?\??\.(\w+)/g)].map((found) => found[1])))
+    expect([...onTheCanvas].sort()).toEqual(['canvas', 'pictures', 'sessions'])
   })
 })

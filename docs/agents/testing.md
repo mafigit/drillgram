@@ -83,6 +83,15 @@ Every change is test-driven. No production code without a failing test that dema
   build of its own, so it is asked for by name and alone; a run of all projects leaves it out, and
   `bin/ci-check` runs it as a part. It goes when the flag goes. A journey about something new that
   the log keeps belongs on its list.
+- `pnpm test:e2e --project=canvas` builds the editor on the canvas that paints its diagram itself
+  (`VITE_DISPLAY_CANVAS`, with `VITE_CORE_LOG` and `VITE_CORE_CANVAS`, #119; off in all that ships) and
+  plays the journeys that canvas can do so far, named in `playwright.config.ts` (`ON_THE_PAINTED`), in
+  Chromium; `canvas-webkit` and `canvas-tablet` play the same, on GitHub alone. The list only grows, and
+  a journey on it is the same one as on Vue Flow, with no expectation less; what of a file waits is
+  named under `WAITS`. The three want a build of their own, so they are asked for by name; which canvas
+  it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`). A test that moves
+  something by the mouse itself waits for `editor.takesHands()` first: the core that does it comes
+  after the diagram is drawn.
 - Run `browser-only` with Playwright's default workers. Wrangler's local runtime serves the app
   on about one thread (some 600 requests a second; the Go server of the other projects, 14,000),
   and a test's first visit asks it some 85 files, the service worker's precache among them. At
@@ -212,7 +221,7 @@ know which one that is: it names no class of it and asks the page object for wha
 - The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
   `page.route`, as a static host would.
-- A journey about looking at a diagram is played on both canvases (`VIEWERS` in
+- A journey about looking at a diagram is played on both canvases (`LOOKED_AT` in
   `e2e/support/viewer.ts`): Vue Flow's, and the one that paints a view's picture itself
   (`VITE_DISPLAY_CANVAS`, a second viewer on port 4176, #105). J192 is; what only the painted one
   has, a test asks for under `painted`. There a text is an SVG `<text>` in its

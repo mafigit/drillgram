@@ -6,16 +6,16 @@
 // build draws with it, and the core has it linked in.
 
 /** Every project of the journeys (apps/web/playwright.config.ts), in the order they run. */
-export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model'] as const
+export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet'] as const
 export type Project = (typeof PROJECTS)[number]
 
 /**
  * The projects that run whole on GitHub alone, not before a push: on Linux WebKit takes about five
- * times as long a step as Chromium, and these two were 30 of the check's 49 minutes (2026-12-22).
+ * times as long a step as Chromium, and `webkit` and `tablet` were 30 of the check's 49 minutes (2026-12-22).
  * GitHub runs them on every push, and deploys nothing when one fails. A journey that changed runs
  * in them before a push too.
  */
-export const ON_GITHUB: readonly Project[] = ['webkit', 'tablet']
+export const ON_GITHUB: readonly Project[] = ['webkit', 'tablet', 'canvas-webkit', 'canvas-tablet']
 
 export interface Plan {
   /** The unit tests of every package, the types and the licences of the packages, and the server's and the crates' own tests, which run while the image is built. */
@@ -36,7 +36,9 @@ const UNIT = { unit: true, projects: [] }
 const NOTHING = { unit: false, projects: [] }
 
 /** The folders of packages/core/src the web app does not call; `parts.spec.ts` holds it. */
-export const UNCALLED = ['canvas', 'display', 'import', 'keeping', 'ocl', 'room', 'scene', 'session', 'sysml_text', 'text', 'tutorial', 'wasm']
+export const UNCALLED = ['import', 'keeping', 'ocl', 'room', 'sysml_text', 'tutorial']
+/** Those only the canvas that paints its diagram asks for something (apps/web/src/components/canvas/PaintedCanvas.vue): its picture and what a hand does. */
+export const ON_THE_CANVAS = ['canvas', 'display', 'scene', 'session', 'text', 'wasm']
 
 /** The first rule that names a file holds. */
 const RULES: readonly Rule[] = [
@@ -58,15 +60,15 @@ const RULES: readonly Rule[] = [
   { files: /^packages\/core\/crates\.txt$/, ...UNIT },
   // The parts of the core the web app does not call: it keeps the log of the open workspace in the
   // core (apps/web/src/lib/coreLog.ts) or histories beside its own (coreBeside.ts), and nothing
-  // else, and no module of the reducer uses these. Where a build holds what a canvas needs of the
-  // core (apps/web/src/lib/coreCanvas.ts) the log goes on in that, which asks nothing else of it yet.
-  // `parts.spec.ts` holds both.
+  // else, and no module of the reducer uses these. `parts.spec.ts` holds both.
   { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
+  // The canvas that paints its diagram is in no build but that of its own projects.
+  { files: new RegExp(`^packages/core/src/(${ON_THE_CANVAS.join('|')})/`), unit: true, projects: ['canvas', 'canvas-webkit', 'canvas-tablet'] },
   // The rest of the core runs beside the model in the journeys, which fail on a difference. It is
   // the same WebAssembly in every browser, and in no build that is shipped: Chromium says it all.
-  { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium'] },
+  { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium', 'canvas'] },
   // The build without a server has none.
-  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model'] },
+  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet'] },
 ]
 
 const EVERYTHING = { unit: true, projects: PROJECTS }

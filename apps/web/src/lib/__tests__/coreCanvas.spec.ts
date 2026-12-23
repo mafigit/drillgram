@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID } from '@drillgram/model'
-import { shallowRef } from 'vue'
+import { ref, shallowRef } from 'vue'
 import type * as CoreCanvas from '../coreCanvas'
 import type { OnCanvas } from '../onCanvas'
 
@@ -116,7 +116,7 @@ describe("the core's canvas build", () => {
   })
 
   /** The log of the open workspace, as the store has it (lib/onCanvas.ts). */
-  const aLog = () => ({ place: shallowRef(), moveTo: vi.fn<OnCanvas['moveTo']>(async () => {}), stay: vi.fn() })
+  const aLog = () => ({ place: shallowRef(), gone: ref(false), moveTo: vi.fn<OnCanvas['moveTo']>(async () => {}), stay: vi.fn() })
 
   it('takes over the log of the workspace once it is there, in the quiet moments of the browser', async () => {
     const log = aLog()

@@ -3,6 +3,8 @@
 // here, the only place that names the parts of a canvas. A second canvas is a second list of
 // them, not a second journey. `src/lib/__tests__/journeysByMeaning.spec.ts` keeps it so.
 
+import { PAINTED } from './asked.ts'
+
 /** The parts of a canvas. Each is a CSS selector, but the last: a class. */
 export type CanvasParts = {
   /** What shows the diagram: its box is all there is to see of it, its ground lies under the cards. */
@@ -60,6 +62,8 @@ export type CanvasParts = {
   /** The arrowhead of a line to the frame of the opened box. */
   boundaryArrow: string
 
+  /** The surface once a hand can move what is on it. */
+  movable: string
   /** The class of a card or a line that is selected. */
   selected: string
 }
@@ -95,6 +99,7 @@ export const VUE_FLOW: CanvasParts = {
   waitingLabel: '.edge-label:not(.is-legible) .vue-flow__edge-text',
   boundaryArrow: '#boundary-arrow path',
 
+  movable: '.vue-flow',
   selected: 'selected',
 }
 
@@ -103,7 +108,7 @@ export const VUE_FLOW: CanvasParts = {
  * that finds nothing would pass where a journey expects there to be none.
  */
 const none = (why: string) => `:not-on-this-canvas("${why}")`
-const PAINTED = 'painted, no element of its card or its line'
+const AS_PAINTED = 'painted, no element of its card or its line'
 const NOT_YET = 'not there yet (#105)'
 
 /**
@@ -118,18 +123,18 @@ export const DISPLAY_LIST: CanvasParts = {
   empty: '[data-testid=canvas-pane]',
   panel: '.vue-flow__panel:not(.pointer-events-none)',
   titleRow: '.view-title-panel',
-  far: none(`cards change by a level of detail, ${PAINTED}`),
+  far: none(`cards change by a level of detail, ${AS_PAINTED}`),
   farLabels: none(NOT_YET),
 
   card: '.canvas-card',
   cardName: none('its words are not told apart from the card\'s other words'),
-  shape: none(PAINTED),
-  outline: none(PAINTED),
+  shape: none(AS_PAINTED),
+  outline: none(AS_PAINTED),
   text: '.canvas-text',
   description: '.canvas-text:not(.is-note)',
-  drawnText: none(PAINTED),
-  nameRow: none(PAINTED),
-  icon: none(PAINTED),
+  drawnText: none(AS_PAINTED),
+  nameRow: none(AS_PAINTED),
+  icon: none(AS_PAINTED),
   handle: none(NOT_YET),
   frameName: none('the name is all there is to press of a frame'),
 
@@ -140,8 +145,10 @@ export const DISPLAY_LIST: CanvasParts = {
   litLabel: none(NOT_YET),
   pointedLabel: none(NOT_YET),
   waitingLabel: none(NOT_YET),
-  boundaryArrow: none(PAINTED),
+  boundaryArrow: none(AS_PAINTED),
 
+  // The core that does it comes once the diagram is drawn.
+  movable: '.display-canvas[data-movable]',
   selected: 'selected',
 }
 
@@ -149,4 +156,4 @@ export const DISPLAY_LIST: CanvasParts = {
 export const CANVASES = [VUE_FLOW, DISPLAY_LIST]
 
 /** The canvas the journeys are played on: the one place that says so. */
-export const TODAYS_CANVAS: CanvasParts = VUE_FLOW
+export const TODAYS_CANVAS: CanvasParts = PAINTED ? DISPLAY_LIST : VUE_FLOW

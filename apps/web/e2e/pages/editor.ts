@@ -829,8 +829,14 @@ export class DiagramEditor {
     await this.page.keyboard.press('Enter')
   }
 
+  /** A hand can move what is on the canvas: at once on Vue Flow's, once its part of the core is there on the one that paints. */
+  async takesHands(): Promise<void> {
+    await expect(this.canvas.locator(this.parts.movable), 'What is on the canvas can be moved').toHaveCount(1)
+  }
+
   /** Drag a card by an offset; `grip` is where it is held, as parts of its width and height (the middle by default). */
   async move(name: string, by: { x: number; y: number }, grip = { x: 0.5, y: 0.5 }): Promise<void> {
+    await this.takesHands()
     const box = await this.element(name).boundingBox()
     if (!box) throw new Error(`Element "${name}" is not visible`)
     const start = { x: box.x + box.width * grip.x, y: box.y + box.height * grip.y }
@@ -846,6 +852,7 @@ export class DiagramEditor {
    * the diagram is shown smaller). Let go with `page.mouse.up()`.
    */
   async hold(name: string, by: { x: number; y: number }, scale = 1): Promise<void> {
+    await this.takesHands()
     const box = await this.element(name).boundingBox()
     if (!box) throw new Error(`Element "${name}" is not visible`)
     const grab = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
@@ -861,6 +868,7 @@ export class DiagramEditor {
 
   /** Drag a card by its middle and let it go over the middle of another one: a sticky note is stuck on it so. */
   async dropOnto(name: string, target: string): Promise<void> {
+    await this.takesHands()
     const from = await this.element(name).boundingBox()
     const to = await this.element(target).boundingBox()
     if (!from || !to) throw new Error(`"${name}" or "${target}" is not visible`)
@@ -1597,6 +1605,14 @@ export class DiagramEditor {
     await expect(this.page.getByRole('menuitemradio')).toHaveCount(0)
   }
 
+  /** Open a workspace file (J64) of this name with these entries of its log: "Import workspace" in the menu of the workspaces. */
+  async importWorkspace(name: string, entries: object[]): Promise<void> {
+    await this.workspace.click()
+    const choosing = this.page.waitForEvent('filechooser')
+    await this.page.getByRole('menuitem', { name: 'Import workspace' }).click()
+    await (await choosing).setFiles({ name: 'workspace.drillgram.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ format: 'drillgram-workspace', version: 1, name, entries })) })
+  }
+
   /** Lock or unlock the workspace in this browser (J66): "Lock" in the menu "More". */
   async toggleLock(): Promise<void> {
     await this.moreButton.click()
@@ -1845,6 +1861,7 @@ export class DiagramEditor {
 
   /** Select cards by drawing a frame around them on the canvas, with Shift held. */
   async selectFrame(names: string[]): Promise<void> {
+    await this.takesHands()
     const boxes = await Promise.all(names.map((name) => this.element(name).boundingBox()))
     const found = boxes.filter((box) => box !== null)
     if (found.length !== names.length) throw new Error('Not every card is visible')

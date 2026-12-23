@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import type { Options } from './e2e/fixtures.ts'
+import { asked, ON_THE_CANVAS, PAINTED } from './e2e/support/asked.ts'
 import { displayViewerPort, displayViewerURL, viewerPort, viewerURL } from './e2e/support/viewer.ts'
 
 const port = 4173
@@ -24,11 +25,9 @@ const PEER_TO_PEER = {
 }
 
 /**
- * The projects asked for on the command line (`--project=webkit`); none means all of them.
  * A run of one project starts only the server that project is tested against: CI runs the
  * projects side by side (bin/ci-check), and each would else build and start both.
  */
-const asked = process.argv.flatMap((arg, at, all) => (arg.startsWith('--project=') ? [arg.slice('--project='.length)] : arg === '--project' ? [all[at + 1] ?? ''] : []))
 const runs = (withoutServer: boolean) => asked.length === 0 || asked.some((name) => (name === 'browser-only') === withoutServer)
 /**
  * The project `on-the-model`: the journeys about what a workspace's log keeps, in Chromium, on the app
@@ -41,6 +40,14 @@ const onTheModel = asked.includes(ON_THE_MODEL)
 if (onTheModel) {
   if (asked.some((name) => name !== ON_THE_MODEL)) throw new Error(`The project ${ON_THE_MODEL} runs on a build of its own: ask for it alone.`)
   process.env.VITE_CORE_LOG = '0'
+}
+/** What the editor on the canvas that paints its diagram plays so far (support/asked.ts): the list only grows, until it is all of them. */
+const ON_THE_PAINTED = /j(1-open-the-app|4-edit-safely|11-command-palette|23-snap-to-a-free-place|26-cards-snap-and-line-up|27-equal-distances|93-title-says-type-and-scope|192-looking-around-a-diagram|193-moving-cards-on-a-diagram)\.spec\.ts$/
+/** What of these waits, by name, for a card's tools on it: its name written in its place, "More actions" near. */
+const WAITS = /J4 Rename, move and delete can each|J93 A view drawn in C4 is titled/
+if (PAINTED) {
+  if (asked.some((name) => !ON_THE_CANVAS.includes(name))) throw new Error(`The projects ${ON_THE_CANVAS.join(', ')} run on a build of their own: ask for them alone.`)
+  Object.assign(process.env, { VITE_DISPLAY_CANVAS: '1', VITE_CORE_LOG: '1', VITE_CORE_CANVAS: '1' })
 }
 /** A worker reads this file too, without the command line, and looks for the project it was started for. */
 const inWorker = process.env.TEST_WORKER_INDEX !== undefined
@@ -107,6 +114,13 @@ export default defineConfig<Options>({
           },
         ]
       : []),
+    ...(PAINTED || inWorker
+      ? [
+          { name: 'canvas', testMatch: ON_THE_PAINTED, grepInvert: WAITS, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
+          { name: 'canvas-webkit', testMatch: ON_THE_PAINTED, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['Desktop Safari'] } },
+          { name: 'canvas-tablet', testMatch: ON_THE_PAINTED, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
+        ]
+      : []),
   ],
   // Build once; the server gives out the production bundle and answers the API, on a database
   // of its own, so the tests see what users get. Asked to stop, not killed: its database goes
@@ -121,8 +135,8 @@ export default defineConfig<Options>({
             timeout: 180_000,
             gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 10_000 },
           },
-          // The viewer (J80): files for a static host, after the build above. It has no log.
-          ...(onTheModel
+          // The viewer (J80): files for a static host, after the build above. It has no log, and both of its canvases have the project `chromium`.
+          ...(onTheModel || PAINTED
             ? []
             : [
                 {

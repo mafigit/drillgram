@@ -73,6 +73,9 @@ jobs:
           - part: phone
           - part: browser-only
           - part: on-the-model
+          - part: canvas
+          - part: canvas-webkit
+          - part: canvas-tablet
     env:
       # The image a job builds in one step and checks with in the next: one of its own, also
       # where the jobs of a run share a machine.

@@ -1,0 +1,189 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, openView } from '@drillgram/model'
+import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { CanvasCore } from '@drillgram/core'
+import { loadCanvasCore } from '@drillgram/core/canvas'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { CanvasPlace } from '../../../lib/onCanvas'
+import { CORPUS_MEASURE } from '../../../scene/__tests__/corpusMeasure'
+import type { Piece } from '../../../scene/picture'
+import { bandInHand } from '../bandInHand'
+import { CoreView } from '../coreView'
+import type { IconsKnown } from '../coreView'
+import type { CanvasSeen } from '../editorCanvas'
+import { pageDraws } from '../livePicture'
+import type { Picture } from '../../../scene/picture'
+import { ViewPicture } from '../viewPicture'
+
+vi.mock('../../../export/measurer', () => ({ facesReady: () => true, measureNow: () => CORPUS_MEASURE }))
+
+// The picture of an editor's canvas (viewPicture.ts), which the page draws and then the core keeps,
+// of a view of the open log (coreView.ts): asked of the core for a canvas itself.
+let core: CanvasCore
+beforeAll(async () => {
+  core = await loadCanvasCore(new Uint8Array(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_canvas.wasm'))))
+})
+
+const AT = '2026-01-01T09:00:00.000Z'
+const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
+const NO_ICONS: IconsKnown = { iconTitles: {}, iconRatios: {}, icons: {} }
+
+/** A log of the core and the same workspace of the model, with what is done to both. */
+function world(...events: WorkspaceEvent[]) {
+  const opened = core.logs.open({ head: 0, entries: [] })
+  if ('unported' in opened) throw new Error(opened.unported)
+  const handle = opened.log
+  let [workspace, made]: [Workspace, number] = [emptyWorkspace(), 0]
+  const it = {
+    place: { core, log: handle, take: vi.fn() } as CanvasPlace,
+    get workspace() {
+      return workspace
+    },
+    do(event: WorkspaceEvent) {
+      core.logs.give(handle, { do: 'change', event, at: AT, id: `e${++made}` })
+      workspace = applyEvent(workspace, event)
+    },
+    seen: (more: Partial<CanvasSeen> = {}): CanvasSeen => ({ workspace, view: ROOT_VIEW_ID, lens: { focus: [], hidden: [] }, notesHidden: false, input: () => undefined as never, routes: new Map(), frameRoutes: new Map(), icons: undefined, ...more }),
+  }
+  for (const event of events) it.do(event)
+  return it
+}
+const drawn = (workspace: Workspace) =>
+  pageDraws(openView(workspace, ROOT_VIEW_ID), ROOT_VIEW_ID, { reader: { hidden: new Set<string>(), notesHidden: false }, labelSize: () => ({ width: 0, height: 0 }), routes: new Map(), frameRoutes: new Map(), decisions: new Map(), iconTitle: (name: string) => name }, () => undefined) as Picture
+afterEach(() => expect(core.pictures.kept(), 'every picture was let go of').toBe(0))
+
+describe('a view of the open log in the core', () => {
+  it('says all of its picture first, then what became of it, and nothing where nothing did', () => {
+    const it = world(add('Shop'), add('Bank'))
+    const view = new CoreView(it.place)
+    expect(view.hand).toBeUndefined()
+    const seen = it.seen()
+    expect(view.keep(seen, false, NO_ICONS).put.map(({ id }) => id)).toEqual(it.workspace.model.objects.map(({ id }) => `card:${id}`))
+    expect(view.keep(seen, false, NO_ICONS)).toMatchObject({ gone: [], put: [] })
+    const [shop, bank] = it.workspace.model.objects.map(({ id }) => id)
+    it.do({ type: 'objectRenamed', object: bank!, name: 'Payments' })
+    expect(view.keep(it.seen(), false, NO_ICONS).put.map(({ id }) => id)).toEqual([`card:${bank}`])
+    it.do({ type: 'objectsRemoved', objects: [shop!] })
+    expect(view.keep(it.seen(), false, NO_ICONS).gone.map(({ id }) => id)).toEqual([`card:${shop}`])
+    view.hand!.take()
+    expect(it.place.take).toHaveBeenCalledOnce()
+    view.free()
+  })
+
+  it('knows which lines are laid otherwise than in the picture, for as long as cards are held', () => {
+    const it = world(add('Shop'))
+    const view = new CoreView(it.place)
+    expect(view.laid(it.seen())).toEqual({})
+    const [a, b, c] = [1, 2, 3].map((n) => ({ route: [{ x: n, y: 0 }], labelAt: undefined }))
+    const routes = new Map([['a', a!], ['b', b!]]) as unknown as CanvasSeen['routes']
+    const seen = it.seen({ routes })
+    view.keep(seen, false, NO_ICONS)
+    expect(view.laid(seen)).toEqual({})
+    // The same said again in another map is no other line.
+    expect(view.laid({ ...seen, routes: new Map(structuredClone([...routes])) })).toEqual({})
+    const other = new Map([['a', a!], ['c', c!]]) as unknown as CanvasSeen['routes']
+    expect(view.laid({ ...seen, routes: other, frameRoutes: other })).toEqual({ routes: { c, b: null }, frameRoutes: { a, c } })
+    view.free()
+  })
+})
+
+describe('the picture of an editor', () => {
+  const ids = (pieces: readonly { id: string }[]) => pieces.map(({ id }) => id)
+
+  it('goes from the page to the core and back without a piece lost, each as whoever draws it has it', () => {
+    const it = world(add('Shop'), add('Bank'))
+    const picture = new ViewPicture()
+    picture.show(drawn(it.workspace))
+    expect(ids(picture.keep().put)).toEqual(ids(picture.things))
+    const byPage = picture.things
+    const view = new CoreView(it.place)
+    const edition = picture.edition.value
+    picture.keptBy(core, view.keep(it.seen(), false, NO_ICONS))
+    expect(picture.edition.value).not.toBe(edition)
+    const { gone, put } = picture.keep()
+    expect(gone).toEqual([])
+    expect(picture.things).toEqual(core.pictures.pieces(view.hand!.picture, {}, 1).pieces)
+    // What both draw alike is the object it was, and is not painted anew.
+    const again = new Set(put.map(({ id }) => id))
+    for (const [at, piece] of picture.things.entries()) if (!again.has(piece.id)) expect(piece).toBe(byPage[at])
+    expect(picture.keep()).toEqual({ gone: [], put: [], arrowheads: [] })
+    expect(ids(picture.only([picture.things[1]!.id], 1))).toEqual([picture.things[1]!.id])
+    expect(ids(picture.pieces({ x: -5000, y: -5000, width: 10_000, height: 10_000 }, 0.3).pieces)).toEqual(ids(picture.things))
+    // The core broke: the page draws again.
+    it.do(add('Store'))
+    picture.show(drawn(it.workspace))
+    picture.keep()
+    expect(picture.things).toEqual(drawn(it.workspace).pieces)
+    expect(ids(picture.only([`card:${it.workspace.model.objects[2]!.id}`], 1))).toHaveLength(1)
+    view.free()
+  })
+
+  it('is after every change what the core keeps, and what nothing became of is the object it was', () => {
+    // Twenty cards: a change of one is put in, a change of many asked for whole.
+    const it = world(...Array.from({ length: 20 }, (_, at) => add(`System ${at}`)))
+    const objects = it.workspace.model.objects.map(({ id }) => id)
+    const picture = new ViewPicture()
+    const view = new CoreView(it.place)
+    const keep = (seen = it.seen()) => picture.keptBy(core, view.keep(seen, false, NO_ICONS))
+    keep()
+    picture.keep()
+    const steps: WorkspaceEvent[][] = [
+      [{ type: 'objectRenamed', object: objects[3]!, name: 'Third' }],
+      [{ type: 'connected', view: ROOT_VIEW_ID, from: objects[0]!, to: objects[1]!, label: 'asks' }],
+      [{ type: 'objectsRemoved', objects: [objects[5]!] }],
+      objects.slice(6).map((object) => ({ type: 'objectRenamed', object, name: `${object} anew` })),
+      [add('One more')],
+      // Two at once before the canvas asks.
+      [{ type: 'objectRenamed', object: objects[1]!, name: 'First' }],
+    ]
+    for (const [at, events] of steps.entries()) {
+      const before = new Map(picture.things.map((piece) => [piece.id, piece]))
+      for (const event of events) it.do(event)
+      keep()
+      if (at === steps.length - 1) {
+        it.do({ type: 'objectRenamed', object: objects[2]!, name: 'Second' })
+        keep()
+      }
+      const { gone, put } = picture.keep()
+      const now = core.pictures.pieces(view.hand!.picture, {}, 1).pieces as Piece[]
+      expect(picture.things, `step ${at}`).toEqual(now)
+      const said = new Set(put.map(({ id }) => id))
+      for (const piece of picture.things) if (!said.has(piece.id)) expect(piece, `step ${at}: ${piece.id}`).toBe(before.get(piece.id))
+      expect(gone.length + put.length, `step ${at}`).toBeGreaterThan(0)
+      expect(gone.map(({ id }) => id).filter((id) => ids(now).includes(id))).toEqual([])
+    }
+    view.free()
+  })
+})
+
+describe('a band drawn around cards', () => {
+  const cards = [{ id: 'a', x: 0, y: 0, width: 100, height: 50 }, { id: 'b', x: 200, y: 0, width: 100, height: 50 }]
+  const drawnOn = (has: CanvasCore | undefined) => {
+    const said = { shown: [] as unknown[], selected: [] as string[][], refused: [] as string[] }
+    const grip = bandInHand({ x: 10, y: 10 }, { core: () => has, gone: () => false, camera: () => ({ x: 20, y: 20, zoom: 0.5 }), cards: () => cards, show: (band) => void said.shown.push(band), select: (ids) => void said.selected.push([...ids]), refuse: (why) => void said.refused.push(why) })
+    return { grip, said }
+  }
+
+  it('selects those wholly in it as it grows, and is gone when it is let go of', () => {
+    const { grip, said } = drawnOn(core)
+    grip.move({ x: 10, y: 11 })
+    expect(said.shown).toEqual([])
+    grip.move({ x: 60, y: 60 })
+    grip.move({ x: 75, y: 60 })
+    grip.move({ x: 200, y: 60 })
+    expect(said.selected).toEqual([[], ['a'], ['a', 'b']])
+    expect(said.shown.at(-1)).toEqual({ x: 10, y: 10, width: 190, height: 50 })
+    grip.drop({ x: 200, y: 60 })
+    grip.move({ x: 5, y: 5 })
+    expect([said.shown.at(-1), said.selected.length]).toEqual([undefined, 3])
+  })
+
+  it('says why it is none while the core is not there', () => {
+    const { grip, said } = drawnOn(undefined)
+    grip.move({ x: 60, y: 60 })
+    grip.move({ x: 90, y: 60 })
+    grip.drop({ x: 90, y: 60 })
+    expect([said.refused, said.shown]).toEqual([[expect.stringContaining('still loading')], []])
+  })
+})

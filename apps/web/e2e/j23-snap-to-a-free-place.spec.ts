@@ -27,6 +27,7 @@ test('J23 A card dropped on another one lands on the previewed free place', asyn
   await expect(preview).toHaveCount(0)
 
   // Hold Billing right on top of Online Shop.
+  await editor.takesHands()
   const shopBox = await boxOf(shop)
   const from = await boxOf(billing)
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)

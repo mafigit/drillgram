@@ -2,7 +2,7 @@ import { test, expect } from './fixtures.ts'
 import type { Locator, Page } from '@playwright/test'
 import { DiagramEditor } from './pages/editor.ts'
 import { cardAt, largeDiagram } from './support/largeDiagram.ts'
-import { VIEWERS } from './support/viewer.ts'
+import { LOOKED_AT } from './support/viewer.ts'
 
 // J192 Looking around a diagram: docs/journeys.md#j192-looking-around-a-diagram
 // The same on both canvases: Vue Flow's, and the one that paints the view's picture (#105).
@@ -156,10 +156,30 @@ const written = file(
   [{ id: 'landscape', positions: { shop: { x: 0, y: 0 }, note: { x: 280, y: 200 }, cloud: { x: 500, y: 0 } }, sizes: { shop: { width: 320, height: 240 } }, attached: { note: 'shop' }, connections: [] }],
 )
 
-async function open(page: Page, { url, parts }: (typeof VIEWERS)[number], file: string): Promise<DiagramEditor> {
+async function open(page: Page, { url, parts }: (typeof LOOKED_AT)[number], file: string): Promise<DiagramEditor> {
+  if (url === undefined) return openLocked(page, new DiagramEditor(page, parts), file)
   await page.route(`${url}/diagram.json`, (route) => route.fulfill({ contentType: 'application/json', body: file }))
   await page.goto(`${url}/viewer.html?src=diagram.json`)
   return new DiagramEditor(page, parts)
+}
+
+/**
+ * The same in the editor, in a workspace of its own that is locked: nothing is changed, as in the viewer.
+ * The editor leaves the view of a diagram that is in sight where it is; the viewer always shows it as
+ * "Fit to screen" does, so that is pressed here.
+ */
+async function openLocked(page: Page, editor: DiagramEditor, file: string): Promise<DiagramEditor> {
+  const { name, view, workspace } = JSON.parse(file) as { name: string; view: string; workspace: object }
+  await editor.open()
+  const from = page.url()
+  await editor.importWorkspace(name, [{ id: 'brought', type: 'change', at: '2026-11-27T09:00:00.000Z', event: { type: 'workspaceBrought', workspace } }])
+  await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
+  await expect(editor.cards.first()).toBeVisible()
+  await editor.toggleLock()
+  await page.goto(`${page.url()}/view/${view}`)
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+  await page.getByRole('button', { name: 'Fit to screen' }).click()
+  return editor
 }
 
 /**
@@ -178,7 +198,7 @@ async function expectInSight(text: Locator): Promise<void> {
   }).toPass({ timeout: 10_000 })
 }
 
-for (const on of VIEWERS) {
+for (const on of LOOKED_AT) {
   const { painted } = on
   test.describe(`on ${on.canvas}`, () => {
     test('J192 A diagram is shown whole, and moves and zooms under the hand', async ({ page, hasTouch, consoleErrors }) => {
@@ -249,6 +269,7 @@ for (const on of VIEWERS) {
     })
 
     test('J192 A diagram opens as "Fit to screen" shows it, however late its lines are laid', async ({ page }) => {
+      test.skip(on.url === undefined, 'The editor leaves the view of a diagram that is in sight where it is')
       // The engine that lays them comes when the rest has long been there.
       await page.route('**/*.wasm', async (route) => {
         await new Promise((later) => setTimeout(later, 1500))
@@ -494,7 +515,7 @@ for (const on of VIEWERS) {
   })
 }
 
-for (const on of VIEWERS) {
+for (const on of LOOKED_AT) {
   const { painted } = on
   test.describe(`on ${on.canvas}, what stands on it`, () => {
     test('J192 The minimap shows the whole diagram small, and moves the view', async ({ page, hasTouch, consoleErrors }) => {
@@ -779,7 +800,7 @@ for (const on of VIEWERS) {
 }
 
 test('J192 What is painted takes the colours of the theme, and a card of a colour of its own stays light', async ({ page }) => {
-  const painted = VIEWERS.find((viewer) => viewer.painted)!
+  const painted = LOOKED_AT.find((one) => one.painted)!
   await page.emulateMedia({ colorScheme: 'light' })
   const viewer = await open(page, painted, small)
   const look = (words: string) =>
@@ -798,6 +819,7 @@ test('J192 What is painted takes the colours of the theme, and a card of a colou
   const [shop, billing] = [await look('Online Shop'), await look('Billing')]
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.reload()
+  await expect(viewer.canvas.getByText('Online Shop', { exact: true }).first()).toBeVisible()
   await expect.poll(async () => (await look('Online Shop')).ground).not.toBe(shop.ground)
   expect((await look('Online Shop')).ink).not.toBe(shop.ink)
   expect(await look('Billing')).toEqual(billing)

@@ -305,6 +305,8 @@ describe('the painter', () => {
         asked.push({ area, zoom })
         return { level: 'full', pieces: [] }
       },
+      things: [],
+      only: () => [],
     }
     const it = new Painter(document.createElementNS(NS, 'svg'), pen, elsewhere)
     expect(it.show()).toBe(arrowheads)

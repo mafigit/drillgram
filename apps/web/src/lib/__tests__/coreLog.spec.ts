@@ -208,6 +208,35 @@ describe('what the core cannot do', () => {
     expect(await log.dispatchSaved(add('Shop'), AT)).toBe(true)
   })
 
+  it('a change that is only tried is not made: what it would do is said, and one it refuses is left to be refused when it is made', async () => {
+    const { deps, problems, shown, saves } = page()
+    const log = await coreLog.openCoreLog(deps)
+    log.dispatch(add('Shop'), AT)
+    const [before, told, saved] = [log.history, shown.length, saves.length]
+    const tried = log.tried(add('Bank'), ROOT_VIEW_ID)
+    expect(tried.changed).toBe(true)
+    expect(Object.keys(tried.view!.positions)).toEqual(['Shop', 'Bank'])
+    expect(log.tried({ type: 'objectRenamed', object: 'Shop', name: 'Shop' }, ROOT_VIEW_ID)).toEqual({ changed: false })
+    expect(log.wouldSay({ type: 'objectRenamed', object: 'Shop', name: 'Mall' })).toBe('Renamed "Shop" to "Mall"')
+    expect(log.tried(STRANGE, ROOT_VIEW_ID)).toEqual({ changed: true })
+    expect(log.history).toBe(before)
+    expect([shown.length, saves.length, problems]).toEqual([told, saved, []])
+  })
+
+  it('a core that breaks over a change that is only tried ends the log as well', async () => {
+    noise()
+    const { deps, problems } = page()
+    const log = await coreLog.openCoreLog(deps)
+    const { logs } = await core.coreThere()
+    vi.spyOn(logs, 'tried').mockImplementation(() => {
+      throw new WebAssembly.RuntimeError('unreachable')
+    })
+    expect(log.tried(add('Shop'), ROOT_VIEW_ID)).toEqual({ changed: false })
+    expect(log.wouldSay(add('Shop'))).toBe('')
+    log.dispatch(add('Shop'), AT)
+    expect(problems).toEqual(['broken'])
+  })
+
   it('a core that breaks at a change ends the log: said once, and what waits stays in the outbox', async () => {
     const told = noise()
     const { deps, problems, saves } = page()

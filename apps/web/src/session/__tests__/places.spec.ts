@@ -8,6 +8,7 @@ import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, openView } from '@drillgram/m
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { readSysmlDiagram } from '@drillgram/model/sysml-text'
 import { newCardPlace } from '../../components/canvas/cardPlace'
+import { triedOn } from '../../lib/tried'
 import { linesOfView } from '../../scene/lines'
 import { attachedOf, cardsAround, linesAmong } from '../places'
 import type { Opened } from '../places'
@@ -108,6 +109,9 @@ describe('a card named as what every object of JavaScript has, beside a note stu
     expect(cardsAround(opened, 'Here').map(({ id }) => id)).toEqual(['Here', 'constructor'])
     const seen = { selected: [], camera: { x: 100, y: 100, zoom: 0.5 }, room: { width: 1440, height: 850 }, panels: () => [], frames: [] }
     // A card is 220 wide, and the next one goes 100 further.
-    expect(newCardPlace(opened, { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'New' }, seen)).toEqual({ at: { x: 920, y: 0 } })
+    const added: WorkspaceEvent = { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'New' }
+    expect(newCardPlace(opened, added, seen, (event, view) => triedOn(workspace, event, view))).toEqual({ at: { x: 920, y: 0 } })
+    // One that the log would refuse has no place: the log says so when it is made.
+    expect(newCardPlace(opened, added, seen, () => ({ changed: true }))).toEqual({})
   })
 })

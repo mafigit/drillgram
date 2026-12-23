@@ -184,3 +184,29 @@ describe("the core's file", () => {
     expect(new Set(names)).toEqual(new Set(['@/lib/coreFile']))
   })
 })
+
+describe("the model's reducer", () => {
+  // What applies or says a change in TypeScript (packages/model's events.ts and history.ts).
+  const REDUCER = ['applyEvent', 'describeEvent', 'changeWords', 'record', 'replay', 'replayFrom', 'parseHistory', 'changeEntry', 'commentEntry', 'moveEntry', 'restoreEntry', 'solution']
+
+  // docs/agents/core.md, "What still asks the model's reducer": this list only gets shorter.
+  it('is asked by these alone: with the log on the core, a page is to need none of it', () => {
+    const src = join(process.cwd(), 'src')
+    const asking = readdirSync(src, { recursive: true, encoding: 'utf8' })
+      .filter((path) => /\.(ts|vue)$/.test(path) && !path.includes('__tests__'))
+      .filter((path) => {
+        const imports = [...readFileSync(join(src, path), 'utf8').matchAll(/import \{([^}]*)\} from '@drillgram\/model'/g)].flatMap((found) => found[1]!.split(','))
+        return imports.some((name) => REDUCER.includes(name.trim().split(' as ')[0]!))
+      })
+    expect(asking.sort()).toEqual([
+      // The log where the build says no `VITE_CORE_LOG`, and the check of one by the other.
+      ...['lib/coreBeside.ts', 'lib/modelBeside.ts'],
+      'lib/landscapes.ts',
+      'lib/localWorkspace.ts',
+      'lib/tried.ts',
+      'lib/workspaceLog.ts',
+      'session/memoryStore.ts',
+      ...['tutorials/c4/lesson.ts', 'tutorials/c4/parts.ts', 'tutorials/c4/seeds.ts'],
+    ])
+  })
+})

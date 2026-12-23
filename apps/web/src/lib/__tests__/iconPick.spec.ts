@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, addObject, applyEvent, describeEvent, emptyWorkspace } from '@drillgram/model'
-import type { Workspace } from '@drillgram/model'
+import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { catalogueSets, iconPick } from '../iconPick'
 
 // Picking a custom icon (#104): an icon of a library is copied into the workspace and put on the
@@ -9,10 +9,12 @@ import { catalogueSets, iconPick } from '../iconPick'
 const svg = (d: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${d}"/></svg>`
 const ACME = { prefix: 'acme', name: 'Acme symbols', licence: 'Own work' }
 const shop = (): Workspace => addObject(emptyWorkspace(), ROOT_VIEW_ID, 'softwareSystem', 'Billing')
+/** What a change would say, as the workspace's log says it. */
+const says = (ws: Workspace) => (event: WorkspaceEvent) => describeEvent(ws, event)
 
 describe('iconPick', () => {
   it('copies an icon of a library in and puts it on the card, as one change', () => {
-    const pick = iconPick(shop(), 'Billing', ['acme:billing'], { details: ACME, svg: svg('M0 0h1') })
+    const pick = iconPick(shop(), 'Billing', ['acme:billing'], says(shop()), { details: ACME, svg: svg('M0 0h1') })
     if ('problem' in pick) throw new Error(pick.problem)
     expect(pick).toEqual({
       type: 'changesApplied',
@@ -29,19 +31,19 @@ describe('iconPick', () => {
 
   it('only puts an icon the workspace holds, an icon of the app, or none on the card', () => {
     const held = applyEvent(shop(), { type: 'iconsImported', set: ACME, icons: { billing: svg('M0 0h1') } })
-    expect(iconPick(held, 'Billing', ['acme:billing'])).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: ['acme:billing'] })
-    expect(iconPick(shop(), 'Billing', ['postgresql'])).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: ['postgresql'] })
-    expect(iconPick(held, 'Billing', [])).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: [] })
+    expect(iconPick(held, 'Billing', ['acme:billing'], says(held))).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: ['acme:billing'] })
+    expect(iconPick(shop(), 'Billing', ['postgresql'], says(shop()))).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: ['postgresql'] })
+    expect(iconPick(held, 'Billing', [], says(held))).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: [] })
   })
 
   it('says why an icon cannot come', () => {
     const held = applyEvent(shop(), { type: 'iconsImported', set: ACME, icons: { billing: svg('M0 0h1') } })
     // A name the workspace holds is its own picture: the picker shows that one, never a library's.
-    expect(iconPick(held, 'Billing', ['acme:billing'], { details: ACME, svg: svg('M5 5h1') })).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: ['acme:billing'] })
-    expect(iconPick(held, 'Billing', ['acme:shipping'], { details: { ...ACME, licence: 'MIT' }, svg: svg('M5 5h1') })).toEqual({
+    expect(iconPick(held, 'Billing', ['acme:billing'], says(held), { details: ACME, svg: svg('M5 5h1') })).toEqual({ type: 'objectIconsSet', object: 'Billing', icons: ['acme:billing'] })
+    expect(iconPick(held, 'Billing', ['acme:shipping'], says(held), { details: { ...ACME, licence: 'MIT' }, svg: svg('M5 5h1') })).toEqual({
       problem: 'The workspace holds another set with the prefix "acme": Acme symbols, Own work.',
     })
-    expect(iconPick(shop(), 'Billing', ['acme:billing'])).toEqual({ problem: 'The picture of acme:billing is not here yet. Try again in a moment.' })
+    expect(iconPick(shop(), 'Billing', ['acme:billing'], says(shop()))).toEqual({ problem: 'The picture of acme:billing is not here yet. Try again in a moment.' })
   })
 })
 

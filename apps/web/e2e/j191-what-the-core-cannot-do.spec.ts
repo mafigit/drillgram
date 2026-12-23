@@ -25,15 +25,16 @@ async function coreFailsOver(context: BrowserContext): Promise<void> {
     const whole = WebAssembly.instantiate.bind(WebAssembly) as (bytes: BufferSource) => Promise<WebAssembly.WebAssemblyInstantiatedSource>
     const failing = async (bytes: BufferSource) => {
       const { instance, module } = await whole(bytes)
-      const core = instance.exports as { memory: WebAssembly.Memory; log_give: (pointer: number, length: number) => bigint }
-      const give = (pointer: number, length: number) => {
+      const core = instance.exports as { memory: WebAssembly.Memory } & Record<'log_give' | 'log_try', (pointer: number, length: number) => bigint>
+      // A change that is made, and one that is only tried first: where a new box is to go.
+      const over = (ask: 'log_give' | 'log_try') => (pointer: number, length: number) => {
         const input = new Uint8Array(core.memory.buffer, pointer, length)
         const text = new TextDecoder().decode(input)
         if (text.includes('"name":"Break it"')) throw new WebAssembly.RuntimeError('unreachable')
         input.set(new TextEncoder().encode(text.replace('"name":"Refuse it"', '"name":5'.padEnd('"name":"Refuse it"'.length))))
-        return core.log_give(pointer, length)
+        return core[ask](pointer, length)
       }
-      return { module, instance: { exports: { ...core, log_give: give } } }
+      return { module, instance: { exports: { ...core, log_give: over('log_give'), log_try: over('log_try') } } }
     }
     Object.assign(WebAssembly, { instantiate: failing })
   })
@@ -123,6 +124,19 @@ test('J191 A core that breaks closes the editor, and "Try again" has what was do
   expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
 })
 
+test('J191 A core that breaks over a box about to be added, asked where it goes, closes the editor as well', async ({ context, editor, consoleErrors }) => {
+  await coreFailsOver(context)
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  await editor.addElement('Person', 'Break it').catch(() => {})
+  await expectStopped(editor, 'Drillgram had to stop', BROKE)
+  await editor.errors.getByRole('button', { name: 'Try again' }).click()
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect(editor.element('Break it')).toHaveCount(0)
+  expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
 test('J191 A guest whose core breaks leaves the session, and joins it again', async ({ editor, browserOf, account, server }) => {
   test.skip(server, 'With a server, working together is by account (J134)')
   await editor.open()
@@ -183,6 +197,13 @@ test.describe('where the core refuses what the model takes', () => {
     await editor.rename('Online Shop', 'Refuse it').catch(() => {})
     await expect(editor.errors).toContainText(['Drillgram could not make this change. Everything is as it was.'])
     await expect(editor.element('Online Shop')).toBeVisible()
+    // One that is only asked where it would go, before it is made, too.
+    await page.keyboard.press('Escape')
+    await editor.errors.getByRole('button', { name: 'Close' }).click()
+    await expect(editor.errors).toHaveCount(0)
+    await editor.addElement('Person', 'Refuse it').catch(() => {})
+    await expect(editor.errors).toContainText(['Drillgram could not make this change. Everything is as it was.'])
+    await expect(editor.element('Refuse it')).toHaveCount(0)
     // The editor goes on.
     await page.keyboard.press('Escape')
     await editor.addElement('Person', 'Customer')

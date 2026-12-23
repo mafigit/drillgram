@@ -5,6 +5,7 @@
 import { breadcrumb, cardSize, cardsWithin, decisionCounts, groupable, interactionNotation, isCommunicationView, isPort, isStickyNote, openView, stepEnds, stickyNotes } from '@drillgram/model'
 import type { ModelObject, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { apart, inSight, onCanvas, viewShowing } from '../../../../apps/web/src/components/canvas/camera'
+import { triedOn } from '../../../../apps/web/src/lib/tried'
 import { newCardPlace } from '../../../../apps/web/src/components/canvas/cardPlace'
 import { resizedCard, takesSize } from '../../../../apps/web/src/components/canvas/cardResize'
 import type { Fits } from '../../../../apps/web/src/components/canvas/cardResize'
@@ -323,7 +324,7 @@ export class LookModel {
   resize(id: string, box: CanvasBox, fits: Fits): { said: CardResized | null; event?: WorkspaceEvent } {
     if (!this.resizable(id)) return { said: null }
     const opened = this.opened()
-    const { event, refused } = resizedCard(opened, id, box, fits)
+    const { event, refused } = resizedCard(opened, id, box, fits, (one, on) => triedOn(opened.workspace, one, on))
     const { x, y } = opened.view.positions[id]!
     const was = { x, y, ...cardSize(opened.view, id) }
     const lies = event?.type === 'cardResized' ? { ...was, ...event.to, ...event.size } : was
@@ -410,7 +411,9 @@ export class LookModel {
   /** `placeSeen` of DiagramEditor.vue; without a camera no canvas is looked at. */
   placeNew(event: WorkspaceEvent, { canvas, panels = [], added }: SeenAsked): SeenPlace {
     if (!this.placed) return {}
-    return newCardPlace(this.opened(), event, { selected: this.selection.cards, added, camera: this.camera, room: canvas, panels: () => panels, frames: this.parts().groups })
+    const opened = this.opened()
+    const seen = { selected: this.selection.cards, added, camera: this.camera, room: canvas, panels: () => panels, frames: this.parts().groups }
+    return newCardPlace(opened, event, seen, (one, on) => triedOn(opened.workspace, one, on))
   }
 
   /** The keys of the window (DiagramEditor.vue). */

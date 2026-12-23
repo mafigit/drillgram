@@ -142,6 +142,30 @@ describe('the model beside the log of the core', () => {
     expect(told).toEqual(['move: the model kept the history, the core changed it'])
   })
 
+  it('says so when a change that is only tried would be another in the core', async () => {
+    const log = await opened()
+    const { tried } = core.logs
+    const lies = vi.spyOn(core.logs, 'tried')
+    const news = () => told.splice(0)
+    expect([log.tried(add('Mail'), ROOT_VIEW_ID).changed, log.wouldSay(add('Mail')), news()]).toEqual([true, 'Added software system "Mail"', []])
+    lies.mockImplementation((id, asked) => ({ ...tried(id, asked), changed: false, says: 'Did nothing' }))
+    log.tried(add('Mail'), ROOT_VIEW_ID)
+    expect(news()).toEqual(['tried objectAdded: true ≠ false'])
+    log.wouldSay(add('Mail'))
+    expect(news()).toEqual(['the words of objectAdded: Added software system "Mail" ≠ Did nothing'])
+    lies.mockImplementation((id, asked) => {
+      const answer = structuredClone(tried(id, asked)) as { changed: boolean; view: { positions: Record<string, { x: number }> } }
+      answer.view.positions.Mail!.x++
+      return answer as never
+    })
+    log.tried(add('Mail'), ROOT_VIEW_ID)
+    expect(news()).toEqual([expect.stringMatching(/^tried objectAdded: the view: /)])
+    // One that the model refuses, and the core as well: nothing to hold against each other.
+    lies.mockRestore()
+    log.tried(add(5 as unknown as string), ROOT_VIEW_ID)
+    expect(news()).toEqual([])
+  })
+
   it('expects no answer of a core that broke', async () => {
     const log = await opened()
     vi.spyOn(core.logs, 'give').mockImplementation(() => {

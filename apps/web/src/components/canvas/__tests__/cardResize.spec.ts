@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CARD, ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import { triedOn } from '../../../lib/tried'
 import { landedBox, leastSize, resizedCard, takesSize } from '../cardResize'
 import type { CardText } from '../cardRoom'
 
@@ -53,17 +54,18 @@ describe('resizedCard', () => {
   const [a, b] = Object.keys(two.view.positions)
   const at = two.view.positions[a!]!
   const size = CARD
+  const tried = (event: WorkspaceEvent, view: string) => triedOn(two.workspace, event, view)
 
   it('is one change, with its place where the top or the left side was pulled', () => {
-    expect(resizedCard(two, a!, { ...at, width: 260, height: 160 }, fits)).toEqual({ event: { type: 'cardResized', view: root, object: a, size: { width: 260, height: 160 } } })
-    expect(resizedCard(two, a!, { x: at.x - 20, y: at.y, width: size.width + 20, height: size.height }, fits)).toEqual({
+    expect(resizedCard(two, a!, { ...at, width: 260, height: 160 }, fits, tried)).toEqual({ event: { type: 'cardResized', view: root, object: a, size: { width: 260, height: 160 } } })
+    expect(resizedCard(two, a!, { x: at.x - 20, y: at.y, width: size.width + 20, height: size.height }, fits, tried)).toEqual({
       event: { type: 'cardResized', view: root, object: a, size: { width: size.width + 20, height: size.height }, to: { x: at.x - 20, y: at.y } },
     })
   })
 
   it('changes nothing where the card lies as it did, and nothing of a card that is not there', () => {
-    expect(resizedCard(two, a!, { ...at, width: size.width + 4, height: size.height }, fits)).toEqual({})
-    expect(resizedCard(two, 'gone', { ...at, ...size }, fits)).toEqual({})
+    expect(resizedCard(two, a!, { ...at, width: size.width + 4, height: size.height }, fits, tried)).toEqual({})
+    expect(resizedCard(two, 'gone', { ...at, ...size }, fits, tried)).toEqual({})
   })
 
   it('asks of all that the card says whether it shows, its SysML too', () => {
@@ -71,12 +73,18 @@ describe('resizedCard', () => {
     const part = openedOn(after({ type: 'objectAdded', view: root, kind: 'box', name: 'Engine', details: { sysml } }))
     const [id] = Object.keys(part.view.positions)
     const asked: CardText[] = []
-    resizedCard(part, id!, { ...part.view.positions[id!]!, width: 200, height: 60 }, (one) => asked.push(one) > 0)
+    resizedCard(part, id!, { ...part.view.positions[id!]!, width: 200, height: 60 }, (one) => asked.push(one) > 0, (event, view) => triedOn(part.workspace, event, view))
     expect(asked[0]).toMatchObject({ name: 'Engine', sysml })
   })
 
   it('says why a card that would reach into another one keeps its size', () => {
     expect(b).toBeDefined()
-    expect(resizedCard(two, a!, { ...at, width: 600, height: 120 }, fits)).toEqual({ refused: '"A" would reach into another card at that size, so it keeps its size.' })
+    expect(resizedCard(two, a!, { ...at, width: 600, height: 120 }, fits, tried)).toEqual({ refused: '"A" would reach into another card at that size, so it keeps its size.' })
+  })
+
+  it('leaves a change that the log would refuse to the log, which says so', () => {
+    const box = { ...at, width: 260, height: 160 }
+    expect(resizedCard(two, a!, box, fits, () => ({ changed: true })).event).toMatchObject({ type: 'cardResized', object: a })
+    expect(resizedCard(two, a!, box, fits, () => ({ changed: false }))).toEqual({ refused: expect.stringContaining('keeps its size') as string })
   })
 })

@@ -10,6 +10,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, enclosingOf, ensureViewInside, groupCards, isPort, isStickyNote, openView } from '@drillgram/model'
 import type { Point, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { triedOn } from '../../../../apps/web/src/lib/tried'
 import { resizedCard } from '../../../../apps/web/src/components/canvas/cardResize'
 import { linesOfView } from '../../../../apps/web/src/scene/lines'
 import { loadLayoutEngine } from '../../../layout/js/index'
@@ -241,7 +242,7 @@ describe('a card pulled and let go in a session (#119, J68)', () => {
     expect(sessions.resize(handle, 'Payments', larger, undefined, client.measure)).toEqual({ box: larger, resized: true })
     const { workspace } = sessions.shown(handle)
     const opened = { workspace, view: workspace.views.find((view) => view.id === 'inside-Web')! }
-    expect(resizedCard(opened, 'Payments', larger, coreFitting(core, client.measure)).event).toBeDefined()
+    expect(resizedCard(opened, 'Payments', larger, coreFitting(core, client.measure), (event, view) => triedOn(workspace, event, view)).event).toBeDefined()
     sessions.free(handle)
   })
 })

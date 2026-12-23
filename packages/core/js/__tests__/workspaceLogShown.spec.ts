@@ -94,7 +94,7 @@ describe('what the log in the core shows', () => {
     const all = chains().filter((chain, at) => at % every === 0 || JSON.stringify(chain).includes('sysmlSources'))
     expect(all.length, 'the corpus: pnpm corpus:record').toBeGreaterThan(100)
     const random = seeded(120)
-    const counts = { chains: 0, shown: 0, refused: 0, notPorted: 0, moved: 0, others: 0, words: 0 }
+    const counts = { chains: 0, shown: 0, refused: 0, notPorted: 0, moved: 0, others: 0, words: 0, tried: 0, untouched: 0 }
     const fields = new Set<string>()
     const kept = { same: 0 }
     for (const [at, { file, base, events }] of all.entries()) {
@@ -122,6 +122,18 @@ describe('what the log in the core shows', () => {
           both((log) => log.goTo(place))
           counts.moved++
         }
+        // Tried before it is made, on its own view: what it would do, and its words. Neither is heard of it.
+        const on = 'view' in event && typeof event.view === 'string' ? event.view : 'landscape'
+        const asked = [ours, theirs].map(({ log, shown, outbox }) => {
+          const [history, heard, saved] = [log.history, shown.length, outbox.length]
+          const answer = { tried: undefined as unknown, says: undefined as unknown }
+          const said = [done(() => (answer.tried = log.tried(event, on))), done(() => (answer.says = log.wouldSay(event)))]
+          expect([log.history === history, shown.length, outbox.length], where).toEqual([true, heard, saved])
+          return JSON.stringify([said, answer])
+        })
+        expect(asked[0], `${where}, ${JSON.stringify(event).slice(0, 200)}: tried`).toBe(asked[1])
+        if (asked[0]!.includes('"changed":true')) counts.tried++
+        else if (asked[0]!.includes('"changed":false')) counts.untouched++
         // Mostly this browser's own; now and then another's, told directly.
         if (roll > 0.94) {
           const said = change(`o${counts.others}`, event)
@@ -164,6 +176,8 @@ describe('what the log in the core shows', () => {
     expect(counts.others).toBeGreaterThan(350)
     expect(kept.same).toBeGreaterThan(300_000)
     expect(counts.words).toBeGreaterThan(6_000)
+    expect(counts.tried).toBeGreaterThan(4_000)
+    expect(counts.untouched).toBeGreaterThan(200)
   })
 
   it('shows a log longer than a history keeps as the reference does, whoever writes', { timeout: 60_000 }, async () => {

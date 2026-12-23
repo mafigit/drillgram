@@ -1445,6 +1445,56 @@ mod tests {
         }
     }
 
+    /// Asked before it is made: what it would do and how it would be said; nobody hears of it.
+    #[test]
+    fn a_change_that_is_tried_says_what_it_would_do_and_does_nothing() {
+        let log = asked(open_json, json!({ "head": 0, "entries": [] }))["log"].clone();
+        let give = |input: Value| asked(give_json, json!({ "log": log, "input": input }));
+        let of = |event: Value, more: Value| {
+            let mut input = json!({ "log": log, "event": event });
+            for (field, value) in more.as_object().expect("fields") {
+                input[field] = value.clone();
+            }
+            asked(try_json, input)
+        };
+        let ann = added("e1", "Ann")["event"].clone();
+        let whole = json!({ "view": "landscape", "words": true });
+        let tried = of(ann.clone(), whole.clone());
+        assert_eq!(tried["changed"], true);
+        assert_eq!(tried["view"]["id"], "landscape");
+        assert_eq!(tried["view"]["positions"]["Ann"]["x"], 0);
+        assert_eq!(tried["says"], r#"Added person "Ann""#);
+        // Only what was asked for, and no view that is not there after it.
+        assert_eq!(
+            of(ann.clone(), json!({ "words": true })),
+            json!({ "says": r#"Added person "Ann""# })
+        );
+        assert_eq!(
+            of(ann.clone(), json!({ "view": "inside-Web" })),
+            json!({ "changed": true })
+        );
+        let state = |at: usize| asked(state_json, json!({ "log": log, "at": at }));
+        assert_eq!(state(0)["model"]["objects"], json!([]));
+        assert_eq!(state(1)["error"], "no state after 1 changes");
+        // The state it is tried on is the one shown.
+        give(added("e1", "Ann"));
+        let renamed =
+            |name: &str| json!({ "type": "objectRenamed", "object": "Ann", "name": name });
+        assert_eq!(of(renamed("Ann"), whole.clone())["changed"], false);
+        assert_eq!(of(renamed("Ann"), whole.clone()).get("view"), None);
+        assert_eq!(
+            of(renamed("Bea"), whole.clone())["says"],
+            r#"Renamed "Ann" to "Bea""#
+        );
+        give(json!({ "do": "move", "position": 0, "id": "m1" }));
+        assert_eq!(of(renamed("Bea"), whole.clone())["changed"], false);
+        // What it would refuse it says, and what it is not asked as agreed.
+        assert!(of(json!({ "type": "objectAdded", "name": 5 }), whole.clone())["odd"].is_string());
+        assert!(asked(try_json, json!({ "log": log }))["error"].is_string());
+        assert!(asked(try_json, json!({ "log": 99, "event": ann }))["error"].is_string());
+        asked(free_json, json!({ "log": log }));
+    }
+
     /// What is refused half-way would be there in part, and said not to be there at all.
     #[test]
     fn what_is_brought_is_taken_whole_or_not_at_all() {

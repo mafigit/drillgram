@@ -4,6 +4,34 @@ import type { Box } from './geometry'
 
 const CLEARANCE = 4
 
+/** The line of a frame, as four boxes without a width: a label lies on it, or not. */
+export function frameEdges(frame: Box): Box[] {
+  const { x, y, width, height } = frame
+  return [
+    { x, y, width, height: 0 },
+    { x, y: y + height, width, height: 0 },
+    { x, y, width: 0, height },
+    { x: x + width, y, width: 0, height },
+  ]
+}
+
+/**
+ * The frames' lines the labels keep off: each frame once, however many connections run past it.
+ * Written out for each connection they were 12 MB at 1,000 cards in 53 frames, and handing them to
+ * the worker held the page for seconds at 5,000.
+ */
+export interface FrameLines {
+  frames: readonly Box[]
+  /** Per connection, the frames (their index) that hold both its ends: its label may lie across their lines. */
+  holding: readonly (readonly number[])[]
+}
+
+/** What the label of a connection (its index) keeps off: the lines of the frames that do not hold both its ends. */
+export function framesOff({ frames, holding }: FrameLines, connection: number): Box[] {
+  const inside = holding[connection] ?? []
+  return frames.flatMap((frame, i) => (inside.includes(i) ? [] : frameEdges(frame)))
+}
+
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 

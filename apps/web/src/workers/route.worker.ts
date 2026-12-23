@@ -3,7 +3,7 @@
 // the page fetched (its first message): it fetches none. It answers one ask at a time.
 import { loadLayoutEngine } from 'tidy-layout'
 import type { LayoutEngine } from 'tidy-layout'
-import { routeWithClearLabels } from '../components/canvas/routeLabels'
+import { framesOff, routeWithClearLabels } from '../components/canvas/routeLabels'
 import type { RouteAsk } from '../lib/lineRouter'
 
 let engine: Promise<LayoutEngine> | undefined
@@ -16,7 +16,7 @@ addEventListener('message', async ({ data }: MessageEvent<{ engine: ArrayBuffer 
   try {
     if (!engine) throw new Error('The worker laying the lines was given no engine')
     const { request, keepOff } = data.ask
-    postMessage({ id: data.id, answer: routeWithClearLabels(await engine, request, (i) => keepOff?.[i] ?? []) })
+    postMessage({ id: data.id, answer: routeWithClearLabels(await engine, request, (i) => (keepOff ? framesOff(keepOff, i) : [])) })
   } catch (error) {
     postMessage({ id: data.id, error: error instanceof Error ? error.message : String(error) })
   }

@@ -1374,7 +1374,9 @@ Project started 2026-11-03.
   frames) and held the page until it went to a worker (below).
 - The lines of a big diagram are laid in a worker (2026-12-16): `lineWork` and `frameLineWork`
   in `DiagramEditor.vue` work out on the page what the lines are laid for (cards, names of
-  frames, what each label keeps off). Where cards (names counted) times connections is at most
+  frames, and the frames whose lines the labels keep off: each frame once, with per line the few
+  that hold both its ends, `framesOff`; written out per line they were 12 MB at 1,000 cards in 53
+  frames and 320 MB at 5,000, and handing them to the worker held the page 0.2 and 6.7 s). Where cards (names counted) times connections is at most
   `ON_PAGE` (1,000, about 40 ms; `lib/lineRouter.ts`) they are laid there at once, as before, in
   step with a dragged card. A bigger diagram goes to `routeInBackground` (in
   `useLayoutEngine.ts`, beside `arrangeInBackground`), which sends it to

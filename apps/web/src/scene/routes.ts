@@ -6,26 +6,17 @@ import { boundaryNameBox, groupNameBox, namesInTheWay } from '../components/canv
 import type { Measure } from '../components/canvas/frameNames'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { portRequest } from '../components/canvas/portRoutes'
+import { framesOff } from '../components/canvas/routeLabels'
+import type { FrameLines } from '../components/canvas/routeLabels'
 import { frameAround, frameTag, framedOf, linesInside } from './frames'
 import type { LabelSize } from './frames'
 import type { ViewLine } from './lines'
 
 // What the layout engine is asked to lay a view's lines for (#112): the cards in the way, the names
-// of frames, the lines with their labels' sizes, and per line the frames' lines its label keeps off.
+// of frames, the lines with their labels' sizes, and the frames whose lines the labels keep off.
 // The engine itself, on the page or in a worker, stays the platform's; its answer comes back to
 // `finish`. The frame of the opened box goes round the lines inside it too, known only once they
 // are laid: so it is asked twice where they took the frame further (`grown`).
-
-/** The line of a frame, as four boxes without a width: a label lies on it, or not. */
-export function frameEdges(frame: Box): Box[] {
-  const { x, y, width, height } = frame
-  return [
-    { x, y, width, height: 0 },
-    { x, y: y + height, width, height: 0 },
-    { x, y, width: 0, height },
-    { x: x + width, y, width: 0, height },
-  ]
-}
 
 /** The frames around cards (groups), with the cards where `changed` puts them: each frame, where its name is drawn, and the cards it holds at any depth (J79). */
 export function groupFramesAt(view: View, notes: ReadonlySet<string>, changed: Record<string, Point>, textWidth: Measure): { frame: Box; name: Box; cards: Set<string> }[] {
@@ -40,10 +31,10 @@ export function groupFramesAt(view: View, notes: ReadonlySet<string>, changed: R
   })
 }
 
-/** What a line's label keeps off: the cards and the names of frames, and per line the frames' lines it may not lie across. */
+/** What a line's label keeps off: the cards and the names of frames, and for a line (its id) the frames' lines it may not lie across. */
 export interface LabelObstacles {
   obstacles: readonly Box[]
-  keepOff: ReadonlyMap<string, readonly Box[]>
+  keepOff: (line: string) => readonly Box[]
 }
 /** Laid lines: per line its route and the place of its label. */
 export type LaidLines = Map<string, { route: readonly Point[]; labelAt?: Point }>
@@ -59,10 +50,10 @@ export interface RouteMeasure {
   textWidth: Measure
 }
 
-/** What the engine is asked for one frame of the opened box: the request, what each label keeps off, and how its answer reads. */
+/** What the engine is asked for one frame of the opened box: the request, the frames' lines the labels keep off, and how its answer reads. */
 export interface RouteAsk {
   request: { cards: (Box & { id: string })[]; connections: { from: string; to: string; fromSide?: string; toSide?: string; label?: { width: number; height: number } }[] }
-  keepOff: Box[][]
+  keepOff: FrameLines
   finish: (answer: EngineAnswer) => Laid
 }
 
@@ -121,19 +112,28 @@ export function routeRequestOfView(ws: Workspace, viewId: string, lines: readonl
   const groups = groupFramesAt(view, stickyNotes(ws), moved ? { [moved.id]: moved.place } : {}, textWidth)
   const opened = framedOf(ws, viewId)
   const inside = opened ? placedCards.filter((card) => opened.sizes(card.id) && !owners.has(card.id)) : []
+  // Per line the frames that hold both its ends, by the frames each card is in: not every frame
+  // asked for every line.
+  const framesOf = new Map<string, number[]>()
+  groups.forEach((group, i) => group.cards.forEach((id) => (framesOf.get(id) ?? framesOf.set(id, []).get(id)!).push(i)))
+  const holding = routed.map((line) => {
+    const to = framesOf.get(line.to)
+    return to ? (framesOf.get(line.from) ?? []).filter((i) => to.includes(i)) : []
+  })
+  const indexOf = new Map(routed.map((line, i) => [line.id, i]))
   const ask = (frame?: Box): RouteAsk => {
     const about = opened?.about
     const boundaryName = frame && about ? [boundaryNameBox(frame, { name: about.name, kind: frameTag(about), instances: about.instances }, textWidth)] : []
     const names = namesInTheWay([...groups.map((group) => group.name), ...boundaryName], cards)
-    const holds = (isInside: (id: string) => boolean, line: (typeof routed)[number]) => isInside(line.from) && isInside(line.to)
-    const keepOff = routed.map((line) => [
-      ...groups.flatMap((group) => (holds((id) => group.cards.has(id), line) ? [] : frameEdges(group.frame))),
-      ...(frame && opened && !holds(opened.isInside, line) ? frameEdges(frame) : []),
-    ])
+    const isInside = opened?.isInside
+    const keepOff: FrameLines =
+      frame && isInside
+        ? { frames: [...groups.map((group) => group.frame), frame], holding: holding.map((inside, i) => (isInside(routed[i]!.from) && isInside(routed[i]!.to) ? [...inside, groups.length] : inside)) }
+        : { frames: groups.map((group) => group.frame), holding }
     const obstacles = [...cards, ...names.map((box, i) => ({ id: `\u0000name ${i}`, ...box }))]
     const finish = (answer: EngineAnswer): Laid => ({
       found: new Map(routed.map((line, i) => [line.id, { route: portAsked.drawn(drawnOf[i]!, answer.routes[i] ?? []), labelAt: answer.labels[i] ?? undefined }])),
-      around: { obstacles, keepOff: new Map(routed.map((line, i) => [line.id, keepOff[i]!])) },
+      around: { obstacles, keepOff: (line) => (indexOf.has(line) ? framesOff(keepOff, indexOf.get(line)!) : []) },
     })
     return { request: { cards: obstacles, connections }, keepOff, finish }
   }

@@ -210,7 +210,7 @@ import RequirementsGrid from './RequirementsGrid.vue'
 import { interactionEventsOf, interactionLaidOf, sequenceOfView, timingLaidOf } from '../scene/layouts'
 import { keyOfView, perspectiveFadedOf } from '../scene/key'
 import { drawnViewOf, sceneOfView } from '../scene/scene'
-import { frameEdges, routeRequestOfView } from '../scene/routes'
+import { routeRequestOfView } from '../scene/routes'
 import type { LabelObstacles, LaidLines } from '../scene/routes'
 import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
@@ -260,7 +260,7 @@ import { labelBoxesOf } from './canvas/labelBoxes'
 import { focusOf, leavingWith as leavingWithOf, movingWith } from './canvas/selectionFocus'
 import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
-import { routeWithClearLabels } from './canvas/routeLabels'
+import { frameEdges, framesOff, routeWithClearLabels } from './canvas/routeLabels'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import { handleToRead } from './canvas/handles'
 import { CANVAS_SELECTOR, CARD_SELECTOR, LINE_SELECTOR, cardOf } from './canvas/things'
@@ -2773,7 +2773,7 @@ const links = computed(() => linesOfView(workspace.value, viewId.value, hiddenBy
 // in the workspace, and finds the place for every label. While one card is dragged it counts at
 // the place it would land on: all connectors, its own too, already run as they will after the
 // drop.
-const NO_LINES = { found: new Map() as LaidLines, around: { obstacles: [], keepOff: new Map() } as LabelObstacles }
+const NO_LINES = { found: new Map() as LaidLines, around: { obstacles: [], keepOff: () => [] } as LabelObstacles }
 /**
  * What the lines are laid for now, worked out here from the cards and the frames: laid here at
  * once where the diagram is small, else `lay` hands it to the worker (`lib/lineRouter.ts`), which
@@ -2791,7 +2791,7 @@ const lineWork = computed(() => {
   // A small diagram is laid here, at once, as the cards move: in a few ms.
   if (laidOnPage(asked(first).request)) {
     try {
-      return { laid: layLines(asking, ({ request, keepOff }) => routeWithClearLabels(laying, request, (i) => keepOff?.[i] ?? [])) }
+      return { laid: layLines(asking, ({ request, keepOff }) => routeWithClearLabels(laying, request, (i) => (keepOff ? framesOff(keepOff, i) : []))) }
     } catch (error) {
       // The connectors then run from card to card with one bend at most, not around other cards.
       console.warn('The layout engine could not route the connectors:', error)
@@ -2895,7 +2895,7 @@ function farInputs(labelled: readonly (typeof links.value)[number][]): FarLabelI
     const size = labelSize(link.label!)
     const middle = routePath(drawn.route)
     const at = drawn.labelAt ? { x: drawn.labelAt.x + size.width / 2, y: drawn.labelAt.y + size.height / 2 } : { x: middle.labelX, y: middle.labelY }
-    labels.push({ id: link.id, text: link.label!, route: drawn.route, at, keepOff: around.keepOff.get(link.id) })
+    labels.push({ id: link.id, text: link.label!, route: drawn.route, at, keepOff: around.keepOff(link.id) })
   }
   return labels
 }

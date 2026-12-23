@@ -1,12 +1,12 @@
 import { LayoutEngineError } from 'tidy-layout'
 import type { RouteRequest, Routes } from 'tidy-layout'
-import type { Box } from '../components/canvas/geometry'
+import type { FrameLines } from '../components/canvas/routeLabels'
 import { sameData } from './sameData'
 
-/** What the lines are laid for: the cards and connections, and per connection what its label keeps off (`routeWithClearLabels`). */
+/** What the lines are laid for: the cards and connections, and the frames whose lines the labels keep off (`framesOff`). */
 export interface RouteAsk {
   request: RouteRequest
-  keepOff?: readonly (readonly Box[])[]
+  keepOff?: FrameLines
 }
 
 export type RouteWorker = Pick<Worker, 'postMessage' | 'addEventListener' | 'terminate'>

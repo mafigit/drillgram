@@ -1265,6 +1265,62 @@ mod tests {
         outputs.iter().map(|o| o["do"].as_str().unwrap()).collect()
     }
 
+    /// Each input with all it must have. Without any one of them it is refused, and named.
+    #[test]
+    fn an_input_not_as_agreed_is_refused_in_words_and_the_log_goes_on() {
+        let log = asked(open_json, json!({ "head": 0, "entries": [] }))["log"].clone();
+        let refused = |input: &Value| {
+            let answer = asked(give_json, json!({ "log": log, "input": input }));
+            answer["error"].as_str().map(str::to_string)
+        };
+        let whole = [
+            added("e1", "Ann"),
+            json!({ "do": "comment", "event": {}, "at": "t", "id": "c" }),
+            json!({ "do": "move", "position": 0, "id": "m" }),
+            json!({ "do": "restore", "id": "r" }),
+            json!({ "do": "bring", "base": {}, "log": [], "cursor": 0, "now": "t", "ids": [] }),
+            json!({ "do": "received", "head": 0, "entries": [] }),
+            json!({ "do": "tentative", "after": 0, "entries": [] }),
+            json!({ "do": "read", "request": 99, "head": 0, "entries": [] }),
+            json!({ "do": "appended", "request": 99, "ok": true, "head": 0 }),
+            json!({ "do": "cleared", "request": 99, "head": 0 }),
+            json!({ "do": "failed", "request": 99 }),
+            json!({ "do": "waited", "wait": 99 }),
+        ];
+        for input in &whole {
+            for field in input.as_object().expect("an input").keys() {
+                let mut less = input.clone();
+                less.as_object_mut().expect("an input").shift_remove(field);
+                let said = refused(&less).unwrap_or_default();
+                assert!(said.starts_with("no input of a log: "), "{less}: {said}");
+                assert!(said.contains(&format!("`{field}`")), "{less}: {said}");
+            }
+        }
+        for entry in [
+            json!({ "seq": 1 }),
+            json!({ "entry": {} }),
+            json!({ "seq": -1, "entry": {} }),
+        ] {
+            for kind in ["received", "read"] {
+                let input = json!({ "do": kind, "request": 99, "head": 1, "entries": [entry] });
+                assert!(refused(&input).is_some(), "{input}");
+            }
+        }
+        assert!(
+            refused(&json!({ "do": "undo" }))
+                .expect("words")
+                .contains("`undo`")
+        );
+        assert!(refused(&json!({ "do": "restore", "id": 1 })).is_some());
+        for input in [
+            json!({ "do": "pull" }),
+            json!({ "do": "goOn" }),
+            added("e2", "Bob"),
+        ] {
+            assert_eq!(refused(&input), None, "{input}");
+        }
+    }
+
     #[test]
     fn a_change_is_kept_shown_and_written_and_a_late_answer_does_nothing() {
         let opened = asked(open_json, json!({ "head": 0, "entries": [] }));

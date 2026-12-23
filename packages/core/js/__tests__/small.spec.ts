@@ -14,11 +14,11 @@ const FUNCTIONS = [
 ]
 
 /**
- * In kB, a little above what it was on 2026-12-22 (590 and 1,952, and 618 and 2,043 with the words of
- * a change, for which the budget rose from 620 and 2,050). `whole` may not pass 2 MiB (2,097), the
- * most the offline copy takes of a file.
+ * In kB, a little above what it was on 2026-12-23 (570 and 1,752; the day before 628 and 2,078, of a
+ * budget of 645 and 2,090). `whole` may not pass 2 MiB (2,097), the most the offline copy takes of a
+ * file. What made it large without need, and what is left: docs/agents/core.md, Two builds.
  */
-const BUDGET = { gzip: 645, whole: 2090 }
+const BUDGET = { gzip: 600, whole: 1800 }
 
 const small = await moduleOf('small')
 const full = await moduleOf('full')
@@ -36,6 +36,13 @@ describe('the small build of the core', () => {
     const all = functions(full)
     expect(FUNCTIONS.filter((name) => !all.includes(name))).toEqual([])
     expect(all.length).toBeGreaterThan(FUNCTIONS.length)
+  })
+
+  // bin/build leaves the folders out, that of the crates too: the file is served to everybody.
+  it('says nothing of the machine it was built on, nor does the full one', () => {
+    const paths = (bytes: Uint8Array) => Buffer.from(bytes).toString('latin1').match(/[\w.\-/\\:]*(?:\.cargo|registry\/src|\/packages\/core|\/home\/|\/Users\/)[\w.\-/]*/g)
+    expect(paths(small)).toBeNull()
+    expect(paths(full)).toBeNull()
   })
 
   // A page waits for it before it shows a workspace. Past this, first look at what came in: a module

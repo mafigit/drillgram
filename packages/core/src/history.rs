@@ -667,6 +667,18 @@ mod tests {
     }
 
     #[test]
+    fn the_empty_workspace_has_the_overview_and_nothing_else() {
+        assert_eq!(
+            serde_json::to_string(&empty_workspace()).expect("JSON"),
+            json!({
+                "model": { "objects": [], "connections": [] },
+                "views": [{ "id": "landscape", "positions": {}, "connections": [] }],
+            })
+            .to_string()
+        );
+    }
+
+    #[test]
     fn an_entry_says_who_made_a_change_only_when_somebody_is_named() {
         let mut history = History::empty();
         let entry = history

@@ -241,6 +241,48 @@ mod tests {
     }
 
     #[test]
+    fn an_operation_not_as_agreed_is_refused_in_words_and_changes_nothing() {
+        let first = handle(&open_json("{}"));
+        change(first, "A");
+        let was = view(first);
+        let event = json!({ "type": "objectAdded", "view": "landscape", "kind": "box" });
+        for (asked, why) in [
+            (json!({ "op": "change", "id": "e", "at": "t" }), "`event`"),
+            (json!({ "op": "change", "id": "e", "event": event }), "`at`"),
+            (json!({ "op": "change", "at": "t", "event": event }), "`id`"),
+            (json!({ "op": "comment", "id": "e", "at": "t" }), "`event`"),
+            (
+                json!({ "op": "comment", "id": "e", "event": event }),
+                "`at`",
+            ),
+            (
+                json!({ "op": "comment", "at": "t", "event": event }),
+                "`id`",
+            ),
+            (json!({ "op": "move", "id": "e" }), "`position`"),
+            (json!({ "op": "move", "position": 0 }), "`id`"),
+            (json!({ "op": "restore" }), "`id`"),
+            (json!({ "op": "replay" }), "`entries`"),
+            (json!({ "op": "undo" }), "`undo`"),
+            (json!({ "id": "e" }), "`op`"),
+            (json!({ "op": "restore", "id": 1 }), "invalid type"),
+        ] {
+            let mut request = asked;
+            request["handle"] = json!(first);
+            let answer: Value = serde_json::from_str(&do_json(&request.to_string())).expect("JSON");
+            let said = answer["error"].as_str().unwrap_or_default();
+            assert!(said.starts_with("no operation: "), "{request}: {answer}");
+            assert!(said.contains(why), "{request}: {answer}");
+        }
+        assert_eq!(view(first), was);
+        // An event that is null is one that says nothing, not one that is missing.
+        let nothing =
+            json!({ "handle": first, "op": "change", "id": "e", "at": "t", "event": null });
+        let answer: Value = serde_json::from_str(&do_json(&nothing.to_string())).expect("JSON");
+        assert!(answer["error"].is_null(), "{answer}");
+    }
+
+    #[test]
     fn a_fork_changes_while_the_one_it_came_from_stays() {
         let first = handle(&open_json("{}"));
         assert!(change(first, "A")["entry"].is_object());

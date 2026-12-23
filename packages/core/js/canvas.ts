@@ -667,7 +667,7 @@ export interface ItemHeld {
   /** The row (0 the first) or the time letting go takes it to; without, it goes back to where it is. */
   lands?: number
 }
-/** What letting it go comes to: a press, which selects it; the change, while it is only said, or whether it was made; nothing where it goes back. */
+/** What letting it go comes to: a press, which selects it; the change, while it is only said, or whether it was made; in words why none is made; nothing where it goes back. */
 export interface ItemDropped {
   press?: true
   event?: object

@@ -629,6 +629,12 @@ function removeInteractionItem() {
   interactionSelected.value = undefined
   dispatch(itemRemoval(viewId.value, item))
 }
+/** A message dragged to another row, a state change or a message to another time. */
+function moveItem(item: DraggedItem, lands: number) {
+  const moved = itemMoved(opened(), item, lands)
+  if ('refused' in moved) showError(moved.refused)
+  else dispatch(moved.event)
+}
 const interactionPanel = ref<InstanceType<typeof InteractionPanel>>()
 const lifelineNames = computed(() => Object.fromEntries(workspace.value.model.objects.map((o) => [o.id, o.name])))
 const shownLifelines = computed(() => (viewInteraction.value?.lifelines ?? []).map((l) => ({ id: l.object, name: objectName(l.object) })))
@@ -5196,7 +5202,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :locked="frozen"
                 :events="interactionEvents"
                 @select="selectInteractionItem"
-                @move="(item: DraggedItem, row: number) => dispatch(itemMoved(viewId, 'umlSequence', item, row))"
+                @move="moveItem"
               />
               <!-- A UML timing diagram (J115): its bands, state changes, constraints, messages and time axis. -->
               <TimingLayer
@@ -5206,7 +5212,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :selected="timingSelected"
                 :locked="frozen"
                 @select="selectTimingItem"
-                @move="(item: DraggedItem, at: number) => dispatch(itemMoved(viewId, 'umlTiming', item, at))"
+                @move="moveItem"
               />
               <!-- A flow as a sequence diagram (J97): a dashed lifeline down from each card, and
                    each step a horizontal arrow from lifeline to lifeline, its label over it. -->

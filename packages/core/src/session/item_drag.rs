@@ -10,8 +10,9 @@ use serde_json::{Value, json};
 use super::connect::{Asked, made_anew};
 use super::look::{Item, ItemKind, faulted};
 use super::{Fault, Opened, Session};
+use crate::boxes::object;
 use crate::canvas::{Said, said};
-use crate::js::round;
+use crate::js::{number_string, round};
 use crate::model::Point;
 use crate::text::Measure;
 use crate::text::roles::Role;
@@ -37,8 +38,14 @@ pub(super) struct Dragged {
 enum Along {
     /// The rows of a sequence diagram, each lower than the one before, and its own.
     Rows { rows: Vec<f64>, own: usize },
-    /// The time axis: where it stands, `unit` px a unit of time, ticks `step` units apart.
-    Time { at: f64, unit: f64, step: f64 },
+    /// The time axis: where it stands, `unit` px a unit of time, ticks `step` units apart. `taken`: of a
+    /// state change, the lifeline by its name and when else that changes its state.
+    Time {
+        at: f64,
+        unit: f64,
+        step: f64,
+        taken: Option<(String, Vec<f64>)>,
+    },
 }
 
 /// What letting go comes to.
@@ -76,15 +83,25 @@ impl Dragged {
         } else if let Some(laid) = crate::scene::timing::timing_laid_of(ws, view, &label_size)? {
             did(laid.messages.len());
             let at = match item.kind {
-                ItemKind::Message => laid.messages.iter().find(|m| m.id == item.id).map(|m| m.at),
-                ItemKind::StateChange => {
-                    let mut changes = laid.bands.iter().flat_map(|band| &band.changes);
-                    changes.find(|c| c.id == item.id).map(|c| c.at)
+                ItemKind::Message => {
+                    let message = laid.messages.iter().find(|m| m.id == item.id);
+                    message.map(|m| (m.at, None))
                 }
+                ItemKind::StateChange => laid.bands.iter().find_map(|band| {
+                    let at = band.changes.iter().find(|c| c.id == item.id)?.at;
+                    let others = band.changes.iter().filter(|c| c.id != item.id);
+                    let name = object(ws, &band.id).map_or(&band.id, |o| &o.name);
+                    Some((at, Some((name.clone(), others.map(|c| c.at).collect()))))
+                }),
                 _ => None,
             };
             let (unit, step) = (laid.unit, laid.step);
-            at.map(|at| Along::Time { at, unit, step })
+            at.map(|(at, taken)| Along::Time {
+                at,
+                unit,
+                step,
+                taken,
+            })
         } else {
             None
         };
@@ -134,7 +151,7 @@ impl Dragged {
                     Lands::Row(row)
                 }
             }
-            Along::Time { at, unit, step } => {
+            Along::Time { at, unit, step, .. } => {
                 let time = round((at + by.x / unit) / step) * step;
                 let time = if time > 0.0 { time } else { 0.0 };
                 if time == *at {
@@ -158,10 +175,16 @@ impl Dragged {
         answer
     }
 
-    /// `itemMoved`.
-    fn moved(&self, lands: Lands) -> Option<Value> {
+    /// `itemMoved`: the change, or in words why none is made.
+    fn moved(&self, lands: Lands) -> Result<Option<Value>, String> {
         let (view, id) = (&self.view, &self.item.id);
-        match lands {
+        if let (Lands::Time(at), Along::Time { taken, .. }) = (&lands, &self.along)
+            && let Some((name, _)) = taken.as_ref().filter(|(_, times)| times.contains(at))
+        {
+            let at = number_string(*at);
+            return Err(format!("{name} already changes its state at {at}."));
+        }
+        Ok(match lands {
             Lands::Row(row) => Some(
                 json!({ "type": "messageMoved", "view": view, "message": id, "position": row }),
             ),
@@ -171,7 +194,7 @@ impl Dragged {
                 json!({ "type": "messageEdited", "view": view, "message": id, "at": at })
             }),
             Lands::Press | Lands::Back => None,
-        }
+        })
     }
 }
 
@@ -206,9 +229,10 @@ pub(super) fn step_json(session: &mut Session, what: &str, o: &mut Said) -> Resu
     }
     let at: Option<String> = o.maybe("at")?;
     Ok(said(match (dragged.moved(lands), at) {
-        (None, _) => json!({}),
-        (Some(event), None) => json!({ "event": event }),
-        (Some(event), Some(at)) => match session.commit(&event, &at) {
+        (Err(words), _) => json!({ "refused": words }),
+        (Ok(None), _) => json!({}),
+        (Ok(Some(event)), None) => json!({ "event": event }),
+        (Ok(Some(event)), Some(at)) => match session.commit(&event, &at) {
             Ok(moved) => {
                 session.settle();
                 json!({ "moved": moved })

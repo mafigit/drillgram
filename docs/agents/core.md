@@ -1411,9 +1411,9 @@ Flow's `XYDrag` for where the hand has the cards):
   the item goes back to where it is. `press`: it moved less than 4 px, so letting go is a press, which the client
   answers with `look` `{do: 'item'}`. `null` where there is none to drag: not on the open view, a locked session (there
   a press selects too).
-- `dropItem` is letting go. With `at` (the client's clock) the change is made, one entry, and `moved` says whether it
-  changed anything: a state change taken to a time at which its lifeline has another stays where it is. Without, `event`
-  says the change.
+- `dropItem` is letting go. With `at` (the client's clock) the change is made, one entry, and `moved` says so. Without, `event`
+  says the change. A state change taken to a time at which its lifeline has another stays where it is, and `refused` says
+  why, as the web's error card does.
 - A step costs the same however many messages there are: where they stand is worked out at the first one and kept as
   what a line can make is (`Asked` of `connect.rs`).
 

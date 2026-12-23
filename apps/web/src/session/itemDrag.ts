@@ -1,4 +1,6 @@
+import { interactionNotation, interactionOfView } from '@drillgram/model'
 import type { WorkspaceEvent } from '@drillgram/model'
+import type { Opened } from './places'
 
 // Where a message or a state change dragged by hand lands (#119): on a sequence diagram a message on
 // another row (J107), on a timing diagram either at another time (J115). Plain functions, which the
@@ -39,8 +41,19 @@ export function timeDropped({ unit, step }: { unit: number; step: number }, at: 
   return lands === at ? {} : { lands }
 }
 
-/** The change that moves it there. */
-export function itemMoved(view: string, drawing: 'umlSequence' | 'umlTiming', { type, id }: DraggedItem, lands: number): WorkspaceEvent {
-  if (type === 'stateChange') return { type: 'stateChangeEdited', view, change: id, at: lands }
-  return drawing === 'umlTiming' ? { type: 'messageEdited', view, message: id, at: lands } : { type: 'messageMoved', view, message: id, position: lands }
+/**
+ * The change that moves it there on the open view, or why none does: a lifeline changes its state once
+ * at a time.
+ */
+export function itemMoved({ workspace, view }: Opened, { type, id }: DraggedItem, lands: number): { event: WorkspaceEvent } | { refused: string } {
+  if (type === 'message') {
+    return { event: interactionNotation(view) === 'umlTiming' ? { type: 'messageEdited', view: view.id, message: id, at: lands } : { type: 'messageMoved', view: view.id, message: id, position: lands } }
+  }
+  const changes = interactionOfView(workspace, view.id)?.stateChanges ?? []
+  const lifeline = changes.find((change) => change.id === id)?.lifeline
+  if (changes.some((change) => change.id !== id && change.lifeline === lifeline && change.at === lands)) {
+    const name = workspace.model.objects.find((object) => object.id === lifeline)?.name ?? lifeline
+    return { refused: `${name} already changes its state at ${lands}.` }
+  }
+  return { event: { type: 'stateChangeEdited', view: view.id, change: id, at: lands } }
 }

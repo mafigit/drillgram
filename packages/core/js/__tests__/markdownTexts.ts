@@ -1,0 +1,27 @@
+// Texts of Markdown to hold the core's reader to the web's with (`markdown.spec.ts`): pieces of what a
+// person can type into a card, put together at random. Besides what Markdown marks, what only looks
+// like it, hosts in other scripts, addresses of every shape, characters by name and number, tabs,
+// blanks of every kind, tables with pipes too many or few, definitions over lines.
+
+/** What a text is made of. */
+export const PIECES: readonly string[] = [
+  'word', 'Two words', 'émoji 😀', ' ', ' ', '  ', '    ', '\t', '\n', '\n', '\n\n', '  \n', '\\\n', '\r\n', '\r', '\u00a0', '\u2003', '\f', '\v', '*', '**', '***', '_', '__', '`', '``', '```', '~~~', '~', '~~', '\\', '(', ')', '[', ']', '[[[[', '<', '>', '&', '"', "'", ', ', '.', ':', ';', '/', '!', '?', '|', '||', '\\|', '#', '=', '+', '-', '%', '$',
+  '\\ ', '\\w', '\\/', '\\*', '\\[', '\\`', '- ', '-\t', '* ', '+ ', '1. ', '2) ', '10. ', '0. ', '007) ', '1234567890. ', '> ', '>', '>\t', '# ', '## ', '###### ', '####### ', '#\t', ' #', ' ##\n', '- [ ] ', '- [x] ', '- [X] ', '1. [ ] ', '[ ] ', '- [ ]', '---', '***', '___', '- - -', '===', '--', '- ---',
+  '&#', '&#x', '0000', '00000000', '128', '65', '41;', ';', '[a](x&#000000128;)', '[a](x&#x0;)', '[a](&eacute;)', '&amp;', '&lt;', '&copy;', '&nbsp;', '&#65;', '&#x41;', '&#0;', '&#xD800;', '&#1234567890;', '&nosuch;', '&amp', '&ampfoo;', '&ngE;', '&quot;', '&lbrace;',
+  '**bold**', '*slanted*', '_under_', '__strong__', '~~gone~~', '~one~', '`code`', '`` a`b ``', '`http://in.code`', 'a*b*c', 'a_b_c', '**a*b**',
+  '[a](http://x.io)', '[two words](https://x.io/a?b=c#d)', '[**b** c](/local "title")', '[mail](mailto:a@b.co)', '[none]()', '[run](javascript:alert(1))', '![run](javascript:1)', '![pic](p.png)', '[![pic](p.png)](http://x.io)', '[a [b] c](u)', '[a](<b c>)', '[a](b(c)d)', '[a](b "t")', '[a](b \'t\')', '[a](b (t))', '[a]( b )', '[a](\nb)', '[a](b "t\nu")', '[a](data:image/png;base64,xx)', '[a](data:text/html,x)', '[a](vbscript:x)', '[a](file:///x)', '[a](%zz)', '[a](ü)', '[a](http://münchen.de/ä)', '[a](b\\)c)', '[a](&copy;)', '[a](b',
+  '[ref]', '[ref][]', '[text][ref]', '[text][Ref ]', '[ref]: /url\n', '[ref]: <http://x.io/a b> "title"\n', "[ref]: /url 'title\nmore'\n", '[ref]:\n/url\n', '[ref]: /url "t" x\n', '\n[ref]: http://r.io\n', '[text][nowhere]', '![ref]', '![ref](', '[ref](', '[ref][', '[ẞ]: /ss\n', '[SS]',
+  '<b>', '</b>', '<b class="x">', '<br/>', '<div>\n', '<!-- no -->', '<script>', '<http://x.io>', '<a@b.co>', '<mailto:a@b.co>', '<x:y>', '<javascript:1>', '<https://ü.de/ö>', '<?php ?>', '<![CDATA[x]]>',
+  'http://example.com/path', 'HTTP://Example.COM/Path', 'https://x.io/a?b=c#d', 'http://x.io/(a)', 'http://x.io/a_b_c', 'http://x.io:8080/', 'http://localhost/a', 'http://192.0.2.1/x', 'http://a.b/%20c', 'ftp://f.org/file', '//x.io/a', 'http://münchen.de', 'http://例え.jp/パス', 'http://пример.рф/x', 'www.münchen.de', 'http://xn--mnchen-3ya.de/', 'http://MÜNCHEN.de/', 'http://x.io/ä?ö=ü#ß', 'http://x.io/%C3%A4', 'http://x.io/%FF', 'http://user:pw@x.io/', 'http://x.io/a|b', 'http://x.io/[a]', 'http://x.io/{a}', 'http://x.io/a*', 'http://x.io/a**', 'http://x.io/a_', 'http://x.io/a;', 'http://x.io/&amp;', 'http://x.io/a&b', 'http://-x.io', 'http://x_y.io', 'http://a..b', 'http://[::1]/',
+  'http://[::1]/', 'http://[::1]:80/a[b]', '//[::]', 'http://[1::2:3:4:5:6:7:8]', 'http://[a]', '[a](http://[a]/[b]?[c]#[d])', '[a](http://x.io:/a)', '[a](http://@x.io/)', '[a](x:[b])', '[a](x:[:1)', '[a](http://ü~:80/x)', '[a](http://a.b.ü~c.d:80)', '[a](//:)', '[a](x::)', '[a](http://a::/)', '[a](http://a:80:/)', '[a](http://%41b/)', '`\u2028`', '` \u2028 `', '[a](http://ü:p@x.io:80/)', 'http://xn---', 'http://xn--a-/x', '//a.xn--p1ai', 'http://ü~b', 'http://a~ü', '[a](http://ü~.b)', '`a`', '`b`', '``c``', 'www.example.org', 'example.com', 'münchen.de', 'a@b.co', 'ü@b.co', 'first.last+tag@mail.example.org', 'mailto:a@b.co', 'a@b', '@', '://', 'http://', 'http:', 'x.io', 'http://x', 'http://x.io.', 'http://x.io/a...b', 'http://x.io/a--b', 'http://x.io/a---b', 'http://x.io/a,b', "http://x.io/'q'", 'http://x.io/"q"', 'http://x.io/a!', 'http://x.io/a?', 'http://x.io/a?!', 'http://x.io/((a)', 'http://x.io/a)', 'http://x.io/“q”', 'http://x.io/…',
+  'a | b\n--- | ---\n', '| a | b |\n|:--|--:|\n', '|a|\n|-|\n', '| a |\n| :-: |\n| 1 |\n', '| 1 | 2 | 3 |\n', '| 1 |\n', '--- | ---', '|---|---|', '|:-:|-|', '|-', '-|-', 'a|b\n', '| `a|b` | c |\n', '| `a\\|b` | c |\n', '| a \\| b |\n',
+  '```\ncode\n```\n', '```js\nx\n', '~~~ a`b\n', '``` a`b\n', '    code\n', '\tcode\n', '  - ', '   - ', '    - ', '     - ', '  > ', '  1. ', '- a\n  - b\n    - c\n', '- a\n\n- b\n', '- a\n\n  b\n', '1. a\n2. b\n', '- a\n* b\n', '> a\nb\n', '> - a\n> - b\n', '- > a\n', '- ```\n  x\n', '- # h\n', '-\n', '- \n\n  x\n', '1.\n', '日本語', '\u{10100}', '\u2e60', 'http://a\u{10100}b.c', 'http://x.io\u{10100}', '//x.io\u{10100}', '\u{1f7da}', '\u0085', '\u{e0001}', 'http://a.b\u{10100}/', 'a@b\u{10100}.cd', '「引用」', '«a»', '“a”', 'ﬀ', 'İ', 'ẞ', '\u200b', '\ufeff', '\u2028', '\0', '€', '\u00ad', 'a\u0301',
+]
+
+/** A text drawn from a stream: of up to `most` pieces, next to each other, with blanks or on lines of their own. */
+export function markdownText(random: () => number, most: number): string {
+  const how = random()
+  const glue = how < 0.55 ? '' : how < 0.75 ? ' ' : '\n'
+  const length = 1 + Math.floor(random() * most)
+  return Array.from({ length }, () => PIECES[Math.floor(random() * PIECES.length)]!).join(glue)
+}

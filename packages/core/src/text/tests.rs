@@ -599,11 +599,16 @@ fn signs_and_notes_keep_their_size_and_what_the_core_does_not_lay_out_says_so() 
         room(&fork).map(|size| (size.width, size.height)),
         Ok((120.0, 20.0))
     );
-    // A picture, HTML, a text bold in a font no face of the core draws, code in a code element's
+    // HTML is text, as it stands.
+    assert_eq!(
+        room(&card("Shop", "box", Some("a <b>"))),
+        room(&card("Shop", "box", Some("a &lt;b>")))
+    );
+    // A picture, a table, a text bold in a font no face of the core draws, code in a code element's
     // text: the core says what it does not lay out.
     for (what, kind, text) in [
         ("a picture", "box", "See ![the plan](/plan.png)"),
-        ("HTML", "box", "a <b>bold</b> word"),
+        ("a table", "box", "a | b\n--|--"),
         ("slanted or bold", "box", "to **Αθήνα**"),
         ("code in a code element", "code", "calls `pay()` once"),
     ] {

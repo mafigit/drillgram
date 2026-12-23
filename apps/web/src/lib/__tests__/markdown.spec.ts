@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { plainLines, renderMarkdown } from '../markdown'
+import { plainLines, renderMarkdown, textBlocks } from '../markdown'
+import type { TextBlock, TextSpan } from '../markdown'
 import fc from 'fast-check'
 import { markdownOfPlainText } from '@drillgram/model'
 
@@ -132,5 +133,69 @@ describe('a drawing\'s plain text as Markdown (J180)', () => {
       }),
       { numRuns: 300 },
     )
+  })
+})
+
+describe('a text as its blocks, where it is laid out without a page (#116, #119)', () => {
+  /** What a page of these blocks would hold: its words, and how many of each element. */
+  function held(blocks: TextBlock[]): { words: string; counts: Record<string, number> } {
+    let words = ''
+    const counts: Record<string, number> = {}
+    const count = (tag: string) => (counts[tag] = (counts[tag] ?? 0) + 1)
+    const spans = (text: TextSpan[]) => {
+      for (const span of text) {
+        if (typeof span === 'string') words += span
+        else if ('open' in span) count(span.open === 'link' ? 'a' : span.open === 's' ? 's' : span.open)
+        else if ('code' in span) words += (count('code'), span.code)
+        else if ('picture' in span) count('img')
+        else if ('break' in span) count('br')
+      }
+    }
+    const all = (inside: TextBlock[]) => {
+      for (const block of inside) {
+        if (block.type === 'paragraph') spans(block.text)
+        else if (block.type === 'heading') spans((count(`h${block.level}`), block.text))
+        else if (block.type === 'rule') count('hr')
+        else if (block.type === 'code') words += (count('pre'), count('code'), block.text)
+        else if (block.type === 'quote') all((count('blockquote'), block.blocks))
+        else if (block.type === 'table') for (const cell of (count('table'), block.rows.flat())) spans((count('cell'), cell))
+        else {
+          count(block.from === undefined ? 'ul' : 'ol')
+          for (const item of block.items) {
+            count('li')
+            if (item.task !== undefined) count(item.task ? 'done' : 'open')
+            all(item.blocks)
+          }
+        }
+      }
+    }
+    all(blocks)
+    return { words: words.replace(/\s+/g, ''), counts }
+  }
+
+  const PIECES = ['a', 'two words', ' ', '\n', '\n\n', '**b**', '*c*', '~~d~~', '`e`', '- ', '1. ', '3) ', '- [ ] ', '- [x] ', '> ', '# ', '### ', '---', '```\nf\n```\n', '    ', '| g | h |\n|:-|-:|\n| i |\n', '[j](http://k.example)', 'http://l.example/m', '![n](o.png)', '<b>', '&amp;', '\\*']
+
+  it('holds what the page holds', () => {
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom(...PIECES), { maxLength: 16 }), (pieces) => {
+        const text = pieces.join('')
+        const root = page(text)
+        const counts: Record<string, number> = {}
+        for (const tag of ['a', 'strong', 'em', 's', 'code', 'img', 'br', 'h1', 'h3', 'hr', 'pre', 'blockquote', 'table', 'ul', 'ol', 'li']) counts[tag] = root.querySelectorAll(tag).length
+        counts.cell = root.querySelectorAll('th, td').length
+        counts.done = root.querySelectorAll('input[checked]').length
+        counts.open = root.querySelectorAll('input:not([checked])').length
+        const said = held(textBlocks(text))
+        expect(said.words).toBe((root.textContent ?? '').replace(/\s+/g, ''))
+        for (const [tag, count] of Object.entries(counts)) expect(said.counts[tag] ?? 0, tag).toBe(count)
+      }),
+      { numRuns: 500 },
+    )
+  })
+
+  it('says where a numbered list starts, which stand apart, and to which side a column is set', () => {
+    expect(textBlocks('3. a\n4. b')).toEqual([{ type: 'list', from: 3, tight: true, items: [{ blocks: [{ type: 'paragraph', text: ['a'] }] }, { blocks: [{ type: 'paragraph', text: ['b'] }] }] }])
+    expect(textBlocks('- a\n\n- b')).toMatchObject([{ type: 'list', tight: false }])
+    expect(textBlocks('|a|b|c|d|\n|-|:-|:-:|-:|')).toMatchObject([{ type: 'table', aligns: ['', 'left', 'center', 'right'] }])
   })
 })

@@ -216,9 +216,7 @@ describe('the links of a card\'s Markdown (#116, #119)', () => {
   const SIZES = [{ width: 1600, height: 1600 }, { width: 320, height: 700 }, { width: 200, height: 160 }]
 
   it('are the reference\'s: where each is in its line, how wide, where it leads, in lines whole and cut', () => {
-    let compared = 0
     let links = 0
-    let unread = 0
     const said: string[] = []
     for (let i = 0; i < 20_000; i++) {
       const random = drawsOf(`links ${i}`)
@@ -227,20 +225,13 @@ describe('the links of a card\'s Markdown (#116, #119)', () => {
       const size = SIZES[Math.floor(random() * SIZES.length)]!
       const ws = workspaceOf([{ id: 'c', kind: 'box', name: 'c', description: text }], [], { view: { sizes: { c: size } } })
       const answer = core.pictureOf({ workspace: ws, view: ROOT_VIEW_ID, input: { labelMeasure: LABEL_MEASURE }, measure: MEASURE })
-      // What the core says it does not read as the reference does (markdown.rs) is half of these.
-      if (refusedOf(answer) !== undefined) {
-        unread++
-        continue
-      }
-      compared++
       const opened = openView(ws, ROOT_VIEW_ID)
       const reference = plainJson(pictureOfView(opened, ROOT_VIEW_ID, { reader: { hidden: new Set(), notesHidden: false }, labelSize: (label) => ({ width: 7 * label.length, height: 16 }), routes: new Map(), frameRoutes: new Map(), decisions: decisionCounts(opened), iconTitle: (name) => name }, { measure: CORPUS_MEASURE, icons: new Set() }))
       for (const piece of reference.pieces) for (const { item } of itemsIn(piece.items)) if (item.type === 'text') links += item.links?.length ?? 0
       const differs = firstDifference(answer, reference)
       if (differs && said.length < 25) said.push(`${JSON.stringify(text)}: ${differs}`)
     }
-    expect(said, `of ${compared} compared, ${unread} not read`).toEqual([])
-    expect(compared).toBeGreaterThan(6_000)
+    expect(said).toEqual([])
     expect(links).toBeGreaterThan(10_000)
   }, 300_000)
 })

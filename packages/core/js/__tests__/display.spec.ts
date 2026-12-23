@@ -195,8 +195,8 @@ describe('the plain lines of a card\'s Markdown (#116, slice 6a)', () => {
     '[ ] ', '[x] ', '[X] ', '- [ ] ', '- [x] ', '&amp;', '&lt;', '&#35;', '&#x1F600;', '&copy', '&nbsp;',
     'http://example.com/path', 'www.example.org', 'a@b.co', 'HTTP://Example.COM/Path', 'see https://x.io/a?b=c#d.', '3 < 4', '[ref]', '"q"', "'s'", '-->', '!', '#tag', '1.5', '0)', '\u00a0', '\u200b',
   ]
-  /** Pieces the core answers "not ported" for (markdown.rs says why), now and then. */
-  const UNREAD = ['~', '~~~\n', '===', '=', '|', '|---|', '<b>', '<http://x.y>', '<!-- c -->', 'a<b', '&#0;', 'xn--bcher-kva.de', 'http://a.b/%20c', '\r\n', '![a *b*](p.png)', '[ref]: /url', 'x~~y', 'http://x.io*a*', '`a\nb`']
+  /** Pieces that change what stands around them, now and then. */
+  const ODD = ['~', '~~~\n', '===', '=', '|', '|---|', '<b>', '<http://x.y>', '<!-- c -->', 'a<b', '&#0;', 'xn--bcher-kva.de', 'http://a.b/%20c', '\r\n', '![a *b*](p.png)', '[ref]: /url', 'x~~y', 'http://x.io*a*', '`a\nb`']
   /** A text of a few blocks the generator writes whole: a task list, a fenced block, a quote. */
   const BLOCKS = [
     '- [ ] open\n- [x] done\n- [X] done too',
@@ -211,30 +211,22 @@ describe('the plain lines of a card\'s Markdown (#116, slice 6a)', () => {
     'Setext?\n---\nnot a heading',
   ]
 
-  it('says what markdown-it says, or that the core does not read it yet', () => {
+  it('says what markdown-it says', () => {
     const random = seeded(4242)
-    let compared = 0
-    let unported = 0
     const said: string[] = []
     for (let i = 0; i < 60_000; i++) {
       const parts: string[] = []
       const length = 1 + Math.floor(random() * 24)
       for (let j = 0; j < length; j++) {
-        const pool = random() < 0.1 ? BLOCKS : random() < 0.02 ? UNREAD : PIECES
+        const pool = random() < 0.1 ? BLOCKS : random() < 0.02 ? ODD : PIECES
         parts.push(pool[Math.floor(random() * pool.length)]!)
       }
       const text = parts.join(random() < 0.3 ? '' : random() < 0.5 ? ' ' : '\n')
       const answer = core.plainLines(text)
-      if (!Array.isArray(answer)) {
-        unported++
-        continue
-      }
-      compared++
       const reference = plainLines(text)
       if (JSON.stringify(answer) !== JSON.stringify(reference) && said.length < 5) said.push(`${JSON.stringify(text)}: ${JSON.stringify(answer)} ≠ ${JSON.stringify(reference)}`)
     }
-    expect(said, `of ${compared} compared, ${unported} not read`).toEqual([])
-    expect(compared).toBeGreaterThan(15_000)
+    expect(said).toEqual([])
   })
 })
 

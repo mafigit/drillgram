@@ -12,10 +12,10 @@ const text = (more: object): DisplayItem => ({ type: 'text', x: 100, y: 50, text
 const bar = (more: object) => ({ type: 'rect', x: 100, y: 44, width: 80, height: 5, r: 1.25, fill: { token: 'muted-foreground' }, fillOpacity: 0.35, ...more })
 
 describe('the level of detail of a zoom', () => {
-  it('is all of it while the small print is read, the names while they are, and bars beyond', () => {
-    expect([2, 1, 0.8].map(levelAt)).toEqual(['full', 'full', 'full'])
-    expect([0.799, 0.6, 8 / 15].map(levelAt)).toEqual(['names', 'names', 'names'])
-    expect([0.53, 0.1, 0].map(levelAt)).toEqual(['bars', 'bars', 'bars'])
+  it('is all of it while the small print is 4 px of the screen, the names while they are, and bars beyond', () => {
+    expect([2, 1, 0.79, 0.4].map(levelAt)).toEqual(['full', 'full', 'full', 'full'])
+    expect([0.399, 0.3, 4 / 15].map(levelAt)).toEqual(['names', 'names', 'names'])
+    expect([0.266, 0.1, 0].map(levelAt)).toEqual(['bars', 'bars', 'bars'])
   })
 })
 

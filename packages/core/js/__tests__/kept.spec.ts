@@ -153,7 +153,8 @@ function walking() {
     const painted = changed(before?.painted ?? [], answer as unknown as Changes, putOf(handle, answer))
     const { width, height } = { width: 200 + random() * 1200, height: 200 + random() * 900 }
     const area = { x: random() * 1500 - 300, y: random() * 1200 - 300, width, height }
-    const zoom = 0.2 + random()
+    // Each of the three levels as often as another: names are between 0.27 and 0.4.
+    const zoom = 0.13 + 0.41 * random()
     const tile = piecesOf(handle, { area }, zoom)
     const level = levelAt(zoom)
     const found =
@@ -329,7 +330,7 @@ describe('what a kept picture is of', () => {
     expect(card?.name).toBe('Customer')
     expect(ids(piecesOf(handle, { area: card!.box }).pieces)).toEqual([`card:${customer}`])
     expect(piecesOf(handle, { area: card!.box, ids: [`card:${shop}`] }).pieces).toEqual([])
-    expect(piecesOf(handle, {}, 0.6).level).toBe('names')
+    expect(piecesOf(handle, {}, 0.3).level).toBe('names')
     expect(piecesOf(handle).level).toBe('full')
     core.pictures.free(handle)
   })

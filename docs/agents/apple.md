@@ -301,9 +301,14 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   session let go of frees its picture with it (`LivePictureTests` count `picture_kept`). The
   sessions' thread lives as long as the app.
 - The canvas on the live picture (#105, part 2): `LiveCanvas` is the kept picture's pieces from
-  back to front, at both of the core's levels (`full`, and `names` far out: its small print a bar
-  of the core's), made and kept on the session's thread (`liveCanvas`): a change decodes only the
-  pieces it put, each over the piece the core names. The session tells the core which icons it
+  back to front, at the core's levels (`full`, and `names` far out: its small print a bar of the
+  core's), made and kept on the session's thread (`liveCanvas`): a change decodes only the
+  pieces it put, each over the piece the core names. A view opens with the level it is fitted at
+  in the window's room; a zoom into the other asks for it (`CanvasView.onLevel`), and tiles paint
+  the level there is until it comes. The pieces are read by `JSONSerialization` into `NSDictionary`
+  (`RawPieces`, `Picture.Item(json:)`), checked against `JSONDecoder` item by item: bridging to
+  Swift dictionaries and `JSONDecoder` took most of the time. Fonts, faces and Core Text lines
+  are looked up once a picture (`Maker.Memo`). The session tells the core which icons it
   has pictures of (`platform.icons`) before it keeps. A tile paints the pieces in it at the level
   of its zoom (0.4 and closer: all; the core's `level_at`), with no bars of the painter's; a logo
   stands on the white `tile {pad, r}` the core gives it in the dark. Borders, shadows (a card's, a

@@ -11,10 +11,17 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public var onSelect: ((Scene.Hit?) -> Void)?
   /// The card a double tap opened. Its first tap has selected it already, without waiting.
   public var onOpen: ((String) -> Void)?
+  /// The zoom, where the live picture is not decoded at its level of detail yet: asked once a scene.
+  public var onLevel: ((Double) -> Void)?
+  private var levelAsked = false
+  /// While a scene is set: the zoom it passes through on the way is no zoom of the reader's.
+  private var settingScene = false
 
   public var scene: Scene {
     get { content.state.scene }
     set {
+      settingScene = true
+      defer { settingScene = false }
       mark(nil, motion: nil)
       // New tiles for a new view: a tiled layer shows its old tiles until it has drawn new ones,
       // and a frame set on a zoomed view is not the frame it gets.
@@ -24,6 +31,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       playVeil = nil
       playDots = nil
       content.state = .init(scene: newValue, selected: nil, theme: theme, screen: traitCollection.displayScale)
+      levelAsked = false
       content.frame = CGRect(origin: .zero, size: newValue.bounds.size)
       content.backgroundColor = backgroundColor
       let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
@@ -187,6 +195,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     guard !fitted, bounds.width > 0, scene.bounds.width > 0 else { return }
     fit(animated: false)
     fitted = true
+    askLevel()
   }
 
   /// The whole view in sight, as the web's fit does: from its top left, at no more than 1×.
@@ -204,6 +213,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       self.scroll.contentInset = UIEdgeInsets(top: free.minY + max(0, (free.height - size.height) / 2), left: free.minX + max(0, (free.width - size.width) / 2), bottom: 0, right: 0)
       self.scroll.contentOffset = CGPoint(x: -self.scroll.contentInset.left, y: -self.scroll.contentInset.top)
     }
+    defer { askLevel() }
     guard animated else { place(); thicken(); return }
     UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: place) { _ in self.thicken() }
   }
@@ -211,7 +221,16 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
   public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { fittedAt = nil }
   public func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { fittedAt = nil }
-  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre(); updateMinimap() }
+  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre(); updateMinimap(); askLevel() }
+
+  /// Asks for the level of detail of the zoom where the live picture lacks it; tiles paint the
+  /// other until it comes.
+  func askLevel() {
+    guard !settingScene, fitted, !levelAsked, let live = scene.live, !live.has(LiveCanvas.level(at: Double(scroll.zoomScale))) else { return }
+    levelAsked = true
+    let zoom = Double(scroll.zoomScale)
+    DispatchQueue.main.async { [weak self] in self?.onLevel?(zoom) }
+  }
   public func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMinimap() }
 
   /// The part of the scene on screen, in its units.

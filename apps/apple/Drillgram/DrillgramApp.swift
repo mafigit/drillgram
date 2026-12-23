@@ -100,7 +100,11 @@ struct WorkspaceScreen: View {
                  undo: undo, editing: moving, glide: glide, several: several && editing, besides: { besides = $0 }, step: { by in
             guard let at = playing, let count = shown?.flows[view]?.count else { return }
             playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
-          }, tapped: { if !several { inspectorAway = false } }) { open($0) }
+          }, tapped: { if !several { inspectorAway = false } }, level: { zoom in
+            // A zoom into the level of detail the canvas lacks: drawn where it stands, with it.
+            guard let shown else { return }
+            draw(shown.view, of: shown.workspace, through: shown.lens, hidden: shown.hidden, inPlace: true, zoom: zoom)
+          }) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -835,15 +839,18 @@ struct WorkspaceScreen: View {
 
   /// The view as the core draws it through the reader's lens, laid out off the main thread; what
   /// was shown stays until then.
-  private func draw(_ id: String, of workspace: Workspace, through lens: Lens, hidden: Set<String>, inPlace: Bool = false) {
+  /// `zoom`: the canvas is at a level of detail its live picture lacks.
+  private func draw(_ id: String, of workspace: Workspace, through lens: Lens, hidden: Set<String>, inPlace: Bool = false, zoom: Double? = nil) {
     drawing += 1
     let asked = drawing
     // The canvas paints the picture the core keeps of the session's view (`LiveCanvas`), kept up on
-    // the session's thread; the old scene stays up until the new one has come.
+    // the session's thread; the old scene stays up until the new one has come. A view opened is
+    // decoded at the level of detail it is fitted at, in about the window's room.
     let session = self.session
+    let room = inPlace ? nil : UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.bounds.size }.first
     Task {
       var live: LiveCanvas?
-      if let session, let kept = try? await session.liveCanvas(in: workspace), kept.view == id { live = kept.canvas }
+      if let session, let kept = try? await session.liveCanvas(in: workspace, fitting: room, zoom: zoom), kept.view == id { live = kept.canvas }
       let drawn = await Task.detached { [live] in DrillgramKit.Scene(workspace: workspace, view: id, lens: lens, hidden: hidden, live: live) }.value
       guard asked == drawing else { return }
       self.inPlace = inPlace
@@ -1449,6 +1456,8 @@ struct Canvas: UIViewRepresentable {
   var step: ((Int) -> Void)? = nil
   /// A tap on the canvas, whatever it selects.
   var tapped: (() -> Void)? = nil
+  /// A zoom at a level of detail the live picture is not decoded at yet.
+  var level: ((Double) -> Void)? = nil
   let open: (String) -> Void
 
   final class Coordinator { var fits = 0; var reveal = 0; var glided = 0; var played: Played? }
@@ -1459,6 +1468,7 @@ struct Canvas: UIViewRepresentable {
     view.kind = kind
     view.onSelect = { selected = $0 }
     view.onOpen = open
+    view.onLevel = level
     context.coordinator.fits = fits
     context.coordinator.reveal = reveal?.count ?? 0
     return view
@@ -1489,6 +1499,7 @@ struct Canvas: UIViewRepresentable {
     }
     view.onSelect = { selected = $0 }
     view.onTap = tapped
+    view.onLevel = level
     view.onOpen = open
     if let glide, context.coordinator.glided != glide.count, view.lands(glide) {
       context.coordinator.glided = glide.count

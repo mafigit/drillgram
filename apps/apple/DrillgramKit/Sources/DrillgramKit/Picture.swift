@@ -72,15 +72,15 @@ public final class Picture: @unchecked Sendable {
     let items: [Item]
   }
 
-  struct XY: Decodable { let x: CGFloat; let y: CGFloat }
-  struct Arrowhead: Decodable { let head: String; let paint: Paint }
-  struct Font: Decodable { let family: String?; let size: CGFloat; let weight: Double? }
+  struct XY: Decodable, Equatable { let x: CGFloat; let y: CGFloat }
+  struct Arrowhead: Decodable, Equatable { let head: String; let paint: Paint }
+  struct Font: Decodable, Equatable { let family: String?; let size: CGFloat; let weight: Double? }
   /// What an icon stands on in a dark theme (`Tile` of the core): white, its corners `r`, the icon
   /// `pad` in from its edges. Only in a live picture.
   public struct Tile: Decodable, Sendable, Equatable { let pad: CGFloat; let r: CGFloat }
 
   /// `Item` of packages/core/src/display/mod.rs: each field only where the core writes it.
-  struct Item: Decodable {
+  struct Item: Decodable, Equatable {
     let type: String
     var x: CGFloat?, y: CGFloat?, width: CGFloat?, height: CGFloat?, r: CGFloat?
     var cx: CGFloat?, cy: CGFloat?, x1: CGFloat?, y1: CGFloat?, x2: CGFloat?, y2: CGFloat?
@@ -92,6 +92,136 @@ public final class Picture: @unchecked Sendable {
     var dash: String?, cap: String?, join: String?, opacity: CGFloat?, tile: Tile?
     /// What an item is (`dataOf`): `key-sign` names the key's entry a group draws the sign of.
     var data: [String: String]?
+
+    /// The keys `init(json:)` reads, found by one lookup each, not by a string compared with each.
+    enum Field: CaseIterable { case x, y, width, height, r, cx, cy, x1, y1, x2, y2, letterSpacing, scale, fillOpacity, strokeOpacity, strokeWidth, opacity, d, text, anchor, name, icon, dash, cap, join, middle, italic, underline, keepSpaces, strokeUnder, at, end, font, items, fill, stroke, tile, data }
+    nonisolated(unsafe) static let fields: [NSString: Field] = Dictionary(uniqueKeysWithValues: Field.allCases.map { ("\($0)" as NSString, $0) })
+
+    /// An item from what `JSONSerialization` read, as `init(from:)` reads it; nil where it is no item.
+    init?(json: NSDictionary) {
+      guard let type = json.object(forKey: "type") as? String else { return nil }
+      self.type = type
+      func number(_ any: Any) -> CGFloat? { (any as? NSNumber).map { CGFloat($0.doubleValue) } }
+      func paint(_ any: Any) -> Paint? {
+        if let word = any as? String { return word == "none" ? Paint.none : nil }
+        guard let one = any as? NSDictionary else { return nil }
+        if let v = one.object(forKey: "token") as? String { return .token(v) }
+        if let v = one.object(forKey: "line") as? String { return .line(v) }
+        if let v = one.object(forKey: "fill") as? String { return .fill(v) }
+        if let v = one.object(forKey: "colour") as? String { return .colour(v) }
+        return Paint.none
+      }
+      for (field, value) in json where !(value is NSNull) {
+        guard let field = field as? NSString, let key = Item.fields[field] else { continue }
+        switch key {
+        case .x: x = number(value)
+        case .y: y = number(value)
+        case .width: width = number(value)
+        case .height: height = number(value)
+        case .r: r = number(value)
+        case .cx: cx = number(value)
+        case .cy: cy = number(value)
+        case .x1: x1 = number(value)
+        case .y1: y1 = number(value)
+        case .x2: x2 = number(value)
+        case .y2: y2 = number(value)
+        case .letterSpacing: letterSpacing = number(value)
+        case .scale: scale = number(value)
+        case .fillOpacity: fillOpacity = number(value)
+        case .strokeOpacity: strokeOpacity = number(value)
+        case .strokeWidth: strokeWidth = number(value)
+        case .opacity: opacity = number(value)
+        case .d: d = value as? String
+        case .text: text = value as? String
+        case .anchor: anchor = value as? String
+        case .name: name = value as? String
+        case .icon: icon = value as? String
+        case .dash: dash = value as? String
+        case .cap: cap = value as? String
+        case .join: join = value as? String
+        case .middle: middle = (value as? NSNumber)?.boolValue
+        case .italic: italic = (value as? NSNumber)?.boolValue
+        case .underline: underline = (value as? NSNumber)?.boolValue
+        case .keepSpaces: keepSpaces = (value as? NSNumber)?.boolValue
+        case .strokeUnder: strokeUnder = (value as? NSNumber)?.boolValue
+        case .at:
+          guard let xy = value as? NSDictionary, let x = number(xy.object(forKey: "x") as Any), let y = number(xy.object(forKey: "y") as Any) else { return nil }
+          at = XY(x: x, y: y)
+        case .end:
+          guard let end = value as? NSDictionary, let head = end.object(forKey: "head") as? String, let p = end.object(forKey: "paint").flatMap(paint) else { return nil }
+          self.end = Arrowhead(head: head, paint: p)
+        case .font:
+          guard let f = value as? NSDictionary, let size = number(f.object(forKey: "size") as Any) else { return nil }
+          font = Font(family: f.object(forKey: "family") as? String, size: size, weight: (f.object(forKey: "weight") as? NSNumber)?.doubleValue)
+        case .items:
+          guard let all = value as? NSArray else { return nil }
+          var read: [Item] = []
+          read.reserveCapacity(all.count)
+          for one in all { guard let one = one as? NSDictionary, let item = Item(json: one) else { return nil }; read.append(item) }
+          items = read
+        case .fill: fill = paint(value)
+        case .stroke: stroke = paint(value)
+        case .tile:
+          guard let t = value as? NSDictionary, let pad = number(t.object(forKey: "pad") as Any), let r = number(t.object(forKey: "r") as Any) else { return nil }
+          tile = Tile(pad: pad, r: r)
+        case .data: data = value as? [String: String]
+        }
+      }
+    }
+
+    enum CodingKeys: String, CodingKey { case type, x, y, width, height, r, cx, cy, x1, y1, x2, y2, letterSpacing, scale, fillOpacity, strokeOpacity, strokeWidth, opacity, d, text, anchor, name, icon, dash, cap, join, at, end, font, middle, italic, underline, keepSpaces, strokeUnder, items, fill, stroke, tile, data }
+
+    /// Only the keys the core wrote are read: an item has a few of its forty, and asking for each
+    /// of the others took most of the time of reading a picture. A key the app does not know is
+    /// passed over, as before; `null` is none.
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: CodingKeys.self)
+      type = try c.decode(String.self, forKey: .type)
+      for key in c.allKeys where key != .type {
+        if try c.decodeNil(forKey: key) { continue }
+        switch key {
+        case .type: break
+        case .x: x = try c.decode(CGFloat.self, forKey: key)
+        case .y: y = try c.decode(CGFloat.self, forKey: key)
+        case .width: width = try c.decode(CGFloat.self, forKey: key)
+        case .height: height = try c.decode(CGFloat.self, forKey: key)
+        case .r: r = try c.decode(CGFloat.self, forKey: key)
+        case .cx: cx = try c.decode(CGFloat.self, forKey: key)
+        case .cy: cy = try c.decode(CGFloat.self, forKey: key)
+        case .x1: x1 = try c.decode(CGFloat.self, forKey: key)
+        case .y1: y1 = try c.decode(CGFloat.self, forKey: key)
+        case .x2: x2 = try c.decode(CGFloat.self, forKey: key)
+        case .y2: y2 = try c.decode(CGFloat.self, forKey: key)
+        case .letterSpacing: letterSpacing = try c.decode(CGFloat.self, forKey: key)
+        case .scale: scale = try c.decode(CGFloat.self, forKey: key)
+        case .fillOpacity: fillOpacity = try c.decode(CGFloat.self, forKey: key)
+        case .strokeOpacity: strokeOpacity = try c.decode(CGFloat.self, forKey: key)
+        case .strokeWidth: strokeWidth = try c.decode(CGFloat.self, forKey: key)
+        case .opacity: opacity = try c.decode(CGFloat.self, forKey: key)
+        case .d: d = try c.decode(String.self, forKey: key)
+        case .text: text = try c.decode(String.self, forKey: key)
+        case .anchor: anchor = try c.decode(String.self, forKey: key)
+        case .name: name = try c.decode(String.self, forKey: key)
+        case .icon: icon = try c.decode(String.self, forKey: key)
+        case .dash: dash = try c.decode(String.self, forKey: key)
+        case .cap: cap = try c.decode(String.self, forKey: key)
+        case .join: join = try c.decode(String.self, forKey: key)
+        case .at: at = try c.decode(XY.self, forKey: key)
+        case .end: end = try c.decode(Arrowhead.self, forKey: key)
+        case .font: font = try c.decode(Font.self, forKey: key)
+        case .middle: middle = try c.decode(Bool.self, forKey: key)
+        case .italic: italic = try c.decode(Bool.self, forKey: key)
+        case .underline: underline = try c.decode(Bool.self, forKey: key)
+        case .keepSpaces: keepSpaces = try c.decode(Bool.self, forKey: key)
+        case .strokeUnder: strokeUnder = try c.decode(Bool.self, forKey: key)
+        case .items: items = try c.decode([Item].self, forKey: key)
+        case .fill: fill = try c.decode(Paint.self, forKey: key)
+        case .stroke: stroke = try c.decode(Paint.self, forKey: key)
+        case .tile: tile = try c.decode(Tile.self, forKey: key)
+        case .data: data = try c.decode([String: String].self, forKey: key)
+        }
+      }
+    }
   }
 
   /// What a group gives what it holds, as SVG's attributes are inherited; SVG's defaults first.
@@ -171,15 +301,61 @@ public final class Picture: @unchecked Sendable {
 
     init(faces: Faces, pictures: [String: Icon] = [:]) { self.faces = faces; self.pictures = pictures }
 
+    /// What a picture asks of its fonts again and again, looked up once: its texts repeat their
+    /// runs, sizes and faces.
+    final class Memo {
+      var fonts: [String: CTFont] = [:]
+      var faces: [String: Faces.Face?] = [:]
+      var lines: [String: CTLine] = [:]
+    }
+    let memo = Memo()
+
+    func clientFont(_ key: Key, italic: Bool = false) -> CTFont {
+      let name = "c\u{0}\(key.family)\u{0}\(key.weight)\u{0}\(key.size)\u{0}\(italic)"
+      if let font = memo.fonts[name] { return font }
+      let font = faces.clientFont(family: key.family, weight: key.weight, size: key.size, italic: italic)
+      memo.fonts[name] = font
+      return font
+    }
+
+    func face(of run: String, _ key: Key) -> Faces.Face? {
+      let name = "\(key.family)\u{0}\(key.weight)\u{0}\(run)"
+      if let known = memo.faces[name] { return known }
+      let face = faces.face(of: run, family: key.family, weight: key.weight)
+      memo.faces[name] = .some(face)
+      return face
+    }
+
+    /// A run as one Core Text line in its font, the same line for the same run (`Faces.line`).
+    func line(_ run: String, face: String, in font: CTFont, size: CGFloat, italic: Bool, spacing: CGFloat) -> CTLine {
+      let name = "\(face)\u{0}\(size)\u{0}\(italic)\u{0}\(spacing)\u{0}\(run)"
+      if let line = memo.lines[name] { return line }
+      let line = Faces.line(run, in: font, colour: nil, spacing: spacing)
+      memo.lines[name] = line
+      return line
+    }
+
     /// A text's font and words as the item says them; SVG collapses blanks unless told to keep them.
+    /// A text as the core measured it: tabs a space; line breaks a space where spaces are kept,
+    /// else gone, and spaces then one at a time and none at either end.
+    static func normalised(_ raw: String, keepSpaces: Bool) -> String {
+      let text = raw.replacingOccurrences(of: "\t", with: " ")
+      if keepSpaces { return text.replacingOccurrences(of: "\n", with: " ") }
+      return text.replacingOccurrences(of: "\n", with: "").replacing(/\ {2,}/, with: " ").trimmingCharacters(in: CharacterSet(charactersIn: " "))
+    }
+
     static func key(_ item: Item) -> Key {
       let family = item.font?.family ?? "sans", weight = Int(item.font?.weight ?? 400), size = item.font?.size ?? 16
-      var text = (item.text ?? "").replacingOccurrences(of: "\t", with: " ")
-      if item.keepSpaces == true {
-        text = text.replacingOccurrences(of: "\n", with: " ")
-      } else {
-        text = text.replacingOccurrences(of: "\n", with: "").replacing(/\ {2,}/, with: " ").trimmingCharacters(in: CharacterSet(charactersIn: " "))
+      let raw = item.text ?? ""
+      var text = raw
+      // Most texts have nothing to take out: no tab, no line break, no space twice or at an end.
+      var plain = true, space = true
+      for u in raw.utf8 {
+        if u == 9 || u == 10 || (u == 32 && space && item.keepSpaces != true) { plain = false; break }
+        space = u == 32
       }
+      if plain, item.keepSpaces != true, space, !raw.isEmpty { plain = false }
+      if !plain { text = normalised(raw, keepSpaces: item.keepSpaces == true) }
       let role = Core.roles.first { $0.family == family && $0.weight == weight && $0.size == size }?.name
       return Key(role: role, family: family, weight: weight, size: size, text: text)
     }
@@ -228,8 +404,12 @@ public final class Picture: @unchecked Sendable {
     }
 
     func font(of run: String, _ key: Key, italic: Bool = false) -> CTFont {
-      if let face = faces.face(of: run, family: key.family, weight: key.weight) { return faces.font(face: face, size: key.size, italic: italic) }
-      return faces.clientFont(family: key.family, weight: key.weight, size: key.size, italic: italic)
+      guard let face = face(of: run, key) else { return clientFont(key, italic: italic) }
+      let name = "f\u{0}\(face.name)\u{0}\(key.size)\u{0}\(italic)"
+      if let font = memo.fonts[name] { return font }
+      let font = faces.font(face: face, size: key.size, italic: italic)
+      memo.fonts[name] = font
+      return font
     }
 
     /// An item as it is painted; `t` takes its units to the picture's.
@@ -336,7 +516,7 @@ public final class Picture: @unchecked Sendable {
       let italic = item.italic == true, spacing = item.letterSpacing ?? 0
       let clusters = { (run: String) in CGFloat(run.count) * spacing }
       let width = runs.reduce(0) { $0 + CGFloat($1.width) + clusters($1.run) }
-      let primary = faces.clientFont(family: key.family, weight: key.weight, size: key.size)
+      let primary = clientFont(key)
       let ascent = CTFontGetAscent(primary), descent = CTFontGetDescent(primary)
       // `dominant-baseline: central`: the middle of the em box at y.
       let baseline = item.middle == true ? y + (ascent - descent) / 2 : y
@@ -344,10 +524,10 @@ public final class Picture: @unchecked Sendable {
       let halo = item.strokeUnder == true ? style.strokeInk.map { ($0, style.line) } : nil
       var at = start, drawn: [DrawnRun] = []
       for run in runs where !run.run.isEmpty {
-        let font = run.client ? faces.clientFont(family: key.family, weight: key.weight, size: key.size, italic: italic) : self.font(of: run.run, key, italic: italic)
-        let face = run.client ? "client" : faces.face(of: run.run, family: key.family, weight: key.weight)?.name ?? "client"
+        let font = run.client ? clientFont(key, italic: italic) : self.font(of: run.run, key, italic: italic)
+        let face = run.client ? "client" : self.face(of: run.run, key)?.name ?? "client"
         // Its colour is the context's: the theme's, when it is painted.
-        let line = Faces.line(run.run, in: font, colour: nil, spacing: spacing)
+        let line = self.line(run.run, face: face, in: font, size: key.size, italic: italic, spacing: spacing)
         let runWidth = CGFloat(run.width) + clusters(run.run)
         drawn.append(DrawnRun(text: run.run, face: face, size: key.size, weight: key.weight, origin: CGPoint(x: at, y: baseline), width: runWidth, line: line))
         at += runWidth

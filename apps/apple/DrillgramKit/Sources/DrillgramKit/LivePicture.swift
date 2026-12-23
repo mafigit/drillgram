@@ -108,13 +108,19 @@ extension Session {
     if let area { asked.append(("area", Data(#"{"x":\#(Double(area.minX)),"y":\#(Double(area.minY)),"width":\#(Double(area.width)),"height":\#(Double(area.height))}"#.utf8))) }
     if let zoom { asked.append(("zoom", Data("\(zoom)".utf8))) }
     let answer = Core.ask("picture_pieces", Core.object(asked))
-    struct RawPiece: Decodable {
-      let id: String; let of: String; let thing: String?; let name: String?; let box: Box; let rect: Box?; let faded: Bool?
-      let items: [Picture.Item]
-    }
-    struct Raw: Decodable { let level: String; let pieces: [RawPiece] }
-    let raw: Raw
-    do { raw = try JSONDecoder().decode(Raw.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
+    guard let raw = RawPieces(json: answer) else { throw CoreError(try Core.said(answer)) }
+    return try decode(raw, faces: faces, icons: icons)
+  }
+
+  /// The core's answer of all the pieces at a zoom, as it is: for tests.
+  func piecesAnswer(zoom: Double?) throws -> Data {
+    guard let kept = picture else { throw CoreError.error("no picture is kept: keepPicture first") }
+    var asked: [(String, Data)] = [("handle", Data("\(kept.handle)".utf8))]
+    if let zoom { asked.append(("zoom", Data("\(zoom)".utf8))) }
+    return Core.ask("picture_pieces", Core.object(asked))
+  }
+
+  private func decode(_ raw: RawPieces, faces: Faces?, icons: Icons?) throws -> Pieces {
     guard let faces else { throw CoreError.error("no fonts to decode a picture with") }
     // The icons the pieces name, looked up once: the workspace is read again only for a name not
     // looked up yet (its own sets are in it), so that a few pieces cost a few, however large it is.
@@ -133,6 +139,39 @@ extension Session {
             nodes: piece.items.compactMap { maker.node($0, Picture.Style()) })
     }
     return Pieces(level: raw.level, pieces: pieces)
+  }
+
+  /// The core's answer of pieces as it is, read by `JSONSerialization`: `JSONDecoder` took three
+  /// quarters of the time of decoding a picture (`Picture.Item(json:)`).
+  struct RawPieces {
+    struct Piece { let id: String; let of: String; let thing: String?; let name: String?; let box: Box; let rect: Box?; let faded: Bool?; let items: [Picture.Item] }
+    let level: String
+    let pieces: [Piece]
+
+    init?(json: Data) {
+      guard let top = (try? JSONSerialization.jsonObject(with: json)) as? NSDictionary, let level = top.object(forKey: "level") as? String, let all = top.object(forKey: "pieces") as? NSArray else { return nil }
+      func number(_ d: NSDictionary, _ key: String) -> Double? { (d.object(forKey: key) as? NSNumber)?.doubleValue }
+      func box(_ any: Any?) -> Box? {
+        guard let b = any as? NSDictionary, let x = number(b, "x"), let y = number(b, "y"), let w = number(b, "width"), let h = number(b, "height") else { return nil }
+        return Box(x: x, y: y, width: w, height: h)
+      }
+      var pieces: [Piece] = []
+      pieces.reserveCapacity(all.count)
+      for one in all {
+        guard let one = one as? NSDictionary, let id = one.object(forKey: "id") as? String, let of = one.object(forKey: "of") as? String,
+              let at = box(one.object(forKey: "box")), let items = one.object(forKey: "items") as? NSArray else { return nil }
+        var read: [Picture.Item] = []
+        read.reserveCapacity(items.count)
+        for item in items {
+          guard let item = item as? NSDictionary, let made = Picture.Item(json: item) else { return nil }
+          read.append(made)
+        }
+        pieces.append(Piece(id: id, of: of, thing: one.object(forKey: "thing") as? String, name: one.object(forKey: "name") as? String, box: at,
+                            rect: box(one.object(forKey: "rect")), faded: (one.object(forKey: "faded") as? NSNumber)?.boolValue, items: read))
+      }
+      self.level = level
+      self.pieces = pieces
+    }
   }
 
   /// What a press at `at` (the view's pixels) takes at the zoom, with a finger's reach or a pointer's.

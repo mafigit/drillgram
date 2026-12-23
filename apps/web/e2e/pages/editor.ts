@@ -2273,6 +2273,71 @@ export class DiagramEditor {
     await this.page.getByRole('button', { name: 'Redo', exact: true }).click()
   }
 
+  /**
+   * From now on all that moves by itself stands where it begins, and so does the page's clock: a test
+   * looks at the moments it steps to (`motionAt`), and not at how far a machine has come. For a reader
+   * who wants to see things move, unless `less`. Until `motionGoesOn`.
+   */
+  async holdMotion({ less = false } = {}): Promise<void> {
+    await this.page.emulateMedia({ reducedMotion: less ? 'reduce' : 'no-preference' })
+    await this.page.clock.pauseAt((await this.page.evaluate(() => Date.now())) + 5000)
+    // Every test's page has all motion of its styles off (fixtures.ts).
+    if (!less) await this.page.evaluate(() => document.querySelectorAll('[data-no-motion]').forEach((style) => style.remove()))
+    await this.page.evaluate(() => {
+      const stand = (motion: Animation) => {
+        motion.pause()
+        motion.currentTime = Number(document.documentElement.dataset.motionAt ?? 0)
+      }
+      const { animate } = Element.prototype
+      Element.prototype.animate = function (...what) {
+        const motion = animate.apply(this, what)
+        stand(motion)
+        return motion
+      }
+      for (const begun of ['transitionrun', 'animationstart']) document.addEventListener(begun, () => document.getAnimations().forEach(stand), { capture: true })
+    })
+  }
+
+  /** All that moves by itself is so many ms on its way from here on, what begins only then too. */
+  async motionAt(ms: number): Promise<void> {
+    await this.page.evaluate((ms) => {
+      document.documentElement.dataset.motionAt = String(ms)
+      for (const motion of document.getAnimations()) {
+        motion.pause()
+        motion.currentTime = ms
+      }
+    }, ms)
+  }
+
+  /** Where the middle of a card is drawn on the screen, as it moves: to the pixel. */
+  async middleDrawn(card: Locator): Promise<{ x: number; y: number }> {
+    if (!this.paints) {
+      const { x, y, width, height } = (await this.shapeOf(card).boundingBox())!
+      return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
+    }
+    // Found and asked in one: what is painted of a card is another element once its picture is.
+    const piece = await card.getAttribute('data-for')
+    return this.canvas.locator(this.parts.painting!).evaluate((painting, piece) => {
+      const { x, y, width, height } = painting.querySelector(`[data-piece="${piece}"]`)!.getBoundingClientRect()
+      return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
+    }, piece)
+  }
+
+  /** The page's clock is moved on, for what waits for it, and goes on by itself again. */
+  async motionGoesOn(): Promise<void> {
+    await this.page.clock.runFor(2000)
+    await this.page.clock.resume()
+  }
+
+  /** How much of a connector is seen as it is drawn: 1 all, 0 nothing, with what it stands in. */
+  async seenOf(connector: Locator): Promise<number> {
+    return (await this.drawn(connector)).evaluate((element) => {
+      let seen = 1
+      for (let on: Element | null = element; on; on = on.parentElement) seen *= Number(getComputedStyle(on).opacity)
+      return seen
+    })
+  }
+
   /** What undo, redo or Arrange just changed, in words (J125). */
   get changeNote(): Locator {
     return this.page.getByTestId('change-note')

@@ -53,3 +53,40 @@ it('renders none of what stands over the painting as the lines are laid anew and
   await canvas.setProps({ edges: [edge({ selected: false })] })
   expect(style.left).toBe('1px')
 })
+
+const line: Piece = { id: 'line:l', of: 'line', thing: 'l', box, items: [{ type: 'path', d: 'M 0 100 L 200 100' }] }
+const hint = 'Relationship has no label'
+/** With one line on it. */
+async function withLine(edges: ConnectionEdge[]) {
+  canvas = mounted()
+  const picture = canvas.props('picture') as PagePicture
+  picture.show({ title: '', credits: [], arrowheads: [], pieces: [line] })
+  await canvas.setProps({ edges })
+  await nextTick()
+  return canvas
+}
+
+it('has a marker on a line the hints are about, where its label would be, and it goes along as the line is laid otherwise', async () => {
+  const canvas = await withLine([edge({ selected: false, data: { labelling: false, hints: [hint] } })])
+  const mark = canvas.get('.hint-mark-line')
+  expect([mark.attributes('role'), mark.attributes('aria-label'), mark.attributes('transform')]).toEqual(['button', `Hint: ${hint}`, 'translate(100 100) scale(1)'])
+  canvas.vm.hold({ ...held, put: [{ id: 'line:l' }], pieces: [{ ...line, items: [{ type: 'path', d: 'M 0 300 L 400 300' }] }] })
+  expect(mark.attributes('transform')).toBe('translate(200 300) scale(1)')
+  canvas.vm.hold(undefined)
+  expect(mark.attributes('transform')).toBe('translate(100 100) scale(1)')
+  await canvas.setProps({ edges: [edge({ selected: false })] })
+  expect(canvas.find('.hint-mark-line').exists()).toBe(false)
+})
+
+it('draws a line an agent just changed as one, for as long as the editor says so', async () => {
+  Object.defineProperties(HTMLElement.prototype, { clientWidth: { configurable: true, get: () => 1000 }, clientHeight: { configurable: true, get: () => 800 } })
+  try {
+    const canvas = await withLine([edge({ selected: false, class: 'faded agent-touched' })])
+    const classes = () => [...canvas.get('[data-piece="line:l"]').element.classList].sort()
+    expect(classes()).toEqual(['is-faded', 'is-touched'])
+    await canvas.setProps({ edges: [edge({ selected: false })] })
+    expect(classes()).toEqual([])
+  } finally {
+    for (const name of ['clientWidth', 'clientHeight'] as const) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+  }
+})

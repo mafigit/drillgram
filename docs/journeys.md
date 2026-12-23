@@ -1277,14 +1277,20 @@ Test: `apps/web/e2e/j32-arrange.spec.ts`
    with "Ships with" and "Warehouse" to "Mail Service" with "Notifies through".
 3. Press "Arrange".
 4. Undo, then redo.
+5. Have the system ask for less motion, and undo.
+6. On the canvas that paints the diagram: press a card while it is on its way to its place.
 
 Expected: the press in step 3 shows at once: the button and the diagram are busy while the
-engine works, and at rest again when the cards are in place. After step 3 the cards stand where the layout engine puts them (TALA's layout, the
+engine works, and at rest again when the cards are in place. While the engine works the cards
+shuffle on the spot, then they glide; the lines step back until the cards stand. After step 3 the cards stand where the layout engine puts them (TALA's layout, the
 best of its three seeds, then finished card by card: a card moves where its own lines are
 shorter). "Online Shop" and "Billing", which share three connections, are 160
 high; "Warehouse" and "Mail Service" keep their size. No two cards are closer than 20 px, and
 every connector runs at right angles. Undo puts every card back where it was, at its old size;
 redo arranges it again; both times the cards glide and the diagram is busy meanwhile.
+For who asked for less motion no card shuffles or glides: it is in its place at once. A press in
+step 6 is for the card that was under the pointer: it is selected, and every card is in its place
+at once.
 Arranging is one change in the history. Cards stand no further apart than they need: two
 cards with four labelled connections are as far apart as their widest label is wide, or 60
 px, though TALA leaves 440 px where that label is a little wider than a card.

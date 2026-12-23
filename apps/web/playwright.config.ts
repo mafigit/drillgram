@@ -42,13 +42,15 @@ if (onTheModel) {
   process.env.VITE_CORE_LOG = '0'
 }
 /** What the editor on the canvas that paints its diagram plays so far (support/asked.ts): the list only grows, until it is all of them. */
-const ON_THE_PAINTED = /j(1|2-first|3|4|8|11|13|14|15|16|18|20|22|23|24|25|26|27|28|29|30|31|33|34|35|36|37|38|39|40|42|43|44|45|46|47|49|50|51|52|53|54|55|56|59|60|64|66|67|68|69|70|74|75|77|78|79|81|82|83|84|85|86|91|93|94|95|96|98|99|108|109|110|117|121|122|124|125|127|149|151|154|157|169|181|183|190|192|193|194)-[^/]*\.spec\.ts$/
+const ON_THE_PAINTED = /j(1|2-first|3|4|7|8|11|13|14|15|16|17|18|19|20|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|42|43|44|45|46|47|49|50|51|52|53|54|55|56|59|60|64|66|67|68|69|70|74|75|77|78|79|81|82|83|84|85|86|87|88|91|92|93|94|95|96|98|99|100|101|108|109|110|113|117|121|122|124|125|126|127|128|131|134|139|149|151|154|157|169|175|180|181|183|190|192|193|194)-[^/]*\.spec\.ts$/
 /**
  * What of these waits, by name, and for what: the names of frames and the labels of lines drawn larger
- * far out (J39, J40, J169), the canvas brought to a few cards for the tour (J157); and one looks at the
- * viewer, which is not the editor's canvas (J98).
+ * far out (J39, J40, J169; J126 allows a person as much room as a label is wide on the screen), the
+ * canvas brought to a few cards for the tour (J157), the words of a sequence diagram's fragment (J7),
+ * a drawing's text far out, a bar there so far (J180); and three look at the viewer, which is not the
+ * editor's canvas (J92, J98, J101).
  */
-const WAITS = /J39 Far out|J40 Far out|J169 Far out a selected card has one set|J157 The tour starts on the box|J98 The graph and the tree in the viewer/
+const WAITS = /J39 Far out|J40 Far out|J169 Far out a selected card has one set|J126 Arrange puts each person|J157 The tour starts on the box|J7 An agent draws a UML sequence diagram|J180 Far out, a drawing|J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions/
 if (PAINTED) {
   if (asked.some((name) => !ON_THE_CANVAS.includes(name))) throw new Error(`The projects ${ON_THE_CANVAS.join(', ')} run on a build of their own: ask for them alone.`)
   Object.assign(process.env, { VITE_DISPLAY_CANVAS: '1', VITE_CORE_LOG: '1', VITE_CORE_CANVAS: '1' })

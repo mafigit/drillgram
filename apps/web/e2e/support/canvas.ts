@@ -145,7 +145,7 @@ export const DISPLAY_LIST: CanvasParts = {
   outline: none(AS_PAINTED),
   text: '.canvas-text',
   description: '.canvas-text:not(.is-note)',
-  drawnText: none(AS_PAINTED),
+  drawnText: '.has-drawn-text',
   nameRow: none(AS_PAINTED),
   icon: none(AS_PAINTED),
   handle: '.canvas-connect',

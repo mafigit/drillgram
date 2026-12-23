@@ -139,6 +139,7 @@ async function makeDeterministic(context: BrowserContext, page: Page, tour = fal
   await context.addInitScript((css) => {
     const add = () => {
       const style = document.createElement('style')
+      style.dataset.noMotion = ''
       style.textContent = css
       document.head.append(style)
     }

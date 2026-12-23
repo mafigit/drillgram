@@ -1,5 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
+import type { DiagramEditor } from './pages/editor.ts'
+import { PAINTED } from './support/asked.ts'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -129,10 +131,99 @@ test('J32 Arrange leaves no more room between two cards than their widest label 
     const scale = a.width / 220
     const apart = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width), b.y - (a.y + a.height), a.y - (b.y + b.height))
     // The text of a label; its box is 12 px wider (labelSize).
-    const widest = Math.max(...(await Promise.all(labels.map(async (label) => (await boxOf(editor.relationship(label).getByText(label))).width))))
+    const widest = Math.max(...(await Promise.all(labels.map(async (label) => (await boxOf((await editor.drawn(editor.relationship(label))).getByText(label))).width))))
     return Math.round(apart / scale - Math.max(60, widest / scale + 12))
   }
   await expect.poll(room).toBeLessThanOrEqual(1)
   await expect.poll(() => editor.labelsInTheWay(labels, [shop, search])).toEqual([])
+  expect(consoleErrors).toEqual([])
+})
+
+const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
+
+/** Two cards with a line, one of them moved: what a step back in the history takes elsewhere. */
+async function moved(editor: DiagramEditor) {
+  await editor.open()
+  const shop = await editor.addElement('Software System', 'Online Shop')
+  await editor.addElement('Software System', 'Billing')
+  await editor.connect('Online Shop', 'Billing', 'Pays')
+  const line = editor.relationship('Pays')
+  const first = await editor.middleDrawn(shop)
+  await editor.move('Online Shop', { x: 40, y: 200 })
+  await expect.poll(async () => apart(await editor.middleDrawn(shop), first)).toBeGreaterThan(150)
+  return { shop, line, first, second: await editor.middleDrawn(shop) }
+}
+
+test('J32 Undo and redo have the cards glide to their places, and the lines step back meanwhile', async ({ editor, consoleErrors }) => {
+  const { shop, line, first, second } = await moved(editor)
+  await editor.holdMotion()
+  for (const [step, from, to] of [['undo', second, first], ['redo', first, second]] as const) {
+    await editor.motionAt(0)
+    await editor[step]()
+    // It begins where it was, and is on its way in a while: neither here nor there.
+    await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+    expect(apart(await editor.middleDrawn(shop), from), `${step}: at first`).toBeLessThanOrEqual(1)
+    await editor.motionAt(150)
+    await expect.poll(async () => apart(await editor.middleDrawn(shop), from), `${step}: on its way`).toBeGreaterThan(20)
+    const between = await editor.middleDrawn(shop)
+    expect(apart(between, to), `${step}: on its way`).toBeGreaterThan(20)
+    expect(await editor.seenOf(line), `${step}: the line is away`).toBe(0)
+    await editor.motionAt(1000)
+    expect(apart(await editor.middleDrawn(shop), to), `${step}: there`).toBeLessThanOrEqual(1)
+    await editor.page.clock.runFor(2000)
+    await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+    await editor.motionAt(1000)
+    await expect.poll(() => editor.seenOf(line), `${step}: the line is back`).toBe(1)
+  }
+  await editor.motionGoesOn()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J32 For who asked for less motion a card is in its place at once', async ({ editor, consoleErrors }) => {
+  const { shop, line, first } = await moved(editor)
+  await editor.holdMotion({ less: true })
+  await editor.undo()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+  expect(apart(await editor.middleDrawn(shop), first)).toBeLessThanOrEqual(1)
+  expect(await editor.seenOf(line)).toBe(0)
+  await editor.motionGoesOn()
+  await expect.poll(() => editor.seenOf(line)).toBe(1)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J32 While the layout engine works the cards shuffle on the spot, then they glide', async ({ editor, consoleErrors }) => {
+  const { shop, line, second } = await moved(editor)
+  await editor.holdMotion()
+  await editor.arrange()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+  // A quarter of a turn: off its place by some px of the screen, no more.
+  await expect.poll(async () => (await editor.motionAt(225), apart(await editor.middleDrawn(shop), second))).toBeGreaterThan(2)
+  expect(apart(await editor.middleDrawn(shop), second)).toBeLessThan(10)
+  expect(await editor.seenOf(line)).toBe(0)
+  // The engine has its answer, and the shuffle its time: now it is on its way.
+  await editor.page.clock.runFor(300)
+  await expect.poll(async () => (await editor.motionAt(150), apart(await editor.middleDrawn(shop), second))).toBeGreaterThan(20)
+  const between = await editor.middleDrawn(shop)
+  await editor.motionAt(1000)
+  expect(apart(await editor.middleDrawn(shop), between)).toBeGreaterThan(20)
+  await editor.motionGoesOn()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+  expect(consoleErrors).toEqual([])
+})
+
+test('J32 A press on a card that is on its way is for that card, and has it in its place at once', async ({ editor, page, consoleErrors }) => {
+  test.skip(!PAINTED, 'On Vue Flow no card takes a press while the cards glide.')
+  const { shop, line, first } = await moved(editor)
+  await editor.holdMotion()
+  await editor.undo()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+  await editor.motionAt(30)
+  const at = await editor.middleDrawn(shop)
+  expect(apart(at, first)).toBeGreaterThan(70)
+  await page.mouse.click(at.x, at.y)
+  expect(apart(await editor.middleDrawn(shop), first)).toBeLessThanOrEqual(1)
+  await editor.expectSelected(shop)
+  await expect.poll(async () => (await editor.motionAt(1000), editor.seenOf(line))).toBe(1)
+  await editor.motionGoesOn()
   expect(consoleErrors).toEqual([])
 })

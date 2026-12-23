@@ -94,6 +94,11 @@ Every change is test-driven. No production code without a failing test that dema
   after the diagram is drawn. How a card or a line looks (its colour, its dashes, how far it has stepped
   back) is asked of `editor.drawn(…)`: on that canvas it is painted, and the element with its name shows
   none of it.
+- Every page of a journey has its CSS motion switched off (`e2e/fixtures.ts`). A test about motion
+  itself (J32) allows it with `editor.holdMotion()`, does the change, and steps to a moment with
+  `editor.motionAt(ms)`: every movement stands there, on both canvases, and the test asks what a
+  person sees then (`editor.middleDrawn(card)`, how far a line has stepped back). `motionGoesOn()` lets it
+  run to its end. Never wait for a moment by the clock.
 - Run `browser-only` with Playwright's default workers. Wrangler's local runtime serves the app
   on about one thread (some 600 requests a second; the Go server of the other projects, 14,000),
   and a test's first visit asks it some 85 files, the service worker's precache among them. At

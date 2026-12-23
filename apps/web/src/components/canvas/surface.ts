@@ -2,6 +2,8 @@ import { computed, inject, provide } from 'vue'
 import type { InjectionKey, Ref } from 'vue'
 import { storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import type { View } from './fit'
+import { CARD } from './geometry'
+import type { Box } from './geometry'
 
 // The canvas as what stands on it needs it (the zoom buttons, the camera marks): where the camera
 // is, how large the canvas, which cards there are, and how to move the view. Vue Flow's, or that
@@ -71,3 +73,6 @@ export function pointAt({ root, transform }: CanvasSurface, { x, y }: { x: numbe
 
 /** The camera of a canvas as a view. */
 export const viewOf = ({ transform }: CanvasSurface) => computed((): View => ({ x: transform.value[0], y: transform.value[1], zoom: transform.value[2] }))
+
+/** The rectangle of a card, in px of the diagram. */
+export const rectOf = ({ position, width, height }: Placed): Box => ({ ...position, width: typeof width === 'number' ? width : CARD.width, height: typeof height === 'number' ? height : CARD.height })

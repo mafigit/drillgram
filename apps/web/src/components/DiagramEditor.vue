@@ -1727,7 +1727,7 @@ function changeKindTo(shape: Shape) {
 let typedAhead: { text: string; commit: boolean } | undefined
 async function typeAheadIntoLabel() {
   typedAhead = { text: '', commit: false }
-  const field = () => document.querySelector<HTMLInputElement>('.vue-flow__edgelabel-renderer form input') ?? undefined
+  const field = () => document.querySelector<HTMLInputElement>('[data-line-form] input') ?? undefined
   await focusWhenDrawn(field, 120)
   const ahead = typedAhead
   typedAhead = undefined

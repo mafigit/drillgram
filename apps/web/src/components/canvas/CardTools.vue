@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, PaletteIcon, PencilIcon } from '@lucide/vue'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX } from '@drillgram/model'
+import { FILL_COLOURS, FILL_COLOUR_HEX } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import { floatingPanels, seenAt, toolsBelow } from './formPlace'
-import { useCanvasSurface, viewOf } from './surface'
+import { rectOf, useCanvasSurface, viewOf } from './surface'
 import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
 
@@ -76,9 +76,7 @@ function place() {
   const node = surface.getNode(props.id)
   const canvas = surface.root.value
   if (!node || !canvas) return
-  const width = typeof node.width === 'number' ? node.width : CARD.width
-  const height = typeof node.height === 'number' ? node.height : CARD.height
-  under.value = toolsBelow(seenAt({ ...node.position, width, height }, camera.value), () => floatingPanels(canvas))
+  under.value = toolsBelow(seenAt(rectOf(node), camera.value), () => floatingPanels(canvas))
 }
 watch(
   () => props.selected,

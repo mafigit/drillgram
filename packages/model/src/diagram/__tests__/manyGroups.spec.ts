@@ -1,4 +1,4 @@
-import { FOUR_TIMES, growth } from '../../testing/work'
+import { FOUR_TIMES, growth, workOf } from '../../testing/work'
 import { describe, expect, it } from 'vitest'
 import { applyEvent } from '../events'
 import type { WorkspaceEvent } from '../events'
@@ -40,5 +40,25 @@ describe.each([['on a view of no box', 'the Overview'], ['on the view inside a b
 
   it('costs a place tried in a drag no more than that either', () => {
     expect(growth(16, (count) => blocks(count, on).views.at(-1)!, (made) => expect(groupFramesStayClear(made, { b0x3: { x: 270, y: 260 } })).toBe(true))).toBeLessThan(FOUR_TIMES)
+  })
+})
+
+// Opening a large workspace plays its whole log, and each change of it went over the largest view
+// again and again: 2,000 boxes with 4,491 changes took 6 seconds (#119).
+describe('a change of a view with many frames', () => {
+  it.each([
+    ['a box added', { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'New', at: { x: 640, y: 260 } }, 75],
+    ['a card made larger', { type: 'cardResized', view: ROOT_VIEW_ID, object: 'b0x1', size: { width: 340, height: 120 } }, 155],
+    ['cards put in a frame', { type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['b0x4', 'b1x4'], name: 'New' }, 165],
+    ['a card taken out of a frame', { type: 'cardsUngrouped', view: ROOT_VIEW_ID, objects: ['b0x0'] }, 155],
+  ] satisfies [string, WorkspaceEvent, number][])('looks at each card of the view a few times: %s', (_name, event, most) => {
+    const ws = blocks(64)
+    const cards = Object.keys(ws.views[0]!.positions).length
+    // Where each box stands is written down the first time.
+    applyEvent(ws, event)
+    const work = workOf(() => void applyEvent(ws, event))
+    expect(work).toBeGreaterThan(cards)
+    // Counted in the blocks of code that run: a look at a card is a few.
+    expect(work / cards).toBeLessThan(most)
   })
 })

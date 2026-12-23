@@ -1685,6 +1685,89 @@ pub(crate) mod tests {
         assert!(slow.is_empty(), "{slow:#?}");
     }
 
+    fn done(ws: &Workspace, event: &Value) -> Workspace {
+        match crate::events::apply_event(ws, event) {
+            Ok(after) => after.into_owned(),
+            Err(_) => panic!("not applied: {event}"),
+        }
+    }
+
+    /// Opening a large workspace plays its whole log, and each change of it went over the largest view
+    /// again and again: 2,000 boxes with 4,491 changes took close to 4 seconds (#119). A change looks
+    /// at each card of the view, and at each card in a frame, so often at most.
+    #[test]
+    fn a_change_looks_at_each_card_of_its_view_a_few_times() {
+        let mut much = vec![];
+        for (event, most) in [
+            (
+                json!({ "type": "objectAdded", "view": "landscape", "kind": "softwareSystem", "name": "New", "at": { "x": 640, "y": 260 } }),
+                14,
+            ),
+            (
+                json!({ "type": "cardResized", "view": "landscape", "object": "b0x1", "size": { "width": 340, "height": 120 } }),
+                26,
+            ),
+            (
+                json!({ "type": "cardsGrouped", "view": "landscape", "objects": ["b0x4", "b1x4"], "name": "New" }),
+                42,
+            ),
+            (
+                json!({ "type": "cardsUngrouped", "view": "landscape", "objects": ["b0x0"] }),
+                36,
+            ),
+        ] {
+            let ws = blocks(64, "landscape");
+            let cards = ws.views[0].positions.len();
+            // Where each box stands is written down the first time.
+            drop(done(&ws, &event));
+            let work = crate::work::tests::work_of(|| drop(done(&ws, &event)));
+            assert!(work > cards, "only {work} for {cards} cards: {event}");
+            if work > most * cards {
+                much.push(format!("{} a card: {event}", work / cards));
+            }
+        }
+        assert!(much.is_empty(), "{much:#?}");
+    }
+
+    /// What a change leaves alone of a view is the part it was, and no copy of it, found by where the
+    /// ids in it lie in memory: of 2,000 cards each line drawn made 2,000 anew.
+    #[test]
+    fn a_change_copies_only_the_parts_of_a_view_it_changes() {
+        // Where the ids lie of the cards, the lines and the frames of the first view.
+        let parts = |ws: &Workspace| {
+            let view = &ws.views[0];
+            [
+                view.positions.keys().map(|id| id.as_ptr()).collect(),
+                view.connections.iter().map(|id| id.as_ptr()).collect(),
+                groups_of(view).iter().map(|g| g.id.as_ptr()).collect(),
+            ]
+            .map(|part: Vec<*const u8>| part)
+        };
+        let line =
+            json!({ "type": "connected", "view": "landscape", "from": "b0x0", "to": "b1x4" });
+        let ws = done(&blocks(4, "landscape"), &line);
+        for (event, changed) in [
+            (line, "its lines"),
+            (
+                json!({ "type": "objectsMoved", "view": "landscape", "moves": [{ "object": "b0x4", "to": { "x": 650, "y": 10 } }] }),
+                "its cards",
+            ),
+            (
+                json!({ "type": "cardsGrouped", "view": "landscape", "objects": ["b0x4"], "name": "In 1" }),
+                "its frames",
+            ),
+        ] {
+            let after = done(&ws, &event);
+            let made: Vec<&str> = ["its cards", "its lines", "its frames"]
+                .into_iter()
+                .zip(parts(&ws).iter().zip(&parts(&after)))
+                .filter(|(_, (was, is))| was != is)
+                .map(|(part, _)| part)
+                .collect();
+            assert_eq!(made, [changed], "{event}");
+        }
+    }
+
     /// Nor does a place tried in a drag.
     #[test]
     fn a_place_tried_on_a_view_with_many_frames_costs_no_more_either() {

@@ -1,4 +1,5 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
+import type { CardMenuItem } from './cardMenu'
 import type { Edge, Node } from '@xyflow/vue'
 import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, SvgDrawing, SysmlConnection, SysmlConnectionMetaclass, SysmlElement, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
@@ -130,6 +131,9 @@ export interface CanvasActions {
 }
 
 export const CANVAS_ACTIONS: InjectionKey<CanvasActions> = Symbol('canvas actions')
+
+/** What the frame of the opened box offers in its menu (BoxFrameMenu.vue). */
+export const CANVAS_FRAME_ACTIONS: InjectionKey<ComputedRef<readonly Pick<CardMenuItem, 'id' | 'label' | 'icon' | 'run'>[]>> = Symbol('canvas frame actions')
 
 /** The card being dragged and the place it would land on now, while one card is dragged. */
 export const CANVAS_DRAG: InjectionKey<Ref<{ id: string; place: { x: number; y: number } } | undefined>> =

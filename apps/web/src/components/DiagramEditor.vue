@@ -261,6 +261,7 @@ import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { frameEdges, framesOff, routeWithClearLabels } from './canvas/routeLabels'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
+import BoxFrameMenu from './canvas/BoxFrameMenu.vue'
 import DragMarks from './canvas/DragMarks.vue'
 import FrameTools from './canvas/FrameTools.vue'
 import type { CanvasPick, CanvasSeen, CanvasTold, IconTold } from './canvas/editorCanvas'
@@ -300,7 +301,7 @@ import { labelSize, textWidth } from './canvas/labelSize'
 import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay, pointedLabel } from './canvas/farLabels'
 import type { FarLabel, FarLabelInput } from './canvas/farLabels'
 import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, type GrownGroupName } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_FRAME_ACTIONS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { useLaying } from '../composables/useLaying'
@@ -2263,6 +2264,7 @@ const frameActions = computed(() => {
   if (sequence.value || interactionView.value || communicationView.value || timingView.value) return []
   return [{ id: 'port', label: 'Add port', icon: SquarePlusIcon, run: () => startAddingPort(about.id) }]
 })
+provide(CANVAS_FRAME_ACTIONS, frameActions)
 
 // The box around the opened one (J96, the book's Fig 5-4): a dashed boundary around the frame and
 // the cards of its other parts, as C4 draws the software system around a container's components.
@@ -3298,6 +3300,8 @@ function onCanvasPointerLeave() {
   pointedLine.value = pointedFrame.value = undefined
 }
 onBeforeUnmount(() => cancelAnimationFrame(framePointing))
+/** The frames whose × is to be seen. */
+const framesShown = computed(() => new Set([pointedFrame.value, chosenFrame.value].filter((id) => id !== undefined)))
 
 // What this browser has selected is said to the others who have the workspace open (J134):
 // the reader's own state, no change of the workspace, so a viewer's too. Said when it changes.
@@ -4656,7 +4660,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <!-- Vue Flow, or the canvas that paints the view's picture (canvas/editorCanvas.ts). -->
         <component
           :is="PaintedCanvas ?? FlowCanvas"
-          v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks } : {}"
+          v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, framed: framesShown } : {}"
           v-model:nodes="nodes"
           :edges="edges"
           :frozen="frozen"
@@ -4668,6 +4672,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @drawn="onDrawn"
           @line="onLine"
           @frame="selectGroup"
+          @unframe="deleteGroupFrame"
           @ground="letGoOfItems"
           @band="onBand"
           @menu="openQuickMenu"
@@ -5015,7 +5020,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 </button>
                 <!-- On the frame itself while it is pointed at, focused or chosen (#90): the cards stay, the
                      chip's Undo brings the frame back. -->
-                <FrameTools v-if="!frozen" :name="frame.name" :shown="pointedFrame === frame.id || chosenFrame === frame.id" @remove="deleteGroupFrame(frame.id)" />
+                <FrameTools v-if="!frozen" :name="frame.name" :shown="framesShown.has(frame.id)" @remove="deleteGroupFrame(frame.id)" />
               </div>
               <!-- The box around the opened one (J96): its boundary, dashed, around the frame and the
                    cards of its other parts, its name and kind at its top. -->
@@ -5068,38 +5073,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 </p>
                 <!-- Empty: where the first part will stand. -->
                 <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">{{ nothingInside }}</p>
-                <!-- What the box's card offers on its frame (J109: "Add port"), in a menu as on the card. -->
-                <DropdownMenuRoot v-if="frameActions.length > 0" :modal="false">
-                  <DropdownMenuTrigger as-child>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      class="nodrag nopan text-muted-foreground pointer-events-auto absolute top-3 right-3"
-                      aria-label="More actions"
-                      :title="`More actions on ${boundary.name}`"
-                      @click.stop
-                    >
-                      <EllipsisIcon aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuPortal>
-                    <DropdownMenuContent
-                      align="end"
-                      :side-offset="4"
-                      class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-48 rounded-lg p-1 text-sm shadow-md ring-1"
-                    >
-                      <DropdownMenuItem
-                        v-for="action in frameActions"
-                        :key="action.id"
-                        class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 outline-none"
-                        @select="action.run()"
-                      >
-                        <component :is="action.icon" class="text-muted-foreground size-4" aria-hidden="true" />
-                        {{ action.label }}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenuPortal>
-                </DropdownMenuRoot>
+                <BoxFrameMenu :name="boundary.name" />
               </div>
               <!-- A UML sequence diagram (J107): its fragments, lifelines, activations and messages. -->
               <InteractionLayer

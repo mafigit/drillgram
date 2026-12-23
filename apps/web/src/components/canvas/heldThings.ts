@@ -1,4 +1,4 @@
-import type { Piece } from '../../scene/picture'
+import type { Box, Piece } from '../../scene/picture'
 import type { Otherwise } from './painter'
 import { titleOf, wordsOf } from './pieceWords'
 
@@ -56,9 +56,13 @@ export class HeldThings {
   private reshape(piece: Piece, put: (element: HTMLElement | SVGElement | null | undefined, values: Record<string, string>) => void): void {
     const element = this.of(piece.id)
     if (!element) return
-    const box = piece.of === 'group' ? titleOf(piece) : piece.rect
+    const { rect } = piece
     if (element instanceof HTMLElement) {
-      if (box) put(element, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.width}px`, height: `${box.height}px` })
+      if (!rect) return
+      const boxed = ({ x, y, width, height }: Box, from = { x: 0, y: 0 }) => ({ left: `${x - from.x}px`, top: `${y - from.y}px`, width: `${width}px`, height: `${height}px` })
+      put(element, boxed(rect))
+      // The name of a frame around cards stands in it, cut where that is narrower now.
+      if (piece.of === 'group') put(element.querySelector<HTMLElement>('.canvas-frame-name'), boxed(titleOf(piece), rect))
       return
     }
     const course = piece.items.find((item) => item.type === 'path')

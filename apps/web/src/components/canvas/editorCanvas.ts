@@ -60,6 +60,8 @@ export interface PictureGiven {
   empty?: string
   /** What of the pieces that are no card and no line of the view is chosen (a message, a line to the frame), and of a flow that is played: the step that is on, what steps back. By the pieces' ids. */
   marks?: CanvasMarked
+  /** The frames around cards that show how they are deleted: pointed at, or chosen. */
+  framed?: ReadonlySet<string>
 }
 export interface CanvasMarked {
   chosen?: string
@@ -88,6 +90,8 @@ export interface CanvasTold {
   line: [id: string, chosen: boolean]
   /** The name of a frame around cards was pressed; `also`: beside what is selected. */
   frame: [id: string, also: boolean]
+  /** A frame around cards is to be deleted, its cards stay: pressed on what stands on it (FrameTools.vue). Vue Flow's frames are the editor's own. */
+  unframe: [id: string]
   /** The empty canvas was pressed. */
   ground: []
   /** A rubber band is being drawn, or was let go. */

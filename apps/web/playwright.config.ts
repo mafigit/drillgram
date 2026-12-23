@@ -42,13 +42,13 @@ if (onTheModel) {
   process.env.VITE_CORE_LOG = '0'
 }
 /** What the editor on the canvas that paints its diagram plays so far (support/asked.ts): the list only grows, until it is all of them. */
-const ON_THE_PAINTED = /j(1|2-first|3|4|8|11|13|14|15|16|18|20|22|23|24|25|26|27|28|29|30|31|33|34|35|36|37|38|42|43|44|45|46|47|49|50|51|53|54|55|56|59|60|64|66|70|78|81|84|85|93|94|95|98|99|117|121|122|124|125|127|154|157|169|181|183|190|192|193|194)-[^/]*\.spec\.ts$/
+const ON_THE_PAINTED = /j(1|2-first|3|4|8|11|13|14|15|16|18|20|22|23|24|25|26|27|28|29|30|31|33|34|35|36|37|38|39|40|42|43|44|45|46|47|49|50|51|52|53|54|55|56|59|60|64|66|67|68|69|70|74|75|77|78|79|81|82|83|84|85|86|91|93|94|95|96|98|99|108|109|110|117|121|122|124|125|127|149|151|154|157|169|181|183|190|192|193|194)-[^/]*\.spec\.ts$/
 /**
- * What of these waits, by name, and for what: the labels of lines drawn larger far out (J169), the canvas
- * brought to a few cards for the tour (J157); and one looks at the viewer, which is not the editor's
- * canvas (J98).
+ * What of these waits, by name, and for what: the names of frames and the labels of lines drawn larger
+ * far out (J39, J40, J169), the canvas brought to a few cards for the tour (J157); and one looks at the
+ * viewer, which is not the editor's canvas (J98).
  */
-const WAITS = /J169 Far out a selected card has one set|J157 The tour starts on the box|J98 The graph and the tree in the viewer/
+const WAITS = /J39 Far out|J40 Far out|J169 Far out a selected card has one set|J157 The tour starts on the box|J98 The graph and the tree in the viewer/
 if (PAINTED) {
   if (asked.some((name) => !ON_THE_CANVAS.includes(name))) throw new Error(`The projects ${ON_THE_CANVAS.join(', ')} run on a build of their own: ask for them alone.`)
   Object.assign(process.env, { VITE_DISPLAY_CANVAS: '1', VITE_CORE_LOG: '1', VITE_CORE_CANVAS: '1' })

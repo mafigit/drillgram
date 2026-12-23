@@ -19,6 +19,8 @@ import { pageDraws, same } from './livePicture'
 import type { Otherwise } from './painter'
 import { wordsOf } from './pieceWords'
 import { pointsOfRoute, routePath } from './routePath'
+import { SizeInHand } from './sizeInHand'
+import type { SizeCanvas, SizeHeld } from './sizeInHand'
 import { ViewPicture } from './viewPicture'
 
 // The canvas that paints its picture itself, as the editor has it (editorCanvas.ts, #119):
@@ -127,7 +129,7 @@ onMounted(() => {
 onBeforeUnmount(leaveCore)
 
 // What a hand does.
-let hand: CardsInHand | undefined
+let hand: CardsInHand | SizeInHand | undefined
 /** What is marked while cards are held. */
 const shown = shallowRef<InHand['held']>()
 const band = shallowRef<CanvasBox>()
@@ -156,6 +158,7 @@ const hands = {
   camera: () => canvas.value!.camera,
   size: () => canvas.value!.dimensions,
   pan: (by: Point) => canvas.value!.pan(by),
+  laid: () => inCore.value?.laid(props.seen) ?? {},
   refuse: (why: string) => emit('refused', why),
   nextFrame: (step: () => void) => {
     const frame = requestAnimationFrame(() => asked(step))
@@ -173,7 +176,6 @@ const onHand = (adds: boolean): HandCanvas => ({
     select(now)
     return props.nodes.flatMap(({ id }) => (now.has(id) ? [id] : []))
   },
-  laid: () => inCore.value?.laid(props.seen) ?? {},
   show: (now) => {
     canvas.value?.hold(now?.picture as Otherwise | undefined)
     const [was, at] = [shown.value?.lands, now?.held.lands]
@@ -181,6 +183,14 @@ const onHand = (adds: boolean): HandCanvas => ({
     if (was?.x !== at?.x || was?.y !== at?.y) emit('lands', now && at && { id: now.held.cards[0]!.card, place: at })
   },
 })
+
+const onSize: SizeCanvas = {
+  ...hands,
+  show: (now) => {
+    canvas.value?.hold(now?.picture as Otherwise | undefined)
+    sized.value = now
+  },
+}
 
 /** A line being drawn: from where to where, and the card that takes it. */
 let line: LineInHand | undefined
@@ -195,9 +205,22 @@ function drawFrom(card: string, at: Point): Grip {
   return { move: (to) => asked(() => mine.move(to)), drop: (to) => done(() => mine.drop(to)), cancel: () => done(() => mine.cancel()) }
 }
 
-/** A press on a card's handle draws a line, one on a card is the card's, one beside them with Shift begins a band; every other moves the view. */
-function take({ at, card, line, shift }: Taking): Grip | undefined {
+/** What is marked while a card is pulled larger or smaller. */
+const sized = shallowRef<SizeHeld>()
+/** What holds cards goes on with the workspace while it does: it is the hand's until it lets go. */
+function holding(mine: CardsInHand | SizeInHand): Grip {
+  hand = mine
+  const done = (how: () => void) => {
+    if (hand === mine) hand = undefined
+    asked(how)
+  }
+  return { move: (to) => mine.move(to), drop: (to) => done(() => mine.drop(to)), cancel: () => done(() => mine.cancel()) }
+}
+
+/** A press on a card's handle draws a line, one on its corner or its side resizes it, one on a card is the card's, one beside them with Shift begins a band; every other moves the view. */
+function take({ at, card, line, size, shift }: Taking): Grip | undefined {
   if (line && card !== undefined) return props.frozen ? undefined : drawFrom(card, at)
+  if (size && card !== undefined) return props.frozen ? undefined : holding(new SizeInHand(card, size, at, onSize))
   if (card === undefined) {
     if (!shift) return undefined
     return bandInHand(at, {
@@ -215,13 +238,7 @@ function take({ at, card, line, shift }: Taking): Grip | undefined {
   }
   const node = props.nodes.find(({ id }) => id === card)
   if (props.frozen || props.still || !node || node.draggable === false) return undefined
-  const mine = new CardsInHand(card, at, onHand(props.several || shift))
-  hand = mine
-  const done = (how: () => void) => {
-    if (hand === mine) hand = undefined
-    asked(how)
-  }
-  return { move: (to) => mine.move(to), drop: (to) => done(() => mine.drop(to)), cancel: () => done(() => mine.cancel()) }
+  return holding(new CardsInHand(card, at, onHand(props.several || shift)))
 }
 
 /** What of which card is being written in place, by a second press on it. */
@@ -267,12 +284,15 @@ const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefine
     :max-zoom="maxZoom"
     :empty="empty"
     :marks="marks"
+    :framed="framed"
+    :writing="writing?.what === 'text' ? writing.id : undefined"
     :icon="icon.url"
     :take="take"
     :draws="lineHeld ? 'now' : !frozen"
     @update:nodes="(now) => emit('update:nodes', now)"
     @line="(id, chosen) => emit('line', id, chosen)"
     @frame="(id, also) => emit('frame', id, also)"
+    @unframe="(id) => emit('unframe', id)"
     @ground="emit('ground')"
     @menu="(at, card) => emit('menu', at, card)"
     @pick="onPick"
@@ -285,6 +305,7 @@ const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefine
       </svg>
       <div v-if="over" :data-testid="lineHeld ? 'takes-line' : 'takes-note'" class="canvas-takes pointer-events-none absolute top-0 left-0" :class="lineHeld && 'is-line'" :style="{ transform: `translate(${over.x}px, ${over.y}px)`, width: `${over.width}px`, height: `${over.height}px` }" />
       <DragMarks v-if="shown" :lands="lands" :guides="shown.guides" :gaps="shown.gaps" />
+      <DragMarks v-else-if="sized" :sizes="sized.sizes" />
     </template>
     <template #standing>
       <LineForm v-if="labelled" :key="labelled.id" v-bind="labelled" />

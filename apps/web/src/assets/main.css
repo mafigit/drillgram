@@ -1017,12 +1017,6 @@ ul.canvas-words {
       /* To the edge of its card and no further: beside the card is the canvas, which a press moves. */
       inset: -4px max(calc(-16px / var(--zoom, 1)), -32px) max(calc(-16px / var(--zoom, 1)), -32px) -4px;
     }
-
-    /* Far out a finger opens it from the bar over the selected card: that room would reach over the
-       middle of the card, and the tap that selects it would open it (J8). */
-    .is-far &::after {
-      inset: 0;
-    }
   }
 }
 

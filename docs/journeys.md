@@ -2314,6 +2314,8 @@ Test: `apps/web/e2e/j68-resize-a-card.spec.ts`
 7. Add "Notes" and "Neighbour"; pull the corner of "Notes" out and back, still holding, first
    sideways, then down.
 8. Add the initial state "Start" of a state machine and pull its corner out a little, then in.
+9. On the canvas that paints the diagram: pull "Notes" larger and press Escape, still holding. Have the
+   core's part for a canvas fail to load, and pull.
 
 Expected: a selected card has a handle on each corner and can be pulled at each side; an
 unselected one shows none. The card follows the pointer and lands on the grid, the side across
@@ -2325,7 +2327,9 @@ where its text would no longer show whole: no line of the text, no part of the n
 (a sticky note's text scrolls, so it has no such limit). A sign smaller than any card grows with
 the first step, and is pulled no smaller than it was. While a card is resized, a width or
 height being changed that is the same as that of a card nearby is marked in green across both,
-as equal gaps are while dragging; letting go takes the marks away.
+as equal gaps are while dragging; letting go takes the marks away. On the canvas that paints the
+diagram Escape puts the card back as it was, without a change; where the core's part did not load, a pull
+says why nothing is resized.
 
 ## J69 Stick a note on a shape
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import type { ResizeGrip } from '@drillgram/core'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { Pen } from '../../export/itemElement'
 import type { Piece } from '../../scene/picture'
@@ -38,7 +39,7 @@ import type { ConnectionEdge, ObjectNode } from './types'
 // The camera is written to the page by hand, not by the template: a step of a pan renders nothing.
 const props = defineProps<
   CanvasGiven &
-    Pick<PictureGiven, 'empty' | 'marks'> & {
+    Pick<PictureGiven, 'empty' | 'marks' | 'framed'> & {
       /** What is painted: empty while its fonts are on their way. */
       picture: LivePicture
       /** What each piece is to a hand, the keyboard and a screen reader; one without is painted only. */
@@ -49,6 +50,8 @@ const props = defineProps<
       movable?: boolean
       /** What a press takes hold of before the view does; nothing: the view goes with it. */
       take?: (press: Taking) => Grip | undefined
+      /** The card whose text is being written in its place (`standing`). */
+      writing?: string
       /** The cards have the handle a line is drawn from; `now`: one is being drawn, and all show it. */
       draws?: boolean | 'now'
     }
@@ -112,7 +115,7 @@ let hand: Hand | undefined
 let grip: Grip | undefined
 const A_FRAME = 500
 const FEW = 100
-const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-connect, .canvas-line-hit' : '.canvas-open'
+const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-connect, .canvas-grips, [data-frame], .canvas-line-hit' : '.canvas-open, .canvas-grips, [data-frame]'
 let resting: ReturnType<typeof setTimeout> | undefined
 let sizing = 0
 function write(on: HTMLElement | SVGElement) {
@@ -322,7 +325,7 @@ function onName(event: MouseEvent, piece: Piece): boolean {
 /** A second press on the same (J123), but on a button or a link of a card: to open it, or to write on it. */
 function pressTwice(event: MouseEvent) {
   const piece = pieceIn(event)
-  if (!piece || (event.target as Element).closest('button:not([data-for]), a')) return
+  if (!piece || (event.target as Element).closest('button:not(.canvas-frame-name), a')) return
   const data = byId.value.get(piece.thing ?? '')?.data
   const name = data !== undefined && onName(event, piece)
   const twice = data ? pressedTwice(data, { name, locked: props.frozen ?? false }) : props.frozen || !['line', 'group'].includes(piece.of) ? undefined : 'form'
@@ -415,7 +418,8 @@ let pressed: { x: number; y: number } | undefined
 /** What a press takes, if anything takes it: not one on what is to press of a card. */
 function taken(event: Event, at: { x: number; y: number }): Grip | undefined {
   if (!props.take || (event.target as Element).closest('button, a, input, textarea, select')) return undefined
-  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: cardIn(event)?.dataset.id, line: (event.target as Element).closest('.canvas-connect') !== null })
+  const on = event.target as Element
+  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: cardIn(event)?.dataset.id, line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
 }
 /** The click that ends a pan or a drag presses nothing. */
 function noClick() {
@@ -534,7 +538,7 @@ useEventListener(
           <g ref="host" />
         </svg>
         <div ref="over">
-          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
+          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" :framed="framed" :writing="writing" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @unframe="(id) => emit('unframe', id)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
         </div>
         <slot name="moving" />
       </div>

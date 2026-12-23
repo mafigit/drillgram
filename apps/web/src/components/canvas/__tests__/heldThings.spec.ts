@@ -12,7 +12,7 @@ function page() {
   root.innerHTML = `
     <div data-for="frame:f" style="left: 1px; top: 2px; width: 300px; height: 200px;"></div>
     <svg><g data-for="line:l"><path class="canvas-line-hit" d="M0 0L9 9"/><rect class="canvas-label-hit" x="1" y="2" width="3" height="4"/><text class="canvas-label-words" x="1" y="5">says</text></g></svg>
-    <button data-for="group:g" style="left: 5px; top: 5px; width: 50px; height: 20px;"></button>
+    <div data-for="group:g" style="left: 5px; top: 5px; width: 400px; height: 300px;"><span></span><button class="canvas-frame-name" style="left: 6px; top: 7px; width: 50px; height: 20px;"></button></div>
     <div data-for="card:a" style="left: 10px; top: 20px; width: 220px; height: 120px;">A</div>`
   const of = (id: string) => root.querySelector<HTMLElement>(`[data-for="${id}"]`)!
   return { root, of, held: new HeldThings(root) }
@@ -55,13 +55,16 @@ describe('what stands over the painting, held', () => {
     expect(root.innerHTML).toBe(before)
   })
 
-  it('is the name of a frame around cards where that is now, and what stands there the next time something is held', () => {
+  it('is a frame around cards with its name where they are now, and what stands there the next time something is held', () => {
     const { of, held } = page()
     const text = { type: 'text', x: 70, y: 40, text: 'Shop', font: { size: 12 }, width: 30, part: 'title' }
     held.hold({ ...nothing, pieces: [{ id: 'group:g', of: 'group', box, rect: { x: 60, y: 20, width: 500, height: 400 }, items: [text] } as Piece] })
-    expect(parseFloat(of('group:g').style.left)).toBe(70)
-    expect(parseFloat(of('group:g').style.width)).toBe(30)
+    expect(of('group:g').style).toMatchObject({ left: '60px', top: '20px', width: '500px', height: '400px' })
+    // The name lies in its frame: its place is counted from there.
+    const name = of('group:g').querySelector('button')!
+    expect([name.style.left, name.style.width]).toEqual(['10px', '30px'])
     held.hold(undefined)
+    expect([of('group:g').style.left, name.style.left, name.style.width]).toEqual(['5px', '6px', '50px'])
     // Written anew meanwhile, as its piece was.
     of('card:a').replaceWith(of('card:a').cloneNode(true))
     held.hold({ ...nothing, moved: [{ id: 'card:a', by: { x: 3, y: 0 }, box }] })

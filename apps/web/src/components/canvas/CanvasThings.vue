@@ -1,14 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId } from 'vue'
+import { computed, inject, nextTick, ref, useId } from 'vue'
+import type { ResizeGrip } from '@drillgram/core'
 import { FRAME } from '@drillgram/model'
+import type { GroupStyle } from '@drillgram/model'
 import type { Part } from '../../scene/display'
 import type { Box, Piece } from '../../scene/picture'
+import BoxFrameMenu from './BoxFrameMenu.vue'
 import CardConvert from './CardConvert.vue'
 import CardMarks from './CardMarks.vue'
 import CardTools from './CardTools.vue'
+import FrameTools from './FrameTools.vue'
+import { GROUP_STYLE } from './groupStyles'
+import type { GroupStyleLook } from './groupStyles'
 import type { Handle, HandleOf } from './handles'
 import { openSignOf, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
 import { smallOf } from './smallCards'
+import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
 import { writtenLook, writtenOn } from './writtenText'
 
@@ -37,8 +44,15 @@ const props = defineProps<{
   empty?: string
   /** Nothing is changed here now: what would is off. */
   frozen?: boolean
+  /** The frames around cards that show how they are deleted (FrameTools.vue); unsaid, none has it. */
+  framed?: ReadonlySet<string>
+  /** The card whose text is being written in its place: nothing of it lies over the field. */
+  writing?: string
 }>()
-const emit = defineEmits<{ group: [id: string, also: boolean]; part: [piece: Piece, part: 'open' | 'pin', event: MouseEvent] }>()
+const emit = defineEmits<{ group: [id: string, also: boolean]; unframe: [id: string]; part: [piece: Piece, part: 'open' | 'pin', event: MouseEvent] }>()
+
+/** An editor has a bar over the selected card, which opens it too. */
+const actions = inject(CANVAS_ACTIONS, undefined)
 
 const px = (value: number) => `${value}px`
 const boxed = ({ x, y, width, height }: Box, from = { x: 0, y: 0 }) => ({ left: px(x - from.x), top: px(y - from.y), width: px(width), height: px(height) })
@@ -91,11 +105,19 @@ const marks = `${useId()}-on`
 const HEADS = { closed: '-5,-4 0,0 -5,4 -5,-4', open: '-5,-4 0,0 -5,4' }
 /** What a button that is no card and no line is: a stop of Tab of its own, which says whether it is chosen. */
 const pressed = (piece: Piece, { role, label, pointer }: Handle) => ({ role, 'aria-label': label, ...(role === 'button' && { tabindex: 0, 'aria-pressed': props.picked === piece.id }), ...(pointer && { 'data-pick': piece.id }) })
-const groups = computed(() => held('group').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, at: titleOf(piece) }] : [])))
+/** The icon of a cloud's frame (J77), by what the cloud calls such a frame. */
+function styleSign(piece: Piece) {
+  const [sign, style] = [signsOf(piece)[0], GROUP_STYLE[piece.data?.style as GroupStyle] as GroupStyleLook | undefined]
+  return sign && style && { name: style.label, title: `${style.cloud}: ${style.label}`, box: sign.box }
+}
+const groups = computed(() => held('group').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, rect: piece.rect, at: titleOf(piece), sign: styleSign(piece), runs: runsOf(piece) }] : [])))
 const frames = computed(() => held('frame', 'enclosing').flatMap(({ piece, handle }) => (piece.rect ? [{ piece, handle, rect: piece.rect, words: wordsOf(piece).map((block) => ('said' in block ? block.said : '')).join(' ') }] : [])))
 
 /** What of a card's words a journey looks for by itself, as on the other canvas. */
 const wordsId = ({ data }: Piece, part: Part | undefined) => (part === 'keywords' ? (data?.sysml === undefined ? 'uml-keywords' : 'sysml-keyword') : part && { type: 'card-type', origin: 'card-source', instances: 'card-instances' }[part as string])
+
+/** Where a selected card is pulled larger or smaller (J68): the sides, and over their ends the corners. */
+const GRIPS: readonly ResizeGrip[] = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 /** What is written on a card, for as long as the editor has it. */
 const written = new WeakMap<ObjectNode['data'], { look?: string; text: ReturnType<typeof writtenOn> }>()
@@ -128,6 +150,7 @@ function onOver(event: PointerEvent) {
   <div v-for="{ piece, handle: is, rect, words } in frames" :key="piece.id" :data-for="piece.id" class="absolute" :class="piece.of === 'frame' && 'canvas-frame'" :data-testid="piece.of === 'frame' ? 'boundary' : 'enclosing'" :tabindex="piece.of === 'frame' ? -1 : undefined" v-bind="said(is, '')" :style="boxed(rect)">
     <p class="canvas-words" :data-testid="piece.of === 'frame' ? 'boundary-name' : 'enclosing-name'">{{ words }}</p>
     <p v-if="piece.of === 'frame' && empty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: px(FRAME.top + 2), left: px(FRAME.side), right: px(FRAME.side) }">{{ empty }}</p>
+    <BoxFrameMenu v-if="piece.of === 'frame'" class="z-10" :name="piece.name ?? ''" />
   </div>
   <!-- The lines before the cards, as Vue Flow has them: a card lies over a line. -->
   <svg class="absolute top-0 left-0 overflow-visible" width="1" height="1">
@@ -151,25 +174,28 @@ function onOver(event: PointerEvent) {
       </template>
     </g>
   </svg>
-  <!-- A frame's name lies over the cards, and is reached before them; the frame lets the pointer through. -->
-  <component
-    :is="is.role === 'button' ? 'button' : 'div'"
-    v-for="{ id, piece, handle: is, at } in groups"
-    :key="piece.id"
-    :data-for="piece.id"
-    :type="is.role === 'button' ? 'button' : undefined"
-    class="absolute z-10 rounded-md"
-    :class="is.pointer && 'hover:bg-accent/40 pointer-events-auto'"
-    :aria-label="is.label"
-    title="Press to select its cards"
-    :style="boxed(at)"
-    @click.stop="(event: MouseEvent) => emit('group', id, event.shiftKey || event.ctrlKey || event.metaKey)"
-  />
+  <!-- A frame's name and its × lie over the cards and their tools, and are reached before them; the frame lets the pointer through. -->
+  <div v-for="{ id, piece, handle: is, rect, at, sign, runs } in groups" :key="piece.id" :data-for="piece.id" :data-frame="id" class="group/frame absolute" data-testid="card-group" v-bind="dataOf(piece)" :style="boxed(rect)">
+    <span v-if="sign" class="absolute" role="img" :aria-label="sign.name" :title="sign.title" :style="boxed(sign.box, rect)" />
+    <component
+      :is="is.role === 'button' ? 'button' : 'div'"
+      :type="is.role === 'button' ? 'button' : undefined"
+      class="canvas-frame-name absolute z-40 rounded-md"
+      :class="is.pointer && 'hover:bg-accent/40 pointer-events-auto'"
+      :aria-label="is.label"
+      title="Press to select its cards"
+      :style="boxed(at, rect)"
+      @click.stop="(event: MouseEvent) => emit('group', id, event.shiftKey || event.ctrlKey || event.metaKey)"
+    >
+      <span v-for="(run, i) in runs" :key="i" class="canvas-words whitespace-nowrap" :style="boxed(run.box, at)">{{ run.said }}</span>
+    </component>
+    <FrameTools v-if="framed && !frozen" class="z-40" :name="String(piece.data?.name ?? '')" :shown="framed.has(id)" @remove="emit('unframe', id)" />
+  </div>
   <div class="canvas-cards absolute top-0 left-0" @pointerover="onOver">
     <div
       v-for="{ id, piece, handle: is, rect, words, signs, opens } in cards"
       :key="piece.id"
-      v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id]"
+      v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, writing === id]"
       :data-for="piece.id"
       class="canvas-card absolute"
       :class="[smallOf(nodes.get(id)?.data), { selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer }]"
@@ -197,7 +223,11 @@ function onOver(event: PointerEvent) {
       </template>
       <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="actions && 'is-in-bar'" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
       <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
-      <span v-if="nodes.has(id)" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
+      <span v-if="nodes.has(id) && writing !== id" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
+      <!-- A port (J109) keeps its small square. -->
+      <span v-if="nodes.get(id)?.selected && !frozen && writing !== id && piece.of !== 'port'" class="canvas-grips" aria-hidden="true">
+        <span v-for="grip in GRIPS" :key="grip" :data-size-grip="grip" :data-testid="grip.includes('-') ? `resize-${grip}` : undefined" :title="grip.includes('-') ? 'Drag to resize' : undefined" />
+      </span>
       <template v-for="node in [nodes.get(id)]" :key="id">
         <CardConvert v-if="node?.data.svg" :id="id" />
         <CardMarks v-if="node" :id="id" :name="node.data.name" />
@@ -257,6 +287,55 @@ function onOver(event: PointerEvent) {
 @media (pointer: coarse) {
   .display-canvas.is-far .canvas-open.is-in-bar::after {
     inset: 0;
+  }
+}
+
+/* As large on the screen however far the diagram is zoomed out, never larger than on Vue Flow's canvas zoomed in. Seen where the handles of lines are: where something may be changed. */
+.display-canvas:not([data-draws]) .canvas-grips {
+  visibility: hidden;
+}
+
+.canvas-grips > * {
+  --size: calc(10px / min(var(--zoom, 1), 1));
+  position: absolute;
+  z-index: 19;
+  width: var(--size);
+  height: var(--size);
+  translate: -50% -50%;
+
+  &[data-size-grip^='top'] {
+    top: 0;
+  }
+  &[data-size-grip^='bottom'] {
+    top: 100%;
+  }
+  &[data-size-grip$='left'] {
+    left: 0;
+  }
+  &[data-size-grip$='right'] {
+    left: 100%;
+  }
+  &:is([data-size-grip='top'], [data-size-grip='bottom']) {
+    left: 50%;
+    width: 100%;
+    height: calc(var(--size) / 2);
+    cursor: ns-resize;
+  }
+  &:is([data-size-grip='left'], [data-size-grip='right']) {
+    top: 50%;
+    width: calc(var(--size) / 2);
+    height: 100%;
+    cursor: ew-resize;
+  }
+  &[data-size-grip*='-'] {
+    z-index: 20;
+    border: calc(1.5px / min(var(--zoom, 1), 1)) solid var(--primary);
+    border-radius: 9999px;
+    background: var(--background);
+    cursor: nwse-resize;
+  }
+  &:is([data-size-grip='top-right'], [data-size-grip='bottom-left']) {
+    cursor: nesw-resize;
   }
 }
 

@@ -88,7 +88,7 @@ describe('the parts of the core the journeys cannot see', () => {
 
   it('are not called by the web app: it keeps histories and logs in the core, and on the canvas that paints its diagram a picture and a session', () => {
     const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core/.test(read(path)))
-    const canvas = ['bandInHand.ts', 'cardsInHand.ts', 'coreView.ts', 'editorCanvas.ts', 'lineInHand.ts', 'PaintedCanvas.vue', 'viewPicture.ts'].map((name) => `apps/web/src/components/canvas/${name}`)
+    const canvas = ['bandInHand.ts', 'CanvasThings.vue', 'cardsInHand.ts', 'coreView.ts', 'DisplayCanvas.vue', 'editorCanvas.ts', 'grip.ts', 'lineInHand.ts', 'PaintedCanvas.vue', 'sizeInHand.ts', 'viewPicture.ts'].map((name) => `apps/web/src/components/canvas/${name}`)
     expect(users.sort()).toEqual([...canvas, 'apps/web/src/lib/canvasFile.ts', 'apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreCanvas.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts', 'apps/web/src/lib/modelBeside.ts', 'apps/web/src/lib/onCanvas.ts'].sort())
     const called = new Set([...read('apps/web/src/lib/coreBeside.ts').matchAll(/\bcore!?\??\.(\w+)/g)].map((found) => found[1]))
     expect([...called].sort()).toEqual(['canonical', 'firstDifference', 'histories'])

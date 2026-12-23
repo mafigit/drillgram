@@ -169,9 +169,11 @@ export function signsOf({ items }: Piece): SaidSign[] {
       if (item.type !== 'group') return []
       if (item.title === undefined || (item.part !== 'icon' && item.part !== 'badge')) return signs(item.items, { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }, scale * (item.scale ?? 1))
       const ground = item.items.find((one) => one.type === 'rect')
+      // As it is seen: with its edge, half of which is outside of the rectangle.
+      const edge = (ground?.strokeWidth ?? 0) / 2
       // One there is no picture of says its name first: "redis: not in this workspace any more".
       const name = item.part === 'icon' ? /^(.*): not in this workspace/.exec(item.title)?.[1] : undefined
-      return ground ? [{ ...(name !== undefined && { name }), title: item.title, box: placed(ground) }] : []
+      return ground ? [{ ...(name !== undefined && { name }), title: item.title, box: placed({ x: ground.x - edge, y: ground.y - edge, width: ground.width + 2 * edge, height: ground.height + 2 * edge }) }] : []
     })
   return signs(items, { x: 0, y: 0 }, 1)
 }

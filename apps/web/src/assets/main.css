@@ -921,9 +921,9 @@
     box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 60%, transparent);
   }
 
-  &:is(.selected, :hover) .card-tools {
-    visibility: visible;
-    transition-delay: 0s;
+  /* A port lies on the edge of its box, over what stands there to take hold of that by. */
+  &.is-port {
+    z-index: 22;
   }
 }
 
@@ -944,6 +944,17 @@
   a:focus-visible {
     outline: calc(2px / var(--zoom, 1)) solid var(--foreground);
     border-radius: 2px;
+  }
+}
+
+/* The rows of a list are said where they are painted: under each other, all as high. */
+ul.canvas-words {
+  display: flex;
+  flex-direction: column;
+
+  > li {
+    flex: 1 1 0;
+    min-height: 0;
   }
 }
 
@@ -979,8 +990,9 @@
     color: var(--ink, var(--muted-foreground));
   }
 
+  /* Said, and not seen while a link of the text has the focus. */
   .card-text input {
-    visibility: hidden;
+    opacity: 0;
   }
 
   a {
@@ -1004,6 +1016,12 @@
       position: absolute;
       /* To the edge of its card and no further: beside the card is the canvas, which a press moves. */
       inset: -4px max(calc(-16px / var(--zoom, 1)), -32px) max(calc(-16px / var(--zoom, 1)), -32px) -4px;
+    }
+
+    /* Far out a finger opens it from the bar over the selected card: that room would reach over the
+       middle of the card, and the tap that selects it would open it (J8). */
+    .is-far &::after {
+      inset: 0;
     }
   }
 }
@@ -1407,8 +1425,8 @@
 
 /* An open "More actions" keeps them: its menu stands outside the card, and without its button
    the menu jumped to the corner of the page as the pointer left the card for it. */
-.vue-flow__node.selected .card-tools,
-.object-card:hover .card-tools,
+:is(.vue-flow__node, .canvas-card).selected .card-tools,
+:is(.object-card, .canvas-card):hover .card-tools,
 .card-tools:focus-within,
 .card-tools:has([data-state='open']) {
   visibility: visible;
@@ -1421,7 +1439,7 @@
    (`is-far`), where the bar is drawn: nearer it waits and the chip is the only one. On a touch
    screen too: the bar is a finger's size there, the chip's buttons were not, and a tap on them
    fell through to the canvas. The keyboard brings it back (`:focus-within`), as an open menu of it keeps it. */
-.has-card-bar .vue-flow.is-far .vue-flow__node.selected .card-tools:not(:focus-within, :has([data-state='open'])) {
+.has-card-bar .is-far :is(.vue-flow__node, .canvas-card).selected .card-tools:not(:focus-within, :has([data-state='open'])) {
   visibility: hidden;
   transition-delay: 0s;
 }
@@ -1446,7 +1464,7 @@
 
 /* A pseudostate's card (J105) is its sign, too small to hold its tools: they stand beside it,
    past its connection handle, in one row. */
-.object-card.is-sign .card-tools {
+:is(.object-card, .canvas-card).is-sign .card-tools {
   top: -2px;
   right: auto;
   bottom: auto;
@@ -2569,7 +2587,7 @@
 }
 
 /* A control node's card is too small for its buttons: they stand in a row above it. */
-.object-card.is-uml-control .card-tools {
+:is(.object-card, .canvas-card).is-uml-control .card-tools {
   top: auto;
   right: auto;
   bottom: 100%;
@@ -2603,7 +2621,7 @@
 }
 
 /* A port is too small for its buttons: they stand in a row above it, as a control node's. */
-.object-card.is-port .card-tools {
+:is(.object-card, .canvas-card).is-port .card-tools {
   top: auto;
   right: auto;
   bottom: calc(100% + 14px);

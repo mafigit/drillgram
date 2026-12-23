@@ -100,9 +100,10 @@ describe('the words of a piece', () => {
     expect(wordsOf({ ...piece(run('title', 'AClassWith', 10), run('title', 'ALongName', 24)), name: 'AClassWithALongName' })).toMatchObject([{ said: 'AClassWithALongName' }])
   })
 
-  it('names the icons of a card, has the place of one there is none of say why, and a badge what it is', () => {
+  it('names the icons of a card, has the place of one there is none of say why, as large as it is seen with its edge, and a badge what it is', () => {
     const box = { x: 40, y: 10, width: 26, height: 26 }
-    const missing = (title: string): DisplayItem => ({ type: 'group', part: 'icon', title, items: [{ type: 'rect', ...box }] })
+    const place = { x: 41, y: 11, width: 24, height: 24, strokeWidth: 2 }
+    const missing = (title: string): DisplayItem => ({ type: 'group', part: 'icon', title, items: [{ type: 'rect', ...place }] })
     const badge: DisplayItem = { type: 'group', part: 'badge', title: 'Perspective: Risk - High', items: [{ type: 'rect', ...box }, run('badge', 'High', 20)] }
     expect(signsOf(piece(run('icon', 'S', 20), { type: 'group', at: { x: 5, y: 0 }, items: [{ type: 'image', part: 'icon', icon: 'redis', title: 'Redis', ...box }] }, missing('gone: not in this workspace any more'), missing('No icon yet: press Icons to give it one'), badge))).toEqual([
       { name: 'Redis', title: 'Redis', box: { ...box, x: 45 } },

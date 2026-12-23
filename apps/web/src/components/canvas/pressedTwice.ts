@@ -1,5 +1,6 @@
-import { constraintText, isActivityNode, isControlNode, isPort, sysmlSign } from '@drillgram/model'
+import { constraintText, isPort } from '@drillgram/model'
 import type { CardData } from '../../scene/cards'
+import { isControl } from './smallCards'
 import { drawnAsSysml } from './sysmlForm'
 import { drawnAsClassifier, drawnAsObject } from './umlForm'
 
@@ -12,7 +13,7 @@ export type PressedTwice = 'open' | 'rename' | 'write' | 'form'
  * src/display/hit.rs).
  */
 export function pressedTwice(data: CardData, on: { name: boolean; locked: boolean }): PressedTwice | undefined {
-  const { uml, sysml } = data
+  const { uml } = data
   const vertex = uml?.metaclass === 'Pseudostate' || uml?.metaclass === 'FinalState'
   // A box with parts opens (J123); its name and text are written in its form ("Edit").
   if (data.opens && data.parts > 0 && !vertex) return 'open'
@@ -23,7 +24,6 @@ export function pressedTwice(data: CardData, on: { name: boolean; locked: boolea
   // A table's columns are written in its form, and so are a UML classifier's compartments and what
   // has a notation of its own, where that is what is drawn. An OCL constraint's text is written in
   // its form too, which says where it does not parse (UML 10/15).
-  const control = (isActivityNode(uml?.metaclass) && isControlNode(uml?.metaclass)) || (!uml && sysmlSign(sysml?.metaclass) !== undefined)
-  const notation = !data.shape && (drawnAsClassifier(data) || drawnAsObject(data) || (!isPort(data) && drawnAsSysml(data)) || control)
+  const notation = !data.shape && (drawnAsClassifier(data) || drawnAsObject(data) || (!isPort(data) && drawnAsSysml(data)) || isControl(data))
   return data.shape === 'table' || notation || constraintText(uml) !== undefined ? 'form' : 'write'
 }

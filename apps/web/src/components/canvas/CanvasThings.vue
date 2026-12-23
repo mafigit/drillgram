@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, inject, ref, useId } from 'vue'
-import { EllipsisIcon, LightbulbIcon, ScrollTextIcon, ShapesIcon } from '@lucide/vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import { FRAME } from '@drillgram/model'
-import { Button } from '@/components/ui/button'
+import type { Part } from '../../scene/display'
 import type { Box, Piece } from '../../scene/picture'
-import CardMenu from './CardMenu.vue'
-import { cardMenu } from './cardMenu'
+import CardConvert from './CardConvert.vue'
+import CardMarks from './CardMarks.vue'
+import CardTools from './CardTools.vue'
 import type { Handle, HandleOf } from './handles'
 import { openSignOf, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_HINTS, hintsLabel } from './types'
+import { smallOf } from './smallCards'
 import type { ObjectNode } from './types'
 import { writtenLook, writtenOn } from './writtenText'
 
@@ -39,10 +39,6 @@ const props = defineProps<{
   frozen?: boolean
 }>()
 const emit = defineEmits<{ group: [id: string, also: boolean]; part: [piece: Piece, part: 'open' | 'pin', event: MouseEvent] }>()
-
-const actions = inject(CANVAS_ACTIONS)
-const decisions = inject(CANVAS_DECISIONS)
-const hints = inject(CANVAS_HINTS)
 
 const px = (value: number) => `${value}px`
 const boxed = ({ x, y, width, height }: Box, from = { x: 0, y: 0 }) => ({ left: px(x - from.x), top: px(y - from.y), width: px(width), height: px(height) })
@@ -98,6 +94,9 @@ const pressed = (piece: Piece, { role, label, pointer }: Handle) => ({ role, 'ar
 const groups = computed(() => held('group').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, at: titleOf(piece) }] : [])))
 const frames = computed(() => held('frame', 'enclosing').flatMap(({ piece, handle }) => (piece.rect ? [{ piece, handle, rect: piece.rect, words: wordsOf(piece).map((block) => ('said' in block ? block.said : '')).join(' ') }] : [])))
 
+/** What of a card's words a journey looks for by itself, as on the other canvas. */
+const wordsId = ({ data }: Piece, part: Part | undefined) => (part === 'keywords' ? (data?.sysml === undefined ? 'uml-keywords' : 'sysml-keyword') : part && { type: 'card-type', origin: 'card-source', instances: 'card-instances' }[part as string])
+
 /** What is written on a card, for as long as the editor has it. */
 const written = new WeakMap<ObjectNode['data'], { look?: string; text: ReturnType<typeof writtenOn> }>()
 function writtenOf(id: string, { of }: Piece) {
@@ -110,16 +109,18 @@ function writtenOf(id: string, { of }: Piece) {
 /** A block of code the focus has left stands as it is painted, also where it was still on its way. */
 const unscrolled = ({ target }: Event) => target !== document.activeElement && (target as Element).scrollTo(0, 0)
 
-// The menu of a card is drawn for the one under the pointer and those selected: it shows on no other.
+// The tools of a card are drawn for the one the pointer was on last and those selected; when they show
+// is main.css `.card-tools`. Where they go they are asked as the pointer comes onto the card.
 const pointed = ref<string>()
-const onOver = (event: PointerEvent) => event.pointerType !== 'touch' && (pointed.value = (event.target as Element).closest<HTMLElement>('.canvas-card')?.dataset.id ?? pointed.value)
-function menuOf(id: string, corner: () => DOMRect | undefined) {
-  const node = props.nodes.get(id)
-  if (!actions || !node) return []
-  const tagsAt = () => ({ x: corner()?.right ?? 0, y: corner()?.bottom ?? 0 })
-  return cardMenu({ id, data: node.data, umlHere: actions.umlView.value || node.data.uml !== undefined, tagsAt }, actions)
+const tools = new Map<string, InstanceType<typeof CardTools>>()
+const toolsMade = (id: string, made: unknown) => void (made ? tools.set(id, made as InstanceType<typeof CardTools>) : tools.delete(id))
+function onOver(event: PointerEvent) {
+  const card = (event.target as Element).closest<HTMLElement>('.canvas-card')
+  if (event.pointerType === 'touch' || !card || card.contains(event.relatedTarget as Node | null)) return
+  const { id } = card.dataset
+  pointed.value = id
+  void nextTick(() => tools.get(id!)?.place())
 }
-const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="${CSS.escape(id)}"] .card-tools`)?.getBoundingClientRect()
 </script>
 
 <template>
@@ -164,14 +165,14 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
     :style="boxed(at)"
     @click.stop="(event: MouseEvent) => emit('group', id, event.shiftKey || event.ctrlKey || event.metaKey)"
   />
-  <div class="canvas-cards absolute top-0 left-0" @pointerover="onOver" @pointerleave="pointed = undefined">
+  <div class="canvas-cards absolute top-0 left-0" @pointerover="onOver">
     <div
       v-for="{ id, piece, handle: is, rect, words, signs, opens } in cards"
       :key="piece.id"
-      v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, decisions?.get(id), hints?.get(id), actions?.umlView.value]"
+      v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id]"
       :data-for="piece.id"
       class="canvas-card absolute"
-      :class="{ selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer }"
+      :class="[smallOf(nodes.get(id)?.data), { selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer }]"
       :aria-roledescription="is.role === 'group' ? 'node' : undefined"
       v-bind="{ ...said(is, keys), ...dataOf(piece) }"
       :data-id="id"
@@ -179,7 +180,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
     >
       <!-- A note stuck on a card: taken off it only where it can be changed. -->
       <button v-if="nodes.get(id)?.data.stuckOn !== undefined" type="button" :disabled="frozen ?? false" class="canvas-pin absolute -top-2.5 left-1/2 size-6 -translate-x-1/2" :aria-label="`Stuck on ${nodes.get(id)!.data.stuckOn}`" :title="`Stuck on ${nodes.get(id)!.data.stuckOn}: it goes where that goes${frozen ? '' : '. Press to take it off'}`" @click="(event: MouseEvent) => emit('part', piece, 'pin', event)" />
-      <span v-for="(sign, i) in signs" :key="i" class="absolute z-1" :role="sign.name === undefined ? undefined : 'img'" :aria-label="sign.name" :title="sign.title" :style="boxed(sign.box, rect)" />
+      <span v-for="(sign, i) in signs" :key="i" class="absolute z-1" :role="sign.name === undefined ? undefined : 'img'" :data-testid="sign.name !== undefined && sign.name !== sign.title ? 'icon-missing' : undefined" :aria-label="sign.name" :title="sign.title" :style="boxed(sign.box, rect)" />
       <template v-for="(block, i) in words" :key="i">
         <ul v-if="'rows' in block" class="canvas-words" :aria-label="block.name" :style="boxed(block.box, rect)">
           <li v-for="(row, at) in block.rows" :key="at">{{ row }}</li>
@@ -192,28 +193,16 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
             <div v-else-if="one?.text && 'html' in one.text" class="card-text absolute" :style="boxed(block.box, block.seen ?? block.box)" v-html="one.text.html" />
           </div>
         </template>
-        <p v-else class="canvas-words" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
+        <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
       </template>
       <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="actions && 'is-in-bar'" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
       <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
       <span v-if="nodes.has(id)" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
-      <Button v-if="nodes.get(id)?.data.svg" variant="outline" size="xs" class="card-convert absolute top-full left-1/2 z-10 mt-[5px] -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm" :title="actions?.frozenWhy?.value ?? (actions?.locked.value ? 'Unlock the diagram to convert it' : 'Make it a shape of ours: pick which')" :disabled="actions?.locked.value" @click.stop="actions?.changeKind(id)" @dblclick.stop>
-        <ShapesIcon aria-hidden="true" />
-        Convert to Drillgram shape
-      </Button>
-      <button v-if="decisions?.get(id)" type="button" class="decision-badge absolute -top-5.5 left-1 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium whitespace-nowrap shadow-xs" :title="`Decisions about ${piece.name}: why it is so`" @click.stop="actions?.showDecisions(id)">
-        <ScrollTextIcon class="size-3" aria-hidden="true" />{{ decisions.get(id) }} {{ decisions.get(id) === 1 ? 'decision' : 'decisions' }}
-      </button>
-      <button v-if="hints?.get(id)?.length" type="button" class="hint-mark absolute top-1.5 left-8 z-10 grid size-4 place-items-center rounded-full" :aria-label="hintsLabel(hints.get(id)!)" :title="hints.get(id)!.join('\n')" @click.stop="actions?.showHints()">
-        <LightbulbIcon class="size-2.5" aria-hidden="true" />
-      </button>
-      <div v-if="nodes.has(id) && (pointed === id || nodes.get(id)!.selected)" class="card-tools bg-popover/90 absolute z-20 gap-0.5 rounded-lg border p-0.5 shadow-lg backdrop-blur">
-        <CardMenu :items="() => menuOf(id, () => cornerOf(id))">
-          <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="More actions" title="More actions" @click.stop>
-            <EllipsisIcon aria-hidden="true" />
-          </Button>
-        </CardMenu>
-      </div>
+      <template v-for="node in [nodes.get(id)]" :key="id">
+        <CardConvert v-if="node?.data.svg" :id="id" />
+        <CardMarks v-if="node" :id="id" :name="node.data.name" />
+        <CardTools v-if="node && (pointed === id || node.selected)" :id="id" :ref="(made) => toolsMade(id, made)" :data="node.data" :selected="node.selected ?? false" :fill="node.data.fill ?? (piece.of === 'note' ? 'yellow' : undefined)" :is-note="piece.of === 'note'" />
+      </template>
     </div>
   </div>
   <!-- A sequence and a timing diagram, over the cards. Of a fragment its operator is pressed: what it stands around is not under it. -->

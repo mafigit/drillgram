@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import type { CanvasBox, LineHeld } from '@drillgram/core'
 import type { Point } from '@drillgram/model'
 import { bandInHand } from './bandInHand'
+import CardInPlace from './CardInPlace.vue'
 import { CardsInHand } from './cardsInHand'
 import type { HandCanvas, InHand } from './cardsInHand'
 import { CoreView, iconsNamed } from './coreView'
@@ -223,13 +224,18 @@ function take({ at, card, line, shift }: Taking): Grip | undefined {
   return { move: (to) => mine.move(to), drop: (to) => done(() => mine.drop(to)), cancel: () => done(() => mine.cancel()) }
 }
 
-// What this canvas does not have yet says so; nothing that is pressed does nothing.
-const NOT_YET = {
-  rename: 'Writing a name on its card is not here yet: "Edit" in the card\'s menu changes it.',
-  write: 'Writing a text on its card is not here yet: "Edit" in the card\'s menu changes it.',
-}
+/** What of which card is being written in place, by a second press on it. */
+const writing = shallowRef<{ id: string; what: 'name' | 'text' }>()
+const written = computed((): InstanceType<typeof CardInPlace>['$props'] | undefined => {
+  if (!writing.value) return undefined
+  const { id, what } = writing.value
+  const [node, piece] = [props.nodes.find((one) => one.id === id), canvas.value?.things.find(({ of, thing }) => thing === id && ['card', 'port', 'note'].includes(of))]
+  return node && piece && { id, data: node.data, piece, what }
+})
+// A card that is gone, or a view left, takes its field along.
+watch(written, (now) => now ?? (writing.value = undefined))
 function onPick(on: CanvasPick) {
-  if (on.twice === 'rename' || on.twice === 'write') emit('refused', NOT_YET[on.twice])
+  if (on.thing !== undefined && (on.twice === 'rename' || on.twice === 'write')) writing.value = { id: on.thing, what: on.twice === 'rename' ? 'name' : 'text' }
   // The form of a line the editor opens by itself, on either canvas.
   else if (on.of !== 'line') emit('pick', on)
 }
@@ -282,6 +288,7 @@ const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefine
     </template>
     <template #standing>
       <LineForm v-if="labelled" :key="labelled.id" v-bind="labelled" />
+      <CardInPlace v-if="written" :key="`${written.id} ${written.what}`" v-bind="written" @done="writing = undefined" />
     </template>
   </DisplayCanvas>
 </template>

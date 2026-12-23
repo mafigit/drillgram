@@ -456,6 +456,8 @@ useEventListener(window, 'mouseup', (event: MouseEvent) => {
   hands('up', [])
   if (pressed && moved(pressed, onCanvas(event))) noClick()
 })
+// A hand over the page selects no words of it: WebKit would drag those at the next press, and send no move of the mouse.
+useEventListener(window, ['selectstart', 'dragstart'], (event: Event) => held.value && event.preventDefault())
 const fingersOf = (event: TouchEvent) => [...event.touches].filter(({ target }) => target instanceof Node && pane.value?.contains(target)).map((touch) => ({ id: touch.identifier, ...onCanvas(touch) }))
 /** Where the finger is that holds on to something. */
 let fingerAt = { x: 0, y: 0 }

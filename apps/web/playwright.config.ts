@@ -42,16 +42,16 @@ if (onTheModel) {
   process.env.VITE_CORE_LOG = '0'
 }
 /** What the editor on the canvas that paints its diagram plays so far (support/asked.ts): the list only grows, until it is all of them. */
-const ON_THE_PAINTED = /j(1|2-first|3|4|7|8|11|13|14|15|16|17|18|19|20|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|42|43|44|45|46|47|49|50|51|52|53|54|55|56|59|60|61|63|64|66|67|68|69|70|73|74|75|77|78|79|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|104|105|106|107|108|109|110|111|112|113|114|115|116|117|121|122|124|125|126|127|128|131|134|139|140|141|142|143|144|145|146|147|148|149|150|151|152|153|154|157|158|169|172|175|176|179|180|181|183|190|192|193|194)-[^/]*\.spec\.ts$/
+const ON_THE_PAINTED = /j(1|2-first|3|4|7|8|11|13|14|15|16|17|18|19|20|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|42|43|44|45|46|47|49|50|51|52|53|54|55|56|59|60|61|63|64|66|67|68|69|70|73|74|75|77|78|79|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|104|105|106|107|108|109|110|111|112|113|114|115|116|117|118|119-lessons|120|121|122|124|125|126|127|128|131|134|139|140|141|142|143|144|145|146|147|148|149|150|151|152|153|154|155|157|158|159|166|168|169|172|174|175|176|179|180|181|183|190|192|193|194)-[^/]*\.spec\.ts$/
 /**
  * What of these waits, by name, and for what: the names of frames and the labels of lines drawn larger
- * far out (J39, J40, J169; J126 allows a person as much room as a label is wide on the screen), the
+ * far out (J39, J40, J120, J169; J126 allows a person as much room as a label is wide on the screen), the
  * keywords of SysML and the names of ports drawn larger as the view is zoomed out (J153, J176), the
  * names of cards and the labels of lines on a phone, which shows a diagram far out (J65, J179), a
  * drawing's text far out, a bar there so far (J180); and three look at the viewer, which is not the
  * editor's canvas (J92, J98, J101).
  */
-const WAITS = /J39 Far out|J40 Far out|J169 Far out a selected card has one set|J126 Arrange puts each person|J153 A slip in pasted SysML|J176 A SysML keyword reads on the screen|J180 Far out, a drawing|J65 The diagram is in sight when the app opens|J65 Far out|J179 On a phone a long name|J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions/
+const WAITS = /J39 Far out|J40 Far out|J120 Shown whole (on|beside)|J169 Far out a selected card has one set|J126 Arrange puts each person|J153 A slip in pasted SysML|J176 A SysML keyword reads on the screen|J180 Far out, a drawing|J65 The diagram is in sight when the app opens|J65 Far out|J179 On a phone a long name|J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions/
 if (PAINTED) {
   if (asked.some((name) => !ON_THE_CANVAS.includes(name))) throw new Error(`The projects ${ON_THE_CANVAS.join(', ')} run on a build of their own: ask for them alone.`)
   Object.assign(process.env, { VITE_DISPLAY_CANVAS: '1', VITE_CORE_LOG: '1', VITE_CORE_CANVAS: '1' })

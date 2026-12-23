@@ -15,6 +15,19 @@ import Testing
     return items.compactMap { maker.node($0, Picture.Style()) }
   }
 
+  /// A text's key, by the short way for a plain one, is the text as the core measured it.
+  @Test func aTextIsMeasuredAsTheCoreSetsItWhicheverWayItIsRead() throws {
+    var random = SystemRandomNumberGenerator()
+    let alphabet: [Character] = ["a", "b", " ", " ", "\t", "\n", "é"]
+    for _ in 0..<2000 {
+      let text = String((0..<Int.random(in: 0...8, using: &random)).map { _ in alphabet.randomElement(using: &random)! })
+      for keep in [false, true] {
+        let item = try JSONDecoder().decode(Picture.Item.self, from: JSONSerialization.data(withJSONObject: ["type": "text", "text": text, "keepSpaces": keep]))
+        #expect(Picture.Maker.key(item).text == Picture.Maker.normalised(text, keepSpaces: keep), "\(text.debugDescription) keep \(keep)")
+      }
+    }
+  }
+
   /// A logo on white, smaller, where the theme is dark, as its tile says; as it is in the light.
   @Test func aLogoStandsOnItsTileInTheDark() throws {
     let logo = try nodes(#"[{"type":"image","icon":"known","title":"Known","part":"icon","tile":{"pad":2,"r":6},"x":10,"y":20,"width":40,"height":18}]"#)
@@ -69,12 +82,13 @@ import Testing
     _ = try await session.keepPicture()
     #expect(try await session.pieces(ids: [], zoom: LiveCanvas.near, faces: faces).level == "full")
     #expect(try await session.pieces(ids: [], zoom: LiveCanvas.near.nextDown, faces: faces).level == "names")
-    var canvas = try await session.liveCanvas(faces: faces, icons: library).canvas
-    #expect(canvas.far.map(\.id) == canvas.pieces.map(\.id))
+    _ = try await session.liveCanvas(zoom: 1, faces: faces, icons: library)
+    var canvas = try await session.liveCanvas(zoom: 0.1, faces: faces, icons: library).canvas
+    #expect(canvas.far?.map(\.id) == canvas.near?.map(\.id))
     _ = try await session.change("edit_box", Arguments(["box_id": "Customer", "name": "Shopper"]))
     canvas = try await session.liveCanvas(faces: faces, icons: library).canvas
     let fresh = try await session.pieces(zoom: 0.1, faces: faces, icons: library).pieces
-    #expect(canvas.far.map(\.id) == fresh.map(\.id))
+    #expect(canvas.far?.map(\.id) == fresh.map(\.id))
     let area = canvas.bounds
     let texts = { (nodes: [Picture.Node]) -> Int in
       let r = Recording(); Painter.paint(nodes, on: r, visible: area, scale: 1, theme: .light, bars: false); return r.texts.count

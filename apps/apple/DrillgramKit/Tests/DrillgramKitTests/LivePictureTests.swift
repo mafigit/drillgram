@@ -58,4 +58,36 @@ import Testing
     #expect(taken.hit?.thing == "Customer" && taken.hit?.of == "card")
     #expect(try await session.hit(at: CGPoint(x: -5000, y: -5000), zoom: 1, finger: true).hit == nil, "the empty canvas takes nothing")
   }
+
+  /// The pieces are read by `JSONSerialization` for speed: every item of every view of the example,
+  /// at both levels and with a group, a sticky note and icons, the same as `JSONDecoder` reads it.
+  @Test func thePiecesAreReadAsTheDecoderReadsThem() async throws {
+    let session = try await Session.open(IconTests.workspace)
+    let example = try await Session.open(Core.loadExample())
+    _ = try await example.change("group_boxes", Arguments(["box_ids": ["Customer", "SupportAgent"], "name": "Front"]))
+    _ = try await example.change("add_box", Arguments(["name": "Sticky note", "kind": "box", "shape": "stickyNote", "description": "Ask legal\twith  two spaces"]))
+    struct Decoded: Decodable { struct Piece: Decodable { let id: String; let items: [Picture.Item] }; let pieces: [Piece] }
+    var compared = 0
+    func count(_ items: [Picture.Item]) -> Int { items.reduce(items.count) { $0 + count($1.items ?? []) } }
+    for (one, views) in [(session, [nil]), (example, [nil, "WebShop", "ShopAPI"])] as [(Session, [String?])] {
+      for view in views {
+        if let view { _ = try await one.open(inside: view) }
+        _ = try await one.keepPicture(icons: library)
+        for zoom in [nil, LiveCanvas.farOut] as [Double?] {
+          let answer = try await one.piecesAnswer(zoom: zoom)
+          let decoded = try JSONDecoder().decode(Decoded.self, from: answer)
+          let read = try #require(Session.RawPieces(json: answer))
+          #expect(read.pieces.map(\.id) == decoded.pieces.map(\.id))
+          for (a, b) in zip(read.pieces, decoded.pieces) { #expect(a.items == b.items, "\(a.id)"); compared += count(a.items) }
+        }
+      }
+    }
+    #expect(compared > 1000)
+    // And an item with every key the core writes, one of each kind of paint, and a null.
+    let every = ##"{"type":"group","x":1,"y":2,"width":3,"height":4,"r":5,"cx":6,"cy":7,"x1":8,"y1":9,"x2":10,"y2":11,"d":"M0 0h1","at":{"x":12,"y":13},"end":{"head":"open","paint":{"line":"red"}},"text":"T","font":{"family":"mono","size":14,"weight":500},"anchor":"middle","middle":true,"italic":true,"underline":false,"letterSpacing":0.5,"keepSpaces":true,"strokeUnder":true,"name":"N","scale":1.5,"icon":"postgresql","fill":{"fill":"blue"},"fillOpacity":0.035,"stroke":"none","strokeOpacity":0.5,"strokeWidth":2,"dash":"4 2","cap":"round","join":"bevel","opacity":0.75,"tile":{"pad":2,"r":6},"data":{"key-sign":"x"},"part":"title","title":"t","clip":null,"items":[{"type":"rect","fill":{"token":"card"},"stroke":{"colour":"#123456"}}]}"##
+    let item = try JSONDecoder().decode(Picture.Item.self, from: Data(every.utf8))
+    let dictionary = try #require(try JSONSerialization.jsonObject(with: Data(every.utf8)) as? NSDictionary)
+    #expect(Picture.Item(json: dictionary) == item)
+    #expect(item.strokeUnder == true && item.tile != nil && item.items?.first?.stroke == .colour("#123456"))
+  }
 }

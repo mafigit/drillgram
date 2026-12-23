@@ -9,7 +9,7 @@ import Testing
 @Suite(.serialized) struct LiveCanvasTests {
   /// The canvas of all the pieces, asked for anew.
   func fresh(_ session: Session) async throws -> LiveCanvas {
-    LiveCanvas(try await session.pieces(faces: faces, icons: library).pieces, far: try await session.pieces(zoom: LiveCanvas.farOut, faces: faces, icons: library).pieces)
+    LiveCanvas(near: try await session.pieces(faces: faces, icons: library).pieces, far: try await session.pieces(zoom: LiveCanvas.farOut, faces: faces, icons: library).pieces)
   }
 
   /// A canvas kept up by the core's change and the pieces it put, and one of all the pieces anew.
@@ -17,7 +17,7 @@ import Testing
     let change = try await session.keepPicture()
     let put = try await session.pieces(ids: change.put.map(\.id), faces: faces, icons: library)
     let far = try await session.pieces(ids: change.put.map(\.id), zoom: LiveCanvas.farOut, faces: faces, icons: library)
-    let kept = canvas.applying(change, put.pieces, far: far.pieces)
+    let kept = canvas.applying(change, near: put.pieces, far: far.pieces)
     let anew = try await fresh(session)
     return (kept, anew)
   }
@@ -42,7 +42,7 @@ import Testing
       #expect(kept.pieces.map(\.id) == anew.pieces.map(\.id), "after \(tool): the same pieces in the same order")
       #expect(kept.pieces.map(\.box) == anew.pieces.map(\.box), "after \(tool): each where it is drawn")
       #expect(kept.bounds == anew.bounds)
-      #expect(kept.far.map(\.id) == anew.far.map(\.id), "after \(tool): far out the same")
+      #expect(kept.far?.map(\.id) == anew.far?.map(\.id), "after \(tool): far out the same")
       canvas = kept
     }
     // Undone, the picture is as it was before the last change.
@@ -87,6 +87,27 @@ import Testing
     _ = try await session.change("edit_box", Arguments(["box_id": "Shop", "name": "Shop and more"]))
     let later = try await session.liveCanvas(faces: faces, icons: library).canvas
     #expect(icons(later, of: "Shop") == 3)
+  }
+
+  /// A view opens with the level of detail it is seen at, fitted in the room it has, and no more:
+  /// the Overview is far out in a phone's room and close in a large one. A zoom to the other level
+  /// asks for it, and from then on a change keeps both up.
+  @Test func aViewOpensWithTheLevelItIsSeenAtAndTakesTheOtherWhenAZoomAsks() async throws {
+    let phone = try await Session.open(Core.loadExample())
+    let small = try await phone.liveCanvas(fitting: CGSize(width: 390, height: 600), faces: faces, icons: library).canvas
+    #expect(small.has(.far) && !small.has(.near))
+    let wall = try await Session.open(Core.loadExample())
+    let large = try await wall.liveCanvas(fitting: CGSize(width: 6000, height: 4000), faces: faces, icons: library).canvas
+    #expect(large.has(.near) && !large.has(.far))
+    #expect(small.bounds == large.bounds, "the same room at either level")
+    let both = try await phone.liveCanvas(zoom: 1, faces: faces, icons: library).canvas
+    #expect(both.has(.near) && both.has(.far))
+    _ = try await phone.change("edit_box", Arguments(["box_id": "Customer", "name": "Shopper"]))
+    let kept = try await phone.liveCanvas(faces: faces, icons: library).canvas
+    let anew = try await fresh(phone)
+    #expect(kept.near?.map(\.id) == anew.near?.map(\.id))
+    #expect(kept.far?.map(\.id) == anew.far?.map(\.id))
+    #expect(kept.near?.contains { $0.name == "Shopper" } == true && kept.far?.contains { $0.name == "Shopper" } == true)
   }
 
   /// The pieces that paint in a part of the view, from back to front: a tile paints only those.

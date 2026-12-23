@@ -5429,7 +5429,8 @@ a view of "Logical", and the export writes it inside the package "Logical", the 
 
 Elsewhere (a test of its own): a package "Views" whose view "partsView" exposes the part defs of the
 package "Parts"; open "Views", then "partsView". Expected: Wheel and Seat are on it, and no frame of
-"Views", which holds none of them, stands empty over them.
+"Views", which holds none of them, stands empty over them. A line drawn from Wheel to Seat makes no
+connection and says so, as between two cards outside a frame (J49).
 
 ## J148 SysML hints
 

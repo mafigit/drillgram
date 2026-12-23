@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, addFlow, addFlowStep, addObject, applyEvent, connect, emptyWorkspace, openView } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 import { isOutOf, mayEndOn } from '../../components/canvas/connect'
+import { framedOf } from '../../scene/frames'
 import { connectTargets, lineDrawn } from '../connect'
 import type { Opened } from '../places'
 
@@ -72,6 +73,17 @@ describe('a line let go on a card', () => {
     expect(lineDrawn(opened, customer, billing)).toEqual({ refused: 'Cards outside the frame are connected on a diagram they are on, not here.' })
     expect(lineDrawn(opened, customer, customer)).toEqual({})
     expect(lineDrawn(opened, customer, basket).event).toMatchObject({ type: 'connected', from: customer, to: basket })
+  })
+
+  it('is refused in the same words where a SysML view of a box shows none of its parts, so no frame is drawn', () => {
+    const ws = shop(['Shop', 'Customer', 'Billing'])
+    const [web, customer, billing] = ['Shop', 'Customer', 'Billing'].map((name) => idOf(ws, name)) as [string, string, string]
+    const opened = viewOf(ws, ROOT_VIEW_ID)
+    const view = { ...opened.view, scope: web, sysml: { metaclass: 'ViewUsage' as const } }
+    const exposing = { workspace: { ...ws, views: ws.views.map((one) => (one.id === view.id ? view : one)) }, view }
+    expect(framedOf(exposing.workspace, view.id)).toBeUndefined()
+    expect(lineDrawn(exposing, customer, billing)).toEqual({ refused: 'Cards outside the frame are connected on a diagram they are on, not here.' })
+    expect(lineDrawn(exposing, customer, customer)).toEqual({})
   })
 })
 

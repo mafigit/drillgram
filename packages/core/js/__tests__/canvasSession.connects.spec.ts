@@ -3,15 +3,18 @@
 // its end is picked from what "Connect to…" lists. Which card takes it is held to Vue Flow with the
 // handles of ObjectNode.vue, what it makes to apps/web's session/connect.ts.
 import { isDeepStrictEqual } from 'node:util'
-import { it } from 'vitest'
-import { applyEvent } from '@drillgram/model'
-import type { Point, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { expect, it } from 'vitest'
+import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace } from '@drillgram/model'
+import type { Point, WorkspaceEvent } from '@drillgram/model'
+import { framedOf } from '../../../../apps/web/src/scene/frames'
+import { lineDrawn } from '../../../../apps/web/src/session/connect'
 import type { LineDropped, LineHeld } from '../index'
-import { oneOf, seeded } from './canvasWorld'
+import { corpusViews, oneOf, seeded } from './canvasWorld'
 import type { Random } from './canvasWorld'
-import { client, core, played, text } from './lookWorld'
+import { partsOf } from './lookModel'
+import { client, core, labelSize, played, text } from './lookWorld'
 import type { Side } from './lookWorld'
-import { counted } from './sideBySide'
+import { below, counted, printed } from './sideBySide'
 import type { Counts } from './sideBySide'
 
 /** The fewest cases of each kind: a little under half of what ran on 2026-12-23, never lowered. */
@@ -24,6 +27,57 @@ it('draws lines as the web does through seeded sessions', () => {
   }
   return played('connects', LINES, { apart: 29, steps: 60, besides })
 }, 1_800_000)
+
+/** The fewest lines of each kind on the views of the corpus: a little under half, never lowered. */
+const CORPUS = { event: 13_000, message: 800, nothing: 700, refused: 480, step: 20 }
+
+it('says of every view of the corpus what a line makes, or why nothing, as the web does', async () => {
+  const random = seeded(147)
+  const counts: Counts = {}
+  const said: string[] = []
+  for await (const { name, workspace, view } of corpusViews()) {
+    const handle = core.sessions.open({ base: workspace })
+    if (typeof handle !== 'number') throw new Error(`${name}: ${JSON.stringify(handle)}`)
+    core.sessions.set(handle, { view })
+    const { cards, opened } = openedIn(handle)
+    for (let nth = 0; nth < Math.min(cards.length, 6); nth++) {
+      const [from, to] = [oneOf(random, cards), oneOf(random, cards)]
+      const [ours, theirs] = [core.sessions.connected(handle, { card: from, onto: to }, undefined, client.measure), lineDrawn(opened, from, to)]
+      if (text(ours) !== text(theirs) && said.length < 5) said.push(`${name}, ${from} to ${to}: ${text(ours)}, the web ${text(theirs)}`)
+      counted(counts, Object.keys(theirs)[0] ?? 'nothing')
+    }
+    core.sessions.free(handle)
+  }
+  printed('lines on the corpus', counts)
+  expect(said).toEqual([])
+  expect(below(counts, CORPUS)).toEqual([])
+}, 600_000)
+
+/** What a session shows, for the web's functions, and its cards. */
+function openedIn(handle: number) {
+  const shown = core.sessions.shown(handle)
+  return { cards: partsOf(shown, labelSize).cards.map((card) => card.id), opened: { workspace: shown.workspace, view: shown.workspace.views.find((one) => one.id === shown.view)! } }
+}
+
+it('refuses in words a line between two cards of a SysML view that shows none of the parts of its box', () => {
+  let ws = emptyWorkspace()
+  for (const name of ['Views', 'Wheel', 'Seat']) ws = addObject(ws, ROOT_VIEW_ID, 'box', name)
+  const [scope, wheel, seat] = ws.model.objects.map((object) => object.id) as [string, string, string]
+  const [root] = ws.views
+  const { [scope]: _, ...positions } = root!.positions
+  const view = { ...root!, id: 'exposing', name: 'partsView', scope, sysml: { metaclass: 'ViewUsage' as const }, positions }
+  const handle = core.sessions.open({ base: { ...ws, views: [root!, view] } }) as number
+  core.sessions.set(handle, { view: view.id })
+  const { cards, opened } = openedIn(handle)
+  expect(cards).toEqual([wheel, seat])
+  expect(framedOf(opened.workspace, view.id)).toBeUndefined()
+  const refused = 'Cards outside the frame are connected on a diagram they are on, not here.'
+  expect(lineDrawn(opened, wheel, seat)).toEqual({ refused })
+  expect(core.sessions.connected(handle, { card: wheel, onto: seat }, undefined, client.measure)).toEqual({ refused })
+  const over = opened.view.positions[seat]!
+  expect(core.sessions.connect(handle, { card: wheel, to: { x: over.x + 50, y: over.y + 50 }, left: true }, client.measure)).toMatchObject({ over: seat, refused })
+  core.sessions.free(handle)
+})
 
 const CLOCK = '2026-12-23T12:00:00.000Z'
 

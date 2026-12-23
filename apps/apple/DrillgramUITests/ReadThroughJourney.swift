@@ -120,12 +120,15 @@ import XCTest
     XCTAssertEqual(try audit([.textClipped, .contrast, .hitRegion], of: inInspector), [])
     // Scrolled on, the rows below are read whole: the audit hardly looks at a row the window's edge
     // cuts off, which "Colour" was there since a person has no technology row.
+    // A row scrolled under the inspector's bar is the system's to fade (its scroll edge), not ours.
     let form = app.collectionViews.firstMatch
     let window = app.windows.firstMatch.frame
+    let bar = app.navigationBars["Box"].frame.maxY
+    let inSight = { (element: XCUIElement) in inInspector(element) && element.frame.minY >= bar }
     var colourWhole = false
     for step in 1...2 {
       form.swipeUp(velocity: .slow)
-      XCTAssertEqual(try audit([.contrast], of: inInspector), [], "scrolled \(step)")
+      XCTAssertEqual(try audit([.contrast], of: inSight), [], "scrolled \(step)")
       let colour = app.staticTexts["Colour"]
       colourWhole = colourWhole || (colour.exists && window.contains(colour.frame))
     }

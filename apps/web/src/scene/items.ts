@@ -1,5 +1,4 @@
 import type { ElementKind } from '@drillgram/model'
-import type { SaidLine } from '../lib/markdown'
 import type { Colour } from '../export/palette'
 import type { DisplayItem, Measure, Paint, Part, RunLink } from './display'
 import { MONO, SANS } from './text'
@@ -74,13 +73,12 @@ interface Text {
   part?: Part
   /** All it says, where the line is cut short. */
   full?: string
-  links?: readonly RunLink[]
   data?: Record<string, string>
-  extra?: Omit<Extract<DisplayItem, { type: 'text' }>, 'type' | 'x' | 'y' | 'text' | 'font' | 'anchor' | 'middle' | 'italic' | 'underline' | 'data' | 'part' | 'full' | 'links'>
+  extra?: Omit<Extract<DisplayItem, { type: 'text' }>, 'type' | 'x' | 'y' | 'text' | 'font' | 'anchor' | 'middle' | 'italic' | 'underline' | 'data' | 'part' | 'full'>
 }
 
 /** One line of text, its middle at `y`. */
-export function text({ x, y, text, size, weight, fill, anchor = 'middle', family = 'sans', italic, underline, part, full, links, data, extra }: Text): DisplayItem {
+export function text({ x, y, text, size, weight, fill, anchor = 'middle', family = 'sans', italic, underline, part, full, data, extra }: Text): DisplayItem {
   return {
     type: 'text',
     x,
@@ -95,18 +93,8 @@ export function text({ x, y, text, size, weight, fill, anchor = 'middle', family
     ...(data && { data }),
     ...(part && { part }),
     ...(full !== undefined && { full }),
-    ...(links && links.length > 0 && { links }),
     ...extra,
   }
-}
-
-/** A line of Markdown's text as `text` takes it, its links where they stand in the line. */
-export function linked(line: SaidLine & Cut, font: string, measure: Measure): Cut & { links: RunLink[] } {
-  const links = line.links.map(({ href, from, to }): RunLink => {
-    const x = measure(line.text.slice(0, from), font)
-    return { href, from, to, x, width: measure(line.text.slice(0, to), font) - x }
-  })
-  return { text: line.text, ...(line.full !== undefined && { full: line.full }), links }
 }
 
 /** A kind's icon, `size` px wide, its top-left corner at x, y. */

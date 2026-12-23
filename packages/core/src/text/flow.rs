@@ -1,19 +1,18 @@
 //! Lines as the browsers break the text of a card (`white-space: normal`), in runs of their own
 //! fonts: a paragraph of Markdown with bold, slanted and code in it, a name, a row. Not where
-//! `scene/text.ts` breaks: at the blanks CSS collapses (not at a no-break space), after a hyphen or
-//! a dash, around an em dash, after a question mark or an ellipsis, as Chromium and WebKit do
-//! (measured; `pieces`). A piece too long for a line stays one line unless `anywhere`
-//! (`overflow-wrap: anywhere`), which breaks it between clusters.
+//! `scene/text.ts` breaks a line of one font for the export: at the blanks CSS collapses (not at a
+//! no-break space), and between characters where the browsers do (`breaks.rs`). A piece too long
+//! for a line stays one line unless `anywhere` (`overflow-wrap: anywhere`), which breaks it between
+//! clusters. `scene/textFlow.ts` of apps/web has the same, which holds it against a browser.
 //!
 //! A line is as wide as its runs, each shaped apart where its font changes (a browser shapes the
 //! text of one font across the elements it is in), its blanks collapsed to one space in the font
-//! of the first, a blank at its end hanging; inline code has 3 px of padding where it starts and
-//! where it ends (`.card-text code`), a task's box is as wide as it is.
+//! of the first, a blank at its end hanging; inline code has its padding where it starts and where
+//! it ends, a task's box is as wide as it is.
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::itemise::{Source, blanks, runs};
-use super::measure::Measure;
+use super::breaks::may_break;
 use super::roles::Font;
 
 /// A run of a paragraph in one style.
@@ -23,11 +22,9 @@ pub(super) struct Run {
     pub font: Font,
     /// Slanted (`em`, a quote): synthesised, as wide, but shaped apart from upright text.
     pub italic: bool,
-    /// Bold (`strong`): 700, which the 600 face draws, no bolder.
-    pub strong: bool,
-    /// Inline code: 3 px of padding at its start and at its end.
-    pub code: bool,
-    /// An atomic inline (a task's box), of its width with its margin: its text is U+FFFC.
+    /// Room before and after it, where it starts and where it ends: inline code's padding.
+    pub pad: f64,
+    /// Something as wide in the line instead of a text, with its margin: a task's box.
     pub atom: Option<f64>,
 }
 
@@ -37,8 +34,7 @@ impl Run {
             text: text.to_string(),
             font,
             italic: false,
-            strong: false,
-            code: false,
+            pad: 0.0,
             atom: None,
         }
     }
@@ -47,54 +43,25 @@ impl Run {
 /// Why a text is not laid out (`unported`).
 pub(super) type Why = &'static str;
 
-/// The padding of inline code at each of its ends (`.card-text code`, `padding: 0 3px`).
-const CODE_PAD: f64 = 3.0;
+/// What a text of one font and slant is measured with.
+pub(super) type RunWidth<'m> = &'m dyn Fn(Font, bool, &str) -> Result<f64, Why>;
+
+/// The sign for an atom in the text.
+const ATOM: char = '\u{fffc}';
+const SOFT_HYPHEN: char = '\u{ad}';
+/// What a browser shows at the end of a line broken at a soft hyphen.
+const HYPHEN: char = '-';
 
 /// Whether a character is a blank CSS collapses and breaks a line at (`white-space: normal`).
 pub(super) fn collapses(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n')
 }
 
-/// Whether the browsers may break a line after a character: a hyphen, a dash, a question mark,
-/// an ellipsis; not before a blank or what closes (`closes`). Measured in Chromium and WebKit
-/// (ICU's tailoring of UAX #14): a hyphen breaks before a digit too, and after a hyphen a word
-/// starts with, as after one between words.
-fn breaks_after(c: char) -> bool {
-    matches!(
-        c,
-        '-' | '\u{2010}' | '\u{2013}' | '\u{2014}' | '?' | '\u{2026}'
-    )
-}
-
-/// What no line starts with after a hyphen or a dash: closing brackets, stops, a slash, a dollar.
-fn closes(c: char) -> bool {
-    matches!(
-        c,
-        ')' | ']' | '}' | '.' | ',' | ';' | ':' | '!' | '?' | '/' | '$' | '\u{2026}'
-    )
-}
-
-/// Whether the browsers may break a line between two characters of ASCII: before an opening bracket
-/// after most signs, after a question mark before all but what closes and a quote. The table
-/// Chromium and WebKit share, asked of both for every pair (2026-12-22).
-fn breaks_between(c: char, next: char) -> bool {
-    match (c, next) {
-        ('?', '$') => true,
-        (c, '(' | '<' | '[' | '{') => "!\"#%&)*+,.:;=>\\]|}~".contains(c),
-        _ => false,
-    }
-}
-
-/// Whether the browsers may break a line before a character after another: before an em dash,
-/// but not after an opening bracket or between two em dashes.
-fn breaks_before(c: char, after: char) -> bool {
-    c == '\u{2014}' && !matches!(after, '(' | '[' | '{' | '\u{2014}')
-}
-
-/// Whether a text has what the browsers break lines at by rules the core does not follow:
-/// ideographs, Hangul and kana (between any two), emoji (around each), the scripts broken by
-/// a dictionary (Thai, Lao, Khmer, Myanmar), a soft hyphen (a hyphen shows where it breaks), and
-/// spaces of a width of their own (each a place to break that does not collapse).
+/// Whether a text has what the core knows only of Chromium how a browser breaks lines at it, not
+/// of WebKit: ideographs, Hangul and kana (between any two), emoji (around each), the scripts
+/// broken by a dictionary (Thai, Lao, Khmer, Myanmar), a soft hyphen (a hyphen shows where it
+/// breaks), and spaces of a width of their own (each a place to break that does not collapse). A
+/// picture has them as Chromium does; how tall a card is made for them is not said.
 pub(super) fn breaks_otherwise(text: &str) -> bool {
     text.chars().any(|c| {
         matches!(c,
@@ -106,182 +73,266 @@ pub(super) fn breaks_otherwise(text: &str) -> bool {
     })
 }
 
+/// A range of a text, in bytes.
+type Range = (usize, usize);
+
 /// A piece of a text between the places a line may break: where the first blank before it is
-/// (collapsed to one space where it joins a line), where it starts and ends, in bytes.
+/// (collapsed to one space where it joins a line), and its range.
 #[derive(Clone, Copy, Debug)]
 struct Piece {
     blank: Option<usize>,
-    start: usize,
-    end: usize,
+    range: Range,
 }
 
 /// A text's pieces between the places a line may break.
 fn pieces(text: &str) -> Vec<Piece> {
-    let clusters: Vec<(usize, &str)> = text.grapheme_indices(true).collect();
+    let clusters: Vec<(usize, char, bool)> = text
+        .grapheme_indices(true)
+        .map(|(at, cluster)| {
+            let first = cluster.chars().next().expect("a cluster");
+            (at, first, cluster.chars().all(collapses))
+        })
+        .collect();
+    let near = |at: Option<usize>| at.and_then(|at| clusters.get(at)).map(|&(_, c, _)| c);
     let mut pieces = Vec::new();
     let mut start: Option<usize> = None;
     let mut blank: Option<usize> = None;
-    for (i, &(at, cluster)) in clusters.iter().enumerate() {
-        if cluster.chars().all(collapses) {
-            if let Some(from) = start.take() {
-                pieces.push(Piece {
-                    blank: blank.take(),
-                    start: from,
-                    end: at,
-                });
-            }
-            blank.get_or_insert(at);
-            continue;
-        }
-        let first = cluster.chars().next().expect("a cluster");
-        let last = cluster.chars().last().expect("a cluster");
+    for (i, &(at, first, is_blank)) in clusters.iter().enumerate() {
+        let breaks = |before: char| {
+            is_blank || may_break(near(i.checked_sub(2)), before, first, near(Some(i + 1)))
+        };
         if let Some(from) = start
-            .filter(|_| breaks_before(first, clusters[i - 1].1.chars().last().expect("a cluster")))
+            && near(i.checked_sub(1)).is_some_and(breaks)
         {
             pieces.push(Piece {
                 blank: blank.take(),
-                start: from,
-                end: at,
+                range: (from, at),
             });
             start = None;
         }
-        let from = *start.get_or_insert(at);
-        let next = clusters
-            .get(i + 1)
-            .and_then(|(_, next)| next.chars().next());
-        let ends = last == '\u{200b}'
-            || next.is_some_and(|next| {
-                breaks_between(last, next)
-                    || (breaks_after(last)
-                        && !collapses(next)
-                        && !closes(next)
-                        && !matches!((last, next), ('\u{2014}', '\u{2014}') | ('?', '"' | '\'')))
-            });
-        if ends {
-            pieces.push(Piece {
-                blank: blank.take(),
-                start: from,
-                end: at + cluster.len(),
-            });
-            start = None;
+        if is_blank {
+            blank.get_or_insert(at);
+        } else {
+            start.get_or_insert(at);
         }
     }
     if let Some(from) = start {
         pieces.push(Piece {
-            blank: blank.take(),
-            start: from,
-            end: text.len(),
+            blank,
+            range: (from, text.len()),
         });
     }
     pieces
 }
 
-/// Whether the core's fonts draw all of a text in a font: no run of it is the client's.
-fn drawn_by_the_core(font: Font, text: &str) -> bool {
-    runs(font.family, &blanks(text))
-        .iter()
-        .all(|(source, _)| *source != Source::Client)
+/// What a line has of a run, without the blanks at its ends.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Part {
+    /// The run, by its place.
+    pub run: usize,
+    pub text: String,
+    /// From the line's left end.
+    pub x: f64,
+    pub width: f64,
+    /// Whether the run starts here, and ends here: where it has its padding.
+    pub starts: bool,
+    pub ends: bool,
 }
 
-/// A paragraph's runs as one text, and which run each byte of it is of.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Line {
+    pub parts: Vec<Part>,
+    pub width: f64,
+}
+
+/// A paragraph's runs as one text, and where each starts in it.
 struct Joined<'r> {
     text: String,
-    owner: Vec<usize>,
-    /// Where each run starts and ends in the text.
-    spans: Vec<(usize, usize)>,
+    from: Vec<usize>,
     runs: &'r [Run],
+    measure: RunWidth<'r>,
 }
 
 impl<'r> Joined<'r> {
-    fn of(runs: &'r [Run]) -> Self {
+    fn of(runs: &'r [Run], measure: RunWidth<'r>) -> Self {
         let mut text = String::new();
-        let mut owner = Vec::new();
-        let mut spans = Vec::new();
-        for (i, run) in runs.iter().enumerate() {
-            let start = text.len();
+        let mut from = vec![0];
+        for run in runs {
             if run.atom.is_some() {
-                text.push('\u{fffc}');
+                text.push(ATOM);
             } else {
                 text.push_str(&run.text);
             }
-            owner.resize(text.len(), i);
-            spans.push((start, text.len()));
+            from.push(text.len());
         }
         Joined {
             text,
-            owner,
-            spans,
+            from,
             runs,
+            measure,
         }
     }
 
-    /// How wide a line is: its parts (ranges of the text), each in the font of its run.
-    fn width(&self, measure: &Measure, parts: &[(usize, usize)]) -> Result<f64, Why> {
+    /// How wide a line of ranges of the text is, and, where they are asked for, its parts where
+    /// they stand.
+    fn line(&self, ranges: &[Range], mut parts: Option<&mut Vec<Part>>) -> Result<f64, Why> {
+        let (first, last) = (ranges[0].0, ranges[ranges.len() - 1].1);
         let mut width = 0.0;
-        // The text of the font being gathered, and its run's font and slant.
+        // The text of one font being gathered, and its run's font and slant.
         let mut said = String::new();
-        let mut style: Option<(Font, bool, bool)> = None;
-        let flush = |said: &mut String, style: Option<(Font, bool, bool)>| -> Result<f64, Why> {
-            let Some((font, italic, strong)) = style.filter(|_| !said.is_empty()) else {
-                return Ok(0.0);
-            };
-            // The client measures a run upright in its role's font; slanted or bolder, the page
-            // draws it in another face of the font it falls back to (measured: Greek, 2026-12-21).
-            if (italic || strong) && !drawn_by_the_core(font, said) {
-                return Err("a text slanted or bold in what the core's fonts do not draw");
-            }
-            let measured = measure
-                .width_in(font, said)
-                .ok_or("a text in a font no role is, in what the core's fonts do not draw")?;
-            said.clear();
-            Ok(measured)
+        let mut style: Option<(Font, bool)> = None;
+        let wide = |style: Option<(Font, bool)>, said: &str| match style {
+            Some((font, italic)) if !said.is_empty() => (self.measure)(font, italic, said),
+            _ => Ok(0.0),
         };
-        for &(start, end) in parts {
-            for (at, c) in self.text[start..end].char_indices() {
-                let run = &self.runs[self.owner[start + at]];
-                if let Some(atom) = run.atom {
-                    width += flush(&mut said, style)?;
-                    style = None;
-                    width += atom;
-                    continue;
+        // The run the line's last part is of, whose font a hyphen at its end is in.
+        let mut ended = None;
+        for (at, run) in self.runs.iter().enumerate() {
+            let (from, to) = (self.from[at], self.from[at + 1]);
+            let mut inside = ranges
+                .iter()
+                .filter(|&&(start, end)| start < to && from < end)
+                .peekable();
+            if inside.peek().is_none() {
+                continue;
+            }
+            let starts = from >= first;
+            // The blanks a text ends in hang after its end.
+            let hangs = || to == self.text.len() && self.text[last..].chars().all(collapses);
+            let ends = last >= to || hangs();
+            if let Some(atom) = run.atom {
+                width += up(wide(style, &said)?);
+                said.clear();
+                style = None;
+                if let Some(parts) = parts.as_deref_mut() {
+                    parts.push(Part {
+                        run: at,
+                        text: String::new(),
+                        x: width,
+                        width: atom,
+                        starts,
+                        ends,
+                    });
                 }
-                let this = (run.font, run.italic, run.strong);
-                if style != Some(this) {
-                    width += flush(&mut said, style)?;
-                    style = Some(this);
+                ended = Some(at);
+                width += atom;
+                continue;
+            }
+            if style != Some((run.font, run.italic)) || run.pad > 0.0 {
+                width += up(wide(style, &said)?);
+                said.clear();
+                style = Some((run.font, run.italic));
+            }
+            if starts {
+                width += run.pad;
+            }
+            let before = said.len();
+            for &(start, end) in inside {
+                let shown = self.text[start.max(from)..end.min(to)].chars();
+                said.extend(shown.map(|c| if collapses(c) { ' ' } else { c }));
+            }
+            let own = &said[before..];
+            let lead = own.len() - own.trim_start_matches(' ').len();
+            let shown = own.trim_end_matches(' ').len();
+            if shown > 0 {
+                ended = Some(at);
+                if let Some(parts) = parts.as_deref_mut() {
+                    let x = wide(style, &said[..before + lead])?;
+                    parts.push(Part {
+                        run: at,
+                        text: own[lead..shown].to_string(),
+                        x: width + x,
+                        width: wide(style, &said[..before + shown])? - x,
+                        starts,
+                        ends,
+                    });
                 }
-                said.push(if collapses(c) { ' ' } else { c });
+            }
+            if run.pad > 0.0 {
+                width += up(wide(style, &said)?);
+                said.clear();
+                style = None;
+            }
+            if ends {
+                width += run.pad;
             }
         }
-        width += flush(&mut said, style)?;
-        // Inline code's padding where it starts and where it ends on the line.
-        let (Some(first), Some(last)) = (parts.first(), parts.last()) else {
-            return Ok(width);
-        };
-        for (i, run) in self.runs.iter().enumerate() {
-            let (start, end) = self.spans[i];
-            if !run.code || start == end {
-                continue;
+        width += up(wide(style, &said)?);
+        // A soft hyphen shows where a line ends in one.
+        if last < self.text.len()
+            && self.text[..last].ends_with(SOFT_HYPHEN)
+            && let Some(run) = ended.map(|at| &self.runs[at])
+        {
+            let hyphen = (self.measure)(run.font, run.italic, &HYPHEN.to_string())?;
+            if let Some(end) = parts.and_then(|parts| parts.last_mut()) {
+                end.text.push(HYPHEN);
+                end.width += hyphen;
             }
-            if !parts.iter().any(|&(s, e)| s < end && start < e) {
-                continue;
-            }
-            if start >= first.0 {
-                width += CODE_PAD;
-            }
-            if end <= last.1 {
-                width += CODE_PAD;
-            }
+            width += hyphen;
         }
         Ok(width)
     }
+
+    /// The lines of a width, each its ranges of the text: broken where they may break, greedily; a
+    /// piece too long for a line alone broken between clusters when `anywhere`, as many as fit on
+    /// each line, one at least. At most `most` of them.
+    fn broken(&self, width: f64, anywhere: bool, most: usize) -> Result<Vec<Vec<Range>>, Why> {
+        let mut lines: Vec<Vec<Range>> = Vec::new();
+        let mut line: Vec<Range> = Vec::new();
+        for Piece { blank, range } in pieces(&self.text) {
+            if lines.len() >= most {
+                return Ok(lines);
+            }
+            let mut tried = line.clone();
+            if !line.is_empty()
+                && let Some(blank) = blank
+            {
+                tried.push((blank, blank + 1));
+            }
+            tried.push(range);
+            if line.is_empty() || fits(self.line(&tried, None)?, width) {
+                line = tried;
+            } else {
+                lines.push(std::mem::replace(&mut line, vec![range]));
+            }
+            while anywhere && line.len() == 1 && !fits(self.line(&line, None)?, width) {
+                let (start, end) = line[0];
+                let ends: Vec<usize> = self.text[start..end]
+                    .grapheme_indices(true)
+                    .map(|(at, cluster)| start + at + cluster.len())
+                    .collect();
+                if ends.len() <= 1 {
+                    break;
+                }
+                let (mut fit, mut over) = (1, ends.len());
+                while over - fit > 1 {
+                    let middle = (fit + over) / 2;
+                    if fits(self.line(&[(start, ends[middle - 1])], None)?, width) {
+                        fit = middle;
+                    } else {
+                        over = middle;
+                    }
+                }
+                lines.push(vec![(start, ends[fit - 1])]);
+                line = vec![(ends[fit - 1], end)];
+                if lines.len() >= most {
+                    return Ok(lines);
+                }
+            }
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+        lines.truncate(most);
+        Ok(lines)
+    }
 }
 
-/// Whether a line of a width fits in a room: the browsers keep a text's width in their layout's
-/// units, 1/64 px, cut down (measured 2026-12-21, Chromium and WebKit alike: 0.0128 px over the
-/// room fits, 0.016 px over does not).
+/// Whether a line of a width fits in a room: up to one of the browsers' layout units over it, 1/64 px
+/// (measured 2026-12-21, Chromium and WebKit alike: 0.0128 px over the room fits, 0.016 px over
+/// does not).
 pub(super) fn fits(width: f64, room: f64) -> bool {
-    cut(width) <= room
+    width <= room + 1.0 / 64.0
 }
 
 /// A length in the browsers' layout units, 1/64 px, cut down.
@@ -289,88 +340,95 @@ pub(super) fn cut(length: f64) -> f64 {
     (length * 64.0).floor() / 64.0
 }
 
-/// How wide a line is drawn, in the same units: made up to the next (measured 2026-12-22, Chromium
-/// and Firefox: a word of 80.4913 px is 80.5 px wide).
+/// How wide the text of one font is in a line, in the same units: made up to the next (measured
+/// 2026-12-22, Chromium and Firefox: a word of 80.4913 px is 80.5 px wide).
 pub(super) fn up(length: f64) -> f64 {
     (length * 64.0).ceil() / 64.0
 }
 
-/// How many lines a paragraph's runs take at a width, as the browsers lay them out: broken where
-/// they may break, greedily; a piece too long for a line alone broken between clusters when
-/// `anywhere`, else left one line. Blanks at a line's end hang. At most `most` are counted. `over`
-/// is made as wide as the widest line that no break makes narrow enough.
+/// `flow`: a paragraph's runs in lines of at most a width, broken inside a word where it must be,
+/// each run of a line where it stands.
+pub(super) fn flow(runs: &[Run], width: f64, measure: RunWidth) -> Result<Vec<Line>, Why> {
+    let joined = Joined::of(runs, measure);
+    let mut lines = Vec::new();
+    for ranges in joined.broken(width, true, usize::MAX)? {
+        let mut parts = Vec::new();
+        let width = joined.line(&ranges, Some(&mut parts))?;
+        lines.push(Line { parts, width });
+    }
+    Ok(lines)
+}
+
+/// How many lines a paragraph's runs take at a width, `most` at most; without `anywhere` a word too
+/// long for a line stays whole. `over` is made as wide as the widest line that no break makes
+/// narrow enough.
 pub(super) fn laid(
-    measure: &Measure,
+    measure: RunWidth,
     runs: &[Run],
     width: f64,
     anywhere: bool,
     most: usize,
-    mut over: Option<&mut f64>,
+    over: Option<&mut f64>,
 ) -> Result<usize, Why> {
-    let joined = Joined::of(runs);
-    // A line of one piece, or of one cluster of it, is as narrow as it gets.
-    let mut alone = |line: &[(usize, usize)]| -> Result<(), Why> {
-        if let Some(over) = over.as_deref_mut() {
-            let wide = joined.width(measure, line)?;
+    let joined = Joined::of(runs, measure);
+    let lines = joined.broken(width, anywhere, most)?;
+    if let Some(over) = over {
+        // A line of one piece, or of one cluster of it, is as narrow as it gets.
+        let alone = |&(start, end): &Range| {
+            !anywhere || joined.text[start..end].graphemes(true).nth(1).is_none()
+        };
+        for line in lines
+            .iter()
+            .filter(|line| line.len() == 1 && alone(&line[0]))
+        {
+            let wide = joined.line(line, None)?;
             if !fits(wide, width) {
                 *over = over.max(up(wide));
             }
         }
-        Ok(())
-    };
-    let mut lines = 0;
-    let mut line: Vec<(usize, usize)> = Vec::new();
-    for piece in pieces(&joined.text) {
-        if lines >= most {
-            return Ok(most);
+    }
+    Ok(lines.len())
+}
+
+/// `widestCluster`: the least width a paragraph may have (`min-content`): that of its widest
+/// cluster, as it stands beside the one after it, with a run's padding where it starts or ends.
+pub(super) fn widest_cluster(runs: &[Run], measure: RunWidth) -> Result<f64, Why> {
+    let mut widest: f64 = 0.0;
+    for part in flow(runs, f64::INFINITY, measure)?
+        .iter()
+        .flat_map(|line| &line.parts)
+    {
+        let run = &runs[part.run];
+        if part.text.is_empty() {
+            widest = widest.max(part.width);
+            continue;
         }
-        let mut tried = line.clone();
-        if !line.is_empty()
-            && let Some(blank) = piece.blank
-        {
-            let c = joined.text[blank..].chars().next().expect("a blank");
-            tried.push((blank, blank + c.len_utf8()));
-        }
-        tried.push((piece.start, piece.end));
-        if line.is_empty() || fits(joined.width(measure, &tried)?, width) {
-            line = tried;
-        } else {
-            lines += 1;
-            line = vec![(piece.start, piece.end)];
-        }
-        if !anywhere && line.len() == 1 {
-            alone(&line)?;
-        }
-        // A piece too wide alone: broken between clusters, as many as fit on each line, one at least.
-        while anywhere && line.len() == 1 && !fits(joined.width(measure, &line)?, width) {
-            let (start, end) = line[0];
-            let ends: Vec<usize> = joined.text[start..end]
-                .grapheme_indices(true)
-                .map(|(at, cluster)| start + at + cluster.len())
-                .collect();
-            if ends.len() <= 1 {
-                alone(&line)?;
-                break;
+        let wide = |text: &str| measure(run.font, run.italic, text);
+        let clusters: Vec<(usize, &str)> = part
+            .text
+            .grapheme_indices(true)
+            .filter(|(_, cluster)| !cluster.chars().all(collapses))
+            .collect();
+        // Where a cluster starts: how wide the text is up to its end, without it alone.
+        let from = |&(at, cluster): &(usize, &str)| match at {
+            0 => Ok(0.0),
+            _ => Ok(wide(&part.text[..at + cluster.len()])? - wide(cluster)?),
+        };
+        let from: Vec<f64> = clusters.iter().map(from).collect::<Result<_, Why>>()?;
+        for (i, &(at, cluster)) in clusters.iter().enumerate() {
+            let next = clusters.get(i + 1);
+            let mut its = match next {
+                Some(&(after, _)) if after == at + cluster.len() => from[i + 1] - from[i],
+                _ => wide(cluster)?,
+            };
+            if i == 0 && part.starts {
+                its += run.pad;
             }
-            // The most clusters that fit (widths grow with every cluster), one at least.
-            let (mut fit, mut over) = (1, ends.len());
-            while over - fit > 1 {
-                let mid = (fit + over) / 2;
-                if fits(joined.width(measure, &[(start, ends[mid - 1])])?, width) {
-                    fit = mid;
-                } else {
-                    over = mid;
-                }
+            if next.is_none() && part.ends {
+                its += run.pad;
             }
-            if fit == 1 {
-                alone(&[(start, ends[0])])?;
-            }
-            line = vec![(ends[fit - 1], end)];
-            lines += 1;
-            if lines >= most {
-                return Ok(most);
-            }
+            widest = widest.max(its);
         }
     }
-    Ok((lines + usize::from(!line.is_empty())).min(most))
+    Ok(widest)
 }

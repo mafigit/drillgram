@@ -147,6 +147,9 @@ struct DescribedFace {
     ranges: Vec<(u32, u32)>,
 }
 
+/// The boldest instance of both families.
+const BOLDEST: u16 = 600;
+
 /// A subset of a family: the characters it is for, and its instance at each weight.
 pub struct Face {
     pub subset: String,
@@ -163,12 +166,13 @@ impl Face {
             .any(|&(first, last)| first <= c && c <= last)
     }
 
-    /// Its instance at a weight. Every face has every weight of its family.
+    /// Its instance at a weight, the boldest for what is bolder. Every face has every other
+    /// weight of its family.
     pub fn at(&self, weight: u16) -> &rustybuzz::Face<'static> {
         &self
             .weights
             .iter()
-            .find(|(w, _)| *w == weight)
+            .find(|(w, _)| *w == weight.min(BOLDEST))
             .expect("the family has the weight of every role")
             .1
     }

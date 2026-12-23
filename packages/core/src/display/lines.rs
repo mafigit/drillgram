@@ -8,6 +8,7 @@ use serde_json::Value;
 use crate::boxes::LINE_COLOURS;
 use crate::js::value_string;
 use crate::scene::frames::Boundary;
+use crate::scene::geometry::js_max;
 use crate::scene::{Scene, SceneConnector, SceneEnclosing, SceneGroup};
 use crate::text::roles::Role;
 
@@ -16,6 +17,7 @@ use super::signs::{
     LabelBox, assembly_sign, sysml_dashed, sysml_ends, sysml_flow_marks, truthy, uml_dashed,
     uml_ends,
 };
+use super::text::Cut;
 use super::{Arrowhead, Bounds, Drawing, Item, MUTED, Paint, kind_token, text, text_cut, token};
 
 /// How each line style is dashed (`LINE_DASHES`, J85).
@@ -250,11 +252,20 @@ pub(crate) fn connector(c: &SceneConnector, drawing: &Drawing) -> Vec<Item> {
     items
 }
 
+/// `FRAME_LINE`: the line of a frame, which the canvas has around the frame's room: a live
+/// picture's names stand so much further in.
+const FRAME_LINE: f64 = 2.0;
+
+fn frame_line(drawing: &Drawing) -> f64 {
+    drawing.live.map_or(0.0, |_| FRAME_LINE)
+}
+
 /// `boundary`: the boundary of the opened box: dashed, its kind's sign, its name and its kind.
 pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
+    let line = frame_line(drawing);
     let colour = kind_token(&frame.kind);
     let name_width = drawing.width(&frame.name, Role::BoundaryName);
-    let (x, y) = (frame.x + 20.0, frame.y + 28.0);
+    let (x, y) = (frame.x + line + 20.0, frame.y + line + 28.0);
     let mut items = vec![
         Item::rect(
             frame.x + 1.0,
@@ -314,8 +325,41 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
     items
 }
 
+/// The colour of a group's frame: its own, or its style's.
+fn group_colour(frame: &SceneGroup) -> Option<Paint> {
+    let own = frame.colour.as_ref().filter(|colour| !colour.is_empty());
+    let its = |style: &Value| style.get("colour").filter(|c| truthy(Some(c))).cloned();
+    match own {
+        Some(colour) => Some(Paint::Line(colour.clone())),
+        None => {
+            let colour = frame.style.as_ref().and_then(its)?;
+            Some(Paint::Colour(value_string(&colour)))
+        }
+    }
+}
+
+/// A group's name on the canvas (`.card-group` in assets/main.css): how far under the frame's line
+/// it starts, its lines and the room around them (`GROUP`).
+const GROUP_RADIUS: f64 = 18.0;
+const GROUP_TOP: f64 = 6.0;
+const GROUP_NAME: f64 = 15.0;
+const GROUP_TYPE: f64 = 12.5;
+const GROUP_PAD_X: f64 = 6.0;
+const GROUP_PAD_Y: f64 = 2.0;
+
+/// `groupFill`: the fill of a group's frame, which lies under the lines and the cards on the
+/// canvas; none where it has none of its own.
+pub(crate) fn group_fill(frame: &SceneGroup) -> Option<Item> {
+    let opacity = frame.opacity?;
+    let ground = Item::rect(frame.x, frame.y, frame.width, frame.height);
+    let colour = group_colour(frame).unwrap_or(MUTED);
+    let ground = ground.r(GROUP_RADIUS).fill(colour);
+    Some(ground.fill_opacity(opacity / 100.0))
+}
+
 /// `groupFrame`: a group's frame as the canvas draws it (.card-group): dashed, its name at the top left.
 pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
+    let live = drawing.live.is_some();
     let style = frame.style.as_ref();
     // A cloud's frame has its icon at the top left; the name stands after it.
     let icon = style
@@ -323,90 +367,111 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
         .map(value_string)
         .filter(|icon| drawing.has_icon(icon));
     let indent = if icon.is_some() { 26.0 } else { 0.0 };
-    // The name has the frame's width less the room of its × on the canvas, and its own padding.
-    let room = frame.width - 48.0 - indent;
-    let (x, y) = (frame.x + 12.0 + indent, frame.y + 12.0);
-    let style_colour = style
-        .and_then(|s| s.get("colour"))
-        .filter(|c| truthy(Some(c)))
-        .map(value_string);
-    let colour = match (&frame.colour, style_colour) {
-        (Some(colour), _) if !colour.is_empty() => Some(Paint::Line(colour.clone())),
-        (_, Some(colour)) => Some(Paint::Colour(colour)),
-        _ => None,
+    let colour = group_colour(frame);
+    // The canvas's border, 1.5 px thick in a colour, is around the frame's room.
+    let edge = match (live, &colour) {
+        (false, _) => 0.0,
+        (true, Some(_)) => 1.5,
+        (true, None) => 1.0,
     };
-    let fill = frame
-        .opacity
-        .map(|opacity| (colour.clone().unwrap_or(MUTED), opacity / 100.0));
+    let (inset, radius) = if live {
+        (edge / 2.0, GROUP_RADIUS - edge / 2.0)
+    } else {
+        (0.5, 16.0)
+    };
+    // The name has the frame's width less the room of its × on the canvas, and its own padding.
+    let room = frame.width - 2.0 * edge - 48.0 - indent;
+    let x = frame.x + edge + 12.0 + indent;
+    let y = if live {
+        frame.y + edge + GROUP_TOP + GROUP_NAME / 2.0
+    } else {
+        frame.y + 12.0
+    };
     let mut outline = Item::rect(
-        frame.x + 0.5,
-        frame.y + 0.5,
-        frame.width - 1.0,
-        frame.height - 1.0,
+        frame.x + inset,
+        frame.y + inset,
+        frame.width - 2.0 * inset,
+        frame.height - 2.0 * inset,
     )
-    .r(16.0);
+    .r(radius);
+    // A fill of its own lies under the lines and the cards on the canvas (`group_fill`), its frame
+    // over them.
+    outline = match (frame.opacity, &colour) {
+        (Some(_), _) if live => outline.fill(Paint::None),
+        (Some(opacity), _) => outline
+            .fill(colour.clone().unwrap_or(MUTED))
+            .fill_opacity(opacity / 100.0),
+        (None, Some(colour)) => {
+            let tinted = style.is_some_and(|s| truthy(s.get("tinted")));
+            outline
+                .fill(colour.clone())
+                .fill_opacity(if tinted { 0.07 } else { 0.0 })
+        }
+        (None, None) => outline.fill(token("foreground")).fill_opacity(0.025),
+    };
     match &colour {
         Some(colour) => {
-            let tinted = style.is_some_and(|s| truthy(s.get("tinted")));
-            let (paint, opacity) = fill
-                .clone()
-                .unwrap_or((colour.clone(), if tinted { 0.07 } else { 0.0 }));
-            outline = outline
-                .fill(paint)
-                .fill_opacity(opacity)
-                .stroke(colour.clone())
-                .stroke_width(1.5);
+            outline = outline.stroke(colour.clone()).stroke_width(1.5);
             match style {
                 None => outline = outline.dash("4 3"),
                 Some(s) if truthy(s.get("dashed")) => outline = outline.dash("6 4"),
                 Some(_) => {}
             }
         }
-        None => {
-            let (paint, opacity) = fill.clone().unwrap_or((token("foreground"), 0.025));
-            outline = outline
-                .fill(paint)
-                .fill_opacity(opacity)
-                .stroke(MUTED)
-                .stroke_opacity(0.55)
-                .dash("4 3");
-        }
+        None => outline = outline.stroke(MUTED).stroke_opacity(0.55).dash("4 3"),
     }
-    // From half on the fill the name is in the ink of the page, where it stands on the canvas's colour.
+    // From half on the fill the name is in the ink of the page; the canvas has it on its own
+    // colour there.
+    let strong = frame.opacity.unwrap_or(0.0) >= 50.0;
     let ink = match &colour {
-        Some(colour) if frame.opacity.unwrap_or(0.0) < 50.0 => colour.clone(),
+        Some(colour) if live || !strong => colour.clone(),
         _ => token("foreground"),
     };
+    let name = drawing.cut(&frame.name, room, Role::GroupName);
+    let kind = frame.group_type.as_deref().filter(|t| !t.is_empty());
+    let kind = kind.map(|kind| drawing.cut(&format!("[{kind}]"), room, Role::Inside));
     let mut items = vec![outline];
     if let Some(icon) = icon {
-        let mut image = Item::image(&icon, frame.x + 6.0, frame.y + 6.0, 24.0, 24.0).part("icon");
+        let (x, y) = (frame.x + edge + 6.0, frame.y + edge + 6.0);
+        let mut image = Item::image(&icon, x, y, 24.0, 24.0).part("icon");
         image.title = drawing.live.map(|title| title(&icon));
         items.push(image);
     }
-    items.push(
-        text_cut(
-            x,
-            y,
-            drawing.cut(&frame.name, room, Role::GroupName),
-            12.0,
-            600.0,
-            ink,
-        )
-        .part("title")
-        .anchor("start"),
-    );
-    if let Some(kind) = frame.group_type.as_deref().filter(|t| !t.is_empty()) {
+    if live && strong {
+        let typed = |kind: &Cut| drawing.width(&kind.text, Role::Inside);
+        let wide = js_max(
+            drawing.width(&name.text, Role::GroupName),
+            kind.as_ref().map_or(0.0, typed),
+        );
+        let tall = GROUP_NAME + if kind.is_some() { GROUP_TYPE } else { 0.0 };
         items.push(
-            text_cut(
-                x,
-                y + 13.0,
-                drawing.cut(&format!("[{kind}]"), room, Role::Inside),
-                10.0,
-                400.0,
-                MUTED,
+            Item::rect(
+                x - GROUP_PAD_X,
+                y - GROUP_NAME / 2.0 - GROUP_PAD_Y,
+                wide + 2.0 * GROUP_PAD_X,
+                tall + 2.0 * GROUP_PAD_Y,
             )
-            .part("type")
+            .part("title")
+            .r(8.0)
+            .fill(token("canvas"))
+            .fill_opacity(0.88),
+        );
+    }
+    items.push(
+        text_cut(x, y, name, 12.0, 600.0, ink)
+            .part("title")
             .anchor("start"),
+    );
+    if let Some(kind) = kind {
+        let down = if live {
+            (GROUP_NAME + GROUP_TYPE) / 2.0
+        } else {
+            13.0
+        };
+        items.push(
+            text_cut(x, y + down, kind, 10.0, 400.0, MUTED)
+                .part("type")
+                .anchor("start"),
         );
     }
     Item::group(items).data("group", "")
@@ -415,7 +480,7 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
 /// `enclosingFrame`: the boundary of the box around the opened one (J96): dashed, no fill, its
 /// name and kind at its top.
 pub(crate) fn enclosing_frame(frame: &SceneEnclosing, drawing: &Drawing) -> Item {
-    let (x, y) = (frame.x + 16.0, frame.y + 24.0);
+    let (x, y) = (frame.x + frame_line(drawing) + 16.0, frame.y + 24.0);
     Item::group(vec![
         Item::rect(
             frame.x + 1.0,

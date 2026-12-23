@@ -22,8 +22,8 @@ use crate::scene::geometry::{js_max, js_min};
 use crate::scene::interaction::{Direction, LaidBox, message_points};
 use crate::scene::key::{drawn_as_classifier, drawn_as_sysml};
 use crate::scene::{
-    Scene, SceneCard, SceneConnector, SceneInput, SceneInteraction, SceneTiming, ViewParts,
-    scene_of_parts, tethers_of_parts, view_parts_of,
+    Scene, SceneCard, SceneConnector, SceneGroup, SceneInput, SceneInteraction, SceneTiming,
+    ViewParts, scene_of_parts, tethers_of_parts, view_parts_of,
 };
 use crate::text::roles::{Family, Role};
 
@@ -207,8 +207,15 @@ impl Extent {
                         x: at.x + from.x * scale,
                         y: at.y + from.y * scale,
                     };
-                    let inner = item.items.as_deref().unwrap_or_default();
-                    self.reach(inner, at, scale * item.scale.unwrap_or(1.0));
+                    let scale = scale * item.scale.unwrap_or(1.0);
+                    // What is cut off is not painted.
+                    match &item.clip {
+                        Some(clip) => {
+                            let seen = Item::rect(clip.x, clip.y, clip.width, clip.height);
+                            self.reach(&[seen], at, scale);
+                        }
+                        None => self.reach(item.items.as_deref().unwrap_or_default(), at, scale),
+                    }
                     continue;
                 }
                 _ => continue,
@@ -231,10 +238,10 @@ fn role_of(font: &Font) -> Option<Role> {
         Some("mono") => Family::Mono,
         _ => Family::Sans,
     };
-    let weight = font.weight.unwrap_or(400.0);
-    Role::all().find(|role| {
-        let of = role.font();
-        of.family == family && f64::from(of.weight) == weight && of.size == font.size
+    Role::of(crate::text::Font {
+        family,
+        weight: font.weight.unwrap_or(400.0) as u16,
+        size: font.size,
     })
 }
 
@@ -321,6 +328,27 @@ impl Pieces<'_, '_> {
         self.put(piece, from);
     }
 
+    fn add_connectors(&mut self, connectors: Vec<(Connector, SceneConnector)>) {
+        for drawn in connectors {
+            let id = drawn.0.id.clone();
+            let from = From::Connector(Box::new(drawn));
+            self.add_from(id, from, |made, from| match from {
+                From::Connector(of) => connector_made(&of.0, &of.1, made.drawing),
+                _ => unreachable!("a line is drawn from a connector"),
+            });
+        }
+    }
+
+    fn add_cards(&mut self, cards: Vec<SceneCard>, locked: bool) {
+        for card in cards {
+            let id = format!("card:{}", card.id);
+            self.add_from(id, From::Card(Box::new(card)), |made, from| match from {
+                From::Card(card) => card_made(card, made.drawing, locked),
+                _ => unreachable!("a card is drawn from a card"),
+            });
+        }
+    }
+
     fn put(&mut self, piece: Piece, from: From) {
         let piece = Rc::new(piece);
         self.pieces.push(Drawn { piece, from });
@@ -366,6 +394,15 @@ impl Pieces<'_, '_> {
                 item.width = Some(width.unwrap_or(0.0));
             }
         }
+    }
+}
+
+fn room_of(group: &SceneGroup) -> Area {
+    Area {
+        x: group.x,
+        y: group.y,
+        width: group.width,
+        height: group.height,
     }
 }
 
@@ -598,6 +635,47 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture
             .map(|drawn| (drawn.piece.id.as_str(), drawn))
             .collect(),
     };
+    // As the canvas has them: the fills of groups, the lines, the cards; over those its layer of
+    // frames, with their names, and of diagrams; over all of it sticky notes and ports
+    // (`ViewCard.zIndex`).
+    for (group, id) in scene.groups.iter().zip(&groups) {
+        let fill = lines::group_fill(group);
+        if let Some(fill) = fill {
+            let room = Extent::of(room_of(group), EDGE);
+            made.add(Made::new(format!("groupFill:{id}"), "groupFill", room, vec![fill]).thing(id));
+        }
+    }
+    let credits = credits_of(&scene, drawing);
+    let drawn = connectors.into_iter().zip(scene.connectors);
+    let (lines, others): (Vec<_>, Vec<_>) = drawn.partition(|(one, _)| one.of == "line");
+    let (messages, frame_lines): (Vec<_>, Vec<_>) =
+        others.into_iter().partition(|(one, _)| one.of == "message");
+    made.add_connectors(lines);
+    let over = |card: &SceneCard| is_note(&card.data) || is_port(&card.data);
+    let (over, under): (Vec<_>, Vec<_>) = scene.cards.into_iter().partition(over);
+    made.add_cards(under, locked);
+    for tether in tethers {
+        let room = Extent::along(&[tether.from, tether.to], EDGE);
+        let items = tether_items(tether.from, tether.to).into();
+        let id = format!("tether:{}", tether.note);
+        made.add(Made::new(id, "tether", room, items).thing(tether.note));
+    }
+    for (group, id) in scene.groups.iter().zip(&groups) {
+        let rect = room_of(group);
+        let style = group.style.as_ref().and_then(|style| style.get("id"));
+        let colour = group.colour.clone().filter(|colour| !colour.is_empty());
+        let items = vec![lines::group_frame(group, drawing)];
+        made.add(
+            Made::boxed(format!("group:{id}"), "group", rect, items)
+                .thing(id)
+                .name(format!("Group {}", group.name))
+                .data(said_of([
+                    ("name", Some(group.name.clone())),
+                    ("style", style.map(value_string)),
+                    ("colour", colour),
+                ])),
+        );
+    }
     if let Some(frame) = &scene.enclosing {
         let rect = Area {
             x: frame.x,
@@ -622,28 +700,7 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture
         piece.thing = about;
         made.add(piece);
     }
-    for (group, id) in scene.groups.iter().zip(&groups) {
-        let rect = Area {
-            x: group.x,
-            y: group.y,
-            width: group.width,
-            height: group.height,
-        };
-        let style = group.style.as_ref().and_then(|style| style.get("id"));
-        let colour = group.colour.clone().filter(|colour| !colour.is_empty());
-        let items = vec![lines::group_frame(group, drawing)];
-        made.add(
-            Made::boxed(format!("group:{id}"), "group", rect, items)
-                .thing(id)
-                .name(format!("Group {}", group.name))
-                .data(said_of([
-                    ("name", Some(group.name.clone())),
-                    ("style", style.map(value_string)),
-                    ("colour", colour),
-                ])),
-        );
-    }
-    let over = match &scene.interaction {
+    let above = match &scene.interaction {
         Some(interaction) => add_fragments(&mut made, interaction),
         None => Vec::new(),
     };
@@ -659,17 +716,9 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture
         );
     }
     if let Some(interaction) = &scene.interaction {
-        add_over(&mut made, interaction, &lifelines, over, &names);
+        add_over(&mut made, interaction, &lifelines, above, &names);
     }
-    let credits = credits_of(&scene, drawing);
-    for (connector, drawn) in connectors.into_iter().zip(scene.connectors) {
-        let id = connector.id.clone();
-        let from = From::Connector(Box::new((connector, drawn)));
-        made.add_from(id, from, |made, from| match from {
-            From::Connector(of) => connector_made(&of.0, &of.1, made.drawing),
-            _ => unreachable!("a line is drawn from a connector"),
-        });
-    }
+    made.add_connectors(messages);
     for band in scene.timing.iter().flat_map(|timing| &timing.bands) {
         for change in &band.changes {
             let point = Item::circle(change.x, change.y, 5.0)
@@ -689,22 +738,8 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture
             );
         }
     }
-    for tether in tethers {
-        let room = Extent::along(&[tether.from, tether.to], EDGE);
-        let items = tether_items(tether.from, tether.to).into();
-        let id = format!("tether:{}", tether.note);
-        made.add(Made::new(id, "tether", room, items).thing(tether.note));
-    }
-    // A sticky note and a port lie over the other cards, as on the canvas (`ViewCard.zIndex`).
-    let over = |card: &SceneCard| is_note(&card.data) || is_port(&card.data);
-    let (over, under): (Vec<_>, Vec<_>) = scene.cards.into_iter().partition(over);
-    for card in under.into_iter().chain(over) {
-        let id = format!("card:{}", card.id);
-        made.add_from(id, From::Card(Box::new(card)), |made, from| match from {
-            From::Card(card) => card_made(card, made.drawing, locked),
-            _ => unreachable!("a card is drawn from a card"),
-        });
-    }
+    made.add_connectors(frame_lines);
+    made.add_cards(over, locked);
     let mut arrowheads: Vec<Arrowhead> = Vec::new();
     for item in made.pieces.iter().flat_map(|drawn| &drawn.piece.items) {
         if let Some(end) = item.end.as_ref().filter(|end| !arrowheads.contains(end)) {

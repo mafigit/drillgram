@@ -3,7 +3,7 @@ import type { BorderSide, Point, Workspace } from '@drillgram/model'
 import { drawnAsClassifier, drawnAsObject } from '../components/canvas/umlForm'
 import { drawnAsSysml, sysmlCorners } from '../components/canvas/sysmlForm'
 import type { Arrowhead, DisplayItem, Measure } from './display'
-import { boundary, cardItems, connector, creditsOf, enclosingFrame, groupFrame, lifelineItem, tetherItems } from './drawing'
+import { FRAME_LINE, boundary, cardItems, connector, creditsOf, enclosingFrame, groupFill, groupFrame, lifelineItem, tetherItems } from './drawing'
 import { framedOf } from './frames'
 import { interactionItems } from './interactionDrawing'
 import { token } from './items'
@@ -27,6 +27,8 @@ export type PieceOf =
   | 'enclosing'
   | 'frame'
   | 'group'
+  /** The fill of a group that has one: under all the rest, where its frame and name are over the cards. */
+  | 'groupFill'
   /** A sequence diagram's: a combined fragment, a lifeline, an activation on it, its cross, an event occurrence. */
   | 'fragment'
   | 'lifeline'
@@ -139,7 +141,12 @@ function reach(items: readonly DisplayItem[], extent: Extent, at: Point = { x: 0
       const width = item.width ?? 0
       const left = item.anchor === 'end' ? item.x - width : item.anchor === 'middle' ? item.x - width / 2 : item.x
       add(left, item.y - (item.middle ? 0.75 : 1.1) * item.font.size, width, 1.5 * item.font.size)
-    } else if (item.type === 'group') reach(item.items, extent, { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }, scale * (item.scale ?? 1))
+    } else if (item.type === 'group') {
+      const from = { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }
+      // What is cut off is not painted.
+      const inside: readonly DisplayItem[] = item.clip ? [{ type: 'rect', ...item.clip }] : item.items
+      reach(inside, extent, from, scale * (item.scale ?? 1))
+    }
   }
   return extent
 }
@@ -204,14 +211,19 @@ export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, 
   const nameOf = (id: string) => objects.get(id) ?? id
   const { measure } = drawing
 
-  if (scene.enclosing) {
-    const around = enclosingOf(ws, viewId)?.box.id
-    made.add({ id: 'enclosing', of: 'enclosing', ...(around !== undefined && { thing: around }), name: scene.enclosing.name, room: roomOf(scene.enclosing), rect: boxOf(scene.enclosing), items: [enclosingFrame(scene.enclosing, measure)] })
-  }
-  if (scene.boundary) {
-    const about = framedOf(ws, viewId)?.about.id
-    made.add({ id: 'frame', of: 'frame', ...(about !== undefined && { thing: about }), name: scene.boundary.name, room: roomOf(scene.boundary), rect: boxOf(scene.boundary), items: boundary(scene.boundary, measure) })
-  }
+  // As the canvas has them: the fills of groups, the lines, the cards; over those its layer of
+  // frames, with their names, and of diagrams; over all of it sticky notes and ports (`ViewCard.zIndex`).
+  scene.groups!.forEach((group, i) => {
+    const { id } = parts.groups[i]!
+    const fill = groupFill(group)
+    if (fill) made.add({ id: `groupFill:${id}`, of: 'groupFill', thing: id, room: roomOf(group), items: [fill] })
+  })
+  const connectors = connectorsOf(parts, scene.connectors, nameOf, drawing)
+  connectors.lines.forEach((one) => made.add(one))
+  const cards = scene.cards.map((card, at) => cardPiece(card, parts.cards[at]!.id, input, drawing))
+  const isOver = (at: number) => (parts.cards[at]!.zIndex ?? 0) > 1000
+  cards.forEach((one, at) => isOver(at) || made.add(one))
+  for (const tether of tethersOfParts(ws, viewId, input, parts)) made.add({ id: `tether:${tether.note}`, of: 'tether', thing: tether.note, room: roomAlong([tether.from, tether.to], EDGE), items: tetherItems(tether) })
   scene.groups!.forEach((group, i) => {
     const { id, style } = parts.groups[i]!
     made.add({
@@ -225,9 +237,17 @@ export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, 
       items: [groupFrame(group, drawing)],
     })
   })
+  if (scene.enclosing) {
+    const around = enclosingOf(ws, viewId)?.box.id
+    made.add({ id: 'enclosing', of: 'enclosing', ...(around !== undefined && { thing: around }), name: scene.enclosing.name, room: roomOf(scene.enclosing), rect: boxOf(scene.enclosing), items: [enclosingFrame(scene.enclosing, measure, FRAME_LINE)] })
+  }
+  if (scene.boundary) {
+    const about = framedOf(ws, viewId)?.about.id
+    made.add({ id: 'frame', of: 'frame', ...(about !== undefined && { thing: about }), name: scene.boundary.name, room: roomOf(scene.boundary), rect: boxOf(scene.boundary), items: boundary(scene.boundary, measure, FRAME_LINE) })
+  }
   addDiagram(made, parts, scene.interaction && interactionItems(scene.interaction, measure), scene.timing && timingItems(scene.timing), nameOf)
 
-  addConnectors(made, parts, scene.connectors, nameOf, drawing)
+  connectors.messages.forEach((one) => made.add(one))
   for (const band of parts.timing?.bands ?? [])
     for (const change of band.changes)
       made.add({
@@ -238,27 +258,8 @@ export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, 
         room: new Extent(),
         items: [{ type: 'circle', cx: change.x, cy: change.y, r: 5, fill: token('canvas'), stroke: token('foreground'), strokeWidth: 2 }],
       })
-  for (const tether of tethersOfParts(ws, viewId, input, parts)) made.add({ id: `tether:${tether.note}`, of: 'tether', thing: tether.note, room: roomAlong([tether.from, tether.to], EDGE), items: tetherItems(tether) })
-
-  // A sticky note and a port lie over the other cards, as on the canvas (`ViewCard.zIndex`).
-  const over = (at: number) => (parts.cards[at]!.zIndex ?? 0) > 1000
-  const order = scene.cards.map((_, at) => at)
-  for (const at of [...order.filter((one) => !over(one)), ...order.filter(over)]) {
-    const card = scene.cards[at]!
-    const { id } = parts.cards[at]!
-    made.add({
-      id: `card:${id}`,
-      of: isPort(card) ? 'port' : card.shape === 'stickyNote' ? 'note' : 'card',
-      thing: id,
-      name: card.name,
-      room: roomOf(card),
-      rect: boxOf(card),
-      ...(!input.locked && { handles: ['right'] }),
-      ...(card.faded && { faded: true as const }),
-      data: cardData(card),
-      items: cardItems(card, drawing),
-    })
-  }
+  connectors.frameLines.forEach((one) => made.add(one))
+  cards.forEach((one, at) => isOver(at) && made.add(one))
   return { title: scene.title, credits: creditsOf(scene, drawing), arrowheads: arrowheadsIn(made.pieces), pieces: made.pieces }
 }
 
@@ -301,12 +302,29 @@ function addDiagram(made: Pieces, { sequence, interaction, timing, events }: Vie
   }
 }
 
-/** The lines of a view and its messages, in the order the scene has their connectors. */
-function addConnectors(made: Pieces, { view, courses, sequence, interaction, timing, frameLines }: ViewParts, connectors: readonly SceneConnector[], nameOf: (id: string) => string, { measure }: Drawing): void {
+/** A piece before its room is known in full. */
+type Made = Parameters<Pieces['add']>[0]
+
+/** A card's piece. */
+const cardPiece = (card: SceneCard, id: string, input: SceneInput, drawing: Drawing): Made => ({
+  id: `card:${id}`,
+  of: isPort(card) ? 'port' : card.shape === 'stickyNote' ? 'note' : 'card',
+  thing: id,
+  name: card.name,
+  room: roomOf(card),
+  rect: boxOf(card),
+  ...(!input.locked && { handles: ['right'] }),
+  ...(card.faded && { faded: true as const }),
+  data: cardData(card),
+  items: cardItems(card, drawing),
+})
+
+/** The lines of a view, its messages and the lines to its frame, in the order the scene has their connectors. */
+function connectorsOf({ view, courses, sequence, interaction, timing, frameLines }: ViewParts, connectors: readonly SceneConnector[], nameOf: (id: string) => string, { measure }: Drawing): { lines: Made[]; messages: Made[]; frameLines: Made[] } {
   let next = 0
   const drawn = () => connector(connectors[next++]!, measure)
-  for (const { line, points } of courses)
-    made.add({
+  const lines = courses.map(
+    ({ line, points }): Made => ({
       id: `line:${line.id}`,
       of: 'line',
       thing: line.id,
@@ -320,9 +338,11 @@ function addConnectors(made: Pieces, { view, courses, sequence, interaction, tim
         ...(line.sysml && { sysml: line.sysml.metaclass }),
       },
       items: drawn(),
-    })
+    }),
+  )
+  const messages: Made[] = []
   const message = (id: string, { from, to, said, points, data, open }: { from: string; to: string; said: string; points: readonly Point[]; data: Record<string, string>; open: boolean }) =>
-    made.add({ id: `message:${id}`, of: 'message', thing: id, name: `${nameOf(from)} to ${nameOf(to)}: ${said}`, room: roomAlong(points, ENDS), data, items: withHead(drawn(), open) })
+    messages.push({ id: `message:${id}`, of: 'message', thing: id, name: `${nameOf(from)} to ${nameOf(to)}: ${said}`, room: roomAlong(points, ENDS), data, items: withHead(drawn(), open) })
   // A step of a flow drawn as a sequence is numbered there (`sequenceOfView`): its own id stays the same.
   for (const m of sequence?.messages ?? [])
     message(view.flow!.steps[Number(m.id) - 1]!.id, {
@@ -338,5 +358,5 @@ function addConnectors(made: Pieces, { view, courses, sequence, interaction, tim
     })
   for (const m of interaction?.messages ?? []) message(m.id, { from: m.from, to: m.to, said: m.text, points: messagePoints(m), data: { kind: m.kind, direction: m.direction }, open: m.kind !== 'sync' && m.kind !== 'destroy' })
   for (const m of timing?.messages ?? []) message(m.id, { from: m.from, to: m.to, said: m.text, points: m.points, data: { kind: m.kind }, open: true })
-  for (const line of frameLines) made.add({ id: `frameLine:${line.key}`, of: 'frameLine', thing: line.other, name: line.says, room: roomAlong(line.points, ENDS), items: drawn() })
+  return { lines, messages, frameLines: frameLines.map((line): Made => ({ id: `frameLine:${line.key}`, of: 'frameLine', thing: line.other, name: line.says, room: roomAlong(line.points, ENDS), items: drawn() })) }
 }

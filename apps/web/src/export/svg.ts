@@ -121,7 +121,7 @@ function itemSvg(item: DisplayItem, icons: ReadonlyMap<string, string> | undefin
         item.anchor !== undefined ? ` text-anchor="${item.anchor}"` : '',
         item.middle ? ' dominant-baseline="central"' : '',
         item.italic ? ' font-style="italic"' : '',
-        item.underline ? ' text-decoration="underline"' : '',
+        item.underline || item.struck ? ` text-decoration="${[item.underline && 'underline', item.struck && 'line-through'].filter(Boolean).join(' ')}"` : '',
         item.letterSpacing !== undefined ? ` letter-spacing="${n(item.letterSpacing)}"` : '',
         item.keepSpaces ? ' xml:space="preserve"' : '',
         item.strokeUnder ? ' paint-order="stroke"' : '',
@@ -132,8 +132,14 @@ function itemSvg(item: DisplayItem, icons: ReadonlyMap<string, string> | undefin
       return `<image${data} x="${n(item.x)}" y="${n(item.y)}" width="${n(item.width)}" height="${n(item.height)}" preserveAspectRatio="xMidYMid meet" href="${escapeXml(icons?.get(item.icon) ?? '')}"/>`
     case 'shape':
       return `<g${data}${moved(item.at, item.scale)}${look}>${shapeSvg(item.name)}</g>`
-    case 'group':
-      return `<g${data}${moved(item.at, item.scale)}${look}>${item.title !== undefined ? `<title>${escapeXml(item.title)}</title>` : ''}${item.items.map((one) => itemSvg(one, icons)).join('')}</g>`
+    case 'group': {
+      const items = item.items.map((one) => itemSvg(one, icons)).join('')
+      // An SVG in the SVG shows what is in it of its room, and needs no id as a clip path does.
+      const { clip } = item
+      const room = clip && [clip.x, clip.y, clip.width, clip.height].map(n)
+      const seen = room ? `<svg x="${room[0]}" y="${room[1]}" width="${room[2]}" height="${room[3]}" viewBox="${room.join(' ')}">${items}</svg>` : items
+      return `<g${data}${moved(item.at, item.scale)}${look}>${item.title !== undefined ? `<title>${escapeXml(item.title)}</title>` : ''}${seen}</g>`
+    }
   }
 }
 

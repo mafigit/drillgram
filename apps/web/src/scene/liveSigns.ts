@@ -31,8 +31,8 @@ export function kindChip(card: SceneCard): { room: number; at: (left: number, mi
   }
 }
 
-/** `.card-open` in assets/main.css: a button of 24 px in the card's top left corner, its picture 55 % of it, and the dot of what has parts. */
-const OPEN = { from: 4, size: 24, icon: 0.55, dot: 6, dotFrom: 2 }
+/** `.card-open` in assets/main.css: a button of 24 px in the card's top left corner, 4 px within its border, its picture 55 % of it, and the dot of what has parts. */
+const OPEN = { from: 5, size: 24, icon: 0.55, dot: 6, dotFrom: 2 }
 
 /**
  * Where a card opens: a magnifier, or a square in a square with a dot where there are parts
@@ -122,14 +122,17 @@ export function keptAsDrawn(card: SceneCard, drawing: SvgDrawing, options: Drawi
   ]
 }
 
-/** Paper is light in every theme: on a note and on a card filled with a colour, the texts and the figure of a person are in the note's ink (`.has-fill`, `.is-note`). */
+/** Paper is light in every theme: on a note and on a card filled with a colour, the texts with their lists' dots and the figure of a person are in the note's ink (`.has-fill`, `.is-note`). */
 export function inkOnPaper(card: SceneCard, items: DisplayItem[]): DisplayItem[] {
   if (!card.fill && card.shape !== 'stickyNote') return items
   const ink = (paint: Paint | undefined): Paint | undefined => (typeof paint === 'object' && 'token' in paint && (paint.token === 'card-foreground' || paint.token === 'muted-foreground') ? token('note-ink') : paint)
   const walk = (item: DisplayItem): DisplayItem => {
+    // The dots of a text's lists and the boxes of its tasks are in its ink too.
+    if (item.type === 'group' && item.part === 'text') return { ...item, items: item.items.map(inked) }
     if (item.type === 'text') return { ...item, fill: ink(item.fill)! }
     if (item.part === 'figure' && item.stroke !== undefined) return { ...item, stroke: ink(item.stroke)! }
     return item.type === 'group' ? { ...item, items: item.items.map(walk) } : item
   }
+  const inked = (item: DisplayItem): DisplayItem => ({ ...item, ...(item.fill !== undefined && { fill: ink(item.fill)! }), ...(item.stroke !== undefined && { stroke: ink(item.stroke)! }), ...(item.type === 'group' && { items: item.items.map(inked) }) }) as DisplayItem
   return items.map(walk)
 }

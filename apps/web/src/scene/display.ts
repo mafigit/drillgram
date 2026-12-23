@@ -103,6 +103,13 @@ export interface Point {
   y: number
 }
 
+export interface Room {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 /** A font: the diagram's (sans) or the monospaced one, its size in pixels, its weight. Unsaid, the reader's own. */
 export interface Font {
   family?: 'sans' | 'mono'
@@ -134,6 +141,8 @@ export type DisplayItem = (
       middle?: true
       italic?: true
       underline?: true
+      /** Crossed out. */
+      struck?: true
       letterSpacing?: number
       /** Its spaces as they are, a run of them kept (a constraint's indents). */
       keepSpaces?: true
@@ -154,8 +163,12 @@ export type DisplayItem = (
   | { type: 'image'; icon: string; href?: string; title?: string; x: number; y: number; width: number; height: number }
   /** A picture of our library by name (`kind:person`, Lucide's), on a 24 px grid, its top left at `at`, scaled. */
   | { type: 'shape'; name: string; at: Point; scale: number }
-  /** Items together: moved by `at`, scaled, painted alike, with a tooltip. */
-  | { type: 'group'; at?: Point; scale?: number; title?: string; items: readonly DisplayItem[] }
+  /**
+   * Items together: moved by `at`, scaled, painted alike, with a tooltip. Only in a live picture:
+   * what is in `clip` of them alone is seen, a room in their own coordinates, `full` what a text
+   * says that is cut off so, and `unported` what of it is not drawn: a text's pictures.
+   */
+  | { type: 'group'; at?: Point; scale?: number; title?: string; clip?: Room; full?: string; unported?: 'pictures'; items: readonly DisplayItem[] }
 ) &
   Look &
   Named

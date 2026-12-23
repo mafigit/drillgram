@@ -1,8 +1,10 @@
 //! The fonts the app writes text in, each a role by name (#116, slice 5): a client asks for the
 //! width of a text in a role, not in a CSS font. Each role is one font: its family, its weight and
-//! its size in pixels.
+//! its size in pixels, and no two are the same one.
 //!
-//! Spike B (#105) counted 16 fonts. The app draws in 19 today: the 16 of the display list's
+//! Spike B (#105) counted 16 fonts. The app writes in 35 today: 19 for what has a font of its own,
+//! and 16 more a card's Markdown is written in on the canvas (`blocks.rs`), its bold and its
+//! headings at the sizes of a card's, a note's and a code element's text. The 19: the 16 of the display list's
 //! `drawing.ts` (apps/web/src/scene), the two of `interactionDrawing.ts` (a fragment's operator,
 //! a ref's text) and the decision badge of a card (`ObjectNode.vue`). `drawing.ts` measures in
 //! the fonts of its `FONT` (CSS strings), which are these roles:
@@ -39,7 +41,8 @@ pub enum Family {
     Mono,
 }
 
-/// A font: its family, weight and size in pixels.
+/// A font: its family, weight and size in pixels. What asks for 700 is drawn by the face at 600,
+/// the boldest there is, by a browser and here.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Font {
     pub family: Family,
@@ -69,6 +72,22 @@ pub enum Role {
     Badge,
     Type,
     Key,
+    Note,
+    NoteStrong,
+    Heading,
+    CellStrong,
+    Strong,
+    Heading3Strong,
+    Heading1Strong,
+    CodeStrong,
+    MemberHeading,
+    MemberStrong,
+    MemberHeading3Strong,
+    CodeNote,
+    MemberHeading2,
+    MemberHeading2Strong,
+    MemberHeading1,
+    MemberHeading1Strong,
 }
 
 const fn font(family: Family, weight: u16, size: f64) -> Font {
@@ -82,7 +101,7 @@ const fn font(family: Family, weight: u16, size: f64) -> Font {
 use Family::{Mono, Sans};
 
 /// Every role: its name, as a client says it, and its font.
-const ROLES: [(Role, &str, Font); 19] = [
+const ROLES: [(Role, &str, Font); 35] = [
     // The title of a drawing (the export).
     (Role::Title, "title", font(Sans, 600, 16.0)),
     // A card's name.
@@ -121,6 +140,57 @@ const ROLES: [(Role, &str, Font); 19] = [
     (Role::Type, "type", font(Mono, 400, 10.0)),
     // A table's key sign.
     (Role::Key, "key", font(Mono, 600, 8.5)),
+    // A sticky note's text, and what is bold in it.
+    (Role::Note, "note", font(Sans, 400, 13.0)),
+    (Role::NoteStrong, "noteStrong", font(Sans, 700, 13.0)),
+    // A heading of the second level in a card's text; those of the first and the third are in the
+    // fonts of `boundaryName` and `groupName`, the smaller ones in `tag`'s.
+    (Role::Heading, "heading", font(Sans, 600, 13.0)),
+    // Bold in a card's text: in a table's cell, in a sentence, in a heading of the third and of
+    // the first level, in code.
+    (Role::CellStrong, "cellStrong", font(Sans, 700, 10.0)),
+    (Role::Strong, "strong", font(Sans, 700, 11.0)),
+    (
+        Role::Heading3Strong,
+        "heading3Strong",
+        font(Sans, 700, 12.0),
+    ),
+    (
+        Role::Heading1Strong,
+        "heading1Strong",
+        font(Sans, 700, 14.0),
+    ),
+    (Role::CodeStrong, "codeStrong", font(Mono, 700, 10.0)),
+    // The same in the text of a code element, its members.
+    (Role::MemberHeading, "memberHeading", font(Mono, 600, 10.5)),
+    (Role::MemberStrong, "memberStrong", font(Mono, 700, 10.5)),
+    (
+        Role::MemberHeading3Strong,
+        "memberHeading3Strong",
+        font(Mono, 700, 12.0),
+    ),
+    // The letters a tab in a sticky note's code is as wide as four of.
+    (Role::CodeNote, "codeNote", font(Mono, 400, 13.0)),
+    (
+        Role::MemberHeading2,
+        "memberHeading2",
+        font(Mono, 600, 13.0),
+    ),
+    (
+        Role::MemberHeading2Strong,
+        "memberHeading2Strong",
+        font(Mono, 700, 13.0),
+    ),
+    (
+        Role::MemberHeading1,
+        "memberHeading1",
+        font(Mono, 600, 14.0),
+    ),
+    (
+        Role::MemberHeading1Strong,
+        "memberHeading1Strong",
+        font(Mono, 700, 14.0),
+    ),
 ];
 
 impl Role {
@@ -144,6 +214,14 @@ impl Role {
     /// Its font.
     pub fn font(self) -> Font {
         self.entry().2
+    }
+
+    /// The role that is a font.
+    pub fn of(font: Font) -> Option<Role> {
+        ROLES
+            .iter()
+            .find(|(_, _, its)| *its == font)
+            .map(|(role, _, _)| *role)
     }
 
     /// The role of a name; none for a name no role has.

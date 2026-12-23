@@ -36,7 +36,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::blocks::{self, Base, MONO, Reach, SANS};
+use super::blocks::{self, CARD_TEXT, CODE_TEXT, PART_TEXT, Reach, TextLook, run_width};
 use super::flow::{Run, Why, breaks_otherwise, cut, laid, up};
 use super::measure::Measure;
 use super::roles::Role;
@@ -153,7 +153,7 @@ pub(super) fn css_lines(
     anywhere: bool,
 ) -> usize {
     let run = [Run::plain(text, role.font())];
-    laid(measure, &run, width, anywhere, usize::MAX, None)
+    laid(&run_width(measure), &run, width, anywhere, usize::MAX, None)
         .expect("a role's font is measured, in the client's runs too")
 }
 
@@ -422,7 +422,14 @@ impl Laying<'_, '_> {
         let mut over = 0.0;
         let run = [Run::plain(name, Role::Name.font())];
         let widest = self.reach.map(|_| &mut over);
-        let lines = laid(self.measure, &run, width, anywhere, usize::MAX, widest)?;
+        let lines = laid(
+            &run_width(self.measure),
+            &run,
+            width,
+            anywhere,
+            usize::MAX,
+            widest,
+        )?;
         // It is cut where a word of it is wider: as if it reached out of the card.
         if self.cuts(over, padding, width + padding) {
             self.reaches(f64::INFINITY);
@@ -431,14 +438,14 @@ impl Laying<'_, '_> {
     }
 
     /// The height of a card's text (Markdown) at a width.
-    fn text(&self, left: f64, width: f64, base: Base) -> Result<f64, Why> {
+    fn text(&self, left: f64, width: f64, look: &TextLook) -> Result<f64, Why> {
         let at = blocks::Room {
             left,
             width,
             most: self.most,
             reach: self.reach,
         };
-        blocks::height(self.measure, self.description(), base, at)
+        blocks::height(self.measure, self.description(), look, at)
     }
 
     /// A line of a part that neither breaks inside a word nor hides what is wider: how many lines.
@@ -446,7 +453,14 @@ impl Laying<'_, '_> {
         let mut over = 0.0;
         let run = [Run::plain(text, role.font())];
         let widest = self.reach.map(|_| &mut over);
-        let lines = laid(self.measure, &run, width, false, usize::MAX, widest)?;
+        let lines = laid(
+            &run_width(self.measure),
+            &run,
+            width,
+            false,
+            usize::MAX,
+            widest,
+        )?;
         self.reaches(left + over);
         Ok(lines as f64)
     }
@@ -477,7 +491,7 @@ impl Laying<'_, '_> {
         let text = if self.description().is_empty() {
             0.0
         } else {
-            GAP + self.text(left, inner, SANS)?
+            GAP + self.text(left, inner, &CARD_TEXT)?
         };
         let typed = !kind_line(self.card).is_empty();
         Ok(2.0 * BORDER + top + bottom + name + text + if typed { TYPE_LINE } else { 0.0 })
@@ -512,16 +526,16 @@ impl Laying<'_, '_> {
             + 1.0
             + self.beside_badge(&self.card.name, row, icons, 0.0)?
             + 2.0 * TEXT_PAD_Y
-            + self.text(TEXT_PAD_X, row, MONO)?)
+            + self.text(TEXT_PAD_X, row, &CODE_TEXT)?)
     }
 
     /// A classifier's text and kind under its compartments, at the width of its parts, `left` of them.
-    fn text_and_kind(&self, left: f64, width: f64, base: Base) -> Result<f64, Why> {
+    fn text_and_kind(&self, left: f64, width: f64, look: &TextLook) -> Result<f64, Why> {
         let text = if crate::js::trim(self.description()).is_empty() {
             0.0
         } else {
             let inner = self.beside(left, width, 2.0 * TEXT_PAD_X);
-            1.0 + 2.0 * TEXT_PAD_Y + self.text(left + TEXT_PAD_X, inner, base)?
+            1.0 + 2.0 * TEXT_PAD_Y + self.text(left + TEXT_PAD_X, inner, look)?
         };
         let kind = if kind_line(self.card).is_empty() {
             0.0
@@ -582,7 +596,7 @@ impl Laying<'_, '_> {
         if !tagged.is_empty() {
             height += compartment(tagged, 0.0);
         }
-        Ok(height + self.text_and_kind(0.0, inner, if code { MONO } else { SANS })?)
+        Ok(height + self.text_and_kind(0.0, inner, if code { &CODE_TEXT } else { &PART_TEXT })?)
     }
 
     /// A SysML element (`sysmlProbe`): its figure, keyword, title, named compartments, text, kind.
@@ -610,7 +624,7 @@ impl Laying<'_, '_> {
             let lines = self.words(Role::Inside, each.name, left + COMPARTMENT_PAD_X, row)?;
             height += compartment(each.rows, lines * COMPARTMENT_NAME);
         }
-        Ok(height + self.text_and_kind(left, inner, SANS)?)
+        Ok(height + self.text_and_kind(left, inner, &PART_TEXT)?)
     }
 
     /// A table (`tableProbe`): its name, a row per column with a name, its text, its kind.
@@ -644,7 +658,7 @@ impl Laying<'_, '_> {
         } else {
             rows as f64 * TABLE_ROW
         };
-        Ok(height + self.text_and_kind(0.0, inner, SANS)?)
+        Ok(height + self.text_and_kind(0.0, inner, &PART_TEXT)?)
     }
 }
 

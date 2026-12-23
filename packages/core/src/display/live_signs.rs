@@ -54,9 +54,9 @@ impl KindChip<'_> {
     }
 }
 
-/// `.card-open` in assets/main.css: a button of 24 px in the card's top left corner, its picture
-/// 55 % of it, and the dot of what has parts (`OPEN`).
-const OPEN_FROM: f64 = 4.0;
+/// `.card-open` in assets/main.css: a button of 24 px in the card's top left corner, 4 px within
+/// its border, its picture 55 % of it, and the dot of what has parts (`OPEN`).
+const OPEN_FROM: f64 = 5.0;
 const OPEN_SIZE: f64 = 24.0;
 const OPEN_ICON: f64 = 0.55;
 const OPEN_DOT: f64 = 6.0;
@@ -303,7 +303,7 @@ pub(crate) fn kept_as_drawn(card: &SceneCard, svg: &Value, drawing: &Drawing) ->
 }
 
 /// `inkOnPaper`: paper is light in every theme: on a note and on a card filled with a colour, the
-/// texts and the figure of a person are in the note's ink.
+/// texts with their lists' dots and the figure of a person are in the note's ink.
 pub(crate) fn ink_on_paper(card: &SceneCard, items: &mut [Item]) {
     if card.data.fill.is_none() && card.data.shape.as_deref() != Some("stickyNote") {
         return;
@@ -315,13 +315,22 @@ pub(crate) fn ink_on_paper(card: &SceneCard, items: &mut [Item]) {
             *paint = Some(token("note-ink"));
         }
     }
-    for item in items {
-        if item.kind == "text" {
-            ink(&mut item.fill);
-        } else if item.part == Some("figure") && item.stroke.is_some() {
-            ink(&mut item.stroke);
-        } else if let Some(inner) = item.items.as_mut() {
-            ink_on_paper(card, inner);
+    /// The dots of a text's lists and the boxes of its tasks are in its ink too.
+    fn walk(items: &mut [Item], all: bool) {
+        for item in items {
+            let all = all || (item.kind == "group" && item.part == Some("text"));
+            if all || item.kind == "text" {
+                ink(&mut item.fill);
+            }
+            if all || item.part == Some("figure") {
+                ink(&mut item.stroke);
+            }
+            if let Some(inner) = item.items.as_mut()
+                && (all || item.part != Some("figure") || item.stroke.is_none())
+            {
+                walk(inner, all);
+            }
         }
     }
+    walk(items, false);
 }

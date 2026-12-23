@@ -666,8 +666,10 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   them (main.css `--font-sans`, `--font-mono`) and measures in them (scene/text.ts `SANS`,
   `MONO`); the export puts the faces its texts use into the SVG (`export/fonts.ts`). Never edit
   them by hand: run `bin/fonts`, which writes both sets in one go.
-- **Roles** (`roles.rs`): the 19 fonts the app writes, by name: family, weight, size. The 16 of
-  drawing.ts's `FONT`, two of interactionDrawing.ts and the decision badge of ObjectNode.vue. The
+- **Roles** (`roles.rs`): the 35 fonts the app writes, by name: family, weight, size; no two are the
+  same. The 16 of drawing.ts's `FONT`, two of interactionDrawing.ts, the decision badge of
+  ObjectNode.vue, and those of a card's Markdown (its headings, bold, a note's and a table's text).
+  Bold is 700, drawn by the face of 600, the boldest there is (`BOLDEST`), as in the browsers. The
   web draws and measures the mono roles in Geist Mono, as the core does (#118).
 - **Shaping** with `rustybuzz` per run, clusters with `unicode-segmentation`. Words are shaped
   apart at U+200B and U+00AD (no kerning across them), as Chromium and WebKit do. How a face shapes
@@ -702,15 +704,16 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   Markdown is read by the core's reader (`src/markdown`, below) and laid out in blocks
   (`blocks.rs`: 0.45 em apart in the block's own size, cut to 1/64 px as LayoutUnits are;
   headings, lists with their indents and a task's box, quotes, blocks of code, rules), its inline
-  runs in their faces (`flow.rs`: bold, italic, inline code with its padding). Lines break where
-  the browsers do, not where text.ts does: at collapsible blanks, after a hyphen or a dash, around
-  an em dash, after `?` and `…`, before an opening bracket after most signs (`>[`, `)(`: the table
-  Chromium and WebKit share for ASCII); a word too long anywhere where the probe says so. A line fits
-  where its width cut to 1/64 px does, in both browsers. Not yet, `{unported: why}`: a table, a
-  picture, an item of a list that starts with neither text nor a list; text slanted or bold in a font no face of the core draws (the
-  client measures the upright, regular face; the browser synthesises another); code in a code
-  element's text (WebKit makes those lines 14.5 px, Chromium 14.4375); text the browsers break by
-  other rules (ideographs, emoji, Thai, a soft hyphen, wide spaces).
+  runs in their faces (`flow.rs`: bold, italic, inline code with its padding). The live picture draws
+  the text by the same code ("The picture of a live canvas", below). Lines break where the browsers
+  do, not where text.ts does: at collapsible blanks and between any two signs Chromium breaks
+  between (`breaks.rs`, a table measured there, the same as apps/web `scene/lineBreaks.ts`); a word
+  too long anywhere where the probe says so. The text of each font in a line is made up to 1/64 px,
+  the browsers' unit, and a line may be one unit over its room. Not yet, `{unported: why}`: a table, a
+  picture, an item of a list that starts with neither text nor a list; text slanted in a font no face of the core draws (the
+  client measures the upright face; the browser slants another); code in a code
+  element's text (WebKit makes those lines 14.5 px, Chromium 14.4375); text whose breaks
+  are known of Chromium alone (ideographs, emoji, Thai, a soft hyphen, wide spaces).
 - **Whether a card's text shows at a size** (`card_fits`, `core.text.cardFits`, #119): the same five
   layouts at any width and with the room an outline keeps at that size, asked what the page asks its
   probe: nothing that does not break wider than the card by more than a pixel (the probe's
@@ -727,7 +730,7 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   image with Playwright's Chromium and WebKit): widths within 0.15 px on every text the core's
   fonts draw, the same lines at the card widths, and the same card heights as cardRoom.ts's
   probe in the page. Measured in the fonts the page serves (its own `fonts.css` and files, under
-  the families `SANS` and `MONO` name, at each role's size), every role at 400, 500 and 600 alike
+  the families `SANS` and `MONO` name, at each role's size), every role at every weight alike
   (within 0.006 px, 2026-12-21), and in the core's own instances at ten times the size. Canvas
   and the probe use `geometricPrecision`: by default Chromium on Linux fits glyph advances to
   whole pixels. Before #118 the page drew with the variable woff2, which both browsers on Linux
@@ -1778,7 +1781,7 @@ request the core measures takes no `labelMeasure`. `js/index.ts` loops the round
 given a `ClientMeasure`, and hands back the `{needs}` where not. A display list of a scene the
 client already has (no workspace) is not built: no client asks for one yet.
 
-A card's Markdown comes from the core's reader (below), as lines.
+A card's Markdown comes from the core's reader (below), in an export as lines without its marks.
 
 `display.spec.ts`: every view of the scene corpus (about 25,800; boxes, flow and interaction each
 above a floor) gives the recorded display list, none unported; then a seeded sample with what the
@@ -1802,8 +1805,8 @@ lines are compared on 60,000 generated texts too.
 `src/markdown/` reads a card's text as the web does (`textBlocks` of apps/web `lib/markdown.ts`,
 markdown-it with its options there): CommonMark, tables, `~~`, addresses found in the text, task
 lists; every line break is seen, HTML is text, and `---` is a rule, never the line under a heading.
-All that reads a card's text asks it: the lines of a picture and an export (`display/markdown.rs`)
-and a card's height (`text/blocks.rs`). It reads every text; there is no "not ported".
+All that reads a card's text asks it: the lines of an export (`display/markdown.rs`), the text in a
+live picture and a card's height (`text/blocks.rs`). It reads every text; there is no "not ported".
 
 `blocks.rs` finds the blocks by their lines, `inline.rs` what is in a text, `links.rs` the addresses
 in it (and writes and shows them as a page does, hosts in punycode), `parts.rs` a link's
@@ -1863,16 +1866,39 @@ What today's cards and lines show (`ObjectNode.vue`, `ConnectionEdge.vue`), and 
 | The points where a state changes, a message's open or filled head | The × and menu of a frame, an empty frame's hint, the guides while dragging |
 | | The key, the title, what is left off, the overview map |
 
-Drawn otherwise than today, to be decided before the canvas is painted from it: bold, lists and
-code in a card's text are plain lines, as in the export; a group's name and frame lie under the
-lines. The names enlarged far out are to be levels of detail instead.
+It looks as the web's canvas looks today, also where the export does not; the export stays as it is.
+What only the live picture does (`Drawing.live`):
+
+- **A card's Markdown** stands as `.card-text` of main.css has it (`text/blocks.rs`; apps/web
+  `scene/cardText.ts` on `scene/textFlow.ts`): bold, slanted, struck and code in their faces,
+  headings, lists with bullets, numbers and a task's box, quotes, rules, blocks of code and tables,
+  in the look of a card, a classifier or table, a note or a code element. Each run is a text item of
+  its own with its width, a link too; it stands on its baseline (no `middle`).
+- **A text too long** for its card is a group with a `clip`, the room it shows in, and `full`, all it
+  says. A block of code wider than its card is a `clip` alone, which scrolls in the page.
+- **What is painted over what**: the grounds of groups (`groupFill`, a piece of its own, at the
+  canvas's 40 %), lines, cards, tethers, the frames and names of groups, the enclosing box, the frame,
+  the diagram's own parts, messages, state changes, lines to the frame, sticky notes and ports. A
+  group's frame lies over its cards: it must not catch the pointer.
+- **Not in it**: pictures in a text, whose size only the page knows (`unported: "pictures"` on the text's
+  group; their title stands instead); lines of Thai, Lao, Khmer and Burmese, which the browsers break
+  by a dictionary; the letters of a slanted text no face of the core draws, measured upright.
+- **Better than the page, on purpose**: a classifier's, SysML element's or table's text too long for its
+  card is cut off at the card's end, where the page lets it run out of it; "from …" stays readable under a long text;
+  an actor's figure stands in the middle also beside a magnifier. Names stand 0.7 px lower.
+
+`cardText.spec.ts` holds the text to the page: `.card-text` with the page's own HTML in Chromium
+(`cardProbe.ts`, `textProbe.ts`), every piece in its face, place and width, every ground, bar, rule and
+cell, on texts by hand and 1,200 seeded ones. `textFlow.spec.ts` holds the lines: every sign that
+starts a class beside one of every class (80,000 pairs and more), 4,000 paragraphs in several fonts, and
+the two tables to each other.
 
 `js/__tests__/picture.spec.ts`: every view of the scene corpus, two in three with boxes hidden, a
 perspective, a lock, routes and icons varied, each drawn from a stream seeded by the view itself, so
 that a new test case of the model moves no other's draws; floors at about half of what ran for each
 kind of piece. Then `PICTURE_CASES` (apps/web `scene/__tests__/pictureCases.ts`), for the corpus has
-hardly any of what is new, measured by the core too, and links on 20,000 generated texts (600,000
-once, without a difference). `pictureFaults` holds for every picture whatever it shows: no id twice,
+hardly any of what is new, measured by the core too, and 24,000 generated texts of Markdown on
+cards of every look, one in four measured by the core. `pictureFaults` holds for every picture whatever it shows: no id twice,
 every text with its width and its links inside it, everything painted within its piece's room.
 
 ### Kept up by its changes

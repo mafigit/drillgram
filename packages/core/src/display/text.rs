@@ -3,11 +3,10 @@
 //! clusters, never inside one. text.ts cut between UTF-16 units until slice 6b of #116, and the
 //! display list with it; both cut at clusters since.
 
-use crate::js::{is_space, length};
+use crate::js::is_space;
 use crate::text::roles::Role;
 
-use super::markdown::{Link, Said};
-use super::{Drawing, RunLink};
+use super::Drawing;
 
 /// What is drawn of a text in its room (`Cut`): a line of it, and all it says where that is cut short.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,19 +18,6 @@ pub(crate) struct Cut {
 impl From<String> for Cut {
     fn from(text: String) -> Cut {
         Cut { text, full: None }
-    }
-}
-
-/// A line of Markdown's text as it is drawn: with its links, and all it says where it is cut short.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Line {
-    pub said: Said,
-    pub full: Option<String>,
-}
-
-impl From<Said> for Line {
-    fn from(said: Said) -> Line {
-        Line { said, full: None }
     }
 }
 
@@ -78,91 +64,5 @@ impl Drawing<'_> {
             last.full = Some(text.to_string());
         }
         lines
-    }
-
-    /// `wrapLine`: a line of Markdown's text broken into lines, each with the links in it.
-    pub(crate) fn wrap_line(&self, line: &Said, width: f64, role: Role) -> Vec<Said> {
-        let drawn = self.wrap(&line.text, width, None, role);
-        if line.links.is_empty() {
-            return drawn
-                .into_iter()
-                .map(|text| Said {
-                    text,
-                    links: Vec::new(),
-                })
-                .collect();
-        }
-        // Where in the line each character of what is drawn comes from: a blank stands for a run
-        // of them, and where a line was broken they are left out.
-        let written: Vec<(usize, char)> = line.text.char_indices().collect();
-        let mut at = 0;
-        drawn
-            .into_iter()
-            .map(|text| {
-                let from: Vec<(usize, usize, Option<usize>)> = text
-                    .char_indices()
-                    .map(|(i, c)| {
-                        while written.get(at).is_some_and(|&(_, c)| is_space(c)) {
-                            at += 1;
-                        }
-                        let source = if is_space(c) {
-                            at.checked_sub(1)
-                        } else {
-                            at += 1;
-                            Some(at - 1)
-                        };
-                        let source = source.and_then(|one| written.get(one)).map(|&(b, _)| b);
-                        (i, i + c.len_utf8(), source)
-                    })
-                    .collect();
-                let links = line
-                    .links
-                    .iter()
-                    .filter_map(|link| {
-                        let mut inside = from.iter().filter(|(_, _, source)| {
-                            source.is_some_and(|b| b >= link.from && b < link.to)
-                        });
-                        let first = inside.next()?;
-                        let last = inside.next_back().unwrap_or(first);
-                        Some(Link {
-                            from: first.0,
-                            to: last.1,
-                            href: link.href.clone(),
-                        })
-                    })
-                    .collect();
-                Said { text, links }
-            })
-            .collect()
-    }
-
-    /// `cutLine`: a line of Markdown's text cut to a width, with the links in what is left of it.
-    pub(crate) fn cut_line(&self, line: Said, width: f64, role: Role) -> Line {
-        let Cut { text, full } = self.cut(&line.text, width, role);
-        if full.is_none() {
-            return line.into();
-        }
-        let links = line.part(0, text.len() - '…'.len_utf8()).links;
-        Line {
-            said: Said { text, links },
-            full,
-        }
-    }
-
-    /// `linked`: where the links of a line stand in it, as wide as its text is set.
-    pub(crate) fn linked(&self, line: &Said, role: Role) -> Vec<RunLink> {
-        line.links
-            .iter()
-            .map(|link| {
-                let x = self.width(&line.text[..link.from], role);
-                RunLink {
-                    href: link.href.clone(),
-                    from: length(&line.text[..link.from]),
-                    to: length(&line.text[..link.to]),
-                    x,
-                    width: self.width(&line.text[..link.to], role) - x,
-                }
-            })
-            .collect()
     }
 }

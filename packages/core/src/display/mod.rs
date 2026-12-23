@@ -9,7 +9,8 @@
 //! cut and broken by text.ts's rules, between grapheme clusters (`text.rs`); only the icons the reader has pictures of are
 //! drawn. The parts: `cards.rs` the cards, `lines.rs` the connectors and frames, `key.rs` the key,
 //! `parts.rs` what a sequence and a timing diagram add, `notation.rs` what UML and SysML say on a
-//! card, `markdown.rs` a card's text as plain lines.
+//! card, `markdown.rs` a card's text as plain lines, the export's; a live picture has it as it is
+//! written (`crate::text::blocks`).
 
 pub mod cards;
 pub mod changes;
@@ -24,6 +25,8 @@ pub mod parts;
 pub mod picture;
 pub mod signs;
 pub mod text;
+
+pub(crate) use markdown::plain_lines;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -47,7 +50,8 @@ pub struct Drawing<'a> {
     /// The icons the picture may draw, by name: those its reader has pictures of.
     pub icons: &'a HashSet<String>,
     /// For a live canvas (`picture.rs`) instead of the export: with the signs only the canvas has
-    /// (`live_signs.rs`), its links, and an icon's title by its name.
+    /// (`live_signs.rs`), a card's text as it is written (`crate::text::blocks`), and an icon's
+    /// title by its name.
     pub(crate) live: Option<&'a dyn Fn(&str) -> String>,
 }
 
@@ -70,15 +74,6 @@ impl<'a> Drawing<'a> {
             live: Some(icon_title),
             ..Drawing::new(measure, icons)
         }
-    }
-
-    /// `saidLines` of a card's Markdown, its links with them in a live picture.
-    pub(crate) fn said_lines(&self, said: &str) -> Vec<markdown::Said> {
-        let mut lines = markdown::said_lines(said);
-        if self.live.is_none() {
-            lines.iter_mut().for_each(|line| line.links.clear());
-        }
-        lines
     }
 
     /// The width of a text in a role.
@@ -207,6 +202,9 @@ pub struct Item {
     pub italic: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub underline: Option<bool>,
+    /// Crossed out: only in a live picture, as the text of a card there is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub struck: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub letter_spacing: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -246,6 +244,12 @@ pub struct Item {
     /// Which part of its piece it is (`Part`): only a live picture says it, as what follows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<&'static str>,
+    /// What of a group alone is seen, in its own coordinates: a card's text is cut off so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clip: Option<picture::Area>,
+    /// What of a group is not drawn: a text's pictures.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unported: Option<&'static str>,
     /// What a text says in full, where it is cut short.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub full: Option<String>,

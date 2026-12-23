@@ -264,7 +264,7 @@ know which one that is: it names no class of it and asks the page object for wha
   by side; the core's tests (`bin/ci-check core`) are a part of their own there. Keep the image tag in
   the Dockerfile equal to the `@playwright/test` version (pinned exactly) when upgrading. The check
   before a push runs the journeys one project
-  after the other, WebKit's with fewer workers: WebKit on Linux is about five times slower a
+  after the other, WebKit's (webkit, tablet, phone) with fewer workers: WebKit on Linux is about five times slower a
   step than Chromium, and all projects in one run, or more workers, starved its workers until
   journeys timed out. While working, `bin/ci-check quick` runs the unit tests, typecheck and the
   Chromium journeys (about 2.5 minutes); the full check took 37 minutes on 2026-12-21, 31 of them journeys.

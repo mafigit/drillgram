@@ -119,6 +119,9 @@ case "$part" in
     # WebKit with fewer workers too: as fast in all, J42 14 s instead of 24 (14 cores, busy).
     # Half the cores was tried (2026-12-05): 5.8 min instead of 7.3 alone, but in the whole run
     # 8.8 and four tablet journeys out of time. 30% it stays.
+    # The phone is WebKit as well: with 8 workers on 8 cores its journeys took twice as long each,
+    # the tour's first step up to 5 s and out of time (J65), and all of them no less than with 4
+    # (1.5 min and 1.4; 2026-12-23).
     # One command a line: `sh -e` does not stop on a failure inside an `&&` list but its last,
     # so `pnpm test && …` failing went on to the journeys and the check ended green (2026-12-09).
     inside "unit='$unit' every='$every' projects='$projects' specs='$specs'"'
@@ -134,7 +137,7 @@ case "$part" in
           # Not every project has every journey (playwright.config.ts).
           *) [ -n "$specs" ] || continue; only="--pass-with-no-tests $specs" ;;
         esac
-        case $project in *webkit | *tablet) workers=--workers=30% ;; *) workers= ;; esac
+        case $project in *webkit | *tablet | phone) workers=--workers=30% ;; *) workers= ;; esac
         pnpm test:e2e --project=$project $workers $only || { failed="$failed $project"; mkdir -p kept; cp -r test-results "kept/$project"; }
       done
       if [ -n "$failed" ]; then echo "ci-check: journeys failed in:$failed" >&2; exit 1; fi'

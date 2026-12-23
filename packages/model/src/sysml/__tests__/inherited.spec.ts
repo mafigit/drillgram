@@ -147,6 +147,13 @@ describe('what a part usage inherits from its definition', () => {
     expect(keptInheritedFeatures(ws, moved)).toBe(moved)
   })
 
+  it('takes a copy for the one it makes whatever the order of its fields: the core writes them in an order of its own', () => {
+    const turned = <T extends object>(one: T): T => Object.fromEntries(Object.entries(one).reverse().map(([key, value]) => [key, key === 'sysml' ? turned(value as object) : value])) as T
+    const theCores: Workspace = { ...ws, model: { objects: ws.model.objects.map(turned), connections: ws.model.connections.map(turned) } }
+    const renamed = { ...theCores, model: { ...theCores.model, objects: theCores.model.objects.map((o) => (o.id === 'supply' ? { ...o, name: 'power' } : o)) } }
+    expect(keptInheritedFeatures(theCores, renamed)).toBe(renamed)
+  })
+
   it('stops at a definition that has itself among its parts\' types', () => {
     const LOOP = 'part def Chain {\n    part next : Chain;\n}\npart c : Chain;\n'
     const looped = imported(LOOP)

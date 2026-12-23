@@ -19,7 +19,7 @@ import { pictureOfView } from '../../../../apps/web/src/scene/picture'
 import type { Picture, Piece } from '../../../../apps/web/src/scene/picture'
 import { changed, changesOf, piecesIn } from '../../../../apps/web/src/scene/changes'
 import type { Changes } from '../../../../apps/web/src/scene/changes'
-import { levelAt, pieceAt } from '../../../../apps/web/src/scene/levels'
+import { holdsAt, levelAt, pieceAt } from '../../../../apps/web/src/scene/levels'
 import { CORPUS_MEASURE } from '../../../../apps/web/src/scene/__tests__/corpusMeasure'
 import { PICTURE_CASES, itemsIn, workspaceOf } from '../../../../apps/web/src/scene/__tests__/pictureCases'
 import { canonical, firstDifference } from '../canonical'
@@ -164,7 +164,7 @@ function walking() {
       firstDifference({ gone: answer.gone, put: answer.put }, theirs) ??
       firstDifference(painted, reference.pieces) ??
       firstDifference([answer.title, answer.credits, answer.arrowheads], [reference.title, reference.credits, reference.arrowheads]) ??
-      firstDifference(tile, plainJson({ level, pieces: piecesIn(reference, area).map((piece) => pieceAt(piece, level)) }))
+      firstDifference(tile, plainJson({ level, holds: holdsAt(zoom), pieces: piecesIn(reference, area).map((piece) => pieceAt(piece, level)) }))
     count('steps')
     count(level)
     count('in tiles', tile.pieces.length)

@@ -18,6 +18,8 @@ interface World {
   refused: string[]
   taken: number
   camera: View
+  /** The zoom the picture is drawn at, where that is not the camera's. */
+  drawnAt?: number
   core?: HandCore
   gone: boolean
   /** What the core says of a drag and of a drop from here on. */
@@ -72,6 +74,7 @@ function world(): World {
     core: () => it.core,
     gone: () => it.gone,
     camera: () => it.camera,
+    drawnAt: () => it.drawnAt ?? it.camera.zoom,
     size: () => ({ width: 1000, height: 800 }),
     pan: ({ x, y }) => void (it.camera = { ...it.camera, x: it.camera.x + x, y: it.camera.y + y }),
     select: (card) => [card, 'b'],
@@ -95,6 +98,16 @@ describe('cards in a hand', () => {
     expect(it.frame()).toBe(0)
     hand.drop({ x: 101, y: 100 })
     expect([it.selected, it.asked, it.dropped, it.shown, it.taken]).toEqual([[], [], [], [], 0])
+  })
+
+  it('are drawn as the picture is, whose step of the zoom holds a little further in than the camera is', () => {
+    const it = world()
+    it.camera = { x: 0, y: 0, zoom: 0.41 }
+    it.drawnAt = 0.4
+    const hand = new CardsInHand('a', { x: 100, y: 100 }, it.on)
+    hand.move({ x: 110, y: 100 })
+    it.frame()
+    expect(it.held[0]).toMatchObject({ zoom: 0.4 })
   })
 
   it('go with it from where it is then, asked for once a frame, in px of the diagram', () => {

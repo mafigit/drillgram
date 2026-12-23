@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, decisionCounts } from '@drillgram/model'
 import type { DisplayItem } from '../display'
-import { itemsAt, levelAt, pieceAt } from '../levels'
+import { holdsAt, itemsAt, levelAt, pieceAt } from '../levels'
 import { pictureOfView } from '../picture'
 import { CORPUS_MEASURE } from './corpusMeasure'
 import { itemsIn, workspaceOf } from './pictureCases'
@@ -15,6 +15,18 @@ describe('the level of detail of a zoom', () => {
   it('is all of it while the small print is 4 px of the screen, and the names and labels alone beyond', () => {
     expect([2, 1, 0.79, 0.4].map(levelAt)).toEqual(['full', 'full', 'full', 'full'])
     expect([0.399, 0.3, 0.1, 0].map(levelAt)).toEqual(['names', 'names', 'names', 'names'])
+  })
+})
+
+describe('what a level holds for', () => {
+  it('is the zooms it is drawn at, and going in a little more, so that a hand going back and forth over a border changes nothing', () => {
+    expect([1, 0.4].map(holdsAt)).toEqual([{ from: 0.4 }, { from: 0.4 }])
+    expect([0.39, 0.1, 0].map(holdsAt)).toEqual([0.39, 0.1, 0].map(() => ({ from: 0, to: expect.closeTo(0.424, 9) })))
+    for (let zoom = 0.01; zoom < 2; zoom *= 1.01) {
+      const { from, to = Infinity } = holdsAt(zoom)
+      expect(zoom >= from && zoom < to, String(zoom)).toBe(true)
+      if (to < Infinity) expect(levelAt(to)).not.toBe(levelAt(zoom))
+    }
   })
 })
 
@@ -56,7 +68,10 @@ describe('a piece at a level', () => {
     expect(texts('full').length).toBeGreaterThan(2)
     expect(texts('names')).toEqual(['Shop'])
     const { items, ...rest } = pieceAt(piece, 'names')
-    expect({ ...rest, items: piece.items }).toEqual(piece)
+    expect({ ...rest, items: piece.items }).toEqual({ ...piece, as: 'names' })
+    // One without small print is drawn the same at both, and says so: nothing of it is painted anew.
+    const bare = { ...piece, items: items.filter((item) => item.part === 'title') }
+    expect(pieceAt(bare, 'names')).toEqual(bare)
     expect([...itemsIn(items)]).toHaveLength([...itemsIn(piece.items)].length)
   })
 })

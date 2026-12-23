@@ -205,12 +205,12 @@ describe('the painter', () => {
     it('keeps what still is as it was, when the view turns back halfway', () => {
       const { it, host } = painter()
       it.show(field(20, 20))
-      it.look({ x: 0, y: 0, zoom: 0.41 }, canvas)
+      it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
       const before = [...host.children]
       it.look({ x: 0, y: 0, zoom: 0.39 }, canvas)
       vi.advanceTimersToNextFrame()
       const waiting = near(host)
-      it.look({ x: 0, y: 0, zoom: 0.41 }, canvas)
+      it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
       for (let i = 0; i < 100; i++) vi.advanceTimersToNextFrame()
       expect(near(host)).toHaveLength(400)
       expect(waiting.length).toBeGreaterThan(100)
@@ -227,7 +227,7 @@ describe('the painter', () => {
         it.show(pieces)
         let camera = { x: -draw(1000), y: -draw(1000), zoom: 1 }
         for (let step = 0; step < 8; step++) {
-          camera = { x: camera.x + draw(500) - 250, y: camera.y + draw(400) - 200, zoom: [0.7, 0.41, 0.39, 0.3][draw(4)]! }
+          camera = { x: camera.x + draw(500) - 250, y: camera.y + draw(400) - 200, zoom: [0.7, 0.43, 0.39, 0.3][draw(4)]! }
           it.look(camera, canvas)
           if (draw(5) === 0) {
             pieces = pieces.map((one) => (draw(30) ? one : { ...one, data: { step: String(step) } }))
@@ -251,6 +251,39 @@ describe('the painter', () => {
         expect(host.innerHTML, `seed ${seed}`).toBe(anew.host.innerHTML)
       }
       expect(halfway).toBeGreaterThan(25)
+    })
+
+    it('paints anew at a step of the zoom what is drawn another way there, and nothing else, by the same queue', () => {
+      const { it, host } = painter()
+      // Every fourth has small print: the others are drawn the same near and far.
+      it.show(field(20, 20).map((one, at) => (at % 4 ? { ...one, items: one.items.slice(0, 1) } : one)))
+      it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
+      const before = [...host.children]
+      it.look({ x: 0, y: 0, zoom: 0.39 }, canvas)
+      const anew = () => before.flatMap((child, at) => (host.children[at] === child ? [] : [at]))
+      expect(anew()).toHaveLength(60)
+      for (let i = 0; i < 10; i++) vi.advanceTimersToNextFrame()
+      expect(anew()).toEqual(before.map((_, at) => at).filter((at) => at % 4 === 0))
+    })
+
+    it('stays as it is while a pinch goes back and forth over a step: further in it holds a little longer', () => {
+      const { it, host } = painter()
+      it.show(field(20, 20))
+      it.look({ x: 0, y: 0, zoom: 0.41 }, canvas)
+      it.look({ x: 0, y: 0, zoom: 0.399 }, canvas)
+      for (let i = 0; i < 60; i++) vi.advanceTimersToNextFrame()
+      const far = [...host.children]
+      expect(near(host)).toEqual([])
+      for (const zoom of [0.401, 0.398, 0.41, 0.39, 0.42, 0.4]) {
+        it.look({ x: zoom, y: 0, zoom }, canvas)
+        // Over an edge of the tiles too: what comes into sight there is drawn as the rest is.
+        it.look({ x: -400, y: 0, zoom }, canvas)
+        expect(vi.getTimerCount(), `at ${zoom}`).toBe(0)
+        expect([...host.children].filter((child) => !far.includes(child)), `at ${zoom}`).toEqual([])
+      }
+      it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
+      for (let i = 0; i < 60; i++) vi.advanceTimersToNextFrame()
+      expect(near(host)).toHaveLength(400)
     })
 
     it('draws nothing more once it is told to stop', () => {
@@ -303,7 +336,7 @@ describe('the painter', () => {
       keep: () => ({ gone: [], put: [], arrowheads }),
       pieces: (area, zoom) => {
         asked.push({ area, zoom })
-        return { level: 'full', pieces: [] }
+        return { level: 'full', holds: { from: 0 }, pieces: [] }
       },
       things: [],
       only: () => [],
@@ -320,6 +353,24 @@ describe('the painter', () => {
     // The further out, the wider a tile is: a pan there asks no more often, and draws no more than it can.
     const widths = [0.4, 0.39, 0.27, 0.26, 0.1].map((zoom) => (it.look({ x: 0, y: 0, zoom }, { width: 10, height: 10 }), asked.at(-1)!.area.width))
     expect(widths).toEqual([1024, 1536, 1536, 4096, 4096])
+  })
+
+  it('asks again where the zoom leaves what the answer holds for, and says the zoom it is drawn at', () => {
+    const asked: number[] = []
+    const steps: LivePicture = {
+      edition: { value: undefined } as LivePicture['edition'],
+      keep: () => ({ gone: [], put: [], arrowheads: [] }),
+      pieces: (_, zoom) => (asked.push(zoom), { level: 'full', holds: zoom >= 0.5 ? { from: 0.5 } : { from: 0, to: 0.55 }, pieces: [] }),
+      things: [],
+      only: () => [],
+    }
+    const it = new Painter(document.createElementNS(NS, 'svg'), pen, steps)
+    for (const zoom of [1, 0.6, 0.5, 0.49, 0.53, 0.549, 0.55, 0.52]) it.look({ x: 0, y: 0, zoom }, { width: 10, height: 10 })
+    expect(asked).toEqual([1, 0.49, 0.55])
+    // Another tile of the view as it is drawn: asked at the zoom that is drawn, not at the one there is.
+    it.look({ x: 0, y: 0, zoom: 0.4 }, { width: 10, height: 10 })
+    it.look({ x: -9000, y: 0, zoom: 0.52 }, { width: 10, height: 10 })
+    expect([asked.slice(3), it.drawnAt]).toEqual([[0.4, 0.4], 0.4])
   })
 
   it('says of each piece which it is and what more it is, and of an item which part of it', () => {

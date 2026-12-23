@@ -50,6 +50,7 @@ function world() {
     core: () => it.core,
     gone: () => it.gone,
     camera: () => it.camera,
+    drawnAt: () => it.camera.zoom,
     laid: () => ({}),
     show: (now) => void it.did.push(now ? [now.box.width, now.sizes[0]!.to, (now.picture as unknown as { cards: { size: unknown }[] }).cards[0]!.size] : 'nothing'),
     refuse: (why) => void it.did.push(why),

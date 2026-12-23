@@ -32,11 +32,11 @@ describe('the picture a page keeps', () => {
     const it = new PagePicture()
     const area = { x: 0, y: 0, width: 200, height: 200 }
     it.show(picture(piece('far', 900), piece('b', 50), piece('a')))
-    expect(it.pieces(area, 1)).toEqual({ level: 'full', pieces: [] })
+    expect(it.pieces(area, 1)).toEqual({ level: 'full', holds: { from: 0.4 }, pieces: [] })
     it.keep()
     const { level, pieces } = it.pieces(area, 1)
     expect([level, ids(pieces)]).toEqual(['full', ['b', 'a']])
-    expect(it.pieces(area, 0.3)).toMatchObject({ level: 'names', pieces: [{ items: [{ type: 'rect' }] }, { items: [{ type: 'rect' }] }] })
+    expect(it.pieces(area, 0.3)).toMatchObject({ level: 'names', holds: { from: 0 }, pieces: [{ as: 'names', items: [{ type: 'rect' }] }, { items: [{ type: 'rect' }] }] })
     it.show(picture(piece('a')))
     expect(ids(it.pieces(area, 1).pieces)).toEqual(['b', 'a'])
   })

@@ -16,10 +16,48 @@ import XCTest
   func audit(_ types: XCUIAccessibilityAuditType, of ours: @escaping (XCUIElement) -> Bool) throws -> [String] {
     var found: [String] = []
     try app.performAccessibilityAudit(for: types) { issue in
-      if let element = issue.element, ours(element) { found.append("\(issue.compactDescription): \(element.identifier) \(element.label)") }
+      guard let element = issue.element, ours(element) else { return true }
+      var said = "\(issue.compactDescription): \(element.identifier) \(element.label)"
+      if issue.auditType == .contrast {
+        let (words, ratio) = self.evidence(of: issue, on: element)
+        said += " " + words
+        // The audit proposes, the pixels decide: the issue counts where the row's own pixels read
+        // under 4.5 : 1, WCAG's limit for text of any size (3 : 1 would do for large text). The
+        // audit refused "Colour" at 14.12 : 1, a row partly below the window (2026-12-23).
+        if let ratio, ratio >= Self.least {
+          XCTContext.runActivity(named: "overruled by its pixels: \(said)") { _ in }
+          print("overruled by its pixels: \(said)")
+          return true
+        }
+      }
+      found.append(said)
       return true
     }
     return found
+  }
+
+  /// The least contrast text of ours has, measured on its pixels: WCAG's for text of any size.
+  static let least = 4.5
+
+  /// What a contrast issue was refused on, kept at once: the element's picture and the app's, both
+  /// frames, the audit's words, and the contrast measured on the element's pixels as WCAG defines
+  /// it (`Pixels.contrast`).
+  func evidence(of issue: XCUIAccessibilityAuditIssue, on element: XCUIElement) -> (String, Double?) {
+    guard element.exists else { return ("(the element was gone)", nil) }
+    let picture = element.screenshot().image
+    for (name, image) in [("contrast: element \(element.label)", picture), ("contrast: app", app.screenshot().image)] {
+      let shot = XCTAttachment(image: image)
+      shot.name = name
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    let measured = Pixels(picture).contrast()
+    let said = "measured \(measured.map { String(format: "%.2f : 1 (text %@ on %@)", $0.ratio, $0.text.description, $0.background.description) } ?? "nothing"); element \(element.frame), window \(app.windows.firstMatch.frame); \(issue.detailedDescription)"
+    let note = XCTAttachment(string: said)
+    note.name = "contrast: \(element.label)"
+    note.lifetime = .keepAlways
+    add(note)
+    return (said, measured?.ratio)
   }
 
   /// Every line can be pressed: its element at least 44 points either way on the screen, as a
@@ -80,6 +118,18 @@ import XCTest
     let column = app.navigationBars["Box"].frame.minX
     let inInspector = { (element: XCUIElement) in element.frame.minX >= column - 1 && element.frame.width > 0 }
     XCTAssertEqual(try audit([.textClipped, .contrast, .hitRegion], of: inInspector), [])
+    // Scrolled on, the rows below are read whole: the audit hardly looks at a row the window's edge
+    // cuts off, which "Colour" was there since a person has no technology row.
+    let form = app.collectionViews.firstMatch
+    let window = app.windows.firstMatch.frame
+    var colourWhole = false
+    for step in 1...2 {
+      form.swipeUp(velocity: .slow)
+      XCTAssertEqual(try audit([.contrast], of: inInspector), [], "scrolled \(step)")
+      let colour = app.staticTexts["Colour"]
+      colourWhole = colourWhole || (colour.exists && window.contains(colour.frame))
+    }
+    XCTAssertTrue(colourWhole, "the colour's row was read whole")
   }
 
   /// ⌘K on a keyboard opens the search, its field ready to type in.

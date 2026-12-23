@@ -37,4 +37,21 @@ final class PixelsTests: XCTestCase {
     let darkest: Pixels.RGB? = shot.extreme(in: CGRect(x: 0, y: 0, width: 4, height: 4), lightest: false)
     XCTAssertEqual(darkest?.description, "#ff0000")
   }
+
+  /// WCAG's contrast of a picture of text: white on black is 21 : 1, the text the colour furthest
+  /// from the most frequent one.
+  func testTheContrastOfAPictureIsWCAGs() throws {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.preferredRange = .standard
+    let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: 10), format: format).image { ctx in
+      UIColor.black.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
+      UIColor.white.setFill(); ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+      UIColor.gray.setFill(); ctx.fill(CGRect(x: 6, y: 6, width: 1, height: 1))
+    }
+    let measured = try XCTUnwrap(Pixels(image).contrast())
+    XCTAssertEqual(measured.ratio, 21, accuracy: 0.01)
+    XCTAssertEqual(measured.background.description, "#000000")
+    XCTAssertEqual(measured.text.description, "#ffffff", "one grey pixel is too few to be the text")
+  }
 }

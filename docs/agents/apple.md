@@ -226,6 +226,16 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   are the system's. ⌘K from a keyboard opens the search. Escape does not reach the app from
   XCUITest, a key string or not (two tries). Reduce Motion and Split View are not driven by
   XCUITest; the compact width is the iPhone's, which the journeys were read on.
+- Contrast in the read-through: the audit proposes, the pixels decide. A contrast issue on an
+  element of ours counts where its own picture measures under 4.5 : 1 (WCAG's limit for text of
+  any size; its background the most frequent colour, its text the colour furthest from that over
+  at least 6 pixels, `Pixels.contrast`); each issue is kept with both screenshots, both frames and
+  the audit's words, and one the pixels overrule is named in the test's log. Measured 2026-12-23:
+  the audit refused "Colour" (white `#ffffff` on `#272c2f`, 14.12 : 1) now and then while the
+  window's bottom edge cut its row off, since a person has no technology row; the inspector is
+  then scrolled and audited again, so the row is read whole. Mutants: "Colour" in `.tertiary`
+  2.26 : 1, in `.quaternary` 1.79 : 1, the Name row in `.quaternary` 1.78 : 1 fail every time
+  (3 runs each); unchanged, 6 runs of 6 pass.
 - 500 boxes (a grid of 25 × 20): the core draws the view in about 110 ms on the Mac (the display
   list and its text, `Picture.of`; the scene 5 ms, `session_shown` 10 ms, `read_workspace` 2.5 ms),
   off the main thread; a 512-point tile paints in 0.1 to 3 ms, and a pan only moves tiles drawn
@@ -356,6 +366,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   its crates are those `packages/core/crates.txt` names, in those versions (the app shows that file,
   and the licence check reads the core's), `swift test`, the journeys on an
   iPad simulator.
+- Arranging on the iPad can give places that differ from the web's in the last bit: the layout
+  engine (`packages/layout`) calls Rust's `sin`, `cos`, `powf`, `atan2` and `hypot`, which are
+  Apple's libm natively and Rust's own libm in WebAssembly, and those differ for about one angle
+  in twelve (measured 2026-12-22, 200,000 angles). A log still reads the same everywhere: it holds
+  the places. The core's own sines are its own (`turning.rs`, `libm`) and the same on both.
 - The simulator builds arm64 only: the core is built for arm64 alone.
 - The bundle id is `org.inagile.drillgram` (the owner's domain), its tests' `org.inagile.drillgram.uitests`.
   Fixed for good once uploaded to App Store Connect.

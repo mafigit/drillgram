@@ -108,6 +108,30 @@ struct Pixels {
     return found
   }
 
+  /// A colour's relative luminance, as WCAG 2 defines it (sRGB).
+  static func luminance(_ c: RGB) -> Double {
+    func part(_ v: Int) -> Double {
+      let s = Double(v) / 255
+      return s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4)
+    }
+    return 0.2126 * part(c.r) + 0.7152 * part(c.g) + 0.0722 * part(c.b)
+  }
+
+  /// The contrast of a picture of text, as WCAG defines it: its background the most frequent
+  /// colour, its text the colour furthest from that in luminance that covers at least `least`
+  /// pixels; nil for a picture of one colour.
+  func contrast(least: Int = 6) -> (ratio: Double, text: RGB, background: RGB)? {
+    var counts: [Int: Int] = [:]
+    for i in stride(from: 0, to: bytes.count, by: 4) { counts[Int(bytes[i]) << 16 | Int(bytes[i + 1]) << 8 | Int(bytes[i + 2]), default: 0] += 1 }
+    let rgb = { (key: Int) in RGB(r: key >> 16 & 0xff, g: key >> 8 & 0xff, b: key & 0xff) }
+    guard let ground = counts.max(by: { $0.value < $1.value })?.key else { return nil }
+    let background = rgb(ground), l = Pixels.luminance(background)
+    let text = counts.filter { $0.key != ground && $0.value >= least }.keys.map(rgb).max { abs(Pixels.luminance($0) - l) < abs(Pixels.luminance($1) - l) }
+    guard let text else { return nil }
+    let (a, b) = (Pixels.luminance(text), l)
+    return ((max(a, b) + 0.05) / (min(a, b) + 0.05), text, background)
+  }
+
   /// nil for a box with no pixel of the picture in it: empty, null or not finite.
   func extreme(in box: CGRect, lightest: Bool) -> RGB? {
     let sum = { (c: RGB) in c.r + c.g + c.b }

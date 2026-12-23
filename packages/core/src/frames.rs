@@ -5,9 +5,7 @@
 //! views inside a box, which the gate keeps out (`plain` in events.rs).
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 
-use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::boxes::{
@@ -18,6 +16,7 @@ use crate::event::{Applied, NotApplied};
 use crate::js::{self, hypot, round, trim};
 use crate::model::{ModelObject, Point, Size, View, ViewGroup, Workspace};
 use crate::opened;
+use crate::quick::{HashMap, HashSet, IndexMap};
 use crate::shared::Shared;
 
 /// Room a frame of a group takes around its cards: at the sides, above for its name, under them.
@@ -192,9 +191,9 @@ fn frame_boxes_in<'g>(
         view,
         moved,
         notes,
-        inside: HashMap::new(),
-        boxes: IndexMap::new(),
-        seen: HashSet::new(),
+        inside: HashMap::default(),
+        boxes: IndexMap::default(),
+        seen: HashSet::default(),
     };
     for group in groups {
         if let Some(parent) = &group.parent {
@@ -224,7 +223,7 @@ fn frame_around(inside: &[Rect]) -> Option<Rect> {
 
 /// The ids of a frame and of every frame that stands in it, at any depth (`framesWithin`).
 pub fn frames_within(groups: &[ViewGroup], id: &str) -> HashSet<String> {
-    let mut found: HashSet<String> = HashSet::from([id.to_string()]);
+    let mut found: HashSet<String> = HashSet::from_iter([id.to_string()]);
     let mut more = true;
     while more {
         crate::work::did(groups.len());
@@ -260,7 +259,7 @@ struct Nesting<'a> {
 
 impl<'a> Nesting<'a> {
     fn of(groups: &'a [ViewGroup]) -> Nesting<'a> {
-        let (mut own, mut above) = (HashMap::new(), HashMap::new());
+        let (mut own, mut above) = (HashMap::default(), HashMap::default());
         for group in groups {
             crate::work::did(1 + group.members.len());
             for id in &group.members {
@@ -705,7 +704,7 @@ pub fn group_cards<'a>(
     // A new frame. A frame all of whose cards are grouped comes into it whole, with the frames in it.
     let chosen: HashSet<&String> = cards.iter().collect();
     let nesting = Nesting::of(old);
-    let (mut whole, mut torn) = (HashSet::new(), HashSet::new());
+    let (mut whole, mut torn) = (HashSet::default(), HashSet::default());
     for id in old.iter().flat_map(|g| &g.members) {
         let into = if chosen.contains(id) {
             &mut whole
@@ -1127,7 +1126,7 @@ fn cleared_frames(
             .into_iter()
             .chain(opened::in_the_enclosings_way(before, was))
             .collect(),
-        _ => HashSet::new(),
+        _ => HashSet::default(),
     };
     let taken = |id: &str| {
         was.is_some_and(|w| {
@@ -1216,11 +1215,11 @@ fn others(before: &Workspace, after: &Workspace) -> HashSet<String> {
     {
         (had_all, has_all) = (had_rest, has_rest);
     }
-    let mut had: HashMap<&str, &ModelObject> = HashMap::new();
+    let mut had: HashMap<&str, &ModelObject> = HashMap::default();
     for object in had_all {
         had.insert(&object.id, object);
     }
-    let mut other = HashSet::new();
+    let mut other = HashSet::default();
     for object in has_all {
         if had.remove(object.id.as_str()) != Some(object) {
             other.insert(object.id.clone());
@@ -1296,7 +1295,9 @@ pub fn frames_to_keep_clear(view: &View) -> Vec<Rect> {
     if groups_of(view).is_empty() {
         return Vec::new();
     }
-    frame_boxes(view, &HashSet::new()).into_values().collect()
+    frame_boxes(view, &HashSet::default())
+        .into_values()
+        .collect()
 }
 
 #[cfg(test)]
@@ -1485,7 +1486,7 @@ mod tests {
             let ws = blocks(count, false);
             let view = find_view(&ws, "landscape").expect("the view");
             let mut changed = view.clone();
-            let (notes, at) = (HashSet::new(), Point { x: 270.0, y: 260.0 });
+            let (notes, at) = (HashSet::default(), Point { x: 270.0, y: 260.0 });
             changed.positions.insert("b0x3".into(), at);
             crate::work::tests::work_of(|| {
                 assert!(group_frames_stay_clear(view, &changed, &notes));

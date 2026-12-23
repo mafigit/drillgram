@@ -5,13 +5,13 @@
 //! the order of its keys (`IndexMap`), since code walks it in that order. Parts that no ported
 //! change reads yet are kept as JSON (`Value`) until their family of changes is ported.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::quick::{HashMap, IndexMap};
 use crate::shared::Shared;
 
 /// A record of the TypeScript code: an object whose keys are ids, in the order they were set.
@@ -72,7 +72,8 @@ impl Model {
         }
         if kept.searched > SEARCHES * self.objects.len() {
             crate::work::did(self.objects.len());
-            let mut places = HashMap::with_capacity(self.objects.len());
+            let mut places =
+                HashMap::with_capacity_and_hasher(self.objects.len(), Default::default());
             for (at, object) in self.objects.iter().enumerate() {
                 places.entry(object.id.clone()).or_insert(at);
             }
@@ -412,7 +413,7 @@ impl View {
             id: id.to_string(),
             name: None,
             scope: None,
-            positions: Record::new(),
+            positions: Record::default(),
             connections: Vec::new(),
             sizes: None,
             groups: None,

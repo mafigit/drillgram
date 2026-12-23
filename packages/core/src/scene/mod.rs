@@ -15,8 +15,6 @@ pub mod sequence;
 pub mod shapes;
 pub mod timing;
 
-use std::collections::{HashMap, HashSet};
-
 use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::Value;
@@ -24,7 +22,8 @@ use serde_json::Value;
 use crate::boxes::{card_size, is_deployment_node, is_infrastructure_node, object};
 use crate::event::{Applied, NotApplied};
 use crate::frames::Rect;
-use crate::model::{Point, Size, TagGroup, View, Workspace};
+use crate::model::{Point, Record, Size, TagGroup, View, Workspace};
+use crate::quick::{HashMap, HashSet};
 use cards::{CardData, LaidCards, Reader, ViewCard, cards_of_view};
 use frame_lines::{BoundaryLine, boundary_lines_of, frame_lines_of, outside_of};
 use frames::{
@@ -202,7 +201,7 @@ pub struct Scene {
     pub enclosing: Option<SceneEnclosing>,
     pub groups: Vec<SceneGroup>,
     pub key: Value,
-    pub meanings: IndexMap<String, String>,
+    pub meanings: Record<String>,
 }
 
 const OVERVIEW: &str = "Overview";
@@ -302,7 +301,7 @@ fn cards_on_frame(
     let Some(frame) = frame else {
         return cards;
     };
-    let mut places: HashMap<&str, (Point, crate::uml::Side)> = HashMap::new();
+    let mut places: HashMap<&str, (Point, crate::uml::Side)> = HashMap::default();
     for id in frames::frame_ports(ws, view) {
         let Some(wanted) = view.positions.get(id) else {
             continue;
@@ -536,7 +535,7 @@ fn icon_set_in_words(set: &crate::model::CustomIconSet) -> String {
 /// Under a perspective (J12) the cards without a tag of its group fade (`perspectiveFadedOf`).
 pub fn perspective_faded_of(cards: &[ViewCard], perspective: Option<&TagGroup>) -> HashSet<String> {
     if perspective.is_none() {
-        return HashSet::new();
+        return HashSet::default();
     }
     cards
         .iter()

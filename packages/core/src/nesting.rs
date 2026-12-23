@@ -5,15 +5,13 @@
 //! follow a container that grew.
 
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
-
-use indexmap::{IndexMap, IndexSet};
 
 use crate::boxes::{self, CARD, is_attached, is_placed, is_sticky_note};
 use crate::frames::{Rect, card_box};
 use crate::js;
 use crate::model::{ModelObject, Point, Size, View, Workspace};
 use crate::opened;
+use crate::quick::{HashMap, HashSet, IndexMap, IndexSet};
 use crate::shared::Shared;
 use crate::sysml;
 use crate::uml;
@@ -81,7 +79,7 @@ pub fn depth_in(nested: &IndexMap<String, String>, id: &str) -> usize {
 /// id, in the order of the view's cards: the nearest box above it that the view shows. A port
 /// stands on its box's border, not in it; a sticky note in nothing. Empty for another notation.
 pub fn nested_cards(ws: &Workspace, view: &View) -> IndexMap<String, String> {
-    let mut nested = IndexMap::new();
+    let mut nested = IndexMap::default();
     if view.flow.is_some() || view.interaction.is_some() {
         return nested;
     }
@@ -126,7 +124,7 @@ pub fn nested_cards(ws: &Workspace, view: &View) -> IndexMap<String, String> {
 /// holds, however deep. They lie over each other by design, so a card moved is in none of their ways.
 pub fn nested_with(ws: &Workspace, view: &View, id: &str) -> Vec<String> {
     let nested = nested_cards(ws, view);
-    let mut found: IndexSet<String> = IndexSet::new();
+    let mut found: IndexSet<String> = IndexSet::default();
     if nested.is_empty() {
         return Vec::new();
     }
@@ -489,7 +487,7 @@ fn nested_view(
         };
         work.current
             .sizes
-            .get_or_insert_with(IndexMap::new)
+            .get_or_insert_with(IndexMap::default)
             .insert(container.clone(), size);
     }
     // What a container grew over goes below it: each card or outermost container that overlaps

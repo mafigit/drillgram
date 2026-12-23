@@ -4,8 +4,6 @@
 //! too. Where that says no and nothing here says why, the reading is given up rather than answered in
 //! other words.
 
-use std::collections::{HashMap, HashSet};
-
 use serde_json::Value;
 
 use super::is_element_id;
@@ -16,6 +14,7 @@ use crate::boxes::{
 };
 use crate::frames::GROUP_STYLES;
 use crate::imported::{self, Chains, in_order};
+use crate::quick::{HashMap, HashSet};
 use crate::uml_data::{PSEUDOSTATE_KINDS, UML_METACLASSES, element_has, is_connection_metaclass};
 use crate::valid::{
     AGGREGATIONS, CONNECTOR_KINDS, GATE_ENDS, IMPORT_VISIBILITIES, INTERACTION_OPERATORS,
@@ -63,7 +62,7 @@ pub(crate) fn problem(diagram: &Value) -> Problem {
 
 fn worded(diagram: &Value) -> Problem {
     let all = || items(diagram, "elements");
-    let mut ids: HashSet<&str> = HashSet::new();
+    let mut ids: HashSet<&str> = HashSet::default();
     if let Some(found) = all().find_map(|one| id_problem(&mut ids, one)) {
         return Some(found);
     }
@@ -194,7 +193,7 @@ fn is_port(element: &Value) -> bool {
 
 /// `portsOnThemselves`, of one port: whether what it is stuck on stands in or on it.
 fn on_itself(by_id: &HashMap<&str, &Value>, port: &Value) -> bool {
-    let mut passed = HashSet::new();
+    let mut passed = HashSet::default();
     let mut at = port.get("attachedTo").and_then(Value::as_str);
     while let Some(id) = at.filter(|id| passed.insert(*id)) {
         if id == text(port, "id") {
@@ -423,7 +422,7 @@ fn uml_element_problem(uml: &Value) -> Problem {
 
 /// Each constraint a relationship names is a constraint of the diagram, on one relationship.
 fn constraints_problem(diagram: &Value, by_id: &HashMap<&str, &Value>) -> Problem {
-    let mut constraining: HashSet<&str> = HashSet::new();
+    let mut constraining: HashSet<&str> = HashSet::default();
     items(diagram, "relationships").find_map(|relationship| {
         let mut named = items(relationship, "constraints").filter_map(Value::as_str);
         named.find_map(|id| {
@@ -444,7 +443,7 @@ fn constraints_problem(diagram: &Value, by_id: &HashMap<&str, &Value>) -> Proble
 fn referred_problem(diagram: &Value) -> Problem {
     let referred = diagram.get("referred")?.as_object()?;
     referred.iter().find_map(|(id, one)| {
-        let mut boxes: HashSet<&str> = HashSet::new();
+        let mut boxes: HashSet<&str> = HashSet::default();
         let wrong = items(one, "boxes").find(|of| {
             let id = text(of, "id");
             !is_element_id(id) || !boxes.insert(id) || !among(ELEMENT_KINDS, of.get("kind"))
@@ -632,9 +631,9 @@ struct Fragments<'v> {
 /// among `boxes`.
 pub(crate) fn interaction_problem(interaction: &Value, boxes: &HashSet<&str>) -> Problem {
     let mut read = Fragments {
-        objects: HashSet::new(),
-        ids: HashSet::new(),
-        refs: HashSet::new(),
+        objects: HashSet::default(),
+        ids: HashSet::default(),
+        refs: HashSet::default(),
         gated: Vec::new(),
     };
     for lifeline in items(interaction, "lifelines") {
@@ -755,7 +754,7 @@ fn timing_problem(interaction: &Value, lifelines: &HashSet<&str>) -> Problem {
     [changes, ("timeConstraints", "constraint")]
         .into_iter()
         .find_map(|(key, what)| {
-            let mut ids: HashSet<&str> = HashSet::new();
+            let mut ids: HashSet<&str> = HashSet::default();
             items(interaction, key).find_map(|item| {
                 let id = text(item, "id");
                 if id.is_empty() {

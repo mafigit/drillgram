@@ -3,14 +3,11 @@
 //! ends of connections made inside them, by environment where deployments come in (J83, J91), none
 //! where the view draws a connection of its own between the same two cards. Derived every time.
 
-use std::collections::HashSet;
-
-use indexmap::IndexMap;
-
 use crate::boxes::{ancestors, find_view, is_deployment_node, is_placed, object};
 use crate::js;
 use crate::model::{Connection, ModelObject, View, Workspace};
 use crate::opened::{Deployments, reaches_card};
+use crate::quick::{HashSet, IndexMap};
 
 /// What a diagram shows of the connections made inside its cards (`LiftedConnection`): that the
 /// two cards which hold their ends are connected, this way round, standing for `connections` in
@@ -154,7 +151,7 @@ pub fn lifted_connections<'w>(ws: &'w Workspace, view_id: &str) -> Vec<LiftedCon
         .filter(|c| own.contains(c.id.as_str()))
         .map(|c| format!("{} {}", c.from, c.to))
         .collect();
-    let mut lifted: IndexMap<String, (LiftedConnection<'w>, Vec<usize>)> = IndexMap::new();
+    let mut lifted: IndexMap<String, (LiftedConnection<'w>, Vec<usize>)> = IndexMap::default();
     for (index, connection) in ws.model.connections.iter().enumerate() {
         if own.contains(connection.id.as_str()) {
             continue;

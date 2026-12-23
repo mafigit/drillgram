@@ -4,8 +4,10 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use indexmap::{IndexMap, IndexSet};
+use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
+
+use crate::model::Record;
 
 /// A line of the view and the cards at its ends.
 #[derive(Clone, Debug, Deserialize)]
@@ -34,7 +36,7 @@ pub fn focus_of<'c>(
     cards: impl Iterator<Item = &'c str>,
     selected: &[String],
     lines: &[Line],
-    attached: &IndexMap<String, String>,
+    attached: &Record<String>,
     played: Option<&Line>,
 ) -> Focus {
     if let Some(played) = played {

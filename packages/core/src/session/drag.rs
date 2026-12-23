@@ -6,7 +6,7 @@
 //! step before: the cards are held as Vue Flow's `XYDrag` holds them with the props the editor gives
 //! it (`snap-to-grid`, a grid of 20).
 
-use std::collections::HashSet;
+use crate::quick::HashSet;
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};

@@ -8,12 +8,11 @@
 //! not show. A value that is absent in JavaScript (`undefined`) is a key that is not there; a
 //! `null` is there, and so is no text, flag or list.
 
-use std::collections::HashSet;
-
 use serde_json::{Map, Value};
 
 use crate::js;
 use crate::model::{View, Workspace};
+use crate::quick::HashSet;
 use crate::sysml_data;
 use crate::uml_data;
 
@@ -648,7 +647,7 @@ pub fn sysml_sources_ok(ws: &Workspace) -> bool {
     let Some(sources) = &ws.sysml_sources else {
         return true;
     };
-    let mut ids: HashSet<&str> = HashSet::new();
+    let mut ids: HashSet<&str> = HashSet::default();
     sources.iter().all(|source| {
         sysml_source_ok(source) && source["id"].as_str().is_some_and(|id| ids.insert(id))
     })
@@ -695,9 +694,9 @@ pub fn interaction_ok(value: &Value, lifelines: &HashSet<&str>) -> bool {
         return false;
     }
     let mut read = Read {
-        objects: HashSet::new(),
-        ids: HashSet::new(),
-        refs: HashSet::new(),
+        objects: HashSet::default(),
+        ids: HashSet::default(),
+        refs: HashSet::default(),
         gated: Vec::new(),
     };
     for lifeline in lines {
@@ -851,7 +850,7 @@ fn timing_ok(value: &Fields, lifelines: &HashSet<&str>) -> bool {
         let Some(items) = items.as_array().filter(|items| !items.is_empty()) else {
             return false;
         };
-        let mut ids: HashSet<&str> = HashSet::new();
+        let mut ids: HashSet<&str> = HashSet::default();
         items.iter().all(|item| {
             let Some(item) = item.as_object() else {
                 return false;

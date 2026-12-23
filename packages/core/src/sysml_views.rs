@@ -4,7 +4,6 @@
 //! the data edited, with what its filters say of its boxes; a view moved to another box.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value};
 
@@ -12,6 +11,7 @@ use crate::boxes::{self, CARD, find_view};
 use crate::event::{Applied, NotApplied};
 use crate::js;
 use crate::model::{Point, Size, View, Workspace};
+use crate::quick::{HashMap, HashSet};
 
 const METACLASSES: &[&str] = &["ViewUsage", "ViewDefinition"];
 
@@ -198,7 +198,7 @@ pub fn view_notation(sysml: &Value) -> &'static str {
 
 /// `selfAndAround`: the boxes an object stands in, and itself: what a view inside it cannot show.
 fn self_and_around(ws: &Workspace, id: Option<&str>) -> HashSet<String> {
-    let mut found = HashSet::new();
+    let mut found = HashSet::default();
     let mut at = id.map(str::to_string);
     while let Some(here) = at {
         if !found.insert(here.clone()) {
@@ -346,7 +346,7 @@ pub fn with_view_data<'a>(
     let mut next = view.clone();
     next.notation = Some(view_notation(&data).to_string());
     next.sysml = Some(data);
-    let next = with_cards(ws, next, &shown, &HashMap::new());
+    let next = with_cards(ws, next, &shown, &HashMap::default());
     let mut out = ws.clone();
     for one in out.views.iter_mut().filter(|one| one.id == view_id) {
         *one = next.clone().into();
@@ -520,7 +520,7 @@ pub fn set_view<'a>(
         .collect();
     let next = boxes::take_cards_off(&next, &view.id, &off).into_owned();
     let now = find_view(&next, &view.id).expect("there").clone();
-    let carded = with_cards(&next, now, &shown, &HashMap::new());
+    let carded = with_cards(&next, now, &shown, &HashMap::default());
     let mut out = next;
     for one in out.views.iter_mut().filter(|one| one.id == view.id) {
         *one = carded.clone().into();
@@ -646,7 +646,7 @@ pub(crate) fn with_sysml_views(
         } else {
             owner
         };
-        let mut places = HashMap::new();
+        let mut places = HashMap::default();
         if let Some(given) = one.get("places").and_then(Value::as_object) {
             for (id, place) in given {
                 let place = placed(place)?;

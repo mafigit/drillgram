@@ -4,15 +4,15 @@
 //! (`keptInheritedFeatures`), before the ports are stuck back on their boxes' borders.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::VecDeque;
 
-use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::boxes;
 use crate::event::Applied;
 use crate::js;
 use crate::model::{Connection, ModelObject, Point, Record, Size, View, Workspace};
+use crate::quick::{HashMap, HashSet, IndexMap};
 use crate::shared::Shared;
 use crate::sysml;
 use crate::sysml_data;
@@ -181,7 +181,7 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
         .map(|o| &**o)
         .filter(|o| !is_inherited(o.sysml.as_ref()))
         .collect();
-    let mut own_children: HashMap<&str, Vec<&ModelObject>> = HashMap::new();
+    let mut own_children: HashMap<&str, Vec<&ModelObject>> = HashMap::default();
     for object in &own {
         if let Some(parent) = object.parent.as_deref() {
             own_children.entry(parent).or_default().push(object);
@@ -193,7 +193,7 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
         .filter(|o| sysml_data::metaclass(o.sysml.as_ref()) == Some("PartDefinition"))
         .collect();
 
-    let mut wanted: IndexMap<String, ModelObject> = IndexMap::new();
+    let mut wanted: IndexMap<String, ModelObject> = IndexMap::default();
     let mut typed: Vec<(ModelObject, String)> = Vec::new();
     let mut todo: VecDeque<(ModelObject, HashSet<String>, usize)> = VecDeque::new();
     for usage in own.iter().filter(|o| is_typed_usage(o)) {
@@ -272,7 +272,7 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
         .collect();
     let final_by_id: HashMap<&str, &ModelObject> =
         kept.iter().map(|o| (o.id.as_str(), &**o)).collect();
-    let mut children: HashMap<&str, Vec<&ModelObject>> = HashMap::new();
+    let mut children: HashMap<&str, Vec<&ModelObject>> = HashMap::default();
     for object in &kept {
         if let Some(parent) = object.parent.as_deref() {
             children.entry(parent).or_default().push(object);
@@ -293,7 +293,7 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
         .map(|c| lines.retargeted(c))
         .collect();
     // A def's lines between its members, on each usage typed by it.
-    let mut wanted_lines: IndexMap<String, Connection> = IndexMap::new();
+    let mut wanted_lines: IndexMap<String, Connection> = IndexMap::default();
     for (usage, definition) in &typed {
         for line in &own_lines {
             let Some(said) = line.sysml.as_ref() else {
@@ -730,7 +730,7 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
             };
             sizes
                 .to_mut()
-                .get_or_insert_with(IndexMap::new)
+                .get_or_insert_with(IndexMap::default)
                 .insert(id.to_string(), wider);
         };
         for object in &after.model.objects {
@@ -806,7 +806,7 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
                     );
                     sizes
                         .to_mut()
-                        .get_or_insert_with(IndexMap::new)
+                        .get_or_insert_with(IndexMap::default)
                         .insert(port.id.clone(), boxes::card_size(shown_at, &m.id));
                     grown(&mut sizes, parent, boxes::card_size(shown_at, owner));
                     break;

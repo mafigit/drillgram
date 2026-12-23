@@ -2,7 +2,7 @@
 //! boundary), the box around it (J96), the frames of groups (J79) and the lines from sticky notes
 //! (J69). Each goes around the cards where they stand now: they come in as boxes by card.
 
-use std::collections::HashSet;
+use crate::quick::HashSet;
 
 use indexmap::IndexMap;
 use serde::Serialize;
@@ -621,7 +621,7 @@ pub struct GroupFrame {
 fn group_boxes(view: &View, boxes: &CardBoxes, notes: &HashSet<String>) -> IndexMap<String, Rect> {
     let groups = view.groups.as_deref().unwrap_or(&[]);
     let mut found: IndexMap<String, Rect> = IndexMap::new();
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::default();
     fn frame_of(
         index: usize,
         groups: &[crate::model::ViewGroup],

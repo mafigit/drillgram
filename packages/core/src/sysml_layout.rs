@@ -10,7 +10,6 @@
 //! members and the messages that are no transfer. Named by identity, no name is looked up.
 
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -18,6 +17,7 @@ use crate::boxes::{self, card_size, find_view};
 use crate::js;
 use crate::model::{ModelObject, View, Workspace};
 use crate::opened::find_view_inside;
+use crate::quick::{HashMap, HashSet};
 
 /// Where a view draws a box: its place and size.
 #[derive(Clone, Copy)]
@@ -261,7 +261,7 @@ fn views_of<'w>(
 
 /// `holds`: whether a box stands inside another, at any depth.
 fn holds(ws: &Workspace, outer: &str, inner: &str) -> bool {
-    let mut seen = HashSet::new();
+    let mut seen = HashSet::default();
     let mut at = boxes::object(ws, inner).and_then(|o| o.parent.as_deref());
     while let Some(here) = at {
         if here == outer {
@@ -373,7 +373,7 @@ fn diagram_of_view<'w>(ws: &'w Workspace, view: &'w View) -> Diagram<'w> {
         })
         .map(|o| o.id.as_str())
         .collect();
-    let mut by_parent: HashMap<&str, Vec<&ModelObject>> = HashMap::new();
+    let mut by_parent: HashMap<&str, Vec<&ModelObject>> = HashMap::default();
     for object in &objects {
         if let Some(parent) = &object.parent {
             by_parent.entry(parent.as_str()).or_default().push(object);
@@ -389,7 +389,7 @@ fn diagram_of_view<'w>(ws: &'w Workspace, view: &'w View) -> Diagram<'w> {
     }
     let in_set = |o: &ModelObject| o.parent.as_deref().is_some_and(|p| wanted.contains(p));
     let mut elements = Vec::new();
-    let mut places = HashMap::new();
+    let mut places = HashMap::default();
     let mut stack: Vec<&ModelObject> = objects
         .iter()
         .rev()
@@ -460,7 +460,7 @@ struct Tree {
 
 fn tree(diagram: &Diagram) -> Tree {
     let count = diagram.elements.len();
-    let mut nodes = HashMap::new();
+    let mut nodes = HashMap::default();
     for (at, element) in diagram.elements.iter().enumerate() {
         nodes.entry(element.object.id.clone()).or_insert(at);
     }

@@ -14,7 +14,7 @@ use crate::boxes::{CARD, CARD_GAP};
 use crate::frames::Rect;
 use crate::js;
 use crate::layout::Failed;
-use crate::model::{Point, Size};
+use crate::model::{Point, Record, Size};
 use crate::nesting;
 use crate::scene::geometry::centre_of;
 
@@ -328,7 +328,7 @@ struct Nesting<'a> {
     cards: &'a [Card],
     links: &'a [Link],
     /// Each card that stands in another: the card it stands in.
-    nested: &'a IndexMap<String, String>,
+    nested: &'a Record<String>,
     parts: IndexMap<&'a str, Vec<&'a str>>,
     /// The containers laid out as one card: asked for with every part they hold.
     blocks: HashSet<&'a str>,
@@ -343,7 +343,7 @@ struct Nesting<'a> {
 pub(crate) fn arrange_nested(
     cards: &[Card],
     links: &[Link],
-    nested: &IndexMap<String, String>,
+    nested: &Record<String>,
     arrange: Arranger,
     reach: &dyn Fn(&str) -> Reach,
     titled: &dyn Fn(&str) -> f64,

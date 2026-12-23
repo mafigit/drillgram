@@ -1,10 +1,10 @@
 //! Tags and their groups (J12): `packages/model/src/diagram/tags.ts`.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
 
 use crate::js::{same_name, trim};
 use crate::model::{ModelObject, Tag, TagGroup, Workspace};
+use crate::quick::HashSet;
 
 /// The first id of a prefix not taken: `t1`, `t2`, …
 fn free_id(prefix: &str, taken: &HashSet<String>) -> String {

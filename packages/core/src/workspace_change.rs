@@ -2,13 +2,13 @@
 //! parts of the workspace that changed. A client that keeps what it was shown is given that instead
 //! of the whole workspace as JSON on every change, most of a frame at 2 MB (#109).
 
-use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use crate::history::History;
 use crate::interactions::same_json;
 use crate::model::{Connection, Model, ModelObject, Point, View, Workspace};
+use crate::quick::IndexMap;
 use crate::shared::Shared;
 
 /// Whether two values are the same, the order of their records too: a record is walked in its

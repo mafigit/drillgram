@@ -4,8 +4,6 @@
 //! (`crate::canvas::resize`, `place`, `deletion`; apps/web `components/canvas/` cardResize.ts,
 //! cardPlace.ts), here with what the session knows.
 
-use std::collections::HashSet;
-
 use serde_json::{Value, json};
 
 use super::landing::{changed_view, enclosing_stays_clear};
@@ -21,6 +19,7 @@ use crate::canvas::{Said, said};
 use crate::frames::{Rect, card_box, group_frames_stay_clear, sticky_notes};
 use crate::model::{ModelObject, Point, Size};
 use crate::opened::{FRAME_BOTTOM, FRAME_SIDE, FRAME_TOP, holds};
+use crate::quick::HashSet;
 use crate::scene::frames::{frame_ports, framed_of, group_frames_of};
 use crate::text::Measure;
 use crate::text::ask::{GivenWidths, measured, needs_json};

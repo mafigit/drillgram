@@ -3,8 +3,8 @@
 //! `where_box_lands` and `pull_box`, which a native editor asks. The open view, what it draws (the
 //! context of "Arrange", `Arranging`) and the layout engine linked into the core.
 
+use crate::quick::HashSet;
 use std::cell::RefCell;
-use std::collections::HashSet;
 
 use serde_json::{Value, json};
 use tidy_layout::api::Card;

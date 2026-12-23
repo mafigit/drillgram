@@ -8,8 +8,6 @@
 //! What the engine refuses is said as the reference says it, or left as it is there (`caught`);
 //! what it is not asked (`Failed::Beyond`) is not ported, wherever it comes up.
 
-use std::collections::{HashMap, HashSet};
-
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use tidy_layout::api::{ArrangeRequest, Connection, LabelSize, RouteRequest};
@@ -34,6 +32,7 @@ use crate::nesting;
 use crate::opened::{
     ENCLOSING_BOTTOM, ENCLOSING_SIDE, ENCLOSING_TOP, FRAME_BOTTOM, FRAME_SIDE, FRAME_TOP, holds,
 };
+use crate::quick::{HashMap, HashSet};
 use crate::scene::frame_lines::{FrameLine, frame_lines_of};
 use crate::scene::frames::{Route, Routes, frame_around, frame_ports, framed_of, lines_inside};
 use crate::scene::lines::ViewLine;
@@ -580,7 +579,7 @@ impl Grouped<'_> {
         // the lanes then stand side by side in their order, as one block.
         let is_lane = |group: &ViewGroup| group.style.as_deref() == Some("umlPartition");
         let packing = frames.iter().filter(|group| is_lane(group)).count() > 1;
-        let mut holder: HashMap<String, String> = HashMap::new();
+        let mut holder: HashMap<String, String> = HashMap::default();
         let (mut blocks, mut lanes) = (Vec::new(), Vec::new());
         for (group, block) in frames.iter().zip(framed) {
             let packed = packing && is_lane(group);

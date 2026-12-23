@@ -8,10 +8,8 @@
 //! "not ported" yet.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
 
-use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::boxes::{
@@ -23,6 +21,7 @@ use crate::frames::{self, GROUP_STYLES};
 use crate::js::{self, trim};
 use crate::model::{Connection, ModelObject, Point, Size, TableColumn, View, Workspace};
 use crate::opened::{can_show, ensure_view_inside, find_view_inside, frame_of, is_within};
+use crate::quick::{HashMap, HashSet, IndexMap};
 use crate::shared::Shared;
 use crate::sysml_data;
 use crate::uml::{self, Side};
@@ -456,7 +455,7 @@ fn is_port(element: &Element) -> bool {
 
 /// `portsOnThemselves`: the ports stuck on a box that stands in or on them, each on its own way out.
 fn ports_on_themselves<'v>(elements: &[Element<'v>]) -> HashSet<&'v str> {
-    let mut found = HashSet::new();
+    let mut found = HashSet::default();
     let ports: Vec<&Element> = (elements.iter())
         .filter(|e| e.attached_to.is_some() && is_port(e))
         .collect();
@@ -470,7 +469,7 @@ fn ports_on_themselves<'v>(elements: &[Element<'v>]) -> HashSet<&'v str> {
         element.inside.or(on)?.as_str()
     };
     for port in ports {
-        let mut passed = HashSet::new();
+        let mut passed = HashSet::default();
         let mut at = port.attached_to.and_then(Value::as_str);
         while let Some(id) = at {
             if !passed.insert(id) {
@@ -487,8 +486,8 @@ fn ports_on_themselves<'v>(elements: &[Element<'v>]) -> HashSet<&'v str> {
 
 /// `validateDiagram`, for what a plain diagram has: whether the reference takes it.
 pub(crate) fn is_valid(diagram: &Diagram) -> bool {
-    let mut ids: HashSet<&str> = HashSet::new();
-    let mut by_id: HashMap<&str, &Element> = HashMap::new();
+    let mut ids: HashSet<&str> = HashSet::default();
+    let mut by_id: HashMap<&str, &Element> = HashMap::default();
     for element in &diagram.elements {
         if !is_element_id(element.id) || !ids.insert(element.id) {
             return false;
@@ -606,7 +605,7 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
         }
     }
     // Each constraint a relationship names is a constraint of the diagram, on one relationship.
-    let mut constraining: HashSet<&str> = HashSet::new();
+    let mut constraining: HashSet<&str> = HashSet::default();
     for r in &diagram.relationships {
         let Some(constraints) = r.constraints else {
             continue;
@@ -640,7 +639,7 @@ pub(crate) fn is_valid(diagram: &Diagram) -> bool {
         return false;
     }
     for one in &diagram.referred {
-        let mut named: HashSet<&str> = HashSet::new();
+        let mut named: HashSet<&str> = HashSet::default();
         if one
             .boxes
             .iter()
@@ -739,7 +738,7 @@ struct Wanted {
 /// `places` and `inside` of the event, by the file's ids.
 fn read_places(value: Option<&Value>) -> Applied<HashMap<&str, Wanted>> {
     let Some(value) = value else {
-        return Ok(HashMap::new());
+        return Ok(HashMap::default());
     };
     let Value::Object(places) = value else {
         return Err(unported("places that are no record"));
@@ -861,7 +860,7 @@ fn place_each(view: &View, cards: &[Card]) -> View {
         near.put(id, *at, size_of(&sizes, id));
     }
     let frames: Vec<frames::Rect> = if view.groups.as_ref().is_some_and(|g| !g.is_empty()) {
-        frames::frame_boxes(view, &HashSet::new())
+        frames::frame_boxes(view, &HashSet::default())
             .into_values()
             .collect()
     } else {
@@ -1016,7 +1015,7 @@ fn import_boxes<'a>(
     let view = view.clone();
     // A frame inside itself (refused nowhere) the reference walks for ever.
     for frame in &diagram.frames {
-        let mut seen = HashSet::from([frame.id]);
+        let mut seen = HashSet::from_iter([frame.id]);
         let mut at = frame.parent;
         while let Some(id) = at {
             if !seen.insert(id) {
@@ -1036,7 +1035,7 @@ fn import_boxes<'a>(
         .and_then(|id| ws.model.objects.iter().find(|o| o.id == id));
 
     let mut objects: Vec<ModelObject> = Vec::new();
-    let mut ids: HashMap<&str, String> = HashMap::new();
+    let mut ids: HashMap<&str, String> = HashMap::default();
     let mut frame: Option<String> = None;
     let mut own_frame = false;
     if let Some(boundary) = &diagram.boundary {
@@ -1165,7 +1164,7 @@ fn import_boxes<'a>(
     let mut used: HashSet<String> = ws.model.connections.iter().map(|c| c.id.clone()).collect();
     let mut connections: Vec<Connection> = Vec::new();
     // A constraint on a relationship (#42) names the connection made of it.
-    let mut constrained: HashMap<String, String> = HashMap::new();
+    let mut constrained: HashMap<String, String> = HashMap::default();
     for r in &diagram.relationships {
         let (from, to) = (ids[r.from].clone(), ids[r.to].clone());
         // A card connected with itself is kept only where the file says so (J105).
@@ -1598,8 +1597,8 @@ fn import_deployment<'a>(
 ) -> Applied<Cow<'a, Workspace>> {
     let mut taken: HashSet<String> = ws.model.objects.iter().map(|o| o.id.clone()).collect();
     let scope = view.scope.as_deref().and_then(|id| boxes::object(ws, id));
-    let mut ids: HashMap<&str, String> = HashMap::new();
-    let mut deployed_there: HashSet<&str> = HashSet::new();
+    let mut ids: HashMap<&str, String> = HashMap::default();
+    let mut deployed_there: HashSet<&str> = HashSet::default();
     for element in &diagram.elements {
         let id = match deployment_instance(ws, diagram, element) {
             Some(existing) => {
@@ -2037,7 +2036,8 @@ mod tests {
 
     #[test]
     fn a_way_out_of_a_box_that_comes_round_has_no_end_for_a_box_before_the_round_either() {
-        let around = HashMap::from([("a", "b"), ("b", "c"), ("c", "b"), ("d", "e"), ("f", "d")]);
+        let around =
+            HashMap::from_iter([("a", "b"), ("b", "c"), ("c", "b"), ("d", "e"), ("f", "d")]);
         let mut chains = Chains::default();
         let ends = ["a", "b", "c", "d", "e", "f", "a"]
             .map(|id| chains.end(id, |id| around.get(id).copied()));
@@ -2079,7 +2079,7 @@ mod tests {
             seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
             (seed >> 33) % most
         };
-        let (mut near, mut all) = (PlacedCards::default(), IndexMap::new());
+        let (mut near, mut all) = (PlacedCards::default(), IndexMap::default());
         let mut told = [0; 2];
         for _ in 0..3_000 {
             let long = [300, 300, 300, 100_000, 1_000_000_000][upto(5) as usize];

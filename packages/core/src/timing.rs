@@ -2,13 +2,12 @@
 //! changes (at a time, a lifeline enters a state; kept in the order of time), duration and time
 //! constraints, and how a lifeline's band is drawn. The interaction stays JSON (`interactions.rs`).
 
-use std::collections::HashSet;
-
 use serde_json::{Value, json};
 
 use crate::event::{Applied, NotApplied};
 use crate::interactions::{Fields, has_lifeline, is_time, next_numbered, number_after, unported};
 use crate::js;
+use crate::quick::HashSet;
 
 /// `TIMELINE_STYLES`: a state line, or a value lifeline.
 const TIMELINE_STYLES: &[&str] = &["state", "value"];

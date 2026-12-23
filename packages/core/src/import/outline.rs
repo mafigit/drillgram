@@ -2,14 +2,13 @@
 //! (`uml/communicationText.ts`, #44): its lifelines in order and what happens, each message by the
 //! number the line of the diagram has that carries it.
 
-use std::collections::{HashMap, HashSet};
-
 use serde_json::{Map, Value, json};
 
 use super::pattern::{give_up, pattern};
 use super::validate::interaction_problem;
 use super::{Stop, js_string, parse_json};
 use crate::js::trim;
+use crate::quick::{HashMap, HashSet};
 use crate::valid::MESSAGE_KINDS;
 
 /// `outlineOfComment`: the outline in a comment's text after its mark, `UML interaction {…}`.
@@ -184,7 +183,7 @@ pub(crate) fn interaction(
     else {
         return Err(fail("has no lifelines or fragments".into()));
     };
-    let mut said = HashMap::new();
+    let mut said = HashMap::default();
     for link in links {
         for row in &link.rows {
             if let Some(numbered) = pattern!(r"^(\d+(?:\.\d+)*): (.*)$").exec(row) {
@@ -202,7 +201,7 @@ pub(crate) fn interaction(
     let mut reader = Reader {
         boxes,
         said,
-        used: HashSet::new(),
+        used: HashSet::default(),
         messages: 0,
         fragments: 0,
     };

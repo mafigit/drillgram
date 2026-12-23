@@ -1791,6 +1791,10 @@ with, and some of it is large. In the small build that was 326 of 2,078 kB (57 o
   with `serde_json::from_str`: a struct is asked for as a map there. 43 kB less (17 with gzip), of the full
   build 71, and what the model refuses is refused. One struct read the other way brings the readers
   of all that is in it back.
+- *Hashing.* Rust hashes with SipHash unless told otherwise. A map takes `HashMap`, `HashSet`, `IndexMap` and
+  `IndexSet` from `src/quick.rs` instead (made with `default()`, not `new()`; `Record` is one): 12 kB less, 6
+  with gzip, and opening a large workspace takes 18 % fewer instructions, a change 31 %. The full
+  build's own modules still have some of Rust's, which are as right, only slower.
 - *An enum with a tag inside* (`#[serde(tag = …)]`, `flatten`, `untagged`) is kept in a form of
   serde's own first, a third source: 93 kB for the inputs of a log and the operations of a history.
   They are read as one struct of all their fields (`Written` in `workspace_log.rs`, `histories.rs`).

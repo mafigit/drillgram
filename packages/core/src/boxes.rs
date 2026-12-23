@@ -6,7 +6,6 @@
 //! sizes UML gives a card never come up here.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
 
 use serde_json::{Map, Value};
 
@@ -19,6 +18,7 @@ use crate::model::{
     ViewGroup, Workspace,
 };
 use crate::opened::{self, holds};
+use crate::quick::HashSet;
 use crate::shared::Shared;
 
 pub const CARD: Size = Size {
@@ -251,7 +251,7 @@ pub fn ids(value: Option<&Value>) -> Applied<Vec<String>> {
 }
 
 fn unique(ids: &[String]) -> Vec<String> {
-    let mut seen = HashSet::new();
+    let mut seen = HashSet::default();
     ids.iter()
         .filter(|id| seen.insert(id.as_str()))
         .cloned()
@@ -2963,7 +2963,7 @@ pub fn arrange_view<'a>(
         Some(Value::String(_)) => return Err(unported("cards that are a text")),
         _ => return Err(NotApplied::Odd("cards are no list".into())),
     };
-    let mut listed: HashSet<&str> = HashSet::new();
+    let mut listed: HashSet<&str> = HashSet::default();
     let mut arranged = view.clone();
     let mut sizes = view.sizes.clone().unwrap_or_default();
     let mut changed = false;
@@ -3086,10 +3086,10 @@ mod tests {
     fn makes_ids_as_the_model_does() {
         let taken: HashSet<&str> = ["Shop", "Shop2"].into_iter().collect();
         assert_eq!(unique_id("Shop", &taken), "Shop3");
-        assert_eq!(unique_id("9 lives", &HashSet::new()), "_9lives");
-        assert_eq!(unique_id("Ärger", &HashSet::new()), "rger");
-        assert_eq!(unique_id("!!", &HashSet::new()), "element");
-        assert_eq!(unique_id("__proto__", &HashSet::new()), "__proto__2");
+        assert_eq!(unique_id("9 lives", &HashSet::default()), "_9lives");
+        assert_eq!(unique_id("Ärger", &HashSet::default()), "rger");
+        assert_eq!(unique_id("!!", &HashSet::default()), "element");
+        assert_eq!(unique_id("__proto__", &HashSet::default()), "__proto__2");
     }
 
     #[test]

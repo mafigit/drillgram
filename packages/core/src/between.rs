@@ -3,7 +3,6 @@
 //! either direction, so an undo costs what the change was large, not the changes since the last
 //! state that was kept, and a state costs a copy of what changed, not of the workspace.
 
-use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -11,6 +10,7 @@ use crate::model::{
     Connection, CustomIconSet, Decision, HintSettings, KeySettings, Model, ModelObject, Point,
     TagGroup, View, Workspace,
 };
+use crate::quick::IndexMap;
 use crate::shared::Shared;
 use crate::workspace_change::{Alike, json, stretch};
 
@@ -97,7 +97,7 @@ struct Viewed {
 /// A view without its cards' places and its lines.
 fn rest_of(view: &View) -> View {
     View {
-        positions: IndexMap::new(),
+        positions: IndexMap::default(),
         connections: Vec::new(),
         id: view.id.clone(),
         name: view.name.clone(),

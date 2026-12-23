@@ -7,7 +7,6 @@
 //! a frame, no pin, no notation of a view inside a box.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 
 use crate::boxes::{
     CARD, all_inside, ancestors, card_size, first_free, grid_slot, is_attached, is_deployment_node,
@@ -16,6 +15,7 @@ use crate::boxes::{
 use crate::event::Applied;
 use crate::frames::{Rect, card_box, clear_of, sticky_notes};
 use crate::model::{ModelObject, Point, View, Workspace};
+use crate::quick::{HashMap, HashSet};
 
 /// Room the frame of an opened box takes around its cards, and the gap to a card outside it.
 pub const FRAME_SIDE: f64 = 40.0;
@@ -111,7 +111,7 @@ pub struct Deployments<'w> {
 
 impl<'w> Deployments<'w> {
     pub fn of(ws: &'w Workspace) -> Self {
-        let mut nodes_of: HashMap<String, Vec<String>> = HashMap::new();
+        let mut nodes_of: HashMap<String, Vec<String>> = HashMap::default();
         for node in &ws.model.objects {
             if !is_deployment_node(Some(node)) {
                 continue;
@@ -131,7 +131,7 @@ impl<'w> Deployments<'w> {
         Deployments {
             ws,
             nodes_of,
-            environments: RefCell::new(HashMap::new()),
+            environments: RefCell::new(HashMap::default()),
         }
     }
 
@@ -300,7 +300,7 @@ pub fn with_neighbours(ws: &Workspace, view: &View) -> Applied<Option<View>> {
     let deployment = is_deployment_node(object(ws, scope));
     let is_in = |chain: &[&ModelObject]| chain.iter().any(|o| o.id == scope);
     let within = if deployment || object(ws, scope).is_none() {
-        HashSet::new()
+        HashSet::default()
     } else {
         all_inside(ws, [scope.to_string()])
     };
@@ -314,7 +314,7 @@ pub fn with_neighbours(ws: &Workspace, view: &View) -> Applied<Option<View>> {
     };
     let mut above: Vec<String> = Vec::new();
     let mut below: Vec<String> = Vec::new();
-    let mut wanted: HashSet<String> = HashSet::new();
+    let mut wanted: HashSet<String> = HashSet::default();
     // The card that stands for an end inside the box: the end, or a box of it that is placed; the box itself.
     let own_card = |id: &str| -> String {
         chains_for(ws, &deployments, view, id)
@@ -588,7 +588,7 @@ pub fn with_context(ws: &Workspace, view: &View) -> Applied<Option<View>> {
     let inside = |id: &str| ancestors(ws, Some(id)).iter().any(|o| o.id == focus.id);
     let mut above: Vec<String> = Vec::new();
     let mut below: Vec<String> = Vec::new();
-    let mut wanted: HashSet<String> = HashSet::from([focus.id.clone()]);
+    let mut wanted: HashSet<String> = HashSet::from_iter([focus.id.clone()]);
     for connection in &ws.model.connections {
         let (end, other, to_above) = if inside(&connection.to) && !inside(&connection.from) {
             (&connection.to, &connection.from, true)

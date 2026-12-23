@@ -1,12 +1,12 @@
 //! Architecture decisions (J101): `packages/model/src/diagram/decisions.ts`.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
 
 use serde_json::Value;
 
 use crate::js;
 use crate::model::{Decision, Workspace};
+use crate::quick::HashSet;
 
 pub const MAX_DECISION_TEXT: usize = 20_000;
 const MAX_TITLE: usize = 200;
@@ -242,7 +242,7 @@ pub fn unlink_decision<'a>(ws: &'a Workspace, number: f64, event: &Value) -> Cow
                 .iter()
                 .filter_map(|id| id.as_str().map(str::to_string))
                 .collect(),
-            _ => HashSet::new(),
+            _ => HashSet::default(),
         }
     };
     let (boxes, connections) = (listed("boxes"), listed("connections"));

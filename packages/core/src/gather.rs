@@ -4,7 +4,6 @@
 //! `landscapeOf` there takes it from a source workspace ([`landscape_of`]).
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 
 use serde::Serialize;
 use serde_json::Value;
@@ -13,6 +12,7 @@ use crate::boxes::{remove_connections, remove_objects, sync_view};
 use crate::event::{Applied, truthy};
 use crate::js::{collapse_spaces, is_space, lower, trim};
 use crate::model::{Connection, ModelObject, ROOT_VIEW_ID, SourceLink, Workspace};
+use crate::quick::{HashMap, HashSet};
 use crate::shared::Shared;
 
 const GATHERED_KINDS: [&str; 2] = ["person", "softwareSystem"];
@@ -161,8 +161,8 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
     for source in &sources {
         let of = |link: &SourceLink| link.workspace == source.workspace;
         // The box of this workspace for each box of the source, by its id there: an index.
-        let mut target: HashMap<&str, usize> = HashMap::new();
-        let mut matched: HashSet<usize> = HashSet::new();
+        let mut target: HashMap<&str, usize> = HashMap::default();
+        let mut matched: HashSet<usize> = HashSet::default();
         for b in &source.boxes {
             let linked = (0..objects.len()).find(|&i| {
                 !matched.contains(&i) && has_link(&objects[i].sources, |l| of(l) && l.id == b.id)
@@ -224,7 +224,7 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
             }
         }
 
-        let mut kept: HashSet<usize> = HashSet::new();
+        let mut kept: HashSet<usize> = HashSet::default();
         for r in &source.relationships {
             let (Some(&from), Some(&to)) = (target.get(r.from), target.get(r.to)) else {
                 continue;
@@ -339,7 +339,7 @@ pub fn landscape_of<'w>(ws: &'w Workspace, workspace: &'w str, name: &'w str) ->
     // The box a box stands in at the end; none for one that is not there.
     let outermost = |id: &str| {
         let mut at = *by_id.get(id)?;
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         while let Some(parent) = &at.parent
             && seen.insert(at.id.as_str())
         {
@@ -360,7 +360,7 @@ pub fn landscape_of<'w>(ws: &'w Workspace, workspace: &'w str, name: &'w str) ->
     let gathered: HashSet<&str> = boxes.iter().map(|b| b.id).collect();
     let mut relationships: Vec<Relationship> = Vec::new();
     // Where the one of a pair is, by what a landscape links it by, and which are direct ones.
-    let mut places: HashMap<String, usize> = HashMap::new();
+    let mut places: HashMap<String, usize> = HashMap::default();
     let mut direct: Vec<bool> = Vec::new();
     for c in &ws.model.connections {
         let (Some(from), Some(to)) = (outermost(&c.from), outermost(&c.to)) else {

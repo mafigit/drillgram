@@ -72,6 +72,7 @@ pub mod ocl;
 pub mod opened;
 pub mod overview;
 pub mod profile;
+pub mod quick;
 #[cfg(feature = "full")]
 pub mod room;
 #[cfg(feature = "canvas")]

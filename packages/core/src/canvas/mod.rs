@@ -24,14 +24,13 @@ pub mod marks;
 pub mod place;
 pub mod resize;
 
-use indexmap::IndexMap;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::frames::Rect;
 use crate::from_text::from_text;
-use crate::model::{Point, Size};
+use crate::model::{Point, Record, Size};
 use crate::text::Measure;
 use camera::{Limits, MinimapAsked, Padding};
 use fit::Camera;
@@ -306,7 +305,7 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
         "focusOf" => {
             let (cards, selected) = (o.list::<String>("cards")?, o.list::<String>("selected")?);
             let lines: Vec<Line> = o.list("lines")?;
-            let attached: IndexMap<String, String> = o.maybe("attached")?.unwrap_or_default();
+            let attached: Record<String> = o.maybe("attached")?.unwrap_or_default();
             let played: Option<Line> = o.maybe("played")?;
             said(focus::focus_of(
                 cards.iter().map(String::as_str),

@@ -4,7 +4,6 @@
 //! an odd answer, where the reference throws.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 
 use serde_json::{Value, json};
 
@@ -17,6 +16,7 @@ use crate::model::{
     Connection, ModelObject, Point, ROOT_VIEW_ID, Record, View, ViewGroup, Workspace,
 };
 use crate::opened;
+use crate::quick::{HashMap, HashSet};
 use crate::shared::Shared;
 
 /// `EXAMPLE_EDITION`: the bookshop's edition the editor loads. 1: the landscape and the diagrams
@@ -2004,7 +2004,7 @@ pub fn add_example<'a>(
             (v.id.as_str(), format!("view-{next}"))
         })
         .collect();
-    let mut view_names: HashMap<Option<String>, HashSet<String>> = HashMap::new();
+    let mut view_names: HashMap<Option<String>, HashSet<String>> = HashMap::default();
     let mut others: Vec<View> = Vec::new();
     for view in &example.views {
         if view.id == ROOT_VIEW_ID {

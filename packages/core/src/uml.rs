@@ -4,8 +4,6 @@
 //! `uml/ports.ts`, `withPorts` in `diagram/workspace.ts`), kept on their boxes' borders after every
 //! change.
 
-use std::collections::{HashMap, HashSet};
-
 use serde_json::Value;
 
 use crate::boxes::{self, card_size, is_placed, is_sticky_note};
@@ -14,6 +12,7 @@ use crate::frames::{Rect, card_box};
 use crate::js;
 use crate::model::{ModelObject, Point, Record, Size, View, Workspace};
 use crate::opened;
+use crate::quick::{HashMap, HashSet};
 
 /// The metaclass of a box's or a connection's `uml` data; none for what has none.
 pub fn metaclass(uml: Option<&Value>) -> Option<&str> {
@@ -359,7 +358,7 @@ fn moved_to(view: &mut View, id: &str, to: Point) {
 pub type PortsByBox = HashMap<String, Vec<String>>;
 
 pub fn ports_by_box(ws: &Workspace) -> PortsByBox {
-    let mut by_box = PortsByBox::new();
+    let mut by_box = PortsByBox::default();
     crate::work::did(ws.model.objects.len());
     for object in &ws.model.objects {
         if let Some(parent) = object.parent.as_ref().filter(|_| is_port(Some(object))) {
@@ -376,7 +375,7 @@ fn ports_about<'w>(ws: &'w Workspace, view: &View, by_box: &PortsByBox) -> Vec<&
     if by_box.is_empty() {
         return Vec::new();
     }
-    let mut about: HashSet<&String> = HashSet::new();
+    let mut about: HashSet<&String> = HashSet::default();
     let mut left: Vec<&String> = Vec::new();
     for id in view.positions.keys() {
         let object = ws.model.object(id);
@@ -447,7 +446,7 @@ pub fn with_ports(
                 .is_some_and(|l| l.contains(&port.id))
     };
     // On the cards of their boxes first.
-    let mut stuck: Record<usize> = Record::new();
+    let mut stuck: Record<usize> = Record::default();
     for (id, on) in view.attached.iter().flatten() {
         if is_port(boxes::object(ws, id)) {
             *stuck.entry(on.clone()).or_insert(0) += 1;
@@ -477,7 +476,7 @@ pub fn with_ports(
             != Some(owner)
         {
             attached
-                .get_or_insert_with(Record::new)
+                .get_or_insert_with(Record::default)
                 .insert(port.id.clone(), owner.to_string());
             attached_changed = true;
         }
@@ -670,7 +669,7 @@ pub fn add_port<'a>(
     view.positions.insert(made_id.clone(), place);
     if !framed {
         view.attached
-            .get_or_insert_with(Record::new)
+            .get_or_insert_with(Record::default)
             .insert(made_id, owner_id.to_string());
     }
     boxes::replace_view(&mut added, view);

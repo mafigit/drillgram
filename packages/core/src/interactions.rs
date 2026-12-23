@@ -9,13 +9,13 @@
 //! writes an interaction (`shaped`) is not ported, never guessed.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
 use crate::boxes::{self, PointArg, is_sticky_note};
 use crate::event::{Applied, NotApplied, truthy};
 use crate::model::{Record, View, Workspace};
+use crate::quick::{HashMap, HashSet};
 use crate::shared::Shared;
 use crate::{js, timing};
 
@@ -344,7 +344,7 @@ pub(crate) fn interaction_of<'w>(ws: &'w Workspace, id: &str) -> Option<&'w Valu
 fn with_interaction(ws: &Workspace, id: &str, interaction: Value) -> Workspace {
     let mut out = ws.clone();
     out.interactions
-        .get_or_insert_with(Record::new)
+        .get_or_insert_with(Record::default)
         .insert(id.to_string(), interaction);
     out
 }
@@ -409,7 +409,7 @@ pub fn add_interaction<'a>(
     let id = next_interaction_id(added.interactions.as_ref())?;
     let (mut next, view) = drawing(added, &id, notation);
     next.interactions
-        .get_or_insert_with(Record::new)
+        .get_or_insert_with(Record::default)
         .insert(id, json!({ "lifelines": [], "fragments": [] }));
     let mut next = Cow::Owned(next);
     for object in lifelines.iter().filter_map(Value::as_str) {
@@ -1178,7 +1178,7 @@ pub fn kept_interactions(ws: Cow<'_, Workspace>) -> Applied<Cow<'_, Workspace>> 
             })
             .cloned()
             .collect();
-        let mut seen: HashSet<&str> = HashSet::new();
+        let mut seen: HashSet<&str> = HashSet::default();
         for object in cards.iter().flatten() {
             if seen.insert(object) && !had.contains(object) {
                 lifelines.push(object.clone());
@@ -1328,7 +1328,7 @@ mod tests {
         let interaction = json!({ "lifelines": [{ "object": "a" }, { "object": "b" }], "fragments": [
             { "id": "m1", "kind": "sync", "from": "a", "to": "b", "text": "go()" }
         ] });
-        let kept = kept_interaction(&interaction, &ids(&["a", "b"]), &HashSet::new()).unwrap();
+        let kept = kept_interaction(&interaction, &ids(&["a", "b"]), &HashSet::default()).unwrap();
         assert_eq!(kept, None);
     }
 
@@ -1344,7 +1344,7 @@ mod tests {
             { "id": "s2", "lifeline": "b", "at": 3, "state": "Off" },
             { "id": "s3", "lifeline": "a", "at": 2, "state": "On" }
         ] });
-        let kept = kept_interaction(&interaction, &ids(&["a", "b"]), &HashSet::new())
+        let kept = kept_interaction(&interaction, &ids(&["a", "b"]), &HashSet::default())
             .unwrap()
             .unwrap();
         assert_eq!(

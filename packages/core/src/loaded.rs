@@ -10,7 +10,6 @@
 //! of UML, SysML and interactions is `valid.rs`'s, that of a drawing `svg_drawing.rs`'s.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
@@ -23,6 +22,7 @@ use crate::js::{length, same_name, trim};
 use crate::key::MAX_KEY_MEANING;
 use crate::model::{Flow, ModelObject, ROOT_VIEW_ID, View, Workspace};
 use crate::opened;
+use crate::quick::{HashMap, HashSet};
 use crate::shared::Shared;
 use crate::uml;
 use crate::valid;
@@ -313,7 +313,7 @@ fn with_ports_off_themselves(mut ws: Workspace) -> Workspace {
         .filter_map(|o| Some((o.id.as_str(), o.parent.as_deref()?)))
         .collect();
     let on_itself = |port: &ModelObject| {
-        let mut passed: HashSet<&str> = HashSet::new();
+        let mut passed: HashSet<&str> = HashSet::default();
         let mut at = port.parent.as_deref();
         while let Some(id) = at.filter(|id| passed.insert(id)) {
             at = around.get(id).copied();
@@ -456,12 +456,12 @@ fn is_key_valid(ws: &Workspace) -> bool {
 
 /// `validateTags`.
 fn are_tags_valid(ws: &Workspace) -> bool {
-    let mut group_of_tag: HashMap<&str, &str> = HashMap::new();
+    let mut group_of_tag: HashMap<&str, &str> = HashMap::default();
     if let Some(groups) = &ws.tags {
         if groups.is_empty() {
             return false;
         }
-        let mut ids: HashSet<&str> = HashSet::new();
+        let mut ids: HashSet<&str> = HashSet::default();
         let mut names: Vec<&str> = Vec::new();
         for group in groups {
             if group.id.is_empty() || !is_filled(&group.name) {
@@ -490,7 +490,7 @@ fn are_tags_valid(ws: &Workspace) -> bool {
         let Some(tags) = &object.tags else {
             return true;
         };
-        let mut groups: HashSet<&str> = HashSet::new();
+        let mut groups: HashSet<&str> = HashSet::default();
         !tags.is_empty()
             && tags.iter().all(|id| {
                 group_of_tag
@@ -518,7 +518,7 @@ fn are_decisions_valid(ws: &Workspace) -> bool {
     };
     let text = |said: &Option<String>| said.as_ref().is_none_or(|s| !s.is_empty());
     // Numbers are whole here, so their bits tell them apart.
-    let mut numbers: HashSet<u64> = HashSet::new();
+    let mut numbers: HashSet<u64> = HashSet::default();
     for d in decisions {
         if !whole(d.number) || !numbers.insert(d.number.to_bits()) {
             return false;
@@ -553,7 +553,7 @@ fn are_icon_sets_valid(ws: &Workspace) -> bool {
     let Some(sets) = &ws.icon_sets else {
         return true;
     };
-    let mut prefixes: HashSet<&str> = HashSet::new();
+    let mut prefixes: HashSet<&str> = HashSet::default();
     let mut size = 0;
     for set in sets {
         let details = serde_json::to_value(set).expect("a set is JSON");
@@ -585,7 +585,7 @@ fn are_sources_valid(sources: &Option<Vec<crate::model::SourceLink>>) -> bool {
 
 /// The boxes of `validateWorkspace`: ids, kinds, parents, and what each kind may carry.
 fn are_objects_valid(ws: &Workspace) -> bool {
-    let mut objects: HashMap<&str, &ModelObject> = HashMap::new();
+    let mut objects: HashMap<&str, &ModelObject> = HashMap::default();
     for object in &ws.model.objects {
         if !is_element_id(&object.id)
             || objects.insert(&object.id, object).is_some()
@@ -604,7 +604,7 @@ fn are_objects_valid(ws: &Workspace) -> bool {
             return false;
         }
         // An object is inside itself by no way round.
-        let mut above: HashSet<&str> = HashSet::new();
+        let mut above: HashSet<&str> = HashSet::default();
         let mut at = object.parent.as_deref();
         while let Some(id) = at {
             if id == object.id || !above.insert(id) {
@@ -674,7 +674,7 @@ fn are_objects_valid(ws: &Workspace) -> bool {
 
 fn are_connections_valid(ws: &Workspace) -> bool {
     let objects: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
-    let mut ids: HashSet<&str> = HashSet::new();
+    let mut ids: HashSet<&str> = HashSet::default();
     ws.model.connections.iter().all(|c| {
         ids.insert(&c.id)
             && objects.contains(c.from.as_str())
@@ -696,7 +696,7 @@ fn are_views_valid(ws: &Workspace) -> bool {
     if ws.views.is_empty() {
         return false;
     }
-    let mut ids: HashSet<&str> = HashSet::new();
+    let mut ids: HashSet<&str> = HashSet::default();
     ws.views
         .iter()
         .all(|view| ids.insert(&view.id) && is_view_valid(ws, view))
@@ -835,8 +835,8 @@ fn are_groups_valid(ws: &Workspace, view: &View) -> bool {
     if groups.is_empty() {
         return false;
     }
-    let mut ids: HashSet<&str> = HashSet::new();
-    let mut grouped: HashSet<&str> = HashSet::new();
+    let mut ids: HashSet<&str> = HashSet::default();
+    let mut grouped: HashSet<&str> = HashSet::default();
     for group in groups {
         if !ids.insert(&group.id) || !is_filled(&group.name) {
             return false;
@@ -861,7 +861,7 @@ fn are_groups_valid(ws: &Workspace, view: &View) -> bool {
                 return false;
             }
             // Up from it, never back to it.
-            let mut above: HashSet<&str> = HashSet::new();
+            let mut above: HashSet<&str> = HashSet::default();
             let mut at = Some(parent.as_str());
             while let Some(id) = at {
                 if id == group.id || !above.insert(id) {
@@ -917,7 +917,7 @@ fn is_flow_valid(ws: &Workspace, view: &View, flow: &Flow) -> bool {
     if flow.style.as_deref().is_some_and(|s| s != "sequence") {
         return false;
     }
-    let mut ids: HashSet<&str> = HashSet::new();
+    let mut ids: HashSet<&str> = HashSet::default();
     flow.steps.iter().all(|step| {
         !step.id.is_empty()
             && ids.insert(&step.id)

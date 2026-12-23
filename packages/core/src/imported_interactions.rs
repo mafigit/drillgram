@@ -5,7 +5,6 @@
 //! (`importNamedInteractions`).
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
@@ -20,6 +19,7 @@ use crate::js;
 use crate::model::{Record, View, Workspace};
 use crate::opened::find_view_inside;
 use crate::overview::interaction_notation;
+use crate::quick::{HashMap, HashSet};
 use crate::timing;
 use crate::uml_data;
 
@@ -178,7 +178,7 @@ pub(crate) fn import_named_interactions<'a>(
             .and_then(|i| fresh.get(i))
             .cloned()
     };
-    let mut made: HashMap<&str, String> = HashMap::new();
+    let mut made: HashMap<&str, String> = HashMap::default();
     for one in &diagram.referred {
         // A SysML sequence view (SysML 7/10) is a view of the box its messages stand in.
         let owner = one.owner.and_then(Value::as_str).and_then(object_of);
@@ -225,7 +225,7 @@ pub(crate) fn import_named_interactions<'a>(
     let renamed = |fragments: &[Value], inside: &str| -> Applied<Vec<Value>> {
         renamed_fragments(&brought, &made, fragments, inside)
     };
-    let mut interactions: Record<Value> = Record::new();
+    let mut interactions: Record<Value> = Record::default();
     for (id, one) in next.interactions.iter().flatten() {
         let fragments = fragments_of(one);
         let changed = if made_ids.contains(id.as_str()) {
@@ -424,7 +424,7 @@ pub(crate) fn import_interaction<'a>(
         return Ok(Cow::Borrowed(ws));
     }
     let mut next: Workspace = ws.clone();
-    let mut ids: HashMap<&str, String> = HashMap::new();
+    let mut ids: HashMap<&str, String> = HashMap::default();
     for element in &diagram.elements {
         let name = js::trim(element.name);
         let here = find_view(&next, view_id).expect("the view");
@@ -511,7 +511,7 @@ pub(crate) fn import_interaction<'a>(
         message: highest("m"),
         fragment: highest("f"),
         ids: &ids,
-        refs: HashMap::new(),
+        refs: HashMap::default(),
     };
     // The fragments' fresh ids, for a message on a gate of a ref, which may stand before it.
     let mut counted = fresh.fragment;
@@ -629,7 +629,7 @@ pub(crate) fn import_interaction<'a>(
     }
     let mut out = next;
     out.interactions
-        .get_or_insert_with(Record::new)
+        .get_or_insert_with(Record::default)
         .insert(interaction_id, result);
     Ok(Cow::Owned(kept_interactions(Cow::Owned(out))?.into_owned()))
 }

@@ -14,7 +14,6 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -27,6 +26,7 @@ use crate::from_text::from_text;
 use crate::history::{History, MAX_LOG};
 use crate::js;
 use crate::model::Workspace;
+use crate::quick::HashSet;
 use crate::workspace_change::{Kept, json, nothing, shown, splice};
 
 /// `MAX_BATCH`: the server takes this many entries in one request.
@@ -437,7 +437,7 @@ impl Log {
             behind: 0,
             confirm: Vec::new(),
             writing: Writing::Idle,
-            sent: HashSet::new(),
+            sent: HashSet::default(),
             asked_at: head,
             failures: 0,
             looking: None,

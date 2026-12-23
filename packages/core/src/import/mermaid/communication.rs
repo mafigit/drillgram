@@ -2,8 +2,6 @@
 //! flowchart whose comments keep what it cannot draw: `%% UML interaction {…}`, the interaction
 //! beyond its lines, and after a box `%% UML <id> {…}`, its kind and its UML data.
 
-use std::collections::{HashMap, HashSet};
-
 use serde_json::{Map, Value};
 
 use super::{Made, checked, flowchart};
@@ -12,6 +10,7 @@ use crate::import::outline::{self, Link};
 use crate::import::pattern::pattern;
 use crate::import::{Stop, js_string, parse_json};
 use crate::js::trim;
+use crate::quick::{HashMap, HashSet};
 use crate::uml_data::tidy_uml_element;
 
 /// The text of a comment of a line, `/^\s*%%(.*)$/`.
@@ -67,7 +66,7 @@ pub(super) fn read(text: &str) -> Result<Made, Stop> {
     let (mut diagram, _) = flowchart::read(text)?;
     let mut outline: Option<(&str, usize)> = None;
     let mut title: Option<&str> = None;
-    let mut kept: HashMap<&str, (Map<String, Value>, usize)> = HashMap::new();
+    let mut kept: HashMap<&str, (Map<String, Value>, usize)> = HashMap::default();
     let mut links: Vec<Link> = Vec::new();
     for (index, raw) in text.split('\n').enumerate() {
         let line = index + 1;
@@ -107,7 +106,7 @@ pub(super) fn read(text: &str) -> Result<Made, Stop> {
     let Some((json, line)) = outline else {
         return Ok((diagram, Vec::new()));
     };
-    let mut ids: HashSet<String> = HashSet::new();
+    let mut ids: HashSet<String> = HashSet::default();
     for element in diagram["elements"]
         .as_array_mut()
         .into_iter()

@@ -2,8 +2,6 @@
 //! a wanted one, as the layout engine finds it, clear of the frame of the opened box and of the
 //! frames of groups it does not stand in.
 
-use std::collections::HashSet;
-
 use tidy_layout::api::{Card, Position, SnapRequest};
 
 use super::arrange::connection;
@@ -14,6 +12,7 @@ use crate::frames::{Rect, card_box};
 use crate::layout::{self, Failed};
 use crate::model::{Point, Size, View};
 use crate::opened::{FRAME_BOTTOM, FRAME_SIDE, FRAME_TOP, holds};
+use crate::quick::HashSet;
 use crate::scene::frames::{frame_ports, framed_of};
 
 /// `SNAP_GRID`: the grid cards snap to, in canvas pixels.

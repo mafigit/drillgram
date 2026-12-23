@@ -348,6 +348,40 @@ describe('cards dragged and let go in a session (#119, J23, J26, J27)', () => {
     sessions.free(over)
   })
 
+  // The page runs d3-zoom with one line mended (patches/). A camera of nulls here, or in the seeded
+  // sessions, is an install from before that: `pnpm install`.
+  it('moves the view with two fingers in one point and keeps its zoom, as the page does', () => {
+    const { sessions } = core
+    const handle = sessionOf({ A: { x: 0, y: 0 } })
+    const model = new LookModel(sessions.shown(handle), labelSize, flow, engine)
+    model.settle(sessions.shown(handle))
+    const look = (step: LookStep) => {
+      const answer = looked(sessions.look(handle, step, client.measure))
+      model.step(step)
+      // By their text: no number is null there, and `NaN` would be equal to `NaN`.
+      expect(text(answer)).toBe(text(model.say()))
+      return answer.camera
+    }
+    const [x, y] = [138.63, 78.87]
+    const at = (dx: number, second = dx) => [{ id: 308533597, x: x + dx, y }, { id: 107169207, x: x + second, y }]
+    const start = { x: 10, y: 20, zoom: 0.8 }
+    look({ do: 'camera', camera: start })
+    look({ do: 'touch', what: 'down', fingers: at(0).slice(0, 1) })
+    look({ do: 'touch', what: 'down', fingers: at(0) })
+    expect(look({ do: 'touch', what: 'move', fingers: at(0) })).toEqual(start)
+    const moved = look({ do: 'touch', what: 'move', fingers: at(30) })!
+    expect(moved.x).toBeCloseTo(40)
+    expect(moved).toMatchObject({ y: expect.closeTo(20) as number, zoom: 0.8 })
+    // The next look starts from a camera there is.
+    expect(look({ do: 'zoom', canvas: CANVASES.phone, by: 1.2 })!.zoom).toBeCloseTo(0.96)
+    // Held anew where they lie, they grow apart as near as it goes, and come back into one point as far as it goes.
+    expect(look({ do: 'touch', what: 'move', fingers: at(0, 50) })!.zoom).toBe(2)
+    look({ do: 'touch', what: 'up', fingers: [] })
+    look({ do: 'touch', what: 'down', fingers: at(0, 50) })
+    expect(look({ do: 'touch', what: 'move', fingers: at(0) })!.zoom).toBe(0.2)
+    sessions.free(handle)
+  })
+
   /** A drag in a session and by the web's rules, which must say the same. */
   function besideTheWeb(handle: number, card: string, by: CanvasPoint): CardsHeld {
     const { sessions } = core

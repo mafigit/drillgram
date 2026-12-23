@@ -16,14 +16,15 @@ use crate::event::Applied;
 use crate::js::{number_string, value_string};
 use crate::model::{Point, Workspace};
 use crate::scene::cards::CardData;
-use crate::scene::frames::Tether;
-use crate::scene::frames::framed_of;
+use crate::scene::frame_lines::BoundaryLine;
+use crate::scene::frames::{Boundary, Enclosure, Routes, Tether, framed_of};
 use crate::scene::geometry::{js_max, js_min};
 use crate::scene::interaction::{Direction, LaidBox, message_points};
 use crate::scene::key::{drawn_as_classifier, drawn_as_sysml};
+use crate::scene::lines::ViewLine;
 use crate::scene::{
     Scene, SceneCard, SceneConnector, SceneGroup, SceneInput, SceneInteraction, SceneTiming,
-    ViewParts, scene_of_parts, tethers_of_parts, view_parts_of,
+    ViewParts, scene_and_lines, tethers_of_parts, view_parts_of,
 };
 use crate::text::roles::{Family, Role};
 
@@ -119,12 +120,17 @@ impl Drawn {
         }
     }
 
-    /// The path of the line or the message it draws.
-    pub(super) fn path(&self) -> Option<&str> {
+    /// The line or the message it draws: what is known of it, and as it is drawn.
+    pub(super) fn connector(&self) -> Option<&(Connector, SceneConnector)> {
         match &self.from {
-            From::Connector(of) => Some(&of.1.path),
+            From::Connector(of) => Some(of),
             _ => None,
         }
+    }
+
+    /// The path of that.
+    pub(super) fn path(&self) -> Option<&str> {
+        self.connector().map(|of| &*of.1.path)
     }
 }
 
@@ -444,18 +450,19 @@ fn area_of(at: &LaidBox) -> Area {
 
 /// What is known of a connector of the scene besides how it is drawn, in the scene's order.
 #[derive(Clone, Debug, PartialEq)]
-struct Connector {
+pub(super) struct Connector {
     id: String,
     of: &'static str,
     thing: String,
     name: String,
-    points: Vec<Point>,
+    pub(super) points: Vec<Point>,
     data: Option<Data>,
     /// A message with an open arrowhead, as UML draws all but a call and what destroys.
     open: bool,
 }
 
 /// The names of the workspace's boxes by id, or the id of what is none.
+#[derive(Default)]
 struct Names<'w>(HashMap<&'w str, &'w str>);
 
 impl Names<'_> {
@@ -536,8 +543,18 @@ fn connectors_of(parts: &ViewParts, names: &Names) -> Vec<Connector> {
             ..message(&m.id, &m.from, &m.to, &m.text)
         });
     }
-    for line in &parts.frame_lines {
-        found.push(Connector {
+    found.extend(parts.frame_lines.iter().map(Connector::of_frame_line));
+    found
+}
+
+impl Connector {
+    /// The id of its piece.
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub(super) fn of_frame_line(line: &BoundaryLine) -> Connector {
+        Connector {
             id: format!("frameLine:{}", line.key),
             of: "frameLine",
             thing: line.other.clone(),
@@ -545,9 +562,8 @@ fn connectors_of(parts: &ViewParts, names: &Names) -> Vec<Connector> {
             points: line.points.clone(),
             data: None,
             open: false,
-        });
+        }
     }
-    found
 }
 
 /// What is said of a piece, what is not left out.
@@ -581,18 +597,22 @@ fn card_data(card: &CardData) -> Data {
 }
 
 /// A view laid out, not drawn yet: its scene, and what in the workspace each part of it is of.
+#[derive(Default)]
 pub struct LaidOut<'a> {
-    scene: Scene,
+    pub(super) scene: Scene,
     names: Names<'a>,
-    connectors: Vec<Connector>,
+    /// Those of the scene, in its order.
+    pub(super) connectors: Vec<Connector>,
     /// The ids of its frames of groups, in their order.
-    groups: Vec<String>,
+    pub(super) groups: Vec<String>,
     /// The boxes its two frames are of: the one around the opened one, and that itself.
-    around: Option<String>,
-    about: Option<String>,
-    tethers: Vec<Tether>,
+    pub(super) around: Option<String>,
+    pub(super) about: Option<String>,
+    pub(super) tethers: Vec<Tether>,
     lifelines: Vec<Lifeline>,
-    locked: bool,
+    pub(super) locked: bool,
+    /// The lines of the view, those that are not drawn too.
+    lines: Vec<ViewLine>,
 }
 
 /// The view of `ws` these parts are of (`view_parts_of`), `ws` with that view opened, laid out: its
@@ -605,21 +625,29 @@ pub fn laid_out<'a>(ws: &'a Workspace, input: &SceneInput, parts: ViewParts) -> 
             .map(|o| (o.id.as_str(), o.name.as_str()))
             .collect(),
     );
+    let connectors = connectors_of(&parts, &names);
+    let groups = parts.groups.iter().map(|group| group.id.clone()).collect();
+    let around = parts.enclosure.as_ref().map(|around| around.id.clone());
+    let about = framed_of(ws, parts.view).map(|about| about.id.clone());
+    let tethers = tethers_of_parts(ws, input, &parts);
+    let lifelines = lifelines_of(&parts);
+    let (scene, lines) = scene_and_lines(ws, input, parts);
     LaidOut {
-        connectors: connectors_of(&parts, &names),
-        groups: parts.groups.iter().map(|group| group.id.clone()).collect(),
-        around: parts.enclosure.as_ref().map(|around| around.id.clone()),
-        about: framed_of(ws, parts.view).map(|about| about.id.clone()),
-        tethers: tethers_of_parts(ws, input, &parts),
-        lifelines: lifelines_of(&parts),
-        locked: input.locked,
+        scene,
         names,
-        scene: scene_of_parts(ws, input, parts),
+        connectors,
+        groups,
+        around,
+        about,
+        tethers,
+        lifelines,
+        locked: input.locked,
+        lines,
     }
 }
 
-/// The picture of a view, `ws` with it opened; none where the client is to measure its labels
-/// first, `waits`.
+/// The picture of a view, `ws` with it opened, and what it was laid out from; none where the client is
+/// to measure its labels first, `waits`.
 pub fn picture_of_view(
     ws: &Workspace,
     view: &str,
@@ -628,18 +656,45 @@ pub fn picture_of_view(
     icons: &HashSet<String>,
     before: &[Drawn],
     waits: &dyn Fn() -> bool,
-) -> Applied<Option<Picture>> {
-    let laid = laid_out(ws, input, view_parts_of(ws, view, input)?);
+) -> Applied<Option<(Picture, LaidFrom)>> {
+    let parts = view_parts_of(ws, view, input)?;
+    let placed_by_sequence = parts.sequence.is_some();
+    let (frame, enclosure) = (parts.frame.clone(), parts.enclosure.clone());
+    let mut laid = laid_out(ws, input, parts);
     if waits() {
         return Ok(None);
     }
+    let from = LaidFrom {
+        ws: ws.clone(),
+        view: view.to_string(),
+        lines: std::mem::take(&mut laid.lines),
+        routes: input.routes.clone(),
+        frame_routes: input.frame_routes.clone(),
+        placed_by_sequence,
+        frame,
+        enclosure,
+    };
     let live = Live {
         icon_title: input.icon_title,
         icon_ratio: input.icon_ratio,
         kindless: false,
     };
     let drawing = Drawing::live(measure, icons, live);
-    Ok(Some(picture_of(laid, &drawing, before)))
+    Ok(Some((picture_of(laid, &drawing, before), from)))
+}
+
+/// What a kept picture was laid out from, for a part of it to be laid out again (`held.rs`).
+pub struct LaidFrom {
+    /// The workspace with the view opened.
+    pub(super) ws: Workspace,
+    pub(super) view: String,
+    pub(super) lines: Vec<ViewLine>,
+    pub(super) routes: Routes,
+    pub(super) frame_routes: Routes,
+    /// Its cards and its frame stand where a sequence puts them (J97).
+    pub(super) placed_by_sequence: bool,
+    pub(super) frame: Option<Boundary>,
+    pub(super) enclosure: Option<Enclosure>,
 }
 
 /// `pictureOfView`: a view as a live canvas paints it.
@@ -657,6 +712,7 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture
         tethers,
         lifelines,
         locked,
+        lines: _,
     } = laid;
     let mut made = Pieces {
         drawing,
@@ -683,8 +739,7 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture
     let (messages, frame_lines): (Vec<_>, Vec<_>) =
         others.into_iter().partition(|(one, _)| one.of == "message");
     made.add_connectors(lines);
-    let over = |card: &SceneCard| is_note(&card.data) || is_port(&card.data);
-    let (over, under): (Vec<_>, Vec<_>) = scene.cards.into_iter().partition(over);
+    let (over, under): (Vec<_>, Vec<_>) = scene.cards.into_iter().partition(stands_over);
     made.add_cards(under, locked);
     for tether in tethers {
         let room = Extent::along(&[tether.from, tether.to], EDGE);
@@ -913,6 +968,11 @@ fn add_timing(made: &mut Pieces, timing: &SceneTiming, names: &Names) {
     let axis = &timing.axis;
     let room = level(axis.x1, axis.x2, axis.y);
     made.add(Made::new("axis", "axis", room, drawn.collect()));
+}
+
+/// Whether a card is drawn over the frames, not under them: a sticky note, a port.
+pub(super) fn stands_over(card: &SceneCard) -> bool {
+    is_note(&card.data) || is_port(&card.data)
 }
 
 fn is_note(card: &CardData) -> bool {

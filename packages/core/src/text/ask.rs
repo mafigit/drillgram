@@ -123,6 +123,19 @@ pub fn measured<T>(
     forget: bool,
     measured: impl FnOnce(&Measure) -> T,
 ) -> Result<(T, Vec<(Role, String)>), String> {
+    let (mut measured, mut answer) = (Some(measured), None);
+    let needs = with_widths(widths, forget, &mut |measure| {
+        answer = measured.take().map(|measured| measured(measure));
+    })?;
+    Ok((answer.expect("it ran, once"), needs))
+}
+
+/// The one body of `measured`, whose callers are many: 0.9 kB of a build for each of them else.
+fn with_widths(
+    widths: &[(String, String, f64)],
+    forget: bool,
+    run: &mut dyn FnMut(&Measure),
+) -> Result<Vec<(Role, String)>, String> {
     WIDTHS.with(|kept| {
         let mut kept = kept.borrow_mut();
         if forget || kept.len() + widths.len() > KEPT {
@@ -136,8 +149,8 @@ pub fn measured<T>(
             kept.give(role, run, *width);
         }
         let measure = Measure::new(&kept);
-        let answer = measured(&measure);
-        Ok((answer, measure.needs()))
+        run(&measure);
+        Ok(measure.needs())
     })
 }
 

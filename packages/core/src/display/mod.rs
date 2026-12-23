@@ -14,6 +14,7 @@
 
 pub mod cards;
 pub mod changes;
+pub mod held;
 pub mod hit;
 pub mod kept;
 pub mod key;

@@ -269,7 +269,7 @@ pub struct ViewGroup {
 }
 
 /// A diagram: some boxes of the model and where they sit.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct View {
     pub id: String,

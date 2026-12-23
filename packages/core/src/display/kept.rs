@@ -16,10 +16,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 
 use super::changes::{Changes, Gone, Put, changes_of, reaches};
+use super::held::{self, Grab};
 use super::hit::{Hand as Pointing, hit};
 use super::levels::{Level, level_at, piece_at};
-use super::picture::{Area, Drawn, Picture, Piece, picture_of_view};
-use super::{Arrowhead, Measure};
+use super::picture::{Area, Drawn, LaidFrom, Picture, Piece, picture_of_view};
+use super::{Arrowhead, Drawing, Live, Measure};
 use crate::from_text::from_text;
 use crate::model::{Point, TagGroup, Workspace};
 use crate::session::read::with_scene_input;
@@ -27,7 +28,7 @@ use crate::session::{Opened, Session};
 use crate::text::Role;
 use crate::wasm::{
     ByCore, CORPUS_LABELS, IconRatios, LabelMeasure, Labels, RouteRequest, SceneRequestInput,
-    TextMeasure, no_label_measure, of_view,
+    TextMeasure, no_label_measure, of_view, ratio_of,
 };
 use crate::work::did;
 
@@ -57,6 +58,9 @@ struct Kept {
     look: Look,
     hand: Hand,
     picture: Picture,
+    from: LaidFrom,
+    /// What was worked out for the cards held last, with the measure it was with.
+    grab: Option<(Measured, Grab)>,
 }
 
 /// What every piece of a picture is drawn with beside what it is drawn from: with another hand all
@@ -70,7 +74,7 @@ struct Hand {
     locked: bool,
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Measured {
     PerEm(f64),
     /// By the core, with this edition of the client's widths (`ClientWidths::edition`).
@@ -196,12 +200,14 @@ pub fn keep_json(input: &str) -> String {
         drawn_as(&look, &widths, forget, before)
     });
     match drawn {
-        Ok((hand, picture)) => keep(
+        Ok((hand, (picture, from))) => keep(
             handle,
             Kept {
                 look,
                 hand,
                 picture,
+                from,
+                grab: None,
             },
         ),
         Err(answer) => answer,
@@ -260,7 +266,9 @@ fn look_of(asked: Asked) -> Result<Look, String> {
 }
 
 /// What was drawn, or none where the client is to measure its labels first.
-type Made = Option<(Hand, Picture)>;
+type Made = Option<(Hand, Laid)>;
+/// The picture, and what it was laid out from.
+type Laid = (Picture, LaidFrom);
 
 /// A view drawn, with what of the picture before is still the same; or the answer to send.
 fn drawn_as(
@@ -268,7 +276,7 @@ fn drawn_as(
     widths: &[(String, String, f64)],
     forget: bool,
     before: Option<&Kept>,
-) -> Result<(Hand, Picture), String> {
+) -> Result<(Hand, Laid), String> {
     let by_core = |draw: &dyn Fn(&crate::text::Measure) -> Result<Made, String>| {
         let (made, needs) =
             crate::text::ask::measured(widths, forget, |measure| draw(measure)).map_err(error)?;
@@ -300,8 +308,7 @@ fn drawn_as(
                 _ => 0.6,
             };
             let labels = Labels::Given(look.input.label_measure.unwrap_or(CORPUS_LABELS));
-            let width =
-                |text: &str, role: Role| crate::js::length(text) as f64 * role.font().size * per_em;
+            let width = |text: &str, role: Role| per_em_width(per_em, text, role);
             let measured = (Measured::PerEm(per_em), &width as Measure);
             of_input(look, ws, before, labels, measured, &|| false)?
                 .ok_or_else(|| error("nothing was drawn"))
@@ -497,6 +504,126 @@ pub fn hit_json(input: &str) -> String {
     })
 }
 
+#[derive(Serialize)]
+struct HeldAnswer<'p> {
+    level: Level,
+    moved: &'p [held::Moved<'p>],
+    gone: &'p [Gone<'p>],
+    put: Vec<Put<'p>>,
+    pieces: Vec<Cow<'p, Piece>>,
+    arrowheads: &'p [Arrowhead],
+}
+
+/// `{handle, cards, routes?, frameRoutes?, area?, zoom?, widths?, forget?}` → `{level, moved, gone,
+/// put, pieces, arrowheads}`: what of a kept picture is otherwise while cards of it are held
+/// (`held.rs`), the picture staying as it is; `{needs}` where the client is to measure a text first.
+pub fn held_json(input: &str) -> String {
+    let asked: held::Asked = match from_text(input) {
+        Ok(asked) => asked,
+        Err(why) => return error(format!("no cards held: {why}")),
+    };
+    KEPT.with_borrow_mut(|all| {
+        let Some(kept) = all.get_mut(asked.handle).and_then(Option::as_mut) else {
+            return error(format!("no picture {}", asked.handle));
+        };
+        let mut grab = kept.grab.take();
+        let answer = held_by(kept, asked, &mut grab);
+        kept.grab = grab;
+        answer
+    })
+}
+
+fn held_by(kept: &Kept, asked: held::Asked, grab: &mut Option<(Measured, Grab)>) -> String {
+    let mut drawn = |measured: Measured, labels: &Labels, width: Measure| {
+        let label_size = |text: &str| labels.size(text);
+        let of = held::Kept {
+            picture: &kept.picture,
+            from: &kept.from,
+        };
+        let known = grab
+            .take()
+            .filter(|(by, grab)| *by == measured && grab.is_of(&asked.cards));
+        let known = known.unwrap_or_else(|| (measured, Grab::new(of, &asked.cards, &label_size)));
+        let Hand {
+            icons,
+            icon_titles,
+            icon_ratios,
+            locked,
+            ..
+        } = &kept.hand;
+        let title = |name: &str| {
+            icon_titles
+                .get(name)
+                .map_or(name, String::as_str)
+                .to_string()
+        };
+        let live = Live {
+            icon_title: &title,
+            icon_ratio: &|name| ratio_of(icon_ratios, name),
+            kindless: false,
+        };
+        let drawing = Drawing::live(width, icons, live);
+        let now = held::held(of, &known.1, &asked, &label_size, &drawing, *locked);
+        *grab = Some(known);
+        answer_of(&now, asked.area, asked.zoom)
+    };
+    match kept.hand.measured {
+        Measured::PerEm(per_em) => {
+            let labels = Labels::Given(kept.look.input.label_measure.unwrap_or(CORPUS_LABELS));
+            let measure = |text: &str, role: Role| per_em_width(per_em, text, role);
+            drawn(kept.hand.measured, &labels, &measure)
+        }
+        Measured::Core(_) => {
+            let measured = crate::text::ask::measured(&asked.widths, asked.forget, |measure| {
+                let width = |text: &str, role: Role| measure.width(role, text);
+                let edition = Measured::Core(measure.edition());
+                drawn(edition, &Labels::Core(measure), &width)
+            });
+            match measured {
+                Err(why) => error(why),
+                Ok((answer, needs)) if needs.is_empty() => answer,
+                Ok((_, needs)) => {
+                    // What was worked out with a width that lacked is not kept.
+                    *grab = None;
+                    crate::text::ask::needs_json(needs)
+                }
+            }
+        }
+    }
+}
+
+fn answer_of(now: &held::Shown, area: Option<Area>, zoom: Option<f64>) -> String {
+    let level = zoom.map_or(Level::Full, level_at);
+    let mut put = Vec::new();
+    let mut pieces = Vec::new();
+    for (piece, was) in &now.put {
+        let after = now.after.iter().find(|(id, _)| *id == piece.id);
+        put.push(Put {
+            id: &piece.id,
+            room: piece.room,
+            was: *was,
+            after: after.map(|(_, after)| after.as_str()),
+        });
+        if area.is_none_or(|area| reaches(piece, &area)) {
+            pieces.push(piece_at(piece, level));
+        }
+    }
+    let answer = HeldAnswer {
+        level,
+        moved: &now.moved,
+        gone: &now.gone,
+        put,
+        pieces,
+        arrowheads: &now.arrowheads,
+    };
+    serde_json::to_string(&answer).expect("what is held is JSON")
+}
+
+/// So wide each UTF-16 unit of a text, for its font's size.
+fn per_em_width(per_em: f64, text: &str, role: Role) -> f64 {
+    crate::js::length(text) as f64 * role.font().size * per_em
+}
+
 #[derive(Deserialize)]
 struct Handle {
     handle: usize,
@@ -606,6 +733,41 @@ mod tests {
             let work = work_of(|| answer = asked(hit_json(&at)));
             assert_eq!(answer["hit"]["of"], "line", "{answer}");
             assert!((1..4).contains(&work), "{work} of {systems} systems");
+            free_json(&json!({ "handle": handle }).to_string());
+        }
+    }
+
+    /// A step of a drag draws the lines of what is held, whatever else the view has; held all, a view
+    /// is the kept one so far over, and nothing is drawn (#119).
+    #[test]
+    fn a_step_of_a_drag_costs_what_is_held() {
+        for systems in [12, 48] {
+            let request = json!({ "workspace": large(systems), "view": "root", "measure": "core" });
+            let handle = kept(request)["handle"].clone();
+            let pieces = pieces_of(&handle).len();
+            let step = |cards: Vec<Value>| {
+                let asks = json!({ "handle": handle, "cards": cards }).to_string();
+                // Taken hold of, which looks at all there is, once.
+                held_json(&asks);
+                let mut answer = Value::Null;
+                let work = work_of(|| answer = asked(held_json(&asks)));
+                let many = |list: &str| answer[list].as_array().map_or(0, Vec::len);
+                (many("moved"), many("put"), work)
+            };
+            let area = |piece: &Rc<Piece>| {
+                let thing = piece.thing.as_ref().filter(|_| piece.of == "card");
+                Some((thing?.clone(), piece.rect?))
+            };
+            let cards: Vec<Value> = pieces_of(&handle)
+                .iter()
+                .filter_map(area)
+                .map(|(card, at)| json!({ "card": card, "at": { "x": at.x + 20.0, "y": at.y } }))
+                .collect();
+            assert_eq!(cards.len(), systems);
+            // One with a line to each side: it goes, and those two are drawn again.
+            assert_eq!(step(vec![cards[3].clone()]), (1, 2, 2), "of {systems}");
+            assert_eq!(step(cards).0, pieces, "of {systems}, all held");
+            assert_eq!(step(Vec::new()), (0, 0, 0), "of {systems}, none held");
             free_json(&json!({ "handle": handle }).to_string());
         }
     }

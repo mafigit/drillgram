@@ -1,7 +1,7 @@
 // Pictures the core keeps for a live canvas (#119, src/display/kept.rs): after a change it says by
 // id what of a picture became another one, and gives the pieces of a tile or of what is seen.
 import type { ClientMeasure, ClientWidthsGiven, SceneRequestInput } from './index'
-import type { CanvasBox, CanvasPoint } from './canvas'
+import type { CanvasBox, CanvasPoint, CanvasSize } from './canvas'
 
 type RouteGiven = NonNullable<SceneRequestInput['routes']>[string]
 
@@ -67,6 +67,37 @@ export interface PictureHit {
   frame?: string
 }
 
+/** Cards held by a hand, and the picture they are held on. */
+export interface PictureHeld extends ClientWidthsGiven {
+  handle: number
+  /**
+   * The cards held, those that go along too, each with its place in the hand and, resized, its size.
+   * `lands`: where a card alone would land, if a line is laid to there. One the picture does not
+   * show is passed over.
+   */
+  cards: readonly { card: string; at: CanvasPoint; size?: CanvasSize; lands?: CanvasPoint }[]
+  /** Routes laid for these places, by line and by `frameLine`'s key; `null`: none any more. */
+  routes?: Readonly<Record<string, RouteGiven | null>>
+  frameRoutes?: Readonly<Record<string, RouteGiven | null>>
+  /** Only the pieces that paint in this part of the view, at this zoom's level of detail. */
+  area?: CanvasBox
+  zoom?: number
+}
+
+/** What of a kept picture is otherwise while cards are held. What is in no list is painted as it is kept. */
+export interface PictureWhileHeld {
+  /** Pieces as they are kept, all of each so far to the right and down, with their room there. */
+  moved: { id: string; by: CanvasPoint; box: CanvasBox }[]
+  gone: PictureChanged['gone']
+  /** Pieces that are other ones, from back to front; `after` only where the kept picture has none of it. */
+  put: PictureChanged['put']
+  level: PictureLevel
+  /** What to paint of `put`. */
+  pieces: unknown[]
+  /** Arrowheads these end in and the kept picture has none of. */
+  arrowheads: unknown[]
+}
+
 export interface CorePictures {
   /**
    * Draws a view and keeps its picture, under the `handle` given or a new one, and says what became
@@ -81,6 +112,13 @@ export interface CorePictures {
    * no further off than 10 px of the diagram, for a finger 12 px of the screen where that is more.
    */
   hit(handle: number, at: CanvasPoint, how?: { zoom?: number; finger?: boolean }): PictureHit
+  /**
+   * A kept picture while cards of it are held, at the cost of what they change: the cards, their
+   * lines, frames and tethers. The picture stays as it is kept; each answer is said against that, not
+   * against the one before. What a line or a card says stays as it is until the cards are let go. A
+   * line whose two ends go the same way goes along with its route.
+   */
+  held(request: PictureHeld, measure?: ClientMeasure): PictureWhileHeld | { needs: unknown }
   free(handle: number): void
   /** How many pictures the core keeps. */
   kept(): number

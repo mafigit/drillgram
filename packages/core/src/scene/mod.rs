@@ -179,7 +179,7 @@ pub struct SceneIcon {
 }
 
 /// What the export draws: the open diagram (`Scene`).
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Scene {
     pub title: String,
@@ -558,30 +558,28 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
 /// `sceneOfParts`: the scene of a view from its parts: its cards, connectors, tethers and groups
 /// in the parts' own order.
 pub(crate) fn scene_of_parts(ws: &Workspace, input: &SceneInput, parts: ViewParts) -> Scene {
+    scene_and_lines(ws, input, parts).0
+}
+
+/// The scene of a view from its parts, and its lines, which the scene has as connectors.
+pub(crate) fn scene_and_lines(
+    ws: &Workspace,
+    input: &SceneInput,
+    parts: ViewParts,
+) -> (Scene, Vec<ViewLine>) {
     let view = parts.view;
     let faded = perspective_faded_of(&parts.cards, input.reader.perspective.as_ref());
     let mut connectors: Vec<SceneConnector> = parts
         .courses
         .iter()
         .map(|course| {
-            let path = route_path(&course.points);
             let line = &course.line;
-            let label_at = match (course.corner, line.label.as_deref()) {
-                (Some(corner), Some(label)) if !label.is_empty() => {
-                    let size = (input.label_size)(label);
-                    Point {
-                        x: corner.x + size.width / 2.0,
-                        y: corner.y + size.height / 2.0,
-                    }
-                }
-                _ => Point {
-                    x: path.label_x,
-                    y: path.label_y,
-                },
-            };
+            let label = line.label.as_deref();
+            let (path, label_at) =
+                course_drawn(&course.points, course.corner, label, input.label_size);
             SceneConnector {
                 id: Some(line.id.clone()),
-                path: path.path,
+                path,
                 points: course.points.clone(),
                 label: line.label.clone(),
                 label_at: Some(label_at),
@@ -646,24 +644,7 @@ pub(crate) fn scene_of_parts(ws: &Workspace, input: &SceneInput, parts: ViewPart
             message.label_box,
         ));
     }
-    for line in &parts.frame_lines {
-        connectors.push(SceneConnector {
-            id: None,
-            path: line.path.clone(),
-            points: Vec::new(),
-            label: (!line.label.is_empty()).then(|| line.label.clone()),
-            label_at: Some(Point {
-                x: line.label_x,
-                y: line.label_y,
-            }),
-            to_frame: Some(true),
-            colour: None,
-            line: None,
-            lifted: None,
-            uml: None,
-            sysml: None,
-        });
-    }
+    connectors.extend(parts.frame_lines.iter().map(frame_line_connector));
     let names: HashMap<&str, &str> = ws
         .model
         .objects
@@ -701,7 +682,7 @@ pub(crate) fn scene_of_parts(ws: &Workspace, input: &SceneInput, parts: ViewPart
             to: t.to,
         })
         .collect();
-    Scene {
+    let scene = Scene {
         title: diagram_title(ws, view),
         file: crate::sysml_layout::view_title(ws, view),
         cards: parts
@@ -766,36 +747,102 @@ pub(crate) fn scene_of_parts(ws: &Workspace, input: &SceneInput, parts: ViewPart
             axis: l.axis,
         }),
         boundary: parts.frame,
-        enclosing: parts.enclosure.map(|e| SceneEnclosing {
-            name: e.name,
-            kind: e.kind,
-            tag: e.tag,
-            x: e.rect.x,
-            y: e.rect.y,
-            width: e.rect.width,
-            height: e.rect.height,
-        }),
-        groups: parts
-            .groups
-            .into_iter()
-            .map(|g| SceneGroup {
-                name: g.name,
-                group_type: g.group_type.filter(|t| !t.is_empty()),
-                style: g.style,
-                colour: g.colour,
-                opacity: g.opacity,
-                x: g.rect.x,
-                y: g.rect.y,
-                width: g.rect.width,
-                height: g.rect.height,
-            })
-            .collect(),
+        enclosing: parts.enclosure.map(SceneEnclosing::from),
+        groups: parts.groups.into_iter().map(SceneGroup::from).collect(),
         key: scene_key(parts.key, &parts.lines, view),
         meanings: ws
             .key
             .as_ref()
             .map(|k| k.meanings.clone())
             .unwrap_or_default(),
+    };
+    (scene, parts.lines)
+}
+
+/// The path of a line through its points, and the middle of its label: where the engine found a place
+/// for its `corner`, else on the line.
+pub(crate) fn course_drawn(
+    points: &[Point],
+    corner: Option<Point>,
+    label: Option<&str>,
+    label_size: frames::LabelSize,
+) -> (String, Point) {
+    let path = route_path(points);
+    let label_at = match (corner, label) {
+        (Some(corner), Some(label)) if !label.is_empty() => {
+            let size = label_size(label);
+            Point {
+                x: corner.x + size.width / 2.0,
+                y: corner.y + size.height / 2.0,
+            }
+        }
+        _ => Point {
+            x: path.label_x,
+            y: path.label_y,
+        },
+    };
+    (path.path, label_at)
+}
+
+/// A line to the frame of the opened box as a connector.
+pub(crate) fn frame_line_connector(line: &BoundaryLine) -> SceneConnector {
+    SceneConnector {
+        id: None,
+        path: line.path.clone(),
+        points: Vec::new(),
+        label: (!line.label.is_empty()).then(|| line.label.clone()),
+        label_at: Some(Point {
+            x: line.label_x,
+            y: line.label_y,
+        }),
+        to_frame: Some(true),
+        colour: None,
+        line: None,
+        lifted: None,
+        uml: None,
+        sysml: None,
+    }
+}
+
+impl From<GroupFrame> for SceneGroup {
+    fn from(group: GroupFrame) -> SceneGroup {
+        let Rect {
+            x,
+            y,
+            width,
+            height,
+        } = group.rect;
+        SceneGroup {
+            name: group.name,
+            group_type: group.group_type.filter(|t| !t.is_empty()),
+            style: group.style,
+            colour: group.colour,
+            opacity: group.opacity,
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+}
+
+impl From<frames::Enclosure> for SceneEnclosing {
+    fn from(around: frames::Enclosure) -> SceneEnclosing {
+        let Rect {
+            x,
+            y,
+            width,
+            height,
+        } = around.rect;
+        SceneEnclosing {
+            name: around.name,
+            kind: around.kind,
+            tag: around.tag,
+            x,
+            y,
+            width,
+            height,
+        }
     }
 }
 

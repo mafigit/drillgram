@@ -94,9 +94,9 @@ pub(crate) enum ByCore {
 #[derive(Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RouteRequest {
-    route: Vec<crate::model::Point>,
+    pub(crate) route: Vec<crate::model::Point>,
     #[serde(default)]
-    label_at: Option<crate::model::Point>,
+    pub(crate) label_at: Option<crate::model::Point>,
 }
 
 /// A label measured as the scene corpus measures it (`labelMeasure`): so wide a character (in
@@ -143,22 +143,40 @@ pub(crate) fn routes_of(
 ) -> crate::scene::frames::Routes {
     given
         .into_iter()
-        .map(|(id, r)| {
-            (
-                id,
-                crate::scene::frames::Route {
-                    route: r.route,
-                    label_at: r.label_at,
-                },
-            )
-        })
+        .map(|(id, route)| (id, route.into()))
         .collect()
+}
+
+impl From<RouteRequest> for crate::scene::frames::Route {
+    fn from(given: RouteRequest) -> Self {
+        Self {
+            route: given.route,
+            label_at: given.label_at,
+        }
+    }
 }
 
 /// How the labels of a scene are measured: so wide a character and so high, or by the core.
 pub(crate) enum Labels<'m, 'c> {
     Given(LabelMeasure),
     Core(&'m crate::text::Measure<'c>),
+}
+
+impl Labels<'_, '_> {
+    pub(crate) fn size(&self, text: &str) -> crate::model::Size {
+        match self {
+            Labels::Given(measure) => crate::model::Size {
+                width: measure.per_character * crate::js::length(text) as f64,
+                height: measure.height,
+            },
+            // A run the client has not measured yet is asked for, and the scene is not given: until
+            // then it counts as nothing wide, so that nothing is laid out at an infinite width.
+            Labels::Core(measure) => {
+                let width = measure.width(crate::text::Role::Label, text);
+                crate::scene::label_box(if width.is_finite() { width } else { 0.0 })
+            }
+        }
+    }
 }
 
 /// What a request asks for of a view, the view opened first; the answer to send where there is none.
@@ -169,18 +187,7 @@ pub(crate) fn of_view<T>(
     labels: Labels,
     asked: impl FnOnce(&crate::model::Workspace, &crate::scene::SceneInput) -> crate::event::Applied<T>,
 ) -> Result<T, String> {
-    let label_size = move |text: &str| match &labels {
-        Labels::Given(measure) => crate::model::Size {
-            width: measure.per_character * crate::js::length(text) as f64,
-            height: measure.height,
-        },
-        // A run the client has not measured yet is asked for, and the scene is not given: until
-        // then it counts as nothing wide, so that nothing is laid out at an infinite width.
-        Labels::Core(measure) => {
-            let width = measure.width(crate::text::Role::Label, text);
-            crate::scene::label_box(if width.is_finite() { width } else { 0.0 })
-        }
-    };
+    let label_size = move |text: &str| labels.size(text);
     let titles = given.icon_titles;
     let icon_title = move |name: &str| {
         titles
@@ -350,7 +357,7 @@ fn view_drawn(
             Wanted::Picture => {
                 let picture =
                     picture::picture_of_view(opened, view, input, measure, icons, &[], &waits);
-                picture?.map_or(String::new(), |picture| {
+                picture?.map_or(String::new(), |(picture, _)| {
                     serde_json::to_string(&picture).expect("a picture is JSON")
                 })
             }
@@ -470,6 +477,16 @@ pub unsafe extern "C" fn picture_pieces(ptr: *const u8, len: usize) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn picture_hit(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::display::kept::hit_json) }
+}
+
+/// `{handle, cards, routes?, frameRoutes?, area?, zoom?, …}` → what of a kept picture is otherwise
+/// while cards of it are held (src/display/held.rs).
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture_held(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::display::kept::held_json) }
 }
 
 /// # Safety

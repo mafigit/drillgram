@@ -261,21 +261,29 @@ pub fn boundary_of(
     if let Some(around) = sequence {
         return around.map(|r| boundary(about, r));
     }
-    let objects: std::collections::HashMap<&str, &ModelObject> = ws
-        .model
-        .objects
-        .iter()
-        .map(|o| (o.id.as_str(), &**o))
-        .collect();
-    // The box's own ports stand on its frame (J109), not in it: the frame is around the rest.
+    let within = within_frame(ws, view);
+    let cards = cards_inside(ws, &within, boxes);
+    let around = frame_around(&cards, &lines_inside(lines, &within, routes, label_size));
+    Some(boundary(about, around))
+}
+
+/// Which cards the frame of the opened box goes round: its parts, no sticky note. The box's own ports
+/// stand on its frame (J109), not in it.
+pub(crate) fn within_frame<'w>(ws: &'w Workspace, view: &'w View) -> impl Fn(&str) -> bool + 'w {
     let ports: HashSet<&str> = frame_ports(ws, view).into_iter().collect();
-    let within = |id: &str| {
-        holds(ws, view, id) && !is_sticky_note(objects.get(id).copied()) && !ports.contains(id)
-    };
+    move |id| holds(ws, view, id) && !is_sticky_note(ws.model.object(id)) && !ports.contains(id)
+}
+
+/// What of these cards the frame goes round.
+pub(crate) fn cards_inside(
+    ws: &Workspace,
+    within: &dyn Fn(&str) -> bool,
+    boxes: &CardBoxes,
+) -> Vec<Rect> {
     let inner: Vec<(&String, &Rect)> = boxes.iter().filter(|(id, _)| within(id)).collect();
     // The names of their ports that stand outside them (SysML) are inside it too.
     let names = inner.iter().filter_map(|(id, b)| {
-        let port = objects.get(id.as_str())?;
+        let port = ws.model.object(id)?;
         let owner = boxes.get(port.parent.as_deref()?)?;
         crate::sysml::port_name_outside(port).then(|| {
             crate::sysml::outside_name_box(
@@ -285,9 +293,7 @@ pub fn boundary_of(
             )
         })
     });
-    let cards: Vec<Rect> = inner.iter().map(|(_, b)| **b).chain(names).collect();
-    let around = frame_around(&cards, &lines_inside(lines, &within, routes, label_size));
-    Some(boundary(about, around))
+    inner.iter().map(|(_, b)| **b).chain(names).collect()
 }
 
 /// `framePorts`: the ports on the frame of the view inside their box, in the model's order.
@@ -320,15 +326,8 @@ pub fn enclosure_of(
 ) -> Option<Enclosure> {
     let frame = frame?;
     let (around, members) = enclosing_of(ws, view)?;
-    let all: Vec<Rect> = std::iter::once(frame)
-        .chain(
-            boxes
-                .iter()
-                .filter(|(id, _)| members.contains(id))
-                .map(|(_, b)| *b),
-        )
-        .collect();
-    let rect = Rect::around(&all, ENCLOSING_SIDE, ENCLOSING_TOP, ENCLOSING_BOTTOM);
+    let inside = boxes.iter().filter(|(id, _)| members.contains(id));
+    let rect = enclosing_frame(frame, inside.map(|(_, b)| *b).collect());
     Some(Enclosure {
         id: around.id.clone(),
         name: around.name.clone(),
@@ -337,6 +336,12 @@ pub fn enclosure_of(
         members,
         rect,
     })
+}
+
+/// The boundary around the frame of the opened box and these cards.
+pub(crate) fn enclosing_frame(frame: Rect, mut cards: Vec<Rect>) -> Rect {
+    cards.push(frame);
+    Rect::around(&cards, ENCLOSING_SIDE, ENCLOSING_TOP, ENCLOSING_BOTTOM)
 }
 
 /// How a cloud draws a group's frame (`GROUP_STYLE`, apps/web `components/canvas/groupStyles.ts`).
@@ -733,7 +738,18 @@ pub fn course_of(
     routes: &Routes,
     shape_of: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<Point> {
-    let points = match routes.get(&line.id) {
+    course_along(line, from, to, routes.get(&line.id), shape_of)
+}
+
+/// `course_of`, with the line's route at hand.
+pub fn course_along(
+    line: &ViewLine,
+    from: &Rect,
+    to: &Rect,
+    route: Option<&Route>,
+    shape_of: &dyn Fn(&str) -> Option<String>,
+) -> Vec<Point> {
+    let points = match route {
         Some(drawn) if joins(&drawn.route, from, to) => drawn.route.clone(),
         _ if line.from == line.to => return loop_of(from),
         _ => elbow(from, to),

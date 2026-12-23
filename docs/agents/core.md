@@ -2273,7 +2273,7 @@ history, the open log of one or a session it keeps itself.
   (`after`). What is in neither list is painted as it was, where it was. Ids and rooms only. What a
   request leaves out stays as given last, `input.rerouted` names only the routes that changed, and a
   history, a log or a session is looked at as it is then. A new handle says everything. An answer
-  `{needs}`, `{unported}` or an error leaves the picture as it was. Dragging is not in it.
+  `{needs}`, `{unported}` or an error leaves the picture as it was.
 - **`pieces`** gives the pieces that paint in an `area` (a tile, a view port), or of some `ids`, from
   back to front, at the level of detail of a `zoom`. `free` lets go, `kept` counts.
 - **`hit`** (`hit.rs`) says what a press at a point takes: the piece, which part of it (`title`, `open`, `pin`,
@@ -2284,6 +2284,18 @@ history, the open log of one or a session it keeps itself.
   10 px of the diagram, for a finger 12 px of the screen where that is more. This differs from Vue Flow
   in two things, on purpose: of two lines side by side the nearer one is taken, not the one on top, and a card's edge is
   the card's, also where the line of a frame has its band over it.
+- **`held`** (`held.rs`) says what of the picture is otherwise while `cards` of it are in a hand, each with its
+  place there, its `size` where it is pulled larger or smaller and where it alone would land (`lands`): `moved`,
+  pieces as they are kept so far to the right and down, `gone`, and `put` as `keep` has it, with the `pieces` to paint
+  of it in an `area` at a `zoom`. It is said against the picture as it was kept, not against the answer
+  before, and what is in no list is painted as it is kept; the picture itself stays as it is until the next `keep`. Laid out
+  again are the cards, their lines, the frame of the opened box and the ports on it, the boundary around, the frames
+  of groups, tethers and the lines to the frame. What a thing says stays as it was kept, a count or the direction of
+  a label too. A line keeps its route, or one given with the request, as long as that joins its two cards
+  (where one would land, if that is said), else it runs straight between them. One difference to Vue Flow, on
+  purpose: a line whose two ends go the same way goes along with its route (`Step::went_along`), where Vue
+  Flow lays it straight until the cards are let go. What a hand on the same cards needs at each step is worked
+  out once, at the first (`Grab`).
 - **Levels of detail** (`levels.rs`, apps/web `scene/levels.ts`) are a rule of the picture: all of it
   from a zoom of 0.4 on (10 px of small print seen at 4), the `names` below: every run under 15 px is a
   bar as wide as the text, with its part and data, but a name, a label and the keywords over a name, which
@@ -2308,6 +2320,9 @@ Times on 5,000 cards and 6,500 lines (made(5000) of spike D, Node, the best of s
 | `pieces` of a view port of 1600 × 1000 (88 pieces) | | 1 ms |
 | `pieces`, all of them | | 100 ms |
 | `hit`, anywhere | | 0.1 ms |
+| `held`, one card / ten of them | | 0.1 to 0.3 ms / 0.5 ms |
+| `held`, a hundred cards / all 5,000 | | 5 to 12 ms / 35 to 80 ms |
+| `held`, the first step of a hand | | 4 to 30 ms more |
 
 Of the 833 ms, some 640 were shaping text; now measuring costs what made-up widths do. The scene
 (cards, frames, lines and their paths) is some 50 ms and what is left of a change; the JSON of a whole
@@ -2325,6 +2340,12 @@ again of 23 as of 95, a tile costs what it shows, and a point the lines about it
 drawn on and about what there is, beside a slow way that asks every piece by the items it paints
 (`hitReference.ts`) and takes what a second press on a card is for from the web's own
 `components/canvas/pressedTwice.ts`, which the card of the live canvas asks too.
+
+`js/__tests__/held.spec.ts` holds cards on the views of the scene corpus and of `PICTURE_CASES`, some 23,000 steps: one,
+several or all, dragged or resized, with routes laid for some lines. The kept picture painted over by the answer is
+the one `heldReference.ts` makes slowly, the whole view laid out with the web's own functions, order included;
+what is `put` is another piece than before, and an area and a zoom leave out what they should. The Rust test counts
+that a step draws the two lines of the one card held, on 12 systems as on 48, and none where all are held.
 
 ## Porting a family of events
 

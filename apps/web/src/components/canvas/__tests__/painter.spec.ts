@@ -3,7 +3,7 @@ import { PagePicture } from '../livePicture'
 import type { LivePicture } from '../livePicture'
 import { Painter, pageColour } from '../painter'
 import type { Arrowhead, DisplayItem, Paint } from '../../../scene/display'
-import type { Picture, Piece } from '../../../scene/picture'
+import type { Box, Picture, Piece } from '../../../scene/picture'
 
 // The painter puts the pieces of a picture in the page as SVG: those a tile in sight shows, each
 // once, in the picture's order whatever came first.
@@ -100,8 +100,8 @@ describe('the painter', () => {
     expect(host.textContent).toBe('Shop')
     expect(host.querySelectorAll('rect')).toHaveLength(1)
     it.look({ x: 0, y: 0, zoom: 0.2 }, canvas)
-    expect(host.textContent).toBe('')
-    expect(host.querySelectorAll('rect')).toHaveLength(2)
+    expect(host.textContent).toBe('Shop')
+    expect(host.querySelectorAll('rect')).toHaveLength(1)
     it.look({ x: 0, y: 0, zoom: 1 }, canvas)
     expect(host.textContent).toBe('ShopSells things')
   })
@@ -159,7 +159,7 @@ describe('the painter', () => {
   })
 
   it('asks for the tiles in sight alone, and for nothing while they stay the same', () => {
-    const asked: { area: object; zoom: number }[] = []
+    const asked: { area: Box; zoom: number }[] = []
     const arrowheads: Arrowhead[] = [{ head: 'open', paint: 'none' }]
     const elsewhere: LivePicture = {
       edition: { value: undefined } as LivePicture['edition'],
@@ -178,6 +178,9 @@ describe('the painter', () => {
     expect(asked).toEqual([{ area: { x: 0, y: 0, width: 2048, height: 1024 }, zoom: 1 }])
     it.look({ x: 20, y: -20, zoom: 1 }, canvas)
     expect(asked.at(-1)).toEqual({ area: { x: -1024, y: 0, width: 2048, height: 1024 }, zoom: 1 })
+    // The further out, the wider a tile is: a pan there asks no more often, and draws no more than it can.
+    const widths = [0.4, 0.39, 0.27, 0.26, 0.1].map((zoom) => (it.look({ x: 0, y: 0, zoom }, { width: 10, height: 10 }), asked.at(-1)!.area.width))
+    expect(widths).toEqual([1024, 1536, 1536, 4096, 4096])
   })
 
   it('says of each piece which it is and what more it is, and of an item which part of it', () => {

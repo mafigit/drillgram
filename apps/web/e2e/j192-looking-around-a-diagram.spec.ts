@@ -81,10 +81,11 @@ for (const { canvas, url, painted } of VIEWERS) {
       const viewer = await open(page, url, small)
       const said = (words: string) => viewer.canvas.getByText(words, { exact: true }).first()
       for (const words of ['Customer', 'Online Shop', 'Billing']) await expectInSight(said(words))
-      // What is smaller than a name is a bar on the painted canvas under a zoom of 0.4 (scene/levels.ts).
+      // What a line says is text at every zoom, as a name is; the small print is a bar on the painted canvas under a zoom of 0.4 (scene/levels.ts).
+      await expectInSight(said('Places orders in'))
       const zoom = painted ? await viewer.canvas.getByTestId('painting').evaluate((picture) => (picture as SVGSVGElement).getScreenCTM()!.a) : 1
-      if (zoom >= 0.4) for (const words of ['Our own', 'Places orders in']) await expectInSight(said(words))
-      else await expect(viewer.canvas.getByTestId('painting').locator('[data-part=label] text, text[data-part=label]')).toHaveCount(0)
+      if (zoom >= 0.4) await expectInSight(said('Our own'))
+      else await expect(viewer.canvas.getByText('Our own', { exact: true })).toHaveCount(0)
       // The icon of a card, which says what it is.
       if (painted) await expect(viewer.canvas.getByTestId('painting').locator('image[href] > title')).toHaveText('Amazon Kinesis Data Streams')
       // Which canvas this is.
@@ -180,11 +181,12 @@ for (const { canvas, url, painted } of VIEWERS) {
       const picture = page.getByTestId('painting')
       const drawn = () => picture.locator('> g > *').count()
 
-      // As far out as it goes: more of it than near, in bars where the names stand.
+      // As far out as it goes: more of it than near, with its names, and in bars where the small print stands.
       for (let i = 0; i < 12; i++) await out.click()
       if (painted) {
         await expect.poll(drawn).toBeGreaterThan(300)
-        await expect(picture.locator('text')).toHaveCount(0)
+        await expect.poll(() => picture.locator('text', { hasText: /^System / }).count()).toBeGreaterThan(100)
+        await expect(picture.locator('text', { hasText: /^Works in row/ })).toHaveCount(0)
       }
       const afar = painted ? await drawn() : 0
       // Near: a card in the middle of the diagram, its name and what it says of itself.

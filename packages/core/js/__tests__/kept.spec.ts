@@ -156,8 +156,8 @@ function walking() {
     const painted = changed(before?.painted ?? [], answer as unknown as Changes, putOf(handle, answer))
     const { width, height } = { width: 200 + random() * 1200, height: 200 + random() * 900 }
     const area = { x: random() * 1500 - 300, y: random() * 1200 - 300, width, height }
-    // Each of the three levels as often as another: names are between 0.27 and 0.4.
-    const zoom = 0.13 + 0.41 * random()
+    // The one level as often as the other.
+    const zoom = 0.1 + 0.6 * random()
     const tile = piecesOf(handle, { area }, zoom)
     const level = levelAt(zoom)
     const found =
@@ -235,7 +235,7 @@ describe('a picture kept by the core (#119)', () => {
       }
       done()
     }
-    held({ steps: 4_500, put: 20_000, gone: 4_000, 'left alone': 200_000, nothing: 2_500, routed: 120, rerouted: 200, 'views changed': 200, 'in tiles': 6_000, full: 1_800, names: 1_200, bars: 1_500 })
+    held({ steps: 4_500, put: 20_000, gone: 4_000, 'left alone': 200_000, nothing: 2_500, routed: 120, rerouted: 200, 'views changed': 200, 'in tiles': 6_000, full: 2_200, names: 2_200 })
   }, 900_000)
 
   it('is that too where a view has all a live picture says: tags, icons, routes, diagrams of messages and time', () => {

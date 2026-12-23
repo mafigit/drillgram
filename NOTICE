@@ -29,6 +29,11 @@ Parts of this repository and of the app built from it are under other terms:
   is in the core, which the Apple app links in and no build of the web app has yet: Copyright
   Eemeli Aro, ISC License (LICENSES/ISC.txt).
 
+- packages/core/src/markdown/names.txt, the characters HTML has names for (`&hearts;`): the table of
+  the crate pulldown-cmark 0.13.6 (https://github.com/pulldown-cmark/pulldown-cmark), written as a
+  list; it is in every build of the core that reads Markdown: Copyright 2015 Google Inc., MIT License
+  (LICENSES/MIT.txt).
+
 - patches/d3-zoom@3.0.1.patch, one line changed in the npm package d3-zoom
   (https://github.com/d3/d3-zoom), which every build of the web app has in it: Copyright 2010-2026
   Mike Bostock, ISC License (LICENSES/ISC.txt).

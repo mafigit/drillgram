@@ -104,6 +104,13 @@ path = "packages/core/src/import/yaml/**"
 SPDX-FileCopyrightText = ["Eemeli Aro (yaml, https://github.com/eemeli/yaml)", "2026 Maximilian Fischer"]
 SPDX-License-Identifier = "ISC"
 
+# The characters HTML has names for: the table of the crate pulldown-cmark 0.13.6 (src/entities.rs),
+# written as a list.
+[[annotations]]
+path = "packages/core/src/markdown/names.txt"
+SPDX-FileCopyrightText = "2015 Google Inc. (pulldown-cmark, https://github.com/pulldown-cmark/pulldown-cmark)"
+SPDX-License-Identifier = "MIT"
+
 # The licence texts of the crates compiled into the layout engine and into the core, collected by
 # `pnpm licences:crates` (deploy/licences/src/crates.ts), each under its crate's name.
 [[annotations]]

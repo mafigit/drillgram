@@ -61,6 +61,17 @@ describe('a card\'s Markdown', () => {
     expect(said).toEqual([])
   }, 300_000)
 
+  it('is read so with every character HTML has a name for, and with names that are nearly one', async () => {
+    const names = (await readFile(new URL('../../src/markdown/names.txt', import.meta.url), 'utf8')).trimEnd().split('\n').map((line) => line.split(' ')[0]!)
+    expect(names.length).toBe(2125)
+    const nearly = (name: string) => [name.toLowerCase(), name.toUpperCase(), name[0]!.toUpperCase() + name.slice(1), name.slice(0, -1), `${name}x`]
+    const all = [...new Set(names.flatMap((name) => [name, ...nearly(name)]))]
+    const said = all.flatMap((name) => otherwise(`a &${name}; b&${name} [&${name};](/u&${name};)`) ?? [])
+    expect(said.slice(0, 5)).toEqual([])
+    // The web knows each of them, so none of the list is a name of the crate's own.
+    expect(names.filter((name) => JSON.stringify(textBlocks(`a&${name};b`)).includes(`a&${name};b`))).toEqual([])
+  }, 300_000)
+
   it('is read so over many blocks in each other', () => {
     const said = Array.from({ length: 1500 }, (_, i) => otherwise(markdownText(drawnFor(`long markdown ${i}`), 120)))
     expect(said.filter(Boolean).slice(0, 5)).toEqual([])

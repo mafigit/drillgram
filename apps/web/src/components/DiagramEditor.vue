@@ -1194,10 +1194,14 @@ const clearMenu = useTemplateRef<InstanceType<typeof ClearWorkspace>>('clearMenu
 const gatheredSources = computed(() => workspaceSources(store.workspace.value))
 async function gatherWorkspaces(chosen: { workspace: string; name: string }[], update: boolean) {
   const { sources, unread, later } = await readLandscapes(chosen)
+  if (sources.length > 0) {
+    dispatch({ type: 'workspacesGathered', view: ROOT_VIEW_ID, sources, ...(update && { update: true as const }) })
+    // Said after the change has closed the cards before it.
+    await nextTick()
+  }
   if (unread.length > 0) showError(`${unread.join(', ')} could not be read: it is gone, or no longer shared with you. What came from it stays as it was.`)
   if (later) showError(`${later.join(', ')} ${later.length > 1 ? 'hold' : 'holds'} a change that this version of Drillgram cannot read. What came from it stays as it was.`)
   if (sources.length === 0) throw new Error('No workspace could be read. Try again in a moment.')
-  dispatch({ type: 'workspacesGathered', view: ROOT_VIEW_ID, sources, ...(update && { update: true as const }) })
 }
 
 // Decisions (J101): why the boxes are as they are, kept beside them. "Decisions" with the zoom

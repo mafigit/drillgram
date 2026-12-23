@@ -8,7 +8,7 @@ import { moduleOf } from './builds'
 /** What the small build answers: `SmallCore` of js/index.ts, function for function. */
 const FUNCTIONS = [
   ...['alloc', 'dealloc'],
-  ...['apply', 'roundtrip', 'ported', 'replay', 'parse_history', 'drill_down', 'breadcrumb', 'read_workspace_file', 'words'],
+  ...['apply', 'roundtrip', 'ported', 'replay', 'parse_history', 'drill_down', 'breadcrumb', 'read_workspace_file', 'words', 'landscape_of'],
   ...['history_open', 'history_adopt', 'history_fork', 'history_free', 'history_do', 'history_view', 'history_kept'],
   ...['log_open', 'log_give', 'log_state', 'log_words', 'log_try', 'log_free', 'log_kept'],
 ]

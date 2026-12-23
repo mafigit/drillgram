@@ -25,6 +25,8 @@ export interface OtherWorkspace {
   name: string
   /** Its change log; none: it cannot be read (deleted, or no longer shared). */
   log?: unknown[]
+  /** Its log holds a change of a later version. */
+  later?: boolean
 }
 
 /** A set of a library with its pictures; a name without one is listed but its picture is gone. */
@@ -123,12 +125,19 @@ const readLog = (outside: Outside) => async (id: string) => {
   return log
 }
 
+/** What the workspaces chosen say, for both sides: read by the app's own code, one with a change of a later version left out by name. */
+const landscapesOf = (outside: Outside) => async (chosen: { workspace: string; name: string }[]) => {
+  const isLater = ({ workspace }: { workspace: string }) => outside.workspaces?.find((one) => one.id === workspace)?.later === true
+  const later = chosen.filter(isLater).map((one) => one.name)
+  return { ...(await readLandscapes(chosen.filter((one) => !isLater(one)), readLog(outside))), ...(later.length > 0 && { later }) }
+}
+
 /** What the reference's platform gets of it, over the session's workspace. */
 export function outsidePlatform(outside: Outside, workspace: WorkspaceStore['workspace']): Pick<Platform, 'otherWorkspaces' | 'readLandscapes' | 'icons' | 'shortPaths'> {
   return {
     ...(outside.workspaces && {
       otherWorkspaces: async () => outside.workspaces!.map(({ id, name }) => ({ id, name })),
-      readLandscapes: (chosen) => readLandscapes(chosen, readLog(outside)),
+      readLandscapes: landscapesOf(outside),
     }),
     ...(outside.icons && { icons: useIconCatalogue(workspace, outside.icons.space && SPACE) }),
     ...(outside.shortPaths !== undefined && { shortPaths: () => outside.shortPaths! }),
@@ -143,7 +152,7 @@ export function outsideClient(outside: Outside): ToolClient {
     ...(outside.shortPaths !== undefined && { shortPaths: () => outside.shortPaths! }),
     ...(outside.workspaces && {
       otherWorkspaces: () => outside.workspaces!.map(({ id, name }) => ({ id, name })),
-      readLandscapes: (chosen) => readLandscapes(chosen, readLog(outside)),
+      readLandscapes: landscapesOf(outside),
     }),
     ...(outside.icons && {
       iconSets: () => [

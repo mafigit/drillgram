@@ -22,9 +22,11 @@ const logOf = (page: Page) => `/api/workspaces/${new URL(page.url()).pathname.sp
  */
 async function coreFailsOver(context: BrowserContext): Promise<void> {
   await context.addInitScript(() => {
-    const whole = WebAssembly.instantiate.bind(WebAssembly) as (bytes: BufferSource) => Promise<WebAssembly.WebAssemblyInstantiatedSource>
-    const failing = async (bytes: BufferSource) => {
-      const { instance, module } = await whole(bytes)
+    // The core comes compiled, the layout engine as its file: that one is left as it is.
+    const whole = WebAssembly.instantiate.bind(WebAssembly) as (source: WebAssembly.Module) => Promise<WebAssembly.Instance>
+    const failing = async (source: WebAssembly.Module) => {
+      const instance = await whole(source)
+      if (!(source instanceof WebAssembly.Module)) return instance
       const core = instance.exports as { memory: WebAssembly.Memory } & Record<'log_give' | 'log_try', (pointer: number, length: number) => bigint>
       // A change that is made, and one that is only tried first: where a new box is to go.
       const over = (ask: 'log_give' | 'log_try') => (pointer: number, length: number) => {
@@ -34,7 +36,7 @@ async function coreFailsOver(context: BrowserContext): Promise<void> {
         input.set(new TextEncoder().encode(text.replace('"name":"Refuse it"', '"name":5'.padEnd('"name":"Refuse it"'.length))))
         return core[ask](pointer, length)
       }
-      return { module, instance: { exports: { ...core, log_give: over('log_give'), log_try: over('log_try') } } }
+      return { exports: { ...core, log_give: over('log_give'), log_try: over('log_try') } }
     }
     Object.assign(WebAssembly, { instantiate: failing })
   })
@@ -91,6 +93,28 @@ test('J191 A change of a later version that arrives while the workspace is open 
   expect(outbox[0]).toContain('"Customer"')
   expect(((await (await page.request.get(log)).json()) as { head: number }).head).toBe(head + 1)
   expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+})
+
+test('J191 A workspace with a change of a later version gives nothing to a landscape, and the others do', async ({ page, editor, consoleErrors, server }) => {
+  test.skip(!server, 'Its log is written through the API')
+  await editor.open()
+  await editor.newWorkspace('Payments team')
+  await editor.addElement('Person', 'Customer')
+  await editor.newWorkspace('Core team')
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  const log = logOf(page)
+  await editor.newWorkspace('Everything')
+  const { head } = (await (await page.request.get(log)).json()) as { head: number }
+  expect((await page.request.post(log, { data: { after: head, entries: [LATER] } })).ok()).toBe(true)
+
+  await editor.openGather()
+  for (const name of ['Payments team', 'Core team']) await editor.gatherDialog.getByRole('checkbox', { name }).check()
+  await editor.gatherDialog.getByRole('button', { name: 'Gather', exact: true }).click()
+  await expect(editor.errors).toContainText(['Core team holds a change that this version of Drillgram cannot read. What came from it stays as it was.'])
+  await expect(editor.element('Customer')).toContainText('from Payments team')
+  await expect(editor.cards).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
 })
 
 test('J191 A core that breaks closes the editor, and "Try again" has what was done before', async ({ page, context, editor, consoleErrors, server }) => {

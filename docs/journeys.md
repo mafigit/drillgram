@@ -6384,6 +6384,7 @@ only a later version knows.
 5. Rename a box so that the core refuses it; add one that it refuses; add a person and reload.
 6. In an empty workspace, press "Bring the diagrams of this browser" (J61), of which the core refuses
    the second change; reload.
+7. Gather a landscape (J99) from two workspaces, one of which holds a change of step 1.
 
 Expected: a log the core cannot read is never opened, half shown or written to: a card, top right, says
 "This workspace holds a change that this version of Drillgram cannot read. Nothing of it was
@@ -6395,4 +6396,6 @@ stop". "Try again" opens the workspace on a new core, with no page load; what wa
 and is written. A guest has left the session for the others, joins with one press, and the Enter that
 broke it joins nobody. A change that the core refuses is said ("Drillgram could not make this change.
 Everything is as it was."), all is as it was, and the editor goes on. Of a workspace brought from the
-browser that it refuses nothing comes in, and it is offered still.
+browser that it refuses nothing comes in, and it is offered still. A workspace that the core cannot
+read gives a landscape nothing, the others do, and a card says "Core team holds a change that this
+version of Drillgram cannot read. What came from it stays as it was."

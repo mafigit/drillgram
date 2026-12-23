@@ -38,6 +38,7 @@ pub mod examples;
 #[cfg(feature = "canvas")]
 pub mod flow_lines;
 pub mod frames;
+mod from_text;
 pub mod gather;
 pub mod hints;
 pub mod histories;

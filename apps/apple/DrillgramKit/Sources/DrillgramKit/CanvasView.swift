@@ -14,6 +14,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// The zoom, where the live picture is not decoded at its level of detail yet: asked once a scene.
   public var onLevel: ((Double) -> Void)?
   private var levelAsked = false
+  /// A drag began since the finger went down: its lifting is no tap.
+  private var draggedThisTouch = false
   /// While a scene is set: the zoom it passes through on the way is no zoom of the reader's.
   private var settingScene = false
 
@@ -280,6 +282,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public var onTap: (() -> Void)?
 
   @objc private func tapped(_ tap: UITapGestureRecognizer) {
+    // A card dragged or a handle pulled is no tap where the finger is let go.
+    guard !draggedThisTouch else { return }
     onTap?()
     let at = tap.location(in: content)
     let hit = scene.hit(CGPoint(x: at.x + scene.bounds.minX, y: at.y + scene.bounds.minY))
@@ -1032,7 +1036,7 @@ extension CanvasView {
   }
 
   public func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    if recognizer === movingRecognizer { downAt = touch.location(in: content) }
+    if recognizer === movingRecognizer { downAt = touch.location(in: content); draggedThisTouch = false }
     return true
   }
 
@@ -1042,7 +1046,10 @@ extension CanvasView {
     let now = pan.location(in: content), from = downAt ?? now
     let shift = CGSize(width: now.x - from.x, height: now.y - from.y)
     switch pan.state {
-    case .began, .changed:
+    case .began:
+      draggedThisTouch = true
+      show(drag, by: shift)
+    case .changed:
       show(drag, by: shift)
     case .ended:
       clearDrag()

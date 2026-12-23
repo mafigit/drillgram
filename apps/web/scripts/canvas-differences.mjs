@@ -19,6 +19,8 @@
 // hidden` on the read words takes them from the screen reader too. Words written by CSS (`content:
 // attr()`) are read and not found, but a link's text cannot be, and a test would not find them on their
 // card either.
+// The minimap moves the view under a finger too (CanvasMinimap.vue, J192); Vue Flow's goes with the mouse
+// alone.
 
 const painted = (one) => one.what === 'painted'
 /** Moved by so much at the most. */

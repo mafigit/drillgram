@@ -518,12 +518,21 @@ function taken(event: Event, at: { x: number; y: number }): Grip | undefined {
   const pick = pickOn(on)
   return props.take({ at, shift: (event as MouseEvent).shiftKey, card: on.closest<HTMLElement>('.canvas-card')?.dataset.id, ...(pick && { piece: { id: pick.id, of: pick.of, thing: pick.thing, box: pick.box } }), line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
 }
-/** The click that ends a pan or a drag presses nothing. */
+/** The click that ends a pan or a drag presses nothing, a link neither: kept from it alone, the browser would follow it and load the page. */
 function noClick() {
   pressedOn = undefined
-  const nothing = (click: MouseEvent) => click.stopPropagation()
+  const nothing = (click: MouseEvent) => {
+    click.stopPropagation()
+    click.preventDefault()
+  }
   window.addEventListener('click', nothing, { capture: true })
-  setTimeout(() => window.removeEventListener('click', nothing, { capture: true }))
+  const over = () => {
+    window.removeEventListener('click', nothing, { capture: true })
+    window.removeEventListener('pointerdown', over, { capture: true })
+  }
+  // The next press is one of its own, also where a busy page is late with its timers.
+  window.addEventListener('pointerdown', over, { capture: true })
+  setTimeout(over)
 }
 function letGoOfGrip(how: 'cancel' | { x: number; y: number }) {
   const before = grip

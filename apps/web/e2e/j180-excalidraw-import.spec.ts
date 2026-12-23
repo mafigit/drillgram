@@ -292,8 +292,8 @@ test('J180 Far out, a drawing\'s text shows small, as the drawing does, where te
   await expect.poll(zoom).toBeLessThan(0.5)
   // Every line shows, as written, smaller than 10 px of the screen: the drawing's own size there.
   const panel = editor.element('Requirements')
-  for (const line of NOTES_LINES) await expect(panel.getByText(line)).toBeVisible()
-  const size = await editor.textOf(panel).evaluate((text) => parseFloat(getComputedStyle(text).fontSize))
+  for (const line of NOTES_LINES) await editor.expectText(panel, line)
+  const size = await editor.textSizeOf(panel)
   expect(size * (await zoom())).toBeLessThan(10)
   await expect.poll(() => editor.descriptionFaults()).toEqual([])
   // The text a person writes waits there, too long to read whole (J9, J98).
@@ -302,7 +302,7 @@ test('J180 Far out, a drawing\'s text shows small, as the drawing does, where te
   await editor.fitToScreen()
   await editor.clickCanvas()
   await expect.poll(zoom).toBeLessThan(0.5)
-  await expect(editor.element('Warehouse').getByText(long)).toBeHidden()
+  await editor.expectText(editor.element('Warehouse'), long, false)
   await expect(panel.getByText(NOTES_LINES[0]!)).toBeVisible()
   expect(consoleErrors).toEqual([])
 })

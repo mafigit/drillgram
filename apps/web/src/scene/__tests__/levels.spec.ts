@@ -56,6 +56,11 @@ describe('a run of text far out', () => {
   it('says what part of its piece it is, as it did', () => {
     expect(itemsAt([text({ part: 'text', data: { a: 'b' } })], 'names')).toEqual([bar({ part: 'text', data: { a: 'b' } })])
   })
+  it('is none of a drawing: its text shows as it was drawn, however far out (J180)', () => {
+    const drawn = (key: string): DisplayItem => ({ type: 'group', data: { [key]: '' }, items: [text({})] })
+    for (const key of ['drawn', 'drawn-text']) expect(itemsAt([drawn(key)], 'names')).toEqual([drawn(key)])
+    expect(itemsAt([drawn('open')], 'names')).not.toEqual([drawn('open')])
+  })
   it('is one in a group too, and what is no text stays as it is', () => {
     const line: DisplayItem = { type: 'line', x1: 0, y1: 0, x2: 1, y2: 1 }
     const group = (items: DisplayItem[]): DisplayItem => ({ type: 'group', at: { x: 1, y: 2 }, items })

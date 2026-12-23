@@ -49,10 +49,9 @@ const ON_A_PHONE = /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes
  */
 const NOT_ON_THE_PAINTED = [WITHOUT_A_SERVER, /j(80|135)-[^/]*\.spec\.ts$/]
 /**
- * What waits of the journeys it plays, by name, and for what: a drawing's text far out, a bar there so far
- * (J180); and four look at the viewer, which is not the editor's canvas (J92, J98, J101, J130).
+ * What waits of the journeys it plays, by name: four look at the viewer, which is not the editor's canvas.
  */
-const WAITS = /J180 Far out, a drawing|J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions|J130 .* on (Vue Flow|the display list)$/
+const WAITS = /J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions|J130 .* on (Vue Flow|the display list)$/
 if (PAINTED) {
   if (asked.some((name) => !ON_THE_CANVAS.includes(name))) throw new Error(`The projects ${ON_THE_CANVAS.join(', ')} run on a build of their own: ask for them alone.`)
   Object.assign(process.env, { VITE_DISPLAY_CANVAS: '1', VITE_CORE_LOG: '1', VITE_CORE_CANVAS: '1' })

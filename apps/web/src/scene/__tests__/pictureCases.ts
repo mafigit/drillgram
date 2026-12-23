@@ -381,6 +381,15 @@ export const PICTURE_CASES: PictureCase[] = [
     view: ROOT_VIEW_ID,
   },
   {
+    why: 'texts of a drawing on every look a card has, of one line and longer than their card',
+    workspace: workspaceOf(
+      ['One line', Array.from({ length: 12 }, (_, i) => `- line ${i} of [many](https://a.example)`).join('\n')].flatMap((description, i) =>
+        [{}, { kind: 'code', technology: 'Go struct' }, { uml: { metaclass: 'Class' } }, { sysml: { metaclass: 'PartUsage' } }, { shape: 'table' }, { shape: 'cylinder', fill: 'yellow' }].map((look, at) => box(`t${i}${at}`, { kind: 'box', name: 'Requirements', description, drawnText: true, ...look })),
+      ),
+    ),
+    view: ROOT_VIEW_ID,
+  },
+  {
     why: 'cards kept as drawn: a path, an ellipse, texts, an image, dashed and pale, larger and thinner than their card',
     workspace: workspaceOf(
       [

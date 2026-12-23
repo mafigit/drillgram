@@ -124,7 +124,7 @@ describe('a card far out', () => {
         const cut = now.find(({ full }) => full !== undefined)
         const whole = (runs: readonly Run[]) => (runs.find(({ full }) => full !== undefined)?.full ?? joined(runs)).replace(/\s/g, '')
         if (now.length > 0 && !cut) expect(joined(now).replaceAll('-', ''), where).toBe(whole(was).replaceAll('-', ''))
-        for (const text of [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'group' && item.part === 'text' && near.data!.shape !== 'stickyNote' ? [item] : []))) expect(text.full, `${where}: a text is whole or it waits`).toBeUndefined()
+        for (const text of [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'group' && item.part === 'text' && near.data!.shape !== 'stickyNote' && item.data?.['drawn-text'] === undefined ? [item] : []))) expect(text.full, `${where}: a text is whole or it waits`).toBeUndefined()
       }
     }
   })
@@ -202,6 +202,27 @@ describe('a card far out', () => {
     }
     // Further out than its letters are read: none.
     for (const id of ['short', 'code', 'class']) expect(said(id, 0.29)).toEqual([])
+  })
+
+  it('says the text of a drawing as it was drawn, small, and as much of it as there is room for (J180)', () => {
+    const said = 'Sells books and keeps them'
+    const long = Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n\n')
+    const looks = [{ id: 'plain' }, { id: 'code', kind: 'code', technology: 'Go struct' }, { id: 'class', uml: { metaclass: 'Class' } }, { id: 'table', shape: 'table' }]
+    const drawn = (more: object) => boxes(looks.map((look) => ({ name: 'Shop', ...look, ...more })), { width: 260, height: 220 })
+    const texts = (view: LiveView, id: string, zoom: number) => runsOf(cardAt(view, id, zoom).items, 'text')
+    const [small, full, ours] = [drawn({ description: said, drawnText: true }), drawn({ description: long, drawnText: true }), drawn({ description: long })]
+    for (const { id } of looks) {
+      const [near, nearLong] = [texts(small, id, 1), texts(full, id, 1)]
+      expect(near.length, id).toBeGreaterThan(0)
+      for (const zoom of ZOOMS) {
+        const where = `${id} at ${zoom}`
+        expect(texts(small, id, zoom).map(({ text, size }) => ({ text, size })), where).toEqual(near.map(({ text, size }) => ({ text, size })))
+        const some = texts(full, id, zoom)
+        expect(some.length, where).toBeGreaterThan(0)
+        expect(some.map(({ text }) => text), where).toEqual(nearLong.slice(0, some.length).map(({ text }) => text))
+        expect(texts(ours, id, zoom), `${where}, of ours`).toEqual([])
+      }
+    }
   })
 
   it('has its kind as a chip on its corner as large as its name can be, its top edge in that colour, and where it opens there too; a badge at its foot where it has parts', () => {

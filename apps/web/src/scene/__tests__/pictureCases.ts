@@ -173,7 +173,29 @@ export const PICTURE_CASES: PictureCase[] = [
     view: ROOT_VIEW_ID,
   },
   {
-    why: 'containers on an interconnection view: what stands in them shows through, unless they have a colour, and their name is one line at the top',
+    why: 'names longer than a line of their card: over all the lines they take, broken where one of their words begins, a word too long cut off, but on a code element',
+    workspace: workspaceOf(
+      [
+        ...['A name that goes on for far longer than the two lines there are on a card for it', 'Donaudampfschifffahrtsgesellschaft', 'Orders', 'CustomerRelationshipPlatformGateway', 'the-payment/settlement_service.of.everyone in the north'].flatMap((name, i) => [
+          box(`box${i}`, { name, kind: 'container', technology: 'Go', description: 'Sells.' }),
+          box(`code${i}`, { name, kind: 'code', technology: i % 2 === 0 ? 'Go struct' : 'Java interface', icons: ['go'] }),
+          box(`class${i}`, { name, uml: { metaclass: 'Class', ...(i % 2 === 0 && { isAbstract: true }), attributes: [{ name: 'id' }] }, icons: i === 1 ? ['go'] : [] }),
+          box(`table${i}`, { name, shape: 'table', columns: [{ name: 'id', type: 'int', key: 'primary' }], description: 'Kept.' }),
+          box(`iconed${i}`, { name, icons: ['go', 'rust'] }),
+        ]),
+        box('codeClass', { name: 'Order', kind: 'code', technology: 'Java class', uml: { metaclass: 'Class', attributes: [{ name: 'id' }] }, description: 'id\n---\nsave()' }),
+        box('codeAbstract', { name: 'APaymentOfAnOrderInTheShop', kind: 'code', technology: 'Java interface', uml: { metaclass: 'Class', stereotypes: ['entity'], operations: [{ name: 'pay', isAbstract: true }] }, icons: ['go'] }),
+        box('codePart', { name: 'engine', kind: 'code', technology: 'Go struct', sysml: { metaclass: 'PartUsage', type: 'Engine' } }),
+        box('digits', { name: 'PaymentsOfYear2026PlatformGateway' }),
+        box('codeTwo', { name: 'Shop', kind: 'code', technology: 'Go struct', icons: ['go', 'rust'] }),
+      ],
+      [],
+    ),
+    view: ROOT_VIEW_ID,
+    icons: ['go', 'rust'],
+  },
+  {
+    why: 'containers on an interconnection view: what stands in them shows through, unless they have a colour, and their name is at the top',
     workspace: workspaceOf(
       [
         box('car', { sysml: { metaclass: 'PartUsage', type: 'Car' } }),

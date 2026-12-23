@@ -191,6 +191,60 @@ describe('the texts of a live picture', () => {
     expect([node.rect!.x + 220 - count.x, node.rect!.y + 140 - count.y]).toEqual([9, 9])
   })
 
+  it('are a name over all the lines it takes, broken where the page breaks it, and a word too long for its line cut off at the card', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('names longer'))!)
+    const titleOf = (id: string) => textsOf(partIn(pieceOf(picture, `card:${id}`).items, 'title'))
+    // 9 px a letter, in the 200 px between the borders and the padding of a card of 220, less 12 px a side on a class.
+    const long = titleOf('box0')
+    expect(long.map((one) => one.text)).toEqual(['A name that goes on', 'for far longer than', 'the two lines there', 'are on a card for it'])
+    expect(long.slice(1).map((one, at) => one.y - long[at]!.y)).toEqual([18.75, 18.75, 18.75])
+    expect(long.every((one) => one.anchor === 'middle' && one.full === undefined)).toBe(true)
+    // What stands under it moves down with it.
+    const [short, tall] = ['class2', 'class0'].map((id) => pieceOf(picture, `card:${id}`))
+    const idOf = (piece: Piece) => onlyText(piece, 'compartment').y - piece.rect!.y
+    expect(idOf(tall!) - idOf(short!)).toBeCloseTo((titleOf('class0').length - 1) * 18.75)
+    expect(titleOf('box3').map((one) => one.text)).toEqual(['Customer', 'Relationship', 'PlatformGateway'])
+    expect(titleOf('box4').map((one) => one.text)).toEqual(['the-payment/', 'settlement_service.', 'of.everyone in the', 'north'])
+
+    // One word is cut off where the card ends and starts at its left; a code element's breaks anywhere.
+    for (const [id, pad] of [['box1', 0], ['class1', 12], ['table1', 12]] as const) {
+      const piece = pieceOf(picture, `card:${id}`)
+      const [cutOff] = partIn(piece.items, 'title') as Extract<DisplayItem, { type: 'group' }>[]
+      expect(cutOff, id).toMatchObject({ type: 'group', full: 'Donaudampfschifffahrtsgesellschaft', clip: { x: -pad, y: 0, height: 18.75 } })
+      expect(titleOf(id)[0], id).toMatchObject({ text: 'Donaudampfschifffahrtsgesellschaft', x: 0, anchor: 'start' })
+    }
+    expect(titleOf('code1').length).toBeGreaterThan(1)
+    expect(titleOf('code1').map((one) => one.text).join('')).toBe('Donaudampfschifffahrtsgesellschaft')
+  })
+
+  it('have on a class that is a code element what it is on top and its badge beside its name', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('names longer'))!)
+    const yOf = (id: string, part: string) => Math.min(...textsOf(partIn(pieceOf(picture, `card:${id}`).items, part)).map((one) => one.y - pieceOf(picture, `card:${id}`).rect!.y))
+    // 2 px and a line of 12.5 for what it is, 4 under it, then the 8 over a name.
+    expect(yOf('codeClass', 'type')).toBeCloseTo(1 + 2 + 9)
+    expect(yOf('codeClass', 'title')).toBeCloseTo(1 + 18.5 + 8 + 14)
+    const card = pieceOf(picture, 'card:codeClass')
+    const [badge, title] = [onlyText(card, 'icon'), onlyText(card, 'title')]
+    expect(badge.text).toBe('C')
+    // The badge, a gap, its language's icon, a gap; the name's own room of 12 px.
+    expect(title.x - (title.width! / 2) - (badge.x - 9)).toBeCloseTo(18 + 6 + 18 + 6 + 12)
+    // The same on a plain code element, whose name has no room of its own, and with two icons, the second over the first's edge.
+    const plain = pieceOf(picture, 'card:codeTwo')
+    const [one, two] = partIn(plain.items, 'icon').filter((item) => item.type === 'image') as Extract<DisplayItem, { type: 'image' }>[]
+    expect(two!.x - one!.x).toBe(18 - 8)
+    expect(onlyText(plain, 'title').x - onlyText(plain, 'title').width! / 2 - (two!.x + 18)).toBeCloseTo(6)
+  })
+
+  it('start at the left of their room where a line is cut short, as the page has them', () => {
+    const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('texts cut short'))!
+    const picture = drawn(workspace)
+    const card = pieceOf(picture, 'card:u')
+    const keywords = onlyText(card, 'keywords')
+    expect(keywords.full).toBeDefined()
+    expect([keywords.anchor, keywords.x - card.rect!.x]).toEqual(['start', 13])
+    expect(textsOf(partIn(card.items, 'title')).map((one) => one.anchor)).toEqual(['middle', 'middle', 'middle'])
+  })
+
   it('of a timing diagram start at the left of their room, as the page has them', () => {
     const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('a timing diagram'))!)
     const band = picture.pieces.find((piece) => piece.of === 'timeline' && piece.name === 'Shop')!
@@ -211,7 +265,8 @@ describe('the texts of a live picture', () => {
     const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('texts cut short'))!
     const picture = drawn(workspace)
     const fullIn = (id: string, part: string) => textsOf(partIn(pieceOf(picture, id).items, part)).map((one) => one.full)
-    expect(fullIn('card:n', 'title')).toEqual([undefined, 'A name that goes on for far longer than the two lines there are on a card for it'])
+    // A name takes all the lines it needs.
+    expect(fullIn('card:n', 'title').filter((full) => full !== undefined)).toEqual([])
     expect(fullIn('card:n', 'type')).toEqual(['Container: A technology that is as long as the name is'])
     expect(fullIn('group:g1', 'title')).toEqual(['A group whose name is longer than its frame is wide, which takes some words to say'])
     expect(fullIn('group:g1', 'type')).toEqual(['[A type that is as long as that name, near enough, to be cut as well]'])
@@ -359,7 +414,11 @@ describe('the signs of the canvas in a live picture', () => {
     const ground = (piece: Piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'rect' && item.stroke !== undefined ? [item] : []))[0]!
     expect(cards.filter((card) => card.data?.container === 'true').map((card) => ground(card).fillOpacity)).toEqual([0.4, undefined, 0.4])
     expect(cards.filter((card) => !card.data?.container).map((card) => ground(card).fillOpacity)).toEqual([undefined, undefined, undefined])
-    expect(onlyText(cards.find((card) => card.data?.container && card.name!.startsWith('A plain'))!, 'title')).toMatchObject({ full: 'A plain box with a name that runs on for longer than its card is wide' })
+    const long = cards.find((card) => card.data?.container && card.name!.startsWith('A plain'))!
+    const lines = textsOf(partIn(long.items, 'title'))
+    expect(lines.map((one) => one.text).join(' ')).toBe('A plain box with a name that runs on for longer than its card is wide')
+    // At its top: the first line 17 px under it, 14 px to its letters' ground.
+    expect(lines[0]!.y - long.rect!.y).toBeCloseTo(1 + 16 + 14)
   })
 
   it('has the figures of a card kept as drawn', () => {

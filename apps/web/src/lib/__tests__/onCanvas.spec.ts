@@ -190,6 +190,17 @@ describe('the log on the core for a canvas', () => {
     expect(now()).toEqual(['Shop', 'Bank', 'Mail'])
   })
 
+  it('hears that the diagram is drawn from the canvas that draws it, and says it to who waits for that', async () => {
+    const { canvas } = (await opened()).log
+    const heard = vi.fn()
+    void canvas!.drawn.then(heard)
+    await Promise.resolve()
+    expect(heard).not.toHaveBeenCalled()
+    canvas!.isDrawn()
+    await canvas!.drawn
+    expect(heard).toHaveBeenCalledOnce()
+  })
+
   it('has no such place in a build without that core', async () => {
     vi.stubEnv('VITE_CORE_CANVAS', '')
     expect((await opened()).log.canvas).toBeUndefined()

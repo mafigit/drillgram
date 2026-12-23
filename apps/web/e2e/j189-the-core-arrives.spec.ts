@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, Route } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
+import { PAINTED } from './support/asked.ts'
 
 // J189 The core arrives with the app: docs/journeys.md#j189-the-core-arrives-with-the-app
 // The builds of the journeys await the core before a workspace opens (VITE_CORE_LOG, e2e/serve).
@@ -10,7 +11,7 @@ test.skip(process.env.VITE_CORE_LOG === '0', 'The app is built without the core'
 test.use({ coreLoads: false })
 
 const CORE = /\/assets\/drillgram_small-[^/]+\.wasm(\?.*)?$/
-/** What a page needs of the core to draw and edit a diagram by it (VITE_CORE_CANVAS): in the build of `e2e/serve-browser`. */
+/** What a page needs of the core to draw and edit a diagram by it (VITE_CORE_CANVAS): in the build of `e2e/serve-browser`, and in those of the canvas that paints. */
 const CANVAS = /\/assets\/drillgram_canvas-[^/]+\.wasm(\?.*)?$/
 const OPENING = 'Opening the workspace. Drillgram is still loading.'
 
@@ -276,7 +277,7 @@ test('J189 The core goes out packed and is kept, and the notices name what is co
 })
 
 test.describe("the core's part for a canvas", () => {
-  test.skip(({ server }) => server || process.env.VITE_CORE_CANVAS === '0', 'This build does not hold it')
+  test.skip(({ server }) => (server && !PAINTED) || process.env.VITE_CORE_CANVAS === '0', 'This build does not hold it')
   // It waits for a network, and the checks run on a machine without one but its own (bin/ci-check),
   // where a browser says that there is none.
   test.beforeEach(({ context }) => context.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => true })))
@@ -324,8 +325,8 @@ test.describe("the core's part for a canvas", () => {
 
     const answer = await request.get(asked[0]!)
     expect(answer.headers()['content-type']).toBe('application/wasm')
-    // Not in the copy for use without a network: it is past what that takes of one file.
-    expect(await (await request.get('/sw.js')).text()).not.toContain('drillgram_canvas')
+    // In the copy for use without a network only where a diagram is edited by it: it is large.
+    expect((await (await request.get('/sw.js')).text()).includes('drillgram_canvas')).toBe(PAINTED)
     expect(consoleErrors).toEqual([])
   })
 

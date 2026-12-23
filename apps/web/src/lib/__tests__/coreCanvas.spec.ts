@@ -38,7 +38,10 @@ beforeEach(async () => {
   vi.stubGlobal('requestAnimationFrame', (then: FrameRequestCallback) => frames.push(then))
   vi.stubGlobal('requestIdleCallback', (then: () => void) => quiet.push(then))
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
 
 /** The browser paints a frame, then has a quiet moment. */
 async function paints() {
@@ -116,7 +119,7 @@ describe("the core's canvas build", () => {
   })
 
   /** The log of the open workspace, as the store has it (lib/onCanvas.ts). */
-  const aLog = () => ({ place: shallowRef(), gone: ref(false), moveTo: vi.fn<OnCanvas['moveTo']>(async () => {}), stay: vi.fn() })
+  const aLog = (drawn = Promise.resolve()) => ({ place: shallowRef(), gone: ref(false), drawn, isDrawn: vi.fn(), moveTo: vi.fn<OnCanvas['moveTo']>(async () => {}), stay: vi.fn() })
 
   it('takes over the log of the workspace once it is there, in the quiet moments of the browser', async () => {
     const log = aLog()
@@ -158,6 +161,22 @@ describe("the core's canvas build", () => {
     Reflect.deleteProperty(globalThis, 'requestIdleCallback')
     await pace.pause()
     expect(log.stay).not.toHaveBeenCalled()
+  })
+
+  // Its part of the app comes after the editor, and its picture waits for the fonts of the page.
+  it('waits for the canvas that paints until its picture is there', async () => {
+    vi.stubEnv('VITE_DISPLAY_CANVAS', '1')
+    let isDrawn = () => {}
+    const started = canvas.startCanvas(aLog(new Promise((resolve) => (isDrawn = resolve))))
+    await goesOn()
+    await drawn()
+    expect(asked).not.toHaveBeenCalled()
+    isDrawn()
+    await goesOn()
+    expect(asked).not.toHaveBeenCalled()
+    await drawn()
+    await started
+    expect(asked).toHaveBeenCalledOnce()
   })
 
   // Taken up before the core was there, and held still since: nothing says so any more by then.

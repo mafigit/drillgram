@@ -1,12 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 /** A CSS family as the browser gives it, without its quotes. */
 const unquoted = (family: string) => family.replace(/["']/g, '').trim()
-
-/** The first family of an element's computed `font-family`. */
-const familyOf = async (locator: Locator) => unquoted((await locator.evaluate((element) => getComputedStyle(element).fontFamily)).split(',')[0]!)
 
 // J188 The page draws text with the fonts the core measures with: docs/journeys.md#j188-the-page-draws-text-with-the-fonts-the-core-measures-with
 test('J188 A card and its code text are drawn in the static Geist and Geist Mono the core measures with, and the SVG carries them', async ({ editor, page, consoleErrors }) => {
@@ -24,11 +20,11 @@ test('J188 A card and its code text are drawn in the static Geist and Geist Mono
 
   // A card's name and text in Geist, its type line and a class's members in Geist Mono: the
   // static families, never the variable font, which the page does not declare at all.
-  await expect.poll(() => familyOf(editor.nameOf(shop))).toBe('Geist Static')
-  expect(await familyOf(editor.textOf(shop))).toBe('Geist Static')
-  expect(await familyOf(shop.getByTestId('card-type'))).toBe('Geist Mono Static')
+  await expect.poll(() => editor.familyOf(shop, 'Shop')).toBe('Geist Static')
+  expect(await editor.familyOf(shop, 'Takes the orders')).toBe('Geist Static')
+  expect(await editor.familyOf(shop, 'Container: Go')).toBe('Geist Mono Static')
   await expect(order.getByText('Total Money')).toBeVisible()
-  expect(await familyOf(order.getByText('Total Money'))).toBe('Geist Mono Static')
+  expect(await editor.familyOf(order, 'Total Money')).toBe('Geist Mono Static')
 
   // The faces of what is drawn have loaded: Latin at the weights of the name (600), the text (400)
   // and the type line (Mono 400); one face a weight and a subset, each with its range.

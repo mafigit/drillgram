@@ -75,9 +75,7 @@ test('J184 A set in a space is for all its workspaces, and a picked icon stays w
   await home.go('Browse')
   await home.moveToSpace(home.list('All workspaces'), 'Checkout', 'No space')
   await page.goto(checkout)
-  const kept = editor.element('Payments').getByRole('img', { name: 'demo:leaf' })
-  await expect(kept).toBeVisible()
-  await expect.poll(() => kept.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  await editor.expectIconDrawn(editor.element('Payments'), 'demo:leaf')
   // Out of the space, its library is not offered any more: only what the workspace holds.
   await editor.openIconPicker('Storefront')
   await editor.iconPicker.getByRole('group', { name: 'Icon set' }).getByRole('button', { name: 'Demo Icons' }).click()

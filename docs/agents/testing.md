@@ -85,14 +85,15 @@ Every change is test-driven. No production code without a failing test that dema
   the log keeps belongs on its list.
 - `pnpm test:e2e --project=canvas` builds the editor on the canvas that paints its diagram itself
   (`VITE_DISPLAY_CANVAS`, with `VITE_CORE_LOG` and `VITE_CORE_CANVAS`, #119; off in all that ships) and
-  plays the journeys that canvas can do so far, named in `playwright.config.ts` (`ON_THE_PAINTED`), in
+  plays all journeys but those named in `playwright.config.ts` with the reason (`NOT_ON_THE_PAINTED`), in
   Chromium; `canvas-webkit` and `canvas-tablet` play the same, on GitHub alone, and `canvas-phone` there
-  those journeys of `phone` that are about the canvas. The list only grows, and
-  a journey on it is the same one as on Vue Flow, with no expectation less; what of a file waits is
+  what `phone` plays. A new journey is played there too, without a word in the configuration. That list only shrinks, and
+  a journey is the same one as on Vue Flow, with no expectation less; what of a file waits is
   named under `WAITS`. The four want a build of their own, so they are asked for by name; which canvas
-  it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`). A test that moves
+  it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`), and which device a run is
+  on `device()` says (`support/device.ts`): never ask for a project by its name, `phone` is not `canvas-phone`. A test that moves
   something by the mouse itself waits for `editor.takesHands()` first: the core that does it comes
-  after the diagram is drawn. How a card or a line looks (its colour, its dashes, how far it has stepped
+  after the diagram is drawn. How a card or a line looks (its colour, its font, its dashes, how far it has stepped
   back) is asked of `editor.drawn(…)`: on that canvas it is painted, and the element with its name shows
   none of it.
 - Every page of a journey has its CSS motion switched off (`e2e/fixtures.ts`). A test about motion

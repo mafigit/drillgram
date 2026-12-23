@@ -512,10 +512,21 @@ export class DiagramEditor {
     return this.shapeOf(card).evaluate((ground) => getComputedStyle(ground).backgroundColor)
   }
 
+  /** Words of a card as they are drawn, by themselves. */
+  private async wordsDrawn(card: Locator, words: string): Promise<Locator> {
+    if (!this.paints) return card.getByText(words, { exact: true })
+    return (await this.drawn(card)).locator('text, tspan', { hasText: new RegExp(`^\\s*${words}\\s*$`) }).last()
+  }
+
   /** The colour the words of a card are drawn in, by the words. */
   async inkOf(card: Locator, words: string): Promise<string> {
-    if (this.paints) return (await this.drawn(card)).locator('text, tspan', { hasText: new RegExp(`^\\s*${words}\\s*$`) }).last().evaluate((text) => getComputedStyle(text).fill)
-    return card.getByText(words, { exact: true }).evaluate((text) => getComputedStyle(text).color)
+    return (await this.wordsDrawn(card, words)).evaluate((text) => getComputedStyle(text)[text instanceof SVGElement ? 'fill' : 'color'])
+  }
+
+  /** The font family the words of a card are drawn in, by the words: the first of those named, without quotes. */
+  async familyOf(card: Locator, words: string): Promise<string> {
+    const families = await (await this.wordsDrawn(card, words)).evaluate((text) => getComputedStyle(text).fontFamily)
+    return families.split(',')[0]!.replace(/["']/g, '').trim()
   }
 
   /** An icon is on a card or a frame, and its picture has come; `drawnAs`: the icon's own title, where what it stands on calls it otherwise. */

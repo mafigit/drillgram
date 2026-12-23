@@ -302,6 +302,7 @@ import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, ty
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
+import { useLaying } from '../composables/useLaying'
 import { foundObjects } from '../lib/foundObjects'
 import { laidOnPage } from '../lib/lineRouter'
 import type { Routes } from 'tidy-layout'
@@ -2384,6 +2385,7 @@ const outsideCards = computed(() => {
   return outsideOf(workspace.value, viewId.value, boxes)
 })
 
+const NO_FRAME_LINES: LaidLines = new Map()
 /** What the frame's connections are laid for now: laid here when they are few, else `lay` hands it to the worker, as `lineWork` does. */
 const frameLineWork = computed(() => {
   const frame = boundary.value
@@ -2409,12 +2411,8 @@ const frameLineWork = computed(() => {
   }
   return { lay }
 })
-/** The routes of the frame's connections the worker laid last, by their key. */
-const frameLaidInBackground = shallowRef<LaidLines>(new Map())
 /** The routes of the frame's connections, by their key: laid here, else as the worker laid them last (`boundaryLinks` takes one only where it still joins its card and the frame). */
-const frameRoutes = computed((): LaidLines => frameLineWork.value?.laid ?? (frameLineWork.value ? frameLaidInBackground.value : new Map()))
-/** The frame's connections are being laid anew in the worker. */
-const layingFrameLines = ref(false)
+const frameRoutes = computed((): LaidLines => frameLineWork.value?.laid ?? (frameLineWork.value ? frameLaidInBackground.value : NO_FRAME_LINES))
 
 /** The frame's connections as drawn (scene/frameLines.ts). */
 const boundaryLinks = computed(() => {
@@ -2822,35 +2820,8 @@ const lineWork = computed(() => {
   }
   return { lay, ends }
 })
-/** The lines as the worker last laid them, for the newest ask; until then as they were. */
-const laidInBackground = shallowRef(NO_LINES)
-/** The lines are being laid anew in the worker: the canvas says so (`aria-busy`) until it answers. */
-const layingLines = ref(false)
-let layings = 0
-watch(
-  lineWork,
-  async (work) => {
-    const mine = ++layings
-    if (!work?.lay) {
-      layingLines.value = false
-      return
-    }
-    layingLines.value = true
-    let laid: typeof NO_LINES | undefined
-    try {
-      laid = await work.lay()
-    } catch (error) {
-      // The connectors then run from card to card with one bend at most, not around other cards.
-      console.warn('The layout engine could not route the connectors:', error)
-      laid = NO_LINES
-    }
-    // A newer ask overtook this one: its answer comes.
-    if (mine !== layings || !laid) return
-    laidInBackground.value = laid
-    layingLines.value = false
-  },
-  { immediate: true },
-)
+/** The lines as the worker last laid them, and whether they are being laid anew: the canvas says so (`aria-busy`) until it answers. */
+const { laid: laidInBackground, laying: layingLines } = useLaying(() => lineWork.value, NO_LINES, 'the connectors')
 /**
  * The lines' routes and their labels' places. Of those the worker laid, only the ones that still
  * run between their cards where they stand: until its answer to the newest ask comes, one laid
@@ -2870,30 +2841,7 @@ const routing = computed((): typeof NO_LINES => {
 })
 const routes = computed(() => routing.value.found)
 // The frame's lines are laid once the diagram's are known: the frame reaches around those (`boundary`).
-let frameLayings = 0
-watch(
-  frameLineWork,
-  async (work) => {
-    const mine = ++frameLayings
-    if (!work?.lay) {
-      layingFrameLines.value = false
-      return
-    }
-    layingFrameLines.value = true
-    let laid: LaidLines | undefined
-    try {
-      laid = await work.lay()
-    } catch (error) {
-      // The connectors then run from card to frame with one bend at most.
-      console.warn('The layout engine could not route the connectors to the frame:', error)
-      laid = new Map()
-    }
-    if (mine !== frameLayings || !laid) return
-    frameLaidInBackground.value = laid
-    layingFrameLines.value = false
-  },
-  { immediate: true },
-)
+const { laid: frameLaidInBackground, laying: layingFrameLines } = useLaying(() => frameLineWork.value, NO_FRAME_LINES, 'the connectors to the frame')
 /**
  * The view's lines are not where they will be: they are being laid in the worker, or the engine
  * itself is still loading and they run straight, with their labels where nobody looked for a place.

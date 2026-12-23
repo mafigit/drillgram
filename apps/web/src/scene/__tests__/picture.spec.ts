@@ -632,6 +632,16 @@ describe('the signs of the canvas in a live picture', () => {
     }
   })
 
+  it('sets the name of an inline interaction in the middle beside its tag, and its messages within its border', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('cards without room'))!)
+    const talk = pieceOf(picture, 'card:someTalk')
+    const { x, y, width } = talk.rect!
+    // The card's border and 12 px beside its name, 2.25rem more on the left; the border and 16 px over it.
+    expect(onlyText(talk, 'title')).toMatchObject({ anchor: 'middle', x: x + (1 + 12 + 36 + width - 12 - 1) / 2 })
+    expect(onlyText(talk, 'title').y - y).toBeCloseTo(1 + 16 + 14, 0)
+    expect(onlyText(talk, 'compartment')).toMatchObject({ anchor: 'start', x: x + 1 + 9.6 })
+  })
+
   it('shows what stands in a container through it, whatever its card looks like', () => {
     const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('other containers'))!)
     const grounds = picture.pieces.filter((piece) => piece.data?.container === 'true').map((piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'rect' && item.x === piece.rect!.x && item.height === piece.rect!.height ? [item.fillOpacity] : [])))

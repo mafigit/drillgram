@@ -794,7 +794,7 @@ const resized = ({ params }: OnResizeEnd) => {
     <div
       ref="body"
       class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1"
-      :class="[writing === 'text' ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center', drawing && !writing && 'sr-only']"
+      :class="[writing === 'text' ? 'justify-start pt-3' : isIconNode || data.holds ? 'justify-start' : 'justify-center', drawing && !writing && 'sr-only']"
     >
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
       <!-- An actor (SysML 7/10): a stick figure over its keyword. -->

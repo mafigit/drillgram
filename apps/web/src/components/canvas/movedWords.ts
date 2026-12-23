@@ -22,7 +22,7 @@ const short = (name: string) => (name.length > LONG ? `${name.slice(0, LONG).tri
 function wayOf({ x, y }: Point): string {
   const [across, down] = [{ far: Math.abs(x), way: x < 0 ? 'left' : 'right' }, { far: Math.abs(y), way: y < 0 ? 'up' : 'down' }]
   const [most, least] = across.far >= down.far ? [across, down] : [down, across]
-  return least.far > 0 && 2 * least.far >= most.far ? `${most.way} and ${least.way}` : most.way
+  return 2 * least.far >= most.far ? `${most.way} and ${least.way}` : most.way
 }
 
 /** How far apart two cards are across and down; less than nothing where they lie over each other that way. */

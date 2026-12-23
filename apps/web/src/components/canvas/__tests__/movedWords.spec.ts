@@ -16,6 +16,7 @@ describe('what is said of cards that were moved', () => {
     expect(moved([0, 48], [12, 0])).toBe('"Shop" moved up.')
     expect(moved([0, 0], [48, 24])).toBe('"Shop" moved right and down.')
     expect(moved([48, 48], [24, 0])).toBe('"Shop" moved up and left.')
+    expect(moved([48, 48], [0, 0])).toBe('"Shop" moved left and up.')
   })
 
   it('says beside which card it stands now: the nearest, and on which side of that', () => {
@@ -34,6 +35,10 @@ describe('what is said of cards that were moved', () => {
     expect(moved([0, 0], [48, 0], at('b', 300, 0, 'n'.repeat(40)))).toBe(`"Shop" moved right, left of "${'n'.repeat(40)}".`)
     expect(moved([0, 0], [48, 0], at('b', 300, 0, 'n'.repeat(41)))).toBe('"Shop" moved right.')
     expect(moved([0, 0], [48, 0], at('b', 300, 0, ''))).toBe('"Shop" moved right.')
+  })
+
+  it('names the one that went, where another in the hand stayed', () => {
+    expect(movedWords(before(at('a', 0, 0), at('b', 900, 0)), [at('a', 0, 0), at('b', 900, 48)])).toBe('"b" moved down.')
   })
 
   it('counts several, and names no neighbour of theirs', () => {

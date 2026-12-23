@@ -476,6 +476,12 @@ function secondTap(event: MouseEvent): boolean {
   return true
 }
 function onContextMenu(event: MouseEvent) {
+  // On a Mac, Ctrl and a press open the menu, and nobody tells of the hand that lets go: what it took goes back.
+  if (held.value) {
+    held.value = false
+    letGoOfGrip('cancel')
+    hands('up', [])
+  }
   const card = cardIn(event)?.dataset.id
   if (card === undefined && (lineIn(event) !== undefined || pickIn(event))) return
   event.preventDefault()
@@ -550,7 +556,7 @@ function taken(event: Event, at: { x: number; y: number }): Grip | undefined {
   // While they are arranged the cards are on their way elsewhere already.
   if (!props.take || moving.value?.how === 'thinking' || on.closest('button:not([data-pick]), a, input, textarea, select')) return undefined
   const pick = pickOn(on)
-  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: on.closest<HTMLElement>('.canvas-card')?.dataset.id, ...(pick && { piece: { id: pick.id, of: pick.of, thing: pick.thing, box: pick.box } }), line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
+  return props.take({ at, shift: (event as MouseEvent).shiftKey, adds: adds(event as MouseEvent), card: on.closest<HTMLElement>('.canvas-card')?.dataset.id, ...(pick && { piece: { id: pick.id, of: pick.of, thing: pick.thing, box: pick.box } }), line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
 }
 /** The click that ends a pan or a drag presses nothing, a link neither: kept from it alone, the browser would follow it and load the page. */
 function noClick() {
@@ -588,8 +594,8 @@ useEventListener(
 useEventListener(window, 'blur', () => letGoOfGrip('cancel'))
 onBeforeUnmount(() => letGoOfGrip('cancel'))
 useEventListener(pane, 'mousedown', (event: MouseEvent) => {
-  // The left button and the wheel's.
-  if (event.button > 1 || event.ctrlKey) return
+  // The left button and the wheel's; with Ctrl on a card only, which goes along with those selected.
+  if (event.button > 1 || (event.ctrlKey && !cardIn(event))) return
   // The wheel's would start to scroll by itself where there is anything to scroll.
   if (event.button === 1) event.preventDefault()
   pressed = onCanvas(event)

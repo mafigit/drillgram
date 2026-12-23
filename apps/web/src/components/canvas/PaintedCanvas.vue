@@ -237,7 +237,7 @@ function moveItem({ id, of, thing, box }: NonNullable<Taking['piece']>, at: Poin
 }
 
 /** A press on a card's handle draws a line, one on its corner or its side resizes it, one on a message or a state change moves it, one on a card is the card's, one beside them with Shift begins a band; every other moves the view. */
-function take({ at, card, piece, line, size, shift }: Taking): Grip | undefined {
+function take({ at, card, piece, line, size, shift, adds }: Taking): Grip | undefined {
   if (line && card !== undefined) return props.frozen ? undefined : drawFrom(card, at)
   if (size && card !== undefined) return props.frozen ? undefined : holding(new SizeInHand(card, size, at, onSize))
   const item = piece && moveItem(piece, at)
@@ -245,8 +245,6 @@ function take({ at, card, piece, line, size, shift }: Taking): Grip | undefined 
   if (card === undefined) {
     if (!shift) return undefined
     return bandInHand(at, {
-      core: () => inCore.value?.place.core,
-      gone: () => props.gone ?? false,
       camera: () => canvas.value!.camera,
       cards: () => props.nodes.map(({ id }) => ({ id, ...boxOf(id)! })),
       show: (now) => {
@@ -254,12 +252,11 @@ function take({ at, card, piece, line, size, shift }: Taking): Grip | undefined 
         band.value = now
       },
       select,
-      refuse: (why) => emit('refused', why),
     })
   }
   const node = props.nodes.find(({ id }) => id === card)
   if (props.frozen || props.still || !node || node.draggable === false) return undefined
-  return holding(new CardsInHand(card, at, onHand(props.several || shift)))
+  return holding(new CardsInHand(card, at, onHand(adds)))
 }
 
 /** What of which card is being written in place, by a second press on it. */

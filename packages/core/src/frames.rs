@@ -1423,6 +1423,56 @@ pub(crate) mod tests {
         serde_json::from_value(json!({ "model": model, "views": views })).expect("a workspace")
     }
 
+    /// Which views a change can have moved a frame on is told without a look at the others: a box
+    /// renamed cost more than half of what the whole change did, for the views with it on them and a
+    /// walk over all 591 (#119). Here the work is what those views hold, however many more there are.
+    #[test]
+    fn only_views_a_change_can_touch_are_gone_over() {
+        use crate::work::tests::{changes, large};
+        // Nothing a frame is drawn by is another now.
+        const UNSEEN: &[&str] = &[
+            "objectRenamed",
+            "objectEdited",
+            "objectTagged",
+            "connectionLabelled",
+            "connectionsRemoved",
+        ];
+        // Something of the one view is: the line brings a card beside its frame.
+        const ONE: &[&str] = &["objectsMoved", "cardResized", "cardsGrouped", "connected"];
+        let cost = |systems: usize| -> Vec<(String, usize)> {
+            let before = large(systems);
+            changes(systems)
+                .iter()
+                .map(|event| {
+                    let after = crate::events::apply_event(&before, event)
+                        .unwrap_or_else(|_| panic!("not applied: {event}"))
+                        .into_owned();
+                    // Where each box stands is written down: finding it is one look.
+                    for ws in [&before, &after] {
+                        ws.model
+                            .objects
+                            .iter()
+                            .for_each(|o| assert!(ws.model.object(&o.id).is_some()));
+                    }
+                    let work = crate::work::tests::work_of(|| {
+                        let kept = kept_clear_of_frames(&before, Cow::Borrowed(&after));
+                        assert!(kept.is_ok_and(|kept| *kept == after), "{event}");
+                    });
+                    (event["type"].as_str().expect("a kind").to_string(), work)
+                })
+                .collect()
+        };
+        let mut much = vec![];
+        for ((kind, small), (_, large)) in cost(6).into_iter().zip(cost(24)) {
+            if UNSEEN.contains(&kind.as_str()) && large > 1
+                || ONE.contains(&kind.as_str()) && large > small
+            {
+                much.push(format!("{kind}: {small}, then {large}"));
+            }
+        }
+        assert!(much.is_empty(), "{much:#?}");
+    }
+
     /// The frames of a view were all worked out anew for each of them after each change, and each was
     /// held against every card (#119).
     #[test]

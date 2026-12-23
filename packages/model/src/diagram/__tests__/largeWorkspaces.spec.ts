@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyEvent } from '../events'
 import { record, startHistory } from '../history'
-import { validateWorkspace } from '../workspace'
+import { keptClearOfFrames, validateWorkspace } from '../workspace'
 import type { Workspace } from '../workspace'
 import { SYSTEM_BOXES, largeWorkspace, plainChanges } from '../testing/largeWorkspace'
 
@@ -73,6 +73,35 @@ describe('a change of a large workspace', () => {
       })
       expect(large! / small!).toBeLessThan(MOST)
     })
+
+  it('goes over the frames of those views alone on which it can have moved one', () => {
+    /** The views whose cards are asked for, and how often anything is. */
+    const asked = (systems: number, change: string) => {
+      const ws = counting(largeWorkspace(systems))
+      const after = applyEvent(ws, plainChanges(systems)[change]!)
+      // Where each box stands is written down: finding it is one look.
+      keptClearOfFrames(ws, after)
+      const views = new Set<string>()
+      for (const view of new Set([...ws.views, ...after.views])) {
+        const { id, positions } = view
+        Object.defineProperty(view, 'positions', { enumerable: true, configurable: true, get: () => (views.add(id), reads++, positions) })
+      }
+      const cost = readsOf(() => expect(keptClearOfFrames(ws, after)).toBe(after))
+      return { views: [...views], cost }
+    }
+    // Nothing a frame is drawn by is another now: a look at what is another, and at no view but it.
+    for (const change of ['a box renamed', 'a box with a view of its own renamed', 'a box edited', 'a box tagged', 'a line labelled']) {
+      const { views, cost } = asked(LARGE, change)
+      expect(views, change).toEqual([])
+      expect(cost, change).toBeLessThan(10)
+    }
+    // Something of one view is (a line brings a card beside its frame, and takes it along): that one, however many more there are.
+    // (A box that comes, goes or is of another kind is looked for among the cards of every view.)
+    for (const change of ['a card moved', 'a card made larger', 'cards put in a frame', 'two boxes connected', 'a line deleted']) {
+      expect(asked(SMALL, change).views, change).toHaveLength(1)
+      expect(asked(LARGE, change).views, change).toHaveLength(1)
+    }
+  })
 
   it('is made once for the log, not once to see whether it changes anything and once more', () => {
     const event = plainChanges(SMALL)['a box added']!

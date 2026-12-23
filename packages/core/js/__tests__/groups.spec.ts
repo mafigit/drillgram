@@ -4,12 +4,17 @@
 // (groupWorld.ts), each changed twelve times: after each change every card stands where the model
 // has it, to the last digit.
 import { applyEvent, validateWorkspace } from '@drillgram/model'
-import { beforeAll, expect, it } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
 import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { drawnFor } from './byName'
+import { expectEveryViewToSaySo } from './everyView'
 import { groupChange, groupWorld } from './groupWorld'
+
+// Each change made here is made once more with every view gone over (everyView.ts).
+vi.mock('../../../model/src/diagram/workspace', async (original) => (await import('./everyView')).everyViewGoneOver(await original()))
+afterAll(() => expectEveryViewToSaySo({ changes: 1600, moved: 650 }))
 
 let core: SmallCore
 beforeAll(async () => {

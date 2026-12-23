@@ -165,6 +165,62 @@ describe('the frames of a view that a change does not touch', () => {
     const [was, is] = moved(ws, { type: 'objectMovedInto', object: 'Api', into: 'Store' }, 'inside-Api', 'Bank')
     expect(is!.y).toBeLessThan(was!.y)
   })
+
+  // What a frame is drawn by though no card stands elsewhere. Each of these is seen by one thing that
+  // the rule asks (`OF_A_BOX`, `OF_A_VIEW`, `framedAsBefore`); without that the card stays in the frame.
+  const CAR = 'inside-Car'
+  const NODE = 'inside-Node'
+  /** A card put right of the frame of a view, as near as it may be. */
+  const beside = (ws: Workspace, view: string, object: string) => {
+    const frame = frameOfView(ws, view)!
+    return played([{ type: 'objectPlaced', view, object, at: { x: frame.x + frame.width + CARD_GAP, y: 40 } }], ws)
+  }
+  const edited = (object: string, details: object) => ({ type: 'objectEdited', object, name: object, details })
+
+  /** A Car of an Engine with a port on its right side, whose name stands beside it, and a Bank there just clear of the frame. */
+  const car = () => {
+    const ws = openView(played([add(ROOT_VIEW_ID, 'box', 'Car'), add(ROOT_VIEW_ID, 'box', 'Bank')]), CAR)
+    const parts = [add(CAR, 'box', 'Engine', { x: 40, y: 40 }), { type: 'portAdded', view: CAR, object: 'Engine', name: 'p' }, edited('p', { sysml: { metaclass: 'PortUsage' }, uml: null })]
+    return beside(played(parts, ws), CAR, 'Bank')
+  }
+
+  /** A deployment node with an Api deployed in it, and what else is on the Overview. */
+  const node = (...others: unknown[]) => openView(played([add(ROOT_VIEW_ID, 'deploymentNode', 'Node'), add(ROOT_VIEW_ID, 'container', 'Api'), add(ROOT_VIEW_ID, 'box', 'Bank'), ...others]), NODE)
+  const place = (view: string, object: string, x: number) => ({ type: 'objectPlaced', view, object, at: { x, y: 40 } })
+  const artifact = edited('File', { uml: { metaclass: 'Artifact' } })
+
+  it.each<[string, () => Workspace, unknown, string]>([
+    ['the name of a port that stands beside it is longer', car, { type: 'objectRenamed', object: 'p', name: 'the port with the long name' }, CAR],
+    ['a port says its type beside it', car, edited('p', { sysml: { metaclass: 'PortUsage', type: 'ThePortWithTheLongName' } }), CAR],
+    [
+      'what is deployed in a node is deployed again: a UML artifact that was none for a while',
+      () => played([edited('File', { uml: null }), place(NODE, 'Bank', 600)], played([place(NODE, 'Api', 40), place(NODE, 'File', 1100)], node(add(ROOT_VIEW_ID, 'box', 'File'), artifact))),
+      artifact,
+      NODE,
+    ],
+    [
+      'the first view of a node has another box deployed in it, which this one shows too',
+      () => played([{ type: 'viewAdded', view: NODE, name: 'Second', copy: false }, place(NODE, 'Api', 40), place('view-1', 'Api', 40), place('view-1', 'Bank', 600), place('view-1', 'Far', 1100)], node(add(ROOT_VIEW_ID, 'container', 'Far'))),
+      place(NODE, 'Far', 360),
+      'view-1',
+    ],
+    [
+      'a card is deployed where it stands',
+      () => played([artifact], played([place(NODE, 'Api', 40), place(NODE, 'Bank', 600), place(NODE, 'File', 1100)], node(add(ROOT_VIEW_ID, 'box', 'File')))),
+      { type: 'changesApplied', label: 'Deployed', events: [{ type: 'cardsRemoved', view: NODE, objects: ['File'] }, place(NODE, 'File', 1100)] },
+      NODE,
+    ],
+    [
+      'a sticky note goes off the port on the frame it was stuck on',
+      () => played([{ ...add(CAR, 'box', 'Note', { x: 1100, y: 40 }), details: { shape: 'stickyNote' } }, { type: 'noteAttached', view: CAR, note: 'Note', object: 'q' }, { type: 'objectsMoved', view: CAR, moves: [{ object: 'Bank', to: { x: 600, y: 40 } }] }], played([{ type: 'portAdded', view: CAR, object: 'Car', name: 'q' }], car())),
+      { type: 'noteDetached', view: CAR, note: 'Note' },
+      CAR,
+    ],
+  ])('stand clear when %s', (_, world, event, view) => {
+    const ws = world()
+    const [was, is] = moved(ws, event as WorkspaceEvent, view, 'Bank')
+    expect(is).not.toEqual(was)
+  })
 })
 
 describe('the frame of a group', () => {

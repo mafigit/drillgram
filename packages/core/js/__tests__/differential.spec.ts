@@ -4,13 +4,18 @@
 // core does not apply yet is counted, not failed: the ratchet keeps that list.
 import { applyEvent } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
 import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { corpusCases } from './corpus'
 import { CRAFTED } from './crafted'
+import { expectEveryViewToSaySo } from './everyView'
 import NOT_PORTED from './notPorted.json'
+
+// Each change made here is made once more with every view gone over (everyView.ts).
+vi.mock('../../../model/src/diagram/workspace', async (original) => (await import('./everyView')).everyViewGoneOver(await original()))
+afterAll(() => expectEveryViewToSaySo({ changes: 13_000, moved: 90 }))
 
 let core: SmallCore
 beforeAll(async () => {

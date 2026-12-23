@@ -2794,10 +2794,9 @@ export function enclosingKeptClear(ws: Workspace, viewId: string, objectId: stri
  * too, and so does a sticky note. Nothing changes where no frame came over a card. Not for a
  * change that brings views as they were saved (`LOADS` in events.ts).
  */
-export function keptClearOfFrames(before: Workspace, after: Workspace): Workspace {
+export function keptClearOfFrames(before: Workspace, after: Workspace, isAsItWas = framedAsBefore(before, after)): Workspace {
   let ws = after
   const wasThere = new Map(before.views.map((view) => [view.id, view]))
-  const isAsItWas = framedAsBefore(before, after)
   for (const view of after.views) {
     if (view.flow || view.interaction || (view.scope === undefined && !view.groups?.length)) continue
     const was = wasThere.get(view.id)

@@ -7,13 +7,18 @@ import { applyEvent, diagramOfView, landscapeOf, parseWorkspace, sanitiseSvg, vi
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { largeWorkspace } from '../../../model/src/diagram/testing/largeWorkspace'
 import fc from 'fast-check'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
 import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { among, drawnFor, fewOf, noted, numberOf, picker } from './byName'
 import { corpusCases, namesAlone } from './corpus'
+import { expectEveryViewToSaySo } from './everyView'
 import { below } from './sideBySide'
+
+// Each change made here is made once more with every view gone over (everyView.ts).
+vi.mock('../../../model/src/diagram/workspace', async (original) => (await import('./everyView')).everyViewGoneOver(await original()))
+afterAll(() => expectEveryViewToSaySo({ changes: 5900, moved: 3000 }))
 
 let core: SmallCore
 beforeAll(async () => {

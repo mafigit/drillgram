@@ -11,16 +11,32 @@ const widths = new Map<string, number>()
 let context: CanvasRenderingContext2D | null | undefined
 
 // The app's font loads after the page: what was measured before it came is the width of another
-// font. When a font has come, everything is measured again, and what was worked out with the old
-// widths (the routes, the room for the labels) is worked out again: it read `measured`.
+// font. When a font has come, the texts are measured again; where a width changed, what was worked
+// out with the old ones (the routes, the room for the labels) is worked out again: it read
+// `measured`. The browser says so for every face that comes, another weight's or alphabet's too,
+// and again when all have: where every width stays, nothing is worked out again, or a large
+// diagram's lines would be laid twice as it opens.
 const measured = shallowRef(0)
 function measureAgain() {
-  widths.clear()
-  measured.value++
+  for (const [key, was] of widths) {
+    const [font, text] = key.split('\u0000', 2) as [string, string]
+    if (measure(text, font) === was) continue
+    widths.clear()
+    measured.value++
+    return
+  }
 }
 if (typeof document !== 'undefined' && document.fonts) {
   document.fonts.addEventListener?.('loadingdone', measureAgain)
   void document.fonts.ready?.then(measureAgain)
+}
+
+function measure(text: string, font: string): number {
+  context ??= document.createElement('canvas').getContext('2d')
+  // Without a canvas: a little more than the average letter of the app's font at 12 px.
+  if (!context) return (text.length * 7 * Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 12)) / 12
+  context.font = font
+  return context.measureText(text).width
 }
 
 /**
@@ -32,10 +48,7 @@ export function textWidth(text: string, font: string): number {
   const key = `${font}\u0000${text}`
   let width = widths.get(key)
   if (width === undefined) {
-    context ??= document.createElement('canvas').getContext('2d')
-    if (context) context.font = font
-    const size = Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 12)
-    width = context ? context.measureText(text).width : (text.length * 7 * size) / 12
+    width = measure(text, font)
     widths.set(key, width)
   }
   return width

@@ -3,8 +3,11 @@ import type { Ref, ShallowRef } from 'vue'
 
 /** Lines to be laid: `lay` has them laid off the page's thread; without it they are laid already. */
 export interface Laying<T> {
-  /** The lines, or none where a newer ask overtook this one before it was laid. */
-  lay?: () => Promise<T | undefined>
+  /**
+   * The lines: at once where they are known already, else once they are laid, or none where newer
+   * work overtook this one. `wanted`: whether this is still the newest work, for who asks in steps.
+   */
+  lay?: (wanted: () => boolean) => T | undefined | Promise<T | undefined>
 }
 
 /**
@@ -25,10 +28,12 @@ export function useLaying<T>(work: () => Laying<T> | undefined, none: T, what: s
         laying.value = false
         return
       }
-      laying.value = true
       let answer: T | undefined
       try {
-        answer = await now.lay()
+        const lines = now.lay(() => mine === asks)
+        // Known already: nothing is laid, and nothing says so.
+        laying.value = lines instanceof Promise
+        answer = lines instanceof Promise ? await lines : lines
       } catch (error) {
         console.warn(`The layout engine could not route ${what}:`, error)
         answer = none

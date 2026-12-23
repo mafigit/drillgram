@@ -1382,6 +1382,12 @@ Project started 2026-11-03.
   copy of the file the page fetched, `layoutEngineBytes`, so it fetches none). One stream of asks per
   kind ('lines', 'frame'), one ask out at a time; of those waiting only the newest is sent, and
   a worker still busy after 300 ms while a newer ask waits is stopped and a new one started.
+  Every change of the workspace works out anew what the lines are laid for, yet most (a name, a
+  description) change nothing in it: an ask equal to one of the last two answered has its answer
+  at once, one equal to the ask in work waits for it (`routerThrough`, `sameData`). What waits
+  for the lines is `composables/useLaying.ts`. A font that comes and changes no label's width
+  works nothing out again (`components/canvas/labelSize.ts`): the lines were laid twice as a
+  diagram opened.
   Meanwhile the canvas says the lines are being laid (`aria-busy`, J25; not on each line: Vue
   Flow draws a change of an edge a tick later, by when a fast answer has come), and of the
   routes the worker laid only those that still join their cards where they stand count

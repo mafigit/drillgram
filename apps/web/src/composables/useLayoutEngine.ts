@@ -101,9 +101,10 @@ const routers = new Map<string, LineRouter>()
 /**
  * Lay lines without holding the page up: on a big diagram the engine's `route` takes seconds.
  * `kind` names a stream of asks of its own (the diagram's lines, the lines to an opened box's
- * frame): each has its own worker, and a newer ask overtakes only an older one of its kind.
+ * frame): each has its own worker, and a newer ask overtakes only an older one of its kind. An ask
+ * equal to the last has its answer at once (`routerThrough`).
  */
-export function routeInBackground(kind: string, ask: RouteAsk): Promise<Routes | undefined> {
+export function routeInBackground(kind: string, ask: RouteAsk): Routes | Promise<Routes | undefined> {
   let router = routers.get(kind)
   if (!router) {
     router = routerThrough(() => {

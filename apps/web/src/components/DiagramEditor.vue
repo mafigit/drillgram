@@ -304,7 +304,7 @@ import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { useLaying } from '../composables/useLaying'
 import { foundObjects } from '../lib/foundObjects'
-import { laidOnPage } from '../lib/lineRouter'
+import { laidOnPage, layLines } from '../lib/lineRouter'
 import type { Routes } from 'tidy-layout'
 import { readXmiInBackground } from '../lib/xmiImport'
 import { editSysmlViewInBackground, readSysmlFilesInBackground, readSysmlInBackground } from '../lib/sysmlImport'
@@ -2405,10 +2405,7 @@ const frameLineWork = computed(() => {
       return { laid: new Map() as LaidLines }
     }
   }
-  const lay = async () => {
-    const answer = await routeInBackground('frame', { request })
-    return answer && finish(answer)
-  }
+  const lay = () => layLines({ ask: () => ({ request, finish }), grown: () => undefined }, (ask) => routeInBackground('frame', ask))
   return { lay }
 })
 /** The routes of the frame's connections, by their key: laid here, else as the worker laid them last (`boundaryLinks` takes one only where it still joins its card and the frame). */
@@ -2790,17 +2787,11 @@ const lineWork = computed(() => {
   const dragged = drag.value
   const asking = routeRequestOfView(workspace.value, viewId.value, links.value, { labelSize, textWidth }, dragged && { id: dragged.id, place: dragged.place })
   if (!asking) return undefined
-  const { ask: asked, first, grown, ends } = asking
+  const { ask: asked, first, ends } = asking
   // A small diagram is laid here, at once, as the cards move: in a few ms.
   if (laidOnPage(asked(first).request)) {
-    const route = (frame?: Box) => {
-      const { request, keepOff, finish } = asked(frame)
-      return finish(routeWithClearLabels(laying, request, (i) => keepOff[i] ?? []))
-    }
     try {
-      const laid = route(first)
-      const again = grown(laid)
-      return { laid: again ? route(again) : laid }
+      return { laid: layLines(asking, ({ request, keepOff }) => routeWithClearLabels(laying, request, (i) => keepOff?.[i] ?? [])) }
     } catch (error) {
       // The connectors then run from card to card with one bend at most, not around other cards.
       console.warn('The layout engine could not route the connectors:', error)
@@ -2808,16 +2799,7 @@ const lineWork = computed(() => {
     }
   }
   // A big one in the worker: seconds, while the page goes on.
-  const route = async (frame?: Box) => {
-    const { request, keepOff, finish } = asked(frame)
-    const answer = await routeInBackground('lines', { request, keepOff })
-    return answer && finish(answer)
-  }
-  const lay = async () => {
-    const laid = await route(first)
-    const again = laid && grown(laid)
-    return again ? route(again) : laid
-  }
+  const lay = (wanted: () => boolean) => layLines(asking, (ask) => routeInBackground('lines', ask), wanted)
   return { lay, ends }
 })
 /** The lines as the worker last laid them, and whether they are being laid anew: the canvas says so (`aria-busy`) until it answers. */

@@ -140,6 +140,10 @@ done piece by piece.
   the pipeline has it, where each place tried went over all of them for each card around it. The
   recorded answers are the same, and `tests/snap_same_answers.rs` asks the `snap` of before beside
   it, at 30,000 steps of cards drawn over seeded diagrams.
+  And it holds a place against the cards around it alone, not against every card (`src/near.rs`, by
+  the squares of a grid, which the router asks too): a card held over the middle of 1,000 cards, far
+  from any room, took 129 ms and takes 3, over 5,000 it took 166 and takes 5. The same test holds
+  the answers, `src/counted.rs` the work.
 - The router's visibility graph (`routing::ovg::build`): ports, the points a route may pass,
   tunnels between cards that face each other, and the free stretches between all of them. Checked
   against 480 recorded graphs.

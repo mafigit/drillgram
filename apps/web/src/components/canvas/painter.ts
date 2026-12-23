@@ -297,7 +297,16 @@ export class Painter {
       while (over < elements.length && !elements[over]) over++
       this.host.insertBefore(element, elements[over] ?? null)
     }
-    if (this.held) this.place(pieces[at]!.id, element)
+    if (this.held) {
+      const { id } = pieces[at]!
+      this.place(id, element)
+      // It was brought from out of sight until now (`add`), and is there itself.
+      const { hidden, painted } = this.otherwise
+      if (!hidden.has(id)) {
+        painted.get(id)?.remove()
+        painted.delete(id)
+      }
+    }
     elements[at] = element
     this.shown.set(pieces[at]!.id, { element, level })
   }

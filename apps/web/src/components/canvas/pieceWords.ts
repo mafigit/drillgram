@@ -38,7 +38,15 @@ const named = (word: string) => word.charAt(0).toUpperCase() + word.slice(1).rep
 const INSIDE = 'Inside'
 const isHeading = (item: DisplayItem) => item.data?.['compartment-name'] !== undefined
 
-function linesOf(items: readonly DisplayItem[], shape: string | undefined, at = { x: 0, y: 0 }, scale = 1, list?: string, within?: Part): (Line | Written)[] {
+function lineOf(item: TextItem, data: Piece['data'], at: { x: number; y: number }, scale: number, list?: string, within?: Part): Line {
+  const { width = 0, anchor, font, middle, part = within } = item
+  const left = anchor === 'end' ? item.x - width : anchor === 'middle' ? item.x - width / 2 : item.x
+  const box = { x: at.x + left * scale, y: at.y + (item.y - (middle ? 0.75 : 1.1) * font.size) * scale, width: width * scale, height: 1.5 * font.size * scale }
+  const of = list ?? (part === 'inside' ? INSIDE : part === 'compartment' ? (data?.shape !== 'table' ? 'Messages' : anchor === 'middle' && font.family !== 'mono' ? undefined : 'Columns') : undefined)
+  return { item, box, ...(part && { part }), ...(of !== undefined && { list: of }) }
+}
+
+function linesOf(items: readonly DisplayItem[], data: Piece['data'], at = { x: 0, y: 0 }, scale = 1, list?: string, within?: Part): (Line | Written)[] {
   return items.flatMap((item): (Line | Written)[] => {
     // What a card kept as drawn shows is its picture, not its words.
     if (SIGNS.has(item.part) || isHeading(item) || item.data?.drawn !== undefined) return []
@@ -46,16 +54,13 @@ function linesOf(items: readonly DisplayItem[], shape: string | undefined, at = 
       const from = { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }
       if (item.part === 'text') return [{ part: 'text', at: from, ...(item.clip && { clip: item.clip }) }]
       const inside = item.data?.compartment
-      // A compartment that says its name is called by it as it is written.
-      const name = inside === undefined ? list : item.items.some(isHeading) ? inside : named(inside)
-      return linesOf(item.items, shape, from, scale * (item.scale ?? 1), name, item.part ?? within)
+      // A compartment that says its name is called by it as it is written: SysML's, where it has room or not.
+      const name = inside === undefined ? list : data?.sysml !== undefined || item.items.some(isHeading) ? inside : named(inside)
+      // Rows there is room for not one of: a room of no height that says them.
+      if (item.items.length === 0 && item.full !== undefined) return [lineOf({ type: 'text', x: 0, y: 0, text: '', full: item.full, width: item.clip?.width ?? 0, anchor: 'start', font: { family: 'sans', size: 0, weight: 400 } }, data, from, scale, name, item.part ?? within)]
+      return linesOf(item.items, data, from, scale * (item.scale ?? 1), name, item.part ?? within)
     }
-    if (item.type !== 'text') return []
-    const { width = 0, anchor, font, middle, part = within } = item
-    const left = anchor === 'end' ? item.x - width : anchor === 'middle' ? item.x - width / 2 : item.x
-    const box = { x: at.x + left * scale, y: at.y + (item.y - (middle ? 0.75 : 1.1) * font.size) * scale, width: width * scale, height: 1.5 * font.size * scale }
-    const of = list ?? (part === 'inside' ? INSIDE : part === 'compartment' ? (shape !== 'table' ? 'Messages' : anchor === 'middle' && item.font.family !== 'mono' ? undefined : 'Columns') : undefined)
-    return [{ item, box, ...(part && { part }), ...(of !== undefined && { list: of }) }]
+    return item.type === 'text' ? [lineOf(item, data, at, scale, list, within)] : []
   })
 }
 
@@ -123,7 +128,7 @@ export function wordsOf(piece: Piece): SaidBlock[] {
   const { items, name, data, of, rect } = piece
   if (of === 'port') return []
   const blocks: (Written | [Line, ...Line[]])[] = []
-  for (const line of linesOf(items, data?.shape)) {
+  for (const line of linesOf(items, data)) {
     const last = blocks.at(-1)
     if (isWritten(line)) blocks.push(line)
     else if (Array.isArray(last) && last[0].list === line.list && (line.list !== undefined || (last[0].part === line.part && line.part !== undefined))) last.push(line)

@@ -1,6 +1,6 @@
 import { plainLines } from '../lib/markdown'
 import { LINE_COLOURS, METACLASS_SHAPE, constraintText, instanceTitle, isControlNode, isInstance, isPort, isInterconnectionJunction, junctionTitle, portNameOutside, printAttribute, printOperation, printSlot, sysmlSign, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName, vertexSize, ownOf } from '@drillgram/model'
-import type { ElementKind, LineColour, Point, SysmlConnection, SysmlElement, UmlConnection, UmlElement } from '@drillgram/model'
+import type { ElementKind, LineColour, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement } from '@drillgram/model'
 import { codeBadge, isAbstractCode } from '../components/canvas/codeLanguages'
 import { LIFTED_DASHES, LINE_DASHES } from '../components/canvas/lineStyles'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from '../components/canvas/shapes'
@@ -16,7 +16,7 @@ import { frameTag, interactionNodeKeyParts } from '../components/canvas/interact
 import { COMPONENT_ICON, assemblySign, interfaceSigns, structureKeyParts } from '../components/canvas/componentNodes'
 import { keyList, sysmlKeyParts } from '../export/key'
 import type { KeySign, UmlKeyRelationship } from '../export/key'
-import type { Arrowhead, DisplayItem, DisplayList, Look, Measure, Named, Paint, Tile } from './display'
+import type { Arrowhead, DisplayItem, DisplayList, Look, Measure, Named, Paint, Part, Tile } from './display'
 import { FONT, MUTED, group, kindIcon, lineOf, n, text, token } from './items'
 import type { Drawing, DrawingOptions } from './items'
 import { INSIDE_SHOWN, KIND_LABEL, cardType } from './kinds'
@@ -133,7 +133,7 @@ function insideRows(inside: readonly string[], width: number, { measure, live }:
       // On the canvas a box whose name is cut is as wide as it may be.
       return { ...drawn, width: ((live && drawn.room) || measure(drawn.text, FONT.inside)) + 2 * INSIDE.padX + 2, box: true }
     }),
-    ...(inside.length > INSIDE_SHOWN ? [{ text: `+${inside.length - INSIDE_SHOWN} more`, full: inside.slice(INSIDE_SHOWN).join(', '), width: measure(`+${inside.length - INSIDE_SHOWN} more`, FONT.inside) + 2 * INSIDE.more, box: false }] : []),
+    ...(inside.length > INSIDE_SHOWN ? [{ text: `+${inside.length - INSIDE_SHOWN} more`, full: inside.slice(INSIDE_SHOWN).join('\n'), width: measure(`+${inside.length - INSIDE_SHOWN} more`, FONT.inside) + 2 * INSIDE.more, box: false }] : []),
   ]
   const rows: InsideItem[][] = []
   for (const item of items) {
@@ -141,6 +141,10 @@ function insideRows(inside: readonly string[], width: number, { measure, live }:
     if (row && row.reduce((sum, one) => sum + one.width + INSIDE.gap, 0) + item.width <= width) row.push(item)
     else rows.push([item])
   }
+  // The names there is no room for are said on the last one there is.
+  const last = rows[INSIDE.rows - 1]?.at(-1)
+  const left = rows.slice(INSIDE.rows).flat()
+  if (last && left.length > 0) last.full = [last, ...left].map((item) => item.full ?? item.text).join('\n')
   return rows.slice(0, INSIDE.rows)
 }
 
@@ -360,6 +364,13 @@ const COMPARTMENT_NAME = { line: 14, font: `italic 400 10px ${SANS}` }
 
 /** A row of a compartment: a feature as it is written, underlined when static, slanted when abstract. */
 type Row = { text: string; isStatic?: true; isAbstract?: true; pin?: 'in' | 'out' | 'inout' }
+/**
+ * What a card says and has no room to show, a line each, where it would stand: a room of no height.
+ * Only in a live picture. Where a last row is shown, that says what follows it (`full`).
+ */
+const unseen = (lines: readonly string[], x: number, y: number, width: number, options: Drawing, part?: Part): DisplayItem[] =>
+  options.live && lines.length > 0 ? [group([], { ...(part && { part }), at: { x, y }, clip: { x: 0, y: 0, width, height: 0 }, full: lines.join('\n') })] : []
+
 /** A compartment: what it holds (`data-compartment`), its rows, and the name it says in its first line (SysML's). */
 type Compartment = { what: string; rows: Row[]; titled?: true }
 
@@ -439,10 +450,11 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
   }
 
   for (const { what, rows, titled } of look.compartments) {
-    if (y >= bottom) break
-    const drawn: DisplayItem[] = [ruleAcross(card, y, options)]
+    if (y >= bottom && !options.live) break
+    const drawn: DisplayItem[] = y < bottom ? [ruleAcross(card, y, options)] : []
     const top = y
     let at = y + 1 + UML.rowPad
+    let left = rows.map((row) => row.text)
     // A SysML compartment says its name in its first line ("attributes"), slanted and muted.
     if (titled && at + COMPARTMENT_NAME.line <= bottom) {
       drawn.push(text({ x: middle, y: at + COMPARTMENT_NAME.line / 2, text: what, line: lineOf(options, COMPARTMENT_NAME.line), font: COMPARTMENT_NAME.font, size: 10, weight: 400, fill: MUTED, italic: true, data: { 'compartment-name': '' } }))
@@ -451,6 +463,7 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
     const rowX = edge + (titled ? SYSML_ROW_X : UML.rowX)
     for (const [index, row] of rows.entries()) {
       if (at + UML.row > bottom) break
+      left = []
       const last = index < rows.length - 1 && at + 2 * UML.row > bottom
       const line = cut(row.text, card.width - 2 * rowX, FONT.feature, measure)
       drawn.push(
@@ -461,13 +474,15 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
       for (const x of pins) drawn.push({ type: 'rect', data: { pin: row.pin! }, x: x - 5.5, y: at + 2.5, width: 11, height: 11, fill: token('card'), stroke: token('card-foreground'), strokeWidth: 1.5 })
       at += UML.row
     }
-    items.push(group(drawn, { data: { compartment: what }, part: 'compartment' }))
+    drawn.push(...unseen(left, card.x + rowX, Math.min(y, bottom), card.width - 2 * rowX, options))
+    if (drawn.length > 0) items.push(group(drawn, { data: { compartment: what }, part: 'compartment' }))
     y = top + Math.max(UML.least, 1 + 2 * UML.rowPad + (titled ? COMPARTMENT_NAME.line : 0) + rows.length * UML.row)
   }
   // Its text under the compartments, in the export as plain lines, as many as there is room for.
-  if (options.live && card.description && y < bottom) {
-    const top = y + EDGE
-    items.push(ruleAcross(card, y, options), cardText(card.description, card.width - 2 * EDGE, isCode ? CODE_TEXT : PART_TEXT, measure).at(card.x + EDGE, top, bottom - top))
+  if (options.live && card.description) {
+    if (y < bottom) items.push(ruleAcross(card, y, options))
+    const top = Math.min(y + EDGE, bottom)
+    items.push(cardText(card.description, card.width - 2 * EDGE, isCode ? CODE_TEXT : PART_TEXT, measure).at(card.x + EDGE, top, bottom - top))
   } else if (card.description && y < bottom) {
     items.push(ruleAcross(card, y, options))
     y += 1 + UML.textPad
@@ -556,6 +571,11 @@ const TABLE = { radius: 6, head: 36, row: 20, key: 16, padLeft: 6, padRight: 10,
 /** On the canvas: its name's room under the card's border, from `name` on, a line under it, wider keys. */
 const LIVE_TABLE = { ...TABLE, head: 36.75, name: 9, key: 20 }
 
+/** What a column's key says before its name. */
+const KEY_SIGN = { primary: 'PK', foreign: 'FK', unique: 'UQ' }
+/** A column in words: its key, its name, its type. The last one shown has its key beside it. */
+const columnSaid = ({ key, name, type }: TableColumn): string => [key && KEY_SIGN[key], name, type].filter(Boolean).join(' ')
+
 /**
  * A table, drawn as the canvas draws it: its name over a line on a tinted ground, then a row per
  * column with its key, its name and, at the right, its type. Rows the card has no room for are
@@ -596,19 +616,19 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const under = options.live ? tableUnder(card, headHeight, items, options) : { head: 0, foot: 0 }
   const room = Math.max(0, Math.floor((options.live ? under.foot - rows - under.head : card.height - TABLE.head - 2) / TABLE.row))
   const columns = card.columns ?? []
+  if (room === 0) items.push(...unseen(columns.map(columnSaid), left + EDGE, Math.min(rows + under.head, card.y + card.height - EDGE), card.width - 2 * EDGE, options, 'compartment'))
   for (const [at, column] of columns.slice(0, room).entries()) {
     const top = rows + under.head + at * TABLE.row
     // On the canvas a row's line is in its height.
     const y = top + (TABLE.row - (at < columns.length - 1 ? edge : 0)) / 2
-    const rest = at === room - 1 && columns.length > room ? { full: columns.slice(at).map((one) => [one.name, one.type].filter(Boolean).join(' ')).join('\n') } : {}
+    const rest = at === room - 1 && columns.length > room ? { full: [columnSaid({ ...column, key: undefined }), ...columns.slice(at + 1).map(columnSaid)].join('\n') } : {}
     if (options.live && at > 0) items.push({ type: 'line', x1: left + EDGE, y1: top - EDGE / 2, x2: right - EDGE, y2: top - EDGE / 2, stroke: token('border'), strokeOpacity: 0.55, part: 'compartment' })
     const nameLeft = left + edge + TABLE.padLeft + its.key + TABLE.gap
     const type = column.type ? cut(column.type, TABLE.type, FONT.type, measure) : undefined
     const typeRoom = type ? measure(type.text, FONT.type) + TABLE.gap : edge * TABLE.gap
     if (column.key) {
-      const sign = { primary: 'PK', foreign: 'FK', unique: 'UQ' }[column.key]
       const colour: Paint = column.key === 'primary' ? { line: 'yellow' } : column.key === 'foreign' ? { line: 'blue' } : MUTED
-      items.push(text({ x: left + edge + TABLE.padLeft + its.key / 2, y, part: 'compartment', text: sign, line: lineOf(options, 12.75), font: FONT.badge, size: 8.5, weight: 600, family: 'mono', fill: colour }))
+      items.push(text({ x: left + edge + TABLE.padLeft + its.key / 2, y, part: 'compartment', text: KEY_SIGN[column.key], line: lineOf(options, 12.75), font: FONT.badge, size: 8.5, weight: 600, family: 'mono', fill: colour }))
     }
     items.push(
       text({
@@ -653,9 +673,9 @@ function tableUnder(card: SceneCard, headHeight: number, items: DisplayItem[], o
   // The text keeps its room, the columns take what is left; both stand from the top.
   const text = cardText(card.description, card.width - 2 * EDGE, PART_TEXT, options.measure)
   const top = empty ? y + empty.height : Math.max(y, Math.min(y + columns * TABLE.row, bottom - EDGE - text.height))
-  if (top >= bottom) return { head, foot: bottom }
-  items.push(ruleAcross(card, top, options), text.at(card.x + EDGE, top + EDGE, bottom - top - EDGE))
-  return { head, foot: top }
+  if (top < bottom) items.push(ruleAcross(card, top, options))
+  items.push(text.at(card.x + EDGE, Math.min(top + EDGE, bottom), bottom - top - EDGE))
+  return { head, foot: Math.min(top, bottom) }
 }
 
 /** A control node of a UML activity (J106): its sign alone, as the canvas draws it (activityNodes.ts). */
@@ -702,6 +722,7 @@ function interactionCard(shown: SceneCard, tag: string, options: Drawing): Displ
     const name = cut(shown.name, shown.width - INLINE.nameLeft - CARD.padX, FONT.name, options.measure)
     items.push(text({ x: shown.x + INLINE.nameLeft, y: shown.y + INLINE.nameTop, part: 'title', ...name, line: lineOf(options, CARD.nameLine), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), anchor: 'start' }))
     const room = Math.max(0, Math.floor((shown.height - INLINE.top - INLINE.bottom) / INLINE.line))
+    if (room === 0) items.push(...unseen(lines, shown.x + INLINE.side, Math.min(shown.y + INLINE.top, shown.y + shown.height), inner, options, 'compartment'))
     lines.slice(0, room).forEach((line, i) =>
       items.push(
         text({ x: shown.x + INLINE.side, y: shown.y + INLINE.top + INLINE.line * (i + 0.5), part: 'compartment', ...cut(line, inner, font, options.measure), ...(i === room - 1 && lines.length > room && { full: lines.slice(i).join('\n') }), line: lineOf(options, INLINE.line), font, size: INLINE.size, weight: 400, fill: token('card-foreground'), anchor: 'start', data: { 'inline-message': '' } }),

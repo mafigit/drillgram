@@ -46,6 +46,7 @@ export const KNOWN = [
   ['picture', 'The logo of a table whose name is too long for it stands 10 px further right, and the magnifier over it', (one) => painted(one) && inView(one, 'names longer') && ground(one) && one.pixels <= 800],
   ['picture', 'A stereotype stands over the name today, under it in the picture', (one) => (is(one, 'card', 'title') && shifted(one, 0, -11)) || (is(one, 'card', 'keywords') && moved(one, 1.5, 8.5))],
   ['picture', 'A stereotype and a row wider than the outline they stand in are cut off at its edge, where today they run out of it', (one) => inView(one, 'boxes in the outline') && (one.what === 'only today' || (is(one, 'card', 'keywords') && moved(one, 58, 0.5)))],
+  ['picture', 'The rows and the text a card is too low for are not painted, where today they run out under it; half a row of what runs inside a node neither, so that its name stands 3 px lower', (one) => inView(one, 'cards without room') && ((text(one) && one.what === 'only today') || (is(one, 'card', 'title', 'inside') && shifted(one, 0, 3.3)) || (painted(one) && (one.of === 'nothing' || edge(one) || ground(one))))],
   ['picture', 'A name, a type or a row that has not room enough is broken and cut elsewhere', (one) => text(one) && ((inView(one, 'texts cut short') && ['card', 'group', ''].includes(one.of)) || is(one, 'card', 'instances') || (is(one, 'card', 'type') && shifted(one, 1, 0)) || (['sysml-tests-views', 'inside-AmazonWebServices', 'the kind of each', 'what was gathered', 'boxes in the outline'].some((name) => inView(one, name)) && (one.what.startsWith('only') || is(one, 'card', 'title', 'type'))))],
   ['picture', 'A note cut short shows a line more than today, and does not say its kind', (one) => (is(one, 'note', 'text') && one.what === 'only painted' && inView(one, 'texts cut short')) || (inView(one, 'namesOfObjects') && one.what === 'only today' && one.by === '10 px')],
   ['picture', 'The name of a start node of an activity stands 3 px further left', (one) => inView(one, 'uml-tests-activity') && is(one, 'card', 'title') && shifted(one, -3, 0)],
@@ -87,7 +88,7 @@ export const KNOWN = [
   ['picture', 'A code element says its kind first, as a keyword', (one) => heard(one, 'says') && /«(Go ?struct|Java ?(class|interface))»/.test(one.is) && signs(one.is) === signs(one.was)],
   ['picture', 'A note does not say its kind', (one) => heard(one, 'says') && one.was === `${one.is}Softwaresystem`],
   ['picture', 'A control node says its name in words too, not as its label alone', (one) => heard(one, 'says') && one.was === '' && one.thing === `card ${one.is}: says`],
-  ['picture', 'Rows a card has no room for at all are not in its picture', (one) => (heard(one, 'list Columns') || heard(one, 'list Operations')) && one.is === ''],
+  ['picture', 'A node says the names of all that runs inside it that it has no room for, not how many more there are', (one) => heard(one, 'list Inside') && inView(one, 'cards without room') && one.is.endsWith('Thefifth|Thesixth')],
 ]
 
 /** The differences no name is for, and the names nothing differs by; each difference counts for the first name it fits. */

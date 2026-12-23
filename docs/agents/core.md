@@ -2246,6 +2246,10 @@ What only the live picture does (`Drawing.live`):
   picture, corners of `r`. In a light theme it is the picture alone.
 - **A text too long** for its card is a group with a `clip`, the room it shows in, and `full`, all it
   says. A block of code wider than its card is a `clip` alone, which scrolls in the page.
+- **What a card has no room for** is said all the same, a line each: the last row shown (a feature, a column without
+  its key, which stands beside it, a message) has itself and all that follow it in `full`, the last name of an Inside list the names left out. Where not
+  one row is shown, and for a compartment or a text that begins under the card's end, a group without items and with a
+  `clip` of no height has them in `full` (`unseen`): nothing is painted, a screen reader reads it.
 - **What is painted over what**: the grounds of groups (`groupFill`, a piece of its own, at the
   canvas's 40 %), lines, cards, tethers, the frames and names of groups, the enclosing box, the frame,
   the diagram's own parts, messages, state changes, lines to the frame, sticky notes and ports. A

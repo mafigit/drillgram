@@ -29,6 +29,7 @@ use super::notation::{
     sysml_compartments_of, sysml_corners, sysml_subject_frame, tagged_value_rows, typed_name,
     uml_keywords,
 };
+use super::picture::Area;
 use super::signs::{activity_sign, interface_signs, port_arrow_path, port_arrows, truthy};
 use super::text::Cut;
 use super::{
@@ -1140,7 +1141,7 @@ fn inside_rows(inside: &[String], width: f64, drawing: &Drawing) -> Vec<Vec<Insi
         items.push(InsideItem {
             text: Cut {
                 text: more,
-                full: Some(inside[INSIDE_SHOWN..].join(", ")),
+                full: Some(inside[INSIDE_SHOWN..].join("\n")),
                 room: None,
             },
             width,
@@ -1162,7 +1163,20 @@ fn inside_rows(inside: &[String], width: f64, drawing: &Drawing) -> Vec<Vec<Insi
             _ => rows.push(vec![item]),
         }
     }
-    rows.truncate(INSIDE_ROWS);
+    // The names there is no room for are said on the last one there is.
+    let left = rows.split_off(rows.len().min(INSIDE_ROWS));
+    if !left.is_empty()
+        && let Some(last) = rows.last_mut().and_then(|row| row.last_mut())
+    {
+        let said = |item: &InsideItem| {
+            let whole = item.text.full.as_ref().unwrap_or(&item.text.text);
+            whole.clone()
+        };
+        let all: Vec<String> = std::iter::once(said(last))
+            .chain(left.iter().flatten().map(said))
+            .collect();
+        last.text.full = Some(all.join("\n"));
+    }
     rows
 }
 
@@ -1474,6 +1488,22 @@ struct Row {
     pin: Option<String>,
 }
 
+/// `unseen`: what a card says and has no room to show, a line each, where it would stand: a room
+/// of no height. Only in a live picture. Where a last row is shown, that says what follows it.
+fn unseen(lines: &[&str], [x, y, width]: [f64; 3], drawing: &Drawing) -> Option<Item> {
+    if drawing.live.is_none() || lines.is_empty() {
+        return None;
+    }
+    let mut room = Item::group(Vec::new()).at(x, y);
+    room.clip = Some(Area {
+        x: 0.0,
+        y: 0.0,
+        width,
+        height: 0.0,
+    });
+    Some(room.full(Some(lines.join("\n"))))
+}
+
 /// A compartment: what it holds, its rows, whether it says its name in its first line (SysML's).
 struct Compartment {
     what: String,
@@ -1585,12 +1615,16 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
     }
 
     for compartment in &look.compartments {
-        if y >= bottom {
+        let mut drawn = Vec::new();
+        if y < bottom {
+            drawn.push(rule_across(card, y, drawing));
+        } else if drawing.live.is_none() {
             break;
         }
-        let mut drawn = vec![rule_across(card, y, drawing)];
         let top = y;
         let mut at = y + 1.0 + UML_ROW_PAD;
+        let rows = &compartment.rows;
+        let mut left: Vec<&str> = rows.iter().map(|row| row.text.as_str()).collect();
         // A SysML compartment says its name in its first line, slanted and muted.
         if compartment.titled && at + COMPARTMENT_NAME_LINE <= bottom {
             drawn.push(
@@ -1614,11 +1648,11 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             } else {
                 UML_ROW_X
             };
-        let rows = &compartment.rows;
         for (index, row) in rows.iter().enumerate() {
             if at + UML_ROW > bottom {
                 break;
             }
+            left.clear();
             let mut line = drawing.cut(&row.text, card.width - 2.0 * row_x, Role::Description);
             if index + 1 < rows.len() && at + 2.0 * UML_ROW > bottom {
                 let rest: Vec<&str> = rows[index..].iter().map(|one| one.text.as_str()).collect();
@@ -1658,11 +1692,15 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             }
             at += UML_ROW;
         }
-        items.push(
-            Item::group(drawn)
-                .part("compartment")
-                .data("compartment", compartment.what.clone()),
-        );
+        let room = [card.x + row_x, js_min(y, bottom), card.width - 2.0 * row_x];
+        drawn.extend(unseen(&left, room, drawing));
+        if !drawn.is_empty() {
+            items.push(
+                Item::group(drawn)
+                    .part("compartment")
+                    .data("compartment", compartment.what.clone()),
+            );
+        }
         let titled = if compartment.titled {
             COMPARTMENT_NAME_LINE
         } else {
@@ -1675,10 +1713,12 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             );
     }
     // Its text under the compartments, in the export as plain lines, as many as there is room for.
-    if let Some(said) = written(data).filter(|_| y < bottom) {
-        items.push(rule_across(card, y, drawing));
+    if let Some(said) = written(data).filter(|_| y < bottom || drawing.live.is_some()) {
+        if y < bottom {
+            items.push(rule_across(card, y, drawing));
+        }
         if drawing.live.is_some() {
-            let top = y + EDGE;
+            let top = js_min(y + EDGE, bottom);
             let set = if is_code { &CODE_TEXT } else { &PART_TEXT };
             let text = card_text(said, card.width - 2.0 * EDGE, set, drawing.measure);
             items.push(text.at(card.x + EDGE, top, bottom - top));
@@ -1997,6 +2037,13 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     };
     let room = js_max(0.0, (room / TABLE_ROW).floor());
     let columns = data.columns.as_deref().unwrap_or(&[]);
+    if room == 0.0 {
+        let y = js_min(first_row + over, card.y + card.height - EDGE);
+        let said: Vec<String> = columns.iter().map(|one| column_said(one, true)).collect();
+        let said: Vec<&str> = said.iter().map(String::as_str).collect();
+        let none = unseen(&said, [left + EDGE, y, card.width - 2.0 * EDGE], drawing);
+        items.extend(none.map(|none| none.part("compartment")));
+    }
     let shown = slice_at(room, columns.len());
     for (at, column) in columns[..shown].iter().enumerate() {
         let top = first_row + over + at as f64 * TABLE_ROW;
@@ -2042,12 +2089,7 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             .in_line(drawing.line(12.75))
             .part("compartment")
             .mono();
-            sign.text = match key {
-                "primary" => Some("PK".into()),
-                "foreign" => Some("FK".into()),
-                "unique" => Some("UQ".into()),
-                _ => None,
-            };
+            sign.text = key_sign(key).map(Into::into);
             items.push(sign);
         }
         let mut name = drawing.cut(
@@ -2056,7 +2098,9 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             Role::Description,
         );
         if at as f64 == room - 1.0 && columns.len() as f64 > room {
-            name.full = Some(columns_from(&columns[at..]));
+            let rest = columns[at..].iter().enumerate();
+            let rest: Vec<String> = rest.map(|(i, one)| column_said(one, i > 0)).collect();
+            name.full = Some(rest.join("\n"));
         }
         items.push(
             text_cut(
@@ -2084,17 +2128,27 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     items
 }
 
-/// The columns of a table, a line each: its name and its type.
-fn columns_from(columns: &[TableColumn]) -> String {
-    let line = |column: &TableColumn| {
-        [Some(column.name.as_str()), column.column_type.as_deref()]
-            .into_iter()
-            .flatten()
-            .filter(|said| !said.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    columns.iter().map(line).collect::<Vec<_>>().join("\n")
+/// What a column's key says before its name (`KEY_SIGN`).
+fn key_sign(key: &str) -> Option<&'static str> {
+    match key {
+        "primary" => Some("PK"),
+        "foreign" => Some("FK"),
+        "unique" => Some("UQ"),
+        _ => None,
+    }
+}
+
+/// `columnSaid`: a column in words: its key, its name, its type. The last one shown has its key
+/// beside it.
+fn column_said(column: &TableColumn, keyed: bool) -> String {
+    let key = column.key.as_deref().filter(|_| keyed);
+    let words = [
+        key.and_then(key_sign),
+        Some(column.name.as_str()),
+        column.column_type.as_deref(),
+    ];
+    let said = words.into_iter().flatten().filter(|said| !said.is_empty());
+    said.collect::<Vec<_>>().join(" ")
 }
 
 /// `tableUnder`: what a table's card says besides its name and columns, which only the canvas
@@ -2143,12 +2197,12 @@ fn table_under(
         let ends = y + columns as f64 * TABLE_ROW;
         js_max(y, js_min(ends, bottom - EDGE - text.height))
     };
-    if top >= bottom {
-        return (over, bottom);
+    if top < bottom {
+        items.push(rule_across(card, top, drawing));
     }
-    items.push(rule_across(card, top, drawing));
-    items.push(text.at(card.x + EDGE, top + EDGE, bottom - top - EDGE));
-    (over, top)
+    let from = js_min(top + EDGE, bottom);
+    items.push(text.at(card.x + EDGE, from, bottom - top - EDGE));
+    (over, js_min(top, bottom))
 }
 
 /// `controlNode`: a control node of an activity (J106), its sign alone.
@@ -2273,6 +2327,12 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
             0.0,
             ((shown.height - INLINE_TOP - INLINE_BOTTOM) / INLINE_LINE).floor(),
         );
+        if room == 0.0 {
+            let y = js_min(shown.y + INLINE_TOP, shown.y + shown.height);
+            let said: Vec<&str> = lines.iter().map(String::as_str).collect();
+            let none = unseen(&said, [shown.x + INLINE_SIDE, y, inner], drawing);
+            items.extend(none.map(|none| none.part("compartment")));
+        }
         for (i, line) in lines[..slice_at(room, lines.len())].iter().enumerate() {
             let mut said = drawing.cut(line, inner, Role::Inside);
             if i as f64 == room - 1.0 && lines.len() as f64 > room {

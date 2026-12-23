@@ -1,0 +1,137 @@
+import CoreGraphics
+import Foundation
+
+/// The picture the core keeps of a session's open view for a live canvas (`picture_keep`,
+/// packages/core src/display/kept.rs, the web's `core.pictures`): kept on the session's thread and
+/// kept up after each change, which the core says by the pieces that are gone and those to be
+/// painted anew; their items decoded there into what `Painter` paints, so that the main thread
+/// only paints what is there already. Freed when the view changes, and with the session.
+extension Session {
+  /// What became of the picture: the pieces that are no more, with the room they took, and those
+  /// to be painted anew, from back to front (`was` the room taken before; `after` the piece right
+  /// under it). What is in neither is painted as it was, where it was.
+  public struct PictureChange: Decodable, Sendable {
+    public struct Gone: Decodable, Sendable { public let id: String; public let was: Box }
+    public struct Put: Decodable, Sendable { public let id: String; public let box: Box; public let was: Box?; public let after: String? }
+    public let handle: Int
+    public let title: String
+    public let gone: [Gone]
+    public let put: [Put]
+    /// The view was another or none was kept: every piece is new.
+    public var anew = false
+    enum CodingKeys: String, CodingKey { case handle, title, gone, put }
+  }
+
+  /// A piece of the picture (`Piece`): one thing of the view, a card, a line, a frame, with what it
+  /// is called and the room it paints, its items decoded for the painter.
+  public struct Piece: @unchecked Sendable {
+    public let id: String
+    /// What it belongs to: "card", "port", "note", "line", "group", …
+    public let of: String
+    /// The id in the workspace of what it draws.
+    public let thing: String?
+    /// What it is called, for who does not see it.
+    public let name: String?
+    /// All the room it paints.
+    public let box: CGRect
+    /// The box itself, without what stands out of it.
+    public let rect: CGRect?
+    public let faded: Bool
+    let nodes: [Picture.Node]
+  }
+
+  /// The pieces asked for and how much of them is drawn (`full` or `names`, by the zoom).
+  public struct Pieces: Sendable {
+    public let level: String
+    public let pieces: [Piece]
+  }
+
+  /// What a press at a point takes (`PictureHit`, src/display/hit.rs).
+  public struct Hit: Decodable, Sendable, Equatable {
+    public struct Taken: Decodable, Sendable, Equatable {
+      public let id: String
+      public let of: String
+      public let thing: String?
+      /// Which part: "title", "open", "pin", "link", "label", "operator"; none, the thing itself.
+      public let part: String?
+      public let href: String?
+      /// What a second press there is for: "open", "rename", "write", "form".
+      public let twice: String?
+    }
+    public let hit: Taken?
+    /// The innermost frame around cards the point is in, or the one whose name it is on.
+    public let frame: String?
+  }
+
+  /// The open view's picture kept up (`picture_keep`), measured by the core; where the view is
+  /// another than the one kept, the old picture is freed and the view kept anew.
+  public func keepPicture() throws -> PictureChange {
+    let view = try state().view
+    var anew = false
+    if let kept = picture, kept.view != view {
+      freePicture()
+      anew = true
+    }
+    var asked: [(String, Data)] = [("session", it.1)]
+    if let kept = picture { asked.append(("handle", Data("\(kept.handle)".utf8))) }
+    let answer = try Core.measured("picture_keep", asked, measure: Core.measuredWith(Faces.bundled))
+    var change: PictureChange
+    do { change = try JSONDecoder().decode(PictureChange.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
+    change.anew = anew || picture == nil
+    picture = (change.handle, view)
+    return change
+  }
+
+  /// The pieces of the kept picture: those of `ids`, or those that paint in `area`, all where neither
+  /// is said, from back to front, at the zoom's level of detail; decoded here, on the session's thread.
+  public func pieces(ids: [String]? = nil, area: CGRect? = nil, zoom: Double? = nil, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled) throws -> Pieces {
+    guard let kept = picture else { throw CoreError.error("no picture is kept: keepPicture first") }
+    var asked: [(String, Data)] = [("handle", Data("\(kept.handle)".utf8))]
+    if let ids { asked.append(("ids", try JSONSerialization.data(withJSONObject: ids))) }
+    if let area { asked.append(("area", Data(#"{"x":\#(Double(area.minX)),"y":\#(Double(area.minY)),"width":\#(Double(area.width)),"height":\#(Double(area.height))}"#.utf8))) }
+    if let zoom { asked.append(("zoom", Data("\(zoom)".utf8))) }
+    let answer = Core.ask("picture_pieces", Core.object(asked))
+    struct RawPiece: Decodable {
+      let id: String; let of: String; let thing: String?; let name: String?; let box: Box; let rect: Box?; let faded: Bool?
+      let items: [Picture.Item]
+    }
+    struct Raw: Decodable { let level: String; let pieces: [RawPiece] }
+    let raw: Raw
+    do { raw = try JSONDecoder().decode(Raw.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
+    guard let faces else { throw CoreError.error("no fonts to decode a picture with") }
+    let workspace = try Workspace(json: try state().workspace)
+    var maker = Picture.Maker(faces: faces, pictures: icons?.offered(for: workspace) ?? [:])
+    let measure = Core.measuredWith(faces)
+    try maker.layOut(raw.pieces.flatMap(\.items), measure: measure)
+    let pieces = raw.pieces.map { piece in
+      Piece(id: piece.id, of: piece.of, thing: piece.thing, name: piece.name, box: piece.box.cg, rect: piece.rect?.cg, faded: piece.faded ?? false,
+            nodes: piece.items.compactMap { maker.node($0, Picture.Style()) })
+    }
+    return Pieces(level: raw.level, pieces: pieces)
+  }
+
+  /// What a press at `at` (the view's pixels) takes at the zoom, with a finger's reach or a pointer's.
+  public func hit(at: CGPoint, zoom: Double, finger: Bool) throws -> Hit {
+    guard let kept = picture else { throw CoreError.error("no picture is kept: keepPicture first") }
+    let answer = Core.ask("picture_hit", Core.object([
+      ("handle", Data("\(kept.handle)".utf8)), ("at", Session.point(at)), ("zoom", Data("\(zoom)".utf8)), ("finger", Data("\(finger)".utf8)),
+    ]))
+    do { return try JSONDecoder().decode(Hit.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
+  }
+
+  /// The kept picture let go of.
+  func freePicture() {
+    guard let kept = picture else { return }
+    _ = Core.ask("picture_free", Core.object([("handle", Data("\(kept.handle)".utf8))]))
+    picture = nil
+  }
+
+  /// How many pictures the core keeps on the sessions' thread: for tests, that what is let go of is freed.
+  public static func picturesKept() async throws -> Int {
+    try await thread.run {
+      let said = try Core.said(Core.ask("picture_kept", "{}".data(using: .utf8)!))
+      guard let kept = said["kept"] as? Int else { throw CoreError(said) }
+      return kept
+    }
+  }
+}

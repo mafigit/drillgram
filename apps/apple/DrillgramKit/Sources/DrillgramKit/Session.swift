@@ -112,12 +112,18 @@ public actor Session {
   }
 
   private let handle: Int
+  /// The picture the core keeps of the view open for the canvas (`LivePicture`), and that view.
+  var picture: (handle: Int, view: String)?
 
   private init(handle: Int) { self.handle = handle }
 
   deinit {
     let free = Core.object([("handle", Data("\(handle)".utf8))])
-    Session.thread.add { _ = Core.ask("session_free", free) }
+    let picture = picture.map { Core.object([("handle", Data("\($0.handle)".utf8))]) }
+    Session.thread.add {
+      if let picture { _ = Core.ask("picture_free", picture) }
+      _ = Core.ask("session_free", free)
+    }
   }
 
   /// A session on a workspace, its history starting there.
@@ -190,7 +196,7 @@ public actor Session {
   var it: (String, Data) { ("handle", Data("\(handle)".utf8)) }
 
   /// The view open and the history's workspace (`session_state`), without its log.
-  private func state() throws -> (view: String, workspace: Data) {
+  func state() throws -> (view: String, workspace: Data) {
     let answer = Core.ask("session_state", Core.object([it, ("from", Data("\(Int.max)".utf8))]))
     guard let view = RawJSON.member("view", of: answer), let workspace = RawJSON.member("workspace", of: answer) else {
       throw CoreError(try Core.said(answer))

@@ -210,6 +210,8 @@ watch(() => props.picture.edition.value, paint, { flush: 'post' })
 watch([camera, dimensions], look, { flush: 'post' })
 watch(() => camera.value.zoom, sizeSoon, { flush: 'post' })
 watch(things, size, { flush: 'post' })
+// A card that is selected gets its handle and its grips then, the view as it was.
+watch(() => props.nodes, sizeSoon, { flush: 'post' })
 watch(focusedLine, sizeFocus, { flush: 'post' })
 
 // What moves by itself (`moves`, cardMotion.ts): the cards. The lines step back meanwhile, as they would

@@ -329,7 +329,8 @@ Project started 2026-11-03.
   The import dialog keeps its message at its field.
 - No connection outside the frame (J49): inside a box, cards connect inside the frame and across
   it; a drag between two cards that both stand outside it draws nothing and a note says where
-  such a line is drawn (`connectable` in `@drillgram/model`).
+  such a line is drawn (`connectable` in `@drillgram/model`), also on a SysML view that shows none
+  of its box's parts and so draws no frame.
 - Add any existing object (J48): "Add existing object" offers every object of the model that is
   not on the diagram yet, from any depth (a part of a box on the Overview, a part of a part in
   the outer box), under where it is from: "Overview" or "Inside <box> › <box>". Only the box the

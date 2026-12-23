@@ -53,12 +53,8 @@ pub(super) struct Lines {
 /// What a line of the view makes.
 #[derive(Clone, Debug)]
 enum Make {
-    /// A connection of the model, with these cards; with every card where none are said. `framed`:
-    /// the view has a frame, outside which none is made.
-    Line {
-        with: Option<HashSet<String>>,
-        framed: bool,
-    },
+    /// A connection of the model, with these cards; with every card where none are said.
+    Line(Option<HashSet<String>>),
     /// On a flow: the connection the next step goes along, by the card at its other end; `true`: back.
     Step(HashMap<String, (String, bool)>),
     /// On a diagram of an interaction: the ends of the next message.
@@ -119,10 +115,7 @@ impl Lines {
         {
             Make::Message
         } else {
-            Make::Line {
-                with: connectable_within(ws, view, card, ids),
-                framed: crate::scene::frames::framed_of(ws, view).is_some(),
-            }
+            Make::Line(connectable_within(ws, view, card, ids))
         };
         Ok(Some(Lines {
             of: Arc::downgrade(&session.history.shared(session.history.cursor())),
@@ -148,10 +141,10 @@ impl Lines {
         let itself = from.id == to.id;
         match &self.make {
             Make::Message => Made::Message,
-            Make::Line { with, framed } => {
+            Make::Line(with) => {
                 if with.as_ref().is_none_or(|with| with.contains(&to.id)) {
                     Made::Line
-                } else if *framed && !itself {
+                } else if !itself {
                     Made::Refused(OUTSIDE.into())
                 } else {
                     Made::Nothing

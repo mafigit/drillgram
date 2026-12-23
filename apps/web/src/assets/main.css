@@ -466,6 +466,12 @@
   overflow: clip;
 }
 
+/* A logo on it: on white in the dark, as `.card-icon` has it (export/itemElement.ts). */
+:root:not(.dark) .display-canvas .on-dark,
+.dark .display-canvas .on-light {
+  display: none;
+}
+
 /* The colours of a connection, in its form (canvas/ConnectionEdge.vue): round swatches, the one
    in use with a ring; "no colour" is an empty one with a stroke through it. */
 .line-swatch {

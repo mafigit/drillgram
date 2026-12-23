@@ -121,10 +121,23 @@ export function elementOf(item: DisplayItem, pen: Pen): SvgElement | undefined {
       const own = item.href !== undefined
       const url = own ? (OWN_PICTURE.test(item.href!) ? item.href : undefined) : pen.icon(item.icon)
       if (url === undefined) return undefined
-      return {
+      const picture = (room: Room, more: Attributes): SvgElement => ({
         tag: 'image',
-        attributes: [...data, ['x', n(item.x)], ['y', n(item.y)], ['width', n(item.width)], ['height', n(item.height)], ['preserveAspectRatio', own ? 'none' : 'xMidYMid meet'], ['href', url], ...look],
-        ...(item.title !== undefined && { title: item.title }),
+        attributes: [...more, ['x', n(room.x)], ['y', n(room.y)], ['width', n(room.width)], ['height', n(room.height)], ['preserveAspectRatio', own ? 'none' : 'xMidYMid meet'], ['href', url], ...look],
+      })
+      const title = item.title !== undefined && { title: item.title }
+      if (!item.tile) return { ...picture(item, data), ...title }
+      // Only in a live picture. Which of the two is seen the theme says (`.on-dark`, `.on-light` in assets/main.css).
+      const { pad, r } = item.tile
+      return {
+        tag: 'g',
+        attributes: data,
+        ...title,
+        children: [
+          picture(item, [['class', 'on-light']]),
+          { tag: 'rect', attributes: [['class', 'on-dark'], ['x', n(item.x)], ['y', n(item.y)], ['width', n(item.width)], ['height', n(item.height)], ['rx', n(r)], ['fill', '#ffffff']] },
+          picture({ x: item.x + pad, y: item.y + pad, width: item.width - 2 * pad, height: item.height - 2 * pad }, [['class', 'on-dark']]),
+        ],
       }
     }
     case 'shape':

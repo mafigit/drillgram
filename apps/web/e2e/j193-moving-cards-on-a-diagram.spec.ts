@@ -190,6 +190,34 @@ test('J193 A card let go is saved, one change in the history, and there for who 
   expect(consoleErrors).toEqual([])
 })
 
+test('J193 A hand that goes over the panels around the canvas selects none of their words, and the next one holds a card too', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  for (const name of ['Shop', 'Bank', 'Post']) await editor.addElement('Software System', name)
+  await editor.connect('Shop', 'Post', 'Sends parcels to')
+  const selected = () => page.evaluate(() => getSelection()?.toString() ?? '')
+  const top = async () => (await boxOf(editor.element('Bank'))).y
+  const [card, tools] = [await boxOf(editor.element('Bank')), await boxOf(page.getByRole('toolbar', { name: 'Diagram tools' }))]
+  // Held at its lower edge, and let go with the hand on the toolbar beside its buttons: most of the card is clear of it.
+  await editor.takesHands()
+  await page.mouse.move(card.x + card.width / 2, card.y + card.height - 10)
+  await page.mouse.down()
+  await page.mouse.move(card.x + card.width / 2, tools.y + 4, { steps: 6 })
+  await page.mouse.up()
+  await expect.poll(top).toBeGreaterThan(card.y + 40)
+  expect(await selected()).toBe('')
+  const low = await top()
+  await editor.hold('Bank', { x: 0, y: -120 })
+  await expect.poll(top).toBeLessThan(low - 40)
+  await page.mouse.up()
+  // The view, moved with the hand over the same words, selects none either.
+  await page.mouse.move(tools.x + 40, card.y - 80)
+  await page.mouse.down()
+  await page.mouse.move(tools.x + 40, tools.y + 4, { steps: 5 })
+  await page.mouse.up()
+  expect(await selected()).toBe('')
+  expect(consoleErrors).toEqual([])
+})
+
 test('J193 A locked diagram is dragged as a whole, by a card too', async ({ page, editor, consoleErrors }) => {
   await openBookshop(page, editor)
   await editor.toggleLock()

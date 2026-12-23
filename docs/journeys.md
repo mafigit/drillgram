@@ -6541,6 +6541,8 @@ that paints the diagram itself (#119).
 6. Lock the workspace and drag a card.
 7. On the canvas that paints the diagram: press Escape with a card in the hand. Move a card before the
    core's part for a canvas has come. Double-click a name.
+8. In a workspace of three cards, two of them joined, move the third down and let it go with the hand on the
+   toolbar; move it up again. Move the view with the hand over the toolbar.
 
 Expected: one card is selected, then several; a line lets the cards go and a card the line; the frame
 selects the cards wholly in it and no line. A card goes with the hand on the grid, its lines with it,
@@ -6551,7 +6553,7 @@ frame of the opened box reaches as far as the card in the hand. The move is one 
 history, is saved, and the other person sees the card where it was let go. A locked diagram moves as a
 whole. Escape puts the card back and nothing has happened. Before the core's part is there a card
 says so and stays under the hand's place, and as that comes it does not jump. What the canvas that
-paints the diagram does not have yet, it says.
+paints the diagram does not have yet, it says. No words of the panels are selected by a hand that goes over them.
 
 ## J194 Drawing a line
 

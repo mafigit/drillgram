@@ -1026,6 +1026,7 @@ const editorPlatform: Platform = {
   labelSize,
   engine: () => engine.value,
   routes: () => ({ routes: routes.value, frameRoutes: frameRoutes.value }),
+  linesLaid: () => linesLaid(),
   iconTitle: (name) => iconLibrary.value?.get(name)?.title ?? name,
   iconRatio: (name) => {
     const own = customIcon(workspace.value, name)
@@ -2826,6 +2827,17 @@ const { laid: frameLaidInBackground, laying: layingFrameLines } = useLaying(() =
  */
 const linesToCome = computed(() => layingLines.value || layingFrameLines.value || (layoutEngineOnItsWay.value && links.value.length + frameLinks.value.length > 0))
 
+/** Once they are, for what shows how they run (an export); false where another view was opened before. */
+async function linesLaid(): Promise<boolean> {
+  const on = viewId.value
+  // Looked at again a tick later: once the diagram's lines are there, those to its frame are asked for.
+  do {
+    await until(() => !linesToCome.value || viewId.value !== on).toBe(true)
+    await nextTick()
+  } while (linesToCome.value && viewId.value === on)
+  return viewId.value === on
+}
+
 // The ports of the opened box (J109): on the border of its frame, as UML draws a composite
 // structure, stuck on no card. The model keeps them on its own frame, around the cards
 // (`frameOfView`); the one drawn here reaches around the lines too and goes with a dragged card,
@@ -4549,6 +4561,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <ExportMenu
           ref="exportMenu"
           :scene="exportScene"
+          :laid="linesLaid"
           :diagram="() => diagramOfView(workspace, viewId, drawnView())"
           :viewer="viewerFile"
           :sequence="() => flowSequence(workspace, viewId)"

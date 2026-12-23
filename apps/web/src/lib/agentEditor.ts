@@ -129,6 +129,8 @@ export interface AgentEditor {
   importDrawio: (text: string, signal: AbortSignal) => Promise<string>
   /** Import SysML v2 text (J141), or a folder's files as one model (J150): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column (and file) where it does not read. */
   importSysml: (text: string | readonly SysmlFile[], signal: AbortSignal) => Promise<{ boxes: ModelObject[]; kept: number }>
+  /** Once the lines of the open view are laid; false where another view was opened meanwhile. None: they are laid already. */
+  linesLaid?: () => Promise<boolean>
   exportScene: () => Scene
   /** The workspace with its name, as the viewer's file holds it (J80): what the Markdown export writes (J135). */
   file: () => DiagramFile
@@ -1212,9 +1214,14 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         if (flowSequence(workspace, viewId)) throw new Error('SysML v2 is not written for a flow.')
         return { file_name, format, text: await writeSysmlInBackground(sysmlDiagramOfView(workspace, viewId)) }
       }
+      // A picture and XMI's layout show how the lines run, which takes seconds to work out on a large diagram.
+      if ((!isTextFormat(format) || format === 'xmi') && editor.linesLaid && !(await editor.linesLaid())) {
+        throw new Error('Another view was opened while the lines of this one were being laid. Export it again.')
+      }
+      const now = editor.workspace()
       if (isTextFormat(format)) {
         // A flow (J13) as a sequence diagram; PlantUML for a view in a UML notation (issue #41); XMI a UML model (issue #36).
-        return { file_name, format, text: textOf(diagramOfView(workspace, viewId, editor.drawnView()), format, flowSequence(workspace, viewId), deploymentDiagramOfView(workspace, viewId), stateDiagramOfView(workspace, viewId)) }
+        return { file_name, format, text: textOf(diagramOfView(now, viewId, editor.drawnView()), format, flowSequence(now, viewId), deploymentDiagramOfView(now, viewId), stateDiagramOfView(now, viewId)) }
       }
       const svg = await svgOf(editor.exportScene())
       if (format === 'svg') return { file_name, format, text: svg }

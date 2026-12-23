@@ -39,8 +39,9 @@ export function useLaying<T>(work: () => Laying<T> | undefined, none: T, what: s
         answer = none
       }
       // A newer ask overtook this one: its answer comes.
-      if (mine !== asks || !answer) return
-      laid.value = answer
+      if (mine !== asks) return
+      // Given up though nothing newer is asked: the lines there were stay, and nobody waits for others.
+      if (answer) laid.value = answer
       laying.value = false
     },
     { immediate: true },

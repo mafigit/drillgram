@@ -18,6 +18,12 @@ const props = defineProps<{
   scene: () => Scene
   /** The diagram as a text format writes it. */
   diagram: () => Diagram
+  /**
+   * Once the lines of the diagram are where they stay: on a large one they are laid for seconds, and
+   * a picture is not made of half of them. False where another diagram was opened meanwhile. None:
+   * they are laid already.
+   */
+  laid?: () => Promise<boolean>
   /** The diagrams as they are now, for the viewer. */
   viewer: () => DiagramFile
   /** The open flow (J13) as a sequence diagram, which the text formats write instead. */
@@ -38,12 +44,19 @@ const props = defineProps<{
   sysmlUsed?: boolean
 }>()
 
+/** The formats that write how the lines run: the others say only what they join. */
+const DRAWN: ReadonlySet<ExportFormat> = new Set<ExportFormat>(['png', 'svg', 'xmi'])
+
 const working = ref(false)
 
 async function run(format: ExportFormat) {
   if (working.value) return
   working.value = true
   try {
+    if (DRAWN.has(format) && props.laid && !(await props.laid())) {
+      showError(`The ${LABEL[format]} file was not made: another diagram was opened while the lines of this one were being laid. Export it again.`)
+      return
+    }
     await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), states: props.states?.(), ...(format === 'sysml' && { sysml: props.sysml?.() }), viewer: props.viewer() }, format)
   } catch (error) {
     console.warn('The diagram could not be exported:', error)

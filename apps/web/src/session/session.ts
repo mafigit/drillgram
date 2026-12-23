@@ -48,6 +48,8 @@ export interface Platform {
   shortPaths?: () => boolean
   /** The routes the engine laid for the open view's lines and its lines to the frame; none: lines with one bend. */
   routes?: () => { routes: Routes; frameRoutes: Routes }
+  /** Once those routes are where they stay; false where another view was opened meanwhile. None: they are there already. */
+  linesLaid?: () => Promise<boolean>
   /** An icon's title in the icon library. */
   iconTitle?: (name: string) => string
   /** How wide an icon's picture is for its height; none said: a square. */

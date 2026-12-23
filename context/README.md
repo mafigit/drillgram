@@ -1072,6 +1072,10 @@ Project started 2026-11-03.
   entries (`MenuEntry`), as a menu's entries are gone once it closes.
 - Export (J5): "Export" in the File menu saves the open diagram as SVG or PNG: the whole
   diagram, wherever the view is panned to, with its title and its key, always in the light theme.
+  A picture and XMI, which say how the lines run, wait until a large diagram's lines are laid
+  (`linesLaid`; an agent's export too): made before that, they had lines straight through cards.
+  They show the diagram as it is then, cards and lines of one state. An ask for lines that fails or
+  is given up ends the waiting (`useLaying`, `routerThrough`): the picture has the lines there are.
   `src/scene/drawing.ts` draws it again from the editor's data with plain shapes and text, as a
   display list (#113), and `src/export/svg.ts` writes that as SVG (no HTML inside), with the faces of Geist and Geist Mono its texts use (the static instances the page draws with, #118) and the card icons put inside the file as `data:` URLs; the PNG is
   that SVG painted on a canvas at twice its size (less for very large diagrams, so every browser

@@ -112,6 +112,7 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
     importPlantUml: (text, signal) => bringPlantUml(importing, text, signal),
     importDrawio: (text, signal) => bringDrawio(importing, text, signal),
     importSysml: (text, signal) => bringSysml(importing, text, signal),
+    linesLaid: platform.linesLaid,
     exportScene: () => {
       const { ws, viewId, input: given } = input()
       return sceneOfView(ws, viewId, given)

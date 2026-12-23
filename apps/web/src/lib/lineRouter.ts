@@ -76,13 +76,21 @@ export function routerThrough(start: () => RouteWorker, patience = 300): LineRou
       }
       send()
     })
-    started.addEventListener('error', () => {
-      if (worker !== started) return
-      worker = undefined
-      const lost = [...(answered()?.askers ?? []), ...(next ? [next] : [])]
-      next = undefined
-      for (const asker of lost) asker.reject(new Error(BROKEN))
-    })
+    const lost = () => {
+      if (worker === started) broken(new Error(BROKEN))
+    }
+    started.addEventListener('error', lost)
+    // An answer that cannot be read: the ask would wait for good.
+    started.addEventListener('messageerror', lost)
+  }
+
+  /** The worker is no good: whoever waits is told, and the next ask starts another. */
+  const broken = (error: Error) => {
+    worker?.terminate()
+    worker = undefined
+    const lost = [...(answered()?.askers ?? []), ...(next ? [next] : [])]
+    next = undefined
+    for (const asker of lost) asker.reject(error)
   }
 
   // A newer ask waits: the one sent has `patience` ms from when it was sent, then its worker goes.
@@ -101,9 +109,14 @@ export function routerThrough(start: () => RouteWorker, patience = 300): LineRou
     if (!next) return
     const { ask, ...asker } = next
     next = undefined
-    if (!worker) listen((worker = start()))
     sent = { ask, askers: [asker], id: ids++, at: Date.now() }
-    worker.postMessage({ id: sent.id, ask })
+    try {
+      if (!worker) listen((worker = start()))
+      worker.postMessage({ id: sent.id, ask })
+    } catch (error) {
+      // No worker starts, or it takes no ask.
+      broken(error instanceof Error ? error : new Error(BROKEN))
+    }
   }
 
   return (ask) => {

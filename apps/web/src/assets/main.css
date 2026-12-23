@@ -458,6 +458,10 @@
   /* `clip`, not `hidden`: a hidden box can still be scrolled by the browser (focus, scrolling a
      half-visible card into view), and Vue Flow's coordinates assume it never is. */
   overflow: clip;
+  /* Nothing in it is selected by a drag. Vue Flow says so of its cards and labels, but what else stands
+     in it can be, words for a screen reader too: Safari then takes the selection in the hand at the next
+     press, no pointer is let go any more, and the line being drawn stays (J194). */
+  user-select: none;
 }
 
 /* The canvas that paints the display list (canvas/DisplayCanvas.vue): nothing in it scrolls either. */

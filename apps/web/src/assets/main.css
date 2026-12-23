@@ -2073,6 +2073,7 @@
 /* Its keywords («part def», «interface»): 10 px of the screen or more as the view is zoomed out,
    as a port's name, up to 21 px of the diagram; they were 7.9 px at a desktop's fit (J176). */
 .card-uml-keywords {
+  max-width: 100%;
   flex: none;
   padding: 7px 12px 0;
   overflow: hidden;

@@ -205,11 +205,11 @@ test('J65 A tap selects a card and offers what can be done with it; a double tap
   await page.keyboard.press('Escape')
   await expect(page.getByRole('form', { name: 'Edit software system' })).toHaveCount(0)
 
-  // Two taps one after the other write on the card, as a double-click does. Analytics lies beside
-  // the part the example comes in at (#78).
+  // Two taps one after the other write on the card, as a double-click does: on its name or, where
+  // that is not in its middle, its text. Analytics lies beside the part the example comes in at (#78).
   await editor.dragIntoSight('Analytics')
   await editor.doubleTap('Analytics')
-  await expect(editor.element('Analytics').getByRole('textbox')).toBeFocused()
+  await expect(editor.writingOn(editor.element('Analytics')).getByRole('textbox')).toBeFocused()
   expect(consoleErrors).toEqual([])
 })
 

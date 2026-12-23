@@ -3539,6 +3539,7 @@ export class DiagramEditor {
   }
 
   async dragToConnect(from: string, to: string): Promise<void> {
+    await this.takesHands()
     const handle = this.connectionHandle(from)
     const start = await centre(handle)
     const end = await centre(this.element(to))
@@ -3569,6 +3570,7 @@ export class DiagramEditor {
    * only while a finger moves; the mouse events it makes of a tap never come.
    */
   async fingerDrag(name: string, by: Point): Promise<void> {
+    await this.takesHands()
     const start = await centre(this.element(name))
     const steps = 12
     const at = (step: number) => [{ x: start.x + (by.x * step) / steps, y: start.y + (by.y * step) / steps }]

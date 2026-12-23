@@ -2,7 +2,7 @@ import { test, expect } from './fixtures.ts'
 
 // J156 A phone keeps its room for the diagram: docs/journeys.md#j156-a-phone-keeps-its-room-for-the-diagram
 test('J156 On a phone "does not fit" is not said again on a diagram the user moved, until Fit is pressed; the title row is solid', async ({ editor, page, consoleErrors }) => {
-  test.skip(test.info().project.name !== 'phone', 'A phone\'s journey')
+  test.skip(page.viewportSize()!.width >= 640, 'A phone')
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(editor.element('Web Shop')).toBeVisible()

@@ -8,6 +8,10 @@ test.use({ tour: true })
 const MINE = 'My workspace'
 /** The workspace the tour makes of the example and is told in. */
 const EXAMPLE = 'Bookshop example'
+/** The layout engine's own file (packages/layout). */
+const ENGINE = /\/assets\/tidy_layout-[^/]+\.wasm$/
+/** The longest the app waits for it, in ms (`WAITED_FOR` in useLayoutEngine.ts). */
+const ENGINE_WAITED_FOR = 5_000
 
 test('J63 The first visit starts a tour of five steps, in a workspace of its own, that ends on your own diagram', async ({ page, editor, consoleErrors, hasTouch }) => {
   await editor.open()
@@ -238,6 +242,58 @@ test('J63 A step\'s card stands still once it shows, so a quick "Next" is not mi
   expect(await editor.tourCardPlaces()).toHaveLength(1)
   expect(consoleErrors).toEqual([])
 })
+
+// The layout engine's file comes after the page, on a slow line seconds after. The lines run straight
+// until then, with their labels where no place was looked for: beside those the bar over the card
+// had its first place, and it moved as the lines were laid, the tour's card with it.
+test('J63 Step 1 waits for the lines to be laid, and stands still, where the layout engine comes late', async ({ page, editor, consoleErrors }) => {
+  let letGo = () => {}
+  const held = new Promise<void>((resolve) => (letGo = resolve))
+  await page.route(ENGINE, async (route) => {
+    await held
+    await route.continue()
+  })
+  // On a machine at work the app's own patience ran out before the steps up to here were done: here
+  // the engine is late, not too late (that is the next test's), however long they take.
+  await page.addInitScript((most) => {
+    const real = window.setTimeout
+    window.setTimeout = ((run: TimerHandler, after?: number, ...given: unknown[]) => (after === most ? 0 : real(run, after, ...given))) as typeof window.setTimeout
+  }, ENGINE_WAITED_FOR)
+  await editor.open()
+  await editor.watchTourCard('Boxes that open')
+  await editor.tourPress('Start the tour')
+  // Meanwhile the example and the light on its card are there, and the canvas says that it is at work.
+  await expect(editor.element('Web Shop')).toBeVisible()
+  await expect(page.getByTestId('tour-spotlight')).toBeVisible()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  expect(await editor.tourCardPlaces()).toEqual([])
+  await expect(editor.selectedCardToolbar).toBeHidden()
+
+  letGo()
+  await expect(editor.tour).toBeVisible()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+  await editor.expectTourPointsAt(editor.element('Web Shop'), editor.selectedCardToolbar)
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  expect(await editor.tourCardPlaces()).toHaveLength(1)
+  expect(consoleErrors).toEqual([])
+})
+
+for (const [how, never] of [['does not load', false], ['never answers', true]] as const) {
+  test(`J63 Step 1 comes all the same where the layout engine ${how}`, async ({ page, editor }) => {
+    await page.route(ENGINE, (route) => (never ? undefined : route.abort()))
+    await editor.open()
+    await editor.watchTourCard('Boxes that open')
+    await editor.tourPress('Start the tour')
+    await expect(editor.element('Web Shop')).toBeVisible()
+    // Nobody waits for longer than this for a line that stalls.
+    if (never) await page.clock.fastForward(ENGINE_WAITED_FOR)
+    await expect(editor.tour).toBeVisible()
+    await editor.expectTourPointsAt(editor.element('Web Shop'), editor.selectedCardToolbar)
+    await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+    expect(await editor.tourCardPlaces()).toHaveLength(1)
+  })
+}
 
 test('J63 A reload in the middle of the tour goes on at the step it was at', async ({ page, editor, consoleErrors }) => {
   await editor.open()

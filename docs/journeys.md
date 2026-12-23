@@ -1143,7 +1143,8 @@ connector already bends around the place where "Billing" will land. After step 5
 and the connector runs to that outline, not to the card under the pointer. The ways of the
 lines are worked out off the page's thread, which on a big diagram takes seconds while the page
 goes on: in step 7, a diagram too big to lay its lines at once, the canvas says its lines are
-being laid (`aria-busy`) until the connector runs its new way, one straight line. The page
+being laid (`aria-busy`) until the connector runs its new way, one straight line. It says so too
+while the engine itself is still loading, 5 s at the most (J63). The page
 loads the engine once: what lays the lines is given it. A small diagram's lines are laid at once, in step with a dragged card.
 
 ## J26 Cards snap to the grid and line up
@@ -2077,7 +2078,8 @@ Also: go to the end with "Next", adding a shape on the way, and press "Keep the 
 "End the tour" and reload. Also: reload at the welcome, then press Escape, add a card and reload;
 delete the card and press "Take the tour". Also: go through the steps with "Next" and "Back"
 without doing what they ask for, then press "End the tour". Also: open a workspace that has a
-card in a browser the tour was never shown to.
+card in a browser the tour was never shown to. Also: start the tour while the layout engine's file
+is still on its way, does not load, or never comes.
 
 Expected: a card in the middle of the screen welcomes and says the tour is five short steps, in
 a workspace of its own; the page behind it waits. The welcome is a modal dialog: "Start the
@@ -2087,7 +2089,11 @@ opens it; the user's own is not changed. Five steps follow ("Step 1 of 5"): open
 inside it, back by the breadcrumb, add a shape, connect two cards. Each says in about 40 words at
 most what a part of the app is for, with a frame of light around that part and the card beside
 it, never on it. A step's card stands still from the frame it shows in: it waits for what it
-points at to be in its place (a "Next" pressed at once was missed as the card moved, #92). The
+points at to be in its place (a "Next" pressed at once was missed as the card moved, #92), and
+the bar over "Web Shop" waits for the lines, whose labels it keeps clear of. Where the layout
+engine comes late, on a slow line, the box is lit and the canvas says that it is at work
+(`aria-busy`) until the lines are laid; then the bar and the card show, once and in their places.
+Where the engine does not load they show at once, and nobody waits longer than 5 s for it. The
 first step selects "Web Shop" and lights it and the bar over it together
 (the magnifier on the card is too small to see with the whole diagram on the screen). Inside,
 the step says that a dashed line with an open head is a connection of the box that no part of it

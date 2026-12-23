@@ -214,7 +214,8 @@ for (const on of LOOKED_AT) {
       if (painted) await expect(viewer.canvas.getByTestId('painting').locator('[data-part=icon] > title')).toHaveText('Amazon Kinesis Data Streams')
       // Which canvas this is.
       await expect(page.locator('.vue-flow')).toHaveCount(painted ? 0 : 1)
-      const at = async (words = 'Online Shop') => (await said(words).boundingBox())!
+      // Found and measured in one step: as the core comes, the words are painted anew, and those found before are gone.
+      const at = async (words = 'Online Shop') => said(words).evaluateAll(([element]) => element!.getBoundingClientRect().toJSON() as DOMRect)
       /** How far apart two cards stand: how large the diagram is shown, whatever its names do. */
       const apart = async () => (await at('Billing')).x + (await at('Billing')).width / 2 - (await at('Customer')).x - (await at('Customer')).width / 2
       const start = await at()

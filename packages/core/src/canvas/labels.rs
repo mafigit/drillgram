@@ -15,6 +15,7 @@ use crate::display::parts::timing_boxes;
 use crate::frames::Rect;
 use crate::js::{hypot, round, trim};
 use crate::model::{Point, Size};
+use crate::quick::HashMap;
 use crate::scene::ViewParts;
 use crate::scene::geometry::{centre_of, js_max, js_min};
 use crate::text::{Measure, Role};
@@ -189,12 +190,75 @@ fn distance_to(b: &Rect, pieces: &[Rect]) -> f64 {
     })
 }
 
-/// What a label drawn larger keeps to: what a fit shows and the air round it, the cards, the lines
-/// by whose they are.
+/// Boxes by the squares of the diagram they reach into, each with whose it is, so that a place is held
+/// against what is near it and not against all there is.
+#[derive(Default)]
+struct ByPlace {
+    boxes: Vec<(Rect, usize)>,
+    squares: HashMap<(i64, i64), Vec<usize>>,
+    /// Those in more squares than are worth it, or in none that has a number: near everything.
+    vast: Vec<usize>,
+}
+
+/// How wide a square is, px of the diagram: about a card and the room beside it.
+const SQUARE: f64 = 512.0;
+/// The most squares a box is put in, or looked for in.
+const MOST_SQUARES: f64 = 256.0;
+
+/// The squares a box reaches into, `by` more to every side; none where they are too many.
+fn squares_of(b: &Rect, by: f64) -> Option<impl Iterator<Item = (i64, i64)>> {
+    let square = |at: f64| (at / SQUARE).floor();
+    let (left, right) = (square(b.x - by), square(b.x + b.width + by));
+    let (top, bottom) = (square(b.y - by), square(b.y + b.height + by));
+    let many = (right - left + 1.0) * (bottom - top + 1.0);
+    // Beyond 2^53 a square has no neighbour. What is no number is in none of these.
+    let near = [left, right, top, bottom].iter().all(|at| at.abs() < 1e15);
+    if !near || right < left || bottom < top || many > MOST_SQUARES {
+        return None;
+    }
+    let (left, right, top, bottom) = (left as i64, right as i64, top as i64, bottom as i64);
+    Some((left..=right).flat_map(move |x| (top..=bottom).map(move |y| (x, y))))
+}
+
+impl ByPlace {
+    fn put(&mut self, b: Rect, whose: usize) {
+        let at = self.boxes.len();
+        self.boxes.push((b, whose));
+        match squares_of(&b, 0.0) {
+            Some(squares) => {
+                for square in squares {
+                    self.squares.entry(square).or_default().push(at);
+                }
+            }
+            None => self.vast.push(at),
+        }
+    }
+
+    /// Those that reach within `by` of one of these places, and maybe some more, each once.
+    fn near(&self, places: &[Rect], by: f64) -> Vec<&(Rect, usize)> {
+        let mut found = self.vast.clone();
+        for place in places {
+            let Some(squares) = squares_of(place, by) else {
+                return self.boxes.iter().collect();
+            };
+            for square in squares {
+                found.extend(self.squares.get(&square).into_iter().flatten());
+            }
+        }
+        found.sort_unstable();
+        found.dedup();
+        found.into_iter().map(|at| &self.boxes[at]).collect()
+    }
+}
+
+/// What a label drawn larger keeps to: what a fit shows and the air round it, what it may not lie on
+/// (the cards, the labels placed before it), the lines by whose they are.
 struct Ground<'a> {
     room: Rect,
-    obstacles: &'a [Rect],
+    solid: ByPlace,
     lines: IndexMap<&'a str, Vec<Rect>>,
+    /// Their pieces, by the line's place in `lines`.
+    pieces: ByPlace,
     scale: f64,
 }
 
@@ -223,6 +287,18 @@ fn ground_of<'a>(
         aired.y + aired.height,
         part.map_or(f64::INFINITY, |p| p.y + p.height),
     );
+    let lines: IndexMap<&str, Vec<Rect>> = labels
+        .map(|label| (label.id.as_str(), pieces_of(&label.route)))
+        .collect();
+    let (mut solid, mut pieces) = (ByPlace::default(), ByPlace::default());
+    for obstacle in &around.obstacles {
+        solid.put(*obstacle, 0);
+    }
+    for (whose, line) in lines.values().enumerate() {
+        for piece in line {
+            pieces.put(*piece, whose);
+        }
+    }
     Ground {
         room: Rect {
             x: left,
@@ -230,10 +306,9 @@ fn ground_of<'a>(
             width: js_max(0.0, right - left),
             height: js_max(0.0, bottom - top),
         },
-        obstacles: &around.obstacles,
-        lines: labels
-            .map(|label| (label.id.as_str(), pieces_of(&label.route)))
-            .collect(),
+        solid,
+        lines,
+        pieces,
         scale: around.font / LABEL_FONT,
     }
 }
@@ -292,7 +367,7 @@ fn beside_line(pieces: &[Rect], size: Size, tie: f64, at: Point, clear: f64) -> 
 }
 
 /// `placeLabel`: where a label goes, saying the first of `texts` that has room, clear of what is
-/// `taken` already; none where none has. It stays where the engine put it where it lies on nothing
+/// `taken` already, and of what the ground has; none where none has. It stays where the engine put it where it lies on nothing
 /// there and stands beside its own line, at most `TIE` away; else it goes beside its line, as near
 /// the engine's place as it can. It stands where it crosses no other line where there is such a
 /// place; else across one.
@@ -304,13 +379,7 @@ fn place_label(
     taken: &[Rect],
 ) -> Option<(String, Rect)> {
     let scale = ground.scale;
-    let own = &ground.lines[label.id.as_str()];
-    let others: Vec<&Rect> = ground
-        .lines
-        .iter()
-        .filter(|(id, _)| **id != label.id)
-        .flat_map(|(_, pieces)| pieces)
-        .collect();
+    let (whose, _, own) = ground.lines.get_full(label.id.as_str())?;
     let gap = CLEARANCE * scale;
     let tie = TIE * scale;
     let reach = END * scale;
@@ -324,12 +393,35 @@ fn place_label(
         width: 2.0 * reach,
         height: 2.0 * reach,
     });
-    let blocking: Vec<&Rect> = ground
-        .obstacles
+    let sizes: Vec<Size> = texts
         .iter()
+        .map(|text| {
+            let size = exact_size(measure, text);
+            Size {
+                width: size.width * scale,
+                height: size.height * scale,
+            }
+        })
+        .collect();
+    // A place is no further than `TIE` off its own line, so all of it is within this of a piece of
+    // it: what is not has no say.
+    let wide = sizes.iter().fold(0.0, |most, size| {
+        js_max(most, js_max(size.width, size.height))
+    });
+    let reached = wide + tie + gap + 1.0;
+    let solid = ground.solid.near(own, reached);
+    let blocking: Vec<&Rect> = solid
+        .iter()
+        .map(|(b, _)| b)
         .chain(taken)
         .chain(&label.keep_off)
         .chain(&ends)
+        .collect();
+    let others = ground.pieces.near(own, reached);
+    let others: Vec<&Rect> = others
+        .iter()
+        .filter(|(_, line)| *line != whose)
+        .map(|(b, _)| b)
         .collect();
     for crossed in [others.as_slice(), &[]] {
         let fits = |b: &Rect| {
@@ -345,12 +437,7 @@ fn place_label(
                     .chain(crossed)
                     .all(|other| clear(b, other, gap))
         };
-        for text in texts {
-            let size = exact_size(measure, text);
-            let scaled = Size {
-                width: size.width * scale,
-                height: size.height * scale,
-            };
+        for (text, scaled) in texts.iter().zip(&sizes) {
             let there = Rect {
                 x: label.at.x - scaled.width / 2.0,
                 y: label.at.y - scaled.height / 2.0,
@@ -360,7 +447,7 @@ fn place_label(
             let place = if fits(&there) {
                 Some(there)
             } else {
-                beside_line(own, scaled, tie, label.at, reach + gap)
+                beside_line(own, *scaled, tie, label.at, reach + gap)
                     .into_iter()
                     .find(fits)
             };
@@ -378,16 +465,15 @@ fn place_all<'a>(
     measure: &Measure,
     labels: &'a [FarLabelInput],
     texts_of: impl Fn(&'a FarLabelInput) -> Vec<&'a str>,
-    ground: &Ground,
+    mut ground: Ground,
 ) -> Placed {
     let mut places: IndexMap<&str, FarLabel> = IndexMap::new();
     let mut waiting: Vec<String> = Vec::new();
     let mut seen = HashSet::new();
-    let mut taken: Vec<Rect> = Vec::new();
     for label in labels {
-        match place_label(measure, label, &texts_of(label), ground, &taken) {
+        match place_label(measure, label, &texts_of(label), &ground, &[]) {
             Some((text, place)) => {
-                taken.push(place);
+                ground.solid.put(place, 0);
                 let at = centre_of(&place);
                 places.insert(&label.id, FarLabel { text, at });
             }
@@ -415,7 +501,7 @@ pub fn far_labels(measure: &Measure, labels: &[FarLabelInput], around: &Around) 
         measure,
         labels,
         |label| vec![words_of(&label.text)],
-        &ground,
+        ground,
     ))
 }
 
@@ -429,7 +515,7 @@ fn whole_or_short(label: &FarLabelInput) -> Vec<&str> {
 /// `litLabels`: far out, the labels of a selected card's lines (#69), whole or in their short form.
 pub fn lit_labels(measure: &Measure, labels: &[FarLabelInput], around: &Around) -> Placed {
     let ground = ground_of(labels.iter(), around, LIT_LABEL);
-    place_all(measure, labels, whole_or_short, &ground)
+    place_all(measure, labels, whole_or_short, ground)
 }
 
 /// Labels placed at a size.

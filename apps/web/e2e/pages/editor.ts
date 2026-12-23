@@ -581,6 +581,25 @@ export class DiagramEditor {
     return this.paints ? (await this.drawn(card)).locator('[data-part=title]').first() : this.nameOf(card)
   }
 
+  /** A card whose sign says what it is has its name for a screen reader alone: nobody sees it. */
+  async expectNameUnseen(card: Locator, name: string): Promise<void> {
+    if (!this.paints) return expect(card.getByText(name, { exact: true })).toBeHidden()
+    await expect(await this.drawn(card), 'It is drawn').toHaveCount(1)
+    await expect((await this.drawn(card)).getByText(name, { exact: true }), 'Its name on it').toHaveCount(0)
+  }
+
+  /** The keywords over the name of a box of UML or of SysML, in guillemets. */
+  keywordsOf(card: Locator): Locator {
+    return card.getByTestId(/^(uml-keywords|sysml-keyword)$/)
+  }
+
+  /** A line of the diagram is seen. One that runs straight up has no width, and so counts as hidden by its element. */
+  async expectLineSeen(line: Locator): Promise<void> {
+    if (!this.paints) return expect(line).toBeVisible()
+    await expect(line).toHaveCount(1)
+    await expect.poll(async () => (await this.drawnPath(line)).evaluateAll((all) => (all as SVGPathElement[]).map((path) => path.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && path.getTotalLength() > 0)), 'It is drawn').toEqual([true])
+  }
+
   /** How round the corners of a card's rectangle are, px of the diagram. */
   async cornerOf(card: Locator): Promise<number> {
     if (this.paints) return Number((await (await this.outlineOf(card)).getAttribute('rx')) ?? 0)
@@ -2910,6 +2929,11 @@ export class DiagramEditor {
     return this.paints ? this.canvas.locator(`${this.parts.painting} [data-piece^="lifeline:"]`) : this.canvas.getByTestId('lifeline')
   }
 
+  /** The dot of an event occurrence on its lifeline (J146), without the name beside it. */
+  async dotOf(event: Locator): Promise<Locator> {
+    return this.paints ? (await this.drawn(event)).locator('circle') : event
+  }
+
   /** The activations on them (J107): from a call to its reply. */
   get activations(): Locator {
     return this.paints ? this.canvas.locator(`${this.parts.painting} [data-piece^="activation:"]`) : this.canvas.getByTestId('activation')
@@ -3066,6 +3090,7 @@ export class DiagramEditor {
 
   /** Drag a message of the open sequence diagram onto the row of another, by their texts. */
   async dragMessage(text: string, ontoText: string): Promise<void> {
+    await this.takesHands()
     const from = await centre(this.messageLabelOf(this.interactionMessages.filter({ hasText: text })))
     const to = await centre(this.messageLabelOf(this.interactionMessages.filter({ hasText: ontoText })))
     await this.page.mouse.move(from.x, from.y)
@@ -3569,6 +3594,7 @@ export class DiagramEditor {
 
   /** Drag something that is no card with one finger, from its middle to the middle of another, in small steps. */
   async fingerDragTo(thing: Locator, onto: Locator): Promise<void> {
+    await this.takesHands()
     const start = await centre(thing)
     const end = await centre(onto)
     const steps = 12

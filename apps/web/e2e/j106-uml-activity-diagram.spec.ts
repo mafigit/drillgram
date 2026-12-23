@@ -43,7 +43,7 @@ test('J106 Two partitions, a decision with two guarded branches, a fork and a jo
   // A control node is small and shows no name; a fork is a bar.
   const start = (await editor.element('Start').boundingBox())!
   expect(start.width).toBeLessThanOrEqual(60)
-  await expect(editor.element('Start').getByText('Start', { exact: true })).toBeHidden()
+  await editor.expectNameUnseen(editor.element('Start'), 'Start')
   const split = (await editor.element('Split').boundingBox())!
   expect(split.width).toBeGreaterThan(3 * split.height)
   await expect(editor.element('Pack items').getByText('Pack items', { exact: true })).toBeVisible()

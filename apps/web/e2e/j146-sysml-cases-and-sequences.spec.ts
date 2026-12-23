@@ -109,8 +109,8 @@ test('J146 A use case with a driver and an include comes in; a verification case
   const seated = editor.canvas.getByRole('img', { name: 'Event occurrence seated of holder', exact: true })
   await expect(seated).toBeVisible()
   await expect(editor.canvas.getByTestId('event-occurrence')).toHaveCount(3)
-  const dot = (await turnKey.boundingBox())!
-  const before = (await seated.boundingBox())!
+  const dot = (await (await editor.dotOf(turnKey)).boundingBox())!
+  const before = (await (await editor.dotOf(seated)).boundingBox())!
   expect(Math.abs(before.x - dot.x)).toBeLessThan(1)
   expect(before.y).toBeLessThan(dot.y)
   const holderLine = (await editor.lifelines.first().boundingBox())!

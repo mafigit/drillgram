@@ -184,7 +184,7 @@ test('J142 An imported file exported after a part left the type a chain goes thr
   await editor.moveInto('Vehicle', 'Kinds, in Plant')
   await expect(editor.element('Vehicle')).toHaveCount(0)
   await editor.connectSysml('Car', 'Base', 'Specialization')
-  await expect(editor.sysmlRelationship('Specialization').first()).toBeVisible()
+  await editor.expectLineSeen(editor.sysmlRelationship('Specialization').first())
 
   // Inside Rig, Plant drawn around it.
   await editor.drillDown('Rig')

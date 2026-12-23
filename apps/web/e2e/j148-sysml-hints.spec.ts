@@ -64,7 +64,7 @@ test('J148 A model with an unknown type and a bad redefinition: two hints, nothi
   // Car specializes Vehicle: it inherits engine now, and the redefinition's hint goes.
   await editor.backTo('Overview')
   await editor.connectSysml('Car', 'Vehicle', 'Specialization')
-  await expect(editor.sysmlRelationship('Specialization')).toBeVisible()
+  await editor.expectLineSeen(editor.sysmlRelationship('Specialization'))
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await expect(editor.hintMarks).toHaveCount(0)
 

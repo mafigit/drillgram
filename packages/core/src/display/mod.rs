@@ -167,6 +167,14 @@ pub struct RunLink {
     pub width: f64,
 }
 
+/// What an icon stands on in a dark theme, white, as many are drawn for a light page (`Tile`): the
+/// room it keeps around it, its corners.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Tile {
+    pub pad: f64,
+    pub r: f64,
+}
+
 /// An item of the display list (`DisplayItem`): its type, what that type has, how it is painted
 /// (`Look`) and what it is (`data`). Only the fields an item says are written.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -273,6 +281,9 @@ pub struct Item {
     /// The links of a text's Markdown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub links: Option<Vec<RunLink>>,
+    /// What an icon stands on in a dark theme (`Tile`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tile: Option<Tile>,
     /// The `data:` address of a picture a card kept as drawn holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub href: Option<String>,

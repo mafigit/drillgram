@@ -18,7 +18,9 @@ use super::signs::{
     uml_ends,
 };
 use super::text::Cut;
-use super::{Arrowhead, Bounds, Drawing, Item, MUTED, Paint, kind_token, text, text_cut, token};
+use super::{
+    Arrowhead, Bounds, Drawing, Item, MUTED, Paint, Tile, kind_token, text, text_cut, token,
+};
 
 /// How each line style is dashed (`LINE_DASHES`, J85).
 pub(crate) fn line_dashes(style: &str) -> Option<&'static str> {
@@ -444,6 +446,7 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
         let (x, y) = (frame.x + edge + 6.0, frame.y + edge + 6.0);
         let mut image = Item::image(&icon, x, y, 24.0, 24.0).part("icon");
         image.title = drawing.live.map(|live| (live.icon_title)(&icon));
+        image.tile = drawing.live.map(|_| Tile { pad: 1.0, r: 6.0 });
         items.push(image);
     }
     if live && strong {

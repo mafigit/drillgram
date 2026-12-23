@@ -2141,6 +2141,14 @@ What only the live picture does (`Drawing.live`):
   table's words take the lines they need, a timing diagram's texts start at the left of their room.
 - **A shadow** under a card that is a box (`shadow_under`): one rectangle of black at 3.5 %, as strong on each
   row of pixels as the page's `shadow-xs` but for a hundredth. **A faded card** is at 0.55, the export's at 0.25.
+- **A box with a border** is two rectangles (`bordered`): its ground as large as the box, and the line half
+  a pixel in. CSS has the ground under the border, which is seen through in the dark; the export has one
+  rectangle, whose fill ends in the middle of its line. The outline of a card with a shape is drawn a pixel
+  smaller at each side (`within_border`), as the page fits it into what the card's border leaves.
+- **What is not ours** has the token `external` for its ground, on every look a card has (`--external` of
+  main.css, `muted` but in the dark); the export has `muted`, and nothing on a code element or a table.
+- **A logo** says the `tile` it stands on in a dark theme: white, as large as its box, `pad` px around the
+  picture, corners of `r`. In a light theme it is the picture alone.
 - **A text too long** for its card is a group with a `clip`, the room it shows in, and `full`, all it
   says. A block of code wider than its card is a `clip` alone, which scrolls in the page.
 - **What is painted over what**: the grounds of groups (`groupFill`, a piece of its own, at the

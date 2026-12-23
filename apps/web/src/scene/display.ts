@@ -117,6 +117,12 @@ export interface Font {
   weight?: number
 }
 
+/** What an icon stands on in a dark theme, white, as many are drawn for a light page: the room it keeps around it, its corners. */
+export interface Tile {
+  pad: number
+  r: number
+}
+
 /** An arrowhead at the end of a path, in its stroke's units: Vue Flow's closed one, or two strokes. */
 export interface Arrowhead {
   head: 'closed' | 'open'
@@ -157,10 +163,10 @@ export type DisplayItem = (
     }
   /**
    * An icon of the workspace or a library, by name, fitted into its box; in a live picture with its
-   * title. Or, only there, a picture a card kept as drawn (J181) holds, at its `data:` address,
+   * title, and in a dark theme on a white tile as large as its box, `pad` px of it around it. Or, only there, a picture a card kept as drawn (J181) holds, at its `data:` address,
    * filling its box.
    */
-  | { type: 'image'; icon: string; href?: string; title?: string; x: number; y: number; width: number; height: number }
+  | { type: 'image'; icon: string; href?: string; title?: string; tile?: Tile; x: number; y: number; width: number; height: number }
   /** A picture of our library by name (`kind:person`, Lucide's), on a 24 px grid, its top left at `at`, scaled. */
   | { type: 'shape'; name: string; at: Point; scale: number }
   /**

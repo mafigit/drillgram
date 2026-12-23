@@ -27,7 +27,8 @@ export const LIGHT = {
   'note-pin': 'oklch(0.577 0.245 27.325)',
 } as const
 
-export type Colour = keyof typeof LIGHT
+/** `external` is the ground of what is not ours: only a live picture asks for it, and it is `muted` in the light. */
+export type Colour = keyof typeof LIGHT | 'external'
 
 /** An `oklch(L C H)` colour as `#rrggbb`, clipped to sRGB. */
 export function oklchToHex(css: string): string {
@@ -57,6 +58,6 @@ export function oklchToHex(css: string): string {
 }
 
 /** The export's colours, as hex. */
-export const COLOURS: Record<Colour, string> = Object.fromEntries(
-  Object.entries(LIGHT).map(([name, css]) => [name, oklchToHex(css)]),
+export const COLOURS = Object.fromEntries(
+  Object.entries({ ...LIGHT, external: LIGHT.muted }).map(([name, css]) => [name, oklchToHex(css)]),
 ) as Record<Colour, string>

@@ -31,7 +31,7 @@ use super::notation::{
 use super::signs::{activity_sign, interface_signs, port_arrow_path, port_arrows, truthy};
 use super::text::Cut;
 use super::{
-    Bounds, Drawing, Item, MUTED, Paint, kind_token, n, plain_lines, text, text_cut, token,
+    Bounds, Drawing, Item, MUTED, Paint, Tile, kind_token, n, plain_lines, text, text_cut, token,
 };
 
 /// Card layout: canvas/ObjectNode.vue in pixels (`CARD`).
@@ -50,6 +50,8 @@ const FIGURE: f64 = 28.0;
 
 /// The border of a card, around its room: the canvas counts it, the export does not.
 const EDGE: f64 = 1.0;
+/// What an icon stands on in the dark; the icon of an icon node and a cloud's have their own.
+const TILE: Tile = Tile { pad: 2.0, r: 6.0 };
 
 fn edge_of(drawing: &Drawing) -> f64 {
     if drawing.live.is_some() { EDGE } else { 0.0 }
@@ -101,14 +103,68 @@ fn card_fill(card: &CardData, otherwise: Paint) -> Paint {
     }
 }
 
+/// `plainGround`: the ground of a card that has no colour: another one for what is not ours, which
+/// the canvas has a colour of its own for (`--external`), but on a container.
+fn plain_ground(card: &CardData, drawing: &Drawing) -> Paint {
+    token(match (card.external, &drawing.live) {
+        (false, _) => "card",
+        (true, Some(_)) if card.holds == Some(true) => "card",
+        (true, Some(_)) => "external",
+        (true, None) => "muted",
+    })
+}
+
+/// The ground of a code element and of a table: only the canvas shows that one is not ours.
+fn own_ground(card: &CardData, drawing: &Drawing) -> Paint {
+    let plain = match drawing.live {
+        Some(_) => plain_ground(card, drawing),
+        None => token("card"),
+    };
+    card_fill(card, plain)
+}
+
+/// `bordered`: a box of the page with its border: its ground and the line half a pixel in. On the
+/// canvas a ground lies under all of its border, which in the dark is seen through, so a live
+/// picture has the two apart, each with its own corners.
+fn bordered(at: [f64; 4], r: f64, fill: Paint, drawing: &Drawing) -> Vec<Item> {
+    let [x, y, width, height] = at;
+    let line = Item::rect(x + EDGE / 2.0, y + EDGE / 2.0, width - EDGE, height - EDGE)
+        .stroke(token("border"));
+    if drawing.live.is_none() {
+        return vec![line.r(r).fill(fill)];
+    }
+    vec![
+        Item::rect(x, y, width, height).r(r).fill(fill),
+        line.r(js_max(r - EDGE / 2.0, 0.0)).fill(Paint::None),
+    ]
+}
+
+/// The room of a card, for `bordered`.
+fn room_of(card: &SceneCard) -> [f64; 4] {
+    [card.x, card.y, card.width, card.height]
+}
+
+/// `withinBorder`: a group of the outline of a card with a shape, where the canvas has it: the page
+/// draws it for all of the card and fits it into what the card's border leaves, a pixel less at
+/// each side.
+fn within_border(card: &SceneCard, parts: Vec<Item>) -> Item {
+    let (width, height) = (card.width - 2.0 * EDGE, card.height - 2.0 * EDGE);
+    let scale = js_min(width / card.width, height / card.height);
+    let mut item = Item::group(parts).at(
+        card.x + EDGE + (width - card.width * scale) / 2.0 + 0.5 * scale,
+        card.y + EDGE + (height - card.height * scale) / 2.0 + 0.5 * scale,
+    );
+    item.scale = Some(scale);
+    item
+}
+
 /// `seenThrough`: what stands in a container's card, on the canvas, shows through it, unless it has
 /// a colour of its own.
-fn seen_through(ground: Item, card: &CardData, drawing: &Drawing) -> Item {
+fn seen_through(mut ground: Vec<Item>, card: &CardData, drawing: &Drawing) -> Vec<Item> {
     if drawing.live.is_some() && card.holds == Some(true) && card.fill.is_none() {
-        ground.fill_opacity(0.4)
-    } else {
-        ground
+        ground[0].fill_opacity = Some(0.4);
     }
+    ground
 }
 
 /// A rectangle of a card's outline, half a pixel in, as the canvas strokes it.
@@ -121,23 +177,24 @@ fn outline_rect(card: &SceneCard) -> Item {
     )
 }
 
-/// `cornered`: the first rectangle with corners of `from` in drawing order, with corners of `to`.
+/// `cornered`: the first rectangle with corners of `from` in drawing order, with corners of `to`; a
+/// live picture's line, which is apart, with it.
 fn cornered(items: &mut [Item], from: f64, to: f64) {
-    fn walk(items: &mut [Item], from: f64, to: f64) -> bool {
+    fn walk(items: &mut [Item], left: &mut &[(f64, f64)]) {
         for item in items {
-            if item.kind == "rect" && item.r == Some(from) {
-                item.r = Some(to);
-                return true;
-            }
-            if let Some(inner) = item.items.as_mut()
-                && walk(inner, from, to)
+            if let Some(((from, to), rest)) = left.split_first()
+                && item.kind == "rect"
+                && item.r == Some(*from)
             {
-                return true;
+                item.r = Some(*to);
+                *left = rest;
+            } else if let Some(inner) = item.items.as_mut() {
+                walk(inner, left);
             }
         }
-        false
     }
-    walk(items, from, to);
+    let line = (from - EDGE / 2.0, js_max(to - EDGE / 2.0, 0.0));
+    walk(items, &mut [(from, to), line].as_slice());
 }
 
 /// `isPort`: a UML port, a SysML port usage or a SysML parameter's pin.
@@ -229,10 +286,10 @@ fn shadow_under(card: &SceneCard, drawn: &[Item]) -> Option<Item> {
     fn box_of<'i>(card: &SceneCard, items: &'i [Item]) -> Option<&'i Item> {
         items.iter().find_map(|item| match &item.items {
             Some(inner) => box_of(card, inner),
-            None => (item.kind == "rect"
-                && item.x == Some(card.x + 0.5)
-                && item.width == Some(card.width - 1.0))
-            .then_some(item),
+            None => {
+                (item.kind == "rect" && item.x == Some(card.x) && item.width == Some(card.width))
+                    .then_some(item)
+            }
         })
     }
     let ground = box_of(card, drawn).filter(|_| !is_port(&card.data))?;
@@ -416,6 +473,7 @@ fn icon_picture(icon: &str, x: f64, y: f64, size: f64, drawing: &Drawing) -> Ite
     }
     let mut image = Item::image(icon, x, y, size, size).part("icon");
     image.title = drawing.live.map(|live| (live.icon_title)(icon));
+    image.tile = drawing.live.map(|_| TILE);
     image
 }
 
@@ -513,17 +571,22 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         data,
         if is_note {
             token("note")
-        } else if data.external {
-            token("muted")
         } else {
-            token("card")
+            plain_ground(data, drawing)
         },
     );
     // A device of a network is drawn darker: its sign says what it is.
-    let stroke = if outline.as_ref().is_some_and(|o| o.strong) {
-        MUTED
-    } else {
-        token("border")
+    let strong = outline.as_ref().is_some_and(|o| o.strong);
+    let stroked = |line: Item| match strong {
+        true if drawing.live.is_some() => line.stroke(MUTED).stroke_opacity(0.75),
+        true => line.stroke(MUTED),
+        false => line.stroke(token("border")),
+    };
+    // What is all of one colour is the canvas's muted one, unless the card has a ground of its own.
+    let solid = match drawing.live {
+        None => token("border"),
+        Some(_) if data.fill.is_some() || data.external => fill.clone(),
+        Some(_) => MUTED,
     };
     let inset = outline.as_ref().map(|o| &o.inset);
     let pad_left = js_max(PAD_X, inset.map_or(0.0, |i| i.left + 8.0));
@@ -538,44 +601,38 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     // An icon node (J76) has its icon large over the name, in the room its outline keeps.
     let icon_node = data.shape.as_deref() == Some("icon");
     let icons_room = if icon_node { 0.0 } else { icons_room(&icons) };
-    let mut items = vec![match &outline {
+    let mut items = match &outline {
         Some(outline) => {
             let mut parts = Vec::new();
             if outline.look != Some(Look::None) {
-                parts.push(
-                    Item::path(outline.outline.clone())
-                        .fill(if outline.look == Some(Look::Solid) {
-                            token("border")
-                        } else {
-                            fill.clone()
-                        })
-                        .stroke(if outline.look == Some(Look::Ground) || is_note {
-                            Paint::None
-                        } else {
-                            stroke.clone()
-                        }),
+                let ground = Item::path(outline.outline.clone()).fill(
+                    match outline.look == Some(Look::Solid) {
+                        true => solid,
+                        false => fill.clone(),
+                    },
                 );
+                parts.push(if outline.look == Some(Look::Ground) || is_note {
+                    ground.stroke(Paint::None)
+                } else {
+                    stroked(ground)
+                });
             }
             for line in &outline.lines {
-                parts.push(
-                    Item::path(line.clone())
-                        .fill(Paint::None)
-                        .stroke(stroke.clone()),
-                );
+                parts.push(stroked(Item::path(line.clone()).fill(Paint::None)));
             }
             for dot in outline.filled.iter().flatten() {
                 parts.push(Item::path(dot.clone()).fill(MUTED).stroke(Paint::None));
             }
-            Item::group(parts).at(card.x + 0.5, card.y + 0.5)
+            vec![match drawing.live {
+                Some(_) => within_border(card, parts),
+                None => Item::group(parts).at(card.x + 0.5, card.y + 0.5),
+            }]
         }
         None => {
-            let ground = outline_rect(card)
-                .r(RADIUS)
-                .fill(fill.clone())
-                .stroke(token("border"));
+            let ground = bordered(room_of(card), RADIUS, fill.clone(), drawing);
             seen_through(ground, data, drawing)
         }
-    }];
+    };
     if data.stuck_on.is_some() {
         items.push(
             Item::circle(card.x + card.width / 2.0, card.y + 2.0, 8.0)
@@ -587,13 +644,13 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     if data.kind == "person" {
         let x = middle - FIGURE / 2.0;
         let y = card.y - FIGURE / 2.0 - 2.0;
-        items.push(
-            Item::rect(x + 0.5, y + 0.5, FIGURE - 1.0, FIGURE - 1.0)
-                .part("figure")
-                .r(10.0)
-                .fill(fill.clone())
-                .stroke(token("border")),
-        );
+        // On the canvas it keeps the ground of a card that has no colour.
+        let ground = match drawing.live {
+            Some(_) => plain_ground(data, drawing),
+            None => fill.clone(),
+        };
+        let figure = bordered([x, y, FIGURE, FIGURE], 10.0, ground, drawing);
+        items.extend(figure.into_iter().map(|item| item.part("figure")));
         let ink = token("card-foreground");
         items.push(kind_icon("person", x + 6.0, y + 6.0, 16.0, ink).part("figure"));
     }
@@ -755,7 +812,12 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             card.y + ICON_NODE_TOP,
         );
         items.push(match icons.first() {
-            Some(first) => icon_picture(first, x, y, size, drawing),
+            Some(first) => {
+                let mut icon = icon_picture(first, x, y, size, drawing);
+                // Larger, with more room on its white in the dark.
+                icon.tile = icon.tile.map(|_| Tile { pad: 4.0, r: 10.0 });
+                icon
+            }
             None if drawing.live.is_some() => {
                 missing_icon(x, y, size, "No icon yet: press Icons to give it one".into())
             }
@@ -1056,12 +1118,8 @@ fn inside_list(rows: &[Vec<InsideItem>], middle: f64, top: f64, drawing: &Drawin
         let mut x = middle - (widths + INSIDE_GAP * (row.len() as f64 - 1.0)) / 2.0;
         for item in row {
             if item.boxed {
-                items.push(
-                    Item::rect(x + 0.5, y + 0.5, item.width - 1.0, INSIDE_ROW - 1.0)
-                        .r(INSIDE_RADIUS)
-                        .fill(token("card"))
-                        .stroke(token("border")),
-                );
+                let at = [x, y, item.width, INSIDE_ROW];
+                items.extend(bordered(at, INSIDE_RADIUS, token("card"), drawing));
             }
             items.push(
                 text_cut(
@@ -1117,8 +1175,9 @@ fn is_rule(line: &str) -> bool {
 
 /// A line across a card from border to border; on the canvas it lies under `y`, not on it.
 fn rule_across(card: &SceneCard, y: f64, drawing: &Drawing) -> Item {
-    let y = y + edge_of(drawing) / 2.0;
-    Item::line(card.x, y, card.x + card.width, y).stroke(token("border"))
+    let edge = edge_of(drawing);
+    let y = y + edge / 2.0;
+    Item::line(card.x + edge, y, card.x + card.width - edge, y).stroke(token("border"))
 }
 
 /// `badgeAt`: a code element's badge, its letter in a ring, its left end at x, in the middle of a row.
@@ -1208,12 +1267,12 @@ fn code_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let left = card.x + edge + PAD_X;
     let inner = card.width - 2.0 * (edge + PAD_X);
     let bottom = card.y + card.height - edge;
-    let mut items = vec![
-        outline_rect(card)
-            .r(CODE_RADIUS)
-            .fill(card_fill(data, token("card")))
-            .stroke(token("border")),
-    ];
+    let mut items = bordered(
+        room_of(card),
+        CODE_RADIUS,
+        own_ground(data, drawing),
+        drawing,
+    );
     let kind = card_type(data);
     let type_height = type_height_of(data, drawing);
     if !kind.is_empty() {
@@ -1397,18 +1456,9 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
     // On the canvas a code element says what it is on top, and has its badge beside its name.
     let is_code = drawing.live.is_some() && data.kind == "code";
     let bottom = card.y + card.height - edge - if is_code { 0.0 } else { type_room };
-    let ground = outline_rect(card)
-        .r(look.radius)
-        .fill(card_fill(
-            data,
-            if data.external {
-                token("muted")
-            } else {
-                token("card")
-            },
-        ))
-        .stroke(token("border"));
-    let mut items = vec![seen_through(ground, data, drawing)];
+    let ground = card_fill(data, plain_ground(data, drawing));
+    let ground = bordered(room_of(card), look.radius, ground, drawing);
+    let mut items = seen_through(ground, data, drawing);
     let mut y = card.y + edge;
     if is_code && !kind.is_empty() {
         let at = (middle, y + 2.0 + type_height / 2.0);
@@ -1835,31 +1885,39 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let first_row = head + edge;
     let colour = kind_token(&data.kind);
     let (left, right) = (card.x, card.x + card.width);
-    let mut items = vec![
-        outline_rect(card)
-            .r(TABLE_RADIUS)
-            .fill(card_fill(data, token("card")))
-            .stroke(token("border")),
+    // The tint of its head: on the canvas within the border, else to the middle of its line.
+    let tint = if drawing.live.is_some() {
+        EDGE
+    } else {
+        EDGE / 2.0
+    };
+    let mut items = bordered(
+        room_of(card),
+        TABLE_RADIUS,
+        own_ground(data, drawing),
+        drawing,
+    );
+    items.extend([
         Item::path(format!(
             "M{} {}V{}Q{} {} {} {}H{}Q{} {} {} {}V{}Z",
-            n(left + 0.5),
+            n(left + tint),
             n(head),
             n(card.y + TABLE_RADIUS),
-            n(left + 0.5),
-            n(card.y + 0.5),
+            n(left + tint),
+            n(card.y + tint),
             n(left + TABLE_RADIUS),
-            n(card.y + 0.5),
+            n(card.y + tint),
             n(right - TABLE_RADIUS),
-            n(right - 0.5),
-            n(card.y + 0.5),
-            n(right - 0.5),
+            n(right - tint),
+            n(card.y + tint),
+            n(right - tint),
             n(card.y + TABLE_RADIUS),
             n(head)
         ))
         .fill(colour)
         .fill_opacity(0.09),
         rule_across(card, head, drawing),
-    ];
+    ]);
     items.extend(name);
     for (i, icon) in icons.into_iter().enumerate() {
         let x = card.x + edge + 8.0 + i as f64 * ICON_STEP;
@@ -1883,10 +1941,15 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         let y = top + (TABLE_ROW - line) / 2.0;
         if drawing.live.is_some() && at > 0 {
             items.push(
-                Item::line(left, top - EDGE / 2.0, right, top - EDGE / 2.0)
-                    .part("compartment")
-                    .stroke(token("border"))
-                    .stroke_opacity(0.55),
+                Item::line(
+                    left + EDGE,
+                    top - EDGE / 2.0,
+                    right - EDGE,
+                    top - EDGE / 2.0,
+                )
+                .part("compartment")
+                .stroke(token("border"))
+                .stroke_opacity(0.55),
             );
         }
         let name_left = left + edge + TABLE_PAD_LEFT + table_key + TABLE_GAP;

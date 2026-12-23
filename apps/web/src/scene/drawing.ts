@@ -16,7 +16,7 @@ import { frameTag, interactionNodeKeyParts } from '../components/canvas/interact
 import { COMPONENT_ICON, assemblySign, interfaceSigns, structureKeyParts } from '../components/canvas/componentNodes'
 import { keyList, sysmlKeyParts } from '../export/key'
 import type { KeySign, UmlKeyRelationship } from '../export/key'
-import type { Arrowhead, DisplayItem, DisplayList, Look, Measure, Paint } from './display'
+import type { Arrowhead, DisplayItem, DisplayList, Look, Measure, Named, Paint, Tile } from './display'
 import { FONT, MUTED, group, kindIcon, lineOf, n, text, token } from './items'
 import type { Drawing, DrawingOptions } from './items'
 import { INSIDE_SHOWN, KIND_LABEL, cardType } from './kinds'
@@ -45,16 +45,13 @@ const MARGIN = 32
 const TITLE_HEIGHT = 20
 const GAP = 24
 
-/** The first rectangle with corners of `from` in drawing order, with corners of `to` (an outline in another's corners). */
+/** The first rectangle with corners of `from` in drawing order, with corners of `to` (an outline in another's corners); a live picture's line, which is apart, with it. */
 function cornered(items: readonly DisplayItem[], from: number, to: number): DisplayItem[] {
-  let done = false
+  const left = [[from, to], [from - EDGE / 2, Math.max(to - EDGE / 2, 0)]] as const
+  let at = 0
   const walk = (list: readonly DisplayItem[]): DisplayItem[] =>
     list.map((item) => {
-      if (done) return item
-      if (item.type === 'rect' && item.r === from) {
-        done = true
-        return { ...item, r: to }
-      }
+      if (item.type === 'rect' && item.r === left[at]?.[0]) return { ...item, r: left[at++]![1] }
       return item.type === 'group' ? { ...item, items: walk(item.items) } : item
     })
   return walk(items)
@@ -95,8 +92,25 @@ const CARD = {
 const EDGE = 1
 const edgeOf = (options: Drawing) => (options.live ? EDGE : 0)
 
-/** A card's own colour, or the note's, the muted one of what is not ours, or a card's. */
+/** The ground of a card that has no colour: another one for what is not ours, which the canvas has a colour of its own for (`--external`), but on a container. */
+const plainGround = (card: SceneCard, options: Drawing): Paint => token(!card.external || (options.live && card.holds) ? 'card' : options.live ? 'external' : 'muted')
+/** A card's own colour, or the note's, the one of what is not ours, or a card's. */
 const cardFill = (card: SceneCard, otherwise: Paint = token('card')): Paint => (card.fill ? { fill: card.fill } : otherwise)
+
+/**
+ * A box of the page with its border, `width` by `height` px outside: its ground and the line half a
+ * pixel in. On the canvas a ground lies under all of its border, which in the dark is seen
+ * through, so a live picture has the two apart, each with its own corners.
+ */
+function bordered(box: { x: number; y: number; width: number; height: number }, r: number, fill: Paint, options: Drawing, more: Look & Named = {}): DisplayItem[] {
+  const line = { type: 'rect', x: box.x + EDGE / 2, y: box.y + EDGE / 2, width: box.width - EDGE, height: box.height - EDGE } as const
+  if (!options.live) return [{ ...line, r, fill, stroke: token('border'), ...more }]
+  const { fillOpacity, ...named } = more
+  return [
+    { type: 'rect', x: box.x, y: box.y, width: box.width, height: box.height, r, fill, ...(fillOpacity !== undefined && { fillOpacity }), ...named },
+    { ...line, r: Math.max(r - EDGE / 2, 0), fill: 'none', stroke: token('border'), ...named },
+  ]
+}
 
 /**
  * A deployment node's Inside list (J83, `.card-inside` in assets/main.css): a box each of a line
@@ -134,7 +148,7 @@ function insideList(rows: InsideItem[][], middle: number, top: number, options: 
     let x = middle - (row.reduce((sum, one) => sum + one.width, 0) + INSIDE.gap * (row.length - 1)) / 2
     return row.flatMap((item) => {
       const drawn: DisplayItem[] = [
-        ...(item.box ? [{ type: 'rect', x: x + 0.5, y: y + 0.5, width: item.width - 1, height: INSIDE_ROW - 1, r: INSIDE.radius, fill: token('card'), stroke: token('border') } satisfies DisplayItem] : []),
+        ...(item.box ? bordered({ x, y, width: item.width, height: INSIDE_ROW }, INSIDE.radius, token('card'), options) : []),
         text({ x: x + item.width / 2, y: y + INSIDE_ROW / 2, text: item.text, full: item.full, room: item.room, line: lineOf(options, INSIDE.line), font: FONT.inside, size: 10, weight: 400, fill: item.box ? token('foreground') : MUTED }),
       ]
       x += item.width + INSIDE.gap
@@ -147,10 +161,13 @@ function insideList(rows: InsideItem[][], middle: number, top: number, options: 
 /** The icons of a card a picture draws: those its reader has pictures of; a live one all, a missing one as a placeholder. */
 const iconsOf = (card: SceneCard, options: Drawing) => (options.live ? card.icons : card.icons.filter((icon) => options.icons.has(icon)))
 
+/** What an icon stands on in the dark (`.dark .card-icon`): the icon of an icon node and a cloud's have their own. */
+const TILE: Tile = { pad: 2, r: 6 }
+
 /** An icon, `size` px square, its top-left corner at x, y; in a live picture with its title. */
-function iconPicture(icon: string, x: number, y: number, size: number, options: Drawing, width = size): DisplayItem {
+function iconPicture(icon: string, x: number, y: number, size: number, options: Drawing, { width = size, tile = TILE }: { width?: number; tile?: Tile } = {}): DisplayItem {
   if (options.live && !options.icons.has(icon)) return missingIcon(x, y, size, `${icon}: not in this workspace any more`)
-  return { type: 'image', icon, x, y, width, height: size, part: 'icon', ...(options.live && { title: options.live.iconTitle(icon) }) }
+  return { type: 'image', icon, x, y, width, height: size, part: 'icon', ...(options.live && { title: options.live.iconTitle(icon), tile }) }
 }
 
 /** How tall the line is that says what a card is: the canvas makes room for the kind's sign in it. */
@@ -207,7 +224,7 @@ const COUNT_ROOM = 96
 const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/
 
 /** A line across a card from border to border; on the canvas it lies under `y`, not on it. */
-const ruleAcross = (card: SceneCard, y: number, options: Drawing): DisplayItem => ({ type: 'line', x1: card.x, y1: y + edgeOf(options) / 2, x2: card.x + card.width, y2: y + edgeOf(options) / 2, stroke: token('border') })
+const ruleAcross = (card: SceneCard, y: number, options: Drawing): DisplayItem => ({ type: 'line', x1: card.x + edgeOf(options), y1: y + edgeOf(options) / 2, x2: card.x + card.width - edgeOf(options), y2: y + edgeOf(options) / 2, stroke: token('border') })
 
 /** A code element's badge: its letter in a ring, its left end at x, in the middle of a row. */
 function badgeAt(card: SceneCard, x: number, middle: number, options: Drawing): DisplayItem[] {
@@ -242,7 +259,7 @@ function codeRow(card: SceneCard, said: string, look: NameLook, { left, top, wid
     height: name.height,
     items: [
       ...badgeAt(card, from, middle, options),
-      ...icons.map(({ icon, x, width: its }) => iconPicture(icon, from + CODE.sign + CODE.gap + x, middle - CODE.sign / 2, CODE.sign, options, its)),
+      ...icons.map(({ icon, x, width: its }) => iconPicture(icon, from + CODE.sign + CODE.gap + x, middle - CODE.sign / 2, CODE.sign, options, { width: its })),
       ...name.at(from + signs + beside, top, look),
     ],
   }
@@ -260,7 +277,7 @@ function codeCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const inner = card.width - 2 * (edge + CARD.padX)
   const bottom = card.y + card.height - edge
   const items: DisplayItem[] = [
-    { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: CODE.radius, fill: cardFill(card), stroke: token('border') },
+    ...bordered(card, CODE.radius, cardFill(card, options.live ? plainGround(card, options) : token('card')), options),
   ]
   const type = cardType(card)
   const typeHeight = typeHeightOf(card, options)
@@ -342,6 +359,16 @@ type Row = { text: string; isStatic?: true; isAbstract?: true; pin?: 'in' | 'out
 /** A compartment: what it holds (`data-compartment`), its rows, and the name it says in its first line (SysML's). */
 type Compartment = { what: string; rows: Row[]; titled?: true }
 
+/**
+ * Where the canvas has the outline of a card with a shape: the page draws it for all of the card
+ * and fits it into what the card's border leaves, a pixel less at each side.
+ */
+function withinBorder(card: SceneCard): { at: { x: number; y: number }; scale: number } {
+  const [width, height] = [card.width - 2 * EDGE, card.height - 2 * EDGE]
+  const scale = Math.min(width / card.width, height / card.height)
+  return { at: { x: card.x + EDGE + (width - card.width * scale) / 2 + 0.5 * scale, y: card.y + EDGE + (height - card.height * scale) / 2 + 0.5 * scale }, scale }
+}
+
 /** What stands in a container's card, on the canvas, shows through it, unless it has a colour of its own (main.css, `.is-container`). */
 const seenThrough = (card: SceneCard, options: Drawing) => (options.live && card.holds && !card.fill ? { fillOpacity: 0.4 } : {})
 
@@ -363,7 +390,7 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
   const isCode = options.live !== undefined && card.kind === 'code'
   const bottom = card.y + card.height - edge - (isCode ? 0 : typeRoom)
   const items: DisplayItem[] = [
-    { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: look.radius, fill: cardFill(card, card.external ? token('muted') : token('card')), ...seenThrough(card, options), stroke: token('border') },
+    ...bordered(card, look.radius, cardFill(card, plainGround(card, options)), options, seenThrough(card, options)),
   ]
   let y = card.y + edge
   if (isCode && type) {
@@ -546,12 +573,14 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const head = card.y + headHeight
   const rows = head + edge
   const kind = token(`kind-${card.kind}`)
+  // The tint of its head: on the canvas within the border, else to the middle of its line.
+  const tint = options.live ? EDGE : EDGE / 2
   const [left, right] = [card.x, card.x + card.width]
   const items: DisplayItem[] = [
-    { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: TABLE.radius, fill: cardFill(card), stroke: token('border') },
+    ...bordered(card, TABLE.radius, cardFill(card, options.live ? plainGround(card, options) : token('card')), options),
     {
       type: 'path',
-      d: `M${n(left + 0.5)} ${n(head)}V${n(card.y + TABLE.radius)}Q${n(left + 0.5)} ${n(card.y + 0.5)} ${n(left + TABLE.radius)} ${n(card.y + 0.5)}H${n(right - TABLE.radius)}Q${n(right - 0.5)} ${n(card.y + 0.5)} ${n(right - 0.5)} ${n(card.y + TABLE.radius)}V${n(head)}Z`,
+      d: `M${n(left + tint)} ${n(head)}V${n(card.y + TABLE.radius)}Q${n(left + tint)} ${n(card.y + tint)} ${n(left + TABLE.radius)} ${n(card.y + tint)}H${n(right - TABLE.radius)}Q${n(right - tint)} ${n(card.y + tint)} ${n(right - tint)} ${n(card.y + TABLE.radius)}V${n(head)}Z`,
       fill: kind,
       fillOpacity: 0.09,
     },
@@ -567,7 +596,7 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
     // On the canvas a row's line is in its height.
     const y = top + (TABLE.row - (at < columns.length - 1 ? edge : 0)) / 2
     const rest = at === room - 1 && columns.length > room ? { full: columns.slice(at).map((one) => [one.name, one.type].filter(Boolean).join(' ')).join('\n') } : {}
-    if (options.live && at > 0) items.push({ type: 'line', x1: left, y1: top - EDGE / 2, x2: right, y2: top - EDGE / 2, stroke: token('border'), strokeOpacity: 0.55, part: 'compartment' })
+    if (options.live && at > 0) items.push({ type: 'line', x1: left + EDGE, y1: top - EDGE / 2, x2: right - EDGE, y2: top - EDGE / 2, stroke: token('border'), strokeOpacity: 0.55, part: 'compartment' })
     const nameLeft = left + edge + TABLE.padLeft + its.key + TABLE.gap
     const type = column.type ? cut(column.type, TABLE.type, FONT.type, measure) : undefined
     const typeRoom = type ? measure(type.text, FONT.type) + TABLE.gap : edge * TABLE.gap
@@ -746,7 +775,7 @@ export function cardItems(shown: SceneCard, options: Drawing): DisplayItem[] {
 function shadowUnder(card: SceneCard, drawn: readonly DisplayItem[]): DisplayItem[] {
   const boxOf = (items: readonly DisplayItem[]): Extract<DisplayItem, { type: 'rect' }> | undefined => {
     for (const item of items) {
-      const box = item.type === 'group' ? boxOf(item.items) : item.type === 'rect' && item.x === card.x + 0.5 && item.width === card.width - 1 ? item : undefined
+      const box = item.type === 'group' ? boxOf(item.items) : item.type === 'rect' && item.x === card.x && item.width === card.width ? item : undefined
       if (box) return box
     }
     return undefined
@@ -791,12 +820,14 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   const { measure } = options
   const outlined = card.shape ? boxShape(card.shape, card.width - 1, card.height - 1) : undefined
   const isNote = outlined?.look === 'note'
-  const fill = cardFill(card, isNote ? token('note') : card.external ? token('muted') : token('card'))
+  const fill = cardFill(card, isNote ? token('note') : plainGround(card, options))
   // A box with a shape is drawn as its outline, and its text keeps clear of where that comes in,
   // as on the canvas (ObjectNode.vue).
   const outline = outlined
   // A device of a network is drawn darker: its sign says what it is (shapes.ts, `strong`).
-  const stroke = outline?.strong ? MUTED : token('border')
+  const stroke: Look = { stroke: outline?.strong ? MUTED : token('border'), ...(options.live && outline?.strong && { strokeOpacity: 0.75 }) }
+  // What is all of one colour is the canvas's muted one, unless the card has a ground of its own.
+  const solid = !options.live ? token('border') : card.fill || card.external ? fill : MUTED
   const pad = {
     left: Math.max(CARD.padX, outline ? outline.inset.left + 8 : 0),
     right: Math.max(CARD.padX, outline ? outline.inset.right + 8 : 0),
@@ -815,19 +846,20 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
     outline
       ? group(
           [
-            ...(outline.look === 'none' ? [] : [{ type: 'path', d: outline.outline, fill: outline.look === 'solid' ? token('border') : fill, stroke: outline.look === 'ground' || isNote ? 'none' : stroke } satisfies DisplayItem]),
-            ...outline.lines.map((line): DisplayItem => ({ type: 'path', d: line, fill: 'none', stroke })),
+            ...(outline.look === 'none' ? [] : [{ type: 'path', d: outline.outline, fill: outline.look === 'solid' ? solid : fill, ...(outline.look === 'ground' || isNote ? { stroke: 'none' as const } : stroke) } satisfies DisplayItem]),
+            ...outline.lines.map((line): DisplayItem => ({ type: 'path', d: line, fill: 'none', ...stroke })),
             ...(outline.filled ?? []).map((dot): DisplayItem => ({ type: 'path', d: dot, fill: MUTED, stroke: 'none' })),
           ],
-          { at: { x: card.x + 0.5, y: card.y + 0.5 } },
+          options.live ? withinBorder(card) : { at: { x: card.x + 0.5, y: card.y + 0.5 } },
         )
-      : { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: CARD.radius, fill, ...seenThrough(card, options), stroke: token('border') },
-  ]
+      : bordered(card, CARD.radius, fill, options, seenThrough(card, options)),
+  ].flat()
   if (card.stuckOn !== undefined) items.push({ type: 'circle', part: 'pin', data: { pin: '' }, cx: card.x + card.width / 2, cy: card.y + 2, r: 8, fill: token('note-pin') })
   if (card.kind === 'person') {
     const x = middle - CARD.figure / 2
     const y = card.y - CARD.figure / 2 - 2
-    items.push({ type: 'rect', part: 'figure', x: x + 0.5, y: y + 0.5, width: CARD.figure - 1, height: CARD.figure - 1, r: 10, fill, stroke: token('border') }, { ...kindIcon('person', x + 6, y + 6, 16, token('card-foreground')), part: 'figure' })
+    // On the canvas it keeps the ground of a card that has no colour.
+    items.push(...bordered({ x, y, width: CARD.figure, height: CARD.figure }, 10, options.live ? plainGround(card, options) : fill, options, { part: 'figure' }), { ...kindIcon('person', x + 6, y + 6, 16, token('card-foreground')), part: 'figure' })
   }
 
   // A pseudostate or a final state (J105) is its sign alone, as on the canvas.
@@ -884,7 +916,7 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
     const [first] = icons
     items.push(
       first
-        ? iconPicture(first, x, y, size, options)
+        ? iconPicture(first, x, y, size, options, { tile: { pad: 4, r: 10 } })
         : options.live
           ? missingIcon(x, y, size, 'No icon yet: press Icons to give it one')
           : { type: 'rect', x: x + 1, y: y + 1, width: size - 2, height: size - 2, r: 10, fill: 'none', stroke: MUTED, strokeWidth: 2, dash: '6 4' },
@@ -1083,7 +1115,7 @@ export function groupFrame(frame: SceneGroup, options: Drawing): DisplayItem {
   return group(
     [
       { type: 'rect', x: frame.x + inset, y: frame.y + inset, width: frame.width - 2 * inset, height: frame.height - 2 * inset, r: options.live ? GROUP.radius - inset : 16, ...line },
-      ...(icon ? [{ type: 'image', part: 'icon', icon, x: frame.x + edge + 6, y: frame.y + edge + 6, width: 24, height: 24, ...(options.live && { title: options.live.iconTitle(icon) }) } satisfies DisplayItem] : []),
+      ...(icon ? [{ type: 'image', part: 'icon', icon, x: frame.x + edge + 6, y: frame.y + edge + 6, width: 24, height: 24, ...(options.live && { title: options.live.iconTitle(icon), tile: { pad: 1, r: 6 } }) } satisfies DisplayItem] : []),
       ...ground,
       text({ x: at.x, y: at.y, part: 'title', ...name, line: lineOf(options, GROUP.name), font: FONT.groupName, size: 12, weight: 600, fill: ink, anchor: 'start' }),
       ...(type ? [text({ x: at.x, y: at.y + (options.live ? (GROUP.name + GROUP.type) / 2 : 13), part: 'type', ...type, line: lineOf(options, GROUP.type), font: FONT.groupType, size: 10, weight: 400, fill: MUTED, anchor: 'start' })] : []),

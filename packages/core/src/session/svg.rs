@@ -18,6 +18,7 @@ pub const COLOURS: &[(&str, &str)] = &[
     ("card-foreground", "#0a0a0a"),
     ("popover", "#ffffff"),
     ("muted", "#f5f5f5"),
+    ("external", "#f5f5f5"),
     ("muted-foreground", "#6c6c6c"),
     ("border", "#e5e5e5"),
     ("destructive", "#e7000b"),

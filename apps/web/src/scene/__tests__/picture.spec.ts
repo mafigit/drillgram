@@ -422,6 +422,83 @@ describe('the signs of the canvas in a live picture', () => {
     expect(['car', 'engine'].map((id) => shadow(containers, id).length)).toEqual([0, 1])
   })
 
+  describe('has the shadow of a sticky note, as `drop-shadow(0 2px 3px rgb(0 0 0 / 0.18))` has it', () => {
+    type Path = Extract<DisplayItem, { type: 'path' }>
+    /** The points of a closed outline of lines, curves and quarter circles, clockwise. */
+    const pointsOf = (d: string): [number, number][] => {
+      const points: [number, number][] = []
+      let [x, y, level] = [0, 0, true]
+      for (const [, command, said] of d.matchAll(/([MHVQAZ])([^MHVQAZ]*)/g)) {
+        const v = said!.trim().split(/[ ,]+/).map(Number)
+        const [fx, fy] = [x, y]
+        if (command === 'M') [x, y] = [v[0]!, v[1]!]
+        if (command === 'H') [x, level] = [v[0]!, true]
+        if (command === 'V') [y, level] = [v[0]!, false]
+        if (command === 'Q' || command === 'A') {
+          ;[x, y] = v.slice(-2) as [number, number]
+          for (let i = 1; i < 16; i++) {
+            const t = i / 16
+            const [slow, fast] = [1 - Math.cos((t * Math.PI) / 2), Math.sin((t * Math.PI) / 2)]
+            if (command === 'A') points.push([fx + (x - fx) * (level ? fast : slow), fy + (y - fy) * (level ? slow : fast)])
+            else points.push([(1 - t) ** 2 * fx + 2 * t * (1 - t) * v[0]! + t * t * x, (1 - t) ** 2 * fy + 2 * t * (1 - t) * v[1]! + t * t * y])
+          }
+          if (command === 'A') level = !level
+        }
+        points.push([x, y])
+      }
+      return points
+    }
+    const isIn = (points: readonly [number, number][], x: number, y: number) => {
+      let odd = false
+      points.forEach(([ax, ay], i) => {
+        const [bx, by] = points[(i + 1) % points.length]!
+        if (ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay)) odd = !odd
+      })
+      return odd
+    }
+    const partsOf = (from: Picture, id: string) => {
+      const outline = pieceOf(from, `card:${id}`).items.flatMap(function find(item): Extract<DisplayItem, { type: 'group' }>[] {
+        return item.type !== 'group' ? [] : item.scale !== undefined && item.items.some((one) => one.type === 'path') ? [item] : item.items.flatMap(find)
+      })[0]!
+      const [shadow, paper] = outline.items as [Extract<DisplayItem, { type: 'group' }>, Path]
+      return { shadow, paper }
+    }
+    const papers = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('notes of every size'))!)
+
+    it.each(['Wide', 'Small', 'Tall'])('as strong at each pixel around it but for a hundredth or so: %s', (id) => {
+      const { shadow, paper } = partsOf(papers, id)
+      expect(shadow).toMatchObject({ type: 'group', at: { x: 0, y: 2 }, fill: { colour: '#000000' }, stroke: 'none' })
+      const note = pointsOf(paper.d)
+      const sheets = shadow.items.map((one) => pointsOf((one as Path).d))
+      const [width, height] = [Math.max(...note.map(([x]) => x)), Math.max(...note.map(([, y]) => y))]
+      const blur = [...Array(23)].map((_, i) => Math.exp(-((i - 11) ** 2) / 18))
+      const all = blur.reduce((sum, one) => sum + one, 0) ** 2
+      let [worst, sum, count] = [0, 0, 0]
+      for (let y = -9.5; y < height + 12; y += 2)
+        for (let x = -9.5; x < width + 10; x += 2) {
+          // Under the note nobody sees it, and its long sides are the same all along.
+          if (isIn(note, x, y) || (x > 25 && x < width - 35) || (y > 25 && y < height - 35)) continue
+          let page = 0
+          blur.forEach((a, i) => blur.forEach((b, j) => (page += isIn(note, x + i - 11, y - 2 + j - 11) ? a * b : 0)))
+          let ours = 0
+          for (const dx of [-0.375, -0.125, 0.125, 0.375])
+            for (const dy of [-0.375, -0.125, 0.125, 0.375]) ours += 1 - (1 - shadow.fillOpacity!) ** sheets.filter((sheet) => isIn(sheet, x + dx, y - 2 + dy)).length
+          const off = Math.abs((0.18 * page) / all - ours / 16)
+          ;[worst, sum, count] = [Math.max(worst, off), sum + off, count + 1]
+        }
+      expect(count).toBeGreaterThan(200)
+      expect(worst).toBeLessThan(0.014)
+      expect(sum / count).toBeLessThan(0.004)
+    })
+
+    it('under a note alone, in every colour, and a constraint\'s; not in the export', () => {
+      const shadows = (items: readonly DisplayItem[]) => [...itemsIn(items)].filter(({ item }) => item.type === 'group' && item.fillOpacity === 0.02).length
+      expect(['Wide', 'Pink', 'rule', 'Shop', 'Store'].map((id) => shadows(pieceOf(papers, `card:${id}`).items))).toEqual([1, 1, 1, 0, 0])
+      const { workspace, view } = PICTURE_CASES.find((one) => one.why.startsWith('notes of every size'))!
+      expect(shadows(displayListOf(sceneOfView(workspace, view, inputOf(workspace)), { measure: CORPUS_MEASURE }).items)).toBe(0)
+    })
+  })
+
   describe('has the grounds and borders the page has', () => {
     const grounds = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('grounds and borders'))!)
     const boxesOf = (from: Picture, id: string) => [...itemsIn(pieceOf(from, `card:${id}`).items)].flatMap(({ item }) => (item.type === 'rect' && item.fillOpacity !== 0.035 ? [item] : []))

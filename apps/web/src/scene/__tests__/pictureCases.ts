@@ -296,6 +296,23 @@ export const PICTURE_CASES: PictureCase[] = [
     icons: ['go', 'aws-group-aws-cloud'],
   },
   {
+    why: 'notes of every size and colour, with their shadow',
+    workspace: workspaceOf(
+      [
+        box('Wide', { shape: 'stickyNote' }),
+        box('Small', { shape: 'stickyNote' }),
+        box('Tall', { shape: 'stickyNote' }),
+        box('Pink', { shape: 'stickyNote', fill: 'pink' }),
+        box('rule', { name: '', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'at most 3' } }),
+        box('Shop'),
+        box('Store', { shape: 'cylinder' }),
+      ],
+      [],
+      { view: { sizes: { Wide: { width: 260, height: 160 }, Small: { width: 80, height: 60 }, Tall: { width: 110, height: 240 } } } },
+    ),
+    view: ROOT_VIEW_ID,
+  },
+  {
     why: 'what was gathered from other workspaces says from where, on every look a card has',
     workspace: workspaceOf(
       [

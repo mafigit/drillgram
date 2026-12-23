@@ -230,30 +230,12 @@ describe('the painter', () => {
     expect([brought!.getAttribute('href'), brought!.getAttribute('preserveAspectRatio'), brought!.getAttribute('opacity')]).toEqual([own, 'none', '0.5'])
   })
 
-  it('puts the shadow of a note under it, at every zoom, and none under anything else: that of a card is in the picture', () => {
+  it('puts no shadow of its own under anything: they are in the picture, a note\'s too', () => {
     const { it, host } = painter()
-    const rect = { x: 10, y: 20, width: 80, height: 40 }
-    const outline: DisplayItem = { type: 'rect', x: 10.5, y: 20.5, width: 79, height: 39, r: 13.5 }
-    const shape: DisplayItem = { type: 'path', d: 'M10 20h80v40h-80z', at: { x: 1, y: 2 } }
-    it.show([
-      { ...near('card', outline), rect },
-      { ...near('class', { type: 'group', items: [outline] }), rect },
-      { ...near('drawn', { type: 'group', items: [outline] }), rect, data: { drawn: 'true' } },
-      { ...near('cube', shape), rect, data: { shape: 'cube' } },
-      { ...near('note', { type: 'group', at: { x: 30, y: 5 }, items: [shape] }), of: 'note', rect, data: { shape: 'stickyNote' } },
-      { ...near('paper', outline), of: 'note', rect },
-      { ...near('port', outline), of: 'port', rect },
-    ])
-    const shadows = (): Record<string, Element[]> => Object.fromEntries([...host.children].map((one) => [one.getAttribute('data-piece'), [...one.querySelectorAll('[data-shadow]')]]))
+    const paper: DisplayItem = { type: 'path', d: 'M10 20h80v40h-80z', at: { x: 1, y: 2 } }
+    it.show([{ ...near('note', { type: 'group', at: { x: 30, y: 5 }, items: [paper] }), of: 'note', rect: { x: 10, y: 20, width: 80, height: 40 }, data: { shape: 'stickyNote' } }])
     it.look({ x: 0, y: 0, zoom: 1 }, canvas)
-    const { note, paper, ...others } = shadows()
-    expect(Object.entries(others).filter(([, found]) => found.length > 0)).toEqual([])
-    // Under the outline, as it is and a little lower.
-    expect(note![0]!.parentElement!.firstElementChild).toBe(note![0])
-    expect(['tagName', 'x', 'width', 'rx', 'transform', 'fill'].map((name) => (name === 'tagName' ? paper![0]!.tagName : paper![0]!.getAttribute(name)))).toEqual(['rect', '10.5', '79', '13.5', 'translate(0 2)', '#000'])
-    expect([note![0]!.tagName, note![0]!.getAttribute('d'), note![0]!.getAttribute('transform')]).toEqual(['path', 'M10 20h80v40h-80z', 'translate(31 9)'])
-    it.look({ x: 0, y: 0, zoom: 0.2 }, canvas)
-    expect(shadows().note!.length).toBe(note!.length)
+    expect([...host.querySelectorAll('[data-piece=note] *')].map((one) => one.tagName)).toEqual(['g', 'path'])
   })
 
   it('shows of a text that is cut off what is in its room, where the text stands, and crosses out what is struck', () => {

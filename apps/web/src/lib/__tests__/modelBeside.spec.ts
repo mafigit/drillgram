@@ -24,6 +24,9 @@ beforeAll(async () => {
   // Loaded before a log is opened, as the core: a schedule waits for no file, and would be over before it came.
   await import('../modelBeside')
   vi.unstubAllGlobals()
+  // A log loads it when it opens. On a busy machine that took longer than all the schedules below,
+  // which wait for no file: they were over before a log was open, and nothing was compared (#119).
+  await import('../modelBeside')
 })
 beforeEach(() => {
   vi.stubEnv('VITE_CORE_BESIDE', '1')

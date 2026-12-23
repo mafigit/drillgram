@@ -1,15 +1,28 @@
 import type { CanvasCore } from '@drillgram/core'
+import type { Pace } from '@drillgram/core/workspaceLog'
 import { canvasUrl, loadCanvasCore } from '@/lib/canvasFile'
 import { afterDrawn } from './afterFirstLoad'
 import { arriving } from './coreArriving'
+import type { OnCanvas } from './onCanvas'
 
 // The core's canvas build as the app loads it (VITE_CORE_CANVAS, #119): what a page needs of the core
 // to draw a diagram and to edit on it. It is more than twice the small build (core.ts), so nothing
 // waits for it: the page draws as it does without, and then this comes, for a canvas to take its
-// picture and its session from (`core.pictures`, `core.sessions`). Nobody takes it yet.
+// picture and its session from (`core.pictures`, `core.sessions`). Where the log of the open
+// workspace is a core's (VITE_CORE_LOG), it goes on in this one then, and both are of the log itself
+// (onCanvas.ts). No canvas takes it yet.
 
-// Behind whatever else the page still fetches.
-const canvas = arriving(canvasUrl, loadCanvasCore, 'low')
+// Behind whatever else the page still fetches. One that breaks is asked nothing more: the next
+// diagram opened gets a new one.
+const canvas = arriving(
+  canvasUrl,
+  async (file) => {
+    const core = await loadCanvasCore(file)
+    core.onBroken(canvas.drop)
+    return core
+  },
+  'low',
+)
 
 /** How far it is. `failed`: the page goes on drawing by itself; the next diagram opened asks for it again. */
 export const canvasState = canvas.state
@@ -26,9 +39,26 @@ async function network(): Promise<void> {
   while (!navigator.onLine) await new Promise((resolve) => addEventListener('online', resolve, { once: true }))
 }
 
-/** Has it come once the diagram the page shows is drawn. One that does not come is nobody's trouble. */
-export async function startCanvas(): Promise<void> {
+/** A log moves in the page's quiet moments, none longer than what fits in a frame beside drawing it. */
+const PACE: Pace = {
+  now: () => performance.now(),
+  most: 8,
+  // Safari says no quiet moment.
+  pause: () => new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: 500 }) : setTimeout(resolve, 16))),
+}
+
+/**
+ * Has it come once the diagram the page shows is drawn, and the workspace's log go on in it
+ * (`log`: none where that is not a core's). One that does not come is nobody's trouble.
+ */
+export async function startCanvas(log?: OnCanvas): Promise<void> {
   await afterDrawn()
   await network()
-  await canvasThere().catch(() => {})
+  let core: CanvasCore
+  try {
+    core = await canvasThere()
+  } catch {
+    return log?.stay()
+  }
+  await log?.moveTo(core, PACE)
 }

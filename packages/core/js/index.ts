@@ -1,6 +1,6 @@
 // The JavaScript side of the core (src/boundary.rs and src/wasm.rs are the other): requests and
 // answers travel as JSON text through the WebAssembly module's memory, as the layout engine's do.
-import type { GatheredSource, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { GatheredSource, LogEntry, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { TEXT_ROUNDS, canvasCore, measuredRuns, textRounds, tooMany } from './canvasCore'
@@ -222,6 +222,16 @@ export interface CoreLogs {
   kept(): number
 }
 
+/** Those of the canvas build, which may take over a log that another core has (`WorkspaceLog.moveTo`). */
+export interface CanvasLogs extends CoreLogs {
+  /**
+   * More of the server's log for one opened with none of it, a stretch at a time; `waiting`, what the
+   * outbox held, with the last, among whose entries all after `waiting.after` are to be. The log is
+   * then as `open` makes it of all at once.
+   */
+  fill(log: number, more: { head: number; entries: readonly unknown[]; waiting?: { after: number; entries: readonly unknown[] } }): LogAnswer | { unported: string }
+}
+
 /**
  * A step of a work the core cannot do itself (src/steps.rs): the client does it and gives what it
  * found, by the number of the work. Without `work` it is the last: what came of it.
@@ -379,6 +389,9 @@ export interface SmallCore {
  * to draw a diagram and to edit on it, all in one core's memory.
  */
 export interface CanvasCore extends SmallCore {
+  /** Hears of it when the core breaks (a trap): at once, once, and it is asked nothing more. Gives what stops hearing. */
+  onBroken(hear: () => void): () => void
+  logs: CanvasLogs
   /** Pictures the core keeps by handle (#119): what became of one after a change, by id, and the pieces of a part of it. */
   pictures: CorePictures
   /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
@@ -800,8 +813,13 @@ const today = (moment: Date) => `${moment.getFullYear()}-${String(moment.getMont
 
 /** Sessions the core keeps in its memory by handle, until freed (src/session/): looked at, and worked on by hand. */
 export interface CanvasSessions {
-  /** A session on a history (the empty workspace's, or one made without the core, its log applied again), the Overview open. */
-  open(start?: { base: Workspace } | { history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] } }): number | { unported: string } | { odd: string }
+  /**
+   * A session on a history (the empty workspace's, or one made without the core, its log applied
+   * again) or on an open log of this core, the Overview open. One on a log shows what the log does,
+   * whenever it is asked, until the log is let go of; what is done on it is given to the log by the
+   * client (`noted`), and only then there for good.
+   */
+  open(start?: { base: Workspace } | { log: number } | { history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] } }): number | { unported: string } | { odd: string }
   free(handle: number): void
   set(handle: number, settings: SessionSettings): void
   /** What it holds now, its log from the entry `from` on (all without). */
@@ -866,6 +884,8 @@ export interface CanvasSessions {
    * `cardsRemoved`), recorded as a tool's change: `{changed}`, `{refused}` or `{unported}`.
    */
   event(handle: number, event: unknown, at: string): { changed: boolean } | { refused: string } | { unported: string }
+  /** What was done on a session of a log since it was last asked, the oldest first, one for each of these ids; `left`: how much is still to be asked for. */
+  noted(handle: number, ids: readonly string[]): { entries: LogEntry[]; left: number }
   /** How many sessions it keeps. */
   kept(): number
 }

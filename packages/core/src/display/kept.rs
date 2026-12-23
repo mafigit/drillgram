@@ -36,6 +36,8 @@ enum Source {
     Workspace(Box<Workspace>),
     /// A history the core keeps, as it is when it is asked (`histories.rs`).
     History(usize),
+    /// The log of an open workspace, as it is when it is asked (`workspace_log.rs`).
+    Log(usize),
     /// A session: its open view with its lens, lock, routes and icons, measured by the core.
     Session(usize),
 }
@@ -147,6 +149,7 @@ struct Asked {
     handle: Option<usize>,
     workspace: Option<Box<Workspace>>,
     history: Option<usize>,
+    log: Option<usize>,
     session: Option<usize>,
     view: Option<String>,
     input: Option<Given>,
@@ -173,7 +176,7 @@ fn error(text: impl std::fmt::Display) -> String {
     json!({ "error": text.to_string() }).to_string()
 }
 
-/// `{handle?, workspace | history | session, view?, input?, measure?, icons?, widths?, forget?}` →
+/// `{handle?, workspace | history | log | session, view?, input?, measure?, icons?, widths?, forget?}` →
 /// `{handle, title, credits, arrowheads, gone, put}`: a view drawn and kept, and what became of the
 /// picture since it was kept last, all of it where it is new. `{needs}`, `{unported}` and `{error}`
 /// leave it as it was.
@@ -206,13 +209,17 @@ pub fn keep_json(input: &str) -> String {
 
 /// What a request asks for: the kept picture's look with what it says of it.
 fn look_of(asked: Asked) -> Result<Look, String> {
-    let source = match (asked.workspace, asked.history, asked.session) {
-        (Some(workspace), None, None) => Some(Source::Workspace(workspace)),
-        (None, Some(history), None) => Some(Source::History(history)),
-        (None, None, Some(session)) => Some(Source::Session(session)),
-        (None, None, None) => None,
-        _ => return Err("a picture is of a workspace, a history or a session, of one".into()),
-    };
+    let sources = [
+        asked.workspace.map(Source::Workspace),
+        asked.history.map(Source::History),
+        asked.log.map(Source::Log),
+        asked.session.map(Source::Session),
+    ];
+    let mut sources = sources.into_iter().flatten();
+    let source = sources.next();
+    if sources.next().is_some() {
+        return Err("a picture is of a workspace, a history, a log or a session, of one".into());
+    }
     let mut look = match asked.handle {
         Some(handle) => KEPT
             .with_borrow(|all| Some(all.get(handle)?.as_ref()?.look.clone()))
@@ -220,7 +227,7 @@ fn look_of(asked: Asked) -> Result<Look, String> {
         None => Look {
             source: source
                 .clone()
-                .ok_or("a picture is of a workspace, a history or a session")?,
+                .ok_or("a picture is of a workspace, a history, a log or a session")?,
             view: String::new(),
             input: SceneRequestInput::default(),
             measure: None,
@@ -304,6 +311,10 @@ fn drawn_as(
         Source::History(handle) => {
             crate::histories::with(*handle, |history| of_workspace(history.now()))
                 .unwrap_or_else(|| Err(error(format!("no history {handle}"))))
+        }
+        Source::Log(handle) => {
+            crate::workspace_log::lend(*handle, |history, _| of_workspace(history.now()))
+                .unwrap_or_else(|| Err(error(format!("no log {handle}"))))
         }
         Source::Session(handle) => crate::session::with(*handle, |session| {
             let opened = session.opened().map_err(crate::session::look::faulted)?;

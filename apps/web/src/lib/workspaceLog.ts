@@ -4,6 +4,7 @@ import type { ChangeAuthor, ChangeWords, CommentEvent, History, LogEntry, Worksp
 import { changeEntry, commentEntry, moveEntry, replay, restoreEntry } from './coreBeside'
 import { openedOn, triedOn } from './tried'
 import type { Brought } from './localWorkspace'
+import type { OnCanvas } from './onCanvas'
 import type { Tried } from './tried'
 
 /** An entry as the server gives it back, with its number in the log. */
@@ -86,7 +87,7 @@ export interface LogDeps<Told = LogProblem> {
 export type OpenLog = Pick<
   WorkspaceLog,
   'dispatch' | 'dispatchSaved' | 'comment' | 'goTo' | 'goToSaved' | 'restore' | 'bring' | 'clear' | 'pull' | 'received' | 'tentative' | 'words' | 'tried' | 'wouldSay' | 'opened' | 'unwritten'
-> & { readonly history: History }
+> & { readonly history: History; readonly canvas?: OnCanvas }
 
 /** The server takes this many entries in one request. */
 const MAX_BATCH = 500

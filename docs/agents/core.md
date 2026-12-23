@@ -109,21 +109,33 @@ some 3 s, so it would have to be made with the build.
 
 Behind `VITE_CORE_CANVAS=1`, beside `VITE_CORE_LOG` and free of it: off in every build that ships and
 in `e2e/serve`, on in `e2e/serve-browser`, for J189. Such a build holds the canvas build too
-([Three builds](#three-builds)), and so does a viewer built with it. Nobody takes it yet: it is for the
-painter's `LivePicture` ([below](#the-picture-of-a-live-canvas-116-119)) and the editor's session.
+([Three builds](#three-builds)), and so does a viewer built with it. With `VITE_CORE_LOG` the open log
+goes on in it once it is there. No canvas takes it yet: it is for the painter's `LivePicture`
+([below](#the-picture-of-a-live-canvas-116-119)) and the editor's session.
 
-- **`src/lib/coreCanvas.ts`**: `startCanvas()`, called by `OpenWorkspace.vue` once it is there, waits
+- **`src/lib/coreCanvas.ts`**: `startCanvas(log)`, called by `OpenWorkspace.vue` once it is there, waits
   until the diagram is painted, the page loaded and the browser quiet (`afterDrawn` in
   `lib/afterFirstLoad.ts`), then for a network, and fetches the file behind whatever else is fetched
   (`priority: 'low'`), once for the page. `canvasThere()` gives a promise of the core (`CanvasCore`),
   for who cannot wait for that; `canvasState` says how far it is.
+- **`src/lib/onCanvas.ts`: the open log in it**, so that one core has the log, a session and the
+  pictures. `store.canvas` (in a build with both flags) has `place`, a ref: `{ core, log, take }` once the
+  log has moved. A canvas then keeps `core.pictures.keep({ log, view, input, measure: 'core' }, client)`, or
+  opens `core.sessions.open({ log })` and keeps `{ session }`, and asks again with `{ handle }` alone whenever
+  `store.history` is another one: nothing of the workspace crosses. What is done on that session (a card
+  dropped or resized, an event) it gives to the log with `take(session)`, at once: the change is made,
+  shown and written as the editor's own. `place` is empty before, and again as soon as that core breaks: all
+  handles are gone then, the page paints by itself, and the log goes on in the small core, with that
+  change made. A log moves once; the next workspace opened asks for a new core. How it moves is
+  [below](#from-one-core-to-another).
 - **It is in nobody's way.** The page draws by itself as without it. A file that does not come is no
   card: the page goes on so, and the next diagram opened asks again. Home asks for nothing.
 - **Not in the offline copy**, which takes 2 MiB of a file (`globIgnores` in `vite.config.ts`). A later
   visit has it from what the browser keeps of the site.
 - Both files load by one code, `lib/coreArriving.ts` (once, what is said, a broken file fetched anew),
   and `lib/canvasFile.none.ts` stands in for `lib/canvasFile.ts` in a build without the flag. The
-  JavaScript of it (`js/canvasCore.ts`, about 3 kB with gzip) comes with it and not with the page's first.
+  JavaScript of it (`js/canvasCore.ts`, about 3 kB with gzip) comes with it and not with the page's first;
+  what moves the log is in `js/workspaceLog.ts` with the rest of it, 1 kB more.
 
 Measured on 2026-12-23 as the table above (medians of seven rounds in turn): the first card is there
 when it was, and the canvas build after it:
@@ -998,6 +1010,51 @@ stays as it is. js/workspaceLog.ts makes `opened(...views)` of it: the workspace
 where nothing was added, else one with every part that is as it was. It is asked once for each change shown: a view or two of
 4,000 boxes 0.3 to 1.4 ms, of 190 0.1 to 0.2 (the reference 0.2 to 1.7, and 0.02 to 0.2; Node, the same day).
 
+### From one core to another
+
+A page opens its workspace on the small build and draws; the canvas build comes later and takes the
+log over (`moveTo` of js/workspaceLog.ts, in the web app behind both flags), with nothing lost and nothing
+done twice, whatever comes meanwhile. The log is a machine: the same inputs in the same order give the same
+state and the same outputs, down to the numbers of its requests and waits. So:
+
+1. From `open` on, with `mayMove`, the client keeps what the log was opened with and every input, as text.
+2. In the new core a log is opened with none of the server's entries and filled with them in stretches
+   (`log_fill` `{log, head, entries, waiting?}`, the canvas build's; what waited in the outbox comes with the
+   last), then given the inputs kept. Its outputs are dropped: the first core said them already. Each stretch
+   takes about 8 ms, in a quiet moment of the page (one entry is never split: a workspace brought
+   whole is one).
+3. Once it has had all, it is the first asked, from one input to the next. An answer of the server still
+   on its way fits, for its number is the same there.
+4. The first core follows: it is given the same inputs in quiet moments, and what both had is
+   forgotten. If the new core breaks (a trap, in whatever part of it: `CanvasCore.onBroken`), the first
+   is given what it lacks, a change or two, and the input that broke the other, and is the only one from
+   then on. One that does not take the log, or never comes (`stay`), leaves it where it is.
+
+Held by `js/__tests__/logHandover.spec.ts`: seeded schedules of the log's own spec with the move begun,
+stretched and ended at any point between them, and the new core breaking at any call, before it did
+what it was asked, after, or by itself; every page does what one on the reference does, in the same order.
+
+In that core a session and a picture are of the log itself (`{log}`, in place of `{base}` and
+`{workspace}`): they look at it as it is when they are asked. A session on it keeps its view, lens, camera and
+selection while the log goes on; what is done on it is noted (`session_noted`) for the client to give to
+the log, and is on the session alone until then, or until the log changes. `js/__tests__/logOnCanvas.spec.ts`
+holds both to a session and a picture given the whole workspace.
+
+Measured in Node on 2026-12-23 with 1,000 cards, 999 lines between them and 3,000 entries: the move takes
+0.8 s in 86 stretches of up to 13 ms. After it, from the change to the pieces of the picture, medians of 25
+(ms; the change itself, then the picture asked again and its new pieces):
+
+| | the change | picture of the log | of a session on it | of the workspace, sent whole |
+|---|---|---|---|---|
+| a card renamed | 0.2 | 11 | 10 | 14 |
+| a card moved | 4 | 10 | 10 | 12 |
+| an undo of that | 3 | 10 | 10 | 11 |
+| renamed, with 50 of the 1,000 cards in view | 0.2 | 1.2 | 1.5 | 2.0 |
+
+So sending it whole costs about 1 ms for each 100 kB of workspace, and most of the time is the view laid
+out anew. What it saves beside is a second copy of the log's work: a session on another core would have to be
+opened anew after each change, and lose its selection and its camera.
+
 After a trap the core's memory is as the panic left it. js/workspaceLog.ts then asks nothing more of
 it: it tells `onBroken` once, who waits for a confirmation hears `false`, `clear` is refused, and the
 outbox stays as it was saved last. Outputs not carried out yet are dropped. A client in Swift never
@@ -1181,6 +1238,9 @@ are (`session_open`, `session_set`, `session_state`, `session_shown`, `session_l
 `session_free`, `session_tools`, `session_kept`; `js/index.ts`: `core.sessions`), the names `dg_ask` takes on the iPad too. What only a client has stays the client's and is given with
 `session_set` (`platform`): the engine's routes, the icons' titles, proportions and pictures, the faces of the
 page's fonts with their `data:` URLs.
+
+A session opened on an open log of the same core (`{log}`) shows what that shows, whenever it is asked:
+[From one core to another](#from-one-core-to-another).
 
 A client that keeps a workspace in a file of its own (the Apple apps, #105) opens the session with
 `notes` and sets `person`: the history then notes the entries of the log that what is done makes
@@ -1743,8 +1803,9 @@ the scene (200), shaping (`rustybuzz` 180, `ttf_parser` 150) and the canvas's ru
 - *The small build with the client measuring all text* saves 190 of the 1,390 and stays twice the budget;
   and the client measures in rounds what the core measures as it goes: 200 cards 1.3 s instead of 0.17.
 - *The canvas's functions without the small build's* would save 80, for a second memory: a workspace
-  would have to be sent across whole after each change (156 ms for a rename among 1,000 cards), which
-  a core that has the log itself need not. So the canvas build has the small one in it, and can take the log over.
+  would have to be sent across whole after each change, and a session opened anew on it, which a core that
+  has the log itself need not. So the canvas build has the small one in it, and
+  [takes the log over](#from-one-core-to-another).
 
 What the full build is made of, measured on 2026-12-22 by building it with one part left out, its
 functions and what only they reach (kB whole, kB with gzip; of 9,497 and 3,162, for these were built as
@@ -2092,15 +2153,15 @@ every text with its width and its links inside it, everything painted within its
 ### Kept up by its changes
 
 A painter never asks for the whole picture again (`src/display/kept.rs`, `js/pictures.ts`:
-`core.pictures`). The core keeps a picture under a handle, of a workspace given to it, of a history
-or of a session it keeps itself.
+`core.pictures`). The core keeps a picture under a handle, of a workspace given to it, or of a
+history, the open log of one or a session it keeps itself.
 
 - **`keep`** draws the view and says what became of the picture since the last time: `gone`, the
   pieces that are no more with the room they took, and `put`, those to be painted anew from back to
   front, each with its room now (`box`), its room before (`was`) and the piece right under it
   (`after`). What is in neither list is painted as it was, where it was. Ids and rooms only. What a
   request leaves out stays as given last, `input.rerouted` names only the routes that changed, and a
-  history or a session is looked at as it is then. A new handle says everything. An answer
+  history, a log or a session is looked at as it is then. A new handle says everything. An answer
   `{needs}`, `{unported}` or an error leaves the picture as it was. Dragging is not in it.
 - **`pieces`** gives the pieces that paint in an `area` (a tile, a view port), or of some `ids`, from
   back to front, at the level of detail of a `zoom`. `free` lets go, `kept` counts.

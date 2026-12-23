@@ -10,7 +10,7 @@ provideWorkspaceStore(props.store)
 
 // What a canvas needs of the core in Rust comes once the diagram is drawn (lib/coreCanvas.ts), in a
 // build that holds it. The flag is asked right here, so that any other leaves the import out.
-if (import.meta.env.VITE_CORE_CANVAS === '1') onMounted(() => import('@/lib/coreCanvas').then(({ startCanvas }) => startCanvas()))
+if (import.meta.env.VITE_CORE_CANVAS === '1') onMounted(() => import('@/lib/coreCanvas').then(({ startCanvas }) => startCanvas(props.store.canvas)))
 </script>
 
 <template>

@@ -366,6 +366,8 @@ pub struct Log {
     saved: usize,
     /// What the editor shows.
     history: History,
+    /// How often `history` became another one: who follows it (`lend`) sees by this that it did.
+    turn: u64,
     /// `history` without what is not written yet: the server's log as far as it is known.
     base: History,
     theirs: Vec<Theirs>,
@@ -421,24 +423,21 @@ impl Log {
             entries,
             waiting,
         } = opening;
-        let mut base = History::empty();
-        let (seqs, entries): (Vec<u64>, Vec<Value>) =
-            entries.into_iter().map(|k| (k.seq, k.entry)).unzip();
-        base.replay(&entries)?;
         let mut log = Log {
             who,
-            head,
+            head: 0,
             pending: Vec::new(),
             saved: 0,
-            history: base.clone(),
-            base,
+            history: History::empty(),
+            turn: 0,
+            base: History::empty(),
             theirs: Vec::new(),
             stopped: false,
             behind: 0,
             confirm: Vec::new(),
             writing: Writing::Idle,
             sent: HashSet::default(),
-            asked_at: head,
+            asked_at: 0,
             failures: 0,
             looking: None,
             look_again: false,
@@ -446,6 +445,27 @@ impl Log {
             number: 0,
             outputs: Vec::new(),
         };
+        log.begin(head, entries, waiting)?;
+        let first = shown(&nothing(), Kept::NOTHING, true, &log.history);
+        Ok((log, first))
+    }
+
+    /// What the server's log has, and then what the outbox held. A log that takes over another
+    /// one's place is given the entries in stretches (`fill_json`), and with the last of them what
+    /// waited: all entries after the one that was written after are to be among these.
+    fn begin(
+        &mut self,
+        head: u64,
+        entries: Vec<ServerEntry>,
+        waiting: Option<Waiting>,
+    ) -> Applied<()> {
+        let (seqs, entries): (Vec<u64>, Vec<Value>) =
+            entries.into_iter().map(|k| (k.seq, k.entry)).unzip();
+        self.base.replay(&entries)?;
+        self.history = self.base.clone();
+        self.turn += 1;
+        self.head = head;
+        self.asked_at = head;
         if let Some(left) = waiting {
             let mine = ids_of(&left.entries);
             let since: Vec<Option<String>> = seqs
@@ -456,19 +476,19 @@ impl Log {
                 .collect();
             if since.iter().any(|id| !mine.contains(id)) {
                 // Somebody else went on from where these entries began: they do not fit any more.
-                log.keep();
-                log.tell(Problem::Conflict);
+                self.keep();
+                self.tell(Problem::Conflict);
             } else {
                 let arrived: HashSet<Option<String>> = since.into_iter().collect();
-                log.pending = left.entries;
-                log.pending.retain(|entry| !arrived.contains(&id_of(entry)));
-                log.history.replay(&log.pending)?;
-                log.keep();
-                log.flush();
+                self.pending = left.entries;
+                self.pending
+                    .retain(|entry| !arrived.contains(&id_of(entry)));
+                self.history.replay(&self.pending)?;
+                self.keep();
+                self.flush();
             }
         }
-        let first = shown(&nothing(), Kept::NOTHING, true, &log.history);
-        Ok((log, first))
+        Ok(())
     }
 
     /// An input. `Err`: a change that is not made, and nothing changed.
@@ -715,6 +735,7 @@ impl Log {
 
     /// `took`: the history has the change already.
     fn took(&mut self, was: &Workspace, kept: Kept, comments: bool, entry: Value) {
+        self.turn += 1;
         self.pending.push(entry);
         self.keep();
         self.outputs
@@ -858,6 +879,7 @@ impl Log {
         self.outputs
             .push(Output::Show(shown(&was, kept, comments, &history)));
         self.history = history;
+        self.turn += 1;
     }
 
     /// The changes of others shown are settled by the server: who waited for that goes on.
@@ -1298,6 +1320,46 @@ fn with(handle: usize, act: impl FnOnce(&mut Log) -> String) -> String {
         .unwrap_or_else(|| error(format!("no log {handle}")))
 }
 
+/// The history a log shows, and how often it became another one, lent to what looks at it: a session
+/// (`session/mod.rs`), a picture. Only the log changes it. None: there is no such log.
+#[cfg(feature = "canvas")]
+pub(crate) fn lend<T>(handle: usize, act: impl FnOnce(&mut History, u64) -> T) -> Option<T> {
+    LOGS.with_borrow_mut(|all| {
+        all.get_mut(handle)
+            .and_then(Option::as_mut)
+            .map(|log| act(&mut log.history, log.turn))
+    })
+}
+
+#[cfg(feature = "canvas")]
+#[derive(Deserialize)]
+struct Filled {
+    log: usize,
+    head: u64,
+    entries: Vec<ServerEntry>,
+    waiting: Option<Waiting>,
+}
+
+/// `{log, head, entries, waiting?}` → `{outputs, writing, looking}` or `{unported}`: more of the
+/// server's log for one opened with none of it, a stretch at a time, and what waited with the last,
+/// among whose entries all after `waiting.after` are. It is then as opened with all of it at once:
+/// for a core that takes a log over while the page goes on, with no long task.
+#[cfg(feature = "canvas")]
+pub fn fill_json(input: &str) -> String {
+    let filled: Filled = match serde_json::from_str(input) {
+        Ok(filled) => filled,
+        Err(why) => return error(format!("nothing to fill a log with: {why}")),
+    };
+    with(filled.log, |log| {
+        match log.begin(filled.head, filled.entries, filled.waiting) {
+            Ok(()) => Value::Object(answered(log, Ok(()))).to_string(),
+            Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
+                json!({ "unported": why }).to_string()
+            }
+        }
+    })
+}
+
 #[derive(Deserialize)]
 struct Given {
     log: usize,
@@ -1480,6 +1542,80 @@ mod tests {
     fn does(answer: &Value) -> Vec<&str> {
         let outputs = answer["outputs"].as_array().expect("outputs");
         outputs.iter().map(|o| o["do"].as_str().unwrap()).collect()
+    }
+
+    /// The log another core takes over with: given in stretches, the last with what waited, it is
+    /// the one opened with all at once, whether what waited is kept or does not fit any more.
+    #[cfg(feature = "canvas")]
+    #[test]
+    fn a_log_filled_in_stretches_is_the_one_opened_with_all_of_it() {
+        let entry = |id: &str, name: &str| {
+            let mut entry = added(id, name);
+            entry.as_object_mut().expect("an entry").shift_remove("do");
+            entry["type"] = json!("change");
+            entry
+        };
+        let names = ["Ann", "Bob", "Cid", "Dan", "Eve"];
+        let entries: Vec<Value> = names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| json!({ "seq": i + 1, "entry": entry(&format!("e{}", i + 1), name) }))
+            .collect();
+        // What waited: none, some that go on from the end, one that arrived and one that did not,
+        // and one that others went on without.
+        let waiting = [
+            Value::Null,
+            json!({ "after": 5, "entries": [entry("e6", "Fay")] }),
+            json!({ "after": 4, "entries": [entry("e5", "Eve"), entry("e6", "Fay")] }),
+            json!({ "after": 3, "entries": [entry("e6", "Fay")] }),
+        ];
+        let start = |head: u64, entries: &[Value], waiting: &Value| {
+            let all = json!({ "who": "Me", "head": head, "entries": entries, "waiting": waiting });
+            let mut opened = asked(open_json, all);
+            let opened = opened.as_object_mut().expect("an answer");
+            opened.shift_remove("shown");
+            let log = opened.shift_remove("log").expect("a log");
+            (log, Value::Object(opened.clone()))
+        };
+        for waiting in &waiting {
+            for first in 0..=3 {
+                let (whole, opened) = start(5, &entries, waiting);
+                let (log, _) = start(0, &[], &Value::Null);
+                let stretch = json!({ "log": log, "head": first, "entries": entries[..first] });
+                assert!(does(&asked(fill_json, stretch)).is_empty());
+                let rest = &entries[first..];
+                let rest = json!({ "log": log, "head": 5, "entries": rest, "waiting": waiting });
+                assert_eq!(asked(fill_json, rest), opened, "{first} first, {waiting}");
+                // And goes on as that does.
+                for input in [
+                    added("e7", "Gil"),
+                    json!({ "do": "pull" }),
+                    json!({ "do": "restore", "id": "e8" }),
+                ] {
+                    let [ours, theirs] = [&log, &whole]
+                        .map(|log| asked(give_json, json!({ "log": log, "input": input })));
+                    assert_eq!(ours, theirs, "{first} first, {input}, {waiting}");
+                }
+                let [ours, theirs] =
+                    [&log, &whole].map(|log| asked(state_json, json!({ "log": log, "at": 5 })));
+                assert_eq!(ours, theirs, "{first} first, {waiting}");
+                for log in [log, whole] {
+                    asked(free_json, json!({ "log": log }));
+                }
+            }
+        }
+        let log = asked(open_json, json!({ "head": 0, "entries": [] }))["log"].clone();
+        let odd = json!({ "seq": 1, "entry": { "type": "change", "id": "x", "at": "t", "event": { "type": "exampleLoaded", "edition": "2" } } });
+        let answer = asked(
+            fill_json,
+            json!({ "log": log, "head": 1, "entries": [odd] }),
+        );
+        assert!(answer["unported"].is_string(), "{answer}");
+        assert!(asked(fill_json, json!({ "log": log }))["error"].is_string());
+        asked(free_json, json!({ "log": log }));
+        assert!(
+            asked(fill_json, json!({ "log": log, "head": 0, "entries": [] }))["error"].is_string()
+        );
     }
 
     /// Each input with all it must have. Without any one of them it is refused, and named.

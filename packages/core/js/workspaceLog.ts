@@ -5,7 +5,7 @@
 import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, LoggedEvent, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { CoreError } from './index'
 import { reused } from './reused'
-import type { ChangeWords, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
+import type { CanvasCore, CanvasLogs, ChangeWords, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
 
 export type { LogProblem } from './index'
 
@@ -46,7 +46,31 @@ export interface LogDeps {
    * in the outbox. Without this, the call that met it throws.
    */
   onBroken?: (failure: CoreBroken) => void
+  /** The log may go on in another core (`moveTo`): until it does, all it was given is kept for that. */
+  mayMove?: boolean
 }
+
+/**
+ * How a log moves while the page goes on: in stretches of `most` milliseconds by `now`, each after a
+ * `pause`, which resolves when the page has nothing else to do.
+ */
+export interface Pace {
+  pause: () => Promise<void>
+  now: () => number
+  most: number
+}
+
+/** A core that has the log: where in it, and how many of the inputs it was given. */
+interface Place {
+  logs: CoreLogs
+  log: number
+  had: number
+  /** Hears no more whether that core breaks. */
+  unheard?: () => void
+}
+
+/** The first stretch of the server's log a core is given that takes over: so many entries. */
+const FIRST = 20
 
 /** The server's log holds what the core cannot apply: it was not opened, and nothing was written. */
 export class LogUnreadable extends CoreError {}
@@ -65,14 +89,20 @@ export class CoreBroken extends CoreError {
   }
 }
 
-/** A log that nobody holds any more, nor its history, nor an answer on its way to it, goes in the core too. */
-const forgotten = new FinalizationRegistry<() => void>((free) => {
-  try {
-    free()
-  } catch {
-    // A core that broke: nothing of it is used any more.
+/** Lets go of a log in every core that has it. */
+function letGo(places: Place[]): void {
+  for (const { logs, log, unheard } of places.splice(0)) {
+    unheard?.()
+    try {
+      logs.free(log)
+    } catch {
+      // A core that broke: nothing of it is used any more.
+    }
   }
-})
+}
+
+/** A log that nobody holds any more, nor its history, nor an answer on its way to it, goes in the cores too. */
+const forgotten = new FinalizationRegistry<Place[]>(letGo)
 
 /**
  * A state of a history: held once it was shown or asked for, else in the core. `words`: what the
@@ -102,8 +132,23 @@ function changed(was: Workspace, { objects, connections, views, set, unset }: Wo
 export class WorkspaceLog {
   history!: History
   onHistory: (history: History) => void
-  private logs: CoreLogs
-  private log: number
+  /**
+   * The cores that have the log: the first answers. One it moved from comes after it, is given the
+   * same inputs when the page is quiet, and answers again if the first breaks. The core's log is a
+   * machine that does the same for the same inputs, down to the numbers of its requests: so an
+   * answer still on its way is taken by whichever is first when it comes.
+   */
+  private places: Place[]
+  /** What the log was opened with and given since (as text: nobody changes that later), while it may move. */
+  private began?: Parameters<CoreLogs['open']>[0]
+  /** The inputs a place may not have had yet; `past`: how many came before them. */
+  private inputs: string[] = []
+  private past = 0
+  private keeping = false
+  /** Once it has moved: how those after the first are kept up, and who hears where it is. */
+  private pace?: Pace
+  private there?: (log: number | undefined) => void
+  private following = false
   /** The states of `history`, in order; `undefined` in one that nobody asked for yet. */
   private cells: Cell[] = []
   private shown: Workspace = { model: { objects: [], connections: [] }, views: [] }
@@ -127,8 +172,7 @@ export class WorkspaceLog {
     opened: { log: number; shown: LogShown; writing: boolean; looking: boolean },
     waiting: LogEntry[],
   ) {
-    this.logs = core.logs
-    this.log = opened.log
+    this.places = [{ logs: core.logs, log: opened.log, had: 0 }]
     this.writing = opened.writing
     this.looking = opened.looking
     this.pending = waiting
@@ -140,17 +184,20 @@ export class WorkspaceLog {
   static async open(core: SmallCore, deps: LogDeps): Promise<WorkspaceLog> {
     const { head, entries } = await deps.server.read(0)
     const waiting = deps.outbox.load()
+    const start = { ...(deps.who !== undefined && { who: deps.who }), head, entries, ...(waiting && { waiting }) }
     let opened: ReturnType<CoreLogs['open']>
     try {
-      opened = core.logs.open({ ...(deps.who !== undefined && { who: deps.who }), head, entries, ...(waiting && { waiting }) })
+      opened = core.logs.open(start)
     } catch (failure) {
       throw new CoreBroken(failure)
     }
     if (!('log' in opened)) throw new LogUnreadable(`the log cannot be opened: ${opened.unported}`)
     const log = new WorkspaceLog(core, deps, opened, waiting?.entries ?? [])
-    const { logs } = core
-    const handle = opened.log
-    forgotten.register(log, () => logs.free(handle), log)
+    if (deps.mayMove) {
+      log.began = start
+      log.keeping = true
+    }
+    forgotten.register(log, log.places, log)
     log.carryOut(opened)
     return log
   }
@@ -160,18 +207,150 @@ export class WorkspaceLog {
     if (this.freed) return
     this.freed = true
     forgotten.unregister(this)
-    this.logs.free(this.log)
+    letGo(this.places)
+    this.stay()
   }
 
-  /** Asks the core. One that breaks is asked nothing more: who waits for this log hears that it is over. */
-  private asked<T>(ask: () => T): T {
-    if (this.broken) throw this.broken
+  /** The log stays where it is: nothing is kept for another core any more. */
+  stay(): void {
+    this.began = undefined
+    this.keeping = false
+    this.past += this.inputs.length
+    this.inputs = []
+  }
+
+  /**
+   * Has the log go on in another core, which answers from then on: a page's canvas build, so that one
+   * core has the log, and draws and edits what it shows. That core is given all this one was, a stretch
+   * at a time, and takes over between two inputs, so nothing is lost and nothing done twice. `true`: it
+   * has the log; `false`: this log was let go of meanwhile, or does not move any more. Throws `CoreBroken`
+   * where the other core does not take it: the log stays where it is. `there` hears at once where the
+   * log is in the other core as it takes over, and with nothing that that core broke later: the log
+   * goes on in the one it came from, by the time it hears of it.
+   */
+  async moveTo(core: Pick<CanvasCore, 'logs' | 'onBroken'>, pace: Pace, there: (log: number | undefined) => void): Promise<boolean> {
+    const start = this.began
+    if (!start || this.freed) return false
+    // Once: what is kept from here on is for this core.
+    this.began = undefined
+    const next: Place[] = []
     try {
-      return ask()
+      const place = await this.filled(core.logs, start, pace, next)
+      while (!this.freed && !this.caughtUp(place, pace)) await pace.pause()
     } catch (failure) {
+      letGo(next)
+      this.stay()
+      throw new CoreBroken(failure)
+    }
+    if (this.freed) {
+      letGo(next)
+      return false
+    }
+    this.places.unshift(...next)
+    this.trim()
+    this.pace = pace
+    this.there = there
+    // Not held by the core: a log that nobody holds is let go of.
+    const log = new WeakRef(this)
+    this.places[0]!.unheard = core.onBroken(() => log.deref()?.leave())
+    there(this.places[0]!.log)
+    return true
+  }
+
+  /** The log as this one was opened, in another core, whose place is put in `next` as soon as there is one. */
+  private async filled(logs: CanvasLogs, { who, head, entries, waiting }: NonNullable<typeof this.began>, pace: Pace, next: Place[]): Promise<Place> {
+    const opened = logs.open({ ...(who !== undefined && { who }), head: 0, entries: [] })
+    if (!('log' in opened)) throw new CoreError(opened.unported)
+    const place: Place = { logs, log: opened.log, had: 0 }
+    next.push(place)
+    const all = entries as readonly ServerEntry[]
+    // What came after the waiting entries were written goes with them.
+    const last = waiting ? all.findIndex(({ seq }) => seq > waiting.after) : -1
+    const alone = last < 0 ? all.length : last
+    let size = FIRST
+    for (let at = 0; ; ) {
+      const to = at + size >= alone ? all.length : at + size
+      const began = pace.now()
+      const said = logs.fill(place.log, { head: to === all.length ? head : all[to - 1]!.seq, entries: all.slice(at, to), ...(to === all.length && waiting && { waiting }) })
+      if (!('outputs' in said)) throw new CoreError(said.unported)
+      if (to === all.length) return place
+      at = to
+      size = Math.max(1, Math.min(size * 4, Math.floor((size * pace.most) / Math.max(pace.now() - began, 0.1))))
+      await pace.pause()
+      if (this.freed) return place
+    }
+  }
+
+  /** Gives a place the inputs it has not had, at least one and for as long as a stretch may take; whether it has had all. */
+  private caughtUp(place: Place, pace?: Pace): boolean {
+    const until = pace ? pace.now() + pace.most : Infinity
+    while (place.had < this.past + this.inputs.length) {
+      place.logs.give(place.log, JSON.parse(this.inputs[place.had - this.past]!) as LogInput)
+      place.had++
+      if (pace && pace.now() >= until) break
+    }
+    return place.had === this.past + this.inputs.length
+  }
+
+  /** Forgets the inputs every place has had. */
+  private trim(): void {
+    const had = Math.min(...this.places.map((place) => place.had)) - this.past
+    this.inputs.splice(0, had)
+    this.past += had
+  }
+
+  /** The core the log came from has the new inputs too, once the page is quiet. */
+  private async follow(pace: Pace): Promise<void> {
+    if (this.following) return
+    this.following = true
+    const [, behind] = this.places
+    try {
+      for (let even = !behind; !even; ) {
+        await pace.pause()
+        if (this.places[1] !== behind) break
+        even = this.caughtUp(behind!, pace)
+        this.trim()
+      }
+    } catch {
+      // It broke: the log goes on where it is, and nobody comes after it.
+      this.places.splice(1)
+      this.stay()
+    }
+    this.following = false
+  }
+
+  /** The log goes back from the first core, which broke, to the one it came from, which is given what it lacks at once. `false`: there is none. */
+  private leave(): boolean {
+    const [, back] = this.places
+    if (!back) return false
+    try {
+      this.caughtUp(back)
+    } catch {
+      return false
+    }
+    letGo(this.places.splice(0, 1))
+    this.stay()
+    this.there?.(undefined)
+    return true
+  }
+
+  /**
+   * Asks the core. One that breaks is asked nothing more: the one the log came from answers in its
+   * place, or who waits for this log hears that it is over.
+   */
+  private asked<T>(ask: (logs: CoreLogs, log: number) => T): T {
+    if (this.broken) throw this.broken
+    const [here] = this.places as [Place]
+    try {
+      return ask(here.logs, here.log)
+    } catch (failure) {
+      // Told of it meanwhile (`onBroken`), it has left already.
+      if (this.places[0] !== here || this.leave()) return this.asked(ask)
       const broken = (this.broken = new CoreBroken(failure))
       this.freed = true
       forgotten.unregister(this)
+      this.places.splice(0)
+      this.stay()
       this.left = []
       for (const told of this.confirmations.values()) told(false)
       this.confirmations.clear()
@@ -255,7 +434,7 @@ export class WorkspaceLog {
     if (first >= 0) {
       let end = cells.length
       while (cells[end - 1]!.words) end--
-      const said = this.asked(() => this.logs.words(this.log, from + first, from + end)).map((one) => ('says' in one ? one : { says: UNSAID }))
+      const said = this.asked((logs, log) => logs.words(log, from + first, from + end)).map((one) => ('says' in one ? one : { says: UNSAID }))
       for (const [at, words] of said.entries()) cells[first + at]!.words = words
     }
     return cells.map(({ words }) => words!)
@@ -266,7 +445,7 @@ export class WorkspaceLog {
    * would be, where there is one then. Nothing is made. Throws `ChangeRefused` as `dispatch` would.
    */
   tried(event: WorkspaceEvent, view: string): { changed: boolean; view?: View } {
-    const answer = this.question(() => this.logs.tried(this.log, { event, view }))
+    const answer = this.question((logs, log) => logs.tried(log, { event, view }))
     if (!answer) return { changed: false }
     refusedIn(answer)
     return { changed: answer.changed!, ...(answer.view && { view: answer.view }) }
@@ -274,7 +453,7 @@ export class WorkspaceLog {
 
   /** What a change would be called if it were made now. */
   wouldSay(event: WorkspaceEvent): string {
-    const answer = this.question(() => this.logs.tried(this.log, { event, words: true }))
+    const answer = this.question((logs, log) => logs.tried(log, { event, words: true }))
     return answer ? (answer.says ?? UNSAID) : ''
   }
 
@@ -285,13 +464,13 @@ export class WorkspaceLog {
    * cannot open.
    */
   opened(...views: string[]): Workspace {
-    const answer = this.question(() => this.logs.opened(this.log, views))
+    const answer = this.question((logs, log) => logs.opened(log, views))
     if (answer) refusedIn(answer)
     return answer?.views ? changed(this.shown, { views: answer.views }) : this.shown
   }
 
   /** Asks the core what changes nothing; no answer once it is asked nothing more. */
-  private question<T>(ask: () => T): T | undefined {
+  private question<T>(ask: (logs: CoreLogs, log: number) => T): T | undefined {
     if (this.freed) return undefined
     try {
       return this.asked(ask)
@@ -330,13 +509,23 @@ export class WorkspaceLog {
     if (this.freed) return
     let answer: LogAnswer
     try {
-      answer = this.asked(() => this.logs.give(this.log, input))
+      answer = this.asked((logs, log) => logs.give(log, input))
     } catch (failure) {
       if (this.deps.onBroken) return
       throw failure
     }
+    this.keeps(input)
     this.carryOut(answer)
     refusedIn(answer)
+  }
+
+  /** An input the core has had: kept for the one that takes over, or that comes after. */
+  private keeps(input: LogInput): void {
+    const [here, behind] = this.places as [Place, Place?]
+    here.had = this.past + this.inputs.length + 1
+    if (!this.keeping) return void (this.past = here.had)
+    this.inputs.push(JSON.stringify(input))
+    if (behind) void this.follow(this.pace!)
   }
 
   /**
@@ -454,7 +643,7 @@ export class WorkspaceLog {
     if (!cell.workspace) {
       const at = this.cells.indexOf(cell)
       if (at < 0) throw new CoreError('a state of an older history that nobody asked for while it was there')
-      cell.workspace = { ...reused(this.shown, this.asked(() => this.logs.state(this.log, at))) }
+      cell.workspace = { ...reused(this.shown, this.asked((logs, log) => logs.state(log, at))) }
     }
     return cell.workspace
   }

@@ -1,5 +1,6 @@
 import { CoreFailed, coreState, coreThere, dropCore } from './core'
 import { ChangeRefused, CoreBroken, CoreLog, LogUnreadable } from '@/lib/coreFile'
+import { onCanvas } from './onCanvas'
 import type { LogDeps, LogServer, OpenLog, Problem } from './workspaceLog'
 
 // The change log of the open workspace on the core in Rust (#119), where the build says so
@@ -58,6 +59,7 @@ export async function openCoreLog(deps: LogDeps<Problem>): Promise<OpenLog> {
   try {
     log = await CoreLog.open(core, {
       ...deps,
+      mayMove: import.meta.env.VITE_CORE_CANVAS === '1',
       server: { ...deps.server, read },
       onHistory: (history) => {
         beside?.shown(history)
@@ -86,7 +88,8 @@ export async function openCoreLog(deps: LogDeps<Problem>): Promise<OpenLog> {
   beside?.opened(log.history, log.unwritten())
   // What somebody else wrote since the log was asked for, however long the core took to come.
   if (waited) void log.pull()
-  return forTheEditor(beside ? beside.checked(log) : log, deps)
+  const editors = forTheEditor(beside ? beside.checked(log) : log, deps)
+  return import.meta.env.VITE_CORE_CANVAS === '1' ? Object.assign(editors, { canvas: onCanvas(log, editors) }) : editors
 }
 
 /** The log as the editor has it: a change the core refuses is said, and nothing breaks over it. */

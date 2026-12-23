@@ -12,6 +12,7 @@ import type { SpaceRef, WorkspaceInfo } from '../lib/api'
 import type { Brought } from '../lib/localWorkspace'
 import { CORE_LOG, coreThere } from '../lib/core'
 import { openCoreLog } from '../lib/coreLog'
+import type { OnCanvas } from '../lib/onCanvas'
 import { storedOutbox } from '../lib/outbox'
 import type { TryOut } from '../lib/tried'
 import { WorkspaceLog, vouched } from '../lib/workspaceLog'
@@ -71,6 +72,11 @@ export interface WorkspaceStore {
    * is a guest of. None in the viewer.
    */
   sharing?: Sharing
+  /**
+   * Its log in the core's canvas build, for a canvas that takes its pictures and its session from
+   * there (lib/onCanvas.ts, #119): where the build holds that, and the log is the core's.
+   */
+  canvas?: OnCanvas
   /** The viewer's (J80): diagrams of a file, looked at and never changed. */
   readOnly?: boolean
   /**
@@ -254,6 +260,7 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
     bring: (from) => log.bring(from),
     pull: () => log.pull(),
     unwritten: () => log.unwritten(),
+    ...(log.canvas && { canvas: log.canvas }),
     sharing,
   }
 }

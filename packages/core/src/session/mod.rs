@@ -209,6 +209,9 @@ pub struct Platform {
 #[derive(Clone, Debug)]
 pub struct Session {
     pub history: History,
+    /// The log its history is of (`workspace_log.rs`), and how far that was when it was last looked
+    /// at. What is done here is not in the log: it is noted, for the client to give it to the log.
+    log: Option<(usize, Option<u64>)>,
     pub view: String,
     pub lens: Lens,
     pub notes_hidden: bool,
@@ -270,6 +273,7 @@ impl Session {
     pub fn new(history: History) -> Session {
         Session {
             history,
+            log: None,
             view: ROOT_VIEW_ID.to_string(),
             lens: Lens::default(),
             notes_hidden: false,
@@ -281,6 +285,21 @@ impl Session {
             before: None,
             told: None,
         }
+    }
+
+    /// Of a log: what that shows now, a change made on it here and not given to it left out. `false`:
+    /// the log is gone.
+    fn catch_up(&mut self) -> bool {
+        let Some((log, seen)) = self.log else {
+            return true;
+        };
+        crate::workspace_log::lend(log, |history, turn| {
+            if seen != Some(turn) {
+                self.history.follow(history);
+                self.log = Some((log, Some(turn)));
+            }
+        })
+        .is_some()
     }
 
     /// `openedOf`: the view asked for, opened; one that is not there is the Overview.
@@ -600,8 +619,12 @@ fn keep(session: Session) -> usize {
     })
 }
 
+/// None where there is no such session, or the log it is of was let go of.
 pub(crate) fn with<T>(handle: usize, act: impl FnOnce(&mut Session) -> T) -> Option<T> {
-    SESSIONS.with_borrow_mut(|all| all.get_mut(handle).and_then(Option::as_mut).map(act))
+    SESSIONS.with_borrow_mut(|all| {
+        let session = all.get_mut(handle)?.as_mut()?;
+        session.catch_up().then(|| act(session))
+    })
 }
 
 fn error(text: impl std::fmt::Display) -> String {
@@ -623,15 +646,20 @@ struct Opening {
     base: Option<Workspace>,
     #[serde(default)]
     history: Option<Adopted>,
+    /// An open log of this core.
+    #[serde(default)]
+    log: Option<usize>,
     /// Keep the entries of the log its changes make, for `session_noted`.
     #[serde(default)]
     notes: bool,
 }
 
-/// `{base?}` or `{history: {base, log, cursor, comments}, notes?}` → `{handle}`, `{unported}` or
-/// `{odd}`: a session on the history, the Overview open, no tags or notes hidden. `notes`: it
+/// `{base?}`, `{history: {base, log, cursor, comments}, notes?}` or `{log}` → `{handle}`, `{unported}`
+/// or `{odd}`: a session on the history, the Overview open, no tags or notes hidden. `notes`: it
 /// keeps the entries of the log that what is done on it makes (`session_noted`), for a client
-/// that writes them where the history came from, a workspace's file.
+/// that writes them where the history came from, a workspace's file. One of an open log shows what
+/// the log does, whenever it is asked; what is done on it is noted, and is there for good once the
+/// client gave it to the log.
 pub fn open_json(input: &str) -> String {
     let opening: Opening = match from_text(input) {
         Ok(opening) => opening,
@@ -651,10 +679,15 @@ pub fn open_json(input: &str) -> String {
         None => opening.base.map_or_else(History::empty, History::start),
     };
     let mut history = history;
-    if opening.notes {
+    if opening.notes || opening.log.is_some() {
         history.keep_notes();
     }
-    json!({ "handle": keep(Session::new(history)) }).to_string()
+    let mut session = Session::new(history);
+    session.log = opening.log.map(|log| (log, None));
+    if !session.catch_up() {
+        return error("no log to open a session on");
+    }
+    json!({ "handle": keep(session) }).to_string()
 }
 
 #[derive(Deserialize)]
@@ -691,6 +724,8 @@ pub fn noted_json(input: &str) -> String {
     };
     with(handle, |session| {
         let (entries, left) = session.history.noted(&ids);
+        // They are the client's to give to the log: what that made of them counts.
+        session.log = session.log.map(|(log, _)| (log, None));
         json!({ "entries": entries, "left": left }).to_string()
     })
     .unwrap_or_else(|| error(format!("no session {handle}")))

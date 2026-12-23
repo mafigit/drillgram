@@ -57,7 +57,7 @@ const RULES: readonly Rule[] = [
   // The parts of the core the web app does not call: it keeps the log of the open workspace in the
   // core (apps/web/src/lib/coreLog.ts) or histories beside its own (coreBeside.ts), and nothing
   // else, and no module of the reducer uses these. Where a build holds what a canvas needs of the
-  // core (apps/web/src/lib/coreCanvas.ts) it is loaded, and asked nothing yet.
+  // core (apps/web/src/lib/coreCanvas.ts) the log goes on in that, which asks nothing else of it yet.
   // `parts.spec.ts` holds both.
   { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
   // The rest of the core runs beside the model in the journeys, which fail on a difference. It is

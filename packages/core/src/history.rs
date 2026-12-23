@@ -372,6 +372,16 @@ impl History {
         self.journal.get_or_insert_with(Vec::new);
     }
 
+    /// Becomes a copy of another history. What was noted here stays to be asked for.
+    #[cfg(feature = "canvas")]
+    pub(crate) fn follow(&mut self, other: &History) {
+        let journal = self.journal.take();
+        *self = History {
+            journal,
+            ..other.clone()
+        };
+    }
+
     fn note(&mut self, entry: impl FnOnce() -> Map<String, Value>) {
         if let Some(journal) = &mut self.journal {
             journal.push(Value::Object(entry()));

@@ -5,8 +5,8 @@ import type { CanvasBox } from './canvas'
 
 type RouteGiven = NonNullable<SceneRequestInput['routes']>[string]
 
-/** What a kept picture is of: a workspace, a history or a session the core keeps, by its handle. */
-export type PictureSource = { workspace: unknown } | { history: number } | { session: number }
+/** What a kept picture is of: a workspace, or a history, the open log of one or a session the core keeps, by its handle. */
+export type PictureSource = { workspace: unknown } | { history: number } | { log: number } | { session: number }
 
 /** How a view is seen. After the first time what is left out stays as it was given last. */
 export interface PictureLook extends ClientWidthsGiven {
@@ -23,8 +23,8 @@ export interface PictureLook extends ClientWidthsGiven {
 
 /**
  * What to keep. A session says itself which view is seen, how, and with which icons, and is measured
- * by the core: with one, only `widths` and `forget` are taken. A history or a session is looked at as
- * it is when `keep` is called.
+ * by the core: with one, only `widths` and `forget` are taken. A history, a log or a session is looked
+ * at as it is when `keep` is called.
  */
 export type PictureKeep = ({ handle?: undefined } & PictureSource & PictureLook) | ({ handle: number } & (PictureSource | object) & PictureLook)
 

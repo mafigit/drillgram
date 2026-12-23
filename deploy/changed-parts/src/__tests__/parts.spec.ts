@@ -76,13 +76,16 @@ describe('the parts of the core the journeys cannot see', () => {
 
   it('are not called by the web app: it keeps histories and logs in the core, and no more', () => {
     const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core/.test(read(path)))
-    expect(users.sort()).toEqual(['apps/web/src/lib/canvasFile.ts', 'apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreCanvas.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts', 'apps/web/src/lib/modelBeside.ts'])
+    expect(users.sort()).toEqual(['apps/web/src/lib/canvasFile.ts', 'apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreCanvas.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts', 'apps/web/src/lib/modelBeside.ts', 'apps/web/src/lib/onCanvas.ts'])
     const called = new Set([...read('apps/web/src/lib/coreBeside.ts').matchAll(/\bcore!?\??\.(\w+)/g)].map((found) => found[1]))
     expect([...called].sort()).toEqual(['canonical', 'firstDifference', 'histories'])
-    // The client of the log it opens workspaces on (apps/web/src/lib/coreLog.ts).
+    // The client of the log it opens workspaces on (apps/web/src/lib/coreLog.ts); `onBroken` tells it that a core broke.
     const asked = new Set([...read('packages/core/js/workspaceLog.ts').matchAll(/\bcore\.(?!md)(\w+)/g)].map((found) => found[1]))
-    expect([...asked]).toEqual(['logs'])
-    // What a canvas needs of it is loaded and nobody takes it: who does has its folders leave `UNCALLED`.
+    expect([...asked].sort()).toEqual(['logs', 'onBroken'])
+    // What a canvas needs of it is loaded, the log goes on in it, and nobody draws or edits by it: who does has its folders leave `UNCALLED`.
     expect(code('apps/web/src', /\.(ts|vue)$/).filter((path) => /\bcanvas(There|State)\b/.test(read(path)))).toEqual(['apps/web/src/lib/coreCanvas.ts'])
+    // Where the log is there is asked by nobody; the page that opens the workspace has it moved.
+    expect(code('apps/web/src', /\.(ts|vue)$/).filter((path) => /\bcanvas\?\.place\b/.test(read(path)))).toEqual([])
+    expect(code('apps/web/src', /\.(ts|vue)$/).filter((path) => /\bstore(\.value)?\.canvas\b/.test(read(path)))).toEqual(['apps/web/src/pages/OpenWorkspace.vue'])
   })
 })

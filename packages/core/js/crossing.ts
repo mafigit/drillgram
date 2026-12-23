@@ -45,11 +45,16 @@ export interface SmallExports {
 /** The bytes of a `.wasm` file, a `fetch` of it, or it compiled already: a page hands that to its workers. */
 export type CoreSource = BufferSource | Response | PromiseLike<Response> | WebAssembly.Module
 
-/** The way across to a core: its functions, and a request and its answer as text. */
+/**
+ * The way across to a core: its functions, and a request and its answer as text. A core that breaks
+ * (a trap) may hold anything after it: whoever hears of it (`onBroken`) hears it at once and once,
+ * and it is asked nothing more.
+ */
 export interface Crossing<Exports> {
   core: Exports
   ask(call: (pointer: number, length: number) => bigint, request: unknown): string
   answered<T>(text: string): T
+  onBroken(hear: () => void): () => void
 }
 
 // `source` by what it is and not by its type: TypeScript takes everything for a compiled module.
@@ -64,8 +69,27 @@ export async function crossingTo<Exports extends SmallExports>(source: CoreSourc
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
 
+  let broken = false
+  const hearers = new Set<() => void>()
+  function onBroken(hear: () => void): () => void {
+    hearers.add(hear)
+    return () => void hearers.delete(hear)
+  }
+
   function ask(call: (pointer: number, length: number) => bigint, request: unknown): string {
     const input = request instanceof Uint8Array ? request : encoder.encode(typeof request === 'string' ? request : JSON.stringify(request))
+    if (broken) throw new CoreError('the core broke before')
+    try {
+      return crossed(call, input)
+    } catch (failure) {
+      broken = true
+      for (const hear of [...hearers]) hear()
+      hearers.clear()
+      throw failure
+    }
+  }
+
+  function crossed(call: (pointer: number, length: number) => bigint, input: Uint8Array): string {
     const pointer = core.alloc(input.length)
     new Uint8Array(core.memory.buffer, pointer, input.length).set(input)
     const packed = BigInt.asUintN(64, call(pointer, input.length))
@@ -85,7 +109,7 @@ export async function crossingTo<Exports extends SmallExports>(source: CoreSourc
     return answer as T
   }
 
-  return { core, ask, answered }
+  return { core, ask, answered, onBroken }
 }
 
 export function smallCore({ core, ask, answered }: Crossing<SmallExports>): SmallCore {

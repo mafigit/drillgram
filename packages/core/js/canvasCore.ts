@@ -4,7 +4,7 @@ import { canvasRules } from './canvas'
 import type { CanvasBox, CardResized, CardsDropped, CardsHeld, SeenPlace, SessionLook } from './canvas'
 import { CoreError, crossingTo, smallCore } from './crossing'
 import type { CoreSource, Crossing, SmallExports } from './crossing'
-import type { CanvasCore, CardFitsAnswer, CardRoomAnswer, ClientMeasure, ClientMeasureLater, ClientWidthsGiven, CoreText, RoleFont, SessionShown, SessionState, TextAsk, TextRole, TextRun } from './index'
+import type { CanvasCore, CanvasLogs, CanvasSessions, CardFitsAnswer, CardRoomAnswer, ClientMeasure, ClientMeasureLater, ClientWidthsGiven, CoreText, RoleFont, SessionShown, SessionState, TextAsk, TextRole, TextRun } from './index'
 import type { CorePictures } from './pictures'
 
 /** How many times a layout asks the client for widths before it gives up. */
@@ -22,6 +22,7 @@ function wellFormedAsk(ask: TextAsk): TextAsk {
 
 /** The functions of the canvas build's module: those and src/wasm.rs's. */
 export interface CanvasExports extends SmallExports {
+  log_fill(pointer: number, length: number): bigint
   picture_keep(pointer: number, length: number): bigint
   picture_pieces(pointer: number, length: number): bigint
   picture_free(pointer: number, length: number): bigint
@@ -36,6 +37,7 @@ export interface CanvasExports extends SmallExports {
   session_shown(pointer: number, length: number): bigint
   session_look(pointer: number, length: number): bigint
   canvas_rule(pointer: number, length: number): bigint
+  session_noted(pointer: number, length: number): bigint
   session_kept(pointer: number, length: number): bigint
 }
 
@@ -110,8 +112,11 @@ export function canvasCore(crossing: Crossing<CanvasExports>): CanvasCore {
     forget: () => void answered<object>(ask(core.text_layout, { forget: true })),
   }
 
+  const small = smallCore(crossing)
   return {
-    ...smallCore(crossing),
+    ...small,
+    onBroken: crossing.onBroken,
+    logs: { ...small.logs, fill: (log, more) => answered<ReturnType<CanvasLogs['fill']>>(ask(core.log_fill, { log, ...more })) },
     text,
     pictures: {
       keep: (request, measure) => measuredRounds(core.picture_keep, request, measure) as ReturnType<CorePictures['keep']>,
@@ -127,6 +132,7 @@ export function canvasCore(crossing: Crossing<CanvasExports>): CanvasCore {
       free: (handle) => void answered<object>(ask(core.session_free, { handle })),
       set: (handle, settings) => void answered<object>(ask(core.session_set, { handle, ...settings })),
       event: (handle, event, at) => answered<{ changed: boolean } | { refused: string } | { unported: string }>(ask(core.session_event, { handle, event, at })),
+      noted: (handle, ids) => answered<ReturnType<CanvasSessions['noted']>>(ask(core.session_noted, { handle, ids })),
       state: (handle, from = 0) => answered<SessionState>(ask(core.session_state, { handle, from })),
       shown: (handle) => {
         const answer = answered<SessionShown | { unported: string }>(ask(core.session_shown, { handle }))

@@ -427,7 +427,26 @@ fn drawn_json(input: &str, wanted: Wanted) -> String {
     )
 }
 
-/// `{handle?, workspace | history | session, view, input, measure, icons, …}` → a view's picture kept
+/// `{log, head, entries, waiting?}` → a log filled a stretch at a time, for this core to take it
+/// over from the small one (src/workspace_log.rs).
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn log_fill(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::workspace_log::fill_json) }
+}
+
+/// `{handle, ids}` → the changes made on a session, for the log it is of or a client to write.
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_noted(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::noted_json) }
+}
+
+/// `{handle?, workspace | history | log | session, view, input, measure, icons, …}` → a view's picture kept
 /// under a handle and what became of it (src/display/kept.rs).
 ///
 /// # Safety

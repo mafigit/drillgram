@@ -50,14 +50,8 @@ test('J8 A double tap on a slow tablet still writes on the card: the second tap 
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(editor.element('Analytics')).toBeVisible()
-  // A slow tablet: each press keeps the page busy for 600 ms, longer than a double tap's half second.
-  await page.evaluate(() =>
-    document.addEventListener('click', () => {
-      const end = performance.now() + 600
-      while (performance.now() < end);
-    }, true),
-  )
-  await editor.doubleTap('Analytics')
+  // A slow tablet: the first tap keeps the page busy for 600 ms, longer than a double tap's half second.
+  await editor.doubleTap('Analytics', { busy: 600 })
   await expect(editor.element('Analytics').getByRole('textbox')).toBeFocused()
   expect(consoleErrors).toEqual([])
 })

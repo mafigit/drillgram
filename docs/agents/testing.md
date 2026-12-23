@@ -137,6 +137,11 @@ Every change is test-driven. No production code without a failing test that dema
 - The clock starts at `FIXED_TIME` and then runs (`page.clock.install`). Never freeze it with
   `setFixedTime`: Vue skips an event handler when `Date.now()` has not moved on since the handler
   was attached and another Vue listener already saw the event, so a click silently does nothing.
+- Where the page counts the time between two inputs, the journey says that time and not the machine:
+  stop the clock (`pauseAt` a time still to come), move it on between them (`runFor`; `fastForward`
+  for a page that was busy and does late what it put off) and let it run again (`resume`), as
+  `doubleTap` in `e2e/pages/editor.ts` does. Sent one after the other, two taps were
+  more than half a second apart on a full machine, and the double tap was none in 10 of 80 runs (J8).
 - Playwright has no multi-touch API. Pinch and one-finger pan go through `touchGesture` in
   `e2e/pages/editor.ts`, which dispatches plain events carrying `touches`. That proves the canvas
   logic, not a real device: try gestures on a real tablet through the preview.

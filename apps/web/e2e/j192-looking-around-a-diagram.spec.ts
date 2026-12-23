@@ -426,7 +426,7 @@ for (const on of LOOKED_AT) {
       await expect(viewer.title).toHaveText('Online Shop')
       await viewer.backTo('Overview')
       await expect(shop).toBeVisible()
-      if (hasTouch) await viewer.doubleTap('Online Shop', 'Online Shop')
+      if (hasTouch) await viewer.doubleTap('Online Shop', { words: 'Online Shop' })
       else await name(shop, 'Online Shop').dblclick()
       await expect(viewer.title).toHaveText('Online Shop')
     })

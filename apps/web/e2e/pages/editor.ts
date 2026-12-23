@@ -2985,12 +2985,24 @@ export class DiagramEditor {
     return this.element(name)
   }
 
-  /** Two taps on a card's middle, or on some of its words, one right after the other: a finger's double-click. */
-  async doubleTap(name: string, words?: string): Promise<void> {
+  /**
+   * Two taps on a card's middle, or on some of its words, one soon after the other: a finger's
+   * double-click. How soon is said here (`apart`, ms of the page's own clock, by which it counts), not
+   * by how busy the machine is: the clock stands while the page answers a tap and is moved on
+   * between the two. `busy`: for so long the page is busy with the first tap, as a slow tablet's is,
+   * so that what it had put off for then runs that late; `apart` counts from there.
+   */
+  async doubleTap(name: string, { words, apart = 300, busy = 0 }: { words?: string; apart?: number; busy?: number } = {}): Promise<void> {
     const card = this.element(name)
     const at = await centre(words === undefined ? card : card.getByText(words, { exact: true }))
-    await this.page.touchscreen.tap(at.x, at.y)
-    await this.page.touchscreen.tap(at.x, at.y)
+    const { clock, touchscreen } = this.page
+    // Stopped a while from now: at a time that is still to come, however long the asking takes.
+    await clock.pauseAt((await this.page.evaluate(() => Date.now())) + 5000)
+    await touchscreen.tap(at.x, at.y)
+    if (busy > 0) await clock.fastForward(busy)
+    await clock.runFor(apart)
+    await touchscreen.tap(at.x, at.y)
+    await clock.resume()
   }
 
   async dragToConnect(from: string, to: string): Promise<void> {

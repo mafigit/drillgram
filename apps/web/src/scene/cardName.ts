@@ -41,6 +41,7 @@ export function cardName(name: string, room: number, measure: Measure, { pad = 0
       at: (x, y, look) => [text({ x: x + room / 2, y: y + NAME_LINE / 2, part: 'title', ...said, line: NAME_LINE, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), ...look })],
     }
   }
+  const goesOn = insideWords(name, lines)
   const height = Math.max(lines.length, 1) * NAME_LINE
   const isCut = lines.some((line) => line.over)
   const width = lines.length === 1 && !isCut ? Math.min(upLength(lines[0]!.width), room) : room
@@ -51,9 +52,21 @@ export function cardName(name: string, room: number, measure: Measure, { pad = 0
       // A line wider than its room starts where the room does.
       const drawn = (left: number, top: number, part?: 'title') =>
         lines.map((line, i) =>
-          text({ x: line.over ? left : left + width / 2, y: top + NAME_LINE * (i + 0.5), ...(part && { part }), text: line.text, line: NAME_LINE, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), ...(line.over && { anchor: 'start' }), ...look }),
+          text({ x: line.over ? left : left + width / 2, y: top + NAME_LINE * (i + 0.5), ...(part && { part }), text: line.text, line: NAME_LINE, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), ...(line.over && { anchor: 'start' }), ...(goesOn[i] && !isCut && { data: { 'goes-on': '' } }), ...look }),
         )
       return isCut ? [{ type: 'group', part: 'title', at: { x, y }, clip: { x: -pad, y: 0, width: room + 2 * pad, height }, full: name, items: drawn(0, 0) }] : drawn(x, y, 'title')
     },
   }
+}
+
+/** Of each line of a name whether it ends inside a word, which goes on in the next: for who says the name. */
+function insideWords(name: string, lines: readonly { text: string }[]): boolean[] {
+  let at = 0
+  return lines.map(({ text }) => {
+    for (const letter of text.replace(/\s/g, '')) {
+      while (/[\s\u00ad]/.test(name[at] ?? '')) at++
+      if (name.startsWith(letter, at)) at += letter.length
+    }
+    return at < name.length && !/\s/.test(name[at]!)
+  })
 }

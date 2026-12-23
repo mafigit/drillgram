@@ -4,9 +4,11 @@
 
 use super::flow::{Run, fits, lines, up};
 use super::roles::{Font, Role};
+use crate::js::is_space;
 
 /// A place to break that shows nothing: what a `<wbr>` is in a line.
 const BREAK: char = '\u{200b}';
+const SOFT_HYPHEN: char = '\u{ad}';
 
 /// A line of a name.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,6 +18,8 @@ pub(crate) struct NameLine {
     pub width: f64,
     /// Whether it is wider than its room: one word that is too long.
     pub over: bool,
+    /// Whether it ends inside a word, which goes on in the next line.
+    pub goes_on: bool,
 }
 
 /// Whether a word of a name begins between two characters (`PIECE`): "PerMinute|Tariff",
@@ -25,7 +29,7 @@ fn begins(before: char, c: char, after: Option<char>) -> bool {
     let large = |c: char| c.is_ascii_uppercase();
     (large(c)
         && (small(before) || before.is_ascii_digit() || large(before) && after.is_some_and(small)))
-        || (matches!(before, '-' | '_' | '.' | '/') && !crate::js::is_space(c))
+        || (matches!(before, '-' | '_' | '.' | '/') && !is_space(c))
 }
 
 /// A name with every place it may break at besides its blanks.
@@ -53,16 +57,21 @@ pub(crate) fn name_lines(
     let run = [Run::plain(&with_breaks(name), Role::Name.font())];
     let measure = |_: Font, _: bool, said: &str| Ok(measure(said, Role::Name));
     let set = lines(&run, room, anywhere, &measure).expect("a measure that refuses nothing");
+    let mut rest = name;
     set.into_iter()
-        .map(|line| NameLine {
-            text: line
-                .parts
-                .iter()
-                .flat_map(|part| part.text.chars())
-                .filter(|&c| c != BREAK)
-                .collect(),
-            width: up(line.width),
-            over: !fits(line.width, room),
+        .map(|line| {
+            let said = line.parts.iter().flat_map(|part| part.text.chars());
+            let text: String = said.filter(|&c| c != BREAK).collect();
+            for letter in text.chars().filter(|&c| !is_space(c)) {
+                rest = rest.trim_start_matches(|c| is_space(c) || c == SOFT_HYPHEN);
+                rest = rest.strip_prefix(letter).unwrap_or(rest);
+            }
+            NameLine {
+                text,
+                width: up(line.width),
+                over: !fits(line.width, room),
+                goes_on: !rest.is_empty() && !rest.starts_with(is_space),
+            }
         })
         .collect()
 }

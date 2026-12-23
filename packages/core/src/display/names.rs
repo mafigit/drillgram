@@ -130,6 +130,9 @@ impl<'n> CardName<'n> {
                 .anchor(if line.over { "start" } else { "middle" });
             if !cut {
                 item = item.part("title");
+                if line.goes_on {
+                    item = item.data("goes-on", "");
+                }
             }
             styled(item, look)
         });

@@ -93,13 +93,13 @@ function rowsOf(lines: readonly Line[]): string[] {
   })
 }
 
-/** The words of lines as one text: a space where a line ends, and between two on one line that stand apart. */
+/** The words of lines as one text: a space where a line ends, but inside a word, and between two on one line that stand apart. */
 function saidOf(lines: readonly Line[]): string {
   let said = ''
   lines.forEach((line, i) => {
     const before = lines[i - 1]
     // A sign may stand between them, as the kind's does after a guillemet.
-    const joined = before !== undefined && beside(before, line) && (before.item.text.endsWith('«') || line.box.x - before.box.x - before.box.width < 0.15 * line.item.font.size)
+    const joined = before !== undefined && (before.item.data?.['goes-on'] !== undefined || beside(before, line) && (before.item.text.endsWith('«') || line.box.x - before.box.x - before.box.width < 0.15 * line.item.font.size))
     said += `${before && !joined ? ' ' : ''}${line.item.text}`
   })
   return said

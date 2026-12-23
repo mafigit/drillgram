@@ -32,6 +32,8 @@ interface System {
   XYPanZoom(o: object): PanZoom
   XYMinimap(o: object): { update(o: object): void }
   XYResizer(o: object): { update(o: object): void }
+  XYDrag(o: object): { update(o: object): void; destroy(): void }
+  calcAutoPan(at: CanvasPoint, canvas: CanvasSize): [number, number]
   getNodesBounds(nodes: readonly object[]): CanvasBox
   getBoundsOfRects(a: CanvasBox, b: CanvasBox): CanvasBox
 }
@@ -53,6 +55,7 @@ const browser = { userAgent: 'X11; Linux', maxTouchPoints: 5 }
 let broken: Error | undefined
 page.addEventListener('error', ({ error }) => void (broken ??= error))
 vi.stubGlobal('navigator', browser)
+vi.stubGlobal('cancelAnimationFrame', () => {})
 for (const kind of ['Element', 'SVGElement', 'MouseEvent', 'WheelEvent', 'TouchEvent'] as const) vi.stubGlobal(kind, page[kind])
 
 /** An event of the page with these fields, as far as the zoom reads them. */
@@ -218,6 +221,59 @@ export class Handle {
     this.element.remove()
   }
 }
+type Dragged = Map<string, { id: string; position: CanvasPoint }>
+/** Cards of Vue Flow's dragged with the mouse, with the props DiagramEditor.vue gives it: `card` the one the pointer took, `from` where it was as the drag began, px of the diagram. */
+export class Dragger {
+  private readonly element = page.document.body.appendChild(page.document.createElement('div'))
+  private readonly drag: { destroy(): void }
+  private dragged: Dragged = new Map()
+
+  constructor(flow: Flowing, cards: readonly { id: string; box: CanvasBox; selected: boolean; draggable?: boolean }[], card: string, from: CanvasPoint) {
+    const nodes = cards.map(({ id, box: { x, y, width, height }, selected, draggable }) => {
+      const position = { x, y }
+      return [id, { id, position, selected, draggable, measured: { width, height }, internals: { positionAbsolute: position, userNode: { id, position } } }] as const
+    })
+    const store = {
+      nodeLookup: new Map(nodes),
+      transform: [0, 0, 1],
+      nodeExtent: EVERYWHERE,
+      snapGrid: [20, 20],
+      snapToGrid: true,
+      nodeOrigin: [0, 0],
+      nodesDraggable: true,
+      nodeDragThreshold: 1,
+      selectNodesOnDrag: true,
+      multiSelectionActive: false,
+      autoPanOnNodeDrag: false,
+      domNode: null,
+      unselectNodesAndEdges: () => {},
+      updateNodePositions: () => {},
+    }
+    const drag = (flow.system as unknown as System).XYDrag({ getStoreItems: () => store, onDragStart: (_: unknown, dragged: Dragged) => void (this.dragged = dragged) })
+    drag.update({ nodeId: card, domNode: this.element, isSelectable: true })
+    this.drag = drag
+    this.mouse('mousedown', { x: from.x - 30, y: from.y })
+    this.to(from)
+  }
+
+  private mouse(type: string, { x, y }: CanvasPoint): void {
+    this.element.dispatchEvent(happened('MouseEvent', type, { clientX: x, clientY: y, button: 0, ctrlKey: false, view: page }))
+    if (broken) throw broken
+  }
+
+  /** The pointer goes to a point: the cards that go along and where it has them, in Vue Flow's order. */
+  to(at: CanvasPoint): { id: string; at: CanvasPoint }[] {
+    this.mouse('mousemove', at)
+    return [...this.dragged.values()].map(({ id, position: { x, y } }) => ({ id, at: { x, y } }))
+  }
+
+  letGo(at: CanvasPoint): void {
+    this.mouse('mouseup', at)
+    this.drag.destroy()
+    this.element.remove()
+  }
+}
+
 export const GRIPS: readonly ResizeGrip[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'top', 'right', 'bottom', 'left']
 /** Where the pointer goes with a handle: a little, a good way, back. */
 export function pullsOf(random: Random, from: CanvasPoint): CanvasPoint[] {
@@ -329,6 +385,15 @@ export class InputRules extends Rules {
     this.pull(s)
     this.minimap(s, camera, canvas)
     const { canvas: rules } = this.input
+    // Asked later than the rest: it draws from a stream of its own.
+    const edges = seeded(Math.round(Math.abs(camera.x) * 97) + s.cards.length)
+    const near = (length: number) => oneOf(edges, [edges() * 60 - 10, length - edges() * 60 + 10, edges() * length])
+    const pointer = { x: near(canvas.width), y: near(canvas.height) }
+    const pan = this.same('edgePan', () => ({ pointer, canvas }), () => rules.edgePan(pointer, canvas), () => {
+      const [x, y] = (this.panes.system as unknown as System).calcAutoPan(pointer, canvas)
+      return { x, y }
+    })
+    if (pan.x !== 0 && pan.y !== 0) counted(this.counts, 'a pan by the corner')
     const mark = this.same('markAt', () => ({ camera, canvas }), () => rules.markAt(camera, canvas), () => markAt(camera, canvas))
     // `setCenter` of Vue Flow's store, as `jumpToMark` calls it.
     this.same('lookAt', () => ({ mark, canvas }), () => rules.lookAt(mark, canvas), () => ({ x: canvas.width / 2 - mark.x * mark.zoom, y: canvas.height / 2 - mark.y * mark.zoom, zoom: mark.zoom }))

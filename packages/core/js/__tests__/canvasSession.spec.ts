@@ -8,12 +8,14 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, enclosingOf, ensureViewInside, isPort, isStickyNote, openView } from '@drillgram/model'
-import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, enclosingOf, ensureViewInside, groupCards, isPort, isStickyNote, openView } from '@drillgram/model'
+import type { Point, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { resizedCard } from '../../../../apps/web/src/components/canvas/cardResize'
 import { linesOfView } from '../../../../apps/web/src/scene/lines'
+import { loadLayoutEngine } from '../../../layout/js/index'
+import type { LayoutEngine } from '../../../layout/js/index'
 import { loadCore } from '../index'
-import type { CanvasBox, Core, LookStep, SessionLook, SessionRoom } from '../index'
+import type { CanvasBox, CardsDropped, CardsHeld, Core, LookStep, SessionLook, SessionRoom } from '../index'
 import { CANVASES, corpusViews, oneOf, seeded, vueFlow } from './canvasWorld'
 import type { Flowing, Random } from './canvasWorld'
 import { clientCounting, coreFitting, coreMeasured } from './coreMeasure'
@@ -25,11 +27,13 @@ import { below, counted, printed } from './sideBySide'
 import type { Counts } from './sideBySide'
 
 let core: Core
+let engine: LayoutEngine
 let flow: Flowing
 let client: ReturnType<typeof clientCounting>
 let labelSize: (text: string) => { width: number; height: number }
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+  engine = await loadLayoutEngine(await readFile(new URL('../../../layout/pkg/tidy_layout.wasm', import.meta.url)))
   flow = await vueFlow()
   client = clientCounting(coreMeasured(core))
   const known = new Map<string, { width: number; height: number }>()
@@ -75,7 +79,10 @@ function routesOf(random: Random, workspace: Workspace, view: string): Record<st
 
 /** The fewest cases of each kind: a little under half of what ran on 2026-12-23, never lowered. */
 const FITS = { 'a part': 630, 'all of it': 8_000, enclosure: 380, fits: 8_600, frame: 3_000, interaction: 390, sequence: 14, timing: 48, 'with a label to the frame': 360, 'with labels': 1_600 }
-const SESSIONS = { 'a card in a frame selected': 1_500, 'a frameLine let go': 22, 'a frameLine selected': 210, 'a item let go': 83, 'a item selected': 480, 'a line let go': 36, 'a line selected': 440, 'a new card: in sight': 3_400, 'a new card: inside a box': 2_300, 'a new card: out of sight': 3_800, 'a new card: placed by the diagram': 5_500, 'a pull not taken': 4_400, 'a pull on what is not resized': 13_000, 'a pull taken': 14_000, 'a selection fades': 1_400, 'a step or a selection fades': 380, 'a view opened': 600, 'a view opened again': 520, 'all of the selection gone': 450, 'brought into sight': 570, 'cards selected on both views': 100, 'delete says a card': 6_000, 'delete says a line': 450, 'delete says nothing': 14_000, 'delete says several': 4_300, 'delete: ask': 1_500, 'delete: asks of a flow': 69, 'delete: asks of diagrams': 290, 'delete: asks of parts': 230, 'delete: asks of several': 670, 'delete: asks of steps': 220, 'delete: item': 210, 'delete: leaveOff': 670, 'delete: leaves off some': 190, 'delete: line': 150, 'delete: nothing': 12_000, 'delete: remove': 5_100, 'group of several': 2_300, 'key: addShape': 5_400, 'key: arrange': 870, 'key: closeCard': 150, 'key: closeCorner': 370, 'key: closeIcons': 210, 'key: closeLabel': 130, 'key: comment': 3_400, 'key: commitAhead': 120, 'key: deleteItem': 76, 'key: deleteLine': 490, 'key: deleteSelection': 3_300, 'key: duplicate': 570, 'key: editLine': 240, 'key: goUp': 210, 'key: group': 510, 'key: leaveAhead': 110, 'key: leaveComment': 210, 'key: openCard': 430, 'key: play': 1_400, 'key: redo': 1_900, 'key: search': 2_200, 'key: shortenAhead': 110, 'key: stopAdding': 140, 'key: stopPicking': 210, 'key: typeAhead': 2_500, 'key: undo': 1_200, 'key: whyNoGroup': 59, 'leaveOff of several': 1_300, 'let go: another place too': 4_200, 'let go: as it was': 1_200, 'let go: kept': 2_200, 'let go: not resized': 5_400, 'let go: refused': 610, 'let go: resized': 5_500, 'look add': 1_100, 'look band': 1_100, 'look camera': 1_200, 'look centre': 1_100, 'look clear': 580, 'look fit': 1_100, 'look frameLine': 110, 'look group': 1_100, 'look item': 340, 'look line': 1_100, 'look mark': 1_300, 'look minimap': 5_100, 'look near': 1_100, 'look pan': 1_100, 'look press': 2_300, 'look reveal': 1_100, 'look select': 1_700, 'look touch down': 2_500, 'look touch move': 5_900, 'look touch up': 1_600, 'look wheel': 5_000, 'look zoom': 1_200, 'move of several': 2_100, 'not whole after a fit': 110, 'resize of several': 2_300, 'seen already': 620, 'sessions: a flow in a card': 19, 'sessions: attached': 19, 'sessions: flow': 19, 'sessions: groups': 19, 'sessions: inside a box': 19, 'sessions: interaction': 19, 'sessions: many cards': 19, 'sessions: many views': 19, 'sessions: nested': 17, 'sessions: nested groups': 19, 'sessions: notes': 19, 'sessions: ports': 19, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 19, 'set lens': 1_000, 'set locked': 300, 'set notesHidden': 430, 'set platform': 320, 'set view': 460, 'several cards selected': 3_200, 'some of the selection gone': 190, 'tool add_box': 570, 'tool add_box refused': 29, 'tool delete_boxes': 460, 'tool delete_boxes refused': 110, 'tool delete_fragment': 1, 'tool delete_message': 34, 'tool delete_relationships': 100, 'tool delete_relationships refused': 540, 'tool delete_state_change': 19, 'tool delete_time_constraint': 8, 'tool group_boxes': 100, 'tool group_boxes refused': 110, 'tool leave_off_view': 120, 'tool leave_off_view refused': 170, 'tool move_history': 850, 'tool move_history refused': 350, 'tool open_view': 990, 'tool open_view refused': 97, 'tool tag_box': 240, 'tool tag_box refused': 65, 'whole after a fit': 1_600 }
+const SESSIONS = { 'a card in a frame selected': 1_500, 'a frameLine let go': 22, 'a frameLine selected': 210, 'a item let go': 83, 'a item selected': 480, 'a line let go': 36, 'a line selected': 440, 'a new card: in sight': 3_400, 'a new card: inside a box': 2_300, 'a new card: out of sight': 3_800, 'a new card: placed by the diagram': 5_500, 'a pull not taken': 4_400, 'a pull on what is not resized': 13_000, 'a pull taken': 14_000, 'a pull: a size as nearby': 930, 'a selection fades': 1_400, 'a step or a selection fades': 380, 'a view opened': 600, 'a view opened again': 520, 'all of the selection gone': 450, 'brought into sight': 570, 'cards selected on both views': 100, 'delete says a card': 6_000, 'delete says a line': 450, 'delete says nothing': 14_000, 'delete says several': 4_300, 'delete: ask': 1_500, 'delete: asks of a flow': 69, 'delete: asks of diagrams': 290, 'delete: asks of parts': 230, 'delete: asks of several': 670, 'delete: asks of steps': 220, 'delete: item': 210, 'delete: leaveOff': 670, 'delete: leaves off some': 190, 'delete: line': 150, 'delete: nothing': 12_000, 'delete: remove': 5_100, 'group of several': 2_300, 'key: addShape': 5_400, 'key: arrange': 870, 'key: closeCard': 150, 'key: closeCorner': 370, 'key: closeIcons': 210, 'key: closeLabel': 130, 'key: comment': 3_400, 'key: commitAhead': 120, 'key: deleteItem': 76, 'key: deleteLine': 490, 'key: deleteSelection': 3_300, 'key: duplicate': 570, 'key: editLine': 240, 'key: goUp': 210, 'key: group': 510, 'key: leaveAhead': 110, 'key: leaveComment': 210, 'key: openCard': 430, 'key: play': 1_400, 'key: redo': 1_900, 'key: search': 2_200, 'key: shortenAhead': 110, 'key: stopAdding': 140, 'key: stopPicking': 210, 'key: typeAhead': 2_500, 'key: undo': 1_200, 'key: whyNoGroup': 59, 'leaveOff of several': 1_300, 'let go: another place too': 4_200, 'let go: as it was': 1_200, 'let go: kept': 2_200, 'let go: not resized': 5_400, 'let go: refused': 610, 'let go: resized': 5_500, 'look add': 1_100, 'look band': 1_100, 'look camera': 1_200, 'look centre': 1_100, 'look clear': 580, 'look fit': 1_100, 'look frameLine': 110, 'look group': 1_100, 'look item': 340, 'look line': 1_100, 'look mark': 1_300, 'look minimap': 5_100, 'look near': 1_100, 'look pan': 1_100, 'look press': 2_300, 'look reveal': 1_100, 'look select': 1_700, 'look touch down': 2_500, 'look touch move': 5_900, 'look touch up': 1_600, 'look wheel': 5_000, 'look zoom': 1_200, 'move of several': 2_100, 'not whole after a fit': 110, 'resize of several': 2_300, 'seen already': 620, 'sessions: a flow in a card': 19, 'sessions: attached': 19, 'sessions: flow': 19, 'sessions: groups': 19, 'sessions: inside a box': 19, 'sessions: interaction': 19, 'sessions: many cards': 19, 'sessions: many views': 19, 'sessions: nested': 17, 'sessions: nested groups': 19, 'sessions: notes': 19, 'sessions: ports': 19, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 19, 'set lens': 1_000, 'set locked': 300, 'set notesHidden': 430, 'set platform': 320, 'set view': 460, 'several cards selected': 3_200, 'some of the selection gone': 190, 'tool add_box': 570, 'tool add_box refused': 29, 'tool delete_boxes': 460, 'tool delete_boxes refused': 110, 'tool delete_fragment': 1, 'tool delete_message': 34, 'tool delete_relationships': 100, 'tool delete_relationships refused': 540, 'tool delete_state_change': 19, 'tool delete_time_constraint': 8, 'tool group_boxes': 100, 'tool group_boxes refused': 110, 'tool leave_off_view': 120, 'tool leave_off_view refused': 170, 'tool move_history': 850, 'tool move_history refused': 350, 'tool open_view': 990, 'tool open_view refused': 97, 'tool tag_box': 240, 'tool tag_box refused': 65, 'whole after a fit': 1_600 }
+
+/** The same of the sessions that drag cards, on 2026-12-23. */
+const DRAGS = { 'a card in a frame selected': 330, 'a drag of a lifeline': 900, 'a drag of one': 6_200, 'a drag of several': 1_500, 'a drag of what does not move': 3_700, 'a drag: a note over a card': 36, 'a drag: among groups': 1_300, 'a drag: equal gaps': 140, 'a drag: in line': 830, 'a drag: inside a box': 3_200, 'a drag: inside an enclosure': 230, 'a drag: lands elsewhere': 1_200, 'a drag: something along': 660, 'a frameLine let go': 4, 'a frameLine selected': 39, 'a item let go': 27, 'a item selected': 200, 'a line let go': 18, 'a line selected': 190, 'a selection fades': 510, 'a step of cards': 1_300, 'a step of what does not move': 620, 'a step or a selection fades': 140, 'a view opened': 260, 'a view opened again': 110, 'all of the selection gone': 140, 'brought into sight': 180, 'cards selected on both views': 32, 'dropped: a lifeline where it was': 580, 'dropped: as it was': 610, 'dropped: kept': 1_700, 'dropped: lifelineMoved': 92, 'dropped: locked': 940, 'dropped: not moved': 1_500, 'dropped: noteAttached': 10, 'dropped: objectsMoved': 4_200, 'dropped: others glide too': 280, 'dropped: refused': 79, 'dropped: several moved': 780, 'group of several': 750, 'leaveOff of several': 440, 'look add': 370, 'look band': 380, 'look camera': 370, 'look centre': 360, 'look clear': 170, 'look fit': 360, 'look frameLine': 22, 'look group': 390, 'look item': 140, 'look line': 340, 'look near': 390, 'look pan': 350, 'look press': 730, 'look reveal': 360, 'look select': 540, 'look zoom': 380, 'move of several': 720, 'not whole after a fit': 40, 'resize of several': 720, 'seen already': 180, 'sessions: attached': 11, 'sessions: flow': 11, 'sessions: groups': 11, 'sessions: inside a box': 11, 'sessions: interaction': 11, 'sessions: many cards': 11, 'sessions: many views': 11, 'sessions: nested': 11, 'sessions: nested groups': 3, 'sessions: notes': 11, 'sessions: ports': 11, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 11, 'set lens': 350, 'set locked': 90, 'set notesHidden': 140, 'set platform': 94, 'set view': 150, 'several cards selected': 1_000, 'some of the selection gone': 58, 'tool add_box': 180, 'tool add_box refused': 1, 'tool delete_boxes': 160, 'tool delete_boxes refused': 31, 'tool delete_fragment': 1, 'tool delete_message': 6, 'tool delete_relationships': 38, 'tool delete_relationships refused': 170, 'tool delete_state_change': 3, 'tool delete_time_constraint': 1, 'tool group_boxes': 29, 'tool group_boxes refused': 40, 'tool leave_off_view': 35, 'tool leave_off_view refused': 58, 'tool move_history': 270, 'tool move_history refused': 120, 'tool open_view': 320, 'tool open_view refused': 18, 'tool tag_box': 71, 'tool tag_box refused': 12, 'whole after a fit': 500 }
 
 type World = { name: string; workspace: Workspace; view: string }
 
@@ -116,57 +123,62 @@ describe("a session's camera and selection in the core (#119)", () => {
     expect(below(counts, FITS)).toEqual([])
   }, 1_800_000)
 
-  it('looks as the web does through seeded sessions, and never changes the workspace by it', async () => {
-    // Of the corpus, some views of every family the camera and the selection know. Which ones, and
-    // what is drawn for each, comes from its own name alone: a new case of the corpus changes the
-    // sessions it is in, not those of all others.
-    const pools = new Map<string, { world: World; seed: number }[]>()
-    const named = new Map<string, number>()
-    for await (const world of corpusViews()) {
-      const nth = (named.get(world.name) ?? 0) + 1
-      named.set(world.name, nth)
-      const view = world.workspace.views.find((one) => one.id === world.view)
-      if (!view) continue
-      const objects = world.workspace.model.objects.filter((object) => object.id in view.positions)
-      const families = [
-        view.interaction && (view.notation === 'umlTiming' ? 'timing' : 'interaction'),
-        view.flow && (view.flow.style === 'sequence' ? 'sequence' : 'flow'),
-        // A flow of the inside of one of its cards goes with the card.
-        world.workspace.views.some((one) => one.flow && one.scope !== undefined && Object.hasOwn(view.positions, one.scope)) && 'a flow in a card',
-        view.groups?.some((group) => group.parent) ? 'nested groups' : view.groups && 'groups',
-        world.workspace.tags && 'tags',
-        objects.some(isStickyNote) && 'notes',
-        view.attached && 'attached',
-        objects.some(isPort) && 'ports',
-        view.notation === 'sysmlInterconnection' && 'nested',
-        view.scope && view.connections.length > 0 && 'inside a box',
-        objects.length > 6 && objects.length < 60 && 'many cards',
-        world.workspace.views.length > 3 && 'many views',
-      ].filter((family) => typeof family === 'string')
-      for (const family of families) {
-        const pool = pools.get(family) ?? []
-        pools.set(family, pool)
-        const seed = numberOf(`${family} ${world.name} ${nth}`)
-        // The least of them stay, in their order.
-        const at = pool.findIndex((one) => one.seed > seed)
-        if (at < 0) pool.push({ world, seed })
-        else pool.splice(at, 0, { world, seed })
-        pool.splice(PLAYED)
-      }
-    }
-    const counts: Counts = {}
-    const said: string[] = []
-    for (const [family, pool] of [...pools].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      for (const { world, seed } of pool) {
-        counted(counts, `sessions: ${family}`)
-        runOf(seed, world, counts, said)
-      }
-    }
-    printed('sessions', counts)
-    expect(said).toEqual([])
-    expect(below(counts, SESSIONS)).toEqual([])
-  }, 1_800_000)
+  it('looks as the web does through seeded sessions, and never changes the workspace by it', () => played(false, SESSIONS), 1_800_000)
+
+  it('drags cards as the web does through seeded sessions, on the layout engine of each', () => played(true, DRAGS), 1_800_000)
 })
+
+/** Seeded sessions of every family of views, looked at or, more of them, with their cards `dragged`. */
+async function played(dragged: boolean, least: Counts): Promise<void> {
+  // Of the corpus, some views of every family the camera and the selection know. Which ones, and
+  // what is drawn for each, comes from its own name alone: a new case of the corpus changes the
+  // sessions it is in, not those of all others.
+  const pools = new Map<string, { world: World; seed: number }[]>()
+  const named = new Map<string, number>()
+  for await (const world of corpusViews()) {
+    const nth = (named.get(world.name) ?? 0) + 1
+    named.set(world.name, nth)
+    const view = world.workspace.views.find((one) => one.id === world.view)
+    if (!view) continue
+    const objects = world.workspace.model.objects.filter((object) => object.id in view.positions)
+    const families = [
+      view.interaction && (view.notation === 'umlTiming' ? 'timing' : 'interaction'),
+      view.flow && (view.flow.style === 'sequence' ? 'sequence' : 'flow'),
+      // A flow of the inside of one of its cards goes with the card.
+      world.workspace.views.some((one) => one.flow && one.scope !== undefined && Object.hasOwn(view.positions, one.scope)) && 'a flow in a card',
+      view.groups?.some((group) => group.parent) ? 'nested groups' : view.groups && 'groups',
+      world.workspace.tags && 'tags',
+      objects.some(isStickyNote) && 'notes',
+      view.attached && 'attached',
+      objects.some(isPort) && 'ports',
+      view.notation === 'sysmlInterconnection' && 'nested',
+      view.scope && view.connections.length > 0 && 'inside a box',
+      objects.length > 6 && objects.length < 60 && 'many cards',
+      world.workspace.views.length > 3 && 'many views',
+    ].filter((family) => typeof family === 'string')
+    for (const family of families) {
+      const pool = pools.get(family) ?? []
+      pools.set(family, pool)
+      const seed = numberOf(`${family} ${world.name} ${nth}`)
+      // The least of them stay, in their order.
+      const at = pool.findIndex((one) => one.seed > seed)
+      if (at < 0) pool.push({ world, seed })
+      else pool.splice(at, 0, { world, seed })
+      pool.splice(PLAYED)
+    }
+  }
+  const counts: Counts = {}
+  const said: string[] = []
+  for (const [family, pool] of [...pools].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    for (const { world, seed } of pool) {
+      counted(counts, `sessions: ${family}`)
+      runOf(seed, world, counts, said, dragged)
+    }
+  }
+  printed(dragged ? 'drags' : 'sessions', counts)
+  expect(said).toEqual([])
+  expect(below(counts, least)).toEqual([])
+}
 
 describe('a card pulled and let go in a session (#119, J68)', () => {
   it('is one change, size and place, and nothing before its text was measured', () => {
@@ -234,6 +246,90 @@ describe('a card pulled and let go in a session (#119, J68)', () => {
   })
 })
 
+/** A session of some boxes on the Overview, each at its place, open in the core. */
+function sessionOf(places: Record<string, Point>, made: (ws: Workspace) => Workspace = (ws) => ws): number {
+  let ws = emptyWorkspace()
+  for (const name of Object.keys(places)) ws = addObject(ws, ROOT_VIEW_ID, 'box', name, name === 'Idea' ? { shape: 'stickyNote' } : {})
+  ws = made({ ...ws, views: ws.views.map((view) => ({ ...view, positions: { ...places } })) })
+  const handle = core.sessions.open({ base: ws })
+  if (typeof handle !== 'number') throw new Error(JSON.stringify(handle))
+  return handle
+}
+const NOON = '2026-12-22T12:00:00.000Z'
+
+describe('cards dragged and let go in a session (#119, J23, J26, J27)', () => {
+  it('land beside the card they are held over, as one change once the client gives its clock', () => {
+    const { sessions } = core
+    const handle = sessionOf({ Shop: { x: 0, y: 0 }, Billing: { x: 603, y: 0 } })
+    const drag = { card: 'Billing', from: { x: 700, y: 50 }, to: { x: 700, y: 50 } }
+    // Off the grid until now: taken, it goes onto it.
+    expect(sessions.drag(handle, drag)).toMatchObject({ cards: [{ card: 'Billing', at: { x: 600, y: 0 } }], lands: { x: 600, y: 0 }, frames: { groups: [] } })
+    const over = { ...drag, to: { x: 120, y: 61 } }
+    const held = sessions.drag(handle, over) as CardsHeld
+    expect(held.cards).toEqual([{ card: 'Billing', at: { x: 20, y: 20 } }])
+    const { x, y } = held.lands!
+    expect(x >= 240 || y >= 140).toBe(true)
+    const dropped = { moved: true, glides: [{ card: 'Billing', from: { x: 20, y: 20 }, to: { x, y } }] }
+    expect(sessions.drop(handle, over)).toEqual(dropped)
+    expect(sessions.state(handle).log).toEqual([])
+    expect(sessions.drop(handle, over, NOON)).toEqual(dropped)
+    expect(sessions.state(handle).log).toMatchObject([{ at: NOON, event: { type: 'objectsMoved', view: ROOT_VIEW_ID, moves: [{ object: 'Billing', to: { x, y } }] } }])
+    // Of what does not move nothing is said, and nothing is made.
+    expect(sessions.drag(handle, { ...over, card: 'gone' })).toBeNull()
+    sessions.set(handle, { locked: true })
+    expect(sessions.drag(handle, over)).toBeNull()
+    expect(sessions.drop(handle, over, NOON)).toBeNull()
+    expect(sessions.state(handle).length).toBe(1)
+    sessions.free(handle)
+  })
+
+  it('go together by one step of the grid, that of the first, and all go back where a frame would run over another card', () => {
+    const { sessions } = core
+    const places = { A: { x: 0, y: 0 }, B: { x: 7, y: 300 }, C: { x: 700, y: 0 }, D: { x: 700, y: 1200 } }
+    const handle = sessionOf(places, (ws) => groupCards(ws, ROOT_VIEW_ID, ['A', 'B'], 'Zone'))
+    sessions.look(handle, { do: 'select', cards: ['D', 'B'] })
+    const drag = { card: 'D', from: { x: 710, y: 1210 }, to: { x: 2110.4, y: 1210 } }
+    const held = sessions.drag(handle, drag) as CardsHeld
+    // B at 7 goes to 1400, on the grid; D as far, off it.
+    expect(held).toMatchObject({ cards: [{ card: 'B', at: { x: 1400, y: 300 } }, { card: 'D', at: { x: 2093, y: 1200 } }], frames: { groups: [{ box: { x: -14 } }] } })
+    expect(held).not.toHaveProperty('lands')
+    // Up beside C: the frame of the zone would run over it.
+    const over = { ...drag, to: { x: 2110.4, y: 910 } }
+    const said = sessions.drop(handle, over, NOON) as CardsDropped
+    expect(said).toMatchObject({ moved: false, refused: 'A frame would run over a card that is not in it there, so the cards stay where they were.' })
+    expect(said.glides).toEqual([{ card: 'B', from: { x: 1400, y: 0 }, to: places.B }, { card: 'D', from: { x: 2093, y: 900 }, to: places.D }])
+    expect(sessions.state(handle).length).toBe(0)
+    // Shift and an arrow key: a step, from where the cards are.
+    const step = sessions.drop(handle, { card: 'D', by: { x: 0, y: 20 } }, NOON) as CardsDropped
+    expect(step.moved).toBe(true)
+    expect(sessions.state(handle).length).toBe(1)
+    sessions.free(handle)
+  })
+
+  it('take a note along, and a note let go over a card sticks on it', () => {
+    const { sessions } = core
+    const handle = sessionOf({ Shop: { x: 0, y: 0 }, Idea: { x: 600, y: 0 } })
+    const drag = { card: 'Idea', from: { x: 610, y: 10 }, to: { x: 17, y: -21 } }
+    expect(sessions.drag(handle, drag)).toMatchObject({ lands: { x: 0, y: -40 }, over: 'Shop' })
+    expect(sessions.drop(handle, drag, NOON)).toEqual({ moved: true, glides: [] })
+    expect(sessions.state(handle).log).toMatchObject([{ event: { type: 'noteAttached', view: ROOT_VIEW_ID, note: 'Idea', object: 'Shop', to: { x: 0, y: -40 } } }])
+    const both = { card: 'Shop', from: { x: 5, y: 5 }, to: { x: 105, y: 45 } }
+    expect(sessions.drag(handle, both)).toMatchObject({ cards: [{ card: 'Shop', at: { x: 100, y: 40 } }, { card: 'Idea', at: { x: 100, y: 0 } }] })
+    sessions.free(handle)
+  })
+
+  it('ask for the widths of labels no font of the core draws, and change nothing before', () => {
+    const { sessions } = core
+    const handle = sessionOf({ Shop: { x: 0, y: 0 }, Bank: { x: 600, y: 0 } }, (ws) => applyEvent(ws, { type: 'connected', view: ROOT_VIEW_ID, from: 'Shop', to: 'Bank', label: '\u10e1\u10d0\u10ec\u10e7\u10dd\u10d1\u10d8' } as WorkspaceEvent))
+    core.text.forget()
+    const drag = { card: 'Bank', from: { x: 610, y: 10 }, to: { x: 310, y: 10 } }
+    expect(() => sessions.drop(handle, drag, NOON)).toThrow('a run no font of the core draws')
+    expect(sessions.state(handle).length).toBe(0)
+    expect(sessions.drop(handle, drag, NOON, client.measure)).toMatchObject({ moved: true })
+    sessions.free(handle)
+  })
+})
+
 describe('a port on the frame of the opened box, in a session (#119, J109)', () => {
   it('stands where it is drawn, not where the view has it, for the minimap and for a new card', () => {
     const { sessions } = core
@@ -257,7 +353,7 @@ describe('a port on the frame of the opened box, in a session (#119, J109)', () 
     sessions.set(handle, { view: 'inside-Checkout', lens: { focus: [], hidden: ['t1'] } })
     const shown = sessions.shown(handle)
     expect(shown.hidden).toEqual(['Engine'])
-    const model = new LookModel(shown, labelSize, flow)
+    const model = new LookModel(shown, labelSize, flow, engine)
     model.settle(shown)
     const port = model.parts().cards.find((card) => card.id === 'orders')!.position
     expect(port.x).toBeLessThan(400)
@@ -277,23 +373,27 @@ describe('a port on the frame of the opened box, in a session (#119, J109)', () 
 })
 
 /** One session: opened on the world, then changed and looked at, the core and the model side by side. */
-function runOf(seed: number, world: World, counts: Counts, said: string[]): void {
+function runOf(seed: number, world: World, counts: Counts, said: string[], dragged: boolean): void {
   const { sessions } = core
   const handle = sessions.open({ base: world.workspace })
   if (typeof handle !== 'number') throw new Error(`${world.name}: ${JSON.stringify(handle)}`)
   sessions.set(handle, { view: world.view })
-  const model = new LookModel({ ...sessions.shown(handle), view: 'landscape' }, labelSize, flow)
+  const model = new LookModel({ ...sessions.shown(handle), view: 'landscape' }, labelSize, flow, engine)
   model.settle(sessions.shown(handle))
   const did: unknown[] = []
   const wrong = (what: string) => void (said.length < 5 && said.push(`${world.name}: ${what}\n  after ${text(did.slice(-6)).slice(0, 1500)}`))
 
   // What is asked later draws from a stream of its own.
-  const random = seeded(seed)
+  const random = seeded(dragged ? seed + 23 : seed)
   const later = seeded(seed + 7)
   const hands = seeded(seed + 91)
-  for (let step = 0; step < 100 && said.length < 5; step++) {
-    asksOf(later, handle, model, counts, wrong)
-    handsOf(hands, handle, model, counts, wrong)
+  const drags = seeded(seed + 137)
+  for (let step = 0; step < (dragged ? 60 : 100) && said.length < 5; step++) {
+    if (dragged) dragOf(drags, handle, model, counts, wrong)
+    else {
+      asksOf(later, handle, model, counts, wrong)
+      handsOf(hands, handle, model, counts, wrong)
+    }
     if (random() < 0.3) {
       const change = changeOf(random, sessions.shown(handle), model)
       did.push(change)
@@ -453,6 +553,7 @@ function pullOf(random: Random, handle: number, model: LookModel, counts: Counts
   const held = model.hold(card, grip, from, fits)
   let shown = was
   let to = from
+  let changed: { width: boolean; height: boolean } | undefined
   for (to of pullsOf(random, from)) {
     const asked = { card, grip, from, to, ...((shown !== was || random() < 0.5) && { last: shown }) }
     const ours = sessions.pull(handle, asked, client.measure)
@@ -461,6 +562,10 @@ function pullOf(random: Random, handle: number, model: LookModel, counts: Counts
     if (!theirs) counted(counts, 'a pull on what is not resized')
     else counted(counts, text(theirs) === text(shown) ? 'a pull not taken' : 'a pull taken')
     shown = theirs ?? shown
+    const [marks, theirMarks] = [sessions.sameSizes(handle, card, shown, changed), model.sameSizes(card, shown, changed)]
+    if (text(marks) !== text(theirMarks)) wrong(`sizes of ${card} at ${text(shown)}: ${text(marks)}, the model ${text(theirMarks)}`)
+    if (theirMarks && theirMarks.sizes.length > 0) counted(counts, 'a pull: a size as nearby')
+    changed = theirMarks?.changed
   }
   held?.letGo(to)
   // Let go off the grid and further than its text allows, too: another client's resizer may.
@@ -482,6 +587,91 @@ function pullOf(random: Random, handle: number, model: LookModel, counts: Counts
   if (!isDeepStrictEqual(after.workspace, JSON.parse(JSON.stringify(applyEvent(before.workspace, event))))) wrong(`${text(event)} leaves another workspace than the model's`)
   counted(counts, 'let go: kept')
   model.settle(sessions.shown(handle))
+}
+
+/** Cards dragged by one of them, or moved by a step of the keyboard, and let go. */
+function dragOf(random: Random, handle: number, model: LookModel, counts: Counts, wrong: (what: string) => void): void {
+  const { sessions } = core
+  const parts = model.parts()
+  const { locked, selection } = sessions.shown(handle)
+  const movable = parts.cards.filter((one) => selection.cards.includes(one.id))
+  const at = Math.floor(random() * parts.cards.length)
+  const lead = movable.length > 0 && random() < 0.5 ? oneOf(random, movable) : parts.cards[at]
+  const card = random() < 0.98 && lead ? lead.id : 'gone'
+  const was = parts.boxes[parts.cards.findIndex((one) => one.id === card)] ?? { x: 0, y: 0, width: 220, height: 120 }
+  const from = { x: was.x + random() * was.width, y: was.y + random() * was.height }
+  /** A little, a good way, onto another card, far away, back. */
+  const to = (): Point => {
+    const other = oneOf(random, parts.boxes.length > 0 ? parts.boxes : [was])
+    const by = oneOf(random, [9, 60, 260, 260, 900])
+    if (random() < 0.35) return { x: from.x + other.x - was.x + (random() - 0.5) * 90, y: from.y + other.y - was.y + (random() - 0.5) * 90 }
+    return random() < 0.05 ? from : { x: from.x + (random() - 0.5) * 2 * by, y: from.y + (random() - 0.5) * 2 * by }
+  }
+  const before = sessions.state(handle)
+  let after: Workspace | undefined
+  const kept = (event: WorkspaceEvent) => {
+    const next = applyEvent(before.workspace, event)
+    return (after = next === before.workspace ? undefined : next)
+  }
+  const clock = random() < 0.4 ? '2026-12-22T12:00:00.000Z' : undefined
+  let answer: ReturnType<typeof sessions.drop>
+  let theirs: ReturnType<LookModel['drop']> | undefined
+  let count = 0
+  if (random() < 0.25) {
+    const by = oneOf(random, [{ x: 20, y: 0 }, { x: -20, y: 0 }, { x: 0, y: 20 }, { x: 0, y: -20 }])
+    const held = model.stepped(card, by)
+    theirs = held ? model.drop(held, undefined, kept) : undefined
+    count = held?.length ?? 0
+    answer = sessions.drop(handle, { card, by }, clock, client.measure)
+    counted(counts, held ? 'a step of cards' : 'a step of what does not move')
+  } else {
+    const held = model.grab(card, from)
+    let last = from
+    let now = held?.to(from)
+    for (let step = 1 + Math.floor(random() * 3); step > 0; step--) {
+      // A pointer that comes to rest on a point of the grid moves nothing in Vue Flow until it leaves it.
+      last = to()
+      now = held?.to(last)
+      const ours = sessions.drag(handle, { card, from, to: last }, client.measure)
+      const shown = now ? model.drag(card, now) : null
+      if (text(ours) !== text(shown)) wrong(`drag ${text({ card, from, to: last })}: ${text(ours)}, the model ${text(shown)}`)
+      if (!shown || !now) counted(counts, 'a drag of what does not move')
+      else countDrag(counts, shown, now.length, now[0]!.at)
+    }
+    theirs = now ? model.drop(now, card, kept) : undefined
+    count = now?.length ?? 0
+    held?.letGo(last)
+    answer = sessions.drop(handle, { card, from, to: last }, clock, client.measure)
+  }
+  const said: CardsDropped | null = theirs?.said ?? null
+  if (text(answer) !== text(said)) wrong(`drop of ${card}: ${text(answer)}, the model ${text(said)}`)
+  const { event } = theirs ?? {}
+  counted(counts, !said ? (locked ? 'dropped: locked' : 'dropped: not moved') : said.refused ? 'dropped: refused' : !event ? 'dropped: a lifeline where it was' : said.moved ? `dropped: ${event.type}` : 'dropped: as it was')
+  if (said && said.glides.length > count) counted(counts, 'dropped: others glide too')
+  if (said?.moved && count > 1) counted(counts, 'dropped: several moved')
+  const now = sessions.state(handle)
+  if (!after || !clock) {
+    if (textOf(now) !== textOf(before)) wrong('a card dragged changed the workspace, unasked')
+    return
+  }
+  const entry = now.log[before.cursor] as { event: unknown; at?: string } | undefined
+  if (now.cursor !== before.cursor + 1 || text(entry?.event) !== text(event) || entry?.at !== clock) wrong(`a drop is kept as ${text(entry)}, the model's change is ${text(event)}`)
+  if (!isDeepStrictEqual(now.workspace, JSON.parse(JSON.stringify(after)))) wrong(`${text(event)} leaves another workspace than the model's`)
+  counted(counts, 'dropped: kept')
+  if (now.view !== before.view) wrong('a drop opened another view')
+  model.settle(sessions.shown(handle))
+}
+
+function countDrag(counts: Counts, shown: CardsHeld, dragged: number, first: Point): void {
+  counted(counts, dragged > 1 ? 'a drag of several' : shown.lands ? 'a drag of one' : 'a drag of a lifeline')
+  if (shown.lands && (shown.lands.x !== first.x || shown.lands.y !== first.y)) counted(counts, 'a drag: lands elsewhere')
+  if (shown.over !== undefined) counted(counts, 'a drag: a note over a card')
+  if (shown.cards.length > dragged) counted(counts, 'a drag: something along')
+  if (shown.guides.length > 0) counted(counts, 'a drag: in line')
+  if (shown.gaps.length > 0) counted(counts, 'a drag: equal gaps')
+  if (shown.frames.frame) counted(counts, 'a drag: inside a box')
+  if (shown.frames.enclosing) counted(counts, 'a drag: inside an enclosure')
+  if (shown.frames.groups.length > 0) counted(counts, 'a drag: among groups')
 }
 
 type Change = { set: { view?: string; lens?: { focus: string[]; hidden: string[]; perspective?: string }; notesHidden?: boolean; locked?: boolean; platform?: { routes: Record<string, RouteGiven> } } } | { name: string; args: unknown }

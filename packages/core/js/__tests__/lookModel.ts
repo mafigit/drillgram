@@ -2,7 +2,7 @@
 // as DiagramEditor.vue, CanvasControls.vue and Vue Flow keep them, worked out with the reference's
 // functions. It is told what `session_shown` says of the workspace (session.spec.ts compares that)
 // and says how the open view is to be looked at.
-import { breadcrumb, cardSize, cardsWithin, decisionCounts, groupable, interactionNotation, isCommunicationView, isPort, isStickyNote, stepEnds } from '@drillgram/model'
+import { breadcrumb, cardSize, cardsWithin, decisionCounts, groupable, interactionNotation, isCommunicationView, isPort, isStickyNote, openView, stepEnds, stickyNotes } from '@drillgram/model'
 import type { ModelObject, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { apart, inSight, onCanvas, viewShowing } from '../../../../apps/web/src/components/canvas/camera'
 import { newCardPlace } from '../../../../apps/web/src/components/canvas/cardPlace'
@@ -13,13 +13,19 @@ import type { FitRoom } from '../../../../apps/web/src/components/canvas/fit'
 import { keyPressed } from '../../../../apps/web/src/components/canvas/keys'
 import { labelBoxesOf } from '../../../../apps/web/src/components/canvas/labelBoxes'
 import { focusOf, leavingWith, movingWith } from '../../../../apps/web/src/components/canvas/selectionFocus'
+import { frameLinesOf } from '../../../../apps/web/src/scene/frameLines'
+import { boundaryOf, enclosureOf, groupFramesOf } from '../../../../apps/web/src/scene/frames'
 import { perspectiveFadedOf } from '../../../../apps/web/src/scene/key'
-import { viewPartsOf } from '../../../../apps/web/src/scene/scene'
+import { boxesOf, cardsOnFrame, viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
-import type { Camera, CanvasBox, CanvasPoint, CanvasSelection, CanvasSize, CardResized, Finger, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, ResizeGrip, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook, SessionRoom, SessionShown } from '../index'
+import { draggedCards, droppedCards, linedUp, notesAlong, resizing, sameSizes } from '../../../../apps/web/src/session/drag'
+import type { Held } from '../../../../apps/web/src/session/drag'
+import type { LandingContext } from '../../../../apps/web/src/session/landing'
+import type { LayoutEngine } from '../../../layout/js/index'
+import type { Camera, CanvasBox, CanvasPoint, CanvasSelection, CanvasSize, CardResized, CardsDropped, CardsHeld, Finger, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, ResizeGrip, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook, SessionRoom, SessionShown } from '../index'
 import type { Flowing } from './canvasWorld'
 import type { RouteGiven } from './coreMeasure'
-import { Handle, paneOf } from './inputWorld'
+import { Dragger, Handle, paneOf } from './inputWorld'
 import type { Pane } from './inputWorld'
 
 type Shown = Pick<SessionShown, 'workspace' | 'view' | 'hidden' | 'notesHidden' | 'locked' | 'lens'>
@@ -73,6 +79,7 @@ export class LookModel {
     private shown: Shown,
     private readonly labelSize: LabelSize,
     private readonly flow: Flowing,
+    private readonly engine?: LayoutEngine,
   ) {
     this.view = shown.view
   }
@@ -321,6 +328,83 @@ export class LookModel {
     const was = { x, y, ...cardSize(opened.view, id) }
     const lies = event?.type === 'cardResized' ? { ...was, ...event.to, ...event.size } : was
     return { said: { box: lies, resized: event !== undefined, ...(refused !== undefined && { refused }) }, ...(event && { event }) }
+  }
+
+  /** `resizingCard` of DiagramEditor.vue, a step after one that `changed` so much, and the marks it shows. */
+  sameSizes(id: string, box: CanvasBox, changed?: SameSizes['changed']): SameSizes | null {
+    if (!this.resizable(id)) return null
+    const now = resizing(this.opened().view, id, box, changed && { id, box, ...changed })
+    return { changed: { width: now.width, height: now.height }, sizes: sameSizes(this.opened(), now) }
+  }
+
+  /** The cards a pointer takes by this one, held by Vue Flow; none where the card stays put. */
+  grab(id: string, from: CanvasPoint): Dragger | null {
+    const parts = this.parts()
+    const card = parts.cards.find((one) => one.id === id)
+    if (this.shown.locked || !card || card.draggable === false) return null
+    return new Dragger(this.flow, parts.cards.map((one, at) => ({ id: one.id, box: parts.boxes[at]!, selected: this.selection.cards.includes(one.id), ...(one.draggable === false && { draggable: false }) })), id, from)
+  }
+
+  /** The cards Shift and an arrow key move by so much (`moveByKey` of DiagramEditor.vue). */
+  stepped(id: string, by: CanvasPoint): Held[] | null {
+    const parts = this.parts()
+    const moving = this.acts(id).move
+    return moving.length === 0 ? null : parts.cards.flatMap((card, at) => (moving.includes(card.id) ? [{ id: card.id, at: { x: parts.boxes[at]!.x + by.x, y: parts.boxes[at]!.y + by.y } }] : []))
+  }
+
+  /** The editor while cards are held: `nodes` with them and what goes along, the frames around them, what a drag works from. */
+  private holding(held: readonly Held[], along: ReadonlyMap<string, CanvasPoint>) {
+    const { workspace, view: id } = this.shown
+    const parts = this.parts()
+    const opened = this.opened()
+    const places = new Map([...held.map((card) => [card.id, card.at] as const), ...along])
+    const cards = parts.cards.map((card) => ({ ...card, position: places.get(card.id) ?? card.position }))
+    const routes = new Map(Object.entries(this.routes))
+    const boundary = boundaryOf(workspace, id, boxesOf(cards), parts.lines, routes, this.labelSize, parts.sequence)
+    const enclosure = enclosureOf(workspace, id, boundary, boxesOf(cards))
+    // `framePortPlaces`: the ports of the opened box go with its frame, but for those held.
+    const placed = cardsOnFrame(workspace, id, cards, boundary, parts.sequence !== undefined).map((card) => ({ ...card, position: places.get(card.id) ?? card.position }))
+    const groups = groupFramesOf(opened.view, Object.fromEntries(boxesOf(placed)), stickyNotes(workspace))
+    const ctx: LandingContext = { opened, lines: parts.lines, frameLines: frameLinesOf(workspace, id, cards, parts.lines), boundary, enclosure, labelSize: this.labelSize, engine: this.engine }
+    return { parts, ctx, boxes: boxesOf(placed), groups }
+  }
+
+  /** What goes along: nothing with a lifeline while it is dragged (`onNodeDrag`). */
+  private along(held: readonly Held[], lead: string): Map<string, CanvasPoint> {
+    const lifeline = ['umlSequence', 'umlTiming'].includes(interactionNotation(this.opened().view) ?? '') && !isStickyNote(this.object(lead))
+    return lifeline ? new Map() : notesAlong(this.opened().view, held)
+  }
+
+  /** `onNodeDrag` of DiagramEditor.vue, and the marks and frames it shows. */
+  drag(lead: string, held: readonly Held[]): CardsHeld {
+    const along = this.along(held, lead)
+    const { ctx, groups } = this.holding(held, along)
+    const shown = draggedCards(ctx, lead, held)
+    const box = ({ x, y, width, height }: CanvasBox) => ({ x, y, width, height })
+    return {
+      cards: [...held.map(({ id, at }) => ({ card: id, at })), ...[...along].map(([card, at]) => ({ card, at }))],
+      ...(shown?.one && { lands: shown.one.place }),
+      ...(shown?.over !== undefined && { over: shown.over }),
+      ...linedUp(ctx.opened.view, shown?.one ? [shown.one] : (shown?.several ?? [])),
+      frames: { ...(ctx.boundary && { frame: box(ctx.boundary) }), ...(ctx.enclosure && { enclosing: box(ctx.enclosure) }), groups: groups.map((group) => ({ group: group.id, box: box(group) })) },
+    }
+  }
+
+  /**
+   * `onNodeDragStop`: what it says and the change it makes. `kept`: the workspace after that change.
+   * `lead`: none for a step of the keyboard, whose cards are shown where they were until then.
+   */
+  drop(held: readonly Held[], lead: string | undefined, kept: (event: WorkspaceEvent) => Workspace | undefined): { said: CardsDropped; event?: WorkspaceEvent } {
+    const { ctx, parts, boxes } = this.holding(held, lead === undefined ? notesAlong(this.opened().view, held) : this.along(held, lead))
+    const { event, refused } = droppedCards(ctx, held, { interaction: parts.interaction, timing: parts.timing })
+    const after = event && kept(event)
+    const lie = after ? partsOf({ ...this.shown, workspace: openView(after, this.shown.view) }, this.labelSize, this.routes) : parts
+    const from = lead === undefined ? boxesOf(parts.cards) : boxes
+    const glides = lie.cards.flatMap(({ id, position: { x, y } }) => {
+      const was = from.get(id)
+      return was && (was.x !== x || was.y !== y) ? [{ card: id, from: { x: was.x, y: was.y }, to: { x, y } }] : []
+    })
+    return { said: { moved: after !== undefined, ...(refused !== undefined && { refused }), glides }, ...(event && { event }) }
   }
 
   /** `placeSeen` of DiagramEditor.vue; without a camera no canvas is looked at. */

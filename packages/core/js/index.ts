@@ -4,7 +4,7 @@ import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { canvasRules } from './canvas'
-import type { CanvasBox, CanvasFocus, CardPull, CardResized, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
+import type { CanvasBox, CanvasFocus, CardDrag, CardPull, CardResized, CardStep, CardsDropped, CardsHeld, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
 import type { CorePictures } from './pictures'
 
 export type * from './canvas'
@@ -792,6 +792,22 @@ export interface CoreSessions {
    * the client's clock, the change is made, size and place in one; without, it is only said.
    */
   resize(handle: number, card: string, box: CanvasBox, at?: string, measure?: ClientMeasure): CardResized | null | { unported: string }
+  /**
+   * The sizes of a card shown at `box` while it is resized that are those of cards nearby; `changed`:
+   * the answer's at the step before. `null` where it cannot be resized.
+   */
+  sameSizes(handle: number, card: string, box: CanvasBox, changed?: SameSizes['changed']): SameSizes | null | { unported: string }
+  /**
+   * What is shown while cards are dragged: each step is worked out from where the drag began, none
+   * from the one before. `null` where the card cannot be moved: none of the view, one a sequence
+   * places, a locked diagram. `measure` as `tool`'s.
+   */
+  drag(handle: number, drag: CardDrag, measure?: ClientMeasure): CardsHeld | null | { unported: string }
+  /**
+   * The cards let go at `to`, or moved by a step. With `at`, the client's clock, the change is made,
+   * one however many went along; without, it is only said.
+   */
+  drop(handle: number, drop: CardDrag | CardStep, at?: string, measure?: ClientMeasure): CardsDropped | null | { unported: string }
   /** Where the card of `event`, an `objectAdded` for the open view asked for nowhere in particular, goes so that it is seen (J124). */
   placeNew(handle: number, event: object, seen: SeenAsked, measure?: ClientMeasure): SeenPlace | { unported: string }
   /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */
@@ -1359,6 +1375,15 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       resize: (handle, card, box, at, measure = noClient) => {
         const asked = { handle, do: 'resize', card, box, at, widths: [] }
         return measuredRounds(core.session_look, asked, measure) as CardResized | null | { unported: string }
+      },
+      sameSizes: (handle, card, box, changed) => answered(ask(core.session_look, { handle, do: 'sameSizes', card, box, changed })),
+      drag: (handle, drag, measure = noClient) => {
+        const asked = { ...drag, handle, do: 'drag', widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as CardsHeld | null | { unported: string }
+      },
+      drop: (handle, drop, at, measure = noClient) => {
+        const asked = { ...drop, handle, do: 'drop', at, widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as CardsDropped | null | { unported: string }
       },
       placeNew: (handle, event, seen, measure = noClient) => {
         const asked = { ...seen, handle, do: 'placeNew', event, widths: [] }

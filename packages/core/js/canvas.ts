@@ -300,6 +300,8 @@ export interface CoreCanvas<Measure> {
   minimapScale(o: { cards: readonly CanvasBox[]; camera: Camera; canvas: CanvasSize; map: CanvasSize }): number
   /** The camera after a drag `by` px of the minimap's, one step of the pointer. */
   minimapDragged(o: { cards: readonly CanvasBox[]; camera: Camera; canvas: CanvasSize; map: CanvasSize; by: CanvasPoint }): Camera
+  /** How far the view moves in a frame while cards are held with the pointer near the edge of the canvas, px of it, as Vue Flow pans by itself; `at` a point of the canvas. */
+  edgePan(at: CanvasPoint, canvas: CanvasSize): CanvasPoint
   /**
    * The box a card that was `was` is pulled to: `from` where the pointer took hold and `to` where it is, px
    * of the diagram, both on the grid (Vue Flow's resizer with the props ObjectNode.vue gives it).
@@ -414,6 +416,7 @@ export function canvasRules<Measure>(ask: <T>(rule: object) => T, measured: <T>(
     sameView: (a, b) => ask({ op: 'sameView', a, b }),
     minimapScale: (o) => ask({ op: 'minimapScale', ...o }),
     minimapDragged: (o) => ask({ op: 'minimapDragged', ...o }),
+    edgePan: (at, canvas) => ask({ op: 'edgePan', at, canvas }),
     pulledBox: (o) => ask({ op: 'pulledBox', ...o }),
     minimapOf: (o) => ask({ op: 'minimapOf', ...o }),
     placeFloating: (what, at, window) => ask({ op: 'placeFloating', what, at, window }),
@@ -553,6 +556,54 @@ export interface CardResized {
   /** It lies otherwise than before. */
   resized: boolean
   refused?: string
+}
+
+/** Cards dragged (J23), `card` the one under the pointer, which is at `to`; `from`: where it was as the drag began, past what is still a press. Px of the diagram. */
+export interface CardDrag {
+  card: string
+  from: CanvasPoint
+  to: CanvasPoint
+}
+/** Cards moved by so much without a pointer: Shift and an arrow key (J174). */
+export interface CardStep {
+  card: string
+  by: CanvasPoint
+}
+/** A line that shows cards are in line, a gap that is as wide as another, a size that is another card's (alignment.ts). */
+export interface CanvasGuide {
+  upright: boolean
+  /** Its x when it is upright, its y when it is level. */
+  at: number
+  from: number
+  to: number
+}
+/** What is shown while cards are held. */
+export interface CardsHeld {
+  /** Every card that goes with the hand and where it is shown: those dragged, in the order they are drawn, then the notes and ports stuck on them. */
+  cards: { card: string; at: CanvasPoint }[]
+  /** Where the one card dragged would lie, were it let go now. None for several, nor for a lifeline. */
+  lands?: CanvasPoint
+  /** The card a sticky note would stick on. */
+  over?: string
+  guides: CanvasGuide[]
+  gaps: CanvasGuide[]
+  /** The frames around the cards where they are shown. */
+  frames: { frame?: CanvasBox; enclosing?: CanvasBox; groups: { group: string; box: CanvasBox }[] }
+}
+/** What letting cards go makes. */
+export interface CardsDropped {
+  /** The view changes by it. */
+  moved: boolean
+  /** Why the cards go back to where they were. */
+  refused?: string
+  /** Every card that is not shown where it lies then: from where to where it goes. */
+  glides: { card: string; from: CanvasPoint; to: CanvasPoint }[]
+}
+/** The sizes of a card being resized that are those of cards nearby (J68). */
+export interface SameSizes {
+  /** Whether its width, its height was another than the card's at any step yet: said again with the next (`changed`). */
+  changed: { width: boolean; height: boolean }
+  sizes: CanvasGuide[]
 }
 
 /** What of the canvas says where a new card is seen: the panels over it, px of the canvas. */

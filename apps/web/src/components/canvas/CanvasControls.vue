@@ -535,6 +535,8 @@ watch(
 
 /** The next diagram to open is one a search opens to bring a card to its middle. */
 let centreOnOpening = false
+/** The way to a card that was asked for last and is gone: any other in `props.centre` is still to go. */
+let centred: typeof props.centre
 
 // Another diagram opens: the whole of it is shown, as it opened after a reload, whatever the
 // diagram before left the camera at (a box with nothing inside sat in its corner). Not when a
@@ -550,7 +552,7 @@ watch(
       await nextTick()
       // The card can be drawn, and brought to the middle, before or after this: a fit after it
       // moved it off the middle again (a lone card by the room its frame's name takes, #66).
-      if (centring || toCentre !== undefined) return
+      if (centring || (props.centre && props.centre !== centred)) return
       await fit()
     })
   },
@@ -610,11 +612,9 @@ watch(
 )
 
 // The card may not be drawn yet (the search opened another diagram): wait until it is.
-let toCentre: string | undefined
 watch(
   () => props.centre,
   (card) => {
-    toCentre = card?.id
     // A card on another diagram: the search opens that one, and brings the card to the middle
     // of it instead of showing it whole (`props.diagram`), whenever the card is drawn there.
     if (card && !getNode(card.id)) centreOnOpening = true
@@ -622,9 +622,10 @@ watch(
 )
 watch(
   () => [props.centre, props.centre && getNode(props.centre.id)] as const,
-  async ([, node]) => {
-    if (!node || toCentre !== node.id) return
-    toCentre = undefined
+  async ([card, node]) => {
+    // Asked for once each time: which of the two watchers runs first is not said.
+    if (!node || centred === card) return
+    centred = card
     await nextTick()
     // The zoom stays as it is: only the place changes.
     await centreOn(node)

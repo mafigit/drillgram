@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { cardFormRoom, placeForm, placeLineForm, runsAcross, toolsBelow } from '../formPlace'
+import { cardFormRoom, placeForm, placeLineForm, runsAcross, seenAt, toolsBelow } from '../formPlace'
 import type { Box } from '../geometry'
 
 // The form for a line's label (ConnectionEdge.vue): beside the line, past the cards at its ends,
@@ -199,5 +199,29 @@ describe('the tools of a card', () => {
     expect(toolsBelow({ ...card, y: 39.5 }, () => [])).toBe(true)
     expect(toolsBelow({ ...card, x: 100, y: 60 }, () => PANELS)).toBe(true)
     expect(toolsBelow({ ...card, x: 316, y: 60 }, () => PANELS)).toBe(false)
+  })
+})
+
+describe('a card as the camera has it', () => {
+  it('stands on the canvas where the camera moves it, as large as it draws it', () => {
+    expect(seenAt({ x: 100, y: -40, width: 220, height: 100 }, { x: 30, y: 50, zoom: 0.5 })).toEqual({ x: 80, y: 30, width: 110, height: 50 })
+    const card = { x: 7, y: 9, width: 220, height: 100 }
+    expect(seenAt(card, { x: 0, y: 0, zoom: 1 })).toEqual(card)
+  })
+
+  it('has its tools under it where their place over it is off the canvas, at any zoom', () => {
+    const [at, zoom] = [fc.integer({ min: -2000, max: 2000 }), fc.integer({ min: 35, max: 200 }).map((percent) => percent / 100)]
+    let below = 0
+    const runs = 400
+    fc.assert(
+      fc.property(at, at, zoom, (y, pan, zoom) => {
+        const under = toolsBelow(seenAt({ x: 0, y, width: 220, height: 100 }, { x: 0, y: pan, zoom }), () => [])
+        if (under) below += 1
+        expect(under).toBe(y * zoom + pan < 40)
+      }),
+      { numRuns: runs },
+    )
+    expect(below).toBeGreaterThan(runs / 4)
+    expect(below).toBeLessThan((3 * runs) / 4)
   })
 })

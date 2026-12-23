@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator, Page } from '@playwright/test'
 import { DiagramEditor } from './pages/editor.ts'
-import { cardAt, largeDiagram } from './support/largeDiagram.ts'
+import { cardAt, holdLines, largeDiagram } from './support/largeDiagram.ts'
 import { LOOKED_AT } from './support/viewer.ts'
 
 // J192 Looking around a diagram: docs/journeys.md#j192-looking-around-a-diagram
@@ -510,6 +510,60 @@ for (const on of LOOKED_AT) {
       await viewer.searchAndOpen(cardAt(11, 19))
       await expectInSight(name(11, 19))
       await expectInSight(viewer.canvas.getByText('Works in row 11', { exact: true }).last())
+      expect(consoleErrors).toEqual([])
+    })
+
+    test("J192 A large diagram's lines in sight are laid before all the others, and stay as they are", async ({ page, consoleErrors }) => {
+      // The lines in sight come without the ask for all of them, which waits here.
+      const viewer = await open(page, on, largeDiagram(12, 20, { around: true }))
+      const lines = await holdLines(page)
+      await page.reload()
+      // Drawn first: a browser takes a while over 240 cards.
+      await viewer.canvas.getByText(/^System /).first().waitFor()
+      await expect.poll(lines.held).toBeGreaterThan(0)
+      /** The lines to the next card but one with both ends in sight, by the row and the card they start from: how each runs, and whether round the card between. */
+      const ways = () =>
+        viewer.canvas.evaluate((canvas, path) => {
+          const room = canvas.getBoundingClientRect()
+          const found: Record<string, { way: string; around: boolean }> = {}
+          for (const line of canvas.querySelectorAll<SVGPathElement>(path)) {
+            const [start, end] = [line.getPointAtLength(0), line.getPointAtLength(line.getTotalLength())]
+            // From card to card in a row: 100 to the next one, 420 to the one after that.
+            if (Math.abs(end.x - start.x) < 250) continue
+            const inSight = [start, end].every((at) => {
+              const { x, y } = at.matrixTransform(line.getScreenCTM()!)
+              return x > room.x + 30 && x < room.right - 30 && y > room.y + 70 && y < room.bottom - 90
+            })
+            // Half way it is over the card between or under it, which stands from 80 to 200 in its row of 240 px.
+            const level = line.getPointAtLength(line.getTotalLength() / 2).y % 240
+            if (inSight) found[`${Math.round(start.x)} ${Math.floor(start.y / 240)}`] = { way: line.getAttribute('d')!, around: level < 80 || level > 200 }
+          }
+          return found
+        }, on.parts.path)
+      const allAround = async () => {
+        const found = Object.values(await ways())
+        return found.length > 3 && found.every(({ around }) => around)
+      }
+      await expect.poll(allAround).toBe(true)
+      await expect(viewer.canvas).toHaveAttribute('aria-busy', 'true')
+      const first = await ways()
+
+      // Moved on by three cards, to where more are, whichever end it opened at: those that come in sight are laid, and none that was drawn moves.
+      const zoom = await viewer.canvas.evaluate((canvas, path) => canvas.querySelector<SVGPathElement>(path)!.getScreenCTM()!.a, on.parts.path)
+      const starts = Object.keys(first).map((line) => Number(line.split(' ')[0]))
+      // The lines looked at start from 260 to 5,060.
+      const leftOfMiddle = Math.min(...starts) + Math.max(...starts) < 260 + 5060
+      await viewer.pan({ x: (leftOfMiddle ? -1 : 1) * 1000 * zoom, y: 0 })
+      await expect.poll(async () => Object.keys(await ways()).some((line) => !(line in first))).toBe(true)
+      await expect.poll(allAround).toBe(true)
+      const then = await ways()
+      for (const [line, { way }] of Object.entries(then)) if (line in first) expect(way, line).toBe(first[line]!.way)
+
+      // All are laid: these run as they did.
+      await lines.lay()
+      await expect(viewer.canvas).toHaveAttribute('aria-busy', 'false')
+      expect(await ways()).toMatchObject(then)
+      expect(await allAround()).toBe(true)
       expect(consoleErrors).toEqual([])
     })
   })

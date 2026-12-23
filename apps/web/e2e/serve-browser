@@ -9,6 +9,14 @@ port=${1:?give the port}
 # a canvas as well (lib/coreCanvas.ts, J189): off in what ships, and in e2e/serve.
 VITE_CORE_BESIDE=1 VITE_CORE_LOG=${VITE_CORE_LOG:-1} VITE_CORE_CANVAS=${VITE_CORE_CANVAS:-1} pnpm run build:cloudflare
 export WRANGLER_SEND_METRICS=false
+# What the relay and the meeting point keep is in memory and goes with this. On a disk the runtime
+# answers nobody while a write is on its way there, not even for a file of the app: seconds, where the
+# disk is busy with something else, and a journey that waits for the relay is over by then.
+memory=/dev/shm
+[ -d "$memory" ] && [ -w "$memory" ] || memory=${TMPDIR:-/tmp}
+state=$(mktemp -d "$memory/drillgram-worker.XXXXXX")
+trap 'rm -rf "$state"' EXIT
+trap : TERM INT
 # No STUN server for shared sessions (J19): browsers of one machine find each other without,
 # and a journey asks nothing outside the machine.
-exec pnpm exec wrangler dev --local --ip 127.0.0.1 --port "$port" --var STUN_URL:
+pnpm exec wrangler dev --local --ip 127.0.0.1 --port "$port" --persist-to "$state" --var STUN_URL:

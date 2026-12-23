@@ -73,6 +73,10 @@ Every change is test-driven. No production code without a failing test that dema
   `server` is off: `account` makes nobody and signs nobody in, `newAccount` refuses. A journey
   that needs somebody else skips itself there (`test.skip(!server, …)`). A journey about what
   a workspace keeps belongs on that project's list.
+- What that runtime keeps (the relay's sessions, the meeting point's rooms) is in memory (`/dev/shm`), not in
+  `.wrangler`: it answers nobody while a write is on its way to the disk, not even for a file of the app.
+  With another process writing to the disk 22 of J7's 49 journeys failed, the server silent for up to
+  8 s; in memory none, 1.4 s at most (2026-12-23).
 - Run `browser-only` with Playwright's default workers. Wrangler's local runtime serves the app
   on about one thread (some 600 requests a second; the Go server of the other projects, 14,000),
   and a test's first visit asks it some 85 files, the service worker's precache among them. At

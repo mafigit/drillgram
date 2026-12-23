@@ -1116,6 +1116,11 @@ Expected: while "Billing" is held, a preview shows where it will land, and that 
 "Online Shop". On release "Billing" sits exactly where the preview was, at least 20 px from "Online
 Shop" and on the 20 px grid, and it is still there after the reload. Two cards never overlap.
 
+On a very large card, or in the middle of a dense diagram, there may be no free place near: none
+within 2,000 px to each side. Held there, the preview is where the card stood. Let go, it goes back
+there and an error card says why: "There is no free place near there, so the card stays where it
+was." Of several cards dragged together none moves when one of them finds no place.
+
 ## J24 Room for the label
 
 Test: `apps/web/e2e/j24-room-for-the-label.spec.ts`

@@ -2020,7 +2020,9 @@ one that is not there), with floors on every part of the answer; `impactText` by
 card a person drags lands and what a pull on its handles makes of it, as the web's editor does
 (apps/web `session/landing.ts` and `components/canvas/cardResize.ts`, which DiagramEditor.vue calls for its own drags and resizes): the
 engine's snap with the lines and their labels, around the frame of the opened box and the box
-around it (J96), the frames of groups and the nearest free place within 60 rings of the grid; a
+around it (J96), the frames of groups and the nearest free place within 100 rings of the grid, as far as the engine
+looks: with none there the engine is not asked, and the card stays and the drag is refused with a
+sentence; a
 pull's sides on the grid and never smaller than the card's text, its SysML too: one rule for the tool
 and for a hand (`resizedCard`; `by_hand.rs`'s `landed`, which `session_look`'s `resize` uses as well); the cards nested with it (`cardsAround`) and the lines as they run between the cards asked (`linesAmong`) as the editor gives them. `session.drags.spec.ts` compares them in
 families of their own on the corpus's views, framed and nested worlds and their arguments, every

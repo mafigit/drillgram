@@ -17,23 +17,31 @@ export type LandingContext = Omit<ArrangeContext, 'arrange'>
 
 /** The words when cards dragged together would take a frame over a card not in it. */
 export const FRAME_IN_THE_WAY = 'A frame would run over a card that is not in it there, so the cards stay where they were.'
+/** The words when a card is let go where none is free, or one of several is. */
+export const NO_PLACE = 'There is no free place near there, so the card stays where it was.'
+export const NO_PLACES = 'There is no free place near there for each of the cards, so they stay where they were.'
+/** How many rings of the grid a free place is looked for in: as many as the engine looks at. */
+const REACH = 100
 
-/** Where the engine finds the best free place for a card wanted at a place, around the frame of the opened box where it stands outside it. */
-function bestPlace(ctx: LandingContext, objectId: string, wanted: Point): Point {
+/**
+ * Where the engine finds the best free place for a card wanted at a place, around the frame of the
+ * opened box where it stands outside it; `undefined` where it finds none. Without an engine it is
+ * the wanted place.
+ */
+function bestPlace(ctx: LandingContext, objectId: string, wanted: Point): Point | undefined {
   const { opened, engine, boundary: frame, enclosure: around, labelSize } = ctx
   const { workspace, view } = opened
-  const fallback = { x: Math.round(wanted.x), y: Math.round(wanted.y) }
-  if (!engine) return fallback
+  if (!engine) return { x: Math.round(wanted.x), y: Math.round(wanted.y) }
   const cards = cardsAround(opened, objectId)
   /** The place among these cards, for the lines that run between them. */
-  const among = (others: readonly (Box & { id: string })[], lines: readonly { from: string; to: string; label?: Size }[]): Point => {
+  const among = (others: readonly (Box & { id: string })[], lines: readonly { from: string; to: string; label?: Size }[]): Point | undefined => {
     const ids = new Set(others.map((card) => card.id))
     try {
       const { x, y } = engine.snap({ cards: [...others], connections: linesAmong(opened, lines, (id) => ids.has(id)), moving: objectId, wanted, cellSize: SNAP_GRID })
       return { x, y }
     } catch (error) {
       console.warn('The layout engine could not place the card:', error)
-      return fallback
+      return undefined
     }
   }
   // A card outside the frame lands among the other cards outside and the frame, one card; one
@@ -54,36 +62,50 @@ function bestPlace(ctx: LandingContext, objectId: string, wanted: Point): Point 
 }
 
 /**
- * Where a dragged card lands: what the engine finds best, unless a frame would then run over a
- * card outside it: the frame of the opened box, or of a group (a card of the group moved out, or a
- * card outside moved in). Then the nearest place where neither the card nor a frame is in the way
- * of another card; with none near, the card stays where it is. `alone`: the card is dragged by
+ * Where a dragged card lands: what the engine finds best, unless that is on a card, or a frame would
+ * then run over a card outside it: the frame of the opened box, or of a group (a card of the group
+ * moved out, or a card outside moved in). Then the nearest place where neither the card nor a frame
+ * is in the way of another card; `undefined` with none near. `alone`: the card is dragged by
  * itself; cards dragged together are checked against the groups' frames together (`landed`). A
  * sticky note stuck on a card, or a port on its box, stays right where it is let go, on the grid.
  */
-export function landingPlace(ctx: LandingContext, objectId: string, wanted: Point, alone = true): Point {
+function freeLanding(ctx: LandingContext, objectId: string, wanted: Point, alone: boolean): Point | undefined {
   const { opened } = ctx
   const { workspace, view } = opened
   if (attachedOf(opened)(objectId)) return onTheGrid(wanted)
-  const place = bestPlace(ctx, objectId, wanted)
   const inside = framedOf(workspace, view.id)?.isInside(objectId) ?? false
   // What is in the way is worked out once for the card, however many places are looked at.
-  const frames = [
+  const kept = [
+    ...cardsKeptClear(workspace, view.id, objectId),
     ...(inside ? frameKeptClear(opened, objectId) : []),
     ...(alone ? [...groupsKeptClear(view, objectId, stickyNotes(workspace)), ...enclosingKeptClear(workspace, view.id, objectId)] : []),
   ]
-  if (allClear(frames, place)) return place
-  return nearestClear(wanted, SNAP_GRID, [...cardsKeptClear(workspace, view.id, objectId), ...frames]) ?? { ...view.positions[objectId]! }
+  // Where there is none the engine is not asked: it would hold every place in its reach against all
+  // cards, at each step of the hand, half a second with 1,600 of them (#105).
+  const nearest = nearestClear(wanted, SNAP_GRID, kept, REACH)
+  if (!nearest) return undefined
+  const best = bestPlace(ctx, objectId, wanted)
+  return best && allClear(kept, best) ? best : nearest
+}
+
+/** Where a dragged card would land (`freeLanding`); with no free place near it is where it stands. */
+export function landingPlace(ctx: LandingContext, objectId: string, wanted: Point): Point {
+  return freeLanding(ctx, objectId, wanted, true) ?? { ...ctx.opened.view.positions[objectId]! }
 }
 
 /**
  * Cards let go together, each where it was dropped (one drag is one change, however many went
- * along): where each lands, or the words why none moves, where a group's frame would run over a
- * card outside it once they all land.
+ * along): where each lands, or the words why none moves: one of them has no free place near, or a
+ * group's frame would run over a card outside it once they all land.
  */
 export function landed(ctx: LandingContext, dropped: readonly { id: string; at: Point }[]): { event: WorkspaceEvent & { type: 'objectsMoved' } } | { refused: string } {
   const { workspace, view } = ctx.opened
-  const moves = dropped.map(({ id, at }) => ({ object: id, to: landingPlace(ctx, id, at, dropped.length === 1) }))
+  const moves: { object: string; to: Point }[] = []
+  for (const { id, at } of dropped) {
+    const to = freeLanding(ctx, id, at, dropped.length === 1)
+    if (!to) return { refused: dropped.length === 1 ? NO_PLACE : NO_PLACES }
+    moves.push({ object: id, to })
+  }
   const all = Object.fromEntries(moves.map((move) => [move.object, move.to]))
   if (moves.length > 1 && !(groupFramesStayClear(view, all, stickyNotes(workspace)) && enclosingStaysClear(workspace, view.id, all))) {
     return { refused: FRAME_IN_THE_WAY }

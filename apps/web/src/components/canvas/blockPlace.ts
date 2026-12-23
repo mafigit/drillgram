@@ -1,4 +1,4 @@
-import { clearAcross, clearDown } from '@drillgram/model'
+import { allClear, clearAcross, clearDown } from '@drillgram/model'
 import type { KeptClear, Point } from '@drillgram/model'
 import type { Box } from './geometry'
 
@@ -55,11 +55,13 @@ export function nearestPlace(wanted: Point, grid: number, fits: (place: Point) =
 
 /**
  * `nearestPlace` where all of `kept` keeps its gap (`allClear`). A place is out where one of the
- * others is met both in its column of the grid and in its row, so each of them is asked for the 121
- * columns and the 121 rows, not for the 14,641 places: a drag asks at each step of the pointer (#119).
+ * others is met both in its column of the grid and in its row, so each of them is asked for the
+ * columns and the rows, not for all places: a drag asks at each step of the pointer (#119). One that
+ * no place comes near is asked once.
  */
 export function nearestClear(wanted: Point, grid: number, kept: readonly KeptClear[], reach = 60): Point | undefined {
   const origin = { x: Math.round(wanted.x / grid) * grid, y: Math.round(wanted.y / grid) * grid }
+  if (allClear(kept, origin)) return { x: origin.x || 0, y: origin.y || 0 }
   const line = (from: number) => Array.from({ length: 2 * reach + 1 }, (_, at) => from + (at - reach) * grid || 0)
   const [columns, rows] = [line(origin.x), line(origin.y)]
   // The places of each row that are out, and how many of it are left.
@@ -68,9 +70,12 @@ export function nearestClear(wanted: Point, grid: number, kept: readonly KeptCle
   for (const { sides, others } of kept) {
     const across = columns.map((x) => sides({ x, y: origin.y }))
     const down = rows.map((y) => sides({ x: origin.x, y }))
+    // All the places the card is tried at, as one box: what that keeps its gap to is near none.
+    const [first, last] = [across[0]!, across.at(-1)!]
+    const all = { left: first.left, right: last.right, top: down[0]!.top, bottom: down.at(-1)!.bottom }
     for (const other of others) {
+      if (clearAcross(all, other) || clearDown(all, other)) continue
       const met = across.flatMap((there, column) => (clearAcross(there, other) ? [] : [column]))
-      if (met.length === 0) continue
       down.forEach((there, row) => {
         if (left[row] === 0 || clearDown(there, other)) return
         for (const column of met) {

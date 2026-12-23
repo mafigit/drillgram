@@ -332,7 +332,7 @@ impl Held<'_> {
             let lands = if over.is_some() {
                 on_the_grid(at)
             } else {
-                landing_place(&self.ctx, self.opened, id, at, true)?
+                landing_place(&self.ctx, self.opened, id, at)?
             };
             answer["lands"] = json!(lands);
             if let Some(over) = over {

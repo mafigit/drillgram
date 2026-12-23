@@ -11,7 +11,7 @@ use tidy_layout::api::Card;
 use super::arrange::{Arranging, ENCLOSURE_CARD, FRAME_CARD};
 use super::blocks::{Link, nearest_clear};
 use super::edit::{changed, visible};
-use super::places::{attached, engine_card, frame_kept_clear, on_the_grid, snapped, unsigned_zero};
+use super::places::{attached, engine_card, frame_kept_clear, on_the_grid, snapped};
 use super::schema::{Schema, id, moves, object, parse_args};
 use super::{Answered, Fault, Opened, Session, by_hand, refused};
 use crate::boxes::{card_size, is_attached};
@@ -45,8 +45,12 @@ pub(super) fn run(
 /// The words when cards dragged together would take a frame over a card not in it.
 const FRAME_IN_THE_WAY: &str =
     "A frame would run over a card that is not in it there, so the cards stay where they were.";
-/// How many rings of the grid a dragged card looks for a free place in (`nearestPlace`'s reach).
-const REACH: i64 = 60;
+/// The words when a card is let go where none is free, or one of several is.
+const NO_PLACE: &str = "There is no free place near there, so the card stays where it was.";
+const NO_PLACES: &str =
+    "There is no free place near there for each of the cards, so they stay where they were.";
+/// How many rings of the grid a free place is looked for in: as many as the engine looks at.
+const REACH: i64 = 100;
 
 /// The view with some cards at other places and sizes.
 pub(super) fn changed_view(view: &View, changes: &[(&str, Point, Option<Size>)]) -> View {
@@ -153,18 +157,20 @@ fn lines_among(opened: &Opened, links: Vec<Link>, among: &dyn Fn(&str) -> bool) 
 }
 
 /// `bestPlace`: the free place the engine finds for a card wanted at a place, around the frame of
-/// the opened box where it stands outside it, and around the box around that (J96).
-fn best_place(ctx: &Arranging, opened: &Opened, id: &str, wanted: Point) -> Result<Point, Fault> {
+/// the opened box where it stands outside it, and around the box around that (J96); none where it
+/// finds none.
+fn best_place(
+    ctx: &Arranging,
+    opened: &Opened,
+    id: &str,
+    wanted: Point,
+) -> Result<Option<Point>, Fault> {
     let (ws, view) = (&opened.workspace, opened.view());
-    let fallback = unsigned_zero(Point {
-        x: crate::js::round(wanted.x),
-        y: crate::js::round(wanted.y),
-    });
     let cards = cards_around(opened, id);
-    let among = |others: Vec<Card>, links: Vec<Link>| -> Result<Point, Fault> {
+    let among = |others: Vec<Card>, links: Vec<Link>| -> Result<Option<Point>, Fault> {
         let ids: HashSet<String> = others.iter().map(|card| card.id.clone()).collect();
         let links = lines_among(opened, links, &|card: &str| ids.contains(card));
-        Ok(snapped(others, &links, id, wanted)?.unwrap_or(fallback))
+        snapped(others, &links, id, wanted)
     };
     let framed = framed_of(ws, view).is_some();
     let frame = ctx.boundary.filter(|_| framed && !ctx.is_inside(id));
@@ -208,49 +214,63 @@ fn best_place(ctx: &Arranging, opened: &Opened, id: &str, wanted: Point) -> Resu
     among(cards, links.collect())
 }
 
-/// `landingPlace`: where a dragged card lands. `alone`: it is dragged by itself.
-pub(super) fn landing_place(
+/// `freeLanding`: where a dragged card lands: what the engine finds best, unless that is on a card,
+/// or a frame would then run over a card outside it: then the nearest place where neither is in the
+/// way; none with none near. `alone`: it is dragged by itself.
+fn free_landing(
     ctx: &Arranging,
     opened: &Opened,
     id: &str,
     wanted: Point,
     alone: bool,
-) -> Result<Point, Fault> {
+) -> Result<Option<Point>, Fault> {
     let (ws, view) = (&opened.workspace, opened.view());
     let on_frame: HashSet<&str> = frame_ports(ws, view).into_iter().collect();
     if attached(opened, &on_frame, id) {
-        return Ok(on_the_grid(wanted));
+        return Ok(Some(on_the_grid(wanted)));
     }
-    let place = best_place(ctx, opened, id, wanted)?;
     let inside = framed_of(ws, view).is_some() && ctx.is_inside(id);
-    Ok(clear_of_frames(opened, id, wanted, place, inside, alone))
+    let kept = kept_clear(opened, id, inside, alone);
+    // Where there is none the engine is not asked: it would hold every place in its reach against
+    // all cards, at each step of the hand, a sixth of a second with 1,600 of them (#105).
+    let Some(nearest) = nearest_clear(wanted, REACH, &kept) else {
+        return Ok(None);
+    };
+    let best = best_place(ctx, opened, id, wanted)?;
+    Ok(Some(
+        best.filter(|at| all_clear(&kept, *at)).unwrap_or(nearest),
+    ))
 }
 
-/// The place found for a card, unless a frame would then run over a card outside it: then the nearest
-/// to the wanted one where neither the card nor a frame is in the way, or where the card stands.
-fn clear_of_frames(
+/// What a card that is dragged keeps clear of others: itself and the frames that go with it, worked
+/// out once, however many places are looked at.
+fn kept_clear<'a>(
+    opened: &'a Opened,
+    id: &'a str,
+    inside: bool,
+    alone: bool,
+) -> Vec<KeptClear<'a>> {
+    let (ws, view) = (&opened.workspace, opened.view());
+    let mut kept = cards_kept_clear(ws, view, id);
+    if inside {
+        kept.extend(frame_kept_clear(opened, id, None));
+    }
+    if alone {
+        kept.extend(groups_kept_clear(view, id, &sticky_notes(ws)));
+        kept.extend(enclosing_kept_clear(ws, view, id));
+    }
+    kept
+}
+
+/// `landingPlace`: where a dragged card would land; with no free place near it is where it stands.
+pub(super) fn landing_place(
+    ctx: &Arranging,
     opened: &Opened,
     id: &str,
     wanted: Point,
-    place: Point,
-    inside: bool,
-    alone: bool,
-) -> Point {
-    let (ws, view) = (&opened.workspace, opened.view());
-    // What is in the way is worked out once for the card, however many places are looked at.
-    let mut frames = Vec::new();
-    if inside {
-        frames.extend(frame_kept_clear(opened, id, None));
-    }
-    if alone {
-        frames.extend(groups_kept_clear(view, id, &sticky_notes(ws)));
-        frames.extend(enclosing_kept_clear(ws, view, id));
-    }
-    if all_clear(&frames, place) {
-        return place;
-    }
-    frames.extend(cards_kept_clear(ws, view, id));
-    nearest_clear(wanted, REACH, &frames).unwrap_or(view.positions[id])
+) -> Result<Point, Fault> {
+    let lands = free_landing(ctx, opened, id, wanted, true)?;
+    Ok(lands.unwrap_or(opened.view().positions[id]))
 }
 
 /// Where each card lands, or the words why none moves.
@@ -264,13 +284,13 @@ pub(super) fn landed<'a>(
 ) -> Result<Landed<'a>, Fault> {
     let (ws, view) = (&opened.workspace, opened.view());
     let alone = dropped.len() == 1;
-    let lands = |(id, to): &'a (String, Point)| {
-        Ok((id.as_str(), landing_place(ctx, opened, id, *to, alone)?))
-    };
-    let moves = dropped
-        .iter()
-        .map(lands)
-        .collect::<Result<Vec<_>, Fault>>()?;
+    let mut moves = Vec::with_capacity(dropped.len());
+    for (id, at) in dropped {
+        match free_landing(ctx, opened, id, *at, alone)? {
+            Some(to) => moves.push((id.as_str(), to)),
+            None => return Ok(Err(if alone { NO_PLACE } else { NO_PLACES })),
+        }
+    }
     if !alone {
         let all: Vec<_> = moves.iter().map(|(id, to)| (*id, *to, None)).collect();
         let moved = changed_view(view, &all);
@@ -405,7 +425,7 @@ fn where_box_lands(session: &mut Session, args: Option<&Value>, measure: &Measur
     let box_id = args["box_id"].as_str().unwrap_or_default();
     visible(opened.view(), box_id)?;
     let lands = with_landing(session, &opened, measure, |ctx| {
-        landing_place(ctx, &opened, box_id, point_in(&args), true)
+        landing_place(ctx, &opened, box_id, point_in(&args))
     })?;
     Ok(lands.map_or(Value::Null, |to| json!({ "x": to.x, "y": to.y })))
 }
@@ -459,7 +479,7 @@ mod tests {
     use crate::work::tests::work_of;
 
     /// The places of the grid around a wanted one, `REACH` to each side.
-    const PLACES: usize = 121 * 121;
+    const PLACES: usize = 201 * 201;
     const BLOCKS: usize = 64;
 
     /// A card dragged where it may not land is tried on every place of the grid around, at each step
@@ -484,16 +504,13 @@ mod tests {
                 y: 2800.0,
             };
             let inside = on != "landscape" && id != "Rider";
-            let mut lands = wanted;
-            let work =
-                work_of(|| lands = clear_of_frames(&opened, id, wanted, wanted, inside, true));
-            assert_eq!(
-                lands,
-                opened.view().positions[id],
-                "{id} on {on}: a place is near"
-            );
-            // Five cards and three frames a block: a place costs less than a look at a quarter of them.
-            if work >= PLACES * 2 * BLOCKS {
+            let mut lands = None;
+            let work = work_of(|| {
+                lands = nearest_clear(wanted, REACH, &kept_clear(&opened, id, inside, true));
+            });
+            assert_eq!(lands, None, "{id} on {on}: a place is near");
+            // Five cards and three frames a block, 64 blocks: a place costs less than eight looks.
+            if work >= PLACES * 8 {
                 slow.push(format!("{id} on {on}: {} a place", work / PLACES));
             }
         }

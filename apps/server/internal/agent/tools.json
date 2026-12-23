@@ -2719,7 +2719,7 @@
   },
   {
     "name": "drag_boxes",
-    "description": "Drag visible boxes as a person does in the editor and let each go at x, y (its top-left corner, canvas pixels): each lands where the editor lands it, the free place on the grid nearest to it, clear of the other cards and of frames; all in one change. Refused when a frame would then run over a card not in it. Says where each landed.",
+    "description": "Drag visible boxes as a person does in the editor and let each go at x, y (its top-left corner, canvas pixels): each lands where the editor lands it, the free place on the grid nearest to it, clear of the other cards and of frames; all in one change. Refused when a frame would then run over a card not in it, or when no place is free near one of them. Says where each landed.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2767,7 +2767,7 @@
   },
   {
     "name": "where_box_lands",
-    "description": "Where a visible box would land were it dragged alone and let go at x, y (its top-left corner, canvas pixels), as drag_boxes lands it. Changes nothing.",
+    "description": "Where a visible box would land were it dragged alone and let go at x, y (its top-left corner, canvas pixels), as drag_boxes lands it; where it stands when no place is free near there. Changes nothing.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",

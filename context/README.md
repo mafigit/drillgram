@@ -970,9 +970,11 @@ Project started 2026-11-03.
 - Snap (J23, J24, J29): a dragged card shows a preview of where it will land and snaps there on
   release; cards never overlap or come closer than 20 px (60 px when connected, more where a
   label needs the room). A free place is always taken as it is. A card dropped on a taken place
-  goes to the nearest free one; when it has connections it looks 40 px further and takes the
-  place TALA prices lowest, so a card dropped a little out of line with its connection lands in
-  line (0.14 ms per drop on the bookshop landscape).
+  goes to the nearest free one, at most 2,000 px off: with none there the preview is where it
+  stood, and let go it goes back there and an error card says why. When it has
+  connections it looks 40 px further and takes the place TALA prices lowest, so a card dropped a
+  little out of line with its connection lands in line (0.14 ms per drop on the bookshop
+  landscape).
 - History (J4, J31): every change is an event in a change log, with its time. Undo and redo
   (buttons in the top bar, Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y; Cmd on a Mac) step through it. The
   History button opens the timeline and the log: drag the slider, turn the wheel over it or click

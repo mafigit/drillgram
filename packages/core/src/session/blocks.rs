@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 
 use super::places::SNAP_GRID;
 use crate::boxes::{CARD, CARD_GAP};
-use crate::clearance::{KeptClear, Sides};
+use crate::clearance::{KeptClear, Sides, all_clear};
 use crate::frames::Rect;
 use crate::js;
 use crate::layout::Failed;
@@ -149,6 +149,9 @@ pub(super) fn nearest_place(
 /// columns and the rows, not for each place.
 pub(super) fn nearest_clear(wanted: Point, reach: i64, kept: &[KeptClear]) -> Option<Point> {
     let origin = super::places::on_the_grid(wanted);
+    if all_clear(kept, origin) {
+        return Some(origin);
+    }
     let line = |from: f64| -> Vec<f64> {
         let steps = (-reach..=reach).map(|step| from + step as f64 * SNAP_GRID);
         steps.collect()
@@ -164,13 +167,21 @@ pub(super) fn nearest_clear(wanted: Point, reach: i64, kept: &[KeptClear]) -> Op
         let down: Vec<Sides> = (rows.iter())
             .map(|y| sides(Point { x: origin.x, y: *y }))
             .collect();
+        // All the places the card is tried at, as one box: what that keeps its gap to is near none.
+        let (first, last) = (across[0], across[across.len() - 1]);
+        let all = Sides {
+            left: first.left,
+            top: down[0].top,
+            right: last.right,
+            bottom: down[down.len() - 1].bottom,
+        };
         for other in others {
+            if all.clear_across(other) || all.clear_down(other) {
+                continue;
+            }
             let met: Vec<usize> = (0..columns.len())
                 .filter(|column| !across[*column].clear_across(other))
                 .collect();
-            if met.is_empty() {
-                continue;
-            }
             for (row, there) in down.iter().enumerate() {
                 if left[row] == 0 || there.clear_down(other) {
                     continue;

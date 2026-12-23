@@ -388,10 +388,10 @@ export const agentTools = {
       .refine((moves) => new Set(moves.map(({ box_id }) => box_id)).size === moves.length, 'Use each box ID once.') })),
   drag_boxes: tool('Drag visible boxes as a person does in the editor and let each go at x, y (its top-left corner, canvas pixels): each lands '
     + 'where the editor lands it, the free place on the grid nearest to it, clear of the other cards and of frames; all in one change. '
-    + 'Refused when a frame would then run over a card not in it. Says where each landed.',
+    + 'Refused when a frame would then run over a card not in it, or when no place is free near one of them. Says where each landed.',
     z.object({ moves: z.array(z.object({ box_id: id, x: coordinate, y: coordinate })).min(1).max(100)
       .refine((moves) => new Set(moves.map(({ box_id }) => box_id)).size === moves.length, 'Use each box ID once.') })),
-  where_box_lands: tool('Where a visible box would land were it dragged alone and let go at x, y (its top-left corner, canvas pixels), as drag_boxes lands it. Changes nothing.',
+  where_box_lands: tool('Where a visible box would land were it dragged alone and let go at x, y (its top-left corner, canvas pixels), as drag_boxes lands it; where it stands when no place is free near there. Changes nothing.',
     z.object({ box_id: id, x: coordinate, y: coordinate }), 'read'),
   pull_box: tool('Pull the corners or sides of a visible box\'s card, as a person does with its handles, to the box x, y, width, height (canvas pixels): '
     + 'the sides that moved land on the grid, the others stay, and the card is never smaller than its text. Refused when it would then reach into another card or take a frame over one.',

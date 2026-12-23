@@ -5,7 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::fit::{Camera, FAR_NAME_MOST, Fit, FitRoom, bounds_of, place_fit, toolbar_room};
+use super::fit::{
+    Camera, FAR_NAME_MOST, Fit, FitRoom, bounds_of, place_fit, place_whole, toolbar_room,
+};
 use super::labels::{LABEL_FONT, far_label_font, lit_label_font};
 use crate::frames::Rect;
 use crate::js::round;
@@ -159,21 +161,28 @@ pub fn view_showing(
     labels: &[Rect],
     drawn: Option<bool>,
 ) -> Fit {
-    let shown = |beyond: &[Rect], most: f64| {
-        let room = FitRoom {
-            max_zoom: Some(most),
-            ..room.clone()
-        };
-        place_fit(cards, canvas, &room, beyond)
+    let up_to = |most: f64| FitRoom {
+        max_zoom: Some(most),
+        ..room.clone()
     };
     let wait = |zoom: f64| drawn == Some(false) && zoom < FAR_LABELS;
     let beyond: Vec<Rect> = frames.iter().chain(labels).copied().collect();
-    let view = shown(&beyond, 1.0);
+    let view = place_fit(cards, canvas, &up_to(1.0), &beyond);
     // Where the labels wait at that zoom, they are not drawn: what is, the cards and the frames, as
     // large as it fits while they still wait (#66).
     if !labels.is_empty() && wait(view.zoom) {
-        let bare = shown(frames, js_min(1.0, FAR_LABELS - 0.005));
-        if bare.zoom > view.zoom && wait(bare.zoom) {
+        let far = up_to(js_min(1.0, FAR_LABELS - 0.005));
+        // Where not all of it is shown, the part that reads has no say of the labels: without them
+        // it is the one just found, which takes the longest to look for on a large diagram (#105).
+        let bare = if view.whole {
+            Some(place_fit(cards, canvas, &far, frames))
+        } else {
+            place_whole(cards, canvas, &far, frames)
+        };
+        if let Some(bare) = bare
+            && bare.zoom > view.zoom
+            && wait(bare.zoom)
+        {
             return bare;
         }
     }

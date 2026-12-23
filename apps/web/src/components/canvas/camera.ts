@@ -1,6 +1,6 @@
 import { FRAME } from '@drillgram/model'
 import { FAR_NAME_MOST, farLabelFont, litLabelFont } from './farLabels'
-import { placeFit, toolbarRoom } from './fit'
+import { placeFit, placeWhole, toolbarRoom } from './fit'
 import type { Fit, FitRoom, View } from './fit'
 import type { Box } from './geometry'
 
@@ -102,14 +102,16 @@ export function labelsWait(zoom: number, drawnAt?: (font: number) => boolean): b
 
 /** The view that shows the cards, the frames and the lines' labels (`placeFit`), the labels left out where they wait at that zoom. */
 export function viewShowing({ cards, canvas, room, frames, labels, drawnAt }: { cards: readonly Box[]; canvas: Room; room: FitRoom; frames: readonly Box[]; labels: readonly Box[]; drawnAt?: (font: number) => boolean }): Fit {
-  const shown = (beyond: readonly Box[], maxZoom = 1) => placeFit(cards, canvas, { ...room, maxZoom }, beyond)
-  const view = shown([...frames, ...labels])
+  const view = placeFit(cards, canvas, { ...room, maxZoom: 1 }, [...frames, ...labels])
   // Where the labels wait at that zoom, they are not drawn: what is, the cards and the frames, as
   // large as it fits while they still wait (#66). A label the engine put far beside its line kept
   // the opened Kubernetes Cluster on a tablet at 0.26, where its names are 9 px.
   if (labels.length > 0 && labelsWait(view.zoom, drawnAt)) {
-    const bare = shown(frames, Math.min(1, FAR_LABELS - 0.005))
-    if (bare.zoom > view.zoom && labelsWait(bare.zoom, drawnAt)) return bare
+    const far = { ...room, maxZoom: Math.min(1, FAR_LABELS - 0.005) }
+    // Where not all of it is shown, the part that reads has no say of the labels: without them it is
+    // the one just found, which takes the longest to look for on a large diagram (#105).
+    const bare = view.whole ? placeFit(cards, canvas, far, frames) : placeWhole(cards, canvas, far, frames)
+    if (bare && bare.zoom > view.zoom && labelsWait(bare.zoom, drawnAt)) return bare
   }
   return view
 }

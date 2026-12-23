@@ -1392,9 +1392,10 @@ Project started 2026-11-03.
   Still on the page: the lines inside a frame that "Arrange" lays once (`linesInsideAt`).
   Measured in Chromium on imported drawings, the longest the page was held: 770 boxes, 230 lines
   in 190 frames 44 s to 2.5 s; 620 boxes 4.7 s to 2.0 s; 1,500 boxes and 1,460 lines 7.5 s to
-  5.4 s. What holds it then is the fit to the view and its check of what is readable (`fit`,
-  `readablePart`, about 1 s), Vue Flow taking in the cards, and the focus going back when a
-  dialog closes.
+  5.4 s. What holds it then is Vue Flow taking in the cards, and the focus going back when a
+  dialog closes. The fit to the view did too (`readablePart`: 1.4 s for 1,000 cards, 5.9 s for
+  5,000, twice at a fit with labels): since 2026-12-23 it passes over the views that cannot be
+  the best and looks for the part that reads once (0.1 and 0.2 s, on a busy machine as before).
 - How an import keeps the original's look (2026-12-16): a reader that knows where its boxes
   lie puts them in `Diagram.layout` (Excalidraw, Miro); `bringDiagram` then places the cards
   there (`lib/drawnPlaces.ts`), unless the caller places them itself (XMI, SysML); a sticky note

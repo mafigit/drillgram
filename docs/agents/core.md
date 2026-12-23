@@ -1421,8 +1421,8 @@ Flow's `XYDrag` for where the hand has the cards):
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
 `farLabels.ts`, `barPlace.ts`, `formPlace.ts`, `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`,
 `cameraMarks.ts`, `keys.ts`, `doubleTap.ts` (`isDoubleTap`), `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
-band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`, the handles of a card: `resize.rs`, the minimap's scale and its drag). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
-counts cards 64 at a time and passes over views that cannot be better (500 cards in 5 to 17 ms);
+band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`, the handles of a card: `resize.rs`, the minimap's scale and its drag). A client that has the boxes asks with them. `fit.rs` works in the reference's order and, as
+it does, passes over views that cannot be better, but counts cards 64 at a time (500 cards in 5 to 17 ms);
 it answers for anything a number can say: a place beside a card, a line or on a canvas larger than
 any there is, is looked for in a bounded number of steps, as in the reference (`stepsOnCanvas`,
 `stepThrough`, `MOST_STEPS`; without them it filled the memory of the page). The bar over a card is placed without the names of the

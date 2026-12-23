@@ -139,15 +139,76 @@ pub(super) fn bounds_of(boxes: &[Rect]) -> Rect {
 /// canvas has, as large as fits, clear of the panels, never below the smallest readable zoom. Where
 /// even that cannot show it all, the part with the most of the focus in it.
 pub fn place_fit(cards: &[Rect], canvas: Size, room: &FitRoom, beyond: &[Rect]) -> Fit {
+    if let Some(whole) = place_whole(cards, canvas, room, beyond) {
+        return whole;
+    }
+    // Not all of it: the part that reads, beside the minimap, which shows now.
+    let over = panels_of(
+        canvas,
+        room,
+        room.corner.or(room.minimap),
+        room.said.unwrap_or(0.0),
+        room.controls.or(room.above),
+    );
+    let least = room.least.unwrap_or_else(readable_zoom);
+    let part = readable_part(cards, canvas, free_room(canvas), &over, least, room);
+    Fit {
+        x: part.x,
+        y: part.y,
+        zoom: part.zoom,
+        whole: false,
+    }
+}
+
+fn free_room(canvas: Size) -> Edges {
+    Edges {
+        left: AIR,
+        top: TITLE_ROOM,
+        right: canvas.width - AIR,
+        bottom: canvas.height - toolbar_room(canvas.width),
+    }
+}
+
+/// What stands over the canvas: what is in the corner, the key, and the controls, `said` px higher.
+fn panels_of(
+    canvas: Size,
+    room: &FitRoom,
+    corner: Option<Size>,
+    said: f64,
+    controls: Option<Size>,
+) -> Vec<Edges> {
+    let corner = corner.map(|corner| Edges {
+        left: canvas.width - corner.width,
+        top: f64::NEG_INFINITY,
+        right: f64::INFINITY,
+        bottom: corner.height,
+    });
+    let key = room.key.map(|key| Edges {
+        left: f64::NEG_INFINITY,
+        top: canvas.height - key.height - AIR,
+        right: key.width + AIR,
+        bottom: f64::INFINITY,
+    });
+    let controls = controls.map(|controls| Edges {
+        left: canvas.width - controls.width - AIR,
+        top: canvas.height - controls.height - said - AIR,
+        right: f64::INFINITY,
+        bottom: f64::INFINITY,
+    });
+    corner.into_iter().chain(key).chain(controls).collect()
+}
+
+/// `placeWhole`: `place_fit` where it shows all of it; none where that would be too small to read.
+pub fn place_whole(cards: &[Rect], canvas: Size, room: &FitRoom, beyond: &[Rect]) -> Option<Fit> {
     let least = room.least.unwrap_or_else(readable_zoom);
     let most = js_max(least, room.max_zoom.unwrap_or(1.0));
     if cards.is_empty() {
-        return Fit {
+        return Some(Fit {
             x: 0.0,
             y: 0.0,
             zoom: 1.0,
             whole: true,
-        };
+        });
     }
     let mut all: Vec<Rect> = cards.iter().chain(beyond).copied().collect();
     if room.framed {
@@ -161,37 +222,11 @@ pub fn place_fit(cards: &[Rect], canvas: Size, room: &FitRoom, beyond: &[Rect]) 
         });
     }
     let outer = bounds_of(&all);
-    let free = Edges {
-        left: AIR,
-        top: TITLE_ROOM,
-        right: canvas.width - AIR,
-        bottom: canvas.height - toolbar_room(canvas.width),
-    };
-    let panels = |corner: Option<Size>, said: f64, controls: Option<Size>| -> Vec<Edges> {
-        let corner = corner.map(|corner| Edges {
-            left: canvas.width - corner.width,
-            top: f64::NEG_INFINITY,
-            right: f64::INFINITY,
-            bottom: corner.height,
-        });
-        let key = room.key.map(|key| Edges {
-            left: f64::NEG_INFINITY,
-            top: canvas.height - key.height - AIR,
-            right: key.width + AIR,
-            bottom: f64::INFINITY,
-        });
-        let controls = controls.map(|controls| Edges {
-            left: canvas.width - controls.width - AIR,
-            top: canvas.height - controls.height - said - AIR,
-            right: f64::INFINITY,
-            bottom: f64::INFINITY,
-        });
-        corner.into_iter().chain(key).chain(controls).collect()
-    };
+    let free = free_room(canvas);
 
     // All of it: the largest zoom at which a place clear of the panels is found, the minimap aside,
     // which goes once all is in sight.
-    let over = panels(room.corner, 0.0, room.controls);
+    let over = panels_of(canvas, room, room.corner, 0.0, room.controls);
     let largest = js_min(
         js_min(most, (free.right - free.left) / outer.width),
         (free.bottom - free.top) / outer.height,
@@ -217,28 +252,15 @@ pub fn place_fit(cards: &[Rect], canvas: Size, room: &FitRoom, beyond: &[Rect]) 
         // Placed once more, now that the zoom is known: above the key where it is smaller than full size.
         if let Some(at) = at {
             let (x, y) = place(zoom, zoom < most - 1e-6).unwrap_or(at);
-            return Fit {
+            return Some(Fit {
                 x,
                 y,
                 zoom,
                 whole: true,
-            };
+            });
         }
     }
-
-    // Not all of it: the part that reads, beside the minimap, which shows now.
-    let over = panels(
-        room.corner.or(room.minimap),
-        room.said.unwrap_or(0.0),
-        room.controls.or(room.above),
-    );
-    let part = readable_part(cards, canvas, free, &over, least, room);
-    Fit {
-        x: part.x,
-        y: part.y,
-        zoom: part.zoom,
-        whole: false,
-    }
+    None
 }
 
 fn inside(value: f64, low: f64, high: f64) -> bool {

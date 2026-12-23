@@ -1696,7 +1696,7 @@ has `canvas` in it, is on unless left out:
 
 | | `cargo build …` | In it | whole, about | gzip, about |
 |---|---|---|---|---|
-| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, what it gives a landscape, drilling and the breadcrumb | 1.8 MB | 580 kB |
+| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, what it gives a landscape, drilling and the breadcrumb | 1.65 MB | 540 kB |
 | `pkg/drillgram_canvas.wasm` (`loadCanvasCore`, `@drillgram/core/canvas.wasm`) | `--no-default-features --features canvas` | that, and pictures of a view kept and changed, sessions looked at and worked on by hand, the canvas's rules, text | 4.4 MB | 1.4 MB |
 | `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 11 MB | 3.3 MB |
 
@@ -1780,8 +1780,8 @@ A log may hold any event, so the first and the examples cannot go; the rest is a
 too little. None of what is left out is asked for before a workspace is shown.
 
 **What makes a build large without need.** Rust writes generic code anew for each type it is used
-with, and some of it is large. In the small build that was 326 of 2,078 kB (57 of 628 with gzip) on
-2026-12-23, gone with nothing it does changed and as fast as before:
+with, and some of it is large. In the small build that was 432 of 2,078 kB (90 of 628 with gzip) on
+2026-12-23, gone with nothing it does changed and no slower:
 
 - *Reading a struct from a second source.* serde makes the reader of every struct again for each
   source. All are read from text, so one that must be read from a `Value` is read by way of its text
@@ -1795,6 +1795,9 @@ with, and some of it is large. In the small build that was 326 of 2,078 kB (57 o
   `IndexSet` from `src/quick.rs` instead (made with `default()`, not `new()`; `Record` is one): 12 kB less, 6
   with gzip, and opening a large workspace takes 18 % fewer instructions, a change 31 %. The full
   build's own modules still have some of Rust's, which are as right, only slower.
+- *Copies of a function where it is called.* `bin/build` gives the small build a lower limit for them
+  (`-inline-threshold=10`): 92 kB less, 21 with gzip, for 1 % more instructions. At 0 nothing more goes, at 20 it is
+  20 kB more and no faster. The full build keeps the compiler's own limit.
 - *An enum with a tag inside* (`#[serde(tag = …)]`, `flatten`, `untagged`) is kept in a form of
   serde's own first, a third source: 93 kB for the inputs of a log and the operations of a history.
   They are read as one struct of all their fields (`Written` in `workspace_log.rs`, `histories.rs`).
@@ -1803,9 +1806,16 @@ with, and some of it is large. In the small build that was 326 of 2,078 kB (57 o
 - *Many steps in one function with `?`.* Each has its own way out; the examples, some hundred steps
   each, are written with a builder that keeps the first fault (`examples.rs`), 40 kB less.
 
-Tried and not worth it: `serde_json::to_value` by way of text (4 kB more). Left, in kB of code: readers of structs
-from text 169, `describe.rs` 62, the maps of hashbrown and indexmap some 60, how Rust prints and
-reads a double some 39 (`js::number_string` rests on it), the words of panics and errors about 30 of the 99 kB of data.
+Tried and not worth it: `serde_json::to_value` by way of text (4 kB more); `wasm-opt -Os` (binaryen 134) over the
+small build, 252 kB less as it is but 27 *more* with gzip, which is what a first visit waits for.
+
+What is in it now, by the crate a function belongs to, of 1,538 kB of code (2026-12-23): our own 841, Rust's own
+library 224 (lists walked, sorted, numbers) and 188 (lists, texts), serde_json 119, the maps of hashbrown and
+indexmap 121, the rest 45; and 95 kB of data, some 30 of it the words of panics and errors. By what it is
+for: bringing a diagram (`imported.rs`, `imported_interactions.rs`) 124, reading JSON 184 (of it our structs 112),
+writing it 60, `describe.rs` 70, the log 66, the examples 48, printing and reading a double 46. What would still go,
+if it is needed: a reader of JSON of our own (some 35: serde_json's asks for how Rust prints a double, for the
+words of a fault, and brings a second way to read one), and the examples as data instead of steps.
 
 `bin/build` leaves the folders of the machine out of the places of panics (`--remap-path-prefix`): the
 file is served to everybody, and held the home folder of who built it.

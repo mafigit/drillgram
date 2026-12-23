@@ -150,7 +150,9 @@ know which one that is: it names no class of it and asks the page object for wha
 - `e2e/support/canvas.ts` is the one place that says what a canvas is made of: a list of its parts
   (`CanvasParts`: a card, its shape, a line's path, its label, the empty ground, what "far out" is).
   `TODAYS_CANVAS` says which one is there. Another canvas is another list, handed to the page object
-  (`new DiagramEditor(page, parts)`), not another journey.
+  (`new DiagramEditor(page, parts)`), not another journey: J80 and J192 are played on both canvases of
+  the viewer (`VIEWERS` in `support/viewer.ts`, each with its `parts`). A part a canvas does not have is
+  no selector but a reason (`none('…')`), so that asking for it fails with those words.
 - `editor.zoom()`, `expectFarOut()`, `expectSelected(thing)`, `focusOnCanvas()`, `pathOf(line)`,
   `labelOf(line)`, `shapeOf(card)`, `textOf(card)` and what stands beside them in `editor.ts` answer
   the usual questions. What a canvas cannot answer by a selector is a method there too, with the

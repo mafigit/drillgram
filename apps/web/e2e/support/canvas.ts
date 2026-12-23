@@ -3,11 +3,11 @@
 // here, the only place that names the parts of a canvas. A second canvas is a second list of
 // them, not a second journey. `src/lib/__tests__/journeysByMeaning.spec.ts` keeps it so.
 
-/** The parts of a canvas. Each is a CSS selector, but the last two: a class and a property. */
+/** The parts of a canvas. Each is a CSS selector, but the last: a class. */
 export type CanvasParts = {
   /** What shows the diagram: its box is all there is to see of it, its ground lies under the cards. */
   surface: string
-  /** What the camera moves: the diagram, with all that is drawn in it. */
+  /** What the camera moves: the diagram, with all that is drawn in it. Its transform's scale says how large that is: 1 is its own size. */
   camera: string
   /** The empty canvas, where a press meets no card, line or panel. */
   empty: string
@@ -60,16 +60,13 @@ export type CanvasParts = {
 
   /** The class of a card or a line that is selected. */
   selected: string
-  /** The property of the surface that says how large the diagram is drawn: 1 is its own size. */
-  zoom: string
 }
 
 /** The canvas the editor and the viewer have today: Vue Flow, with a card and a line a component each. */
-const VUE_FLOW: CanvasParts = {
+export const VUE_FLOW: CanvasParts = {
   surface: '.vue-flow',
   camera: '.vue-flow__viewport',
-  // The display list of the viewer (support/viewer.ts) has one element for it.
-  empty: '.vue-flow__pane, [data-testid=canvas-pane]',
+  empty: '.vue-flow__pane',
   panel: '.vue-flow__panel:not(.pointer-events-none)',
   titleRow: '.view-title-panel',
   far: '.vue-flow.is-far',
@@ -96,8 +93,56 @@ const VUE_FLOW: CanvasParts = {
   boundaryArrow: '#boundary-arrow path',
 
   selected: 'selected',
-  zoom: '--zoom',
 }
+
+/**
+ * A part a canvas does not have: no selector, so that whoever asks for it fails with these words. One
+ * that finds nothing would pass where a journey expects there to be none.
+ */
+const none = (why: string) => `:not-on-this-canvas("${why}")`
+const PAINTED = 'painted, no element of its card or its line'
+const NOT_YET = 'not there yet (#105)'
+
+/**
+ * The canvas that paints a view's picture (DisplayCanvas.vue, #105), of the viewer built with
+ * `VITE_DISPLAY_CANVAS`. A card and a line are elements over the painting (CanvasThings.vue), where a
+ * press, the keyboard and a screen reader find them; how they look is in the painting, which a journey
+ * asks by its test id, `painting`. For reading so far: what only the editor shows is not there.
+ */
+export const DISPLAY_LIST: CanvasParts = {
+  surface: '.display-canvas',
+  camera: '.canvas-camera',
+  empty: '[data-testid=canvas-pane]',
+  panel: '.vue-flow__panel:not(.pointer-events-none)',
+  titleRow: '.view-title-panel',
+  far: none(`cards change by a level of detail, ${PAINTED}`),
+  farLabels: none(NOT_YET),
+
+  card: '.canvas-card',
+  shape: none(PAINTED),
+  outline: none(PAINTED),
+  text: '.canvas-text',
+  description: '.canvas-text:not(.is-note)',
+  drawnText: none(PAINTED),
+  nameRow: none(PAINTED),
+  icon: none(PAINTED),
+  handle: none(NOT_YET),
+  frameName: none('the name is all there is to press of a frame'),
+
+  line: '.canvas-line',
+  path: 'path.canvas-line-hit',
+  label: '.canvas-label-words',
+  labelGround: '.canvas-label-hit',
+  litLabel: none(NOT_YET),
+  pointedLabel: none(NOT_YET),
+  waitingLabel: none(NOT_YET),
+  boundaryArrow: none(PAINTED),
+
+  selected: 'selected',
+}
+
+/** All there are. */
+export const CANVASES = [VUE_FLOW, DISPLAY_LIST]
 
 /** The canvas the journeys are played on: the one place that says so. */
 export const TODAYS_CANVAS: CanvasParts = VUE_FLOW

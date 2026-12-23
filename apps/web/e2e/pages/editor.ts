@@ -353,12 +353,12 @@ export class DiagramEditor {
 
   /** How large the diagram is drawn: 1 is its own size. */
   async zoom(): Promise<number> {
-    return this.canvas.evaluate((canvas, parts) => Number(getComputedStyle(canvas.querySelector(parts.surface)!).getPropertyValue(parts.zoom)), this.parts)
+    return this.canvas.evaluate((canvas, parts) => new DOMMatrixReadOnly(canvas.querySelector(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a, this.parts)
   }
 
   /** The size of a thing's letters on the screen, in px: its font's, as large as the diagram is drawn. */
   async lettersOnScreen(text: Locator): Promise<number> {
-    return text.evaluate((el, parts) => parseFloat(getComputedStyle(el).fontSize) * Number(getComputedStyle(el.closest(parts.surface)!).getPropertyValue(parts.zoom)), this.parts)
+    return text.evaluate((el, parts) => parseFloat(getComputedStyle(el).fontSize) * new DOMMatrixReadOnly(el.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a, this.parts)
   }
 
   /** Where the camera stands, in the canvas's own words: the same while the view stands still. */
@@ -565,7 +565,7 @@ export class DiagramEditor {
   async namesUnder(least: number): Promise<string[]> {
     return this.canvas.locator('[data-card-name]').evaluateAll((names, { least, parts }) =>
       names.flatMap((name) => {
-        const zoom = Number(getComputedStyle(name.closest(parts.surface)!).getPropertyValue(parts.zoom))
+        const zoom = new DOMMatrixReadOnly(name.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
         const size = Math.round(parseFloat(getComputedStyle(name).fontSize) * zoom * 10) / 10
         return size < least - 0.05 ? [`${name.textContent} ${size} px`] : []
       }), { least, parts: this.parts },
@@ -582,7 +582,7 @@ export class DiagramEditor {
       all.flatMap((list) => {
         const card = list.closest(parts.card)!
         const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
-        const zoom = Number(getComputedStyle(list.closest(parts.surface)!).getPropertyValue(parts.zoom))
+        const zoom = new DOMMatrixReadOnly(list.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
         const edge = card.getBoundingClientRect()
         return [...list.querySelectorAll('li')].flatMap((item) => {
           const box = item.getBoundingClientRect()
@@ -1159,7 +1159,7 @@ export class DiagramEditor {
         if (!element.checkVisibility({ visibilityProperty: true })) return []
         const card = element.closest(parts.shape) as HTMLElement
         const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
-        const zoom = Number(getComputedStyle(element.closest(parts.surface)!).getPropertyValue(parts.zoom))
+        const zoom = new DOMMatrixReadOnly(element.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
         const faults: string[] = []
         if (element.scrollHeight > element.clientHeight + 1) faults.push(`${name}: cut`)
         if (element.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 0.5) faults.push(`${name}: out of its card`)
@@ -3047,7 +3047,7 @@ export class DiagramEditor {
     return this.canvas.evaluate((canvas, { strip, parts }) => {
       const surface = canvas.querySelector(parts.surface)!
       const room = surface.getBoundingClientRect()
-      const zoom = Number(getComputedStyle(surface).getPropertyValue(parts.zoom))
+      const zoom = new DOMMatrixReadOnly(surface.querySelector<HTMLElement>(parts.camera)!.style.transform).a
       const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')?.getBoundingClientRect()
       const bottom = toolbar && toolbar.height > 0 ? toolbar.top : room.bottom
       const cards = [...surface.querySelectorAll<HTMLElement>(parts.card)].map((card) => {
@@ -3415,7 +3415,7 @@ export class DiagramEditor {
       const found: string[] = []
       const surface = canvas.querySelector<HTMLElement>(parts.surface)
       const far = surface?.matches(parts.far) ?? false
-      const least = Math.min(24, 80 * (Number(surface?.style.getPropertyValue(parts.zoom)) || 1))
+      const least = Math.min(24, 80 * (surface ? new DOMMatrixReadOnly(surface.querySelector<HTMLElement>(parts.camera)!.style.transform).a : 1))
       for (const dot of canvas.querySelectorAll('[data-testid="has-parts"]')) {
         const badge = dot.closest('button')?.getBoundingClientRect()
         const name = dot.closest(parts.card)?.querySelector('[data-card-name]')

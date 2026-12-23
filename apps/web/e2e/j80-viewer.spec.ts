@@ -5,7 +5,7 @@ import { VIEWERS } from './support/viewer.ts'
 
 // J80 Diagrams in a page of your own, read-only: docs/journeys.md#j80-diagrams-in-a-page-of-your-own-read-only
 // Played on both canvases of the viewer: the one that ships, and the one that paints the diagram itself (#105).
-for (const { canvas, url: viewerURL } of VIEWERS) {
+for (const { canvas, url: viewerURL, parts } of VIEWERS) {
   test(`J80 An exported diagram is shown read-only by the viewer, in a page of its own, on ${canvas}`, async ({ page, editor, consoleErrors }, testInfo) => {
     await editor.open()
     await editor.addElement('Person', 'Customer')
@@ -31,7 +31,7 @@ for (const { canvas, url: viewerURL } of VIEWERS) {
     // Beside the viewer, on a static host.
     const served: string[] = []
     await page.route(`${viewerURL}/diagrams/online-shop.json`, (route) => (served.push(route.request().url()), route.fulfill({ contentType: 'application/json', body: text })))
-    const viewer = new DiagramEditor(page)
+    const viewer = new DiagramEditor(page, parts)
     await page.goto(`${viewerURL}/viewer.html?src=diagrams/online-shop.json`)
     await expect(viewer.element('Web App')).toBeVisible()
     await expect(viewer.title).toHaveText('Online Shop')

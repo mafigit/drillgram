@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { TODAYS_CANVAS } from '../../../e2e/support/canvas'
+import { CANVASES, TODAYS_CANVAS } from '../../../e2e/support/canvas'
 
 // A journey asks for what a person sees, by its role and name or through the page object, not for
 // a class of the canvas that shows it: the same journeys are played on another canvas (#119). The
@@ -19,8 +19,8 @@ const EXCEPTIONS = [
   },
 ]
 
-/** The classes and ids today's canvas is made of. */
-const NAMES = [...new Set(Object.values(TODAYS_CANVAS).flatMap((part) => [...part.matchAll(/[.#]([a-z][\w-]*)/g)].map(([, name]) => name!)))]
+/** The classes and ids the canvases are made of. */
+const NAMES = [...new Set(CANVASES.flatMap((parts) => Object.values(parts)).flatMap((part) => [...part.matchAll(/[.#]([a-z][\w-]*)/g)].map(([, name]) => name!)))]
 
 type File = { name: string; text: string }
 
@@ -59,6 +59,14 @@ describe('the journeys ask by meaning', () => {
   it('names a part of the canvas in one place, but for the exceptions', () => {
     const excepted = (found: { file: string; line: string }) => EXCEPTIONS.some(({ file, line }) => file === found.file && line === found.line)
     expect(byClass(files).filter((found) => !excepted(found)).map(({ file, at, line }) => `${file}:${at} ${line}`), `Ask through the page object; what the canvas is made of is said in e2e/${PARTS}`).toEqual([])
+  })
+
+  it('names no part of a canvas that the app does not have', () => {
+    const src = join(e2e, '..', 'src')
+    const app = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((name) => /\.(vue|css|ts)$/.test(name) && !name.includes('__tests__')).map((name) => readFileSync(join(src, name), 'utf8')).join('\n')
+    // Vue Flow's classes are its own.
+    expect(NAMES.filter((name) => !name.startsWith('vue-flow') && !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(app))).toEqual([])
+    expect(NAMES).toContain('canvas-card')
   })
 
   it('has no exception that is not needed any more', () => {

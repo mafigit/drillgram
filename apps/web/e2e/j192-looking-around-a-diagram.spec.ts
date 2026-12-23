@@ -82,10 +82,25 @@ const inside = JSON.stringify({
   },
 })
 
-async function open(page: Page, url: string, file: string): Promise<DiagramEditor> {
+/** A system whose text is links alone, each on a line of its own, more than the card has room for. */
+const cutShort = JSON.stringify({
+  format: 'drillgram-diagram',
+  version: 1,
+  name: 'Bookshop',
+  view: 'landscape',
+  workspace: {
+    model: {
+      objects: [{ id: 'shop', kind: 'softwareSystem', name: 'Online Shop', description: Array.from({ length: 12 }, (_, at) => `- [Book ${at}](https://books.example/${at})`).join('\n') }],
+      connections: [],
+    },
+    views: [{ id: 'landscape', positions: { shop: { x: 0, y: 0 } }, connections: [] }],
+  },
+})
+
+async function open(page: Page, { url, parts }: (typeof VIEWERS)[number], file: string): Promise<DiagramEditor> {
   await page.route(`${url}/diagram.json`, (route) => route.fulfill({ contentType: 'application/json', body: file }))
   await page.goto(`${url}/viewer.html?src=diagram.json`)
-  return new DiagramEditor(page)
+  return new DiagramEditor(page, parts)
 }
 
 /**
@@ -104,10 +119,11 @@ async function expectInSight(text: Locator): Promise<void> {
   }).toPass({ timeout: 10_000 })
 }
 
-for (const { canvas, url, painted } of VIEWERS) {
-  test.describe(`on ${canvas}`, () => {
+for (const on of VIEWERS) {
+  const { painted } = on
+  test.describe(`on ${on.canvas}`, () => {
     test('J192 A diagram is shown whole, and moves and zooms under the hand', async ({ page, hasTouch, consoleErrors }) => {
-      const viewer = await open(page, url, small)
+      const viewer = await open(page, on, small)
       const said = (words: string) => viewer.canvas.getByText(words, { exact: true }).first()
       for (const words of ['Customer', 'Online Shop', 'Billing']) await expectInSight(said(words))
       // What a line says is text at every zoom, as a name is; the small print is a bar on the painted canvas under a zoom of 0.4 (scene/levels.ts).
@@ -179,7 +195,7 @@ for (const { canvas, url, painted } of VIEWERS) {
         await new Promise((later) => setTimeout(later, 1500))
         await route.continue()
       })
-      const viewer = await open(page, url, inside)
+      const viewer = await open(page, on, inside)
       const card = viewer.canvas.getByText('Orders', { exact: true }).first()
       await expect(card).toBeVisible()
       await expect(viewer.canvas).toHaveAttribute('aria-busy', 'true')
@@ -194,7 +210,7 @@ for (const { canvas, url, painted } of VIEWERS) {
     })
 
     test('J192 An icon nobody has a picture of leaves its place empty and says so', async ({ page }) => {
-      const viewer = await open(page, url, small.replace('aws-amazon-kinesis-data-streams', 'no-such-icon'))
+      const viewer = await open(page, on, small.replace('aws-amazon-kinesis-data-streams', 'no-such-icon'))
       const why = 'no-such-icon: not in this workspace any more'
       if (painted) await expect(viewer.canvas.getByTestId('painting').locator('[data-part=icon] > title')).toHaveText(why)
       else await expect(viewer.canvas.getByTitle(why)).toHaveCount(1)
@@ -203,7 +219,7 @@ for (const { canvas, url, painted } of VIEWERS) {
     })
 
     test('J192 A screen reader finds the cards, what they say and the lines by the names they have', async ({ page, consoleErrors }) => {
-      const viewer = await open(page, url, read)
+      const viewer = await open(page, on, read)
       await expect(viewer.cards).toHaveCount(3)
       for (const name of ['Customer', 'Online Shop', 'Billing']) await expect(viewer.element(name)).toBeVisible()
       const shop = viewer.element('Online Shop')
@@ -222,7 +238,7 @@ for (const { canvas, url, painted } of VIEWERS) {
 
     test('J192 The keyboard goes from card to card and to the lines, opens a box and comes back', async ({ page, hasTouch }) => {
       test.skip(hasTouch, 'The keyboard: a touch screen has none at hand')
-      const viewer = await open(page, url, read)
+      const viewer = await open(page, on, read)
       const [customer, shop, billing] = ['Customer', 'Online Shop', 'Billing'].map((name) => viewer.element(name)) as [Locator, Locator, Locator]
       const line = (name: string) => viewer.canvas.getByRole('button', { name, exact: true })
       await expect(customer).toHaveAttribute('tabindex', '0')
@@ -256,9 +272,9 @@ for (const { canvas, url, painted } of VIEWERS) {
       for (const thing of painted ? [line('Online Shop to Billing'), billing] : [billing]) {
         await thing.focus()
         await page.keyboard.press('Space')
-        await expect(thing).toHaveClass(/\bselected\b/)
+        await viewer.expectSelected(thing)
         await page.keyboard.press('Escape')
-        await expect(thing).not.toHaveClass(/\bselected\b/)
+        await viewer.expectSelected(thing, false)
         await expect(thing).not.toBeFocused()
       }
       // Enter opens a box, the keyboard then on its first part; back up, on the box again.
@@ -287,29 +303,28 @@ for (const { canvas, url, painted } of VIEWERS) {
 
     test('J192 A press selects a card, follows its link, and opens it', async ({ page, context, hasTouch }) => {
       await context.route('https://books.example/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>New books</title>' }))
-      const viewer = await open(page, url, read)
+      const viewer = await open(page, on, read)
       const [customer, shop, billing] = ['Customer', 'Online Shop', 'Billing'].map((name) => viewer.element(name)) as [Locator, Locator, Locator]
       const press = (thing: Locator) => (hasTouch ? thing.tap() : thing.click())
-      const selected = /\bselected\b/
       const name = (card: Locator, words: string) => card.getByText(words, { exact: true })
       await press(name(customer, 'Customer'))
-      await expect(customer).toHaveClass(selected)
+      await viewer.expectSelected(customer)
       // Another one instead, both with Ctrl, none where the canvas is empty.
       await press(name(billing, 'Billing'))
-      await expect(billing).toHaveClass(selected)
-      await expect(customer).not.toHaveClass(selected)
+      await viewer.expectSelected(billing)
+      await viewer.expectSelected(customer, false)
       if (!hasTouch) {
         await name(customer, 'Customer').click({ modifiers: ['ControlOrMeta'] })
-        await expect(customer).toHaveClass(selected)
-        await expect(billing).toHaveClass(selected)
+        await viewer.expectSelected(customer)
+        await viewer.expectSelected(billing)
       }
       // A line where it says what it is.
       const line = viewer.canvas.getByRole('button', { name: 'Customer to Online Shop: Places orders in', exact: true })
       await press(line)
-      await expect(line).toHaveClass(selected)
+      await viewer.expectSelected(line)
       await viewer.clickCanvas()
-      await expect(viewer.canvas.locator('[role=group].selected')).toHaveCount(0)
-      await expect(line).not.toHaveClass(selected)
+      await expect(viewer.selectedCards).toHaveCount(0)
+      await viewer.expectSelected(line, false)
       // The link opens in a page of its own, which is told nothing of this one.
       const link = shop.getByRole('link', { name: 'new books' })
       if (painted && !hasTouch) {
@@ -336,8 +351,28 @@ for (const { canvas, url, painted } of VIEWERS) {
       await expect(viewer.title).toHaveText('Online Shop')
     })
 
+    test('J192 A link in a text cut short is pressed where it is seen, and nowhere else', async ({ page }) => {
+      const viewer = await open(page, on, cutShort)
+      const shop = viewer.element('Online Shop')
+      const kind = shop.getByText('Software system', { exact: true })
+      const links = () => shop.getByRole('link', { name: /^Book/, includeHidden: true }).evaluateAll((links) => links.map((link) => {
+        const { x, y, width, height } = link.getBoundingClientRect()
+        // Whether a press in the middle of it meets it.
+        return { middle: y + height / 2, pressed: document.elementFromPoint(x + width / 2, y + height / 2)?.closest('a') === link }
+      }))
+      await expect.poll(async () => (await links()).filter(({ pressed }) => pressed).length).toBeGreaterThan(1)
+      const all = await links()
+      expect(all).toHaveLength(12)
+      // Those over what the card says at its foot, from the first on, and none that lies under it or further down.
+      const foot = (await kind.boundingBox())!.y
+      const seen = all.filter(({ pressed }) => pressed)
+      expect(all.slice(0, seen.length)).toEqual(seen)
+      expect(seen.at(-1)!.middle).toBeLessThan(foot)
+      expect(seen.length).toBeLessThan(8)
+    })
+
     test('J192 A large diagram is read near and seen as a whole from afar', async ({ page, consoleErrors, hasTouch }) => {
-      const viewer = await open(page, url, largeDiagram(12, 20))
+      const viewer = await open(page, on, largeDiagram(12, 20))
       const name = (row: number, column: number) => viewer.canvas.getByText(cardAt(row, column), { exact: true }).first()
       const out = page.getByRole('button', { name: 'Zoom out' })
       const near = page.getByRole('button', { name: 'Zoom in' })
@@ -368,7 +403,8 @@ for (const { canvas, url, painted } of VIEWERS) {
         expect(onScreen).toBeGreaterThan(0)
       }
       if (painted && !hasTouch) {
-        // A magnifier stays as large as it was pressed, and is let go of; then it is 24 px of the screen again.
+        // A magnifier stays as large as it was pressed, half a second of the page's clock too, and is
+        // let go of; then it is 24 px of the screen again.
         await viewer.searchAndOpen(cardAt(5, 9))
         const magnifier = viewer.openButton(cardAt(5, 9))
         const wide = async () => Math.round((await magnifier.boundingBox())!.width)
@@ -380,7 +416,7 @@ for (const { canvas, url, painted } of VIEWERS) {
         await page.keyboard.up('Control')
         await expect.poll(wide).toBeLessThan(23)
         const pressed = await wide()
-        await page.waitForTimeout(500)
+        await page.clock.runFor(500)
         expect(await wide()).toBe(pressed)
         await page.mouse.move(2, 2)
         await page.mouse.up()
@@ -398,7 +434,7 @@ for (const { canvas, url, painted } of VIEWERS) {
 test('J192 What is painted takes the colours of the theme, and a card of a colour of its own stays light', async ({ page }) => {
   const painted = VIEWERS.find((viewer) => viewer.painted)!
   await page.emulateMedia({ colorScheme: 'light' })
-  const viewer = await open(page, painted.url, small)
+  const viewer = await open(page, painted, small)
   const look = (words: string) =>
     viewer.canvas
       .getByTestId('painting')

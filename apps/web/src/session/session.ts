@@ -1,6 +1,6 @@
 import { shallowRef } from 'vue'
 import { ROOT_VIEW_ID, decisionCounts, eventView, inheritedChangeProblem, openView } from '@drillgram/model'
-import type { GatheredSource, History, Size, Workspace } from '@drillgram/model'
+import type { History, Size, Workspace } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import type { IconCatalogue } from '../composables/useIconCatalogue'
@@ -9,6 +9,7 @@ import { hiddenOf } from '../scene/reader'
 import type { TagLens } from '../scene/reader'
 import type { SceneInput } from '../scene/scene'
 import type { CardText } from '../components/canvas/cardRoom'
+import type { Landscapes } from '../lib/landscapes'
 import type { CardRoom } from './boxes'
 import type { Opened } from './places'
 import type { Readers } from './readers'
@@ -52,7 +53,7 @@ export interface Platform {
   /** The workspaces the user can open, but this one (J99). */
   otherWorkspaces?: () => Promise<{ id: string; name: string }[]>
   /** What those workspaces say now (J99). */
-  readLandscapes?: (chosen: { workspace: string; name: string }[]) => Promise<{ sources: GatheredSource[]; unread: string[] }>
+  readLandscapes?: (chosen: { workspace: string; name: string }[]) => Promise<Landscapes>
   /** How another tool's file is read: in the page's workers; none: in place (session/readers.ts). */
   readers?: Readers
   /** The custom icon sets of the workspace and its libraries (#104). */

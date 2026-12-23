@@ -64,6 +64,14 @@ has loaded, and on it ([below](#the-editors-log-on-the-core-119)). J189 is the j
 - **Broken in what the browser kept**: an address with a content hash is kept for good, so a broken
   file would be broken at every try. It is asked for anew past the browser's cache and the offline
   copy, once by itself, and the copy is mended.
+- **A worker has a core of its own** (`workers/landscape.worker.ts`, J99): `coreModule()` gives the
+  page's compiled module, which is posted to it, so nothing is fetched or compiled again, and a trap
+  there breaks no log that is open. The core replays the other workspace's log and says what it gives a
+  landscape (`landscape_of` on boundary.rs, `src/gather.rs`; `js/__tests__/landscapes.spec.ts` holds it to
+  the model). Where a worker does not start, the page does the same on another core of its own. A log
+  that the core does not take is not read by the model instead: `readLandscapes` names that workspace in
+  `later`, and the card says that it holds a change of a later version. `lib/coreFlag.ts` has
+  `CORE_LOG` alone, for a worker.
 - **Old and new never meet**: the file's name carries its content's hash and stands in the code, so
   new code asks for its own core and the offline copy holds the pair it was built with.
 - **A build without it holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
@@ -138,18 +146,16 @@ files, and the list only gets shorter:
 
 | Where | What it asks | What it needs |
 |---|---|---|
-| `workers/landscape.worker.ts` (`lib/landscapes.ts`) | the log of another workspace replayed, and its people and systems | the small core loaded in the worker, a history opened on the log, and `landscapeOf`, which is not ported |
 | `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | `src/tutorial/` has the courses; only the full build does (1 MB), so it waits for a later load |
 | `lib/localWorkspace.ts` | `parseHistory` of what an old version kept in the browser | `parse_history`; read once, and not worth it alone |
 | `session/memoryStore.ts` | a history of a session without an editor, for tests | nothing: no page loads it |
-| `lib/workspaceLog.ts`, `lib/coreBeside.ts`, `lib/tried.ts` | the log without the flag | go with the flag |
+| `lib/workspaceLog.ts`, `lib/coreBeside.ts`, `lib/tried.ts`, `lib/landscapes.ts` | the log without the flag, and the logs of others for a landscape | go with the flag |
 | `lib/modelBeside.ts` | the check of the journeys' builds | stays as long as the model decides |
 
 What it is worth, in the build with the flag on (2026-12-23): the page loads 958 kB of JavaScript at
 once (311 with gzip), 14 kB less than when the editor tried its changes in TypeScript. The reducer is
 still in it, for the courses, loaded later, and `lib/localWorkspace.ts` take it from there; once neither
-asks it is 891 kB (291). The landscape worker is 338 kB (101) and would be 105 (33) without it, and wait
-for the core's module instead, which the page has by then.
+asks it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the flag off.
 
 `openView` in `DiagramEditor.vue`, `session/session.ts`, `agentEditor.ts` and `export/viewKey.ts` applies
 no change, but is code of the model beside the reducer: it would need a function for `boxes::open_view`
@@ -1577,7 +1583,7 @@ unless left out:
 
 | | `cargo build …` | In it | whole, about | gzip, about |
 |---|---|---|---|---|
-| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 1.8 MB | 580 kB |
+| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, what it gives a landscape, drilling and the breadcrumb | 1.8 MB | 580 kB |
 | `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 11 MB | 3.3 MB |
 
 The small one is what the web app is to load at once when it runs on the core (stage 3). It has a

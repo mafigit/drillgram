@@ -6,8 +6,7 @@ import { coreUrl, loadSmallCore } from '@/lib/coreFile'
 // with the app (main.ts) and awaited by what cannot go on without it (`coreThere`). There is no way
 // round a core that does not load: the page says so and offers to try again (useCoreCard.ts).
 
-/** The build's workspaces open on the core, or wait for it at least (#119); off in the builds that ship. */
-export const CORE_LOG = import.meta.env.VITE_CORE_LOG === '1'
+export { CORE_LOG } from './coreFlag'
 
 /** `none`: nobody asked for it yet. */
 export type CoreState = 'none' | 'loading' | 'there' | 'failed'
@@ -70,6 +69,9 @@ async function mendTheCopy(bytes: ArrayBuffer): Promise<void> {
   for (const copy of emptied.splice(0)) await copy.put(coreUrl, new Response(bytes, { headers: { 'Content-Type': 'application/wasm' } })).catch(() => {})
 }
 
+/** The file as the browser compiled it. */
+let compiled: WebAssembly.Module | undefined
+
 async function load(): Promise<SmallCore> {
   if (typeof WebAssembly === 'undefined') throw new CoreNotLoaded('unsupported')
   let bytes: ArrayBuffer
@@ -87,7 +89,9 @@ async function load(): Promise<SmallCore> {
     throw failure instanceof CoreNotLoaded ? failure : new CoreNotLoaded('unreachable', failure)
   }
   try {
-    const core = await loadSmallCore(bytes)
+    const module = await WebAssembly.compile(bytes)
+    const core = await loadSmallCore(module)
+    compiled = module
     if (anew) await mendTheCopy(bytes)
     anew = false
     return core
@@ -153,6 +157,15 @@ export function coreThere(): Promise<SmallCore> {
     },
   )
   return loading
+}
+
+/**
+ * What a worker starts a core of its own from: the page's, compiled already, so that nothing is
+ * fetched again. Waits and throws as `coreThere` does.
+ */
+export async function coreModule(): Promise<WebAssembly.Module> {
+  await coreThere()
+  return compiled!
 }
 
 /**

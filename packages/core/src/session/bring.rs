@@ -126,6 +126,12 @@ fn bring_landscapes(
             said.unread.join(", ")
         ));
     }
+    if !said.later.is_empty() {
+        return refused(format!(
+            "Could not read {}: it holds a change that this version of Drillgram cannot read.",
+            said.later.join(", ")
+        ));
+    }
     let change = event(vec![
         ("type", Some(json!("workspacesGathered"))),
         ("view", Some(json!(ROOT_VIEW_ID))),

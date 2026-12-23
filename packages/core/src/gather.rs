@@ -1,10 +1,12 @@
 //! `workspacesGathered` (J99), as `gatherSources` in `packages/model/src/diagram/gather.ts` makes
 //! it: people and software systems of other workspaces come onto the Overview as linked boxes,
-//! each remembering its sources. The event carries what the sources said at that moment.
+//! each remembering its sources. The event carries what the sources said at that moment, as
+//! `landscapeOf` there takes it from a source workspace ([`landscape_of`]).
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
+use serde::Serialize;
 use serde_json::Value;
 
 use crate::boxes::{remove_connections, remove_objects, sync_view};
@@ -15,23 +17,32 @@ use crate::shared::Shared;
 
 const GATHERED_KINDS: [&str; 2] = ["person", "softwareSystem"];
 
-/// A gathered box as the event carries it, once `isGatheredSource` let it through.
+/// A gathered box as the event carries it: read from one, once `isGatheredSource` let it through,
+/// or to be written into one.
+#[derive(Serialize)]
 struct GatheredBox<'v> {
     id: &'v str,
     kind: &'v str,
     name: &'v str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     description: Option<&'v str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     external: bool,
 }
 
+#[derive(Serialize)]
 struct Relationship<'v> {
     from: &'v str,
     to: &'v str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     label: Option<&'v str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     technology: Option<&'v str>,
 }
 
-struct Source<'v> {
+/// What a source workspace says at the moment it is gathered.
+#[derive(Serialize)]
+pub struct Source<'v> {
     workspace: &'v str,
     name: &'v str,
     boxes: Vec<GatheredBox<'v>>,
@@ -316,6 +327,70 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
     let gathered = remove_connections(&gathered, &lost_connections).into_owned();
     let gathered = remove_objects(&gathered, &lost_objects).into_owned();
     Ok(Cow::Owned(sync_view(&gathered, ROOT_VIEW_ID)?.into_owned()))
+}
+
+/// `landscapeOf`: what a workspace gives a landscape. The people and software systems that stand in
+/// no other box, and one relationship per pair of them and direction for what connects them or
+/// their parts: what the first direct one says, else the first.
+pub fn landscape_of<'w>(ws: &'w Workspace, workspace: &'w str, name: &'w str) -> Source<'w> {
+    let by_id: HashMap<&str, &ModelObject> = (ws.model.objects.iter())
+        .map(|o| (o.id.as_str(), &**o))
+        .collect();
+    // The box a box stands in at the end; none for one that is not there.
+    let outermost = |id: &str| {
+        let mut at = *by_id.get(id)?;
+        let mut seen = HashSet::new();
+        while let Some(parent) = &at.parent
+            && seen.insert(at.id.as_str())
+        {
+            at = by_id.get(parent.as_str())?;
+        }
+        Some(at.id.as_str())
+    };
+    let boxes: Vec<GatheredBox> = (ws.model.objects.iter())
+        .filter(|o| o.parent.is_none() && GATHERED_KINDS.contains(&o.kind.as_str()))
+        .map(|o| GatheredBox {
+            id: &o.id,
+            kind: &o.kind,
+            name: &o.name,
+            description: o.description.as_deref(),
+            external: o.external == Some(true),
+        })
+        .collect();
+    let gathered: HashSet<&str> = boxes.iter().map(|b| b.id).collect();
+    let mut relationships: Vec<Relationship> = Vec::new();
+    // Where the one of a pair is, by what a landscape links it by, and which are direct ones.
+    let mut places: HashMap<String, usize> = HashMap::new();
+    let mut direct: Vec<bool> = Vec::new();
+    for c in &ws.model.connections {
+        let (Some(from), Some(to)) = (outermost(&c.from), outermost(&c.to)) else {
+            continue;
+        };
+        if from == to || !gathered.contains(from) || !gathered.contains(to) {
+            continue;
+        }
+        let at = *(places.entry(format!("{from}>{to}"))).or_insert(relationships.len());
+        let is_direct = c.from == from && c.to == to;
+        let said = Relationship {
+            from,
+            to,
+            label: c.label.as_deref(),
+            technology: c.technology.as_deref(),
+        };
+        if at == relationships.len() {
+            relationships.push(said);
+            direct.push(is_direct);
+        } else if is_direct && !direct[at] {
+            relationships[at] = said;
+            direct[at] = true;
+        }
+    }
+    Source {
+        workspace,
+        name,
+        boxes,
+        relationships,
+    }
 }
 
 /// `gatheredChanges`: what gathering changed, in words for the change log: ": 2 added, 1 changed,

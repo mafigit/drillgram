@@ -1,6 +1,6 @@
 // The JavaScript side of the core (src/wasm.rs is the other): requests and answers travel as JSON
 // text through the WebAssembly module's memory, as the layout engine's do.
-import type { View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { GatheredSource, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { canvasRules } from './canvas'
@@ -337,6 +337,11 @@ export interface SmallCore {
   ported(): string[]
   /** What entries of a log add up to (`replay`), from the history started at `base`, or the empty one. */
   replay(request: { base?: Workspace; entries: readonly unknown[] } | string): HistoryAnswer
+  /**
+   * What the workspace a log adds up to now gives a landscape (`landscapeOf`, J99): its people and
+   * software systems, and what connects them. `workspace` and `name` are the ones it goes by there.
+   */
+  landscapeOf(request: { base?: Workspace; entries: readonly unknown[]; workspace: string; name: string } | string): { source: GatheredSource } | { unported: string }
   /** A saved history read, its log replayed (`parseHistory`). */
   parseHistory(text: string): HistoryAnswer
   /** What opens when a box is opened from a view (`drillDown`, #115). */
@@ -692,8 +697,8 @@ export interface ToolOptions {
   day?: string
   ids?: readonly string[]
   workspaces?: readonly { id: string; name: string }[]
-  /** `readLandscapes`: what the workspaces chosen say now, and the names of those that could not be read. */
-  landscapes?: { sources: readonly unknown[]; unread: readonly string[] }
+  /** `readLandscapes`: what the workspaces chosen say now, and the names of those that could not be read; `later`: for a change of a later version. */
+  landscapes?: { sources: readonly unknown[]; unread: readonly string[]; later?: readonly string[] }
   /** The app's icons; the core keeps the ones given last. */
   appIcons?: readonly AppIcon[]
   /** The client's libraries, this browser's first; null where it has no custom icons at all. */
@@ -1074,6 +1079,7 @@ interface SmallExports {
   roundtrip(pointer: number, length: number): bigint
   ported(pointer: number, length: number): bigint
   replay(pointer: number, length: number): bigint
+  landscape_of(pointer: number, length: number): bigint
   parse_history(pointer: number, length: number): bigint
   drill_down(pointer: number, length: number): bigint
   breadcrumb(pointer: number, length: number): bigint
@@ -1152,8 +1158,8 @@ interface CoreExports extends SmallExports {
   layout_arrange(pointer: number, length: number): bigint
 }
 
-/** The bytes of a `.wasm` file, or a `fetch` of it. */
-export type CoreSource = BufferSource | Response | PromiseLike<Response>
+/** The bytes of a `.wasm` file, a `fetch` of it, or it compiled already: a page hands that to its workers. */
+export type CoreSource = BufferSource | Response | PromiseLike<Response> | WebAssembly.Module
 
 /** The way across to a core: its functions, and a request and its answer as text. */
 interface Crossing<Exports> {
@@ -1162,10 +1168,15 @@ interface Crossing<Exports> {
   answered<T>(text: string): T
 }
 
+// `source` by what it is and not by its type: TypeScript takes everything for a compiled module.
+async function instanceOf(source: unknown): Promise<WebAssembly.Instance> {
+  if (source instanceof WebAssembly.Module) return WebAssembly.instantiate(source)
+  const bytes = source instanceof ArrayBuffer || ArrayBuffer.isView(source) ? (source as BufferSource) : await ((await source) as Response).arrayBuffer()
+  return (await WebAssembly.instantiate(bytes)).instance
+}
+
 async function crossingTo<Exports extends SmallExports>(source: CoreSource): Promise<Crossing<Exports>> {
-  const bytes = source instanceof ArrayBuffer || ArrayBuffer.isView(source) ? source : await (await source).arrayBuffer()
-  const { instance } = await WebAssembly.instantiate(bytes as BufferSource)
-  const core = instance.exports as unknown as Exports
+  const core = (await instanceOf(source)).exports as unknown as Exports
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
 
@@ -1203,6 +1214,7 @@ function smallCore({ core, ask, answered }: Crossing<SmallExports>): SmallCore {
     },
     ported: () => answered<string[]>(ask(core.ported, '')),
     replay: (request) => answered<HistoryAnswer>(ask(core.replay, request)),
+    landscapeOf: (request) => answered<{ source: GatheredSource } | { unported: string }>(ask(core.landscape_of, request)),
     parseHistory: (text) => answered<HistoryAnswer>(ask(core.parse_history, text)),
     drillDown: (request) => answered<DrillAnswer>(ask(core.drill_down, request)),
     breadcrumb: (request) => answered<Crumb[]>(ask(core.breadcrumb, request)),

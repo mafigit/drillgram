@@ -132,6 +132,39 @@ pub fn replay_json(input: &str) -> String {
     }
 }
 
+#[derive(Deserialize)]
+struct LandscapeRequest {
+    /// The workspace the log starts from; none: the empty one.
+    base: Option<Workspace>,
+    entries: Vec<Value>,
+    workspace: String,
+    name: String,
+}
+
+/// `{base?, entries, workspace, name}` → `{source}` (`landscapeOf` of what the log of that other
+/// workspace adds up to now, J99), `{unported: why}` or `{error}`.
+pub fn landscape_of_json(input: &str) -> String {
+    let request: LandscapeRequest = match serde_json::from_str(input) {
+        Ok(request) => request,
+        Err(error) => {
+            return json!({ "error": format!("the request is no log of a named workspace: {error}") })
+                .to_string();
+        }
+    };
+    let mut history = request.base.map_or_else(History::empty, History::start);
+    match history.replay(&request.entries) {
+        Ok(()) => {
+            let source =
+                crate::gather::landscape_of(history.now(), &request.workspace, &request.name);
+            let said = serde_json::to_string(&source).expect("a landscape is JSON");
+            format!(r#"{{"source":{said}}}"#)
+        }
+        Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
+            json!({ "unported": why }).to_string()
+        }
+    }
+}
+
 /// A saved history's text → `{history}`, `{refused: why}` (`parseHistory` throws) or `{unported}`.
 pub fn parse_history_json(input: &str) -> String {
     match History::parse(input) {
@@ -227,6 +260,13 @@ pub unsafe extern "C" fn ported(ptr: *const u8, len: usize) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn replay(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, replay_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn landscape_of(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, landscape_of_json) }
 }
 
 /// # Safety

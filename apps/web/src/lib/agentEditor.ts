@@ -75,7 +75,7 @@ import {
 // OCL's parser and evaluator (J72: not before a workspace opens): the agent's tools are loaded
 // when an agent connects, and with them OCL, in place for `check_diagram` too.
 import { checkConstraints, parseOcl } from '@drillgram/model/ocl'
-import type { Decision, Diagram, IconSetDetails, DiagramFile, Interaction, DiagramLayout, GatheredSource, ElementKind, ModelObject, ObjectDetails, Point, SysmlConnection, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Decision, Diagram, IconSetDetails, DiagramFile, Interaction, DiagramLayout, ElementKind, ModelObject, ObjectDetails, Point, SysmlConnection, SysmlElement, SysmlView, SysmlViewChange, UmlAttribute, StateChange, TimeConstraint, UmlConnection, UmlElement, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 
 /** The hints of a profile (UML 15/15), which apply_stereotype returns for the box. */
@@ -90,6 +90,7 @@ import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey } from '../export/key'
 import type { AgentTool } from './agentProtocol'
+import type { Landscapes } from './landscapes'
 import { loadD2Reader, readDiagramText } from './pastedKind'
 import { runTutorialTool } from './agentTutorials'
 import { landed, landingPlace } from '../session/landing'
@@ -140,7 +141,7 @@ export interface AgentEditor {
   /** The workspaces the user can open, but the open one (J99). */
   otherWorkspaces: () => Promise<{ id: string; name: string }[]>
   /** What those workspaces say now (J99, lib/landscapes.ts). */
-  readLandscapes: (chosen: { workspace: string; name: string }[]) => Promise<{ sources: GatheredSource[]; unread: string[] }>
+  readLandscapes: (chosen: { workspace: string; name: string }[]) => Promise<Landscapes>
   /** The lesson of a tutorial beside the canvas and the open workspace's id (Tutorial 3/11): what the tutorial tools work on. */
   tutorials?: Pick<TutorialTab, 'lesson' | 'workspace'>
   /** The custom icon sets of the workspace and its libraries (#104): what search_icons finds and set_box_icons brings in. */
@@ -1140,8 +1141,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
           return { workspace: found.id, name: found.name }
         })
       }
-      const { sources, unread } = await editor.readLandscapes(chosen)
+      const { sources, unread, later } = await editor.readLandscapes(chosen)
       if (unread.length > 0) throw new Error(`Could not read ${unread.join(', ')}: it is gone, or no longer shared with you.`)
+      if (later) throw new Error(`Could not read ${later.join(', ')}: it holds a change that this version of Drillgram cannot read.`)
       const from = new Set(chosen.map((one) => one.workspace))
       return commit({ type: 'workspacesGathered', view: ROOT_VIEW_ID, sources, ...(update && { update: true as const }) }, () => ({
         sources: workspaceSources(editor.workspace()),

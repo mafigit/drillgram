@@ -26,11 +26,13 @@ pub(crate) struct OtherWorkspace {
 }
 
 /// What the workspaces chosen say now (`readLandscapes`), and the names of those that could not be
-/// read. The sources go into the event as they come: the reducer checks them.
+/// read, those apart whose log holds a change of a later version. The sources go into the event as they come: the reducer checks them.
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Landscapes {
     pub sources: Vec<Value>,
     pub unread: Vec<String>,
+    #[serde(default)]
+    pub later: Vec<String>,
 }
 
 /// An icon of the app's own library (`virtual:tech-icons`), as the client lists them.

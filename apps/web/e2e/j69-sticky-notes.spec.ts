@@ -101,7 +101,7 @@ test('J69 A sticky note is its Markdown alone, without a title', async ({ editor
 
   // A double-click opens its text in place, with nothing of the card over the field.
   await note.getByRole('listitem').dblclick()
-  const field = note.getByRole('textbox', { name: 'Description' })
+  const field = editor.writingOn(note).getByRole('textbox', { name: 'Description' })
   await expect(field).toBeFocused()
   await expect(note.getByTestId('resize-bottom-right')).toHaveCount(0)
   await expect(note.getByTestId('connection-handle')).toBeHidden()
@@ -165,14 +165,15 @@ test('J69 While a note is dragged over a shape, the shape shows that it takes it
   await editor.open()
   const checkout = await editor.addElement('Box', 'Checkout')
   await addNote(page, 'Ask legal')
+  await editor.takesHands()
   const [from, to] = [await boxOf(editor.element('Ask legal')), await boxOf(checkout)]
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
   await page.mouse.down()
   await page.mouse.move(from.x + from.width / 2 + 3, from.y + from.height / 2)
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 })
-  await expect(checkout.locator('[data-takes-note]')).toHaveCount(1)
+  await editor.expectTakesNote(checkout)
   await page.mouse.up()
-  await expect(checkout.locator('[data-takes-note]')).toHaveCount(0)
+  await editor.expectTakesNote(checkout, false)
 })
 
 test('J69 A sticky note that lies on a shape of a Miro board comes in stuck on it', async ({ editor, page, consoleErrors }) => {
@@ -257,17 +258,17 @@ test('J69 A sticky note takes no icons, and another colour of paper', async ({ e
   const note = editor.element('Ask legal')
   await note.click()
   await expect(note.getByRole('button', { name: 'Icons' })).toHaveCount(0)
-  await expect(note.locator('[data-fill="yellow"]')).toHaveCount(1)
+  await editor.expectFill(note, 'yellow')
 
   await note.getByRole('button', { name: 'Colour' }).click()
   await note.getByRole('button', { name: 'Green' }).click()
-  await expect(note.locator('[data-fill="green"]')).toHaveCount(1)
+  await editor.expectFill(note, 'green')
   await expect(note.getByRole('button', { name: 'Green' })).toHaveCount(0)
 
   await editor.openHistory()
   await expect(editor.changes.nth(1)).toContainText('Coloured "Ask legal" green')
   await page.reload()
-  await expect(editor.element('Ask legal').locator('[data-fill="green"]')).toHaveCount(1)
+  await editor.expectFill(editor.element('Ask legal'), 'green')
   expect(consoleErrors).toEqual([])
 })
 

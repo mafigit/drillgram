@@ -122,6 +122,6 @@ test('J56 Another shape has no columns, and a table without any says how to add 
   await edit.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Database' })
   await expect(edit.getByRole('group', { name: 'Columns' })).toHaveCount(0)
   await edit.getByRole('button', { name: 'Save' }).click()
-  await expect(events.getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+  await editor.expectShape(events, 'cylinder')
   await expect(events).not.toContainText('No columns yet')
 })

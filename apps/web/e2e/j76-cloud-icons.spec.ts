@@ -43,10 +43,10 @@ test('J76 Each cloud has a library of its icons; a shape from it is its icon wit
   await form.getByRole('textbox', { name: 'Title' }).fill('Resize images')
   await page.keyboard.press('Enter')
   const lambda = editor.element('Resize images')
-  await expect(lambda.getByTestId('card-shape')).toHaveAttribute('data-shape', 'icon')
+  await editor.expectShape(lambda, 'icon')
   const icon = lambda.getByRole('img', { name: 'AWS Lambda' })
   await expect(icon).toBeVisible()
-  await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  await editor.expectIconDrawn(lambda, 'AWS Lambda')
   const at = (await icon.boundingBox())!
   const name = (await lambda.getByText('Resize images', { exact: true }).boundingBox())!
   expect(at.width).toBeGreaterThanOrEqual(40)
@@ -54,7 +54,7 @@ test('J76 Each cloud has a library of its icons; a shape from it is its icon wit
   expect(Math.abs(at.x + at.width / 2 - (name.x + name.width / 2))).toBeLessThan(4)
   // No outline until the card is selected.
   await editor.canvas.click({ position: { x: 5, y: 200 } })
-  await expect(editor.outlineOf(lambda)).toHaveCSS('stroke', 'none')
+  await editor.expectEdge(lambda, false)
 
   await editor.addShape('Google Cloud', 'Cloud Run', 'API')
   await expect(editor.element('API').getByRole('img', { name: 'Cloud Run' })).toBeVisible()
@@ -87,7 +87,7 @@ test('J76 Any box can be an icon node: a dashed square until it has its icon', a
   await editor.openBoxStyle(form)
   await form.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Icon' })
   await form.getByRole('button', { name: 'Save' }).click()
-  await expect(db.getByTestId('card-shape')).toHaveAttribute('data-shape', 'icon')
+  await editor.expectShape(db, 'icon')
   await expect(db.getByTestId('icon-placeholder')).toBeVisible()
 
   await editor.openIconPicker('Orders DB')

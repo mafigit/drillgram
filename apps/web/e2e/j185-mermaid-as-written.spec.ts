@@ -43,11 +43,11 @@ test('J185 A Mermaid flowchart comes in with its fills, dotted and dashed arrows
   await closeReport(page, '3 boxes and 3 connections came in, laid out by Drillgram. Left out: the direction "LR" and 1 click action.')
 
   // Each node keeps its shape and its fill, the nearest of ours.
-  await expect(editor.element('Cart').locator('[data-fill="green"]')).toHaveCount(1)
-  await expect(editor.element('Pay').locator('[data-fill="red"]')).toHaveCount(1)
-  await expect(editor.element('Pay').getByTestId('card-shape')).toHaveAttribute('data-shape', 'stadium')
-  await expect(editor.element('Mail').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
-  await expect(editor.element('Mail').locator('[data-fill]')).toHaveCount(0)
+  await editor.expectFill(editor.element('Cart'), 'green')
+  await editor.expectFill(editor.element('Pay'), 'red')
+  await editor.expectShape(editor.element('Pay'), 'stadium')
+  await editor.expectShape(editor.element('Mail'), 'cylinder')
+  await editor.expectFill(editor.element('Mail'), undefined)
 
   // The arrows: with their text, dotted where drawn so, dashed and blue as the linkStyle says.
   await expect(editor.relationship('pays')).toHaveCount(1)
@@ -67,11 +67,11 @@ test('J185 A class diagram brings its namespace as a frame and its note as a sti
   await importMermaid(page, editor, ORDERING)
   await closeReport(page, '3 boxes, 1 connection and 1 frame came in, laid out by Drillgram. Nothing was left out.')
   await expect(editor.group('Ordering')).toBeVisible()
-  await expect(editor.element('Prices include VAT').getByTestId('card-shape')).toHaveAttribute('data-shape', 'stickyNote')
+  await editor.expectShape(editor.element('Prices include VAT'), 'stickyNote')
 
   await importMermaid(page, editor, DOOR)
   await closeReport(page, 'came in, laid out by Drillgram. Nothing was left out.')
-  await expect(editor.element('Beeps after a minute').getByTestId('card-shape')).toHaveAttribute('data-shape', 'stickyNote')
+  await editor.expectShape(editor.element('Beeps after a minute'), 'stickyNote')
   // Stuck on its state: it lies on it.
   const [note, ajar] = await Promise.all(['Beeps after a minute', 'Ajar'].map(async (name) => (await editor.element(name).boundingBox())!))
   expect(note.x).toBeLessThan(ajar.x + ajar.width)

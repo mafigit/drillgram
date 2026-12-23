@@ -95,25 +95,24 @@ test('J181 What a drawing has no shape of ours for comes in drawn, marked red, a
 
   // "API" is a box of ours; the database is one card that shows its figures as they were drawn,
   // and the arrow bound to one of its figures joins that card.
-  await expect(editor.element('API').getByTestId('card-drawing')).toHaveCount(0)
+  await expect(await editor.drawingOf(editor.element('API'))).toHaveCount(0)
   const db = editor.element('Orders DB')
-  const drawn = db.getByTestId('card-drawing')
+  const drawn = await editor.drawingOf(db)
   await expect(drawn).toBeVisible()
-  await expect(drawn.locator('ellipse')).toHaveCount(2)
-  await expect(drawn.locator('path')).toHaveCount(2)
-  await expect(drawn.locator('text')).toHaveText('Orders DB')
+  await expect(editor.figuresOf(drawn, 'ellipse')).toHaveCount(2)
+  await expect(editor.figuresOf(drawn, 'path')).toHaveCount(2)
+  await expect(editor.figuresOf(drawn, 'text')).toHaveText('Orders DB')
   await expect(editor.line('API to Orders DB')).toHaveCount(1)
   // Marked red, with the button that makes it one of ours.
   await expect(db).toHaveAttribute('data-drawn', 'true')
-  await expect(drawn).toHaveCSS('outline-style', 'dashed')
-  await expect(drawn).toHaveCSS('outline-color', 'rgb(220, 38, 38)')
+  await editor.expectMarkedRed(db)
   await expect(editor.element('API')).not.toHaveAttribute('data-drawn', 'true')
 
   // The scribble, the image and the loose line come in drawn too, each where the drawing has it.
-  await expect(editor.element('Drawing').getByTestId('card-drawing').locator('path')).toHaveCount(1)
-  await expect(editor.element('Image').getByTestId('card-drawing').locator('image')).toHaveAttribute('href', DOT)
-  await expect(editor.element('Line').getByTestId('card-drawing').locator('path')).toHaveCount(1)
-  await expect(editor.element('Notes').getByTestId('card-shape')).toHaveAttribute('data-shape', 'text')
+  await expect(editor.figuresOf(await editor.drawingOf(editor.element('Drawing')), 'path')).toHaveCount(1)
+  await expect((await editor.drawingOf(editor.element('Image'))).locator('image')).toHaveAttribute('href', DOT)
+  await expect(editor.figuresOf(await editor.drawingOf(editor.element('Line')), 'path')).toHaveCount(1)
+  await editor.expectShape(editor.element('Notes'), 'text')
   // The line lies under "Notes", as drawn: below the middle of its words, across them.
   const [notes, under] = await Promise.all(['Notes', 'Line'].map(async (name) => (await editor.element(name).boundingBox())!))
   expect(under.y).toBeGreaterThan(notes.y + notes.height / 2)
@@ -124,9 +123,9 @@ test('J181 What a drawing has no shape of ours for comes in drawn, marked red, a
   // Converted, it is the shape picked: its name, its place and its line stay; it is red no more.
   const before = (await db.boundingBox())!
   await editor.convertDrawing('Orders DB', 'Database (Basic)')
-  await expect(db.getByTestId('card-drawing')).toHaveCount(0)
+  await expect(await editor.drawingOf(db)).toHaveCount(0)
   await expect(db).not.toHaveAttribute('data-drawn', 'true')
-  await expect(db.getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+  await editor.expectShape(db, 'cylinder')
   await expect(editor.line('API to Orders DB')).toHaveCount(1)
   const after = (await db.boundingBox())!
   expect(Math.abs(after.x - before.x)).toBeLessThan(2)
@@ -137,12 +136,12 @@ test('J181 What a drawing has no shape of ours for comes in drawn, marked red, a
 
   // One undo takes it back to the drawing; redo converts it again; kept over a reload.
   await editor.undo()
-  await expect(db.getByTestId('card-drawing')).toBeVisible()
+  await expect(await editor.drawingOf(db)).toBeVisible()
   await editor.redo()
-  await expect(db.getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+  await editor.expectShape(db, 'cylinder')
   await page.reload()
-  await expect(editor.element('Orders DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
-  await expect(editor.element('Drawing').getByTestId('card-drawing')).toBeVisible()
+  await editor.expectShape(editor.element('Orders DB'), 'cylinder')
+  await expect(await editor.drawingOf(editor.element('Drawing'))).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
 
@@ -156,7 +155,7 @@ test('J181 Every kind is offered to convert a drawing to, and none of them is ma
   await expect(dialog.getByRole('option', { name: 'Box (Basic)', exact: true })).not.toHaveAttribute('aria-disabled', 'true')
   await dialog.getByRole('option', { name: 'Box (Basic)', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(editor.element('Drawing').getByTestId('card-drawing')).toHaveCount(0)
+  await expect(await editor.drawingOf(editor.element('Drawing'))).toHaveCount(0)
   await expect(editor.element('Drawing')).not.toHaveAttribute('data-drawn', 'true')
   expect(consoleErrors).toEqual([])
 })
@@ -186,11 +185,11 @@ test('J181 A text with blank lines in it lies as in the drawing, inside the card
     'Nothing was left out.',
   )
   const card = editor.element('Orders Kept Nightly')
-  const drawn = card.getByTestId('card-drawing')
-  await expect(drawn.locator('ellipse')).toHaveCount(2)
+  const drawn = await editor.drawingOf(card)
+  await expect(editor.figuresOf(drawn, 'ellipse')).toHaveCount(2)
   const boxOf = async (part: Locator) => (await part.boundingBox())!
-  const lineOf = (words: string) => boxOf(drawn.locator('tspan').filter({ hasText: words }))
-  const [upper, lower, orders, kept, nightly, all] = await Promise.all([boxOf(drawn.locator('ellipse').first()), boxOf(drawn.locator('ellipse').last()), lineOf('Orders'), lineOf('Kept'), lineOf('Nightly'), boxOf(card)])
+  const lineOf = (words: string) => boxOf(editor.figuresOf(drawn, 'line of text').filter({ hasText: words }))
+  const [upper, lower, orders, kept, nightly, all] = await Promise.all([boxOf(editor.figuresOf(drawn, 'ellipse').first()), boxOf(editor.figuresOf(drawn, 'ellipse').last()), lineOf('Orders'), lineOf('Kept'), lineOf('Nightly'), boxOf(card)])
   // As far apart as in the drawing, whose ellipses say how large it is shown.
   const scale = (lower.y - upper.y) / (bottom - top)
   expect((kept.y - orders.y) / scale).toBeCloseTo(2 * row, 0)

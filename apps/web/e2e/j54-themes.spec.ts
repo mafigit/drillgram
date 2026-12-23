@@ -27,8 +27,8 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
   // Solarized Dark: its ground (base03) under the app, and a card on its lighter ground (base02).
   await choose('Solarized Dark')
   await expect.poll(ground).toBe('rgb(0, 43, 54)')
-  const card = editor.shapeOf(editor.element('Online Shop'))
-  await expect(card).toHaveCSS('background-color', 'rgb(7, 54, 66)')
+  const card = () => editor.groundOf(editor.element('Online Shop'))
+  await expect.poll(card).toBe('rgb(7, 54, 66)')
   await expect(page.locator('html')).toHaveClass(/dark/)
   const darkCanvas = await canvas()
 
@@ -48,7 +48,7 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
   // Catppuccin Mocha: its base under the app, a card on surface0, a dark theme.
   await choose('Catppuccin Mocha')
   await expect.poll(ground).toBe('rgb(30, 30, 46)')
-  await expect(card).toHaveCSS('background-color', 'rgb(49, 50, 68)')
+  await expect.poll(card).toBe('rgb(49, 50, 68)')
   await expect(page.locator('html')).toHaveClass(/dark/)
 
   // Catppuccin Latte: its base under the app, no dark theme.
@@ -78,7 +78,7 @@ test('J54 Muted text keeps 4.5:1 in every theme', async ({ editor, page }) => {
       probe.remove()
       return colour
     }, token)
-  const externalCard = () => editor.shapeOf(editor.element('Card Processor')).evaluate((shape) => getComputedStyle(shape).backgroundColor)
+  const externalCard = () => editor.groundOf(editor.element('Card Processor'))
   const contrasts = () =>
     page.evaluate(() => {
       // A canvas pixel turns any colour (oklch, hex) into sRGB.

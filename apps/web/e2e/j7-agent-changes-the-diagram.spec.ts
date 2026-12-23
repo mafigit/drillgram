@@ -824,10 +824,10 @@ test('J7 An agent colours boxes and frames, resizes a card, sticks a note and ta
 
     // A box's colour (J70).
     await call('set_box_color', { box_id: web.id, color: 'blue' })
-    await expect(editor.element('Web').locator('[data-fill="blue"]')).toHaveCount(1)
+    await editor.expectFill(editor.element('Web'), 'blue')
     expect((await call('read_diagram')).boxes).toEqual(expect.arrayContaining([expect.objectContaining({ id: web.id, fill: 'blue' })]))
     await call('set_box_color', { box_id: web.id, color: null })
-    await expect(editor.element('Web').locator('[data-fill]')).toHaveCount(0)
+    await editor.expectFill(editor.element('Web'), undefined)
 
     // A card's size (J68), refused where it would reach another card.
     await call('resize_box', { box_id: web.id, width: 300, height: 160 })
@@ -851,11 +851,11 @@ test('J7 An agent colours boxes and frames, resizes a card, sticks a note and ta
     // A frame's colour and opacity (J86).
     const prod = await call('group_boxes', { box_ids: [api.id], name: 'prod', color: 'blue', opacity: 40 })
     expect(prod).toMatchObject({ colour: 'blue', opacity: 40 })
-    await expect(editor.group('prod')).toHaveCSS('border-top-color', 'rgb(37, 99, 235)')
-    await expect(editor.groupFill('prod')).toHaveCSS('opacity', '0.4')
+    await expect.poll(async () => (await editor.frameLook(editor.group('prod'))).line).toBe('rgb(37, 99, 235)')
+    await expect.poll(async () => (await editor.groupFill('prod'))?.opacity).toBe(0.4)
     await call('edit_group', { group_id: prod.id, color: '', opacity: 100 })
     await expect(editor.group('prod')).not.toHaveAttribute('data-colour')
-    await expect(editor.groupFill('prod')).toHaveCSS('opacity', '1')
+    await expect.poll(async () => (await editor.groupFill('prod'))?.opacity).toBe(1)
 
     // A sticky note stuck on a box and taken off it again (J69).
     const note = await call('add_box', { name: 'Ask legal', shape: 'stickyNote' })
@@ -1958,8 +1958,8 @@ test('J7 An agent draws a UML state machine: pseudostates, transitions, a self-t
     const idle = await call('add_box', { name: 'Idle', uml: { metaclass: 'State' } })
     const running = await call('add_box', { name: 'Running', uml: { metaclass: 'State' } })
     const done = await call('add_box', { name: 'Done', uml: { metaclass: 'FinalState' } })
-    await expect(editor.element('Start').getByTestId('card-shape')).toHaveAttribute('data-shape', 'filledCircle')
-    await expect(editor.element('Done').getByTestId('card-shape')).toHaveAttribute('data-shape', 'finalState')
+    await editor.expectShape(editor.element('Start'), 'filledCircle')
+    await editor.expectShape(editor.element('Done'), 'finalState')
     const nameless = await client.callTool({ name: 'add_box', arguments: { name: 'Somewhere', uml: { metaclass: 'Pseudostate', kind: 'nowhere' } } })
     expect(nameless.isError).toBe(true)
 
@@ -2026,7 +2026,7 @@ test('J7 An agent draws UML deployment, package and object diagrams: a node with
     const server = await call('add_box', { name: 'App server', kind: 'deploymentNode', uml: { metaclass: 'Node' } })
     const jar = await call('add_box', { name: 'shop.jar', uml: { metaclass: 'Artifact' } })
     const orders = await call('add_box', { name: 'Orders', kind: 'component' })
-    await expect(editor.element('App server').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cube')
+    await editor.expectShape(editor.element('App server'), 'cube')
     await call('add_relationship', { from: jar.id, to: orders.id, uml: { metaclass: 'Manifestation' } })
     await call('add_relationship', { from: jar.id, to: server.id, uml: { metaclass: 'Deployment' } })
     await expect(editor.umlRelationship('Manifestation')).toHaveAccessibleName(/«manifest»/)
@@ -2048,7 +2048,7 @@ test('J7 An agent draws UML deployment, package and object diagrams: a node with
     await call('set_view_notation', { notation: 'umlPackage' })
     const sales = await call('add_box', { name: 'Sales', uml: { metaclass: 'Package' } })
     const billing = await call('add_box', { name: 'Billing', uml: { metaclass: 'Package' } })
-    await expect(editor.element('Sales').getByTestId('card-shape')).toHaveAttribute('data-shape', 'folder')
+    await editor.expectShape(editor.element('Sales'), 'folder')
     await call('add_relationship', { from: sales.id, to: billing.id, uml: { metaclass: 'PackageImport' } })
     const access = await call('add_relationship', { from: billing.id, to: sales.id, uml: { metaclass: 'PackageImport', visibility: 'private' } })
     expect(access).toMatchObject({ uml: { metaclass: 'PackageImport', visibility: 'private' } })
@@ -2143,8 +2143,8 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
     expect(await call('import_diagram', { format: 'excalidraw', text: JSON.stringify(sketch) })).toMatchObject({
       report: '2 boxes and 1 connection came in, each where the drawing has it. Nothing was left out.',
     })
-    await expect(editor.element('Sketched API').locator('[data-fill="green"]')).toHaveCount(1)
-    await expect(editor.element('Sketched DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'circle')
+    await editor.expectFill(editor.element('Sketched API'), 'green')
+    await editor.expectShape(editor.element('Sketched DB'), 'circle')
     await expect(editor.line('Sketched API to Sketched DB')).toHaveAttribute('data-line', 'dotted')
     expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'excalidraw', text: '{"elements": 1}' } })).isError).toBe(true)
     // Figures Excalidraw groups, which are no shape of ours (J181), come in as one box kept as
@@ -2165,9 +2165,9 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
     const boxNamed = async (name: string) => ((await call('read_diagram')).boxes as Box[]).find((one) => one.name === name)!
     const queued = await boxNamed('Sketched queue')
     expect(queued).toMatchObject({ kind: 'box', svg: { parts: expect.arrayContaining([expect.objectContaining({ type: 'ellipse' })]) } })
-    await expect(editor.element('Sketched queue').getByTestId('card-drawing')).toBeVisible()
+    await expect(await editor.drawingOf(editor.element('Sketched queue'))).toBeVisible()
     expect(await call('change_box_kind', { box_id: queued.id, kind: 'box', shape: 'queue' })).toMatchObject({ id: queued.id, shape: 'queue', dropped: [] })
-    await expect(editor.element('Sketched queue').getByTestId('card-shape')).toHaveAttribute('data-shape', 'queue')
+    await editor.expectShape(editor.element('Sketched queue'), 'queue')
     expect((await boxNamed('Sketched queue')).svg).toBeUndefined()
     // A draw.io diagram (J182): its shapes ours where we have them, its edges connections.
     const drawio = [
@@ -2180,8 +2180,8 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
     expect(await call('import_diagram', { format: 'drawio', text: drawio })).toMatchObject({
       report: '2 boxes and 1 connection came in, each where the diagram has it. Nothing was left out.',
     })
-    await expect(editor.element('Drawn API').locator('[data-fill="green"]')).toHaveCount(1)
-    await expect(editor.element('Drawn DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+    await editor.expectFill(editor.element('Drawn API'), 'green')
+    await editor.expectShape(editor.element('Drawn DB'), 'cylinder')
     await expect(editor.line('Drawn API to Drawn DB: Stores in')).toHaveAttribute('data-line', 'dashed')
     expect((await client.callTool({ name: 'import_diagram', arguments: { format: 'drawio', text: '<mxfile/>' } })).isError).toBe(true)
     // A Mermaid flowchart (J185): as it is written, what it leaves out said in the same words.
@@ -2189,21 +2189,21 @@ test('J7 An agent gathers a landscape from another workspace, imports Docker Com
     expect(await call('import_diagram', { format: 'mermaid', text: told })).toMatchObject({
       report: '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 1 click action.',
     })
-    await expect(editor.element('Told API').locator('[data-fill="green"]')).toHaveCount(1)
+    await editor.expectFill(editor.element('Told API'), 'green')
     await expect(editor.line('Told API to Told DB')).toHaveAttribute('data-line', 'dotted')
     // D2 written anywhere (J186): its shapes and fills, what it leaves out said.
     expect(await call('import_diagram', { format: 'd2', text: 'said: Said API {style.fill: "#bbf7d0"}\nsaid.tooltip: Answers\nsaid -> store\nstore: Said DB {shape: cylinder}' })).toMatchObject({
       report: '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 1 tooltip.',
     })
-    await expect(editor.element('Said API').locator('[data-fill="green"]')).toHaveCount(1)
-    await expect(editor.element('Said DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+    await editor.expectFill(editor.element('Said API'), 'green')
+    await editor.expectShape(editor.element('Said DB'), 'cylinder')
     // PlantUML (J187), read off the main thread: its shapes and fills, what it leaves out said; C4-PlantUML refused.
     const puml = '@startuml\n[Puml API] as api #bbf7d0\ndatabase "Puml DB" as db\napi ..> db : stores\nskinparam shadowing false\n@enduml'
     expect(await call('import_diagram', { format: 'plantuml', text: puml })).toMatchObject({
       report: '2 boxes and 1 connection came in, laid out by Drillgram. Left out: 1 skinparam.',
     })
-    await expect(editor.element('Puml API').locator('[data-fill="green"]')).toHaveCount(1)
-    await expect(editor.element('Puml DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
+    await editor.expectFill(editor.element('Puml API'), 'green')
+    await editor.expectShape(editor.element('Puml DB'), 'cylinder')
     const c4 = '@startuml\n!include <C4/C4_Container>\nPerson(user, "User")\n@enduml'
     const refused = await client.callTool({ name: 'import_diagram', arguments: { format: 'plantuml', text: c4 } })
     expect(refused.isError).toBe(true)
@@ -2334,7 +2334,7 @@ test('J7 An agent defines a stereotype in a profile, applies it to a class with 
     // One change: the profile (applied to the workspace), the stereotype with its tags, the metaclass and the extension.
     const defined = await call('define_stereotype', { profile: 'Persistence', name: 'Entity', extends: ['Class'], tags: [{ name: 'table', type: 'String' }, { name: 'rows', type: 'Integer', defaultValue: '0' }] })
     expect(defined).toMatchObject({ changed: true, profile: { name: 'Persistence', applied: true }, stereotype: { name: 'Entity', extends: ['Class'], tags: [{ name: 'table', type: 'String' }, { name: 'rows', type: 'Integer', defaultValue: '0' }] } })
-    await expect(editor.element('Persistence').getByTestId('card-shape')).toHaveAttribute('data-shape', 'folder')
+    await editor.expectShape(editor.element('Persistence'), 'folder')
     const history = await call('read_history')
     expect(JSON.stringify(history)).toContain('Defined the stereotype «Entity» of the profile \\"Persistence\\", extending Class')
     // Its profile diagram, where the stereotype extends its metaclass.

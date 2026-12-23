@@ -61,16 +61,16 @@ test('J44 The text of a card is Markdown, and the card grows to hold it', async 
 
   // A double-click on the text of a card opens it right there, as it was written.
   await plain.getByText('Just a sentence.').dblclick()
-  const field = plain.getByRole('textbox', { name: 'Description' })
+  const field = editor.writingOn(plain).getByRole('textbox', { name: 'Description' })
   await expect(field).toBeFocused()
   await expect(field).toHaveValue('Just a sentence.')
   const fieldWidth = (await boxOf(field)).width
   // The buttons above it put the marks: the selection made bold, then a list started.
   await field.selectText()
-  await plain.getByRole('button', { name: 'Bold' }).click()
+  await editor.writingOn(plain).getByRole('button', { name: 'Bold' }).click()
   await expect(field).toHaveValue('**Just a sentence.**')
   await expect(field).toBeFocused()
-  await plain.getByRole('button', { name: 'List', exact: true }).click()
+  await editor.writingOn(plain).getByRole('button', { name: 'List', exact: true }).click()
   await expect(field).toHaveValue(/^- \*\*Just a sentence\.\*\*/)
   await field.fill('Now **bold**.')
   await editor.page.keyboard.press('ControlOrMeta+Enter')
@@ -84,7 +84,7 @@ test('J44 The text of a card is Markdown, and the card grows to hold it', async 
   await expect(plain).toContainText('Now bold.')
   // On the name a double-click still renames; below it, on a card without text, it starts one.
   await plain.getByText('Plain', { exact: true }).dblclick()
-  await expect(plain.getByRole('textbox', { name: 'Title' })).toBeFocused()
+  await expect(editor.writingOn(plain).getByRole('textbox', { name: 'Title' })).toBeFocused()
   await editor.page.keyboard.press('Escape')
   const bare = await editor.addElement('Box', 'Bare')
   // The field is as large on the screen however small the diagram is shown.
@@ -94,8 +94,8 @@ test('J44 The text of a card is Markdown, and the card grows to hold it', async 
   await expect.poll(scaleNow).toBeLessThan(zoomBefore * 0.8)
   const bareBox = await boxOf(bare)
   await bare.dblclick({ position: { x: bareBox.width / 2, y: bareBox.height - 12 } })
-  expect(Math.abs((await boxOf(bare.getByRole('textbox', { name: 'Description' }))).width - fieldWidth)).toBeLessThan(2)
-  await bare.getByRole('textbox', { name: 'Description' }).fill('- one\n- two')
+  expect(Math.abs((await boxOf(editor.writingOn(bare).getByRole('textbox', { name: 'Description' }))).width - fieldWidth)).toBeLessThan(2)
+  await editor.writingOn(bare).getByRole('textbox', { name: 'Description' }).fill('- one\n- two')
   await editor.page.keyboard.press('ControlOrMeta+Enter')
   // Zoomed far out a card says its name alone, the selected one too (J9): nearer, its list.
   await editor.page.getByRole('button', { name: 'Zoom in' }).click()

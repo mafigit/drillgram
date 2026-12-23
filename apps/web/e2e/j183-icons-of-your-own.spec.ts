@@ -64,7 +64,7 @@ test('J183 SVG files become a set: a card carries one of them, wherever the work
   await page.keyboard.press('Escape')
   const icon = editor.element('Billing').getByRole('img', { name: 'acme:billing' })
   await expect(icon).toBeVisible()
-  await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  await editor.expectIconDrawn(editor.element('Billing'), 'acme:billing')
   // Nothing of the file ran.
   expect(await page.evaluate(() => (window as { ran?: boolean }).ran)).toBeUndefined()
 
@@ -88,7 +88,7 @@ test('J183 SVG files become a set: a card carries one of them, wherever the work
   }
   const seen = ben.editor.element('Billing').getByRole('img', { name: 'acme:billing' })
   await expect(seen).toBeVisible()
-  await expect.poll(() => seen.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  await ben.editor.expectIconDrawn(ben.editor.element('Billing'), 'acme:billing')
   await ben.editor.openIconPicker('Shipping')
   await ben.editor.iconPicker.getByRole('group', { name: 'Icon set' }).getByRole('button', { name: 'Acme symbols' }).click()
   await expect(ben.editor.iconPicker.getByRole('option')).toHaveCount(1)
@@ -175,7 +175,7 @@ test('J183 The placeholder of an icon that went is as large as the icon was, bes
   await expect(importing).toHaveCount(0)
   await editor.iconPicker.getByRole('option', { name: 'acme:billing' }).click()
   const icon = editor.element('Invoice').getByRole('img', { name: 'acme:billing' })
-  await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  await editor.expectIconDrawn(editor.element('Invoice'), 'acme:billing')
   const was = (await icon.boundingBox())!
 
   await editor.iconPicker.getByRole('button', { name: 'Remove from the workspace' }).click()

@@ -31,10 +31,10 @@ test('J87 A container without a technology gets a hint, which the technology cle
   // writes its description (J44, J66), and the hints stay closed.
   const api = editor.element('API')
   await api.dblclick({ position: { x: 20, y: (await api.boundingBox())!.height - 12 } })
-  await expect(api.getByRole('textbox', { name: 'Description' })).toBeVisible()
+  await expect(editor.writingOn(api).getByRole('textbox', { name: 'Description' })).toBeVisible()
   await expect(editor.hintsPanel).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await expect(api.getByRole('textbox', { name: 'Description' })).toHaveCount(0)
+  await expect(editor.writingOn(api).getByRole('textbox', { name: 'Description' })).toHaveCount(0)
 
   // The marker is small, its press is not: 24 px round its middle take it (WCAG 2.5.8), at full size.
   const zoom = await editor.zoom()

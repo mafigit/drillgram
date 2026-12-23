@@ -52,7 +52,7 @@ test('J154 The header says History, Comments and Decisions as one record; a card
   await editor.fitToScreen()
   await editor.expectFarOut()
   // A box with parts says so in ink: green was the Infrastructure Node's.
-  expect(await inkOf(editor.openButton('Web Shop'))).toBe(await inkOf(page.locator('body')))
+  expect(await editor.openSignInk('Web Shop')).toBe(await inkOf(page.locator('body')))
   await editor.element('Analytics').click()
   const bar = editor.selectedCardToolbar
   await expect(bar.getByRole('button', { name: 'Edit' })).toBeVisible()

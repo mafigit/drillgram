@@ -8,7 +8,7 @@ test('J111 A profile with «Entity» extending Class and its tag table: String, 
 
   // A profile: a package of stereotypes, drawn as a folder, applied to the workspace from the start.
   const persistence = await editor.addShape('UML profile', 'Profile', 'Persistence')
-  await expect(persistence.getByTestId('card-shape')).toHaveAttribute('data-shape', 'folder')
+  await editor.expectShape(persistence, 'folder')
   await editor.openEditForm('Persistence')
   const profileForm = page.getByRole('form', { name: 'Edit box' })
   await expect(profileForm.getByRole('checkbox', { name: 'Applied to the workspace' })).toBeChecked()

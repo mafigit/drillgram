@@ -63,7 +63,7 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await edit.getByRole('group', { name: 'Attributes' }).getByRole('textbox', { name: 'Attribute' }).fill('+number: String')
   await edit.getByRole('button', { name: 'Save' }).click()
   await expect(editor.element('Invoice').getByRole('list', { name: 'Attributes' })).toHaveText('+number: String')
-  await expect(editor.element('Invoice').getByTestId('card-type')).toHaveText('Go struct')
+  await editor.expectType(editor.element('Invoice'), 'Go struct')
 
   // Kept over a reload.
   await page.reload()

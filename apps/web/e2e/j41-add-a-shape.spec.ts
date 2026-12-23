@@ -45,7 +45,7 @@ test('J41 "Add shape" offers each library on a tab; C4 is one of them', async ({
 
   // A C4 element beside it, with its kind on the card; inside it the same shapes are offered.
   const shop = await editor.addElement('Software System', 'Online Shop')
-  await expect(shop.getByTestId('card-type')).toHaveText('Software system')
+  await editor.expectType(shop, 'Software system')
   await editor.connect('Idea', 'Online Shop', 'Shapes')
   await expect(editor.relationship('Shapes')).toBeVisible()
   await editor.drillDown('Online Shop')
@@ -92,7 +92,7 @@ test('J41 The shapes of every library are found by a search', async ({ editor, p
   await expect(form.getByRole('combobox', { name: 'What it is' })).toHaveValue('trait')
   await form.getByRole('textbox', { name: 'Title' }).fill('Repository')
   await page.keyboard.press('Enter')
-  await expect(editor.element('Repository').getByTestId('card-type')).toHaveText('Rust trait')
+  await editor.expectType(editor.element('Repository'), 'Rust trait')
 
   // Opened again, the search starts empty.
   await page.getByRole('button', { name: 'Add shape' }).click()

@@ -23,7 +23,7 @@ test('J36 Icons are attached to a card and stand beside its name', async ({ edit
   // It is on the card, drawn (the picture loaded), inside the card and left of its name.
   const icon = card.getByRole('img', { name: 'PostgreSQL' })
   await expect(icon).toBeVisible()
-  await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  await editor.expectIconDrawn(card, 'PostgreSQL')
   const box = (await card.boundingBox())!
   const at = (await icon.boundingBox())!
   const name = (await card.getByText('Orders', { exact: true }).boundingBox())!
@@ -71,7 +71,7 @@ test('J36 Cloudflare\'s products have their icons: R2, D1, Workers KV', async ({
   await editor.page.keyboard.press('Escape')
   const icon = card.getByRole('img', { name: 'Cloudflare R2' })
   await expect(icon).toBeVisible()
-  await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  await editor.expectIconDrawn(card, 'Cloudflare R2')
 
   // The others are there too.
   await editor.openIconPicker('Uploads')

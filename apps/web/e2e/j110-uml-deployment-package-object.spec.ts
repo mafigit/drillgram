@@ -20,12 +20,12 @@ test('J110 A node with an artifact that manifests a component, a package that im
   // A UML node is C4's deployment node, drawn as UML's 3D box.
   await editor.addUmlShape('UML deployment', 'Node', 'App server')
   await editor.addUmlShape('UML deployment', 'Node', 'DB server')
-  await expect(editor.element('App server').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cube')
+  await editor.expectShape(editor.element('App server'), 'cube')
   await expect(editor.element('App server').getByTestId('card-type')).toHaveText('Deployment node')
   // An artifact: «artifact» over its name, and its sign, a sheet with a folded corner.
   await editor.addUmlShape('UML deployment', 'Artifact', 'shop.jar')
   await expect(editor.element('shop.jar').getByTestId('uml-keywords')).toHaveText('«artifact»')
-  await expect(editor.element('shop.jar').getByTestId('artifact-sign')).toBeVisible()
+  await expect(await editor.signOn(editor.element('shop.jar'), 'artifact-sign')).toBeVisible()
   await editor.addElement('Component', 'Orders')
 
   // The artifact manifests the component and is deployed on the node; the nodes talk over a
@@ -37,9 +37,9 @@ test('J110 A node with an artifact that manifests a component, a package that im
   const manifests = editor.umlRelationship('Manifestation')
   await expect(manifests).toHaveCount(1)
   await expect(manifests).toHaveAccessibleName(/«manifest»/)
-  await expect(manifests.getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(manifests, 'target', 'arrow')
   await expect(editor.umlRelationship('Deployment')).toHaveAccessibleName(/«deploy»/)
-  await expect(editor.umlRelationship('CommunicationPath').getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'none')
+  await editor.expectEndMark(editor.umlRelationship('CommunicationPath'), 'target', 'none')
   await expect(editor.key).toContainText('Node: a 3D box')
   await expect(editor.key).toContainText('Artifact: «artifact»')
   await expect(editor.key).toContainText('Manifestation: «manifest»')
@@ -51,7 +51,7 @@ test('J110 A node with an artifact that manifests a component, a package that im
   await editor.drillDown('App server')
   await expect(editor.boundaryName).toContainText('App server')
   await editor.addUmlShape('UML deployment', 'Execution Environment', 'JVM')
-  await expect(editor.element('JVM').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cube')
+  await editor.expectShape(editor.element('JVM'), 'cube')
   await expect(editor.element('JVM').getByTestId('uml-keywords')).toHaveText('«executionEnvironment»')
   await editor.addExisting('shop.jar')
   expect(await editor.insideBoundary('shop.jar')).toBe(true)
@@ -66,10 +66,10 @@ test('J110 A node with an artifact that manifests a component, a package that im
   await page.keyboard.press('Escape')
   await editor.addUmlShape('UML', 'Package', 'Sales')
   await editor.addUmlShape('UML', 'Package', 'Billing')
-  await expect(editor.element('Sales').getByTestId('card-shape')).toHaveAttribute('data-shape', 'folder')
+  await editor.expectShape(editor.element('Sales'), 'folder')
   await editor.connectAs('Sales', 'Billing', 'Package import')
   await expect(editor.umlRelationship('PackageImport')).toHaveAccessibleName(/«import»/)
-  await expect(editor.umlRelationship('PackageImport').getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(editor.umlRelationship('PackageImport'), 'target', 'arrow')
   await expect(editor.key).toContainText('Package: a folder')
   await expect(editor.key).toContainText('Package import: «import»')
 
@@ -84,7 +84,7 @@ test('J110 A node with an artifact that manifests a component, a package that im
   await editor.addObjectOf('order1', 'Order', { total: '42', paid: 'true' })
   const order1 = editor.element('order1')
   await expect(editor.nameOf(order1)).toHaveText('order1 : Order')
-  expect(await editor.nameOf(order1).evaluate((name) => getComputedStyle(name).textDecorationLine)).toContain('underline')
+  expect(await (await editor.nameDrawnOf(order1)).evaluate((name) => getComputedStyle(name).textDecorationLine)).toContain('underline')
   await expect(order1.getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = 42', 'paid = true'])
   await expect(editor.key).toContainText('Object: name : Class, its slots')
 
@@ -111,7 +111,7 @@ test('J110 A node with an artifact that manifests a component, a package that im
 
   await editor.views.first().click()
   await expect(editor.notation).toHaveAccessibleName('Notation: UML deployment diagram')
-  await expect(editor.element('App server').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cube')
+  await editor.expectShape(editor.element('App server'), 'cube')
   await expect(editor.umlRelationship('Manifestation')).toHaveCount(1)
   const deployment = await text(await editor.exportAs('PlantUML'))
   expect(deployment).toContain('\nnode "App server" as Appserver\n')
@@ -132,6 +132,6 @@ test('J110 Keywords too long for a node end in "…" inside it', async ({ editor
   const [around, line] = [(await card.boundingBox())!, (await keywords.boundingBox())!]
   expect(line.x).toBeGreaterThanOrEqual(around.x)
   expect(line.x + line.width).toBeLessThanOrEqual(around.x + around.width)
-  expect(await keywords.evaluate((said) => said.scrollWidth > said.clientWidth && getComputedStyle(said).textOverflow)).toBe('ellipsis')
+  await editor.expectCut(card, 'uml-keywords')
   expect(consoleErrors).toEqual([])
 })

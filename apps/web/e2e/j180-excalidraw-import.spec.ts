@@ -127,15 +127,15 @@ test('J180 An Excalidraw drawing comes in as it was drawn', async ({ editor, pag
   // Every shape and text is a box on the open diagram, beside what was there; the scribble one kept
   // as drawn (J181); what was deleted in the drawing does not come.
   for (const name of ['Cart', 'Pay', 'Paid?', 'Notes', 'Ask legal', 'Already here']) await expect(editor.element(name)).toBeVisible()
-  await expect(editor.element('Drawing').getByTestId('card-drawing')).toBeVisible()
+  await expect(await editor.drawingOf(editor.element('Drawing'))).toBeVisible()
   await expect(editor.element('Checkout')).toHaveCount(0)
 
   // Each keeps its look: its outline and its colour.
-  await expect(editor.element('Pay').getByTestId('card-shape')).toHaveAttribute('data-shape', 'circle')
-  await expect(editor.element('Paid?').getByTestId('card-shape')).toHaveAttribute('data-shape', 'diamond')
-  await expect(editor.element('Notes').getByTestId('card-shape')).toHaveAttribute('data-shape', 'text')
-  await expect(editor.element('Cart').locator('[data-fill="blue"]')).toHaveCount(1)
-  await expect(editor.element('Pay').locator('[data-fill]')).toHaveCount(0)
+  await editor.expectShape(editor.element('Pay'), 'circle')
+  await editor.expectShape(editor.element('Paid?'), 'diamond')
+  await editor.expectShape(editor.element('Notes'), 'text')
+  await editor.expectFill(editor.element('Cart'), 'blue')
+  await editor.expectFill(editor.element('Pay'), undefined)
 
   // The frame is a frame round the same cards, with its name.
   await expect(editor.group('Checkout')).toBeVisible()
@@ -159,8 +159,8 @@ test('J180 An Excalidraw drawing comes in as it was drawn', async ({ editor, pag
   // A box keeps its size where its text fits: the diamond is taller than the box.
   expect(paid.height).toBeGreaterThan(cart.height)
   // The sticky note is a sticky note of its paper, where the drawing has it: right of the diamond, level with it.
-  await expect(editor.element('Ask legal').getByTestId('card-shape')).toHaveAttribute('data-shape', 'stickyNote')
-  await expect(editor.element('Ask legal').locator('[data-fill="red"]')).toHaveCount(1)
+  await editor.expectShape(editor.element('Ask legal'), 'stickyNote')
+  await editor.expectFill(editor.element('Ask legal'), 'red')
   const note = (await editor.element('Ask legal').boundingBox())!
   expect(note.x).toBeGreaterThan(paid.x + paid.width)
   expect(Math.abs(note.y - paid.y)).toBeLessThan(4)
@@ -245,7 +245,7 @@ test('J180 A drawing whose shapes lie on each other comes in as drawn: not sprea
   await closeReport(page, '4 boxes came in, each where the drawing has it. Nothing was left out.')
 
   // The box and its shadows are one box of our stacked shape.
-  await expect(editor.element('Service').getByTestId('card-shape')).toHaveAttribute('data-shape', 'processes')
+  await editor.expectShape(editor.element('Service'), 'processes')
   await expect(editor.element('Rectangle')).toHaveCount(0)
   const [service, notes, body, far] = await Promise.all(['Service', 'Notes', 'Runs over the edge of its box', 'Far'].map(async (name) => (await editor.element(name).boundingBox())!))
   // As far apart as drawn, for the size they are drawn (the stack is 136 wide, "Far" 1,000 to its right): not spread.

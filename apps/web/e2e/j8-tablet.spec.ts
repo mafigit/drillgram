@@ -42,7 +42,7 @@ test('J8 A tap selects a card and offers what can be done with it; a double tap 
   await expect(form).toHaveCount(0)
 
   await editor.doubleTap('Analytics')
-  await expect(editor.element('Analytics').getByRole('textbox')).toBeFocused()
+  await expect(editor.writingOn(editor.element('Analytics')).getByRole('textbox')).toBeFocused()
   expect(consoleErrors).toEqual([])
 })
 
@@ -52,7 +52,7 @@ test('J8 A double tap on a slow tablet still writes on the card: the second tap 
   await expect(editor.element('Analytics')).toBeVisible()
   // A slow tablet: the first tap keeps the page busy for 600 ms, longer than a double tap's half second.
   await editor.doubleTap('Analytics', { busy: 600 })
-  await expect(editor.element('Analytics').getByRole('textbox')).toBeFocused()
+  await expect(editor.writingOn(editor.element('Analytics')).getByRole('textbox')).toBeFocused()
   expect(consoleErrors).toEqual([])
 })
 
@@ -66,7 +66,7 @@ test('J8 A tap on a card, a press elsewhere, then a tap on the card again is no 
   await page.keyboard.press('Escape')
   await editor.element('Shop').tap()
   await editor.expectSelected(editor.element('Shop'))
-  await expect(editor.element('Shop').getByRole('textbox')).toHaveCount(0)
+  await expect(editor.writingOn(editor.element('Shop')).getByRole('textbox')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
 

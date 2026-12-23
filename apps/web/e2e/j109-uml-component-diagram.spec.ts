@@ -38,22 +38,22 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   await editor.addShape('UML component', 'Component', 'Checkout')
   await editor.addShape('UML component', 'Component', 'Order Service')
   await expect(editor.element('Checkout').getByTestId('uml-keywords')).toHaveText('«component»')
-  await expect(editor.element('Order Service').getByTestId('component-icon')).toBeVisible()
+  await expect(await editor.signOn(editor.element('Order Service'), 'component-icon')).toBeVisible()
 
   // A port each, on its component's border: Checkout's requires IOrders, the Order Service's provides it.
   const orders = await editor.addPort('Checkout', 'orders', { required: 'IOrders' })
   const api = await editor.addPort('Order Service', 'api', { type: 'OrdersApi', provided: 'IOrders' })
-  await expect(api.getByTestId('port-name')).toHaveText('api : OrdersApi')
+  await expect(await editor.portNameOf(api)).toHaveText('api : OrdersApi')
   expect(onBorder(await offset(orders, editor.element('Checkout')))).toBe(true)
   expect(onBorder(await offset(api, editor.element('Order Service')))).toBe(true)
-  await expect(orders.getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
-  await expect(api.getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IOrders')
+  await editor.expectInterface(orders, 'required', 'IOrders')
+  await editor.expectInterface(api, 'provided', 'IOrders')
 
   // An assembly joins them: a ball and a socket in the middle of the line.
   await editor.connectAs('orders', 'api', 'AssemblyConnector', { label: 'IOrders' })
   const connectors = editor.umlRelationship('Connector')
   await expect(connectors).toHaveCount(1)
-  await expect(connectors.getByTestId('uml-assembly')).toHaveCount(1)
+  await expect(await editor.signOn(connectors, 'uml-assembly')).toHaveCount(1)
 
   // The key says what each sign is.
   await expect(editor.key).toContainText('Component: «component» and its icon')
@@ -71,9 +71,9 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   await page.reload()
   await expect(editor.notation).toHaveAccessibleName('Notation: UML component diagram')
   await expect(editor.umlRelationship('Connector')).toHaveCount(1)
-  await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+  await expect(await editor.signOn(editor.umlRelationship('Connector'), 'uml-assembly')).toHaveCount(1)
   await expect.poll(() => offset(editor.element('orders'), editor.element('Checkout'))).toEqual(before)
-  await expect(editor.element('api').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IOrders')
+  await editor.expectInterface(editor.element('api'), 'provided', 'IOrders')
 
   // PlantUML writes it as a component diagram: the ports in their components, the interfaces as a
   // lollipop and a socket, the assembly as PlantUML's ball and socket.
@@ -105,10 +105,10 @@ test('J109 Two components with ports, one providing and one requiring an interfa
   await editor.addView('Read back', { empty: true })
   await editor.importDiagram('D2', d2)
   await expect(editor.element('Checkout').getByTestId('uml-keywords')).toHaveText('«component»')
-  await expect(editor.element('api').getByTestId('port-name')).toHaveText('api : OrdersApi')
-  await expect(editor.element('api').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IOrders')
-  await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
-  await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+  await expect(await editor.portNameOf(editor.element('api'))).toHaveText('api : OrdersApi')
+  await editor.expectInterface(editor.element('api'), 'provided', 'IOrders')
+  await editor.expectInterface(editor.element('orders'), 'required', 'IOrders')
+  await expect(await editor.signOn(editor.umlRelationship('Connector'), 'uml-assembly')).toHaveCount(1)
   // D2 keeps the box a port is on (#43): the ports come back on their components' borders, as from XMI.
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.element('Checkout')))).toBe(true)
   await expect.poll(async () => onBorder(await offset(editor.element('api'), editor.element('Order Service')))).toBe(true)
@@ -160,7 +160,7 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   await expect(editor.notation).toHaveAccessibleName('Notation: UML composite structure diagram')
   await expect(editor.element('orders')).toBeVisible()
   expect(onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
-  await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
+  await editor.expectInterface(editor.element('orders'), 'required', 'IOrders')
 
   // A part with a port; the component's port delegates to it.
   await page.getByRole('button', { name: 'Add shape' }).click()
@@ -180,7 +180,7 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   // One more port of the component, added on its frame from the frame's "More actions", as on its card.
   const audit = await editor.addPortOnFrame('audit', { provided: 'IAudit' })
   expect(onBorder(await offset(audit, editor.boundary))).toBe(true)
-  await expect(audit.getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IAudit')
+  await editor.expectInterface(audit, 'provided', 'IAudit')
 
   // The frame grows around its parts, and the port stays on it.
   await editor.move('engine', { x: 260, y: 200 })
@@ -213,7 +213,7 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   await expect(editor.element('orders')).toBeVisible()
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.element('Checkout')))).toBe(true)
   await expect.poll(async () => onBorder(await offset(editor.element('api'), editor.element('Order Service')))).toBe(true)
-  await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+  await expect(await editor.signOn(editor.umlRelationship('Connector'), 'uml-assembly')).toHaveCount(1)
   expect(consoleErrors).toEqual([])
 })
 

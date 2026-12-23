@@ -139,8 +139,9 @@ export const DISPLAY_LIST: CanvasParts = {
   farLabels: none(NOT_YET),
 
   card: '.canvas-card',
-  cardName: none('its words are not told apart from the card\'s other words'),
-  shape: none(AS_PAINTED),
+  cardName: '[data-card-name]:not([data-piece])',
+  // The card itself: as large as what is painted of it, and with its words.
+  shape: '.canvas-card',
   outline: none(AS_PAINTED),
   text: '.canvas-text',
   description: '.canvas-text:not(.is-note)',

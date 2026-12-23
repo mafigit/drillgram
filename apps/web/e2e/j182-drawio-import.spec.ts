@@ -58,9 +58,9 @@ test('J182 A draw.io diagram comes in as it is drawn, what we have no shape for 
 
   // Its shapes are ours where we have them: their outline, fill and place.
   await expect(editor.element('Web App')).toBeVisible()
-  await expect(editor.element('Web App').locator('[data-fill="blue"]')).toHaveCount(1)
-  await expect(editor.element('Orders DB').getByTestId('card-shape')).toHaveAttribute('data-shape', 'cylinder')
-  await expect(editor.element('Notes').getByTestId('card-shape')).toHaveAttribute('data-shape', 'text')
+  await editor.expectFill(editor.element('Web App'), 'blue')
+  await editor.expectShape(editor.element('Orders DB'), 'cylinder')
+  await editor.expectShape(editor.element('Notes'), 'text')
   await expect(editor.group('Backend')).toBeVisible()
   const reads = editor.relationship('Reads from')
   await expect(reads).toHaveAttribute('data-line', 'dashed')
@@ -75,8 +75,8 @@ test('J182 A draw.io diagram comes in as it is drawn, what we have no shape for 
     await expect(editor.element(name)).toHaveAttribute('data-drawn', 'true')
     await expect(editor.element(name).getByRole('button', { name: 'Convert to Drillgram shape' })).toBeVisible()
   }
-  await expect(editor.element('Resize').getByTestId('card-drawing').locator('text')).toHaveText('Resize')
-  await expect(editor.element('Image').getByTestId('card-drawing').locator('image')).toHaveAttribute('href', PIXEL.replace('data:image/png,', 'data:image/png;base64,'))
+  await expect((await editor.drawingOf(editor.element('Resize'))).locator('text')).toHaveText('Resize')
+  await expect((await editor.drawingOf(editor.element('Image'))).locator('image')).toHaveAttribute('href', PIXEL.replace('data:image/png,', 'data:image/png;base64,'))
   await expect(editor.element('Web App')).not.toHaveAttribute('data-drawn', 'true')
   // The other page does not come.
   await expect(editor.element('Elsewhere')).toHaveCount(0)
@@ -100,7 +100,7 @@ test('J182 A packed draw.io file comes in as a plain one; what is no draw.io dia
   await page.getByRole('button', { name: 'Import diagram' }).click()
   await closeReport(page, REPORT)
   await expect(editor.element('Web App')).toBeVisible()
-  await expect(editor.element('Resize').getByTestId('card-drawing')).toBeVisible()
+  await expect(await editor.drawingOf(editor.element('Resize'))).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
 
@@ -118,7 +118,7 @@ test('J182 A .drawio.png brings the diagram it carries; a PNG without one is sai
   await closeReport(page, REPORT)
   expect(await busy()).toEqual(['true', 'false'])
   await expect(editor.element('Web App')).toBeVisible()
-  await expect(editor.element('Resize').getByTestId('card-drawing')).toBeVisible()
+  await expect(await editor.drawingOf(editor.element('Resize'))).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
 

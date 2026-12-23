@@ -8,9 +8,9 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   // The magnifier is grey while nothing is inside a box, in ink once something is (J154: green was
   // the Infrastructure Node's).
   const INK = await page.locator('body').evaluate((body) => getComputedStyle(body).color)
-  await expect(editor.openButton('Online Shop')).not.toHaveCSS('color', INK)
+  await expect.poll(() => editor.openSignInk('Online Shop')).not.toBe(INK)
   await expect(editor.openButton('Online Shop')).toHaveAccessibleName('Open Online Shop')
-  await expect(editor.openButton('Online Shop').getByTestId('has-parts')).toHaveCount(0)
+  await expect(await editor.hasParts('Online Shop')).toHaveCount(0)
 
   // Straight inside: the box is the frame there, not a card.
   await editor.drillDown('Online Shop')
@@ -53,11 +53,11 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await editor.backTo('Overview')
   await expect(editor.title).toHaveText('Overview')
   await expect(editor.element('Online Shop')).toBeVisible()
-  await expect(editor.openButton('Online Shop')).toHaveCSS('color', INK)
+  await expect.poll(() => editor.openSignInk('Online Shop')).toBe(INK)
   await expect(editor.element('Web App')).toHaveCount(0)
   // Not by colour alone: a mark on the magnifier, its name and the key say it too.
   await expect(editor.openButton('Online Shop')).toHaveAccessibleName('Open Online Shop, 1 part')
-  await expect(editor.openButton('Online Shop').getByTestId('has-parts')).toBeVisible()
+  await expect(await editor.hasParts('Online Shop')).toBeVisible()
   await expect(editor.canvas.getByTestId('key-parts')).toHaveText('Has parts')
 
   // From the keyboard: the card with the focus shows it, Enter opens it and Alt+↑ goes back up.

@@ -6,27 +6,27 @@ test('J70 Any card is filled with a colour, and with none again', async ({ edito
   await editor.open()
   const checkout = await editor.addElement('Box', 'Checkout')
   const db = await editor.addShape('Basic', 'Database', 'Orders DB')
-  await expect(checkout.locator('[data-fill]')).toHaveCount(0)
+  await editor.expectFill(checkout, undefined)
 
   await checkout.click()
   await checkout.getByRole('button', { name: 'Colour' }).click()
   await expect(checkout.getByRole('button', { name: 'No colour' })).toHaveAttribute('aria-pressed', 'true')
   await checkout.getByRole('button', { name: 'Blue' }).click()
-  await expect(checkout.locator('[data-fill="blue"]')).toHaveCount(1)
-  await expect(editor.shapeOf(checkout)).toHaveCSS('background-color', 'rgb(191, 219, 254)')
+  await editor.expectFill(checkout, 'blue')
+  await expect.poll(() => editor.groundOf(checkout)).toBe('rgb(191, 219, 254)')
 
   // A shape's outline is filled.
   await db.click()
   await db.getByRole('button', { name: 'Colour' }).click()
   await db.getByRole('button', { name: 'Green' }).click()
-  await expect(db.getByTestId('card-shape').locator('path').first()).toHaveCSS('fill', 'rgb(187, 247, 208)')
+  await expect.poll(() => editor.groundOf(db)).toBe('rgb(187, 247, 208)')
 
   await page.reload()
-  await expect(editor.element('Checkout').locator('[data-fill="blue"]')).toHaveCount(1)
+  await editor.expectFill(editor.element('Checkout'), 'blue')
   await editor.element('Checkout').click()
   await editor.element('Checkout').getByRole('button', { name: 'Colour' }).click()
   await editor.element('Checkout').getByRole('button', { name: 'No colour' }).click()
-  await expect(editor.element('Checkout').locator('[data-fill]')).toHaveCount(0)
+  await editor.expectFill(editor.element('Checkout'), undefined)
 
   await editor.openHistory()
   await expect(editor.changes.nth(2)).toContainText('Coloured "Checkout" blue')
@@ -44,8 +44,8 @@ test('J70 The text of a filled card is dark ink in the dark theme too', async ({
   await checkout.getByRole('button', { name: 'Yellow' }).click()
   await editor.clickCanvas()
   const ink = 'oklch(0.268 0.007 34.298)'
-  await expect(checkout.getByText('Checkout', { exact: true })).toHaveCSS('color', ink)
-  await expect(checkout.getByText('every', { exact: true })).toHaveCSS('color', ink)
+  await expect.poll(() => editor.inkOf(checkout, 'Checkout')).toBe(ink)
+  await expect.poll(() => editor.inkOf(checkout, 'every')).toBe(ink)
 })
 
 test('J70 A locked workspace offers no colours', async ({ editor }) => {

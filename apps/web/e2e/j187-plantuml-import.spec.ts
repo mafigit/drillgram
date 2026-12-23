@@ -36,9 +36,9 @@ test('J187 A PlantUML class diagram comes in as it is written, read off the page
   expect(await busy()).toEqual(['true', 'false'])
 
   // A class with its members, filled as the file says; the note a sticky note; the association red and dashed.
-  await expect(editor.element('Order').locator('[data-fill="blue"]')).toHaveCount(1)
+  await editor.expectFill(editor.element('Order'), 'blue')
   await expect(editor.element('Order').getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveText(['+total: Money'])
-  await expect(editor.element('Checked nightly').getByTestId('card-shape')).toHaveAttribute('data-shape', 'stickyNote')
+  await editor.expectShape(editor.element('Checked nightly'), 'stickyNote')
   const belongs = editor.relationship('belongs to')
   await expect(belongs).toHaveAttribute('data-colour', 'red')
   await expect(belongs).toHaveAttribute('data-line', 'dashed')

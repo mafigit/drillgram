@@ -19,28 +19,13 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
   await form.getByRole('textbox', { name: 'Title' }).fill('Orders DB')
   await page.keyboard.press('Enter')
   const db = editor.element('Orders DB')
-  const shape = db.getByTestId('card-shape')
-  await expect(shape).toHaveAttribute('data-shape', 'cylinder')
-  const look = await editor.shapeOf(db).evaluate((card, words) => {
-    const drawn = card.querySelector('[data-testid="card-shape"]')!.getBoundingClientRect()
-    const box = card.getBoundingClientRect()
-    const name = words!.getBoundingClientRect()
-    const style = getComputedStyle(card)
-    return {
-      // The outline is the card's size; the card has no border or ground of its own.
-      fits: Math.abs(drawn.width - box.width) <= 2 && Math.abs(drawn.height - box.height) <= 2,
-      border: style.borderTopColor,
-      ground: style.backgroundColor,
-      paths: card.querySelectorAll('[data-testid="card-shape"] path').length,
-      // The name keeps clear of the cylinder's top.
-      clear: name.top - box.top,
-    }
-  }, await editor.nameOf(db).elementHandle())
-  expect(look.fits).toBe(true)
-  expect(look.border).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
-  expect(look.ground).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
-  expect(look.paths).toBe(2)
+  await editor.expectShape(db, 'cylinder')
+  // The outline is the card's size, its two lines the body and the rim of its lid; under it lies no
+  // rectangle of the card's own. The name keeps clear of the cylinder's top.
+  const look = await editor.shapeLook(db)
+  expect(look).toMatchObject({ fits: true, lines: 2 })
   expect(look.clear).toBeGreaterThan(24)
+  await editor.expectNoBox(db)
 
   // Any box says its shape in its form, a C4 container too; "Rectangle" is the plain card again.
   await editor.addElement('Container', 'Events')
@@ -50,12 +35,12 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
   await edit.getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Queue' })
   await edit.getByRole('button', { name: 'Save' }).click()
   const events = editor.element('Events')
-  await expect(events.getByTestId('card-shape')).toHaveAttribute('data-shape', 'queue')
+  await editor.expectShape(events, 'queue')
   await expect(events.getByTestId('card-type')).toHaveText('Container')
   await editor.openEditForm('Orders DB')
   await page.getByRole('form', { name: 'Edit box' }).getByRole('combobox', { name: 'Shape' }).selectOption({ label: 'Rectangle' })
   await page.getByRole('form', { name: 'Edit box' }).getByRole('button', { name: 'Save' }).click()
-  await expect(db.getByTestId('card-shape')).toHaveCount(0)
+  await editor.expectShape(db, undefined)
 
   // A person and a piece of code are drawn their own way: no shape to choose.
   await editor.pickShape('Person')
@@ -66,9 +51,9 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
   await editor.connect('Orders DB', 'Events', 'Publishes to')
   await events.click()
   await events.getByRole('button', { name: 'Duplicate' }).click()
-  await expect(editor.element('Events copy').getByTestId('card-shape')).toHaveAttribute('data-shape', 'queue')
+  await editor.expectShape(editor.element('Events copy'), 'queue')
   await page.reload()
-  await expect(editor.element('Events').getByTestId('card-shape')).toHaveAttribute('data-shape', 'queue')
+  await editor.expectShape(editor.element('Events'), 'queue')
   expect(consoleErrors).toEqual([])
 })
 
@@ -90,9 +75,9 @@ test('J53 The Flowchart library has the rest of the shapes; a text has no outlin
   await page.getByRole('list', { name: 'Shapes found' }).getByRole('listitem', { name: 'Add Documents', exact: true }).click()
   await page.getByRole('form', { name: 'New box' }).getByRole('textbox', { name: 'Title' }).fill('Reports')
   await page.keyboard.press('Enter')
-  const reports = editor.element('Reports').getByTestId('card-shape')
-  await expect(reports).toHaveAttribute('data-shape', 'documents')
-  await expect(reports.locator('path')).toHaveCount(3)
+  const reports = editor.element('Reports')
+  await editor.expectShape(reports, 'documents')
+  expect((await editor.shapeLook(reports)).lines).toBe(3)
 
   // A text: nothing is drawn around it until it is selected.
   await page.getByRole('button', { name: 'Add shape' }).click()
@@ -101,12 +86,11 @@ test('J53 The Flowchart library has the rest of the shapes; a text has no outlin
   await page.getByRole('form', { name: 'New box' }).getByRole('textbox', { name: 'Title' }).fill('Only words')
   await page.keyboard.press('Enter')
   const words = editor.element('Only words')
-  await expect(words.getByTestId('card-shape')).toHaveAttribute('data-shape', 'text')
-  const outline = editor.outlineOf(words)
-  await expect(outline).not.toHaveCSS('stroke', 'none')
+  await editor.expectShape(words, 'text')
+  await editor.expectEdge(words, true)
   await editor.canvas.click({ position: { x: 5, y: 200 } })
-  await expect(outline).toHaveCSS('stroke', 'none')
-  await expect(outline).toHaveCSS('fill', 'none')
+  await editor.expectEdge(words, false)
+  await editor.expectNoGround(words)
 
   // The form offers every shape, in the two groups; the shape is kept.
   await editor.openEditForm('Only words')
@@ -116,16 +100,16 @@ test('J53 The Flowchart library has the rest of the shapes; a text has no outlin
   await expect(shape.locator('option')).toHaveCount(89)
   await shape.selectOption({ label: 'Comment' })
   await page.getByRole('form', { name: 'Edit box' }).getByRole('button', { name: 'Save' }).click()
-  await expect(words.getByTestId('card-shape')).toHaveAttribute('data-shape', 'brace')
+  await editor.expectShape(words, 'brace')
   await page.reload()
-  await expect(editor.element('Only words').getByTestId('card-shape')).toHaveAttribute('data-shape', 'brace')
-  await expect(editor.element('Reports').getByTestId('card-shape')).toHaveAttribute('data-shape', 'documents')
+  await editor.expectShape(editor.element('Only words'), 'brace')
+  await editor.expectShape(editor.element('Reports'), 'documents')
 
   // A flowchart that names its shapes brings them along, under any of Mermaid's names for them.
   await editor.importMermaid('flowchart TD\n  a@{ shape: lin-cyl, label: "Archive" } --> b@{ shape: manual-input, label: "Typed in" }\n  c[/Priority\\]')
-  await expect(editor.element('Archive').getByTestId('card-shape')).toHaveAttribute('data-shape', 'disk')
-  await expect(editor.element('Typed in').getByTestId('card-shape')).toHaveAttribute('data-shape', 'manualInput')
-  await expect(editor.element('Priority').getByTestId('card-shape')).toHaveAttribute('data-shape', 'trapezoid')
+  await editor.expectShape(editor.element('Archive'), 'disk')
+  await editor.expectShape(editor.element('Typed in'), 'manualInput')
+  await editor.expectShape(editor.element('Priority'), 'trapezoid')
   expect(consoleErrors).toEqual([])
 })
 
@@ -143,7 +127,7 @@ test('J53 A connector reaches the outline of a shape, not the rectangle around i
   await editor.move('Extract', { x: bubble.x + bubble.width + 200 - right.x, y: bubble.y + (bubble.height - right.height) / 2 - right.y })
   await editor.connect('Speaker', 'Said', 'Asks')
   await editor.connect('Extract', 'Said', 'Quotes')
-  await expect(said.getByTestId('card-shape')).toHaveAttribute('data-shape', 'speechBubble')
+  await editor.expectShape(said, 'speechBubble')
 
   // The arrow from below ends at the bubble's round lower side, not at the corner of its tail's
   // box; the line from the triangle starts at its slanted side.

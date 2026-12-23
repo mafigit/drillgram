@@ -47,19 +47,10 @@ test('J40 Inside an object, its own connections run to its frame', async ({ edit
     const colour = (value: string) => ((probe.style.color = value), getComputedStyle(probe).color)
     const [ink, red] = [colour('var(--foreground)'), colour('var(--destructive)')]
     probe.remove()
-    const all = (testId: string) => [...document.querySelectorAll(`[data-testid="${testId}"]`)]
-    return {
-      ink,
-      red,
-      lines: all('boundary-connector').map((el) => ({ stroke: getComputedStyle(el).stroke, dashed: getComputedStyle(el).strokeDasharray !== 'none' })),
-      labels: all('boundary-relationship').map((el) => getComputedStyle(el).color),
-    }
+    return { ink, red }
   })
-  expect(looks.lines).toEqual([
-    { stroke: looks.ink, dashed: true },
-    { stroke: looks.ink, dashed: true },
-  ])
-  expect(looks.labels).toEqual([looks.ink, looks.ink])
+  const drawn = { line: looks.ink, dashed: true, label: looks.ink }
+  expect(await editor.boundaryLineLooks()).toEqual([drawn, drawn])
   expect(await editor.boundaryArrowLook()).toEqual({ fill: 'none', stroke: looks.ink })
   const words = 'Relationship of the box, not yet of a part'
   await expect(editor.key).toContainText(words)

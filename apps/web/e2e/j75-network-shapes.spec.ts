@@ -33,9 +33,9 @@ test('J75 The Network library draws routers, switches and firewalls as shapes', 
   const perimeter = await editor.addShape('Network', 'Firewall', 'Perimeter')
   const router = await editor.addShape('Network', 'Router', 'Edge router')
   const core = await editor.addShape('Network', 'Switch', 'Core switch')
-  await expect(perimeter.getByTestId('card-shape')).toHaveAttribute('data-shape', 'firewall')
-  await expect(router.getByTestId('card-shape')).toHaveAttribute('data-shape', 'router')
-  await expect(core.getByTestId('card-shape')).toHaveAttribute('data-shape', 'switch')
+  await editor.expectShape(perimeter, 'firewall')
+  await editor.expectShape(router, 'router')
+  await editor.expectShape(core, 'switch')
 
   // Found by what it is for.
   await page.getByRole('button', { name: 'Add shape' }).click()
@@ -43,16 +43,11 @@ test('J75 The Network library draws routers, switches and firewalls as shapes', 
   await page.getByRole('list', { name: 'Shapes found' }).getByRole('listitem', { name: 'Add Wi-Fi access point' }).click()
   await page.getByRole('form', { name: 'New box' }).getByRole('textbox', { name: 'Title' }).fill('Office AP')
   await page.keyboard.press('Enter')
-  await expect(editor.element('Office AP').getByTestId('card-shape')).toHaveAttribute('data-shape', 'accessPoint')
+  await editor.expectShape(editor.element('Office AP'), 'accessPoint')
 
   // The sign on top of a shape (the router's arrows, the firewall's bricks) stays clear of its name.
   for (const name of ['Edge router', 'Perimeter', 'Core switch']) {
-    const look = await editor.shapeOf(editor.element(name)).evaluate((node, words) => {
-      const box = node.getBoundingClientRect()
-      const drawn = node.querySelector('[data-testid="card-shape"]')!.getBoundingClientRect()
-      const title = words!.getBoundingClientRect()
-      return { fits: Math.abs(drawn.width - box.width) <= 2 && Math.abs(drawn.height - box.height) <= 2, lines: node.querySelectorAll('[data-testid="card-shape"] path').length, clear: title.top - box.top }
-    }, await editor.nameOf(editor.element(name)).elementHandle())
+    const look = await editor.shapeLook(editor.element(name))
     expect(look.fits, name).toBe(true)
     expect(look.lines, name).toBeGreaterThan(2)
     expect(look.clear, name).toBeGreaterThan(28)
@@ -72,8 +67,8 @@ test('J75 The Network library draws routers, switches and firewalls as shapes', 
   await shape.selectOption({ label: 'Layer 3 switch' })
   await form.getByRole('button', { name: 'Save' }).click()
   await page.reload()
-  await expect(editor.element('Core switch').getByTestId('card-shape')).toHaveAttribute('data-shape', 'layer3Switch')
-  await expect(editor.element('Perimeter').getByTestId('card-shape')).toHaveAttribute('data-shape', 'firewall')
+  await editor.expectShape(editor.element('Core switch'), 'layer3Switch')
+  await editor.expectShape(editor.element('Perimeter'), 'firewall')
 
   // The export draws the outlines: more than one path per shape, none of them a plain rectangle.
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')

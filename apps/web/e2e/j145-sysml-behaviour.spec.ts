@@ -140,8 +140,8 @@ test('J145 An imported action flow and state machine show in their views; a tran
   const flowLabels = () => flow.evaluateAll((all) => all.map((line) => line.getAttribute('aria-label') ?? '').sort())
   await expect.poll(flowLabels).toContain('enough to refuel: [else]')
   // A send and an accept in SysML's own outlines, as UML draws them: a box pointed at its right, one with a notch at its left; each with its keyword.
-  await expect(editor.element('notify').getByTestId('card-shape')).toHaveAttribute('data-shape', 'tag')
-  await expect(editor.element('tanked').getByTestId('card-shape')).toHaveAttribute('data-shape', 'odd')
+  await editor.expectShape(editor.element('notify'), 'tag')
+  await editor.expectShape(editor.element('tanked'), 'odd')
   await expect(editor.element('notify').getByTestId('sysml-keyword')).toHaveText('«send»')
   await expect(editor.element('tanked').getByTestId('sysml-keyword')).toHaveText('«accept»')
   await expect(editor.key).toContainText('Send action: a box pointed at its right')

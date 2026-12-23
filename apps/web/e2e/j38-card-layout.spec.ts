@@ -4,8 +4,9 @@ import type { Locator } from '@playwright/test'
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox()
   if (!box) throw new Error('Not visible')
-  return { ...box, middle: box.x + box.width / 2, right: box.x + box.width, bottom: box.y + box.height }
+  return placed(box)
 }
+const placed = (box: { x: number; y: number; width: number; height: number }) => ({ ...box, middle: box.x + box.width / 2, right: box.x + box.width, bottom: box.y + box.height })
 
 // J38 How a card is laid out: docs/journeys.md#j38-how-a-card-is-laid-out
 test('J38 A card has its name in the middle, its icon beside it and its type at the bottom', async ({ editor }) => {
@@ -16,7 +17,7 @@ test('J38 A card has its name in the middle, its icon beside it and its type at 
   // The name is in the middle of the card, the description under it, the type on the last line.
   const name = await boxOf(shop.getByText('Online Shop', { exact: true }))
   const description = await boxOf(shop.getByText('Sells books to customers'))
-  const type = await boxOf(shop.getByTestId('card-type'))
+  const type = placed(await editor.typeLineOf(shop))
   await expect(shop.getByTestId('card-type')).toHaveText('Software system')
   for (const line of [name, description, type]) expect(Math.abs(line.middle - card.middle)).toBeLessThan(3)
   expect(name.bottom).toBeLessThanOrEqual(description.y + 1)
@@ -47,12 +48,12 @@ test('J38 A card has its name in the middle, its icon beside it and its type at 
   await expect(provider.getByTestId('card-type')).toHaveText('External system')
   const customer = await editor.addElement('Person', 'Customer')
   await expect(customer.getByTestId('card-type')).toHaveText('Person')
-  const figure = await boxOf(customer.getByTestId('card-figure'))
+  const figure = await boxOf(await editor.figureOf(customer))
   const person = await boxOf(customer)
   expect(Math.abs(figure.middle - person.middle)).toBeLessThan(3)
   expect(figure.y).toBeLessThan(person.y)
   expect(figure.bottom).toBeGreaterThan(person.y)
-  await expect(shop.getByTestId('card-figure')).toHaveCount(0)
+  await expect(await editor.figureOf(shop)).toHaveCount(0)
 })
 
 test('J38 A container says its technology in its type', async ({ editor }) => {

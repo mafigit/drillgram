@@ -124,7 +124,7 @@ package Power {
   await editor.newWorkspace('Imported')
   await editor.importSysml(exported, 'vehicles.sysml')
   await editor.drillDown('Vehicles')
-  await expect(editor.element('Vehicle').locator('[data-fill="blue"]')).toHaveCount(1)
+  await editor.expectFill(editor.element('Vehicle'), 'blue')
   await expect(editor.element('Vehicle').getByRole('list', { name: 'ports' }).getByRole('listitem')).toHaveText(['charge : ChargePort'])
   await expect(editor.element('charge')).toHaveCount(0)
   await expect(editor.element('Engine')).toHaveCount(0)

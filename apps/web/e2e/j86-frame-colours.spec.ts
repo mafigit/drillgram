@@ -14,7 +14,7 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   await editor.groupCards(['Web', 'API'], 'prod')
   const prod = editor.group('prod')
   const fill = (name: string) => editor.groupFill(name)
-  await expect(fill('prod')).toHaveCount(0)
+  await expect.poll(() => fill('prod')).toBeUndefined()
 
   // The form offers no colour and the eight of a connection, and an opacity.
   await prod.getByRole('button', { name: 'Group prod', exact: true }).dblclick()
@@ -32,10 +32,10 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   await expect(edit).toContainText('40%')
   await edit.getByRole('button', { name: 'Save' }).click()
 
-  await expect(prod).toHaveCSS('border-top-color', BLUE)
-  await expect(prod.getByRole('button', { name: 'Group prod', exact: true }).locator('strong')).toHaveCSS('color', BLUE)
-  await expect(fill('prod')).toHaveCSS('background-color', BLUE)
-  await expect(fill('prod')).toHaveCSS('opacity', '0.4')
+  await expect.poll(async () => (await editor.frameLook(prod)).line).toBe(BLUE)
+  expect((await editor.frameLook(prod)).name).toBe(BLUE)
+  await expect.poll(async () => (await fill('prod'))?.colour).toBe(BLUE)
+  await expect.poll(async () => (await fill('prod'))?.opacity).toBe(0.4)
   // The key says the frame as it is drawn: in its colour, by name.
   const entry = (words: string) => editor.key.getByRole('listitem').filter({ hasText: new RegExp(`^\\s*${words.replace(/[()]/g, '\\$&')}\\s*$`) })
   await expect(entry('Group, blue')).toHaveCount(1)
@@ -44,13 +44,13 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
 
   // One change: undone and done again, kept.
   await editor.undo()
-  await expect(prod).not.toHaveCSS('border-top-color', BLUE)
-  await expect(fill('prod')).toHaveCount(0)
+  await expect.poll(async () => (await editor.frameLook(prod)).line).not.toBe(BLUE)
+  await expect.poll(() => fill('prod')).toBeUndefined()
   await editor.redo()
-  await expect(prod).toHaveCSS('border-top-color', BLUE)
+  await expect.poll(async () => (await editor.frameLook(prod)).line).toBe(BLUE)
   await page.reload()
-  await expect(prod).toHaveCSS('border-top-color', BLUE)
-  await expect(fill('prod')).toHaveCSS('opacity', '0.4')
+  await expect.poll(async () => (await editor.frameLook(prod)).line).toBe(BLUE)
+  await expect.poll(async () => (await fill('prod'))?.opacity).toBe(0.4)
 
   // The export draws the colour and the fill.
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
@@ -71,17 +71,17 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   await form.getByRole('button', { name: 'Group', exact: true }).click()
   const vpc = editor.group('VPC')
   await expect(vpc).toHaveAttribute('data-style', 'awsVpc')
-  await expect(vpc).toHaveCSS('border-top-color', ORANGE)
+  await expect.poll(async () => (await editor.frameLook(vpc)).line).toBe(ORANGE)
   await expect(vpc.getByRole('img', { name: 'VPC' })).toBeVisible()
-  await expect(fill('VPC')).toHaveCSS('opacity', '1')
+  await expect.poll(async () => (await fill('VPC'))?.opacity).toBe(1)
   await expect(entry('VPC (AWS), orange')).toHaveCount(1)
   await expect(entry('VPC (AWS), orange').locator('.card-group')).toHaveCSS('border-top-color', ORANGE)
   await expect(entry('VPC (AWS)')).toHaveCount(0)
   // The fill lies under the card: it stays the card's own white.
   for (const part of await editor.colourOnCard('Mail')) expect(part).toBeGreaterThan(240)
-  const name = vpc.getByRole('button', { name: 'Group VPC', exact: true })
-  await expect(name).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(prod.getByRole('button', { name: 'Group prod', exact: true })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // Its name has a ground of its own on so much colour; the other's has none.
+  expect((await editor.frameLook(vpc)).onGround).toBe(true)
+  expect((await editor.frameLook(prod)).onGround).toBe(false)
 
   // "No colour" gives the frame its own colour back and keeps its opacity.
   await prod.getByRole('button', { name: 'Group prod', exact: true }).dblclick()
@@ -89,9 +89,9 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   await expect(opacity).toHaveValue('40')
   await colours.getByRole('radio', { name: 'No colour' }).click()
   await edit.getByRole('button', { name: 'Save' }).click()
-  await expect(prod).not.toHaveCSS('border-top-color', BLUE)
-  await expect(fill('prod')).toHaveCSS('opacity', '0.4')
-  await expect(fill('prod')).not.toHaveCSS('background-color', BLUE)
+  await expect.poll(async () => (await editor.frameLook(prod)).line).not.toBe(BLUE)
+  await expect.poll(async () => (await fill('prod'))?.opacity).toBe(0.4)
+  await expect.poll(async () => (await fill('prod'))?.colour).not.toBe(BLUE)
   await expect(entry('Group')).toHaveCount(1)
   await expect(entry('Group, blue')).toHaveCount(0)
   expect(consoleErrors).toEqual([])

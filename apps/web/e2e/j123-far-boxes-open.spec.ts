@@ -174,13 +174,13 @@ test.describe('J123 badges', () => {
       // On a phone the example comes in as "Fit to screen" shows it (#78).
       if (test.info().project.name !== 'phone') await editor.fitToScreen()
       await editor.expectFarOut()
-      await expect(editor.openButton('Order Management').getByTestId('has-parts')).toBeVisible()
+      await expect(await editor.hasParts('Order Management')).toBeVisible()
       await expect.poll(() => editor.badgesOnNames()).toEqual([])
 
       const open = editor.openButton('Web Shop')
       await (hasTouch ? open.tap() : open.click())
       await expect(editor.title).toHaveText('Web Shop')
-      await expect(editor.openButton('Shop API').getByTestId('has-parts')).toBeVisible()
+      await expect(await editor.hasParts('Shop API')).toBeVisible()
       await expect.poll(() => editor.badgesOnNames()).toEqual([])
       expect(consoleErrors).toEqual([])
     })

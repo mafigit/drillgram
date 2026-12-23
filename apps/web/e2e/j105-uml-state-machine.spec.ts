@@ -32,8 +32,8 @@ test('J105 Initial, Idle with a self-transition, Running with two regions, final
   await editor.addShape('UML state', 'State', 'Idle')
   await editor.addShape('UML state', 'State', 'Running')
   await editor.addShape('UML state', 'Final state', 'Done')
-  await expect(editor.element('Start').getByTestId('card-shape')).toHaveAttribute('data-shape', 'filledCircle')
-  await expect(editor.element('Done').getByTestId('card-shape')).toHaveAttribute('data-shape', 'finalState')
+  await editor.expectShape(editor.element('Start'), 'filledCircle')
+  await editor.expectShape(editor.element('Done'), 'finalState')
   expect((await editor.element('Start').boundingBox())!.width).toBeLessThanOrEqual(60)
 
   // Transitions: the trigger, the guard and the effect each in a field of their own, said on the
@@ -79,7 +79,7 @@ test('J105 Initial, Idle with a self-transition, Running with two regions, final
   // Kept over a reload.
   await page.reload()
   await expect(editor.relationship('tick [ready && armed]')).toHaveCount(1)
-  await expect(editor.element('Done').getByTestId('card-shape')).toHaveAttribute('data-shape', 'finalState')
+  await editor.expectShape(editor.element('Done'), 'finalState')
   await expect(editor.notation).toHaveAccessibleName('Notation: UML state machine diagram')
 
   // Mermaid writes a stateDiagram-v2: the pseudostates as [*], the regions split by --.

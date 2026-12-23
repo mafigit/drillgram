@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
+import { PAINTED } from './support/asked.ts'
 
 // J68 Resize a card: docs/journeys.md#j68-resize-a-card
 
@@ -31,7 +32,7 @@ test('J68 A card is made larger or smaller at its corners, as one change', async
   const dbBefore = await boxOf(db)
   await editor.resize('Orders DB', 'bottom-right', { x: 0, y: 60 }, scale)
   await expect.poll(async () => Math.round((await boxOf(db)).height / scale)).toBe(180)
-  await expect.poll(async () => (await db.getByTestId('card-shape').boundingBox())!.height / scale).toBeCloseTo(180, -1)
+  await expect.poll(async () => (await (await editor.outlineOf(db)).boundingBox())!.height / scale).toBeCloseTo(180, -1)
   expect(Math.abs((await boxOf(db)).width - dbBefore.width)).toBeLessThan(2)
 
   // The top left corner: the card grows up and left, its bottom right corner stays.
@@ -161,4 +162,50 @@ test('J68 A size the same as a card nearby shows while resizing', async ({ edito
   await expect(marks).toHaveCount(2)
   await page.mouse.up()
   await expect(marks).toHaveCount(0)
+})
+
+test.describe('J68 the canvas that paints its diagram', () => {
+  test.skip(!PAINTED, 'Vue Flow resizes on through Escape, and needs no part of the core.')
+
+  test('J68 Escape puts a card back that is being resized', async ({ page, editor, consoleErrors }) => {
+    await editor.open()
+    const notes = await editor.addElement('Box', 'Notes')
+    const before = await boxOf(notes)
+    const scale = before.width / 220
+    await editor.holdCorner('Notes', 'bottom-right', { x: 60, y: 40 }, scale)
+    await expect.poll(async () => Math.round((await boxOf(notes)).width / scale)).toBe(280)
+    // The outline goes with it, not only what is pressed of it.
+    await expect.poll(async () => Math.round((await (await editor.outlineOf(notes)).boundingBox())!.width / scale)).toBeGreaterThan(275)
+    await page.keyboard.press('Escape')
+    await expect.poll(async () => Math.round((await boxOf(notes)).width / scale)).toBe(220)
+    await page.mouse.up()
+    await editor.openHistory()
+    await expect(editor.changes).toHaveCount(1)
+    expect(consoleErrors).toEqual([])
+  })
+
+  test('J68 The handles come with the core; where that does not come, a pull says why nothing is resized', async ({ page, editor }) => {
+    let fail!: () => void
+    const failing = new Promise<void>((resolve) => (fail = resolve))
+    await page.route('**/drillgram_canvas*.wasm', async (route) => {
+      await failing
+      await route.abort()
+    })
+    await editor.open()
+    const notes = await editor.addElement('Box', 'Notes')
+    const corner = notes.getByTestId('resize-bottom-right')
+    await notes.click()
+    await expect(corner).toBeAttached()
+    await expect(corner).toBeHidden()
+    fail()
+    await expect(corner).toBeVisible()
+    const before = await boxOf(notes)
+    const at = await boxOf(corner)
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(at.x + 80, at.y + 60, { steps: 4 })
+    await page.mouse.up()
+    await expect(editor.errors).toContainText('Nothing can be resized: a part of Drillgram did not load.')
+    expect((await boxOf(notes)).width).toBeCloseTo(before.width, 0)
+  })
 })

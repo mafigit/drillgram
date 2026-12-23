@@ -28,7 +28,7 @@ test('J127 Title, description, technology: Tab goes through them as C4 writes a 
   const api = editor.element('API')
   await expect(api).toContainText('Serves the shop')
   await expect(api).toContainText('Go')
-  await expect(api.getByTestId('card-shape')).toHaveCount(0)
+  await editor.expectShape(api, undefined)
 
   // Under "Style": the shape.
   await editor.openEditForm('API')

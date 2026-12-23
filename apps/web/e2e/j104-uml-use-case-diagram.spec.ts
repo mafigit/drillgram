@@ -8,7 +8,7 @@ test('J104 An actor and use cases joined by an include and an extend, inside the
   // The subject is a box; the actor stands outside it, on the Overview.
   await editor.addElement('Software System', 'Shop')
   await editor.addShape('UML', 'Actor', 'Customer')
-  await expect(editor.element('Customer').getByTestId('card-figure')).toBeVisible()
+  await expect(await editor.figureOf(editor.element('Customer'))).toBeVisible()
 
   // Inside the subject, drawn as a use case diagram: "Add shape" opens on the UML library.
   await editor.drillDown('Shop')
@@ -20,7 +20,7 @@ test('J104 An actor and use cases joined by an include and an extend, inside the
   await editor.addExisting('Customer')
 
   // A use case is an oval in the subject's frame; the actor a person outside it.
-  await expect(editor.element('Place order').getByTestId('card-shape')).toHaveAttribute('data-shape', 'circle')
+  await editor.expectShape(editor.element('Place order'), 'circle')
   await expect(editor.element('Place order').getByRole('list', { name: 'Attributes' })).toHaveCount(0)
   expect(await editor.insideBoundary('Place order')).toBe(true)
   expect(await editor.insideBoundary('Pay')).toBe(true)
@@ -51,7 +51,7 @@ test('J104 An actor and use cases joined by an include and an extend, inside the
   await expect(editor.notation).toHaveAccessibleName('Notation: UML use case diagram')
   await expect(editor.umlRelationship('Include')).toContainText('«include»')
   await expect(editor.umlRelationship('Extend')).toContainText('«extend» (Discount)')
-  await expect(editor.element('Customer').getByTestId('card-figure')).toBeVisible()
+  await expect(await editor.figureOf(editor.element('Customer'))).toBeVisible()
   expect(await editor.insideBoundary('Customer')).toBe(false)
   await editor.openRelationshipForm('«extend» (Discount)')
   await expect(page.getByRole('textbox', { name: 'Extension point' })).toHaveValue('Discount')

@@ -24,7 +24,7 @@ test('J46 A shape for code says its language and what it is, and reads like a cl
   await form.getByRole('button', { name: 'Add', exact: true }).click()
 
   const order = editor.element('Order')
-  await expect(order.getByTestId('card-type')).toHaveText('Go struct')
+  await editor.expectType(order, 'Go struct')
   // The language's own icon comes by itself.
   await expect(order.getByRole('img', { name: 'Go' })).toBeVisible()
   // Its body reads like a class box: fixed-width, from the left, a line between fields and methods.
@@ -54,15 +54,15 @@ test('J46 A shape for code says its language and what it is, and reads like a cl
   await form.getByRole('textbox', { name: 'Title' }).fill('Repository')
   await page.keyboard.press('Enter')
   const repository = editor.element('Repository')
-  await expect(repository.getByTestId('card-type')).toHaveText('Rust trait')
+  await editor.expectType(repository, 'Rust trait')
   await expect(repository.getByRole('img')).toHaveCount(0)
   // A trait only says what others have to do: "T", and its name slanted, as UML writes it.
-  await expect(repository.getByTestId('code-badge')).toHaveText('T')
-  await expect(repository.getByText('Repository', { exact: true })).toHaveCSS('font-style', 'italic')
+  await expect(await editor.codeBadgeOf(repository)).toHaveText('T')
+  await expect(await editor.nameDrawnOf(repository)).toHaveCSS('font-style', 'italic')
   // A card that is no code keeps its round corners and has no badge.
   await editor.addElement('Software System', 'Billing')
-  await expect(editor.element('Billing').getByTestId('code-badge')).toHaveCount(0)
-  expect(await editor.shapeOf(editor.element('Billing')).evaluate((shape) => parseFloat(getComputedStyle(shape).borderTopLeftRadius))).toBeGreaterThan(8)
+  await expect(await editor.codeBadgeOf(editor.element('Billing'))).toHaveCount(0)
+  expect(await editor.cornerOf(editor.element('Billing'))).toBeGreaterThan(8)
 
   // Changing the language in the form changes what there is to choose; "Other" takes any words.
   await editor.openEditForm('Order')
@@ -72,13 +72,13 @@ test('J46 A shape for code says its language and what it is, and reads like a cl
   await edit.getByRole('combobox', { name: 'Language' }).selectOption('C++')
   await edit.getByRole('combobox', { name: 'What it is' }).selectOption('template')
   await edit.getByRole('button', { name: 'Save' }).click()
-  await expect(order.getByTestId('card-type')).toHaveText('C++ template')
+  await editor.expectType(order, 'C++ template')
   await expect(order.getByRole('img', { name: 'C++' })).toBeVisible()
   await editor.openEditForm('Repository')
   await edit.getByRole('combobox', { name: 'Language' }).selectOption('Other')
   await edit.getByRole('textbox', { name: 'What it is' }).fill('Zig comptime fn')
   await edit.getByRole('button', { name: 'Save' }).click()
-  await expect(repository.getByTestId('card-type')).toHaveText('Zig comptime fn')
+  await editor.expectType(repository, 'Zig comptime fn')
 
   // A box like the others: it opens, and code goes inside code.
   await editor.drillDown('Order')

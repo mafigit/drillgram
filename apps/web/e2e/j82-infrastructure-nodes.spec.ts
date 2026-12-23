@@ -23,7 +23,7 @@ test('J82 An infrastructure node stands on the views it was put on, and nothing 
   const balancer = editor.element('Load Balancer')
   await expect(balancer).toBeVisible()
   await expect(balancer.getByTestId('card-type')).toHaveText('Infrastructure node: nginx')
-  await expect(balancer.getByTestId('card-shape')).toHaveAttribute('data-shape', 'loadBalancer')
+  await editor.expectShape(balancer, 'loadBalancer')
   await expect(editor.key).toContainText('Infrastructure Node')
   await editor.connect('Load Balancer', 'API', 'Forwards requests to', 'HTTPS')
   await expect(editor.relationship('Forwards requests to [HTTPS]')).toBeVisible()

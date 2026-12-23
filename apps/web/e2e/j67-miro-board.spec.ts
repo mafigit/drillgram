@@ -156,7 +156,7 @@ test('J67 Items copied on a Miro board keep where they stand and their colour', 
   expect(Math.abs(left.y - below.y)).toBeLessThan(4)
   expect(Math.abs(blue.y - top.y)).toBeLessThan(4)
   expect(blue.x).toBeGreaterThan(top.x + top.width)
-  await expect(editor.element('Blue').locator('[data-fill="blue"]')).toHaveCount(1)
+  await editor.expectFill(editor.element('Blue'), 'blue')
   expect(consoleErrors).toEqual([])
 })
 
@@ -204,7 +204,7 @@ test('J67 What a copy holds that Drillgram has no shape for comes in kept as dra
     await expect(editor.element(name)).toHaveAttribute('data-drawn', 'true')
     await expect(editor.element(name).getByRole('button', { name: 'Convert to Drillgram shape' })).toBeVisible()
   }
-  await expect(editor.element('Resize').getByTestId('card-drawing').locator('text')).toHaveText('Resize')
+  await expect((await editor.drawingOf(editor.element('Resize'))).locator('text')).toHaveText('Resize')
   await expect(editor.element('Plain')).not.toHaveAttribute('data-drawn', 'true')
   const [plain, resize, image] = await Promise.all(['Plain', 'Resize', 'screenshot.png'].map(async (name) => (await editor.element(name).boundingBox())!))
   expect(resize.x).toBeGreaterThan(plain.x + plain.width)

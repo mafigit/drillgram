@@ -593,6 +593,12 @@ describe('the signs of the canvas in a live picture', () => {
     }
   })
 
+  it('shows what stands in a container through it, whatever its card looks like', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('other containers'))!)
+    const grounds = picture.pieces.filter((piece) => piece.data?.container === 'true').map((piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'rect' && item.x === piece.rect!.x && item.height === piece.rect!.height ? [item.fillOpacity] : [])))
+    expect(grounds).toEqual([[0.4], [0.4], [0.4], [0.4]])
+  })
+
   it('has the figures of a card kept as drawn', () => {
     const kept = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('cards kept'))!)
     const sketch = pieceOf(kept, 'card:sketch')

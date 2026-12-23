@@ -20,7 +20,7 @@ task touches.
 | Layout engine | [docs/agents/layout-engine.md](docs/agents/layout-engine.md) | Rust port of TALA in `packages/layout`, MPL-2.0; record TALA's answers before porting |
 | Apple apps | [docs/agents/apple.md](docs/agents/apple.md) | `apps/apple`: Swift on the core linked in natively; `apps/apple/bin/check` on a Mac before a push there |
 | Core | [docs/agents/core.md](docs/agents/core.md) | `packages/core`: the workspace in Rust, checked against `packages/model` on a recorded corpus and random logs; the model decides |
-| User journeys | [docs/journeys.md](docs/journeys.md) | J1 to J189 (J103 unused), each with an e2e test; journey test first |
+| User journeys | [docs/journeys.md](docs/journeys.md) | J1 to J190 (J103 unused), each with an e2e test; journey test first |
 | Workflow | [docs/agents/workflow.md](docs/agents/workflow.md) | Issue is the spec, PR lists tests, leave issues still in design alone; every diagram feature is an MCP tool too |
 | Stack | [docs/agents/stack.md](docs/agents/stack.md) | Vue 3 + Vite + TS, pnpm workspace, tools via mise |
 | Server | [docs/agents/server.md](docs/agents/server.md) | Go + Fiber + PostgreSQL in `apps/server`: tests through HTTP on a real database, migrations never changed, the log's entries are not read |

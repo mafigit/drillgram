@@ -6329,3 +6329,25 @@ packed, and kept for good by our server; `THIRD-PARTY-NOTICES.txt` names the cra
 browser's copy holds the core and opens the workspace without a network; broken there, it is fetched
 anew without a word and the copy is whole again. After an update new code asks for its own core, and
 the copy answers whole: old page, old code, old core.
+
+## J190 One kind of thing is selected at a time
+
+Test: `apps/web/e2e/j190-one-kind-of-thing-selected.spec.ts`
+
+1. Open the app, add "Shop", "Payments" and "Stock" and connect "Shop" with "Payments" ("Pays
+   with"). Press the line, then "Stock" with Ctrl held; the same with Shift.
+2. Press "Stock", then the line with Ctrl held, then Delete. Undo.
+3. Draw a rubber band (Shift held) around "Shop" alone, then one around "Shop" and "Payments". Press
+   the line and draw one that takes no card.
+4. Add a card, select it, undo and redo. Press the line, undo until it is gone, redo, press
+   Delete. Delete the line with its key and undo.
+5. On a sequence diagram press a message, then a lifeline with Shift held; press the message and
+   draw a rubber band; press it, undo until it is gone, redo.
+
+Expected: cards are selected, or one line is chosen, or one item of a sequence or a timing diagram:
+never two of these, so Delete deletes what was selected last and nothing besides. Cards added with
+Ctrl or Shift or taken with a rubber band let the line or the item go; a line pressed lets the cards
+go, with Ctrl or Shift held too. A rubber band takes the cards and not the lines between them, and
+one that takes no card lets go of everything, as a press on the empty canvas does. What a step in
+the history takes away is let go: it is not selected when it comes back, a line and a message as
+little as a card, and "Delete" is grey.

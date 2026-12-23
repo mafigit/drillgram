@@ -30,7 +30,6 @@ import {
   deploymentsOf,
   findUsages,
   diagramOfView,
-  drillDown,
   interactionViewOf,
   opensOntoInteraction,
   findViewInside,
@@ -46,6 +45,7 @@ import {
   ruleSetsOf,
   diagramTitle,
   viewTitle,
+  viewToOpen,
   viewType,
   composeDrift,
   workspaceSources,
@@ -534,7 +534,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         await editor.navigate(made)
         return { view: viewSummary(editor.view()) }
       }
-      const id = tool.args.view_id ?? drillDown(workspace, viewId, tool.args.inside_box_id!)?.viewId
+      const id = tool.args.view_id ?? viewToOpen(workspace, viewId, tool.args.inside_box_id!)
       if (id === undefined || !store.opened(viewId, id).views.some((item) => item.id === id)) {
         throw new Error('That view or box is not in this workspace.')
       }

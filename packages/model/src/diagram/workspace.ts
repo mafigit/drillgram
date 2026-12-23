@@ -3071,6 +3071,9 @@ function connectsParts(ws: Workspace, objectId: string): boolean {
   return ws.model.connections.some((c) => isInterconnectionLine(c.sysml?.metaclass) && owned(c.from) && owned(c.to))
 }
 
+/** The id the first view inside an object is made with. */
+const firstViewId = (objectId: string) => `inside-${objectId}`
+
 /** Make sure the view that looks inside an object exists. Any object can be opened. */
 export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   const object = objectById(ws, objectId)
@@ -3079,36 +3082,42 @@ export function ensureViewInside(ws: Workspace, objectId: string): Workspace {
   // its behaviour's view (SysML 6/10); from an interconnection view, a part onto one (SysML 4/10).
   const inside = sysmlNotationInside(object.sysml)
   const notation = notationInside(object.uml) ?? (inside === 'sysmlGeneral' && standsOnInterconnection(ws, object) ? 'sysmlInterconnection' : inside)
-  const view: View = { id: `inside-${objectId}`, scope: objectId, positions: {}, connections: [], ...(notation && { notation }) }
+  const view: View = { id: firstViewId(objectId), scope: objectId, positions: {}, connections: [], ...(notation && { notation }) }
   return { ...ws, views: [...ws.views, view] }
 }
 
 /**
- * Open an object: the view that looks inside it, where it is the frame around its parts. From an
- * added view, the object's view with the same name when it has one (J74), so a layer such as
- * "Deployment" is followed down; else its first view. Creates the first view the first time,
- * also when it opens another: the breadcrumb leads up through it. `undefined` for an object that
- * is not there.
+ * The view an object opens onto from a view, by its id: the one that looks inside it. From an added
+ * view, the object's view with the same name when it has one (J74), so a layer such as "Deployment"
+ * is followed down; else its first view, which may not be there yet (`openView` makes it).
+ * `undefined` for an object or a view that is not there.
+ */
+export function viewToOpen(ws: Workspace, fromViewId: string, objectId: string): string | undefined {
+  const from = findView(ws, fromViewId)
+  if (!from) return undefined
+  const object = objectById(ws, objectId)
+  // A node of an interaction overview (J116) opens onto a view of the interaction it names; until
+  // there is one (`interactionOpened` makes it), onto nothing.
+  if (opensOntoInteraction(object?.uml)) return interactionViewOf(ws, objectId)
+  const first = findViewInside(ws, objectId)?.id ?? (object && firstViewId(objectId))
+  if (first === undefined) return undefined
+  return ws.views.find((v) => v.scope === objectId && v.name === from.name)?.id ?? first
+}
+
+/**
+ * Open an object: the view it opens onto (`viewToOpen`), where it is the frame around its parts.
+ * Creates the object's first view the first time, also when it opens another: the breadcrumb leads
+ * up through it. `undefined` where there is nothing to open.
  */
 export function drillDown(
   ws: Workspace,
   fromViewId: string,
   objectId: string,
 ): { workspace: Workspace; viewId: string } | undefined {
-  const from = findView(ws, fromViewId)
-  if (!from) return undefined
-  // A node of an interaction overview (J116) opens onto a view of the interaction it names; until
-  // there is one (`interactionOpened` makes it), onto nothing.
-  if (opensOntoInteraction(objectById(ws, objectId)?.uml)) {
-    const shown = interactionViewOf(ws, objectId)
-    return shown === undefined ? undefined : { workspace: ws, viewId: shown }
-  }
-  const withView = ensureViewInside(ws, objectId)
-  const first = findViewInside(withView, objectId)
-  if (!first) return undefined
-  const named = from.name === undefined ? undefined : withView.views.find((v) => v.scope === objectId && v.name === from.name)
-  const view = named ?? first
-  return { workspace: syncView(withView, view.id), viewId: view.id }
+  const viewId = viewToOpen(ws, fromViewId, objectId)
+  if (viewId === undefined) return undefined
+  if (opensOntoInteraction(objectById(ws, objectId)?.uml)) return { workspace: ws, viewId }
+  return { workspace: syncView(ensureViewInside(ws, objectId), viewId), viewId }
 }
 
 /**

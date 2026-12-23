@@ -73,7 +73,6 @@ import {
   modelTree,
   deploymentDiagramOfView,
   diagramOfView,
-  drillDown,
   interactionViewOf,
   opensOntoInteraction,
   viewOfInteraction,
@@ -92,6 +91,7 @@ import {
   taggedWith,
   tagsOf,
   viewTitle,
+  viewToOpen,
   viewsOf,
   titleParts,
   contextViewOf,
@@ -783,11 +783,11 @@ function open(objectId: string) {
   if (object && opensOntoInteraction(object.uml) && interactionViewOf(workspace.value, objectId) === undefined && !frozen.value) {
     dispatch({ type: 'interactionOpened', view: viewId.value, object: objectId, name: object.name })
   }
-  const opened = drillDown(workspace.value, viewId.value, objectId)
-  if (opened) {
+  const target = viewToOpen(workspace.value, viewId.value, objectId)
+  if (target !== undefined) {
     const parts = (nodes.value.find((node) => node.id === objectId)?.data as { parts?: number } | undefined)?.parts ?? 0
     arriving = { at: viewId.value, opened: { name: object?.name ?? '', parts } }
-    router.push(viewPath(opened.viewId, ROOT_VIEW_ID))
+    router.push(viewPath(target, ROOT_VIEW_ID))
   } else if (object && opensOntoInteraction(object.uml)) showError(`"${object.name}" has no sequence diagram yet: unlock the diagram to make one by opening it.`)
 }
 /** A ref fragment's interaction (J116) opened, as a node of an interaction overview opens: its sequence diagram, made when there is none. */

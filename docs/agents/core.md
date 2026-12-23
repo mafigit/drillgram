@@ -137,7 +137,8 @@ would this view be?") and `wouldSay(event)` ("what would it be called?"), which 
 card let go (`canvas/cardResize.ts`), an agent's `resize_box`, `pull_box` and `move_boxes`, and the label
 of an icon that comes in with its picture (`lib/iconPick.ts`) do. A view is opened by the log as well:
 `opened(...views)`, the workspace with these views opened in turn (`log_opened`), is what the editor, a
-session and an agent's `open_view` and `check_diagram` show and look at. A pull asks once, when the card is let
+session and an agent's `open_view` and `check_diagram` show and look at. Which view a box opens onto
+(`viewToOpen` of the model) is read from the workspace shown, and makes none. A pull asks once, when the card is let
 go: the steps on the way ask only for the room of the text. A change that the log would refuse is
 `{changed: true}` with no view: it is made all the same, and refused then, in the words of the
 table above. The model's own answers to `tried` and `opened` are in `lib/tried.ts`, which a page whose log is

@@ -43,13 +43,11 @@ pub fn drill_down<'a>(
     let Some(first) = find_view_inside(&with_view, object_id) else {
         return Ok(None);
     };
-    let named = from.name.as_ref().and_then(|name| {
-        with_view
-            .views
-            .iter()
-            .map(|v| &**v)
-            .find(|v| v.scope.as_deref() == Some(object_id) && v.name.as_ref() == Some(name))
-    });
+    let named = with_view
+        .views
+        .iter()
+        .map(|v| &**v)
+        .find(|v| v.scope.as_deref() == Some(object_id) && v.name == from.name);
     let view_id = named.unwrap_or(first).id.clone();
     let synced = match sync_view(&with_view, &view_id)? {
         Cow::Borrowed(_) => None,

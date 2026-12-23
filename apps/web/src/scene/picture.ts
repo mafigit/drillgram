@@ -76,6 +76,11 @@ export interface Piece {
   faded?: true
   /** What more it is, for a reader to find it by (the journeys, a test). */
   data?: Readonly<Record<string, string>>
+  /**
+   * How it is drawn, where that is another way than near (levels.ts): of one piece the same means
+   * drawn the same, so that a zoom has only that painted anew which it draws another way.
+   */
+  as?: string
   /** What it paints, from back to front. */
   items: readonly DisplayItem[]
 }

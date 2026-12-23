@@ -356,6 +356,8 @@ defineExpose({
   camera,
   dimensions,
   hold,
+  /** The zoom what is painted is drawn at. */
+  drawnAt: () => painter?.drawnAt ?? camera.value.zoom,
   /** All there is, as it is shown now. */
   things,
   /** The view moves by so many px of the canvas. */

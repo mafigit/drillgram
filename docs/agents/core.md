@@ -2299,7 +2299,12 @@ history, the open log of one or a session it keeps itself.
   history, a log or a session is looked at as it is then. A new handle says everything. An answer
   `{needs}`, `{unported}` or an error leaves the picture as it was.
 - **`pieces`** gives the pieces that paint in an `area` (a tile, a view port), or of some `ids`, from
-  back to front, at the level of detail of a `zoom`. `free` lets go, `kept` counts.
+  back to front, at the level of detail of a `zoom`. It says the zooms they are drawn so for
+  (`holds`), and a piece says how it is drawn where that is another way than near (`as`): a painter
+  asks again where the zoom leaves `holds`, and paints anew what says another `as`. Going in a step
+  holds 6 % further than its border, so that a pinch back and forth over one changes nothing; what
+  is asked meanwhile is asked at the zoom that is painted (`Painter.drawnAt`). `free` lets go,
+  `kept` counts.
 - **`hit`** (`hit.rs`) says what a press at a point takes: the piece, which part of it (`title`, `open`, `pin`,
   `link` with its `href`, `label`, `operator`), what a second press there is for (`twice`: `open`, `rename`,
   `write`, `form`) and the innermost frame round the point. What has a ground of its own comes

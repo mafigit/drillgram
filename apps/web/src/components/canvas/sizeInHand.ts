@@ -22,7 +22,7 @@ export interface SizeHeld {
 }
 
 /** The canvas a card is pulled on. */
-export interface SizeCanvas extends Pick<HandCanvas, 'core' | 'gone' | 'camera' | 'laid' | 'refuse' | 'nextFrame' | 'now'> {
+export interface SizeCanvas extends Pick<HandCanvas, 'core' | 'gone' | 'camera' | 'drawnAt' | 'laid' | 'refuse' | 'nextFrame' | 'now'> {
   /** What is to be shown; nothing: all is as it was. */
   show(now: SizeHeld | undefined): void
 }
@@ -140,7 +140,7 @@ export class SizeInHand implements Grip {
     const [there, box] = [this.on.core(), this.last]
     if (!there || !box) return
     const { x, y, width, height } = box
-    const picture = there.core.pictures.held({ handle: there.picture, cards: [{ card: this.card, at: { x, y }, size: { width, height } }], ...this.on.laid(), zoom: this.on.camera().zoom }, there.measure)
+    const picture = there.core.pictures.held({ handle: there.picture, cards: [{ card: this.card, at: { x, y }, size: { width, height } }], ...this.on.laid(), zoom: this.on.drawnAt() }, there.measure)
     if (!('needs' in picture)) this.on.show({ card: this.card, box, sizes: this.same?.sizes ?? [], picture })
   }
 }

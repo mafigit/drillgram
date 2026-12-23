@@ -22,6 +22,22 @@ const READABLE: readonly (Part | undefined)[] = ['title', 'label', 'keywords']
 /** The level a diagram is drawn at, `zoom` pixels of the screen to one of its own. */
 export const levelAt = (zoom: number): Level => (zoom >= READ / SMALL ? 'full' : 'names')
 
+/** The zooms something is drawn the same at: `from` one on and below another, without which there is no end. */
+export interface Holds {
+  from: number
+  to?: number
+}
+
+/**
+ * How much further in than its border a level is kept, going in: a pinch that goes back and forth
+ * over a border would have what is in sight drawn anew at each turn, and flicker. Further in alone:
+ * what is drawn for further out is as large there as it has to be, not the other way round.
+ */
+export const SLACK = 1.06
+
+/** The zooms what is drawn at this one stays as it is for: once it is drawn, until the zoom leaves them. */
+export const holdsAt = (zoom: number): Holds => (levelAt(zoom) === 'full' ? { from: READ / SMALL } : { from: 0, to: (READ / SMALL) * SLACK })
+
 /** A run of text as a bar as wide as it, half as high as its font, where its small letters are. */
 function bar(item: Extract<DisplayItem, { type: 'text' }>): DisplayItem {
   const { x, y, width = 0, anchor, middle, font, fill, part, data } = item
@@ -30,15 +46,25 @@ function bar(item: Extract<DisplayItem, { type: 'text' }>): DisplayItem {
   return { type: 'rect', ...(data && { data }), ...(part && { part }), x: left, y: (middle ? y : y - 0.35 * font.size) - height / 2, width, height, r: height / 4, ...(fill !== undefined && { fill }), fillOpacity: 0.35 }
 }
 
-/** Items as they are drawn at a level. What is in a group of a name, one cut off at its card, is of the name. */
+/**
+ * Items as they are drawn at a level: the very same where they are drawn no other way. What is in a
+ * group of a name, one cut off at its card, is of the name.
+ */
 export function itemsAt(items: readonly DisplayItem[], level: Level): readonly DisplayItem[] {
   if (level === 'full') return items
-  return items.map((item) => {
+  const drawn = items.map((item) => {
     if (READABLE.includes(item.part)) return item
-    if (item.type === 'group') return { ...item, items: itemsAt(item.items, level) }
+    if (item.type === 'group') {
+      const within = itemsAt(item.items, level)
+      return within === item.items ? item : { ...item, items: within }
+    }
     return item.type === 'text' && item.font.size < LARGE ? bar(item) : item
   })
+  return drawn.some((item, at) => item !== items[at]) ? drawn : items
 }
 
-/** A piece as it is drawn at a level. */
-export const pieceAt = (piece: Piece, level: Level): Piece => (level === 'full' ? piece : { ...piece, items: itemsAt(piece.items, level) })
+/** A piece as it is drawn at a level, which it says where that is another way than near (`Piece.as`). */
+export function pieceAt(piece: Piece, level: Level): Piece {
+  const items = itemsAt(piece.items, level)
+  return items === piece.items ? piece : { ...piece, items, as: level }
+}

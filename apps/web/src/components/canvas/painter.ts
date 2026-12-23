@@ -3,7 +3,7 @@ import { elementOf, markerOf } from '../../export/itemElement'
 import type { Pen, SvgElement } from '../../export/itemElement'
 import { reaches } from '../../scene/changes'
 import type { Arrowhead, DisplayItem, Paint } from '../../scene/display'
-import type { Level } from '../../scene/levels'
+import type { Holds } from '../../scene/levels'
 import type { Box, Piece } from '../../scene/picture'
 import type { View } from './fit'
 import type { LivePicture } from './livePicture'
@@ -87,16 +87,18 @@ export interface Otherwise {
 export class Painter {
   private camera?: View
   private canvas = { width: 0, height: 0 }
-  /** What is in the page, by the id of its piece, and the level it is drawn at. */
-  private readonly shown = new Map<string, { element: SVGElement; level: Level }>()
+  /** What is in the page, by the id of its piece, and how it is drawn (`Piece.as`). */
+  private readonly shown = new Map<string, { element: SVGElement; as?: string }>()
   /** The tiles in sight, as last asked for. */
   private drawn = ''
   private inTiles: Box = { x: 0, y: 0, width: 0, height: 0 }
-  private level: Level = 'full'
+  /** The zoom the picture is drawn at, and the zooms it is drawn so for. */
+  private at = 1
+  private holds: Holds = { from: 0, to: 0 }
   /** What the tiles in sight show, in the picture's order, and beside each its element, once it has one. */
   private pieces: readonly Piece[] = []
   private elements: (SVGElement | undefined)[] = []
-  /** Which of them are still to be painted at this level, the nearest to the middle last. */
+  /** Which of them are still to be painted as they are drawn now, the nearest to the middle last. */
   private waiting: number[] = []
   private frame?: number
   /** The classes pieces have for as long as they are said of them, each with the ids of those that do. */
@@ -178,7 +180,7 @@ export class Painter {
     if (!held || !camera) return
     const { painted, by } = this.otherwise
     const strangers = held.moved.filter(({ id, box }) => !this.shown.has(id) && reaches({ box }, this.inTiles))
-    const carried = strangers.length > 0 ? this.picture.only(strangers.map(({ id }) => id), camera.zoom) : []
+    const carried = strangers.length > 0 ? this.picture.only(strangers.map(({ id }) => id), this.at) : []
     const pieces = [...held.pieces, ...carried]
     if (pieces.length === 0) return
     const after = new Map(held.put.map((one) => [one.id, one.after]))
@@ -214,6 +216,11 @@ export class Painter {
     }
     while (low < this.elements.length && !this.elements[low]) low++
     return this.elements[low] ?? null
+  }
+
+  /** The zoom the picture is drawn at: the camera's, or one a little further out (levels.ts, `holdsAt`). What lies where it is painted is to be asked at this one. */
+  get drawnAt(): number {
+    return this.at
   }
 
   /** Nothing more is painted by itself: the canvas is gone. */
@@ -254,25 +261,34 @@ export class Painter {
     const [left, top] = [Math.floor(window.x / tile), Math.floor(window.y / tile)]
     const [right, bottom] = [Math.ceil((window.x + window.width) / tile), Math.ceil((window.y + window.height) / tile)]
     const drawn = `${tile} ${left} ${top} ${right} ${bottom}`
-    if (drawn === this.drawn) return this.fill(window)
+    const holds = zoom >= this.holds.from && zoom < (this.holds.to ?? Infinity)
+    if (holds && drawn === this.drawn) return this.fill(window)
     this.drawn = drawn
     this.inTiles = { x: left * tile, y: top * tile, width: (right - left) * tile, height: (bottom - top) * tile }
-    const { level, pieces } = this.picture.pieces(this.inTiles, zoom)
+    // What comes into sight is drawn as the rest is, for as long as that holds.
+    if (!holds) this.at = zoom
+    const { holds: now, pieces } = this.picture.pieces(this.inTiles, this.at)
+    this.holds = now
     const inSight = new Set(pieces.map(({ id }) => id))
     for (const id of [...this.shown.keys()]) if (!inSight.has(id)) this.drop(id)
-    this.level = level
     this.pieces = pieces
     this.elements = pieces.map(({ id }) => this.shown.get(id)?.element)
     const middle = { x: window.x + window.width / 2, y: window.y + window.height / 2 }
     this.waiting = pieces
-      .map(({ id, box }, at) => ({ at, off: off(box, middle), done: this.shown.get(id)?.level === level }))
+      .map((piece, at) => ({ at, off: off(piece.box, middle), done: this.done(piece) }))
       .filter(({ done }) => !done)
       .sort((a, b) => b.off - a.off)
       .map(({ at }) => at)
     this.fill(window)
     this.more()
-    // Other tiles, or another level: what is otherwise is said anew against them.
+    // Other tiles, or drawn another way: what is otherwise is said anew against them.
     if (this.held) this.hold(this.held)
+  }
+
+  /** Whether a piece is in the page as it is drawn now. */
+  private done({ id, as }: Piece): boolean {
+    const shown = this.shown.get(id)
+    return shown !== undefined && shown.as === as
   }
 
   /** Whatever is in the window and not in the page is painted at once: nobody sees a hole. */
@@ -287,8 +303,8 @@ export class Painter {
 
   /**
    * Some of the rest, and more with each frame: what is beside the window, and what stands there as
-   * another level drew it, which stays until it is painted anew. All in one frame would hold the
-   * view up where a zoom crosses a level.
+   * another step of the zoom drew it, which stays until it is painted anew. All in one frame would
+   * hold the view up where a zoom crosses one.
    */
   private more(): void {
     this.stop()
@@ -297,7 +313,7 @@ export class Painter {
   }
 
   private paint(at: number): void {
-    const { pieces, elements, level } = this
+    const { pieces, elements } = this
     const element = this.elementOf(pieces[at]!)
     if (elements[at]) elements[at].replaceWith(element)
     else {
@@ -316,7 +332,7 @@ export class Painter {
       }
     }
     elements[at] = element
-    this.shown.set(pieces[at]!.id, { element, level })
+    this.shown.set(pieces[at]!.id, { element, as: pieces[at]!.as })
     this.painted?.(pieces[at]!.id, element)
   }
 

@@ -105,8 +105,13 @@ export interface CorePictures {
    * an error leave the picture as it was.
    */
   keep(request: PictureKeep, measure?: ClientMeasure): PictureChanged | { unported: string } | { needs: unknown }
-  /** The pieces of a kept picture that paint in an area, of those ids, from back to front, at the level of detail of the zoom (1 where unsaid). */
-  pieces(handle: number, which?: { area?: CanvasBox; ids?: readonly string[] }, zoom?: number): { level: PictureLevel; pieces: unknown[] }
+  /**
+   * The pieces of a kept picture that paint in an area, of those ids, from back to front, as they are
+   * drawn at the zoom (1 where unsaid). `holds`: the zooms they are drawn so for, `from` one on and
+   * below `to`; a piece's `as` says how it is drawn where that is another way than near, so that a
+   * painter paints that anew at another zoom which says something else, and nothing more.
+   */
+  pieces(handle: number, which?: { area?: CanvasBox; ids?: readonly string[] }, zoom?: number): { level: PictureLevel; holds: { from: number; to?: number }; pieces: unknown[] }
   /**
    * What lies at a point of the view: what has a ground there, the topmost first, else the nearest line
    * no further off than 10 px of the diagram, for a finger 12 px of the screen where that is more.

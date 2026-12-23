@@ -18,7 +18,7 @@ use serde_json::json;
 use super::changes::{Changes, Gone, Put, changes_of, reaches};
 use super::held::{self, Grab};
 use super::hit::{Hand as Pointing, hit};
-use super::levels::{Level, level_at, piece_at};
+use super::levels::{Holds, Level, holds_at, level_at, piece_at};
 use super::picture::{Area, Drawn, LaidFrom, Picture, Piece, picture_of_view};
 use super::{Arrowhead, Drawing, Live, Measure};
 use crate::from_text::from_text;
@@ -420,10 +420,12 @@ struct Pieces {
 #[derive(Serialize)]
 struct PiecesAnswer<'p> {
     level: Level,
+    /// The zooms the pieces are drawn so for.
+    holds: Holds,
     pieces: Vec<Cow<'p, Piece>>,
 }
 
-/// `{handle, area?, ids?, zoom?}` → `{level, pieces}`: the pieces of a kept picture that paint in
+/// `{handle, area?, ids?, zoom?}` → `{level, holds, pieces}`: the pieces of a kept picture that paint in
 /// an area, of those ids, from back to front, as they are drawn at the zoom.
 pub fn pieces_json(input: &str) -> String {
     let asked: Pieces = match from_text(input) {
@@ -434,7 +436,8 @@ pub fn pieces_json(input: &str) -> String {
         let Some(kept) = all.get(asked.handle).and_then(Option::as_ref) else {
             return error(format!("no picture {}", asked.handle));
         };
-        let level = asked.zoom.map_or(Level::Full, level_at);
+        let zoom = asked.zoom.unwrap_or(1.0);
+        let (level, holds) = (level_at(zoom), holds_at(zoom));
         let wanted = |piece: &&Rc<Piece>| {
             asked.area.is_none_or(|area| reaches(piece, &area))
                 && asked.ids.as_ref().is_none_or(|ids| ids.contains(&piece.id))
@@ -448,7 +451,12 @@ pub fn pieces_json(input: &str) -> String {
             .map(|piece| piece_at(piece, level))
             .collect();
         did(pieces.len());
-        serde_json::to_string(&PiecesAnswer { level, pieces }).expect("pieces are JSON")
+        let answer = PiecesAnswer {
+            level,
+            holds,
+            pieces,
+        };
+        serde_json::to_string(&answer).expect("pieces are JSON")
     })
 }
 

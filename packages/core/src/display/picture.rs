@@ -75,6 +75,10 @@ pub struct Piece {
     /// What more it is, for a reader to find it by.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<Data>,
+    /// How it is drawn, where that is another way than near (`levels.rs`): of one piece the same
+    /// means drawn the same.
+    #[serde(rename = "as", skip_serializing_if = "Option::is_none")]
+    pub drawn_as: Option<String>,
     /// What it paints, from back to front.
     pub items: Vec<Item>,
 }
@@ -404,6 +408,7 @@ impl Pieces<'_, '_> {
             handles: made.handles,
             faded: made.faded,
             data: made.data,
+            drawn_as: None,
             items,
         }
     }

@@ -157,6 +157,7 @@ const hands = {
   core: () => inCore.value?.hand,
   gone: () => props.gone ?? false,
   camera: () => canvas.value!.camera,
+  drawnAt: () => canvas.value!.drawnAt(),
   size: () => canvas.value!.dimensions,
   pan: (by: Point) => canvas.value!.pan(by),
   laid: () => inCore.value?.laid(props.seen) ?? {},

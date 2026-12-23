@@ -33,6 +33,8 @@ export interface HandCanvas {
   /** Nor does it come any more. */
   gone(): boolean
   camera(): View
+  /** The zoom the picture is drawn at (painter.ts, `drawnAt`): what is otherwise is drawn as the rest is. */
+  drawnAt(): number
   size(): Size
   /** The view moves by so many px of the canvas. */
   pan(by: Point): void
@@ -168,7 +170,7 @@ export class CardsInHand {
         handle: there.picture,
         cards: held.cards.map((card) => (card.card === this.card && held.lands ? { ...card, lands: held.lands } : card)),
         ...this.on.laid(),
-        zoom: this.on.camera().zoom,
+        zoom: this.on.drawnAt(),
       },
       there.measure,
     )

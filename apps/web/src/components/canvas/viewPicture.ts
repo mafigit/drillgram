@@ -4,11 +4,10 @@ import { measureNow } from '../../export/measurer'
 import { changed, changesOf } from '../../scene/changes'
 import type { Changes } from '../../scene/changes'
 import type { Arrowhead } from '../../scene/display'
-import type { Level } from '../../scene/levels'
 import type { Box, Picture, Piece } from '../../scene/picture'
 import { MONO, SANS } from '../../scene/text'
 import { PagePicture, same } from './livePicture'
-import type { LivePicture } from './livePicture'
+import type { Drawn, LivePicture } from './livePicture'
 
 // The picture of a view on the canvas of an editor (PaintedCanvas.vue, #119): the page draws it until
 // the core for a canvas is there, and again if that one breaks; from then on the core keeps it, over a
@@ -78,9 +77,9 @@ export class ViewPicture implements LivePicture {
     return { gone, put, arrowheads }
   }
 
-  pieces(area: Box, zoom: number): { level: Level; pieces: readonly Piece[] } {
+  pieces(area: Box, zoom: number): Drawn {
     const { kept } = this
-    return kept ? (kept.core.pictures.pieces(kept.handle, { area }, zoom) as { level: Level; pieces: Piece[] }) : this.page.pieces(area, zoom)
+    return kept ? (kept.core.pictures.pieces(kept.handle, { area }, zoom) as Drawn) : this.page.pieces(area, zoom)
   }
 
   /** These pieces, of whatever part of the view, from back to front, as they are drawn at this zoom. */

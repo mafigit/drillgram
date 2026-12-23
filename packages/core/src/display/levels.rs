@@ -37,6 +37,33 @@ pub fn level_at(zoom: f64) -> Level {
     }
 }
 
+/// The zooms something is drawn the same at (`Holds`): `from` one on and below another, without which
+/// there is no end.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Holds {
+    pub from: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<f64>,
+}
+
+/// How much further in than its border a level is kept, going in, so that a pinch that goes back and
+/// forth over a border has nothing drawn anew.
+const SLACK: f64 = 1.06;
+
+/// `holdsAt`: the zooms what is drawn at this one stays as it is for.
+pub fn holds_at(zoom: f64) -> Holds {
+    match level_at(zoom) {
+        Level::Full => Holds {
+            from: READ / SMALL,
+            to: None,
+        },
+        Level::Names => Holds {
+            from: 0.0,
+            to: Some((READ / SMALL) * SLACK),
+        },
+    }
+}
+
 /// `bar`: a run of text as a bar as wide as it, half as high as its font, where its small letters
 /// are.
 fn bar(item: &Item, size: f64) -> Item {
@@ -62,34 +89,43 @@ fn bar(item: &Item, size: f64) -> Item {
     bar
 }
 
-/// `itemsAt`, far out: items as they are drawn at the level of the names. What is in a group of a
-/// name, one cut off at its card, is of the name.
-fn without_small_print(items: &[Item]) -> Vec<Item> {
-    let bar_of = |item: &Item| {
+/// `itemsAt`, far out: items as they are drawn at the level of the names; none where that is as they
+/// are. What is in a group of a name, one cut off at its card, is of the name.
+fn without_small_print(items: &[Item]) -> Option<Vec<Item>> {
+    let mut drawn: Option<Vec<Item>> = None;
+    for (at, item) in items.iter().enumerate() {
         if item.part.is_some_and(|part| READABLE.contains(&part)) {
-            return item.clone();
+            continue;
         }
-        if let Some(inner) = &item.items {
-            return Item {
-                items: Some(without_small_print(inner)),
+        let another = match (&item.items, &item.font) {
+            (Some(inner), _) => without_small_print(inner).map(|inner| Item {
+                items: Some(inner),
                 ..item.clone()
-            };
+            }),
+            (None, Some(font)) if item.kind == "text" && font.size < LARGE => {
+                Some(bar(item, font.size))
+            }
+            _ => None,
+        };
+        if let Some(another) = another {
+            drawn.get_or_insert_with(|| items.to_vec())[at] = another;
         }
-        match &item.font {
-            Some(font) if item.kind == "text" && font.size < LARGE => bar(item, font.size),
-            _ => item.clone(),
-        }
-    };
-    items.iter().map(bar_of).collect()
+    }
+    drawn
 }
 
-/// `pieceAt`: a piece as it is drawn at a level.
+/// `pieceAt`: a piece as it is drawn at a level, which it says where that is another way than near
+/// (`Piece::drawn_as`).
 pub fn piece_at(piece: &Piece, level: Level) -> Cow<'_, Piece> {
-    if level == Level::Full {
-        return Cow::Borrowed(piece);
-    }
-    Cow::Owned(Piece {
-        items: without_small_print(&piece.items),
-        ..piece.clone()
+    let drawn = match level {
+        Level::Full => None,
+        Level::Names => without_small_print(&piece.items),
+    };
+    drawn.map_or(Cow::Borrowed(piece), |items| {
+        Cow::Owned(Piece {
+            items,
+            drawn_as: Some("names".into()),
+            ..piece.clone()
+        })
     })
 }

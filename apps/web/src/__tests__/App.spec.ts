@@ -16,7 +16,7 @@ vi.mock('virtual:pwa-register/vue', async () => {
 // model's own rules, as it does while the engine is still loading.
 vi.mock('../composables/useLayoutEngine', async () => {
   const { shallowRef } = await import('vue')
-  return { useLayoutEngine: () => shallowRef(undefined) }
+  return { useLayoutEngine: () => shallowRef(undefined), layoutEngineOnItsWay: shallowRef(false) }
 })
 
 // jsdom has no ResizeObserver; the canvas (Vue Flow) asks for one.

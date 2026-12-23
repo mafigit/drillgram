@@ -1,4 +1,4 @@
-import { shallowRef } from 'vue'
+import { readonly, ref, shallowRef } from 'vue'
 import type { ShallowRef } from 'vue'
 import { LayoutEngineError, loadLayoutEngine } from 'tidy-layout'
 import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
@@ -12,17 +12,38 @@ let bytes: ArrayBuffer | undefined
 let loading: Promise<void> | undefined
 
 /**
+ * How long anything waits for the engine, in ms. On a slow 4G line it comes 2.7 s after the editor
+ * (2026-12-23); a line that stalls holds nothing up for longer.
+ */
+const WAITED_FOR = 5_000
+const onItsWay = ref(false)
+/**
+ * Whether the engine is still to come: the lines and their labels are not yet where it will lay
+ * them. Its coming, its failing and too long a wait end it; `useLayoutEngine` alone gives nothing
+ * both while it loads and where it failed.
+ */
+export const layoutEngineOnItsWay = readonly(onItsWay)
+
+/** Loads the engine; settles whether it did or not. */
+async function load() {
+  onItsWay.value = true
+  const waited = setTimeout(() => (onItsWay.value = false), WAITED_FOR)
+  try {
+    bytes = await (await fetch(engineUrl)).arrayBuffer()
+    engine.value = await loadLayoutEngine(bytes)
+  } catch (error) {
+    console.warn('The layout engine did not load:', error)
+  }
+  clearTimeout(waited)
+  onItsWay.value = false
+}
+
+/**
  * The layout engine (packages/layout, WebAssembly). It loads once, in the background; until then,
  * and if loading fails, the value is `undefined` and callers fall back to the model's own rules.
  */
 export function useLayoutEngine(): ShallowRef<LayoutEngine | undefined> {
-  loading ??= fetch(engineUrl)
-    .then((response) => response.arrayBuffer())
-    .then(async (fetched) => {
-      bytes = fetched
-      engine.value = await loadLayoutEngine(fetched)
-    })
-    .catch((error: unknown) => console.warn('The layout engine did not load:', error))
+  loading ??= load()
   return engine
 }
 

@@ -299,7 +299,7 @@ import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, ty
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import { noteTarget } from './canvas/notes'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
-import { arrangeInBackground, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
+import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { laidOnPage } from '../lib/lineRouter'
 import type { Routes } from 'tidy-layout'
 import { readXmiInBackground } from '../lib/xmiImport'
@@ -3049,6 +3049,11 @@ watch(
   },
   { immediate: true },
 )
+/**
+ * The view's lines are not where they will be: they are being laid in the worker, or the engine
+ * itself is still loading and they run straight, with their labels where nobody looked for a place.
+ */
+const linesToCome = computed(() => layingLines.value || layingFrameLines.value || (layoutEngineOnItsWay.value && links.value.length + frameLinks.value.length > 0))
 
 // The ports of the opened box (J109): on the border of its frame, as UML draws a composite
 // structure, stuck on no card. The model keeps them on its own frame, around the cards
@@ -3675,10 +3680,10 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
       selectionBarInRow.value = false
       selectionBarStyle.value = { visibility: 'hidden' }
     }
-    // Its first place beside the card waits for the lines laid in the worker (a big diagram, the
-    // tour's example): the labels of the card's lines, which it keeps clear of, move when they come,
-    // and the bar with them, and the tour's card beside it (J63). Once placed, it follows the card.
-    if (selectionBarStyle.value.visibility === 'hidden' && (layingLines.value || layingFrameLines.value)) return
+    // Its first place beside the card waits for the lines (laid in the worker on a big diagram, or by
+    // an engine still loading): the labels of the card's lines, which it keeps clear of, move when
+    // they come, and the bar with them, and the tour's card beside it (J63). Once placed, it follows the card.
+    if (selectionBarStyle.value.visibility === 'hidden' && linesToCome.value) return
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }
@@ -4806,7 +4811,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         ]"
         role="application"
         aria-label="Diagram canvas"
-        :aria-busy="arranging !== undefined || travelling || layingLines || layingFrameLines"
+        :aria-busy="arranging !== undefined || travelling || linesToCome"
         @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
         @pointerdown.capture="(event: PointerEvent) => (onBandEnd(), onPickPress(event))"
         @pointerover="onCanvasPointerOver"

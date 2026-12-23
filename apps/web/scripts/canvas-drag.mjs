@@ -1,23 +1,12 @@
 // How long a frame takes while a card is dragged and the view is panned in the editor, on Vue Flow's
 // canvas and on the one that paints (#119): node scripts/canvas-drag.mjs [cards,…] [chromium|webkit|firefox]
-// Build both first, for the browser alone (no server):
-//   VITE_CORE_LOG=1 pnpm run build:browser
-//   pnpm --filter @drillgram/core build:canvas
-//   VITE_BROWSER_ONLY=1 VITE_CORE_LOG=1 VITE_CORE_CANVAS=1 VITE_DISPLAY_CANVAS=1 pnpm exec vite build --outDir node_modules/.cache/editor-display
+// How to build both: scripts/editors.mjs.
 // The times of a drag and a pan are between frames, so 17 ms is every frame of a 60 Hz screen; below
 // them, what the core was asked meanwhile. No test: a time depends on the machine and what else runs on it.
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import * as browsers from '@playwright/test'
-import { cardAt, largeDiagram } from '../e2e/support/largeDiagram.ts'
-import { served } from './canvases.mjs'
+import { cardAt } from '../e2e/support/largeDiagram.ts'
+import { EDITORS, editorWith, largeWorkspace } from './editors.mjs'
 
-const web = fileURLToPath(new URL('..', import.meta.url))
-const EDITORS = [
-  { name: 'vue-flow', folder: join(web, 'dist-browser'), movable: '.vue-flow' },
-  { name: 'painted', folder: join(web, 'node_modules/.cache/editor-display'), movable: '.display-canvas[data-movable]' },
-]
 const [sizes = '100,1000,5000', browserName = 'chromium', only] = process.argv.slice(2)
 /** Steps of a drag and turns of the wheel: fewer where each takes seconds. */
 const STEPS = Number(process.env.STEPS ?? 120)
@@ -72,32 +61,17 @@ const said = (times) => [0.5, 0.95, 1].map((part) => String(Math.round(at(times,
 
 console.log(`${browserName}: ms a frame, median, 95 of 100, longest\n${'canvas'.padEnd(10)}${'cards'.padStart(6)}${'opens'.padStart(8)}${'movable'.padStart(9)}  ${['drag near', 'drag far', 'pan near', 'pan far'].map((what) => what.padStart(15)).join(' ')}${'taken up'.padStart(10)}${'let go'.padStart(8)}`)
 for (const cards of sizes.split(',').map(Number)) {
-  const columns = Math.round(Math.sqrt(cards * 1.2))
-  const rows = Math.round(cards / columns)
-  const { name: title, workspace } = JSON.parse(largeDiagram(rows, columns))
-  const entries = [{ id: 'brought', type: 'change', at: '2026-11-27T09:00:00.000Z', event: { type: 'workspaceBrought', workspace } }]
-  const file = Buffer.from(JSON.stringify({ format: 'drillgram-workspace', version: 1, name: title, entries }))
-  for (const { name, folder, movable } of EDITORS) {
+  const { rows, columns, file } = largeWorkspace(cards)
+  for (const editor of EDITORS) {
+    const { name, movable } = editor
     if (only && only !== name) continue
-    const { url, close } = await served(folder, async (path) => (/\.\w+$/.test(path) ? undefined : ['index.html', await readFile(join(folder, 'index.html'))]))
-    const page = await (await browser.newContext({ deviceScaleFactor: 1, reducedMotion: 'reduce', viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' })).newPage()
-    page.setDefaultTimeout(60_000)
-    page.on('pageerror', (error) => console.log(`  ${name}: ${error.message}`))
+    const { page, close, bring } = await editorWith(browser, editor, file, { reducedMotion: 'reduce' })
     await page.addInitScript(timeCores)
     try {
-      await page.goto(url)
-      await page.getByRole('list', { name: 'Recent', exact: true }).getByRole('link').first().click()
-      await page.waitForURL(/\/w\/[^/]+/)
-      await page.getByRole('button', { name: 'Skip the tour' }).click()
-      const from = page.url()
-      await page.getByRole('button', { name: /^Workspace: / }).click()
-      const choosing = page.waitForEvent('filechooser')
-      await page.getByRole('menuitem', { name: 'Import workspace' }).click()
-      await (await choosing).setFiles({ name: 'workspace.drillgram.json', mimeType: 'application/json', buffer: file })
-      await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
+      const address = await bring()
       const began = Date.now()
       // Anew, as a page opens it.
-      await page.goto(`${page.url()}/view/landscape`)
+      await page.goto(address)
       const card = page.getByRole('group', { name: cardAt(Math.floor(rows / 2), Math.floor(columns / 2)), exact: true })
       await card.waitFor({ state: 'attached' })
       const opened = Date.now() - began

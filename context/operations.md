@@ -169,7 +169,12 @@ cache (scope `image`), and the release takes them from there.
   any longer. `node scripts/canvas-frames.mjs [cards,…] [browser]`
   measures the frames of a pan and a zoom on both. So does `node scripts/canvas-drag.mjs [cards,…]
   [browser] [vue-flow | painted]` in the editor, of a drag and a pan, with what the core was asked
-  meanwhile; the head of the script says how to build both.
+  meanwhile; `scripts/editors.mjs`, which both share, says how to build the two editors.
+  `node scripts/canvas-steps.mjs [cards,…] [browser] [vue-flow | painted]` goes through what a
+  person does with a large diagram (open it, pan, zoom, select one card, twenty, all, drag, drop, open
+  a box and come back, "Arrange") and prints a table: the longest piece the page is held in each
+  step, the usual frame of a move, how long until all is quiet, and the tab's memory after opening.
+  Run it alone: anything beside it changes the figures.
 - `pnpm --filter drillgram-viewer build:package` (or `npm pack` in `packages/viewer`) puts that
   into the npm package. Use in a site: `packages/viewer/README.md`.
 - A release goes to npm by itself from `.github/workflows/viewer.yml`, after every green run of

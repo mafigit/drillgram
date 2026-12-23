@@ -105,7 +105,10 @@ it (0.4 s on slow 4G) and takes 3.4 s, so it would have to be made with the buil
    It still grows with every test the model gets, and then every seeded draw from it is another:
    a floor on what comes by luck (an outcome, a tool answered, a text that ends a sequence) stands
    a fifth or more under what was measured. One that is missed with no difference found is mended
-   by playing more sequences, never by lowering it.
+   by playing more sequences, never by lowering it. Better, a new case leaves the draws of the others
+   as they were: `canvasSession.spec.ts` picks the views it plays, and seeds what it draws on each, by
+   a hash of the view's own name, not by one stream that runs through all. What comes rarely there has
+   a family of views it comes on, or is drawn while it can be done, instead of being waited for.
    `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
    The same run writes every OCL text the model's tests parse and every workspace whose
    constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d), and

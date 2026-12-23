@@ -4,6 +4,7 @@
 // of selecting, moving the camera, opening views, changing the workspace, undoing, hiding by the
 // lens; and what must hold whatever is done: nothing selected that is not on the open view, one
 // kind of thing at a time, the workspace and its log as they were.
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -72,11 +73,16 @@ function routesOf(random: Random, workspace: Workspace, view: string): Record<st
   )
 }
 
-/** The fewest cases of each kind: a little under half of what ran on 2026-12-22. */
+/** The fewest cases of each kind: a little under half of what ran on 2026-12-23, never lowered. */
 const FITS = { 'a part': 630, 'all of it': 8_000, enclosure: 380, fits: 8_600, frame: 3_000, interaction: 390, sequence: 14, timing: 48, 'with a label to the frame': 360, 'with labels': 1_600 }
-const SESSIONS = { 'a card in a frame selected': 740, 'a frameLine let go': 9, 'a frameLine selected': 90, 'a item let go': 40, 'a item selected': 380, 'a line let go': 31, 'a line selected': 260, 'a new card: in sight': 1_800, 'a new card: inside a box': 1_200, 'a new card: out of sight': 2_000, 'a new card: placed by the diagram': 3_000, 'a pull not taken': 2_300, 'a pull on what is not resized': 7_600, 'a pull taken': 7_000, 'a selection fades': 860, 'a step or a selection fades': 220, 'a view opened': 310, 'a view opened again': 270, 'all of the selection gone': 220, 'brought into sight': 300, 'cards selected on both views': 58, 'delete says a card': 3_000, 'delete says a line': 270, 'delete says nothing': 7_800, 'delete says several': 2_400, 'delete: ask': 940, 'delete: asks of a flow': 13, 'delete: asks of diagrams': 170, 'delete: asks of parts': 130, 'delete: asks of several': 440, 'delete: asks of steps': 180, 'delete: item': 140, 'delete: leaveOff': 350, 'delete: leaves off some': 120, 'delete: line': 83, 'delete: nothing': 6_700, 'delete: remove': 2_500, 'group of several': 1_200, 'key: addShape': 2_800, 'key: arrange': 500, 'key: closeCard': 67, 'key: closeCorner': 200, 'key: closeIcons': 110, 'key: closeLabel': 77, 'key: comment': 1_700, 'key: commitAhead': 56, 'key: deleteItem': 70, 'key: deleteLine': 240, 'key: deleteSelection': 1_600, 'key: duplicate': 260, 'key: editLine': 110, 'key: goUp': 110, 'key: group': 270, 'key: leaveAhead': 43, 'key: leaveComment': 100, 'key: openCard': 250, 'key: play': 760, 'key: redo': 950, 'key: search': 1_100, 'key: shortenAhead': 56, 'key: stopAdding': 56, 'key: stopPicking': 82, 'key: typeAhead': 1_200, 'key: undo': 640, 'key: whyNoGroup': 32, 'leaveOff of several': 660, 'let go: another place too': 2_000, 'let go: as it was': 660, 'let go: kept': 1_100, 'let go: not resized': 3_000, 'let go: refused': 340, 'let go: resized': 2_800, 'look add': 580, 'look band': 600, 'look camera': 600, 'look centre': 600, 'look clear': 300, 'look fit': 620, 'look frameLine': 49, 'look group': 590, 'look item': 260, 'look line': 620, 'look mark': 710, 'look minimap': 2_800, 'look near': 610, 'look pan': 600, 'look press': 1_100, 'look reveal': 620, 'look select': 940, 'look touch down': 1_300, 'look touch move': 3_200, 'look touch up': 900, 'look wheel': 2_700, 'look zoom': 630, 'move of several': 1_100, 'not whole after a fit': 64, 'resize of several': 1_100, 'seen already': 310, 'sessions: attached': 11, 'sessions: flow': 11, 'sessions: groups': 11, 'sessions: inside a box': 11, 'sessions: interaction': 11, 'sessions: many cards': 11, 'sessions: many views': 11, 'sessions: nested': 11, 'sessions: nested groups': 3, 'sessions: notes': 11, 'sessions: ports': 11, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 11, 'set lens': 580, 'set locked': 140, 'set notesHidden': 240, 'set platform': 160, 'set view': 260, 'several cards selected': 1_700, 'some of the selection gone': 110, 'tool add_box': 320, 'tool add_box refused': 3, 'tool delete_boxes': 240, 'tool delete_boxes refused': 53, 'tool delete_fragment': 1, 'tool delete_message': 8, 'tool delete_relationships': 69, 'tool delete_relationships refused': 280, 'tool delete_state_change': 3, 'tool delete_time_constraint': 1, 'tool group_boxes': 68, 'tool group_boxes refused': 55, 'tool leave_off_view': 75, 'tool leave_off_view refused': 96, 'tool move_history': 460, 'tool move_history refused': 180, 'tool open_view': 510, 'tool open_view refused': 46, 'tool tag_box': 110, 'tool tag_box refused': 32, 'whole after a fit': 870 }
+const SESSIONS = { 'a card in a frame selected': 1_500, 'a frameLine let go': 22, 'a frameLine selected': 210, 'a item let go': 83, 'a item selected': 480, 'a line let go': 36, 'a line selected': 440, 'a new card: in sight': 3_400, 'a new card: inside a box': 2_300, 'a new card: out of sight': 3_800, 'a new card: placed by the diagram': 5_500, 'a pull not taken': 4_400, 'a pull on what is not resized': 13_000, 'a pull taken': 14_000, 'a selection fades': 1_400, 'a step or a selection fades': 380, 'a view opened': 600, 'a view opened again': 520, 'all of the selection gone': 450, 'brought into sight': 570, 'cards selected on both views': 100, 'delete says a card': 6_000, 'delete says a line': 450, 'delete says nothing': 14_000, 'delete says several': 4_300, 'delete: ask': 1_500, 'delete: asks of a flow': 69, 'delete: asks of diagrams': 290, 'delete: asks of parts': 230, 'delete: asks of several': 670, 'delete: asks of steps': 220, 'delete: item': 210, 'delete: leaveOff': 670, 'delete: leaves off some': 190, 'delete: line': 150, 'delete: nothing': 12_000, 'delete: remove': 5_100, 'group of several': 2_300, 'key: addShape': 5_400, 'key: arrange': 870, 'key: closeCard': 150, 'key: closeCorner': 370, 'key: closeIcons': 210, 'key: closeLabel': 130, 'key: comment': 3_400, 'key: commitAhead': 120, 'key: deleteItem': 76, 'key: deleteLine': 490, 'key: deleteSelection': 3_300, 'key: duplicate': 570, 'key: editLine': 240, 'key: goUp': 210, 'key: group': 510, 'key: leaveAhead': 110, 'key: leaveComment': 210, 'key: openCard': 430, 'key: play': 1_400, 'key: redo': 1_900, 'key: search': 2_200, 'key: shortenAhead': 110, 'key: stopAdding': 140, 'key: stopPicking': 210, 'key: typeAhead': 2_500, 'key: undo': 1_200, 'key: whyNoGroup': 59, 'leaveOff of several': 1_300, 'let go: another place too': 4_200, 'let go: as it was': 1_200, 'let go: kept': 2_200, 'let go: not resized': 5_400, 'let go: refused': 610, 'let go: resized': 5_500, 'look add': 1_100, 'look band': 1_100, 'look camera': 1_200, 'look centre': 1_100, 'look clear': 580, 'look fit': 1_100, 'look frameLine': 110, 'look group': 1_100, 'look item': 340, 'look line': 1_100, 'look mark': 1_300, 'look minimap': 5_100, 'look near': 1_100, 'look pan': 1_100, 'look press': 2_300, 'look reveal': 1_100, 'look select': 1_700, 'look touch down': 2_500, 'look touch move': 5_900, 'look touch up': 1_600, 'look wheel': 5_000, 'look zoom': 1_200, 'move of several': 2_100, 'not whole after a fit': 110, 'resize of several': 2_300, 'seen already': 620, 'sessions: a flow in a card': 19, 'sessions: attached': 19, 'sessions: flow': 19, 'sessions: groups': 19, 'sessions: inside a box': 19, 'sessions: interaction': 19, 'sessions: many cards': 19, 'sessions: many views': 19, 'sessions: nested': 17, 'sessions: nested groups': 19, 'sessions: notes': 19, 'sessions: ports': 19, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 19, 'set lens': 1_000, 'set locked': 300, 'set notesHidden': 430, 'set platform': 320, 'set view': 460, 'several cards selected': 3_200, 'some of the selection gone': 190, 'tool add_box': 570, 'tool add_box refused': 29, 'tool delete_boxes': 460, 'tool delete_boxes refused': 110, 'tool delete_fragment': 1, 'tool delete_message': 34, 'tool delete_relationships': 100, 'tool delete_relationships refused': 540, 'tool delete_state_change': 19, 'tool delete_time_constraint': 8, 'tool group_boxes': 100, 'tool group_boxes refused': 110, 'tool leave_off_view': 120, 'tool leave_off_view refused': 170, 'tool move_history': 850, 'tool move_history refused': 350, 'tool open_view': 990, 'tool open_view refused': 97, 'tool tag_box': 240, 'tool tag_box refused': 65, 'whole after a fit': 1_600 }
 
 type World = { name: string; workspace: Workspace; view: string }
+
+/** A number of a text, as evenly spread as at random and the same in every run. */
+const numberOf = (text: string) => createHash('sha1').update(text).digest().readUInt32LE(0)
+/** How many views of each family are played. */
+const PLAYED = 40
 
 describe("a session's camera and selection in the core (#119)", () => {
   it('fits every view of the scene corpus as the web shows it when it opens', async () => {
@@ -111,16 +117,22 @@ describe("a session's camera and selection in the core (#119)", () => {
   }, 1_800_000)
 
   it('looks as the web does through seeded sessions, and never changes the workspace by it', async () => {
-    const random = seeded(174)
-    // Of the corpus, some views of every family the camera and the selection know.
-    const pools = new Map<string, World[]>()
+    // Of the corpus, some views of every family the camera and the selection know. Which ones, and
+    // what is drawn for each, comes from its own name alone: a new case of the corpus changes the
+    // sessions it is in, not those of all others.
+    const pools = new Map<string, { world: World; seed: number }[]>()
+    const named = new Map<string, number>()
     for await (const world of corpusViews()) {
+      const nth = (named.get(world.name) ?? 0) + 1
+      named.set(world.name, nth)
       const view = world.workspace.views.find((one) => one.id === world.view)
       if (!view) continue
       const objects = world.workspace.model.objects.filter((object) => object.id in view.positions)
       const families = [
         view.interaction && (view.notation === 'umlTiming' ? 'timing' : 'interaction'),
         view.flow && (view.flow.style === 'sequence' ? 'sequence' : 'flow'),
+        // A flow of the inside of one of its cards goes with the card.
+        world.workspace.views.some((one) => one.flow && one.scope !== undefined && Object.hasOwn(view.positions, one.scope)) && 'a flow in a card',
         view.groups?.some((group) => group.parent) ? 'nested groups' : view.groups && 'groups',
         world.workspace.tags && 'tags',
         objects.some(isStickyNote) && 'notes',
@@ -134,16 +146,20 @@ describe("a session's camera and selection in the core (#119)", () => {
       for (const family of families) {
         const pool = pools.get(family) ?? []
         pools.set(family, pool)
-        if (pool.length < 25) pool.push(world)
-        else if (random() < 0.05) pool[Math.floor(random() * pool.length)] = world
+        const seed = numberOf(`${family} ${world.name} ${nth}`)
+        // The least of them stay, in their order.
+        const at = pool.findIndex((one) => one.seed > seed)
+        if (at < 0) pool.push({ world, seed })
+        else pool.splice(at, 0, { world, seed })
+        pool.splice(PLAYED)
       }
     }
     const counts: Counts = {}
     const said: string[] = []
     for (const [family, pool] of [...pools].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      for (const world of pool) {
+      for (const { world, seed } of pool) {
         counted(counts, `sessions: ${family}`)
-        runOf(random, world, counts, said)
+        runOf(seed, world, counts, said)
       }
     }
     printed('sessions', counts)
@@ -261,7 +277,7 @@ describe('a port on the frame of the opened box, in a session (#119, J109)', () 
 })
 
 /** One session: opened on the world, then changed and looked at, the core and the model side by side. */
-function runOf(random: Random, world: World, counts: Counts, said: string[]): void {
+function runOf(seed: number, world: World, counts: Counts, said: string[]): void {
   const { sessions } = core
   const handle = sessions.open({ base: world.workspace })
   if (typeof handle !== 'number') throw new Error(`${world.name}: ${JSON.stringify(handle)}`)
@@ -272,8 +288,9 @@ function runOf(random: Random, world: World, counts: Counts, said: string[]): vo
   const wrong = (what: string) => void (said.length < 5 && said.push(`${world.name}: ${what}\n  after ${text(did.slice(-6)).slice(0, 1500)}`))
 
   // What is asked later draws from a stream of its own.
-  const later = seeded(world.name.length + 7)
-  const hands = seeded(world.name.length + 91)
+  const random = seeded(seed)
+  const later = seeded(seed + 7)
+  const hands = seeded(seed + 91)
   for (let step = 0; step < 100 && said.length < 5; step++) {
     asksOf(later, handle, model, counts, wrong)
     handsOf(hands, handle, model, counts, wrong)
@@ -475,7 +492,9 @@ function changeOf(random: Random, shown: { workspace: Workspace; view: string; s
   const open = workspace.views.find((one) => one.id === view)!
   const cards = Object.keys(open.positions)
   const card = () => (shown.selection.cards.length > 0 && random() < 0.6 ? oneOf(random, shown.selection.cards) : cards.length > 0 ? oneOf(random, cards) : 'nobody')
-  const roll = random()
+  const { item, line } = shown.selection
+  // An item is chosen for a few steps only: what deletes it is tried while it is.
+  const roll = item && random() < 0.25 ? 1 : random()
   if (roll < 0.14) return { name: 'open_view', args: random() < 0.6 ? { view_id: oneOf(random, workspace.views).id } : { inside_box_id: card() } }
   if (roll < 0.2) return { set: { view: random() < 0.9 ? oneOf(random, workspace.views).id : 'gone' } }
   if (roll < 0.36) return { name: 'move_history', args: oneOf(random, [{ action: 'undo' }, { action: 'undo' }, { action: 'redo' }, { action: 'go_to', position: Math.floor(random() * 4) }]) }
@@ -487,12 +506,11 @@ function changeOf(random: Random, shown: { workspace: Workspace; view: string; s
   if (roll < 0.56) return { set: { notesHidden: random() < 0.5 } }
   if (roll < 0.6) return { set: { locked: random() < 0.4 } }
   if (roll < 0.64) return { set: { platform: { routes: routesOf(random, workspace, view) } } }
-  if (roll < 0.72) return { name: 'add_box', args: { name: 'New', kind: 'box', at: { x: Math.round(random() * 1000), y: Math.round(random() * 800) } } }
+  if (roll < 0.72) return { name: 'add_box', args: { name: random() < 0.95 ? 'New' : ' ', kind: 'box', at: { x: Math.round(random() * 1000), y: Math.round(random() * 800) } } }
   if (roll < 0.8) return { name: 'delete_boxes', args: { box_ids: [card()] } }
   if (roll < 0.84) return { name: 'leave_off_view', args: { box_ids: [card()] } }
   if (roll < 0.88) return { name: 'tag_box', args: { box_id: card(), group: 'Team', tag: oneOf(random, ['Red', 'Blue']) } }
   if (roll < 0.91) return { name: 'group_boxes', args: { box_ids: cards.filter(() => random() < 0.4), name: 'Ours' } }
-  const { item, line } = shown.selection
   if (item?.type === 'message') return { name: 'delete_message', args: { message_id: item.id } }
   if (item?.type === 'fragment') return { name: 'delete_fragment', args: { fragment_id: item.id } }
   if (item?.type === 'constraint') return { name: 'delete_time_constraint', args: { constraint_id: item.id } }

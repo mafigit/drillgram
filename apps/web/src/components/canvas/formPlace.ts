@@ -2,6 +2,7 @@ import type { Point, Size } from '@drillgram/model'
 import { stepThrough } from './geometry'
 import type { Box } from './geometry'
 import { TOOLBAR_HEIGHT } from './fit'
+import type { View } from './fit'
 
 /** Between the form and the edge of the canvas, in px of the screen. */
 const EDGE = 8
@@ -31,6 +32,9 @@ export function floatingPanels(canvas: Element, origin: DOMRect = canvas.getBoun
     .filter(([, box]) => box.width > 0 && box.height > 0)
     .map(([element, box]) => ({ x: box.left - origin.left, y: row(element, box) - origin.top, width: box.width, height: box.bottom - row(element, box) }))
 }
+
+/** A box of the diagram (a card's rectangle) as the camera has it, in px of the canvas. */
+export const seenAt = ({ x, y, width, height }: Box, camera: View): Box => ({ x: x * camera.zoom + camera.x, y: y * camera.zoom + camera.y, width: width * camera.zoom, height: height * camera.zoom })
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
@@ -121,7 +125,7 @@ export function placeLineForm(o: {
     at: { x: o.label.x * zoom + x, y: o.label.y * zoom + y },
     across: runsAcross(o.route, o.label),
     size: { width: o.form.width * scale * zoom, height: o.form.height * scale * zoom },
-    ends: o.ends.map((end) => ({ x: end.x * zoom + x, y: end.y * zoom + y, width: end.width * zoom, height: end.height * zoom })),
+    ends: o.ends.map((end) => seenAt(end, o.camera)),
     cards: o.cards,
     room: o.room,
     panels: o.panels,

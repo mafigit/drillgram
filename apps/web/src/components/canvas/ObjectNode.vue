@@ -14,9 +14,9 @@ if (!fontsLoaded.value) void document.fonts.ready.then(() => (fontsLoaded.value 
 import { computed, inject, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, ShapesIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
+import { LightbulbIcon, PinIcon, ScrollTextIcon, ShapesIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, outsideNameWidth, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, outsideNameWidth, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
@@ -27,7 +27,6 @@ import { KEY_SIGN } from './columns'
 import { leastSize, takesSize } from './cardResize'
 import { isOutOf, mayEndOn } from './connect'
 import { cardFits } from './cardRoom'
-import { floatingPanels, toolsBelow } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
 import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from './umlForm'
 import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
@@ -42,8 +41,7 @@ import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, INSIDE_SHOWN, hintsLabel } from './types'
 import { farInsideFont, insideCount, insideForm, insideMore } from './insideList'
-import CardMenu from './CardMenu.vue'
-import { cardMenu } from './cardMenu'
+import CardTools from './CardTools.vue'
 import { portArrowPath, portArrows } from './sysmlInterconnection'
 import type { ObjectNode } from './types'
 import { writtenOn } from './writtenText'
@@ -69,25 +67,8 @@ const decisions = computed(() => decisionsOf?.value.get(props.id) ?? 0)
 const noteTarget = inject(CANVAS_NOTE_TARGET, undefined)
 const takesNote = computed(() => noteTarget?.value === props.id)
 const isNote = computed(() => props.data.shape === 'stickyNote')
-/** The colour of a note's paper (yellow by itself), and the swatches to give it another, while open. */
 /** The colour the card is filled with: a note is yellow without one, another card has none. */
 const fill = computed<FillColour | undefined>(() => props.data.fill ?? (isNote.value ? 'yellow' : undefined))
-const pickingColour = ref(false)
-// "Colour…" in the bar over the selected card far out (J154), where the card's own chip waits for
-// the pointer: its swatches open here, as the chip's button opens them.
-watch(
-  () => actions?.colourAsked?.value,
-  (asked) => {
-    if (asked !== props.id) return
-    pickingColour.value = true
-    actions!.colourAsked!.value = undefined
-  },
-)
-function colourAs(colour: FillColour | undefined) {
-  pickingColour.value = false
-  actions?.fillObject(props.id, colour)
-}
-const colourName = (colour: FillColour) => colour.charAt(0).toUpperCase() + colour.slice(1)
 const connection = useConnection()
 /**
  * While a connection is drawn from this card: it has left the card. Brought back onto it then,
@@ -425,42 +406,14 @@ const cornerOf = (event: MouseEvent) => {
   const corner = (event.currentTarget as HTMLElement).getBoundingClientRect()
   return { x: corner.right, y: corner.bottom }
 }
-const pickIcons = (event: MouseEvent) => actions?.pickIcons(props.id, cornerOf(event))
 const edit = (event: MouseEvent) => actions?.edit(props.id, cornerOf(event))
 const openLabel = computed(() => {
   const { name, parts } = props.data
   return parts === 0 ? `Open ${name}` : `Open ${name}, ${parts} ${parts === 1 ? 'part' : 'parts'}`
 })
-// Where used (J88) and what the C4 book brought (tags, leaving a card off, Compose, System
-// Context) are in "More actions": as buttons they took a second row over the card's name.
-const more = useTemplateRef<{ $el: HTMLElement }>('more')
-/** The tags of the card open at "More actions", as they did at their own button. */
-function tagsCorner() {
-  const corner = more.value?.$el.getBoundingClientRect()
-  return corner ? { x: corner.right, y: corner.bottom } : { x: 0, y: 0 }
-}
-/**
- * The card's tools float over its top edge (main.css `.card-tools`), or under it where a panel
- * floats over that place (the title of a card at the top of the canvas): asked as the pointer
- * comes onto the card and as it is selected.
- */
 const card = useTemplateRef<HTMLElement>('card')
-const toolsUnder = ref(false)
-function placeTools() {
-  const at = card.value?.getBoundingClientRect()
-  const canvas = card.value?.closest('.vue-flow')
-  if (!at || !canvas) return
-  const room = canvas.getBoundingClientRect()
-  toolsUnder.value = toolsBelow({ x: at.left - room.left, y: at.top - room.top, width: at.width, height: at.height }, () => floatingPanels(canvas, room))
-}
-watch(
-  () => props.selected,
-  (now) => now && placeTools(),
-)
-
-/** What "More actions" offers this card (cardMenu.ts), read only while the menu is open. */
-const moreActions = () =>
-  actions ? cardMenu({ id: props.id, data: props.data, umlHere: actions.umlView.value === true || props.data.uml !== undefined, tagsAt: tagsCorner }, actions) : []
+/** What is done to the card, over its top edge: placed as the pointer comes onto it. */
+const tools = useTemplateRef('tools')
 
 // Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
 const newName = ref<string>()
@@ -715,7 +668,7 @@ function commitText() {
       ...(data.fill && { '--note': FILL_COLOUR_HEX[data.fill], '--fill': FILL_COLOUR_HEX[data.fill] }),
     }"
     @dblclick="onDoubleClick"
-    @pointerenter="placeTools"
+    @pointerenter="tools?.place()"
     @touchstart.passive="onTouchStart"
     @touchend.passive="onTouchEnd"
     @click="onClick"
@@ -1109,69 +1062,7 @@ function commitText() {
 
     <!-- An agent just changed it (J7): an ink ring that fades (main.css). -->
     <span v-if="agentTouched?.has(id)" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
-    <!-- Shown with the card selected or under the pointer (main.css), on a chip of paper over the
-         card's top edge (J123). Locked, only what reads. -->
-    <div class="card-tools nodrag nopan bg-popover/90 absolute z-20 gap-0.5 rounded-lg border p-0.5 shadow-lg backdrop-blur" :class="{ 'is-below': toolsUnder }">
-      <template v-if="!locked || frozenWhy">
-      <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Edit" :title="frozenWhy ?? 'Edit'" :disabled="locked" @click.stop="edit">
-        <PencilIcon aria-hidden="true" />
-      </Button>
-      <!-- Any card takes a colour; a sticky note takes no icons (J69). -->
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        class="text-muted-foreground"
-        aria-label="Colour"
-        :title="frozenWhy ?? 'Colour'"
-        :disabled="locked"
-        :aria-expanded="pickingColour"
-        @click.stop="pickingColour = !pickingColour"
-      >
-        <PaletteIcon aria-hidden="true" />
-      </Button>
-      <Button v-if="!isNote" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Icons" :title="frozenWhy ?? 'Icons'" :disabled="locked" @click.stop="pickIcons">
-        <ImagePlusIcon aria-hidden="true" />
-      </Button>
-      <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Duplicate" :title="frozenWhy ?? 'Duplicate'" :disabled="locked" @click.stop="actions?.copy(id)">
-        <CopyIcon aria-hidden="true" />
-      </Button>
-      </template>
-      <!-- Tags (J12), leaving a card off (J94), where used (J88), Compare with Docker Compose (J100), System Context (J95). -->
-      <CardMenu :items="moreActions">
-        <Button ref="more" variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="More actions" title="More actions" @click.stop>
-          <EllipsisIcon aria-hidden="true" />
-        </Button>
-      </CardMenu>
-    </div>
-
-    <div
-      v-if="pickingColour && !locked"
-      role="group"
-      aria-label="Colours"
-      class="note-colours nodrag nopan bg-popover absolute top-8 right-1 z-30 grid grid-cols-5 gap-1 rounded-lg border p-1.5 shadow-md"
-    >
-      <!-- A note is yellow paper without a colour, so it has no "No colour". -->
-      <button
-        v-if="!isNote"
-        type="button"
-        aria-label="No colour"
-        title="No colour"
-        :aria-pressed="fill === undefined"
-        class="note-swatch no-fill bg-card size-5 rounded-full border"
-        @click.stop="colourAs(undefined)"
-      />
-      <button
-        v-for="colour in FILL_COLOURS"
-        :key="colour"
-        type="button"
-        :aria-label="colourName(colour)"
-        :title="colourName(colour)"
-        :aria-pressed="colour === fill"
-        class="note-swatch size-5 rounded-full border"
-        :style="{ background: FILL_COLOUR_HEX[colour] }"
-        @click.stop="colourAs(colour)"
-      />
-    </div>
+    <CardTools :id="id" ref="tools" :data="data" :selected="selected" :fill="fill" :is-note="isNote" />
 
     <!-- Not while the text is written in place: the handles would lie over the field. -->
     <!-- A port (J109) keeps its small square. -->

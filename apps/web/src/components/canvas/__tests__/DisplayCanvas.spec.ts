@@ -211,3 +211,14 @@ it('gives a press with Ctrl on a card to who takes it, and takes it back where t
   mouse('mousedown', ground, false)
   expect(did).toEqual(['undefined false'])
 })
+
+it('has what keeps its size on the screen as large on a card that is selected later, the view as it was: the handle the tour tells of, the grips (J63, J68)', async () => {
+  canvas = mounted([card('a')], { nodes: [node('a')] })
+  await nextTick()
+  canvas.vm.camera = { x: 0, y: 0, zoom: 0.5 }
+  await nextTick()
+  await canvas.setProps({ nodes: [{ ...node('a'), selected: true }] })
+  await nextTick()
+  const zoomOf = (on: string) => canvas!.get<HTMLElement>(on).element.style.getPropertyValue('--zoom')
+  expect([zoomOf('.canvas-connect'), zoomOf('.canvas-grips')]).toEqual(['0.5', '0.5'])
+})

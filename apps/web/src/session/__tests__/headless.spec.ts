@@ -180,6 +180,28 @@ describe('a session with no editor (#114)', () => {
     await expect(svg).rejects.toThrow('Another view was opened while the lines of this one were being laid. Export it again.')
   })
 
+  it('stops waiting for the lines when the call is given up, and exports nothing', async () => {
+    const lines: ((here: boolean) => void)[] = []
+    let drawn = 0
+    const editor = sessionEditor(openSession(memoryStore(emptyWorkspace())), { ...platform, linesLaid: () => new Promise<boolean>((resolve) => lines.push(resolve)) })
+    const scene = editor.exportScene
+    editor.exportScene = () => (drawn++, scene())
+    const svg = await parseAgentTool({ name: 'export_diagram', args: { format: 'svg' } })
+    const call = new AbortController()
+    const exported = runAgentTool(svg, editor, call.signal)
+    await vi.waitFor(() => expect(lines).toHaveLength(1))
+    call.abort(new Error('The agent gave up'))
+    // The lines are not there yet, and need not come.
+    await expect(exported).rejects.toThrow('The agent gave up')
+    lines[0]!(true)
+    // The next call waits for itself, and is not held up by the one before.
+    const next = runAgentTool(svg, editor, new AbortController().signal)
+    await vi.waitFor(() => expect(lines).toHaveLength(2))
+    lines[1]!(true)
+    expect((await next)['text']).toContain('<svg')
+    expect(drawn).toBe(1)
+  })
+
   it('refuses to change what a SysML part has from its definition, as the editor does (J152)', async () => {
     const read = readSysmlDiagram('part def Engine {\n    part piston : Piston;\n}\npart def Piston;\npart engine : Engine;\n')
     const store = memoryStore(applyEvent(emptyWorkspace(), { type: 'diagramImported', view: ROOT_VIEW_ID, diagram: read.diagram, places: read.places }))

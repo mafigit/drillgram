@@ -69,8 +69,8 @@ export class HeldThings {
     if (course) put(element.querySelector<SVGElement>('.canvas-line-hit'), { d: course.d })
     const hint = element.querySelector<SVGElement>('.hint-mark-line')
     if (hint) {
-      const { x, y } = hintPlaceOf(piece)
-      put(hint, { transform: `translate(${x} ${y}) scale(1)` })
+      const { x, y, scale } = hintPlaceOf(piece)
+      put(hint, { transform: `translate(${x} ${y}) scale(${scale})` })
     }
     const label = wordsOf(piece).find((block) => block.part === 'label')?.box
     if (!label) return

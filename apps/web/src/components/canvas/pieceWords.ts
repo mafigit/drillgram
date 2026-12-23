@@ -16,6 +16,8 @@ export type SaidBlock = { box: Box; part?: Part; whole?: true; title?: string } 
 
 /** From a label's words to the middle of the marker beside them: the ground around the words, and the marker's half with some room. */
 const LABEL_HINT = 6 + 12
+/** How high the room of a label's words is near: 1.5 of its font. */
+const LABEL_WORDS = 1.5 * 12
 
 /** The parts that are signs, or stand beside a card as part of its outline: its interfaces. */
 const SIGNS = new Set<Part | undefined>(['icon', 'kind', 'figure', 'pin', 'open', 'flow', 'joint', 'interfaces'])
@@ -230,12 +232,15 @@ export function titleOf(piece: Piece): Box {
   return { x: left, y: a.y, width: Math.max(a.x + a.width, b.x + b.width) - left, height: b.y + b.height - a.y }
 }
 
-/** Where the marker of a line's hints stands (LineHint.vue): left of its label, or where a label would be. */
-export function hintPlaceOf(piece: Piece): { x: number; y: number } {
+/** Where the marker of a line's hints stands (LineHint.vue): left of its label and as many times as large as near, or where a label would be. */
+export function hintPlaceOf(piece: Piece): { x: number; y: number; scale: number } {
   const label = wordsOf(piece).find(({ part }) => part === 'label')?.box
-  if (label) return { x: label.x - LABEL_HINT, y: label.y + label.height / 2 }
+  if (label) {
+    const scale = label.height / LABEL_WORDS
+    return { x: label.x - LABEL_HINT * scale, y: label.y + label.height / 2, scale }
+  }
   const course = piece.items.find((item) => item.type === 'path')
-  if (!course) return { x: piece.box.x, y: piece.box.y }
+  if (!course) return { x: piece.box.x, y: piece.box.y, scale: 1 }
   const { labelX: x, labelY: y } = routePath(pointsOfRoute(course.d))
-  return { x, y }
+  return { x, y, scale: 1 }
 }

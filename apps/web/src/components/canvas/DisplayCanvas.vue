@@ -225,8 +225,9 @@ const hints = computed((before?: Map<string, readonly string[]>) => {
 const far = shallowReactive(new Map<string, Piece>())
 function painted(piece: Piece, element: SVGElement) {
   motion.on(piece.id, element)
-  if (piece.as === undefined) far.delete(piece.id)
-  else if (piece.of !== 'line') far.set(piece.id, piece)
+  // A line whose label waits is as it is near: so the marker of its hints stands where it is (J87).
+  if (piece.as === undefined || (piece.of === 'line' && !hasPart(piece.items, 'label'))) far.delete(piece.id)
+  else far.set(piece.id, piece)
 }
 const given = (id?: string) => (id === undefined ? [] : [id])
 let shining: Lit = UNLIT

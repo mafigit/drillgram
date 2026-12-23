@@ -188,7 +188,9 @@ function onOver(event: PointerEvent) {
         <rect class="canvas-label-hit" :x="label.box.x" :y="label.box.y" :width="label.box.width" :height="label.box.height" />
         <text class="canvas-label-words" :x="label.box.x" :y="label.box.y + label.box.height * 0.75" :textLength="label.box.width" lengthAdjust="spacingAndGlyphs">{{ label.said }}</text>
       </template>
-      <LineHint v-if="piece.of === 'line' && hints?.get(id)" :hints="hints.get(id)!" v-bind="hintPlaceOf(piece)" />
+      <AsPainted v-if="piece.of === 'line' && hints?.get(id)" v-slot="{ now }" :piece="piece" :far="far">
+        <LineHint :hints="hints.get(id)!" v-bind="hintPlaceOf(now)" />
+      </AsPainted>
     </g>
   </svg>
   <!-- A frame's name and its × lie over the cards and their tools, and are reached before them; the frame lets the pointer through. -->

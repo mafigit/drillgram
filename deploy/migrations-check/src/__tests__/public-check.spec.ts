@@ -39,7 +39,11 @@ function commit(root: string, files: Record<string, string | null>): string {
   return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
 }
 
-const check = (root: string, ...args: string[]) => spawnSync('bin/public-check', args, { cwd: root, encoding: 'utf8' })
+/**
+ * What the script says. No program it starts gets more than 20 s of a processor's time: a search that
+ * goes over a line again and again would hold this test, and stay behind when the test is stopped.
+ */
+const check = (root: string, ...args: string[]) => spawnSync('bash', ['-c', 'ulimit -c 0 -t 20; exec bin/public-check "$@"', 'bash', ...args], { cwd: root, encoding: 'utf8' })
 
 describe('the check of what goes public', () => {
   it('passes files as large as a repository of sources has them', () => {
@@ -48,6 +52,25 @@ describe('the check of what goes public', () => {
     expect(check(root)).toMatchObject({ status: 0, stderr: '' })
     commit(root, { 'b.txt': 'More.\n' })
     expect(check(root, 'HEAD', base)).toMatchObject({ status: 0, stderr: '' })
+  })
+
+  it('goes over a long line once, as a file written by a program has it', () => {
+    const root = repository()
+    commit(root, { 'one line.json': 'x'.repeat(2_000_000) })
+    expect(check(root)).toMatchObject({ status: 0, stderr: '' })
+    commit(root, { 'one line.json': `${'x'.repeat(1_000_000)}.${'local'}.net` })
+    expect(check(root).status).toBe(1)
+  })
+
+  it('does not pass what it could not search', () => {
+    const root = repository()
+    const git = execFileSync('bash', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+    mkdirSync(join(root, 'broken'))
+    writeFileSync(join(root, 'broken/git'), `#!/bin/sh\n[ "$1" = grep ] && exit 137\nexec "${git}" "$@"\n`, { mode: 0o755 })
+    const { status, stdout, stderr } = spawnSync('bin/public-check', { cwd: root, encoding: 'utf8', env: { ...process.env, PATH: `${join(root, 'broken')}:${process.env.PATH}` } })
+    expect(status).toBe(1)
+    expect(stdout).not.toContain('OK')
+    expect(stderr).toContain('could not be searched')
   })
 
   it('refuses a very large file and names it, as the memory a crashed program left', () => {

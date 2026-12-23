@@ -2,9 +2,10 @@
 //! the card an arrow key goes to, what a selection lights and fades, where labels go far out and the
 //! bar over a card, what of the diagram is in sight, which cards a press, a rubber band or a frame's
 //! name takes; and what a person does there: the wheel and the fingers (`gesture`), the keys (`keys`),
-//! the camera marks (`marks`), Delete (`deletion`), a card pulled at a corner (`resize`), and where
-//! what then opens goes (`place`, `bar`). Ported from apps/web `components/canvas/`, each file from its
-//! own, and compared with it to the last bit (`js/__tests__/canvas.spec.ts`, `canvasInput.spec.ts`).
+//! the camera marks (`marks`), Delete (`deletion`), a card pulled at a corner (`resize`), a line drawn
+//! from a card (`connect`, a session's alone), and where what then opens goes (`place`, `bar`).
+//! Ported from apps/web `components/canvas/`, each file from its own, and compared with it to the last
+//! bit (`js/__tests__/canvas.spec.ts`, `canvasInput.spec.ts`).
 //!
 //! Nothing here knows a session or keeps anything: a client that has the boxes asks with them
 //! (`canvas_rule`, one rule by its name, as `room_rule` has the rooms'). The camera and the selection
@@ -14,6 +15,7 @@ pub mod alignment;
 pub mod bar;
 pub mod camera;
 pub mod cards;
+pub mod connect;
 pub mod deletion;
 pub mod fit;
 pub mod focus;

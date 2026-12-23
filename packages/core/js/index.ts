@@ -7,7 +7,7 @@ import { TEXT_ROUNDS, canvasCore, measuredRuns, textRounds, tooMany } from './ca
 import type { CanvasExports } from './canvasCore'
 import { CoreError, crossingTo } from './crossing'
 import type { CoreSource } from './crossing'
-import type { CanvasBox, CanvasFocus, CardDrag, CardPull, CardResized, CardStep, CardsDropped, CardsHeld, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
+import type { CanvasBox, CanvasFocus, CardDrag, CardPull, CardResized, CardStep, CardsDropped, CardsHeld, ConnectTarget, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LineDropped, LineHeld, LinePull, LookStep, PressedKey, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
 import type { CorePictures } from './pictures'
 
 export { loadCanvasCore } from './canvasCore'
@@ -875,6 +875,19 @@ export interface CanvasSessions {
    * one however many went along; without, it is only said.
    */
   drop(handle: number, drop: CardDrag | CardStep, at?: string, measure?: ClientMeasure): CardsDropped | null | { unported: string }
+  /**
+   * What is shown of a line while it is drawn from a card (src/session/connect.rs). A step costs what
+   * is near the hand. `null` where no line starts: no card of the view, a locked diagram. `measure` as `tool`'s.
+   */
+  connect(handle: number, line: LinePull, measure?: ClientMeasure): LineHeld | null | { unported: string }
+  /**
+   * The line let go: as the last step asked, or on the card picked from "Connect to…" (`onto`). With `at`,
+   * the client's clock, a connection is made; without, it is only said. What a flow or an interaction
+   * then asks for, and the label of a connection, the client's forms have.
+   */
+  connected(handle: number, line: LinePull | { card: string; onto: string }, at?: string, measure?: ClientMeasure): LineDropped | null | { unported: string }
+  /** The cards "Connect to…" on a card lists, in the order they are drawn: every other one but the notes. `null` where the card has no "Connect to…": a note, and as `connect`. */
+  connectTargets(handle: number, card: string, measure?: ClientMeasure): ConnectTarget[] | null | { unported: string }
   /** Where the card of `event`, an `objectAdded` for the open view asked for nowhere in particular, goes so that it is seen (J124). */
   placeNew(handle: number, event: object, seen: SeenAsked, measure?: ClientMeasure): SeenPlace | { unported: string }
   /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */

@@ -609,6 +609,50 @@ export interface CardsDropped {
   /** Every card that is not shown where it lies then: from where to where it goes. */
   glides: { card: string; from: CanvasPoint; to: CanvasPoint }[]
 }
+/**
+ * A line drawn from `card` with the hand at `to`, px of the diagram (J2). `left`: whether it had left its
+ * card before, as the step before said; only then does it end on that card itself (J105).
+ */
+export interface LinePull {
+  card: string
+  to: CanvasPoint
+  left?: boolean
+}
+/** What a line makes that is let go: a connection of the model, the connection of a flow's next step picked, the ends of an interaction's next message picked. */
+export type LineMakes = 'line' | 'step' | 'message'
+/** What is shown of a line while the hand has it. */
+export interface LineHeld {
+  /** Where it is drawn from: the card's handle, the middle of its right side. */
+  from: CanvasPoint
+  /** Where it is drawn to: the hand, or the middle of the card that takes it. */
+  to: CanvasPoint
+  /** To be given with the next step. */
+  left: boolean
+  /** The card that takes its end. */
+  over?: string
+  /** What letting it go there makes; with `over` and neither, nothing. */
+  makes?: LineMakes
+  /** Why letting it go there makes nothing. */
+  refused?: string
+}
+/** What a line let go makes: one of them, or nothing. */
+export interface LineDropped {
+  /** The connection made, by its id: its label is asked for next. */
+  line?: string
+  /** The change it makes, while it is only said. */
+  event?: object
+  /** The connection the next step of the flow goes along, `back` where it runs the other way (J13). */
+  step?: { connection: string; back: boolean }
+  /** The lifelines of the next message (J107, J112, J115). */
+  message?: { from: string; to: string }
+  refused?: string
+}
+/** A card "Connect to…" lists. */
+export interface ConnectTarget {
+  id: string
+  name: string
+  kind: string
+}
 /** The sizes of a card being resized that are those of cards nearby (J68). */
 export interface SameSizes {
   /** Whether its width, its height was another than the card's at any step yet: said again with the next (`changed`). */

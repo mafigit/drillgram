@@ -1070,13 +1070,31 @@ fn move_boxes(session: &mut Session, args: Option<&Value>, at: &str) -> Answered
 
 /// `connectable`: two cards of the view a line may join; on the view inside a box one end at least inside it.
 fn connectable(ws: &Workspace, view: &View, from: &str, to: &str) -> bool {
-    view.flow.is_none()
-        && view.interaction.is_none()
-        && is_placed(view, from)
+    is_placed(view, from)
         && is_placed(view, to)
-        && (view.scope.is_none()
-            || crate::opened::holds(ws, view, from)
-            || crate::opened::holds(ws, view, to))
+        && connectable_within(ws, view, from, [to].into_iter()).is_none_or(|with| with.contains(to))
+}
+
+/// Those of these cards of the view a line from one of it may join; every one where none are said.
+/// Asked for all of them at once: whether each is in the box is a look through all there is.
+pub(super) fn connectable_within<'c>(
+    ws: &Workspace,
+    view: &View,
+    from: &str,
+    cards: impl Iterator<Item = &'c str>,
+) -> Option<crate::quick::HashSet<String>> {
+    if view.flow.is_some() || view.interaction.is_some() {
+        return Some(Default::default());
+    }
+    let scope = view.scope.as_ref()?;
+    if crate::opened::holds(ws, view, from) {
+        return None;
+    }
+    let inside = crate::boxes::all_inside(ws, [scope.clone()]);
+    let holds = |id: &&str| {
+        *id != scope && (inside.contains(*id) || crate::opened::deployed_in(ws, scope, id))
+    };
+    Some(cards.filter(holds).map(str::to_string).collect())
 }
 
 fn add_relationship(session: &mut Session, args: Option<&Value>, at: &str) -> Answered {

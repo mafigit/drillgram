@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Fault, Opened, ROOT_VIEW_ID, Session, by_hand, drag, error, read};
+use super::{Fault, Opened, ROOT_VIEW_ID, Session, by_hand, connect, drag, error, read};
 use crate::canvas::camera::{self, Limits, Padding};
 use crate::canvas::cards;
 use crate::canvas::deletion::{deletion_of, removal_of};
@@ -868,6 +868,10 @@ fn looked(input: &str) -> Result<String, String> {
     let handle: usize = o.of("handle")?;
     let what: String = o.of("do")?;
     super::with(handle, |session| {
+        // As cheap as what is near the hand: what a line needs of the view is kept.
+        if connect::STEPS.contains(&what.as_str()) {
+            return connect::step_json(session, &what, &mut o);
+        }
         session.settle();
         if let Some(change) = at_once(&session.look, &what, &mut o)? {
             return Ok(session.look_after(change));

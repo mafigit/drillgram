@@ -20,6 +20,7 @@ mod by_hand;
 pub(crate) mod checks;
 mod client;
 mod compose_tool;
+mod connect;
 mod constraints;
 pub(crate) mod diagram;
 mod drag;
@@ -220,6 +221,8 @@ pub struct Session {
     pub person: bool,
     pub platform: Platform,
     pub(crate) look: look::Look,
+    /// The lines that can be drawn from the card one is drawn from (`connect.rs`).
+    lines: Option<connect::Lines>,
     pub(crate) lesson: lesson::Lesson,
     /// The session as it was before the tool that runs, for one that changes it before it has all
     /// it needs; put back where it is to be asked again.
@@ -281,6 +284,7 @@ impl Session {
             person: false,
             platform: Platform::default(),
             look: look::Look::default(),
+            lines: None,
             lesson: lesson::Lesson::default(),
             before: None,
             told: None,
@@ -787,6 +791,7 @@ pub fn set_json(input: &str) -> String {
     };
     let handle = settings.handle;
     with(handle, |session| {
+        session.lines = None;
         if let Some(view) = settings.view {
             session.view = view;
         }

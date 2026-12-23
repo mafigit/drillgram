@@ -1,7 +1,7 @@
 // What a build of the core answers beside that for a canvas (`CanvasCore`, src/wasm.rs): pictures,
 // sessions, the canvas's rules, text. By itself here: a page loads it after it has drawn.
 import { canvasRules } from './canvas'
-import type { CanvasBox, CardResized, CardsDropped, CardsHeld, SeenPlace, SessionLook } from './canvas'
+import type { CanvasBox, CardResized, CardsDropped, CardsHeld, ConnectTarget, LineDropped, LineHeld, SeenPlace, SessionLook } from './canvas'
 import { CoreError, crossingTo, smallCore } from './crossing'
 import type { CoreSource, Crossing, SmallExports } from './crossing'
 import type { CanvasCore, CanvasLogs, CanvasSessions, CardFitsAnswer, CardRoomAnswer, ClientMeasure, ClientMeasureLater, ClientWidthsGiven, CoreText, RoleFont, SessionShown, SessionState, TextAsk, TextRole, TextRun } from './index'
@@ -169,6 +169,18 @@ export function canvasCore(crossing: Crossing<CanvasExports>): CanvasCore {
       drop: (handle, drop, at, measure = noClient) => {
         const asked = { ...drop, handle, do: 'drop', at, widths: [] }
         return measuredRounds(core.session_look, asked, measure) as CardsDropped | null | { unported: string }
+      },
+      connect: (handle, line, measure = noClient) => {
+        const asked = { ...line, handle, do: 'connect', widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as LineHeld | null | { unported: string }
+      },
+      connected: (handle, line, at, measure = noClient) => {
+        const asked = { ...line, handle, do: 'connected', at, widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as LineDropped | null | { unported: string }
+      },
+      connectTargets: (handle, card, measure = noClient) => {
+        const asked = { handle, do: 'connectTargets', card, widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as ConnectTarget[] | null | { unported: string }
       },
       placeNew: (handle, event, seen, measure = noClient) => {
         const asked = { ...seen, handle, do: 'placeNew', event, widths: [] }

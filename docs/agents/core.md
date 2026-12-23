@@ -547,7 +547,10 @@ build for something else, which brings the courses with it.
    (`lookModel.ts`), its invariants after every step; cards pulled, let go and kept, new cards placed. The sessions of
    `.drags` drag one card or several, let go or not, on Vue Flow's own `XYDrag` (`Dragger` in `inputWorld.ts`), the rules
    of apps/web's `session/drag.ts` and the layout engine of each side: what is shown at every step, the
-   entry in the history and the glides. They run side by side, with `lookWorld.ts` between them; the cases
+   entry in the history and the glides. Those of
+   `.connects` draw a line from a card and let it go, or pick its end from what "Connect to…" lists: which card takes
+   it on Vue Flow's own `XYHandle` with the handles of ObjectNode.vue (`LineHand` in `inputWorld.ts`), what it makes by
+   apps/web's `session/connect.ts`. They run side by side, with `lookWorld.ts` between them; the cases
    written by hand are in `canvasSession.spec.ts`. `CANVAS_SEEDS=5000` plays more diagrams.
    `canvasInput.spec.ts` (`inputWorld.ts`) does the same for what a person does there: the wheel, the
    mouse and up to four fingers, from down to up, as events on Vue Flow's own `XYPanZoom` and
@@ -1372,6 +1375,31 @@ Flow's `XYDrag` for where the hand has the cards):
   the web). So a client asks off its main thread, the newest place of the pointer once the last answer
   is there, and moves the cards with the pointer meanwhile. Where nothing near fits, 14,641 places are tried; what no
   place changes is looked up once (`Landing`).
+
+**Lines drawn from card to card** (J2; `session/connect.rs`, `canvas/connect.rs`; `core.sessions.connect`,
+`connected`, `connectTargets`; the web's `session/connect.ts` and `components/canvas/connect.ts`, and Vue Flow's
+`XYHandle` for the card under the hand):
+- `connect` `{card, to, left?}` is one step of the hand with a line drawn from a card (`LineHeld`): from where to
+  where it is drawn, the card that takes it (`over`), what letting go there makes (`makes`: a `line` of the model, the
+  next `step` of a flow, the next `message` of an interaction) or in words why it makes nothing (`refused`), said while
+  the hand is there and not only once it lets go, as the web does. With `over` and neither nothing is made and nobody needs to be told, as
+  on a flow from a card to itself. `null` where no line starts: a locked session, a card not shown.
+- **Which card takes it**: the topmost the hand is on, notes and ports over the others; else, for the small ones, the
+  one whose middle is nearest within 20 px of the diagram, unless another card's own handle is nearer (Vue Flow's
+  `connectionRadius`, which looks at both). The line then ends in the middle of that card. Its own card takes it once
+  the line has been more than 8 px out of it (`left`): the client gives `left` back with the next step, as the answer said it. A
+  frame takes none: none has a handle in the web either. Vue Flow lifts a selected card over the others; here the order is
+  the picture's, so with a selected container on an interconnection view the part under the hand takes the line.
+- `connected` is letting go: the last step asked again, or `{card, onto}` with the card picked from
+  `connectTargets` ("Connect to…": every other card but the notes; `null` on a note, which has none). With `at` (the client's clock) a
+  connection is made, one entry, and `line` is its id: its label is asked for next. Without, `event` says the change.
+  `step` and `message` change nothing: they are what the list beside the canvas is to pick.
+- **What the client does**: it holds the pointer and begins the line once it is more than 1 px of the screen from where
+  it went down, moves the camera near the edge of the canvas as for a drag, and draws the line and the mark on the card. A line broken off is a
+  `connected` never sent.
+- **What a step costs** is what is near the hand (0.01 ms on a view of 5,000 cards): what a line of the
+  card can make, and the cards by where they are (`CardsNear`), are worked out at the first step (7 ms there) and kept in the session for as long as
+  the workspace, the view and what is shown of it are the same (`Lines`). So a client may ask at every move of the pointer.
 
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,

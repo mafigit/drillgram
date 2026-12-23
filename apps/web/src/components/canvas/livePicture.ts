@@ -95,9 +95,9 @@ class Pictured extends Set<string> {
   }
 }
 
-/** The picture of a view as this page makes it, `icon` giving the URL of an icon's: at once where the page's fonts are loaded, else once they are. */
+/** The picture of a view as this page makes it, `icon` giving the URL of an icon's: at once where the page's fonts are loaded, else once they are, or in what there is where they do not come. */
 export function pageDraws(ws: Workspace, viewId: string, input: SceneInput, icon: (name: string) => string | undefined): Picture | Promise<Picture> {
   const drawn = (measure: Measure) => pictureOfView(ws, viewId, input, { measure, icons: new Pictured(icon) })
   const texts = JSON.stringify(ws)
-  return facesReady(texts) ? drawn(measureNow()) : measurer(texts).then(drawn)
+  return facesReady(texts) ? drawn(measureNow()) : measurer(texts).catch(measureNow).then(drawn)
 }

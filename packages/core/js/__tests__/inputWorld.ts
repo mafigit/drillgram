@@ -16,7 +16,7 @@ import { FLOATS, placeFloating, placeRing } from '../../../../apps/web/src/compo
 import type { Floating } from '../../../../apps/web/src/components/canvas/floating'
 import { SMALLEST, leastSize } from '../../../../apps/web/src/components/canvas/cardResize'
 import { cardFormRoom, placeForm, placeLineForm, toolsBelow } from '../../../../apps/web/src/components/canvas/formPlace'
-import { touched, wheeled } from '../../../../apps/web/src/components/canvas/gesture'
+import { minimapDragged as dragged, minimapScale as scaleInPage, touched, wheeled } from '../../../../apps/web/src/components/canvas/gesture'
 import type { Hand } from '../../../../apps/web/src/components/canvas/gesture'
 import { keyInBar, keyOnCard, keyOnLine, keyPressed, lineToEnter } from '../../../../apps/web/src/components/canvas/keys'
 import { drawnFor } from './byName'
@@ -736,13 +736,16 @@ export class InputRules extends Rules {
     const steps = Array.from({ length: 3 }, () => ({ x: (random() - 0.5) * 60, y: (random() - 0.5) * 60 }))
     const scaled = { cards, camera, canvas, map }
     this.same('minimapScale', () => scaled, () => this.input.canvas.minimapScale(scaled), () => minimapScale(this.panes.system as unknown as System, cards, camera, canvas, map))
+    // The page's own rule, for the canvas that has no Vue Flow (#105).
+    this.same('minimapScale in the page', () => scaled, () => scaleInPage(cards, camera, canvas, map), () => minimapScale(this.panes.system as unknown as System, cards, camera, canvas, map))
     const pane = paneOf(this.panes, camera, canvas, { min: 0.1, max: 2 })
     const after = pane.dragMinimap(cards, map, canvas, steps)
     pane.close()
     let from = camera
     steps.forEach((by, i) => {
-      const asked = { cards, camera: from, canvas, map, by }
+      const [asked, start] = [{ cards, camera: from, canvas, map, by }, from]
       from = this.same('minimapDragged', () => asked, () => this.input.canvas.minimapDragged(asked), () => after[i]!)
+      this.same('minimapDragged in the page', () => asked, () => dragged(start, by, scaleInPage(cards, start, canvas, map)), () => after[i]!)
     })
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DisplayItem, Part } from '../../../scene/display'
 import type { Piece } from '../../../scene/picture'
-import { openSignOf, signsOf, wordsOf } from '../pieceWords'
+import { openSignOf, runsOf, signsOf, wordsOf } from '../pieceWords'
 
 // What a piece of a picture says, for who does not see it (pieceWords.ts): each text once, whole
 // where the painting cuts it, lists as lists, and where the text it is written in stands.
@@ -106,5 +106,15 @@ describe('the words of a piece', () => {
   it('knows where a card opens and what its sign says', () => {
     expect(openSignOf(piece(run('title', 'Shop', 10)))).toBeUndefined()
     expect(openSignOf(piece({ type: 'group', part: 'open', title: 'Open Shop, 2 parts', items: [] }))).toBe('Open Shop, 2 parts')
+  })
+})
+
+describe('the runs of a piece', () => {
+  it('has each where it is painted, whole where it is cut', () => {
+    const fragment = piece(run('operator', 'alt', 20, { x: 10, anchor: 'start' }), { type: 'group', at: { x: 5, y: 50 }, items: [run('guard', '[pa…', 20, { full: '[paid]', anchor: 'start' })] })
+    expect(runsOf(fragment)).toEqual([
+      { part: 'operator', said: 'alt', box: { x: 10, y: 9, width: 18, height: 15 } },
+      { part: 'guard', said: '[paid]', box: { x: 105, y: 59, width: 24, height: 15 } },
+    ])
   })
 })

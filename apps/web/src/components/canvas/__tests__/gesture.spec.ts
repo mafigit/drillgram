@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { moved, touched, wheeled } from '../gesture'
+import { minimapDragged, minimapScale, moved, onMinimap, touched, wheeled } from '../gesture'
 import type { Hand } from '../gesture'
 
 // The wheel and the fingers on a canvas that is not Vue Flow's. That these rules are Vue Flow's own
@@ -55,5 +55,30 @@ describe('what a hand did', () => {
   it('was a press unless it moved the view', () => {
     expect(moved({ x: 1, y: 1 }, { x: 1, y: 2 })).toBe(false)
     expect(moved({ x: 1, y: 1 }, { x: 1, y: 2.5 })).toBe(true)
+  })
+})
+
+describe('the minimap', () => {
+  const map = { width: 200, height: 100 }
+  it('shows the cards and the part on the canvas, whichever reaches further', () => {
+    const seen = { x: -100, y: -50, width: 1000, height: 800 }
+    expect(onMinimap([], camera, canvas)).toEqual(seen)
+    expect(onMinimap([{ x: 0, y: 0, width: 100, height: 100 }], camera, canvas)).toEqual(seen)
+    const cards = [{ x: -300, y: 0, width: 100, height: 100 }, { x: 0, y: 900, width: 2000, height: 100 }]
+    expect(onMinimap(cards, camera, canvas)).toEqual({ x: -300, y: -50, width: 2300, height: 1050 })
+    // As the longer of the two sides goes in.
+    expect(minimapScale(cards, camera, canvas, map)).toBe(11.5)
+    expect(minimapScale(cards, camera, canvas, { width: 200, height: 50 })).toBe(21)
+  })
+
+  it('takes the part on the canvas along with the hand', () => {
+    for (const zoom of [0.5, 1, 2]) {
+      const from = { ...camera, zoom }
+      const to = minimapDragged(from, { x: 3, y: -2 }, 11.5)
+      expect(to.zoom).toBe(zoom)
+      const corner = under({ x: 0, y: 0 }, from)
+      expect(under({ x: 0, y: 0 }, to)[0]).toBeCloseTo(corner[0]! + 3 * 11.5)
+      expect(under({ x: 0, y: 0 }, to)[1]).toBeCloseTo(corner[1]! - 2 * 11.5)
+    }
   })
 })

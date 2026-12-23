@@ -6459,6 +6459,16 @@ diagram itself (`VITE_DISPLAY_CANVAS`, #105).
    wheel until all cards are out of sight and press an arrow key, for each of them.
 10. Press a card, another, one more with Ctrl, then the empty canvas; press the link; press the
     system's magnifier, go back, and double-click it (two taps on a touch screen).
+11. Drag the canvas until a card is out of sight. Drag in the minimap, turn the wheel over it, select
+    a card, set a camera mark, open the box. Fold the key.
+12. Open a sequence diagram with an alternative in it, and a timing diagram with a constraint: press a
+    message, the fragment, a card, a change of state, the constraint, the empty canvas; do it with Tab
+    and Enter.
+13. Open a flow drawn as a sequence and play it.
+14. Open a box whose own connection runs to its frame; select its part, then press that line.
+15. Open a file with a sticky note stuck on a system, a figure kept as it was drawn (J181) and a
+    command in a text wider than its card. Press the link on the note; Tab to the command and press
+    the right arrow.
 
 Expected: the whole diagram is shown, every name on the screen. The view goes with the hand to the
 pixel, whether it starts on the canvas or on a card; the wheel moves it half as far as it turns, and
@@ -6475,3 +6485,17 @@ lines the next, the focus is seen, and a card out of sight comes to the middle w
 box with the keyboard on its first part; back up it is on the box again. A press selects a card
 alone, with Ctrl one more, on the empty canvas none; the link opens in a page of its own, which is
 not told where from.
+The minimap comes, top right, once a card is out of sight, and has every card where it stands, the
+selected one in a colour of its own, the marks, the frame of an opened box, and a veil over what is not
+on the screen. What is on the screen goes with a drag in it (with a finger too on the canvas that
+paints the diagram; Vue Flow's minimap does not take one), and the wheel zooms about the middle. The
+key names what is on the diagram, and folds to its head.
+A message, a fragment, a change of state and a constraint are buttons by what they are ("Customer to
+Shop: order()", "Fragment alt", "State Waiting of Customer at 3"), one of them or the cards selected
+at a time, and it is seen; on the canvas that paints the diagram one out of sight comes to the
+middle with the focus. Inside a fragment a press goes through to what it stands around. The step of
+a flow that is on stands out, the others step back. A line to the frame lets the cards go when it is
+pressed, as another line does. The note is read with its link and says what it is stuck on; the
+figure has "Convert to Drillgram shape" under it, which is off where nothing can be changed. The
+command scrolls with the arrow keys, and is seen as it scrolls (in Chromium, the one browser that
+brings the keyboard to what scrolls); left, it begins at its start again.

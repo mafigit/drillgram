@@ -97,6 +97,65 @@ const cutShort = JSON.stringify({
   },
 })
 
+/** A workspace of these objects with these views, the first of them opened, or the one named. */
+const file = (objects: object[], views: { id: string; [more: string]: unknown }[], { connections = [], ...more }: { connections?: object[]; interactions?: object } = {}, view = views[0]!.id) =>
+  JSON.stringify({ format: 'drillgram-diagram', version: 1, name: 'Bookshop', view, workspace: { model: { objects, connections }, views, ...more } })
+
+/** Three lifelines, their messages and an alternative of two operands; and the same as a timing diagram. */
+const LIFELINES = ['Customer', 'Shop', 'Bank'].map((name) => ({ id: name.toLowerCase(), kind: 'softwareSystem', name }))
+const across = { customer: { x: 0, y: 0 }, shop: { x: 300, y: 0 }, bank: { x: 600, y: 0 } }
+const drawnInTime = (notation: 'umlSequence' | 'umlTiming') =>
+  file(LIFELINES, [{ id: 'landscape', positions: across, connections: [] }, { id: 'buying', name: 'Buying', positions: across, connections: [], interaction: 'i1', notation }], {
+    interactions: {
+      i1: {
+        lifelines: [{ object: 'customer' }, { object: 'shop' }, ...(notation === 'umlTiming' ? [] : [{ object: 'bank' }])],
+        fragments: [
+          { id: 'm1', kind: 'sync', from: 'customer', to: 'shop', text: 'order()', ...(notation === 'umlTiming' && { at: 2 }) },
+          ...(notation === 'umlTiming'
+            ? []
+            : [
+                {
+                  id: 'f1',
+                  operator: 'alt',
+                  operands: [
+                    { guard: 'paid', fragments: [{ id: 'm2', kind: 'async', from: 'shop', to: 'bank', text: 'book' }] },
+                    { guard: 'else', fragments: [{ id: 'm3', kind: 'sync', from: 'shop', to: 'shop', text: 'cancel' }] },
+                  ],
+                },
+              ]),
+          { id: 'm4', kind: 'reply', from: 'shop', to: 'customer', text: 'done', ...(notation === 'umlTiming' && { at: 6 }) },
+        ],
+        ...(notation === 'umlTiming' && {
+          stateChanges: [{ id: 's1', lifeline: 'customer', at: 0, state: 'Idle' }, { id: 's2', lifeline: 'customer', at: 3, state: 'Waiting' }, { id: 's3', lifeline: 'shop', at: 0, state: 'Open' }],
+          timeConstraints: [{ id: 'c1', lifeline: 'shop', from: 2, to: 6, text: '{t..t+4}' }],
+        }),
+      },
+    },
+  }, 'buying')
+
+/** A flow of three steps, drawn as a sequence. */
+const flow = file(LIFELINES, [{ id: 'landscape', positions: across, connections: ['orders', 'books'] }, { id: 'buying', name: 'Buying', positions: across, connections: [], flow: { style: 'sequence', steps: [{ id: 's1', connection: 'orders', text: 'Orders a book' }, { id: 's2', connection: 'books', text: 'Books the price' }, { id: 's3', connection: 'orders', text: 'Says when', reverse: true }] } }], {
+  connections: [{ id: 'orders', from: 'customer', to: 'shop', label: 'Orders in' }, { id: 'books', from: 'shop', to: 'bank', label: 'Books at' }],
+}, 'buying')
+
+/** A box in another, opened: its own connection to a neighbour is no part's yet, so that it runs to the frame. */
+const ofTheBox = file(
+  [{ id: 'shop', kind: 'softwareSystem', name: 'Online Shop' }, { id: 'web', kind: 'container', name: 'Web', parent: 'shop' }, { id: 'billing', kind: 'softwareSystem', name: 'Billing' }],
+  [{ id: 'landscape', positions: { shop: { x: 0, y: 0 }, billing: { x: 600, y: 0 } }, connections: ['bills'] }, { id: 'inside-shop', scope: 'shop', positions: { web: { x: 80, y: 80 } }, connections: [] }],
+  { connections: [{ id: 'bills', from: 'shop', to: 'billing', label: 'Sends bills to' }] },
+  'inside-shop',
+)
+
+/** What stands on a box: a note stuck on it with a link in it, a figure kept as it was drawn, a command wider than its card. */
+const written = file(
+  [
+    { id: 'shop', kind: 'softwareSystem', name: 'Online Shop', description: 'Runs:\n\n```sh\ndocker run --rm --publish 8080:8080 --env DATABASE=books registry.example/shop:latest\n```' },
+    { id: 'note', kind: 'box', name: 'Ask', shape: 'stickyNote', description: 'Ask [the owner](https://books.example/owner) first' },
+    { id: 'cloud', kind: 'box', name: 'Old cloud', svg: { width: 200, height: 120, parts: [{ type: 'ellipse', cx: 100, cy: 60, rx: 98, ry: 58, stroke: '#1e1e1e', strokeWidth: 2 }] } },
+  ],
+  [{ id: 'landscape', positions: { shop: { x: 0, y: 0 }, note: { x: 280, y: 200 }, cloud: { x: 500, y: 0 } }, sizes: { shop: { width: 320, height: 240 } }, attached: { note: 'shop' }, connections: [] }],
+)
+
 async function open(page: Page, { url, parts }: (typeof VIEWERS)[number], file: string): Promise<DiagramEditor> {
   await page.route(`${url}/diagram.json`, (route) => route.fulfill({ contentType: 'application/json', body: file }))
   await page.goto(`${url}/viewer.html?src=diagram.json`)
@@ -427,6 +486,290 @@ for (const on of VIEWERS) {
       await expectInSight(name(11, 19))
       await expectInSight(viewer.canvas.getByText('Works in row 11', { exact: true }).last())
       expect(consoleErrors).toEqual([])
+    })
+  })
+}
+
+for (const on of VIEWERS) {
+  const { painted } = on
+  test.describe(`on ${on.canvas}, what stands on it`, () => {
+    test('J192 The minimap shows the whole diagram small, and moves the view', async ({ page, hasTouch, consoleErrors }) => {
+      const viewer = await open(page, on, read)
+      const minimap = viewer.canvas.getByRole('img', { name: 'Minimap' })
+      const cards = minimap.getByTestId('minimap-card')
+      const [shop, customer] = [viewer.element('Online Shop'), viewer.element('Customer')]
+      await expect(shop).toBeVisible()
+      // All is in sight: none over it. A card out of sight: there it is, top right, each card in it.
+      await expect(minimap).toHaveCount(0)
+      await (hasTouch ? viewer.fingerPan({ x: -500, y: 0 }) : viewer.pan({ x: -900, y: 0 }))
+      await expect(customer).not.toBeInViewport()
+      await expect(minimap).toBeVisible()
+      await expect(cards).toHaveCount(3)
+      const [map, canvas] = [(await minimap.boundingBox())!, (await viewer.canvas.boundingBox())!]
+      expect([map.width, map.height]).toEqual([180, 120])
+      expect(Math.abs(map.x + map.width - canvas.x - canvas.width + 15)).toBeLessThan(3)
+      expect(map.y - canvas.y).toBeLessThan(20)
+      // The cards stand in it as they do on the canvas, one colour for those that are not selected.
+      const boxes = async (all: Locator) => (await all.all()).reduce(async (made, one) => [...(await made), (await one.boundingBox())!], Promise.resolve([] as { x: number; y: number; width: number; height: number }[]))
+      const [little, large] = [await boxes(cards), await boxes(viewer.cards)]
+      const small = little[0]!.width / large[0]!.width
+      for (const [at, card] of large.entries()) expect(Math.abs(little[at]!.x - little[0]!.x - (card.x - large[0]!.x) * small)).toBeLessThan(1)
+      // The part on the screen is left clear, what is beyond it lies under a veil: there, not under the card that is out of sight.
+      const veiled = (x: number, y: number) => minimap.evaluate((svg, at) => {
+        const veil = svg.lastElementChild as SVGPathElement
+        const inIt = new DOMPoint(at.x, at.y).matrixTransform(veil.getScreenCTM()!.inverse())
+        // Filled by the even-odd rule, as it is drawn.
+        const path = new Path2D(veil.getAttribute('d')!)
+        return document.createElement('canvas').getContext('2d')!.isPointInPath(path, inIt.x, inIt.y, getComputedStyle(veil).fillRule as CanvasFillRule)
+      }, { x, y })
+      expect(await veiled(little[0]!.x + 2, little[0]!.y + 2)).toBe(true)
+      const at = async () => (await customer.boundingBox())!
+      const middle = { x: map.x + map.width / 2, y: map.y + map.height / 2 }
+
+      // Dragged in, the part on the screen goes with the hand: the cards the other way, further than the hand.
+      const before = await at()
+      const [scale, by] = [1 / small, { x: 18, y: 6 }]
+      // Vue Flow's own minimap does not go with a finger.
+      const goes = painted || !hasTouch
+      if (hasTouch) await viewer.fingerDragBy(minimap, by)
+      else {
+        await page.mouse.move(middle.x, middle.y)
+        await page.mouse.down()
+        await page.mouse.move(middle.x + by.x, middle.y + by.y, { steps: 6 })
+        await page.mouse.up()
+      }
+      if (goes) {
+        await expect.poll(async () => (await at()).x - before.x).toBeLessThan(-by.x * scale * 0.5)
+        expect((await at()).y - before.y).toBeLessThan(-by.y * scale * 0.5)
+        expect((await at()).x - before.x).toBeGreaterThan(-by.x * scale * 1.2)
+      }
+      if (!hasTouch) {
+        // No longer held, it stays.
+        const left = await at()
+        await page.mouse.move(middle.x - 40, middle.y)
+        expect(await at()).toEqual(left)
+        // The wheel over it zooms, without a key, about the middle of the canvas.
+        const point = async () => ((canvas.x + canvas.width / 2 - (await at()).x) / (await at()).width)
+        const was = await point()
+        await page.mouse.wheel(0, -200)
+        await expect.poll(async () => (await at()).width / left.width).toBeGreaterThan(1.2)
+        expect(Math.abs((await point()) - was)).toBeLessThan(0.02)
+      }
+
+      // A card that is selected is one in it too.
+      await page.getByRole('button', { name: 'Fit to screen' }).click()
+      await expect(minimap).toHaveCount(0)
+      await (hasTouch ? shop.tap() : shop.click())
+      await (hasTouch ? viewer.fingerPan({ x: -500, y: 0 }) : viewer.pan({ x: -900, y: 0 }))
+      const colours = () => cards.evaluateAll((all) => all.map((card) => getComputedStyle(card).fill))
+      await expect.poll(async () => { const [a, b, c] = await colours(); return a === c && a !== b }).toBe(true)
+      // The marks of the view stand on it (J73).
+      if (!hasTouch) {
+        await viewer.setMark(1)
+        await expect(minimap.getByTestId('minimap-mark')).toHaveText(['1'])
+        const number = (await minimap.getByTestId('minimap-mark').locator('circle').boundingBox())!
+        expect(Math.round(number.width)).toBeGreaterThanOrEqual(11)
+        expect(Math.round(number.width)).toBeLessThanOrEqual(14)
+      }
+      // In an opened box its frame is in it, around the parts.
+      await page.getByRole('button', { name: 'Fit to screen' }).click()
+      await (hasTouch ? viewer.openButton('Online Shop').tap() : viewer.openButton('Online Shop').click())
+      await expect(viewer.title).toHaveText('Online Shop')
+      await expect(viewer.element('Web App')).toBeVisible()
+      await (hasTouch ? viewer.fingerPan({ x: -600, y: 0 }) : viewer.pan({ x: -900, y: 0 }))
+      const frame = (await minimap.getByTestId('minimap-frame').boundingBox())!
+      // Beside it the two the box is joined to.
+      const parts = (await boxes(cards)).filter((card) => card.x > frame.x && card.x + card.width < frame.x + frame.width && card.y > frame.y && card.y + card.height < frame.y + frame.height)
+      expect([await cards.count(), parts.length]).toEqual([4, 2])
+      expect(consoleErrors).toEqual([])
+    })
+
+    test('J192 A sequence diagram says its messages and fragments, and one is selected at a time', async ({ page, hasTouch, consoleErrors }) => {
+      const viewer = await open(page, on, drawnInTime('umlSequence'))
+      const press = (thing: Locator) => (hasTouch ? thing.tap() : thing.click())
+      const named = (name: string) => viewer.canvas.getByRole('button', { name, exact: true })
+      const [order, book, cancel] = [named('Customer to Shop: order()'), named('Shop to Bank: book'), named('Shop to Shop: cancel')]
+      const alt = named('Fragment alt')
+      for (const message of [order, book, cancel, named('Shop to Customer: done')]) await expect(message).toHaveAttribute('aria-pressed', 'false')
+      await expect(viewer.interactionMessages).toHaveCount(4)
+      await expect(order).toHaveAttribute('data-kind', 'sync')
+      await expect(alt).toHaveText('alt')
+      for (const guard of ['[paid]', '[else]']) await expect(viewer.canvas.getByTestId('interaction-fragment').getByText(guard, { exact: true })).toHaveCount(1)
+
+      // Pressed at its words, a message is selected, seen by a ring; then a fragment by its operator, a card, none.
+      await press(order.getByText('order()'))
+      await expect(order).toHaveAttribute('aria-pressed', 'true')
+      await press(alt)
+      await expect(alt).toHaveAttribute('aria-pressed', 'true')
+      await expect(order).toHaveAttribute('aria-pressed', 'false')
+      await press(viewer.element('Bank').getByText('Bank', { exact: true }))
+      await viewer.expectSelected(viewer.element('Bank'))
+      await expect(alt).toHaveAttribute('aria-pressed', 'false')
+      await press(cancel.getByText('cancel'))
+      await expect(cancel).toHaveAttribute('aria-pressed', 'true')
+      await viewer.expectSelected(viewer.element('Bank'), false)
+      await viewer.clickCanvas()
+      await expect(viewer.canvas.locator('[aria-pressed=true]')).toHaveCount(0)
+      // The frame of a fragment lets a press through to what it stands around.
+      const inside = (await viewer.canvas.getByTestId('interaction-fragment').boundingBox())!
+      await (hasTouch ? page.touchscreen.tap(inside.x + inside.width - 12, inside.y + 12) : page.mouse.click(inside.x + inside.width - 12, inside.y + 12))
+      await expect(viewer.canvas.locator('[aria-pressed=true]')).toHaveCount(0)
+
+      if (!hasTouch) {
+        // Each is a stop of Tab, the focus seen, and Enter selects it.
+        await viewer.tabTo(alt)
+        expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
+        await page.keyboard.press('Tab')
+        await expect(order).toBeFocused()
+        expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
+        await page.keyboard.press('Enter')
+        await expect(order).toHaveAttribute('aria-pressed', 'true')
+        await page.keyboard.press('Tab')
+        await expect(book).toBeFocused()
+        if (painted) {
+          // Out of sight, it comes to the middle with the focus, as a card does; on Vue Flow a card alone.
+          await viewer.canvas.hover({ position: { x: 600, y: 500 } })
+          await page.mouse.wheel(0, 3000)
+          await expect(cancel).not.toBeInViewport()
+          await page.keyboard.press('Tab')
+          await expect(cancel).toBeFocused()
+          await expectInSight(cancel)
+        }
+      }
+      expect(consoleErrors).toEqual([])
+    })
+
+    test('J192 A timing diagram says its states, their changes, its constraints and messages', async ({ page, hasTouch, consoleErrors }) => {
+      const viewer = await open(page, on, drawnInTime('umlTiming'))
+      const press = (thing: Locator) => (hasTouch ? thing.tap() : thing.click())
+      const named = (name: string) => viewer.canvas.getByRole('button', { name, exact: true })
+      const [waiting, limit, order] = [named('State Waiting of Customer at 3'), named('Constraint {t..t+4} of Shop'), named('Customer to Shop: order()')]
+      await expect(viewer.stateChanges).toHaveCount(3)
+      await expect(viewer.timingMessages).toHaveCount(2)
+      const band = viewer.timelines.and(viewer.canvas.locator('[data-name=Customer]'))
+      await expect(band).toHaveAttribute('data-style', 'state')
+      for (const state of ['Idle', 'Waiting']) await expect(band.getByText(state, { exact: true })).toHaveCount(1)
+      for (const time of ['0', '6']) await expect(viewer.canvas.getByTestId('time-axis').getByText(time, { exact: true })).toHaveCount(1)
+      for (const thing of [waiting, limit, order]) {
+        await expect(thing).toHaveAttribute('aria-pressed', 'false')
+        await press(thing === order ? order.getByText('order()') : thing)
+        await expect(thing).toHaveAttribute('aria-pressed', 'true')
+        await expect(viewer.canvas.locator('[aria-pressed=true]')).toHaveCount(1)
+      }
+      await viewer.clickCanvas()
+      await expect(viewer.canvas.locator('[aria-pressed=true]')).toHaveCount(0)
+      if (!hasTouch) {
+        for (const thing of [limit, order, waiting]) {
+          await viewer.tabTo(thing)
+          expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
+          await page.keyboard.press('Enter')
+          await expect(thing).toHaveAttribute('aria-pressed', 'true')
+        }
+      }
+      expect(consoleErrors).toEqual([])
+    })
+
+    test('J192 A flow drawn as a sequence is played step by step', async ({ page, consoleErrors }) => {
+      const viewer = await open(page, on, flow)
+      const steps = viewer.canvas.getByTestId('sequence-message')
+      await expect(steps).toHaveCount(3)
+      await expect(viewer.canvas.getByLabel('Shop to Bank: 2. Books the price', { exact: true })).toContainText('Books the price')
+      await expect(steps.nth(2)).toHaveAttribute('data-reply', 'true')
+      // What is pressed of a step are its words in the list beside the diagram.
+      await expect(viewer.canvas.getByRole('button', { name: /Books the price/ })).toHaveCount(0)
+      /** How strongly each step shows, the one that is on fully. */
+      const shown = () => (painted ? viewer.canvas.getByTestId('painting').locator('[data-of=message]') : steps).evaluateAll((all) => all.map((one) => Number(getComputedStyle(one).opacity)))
+      const isOn = (at: number) => expect.poll(async () => (await shown()).map((opacity) => opacity === 1)).toEqual([0, 1, 2].map((step) => at < 0 || step === at))
+      await isOn(-1)
+      await page.getByRole('button', { name: 'Play flow' }).click()
+      await isOn(0)
+      await expect(steps.nth(0)).toHaveAttribute('data-current', 'true')
+      await page.getByRole('button', { name: 'Next step' }).click()
+      await isOn(1)
+      await page.getByRole('button', { name: /^Stop/ }).click()
+      await isOn(-1)
+      expect(consoleErrors).toEqual([])
+    })
+
+    test('J192 The key lists what is on the diagram, and folds away', async ({ page, hasTouch }) => {
+      const viewer = await open(page, on, read)
+      const entries = viewer.keyPanel.getByTestId('key-words')
+      const fold = viewer.keyPanel.getByRole('button', { name: 'Key', exact: true })
+      await expect(viewer.element('Online Shop')).toBeVisible()
+      if ((await fold.getAttribute('aria-expanded')) === 'false') await (hasTouch ? fold.tap() : fold.click())
+      await expect(entries).toHaveText(['Person', 'Software System', 'External: not ours', 'Group', 'Relationship', 'Relationship, blue'])
+      await expect(viewer.keyPanel.getByTestId('key-parts')).toHaveText('Has parts')
+      await (hasTouch ? fold.tap() : fold.click())
+      await expect(entries).toHaveCount(0)
+    })
+
+    test('J192 A line to the frame is pressed like another, and lets the cards go', async ({ page, hasTouch }) => {
+      const viewer = await open(page, on, ofTheBox)
+      const [web, billing] = [viewer.element('Web'), viewer.element('Billing')]
+      const line = viewer.boundaryRelationships
+      await expect(line).toHaveCount(1)
+      await expect(line).toHaveAccessibleName('Online Shop to Billing: Sends bills to')
+      await (hasTouch ? web.tap() : web.click())
+      await viewer.expectSelected(web)
+      // The neighbour stands under the frame, the line between them.
+      const [frame, card] = [(await viewer.boundary.boundingBox())!, (await billing.boundingBox())!]
+      const at = { x: card.x + card.width / 2, y: (frame.y + frame.height + card.y) / 2 }
+      await (hasTouch ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y))
+      await viewer.expectSelected(web, false)
+      const chosen = viewer.canvas.getByTestId('painting').locator('[data-of=frameLine].is-chosen')
+      if (painted) await expect(chosen).toHaveCount(1)
+      await (hasTouch ? billing.tap() : billing.click())
+      await viewer.expectSelected(billing)
+      if (painted) await expect(chosen).toHaveCount(0)
+    })
+
+    test('J192 A note stuck on a box is read and its link followed, and a figure kept as drawn says that it is one', async ({ page, context, hasTouch, consoleErrors }) => {
+      await context.route('https://books.example/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>The owner</title>' }))
+      const viewer = await open(page, on, written)
+      const press = (thing: Locator) => (hasTouch ? thing.tap() : thing.click())
+      const note = viewer.element('Ask')
+      await expect(note).toContainText('Ask the owner first')
+      await expect(note.getByRole('button', { name: 'Stuck on Online Shop' })).toHaveAttribute('title', /it goes where that goes/)
+      const link = note.getByRole('link', { name: 'the owner' })
+      const [owner] = await Promise.all([context.waitForEvent('page'), press(link)])
+      await expect(owner).toHaveTitle('The owner')
+      await owner.close()
+
+      const convert = viewer.canvas.getByRole('button', { name: 'Convert to Drillgram shape' })
+      await expect(convert).toHaveCount(1)
+      await expect(convert).toBeDisabled()
+      await expect(convert).toHaveAttribute('title', 'Unlock the diagram to convert it')
+      // Under its card, in the middle.
+      const [button, cloud] = [(await convert.boundingBox())!, (await viewer.element('Old cloud').boundingBox())!]
+      expect(Math.abs(button.x + button.width / 2 - cloud.x - cloud.width / 2)).toBeLessThan(2)
+      expect(button.y - cloud.y - cloud.height).toBeGreaterThan(0)
+      expect(button.y - cloud.y - cloud.height).toBeLessThan(12)
+      expect(consoleErrors).toEqual([])
+    })
+
+    test('J192 A command wider than its card is scrolled with the keyboard, and seen as it is scrolled', async ({ page, hasTouch, browserName }) => {
+      test.skip(hasTouch || browserName !== 'chromium', 'Only Chromium brings the keyboard to what scrolls')
+      const viewer = await open(page, on, written)
+      const code = viewer.element('Online Shop').locator('pre')
+      const scrolled = () => code.evaluate((block) => block.scrollLeft)
+      /** Whether the words are drawn by the block itself, which is what scrolls. */
+      const drawn = () => code.evaluate((block) => getComputedStyle(block.querySelector('code')!).color !== 'rgba(0, 0, 0, 0)' && getComputedStyle(block).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(block.closest('.canvas-words') ?? block).opacity === '1')
+      await expect(code).toBeVisible()
+      expect(await drawn()).toBe(!painted)
+      await viewer.tabTo(code)
+      expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
+      expect(await drawn()).toBe(true)
+      const at = (await viewer.element('Online Shop').boundingBox())!
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+      await expect.poll(scrolled).toBeGreaterThan(50)
+      // The block, not the canvas under it.
+      expect(await viewer.element('Online Shop').boundingBox()).toEqual(at)
+      if (painted) {
+        // Left, it is the picture again, which begins at the start of the line.
+        await page.keyboard.press('Shift+Tab')
+        await expect.poll(scrolled).toBe(0)
+        expect(await drawn()).toBe(false)
+      }
     })
   })
 }

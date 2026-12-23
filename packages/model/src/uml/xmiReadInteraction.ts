@@ -80,17 +80,80 @@ export function firstOccurrence(message: XmiElement, tree: XmiTree): string | un
 /** A gate's name (UML 2.5.1, 17.4.3.3): its own, else its message's. */
 const gateName = (gate: XmiElement, tree: XmiTree) => gate.attributes.name ?? tree.byId.get(xmiRef(gate, 'message') ?? '')?.attributes.name ?? ''
 
-/** The message whose end a gate is, among the messages of the interaction that has it. */
-function messageAt(gate: XmiElement, interaction: XmiElement | undefined, tree: XmiTree): XmiElement | undefined {
-  const said = tree.byId.get(xmiRef(gate, 'message') ?? '')
-  if (said) return said
-  return interaction && xmiChildren(interaction, 'message').find((message) => xmiRef(message, 'sendEvent') === gate.id || xmiRef(message, 'receiveEvent') === gate.id)
-}
-
 /** The interaction an element stands in. */
 function interactionAround(element: XmiElement): XmiElement | undefined {
   for (let at = element.parent; at; at = at.parent) if (xmiTypeOf(at) === 'Interaction') return at
   return undefined
+}
+
+/** A gate, with the interaction its message is one of. */
+interface Gated {
+  gate: XmiElement
+  interaction: XmiElement | undefined
+}
+/** Gates by their names, those of one name in the order of the file. */
+type GatesByName = Map<string, Gated[]>
+
+/** What a map has for a key, made and kept when it has none yet. */
+function keptIn<Key, Value>(known: { get: (key: Key) => Value | undefined; set: (key: Key, value: Value) => unknown }, key: Key, make: () => Value): Value {
+  let value = known.get(key)
+  if (value === undefined) known.set(key, (value = make()))
+  return value
+}
+
+/** The gates of a file and the messages at them, each looked for once: every message on a gate asks for one of them. */
+interface Gates {
+  /** The formal gates of the interaction a use refers to, by the use: a use may have many gates. */
+  formal: Map<XmiElement, GatesByName>
+  /** The same by the interaction: many uses may refer to one. */
+  formalOf: Map<XmiElement, GatesByName>
+  /** The actual gates of the uses of an interaction, by the interaction's id. */
+  actual?: Map<string | undefined, GatesByName>
+  /** The messages of an interaction by the ids at their ends, the first at each. */
+  messages: Map<XmiElement, Map<string | undefined, XmiElement>>
+}
+const GATES = new WeakMap<XmiTree, Gates>()
+const gatesIn = (tree: XmiTree): Gates => keptIn(GATES, tree, () => ({ formal: new Map(), formalOf: new Map(), messages: new Map() }))
+
+const addGate = (gates: GatesByName, one: Gated, tree: XmiTree) => void keptIn(gates, gateName(one.gate, tree), () => []).push(one)
+
+/** The formal gates of the interaction a use refers to, by their names. */
+const formalGates = (use: XmiElement, tree: XmiTree): GatesByName =>
+  keptIn(gatesIn(tree).formal, use, () => {
+    const interaction = tree.byId.get(xmiRef(use, 'refersTo') ?? '')
+    if (!interaction) return new Map()
+    return keptIn(gatesIn(tree).formalOf, interaction, () => {
+      const gates: GatesByName = new Map()
+      for (const gate of xmiChildren(interaction, 'formalGate')) addGate(gates, { gate, interaction }, tree)
+      return gates
+    })
+  })
+
+/** The actual gates of every use of the interaction of an id, by their names. */
+function actualGates(id: string | undefined, tree: XmiTree): GatesByName | undefined {
+  const gates = gatesIn(tree)
+  if (!gates.actual) {
+    gates.actual = new Map()
+    for (const use of xmiWalk(tree.model)) {
+      if (xmiTypeOf(use) !== 'InteractionUse') continue
+      const ofInteraction = keptIn(gates.actual, xmiRef(use, 'refersTo'), () => new Map())
+      const interaction = interactionAround(use)
+      for (const gate of xmiChildren(use, 'actualGate')) addGate(ofInteraction, { gate, interaction }, tree)
+    }
+  }
+  return gates.actual.get(id)
+}
+
+/** The message whose end a gate is, among the messages of the interaction that has it. */
+function messageAt({ gate, interaction }: Gated, tree: XmiTree): XmiElement | undefined {
+  const said = tree.byId.get(xmiRef(gate, 'message') ?? '')
+  if (said || !interaction) return said
+  const messages = keptIn(gatesIn(tree).messages, interaction, () => {
+    const byEnd = new Map<string | undefined, XmiElement>()
+    for (const message of xmiChildren(interaction, 'message')) for (const end of ['sendEvent', 'receiveEvent']) keptIn(byEnd, xmiRef(message, end), () => message)
+    return byEnd
+  })
+  return messages.get(gate.id)
 }
 
 /**
@@ -99,22 +162,13 @@ function interactionAround(element: XmiElement): XmiElement | undefined {
  * to, a formal gate's in an interaction that uses this one (the first). None when nothing matches.
  */
 function farLifeline(gate: XmiElement, tree: XmiTree): XmiElement | undefined {
-  const name = gateName(gate, tree)
   const owner = gate.parent
-  const matching: { gate: XmiElement; interaction: XmiElement | undefined }[] = []
-  if (owner && xmiTypeOf(owner) === 'InteractionUse') {
-    const referred = tree.byId.get(xmiRef(owner, 'refersTo') ?? '')
-    for (const formal of referred ? xmiChildren(referred, 'formalGate') : []) if (gateName(formal, tree) === name) matching.push({ gate: formal, interaction: referred })
-  } else if (owner && xmiTypeOf(owner) === 'Interaction') {
-    for (const use of xmiWalk(tree.model)) {
-      if (xmiTypeOf(use) !== 'InteractionUse' || xmiRef(use, 'refersTo') !== owner.id) continue
-      for (const actual of xmiChildren(use, 'actualGate')) if (gateName(actual, tree) === name) matching.push({ gate: actual, interaction: interactionAround(use) })
-    }
-  }
-  for (const { gate: other, interaction } of matching) {
-    const message = messageAt(other, interaction, tree)
+  const type = owner && xmiTypeOf(owner)
+  const across = type === 'InteractionUse' ? formalGates(owner!, tree) : type === 'Interaction' ? actualGates(owner!.id, tree) : undefined
+  for (const other of across?.get(gateName(gate, tree)) ?? []) {
+    const message = messageAt(other, tree)
     if (!message) continue
-    const end = xmiRef(message, 'sendEvent') === other.id ? 'receiveEvent' : 'sendEvent'
+    const end = xmiRef(message, 'sendEvent') === other.gate.id ? 'receiveEvent' : 'sendEvent'
     const occurrence = tree.byId.get(xmiRef(message, end) ?? '')
     const lifeline = isOccurrence(occurrence) ? tree.byId.get(xmiRef(occurrence!, 'covered') ?? '') : undefined
     if (lifeline && xmiTypeOf(lifeline) === 'Lifeline') return lifeline
@@ -132,8 +186,11 @@ export function readXmiInteraction(
   const boxOf = new Map<string, string>()
   const elements: DiagramElement[] = []
   const boxes: ReferredInteraction['boxes'] = []
+  /** The first lifeline of each name. */
+  const named = new Map<string, XmiElement>()
   for (const lifeline of lifelineIds) {
     const id = lifeline.id ?? ''
+    keptIn(named, lifeline.attributes.name ?? '', () => lifeline)
     const represented = tree.byId.get(xmiRef(lifeline, 'represents') ?? '')
     if (options.own) {
       const box = id.slice(`${ownPrefix}lifeline-`.length)
@@ -154,17 +211,17 @@ export function readXmiInteraction(
   const timing = timesOf(node, tree, messageOf, options.own)
 
   // The lifelines a message on a gate reaches that are not this interaction's (#45), added after its own.
-  const added: string[] = []
+  const added = new Set<string>()
   const reached = (gate: XmiElement, keep: Record<string, string>): string | undefined => {
     if (options.own && keep.gateLifeline !== undefined) return keep.gateLifeline
     const far = farLifeline(gate, tree)
     if (!far) return undefined
     const name = far.attributes.name ?? ''
-    const same = lifelineIds.find((one) => (one.attributes.name ?? '') === name)
+    const same = named.get(name)
     if (same) return boxOf.get(same.id ?? '')
     const box = options.own ? (boxOf.get(far.id ?? '') ?? (far.id ?? '').replace(/^.*-lifeline-/, '')) : options.idOf!(far.id ?? '')
-    if (!added.includes(box)) {
-      added.push(box)
+    if (!added.has(box)) {
+      added.add(box)
       if (!options.own) elements.push({ id: box, kind: 'box', name: name || box })
       boxes.push({ id: box, kind: 'box', name: name || box })
     }
@@ -295,13 +352,13 @@ export function readXmiInteraction(
       const timeline = options.own && kept(one).timeline === 'value' ? ('value' as const) : undefined
       return defined({ object: boxOf.get(one.id ?? '')!, timeline })
     }),
-    ...added.map((object): Lifeline => ({ object })),
+    ...[...added].map((object): Lifeline => ({ object })),
   ]
   // A message on an actual gate names its use by the use's id as read (#45); one on a gate of a use
   // of another interaction is on a formal gate of none.
-  const named = (items: readonly InteractionFragment[]): InteractionFragment[] =>
+  const withUses = (items: readonly InteractionFragment[]): InteractionFragment[] =>
     items.map((item) => {
-      if (!isMessage(item)) return item.operands.length === 0 ? item : { ...item, operands: item.operands.map((operand) => ({ ...operand, fragments: named(operand.fragments) })) }
+      if (!isMessage(item)) return item.operands.length === 0 ? item : { ...item, operands: item.operands.map((operand) => ({ ...operand, fragments: withUses(operand.fragments) })) }
       if (item.gate?.ref === undefined) return item
       const ref = useIds.get(item.gate.ref)
       return { ...item, gate: ref === undefined ? { end: item.gate.end, name: item.gate.name } : { ...item.gate, ref } }
@@ -313,7 +370,7 @@ export function readXmiInteraction(
     messages: countMessages(walked),
     interaction: defined({
       lifelines,
-      fragments: named(walked),
+      fragments: withUses(walked),
       stateChanges: stateChanges.length > 0 ? stateChanges : undefined,
       timeConstraints: timeConstraints.length > 0 ? timeConstraints : undefined,
     }),

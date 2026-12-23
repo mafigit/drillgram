@@ -93,7 +93,7 @@ test('J176 A SysML keyword reads on the screen, and the mark of a box with parts
 
   // Zoomed out, as a larger view opens fitted (not so far that only names are drawn): «part def»
   // at 10 px of the screen or more, as a port's name. It was 7.9 px at a desktop's fit.
-  const zoom = () => editor.canvas.locator('.vue-flow').first().evaluate((flow) => Number(getComputedStyle(flow).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   for (let presses = 0; (await zoom()) > 0.85 && presses < 5; presses++) {
     const was = await zoom()
     await page.getByRole('button', { name: 'Zoom out' }).click()

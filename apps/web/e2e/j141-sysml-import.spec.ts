@@ -239,7 +239,7 @@ test('J141 The frame of a package goes round the names of its cards\' ports; far
   }
 
   // Far out: the badge under the last row, as under a name that reaches down there.
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   while ((await zoom()) > 0.6) await page.getByRole('button', { name: 'Zoom out' }).click()
   const badge = hub.getByRole('button', { name: /^Open Hub/ })
   await expect(badge.getByTestId('has-parts')).toBeVisible()

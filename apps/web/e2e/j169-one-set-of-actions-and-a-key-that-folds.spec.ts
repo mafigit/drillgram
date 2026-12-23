@@ -1,14 +1,5 @@
 import { test, expect } from './fixtures.ts'
 
-/** The boxes of the labels of the selected card's lines, as they are drawn: those its selection brought out. */
-const ownLabels = (page: import('@playwright/test').Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('.edge-label.is-lit .vue-flow__edge-textwrapper')]
-      .map((label) => label.getBoundingClientRect())
-      .filter((box) => box.width > 0 && box.height > 0)
-      .map((box) => ({ x: box.x, y: box.y, width: box.width, height: box.height })),
-  )
-
 type Box = { x: number; y: number; width: number; height: number }
 const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
@@ -19,7 +10,7 @@ test('J169 Far out a selected card has one set of actions, clear of its lines\' 
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.fitToScreen()
-  await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+  await editor.expectFarOut()
 
   // Selected, the pointer still on it: the bar over it, the card's own chip waiting.
   await editor.element('Web Shop').click()
@@ -29,11 +20,11 @@ test('J169 Far out a selected card has one set of actions, clear of its lines\' 
   await expect(editor.element('Web Shop').getByRole('button', { name: 'More actions' })).toBeHidden()
 
   // The bar lies over none of the labels the card's selection brought out.
-  await expect.poll(async () => (await ownLabels(page)).length).toBeGreaterThan(0)
+  await expect.poll(async () => (await editor.litLabelBoxes()).length).toBeGreaterThan(0)
   await expect
     .poll(async () => {
       const placed = (await bar.boundingBox())!
-      return (await ownLabels(page)).filter((label) => overlap(placed, label)).length
+      return (await editor.litLabelBoxes()).filter((label) => overlap(placed, label)).length
     })
     .toBe(0)
 

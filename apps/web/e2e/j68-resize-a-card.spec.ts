@@ -128,7 +128,7 @@ test('J68 A card cannot be made smaller than its text', async ({ editor }) => {
   // Narrower: it stops where the text would no longer fit.
   await editor.resize('Notes', 'bottom-right', { x: -160, y: 0 }, scale)
   await expect.poll(async () => Math.round((await boxOf(notes)).width / scale)).toBeLessThan(220)
-  expect(await showsAll(notes.locator('.card-text'))).toBe(true)
+  expect(await showsAll(editor.textOf(notes))).toBe(true)
   expect(await showsAll(notes.locator('[data-card-name]'))).toBe(true)
 
   // Smaller both ways: the name still shows whole.

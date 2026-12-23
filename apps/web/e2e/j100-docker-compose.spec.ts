@@ -73,7 +73,7 @@ test('J100 Containers from a Docker Compose file, and what differs between the f
   // A press on an entry selects its box.
   await drift.getByRole('button', { name: /^cache/ }).click()
   await expect(editor.title).toContainText('shop')
-  await expect(editor.element('cache')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('cache'))
   await drift.getByRole('button', { name: 'Update api' }).click()
   await expect(editor.element('api')).toContainText('Container: acme/shop-api:1.5')
   await expect(drift.getByRole('list', { name: 'Different' })).toHaveCount(0)

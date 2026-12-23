@@ -399,7 +399,7 @@ test('J120 Shown whole, the course\'s views keep their cards clear of the floati
   await jump('One vocabulary', 'Build the nesting')
   await editor.fitToScreen()
   await expect(async () => {
-    const [canvas, title] = [(await editor.canvas.boundingBox())!, (await page.locator('.view-title-panel').boundingBox())!]
+    const [canvas, title] = [(await editor.canvas.boundingBox())!, (await editor.titleRow.boundingBox())!]
     const below = [(await editor.keyPanel.boundingBox())!, (await editor.modelViewsButton.boundingBox())!, (await page.getByRole('toolbar', { name: 'Diagram tools' }).boundingBox())!]
     const cards = await Promise.all((await editor.cards.all()).map(async (card) => (await card.boundingBox())!))
     const [top, bottom] = [Math.min(...cards.map((c) => c.y)), Math.max(...cards.map((c) => c.y + c.height))]
@@ -415,7 +415,7 @@ test('J120 Shown whole, the course\'s views keep their cards clear of the floati
   // fewer than 3 letters of a word ("Mon" / "ey").
   await jump('Code', 'What the tool drew')
   await editor.fitToScreen()
-  await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+  await editor.expectFarOut()
   await expect.poll(() => editor.namesWithStrandedLetters()).toEqual([])
   expect(consoleErrors).toEqual([])
 })
@@ -438,7 +438,7 @@ test('J120 Shown whole on a laptop beside the lesson, the views with room for th
       await editor.lessonNext()
     }
   }
-  const labels = editor.canvas.getByTestId('relationship').locator('.vue-flow__edge-text')
+  const labels = editor.labelOf(editor.relationships)
   /** The labels shown and their letters' size on the screen: the font's size as large as the diagram is drawn there. */
   const shown = () =>
     labels.evaluateAll((all) =>
@@ -458,7 +458,7 @@ test('J120 Shown whole on a laptop beside the lesson, the views with room for th
     await jump(module, title)
     await expect(editor.heading).toHaveText(view)
     await editor.fitToScreen()
-    const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+    const zoom = await editor.zoom()
     expect(zoom, view).toBeLessThan(0.7)
     await expect(labels.first()).toBeAttached()
     // Each label shown reads, its words without the technology (#77); one with no room beside its
@@ -498,15 +498,8 @@ test('J120 Shown whole beside the lesson, on a laptop and on a tablet, the opene
   const region = ['DNS', 'Load Balancer', 'CDN', 'Kubernetes Cluster', 'Managed PostgreSQL', 'Managed MQTT Broker', 'Object Storage']
   for (const name of region) await expect(editor.element(name)).toBeVisible()
   // Each name's letters on the screen: its font's size as large as the diagram is drawn there. Far
-  // out a name is 12 px of the screen (main.css `.is-far`) only where the card can hold it.
-  const small = () =>
-    editor.canvas.locator('[data-card-name]').evaluateAll((names) =>
-      names.flatMap((name) => {
-        const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
-        const size = Math.round(parseFloat(getComputedStyle(name).fontSize) * zoom * 10) / 10
-        return size < 12 - 0.05 ? [`${name.textContent} ${size} px`] : []
-      }),
-    )
+  // out a name is 12 px of the screen only where the card can hold it.
+  const small = () => editor.namesUnder(12)
   await expect.poll(small, 'Cloud Region').toEqual([])
   if (hasTouch) await fold.click()
   // The cluster in it, opened too, with what its pods are connected to around its frame (#66).
@@ -533,29 +526,8 @@ test('J120 Shown whole beside the lesson, what runs inside the Live environment\
     await editor.lessonNext()
   }
   const lists = editor.canvas.getByRole('list', { name: 'Inside' })
-  /**
-   * What a node's card shows of what runs inside it, where it cannot be read: letters under 10 px
-   * of the screen (the font's size as large as the diagram is drawn there), a name cut short, or a
-   * box the card cuts off. What only a screen reader reads (clipped out of sight) is not shown.
-   */
-  const unreadable = () =>
-    lists.evaluateAll((all) =>
-      all.flatMap((list) => {
-        const card = list.closest('.vue-flow__node')!
-        const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
-        const zoom = Number(getComputedStyle(list.closest('.vue-flow')!).getPropertyValue('--zoom'))
-        const edge = card.getBoundingClientRect()
-        return [...list.querySelectorAll('li')].flatMap((item) => {
-          const box = item.getBoundingClientRect()
-          if (box.width * box.height === 0 || [item, list].some((part) => getComputedStyle(part).clipPath !== 'none')) return []
-          const size = Math.round(parseFloat(getComputedStyle(item).fontSize) * zoom * 10) / 10
-          if (size < 10 - 0.05) return [`${name}: "${item.textContent}" ${size} px`]
-          if (item.scrollWidth > item.clientWidth + 1) return [`${name}: "${item.textContent}" cut short`]
-          if (box.top < edge.top || box.bottom > edge.bottom || box.left < edge.left || box.right > edge.right) return [`${name}: "${item.textContent}" off its card`]
-          return []
-        })
-      }),
-    )
+  // Letters under 10 px of the screen, a name cut short, a box the card cuts off.
+  const unreadable = () => editor.insideListFaults()
   // The Live environment shown whole (about 0.7 on a laptop), then the region opened as the
   // lesson has the learner open it (about 0.4).
   await editor.goToView('Live')

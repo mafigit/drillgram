@@ -98,7 +98,7 @@ test('J98 The whole model as a force-directed graph: neighbours in focus, a box 
   await editor.graphNode('Database [Container: PostgreSQL]').dblclick()
   await expect(graph).toHaveCount(0)
   await expect(editor.title).toHaveText('Online Shop')
-  await expect(editor.element('Database')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Database'))
 
   // Again: the same places.
   await editor.openModelGraph()
@@ -108,7 +108,7 @@ test('J98 The whole model as a force-directed graph: neighbours in focus, a box 
   await editor.graphNode('Customer [Person]').click()
   await graph.getByRole('button', { name: 'Open on its diagram' }).click()
   await expect(editor.title).toHaveText('Overview')
-  await expect(editor.element('Customer')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Customer'))
   expect(consoleErrors).toEqual([])
 })
 
@@ -152,7 +152,7 @@ test('J98 The model as a tree: boxes nested, deployment nodes with what runs in 
   await editor.treeLine('Database [Container: PostgreSQL]').click()
   await expect(tree).toHaveCount(0)
   await expect(editor.title).toHaveText('Online Shop')
-  await expect(editor.element('Database')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Database'))
   // A graph opens when locked too.
   await editor.openModelGraph()
   await expect(editor.graphNodes).toHaveCount(7)
@@ -177,7 +177,7 @@ test('J98 The graph and the tree in the viewer, read-only', async ({ page, edito
   await expect(viewer.graphNodes).toHaveCount(7)
   await viewer.graphNode('API [Container: Go]').dblclick()
   await expect(viewer.title).toHaveText('Online Shop')
-  await expect(viewer.element('API')).toHaveClass(/selected/)
+  await viewer.expectSelected(viewer.element('API'))
   await viewer.openModelTree()
   await viewer.treeLine('Customer [Person]').click()
   await expect(viewer.title).toHaveText('Overview')
@@ -315,7 +315,7 @@ test('J98 A selected card\'s main actions stand in a bar of their own, at full s
   await editor.backTo('Overview')
   await editor.element('Web Shop').click()
   await expect(toolbar).toBeVisible()
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   while ((await zoom()) < 0.95) await page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(toolbar).toBeHidden()
   await editor.fitToScreen()
@@ -363,15 +363,7 @@ test('J98 The bar of a selected card keeps clear of a panel open beside the canv
     if (!(await editor.apart(card, editor.decisionsPanel)) || !(await editor.onScreen(card))) continue
     // Where nothing lies over the card: the labels of the card selected before are shown, larger
     // far out (J9), and may lie over a part of it.
-    const position = await card.evaluate((node) => {
-      const box = node.getBoundingClientRect()
-      for (const [x, y] of [[0.5, 0.5], [0.5, 0.85], [0.5, 0.15], [0.15, 0.5], [0.85, 0.5]] as const) {
-        const hit = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)
-        // Not on its badge or another button of it: they open the box or do their own thing.
-        if (hit && node.contains(hit) && !hit.closest('button, a, .vue-flow__handle')) return { x: box.width * x, y: box.height * y }
-      }
-      return undefined
-    })
+    const position = await editor.pressPointOf(card)
     await (hasTouch ? card.tap({ position }) : card.click({ position }))
     await expect(toolbar, name).toBeVisible()
     await expect(editor.decisionsPanel).toBeVisible()

@@ -47,7 +47,7 @@ test('J2 The form for a new line\'s label stands beside the line, not on it', as
   await editor.connect('Customer', 'Online Shop')
   const form = page.getByRole('textbox', { name: 'Relationship label' }).locator('xpath=ancestor::form[1]')
   await expect(form).toBeVisible()
-  const line = editor.canvas.locator('.vue-flow__edge').last().locator('path.vue-flow__edge-path')
+  const line = editor.pathOf(editor.lines.last())
   const covered = async () => {
     const box = (await form.boundingBox())!
     const points = await editor.pointsOfPath(line)

@@ -11,7 +11,7 @@ test('J171 On a phone the bookshop opens with its cards under the title, the peo
   await expect(editor.element('Customer')).toBeVisible()
 
   // The fit has settled: the view does not move any more.
-  const transform = () => page.evaluate(() => document.querySelector<HTMLElement>('.vue-flow__viewport')!.style.transform)
+  const transform = () => editor.camera()
   let before = ''
   await expect.poll(async () => {
     const now = await transform()
@@ -23,13 +23,10 @@ test('J171 On a phone the bookshop opens with its cards under the title, the peo
   // The first card stands near the top of the canvas: an eighth of it at most under the title's
   // room, where the canvas opened on its top half empty.
   const canvas = (await editor.canvas.boundingBox())!
-  const top = await page.evaluate((box) => {
-    const tops = [...document.querySelectorAll('.vue-flow__node')]
-      .map((node) => node.getBoundingClientRect())
-      .filter((card) => card.bottom > box.y && card.top < box.y + box.height && card.right > box.x && card.left < box.x + box.width)
-      .map((card) => card.top)
-    return Math.min(...tops)
-  }, canvas)
+  const tops = (await editor.cardBoxes())
+    .filter((card) => card.y + card.height > canvas.y && card.y < canvas.y + canvas.height && card.x + card.width > canvas.x && card.x < canvas.x + canvas.width)
+    .map((card) => card.y)
+  const top = Math.min(...tops)
   expect(top - canvas.y).toBeLessThan(56 + canvas.height / 8)
   await expect(editor.element('Customer')).toBeInViewport({ ratio: 1 })
   await expect(editor.element('Support Agent')).toBeInViewport({ ratio: 1 })

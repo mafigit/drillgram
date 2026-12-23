@@ -33,9 +33,9 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
   // A frame's name selects its cards; with Shift another frame's are added.
   await nameOf(editor, 'Public subnet').click()
   await nameOf(editor, 'Private subnet').click({ modifiers: ['Shift'] })
-  await expect(editor.element('Web')).toHaveClass(/selected/)
-  await expect(editor.element('API')).toHaveClass(/selected/)
-  await expect(editor.element('DB')).not.toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Web'))
+  await editor.expectSelected(editor.element('API'))
+  await editor.expectSelected(editor.element('DB'), false)
   await groupAs(editor, 'VPC')
   await expect(editor.groups).toHaveCount(3)
   const vpc = editor.group('VPC')
@@ -49,8 +49,8 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
 
   // A region around the VPC: the VPC's name selects every card in it, at any depth.
   await nameOf(editor, 'VPC').click()
-  await expect(editor.element('Web')).toHaveClass(/selected/)
-  await expect(editor.element('API')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Web'))
+  await editor.expectSelected(editor.element('API'))
   await groupAs(editor, 'Region')
   await expect(editor.groups).toHaveCount(4)
   const region = editor.group('Region')

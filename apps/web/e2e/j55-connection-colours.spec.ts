@@ -7,7 +7,7 @@ test('J55 A connection takes a colour in its form, at once, and keeps it', async
   await editor.addElement('Software System', 'Billing')
   await editor.connect('Shop', 'Billing', 'Calls')
   const line = editor.relationship('Calls')
-  const stroke = () => line.locator('path.vue-flow__edge-path').evaluate((path) => getComputedStyle(path).stroke)
+  const stroke = () => editor.pathOf(line).evaluate((path) => getComputedStyle(path).stroke)
   const usual = await stroke()
   await expect(line).not.toHaveAttribute('data-colour')
 

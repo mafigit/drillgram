@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Download, Locator, Page } from '@playwright/test'
+import { TODAYS_CANVAS, type CanvasParts } from '../support/canvas.ts'
 
 // Page object for the diagram editor, so journey tests read like the steps a user takes.
 // Selector convention (docs/agents/testing.md): role and accessible name first; `data-testid`
@@ -38,7 +39,8 @@ export class DiagramEditor {
   /** The button that says which workspace is open, and opens the workspaces. */
   readonly workspace: Locator
 
-  constructor(readonly page: Page) {
+  /** `parts`: what the canvas is made of (support/canvas.ts). Nothing else says which canvas is there. */
+  constructor(readonly page: Page, private readonly parts: CanvasParts = TODAYS_CANVAS) {
     this.canvas = page.getByRole('application', { name: 'Diagram canvas' })
     this.breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
     // The view's title, on the canvas: a lesson beside it has a heading of the same level (J159).
@@ -309,7 +311,7 @@ export class DiagramEditor {
     const box = await line.getByText(label).boundingBox()
     if (!box) throw new Error(`The label ${label} is not there`)
     // What is on top there belongs to the connector itself (its label, its marks), or covers it.
-    // (Vue Flow wraps the connector in an element named "<from> to <to>: <label>".)
+    // (Today's canvas wraps the connector in an element named "<from> to <to>: <label>".)
     return line.evaluate((own, at) => {
       const top = document.elementFromPoint(at.x, at.y)
       if (!top || own.contains(top)) return undefined
@@ -331,7 +333,304 @@ export class DiagramEditor {
 
   /** Every card on the canvas. */
   get cards(): Locator {
-    return this.canvas.locator('.vue-flow__node')
+    return this.canvas.locator(this.parts.card)
+  }
+
+  /** Every line between cards on the canvas, the one just drawn last. */
+  get lines(): Locator {
+    return this.canvas.locator(this.parts.line)
+  }
+
+  /** What shows the diagram: its ground, and what is laid over all of it (the colour previews, J54). */
+  get surface(): Locator {
+    return this.canvas.locator(this.parts.surface)
+  }
+
+  /** The row over the canvas with the view's title. */
+  get titleRow(): Locator {
+    return this.canvas.locator(this.parts.titleRow)
+  }
+
+  /** How large the diagram is drawn: 1 is its own size. */
+  async zoom(): Promise<number> {
+    return this.canvas.evaluate((canvas, parts) => Number(getComputedStyle(canvas.querySelector(parts.surface)!).getPropertyValue(parts.zoom)), this.parts)
+  }
+
+  /** The size of a thing's letters on the screen, in px: its font's, as large as the diagram is drawn. */
+  async lettersOnScreen(text: Locator): Promise<number> {
+    return text.evaluate((el, parts) => parseFloat(getComputedStyle(el).fontSize) * Number(getComputedStyle(el.closest(parts.surface)!).getPropertyValue(parts.zoom)), this.parts)
+  }
+
+  /** Where the camera stands, in the canvas's own words: the same while the view stands still. */
+  async camera(): Promise<string> {
+    return this.page.evaluate((camera) => document.querySelector<HTMLElement>(camera)!.style.transform, this.parts.camera)
+  }
+
+  /** Note every place the camera takes from the first moment of a page on (`cameras`): before the page is opened. */
+  async noteCameras(): Promise<void> {
+    await this.page.addInitScript((camera) => {
+      const cameras: string[] = []
+      new MutationObserver(() => {
+        const now = document.querySelector<HTMLElement>(camera)?.style.transform
+        if (now && now !== cameras.at(-1)) cameras.push(now)
+      }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'], childList: true })
+      Object.assign(window, { cameras })
+    }, this.parts.camera)
+  }
+
+  /** The places the camera took since the page was opened, in turn (`noteCameras`). */
+  async cameras(): Promise<string[]> {
+    return this.page.evaluate(() => [...(window as unknown as { cameras: string[] }).cameras])
+  }
+
+  /** Whether the cards are drawn far out: name and kind alone. */
+  async isFarOut(): Promise<boolean> {
+    return (await this.canvas.locator(this.parts.far).count()) > 0
+  }
+
+  /** The cards are drawn far out: name and kind alone. */
+  async expectFarOut(): Promise<void> {
+    await expect(this.canvas.locator(this.parts.far), 'The cards are drawn far out').toHaveCount(1)
+  }
+
+  /** The labels of the lines are drawn larger, as far out. */
+  async expectFarLabels(): Promise<void> {
+    await expect(this.canvas.locator(this.parts.farLabels), 'The labels are drawn as far out').toHaveCount(1)
+  }
+
+  /** The line itself of a connector (`relationship`), an SVG path from its source to its target. */
+  pathOf(connector: Locator): Locator {
+    return connector.locator(this.parts.path)
+  }
+
+  /** What a connector's label says on the canvas: hidden while it waits. */
+  labelOf(connector: Locator): Locator {
+    return connector.locator(this.parts.label)
+  }
+
+  /** The shape a card is drawn as: its border and ground, with all the card says in it. */
+  shapeOf(card: Locator): Locator {
+    return card.locator(this.parts.shape)
+  }
+
+  /** The outline of a card whose shape is no rectangle. */
+  outlineOf(card: Locator): Locator {
+    return card.locator(this.parts.outline)
+  }
+
+  /** The words of a card under its name. */
+  textOf(card: Locator): Locator {
+    return card.locator(this.parts.text)
+  }
+
+  /** The name on a frame around cards (`group`). */
+  frameNameOf(frame: Locator): Locator {
+    return frame.locator(this.parts.frameName)
+  }
+
+  /** A card or a line is selected, or is not. */
+  async expectSelected(thing: Locator, selected = true): Promise<void> {
+    const mark = new RegExp(`(^|\\s)${this.parts.selected}(\\s|$)`)
+    if (selected) await expect(thing, 'Selected').toHaveClass(mark)
+    else await expect(thing, 'Not selected').not.toHaveClass(mark)
+  }
+
+  /** The cards that are selected. */
+  get selectedCards(): Locator {
+    return this.canvas.locator(`${this.parts.card}.${this.parts.selected}`)
+  }
+
+  /** The card with the keyboard's focus. */
+  get focusedCard(): Locator {
+    return this.canvas.locator(`${this.parts.card}:focus`)
+  }
+
+  /** The line with the keyboard's focus. */
+  get focusedLine(): Locator {
+    return this.canvas.locator(`${this.parts.line}:focus`)
+  }
+
+  /** What has the keyboard's focus on the canvas, or holds what has it: a card or a line, and its name; null when neither. */
+  async focusOnCanvas(): Promise<{ what: 'card' | 'line'; name: string } | null> {
+    return this.page.evaluate((parts) => {
+      const at = document.activeElement?.closest(`${parts.card}, ${parts.line}`)
+      return at ? { what: at.matches(parts.card) ? ('card' as const) : ('line' as const), name: at.getAttribute('aria-label') ?? '' } : null
+    }, this.parts)
+  }
+
+  /** The boxes of all cards on the screen, taken at one moment. */
+  async cardBoxes(): Promise<{ x: number; y: number; width: number; height: number }[]> {
+    return this.cards.evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x, y, width, height })))
+  }
+
+  /** Whether any of a card shows on the canvas. */
+  async inSight(name: string): Promise<boolean> {
+    return this.element(name).evaluate((card, surface) => {
+      const box = card.getBoundingClientRect()
+      const canvas = card.closest(surface)!.getBoundingClientRect()
+      return box.right > canvas.left && box.left < canvas.right && box.bottom > canvas.top && box.top < canvas.bottom
+    }, this.parts.surface)
+  }
+
+  /** Those of some points of the screen that keep `room` px clear of every card. */
+  async clearOfCards(points: Point[], room: number): Promise<Point[]> {
+    const cards = await this.cardBoxes()
+    return points.filter((p) => cards.every((card) => p.x < card.x - room || p.x > card.x + card.width + room || p.y < card.y - room || p.y > card.y + card.height + room))
+  }
+
+  /** The first of some points of the screen with nothing but empty canvas there, and `reach` px right of and below it. */
+  async firstEmptyPoint(points: Point[], reach: number): Promise<Point | undefined> {
+    return this.page.evaluate(
+      ({ points, reach, empty }) => points.find(({ x, y }) => [0, reach / 2, reach].every((by) => document.elementFromPoint(x + by, y + by)?.matches(empty))),
+      { points, reach, empty: this.parts.empty },
+    )
+  }
+
+  /** Where a press on a card meets the card itself, from its corner: no button of it, and nothing that lies over it. Undefined where there is no such place. */
+  async pressPointOf(card: Locator): Promise<Point | undefined> {
+    return card.evaluate((node, handle) => {
+      const box = node.getBoundingClientRect()
+      for (const [x, y] of [[0.5, 0.5], [0.5, 0.85], [0.5, 0.15], [0.15, 0.5], [0.85, 0.5]] as const) {
+        const hit = document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)
+        // Not on its badge or another button of it: they open the box or do their own thing.
+        if (hit && node.contains(hit) && !hit.closest(`button, a, ${handle}`)) return { x: box.width * x, y: box.height * y }
+      }
+      return undefined
+    }, this.parts.handle)
+  }
+
+  /** The length of all lines between cards together, in px of the diagram: a path's points from bend to bend (a round bend's corner is its control point). */
+  async lengthOfLines(): Promise<number> {
+    return this.relationships.evaluateAll((all, path) =>
+      all
+        .map((connector) => {
+          const numbers = (connector.querySelector(path)?.getAttribute('d')?.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number)
+          let sum = 0
+          for (let i = 2; i + 1 < numbers.length; i += 2) sum += Math.abs(numbers[i]! - numbers[i - 2]!) + Math.abs(numbers[i + 1]! - numbers[i - 1]!)
+          return sum
+        })
+        .reduce((a, b) => a + b, 0), this.parts.path,
+    )
+  }
+
+  /** The labels a selected card brought out on its lines, as they are drawn: their boxes on the screen. */
+  async litLabelBoxes(): Promise<{ x: number; y: number; width: number; height: number }[]> {
+    return this.page.evaluate((lit) =>
+      [...document.querySelectorAll(lit)]
+        .map((label) => label.getBoundingClientRect())
+        .filter((box) => box.width > 0 && box.height > 0)
+        .map((box) => ({ x: box.x, y: box.y, width: box.width, height: box.height })), this.parts.litLabel,
+    )
+  }
+
+  /** No line answers a pointer that lies over it but did not come to it: none says its whole label, and one that waits goes on waiting. */
+  async expectNoLinePointedAt(): Promise<void> {
+    await expect(this.canvas.locator(`${this.parts.line}:hover ${this.parts.pointedLabel}`)).toHaveCount(0)
+    await expect(this.canvas.locator(`${this.parts.line}:hover ${this.parts.waitingLabel}`)).toBeHidden()
+  }
+
+  /** A line comes under the mouse, which did not move, as the browser says it: no line answers. */
+  async expectNoAnswerToALineUnderTheMouse(): Promise<void> {
+    await this.lines.first().dispatchEvent('pointerover', { pointerType: 'mouse', bubbles: true })
+    await expect(this.canvas.locator(this.parts.pointedLabel)).toHaveCount(0)
+  }
+
+  /**
+   * The labels of lines that lie under something, in words: under the badge of a box with parts,
+   * or under a panel over the canvas (the key, the zoom buttons, the status, the toolbar, #78).
+   */
+  async labelsUnderBadgesAndPanels(): Promise<string[]> {
+    return this.canvas.evaluate((canvas, parts) => {
+      const badges = [...canvas.querySelectorAll('[data-testid="has-parts"]')].flatMap((dot) => {
+        const box = dot.closest('button')?.getBoundingClientRect()
+        return box && box.width > 0 ? [{ box, of: dot.closest(parts.card)?.getAttribute('aria-label') ?? '' }] : []
+      })
+      const panels = [...canvas.querySelectorAll(parts.panel), ...document.querySelectorAll('[role="toolbar"][aria-label="Diagram tools"]')]
+        .map((panel) => ({ box: panel.getBoundingClientRect(), of: panel.getAttribute('aria-label') ?? panel.textContent?.trim().slice(0, 20) ?? '' }))
+        .filter(({ box }) => box.width > 0)
+      return [...canvas.querySelectorAll(`[data-testid="relationship"] ${parts.labelGround}`)].flatMap((ground) => {
+        const a = ground.getBoundingClientRect()
+        if (a.width === 0) return []
+        const says = ground.parentElement?.querySelector(parts.label)?.textContent?.trim() ?? ''
+        const meets = (b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
+        return [
+          ...badges.filter(({ box }) => meets(box)).map(({ of }) => `"${says}" lies under the badge of "${of}"`),
+          ...panels.filter(({ box }) => meets(box)).map(({ of }) => `"${says}" lies under the panel "${of}"`),
+        ]
+      })
+    }, this.parts)
+  }
+
+  /** The names of cards whose letters are under `least` px of the screen, with their size: none is all well. */
+  async namesUnder(least: number): Promise<string[]> {
+    return this.canvas.locator('[data-card-name]').evaluateAll((names, { least, parts }) =>
+      names.flatMap((name) => {
+        const zoom = Number(getComputedStyle(name.closest(parts.surface)!).getPropertyValue(parts.zoom))
+        const size = Math.round(parseFloat(getComputedStyle(name).fontSize) * zoom * 10) / 10
+        return size < least - 0.05 ? [`${name.textContent} ${size} px`] : []
+      }), { least, parts: this.parts },
+    )
+  }
+
+  /**
+   * What the cards of nodes show of what runs inside them (their lists "Inside"), where it cannot
+   * be read: letters under 10 px of the screen, a name cut short, or a box the card cuts off. What
+   * only a screen reader reads (clipped out of sight) is not shown.
+   */
+  async insideListFaults(): Promise<string[]> {
+    return this.canvas.getByRole('list', { name: 'Inside' }).evaluateAll((all, parts) =>
+      all.flatMap((list) => {
+        const card = list.closest(parts.card)!
+        const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
+        const zoom = Number(getComputedStyle(list.closest(parts.surface)!).getPropertyValue(parts.zoom))
+        const edge = card.getBoundingClientRect()
+        return [...list.querySelectorAll('li')].flatMap((item) => {
+          const box = item.getBoundingClientRect()
+          if (box.width * box.height === 0 || [item, list].some((part) => getComputedStyle(part).clipPath !== 'none')) return []
+          const size = Math.round(parseFloat(getComputedStyle(item).fontSize) * zoom * 10) / 10
+          if (size < 10 - 0.05) return [`${name}: "${item.textContent}" ${size} px`]
+          if (item.scrollWidth > item.clientWidth + 1) return [`${name}: "${item.textContent}" cut short`]
+          if (box.top < edge.top || box.bottom > edge.bottom || box.left < edge.left || box.right > edge.right) return [`${name}: "${item.textContent}" off its card`]
+          return []
+        })
+      }), this.parts,
+    )
+  }
+
+  /**
+   * How a card of code looks (J46), read as a class box: the corner of its shape, the marks around
+   * what it is, the tops of its parts from above, the line under its name, its badge and its icon.
+   */
+  async codeCardLook(card: Locator) {
+    return this.shapeOf(card).evaluate((card, parts) => {
+      const top = (el: Element | null) => el!.getBoundingClientRect().top
+      const type = card.querySelector('[data-testid="card-type"]')!
+      const name = card.querySelector('[data-card-name]')!
+      const badge = card.querySelector('[data-testid="code-badge"]')!
+      const head = name.closest(parts.nameRow)!
+      return {
+        corner: parseFloat(getComputedStyle(card).borderTopLeftRadius),
+        quotes: [getComputedStyle(type, '::before').content, getComputedStyle(type, '::after').content],
+        order: [top(type), top(name), head.getBoundingClientRect().bottom, top(card.querySelector(parts.text))],
+        line: parseFloat(getComputedStyle(head).borderBottomWidth),
+        lineWidth: head.getBoundingClientRect().width / card.getBoundingClientRect().width,
+        badge: { letter: badge.textContent!.trim(), round: getComputedStyle(badge).borderTopLeftRadius, leftOfName: badge.getBoundingClientRect().right <= name.getBoundingClientRect().left },
+        // The language's icon stands in the row of the name: under what it is, beside the badge.
+        icon: (() => {
+          const [icon, row] = [card.querySelector(parts.icon)!.getBoundingClientRect(), badge.getBoundingClientRect()]
+          return { underType: icon.top >= type.getBoundingClientRect().bottom - 1, inRow: Math.abs((icon.top + icon.bottom) / 2 - (row.top + row.bottom) / 2) <= 1, afterBadge: icon.left >= row.right }
+        })(),
+        slanted: getComputedStyle(name).fontStyle,
+      }
+    }, this.parts)
+  }
+
+  /** The arrowhead of a line to the frame of the opened box, as it is drawn; null where there is none. */
+  async boundaryArrowLook(): Promise<{ fill: string; stroke: string } | null> {
+    return this.page.evaluate((arrow) => {
+      const head = document.querySelector(arrow)
+      return head && { fill: getComputedStyle(head).fill, stroke: getComputedStyle(head).stroke }
+    }, this.parts.boundaryArrow)
   }
 
   /**
@@ -363,7 +662,7 @@ export class DiagramEditor {
 
   /** Points along a connector's line, a few pixels apart, where they are on the screen. */
   async pointsAlong(connector: Locator): Promise<Point[]> {
-    return this.pointsOfPath(connector.locator('path.vue-flow__edge-path'))
+    return this.pointsOfPath(this.pathOf(connector))
   }
 
   /** Points along an SVG path, a few pixels apart, where they are on the screen. */
@@ -385,11 +684,11 @@ export class DiagramEditor {
    * bubble), in pixels of the screen: 0 when the line reaches the outline.
    */
   async gapToOutline(connector: Locator, end: 'start' | 'end', card: string): Promise<number> {
-    const tip = await connector.locator('path.vue-flow__edge-path').evaluate((path: SVGPathElement, end) => {
+    const tip = await this.pathOf(connector).evaluate((path: SVGPathElement, end) => {
       const p = path.getPointAtLength(end === 'start' ? 0 : path.getTotalLength()).matrixTransform(path.getScreenCTM()!)
       return { x: p.x, y: p.y }
     }, end)
-    const outline = await this.pointsOfPath(this.element(card).locator('.card-shape-outline'))
+    const outline = await this.pointsOfPath(this.outlineOf(this.element(card)))
     // To the outline between the points taken along it, not to those points alone: they are 3 px
     // apart, so along a straight side the nearest one can be 1.5 px off where the line ends.
     const toPiece = (a: Point, b: Point) => {
@@ -405,7 +704,7 @@ export class DiagramEditor {
    * there the two pieces count as they run into the corner.
    */
   async slantedPieces(connector: Locator): Promise<number> {
-    const path = await connector.locator('path.vue-flow__edge-path').getAttribute('d')
+    const path = await this.pathOf(connector).getAttribute('d')
     // Every command of the path (M, L, Q) takes points: x, then y.
     const numbers = (path?.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number)
     if (numbers.length < 4) throw new Error(`Not a line: ${path}`)
@@ -611,7 +910,7 @@ export class DiagramEditor {
    */
   async openCardMenu(name: string): Promise<boolean> {
     const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
-    const far = (await this.canvas.locator('.vue-flow.is-far').count()) > 0
+    const far = await this.isFarOut()
     const more = far ? this.selectedCardButton('More actions') : this.element(name).getByRole('button', { name: 'More actions' })
     if (finger) await this.element(name).tap()
     else await this.element(name).click()
@@ -846,20 +1145,20 @@ export class DiagramEditor {
    * or zoomed out under 10 px of the screen (but a drawing's text, J180). "Online Shop: cut" and the like; none is all well.
    */
   async descriptionFaults(): Promise<string[]> {
-    return this.canvas.locator('.object-card:not(.is-note) .card-text').evaluateAll((texts) =>
+    return this.canvas.locator(this.parts.description).evaluateAll((texts, parts) =>
       texts.flatMap((text) => {
         const element = text as HTMLElement
         if (!element.checkVisibility({ visibilityProperty: true })) return []
-        const card = element.closest('.object-card') as HTMLElement
+        const card = element.closest(parts.shape) as HTMLElement
         const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
-        const zoom = Number(getComputedStyle(element.closest('.vue-flow')!).getPropertyValue('--zoom'))
+        const zoom = Number(getComputedStyle(element.closest(parts.surface)!).getPropertyValue(parts.zoom))
         const faults: string[] = []
         if (element.scrollHeight > element.clientHeight + 1) faults.push(`${name}: cut`)
         if (element.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 0.5) faults.push(`${name}: out of its card`)
         // A drawing's text (J180) shows small far out, as the drawing does.
-        if (zoom < 0.9 && !card.classList.contains('has-drawn-text') && parseFloat(getComputedStyle(element).fontSize) * zoom < 10 - 0.01) faults.push(`${name}: under 10 px`)
+        if (zoom < 0.9 && !card.matches(parts.drawnText) && parseFloat(getComputedStyle(element).fontSize) * zoom < 10 - 0.01) faults.push(`${name}: under 10 px`)
         return faults
-      }),
+      }), this.parts,
     )
   }
 
@@ -1379,7 +1678,7 @@ export class DiagramEditor {
    */
   async openEditForm(name: string): Promise<void> {
     await this.element(name).click()
-    const far = (await this.canvas.locator('.vue-flow.is-far').count()) > 0
+    const far = await this.isFarOut()
     await (far ? this.selectedCardButton('Edit') : this.element(name).getByRole('button', { name: 'Edit' })).click()
   }
 
@@ -1427,7 +1726,7 @@ export class DiagramEditor {
     const free = await this.freePointOf(label)
     const finger = await this.page.evaluate(() => matchMedia('(pointer: coarse)').matches)
     await (finger ? this.page.touchscreen.tap(free.x, free.y) : this.page.mouse.click(free.x, free.y))
-    await expect(line).toHaveClass(/\bselected\b/)
+    await this.expectSelected(line)
   }
 
   /** Point at a line with the mouse, where the line itself is on top and no card is near (`chooseLine`). */
@@ -1442,15 +1741,15 @@ export class DiagramEditor {
     const points = await this.pointsAlong(line)
     // The line's own element under the point: its name may say more than the label (a UML
     // stereotype: "plug to out: «delegate» hands on").
-    const free = await line.evaluate((self, { points }) => {
-      const cards = [...document.querySelectorAll('.vue-flow__node')].map((card) => card.getBoundingClientRect())
+    const free = await line.evaluate((self, { points, card }) => {
+      const cards = [...document.querySelectorAll(card)].map((card) => card.getBoundingClientRect())
       const clear = (p: { x: number; y: number }) => cards.every((card) => p.x < card.left - 12 || p.x > card.right + 12 || p.y < card.top - 12 || p.y > card.bottom + 12)
       const own = (p: { x: number; y: number }) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]') === self
       // On whole pixels, and the line on top 3 px around too: at the very edge of what lies over
       // the line (the bar of a selected card), WebKit gave the press to that (J95).
       const around = (p: { x: number; y: number }) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([dx, dy]) => own({ x: p.x + dx!, y: p.y + dy! }))
       return points.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })).find((p) => clear(p) && around(p))
-    }, { points })
+    }, { points, card: this.parts.card })
     expect(free, `A point of the line "${label}" clear of the cards, where nothing lies over it`).toBeDefined()
     return free!
   }
@@ -1798,8 +2097,8 @@ export class DiagramEditor {
     // From the empty canvas near its right edge: a card there would be dragged instead.
     const heights = [0.5, 0.35, 0.65, 0.2, 0.8].map((at) => ({ x: box.x + box.width - 20, y: box.y + box.height * at }))
     const empty = await this.page.evaluate(
-      (points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.classList.contains('vue-flow__pane') === true),
-      heights,
+      ({ points, empty }) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.matches(empty) === true),
+      { points: heights, empty: this.parts.empty },
     )
     const start = heights[Math.max(0, empty)]!
     await this.page.mouse.move(start.x, start.y)
@@ -2667,8 +2966,8 @@ export class DiagramEditor {
     const box = (await this.canvas.boundingBox())!
     const spots = [0.5, 0.3, 0.7, 0.2, 0.8].map((at) => ({ x: box.x + box.width / 2, y: box.y + box.height * at }))
     const empty = await this.page.evaluate(
-      (points) => points.findIndex((p) => [-50, 0, 50].every((dx) => document.elementFromPoint(p.x + dx, p.y)?.matches('.vue-flow__pane, [data-testid=canvas-pane]') === true)),
-      spots,
+      ({ points, empty }) => points.findIndex((p) => [-50, 0, 50].every((dx) => document.elementFromPoint(p.x + dx, p.y)?.matches(empty) === true)),
+      { points: spots, empty: this.parts.empty },
     )
     const mid = spots[Math.max(0, empty)]!
     const spread = (distance: number) => [
@@ -2692,15 +2991,15 @@ export class DiagramEditor {
 
   /** Drag the empty canvas with one finger, from the first place of it with no card or line on it from the top. */
   async fingerPan(by: Point): Promise<void> {
-    const start = await this.canvas.evaluate((canvas) => {
+    const start = await this.canvas.evaluate((canvas, empty) => {
       const box = canvas.getBoundingClientRect()
       for (let y = box.top + 60; y < box.bottom; y += 10) {
         for (let x = box.left + 20; x < box.right; x += 20) {
-          if (document.elementFromPoint(x, y)?.matches('.vue-flow__pane, [data-testid=canvas-pane]')) return { x, y }
+          if (document.elementFromPoint(x, y)?.matches(empty)) return { x, y }
         }
       }
       throw new Error('No empty place on the canvas')
-    })
+    }, this.parts.empty)
     const steps = 12
     const at = (step: number) => [{ x: start.x + (by.x * step) / steps, y: start.y + (by.y * step) / steps }]
     await this.touchGesture(Array.from({ length: steps + 1 }, (_, step) => at(step)), 20)
@@ -2736,20 +3035,20 @@ export class DiagramEditor {
    * the cards, across the canvas, that reach under the toolbar's top or beyond.
    */
   async cardsShown(strip = 0): Promise<{ smallestName: number; cut: string[]; inView: string[]; onCanvas: string[]; band: number; below: string[] }> {
-    return this.canvas.evaluate((canvas, strip) => {
-      const flow = canvas.querySelector('.vue-flow')!
-      const room = flow.getBoundingClientRect()
-      const zoom = Number(getComputedStyle(flow).getPropertyValue('--zoom'))
+    return this.canvas.evaluate((canvas, { strip, parts }) => {
+      const surface = canvas.querySelector(parts.surface)!
+      const room = surface.getBoundingClientRect()
+      const zoom = Number(getComputedStyle(surface).getPropertyValue(parts.zoom))
       const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')?.getBoundingClientRect()
       const bottom = toolbar && toolbar.height > 0 ? toolbar.top : room.bottom
-      const cards = [...flow.querySelectorAll<HTMLElement>('.vue-flow__node')].map((card) => {
+      const cards = [...surface.querySelectorAll<HTMLElement>(parts.card)].map((card) => {
         const name = card.querySelector('[data-card-name]')
         return { label: card.getAttribute('aria-label') ?? '', box: card.getBoundingClientRect(), font: name ? parseFloat(getComputedStyle(name).fontSize) * zoom : Infinity }
       })
       const beyond = (box: DOMRect) => box.right <= room.left || box.left >= room.right || box.bottom <= room.top || box.top >= room.bottom
       const within = (box: DOMRect, under = room.bottom) => box.left >= room.left - 0.5 && box.right <= room.right + 0.5 && box.top >= room.top - 0.5 && box.bottom <= under + 0.5
       const shown = cards.filter((card) => !beyond(card.box))
-      const title = flow.querySelector('.view-title-panel')?.getBoundingClientRect()
+      const title = surface.querySelector(parts.titleRow)?.getBoundingClientRect()
       return {
         smallestName: Math.min(...shown.map((card) => card.font)),
         cut: shown.filter((card) => !within(card.box) && card.box.top < room.bottom - strip).map((card) => card.label),
@@ -2758,7 +3057,7 @@ export class DiagramEditor {
         band: Math.min(...shown.map((card) => card.box.top)) - (title ? title.bottom : room.top),
         below: cards.filter((card) => card.box.right > room.left && card.box.left < room.right && card.box.bottom > bottom).map((card) => card.label),
       }
-    }, strip)
+    }, { strip, parts: this.parts })
   }
 
   /**
@@ -2806,7 +3105,7 @@ export class DiagramEditor {
       // From a point of the empty canvas where the whole drag stays on it.
       const points = [0.5, 0.3, 0.7, 0.15, 0.85].flatMap((v) => [0.5, 0.3, 0.7, 0.15, 0.85].map((u) => ({ x: canvas.x + canvas.width * u, y: canvas.y + canvas.height * v })))
       const fits = points.filter((p) => p.x + by.x > canvas.x + 8 && p.x + by.x < canvas.x + canvas.width - 8 && p.y + by.y > canvas.y + 8 && p.y + by.y < canvas.y + canvas.height - 8)
-      const free = await this.page.evaluate((points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.classList.contains('vue-flow__pane') === true), fits)
+      const free = await this.page.evaluate(({ points, empty }) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.matches(empty) === true), { points: fits, empty: this.parts.empty })
       if (free < 0) throw new Error(`No empty canvas to drag "${name}" into sight from`)
       const start = fits[free]!
       if (touch) {
@@ -2825,7 +3124,7 @@ export class DiagramEditor {
   async tapEmptyCanvas(): Promise<void> {
     const canvas = (await this.canvas.boundingBox())!
     const points = [0.3, 0.2, 0.4, 0.5, 0.6].flatMap((v) => [0.5, 0.25, 0.75].map((u) => ({ x: canvas.x + canvas.width * u, y: canvas.y + canvas.height * v })))
-    const free = await this.page.evaluate((points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.matches('.vue-flow__pane, [data-testid=canvas-pane]') === true), points)
+    const free = await this.page.evaluate(({ points, empty }) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.matches(empty) === true), { points, empty: this.parts.empty })
     if (free < 0) throw new Error('No empty canvas to tap')
     await this.page.touchscreen.tap(points[free]!.x, points[free]!.y)
   }
@@ -2991,11 +3290,11 @@ export class DiagramEditor {
    * Range over each name, line by line), by more than 4 px², and is not cut by the canvas's edge.
    */
   async lineLabelClashes(): Promise<string[]> {
-    return this.canvas.evaluate((canvas) => {
+    return this.canvas.evaluate((canvas, parts) => {
       type Rect = { left: number; top: number; right: number; bottom: number }
       const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
       // Those of the lines to the opened box's frame too (#72).
-      const labels = [...canvas.querySelectorAll<Element>('[data-testid="relationship"] .vue-flow__edge-text, [data-testid="boundary-relationship"]')]
+      const labels = [...canvas.querySelectorAll<Element>(`[data-testid="relationship"] ${parts.label}, [data-testid="boundary-relationship"]`)]
         .map((text) => ({ text: text.textContent?.trim() ?? '', box: text.getBoundingClientRect() }))
         .filter((label) => label.box.width > 0 && label.box.height > 0)
       const names = [...canvas.querySelectorAll('[data-card-name]')].flatMap((name) => {
@@ -3003,7 +3302,7 @@ export class DiagramEditor {
         range.selectNodeContents(name)
         return [...range.getClientRects()].filter((rect) => rect.width > 0).map((box) => ({ text: name.textContent?.trim() ?? '', box }))
       })
-      const edge = canvas.querySelector('.vue-flow')!.getBoundingClientRect()
+      const edge = canvas.querySelector(parts.surface)!.getBoundingClientRect()
       const found: string[] = []
       for (const [i, label] of labels.entries()) {
         for (const other of labels.slice(i + 1)) if (area(label.box, other.box) > 4) found.push(`"${label.text}" lies on the label "${other.text}"`)
@@ -3012,7 +3311,7 @@ export class DiagramEditor {
         if (inside > 0 && inside < label.box.width * label.box.height - 4) found.push(`"${label.text}" runs off the canvas`)
       }
       return [...new Set(found)]
-    })
+    }, this.parts)
   }
 
   /**
@@ -3024,7 +3323,7 @@ export class DiagramEditor {
     const folded = toolbar.getByRole('button', { name: /line labels?$/, expanded: false })
     if (await folded.isVisible()) await folded.click()
     const bar = await toolbar.innerText()
-    return this.canvas.evaluate((canvas, { card, bar }) => {
+    return this.canvas.evaluate((canvas, { card, bar, label: labelPart }) => {
       const lines = [...canvas.querySelectorAll<SVGElement>('[data-testid="relationship"]')].flatMap((line) => {
         const name = line.getAttribute('aria-label') ?? ''
         const said = /^([^:]*?) to ([^:]*): (.*)$/.exec(name)
@@ -3032,14 +3331,14 @@ export class DiagramEditor {
       })
       return lines
         .filter(({ line, label }) => {
-          const text = line.querySelector('.vue-flow__edge-text')
+          const text = line.querySelector(labelPart)
           const box = text?.getBoundingClientRect()
           const shown = box && box.width > 0 && box.height > 0 ? (text!.textContent ?? '').trim() : undefined
           const short = label.replace(/\s*\[[^\]]*\]$/, '').trim()
           return !(shown === label || shown === short || bar.includes(label))
         })
         .map(({ label }) => label)
-    }, { card, bar })
+    }, { card, bar, label: this.parts.label })
   }
 
   /**
@@ -3048,11 +3347,11 @@ export class DiagramEditor {
    * in px of the screen. A label that waits is not shown and not listed.
    */
   async shownLineLabels(): Promise<{ line: string; says: string; px: number; off: number }[]> {
-    return this.canvas.evaluate((canvas) => {
+    return this.canvas.evaluate((canvas, parts) => {
       return [...canvas.querySelectorAll<SVGGraphicsElement>('[data-testid="relationship"]')].flatMap((line) => {
-        const text = line.querySelector<SVGGraphicsElement>('.vue-flow__edge-text')
-        const ground = line.querySelector('.vue-flow__edge-textbg')?.getBoundingClientRect()
-        const path = line.querySelector<SVGPathElement>('path.vue-flow__edge-path')
+        const text = line.querySelector<SVGGraphicsElement>(parts.label)
+        const ground = line.querySelector(parts.labelGround)?.getBoundingClientRect()
+        const path = line.querySelector<SVGPathElement>(parts.path)
         if (!text || !ground || !path || ground.width === 0 || ground.height === 0) return []
         const toScreen = path.getScreenCTM()!
         let off = Infinity
@@ -3065,7 +3364,7 @@ export class DiagramEditor {
         const whole = /^.*? to .*?: (.*)$/.exec(line.getAttribute('aria-label') ?? '')?.[1] ?? ''
         return [{ line: whole, says: text.textContent?.trim() ?? '', px: Math.round(px * 10) / 10, off: Math.round(off * 10) / 10 }]
       })
-    })
+    }, this.parts)
   }
 
   /**
@@ -3074,12 +3373,12 @@ export class DiagramEditor {
    * the opened box's frame (#72). A label that waits is not shown and not listed.
    */
   async lineLabelSizes(): Promise<{ text: string; px: number }[]> {
-    return this.canvas.evaluate((canvas) => {
+    return this.canvas.evaluate((canvas, parts) => {
       const shown = (el: Element) => {
         const box = el.getBoundingClientRect()
         return box.width > 0 && box.height > 0
       }
-      const lines = [...canvas.querySelectorAll<SVGGraphicsElement>('[data-testid="relationship"] .vue-flow__edge-text')].filter(shown).map((text) => {
+      const lines = [...canvas.querySelectorAll<SVGGraphicsElement>(`[data-testid="relationship"] ${parts.label}`)].filter(shown).map((text) => {
         const scale = text.getScreenCTM()!
         return { text: text.textContent?.trim() ?? '', px: parseFloat(getComputedStyle(text).fontSize) * Math.hypot(scale.a, scale.b) }
       })
@@ -3089,7 +3388,7 @@ export class DiagramEditor {
         px: (label.getBoundingClientRect().height / label.offsetHeight) * parseFloat(getComputedStyle(label).fontSize),
       }))
       return [...lines, ...frame].map((label) => ({ ...label, px: Math.round(label.px * 10) / 10 }))
-    })
+    }, this.parts)
   }
 
   /**
@@ -3099,16 +3398,16 @@ export class DiagramEditor {
    * Range over it, its rects as the browser draws it.
    */
   async badgesOnNames(): Promise<string[]> {
-    return this.canvas.evaluate((canvas) => {
+    return this.canvas.evaluate((canvas, parts) => {
       type Rect = { left: number; top: number; right: number; bottom: number }
       const meet = (a: Rect, b: Rect) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
       const found: string[] = []
-      const flow = canvas.querySelector<HTMLElement>('.vue-flow')
-      const far = flow?.classList.contains('is-far') ?? false
-      const least = Math.min(24, 80 * (Number(flow?.style.getPropertyValue('--zoom')) || 1))
+      const surface = canvas.querySelector<HTMLElement>(parts.surface)
+      const far = surface?.matches(parts.far) ?? false
+      const least = Math.min(24, 80 * (Number(surface?.style.getPropertyValue(parts.zoom)) || 1))
       for (const dot of canvas.querySelectorAll('[data-testid="has-parts"]')) {
         const badge = dot.closest('button')?.getBoundingClientRect()
-        const name = dot.closest('.vue-flow__node')?.querySelector('[data-card-name]')
+        const name = dot.closest(parts.card)?.querySelector('[data-card-name]')
         if (!badge || !name || badge.width === 0) continue
         const said = name.textContent?.trim() ?? ''
         // A hair less for rounding at a fractional zoom.
@@ -3131,7 +3430,7 @@ export class DiagramEditor {
         if (covered > 0) found.push(`"${said}": ${covered} of ${letters} letters`)
       }
       return found
-    })
+    }, this.parts)
   }
 
   /**
@@ -3172,9 +3471,9 @@ export class DiagramEditor {
   async selectedCardBarInRow(row: { x: number; y: number; width: number; height: number }, height: number): Promise<string[]> {
     const toolbar = this.page.getByRole('toolbar', { name: 'Selected card' })
     if (!(await toolbar.isVisible())) return ['no bar']
-    return toolbar.evaluate((bar, { row, height }) => {
+    return toolbar.evaluate((bar, { row, height, parts }) => {
       if (getComputedStyle(bar).visibility !== 'visible') return ['not placed']
-      const canvas = document.querySelector('.vue-flow')!.getBoundingClientRect()
+      const canvas = document.querySelector(parts.surface)!.getBoundingClientRect()
       const at = bar.getBoundingClientRect()
       const faults: string[] = []
       const off = 0.5
@@ -3185,7 +3484,7 @@ export class DiagramEditor {
         Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
       const under = { left: row.x, top: row.y, right: row.x + row.width, bottom: row.y + row.height }
       const controls = [...document.querySelectorAll('button, a[href], [role="status"], [role="switch"], input, select')]
-        .filter((control) => !bar.contains(control) && !control.closest('.vue-flow__viewport') && control.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+        .filter((control) => !bar.contains(control) && !control.closest(parts.camera) && control.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
         .filter((control) => area(at, control.getBoundingClientRect()) > 1)
       faults.push(...controls.map((control) => `on "${control.getAttribute('aria-label') ?? control.textContent?.trim()}"`))
       const names = [...document.querySelectorAll('[data-card-name]')].filter((name) => {
@@ -3199,7 +3498,7 @@ export class DiagramEditor {
       })
       faults.push(...names.map((name) => `on the name "${name.textContent?.trim()}"`))
       return faults
-    }, { row, height })
+    }, { row, height, parts: this.parts })
   }
 }
 

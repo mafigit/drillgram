@@ -64,7 +64,7 @@ test('J153 A slip in pasted SysML is mended in the dialog; the model comes in cl
   await expect(dialog).toHaveCount(0)
   const robots = editor.element('Robots')
   await expect(robots).toBeVisible()
-  const title = (await page.locator('.view-title-panel').boundingBox())!
+  const title = (await editor.titleRow.boundingBox())!
   const card = (await robots.boundingBox())!
   const canvas = (await editor.canvas.boundingBox())!
   expect(card.y, 'the package below the title row').toBeGreaterThanOrEqual(title.y + title.height)

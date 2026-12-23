@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 // J54 Choose a theme: docs/journeys.md#j54-choose-a-theme
@@ -5,7 +6,7 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  const canvas = () => page.evaluate(() => getComputedStyle(document.querySelector('.vue-flow')!).backgroundColor)
+  const canvas = () => editor.surface.evaluate((surface) => getComputedStyle(surface).backgroundColor)
   const choose = (name: string) => editor.chooseDisplay(name)
 
   const light = await ground()
@@ -26,7 +27,7 @@ test('J54 The theme is chosen from a menu, applies at once and is kept', async (
   // Solarized Dark: its ground (base03) under the app, and a card on its lighter ground (base02).
   await choose('Solarized Dark')
   await expect.poll(ground).toBe('rgb(0, 43, 54)')
-  const card = editor.element('Online Shop').locator('.object-card')
+  const card = editor.shapeOf(editor.element('Online Shop'))
   await expect(card).toHaveCSS('background-color', 'rgb(7, 54, 66)')
   await expect(page.locator('html')).toHaveClass(/dark/)
   const darkCanvas = await canvas()
@@ -77,7 +78,7 @@ test('J54 Muted text keeps 4.5:1 in every theme', async ({ editor, page }) => {
       probe.remove()
       return colour
     }, token)
-  const externalCard = () => editor.element('Card Processor').evaluate((node) => getComputedStyle(node.querySelector('.object-card')!).backgroundColor)
+  const externalCard = () => editor.shapeOf(editor.element('Card Processor')).evaluate((shape) => getComputedStyle(shape).backgroundColor)
   const contrasts = () =>
     page.evaluate(() => {
       // A canvas pixel turns any colour (oklch, hex) into sRGB.
@@ -120,7 +121,7 @@ test('J54 The canvas is previewed in greyscale or as a colour-blind reader sees 
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Person', 'Customer')
-  const filter = (selector: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).filter, selector)
+  const filter = (part: Locator) => part.evaluate((el) => getComputedStyle(el).filter)
   const preview = (name: string) => editor.chooseDisplay(name, 'Colour vision')
 
   // Full colour by default; the choices are greyscale and the three common deficiencies.
@@ -134,33 +135,33 @@ test('J54 The canvas is previewed in greyscale or as a colour-blind reader sees 
   ])
   await expect(page.getByRole('menuitemradio', { name: 'Full colour' })).toHaveAttribute('aria-checked', 'true')
   await page.keyboard.press('Escape')
-  expect(await filter('.vue-flow')).toBe('none')
+  expect(await filter(editor.surface)).toBe('none')
 
   // Greyscale: the canvas, with its cards and key, loses its hue; the app around it is as it was.
   await preview('Greyscale')
-  await expect.poll(() => filter('.vue-flow')).toBe('grayscale(1)')
-  expect(await filter('header')).toBe('none')
+  await expect.poll(() => filter(editor.surface)).toBe('grayscale(1)')
+  expect(await filter(page.locator('header').first())).toBe('none')
   // The button of "More" says that a preview is on.
   await expect(editor.moreButton).toHaveAttribute('title', 'More: the canvas in greyscale')
 
   // A simulation of each deficiency, through a filter of its own.
   await preview('Red-blind (protanopia)')
-  await expect.poll(() => filter('.vue-flow')).toContain('colour-vision-protanopia')
+  await expect.poll(() => filter(editor.surface)).toContain('colour-vision-protanopia')
   await preview('Green-blind (deuteranopia)')
-  await expect.poll(() => filter('.vue-flow')).toContain('colour-vision-deuteranopia')
+  await expect.poll(() => filter(editor.surface)).toContain('colour-vision-deuteranopia')
   await preview('Blue-blind (tritanopia)')
-  await expect.poll(() => filter('.vue-flow')).toContain('colour-vision-tritanopia')
+  await expect.poll(() => filter(editor.surface)).toContain('colour-vision-tritanopia')
 
   // A setting of this browser: kept over a reload, and no change of the workspace.
   await page.reload()
   await expect(editor.element('Online Shop')).toBeVisible()
-  await expect.poll(() => filter('.vue-flow')).toContain('colour-vision-tritanopia')
+  await expect.poll(() => filter(editor.surface)).toContain('colour-vision-tritanopia')
   await editor.openHistory()
   await expect(editor.changes).toHaveCount(2)
   await editor.openHistory()
 
   await preview('Full colour')
-  await expect.poll(() => filter('.vue-flow')).toBe('none')
+  await expect.poll(() => filter(editor.surface)).toBe('none')
   await expect(editor.moreButton).toHaveAttribute('title', 'More: lock, display, about')
   expect(consoleErrors).toEqual([])
 })

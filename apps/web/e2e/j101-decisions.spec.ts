@@ -148,7 +148,7 @@ test('J101 A badge opens the decisions of its box, filtered by status, and a box
   await editor.openDecision('ADR-001')
   await editor.decision.getByRole('list', { name: 'About' }).getByRole('button', { name: 'API', exact: true }).click()
   await expect(editor.title).toHaveText('Online Shop')
-  await expect(editor.element('API')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('API'))
   expect(consoleErrors).toEqual([])
 })
 

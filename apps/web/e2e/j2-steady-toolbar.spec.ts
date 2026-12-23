@@ -45,19 +45,19 @@ for (const screen of SCREENS) {
     await editor.open()
     await editor.addElement('Software System', 'Online Shop')
     await editor.clickCanvas()
-    await expect(editor.element('Online Shop')).not.toHaveClass(/selected/)
+    await editor.expectSelected(editor.element('Online Shop'), false)
     const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
     const before = await placesOf(toolbar)
     expect(before.has('Add shape')).toBe(true)
 
     await press(editor.element('Online Shop'))
-    await expect(editor.element('Online Shop')).toHaveClass(/selected/)
+    await editor.expectSelected(editor.element('Online Shop'))
     await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeEnabled()
     await expect.poll(() => moved(toolbar, before)).toEqual([])
 
     // Let go again, nothing moves either.
     await editor.clickCanvas()
-    await expect(editor.element('Online Shop')).not.toHaveClass(/selected/)
+    await editor.expectSelected(editor.element('Online Shop'), false)
     await expect.poll(() => moved(toolbar, before)).toEqual([])
 
     // A card in a frame offers to take it out of there: the toolbar keeps its buttons where they were then too.
@@ -65,7 +65,7 @@ for (const screen of SCREENS) {
     await expect(editor.groups).toHaveCount(1)
     await editor.clickCanvas()
     await press(editor.element('Online Shop'))
-    await expect(editor.element('Online Shop')).toHaveClass(/selected/)
+    await editor.expectSelected(editor.element('Online Shop'))
     await expect.poll(() => moved(toolbar, before)).toEqual([])
     // The toolbar keeps to the screen, clear of the zoom buttons.
     expect(await editor.onScreen(toolbar)).toBe(true)

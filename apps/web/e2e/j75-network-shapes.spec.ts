@@ -47,8 +47,8 @@ test('J75 The Network library draws routers, switches and firewalls as shapes', 
 
   // The sign on top of a shape (the router's arrows, the firewall's bricks) stays clear of its name.
   for (const name of ['Edge router', 'Perimeter', 'Core switch']) {
-    const look = await editor.element(name).evaluate((node) => {
-      const box = node.querySelector('.object-card')!.getBoundingClientRect()
+    const look = await editor.shapeOf(editor.element(name)).evaluate((node) => {
+      const box = node.getBoundingClientRect()
       const drawn = node.querySelector('[data-testid="card-shape"]')!.getBoundingClientRect()
       const title = node.querySelector('[data-card-name]')!.getBoundingClientRect()
       return { fits: Math.abs(drawn.width - box.width) <= 2 && Math.abs(drawn.height - box.height) <= 2, lines: node.querySelectorAll('[data-testid="card-shape"] path').length, clear: title.top - box.top }

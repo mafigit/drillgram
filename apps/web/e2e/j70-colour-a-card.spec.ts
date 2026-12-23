@@ -13,7 +13,7 @@ test('J70 Any card is filled with a colour, and with none again', async ({ edito
   await expect(checkout.getByRole('button', { name: 'No colour' })).toHaveAttribute('aria-pressed', 'true')
   await checkout.getByRole('button', { name: 'Blue' }).click()
   await expect(checkout.locator('[data-fill="blue"]')).toHaveCount(1)
-  await expect(checkout.locator('.object-card')).toHaveCSS('background-color', 'rgb(191, 219, 254)')
+  await expect(editor.shapeOf(checkout)).toHaveCSS('background-color', 'rgb(191, 219, 254)')
 
   // A shape's outline is filled.
   await db.click()

@@ -22,9 +22,9 @@ async function bandAroundNothing(editor: DiagramEditor): Promise<void> {
   const { page } = editor
   const canvas = (await editor.canvas.boundingBox())!
   const corners = [0.3, 0.4, 0.2, 0.5, 0.6, 0.7].flatMap((v) => [0.3, 0.2, 0.5, 0.7].map((u) => ({ x: canvas.x + canvas.width * u, y: canvas.y + canvas.height * v })))
-  const free = await page.evaluate((corners) => corners.findIndex(({ x, y }) => [0, 15, 30].every((by) => document.elementFromPoint(x + by, y + by)?.classList.contains('vue-flow__pane'))), corners)
-  if (free < 0) throw new Error('No empty canvas to draw a rubber band on')
-  const { x, y } = corners[free]!
+  const free = await editor.firstEmptyPoint(corners, 30)
+  if (!free) throw new Error('No empty canvas to draw a rubber band on')
+  const { x, y } = free
   await page.keyboard.down('Shift')
   await page.mouse.move(x, y)
   await page.mouse.down()
@@ -46,8 +46,8 @@ test('J190 A line is chosen or cards are selected, never both, and Delete delete
   for (const modifier of ['Control', 'Shift'] as const) {
     await editor.chooseLine('Pays with')
     await editor.element('Stock').click({ modifiers: [modifier] })
-    await expect(editor.element('Stock')).toHaveClass(/\bselected\b/)
-    await expect(line).not.toHaveClass(/\bselected\b/)
+    await editor.expectSelected(editor.element('Stock'))
+    await editor.expectSelected(line, false)
     await editor.clickCanvas()
   }
 
@@ -56,7 +56,7 @@ test('J190 A line is chosen or cards are selected, never both, and Delete delete
   await page.keyboard.down('Control')
   await editor.chooseLine('Pays with')
   await page.keyboard.up('Control')
-  await expect(editor.element('Stock')).not.toHaveClass(/\bselected\b/)
+  await editor.expectSelected(editor.element('Stock'), false)
   await expect(editor.toolbarDelete).toHaveAttribute('title', 'Delete the line "Shop" to "Payments"')
   await page.keyboard.press('Delete')
   await expect(line).toHaveCount(0)
@@ -69,14 +69,14 @@ test('J190 A line is chosen or cards are selected, never both, and Delete delete
   for (const names of [['Shop'], ['Shop', 'Payments']]) {
     await editor.clickCanvas()
     await bandAround(editor, names)
-    for (const name of names) await expect(editor.element(name)).toHaveClass(/\bselected\b/)
-    await expect(line).not.toHaveClass(/\bselected\b/)
+    for (const name of names) await editor.expectSelected(editor.element(name))
+    await editor.expectSelected(line, false)
   }
   // One that takes no card lets a chosen line go, as the empty canvas pressed does.
   await editor.clickCanvas()
   await editor.chooseLine('Pays with')
   await bandAroundNothing(editor)
-  await expect(line).not.toHaveClass(/\bselected\b/)
+  await editor.expectSelected(line, false)
   expect(consoleErrors).toEqual([])
 })
 
@@ -90,11 +90,11 @@ test('J190 What a step in the history takes away is let go, and does not come ba
   // A card: its adding undone and done again, it is there and not selected.
   await editor.addElement('Software System', 'Stock')
   await editor.element('Stock').click()
-  await expect(editor.element('Stock')).toHaveClass(/\bselected\b/)
+  await editor.expectSelected(editor.element('Stock'))
   await editor.undo()
   await expect(editor.element('Stock')).toHaveCount(0)
   await editor.redo()
-  await expect(editor.element('Stock')).not.toHaveClass(/\bselected\b/)
+  await editor.expectSelected(editor.element('Stock'), false)
   await editor.undo()
 
   // A line, the same: Delete after it deletes nothing.
@@ -103,7 +103,7 @@ test('J190 What a step in the history takes away is let go, and does not come ba
   await expect(line).toHaveCount(0)
   await editor.redo()
   await expect(line).toHaveCount(1)
-  await expect(line).not.toHaveClass(/\bselected\b/)
+  await editor.expectSelected(line, false)
   await expect(editor.toolbarDelete).toBeDisabled()
   await page.keyboard.press('Delete')
   await expect(line).toHaveCount(1)
@@ -114,7 +114,7 @@ test('J190 What a step in the history takes away is let go, and does not come ba
   await expect(line).toHaveCount(0)
   await editor.undo()
   await expect(line).toHaveCount(1)
-  await expect(line).not.toHaveClass(/\bselected\b/)
+  await editor.expectSelected(line, false)
   expect(consoleErrors).toEqual([])
 })
 
@@ -133,7 +133,7 @@ test('J190 A message of a sequence diagram is selected or its lifelines are, nev
   await expect(message).toHaveAttribute('aria-pressed', 'false')
   // The message pressed lets them go.
   await message.click()
-  await expect(editor.element('Shop')).not.toHaveClass(/\bselected\b/)
+  await editor.expectSelected(editor.element('Shop'), false)
 
   // A rubber band lets it go, whatever it takes.
   await bandAroundNothing(editor)

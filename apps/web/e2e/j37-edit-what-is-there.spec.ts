@@ -41,7 +41,7 @@ test('J37 A card gets other details, a connector another label, and a connector 
   // From the keyboard: the cards come first, then the lines, each named by its ends and its
   // label; Enter opens its form, Escape gives the focus back to it, Delete deletes it.
   const line = editor.line('Web Shop to Billing: Charges [HTTPS]')
-  const onCanvas = () => editor.page.evaluate(() => document.activeElement?.closest('.vue-flow__node, .vue-flow__edge')?.getAttribute('aria-label') ?? null)
+  const onCanvas = async () => (await editor.focusOnCanvas())?.name ?? null
   await editor.clickCanvas()
   await editor.element('Web Shop').focus()
   await editor.page.keyboard.press('Shift+Tab')
@@ -92,9 +92,8 @@ test.describe('J37 the form of a card keeps Save in sight', () => {
       await expect(editor.element('Web Shop')).toBeVisible()
       await press(editor.openButton('Web Shop'))
       await expect(editor.title).toHaveText('Web Shop')
-      const far = editor.canvas.locator('.vue-flow.is-far')
-      for (let i = 0; i < 10 && (await far.count()) === 0; i++) await press(page.getByRole('button', { name: 'Zoom out' }))
-      await expect(far).toHaveCount(1)
+      for (let i = 0; i < 10 && !(await editor.isFarOut()); i++) await press(page.getByRole('button', { name: 'Zoom out' }))
+      await editor.expectFarOut()
       await press(editor.element('Shop API'))
       const bar = page.getByRole('toolbar', { name: 'Selected card' })
       await press(bar.getByRole('button', { name: 'Edit', exact: true }))

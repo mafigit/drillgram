@@ -34,28 +34,7 @@ test('J46 A shape for code says its language and what it is, and reads like a cl
   await expect(order.getByRole('separator')).toHaveCount(1)
   // And it looks like one (c4model.com/diagrams/code): square corners; over its name what it is,
   // in guillemets; beside its name a round badge with its letter; under a line its members.
-  const look = await order.evaluate((node) => {
-    const card = node.querySelector('.object-card')!
-    const top = (el: Element | null) => el!.getBoundingClientRect().top
-    const type = card.querySelector('[data-testid="card-type"]')!
-    const name = card.querySelector('[data-card-name]')!
-    const badge = card.querySelector('[data-testid="code-badge"]')!
-    const head = name.closest('.card-name-row')!
-    return {
-      corner: parseFloat(getComputedStyle(card).borderTopLeftRadius),
-      quotes: [getComputedStyle(type, '::before').content, getComputedStyle(type, '::after').content],
-      order: [top(type), top(name), head.getBoundingClientRect().bottom, top(card.querySelector('.card-text'))],
-      line: parseFloat(getComputedStyle(head).borderBottomWidth),
-      lineWidth: head.getBoundingClientRect().width / card.getBoundingClientRect().width,
-      badge: { letter: badge.textContent!.trim(), round: getComputedStyle(badge).borderTopLeftRadius, leftOfName: badge.getBoundingClientRect().right <= name.getBoundingClientRect().left },
-      // The language's icon stands in the row of the name: under what it is, beside the badge.
-      icon: (() => {
-        const [icon, row] = [card.querySelector('.card-icon')!.getBoundingClientRect(), badge.getBoundingClientRect()]
-        return { underType: icon.top >= type.getBoundingClientRect().bottom - 1, inRow: Math.abs((icon.top + icon.bottom) / 2 - (row.top + row.bottom) / 2) <= 1, afterBadge: icon.left >= row.right }
-      })(),
-      slanted: getComputedStyle(name).fontStyle,
-    }
-  })
+  const look = await editor.codeCardLook(order)
   expect(look.corner).toBeLessThanOrEqual(4)
   expect(look.quotes).toEqual(['"«"', '"»"'])
   expect(look.order).toEqual([...look.order].sort((a, b) => a - b))
@@ -83,7 +62,7 @@ test('J46 A shape for code says its language and what it is, and reads like a cl
   // A card that is no code keeps its round corners and has no badge.
   await editor.addElement('Software System', 'Billing')
   await expect(editor.element('Billing').getByTestId('code-badge')).toHaveCount(0)
-  expect(await editor.element('Billing').evaluate((node) => parseFloat(getComputedStyle(node.querySelector('.object-card')!).borderTopLeftRadius))).toBeGreaterThan(8)
+  expect(await editor.shapeOf(editor.element('Billing')).evaluate((shape) => parseFloat(getComputedStyle(shape).borderTopLeftRadius))).toBeGreaterThan(8)
 
   // Changing the language in the form changes what there is to choose; "Other" takes any words.
   await editor.openEditForm('Order')

@@ -47,17 +47,11 @@ test.describe('the tour', () => {
     await expect(editor.element('Web Shop')).toBeVisible()
 
     // The box, the person who uses it and what it uses are in sight; the far end of the landscape is not.
-    const zoom = () => page.locator('.vue-flow').first().evaluate((flow) => Number(getComputedStyle(flow).getPropertyValue('--zoom')))
+    const zoom = () => editor.zoom()
     await expect.poll(zoom).toBeGreaterThan(0.6)
     expect(await zoom()).toBeLessThan(0.9)
-    const inSight = (name: string) =>
-      editor.element(name).evaluate((card) => {
-        const box = card.getBoundingClientRect()
-        const canvas = card.closest('.vue-flow')!.getBoundingClientRect()
-        return box.right > canvas.left && box.left < canvas.right && box.bottom > canvas.top && box.top < canvas.bottom
-      })
-    for (const name of ['Customer', 'Web Shop', 'Order Management']) expect(await inSight(name), name).toBe(true)
-    expect(await inSight('Shipping Carrier'), 'Shipping Carrier').toBe(false)
+    for (const name of ['Customer', 'Web Shop', 'Order Management']) expect(await editor.inSight(name), name).toBe(true)
+    expect(await editor.inSight('Shipping Carrier'), 'Shipping Carrier').toBe(false)
     // The step still points at the box and the bar over it.
     await editor.expectTourPointsAt(editor.element('Web Shop'), editor.selectedCardToolbar)
 

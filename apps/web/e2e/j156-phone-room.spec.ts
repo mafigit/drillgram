@@ -22,7 +22,7 @@ test('J156 On a phone "does not fit" is not said again on a diagram the user mov
   await expect(notAll).toBeVisible()
 
   // The title row lies over the cards panned under it on paper of its own, nothing printing through.
-  const ground = await page.locator('.view-title-panel').evaluate((row) => getComputedStyle(row).backgroundColor)
+  const ground = await editor.titleRow.evaluate((row) => getComputedStyle(row).backgroundColor)
   expect(ground).not.toMatch(/\/ 0\.\d+\)|, 0\.\d+\)$/)
   expect(consoleErrors).toEqual([])
 })

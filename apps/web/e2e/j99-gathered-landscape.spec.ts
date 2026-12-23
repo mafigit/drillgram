@@ -116,7 +116,7 @@ test('J99 Where a card came from stays whole under its name, however long its te
   const heightOn = async (name: string) => (await editor.element(name).getByTestId('card-source').boundingBox())!.height
   await expect(editor.element('Fleet Registry').getByTestId('card-source')).toHaveText('from Payments team')
   // The card is too small for its text: that gives way, not the line.
-  expect(await editor.element('Fleet Registry').locator('.card-text').evaluate((said) => said.scrollHeight > said.clientHeight)).toBe(true)
+  expect(await editor.textOf(editor.element('Fleet Registry')).evaluate((said) => said.scrollHeight > said.clientHeight)).toBe(true)
   expect(await heightOn('Fleet Registry')).toBeCloseTo(await heightOn('Ride Platform'), 0)
   expect(consoleErrors).toEqual([])
 })

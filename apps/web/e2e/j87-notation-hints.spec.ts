@@ -37,7 +37,7 @@ test('J87 A container without a technology gets a hint, which the technology cle
   await expect(api.getByRole('textbox', { name: 'Description' })).toHaveCount(0)
 
   // The marker is small, its press is not: 24 px round its middle take it (WCAG 2.5.8), at full size.
-  const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = await editor.zoom()
   const mark = (await editor.hintMark('API').boundingBox())!
   const hits = await page.evaluate(
     ({ x, y, reach }) => [[-reach, 0], [reach, 0], [0, -reach], [0, reach]].map(([dx, dy]) => document.elementFromPoint(x + dx!, y + dy!)?.closest('[aria-label^="Hint"]') != null),

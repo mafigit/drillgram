@@ -64,7 +64,7 @@ test.describe('J39 far out', () => {
       await press(page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'Open' }))
       await expect(editor.title).toHaveText('Web Shop')
       await editor.fitToScreen()
-      await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+      await editor.expectFarOut()
       // Its size on the screen, px: the font's size times what it is drawn at.
       const sizeOf = (part: Locator) =>
         part.evaluate((el: HTMLElement) => {

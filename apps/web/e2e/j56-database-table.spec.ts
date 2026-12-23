@@ -30,8 +30,8 @@ test('J56 A table shows its columns, which are written in its form row by row', 
   const orders = editor.element('orders')
   const rows = orders.getByRole('list', { name: 'Columns' }).getByRole('listitem')
   await expect(rows).toHaveText([/PK\s*id\s*uuid/, /FK\s*customer_id\s*uuid/, /^\s*total\s*$/])
-  const look = await orders.evaluate((node) => {
-    const card = node.querySelector('.object-card')!.getBoundingClientRect()
+  const look = await editor.shapeOf(orders).evaluate((node) => {
+    const card = node.getBoundingClientRect()
     const name = node.querySelector('[data-card-name]')!.getBoundingClientRect()
     const all = [...node.querySelectorAll('[aria-label="Columns"] li')].map((row) => row.getBoundingClientRect())
     return {
@@ -72,16 +72,16 @@ test('J56 A table shows its columns, which are written in its form row by row', 
   // The card grew with its rows: every one is inside it, and no more than a row's height is left under the last.
   await expect
     .poll(() =>
-      orders.evaluate((node) => {
-        const card = node.querySelector('.object-card')!.getBoundingClientRect()
+      editor.shapeOf(orders).evaluate((node) => {
+        const card = node.getBoundingClientRect()
         const last = [...node.querySelectorAll('[aria-label="Columns"] li')].at(-1)!.getBoundingClientRect()
         return (card.bottom - last.bottom) / (last.height || 1)
       }),
     )
     .toBeLessThan(1)
   const inside = () =>
-    orders.evaluate((node) => {
-      const card = node.querySelector('.object-card')!.getBoundingClientRect()
+    editor.shapeOf(orders).evaluate((node) => {
+      const card = node.getBoundingClientRect()
       return [...node.querySelectorAll('[aria-label="Columns"] li')].every((row) => row.getBoundingClientRect().bottom <= card.bottom + 1)
     })
   await expect.poll(inside).toBe(true)

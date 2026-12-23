@@ -31,7 +31,7 @@ test('J8 A tap selects a card and offers what can be done with it; a double tap 
   await expect(editor.element('Web Shop')).toBeVisible()
   // The tap is the card's, not that of the buttons it shows once selected: the box stays shut, its form too.
   await editor.element('Web Shop').tap()
-  await expect(editor.element('Web Shop')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Web Shop'))
   await expect(editor.element('Customer')).toBeVisible()
   const form = page.getByRole('form', { name: 'Edit software system' })
   await expect(form).toHaveCount(0)
@@ -71,7 +71,7 @@ test('J8 A tap on a card, a press elsewhere, then a tap on the card again is no 
   await expect(page.getByRole('menu')).toBeVisible()
   await page.keyboard.press('Escape')
   await editor.element('Shop').tap()
-  await expect(editor.element('Shop')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Shop'))
   await expect(editor.element('Shop').getByRole('textbox')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

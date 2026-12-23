@@ -8,7 +8,7 @@ test.skip(({ viewport, hasTouch }) => !hasTouch || (viewport?.width ?? Infinity)
 
 async function loadExample(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
-  await expect(page.locator('.vue-flow__node[aria-label="Web Shop"]')).toBeVisible()
+  await expect(page.getByRole('application', { name: 'Diagram canvas' }).getByRole('group', { name: 'Web Shop', exact: true })).toBeVisible()
 }
 
 // The key as a browser that never touched it shows it: folded on a phone.
@@ -143,11 +143,7 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   // the rest is a drag away.
   await page.getByRole('button', { name: 'Fit to screen' }).tap()
   const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen' })
-  const nameOnScreen = () =>
-    editor.element('Order Management').locator('[data-card-name]').evaluate((name) => {
-      const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
-      return parseFloat(getComputedStyle(name).fontSize) * zoom
-    })
+  const nameOnScreen = () => editor.lettersOnScreen(editor.element('Order Management').locator('[data-card-name]'))
   await expect.poll(nameOnScreen).toBeGreaterThanOrEqual(11.5)
   await expect.poll(() => editor.onScreen(editor.element('Web Shop'))).toBe(true)
   await expect(notAll).toBeVisible()
@@ -192,7 +188,7 @@ test('J65 A tap selects a card and offers what can be done with it; a double tap
   // Shown whole, far out: the card shows its text once selected, and its buttons. The tap is
   // the card's, not theirs: it neither opens the box nor its form.
   await editor.element('Web Shop').tap()
-  await expect(editor.element('Web Shop')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Web Shop'))
   await expect(editor.element('Customer')).toBeVisible()
   await expect(page.getByRole('form', { name: 'Edit software system' })).toHaveCount(0)
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
@@ -221,10 +217,10 @@ test('J65 Far out a line keeps its label for its selected card, in the bar over 
   await editor.open()
   await loadExample(page)
   // Zoomed out past where a fit stops (#78), as far as the example came in before.
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   while ((await zoom()) > 0.14) await page.getByRole('button', { name: 'Zoom out' }).tap()
   // A few pixels high at this zoom: no more than noise.
-  const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
+  const label = editor.labelOf(editor.relationship('Places orders in'))
   await expect(label).toBeHidden()
   await editor.element('Web Shop').tap()
   // Its card selected, a label at 11 px of the screen has no room this far out clear of the names
@@ -247,18 +243,14 @@ test('J65 Far out a line keeps its label for its selected card, in the bar over 
 test('J65 Far out a tap on a line shows its label', async ({ page, editor }) => {
   await editor.open()
   await loadExample(page)
-  const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
+  const label = editor.labelOf(editor.relationship('Places orders in'))
   // Far out it says its words where it has room, else it waits (#77): not all it says.
   expect((await label.isVisible()) ? await label.textContent() : 'nothing').not.toBe('Places orders in [HTTPS/JSON]')
   // The line, tapped where no card and no other line is: a finger's width from any card.
   const others = await editor.relationships.evaluateAll((lines) => lines.length)
   expect(others).toBeGreaterThan(1)
-  const points = await editor.pointsAlong(editor.relationship('Places orders in'))
-  const free = await page.evaluate((points) => {
-    const cards = [...document.querySelectorAll('.vue-flow__node')].map((card) => card.getBoundingClientRect())
-    const clear = (p: { x: number; y: number }) => cards.every((card) => p.x < card.left - 12 || p.x > card.right + 12 || p.y < card.top - 12 || p.y > card.bottom + 12)
-    return points.find((p) => clear(p) && document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]')?.textContent?.includes('Places orders in'))
-  }, points)
+  const points = await editor.clearOfCards(await editor.pointsAlong(editor.relationship('Places orders in')), 12)
+  const free = await page.evaluate((points) => points.find((p) => document.elementFromPoint(p.x, p.y)?.closest('[data-testid="relationship"]')?.textContent?.includes('Places orders in')), points)
   expect(free).toBeDefined()
   await page.touchscreen.tap(free!.x, free!.y)
   await expect(label).toBeVisible()
@@ -275,20 +267,20 @@ test('J65 Several cards are selected by tapping them one after the other', async
   // over it: a fit now keeps the cards above "Model views" and the zoom (#78), and the bar over the
   // selected card lay where this tap was.
   await editor.tapEmptyCanvas()
-  await expect(editor.element('Online Shop')).not.toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Online Shop'), false)
   await page.getByRole('button', { name: 'Select several' }).tap()
   await expect(page.getByRole('button', { name: 'Select several' })).toHaveAttribute('aria-pressed', 'true')
   await editor.element('Customer').tap()
   await editor.element('Online Shop').tap()
-  await expect(editor.element('Customer')).toHaveClass(/selected/)
-  await expect(editor.element('Online Shop')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Customer'))
+  await editor.expectSelected(editor.element('Online Shop'))
   await expect(page.getByRole('button', { name: 'Group' })).toBeVisible()
   // With what the selection offers the toolbar still keeps to the screen.
   expect(await editor.onScreen(page.getByRole('toolbar', { name: 'Diagram tools' }))).toBe(true)
   // A second tap takes a card out again.
   await editor.element('Online Shop').tap()
-  await expect(editor.element('Online Shop')).not.toHaveClass(/selected/)
-  await expect(editor.element('Customer')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Online Shop'), false)
+  await editor.expectSelected(editor.element('Customer'))
 })
 
 test.describe('a browser the tour was never shown to', () => {
@@ -339,7 +331,7 @@ test('J65 The tour fits the phone and speaks of fingers', async ({ page, editor,
 test('J65 With a card selected every button of the toolbar is on the screen', async ({ page, editor }) => {
   await editor.open()
   await editor.tapToAdd('Software System', 'Online Shop')
-  await expect(editor.element('Online Shop')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Online Shop'))
   const toolbar = page.getByRole('toolbar', { name: 'Diagram tools' })
   await expect(toolbar.getByRole('button', { name: 'Delete' })).toBeVisible()
   // Its box keeps to the screen (above); its buttons do too, not squeezed out past its edge.

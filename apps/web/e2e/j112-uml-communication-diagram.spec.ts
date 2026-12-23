@@ -113,6 +113,7 @@ test('J112 The interaction of a sequence diagram drawn as a communication diagra
 test('J112 A reload onto a communication diagram not all in sight moves the camera once, when the list beside it is measured', async ({ page, editor, consoleErrors }) => {
   // The list in the corner measured late (#45), as on a slow machine: the size of a panel at the
   // side is held back until the test lets it go. And every camera the canvas takes, in turn.
+  await editor.noteCameras()
   await page.addInitScript(() => {
     const held: (() => void)[] = []
     let late = true
@@ -125,13 +126,7 @@ test('J112 A reload onto a communication diagram not all in sight moves the came
         })
       }
     }
-    const cameras: string[] = []
-    new MutationObserver(() => {
-      const camera = document.querySelector<HTMLElement>('.vue-flow__viewport')?.style.transform
-      if (camera && camera !== cameras.at(-1)) cameras.push(camera)
-    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'], childList: true })
     Object.assign(window, {
-      cameras,
       measure: () => {
         late = false
         for (const deliver of held.splice(0)) deliver()
@@ -139,7 +134,7 @@ test('J112 A reload onto a communication diagram not all in sight moves the came
     })
   })
   const measure = () => page.evaluate(() => (window as unknown as { measure: () => void }).measure())
-  const cameras = () => page.evaluate(() => [...(window as unknown as { cameras: string[] }).cameras])
+  const cameras = () => editor.cameras()
   const twoFrames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   await editor.open()
   await editor.newSequenceDiagram('Checkout')

@@ -23,8 +23,8 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await expect(order.getByRole('list', { name: 'Attributes' }).getByRole('listitem')).toHaveText(['-id: UUID', '+total: Money [0..1]'])
   await expect(order.getByRole('list', { name: 'Operations' }).getByRole('listitem')).toHaveText(['+place(): Boolean'])
   // Drawn as UML draws a class: the name over a line, then a compartment each, all inside the card.
-  const look = await order.evaluate((node) => {
-    const card = node.querySelector('.object-card')!.getBoundingClientRect()
+  const look = await editor.shapeOf(order).evaluate((node) => {
+    const card = node.getBoundingClientRect()
     const name = node.querySelector('[data-card-name]')!.getBoundingClientRect()
     const [attributes, operations] = [...node.querySelectorAll('[aria-label="Attributes"], [aria-label="Operations"]')].map((part) => part.getBoundingClientRect())
     return {

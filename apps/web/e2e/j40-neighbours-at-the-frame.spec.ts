@@ -48,13 +48,11 @@ test('J40 Inside an object, its own connections run to its frame', async ({ edit
     const [ink, red] = [colour('var(--foreground)'), colour('var(--destructive)')]
     probe.remove()
     const all = (testId: string) => [...document.querySelectorAll(`[data-testid="${testId}"]`)]
-    const head = document.querySelector('#boundary-arrow path')
     return {
       ink,
       red,
       lines: all('boundary-connector').map((el) => ({ stroke: getComputedStyle(el).stroke, dashed: getComputedStyle(el).strokeDasharray !== 'none' })),
       labels: all('boundary-relationship').map((el) => getComputedStyle(el).color),
-      head: head && { fill: getComputedStyle(head).fill, stroke: getComputedStyle(head).stroke },
     }
   })
   expect(looks.lines).toEqual([
@@ -62,7 +60,7 @@ test('J40 Inside an object, its own connections run to its frame', async ({ edit
     { stroke: looks.ink, dashed: true },
   ])
   expect(looks.labels).toEqual([looks.ink, looks.ink])
-  expect(looks.head).toEqual({ fill: 'none', stroke: looks.ink })
+  expect(await editor.boundaryArrowLook()).toEqual({ fill: 'none', stroke: looks.ink })
   const words = 'Relationship of the box, not yet of a part'
   await expect(editor.key).toContainText(words)
   await expect(editor.keyEntry(words).getByTestId('key-sign')).toHaveCSS('color', looks.ink)
@@ -103,7 +101,7 @@ test.describe('J40 far out', () => {
       await press(page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: 'Open' }))
       await expect(editor.title).toHaveText('Web Shop')
       await editor.fitToScreen()
-      await expect(editor.canvas.locator('.vue-flow.is-far-labels')).toHaveCount(1)
+      await editor.expectFarLabels()
       await expect(editor.boundaryRelationships.first()).toBeAttached()
       await expect.poll(async () => (await editor.lineLabelSizes()).filter((label) => label.px < 10)).toEqual([])
 
@@ -111,14 +109,9 @@ test.describe('J40 far out', () => {
       // label. Where it is once the view stands still: the fit may glide.
       const label = editor.boundaryRelationships.first()
       await expect(async () => {
-        const points = await editor.pointsOfPath(editor.boundaryConnectors.first())
-        const free = await page.evaluate(({ points, room }) => {
-          const cards = [...document.querySelectorAll('.vue-flow__node')].map((card) => card.getBoundingClientRect())
-          const clear = (p: { x: number; y: number }) => cards.every((card) => p.x < card.left - room || p.x > card.right + room || p.y < card.top - room || p.y > card.bottom + room)
-          // The middle of what is free of them: at its very ends a line meets the frame and the card.
-          const free = points.filter((p) => clear(p))
-          return free[Math.floor(free.length / 2)]
-        }, { points, room: hasTouch ? 12 : 4 })
+        // The middle of what is free of the cards: at its very ends a line meets the frame and the card.
+        const points = await editor.clearOfCards(await editor.pointsOfPath(editor.boundaryConnectors.first()), hasTouch ? 12 : 4)
+        const free = points[Math.floor(points.length / 2)]
         expect(free).toBeDefined()
         if (hasTouch) await page.touchscreen.tap(free!.x, free!.y)
         else {

@@ -93,7 +93,7 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   // The names of the inherited ports, outside their cards, stand in the sensing part's card too:
   // at full size, and far out, where a name grows to stay readable (J153) and wraps at its spaces
   // to keep to that room (J179), as the fit takes in the supply's lines, routed around the cards.
-  const zoom = () => editor.canvas.locator('.vue-flow').evaluate((flow) => Number(getComputedStyle(flow).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   expect(await zoom()).toBeLessThan(0.9)
   for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(editor.element(port).getByTestId('port-name'), sensing), `${port} far out`).toBe(true)
   while ((await zoom()) < 1) await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
@@ -196,7 +196,7 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   for (const name of ['flightController', 'imu']) expect(overlaps(head, await boxOf(editor.element(name))), `${name} over the title`).toBe(false)
 
   // Far out, its "has parts" badge is clear of the badges of the cards it holds.
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   while ((await zoom()) > 0.6) await page.getByRole('button', { name: 'Zoom out' }).click()
   const badge = editor.openButton('flightControl')
   await expect(badge.getByTestId('has-parts')).toBeVisible()

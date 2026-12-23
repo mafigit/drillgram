@@ -40,7 +40,7 @@ test('J30 A connector between two cards out of line has bends, not a slant', asy
   await expect.poll(() => seenFromShop(preview)).toEqual({ x: -60, y: 220 })
   // The line runs to where Billing will land. One piece would be a line from card to card.
   const pieces = async () => {
-    const path = await connector.locator('path.vue-flow__edge-path').getAttribute('d')
+    const path = await editor.pathOf(connector).getAttribute('d')
     return path?.match(/[LQ]/g)?.length ?? 0
   }
   await expect.poll(pieces).toBeGreaterThan(1)

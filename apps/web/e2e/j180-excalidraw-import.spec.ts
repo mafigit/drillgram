@@ -288,12 +288,12 @@ test('J180 Far out, a drawing\'s text shows small, as the drawing does, where te
   await closeReport(page, '2 boxes came in, each where the drawing has it. Nothing was left out.')
   await editor.fitToScreen()
   await editor.clickCanvas()
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   await expect.poll(zoom).toBeLessThan(0.5)
   // Every line shows, as written, smaller than 10 px of the screen: the drawing's own size there.
   const panel = editor.element('Requirements')
   for (const line of NOTES_LINES) await expect(panel.getByText(line)).toBeVisible()
-  const size = await panel.locator('.card-text').evaluate((text) => parseFloat(getComputedStyle(text).fontSize))
+  const size = await editor.textOf(panel).evaluate((text) => parseFloat(getComputedStyle(text).fontSize))
   expect(size * (await zoom())).toBeLessThan(10)
   await expect.poll(() => editor.descriptionFaults()).toEqual([])
   // The text a person writes waits there, too long to read whole (J9, J98).

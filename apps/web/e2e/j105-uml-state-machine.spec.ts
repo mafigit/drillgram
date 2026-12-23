@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import type { Download, Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
 
 const text = async (download: Download) => readFile(await download.path(), 'utf8')
 
 /** The box of the line of a relationship and of a card, on the screen. */
-const boxes = async (line: Locator, card: Locator) => {
-  const path = (await line.locator('path.vue-flow__edge-path').boundingBox())!
-  const of = (await card.locator('.object-card').boundingBox())!
+const boxes = async (editor: DiagramEditor, line: Locator, card: Locator) => {
+  const path = (await editor.pathOf(line).boundingBox())!
+  const of = (await editor.shapeOf(card).boundingBox())!
   return { path, card: of }
 }
 
@@ -50,7 +51,7 @@ test('J105 Initial, Idle with a self-transition, Running with two regions, final
   const loop = editor.relationship('tick [ready]')
   await expect(loop).toHaveCount(1)
   await expect.poll(async () => {
-    const { path, card } = await boxes(loop, editor.element('Idle'))
+    const { path, card } = await boxes(editor, loop, editor.element('Idle'))
     // Out of the card on at least one side, and touching it.
     const out = path.x + path.width > card.x + card.width + 4 || path.x < card.x - 4 || path.y < card.y - 4 || path.y + path.height > card.y + card.height + 4
     const touching = path.x <= card.x + card.width + 1 && path.x + path.width >= card.x - 1 && path.y <= card.y + card.height + 1 && path.y + path.height >= card.y - 1

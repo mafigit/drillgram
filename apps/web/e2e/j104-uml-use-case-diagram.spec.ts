@@ -40,7 +40,7 @@ test('J104 An actor and use cases joined by an include and an extend, inside the
   const extend = editor.umlRelationship('Extend')
   await expect(include).toContainText('«include»')
   await expect(include.getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'arrow')
-  await expect(include.locator('.vue-flow__edge-path')).not.toHaveCSS('stroke-dasharray', 'none')
+  await expect(editor.pathOf(include)).not.toHaveCSS('stroke-dasharray', 'none')
   await expect(extend).toContainText('«extend» (Discount)')
   await expect(extend.getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'arrow')
   await expect(editor.umlRelationship('Association').getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'none')

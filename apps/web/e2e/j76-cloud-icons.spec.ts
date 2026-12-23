@@ -54,7 +54,7 @@ test('J76 Each cloud has a library of its icons; a shape from it is its icon wit
   expect(Math.abs(at.x + at.width / 2 - (name.x + name.width / 2))).toBeLessThan(4)
   // No outline until the card is selected.
   await editor.canvas.click({ position: { x: 5, y: 200 } })
-  await expect(lambda.locator('.card-shape-outline')).toHaveCSS('stroke', 'none')
+  await expect(editor.outlineOf(lambda)).toHaveCSS('stroke', 'none')
 
   await editor.addShape('Google Cloud', 'Cloud Run', 'API')
   await expect(editor.element('API').getByRole('img', { name: 'Cloud Run' })).toBeVisible()

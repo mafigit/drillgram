@@ -21,18 +21,17 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
   const db = editor.element('Orders DB')
   const shape = db.getByTestId('card-shape')
   await expect(shape).toHaveAttribute('data-shape', 'cylinder')
-  const look = await db.evaluate((node) => {
-    const card = node.querySelector('.object-card')!
-    const drawn = node.querySelector('[data-testid="card-shape"]')!.getBoundingClientRect()
+  const look = await editor.shapeOf(db).evaluate((card) => {
+    const drawn = card.querySelector('[data-testid="card-shape"]')!.getBoundingClientRect()
     const box = card.getBoundingClientRect()
-    const name = node.querySelector('[data-card-name]')!.getBoundingClientRect()
+    const name = card.querySelector('[data-card-name]')!.getBoundingClientRect()
     const style = getComputedStyle(card)
     return {
       // The outline is the card's size; the card has no border or ground of its own.
       fits: Math.abs(drawn.width - box.width) <= 2 && Math.abs(drawn.height - box.height) <= 2,
       border: style.borderTopColor,
       ground: style.backgroundColor,
-      paths: node.querySelectorAll('[data-testid="card-shape"] path').length,
+      paths: card.querySelectorAll('[data-testid="card-shape"] path').length,
       // The name keeps clear of the cylinder's top.
       clear: name.top - box.top,
     }
@@ -103,7 +102,7 @@ test('J53 The Flowchart library has the rest of the shapes; a text has no outlin
   await page.keyboard.press('Enter')
   const words = editor.element('Only words')
   await expect(words.getByTestId('card-shape')).toHaveAttribute('data-shape', 'text')
-  const outline = words.locator('.card-shape-outline')
+  const outline = editor.outlineOf(words)
   await expect(outline).not.toHaveCSS('stroke', 'none')
   await editor.canvas.click({ position: { x: 5, y: 200 } })
   await expect(outline).toHaveCSS('stroke', 'none')

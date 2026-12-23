@@ -32,7 +32,7 @@ test('J22 Clicking an object fades everything it is not directly connected to, i
   // source to its target (the path is the connector's own, which ends at the arrowhead).
   const flow = editor.relationship('Buys in').getByTestId('connection-flow')
   await expect(flow).toHaveCount(1)
-  expect(await flow.getAttribute('d')).toBe(await editor.relationship('Buys in').locator('path.vue-flow__edge-path').getAttribute('d'))
+  expect(await flow.getAttribute('d')).toBe(await editor.pathOf(editor.relationship('Buys in')).getAttribute('d'))
   await expect(flow).not.toHaveCSS('stroke-dasharray', 'none')
   await expect(editor.relationship('Sends invoices for').getByTestId('connection-flow')).toHaveCount(0)
 

@@ -40,7 +40,7 @@ test('J9 Zoom, pan and fit the diagram to the screen', async ({ editor, hasTouch
   for (let back = 0; back < 3; back++) await editor.page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(shop.getByText('Sells books')).toBeVisible()
   // One step out, below 0.9, the description grows to 10 px of the screen and still fits.
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   await editor.page.getByRole('button', { name: 'Zoom out' }).click()
   await expect.poll(zoom).toBeLessThan(0.9)
   expect(await zoom()).toBeGreaterThan(0.7)
@@ -72,7 +72,7 @@ test('J9 Far out a description that does not fit its card waits; one that fits s
   await editor.clickCanvas()
   const warehouse = editor.element('Warehouse')
   await expect(warehouse.getByText(long)).toBeVisible()
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   for (let out = 0; out < 3; out++) await page.getByRole('button', { name: 'Zoom out' }).click()
   await expect.poll(zoom).toBeLessThan(0.7)
   // Drawn large enough to read it would not fit its card whole: it waits, never cut short.
@@ -122,15 +122,11 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
   await expect(editor.element('Web Shop')).toBeVisible()
   // A name at least 12 px of the screen (a hair less for rounding), down to the zoom where 34 px of
   // the diagram, three lines in a card, is the most it takes.
-  const onScreen = () =>
-    editor.element('Order Management').locator('[data-card-name]').evaluate((name) => {
-      const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
-      return parseFloat(getComputedStyle(name).fontSize) * zoom - Math.min(12, 34 * zoom)
-    })
+  const onScreen = async () => (await editor.lettersOnScreen(editor.element('Order Management').locator('[data-card-name]'))) - Math.min(12, 34 * (await editor.zoom()))
   await expect.poll(onScreen).toBeGreaterThanOrEqual(-0.5)
   // A line's label says its words without the technology where it has room, else it waits for a
   // pointer (#77); the lines of the selected card say all of theirs where they have room.
-  const label = editor.relationship('Places orders in').locator('.vue-flow__edge-text')
+  const label = editor.labelOf(editor.relationship('Places orders in'))
   if (await label.isVisible()) await expect(label).toHaveText('Places orders in')
   await editor.element('Web Shop').click()
   // Each of its lines says what it is for: on the screen, or, with no room beside its line (a
@@ -149,13 +145,9 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
   await editor.addElement('Software System', long)
   await editor.fitToScreen()
   const names = editor.canvas.locator('[data-card-name]')
-  const nameOnScreen = (card: string) =>
-    editor.element(card).locator('[data-card-name]').evaluate((name) => {
-      const zoom = Number(getComputedStyle(name.closest('.vue-flow')!).getPropertyValue('--zoom'))
-      return parseFloat(getComputedStyle(name).fontSize) * zoom
-    })
+  const nameOnScreen = (card: string) => editor.lettersOnScreen(editor.element(card).locator('[data-card-name]'))
   // 12 px of the screen, or 34 px of the diagram where that is less (a tablet's fit), a hair less for rounding.
-  const zoom = await editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = await editor.zoom()
   const least = Math.min(12, 34 * zoom) - 0.5
   await expect.poll(() => nameOnScreen('Recommendations')).toBeGreaterThanOrEqual(least)
 
@@ -180,7 +172,7 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
   const colour = (card: string) => chip(card).evaluate((element) => getComputedStyle(element).color)
   expect(await colour('Customer')).not.toEqual(await colour('Web Shop'))
   // Its top edge in the kind's colour; an external system's in grey, not in a system's.
-  const edge = (card: string) => editor.element(card).evaluate((node) => getComputedStyle(node.querySelector('.object-card')!).borderTopColor)
+  const edge = (card: string) => editor.shapeOf(editor.element(card)).evaluate((shape) => getComputedStyle(shape).borderTopColor)
   expect(await edge('Web Shop')).not.toEqual(await edge('Ad Network'))
   expect(await edge('Web Shop')).not.toEqual(await edge('Customer'))
 
@@ -201,7 +193,7 @@ test('J9 Far out on a laptop a long word stays whole on its line, and the kind i
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
   await expect(editor.element('Web Shop')).toBeVisible()
   await editor.fitToScreen()
-  await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+  await editor.expectFarOut()
   // Its name is all the card says: it takes the card's width, "Recommendations" on one line.
   const name = editor.element('Recommendations').locator('[data-card-name]')
   await expect
@@ -224,9 +216,9 @@ test('J9 Far out, a view with room for its line labels draws them, at 10 px of t
   // Both in sight, to draw the line between them.
   await editor.fitToScreen()
   await editor.connect('Online Shop', 'Warehouse', 'Sends orders to')
-  const label = editor.relationship('Sends orders to').locator('.vue-flow__edge-text')
+  const label = editor.labelOf(editor.relationship('Sends orders to'))
   await expect(label).toBeVisible()
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   // Out below 0.4, where today's label waits on a touch screen too.
   await editor.clickCanvas()
   for (let out = 0; out < 6; out++) await page.getByRole('button', { name: 'Zoom out' }).click()
@@ -256,7 +248,7 @@ for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }
     await page.getByRole('button', { name: 'Open the bookshop example' }).click()
     await expect(editor.element('Web Shop')).toBeVisible()
     await editor.fitToScreen()
-    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    await editor.expectFarOut()
     // The letters of each line of each name, as the browser broke it.
     const lines = await editor.canvas.locator('[data-card-name]').evaluateAll((names) =>
       names.map((name) => {

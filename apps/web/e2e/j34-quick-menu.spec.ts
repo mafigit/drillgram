@@ -109,7 +109,7 @@ test('J34 A right-click on a card opens its actions', async ({ editor, page, con
   await editor.element('Online Shop').click({ button: 'right' })
   await expect(editor.quickMenu.getByRole('menuitem')).toHaveText(['Open', 'Edit', 'Icons', 'Connect to…', 'Delete'])
   // The card it is about is the selected one.
-  await expect(editor.element('Online Shop')).toHaveClass(/selected/)
+  await editor.expectSelected(editor.element('Online Shop'))
   await page.keyboard.press('Escape')
   await expect(editor.quickMenu).toHaveCount(0)
 

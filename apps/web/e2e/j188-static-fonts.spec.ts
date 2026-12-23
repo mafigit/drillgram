@@ -25,7 +25,7 @@ test('J188 A card and its code text are drawn in the static Geist and Geist Mono
   // A card's name and text in Geist, its type line and a class's members in Geist Mono: the
   // static families, never the variable font, which the page does not declare at all.
   await expect.poll(() => familyOf(shop.locator('[data-card-name]'))).toBe('Geist Static')
-  expect(await familyOf(shop.locator('.card-text'))).toBe('Geist Static')
+  expect(await familyOf(editor.textOf(shop))).toBe('Geist Static')
   expect(await familyOf(shop.getByTestId('card-type'))).toBe('Geist Mono Static')
   await expect(order.getByText('Total Money')).toBeVisible()
   expect(await familyOf(order.getByText('Total Money'))).toBe('Geist Mono Static')

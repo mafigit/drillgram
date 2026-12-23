@@ -29,17 +29,7 @@ test('J131 With "Arrange for short lines" ticked, Arrange draws shorter lines, a
 
   // All lines together, in px of the diagram: a path's points from bend to bend (a round bend's
   // corner is its control point).
-  const length = () =>
-    connectors.evaluateAll((all) =>
-      all
-        .map((connector) => {
-          const numbers = (connector.querySelector('path.vue-flow__edge-path')?.getAttribute('d')?.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []).map(Number)
-          let sum = 0
-          for (let i = 2; i + 1 < numbers.length; i += 2) sum += Math.abs(numbers[i]! - numbers[i - 2]!) + Math.abs(numbers[i + 1]! - numbers[i - 1]!)
-          return sum
-        })
-        .reduce((a, b) => a + b, 0),
-    )
+  const length = () => editor.lengthOfLines()
   const settled = async () => {
     await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false')
     let last = await length()

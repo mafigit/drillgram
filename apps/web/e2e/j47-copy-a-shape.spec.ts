@@ -21,7 +21,7 @@ test('J47 A copy of a card stands beside it, with its kind and text', async ({ e
   await expect(copy).toBeVisible()
   await expect(copy).toContainText('Answers the shop.')
   await expect(copy).toContainText('Go')
-  await expect(copy.locator('.card-text strong')).toHaveText('shop')
+  await expect(editor.textOf(copy).locator('strong')).toHaveText('shop')
   await expect(cards(editor)).toHaveCount(2)
   expect(overlap(await boxOf(api), await boxOf(copy))).toBe(false)
 

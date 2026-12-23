@@ -5,13 +5,6 @@ import type { Page } from '@playwright/test'
 // The critique of 2026-12-14 (F8): 45 stops of Tab before "Add shape", no arrow keys, and Tab from
 // a selected card did not reach the bar over it.
 
-/** What has the keyboard's focus on the canvas: a card's name, a line's name, or null. */
-const onCanvas = (page: Page) =>
-  page.evaluate(() => {
-    const at = document.activeElement?.closest('.vue-flow__node, .vue-flow__edge')
-    return at ? { what: at.matches('.vue-flow__node') ? 'card' : 'line', name: at.getAttribute('aria-label') ?? '' } : null
-  })
-
 /** Where a card stands on the screen, its middle. */
 const middleOf = async (page: Page, name: string) => {
   const box = (await page.getByRole('application', { name: 'Diagram canvas' }).getByRole('group', { name, exact: true }).boundingBox())!
@@ -35,7 +28,7 @@ test.describe('with a keyboard', () => {
     const seen: string[] = []
     for (let press = 0; press < 40 && !(await addShape.evaluate((button) => button === document.activeElement)); press++) {
       await page.keyboard.press('Tab')
-      const at = await onCanvas(page)
+      const at = await editor.focusOnCanvas()
       if (at) seen.push(at.what)
     }
     await expect(addShape).toBeFocused()
@@ -48,37 +41,37 @@ test.describe('with a keyboard', () => {
     await editor.element('Customer').focus()
     const from = await middleOf(page, 'Customer')
     await page.keyboard.press('ArrowDown')
-    const below = (await onCanvas(page))!
+    const below = (await editor.focusOnCanvas())!
     expect(below.what).toBe('card')
     expect(below.name).not.toBe('Customer')
     expect((await middleOf(page, below.name)).y).toBeGreaterThan(from.y)
     await expect(editor.element(below.name)).toHaveAttribute('tabindex', '0')
     await expect(editor.element('Customer')).toHaveAttribute('tabindex', '-1')
     await page.keyboard.press('ArrowUp')
-    expect((await onCanvas(page))?.name).toBe('Customer')
+    expect((await editor.focusOnCanvas())?.name).toBe('Customer')
     await page.keyboard.press('ArrowRight')
-    const right = (await onCanvas(page))!
+    const right = (await editor.focusOnCanvas())!
     expect(right.what).toBe('card')
     expect((await middleOf(page, right.name)).x).toBeGreaterThan(from.x)
     // Not moved by them: the arrow keys go, they do not push.
     expect(await middleOf(page, 'Customer')).toEqual(from)
 
     // Tab leaves the cards for the lines, Shift+Tab comes back to the card that was left.
-    await editor.tabTo(page.locator('.vue-flow__edge:focus'), { presses: 4 })
-    const firstLine = (await onCanvas(page))!
+    await editor.tabTo(editor.focusedLine, { presses: 4 })
+    const firstLine = (await editor.focusOnCanvas())!
     await page.keyboard.press('ArrowDown')
-    const nextLine = (await onCanvas(page))!
+    const nextLine = (await editor.focusOnCanvas())!
     expect(nextLine.what).toBe('line')
     expect(nextLine.name).not.toBe(firstLine.name)
     await page.keyboard.press('ArrowUp')
-    expect((await onCanvas(page))?.name).toBe(firstLine.name)
+    expect((await editor.focusOnCanvas())?.name).toBe(firstLine.name)
     // Tab from a line leaves the canvas; Shift+Tab comes back to that line, then to the card.
     await page.keyboard.press('Tab')
-    expect(await onCanvas(page)).toBeNull()
+    expect(await editor.focusOnCanvas()).toBeNull()
     await page.keyboard.press('Shift+Tab')
-    expect((await onCanvas(page))?.name).toBe(firstLine.name)
-    await editor.tabTo(page.locator('.vue-flow__node:focus'), { back: true, presses: 4 })
-    expect((await onCanvas(page))?.name).toBe(right.name)
+    expect((await editor.focusOnCanvas())?.name).toBe(firstLine.name)
+    await editor.tabTo(editor.focusedCard, { back: true, presses: 4 })
+    expect((await editor.focusOnCanvas())?.name).toBe(right.name)
     expect(consoleErrors).toEqual([])
   })
 
@@ -140,7 +133,7 @@ test.describe('with a keyboard', () => {
     await page.getByRole('button', { name: 'Open the bookshop example' }).click()
     await expect(editor.element('Web Shop')).toBeVisible()
     await editor.fitToScreen()
-    await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+    await editor.expectFarOut()
 
     // Selected from the keyboard: Space, as on any card.
     await editor.element('Web Shop').focus()
@@ -153,7 +146,7 @@ test.describe('with a keyboard', () => {
     await expect(bar.getByRole('button', { name: 'Edit' })).toBeFocused()
     // The bar is one stop: Tab goes on to the lines, Shift+Tab back to where it was in the bar.
     await page.keyboard.press('Tab')
-    expect((await onCanvas(page))?.what).toBe('line')
+    expect((await editor.focusOnCanvas())?.what).toBe('line')
     await page.keyboard.press('Shift+Tab')
     await expect(bar.getByRole('button', { name: 'Edit' })).toBeFocused()
     await page.keyboard.press('Shift+Tab')

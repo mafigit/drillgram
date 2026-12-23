@@ -4,9 +4,6 @@ import type { DiagramEditor as Editor } from './pages/editor.ts'
 
 // J130 Far out, the lines say what they mean: docs/journeys.md#j130-far-out-the-lines-say-what-they-mean
 
-/** The zoom the canvas is at. */
-const zoomOf = (page: Page) => page.evaluate(() => Number(document.querySelector<HTMLElement>('.vue-flow')?.style.getPropertyValue('--zoom')))
-
 /**
  * Load the bookshop example and show it whole: "Fit to screen", on a phone as it comes in. The
  * journey is about labels drawn larger far out, between 0.3 (further out they would be larger
@@ -19,33 +16,14 @@ async function exampleFar(editor: Editor, page: Page, hasTouch: boolean): Promis
   await (hasTouch ? example.tap() : example.click())
   await expect(editor.element('Web Shop')).toBeVisible()
   if (test.info().project.name !== 'phone') await editor.fitToScreen()
-  await expect(editor.canvas.locator('.vue-flow.is-far-labels')).toHaveCount(1)
-  return zoomOf(page)
+  await editor.expectFarLabels()
+  return editor.zoom()
 }
 
 /** What is wrong with the labels shown, in words: cut, on a name, a label, a badge of a box with parts or under a panel, off their line, small or saying the technology far out. */
 async function labelsWrong(editor: Editor, words: boolean): Promise<string[]> {
   const shown = await editor.shownLineLabels()
-  const onBadges = await editor.canvas.evaluate((canvas) => {
-    const badges = [...canvas.querySelectorAll('[data-testid="has-parts"]')].flatMap((dot) => {
-      const box = dot.closest('button')?.getBoundingClientRect()
-      return box && box.width > 0 ? [{ box, of: dot.closest('.vue-flow__node')?.getAttribute('aria-label') ?? '' }] : []
-    })
-    // And the panels over the canvas: the key, the zoom buttons, the status, the toolbar (#78).
-    const panels = [...canvas.querySelectorAll('.vue-flow__panel:not(.pointer-events-none)'), ...document.querySelectorAll('[role="toolbar"][aria-label="Diagram tools"]')]
-      .map((panel) => ({ box: panel.getBoundingClientRect(), of: panel.getAttribute('aria-label') ?? panel.textContent?.trim().slice(0, 20) ?? '' }))
-      .filter(({ box }) => box.width > 0)
-    return [...canvas.querySelectorAll('[data-testid="relationship"] .vue-flow__edge-textbg')].flatMap((ground) => {
-      const a = ground.getBoundingClientRect()
-      if (a.width === 0) return []
-      const says = ground.parentElement?.querySelector('.vue-flow__edge-text')?.textContent?.trim() ?? ''
-      const meets = (b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2
-      return [
-        ...badges.filter(({ box }) => meets(box)).map(({ of }) => `"${says}" lies under the badge of "${of}"`),
-        ...panels.filter(({ box }) => meets(box)).map(({ of }) => `"${says}" lies under the panel "${of}"`),
-      ]
-    })
-  })
+  const onBadges = await editor.labelsUnderBadgesAndPanels()
   return [
     ...(await editor.lineLabelClashes()),
     ...onBadges,
@@ -89,8 +67,8 @@ test.describe('J130 far labels', () => {
       await expect(editor.title).toHaveText('Web Shop')
       await expect(editor.element('Shop API')).toBeVisible()
       if (test.info().project.name !== 'phone') await editor.fitToScreen()
-      await expect(editor.canvas.locator('.vue-flow.is-far-labels')).toHaveCount(1)
-      await saysWhatItCan(editor, page, 'Web Shop', await zoomOf(page))
+      await editor.expectFarLabels()
+      await saysWhatItCan(editor, page, 'Web Shop', await editor.zoom())
       expect(consoleErrors).toEqual([])
     })
   }

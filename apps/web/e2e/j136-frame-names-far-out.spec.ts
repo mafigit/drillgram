@@ -21,13 +21,13 @@ test('J136 Zoomed out, a frame\'s name grows to stay legible, on nothing else', 
   const vpc = editor.group('vpc')
   await expect(web).toContainText('[VM]')
 
-  const zoom = () => editor.canvas.evaluate((canvas) => Number(getComputedStyle(canvas.querySelector('.vue-flow')!).getPropertyValue('--zoom')))
+  const zoom = () => editor.zoom()
   // The name's letters on the screen: its font, as large as the canvas and the name itself are drawn.
-  const nameOf = (frame: Locator) => frame.locator('.card-group-name')
+  const nameOf = (frame: Locator) => editor.frameNameOf(frame)
   const onScreen = (frame: Locator) =>
     nameOf(frame).evaluate((name) => (parseFloat(getComputedStyle(name).fontSize) * name.getBoundingClientRect().height) / (name as HTMLElement).offsetHeight)
   const boxOf = async (locator: Locator) => (await locator.boundingBox())!
-  const label = editor.relationship('Sends orders to').locator('.vue-flow__edge-text')
+  const label = editor.labelOf(editor.relationship('Sends orders to'))
 
   // Out step by step, below 0.4: at each step below 0.9 each name is 12 px of the screen at the
   // least, down to where 34 px of the diagram (a card's name far out) is the most it takes, and

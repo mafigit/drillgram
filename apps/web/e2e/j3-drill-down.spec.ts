@@ -70,14 +70,13 @@ test('J3 Any box opens to the diagram inside it, and the breadcrumb leads back',
   await expect(editor.element('Online Shop')).toBeFocused()
   await expect(editor.element('Online Shop')).toHaveCSS('outline-style', 'solid')
   // In the ink of the page, 2 px of the screen however the diagram is zoomed (WCAG 1.4.11: 3:1).
-  const ring = await editor.element('Online Shop').evaluate((card) => {
+  const ring = await editor.element('Online Shop').evaluate((card, zoom) => {
     const probe = document.body.appendChild(document.createElement('span'))
     probe.style.color = 'var(--foreground)'
     const ink = getComputedStyle(probe).color
     probe.remove()
-    const zoom = Number(getComputedStyle(card.closest('.vue-flow')!).getPropertyValue('--zoom'))
     return { ink, colour: getComputedStyle(card).outlineColor, onScreen: Math.round(parseFloat(getComputedStyle(card).outlineWidth) * zoom * 10) / 10 }
-  })
+  }, await editor.zoom())
   expect(ring.colour).toBe(ring.ink)
   expect(ring.onScreen).toBeCloseTo(2, 0)
   await editor.page.keyboard.press('Enter')
@@ -151,7 +150,7 @@ test('J3 An empty box with boxes around it says so in its frame, and Enter on a 
   await editor.element('Web Shop').focus()
   await page.keyboard.press('Enter')
   await expect(editor.title).toHaveText('Web Shop')
-  const focused = page.locator('.vue-flow__node:focus')
+  const focused = editor.focusedCard
   await expect(focused).toHaveCount(1)
   await expect(focused).not.toHaveAccessibleName('Customer')
   const [part, around] = [(await focused.boundingBox())!, (await editor.boundary.boundingBox())!]

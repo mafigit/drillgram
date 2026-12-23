@@ -50,7 +50,7 @@ test('J154 The header says History, Comments and Decisions as one record; a card
   // Far out, a selected card has one bar: its own chip of tools waits (J169), and the bar's "More"
   // has what the chip had besides.
   await editor.fitToScreen()
-  await expect(editor.canvas.locator('.vue-flow.is-far')).toHaveCount(1)
+  await editor.expectFarOut()
   // A box with parts says so in ink: green was the Infrastructure Node's.
   expect(await inkOf(editor.openButton('Web Shop'))).toBe(await inkOf(page.locator('body')))
   await editor.element('Analytics').click()

@@ -36,10 +36,10 @@ test('J106 Two partitions, a decision with two guarded branches, a fork and a jo
   await editor.addActivityNode('Action', 'Send invoice')
   await editor.addActivityNode('Join Node', 'Joined')
   await editor.addActivityNode('Activity Final Node', 'Done')
-  await expect(editor.activityNode('Start')).toHaveAttribute('data-node', 'InitialNode')
-  await expect(editor.activityNode('Paid?')).toHaveAttribute('data-node', 'DecisionNode')
-  await expect(editor.activityNode('Cancelled')).toHaveAttribute('data-node', 'FlowFinalNode')
-  await expect(editor.activityNode('Pack items')).toHaveAttribute('data-node', 'Action')
+  await editor.expectNode(editor.element('Start'), 'InitialNode')
+  await editor.expectNode(editor.element('Paid?'), 'DecisionNode')
+  await editor.expectNode(editor.element('Cancelled'), 'FlowFinalNode')
+  await editor.expectNode(editor.element('Pack items'), 'Action')
   // A control node is small and shows no name; a fork is a bar.
   const start = (await editor.element('Start').boundingBox())!
   expect(start.width).toBeLessThanOrEqual(60)
@@ -68,8 +68,8 @@ test('J106 Two partitions, a decision with two guarded branches, a fork and a jo
   await editor.connectAs('Joined', 'Done', 'Control flow')
   const flows = editor.umlRelationship('ControlFlow')
   await expect(flows).toHaveCount(8)
-  await expect(flows.getByTestId('uml-end-target').first()).toHaveAttribute('data-mark', 'arrow')
-  const guards = () => editor.umlRelationship('ControlFlow').getByTestId('uml-end-source').evaluateAll((all) => all.map((end) => end.textContent?.trim()).filter(Boolean).sort())
+  await editor.expectEndMark(flows.first(), 'target', 'arrow')
+  const guards = () => editor.wordsAtEnds(flows, 'source').then((said) => said.sort())
   await expect.poll(guards).toEqual(['[else]', '[paid]'])
 
   // Two partitions: each lane arranged on its own, the lanes then side by side.
@@ -99,7 +99,7 @@ test('J106 Two partitions, a decision with two guarded branches, a fork and a jo
   await expect(editor.notation).toHaveAccessibleName('Notation: UML activity diagram')
   await expect(editor.umlRelationship('ControlFlow')).toHaveCount(8)
   await expect.poll(guards).toEqual(['[else]', '[paid]'])
-  await expect(editor.activityNode('Split')).toHaveAttribute('data-node', 'ForkNode')
+  await editor.expectNode(editor.element('Split'), 'ForkNode')
   await expect(editor.group('Warehouse')).toHaveAttribute('data-style', 'umlPartition')
   await expect.poll(lanesSideBySide).toBe(true)
 

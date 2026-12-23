@@ -55,7 +55,7 @@ test('J147 SysML views open as views with the boxes they expose; a box added to 
   const allocations = editor.sysmlRelationship('AllocationUsage')
   await expect(allocations).toHaveCount(1)
   await expect(allocations).toHaveAttribute('aria-label', 'torqueGenerator to engine: «allocate» torqueAllocation : LogicalToPhysical')
-  await expect(allocations.getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(allocations, 'target', 'arrow')
 
   // Exported unedited: the file as it came in, byte for byte.
   await editor.backTo('Overview')

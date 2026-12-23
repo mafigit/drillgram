@@ -25,7 +25,7 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
   await expect(tab).toHaveAttribute('data-timing', 'true')
   await expect(editor.cards).toHaveCount(2)
   await expect(editor.timelines).toHaveCount(2)
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(0)
+  await expect(editor.lifelines).toHaveCount(0)
   await expect(editor.interactionMessages).toHaveCount(0)
 
   // Three state changes, the shop drawn as a value lifeline, a duration constraint, a message.
@@ -40,8 +40,8 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
   await expect(editor.timelines.nth(0)).toHaveAttribute('data-style', 'state')
   await expect(editor.timelines.nth(1)).toHaveAttribute('data-style', 'value')
   // A state line has a level for each state, named; a value lifeline says its value inside.
-  await expect(editor.timelines.nth(0).getByTestId('state-name')).toHaveText(['Idle', 'Waiting'])
-  await expect(editor.timelines.nth(1).getByTestId('timeline-value')).toHaveText(['Closed'])
+  await expect(await editor.statesOf(editor.timelines.nth(0))).toHaveText(['Idle', 'Waiting'])
+  await expect(await editor.statesOf(editor.timelines.nth(1))).toHaveText(['Closed'])
   await expect(editor.timeConstraints).toHaveText(['{t..t+3}'])
   await expect(editor.timingMessages).toHaveCount(1)
   const message = editor.timingMessages.first()
@@ -53,8 +53,8 @@ test('J115 A timing diagram: two lifelines, three state changes, a duration cons
     const b = await box(thing)
     return b.x + b.width / 2
   }
-  expect(Math.abs((await x(message.getByTestId('timing-message-line'))) - (await x(waiting)))).toBeLessThan(3)
-  const window = await box(editor.timeConstraints.first().getByTestId('time-constraint-line'))
+  expect(Math.abs((await x(await editor.messageLineOf(message))) - (await x(waiting)))).toBeLessThan(3)
+  const window = await box(await editor.constraintBarOf(editor.timeConstraints.first()))
   expect(Math.abs(window.x - (await x(idle)))).toBeLessThan(3)
   expect(Math.abs(window.x + window.width - (await x(waiting)))).toBeLessThan(3)
   // The key says what each sign is.
@@ -129,8 +129,8 @@ test("J115 Another tool's timing diagram imported from XMI is a timing diagram, 
   await expect(tab).toHaveAttribute('aria-selected', 'true')
   await expect(tab).toHaveAttribute('data-timing', 'true')
   await expect(editor.timelines).toHaveCount(2)
-  await expect(editor.timelines.nth(0).getByTestId('state-name')).toHaveText(['Idle', 'Waiting'])
-  await expect(editor.timelines.nth(1).getByTestId('state-name')).toHaveText(['Closed', 'Open'])
+  await expect(await editor.statesOf(editor.timelines.nth(0))).toHaveText(['Idle', 'Waiting'])
+  await expect(await editor.statesOf(editor.timelines.nth(1))).toHaveText(['Closed', 'Open'])
   await expect(page.getByRole('button', { name: 'State Waiting of Customer at 3', exact: true })).toBeVisible()
   await expect(editor.timeConstraints).toHaveText(['{t..t+3}', '{t <= 5}'])
   await expect(editor.timingMessages).toHaveCount(2)
@@ -162,7 +162,7 @@ test('J115 A state change and a message are moved along the time axis with a mou
   await editor.addMessage('Customer', 'Shop', 'Asynchronous message', 'order()', 3)
   await editor.foldMessages()
   const waiting = (at: number) => page.getByRole('button', { name: `State Waiting of Customer at ${at}`, exact: true })
-  const line = editor.timingMessages.first().getByTestId('timing-message-line')
+  const line = await editor.messageLineOf(editor.timingMessages.first())
   const middle = async (thing: Locator) => {
     const b = await box(thing)
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 }

@@ -46,8 +46,8 @@ test('J150 A folder of .sysml files comes in as one model, names found across it
   // One model: the port typed by the port def of another file, the specialization drawn to a part def of another file.
   for (const name of ['Vehicle', 'SportsCar', 'Ports']) await expect(editor.element(name)).toBeVisible()
   await expect(editor.notation).toHaveAccessibleName('Notation: SysML general view')
-  await expect(editor.element('fuel').getByTestId('port-name')).toHaveText('fuel : FuelPort')
-  await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+  await expect(await editor.portNameOf(editor.element('fuel'))).toHaveText('fuel : FuelPort')
+  await editor.expectEndMark(editor.sysmlRelationship('Specialization'), 'target', 'triangle')
   await expect(editor.element('README')).toHaveCount(0)
 
   // Exported unedited: the files one after the other, in the order the dialog listed them, byte for byte.
@@ -75,6 +75,6 @@ test('J150 Several .sysml files picked at once come in as one model', async ({ e
   // Where no folder can be picked (a tablet), the files of the model are picked together.
   await editor.importSysmlFiles({ 'Vehicle.sysml': GARAGE['Vehicle.sysml']!, 'SportsCar.sysml': GARAGE['cars/SportsCar.sysml']!, 'Ports.sysml': GARAGE['ports/Ports.sysml']! })
   for (const name of ['Vehicle', 'SportsCar', 'Ports']) await expect(editor.element(name)).toBeVisible()
-  await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+  await editor.expectEndMark(editor.sysmlRelationship('Specialization'), 'target', 'triangle')
   expect(consoleErrors).toEqual([])
 })

@@ -39,11 +39,11 @@ test('J104 An actor and use cases joined by an include and an extend, inside the
   const include = editor.umlRelationship('Include')
   const extend = editor.umlRelationship('Extend')
   await expect(include).toContainText('«include»')
-  await expect(include.getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'arrow')
-  await expect(editor.pathOf(include)).not.toHaveCSS('stroke-dasharray', 'none')
+  await editor.expectEndMark(include, 'target', 'arrow')
+  await expect(await editor.drawnPath(include)).not.toHaveCSS('stroke-dasharray', 'none')
   await expect(extend).toContainText('«extend» (Discount)')
-  await expect(extend.getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'arrow')
-  await expect(editor.umlRelationship('Association').getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'none')
+  await editor.expectEndMark(extend, 'target', 'arrow')
+  await editor.expectEndMark(editor.umlRelationship('Association'), 'target', 'none')
   for (const words of ['Actor', 'Use case', 'Include', 'Extend']) await expect(editor.keyEntry(words)).toHaveCount(1)
 
   // Kept over a reload, and the form of the extend shows its extension point again.

@@ -40,9 +40,9 @@ test('J97 A flow is drawn as a sequence diagram: participants, lifelines, number
   await expect(editor.element('API').getByTestId('card-type')).toHaveText('Container: Go')
 
   // A lifeline under each, the steps top to bottom, horizontal, numbered, replies dashed.
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(3)
+  await expect(editor.lifelines).toHaveCount(3)
   await expect(messages).toHaveText(['1. Submits the cart [HTTPS]', '2. Places the order [JSON]', '3. Returns the order id', '4. Shows the confirmation'])
-  const lines = await Promise.all([0, 1, 2, 3].map((i) => box(messages.nth(i).getByTestId('sequence-line'))))
+  const lines = await Promise.all([0, 1, 2, 3].map((i) => editor.messageLineOf(messages.nth(i)).then(box)))
   for (let i = 1; i < lines.length; i++) expect(lines[i]!.y).toBeGreaterThan(lines[i - 1]!.y)
   for (const line of lines) expect(line.height).toBeLessThan(14)
   // Step 1 runs from Customer's lifeline to Web App's, step 3 back from API to Web App.
@@ -90,7 +90,7 @@ test('J97 A flow is drawn as a sequence diagram: participants, lifelines, number
   await editor.fitToScreen()
   const canvas = await box(editor.canvas)
   for (let i = 0; i < 4; i++) {
-    const label = await box(messages.nth(i).getByTestId('sequence-label'))
+    const label = await box(editor.messageLabelOf(messages.nth(i)))
     expect(label.y + label.height).toBeLessThanOrEqual(canvas.y + canvas.height)
     expect(label.x).toBeGreaterThanOrEqual(canvas.x)
   }
@@ -128,7 +128,7 @@ test('J97 A flow of the Overview as a sequence has no boundary', async ({ page, 
   await page.getByRole('radio', { name: 'Sequence' }).click()
   await expect(editor.canvas.getByTestId('sequence-message')).toHaveText(['1. Submits the cart'])
   await expect(editor.canvas.getByTestId('boundary')).toHaveCount(0)
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(2)
+  await expect(editor.lifelines).toHaveCount(2)
   // A step added in this style shows at once.
   await editor.addFlowStep('Places orders in', 'Confirms the order', { reply: true })
   await expect(editor.canvas.getByTestId('sequence-message')).toHaveText(['1. Submits the cart', '2. Confirms the order'])

@@ -1,9 +1,6 @@
 import { readFile } from 'node:fs/promises'
-import type { Download, Locator, Page } from '@playwright/test'
+import type { Download, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
-
-/** The corner of a card as it is drawn: square for a definition, rounded for a usage. */
-const corner = (element: Locator) => element.evaluate((node) => parseFloat(getComputedStyle(node.querySelector('[data-sysml]')!).borderTopLeftRadius))
 
 const text = async (download: Download) => readFile(await download.path(), 'utf8')
 
@@ -54,7 +51,7 @@ test('J140 Part defs with an attribute, a part inside its owner and a specializa
   await expect(vehicle.getByTestId('sysml-keyword')).toHaveText('«part def»')
   await expect(vehicle.getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveText(['mass : Real'])
   // A definition has square corners.
-  expect(await corner(vehicle)).toBe(0)
+  expect(await editor.cornerOf(vehicle)).toBe(0)
   await editor.addSysml('Part def', 'Engine')
 
   // Inside Vehicle, the part engine typed by Engine: a usage, with rounded corners; and a port on its border.
@@ -62,11 +59,11 @@ test('J140 Part defs with an attribute, a part inside its owner and a specializa
   await expect(editor.notation).toHaveAccessibleName('Notation: SysML general view')
   const engine = await editor.addSysml('Part', 'engine', { type: 'Engine' })
   await expect(engine.getByTestId('sysml-keyword')).toHaveText('«part»')
-  await expect(engine.getByTestId('sysml-title')).toHaveText('engine : Engine')
-  expect(await corner(engine)).toBeGreaterThan(0)
+  await expect(editor.nameOf(engine)).toHaveText('engine : Engine')
+  expect(await editor.cornerOf(engine)).toBeGreaterThan(0)
   expect(await editor.insideBoundary('engine')).toBe(true)
   await editor.addSysml('Port', 'fuel', { type: 'FuelPort' })
-  await expect(editor.element('fuel').getByTestId('port-name')).toHaveText('fuel : FuelPort')
+  await expect(await editor.portNameOf(editor.element('fuel'))).toHaveText('fuel : FuelPort')
   await editor.backTo('Overview')
   // On the view outside, the port stands on Vehicle's border as a small square.
   const port = await editor.element('fuel').boundingBox()
@@ -77,7 +74,7 @@ test('J140 Part defs with an attribute, a part inside its owner and a specializa
   // Part def SportsCar specializes Vehicle: a hollow triangle at Vehicle.
   await editor.addSysml('Part def', 'SportsCar')
   await editor.connectSysml('SportsCar', 'Vehicle', 'Specialization')
-  await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+  await editor.expectEndMark(editor.sysmlRelationship('Specialization'), 'target', 'triangle')
   await expect(editor.key).toContainText('Definition: square corners')
   await expect(editor.key).toContainText('Specialization')
 
@@ -85,7 +82,7 @@ test('J140 Part defs with an attribute, a part inside its owner and a specializa
   await page.reload()
   await expect(editor.element('Vehicle').getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveText(['mass : Real'])
   await expect(editor.element('SportsCar').getByTestId('sysml-keyword')).toHaveText('«part def»')
-  await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+  await editor.expectEndMark(editor.sysmlRelationship('Specialization'), 'target', 'triangle')
   await expect(editor.notation).toHaveAccessibleName('Notation: SysML general view')
 
   // The SVG draws what the canvas draws: a definition square, its keyword over its name, its
@@ -102,7 +99,7 @@ test('J140 Part defs with an attribute, a part inside its owner and a specializa
   expect([...png.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47])
 
   await editor.drillDown('Vehicle')
-  await expect(editor.element('engine').getByTestId('sysml-title')).toHaveText('engine : Engine')
+  await expect(editor.nameOf(editor.element('engine'))).toHaveText('engine : Engine')
   // A usage rounded, titled with its type.
   expect((await drawnSysml(page, await text(await editor.exportAs('SVG')))).cards).toContainEqual({ name: 'engine', look: 'usage', corner: '14', heading: ['«part»', 'engine : Engine'], compartments: [] })
   await editor.backTo('Overview')
@@ -115,7 +112,7 @@ test('J140 Part defs with an attribute, a part inside its owner and a specializa
   await kinds.getByRole('option', { name: 'Item def (SysML)', exact: true }).click()
   await expect(vehicle.getByTestId('sysml-keyword')).toHaveText('«item def»')
   await expect(vehicle.getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveText(['mass : Real'])
-  await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+  await editor.expectEndMark(editor.sysmlRelationship('Specialization'), 'target', 'triangle')
   await editor.openHistory()
   await expect(editor.changes.last()).toHaveText(/Changed "Vehicle" from a SysML part definition to a SysML item definition/)
   await editor.openHistory()

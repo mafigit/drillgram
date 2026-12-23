@@ -72,9 +72,9 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   // The sensing part holds the controller and the sensor its definition says, each with its ports,
   // marked as inherited (^); the supply its port.
   const sensing = editor.element('sensing')
-  await expect(sensing.getByTestId('sysml-title').first()).toHaveText('sensing : Sensing')
-  await expect(editor.element('controller').getByTestId('sysml-title')).toHaveText('^controller : Controller')
-  await expect(editor.element('sensor').getByTestId('sysml-title')).toHaveText('^sensor : Sensor')
+  await expect(editor.nameOf(sensing).first()).toHaveText('sensing : Sensing')
+  await expect(editor.nameOf(editor.element('controller'))).toHaveText('^controller : Controller')
+  await expect(editor.nameOf(editor.element('sensor'))).toHaveText('^sensor : Sensor')
   for (const name of ['controller', 'sensor']) expect(await liesIn(editor.element(name), sensing), name).toBe(true)
   for (const [port, owner] of [['pwrIn', 'controller'], ['sensorIn', 'controller'], ['dataOut', 'sensor'], ['pwr', 'sensor'], ['pwrOut', 'supply']] as const) {
     await expect(editor.element(port), port).toBeVisible()
@@ -95,9 +95,9 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   // to keep to that room (J179), as the fit takes in the supply's lines, routed around the cards.
   const zoom = () => editor.zoom()
   expect(await zoom()).toBeLessThan(0.9)
-  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(editor.element(port).getByTestId('port-name'), sensing), `${port} far out`).toBe(true)
+  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(await editor.portNameOf(editor.element(port)), sensing), `${port} far out`).toBe(true)
   while ((await zoom()) < 1) await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
-  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(editor.element(port).getByTestId('port-name'), sensing), port).toBe(true)
+  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(await editor.portNameOf(editor.element(port)), sensing), port).toBe(true)
   await editor.fitToScreen()
 
   // What the part has from its definition is changed there: its form here says where, and takes
@@ -107,7 +107,7 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   await expect(form.getByRole('note')).toContainText('from its definition "Sensing"')
   await expect(form.getByRole('textbox', { name: 'Title' })).toBeDisabled()
   await form.getByRole('button', { name: 'Close' }).click()
-  await expect(editor.element('controller').getByTestId('sysml-title')).toHaveText('^controller : Controller')
+  await expect(editor.nameOf(editor.element('controller'))).toHaveText('^controller : Controller')
 
   // Exported unedited: the text as it came in, nothing of what the parts inherit written into it.
   await editor.backTo('Overview')
@@ -130,7 +130,7 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   await editor.backTo('Robots')
   await editor.drillDown('Robot')
   await expect(editor.element('debug')).toHaveCount(0)
-  await expect(editor.element('controller').getByTestId('sysml-title')).toHaveText('^controller : Controller')
+  await expect(editor.nameOf(editor.element('controller'))).toHaveText('^controller : Controller')
   expect(await runsBetween(editor, toController, editor.element('pwrOut'), editor.element('pwrIn'))).toBe(true)
   expect(consoleErrors).toEqual([])
 })
@@ -181,11 +181,11 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   await editor.drillDown('Drone')
   const control = editor.element('flightControl')
   const controller = editor.element('flightController')
-  await expect(controller.getByTestId('sysml-title')).toHaveText('^flightController : FlightController')
+  await expect(editor.nameOf(controller)).toHaveText('^flightController : FlightController')
 
   // Its six ports stand on its left and right sides, below its name: none on its top or bottom.
   const card = await boxOf(controller)
-  const title = await boxOf(controller.getByTestId('sysml-title'))
+  const title = await boxOf(editor.nameOf(controller))
   for (const port of ['rcIn', 'motorOut', 'gimbalOut', 'telemetryOut', 'sensorIn', 'pwr']) {
     const at = await boxOf(editor.element(port))
     const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 }
@@ -195,7 +195,7 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   }
 
   // The control part's whole title stands above the cards it holds, none of them over it.
-  const head = await boxOf(control.getByTestId('sysml-title').first())
+  const head = await boxOf(editor.nameOf(control))
   for (const name of ['flightController', 'imu']) expect(overlaps(head, await boxOf(editor.element(name))), `${name} over the title`).toBe(false)
 
   // Given a name in capitals, wider than its card was made for, the control part still says its title
@@ -204,7 +204,7 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   const form = page.getByRole('form', { name: /^Edit / })
   await form.getByRole('textbox', { name: 'Title' }).fill(LOUD)
   await form.getByRole('button', { name: 'Save' }).click()
-  const loud = editor.element(LOUD).getByTestId('sysml-title').first()
+  const loud = editor.nameOf(editor.element(LOUD))
   await expect(loud).toHaveText(`${LOUD} : FlightControlAndSensing`)
   expect((await boxOf(loud)).height).toBeCloseTo(head.height, 0)
   for (const name of ['flightController', 'imu']) expect(overlaps(await boxOf(loud), await boxOf(editor.element(name))), `${name} over the title in capitals`).toBe(false)
@@ -215,9 +215,9 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   const zoom = () => editor.zoom()
   while ((await zoom()) > 0.6) await page.getByRole('button', { name: 'Zoom out' }).click()
   const badge = editor.openButton(LOUD)
-  await expect(badge.getByTestId('has-parts')).toBeVisible()
+  await expect(await editor.hasParts(LOUD)).toBeVisible()
   const inner = editor.openButton('imu')
-  await expect(inner.getByTestId('has-parts')).toBeVisible()
+  await expect(await editor.hasParts('imu')).toBeVisible()
   expect(overlaps(await boxOf(badge), await boxOf(inner))).toBe(false)
   expect(consoleErrors).toEqual([])
 })
@@ -264,7 +264,7 @@ test('J152 A connection to a port comes to it from outside its owner, around the
   await editor.importSysml(SATELLITE, 'satellites.sysml')
   await editor.drillDown('Satellites')
   await editor.drillDown('Satellite')
-  await expect(editor.element('obc').getByTestId('sysml-title')).toHaveText('^obc : Computer')
+  await expect(editor.nameOf(editor.element('obc'))).toHaveText('^obc : Computer')
 
   // The cards a line may not cross: every part that holds no other, the ports' owners among them.
   const cards = await Promise.all(['camera', 'obc', 'eps'].map(async (name) => ({ name, box: await boxOf(editor.element(name)) })))

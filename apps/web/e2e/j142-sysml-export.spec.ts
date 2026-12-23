@@ -54,13 +54,13 @@ test('J142 A drawn general view exported as SysML v2 comes back the same in a ne
   await editor.importSysml(first, 'overview.sysml')
   for (const name of ['Vehicle', 'Engine', 'SportsCar']) await expect(editor.element(name)).toBeVisible()
   await expect(editor.element('Vehicle').getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveText(['mass : Real'])
-  await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+  await editor.expectEndMark(editor.sysmlRelationship('Specialization'), 'target', 'triangle')
   const after = await drawn(editor, ['Vehicle', 'Engine', 'SportsCar'])
   for (const name of Object.keys(before)) {
     for (const [at, side] of ['x', 'y', 'width', 'height'].entries()) expect(Math.abs(after[name]![at]! - before[name]![at]!), `${name} ${side}`).toBeLessThan(0.01)
   }
   await editor.drillDown('Vehicle')
-  await expect(editor.element('engine').getByTestId('sysml-title')).toHaveText('engine : Engine')
+  await expect(editor.nameOf(editor.element('engine'))).toHaveText('engine : Engine')
   await editor.backTo('Overview')
 
   // Exported unedited: the file as it came in, byte for byte.

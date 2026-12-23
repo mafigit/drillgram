@@ -57,11 +57,11 @@ test('J144 Requirements with ids and text come in with a satisfy and a nested on
   // Each requirement a card with its keyword, its id before its name and its compartments.
   const massLimit = editor.element('massLimit')
   await expect(massLimit.getByTestId('sysml-keyword')).toHaveText('«requirement»')
-  await expect(massLimit.getByTestId('sysml-title')).toHaveText('<R1> massLimit')
+  await expect(editor.nameOf(massLimit)).toHaveText('<R1> massLimit')
   await expect(massLimit.getByRole('list', { name: 'doc' }).getByRole('listitem')).toHaveText(['The vehicle shall weigh at most 2000 kg.'])
   await expect(massLimit.getByRole('list', { name: 'subject' }).getByRole('listitem')).toHaveText(['v : Vehicle'])
   await expect(massLimit.getByRole('list', { name: 'require constraints' }).getByRole('listitem')).toHaveText(['{ v.mass <= 2000 }'])
-  await expect(editor.element('power').getByTestId('sysml-title')).toHaveText('<R2> power')
+  await expect(editor.nameOf(editor.element('power'))).toHaveText('<R2> power')
   // Its stakeholder and the concern it frames: rows of their compartments, not kept text.
   await expect(editor.element('power').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(['owner : Owner'])
   // A frame that says more (its own concern, with a body) is a row too: what follows `frame`, its body as { … }.
@@ -69,12 +69,12 @@ test('J144 Requirements with ids and text come in with a satisfy and a nested on
 
   // A require that names a requirement (SysML 7/10): a dashed line with «require» to it, no kept text.
   await expect(editor.line('massLimit to power: «require»')).toBeVisible()
-  await expect(editor.sysmlRelationship('Require').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(editor.sysmlRelationship('Require'), 'target', 'arrow')
   // The satisfy from vehicle: dashed, an open arrow at the requirement, «satisfy» on it.
   const satisfy = editor.line('vehicle to massLimit: «satisfy»')
   await expect(satisfy).toBeVisible()
   await expect(editor.sysmlRelationship('Satisfy')).toHaveCount(2)
-  await expect(editor.sysmlRelationship('Satisfy').first().getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(editor.sysmlRelationship('Satisfy').first(), 'target', 'arrow')
 
   // The satisfy that ends at a part is kept, and a hint says what is wrong with it.
   await expect(editor.line('engine to vehicle: «satisfy»')).toBeVisible()
@@ -85,7 +85,7 @@ test('J144 Requirements with ids and text come in with a satisfy and a nested on
 
   // The nested requirement is a box in its owner.
   await editor.drillDown('massLimit')
-  await expect(editor.element('fuelLimit').getByTestId('sysml-title')).toHaveText('<R1.1> fuelLimit')
+  await expect(editor.nameOf(editor.element('fuelLimit'))).toHaveText('<R1.1> fuelLimit')
   await expect(editor.element('fuelLimit').getByRole('list', { name: 'doc' }).getByRole('listitem')).toHaveText(['The fuel shall weigh at most 60 kg.'])
   await editor.backTo('Overview')
 
@@ -198,7 +198,7 @@ test('J144 A require with a multiplicity and an assume that names a requirement 
   // Dashed lines with their keyword, the require's multiplicity after it.
   await expect(editor.line('Swappable to modular: «require» [0..*]')).toBeVisible()
   await expect(editor.line('Swappable to cheap: «assume»')).toBeVisible()
-  await expect(editor.sysmlRelationship('Assume').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(editor.sysmlRelationship('Assume'), 'target', 'arrow')
   // The assume with metadata is a row of its compartment, as written after its keyword.
   await expect(editor.element('Swappable').getByRole('list', { name: 'assume constraints' }).getByRole('listitem')).toHaveText(['#goal constraint quiet'])
   expect(await text(await editor.exportAs('SysML v2'))).toBe(ASSUMES)

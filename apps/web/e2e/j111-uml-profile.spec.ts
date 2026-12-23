@@ -30,7 +30,7 @@ test('J111 A profile with «Entity» extending Class and its tag table: String, 
   await expect(metaclass.getByTestId('uml-keywords')).toHaveText('«metaclass»')
   await editor.connectAs('Entity', 'Class', 'Extension')
   const extension = editor.umlRelationship('Extension')
-  await expect(extension.getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'filled-triangle')
+  await editor.expectEndMark(extension, 'target', 'filled-triangle')
   await expect(editor.key).toContainText('Extension')
 
   // Applied to a class: its form offers «Entity», then the tag to fill in.

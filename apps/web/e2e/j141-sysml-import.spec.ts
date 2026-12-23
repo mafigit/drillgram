@@ -102,15 +102,15 @@ test('J141 A .sysml file with two packages comes in arranged and nested as one c
   await expect(editor.element('Vehicle').getByTestId('sysml-keyword')).toHaveText('«part def»')
   await expect(editor.element('Vehicle').getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveText(['mass : Real'])
   await expect(editor.element('FuelPort').getByTestId('sysml-keyword')).toHaveText('«port def»')
-  await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
-  await expect(editor.element('fuel').getByTestId('port-name')).toHaveText('fuel : FuelPort')
+  await editor.expectEndMark(editor.sysmlRelationship('Specialization'), 'target', 'triangle')
+  await expect(await editor.portNameOf(editor.element('fuel'))).toHaveText('fuel : FuelPort')
   await expect.poll(() => onBorder(editor.element('fuel'), editor.element('Vehicle'))).toBe(true)
   // What the general view does not draw is no box.
   await expect(editor.element('Drive')).toHaveCount(0)
 
   // Inside the part def: its part, in the frame of its owner.
   await editor.drillDown('Vehicle')
-  await expect(editor.element('engine').getByTestId('sysml-title')).toHaveText('engine : Engine')
+  await expect(editor.nameOf(editor.element('engine'))).toHaveText('engine : Engine')
   expect(await editor.insideBoundary('engine')).toBe(true)
   await editor.backTo('Overview')
   await editor.drillDown('Power')
@@ -180,7 +180,7 @@ test('J141 A part def\'s ports come in on its sides below its name, each name ou
   await expect(laptop.getByRole('list', { name: 'attributes' }).getByRole('listitem')).toHaveCount(4)
 
   const card = await boxOf(laptop)
-  const title = await boxOf(laptop.getByTestId('sysml-title'))
+  const title = await boxOf(editor.nameOf(laptop))
   const ports = ['powerIn', 'hdmiOut', 'usbA', 'usbC', 'headset']
   const names: Box[] = []
   for (const port of ports) {
@@ -191,7 +191,7 @@ test('J141 A part def\'s ports come in on its sides below its name, each name ou
     expect(square.y, port).toBeGreaterThanOrEqual(title.y + title.height)
     expect(square.y + square.height, port).toBeLessThanOrEqual(card.y + card.height)
     // Its name outside the card, on the outer side, where it covers none of the card's text.
-    const name = await boxOf(editor.element(port).getByTestId('port-name'))
+    const name = await boxOf(await editor.portNameOf(editor.element(port)))
     expect(overlap(name, card), port).toBe(false)
     names.push(name)
   }
@@ -234,7 +234,7 @@ test('J141 The frame of a package goes round the names of its cards\' ports; far
   const hub = editor.element('Hub')
   const frame = await boxOf(editor.boundary)
   for (const port of ['upstreamConnection', 'downstreamConnection']) {
-    const name = await boxOf(editor.element(port).getByTestId('port-name'))
+    const name = await boxOf(await editor.portNameOf(editor.element(port)))
     expect(name.x >= frame.x && name.x + name.width <= frame.x + frame.width && name.y >= frame.y && name.y + name.height <= frame.y + frame.height, port).toBe(true)
   }
 
@@ -242,7 +242,7 @@ test('J141 The frame of a package goes round the names of its cards\' ports; far
   const zoom = () => editor.zoom()
   while ((await zoom()) > 0.6) await page.getByRole('button', { name: 'Zoom out' }).click()
   const badge = hub.getByRole('button', { name: /^Open Hub/ })
-  await expect(badge.getByTestId('has-parts')).toBeVisible()
+  await expect(await editor.hasParts('Hub')).toBeVisible()
   const rows = await hub.getByRole('list', { name: 'attributes' }).getByRole('listitem').all()
   expect(rows).toHaveLength(6)
   for (const row of rows) expect(overlap(await boxOf(row), await boxOf(badge)), await row.textContent() ?? '').toBe(false)

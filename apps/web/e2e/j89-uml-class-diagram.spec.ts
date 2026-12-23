@@ -23,22 +23,13 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await expect(order.getByRole('list', { name: 'Attributes' }).getByRole('listitem')).toHaveText(['-id: UUID', '+total: Money [0..1]'])
   await expect(order.getByRole('list', { name: 'Operations' }).getByRole('listitem')).toHaveText(['+place(): Boolean'])
   // Drawn as UML draws a class: the name over a line, then a compartment each, all inside the card.
-  const look = await editor.shapeOf(order).evaluate((node, words) => {
-    const card = node.getBoundingClientRect()
-    const name = words!.getBoundingClientRect()
-    const [attributes, operations] = [...node.querySelectorAll('[aria-label="Attributes"], [aria-label="Operations"]')].map((part) => part.getBoundingClientRect())
-    return {
-      order: name.bottom <= attributes!.top + 1 && attributes!.bottom <= operations!.top + 1,
-      inside: operations!.bottom <= card.bottom + 1 && attributes!.left >= card.left - 1,
-      line: parseFloat(getComputedStyle(node.querySelector('[aria-label="Operations"]')!).borderTopWidth),
-    }
-  }, await editor.nameOf(order).elementHandle())
+  const look = await editor.compartmentsOf(order)
   expect(look).toMatchObject({ order: true, inside: true })
   expect(look.line).toBeGreaterThan(0)
 
   // An abstract class: its name slanted. And one more class.
   await editor.addClass('Party', { attributes: ['+name: String'], abstract: true })
-  await expect(editor.element('Party').getByText('Party', { exact: true })).toHaveCSS('font-style', 'italic')
+  await expect(await editor.nameDrawnOf(editor.element('Party'))).toHaveCSS('font-style', 'italic')
   await editor.addClass('Customer', { attributes: ['-email: String'] })
 
   // A generalization: a hollow triangle at the general class. An association: a multiplicity at each end.
@@ -46,10 +37,10 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await editor.connectAs('Customer', 'Order', 'Association', { source: '1', target: '1..*', role: 'orders' })
   const generalization = editor.umlRelationship('Generalization')
   const association = editor.umlRelationship('Association')
-  await expect(generalization.getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'triangle')
-  await expect(association.getByTestId('uml-end-target')).toHaveText(/1\.\.\*/)
-  await expect(association.getByTestId('uml-end-target')).toContainText('orders')
-  await expect(association.getByTestId('uml-end-source')).toHaveText('1')
+  await editor.expectEndMark(generalization, 'target', 'triangle')
+  await editor.expectEndSays(association, 'target', '1..*')
+  await editor.expectEndSays(association, 'target', 'orders')
+  await editor.expectEndSays(association, 'source', /^1$/)
   await expect(editor.key).toContainText('Generalization')
   await expect(editor.key).toContainText('Association, with a multiplicity at each end')
   await expect(editor.key).toContainText('Class: attributes, then operations')
@@ -68,7 +59,7 @@ test('J89 Classes with their compartments, a generalization and an association 1
   // Kept over a reload.
   await page.reload()
   await expect(editor.element('Order').getByRole('list', { name: 'Attributes' }).getByRole('listitem')).toHaveText(['-id: UUID', '+total: Money [0..1]'])
-  await expect(editor.umlRelationship('Association').getByTestId('uml-end-target')).toHaveText(/1\.\.\*/)
+  await editor.expectEndSays(editor.umlRelationship('Association'), 'target', '1..*')
   await expect(editor.notation).toHaveAccessibleName('Notation: UML class diagram')
 
   // Mermaid writes it as a class diagram.
@@ -83,9 +74,9 @@ test('J89 Classes with their compartments, a generalization and an association 1
   await editor.addView('Read back', { empty: true })
   await editor.importMermaid(mermaid)
   await expect(editor.element('Order').getByRole('list', { name: 'Operations' }).getByRole('listitem')).toHaveText(['+place(): Boolean'])
-  await expect(editor.element('Party').getByText('Party', { exact: true })).toHaveCSS('font-style', 'italic')
+  await expect(await editor.nameDrawnOf(editor.element('Party'))).toHaveCSS('font-style', 'italic')
   await expect(editor.umlRelationship('Generalization')).toHaveCount(1)
-  await expect(editor.umlRelationship('Association').getByTestId('uml-end-target')).toHaveText(/1\.\.\*/)
+  await editor.expectEndSays(editor.umlRelationship('Association'), 'target', '1..*')
   await expect(editor.notation).toHaveAccessibleName('Notation: UML class diagram')
   expect(consoleErrors).toEqual([])
 })

@@ -22,7 +22,7 @@ test('J148 A model with an unknown type and a bad redefinition: two hints, nothi
   await editor.importSysml(MODEL, 'vehicles.sysml')
   for (const name of ['Vehicle', 'Engine', 'Car']) await expect(editor.element(name)).toBeVisible()
   await editor.drillDown('Car')
-  await expect(editor.element('motor').getByTestId('sysml-title')).toHaveText('motor : Moter')
+  await expect(editor.nameOf(editor.element('motor'))).toHaveText('motor : Moter')
 
   const { url, token } = await editor.connectAgent()
   const client = new Client({ name: 'sysml-hints-journey', version: '1.0.0' })
@@ -54,7 +54,7 @@ test('J148 A model with an unknown type and a bad redefinition: two hints, nothi
   const form = page.getByRole('form', { name: /^Edit / })
   await form.getByRole('group', { name: 'SysML', exact: true }).getByRole('textbox', { name: 'Type', exact: true }).fill('Engine')
   await form.getByRole('button', { name: 'Save' }).click()
-  await expect(editor.element('motor').getByTestId('sysml-title')).toHaveText('motor : Engine')
+  await expect(editor.nameOf(editor.element('motor'))).toHaveText('motor : Engine')
   await expect(editor.hintCount).toHaveAccessibleName('1 hint')
   await expect(editor.hintMark('motor')).toHaveCount(0)
   if ((await editor.hintsPanel.count()) === 0) await editor.openHints()
@@ -72,7 +72,7 @@ test('J148 A model with an unknown type and a bad redefinition: two hints, nothi
   await page.reload()
   await expect(editor.hintCount).toHaveAccessibleName('No hints')
   await editor.drillDown('Car')
-  await expect(editor.element('motor').getByTestId('sysml-title')).toHaveText('motor : Engine')
+  await expect(editor.nameOf(editor.element('motor'))).toHaveText('motor : Engine')
   expect(consoleErrors).toEqual([])
 })
 

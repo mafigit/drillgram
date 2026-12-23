@@ -29,10 +29,6 @@ const readsWhole = (field: Locator) =>
 const labelShown = (field: Locator) =>
   field.evaluate((element: HTMLInputElement) => [...(element.labels ?? [])].some((label) => label.textContent!.trim() !== '' && label.getBoundingClientRect().height > 0))
 
-/** The size its text is drawn at on the screen, px: its own size at the canvas's zoom. */
-const screenFont = (text: Locator) =>
-  text.evaluate((element: HTMLElement) => parseFloat(getComputedStyle(element).fontSize) * (element.getBoundingClientRect().height / element.offsetHeight))
-
 // J176 A SysML form speaks SysML: docs/journeys.md#j176-a-sysml-form-speaks-sysml
 test('J176 The form of a SysML box says what it is first, names each field over it and cuts no word', async ({ page, editor, consoleErrors }) => {
   await editor.open()
@@ -101,17 +97,14 @@ test('J176 A SysML keyword reads on the screen, and the mark of a box with parts
   }
   expect(await zoom()).toBeLessThanOrEqual(0.85)
   expect(await zoom()).toBeGreaterThanOrEqual(0.7)
-  await expect(editor.canvas.getByTestId('sysml-keyword')).not.toHaveCount(0)
-  for (const keyword of await editor.canvas.getByTestId('sysml-keyword').all()) expect(await screenFont(keyword), (await keyword.textContent()) ?? '').toBeGreaterThanOrEqual(10)
+  for (const { words, size } of await editor.sizesOnScreen('keywords')) expect(size, words).toBeGreaterThanOrEqual(10)
 
   // "Has parts" has a mark of its own, in the key too; the magnifier stays "Open".
-  const parts = editor.element('Robot').getByTestId('has-parts').locator('..')
-  await expect(parts.locator('svg.lucide-square-square')).toHaveCount(1)
-  await expect(parts.locator('svg.lucide-zoom-in')).toHaveCount(0)
+  await editor.expectOpenSign('Robot', 'parts')
   await expect(editor.keyPanel.locator('svg.lucide-square-square')).toHaveCount(1)
   // An open without parts is a magnifier, 24 px of the screen or more to press.
-  const open = editor.element('Supply').getByRole('button', { name: /^Open Supply/ })
-  await expect(open.locator('svg.lucide-zoom-in')).toHaveCount(1)
+  const open = editor.openButton('Supply')
+  await editor.expectOpenSign('Supply', 'magnifier')
   const box = (await open.boundingBox())!
   // A hair of a pixel is no less: at a fractional zoom a box can be that far off a whole one.
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(23.9)

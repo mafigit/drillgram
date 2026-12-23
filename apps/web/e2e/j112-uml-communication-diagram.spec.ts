@@ -26,7 +26,7 @@ test('J112 The interaction of a sequence diagram drawn as a communication diagra
   await expect(tab).toHaveAttribute('data-communication', 'true')
   // Its lifelines are its cards, where the layout puts them; no lifeline runs down, no row.
   await expect(editor.cards).toHaveCount(3)
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(0)
+  await expect(editor.lifelines).toHaveCount(0)
   await expect(editor.interactionMessages).toHaveCount(0)
 
   // One link per pair of lifelines (UML 2.5.1, 17.9): the call and its replies travel along the

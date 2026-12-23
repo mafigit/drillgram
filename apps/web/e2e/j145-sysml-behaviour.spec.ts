@@ -79,30 +79,30 @@ test('J145 An imported action flow and state machine show in their views; a tran
   await expect(editor.element('ProvidePower').getByTestId('sysml-keyword')).toHaveText('«action def»')
   await expect(editor.element('VehicleStates').getByTestId('sysml-keyword')).toHaveText('«state def»')
   await expect(editor.element('ProvidePower').getByRole('list', { name: 'parameters' })).toHaveCount(0)
-  for (const [pin, direction, title] of [['fuel', 'in', 'fuel : Fuel'], ['torque', 'out', 'torque : Torque']]) {
-    await expect(editor.element(pin).getByTestId('port-direction')).toHaveAttribute('data-direction', direction!)
-    await expect(editor.element(pin).getByTestId('port-name')).toHaveText(title!)
-    await expect.poll(() => onBorder(editor.element(pin!), editor.element('ProvidePower'))).toBe(true)
+  for (const [pin, direction, title] of [['fuel', 'in', 'fuel : Fuel'], ['torque', 'out', 'torque : Torque']] as const) {
+    await editor.expectPortDirection(editor.element(pin), direction, editor.element('ProvidePower'))
+    await expect(await editor.portNameOf(editor.element(pin))).toHaveText(title)
+    await expect.poll(() => onBorder(editor.element(pin), editor.element('ProvidePower'))).toBe(true)
   }
 
   // The action flow view: the start, a fork into two actions, their join, the done; successions between them.
   await editor.drillDown('ProvidePower')
   await expect(editor.notation).toHaveAccessibleName('Notation: SysML action flow view')
   for (const name of ['generateTorque', 'cool']) await expect(editor.element(name).getByTestId('sysml-keyword')).toHaveText('«action»')
-  for (const [name, node] of [['start', 'StartNode'], ['splitPower', 'ForkNode'], ['joinPower', 'JoinNode'], ['done', 'DoneNode']]) {
-    await expect(editor.element(name).getByTestId('sysml-node')).toHaveAttribute('data-node', node)
+  for (const [name, node] of [['start', 'StartNode'], ['splitPower', 'ForkNode'], ['joinPower', 'JoinNode'], ['done', 'DoneNode']] as const) {
+    await editor.expectNode(editor.element(name), node)
   }
   const split = (await editor.element('splitPower').boundingBox())!
   expect(split.width).toBeGreaterThan(3 * split.height)
   const successions = editor.sysmlRelationship('Succession')
   await expect(successions).toHaveCount(6)
-  await expect(successions.getByTestId('sysml-end-target').first()).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(successions.first(), 'target', 'arrow')
   // The action's own parameters stand on the frame; the flow of heat runs from one action's pin to the other's, not between the actions.
   await expect.poll(() => onBorder(editor.element('fuel'), editor.boundary)).toBe(true)
   await expect.poll(() => onBorder(editor.element('hot'), editor.element('generateTorque'))).toBe(true)
   await expect.poll(() => onBorder(editor.element('warm'), editor.element('cool'))).toBe(true)
   await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('hot to warm: of Heat')
-  await expect(editor.sysmlRelationship('FlowUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'filled-arrow')
+  await editor.expectEndMark(editor.sysmlRelationship('FlowUsage'), 'target', 'filled-arrow')
   await editor.backTo('Vehicle')
 
   // The state transition view: the states, the initial one marked by a start, transitions with their triggers and guard.
@@ -110,7 +110,7 @@ test('J145 An imported action flow and state machine show in their views; a tran
   await expect(editor.notation).toHaveAccessibleName('Notation: SysML state transition view')
   for (const name of ['Off', 'Starting', 'On']) await expect(editor.element(name).getByTestId('sysml-keyword')).toHaveText('«state»')
   await expect(editor.element('Starting').getByRole('list', { name: 'actions' }).getByRole('listitem')).toHaveText(['entry action ignite'])
-  await expect(editor.element('start').getByTestId('sysml-node')).toHaveAttribute('data-node', 'StartNode')
+  await editor.expectNode(editor.element('start'), 'StartNode')
   await expect(editor.sysmlRelationship('Succession')).toHaveCount(1)
   const transitions = editor.sysmlRelationship('Transition')
   await expect(transitions).toHaveCount(3)
@@ -175,7 +175,7 @@ test('J145 A pin from "Add shape" stands on its action\'s frame by its direction
   }
   await expect.poll(() => middle(water)).toBeLessThan(0.05)
   await expect.poll(() => middle(power)).toBeGreaterThan(0.95)
-  await expect(water.getByTestId('port-direction')).toHaveAttribute('data-direction', 'in')
+  await editor.expectPortDirection(water, 'in', frame)
 
   // Its form: a parameter, its type set there; still a pin after the save.
   await editor.openEditForm('water')
@@ -183,7 +183,7 @@ test('J145 A pin from "Add shape" stands on its action\'s frame by its direction
   await expect(parameter).toBeChecked()
   await page.getByRole('textbox', { name: 'Type' }).fill('Water')
   await page.getByRole('button', { name: 'Save' }).click()
-  await expect(water.getByTestId('port-name')).toHaveText('water : Water')
+  await expect(await editor.portNameOf(water)).toHaveText('water : Water')
   await expect.poll(() => onBorder(water, frame)).toBe(true)
 
   // Written as the action's parameters.

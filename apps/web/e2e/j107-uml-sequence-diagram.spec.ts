@@ -29,7 +29,7 @@ test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two op
   await expect(page.getByRole('tab', { name: 'Checkout' })).toHaveAttribute('data-interaction', 'true')
   const messages = editor.interactionMessages
   await expect(messages).toHaveCount(4)
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(3)
+  await expect(editor.lifelines).toHaveCount(3)
   await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
 
   // The lifelines' heads side by side in the order they came, the messages top to bottom.
@@ -39,7 +39,7 @@ test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two op
   expect(Math.abs(customer.y - shop.y)).toBeLessThan(2)
   expect(customer.x).toBeLessThan(shop.x)
   expect(shop.x).toBeLessThan(order.x)
-  const arrows = await Promise.all([0, 1, 2, 3].map((i) => box(messages.nth(i).getByTestId('message-line'))))
+  const arrows = await Promise.all([0, 1, 2, 3].map((i) => editor.messageLineOf(messages.nth(i)).then(box)))
   for (let i = 1; i < arrows.length; i++) expect(arrows[i]!.y).toBeGreaterThan(arrows[i - 1]!.y)
 
   // Each kind as UML draws it: a call with a filled head, a reply dashed, a create dashed to the
@@ -51,13 +51,13 @@ test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two op
   expect(order.y).toBeGreaterThan(shop.y + shop.height / 2)
   expect(Math.abs(order.y + order.height / 2 - (arrows[1]!.y + arrows[1]!.height / 2))).toBeLessThan(6)
   // The call activates Shop until its reply: derived, not drawn by hand.
-  await expect(editor.canvas.getByTestId('activation')).toHaveCount(1)
+  await expect(editor.activations).toHaveCount(1)
 
   // The alt: a frame with its operator, a guard per operand, around the two replies.
   const alt = editor.canvas.getByTestId('interaction-fragment')
   await expect(alt).toHaveCount(1)
-  await expect(alt.getByTestId('fragment-operator')).toHaveText('alt')
-  await expect(alt.getByTestId('fragment-guard')).toHaveText(['[paid]', '[else]'])
+  await expect(alt.getByRole('button')).toHaveText('alt')
+  await expect(await editor.guardsOf(alt)).toHaveText(['[paid]', '[else]'])
   const frame = await box(alt)
   expect(frame.y).toBeLessThan(arrows[2]!.y)
   expect(frame.y + frame.height).toBeGreaterThan(arrows[3]!.y + arrows[3]!.height)
@@ -124,7 +124,7 @@ test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two op
   await editor.openHistory()
   await page.reload()
   await expect(messages).toHaveText(['placeOrder()', 'new(customer)', 'confirmed', 'refused'])
-  await expect(editor.canvas.getByTestId('interaction-fragment').getByTestId('fragment-guard')).toHaveText(['[paid]', '[else]'])
+  await expect(await editor.guardsOf(editor.canvas.getByTestId('interaction-fragment'))).toHaveText(['[paid]', '[else]'])
 
   // The pictures draw it as the canvas does.
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
@@ -151,9 +151,9 @@ test('J107 A sequence diagram: lifelines, a call and its reply, an alt of two op
   await editor.newSequenceDiagram('Checkout again')
   await editor.importMermaid(mermaid)
   await expect(messages).toHaveText(['placeOrder()', 'new(customer)', 'confirmed', 'refused'])
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(3)
+  await expect(editor.lifelines).toHaveCount(3)
   await expect(messages.nth(1)).toHaveAttribute('data-kind', 'create')
-  await expect(editor.canvas.getByTestId('interaction-fragment').getByTestId('fragment-guard')).toHaveText(['[paid]', '[else]'])
+  await expect(await editor.guardsOf(editor.canvas.getByTestId('interaction-fragment'))).toHaveText(['[paid]', '[else]'])
   // The participants are the boxes of the model, not new ones.
   await expect(editor.cards).toHaveCount(3)
   expect(consoleErrors).toEqual([])
@@ -169,7 +169,7 @@ test('J107 Another tool\'s sequence diagram imported on any view is a sequence d
   await expect(page.getByRole('complementary', { name: 'Sequence' })).toBeVisible()
   await expect(editor.interactionMessages).toHaveText(['login()', 'token'])
   await expect(editor.interactionMessages.nth(1)).toHaveAttribute('data-kind', 'reply')
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(2)
+  await expect(editor.lifelines).toHaveCount(2)
   // "Customer" is the box there was, "Auth" a new one.
   await expect(editor.cards).toHaveCount(2)
 
@@ -193,7 +193,7 @@ test('J107 A message is dragged and a lifeline reordered with a finger', async (
   test.skip(!hasTouch, 'Touch runs on the tablet project only')
   await checkout(editor)
   const messages = editor.interactionMessages
-  await editor.fingerDragTo(messages.filter({ hasText: 'placeOrder()' }).getByTestId('message-label'), messages.filter({ hasText: 'new' }).getByTestId('message-label'))
+  await editor.fingerDragTo(editor.messageLabelOf(messages.filter({ hasText: 'placeOrder()' })), editor.messageLabelOf(messages.filter({ hasText: 'new' })))
   await expect(messages).toHaveText(['new', 'placeOrder()', 'confirmed', 'refused'])
   await editor.fingerDrag('Customer', { x: 450, y: 0 })
   await expect.poll(async () => (await box(editor.element('Customer'))).x).toBeGreaterThan((await box(editor.element('Shop'))).x)
@@ -208,13 +208,12 @@ test('J107 The bar over a selected lifeline lies over no message: a finger drags
   await editor.element('Customer').tap()
   const bar = page.getByRole('toolbar', { name: 'Selected card' })
   await expect(bar).toBeVisible()
-  const labels = editor.interactionMessages.getByTestId('message-label')
-  await expect(labels).toHaveCount(4)
-  await expect(async () => {
-    for (const label of await labels.all()) expect(await editor.apart(bar, label), `the bar lies over "${await label.textContent()}"`).toBe(true)
-  }).toPass()
   const messages = editor.interactionMessages
-  await editor.fingerDragTo(messages.filter({ hasText: 'placeOrder()' }).getByTestId('message-label'), messages.filter({ hasText: 'new' }).getByTestId('message-label'))
+  await expect(messages).toHaveCount(4)
+  await expect(async () => {
+    for (const message of await messages.all()) expect(await editor.apart(bar, editor.messageLabelOf(message)), `the bar lies over "${await message.textContent()}"`).toBe(true)
+  }).toPass()
+  await editor.fingerDragTo(editor.messageLabelOf(messages.filter({ hasText: 'placeOrder()' })), editor.messageLabelOf(messages.filter({ hasText: 'new' })))
   await expect(messages).toHaveText(['new', 'placeOrder()', 'confirmed', 'refused'])
   expect(consoleErrors).toEqual([])
 })

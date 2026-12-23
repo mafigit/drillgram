@@ -43,10 +43,10 @@ test('J116 Two interaction uses behind a decision, each opening into its sequenc
   await editor.addInteractionNode('Interaction Use', 'Refund', 'Refund')
   await editor.addUmlShape(library, 'Merge Node', 'Settled')
   await editor.addUmlShape(library, 'Activity Final Node', 'Done')
-  await expect(editor.activityNode('Paid?')).toHaveAttribute('data-node', 'DecisionNode')
+  await editor.expectNode(editor.element('Paid?'), 'DecisionNode')
   // An interaction use is a frame with "ref" in its corner and the interaction's name in it.
-  await expect(editor.interactionNode('Checkout')).toHaveAttribute('data-node', 'InteractionUse')
-  await expect(editor.interactionNode('Checkout').getByTestId('frame-tag')).toHaveText('ref')
+  await editor.expectNode(editor.element('Checkout'), 'InteractionUse')
+  await expect(await editor.interactionTagOf('Checkout')).toHaveText('ref')
   await expect(editor.element('Checkout').getByText('Checkout', { exact: true })).toBeVisible()
 
   for (let step = 0; step < 2; step++) await page.getByRole('button', { name: 'Zoom out' }).click()
@@ -92,7 +92,7 @@ test('J116 Two interaction uses behind a decision, each opening into its sequenc
   await tab('Order process').click()
   await page.reload()
   await expect(editor.notation).toHaveAccessibleName('Notation: UML interaction overview diagram')
-  await expect(editor.interactionNode('Refund')).toHaveAttribute('data-node', 'InteractionUse')
+  await editor.expectNode(editor.element('Refund'), 'InteractionUse')
   await expect(editor.umlRelationship('ControlFlow')).toHaveCount(6)
   // Zoomed out as before: on a tablet's screen the reloaded diagram reaches under the minimap.
   for (let step = 0; step < 2; step++) await page.getByRole('button', { name: 'Zoom out' }).click()
@@ -127,17 +127,17 @@ test('J116 An inline interaction shows its messages in its frame and opens into 
   await editor.addView('Order process', { empty: true })
   await editor.setNotation('UML interaction overview diagram')
   await editor.addInteractionNode('Inline Interaction', 'Refund inline', 'Refund')
-  await expect(editor.interactionNode('Refund inline')).toHaveAttribute('data-node', 'Interaction')
-  await expect(editor.interactionNode('Refund inline').getByTestId('frame-tag')).toHaveText('sd')
+  await editor.expectNode(editor.element('Refund inline'), 'Interaction')
+  await expect(await editor.interactionTagOf('Refund inline')).toHaveText('sd')
   // The interaction drawn small in its frame: a line per message, from lifeline to lifeline.
-  await expect(editor.interactionNode('Refund inline').getByTestId('inline-message')).toHaveText(['Shop → Customer: refund()', 'Customer → Shop: thanks'])
+  await expect(editor.element('Refund inline').getByRole('list', { name: 'Messages' }).getByRole('listitem')).toHaveText(['Shop → Customer: refund()', 'Customer → Shop: thanks'])
   await expect(editor.key).toContainText('Inline interaction: sd, its messages in its frame')
 
   // A message added to the interaction shows in the frame too.
   await page.getByRole('tab', { name: 'Refund', exact: true }).click()
   await editor.addMessage('Shop', 'Customer', 'Asynchronous message', 'receipt()')
   await page.getByRole('tab', { name: 'Order process', exact: true }).click()
-  await expect(editor.interactionNode('Refund inline').getByTestId('inline-message')).toHaveCount(3)
+  await expect(editor.element('Refund inline').getByRole('list', { name: 'Messages' }).getByRole('listitem')).toHaveCount(3)
 
   // The SVG and PlantUML write its lines too, as its frame shows them.
   const svg = await readFile(await (await editor.exportAs('SVG')).path(), 'utf8')
@@ -162,9 +162,9 @@ test("J116 Another tool's interaction overview imported from XMI: its nodes name
   await expect(report).not.toContainText('skipped')
   await report.getByRole('button', { name: 'Close' }).click()
   await expect(editor.notation).toHaveAccessibleName('Notation: UML interaction overview diagram')
-  await expect(editor.interactionNode('Checkout')).toHaveAttribute('data-node', 'InteractionUse')
-  await expect(editor.interactionNode('Refund')).toHaveAttribute('data-node', 'Interaction')
-  await expect(editor.interactionNode('Refund').getByTestId('inline-message')).toHaveText(['Shop → Customer: refund()'])
+  await editor.expectNode(editor.element('Checkout'), 'InteractionUse')
+  await editor.expectNode(editor.element('Refund'), 'Interaction')
+  await expect(editor.element('Refund').getByRole('list', { name: 'Messages' }).getByRole('listitem')).toHaveText(['Shop → Customer: refund()'])
   await expect(editor.umlRelationship('ControlFlow')).toHaveCount(3)
   // Each interaction it calls is a sequence diagram of its own beside it.
   await expect(tab('Checkout')).toHaveCount(1)
@@ -190,8 +190,8 @@ test("J116 Another tool's interaction overview imported from XMI: its nodes name
   await editor.newWorkspace('From XMI')
   const again = await editor.importXmi(xmi)
   await again.getByRole('button', { name: 'Close' }).click()
-  await expect(editor.interactionNode('Checkout')).toHaveAttribute('data-node', 'InteractionUse')
-  await expect(editor.interactionNode('Refund').getByTestId('inline-message')).toHaveText(['Shop → Customer: refund()'])
+  await editor.expectNode(editor.element('Checkout'), 'InteractionUse')
+  await expect(editor.element('Refund').getByRole('list', { name: 'Messages' }).getByRole('listitem')).toHaveText(['Shop → Customer: refund()'])
   await expect(editor.umlRelationship('ControlFlow')).toHaveCount(3)
   for (let step = 0; step < 2; step++) await page.getByRole('button', { name: 'Zoom out' }).click()
   await editor.drillDown('Checkout')

@@ -70,14 +70,14 @@ test('J146 A use case with a driver and an include comes in; a verification case
   // The concern its objective frames is a row of the case; one with a body shows it as { … }.
   await expect(drive.getByRole('list', { name: 'frames' }).getByRole('listitem')).toHaveText(['concern safety { … }'])
   await expect(editor.line('Drive Vehicle to Start Engine: «include» start engine')).toBeVisible()
-  await expect(editor.sysmlRelationship('Include').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(editor.sysmlRelationship('Include'), 'target', 'arrow')
 
   // Its actor stands in it, a stick figure: «actor» driver : Driver.
   await editor.drillDown('Drive Vehicle')
   const driver = editor.element('driver')
   await expect(driver.getByTestId('sysml-keyword')).toHaveText('«actor»')
-  await expect(driver.getByTestId('sysml-title')).toHaveText('driver : Driver')
-  await expect(driver.getByTestId('sysml-stick-figure')).toBeVisible()
+  await expect(editor.nameOf(driver)).toHaveText('driver : Driver')
+  await expect(await editor.stickFigureOf(driver)).toBeVisible()
   await editor.backTo('Overview')
   const original = await text(await editor.exportAs('SysML v2'))
   expect(original).toBe(MODEL)
@@ -113,8 +113,8 @@ test('J146 A use case with a driver and an include comes in; a verification case
   const before = (await seated.boundingBox())!
   expect(Math.abs(before.x - dot.x)).toBeLessThan(1)
   expect(before.y).toBeLessThan(dot.y)
-  const holderLine = (await editor.canvas.getByTestId('lifeline').first().boundingBox())!
-  const start = (await editor.interactionMessages.nth(1).getByTestId('message-line').boundingBox())!
+  const holderLine = (await editor.lifelines.first().boundingBox())!
+  const start = (await (await editor.messageLineOf(editor.interactionMessages.nth(1))).boundingBox())!
   expect(Math.abs(dot.x + dot.width / 2 - (holderLine.x + holderLine.width / 2))).toBeLessThan(2)
   expect(Math.abs(dot.y + dot.height / 2 - (start.y + start.height / 2))).toBeLessThan(2)
   await expect(editor.keyEntry('Event occurrence: a dot on its lifeline, where a message starts or ends at it')).toBeVisible()
@@ -139,7 +139,7 @@ test('J146 A use case with a driver and an include comes in; a verification case
   await expect(page.getByRole('tab', { name: 'Start up' })).toHaveAttribute('data-interaction', 'true')
   await editor.addSysml('Part', 'person', { type: 'Driver' })
   await editor.addSysml('Part', 'car', { type: 'Vehicle' })
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(2)
+  await expect(editor.lifelines).toHaveCount(2)
   await editor.addMessage('person', 'car', 'Asynchronous message', 'start of StartCmd')
   await expect(editor.interactionMessages).toHaveText(['start of StartCmd'])
   await expect(editor.element('car').getByTestId('sysml-keyword')).toHaveText('«part»')
@@ -188,7 +188,7 @@ test('J146 A message of no ends and one between nested parts are drawn on their 
 
   // The lifelines are the parts the messages run between, the nested ones too; not "vehicle".
   await expect(editor.interactionMessages).toHaveText(['setSpeed of SetSpeed', 'fuel'])
-  await expect(editor.canvas.getByTestId('lifeline')).toHaveCount(3)
+  await expect(editor.lifelines).toHaveCount(3)
   await expect(editor.canvas.getByRole('img', { name: 'Event occurrence fuelled of engine', exact: true })).toBeVisible()
   await expect(editor.canvas.getByRole('img', { name: 'Event occurrence sensed of controller', exact: true })).toBeVisible()
   // The event occurrence of the hand, a part of the driver's that is no lifeline: on the driver's lifeline.

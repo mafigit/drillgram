@@ -43,7 +43,7 @@ test('J105 Initial, Idle with a self-transition, Running with two regions, final
   await editor.connectTransition('Running', 'Done', { trigger: 'stop', effect: 'save()' })
   await expect(editor.relationship('stop / save()')).toHaveCount(1)
   await expect(editor.umlRelationship('Transition')).toHaveCount(3)
-  await expect(editor.umlRelationship('Transition').first().getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'arrow')
+  await editor.expectEndMark(editor.umlRelationship('Transition').first(), 'target', 'arrow')
 
   // A self-transition: drawn from Idle back onto Idle, with a guard. Its line loops out of the
   // card and back, beside it.

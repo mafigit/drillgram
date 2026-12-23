@@ -1,4 +1,3 @@
-import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 /** A robot of our own (J152's): a package of definitions, the robot's parts typed by them and connected through their ports. */
@@ -32,10 +31,6 @@ const ROBOT = `package Robots {
 
 /** The same robot typed with a slip on its third line: a part with no type after its colon. */
 const SLIPPED = ROBOT.replace('    port def DataPort;', '    part dataPort : ;')
-
-/** The size its text is drawn at on the screen, px: its own size at the canvas's zoom. */
-const screenFont = (text: Locator) =>
-  text.evaluate((element: HTMLElement) => parseFloat(getComputedStyle(element).fontSize) * (element.getBoundingClientRect().height / element.offsetHeight))
 
 // J153 A SysML model reads as SysML: docs/journeys.md#j153-a-sysml-model-reads-as-sysml
 test('J153 A slip in pasted SysML is mended in the dialog; the model comes in clear of the title row, its frames say their keywords', async ({ editor, page, consoleErrors }) => {
@@ -76,8 +71,8 @@ test('J153 A slip in pasted SysML is mended in the dialog; the model comes in cl
   await expect(editor.boundaryName).not.toContainText('[Box]')
 
   // A definition with ports only has nothing inside to open: no "has parts" mark; one with parts has it.
-  await expect(editor.element('Sensor').getByTestId('has-parts')).toHaveCount(0)
-  await expect(editor.element('Robot').getByTestId('has-parts')).toHaveCount(1)
+  await expect(await editor.hasParts('Sensor')).toHaveCount(0)
+  await expect(await editor.hasParts('Robot')).toHaveCount(1)
   // The key says what a definition's keyword is in words, nothing that reads as cut off.
   await expect(editor.keyPanel).not.toContainText('…')
 
@@ -88,7 +83,6 @@ test('J153 A slip in pasted SysML is mended in the dialog; the model comes in cl
   // The caret of what a part has from its definition is in the key.
   await expect(editor.keyPanel).toContainText('^')
   // Port names are read on the screen as it opens: 10 px or more.
-  await expect(editor.canvas.getByTestId('port-name')).not.toHaveCount(0)
-  for (const name of await editor.canvas.getByTestId('port-name').all()) expect(await screenFont(name), (await name.textContent()) ?? '').toBeGreaterThanOrEqual(10)
+  for (const { words, size } of await editor.sizesOnScreen('port names')) expect(size, words).toBeGreaterThanOrEqual(10)
   expect(consoleErrors).toEqual([])
 })

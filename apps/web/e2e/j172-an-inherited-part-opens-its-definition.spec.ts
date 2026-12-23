@@ -50,7 +50,7 @@ test('J172 Lines leave a part\'s ports around its cards; an inherited part\'s fo
   await editor.importSysml(ROBOT, 'robots.sysml')
   await editor.drillDown('Robots')
   await editor.drillDown('Robot')
-  await expect(editor.element('controller').getByTestId('sysml-title')).toHaveText('^controller : Controller')
+  await expect(editor.nameOf(editor.element('controller'))).toHaveText('^controller : Controller')
 
   // Routed around the cards: the supply's lines to the ports inside the sensing part cross none
   // of the cards that hold no other, the supply they start from among them.

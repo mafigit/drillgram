@@ -1336,6 +1336,52 @@ export class DiagramEditor {
     return (await this.drawn(thing)).locator(sign === 'artifact-sign' ? '[data-uml-card] > path[stroke-width="1.2"]' : `[data-${sign}]`)
   }
 
+  /** What stands in the corner of an interaction's frame: "ref" or "sd". */
+  async interactionTagOf(name: string): Promise<Locator> {
+    const card = this.element(name)
+    return this.paints ? (await this.drawn(card)).locator('[data-interaction-node] > [data-part=keywords]') : card.getByTestId('frame-tag')
+  }
+
+  /** The sign that opens a box, by its name: a square in a square with a dot where it has parts, else a magnifier. */
+  async expectOpenSign(name: string, sign: 'parts' | 'magnifier'): Promise<void> {
+    const parts = sign === 'parts' ? 1 : 0
+    const button = this.openButton(name)
+    await expect(button).toHaveCount(1)
+    const drawn = this.paints ? (await this.drawn(this.element(name))).locator('[data-part=open]') : button
+    await expect(drawn.locator(this.paints ? 'rect + rect' : 'svg.lucide-square-square'), 'A square in a square').toHaveCount(parts)
+    await expect(drawn.locator(this.paints ? 'circle + path' : 'svg.lucide-zoom-in'), 'A magnifier').toHaveCount(1 - parts)
+    await expect(await this.hasParts(name), 'The dot of what has parts').toHaveCount(parts)
+  }
+
+  /** How the compartments of a class are drawn: the name, the attributes, the operations under each other; all inside the card; how wide the line over the operations is. */
+  async compartmentsOf(card: Locator): Promise<{ order: boolean; inside: boolean; line: number }> {
+    const [drawn, name, box] = [this.paints ? await this.drawn(card) : this.shapeOf(card), await this.nameDrawnOf(card), await card.elementHandle()]
+    const parts = this.paints ? ['[data-compartment=attributes]', '[data-compartment=operations]', '[data-compartment=operations] > line'] : ['[aria-label=Attributes]', '[aria-label=Operations]', '[aria-label=Operations]']
+    return drawn.evaluate((node, { parts, name, box }) => {
+      const [card, title, attributes, operations] = [box!, name!, node.querySelector(parts[0]!)!, node.querySelector(parts[1]!)!].map((part) => part.getBoundingClientRect())
+      const line = node.querySelector(parts[2]!)!
+      const { stroke, strokeWidth, borderTopWidth } = getComputedStyle(line)
+      return {
+        order: title!.bottom <= attributes!.top + 1 && attributes!.bottom <= operations!.top + 1,
+        inside: operations!.bottom <= card!.bottom + 1 && attributes!.left >= card!.left - 1,
+        line: line instanceof SVGElement ? (stroke === 'none' ? 0 : parseFloat(strokeWidth)) : parseFloat(borderTopWidth),
+      }
+    }, { parts, name: await name.elementHandle(), box })
+  }
+
+  /** How large the keywords on all cards, or the names beside all ports, are drawn on the screen: px of it, by their words. */
+  async sizesOnScreen(what: 'keywords' | 'port names'): Promise<{ words: string; size: number }[]> {
+    const painted = { keywords: '[data-sysml-card] > [data-part=keywords]', 'port names': ':is([data-sysml-port], [data-uml-port]) > [data-part=title]' }
+    const drawn = this.paints ? this.canvas.locator(this.parts.painting!).locator(painted[what]) : this.canvas.getByTestId(what === 'keywords' ? 'sysml-keyword' : 'port-name')
+    await expect(drawn, `There are ${what}`).not.toHaveCount(0)
+    return drawn.evaluateAll((all) =>
+      all.map((text) => {
+        const scale = text instanceof SVGGraphicsElement ? text.getScreenCTM()!.a : text.getBoundingClientRect().height / (text as HTMLElement).offsetHeight
+        return { words: text.textContent ?? '', size: parseFloat(getComputedStyle(text).fontSize) * scale }
+      }),
+    )
+  }
+
   /** An interface a card or a port offers with a ball, or asks for with a socket, by its name. */
   async expectInterface(card: Locator, way: 'provided' | 'required', name: string): Promise<void> {
     if (this.paints) await expect((await this.drawn(card)).locator(`[data-uml-${way}]`), `The interface ${way}`).toHaveAttribute(`data-uml-${way}`, name)
@@ -1367,9 +1413,15 @@ export class DiagramEditor {
   }
 
   /** These words stand beside an end of a line: its multiplicity, its role, its guard. */
-  async expectEndSays(line: Locator, end: 'source' | 'target', words: string): Promise<void> {
+  async expectEndSays(line: Locator, end: 'source' | 'target', words: string | RegExp): Promise<void> {
     if (!this.paints) return expect(line.getByTestId(`uml-end-${end}`), `Beside its ${end}`).toContainText(words)
     await expect((await this.drawn(line)).locator(`[data-part=${end}][data-uml-end-text]`).filter({ hasText: words }), `Beside its ${end}`).toHaveCount(1)
+  }
+
+  /** All the words beside this end of these lines, in no order. */
+  async wordsAtEnds(lines: Locator, end: 'source' | 'target'): Promise<string[]> {
+    const all = await Promise.all((await lines.all()).map(async (line) => (this.paints ? (await this.drawn(line)).locator(`[data-part=${end}][data-uml-end-text]`) : line.getByTestId(`uml-end-${end}`).locator('text')).allTextContents()))
+    return all.flat().map((words) => words.trim())
   }
 
   /** The arrows on a line for what flows along it (SysML), each the way it goes: 'forward', 'back'. */
@@ -1390,12 +1442,13 @@ export class DiagramEditor {
     await expect((await this.drawn(port)).locator('[data-port-direction]'), 'Its arrow').toHaveAttribute('data-port-direction', direction === 'in' ? inwards : outwards!)
   }
 
-  /** The sign a card is drawn as, or that is drawn on it, is that of this node: of an activity, an interaction overview or of SysML. */
+  /** The sign a card is drawn as, or that is drawn on it, is that of this node: of an activity, an interaction overview or of SysML. An 'Action' has none: it is a card as any. */
   async expectNode(card: Locator, metaclass: string): Promise<void> {
     if (!this.paints) return expect(card.getByTestId(/^(activity|interaction|sysml)-node$/), 'The node').toHaveAttribute('data-node', metaclass)
     // A control node of SysML is drawn by UML's sign for it: what it is stands around that.
+    await expect(await this.drawn(card), 'It is drawn').toHaveCount(1)
     const drawn = (await this.drawn(card)).locator(':is([data-activity-node], [data-interaction-node], [data-sysml-node])').first()
-    await expect.poll(() => drawn.evaluateAll((signs) => (signs as SVGElement[]).map(({ dataset }) => dataset.sysmlNode ?? dataset.interactionNode ?? dataset.activityNode)), 'The node').toEqual([metaclass])
+    await expect.poll(() => drawn.evaluateAll((signs) => (signs as SVGElement[]).map(({ dataset }) => dataset.sysmlNode ?? dataset.interactionNode ?? dataset.activityNode)), 'The node').toEqual(metaclass === 'Action' ? [] : [metaclass])
   }
 
   /** UML's rake, in the corner of an action that calls an activity. */
@@ -1868,16 +1921,6 @@ export class DiagramEditor {
     if (interaction !== undefined) await form.getByRole('combobox', { name: 'Interaction' }).selectOption({ label: interaction })
     await form.getByRole('button', { name: 'Add', exact: true }).click()
     return this.element(name)
-  }
-
-  /** The frame of an interaction use or an inline interaction (J116) on its card: `data-node` says its metaclass. */
-  interactionNode(name: string): Locator {
-    return this.element(name).getByTestId('interaction-node')
-  }
-
-  /** The sign of a node of a UML activity (J106) on its card: `data-node` says its metaclass. */
-  activityNode(name: string): Locator {
-    return this.element(name).getByTestId('activity-node')
   }
 
   /** The relationships on the canvas that are UML relationships of a metaclass (J89). */
@@ -2862,6 +2905,41 @@ export class DiagramEditor {
     await expect(this.page.getByRole('complementary', { name: 'Timing' })).toBeVisible()
   }
 
+  /** The lifelines of the open sequence (J97, J107), left to right: a dashed line down from each card. */
+  get lifelines(): Locator {
+    return this.paints ? this.canvas.locator(`${this.parts.painting} [data-piece^="lifeline:"]`) : this.canvas.getByTestId('lifeline')
+  }
+
+  /** The activations on them (J107): from a call to its reply. */
+  get activations(): Locator {
+    return this.paints ? this.canvas.locator(`${this.parts.painting} [data-piece^="activation:"]`) : this.canvas.getByTestId('activation')
+  }
+
+  /** The arrow of a message, of a sequence or of a timing diagram. */
+  async messageLineOf(message: Locator): Promise<Locator> {
+    return this.paints ? (await this.drawn(message)).locator('> path').first() : message.getByTestId(/^(sequence|message|timing-message)-line$/)
+  }
+
+  /** What a message says, with its ground: where a hand takes it. */
+  messageLabelOf(message: Locator): Locator {
+    return this.paints ? message.locator(this.parts.labelGround) : message.getByTestId(/^(sequence|message)-label$/)
+  }
+
+  /** The guards in a combined fragment (J107), each in brackets. */
+  async guardsOf(fragment: Locator): Promise<Locator> {
+    return this.paints ? (await this.drawn(fragment)).locator('text[data-part=guard]') : fragment.getByTestId('fragment-guard')
+  }
+
+  /** The states a band of a timing diagram (J115) names at their levels, or the values in it. */
+  async statesOf(timeline: Locator): Promise<Locator> {
+    return this.paints ? (await this.drawn(timeline)).locator('text[data-part=level], text[data-part=value]') : timeline.getByTestId(/^(state-name|timeline-value)$/)
+  }
+
+  /** The bar of a constraint of a timing diagram (J115), from its first time to its last. */
+  async constraintBarOf(constraint: Locator): Promise<Locator> {
+    return this.paints ? (await this.drawn(constraint)).locator('path') : constraint.getByTestId('time-constraint-line')
+  }
+
   /** The bands of the open timing diagram, top to bottom (J115): `data-style` says state or value. */
   get timelines(): Locator {
     return this.canvas.getByTestId('timeline')
@@ -2988,8 +3066,8 @@ export class DiagramEditor {
 
   /** Drag a message of the open sequence diagram onto the row of another, by their texts. */
   async dragMessage(text: string, ontoText: string): Promise<void> {
-    const from = await centre(this.interactionMessages.filter({ hasText: text }).getByTestId('message-label'))
-    const to = await centre(this.interactionMessages.filter({ hasText: ontoText }).getByTestId('message-label'))
+    const from = await centre(this.messageLabelOf(this.interactionMessages.filter({ hasText: text })))
+    const to = await centre(this.messageLabelOf(this.interactionMessages.filter({ hasText: ontoText })))
     await this.page.mouse.move(from.x, from.y)
     await this.page.mouse.down()
     await this.page.mouse.move(from.x, (from.y + to.y) / 2, { steps: 4 })

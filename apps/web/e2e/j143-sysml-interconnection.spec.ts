@@ -73,16 +73,16 @@ test('J143 A vehicle imported onto an interconnection view: its ports connected 
   await editor.drillDown('VehicleModel')
   await expect(editor.notation).toHaveAccessibleName('Notation: SysML interconnection view')
   await expect(editor.element('FuelLine').getByTestId('sysml-keyword')).toHaveText('«interface def»')
-  await expect(editor.element('demand').getByTestId('port-name')).toHaveText('demand : ~FuelPort')
+  await expect(await editor.portNameOf(editor.element('demand'))).toHaveText('demand : ~FuelPort')
 
   // Inside Vehicle: its parts, their ports on their borders with the arrows of their directions,
   // the interface between the right ports. What runs on into the powertrain comes to its card.
   await editor.drillDown('Vehicle')
   await expect(editor.notation).toHaveAccessibleName('Notation: SysML interconnection view')
   for (const name of ['tank', 'powertrain', 'wheels']) await expect(editor.element(name)).toBeVisible()
-  await expect(editor.element('fuelOut').getByTestId('port-direction')).toHaveAttribute('data-direction', 'out')
-  await expect(editor.element('fuelIn').getByTestId('port-direction')).toHaveAttribute('data-direction', 'in')
-  await expect(editor.element('fuelIn').getByTestId('port-name')).toHaveText('fuelIn : ~FuelPort')
+  await editor.expectPortDirection(editor.element('fuelOut'), 'out', editor.element('tank'))
+  await editor.expectPortDirection(editor.element('fuelIn'), 'in', editor.element('powertrain'))
+  await expect(await editor.portNameOf(editor.element('fuelIn'))).toHaveText('fuelIn : ~FuelPort')
   const iface = editor.sysmlRelationship('InterfaceUsage')
   await expect(iface).toHaveAccessibleName('fuelOut to fuelIn: «interface» : FuelLine')
   expect(await runsBetween(editor, iface, editor.element('fuelOut'), editor.element('fuelIn'))).toBe(true)
@@ -104,7 +104,7 @@ test('J143 A vehicle imported onto an interconnection view: its ports connected 
   expect(await runsBetween(editor, torque, editor.element('output'), editor.element('hub'))).toBe(true)
   const flow = editor.sysmlRelationship('FlowUsage')
   await expect(flow).toHaveAccessibleName('fuelOut to inlet: of Fuel')
-  await expect(flow.getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'filled-arrow')
+  await editor.expectEndMark(flow, 'target', 'filled-arrow')
   expect(await runsBetween(editor, flow, editor.element('fuelOut'), editor.element('inlet'))).toBe(true)
   await expect(editor.keyEntry('Flow: of Item, the arrow the way it flows')).toBeVisible()
   await expect(editor.keyEntry('Binding: = , both ends the same')).toBeVisible()
@@ -195,8 +195,8 @@ test('J143 A connection of three ends is a diamond with a line to each end; a fl
 
   // The n-ary connection: its junction a diamond, its name and type beside it, a line to each end.
   const circuit = editor.element('circuit')
-  await expect(circuit.getByTestId('sysml-node')).toHaveAttribute('data-node', 'ConnectionUsage')
-  await expect(circuit.getByTestId('junction-name')).toHaveText('circuit : Circuit')
+  await editor.expectNode(circuit, 'ConnectionUsage')
+  await expect(editor.junctionNameOf(circuit)).toHaveText('circuit : Circuit')
   await expect(editor.sysmlRelationship('EndFeatureMembership')).toHaveCount(3)
   for (const end of ['fuelOut', 'fuelIn', 'coolant']) {
     const line = editor.line(`circuit to ${end}`)
@@ -210,9 +210,7 @@ test('J143 A connection of three ends is a diamond with a line to each end; a fl
   // The flow and the message the connection carries: said on its line, a small arrow each the way it runs.
   const feed = editor.line('fuelOut to fuelIn: feed; flow of Fuel; message of Ping')
   await expect(feed).toHaveAttribute('data-sysml', 'ConnectionUsage')
-  await expect(feed.getByTestId('sysml-flow')).toHaveCount(2)
-  await expect(feed.getByTestId('sysml-flow').first()).toHaveAttribute('data-direction', 'forward')
-  await expect(feed.getByTestId('sysml-flow').last()).toHaveAttribute('data-direction', 'back')
+  await expect.poll(() => editor.flowsAlong(feed)).toEqual(['forward', 'back'])
   await expect(editor.keyEntry('Flow on a connection: its item on the line, a small arrow the way it flows')).toBeVisible()
 
   // Exported unedited: as it came in, byte for byte.
@@ -243,7 +241,7 @@ test('J143 A connection of three ends is a diamond with a line to each end; a fl
   await page.keyboard.type('Oil')
   await page.keyboard.press('Enter')
   const fed = editor.line('fuelOut to fuelIn: feed; flow of Diesel; flow of Oil')
-  await expect(fed.getByTestId('sysml-flow')).toHaveCount(2)
+  await expect.poll(() => editor.flowsAlong(fed)).toHaveLength(2)
 
   await editor.backTo('Overview')
   const edited = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
@@ -288,13 +286,13 @@ test('J143 A connection of three named ends carries fuel between two of them: dr
 
   // The diamond says its name, multiplicity and the flow; each end's line its multiplicity and name.
   const circuit = editor.element('circuit')
-  await expect(circuit.getByTestId('junction-name')).toHaveText('circuit[1]; flow of Fuel')
+  await expect(editor.junctionNameOf(circuit)).toHaveText('circuit[1]; flow of Fuel')
   const supply = editor.line('circuit to fuelOut: [1] supply')
   const demand = editor.line('circuit to fuelIn: demand')
   // The fuel leaves the tank's end toward the diamond, and comes from it to the engine's.
-  await expect(supply.getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'back')
-  await expect(demand.getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'forward')
-  await expect(editor.line('circuit to coolant').getByTestId('sysml-flow')).toHaveCount(0)
+  await expect.poll(() => editor.flowsAlong(supply)).toEqual(['back'])
+  await expect.poll(() => editor.flowsAlong(demand)).toEqual(['forward'])
+  await expect.poll(() => editor.flowsAlong(editor.line('circuit to coolant'))).toHaveLength(0)
 
   // Exported unedited: as it came in, byte for byte.
   await editor.backTo('Overview')
@@ -309,7 +307,7 @@ test('J143 A connection of three named ends carries fuel between two of them: dr
   await expect(page.getByRole('textbox', { name: 'End multiplicity' })).toHaveValue('1')
   await page.getByRole('textbox', { name: 'End multiplicity' }).fill('0..1')
   await page.getByRole('textbox', { name: 'End multiplicity' }).press('Enter')
-  await expect(editor.line('circuit to fuelOut: [0..1] supply').getByTestId('sysml-flow')).toHaveCount(1)
+  await expect.poll(() => editor.flowsAlong(editor.line('circuit to fuelOut: [0..1] supply'))).toHaveLength(1)
   await editor.backTo('Overview')
   const edited = await readFile(await (await editor.exportAs('SysML v2')).path(), 'utf8')
   expect(edited).toBe(NAMED_RIG.replace('[1] supply', '[0..1] supply'))
@@ -342,7 +340,7 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
   await editor.addExisting('engine')
   await editor.addExisting('transmission')
   const powertrain = editor.element('powertrain')
-  await expect(powertrain.locator('[data-container="true"]')).toHaveCount(1)
+  await expect(editor.shapeOf(powertrain)).toHaveAttribute('data-container', 'true')
   for (const name of ['engine', 'transmission', 'inlet', 'shaft']) expect(await liesIn(editor.element(name), powertrain), name).toBe(true)
   expect(await liesIn(editor.element('tank'), powertrain)).toBe(false)
   // The lines run to the parts in it now: the flow to the engine's inlet, the shaft to the transmission's input.

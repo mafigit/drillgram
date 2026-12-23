@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PagePicture } from '../livePicture'
 import type { LivePicture } from '../livePicture'
 import { Painter, pageColour } from '../painter'
@@ -28,6 +28,7 @@ function painter() {
       return painter.show()
     },
     look: painter.look.bind(painter),
+    stop: () => painter.stop(),
   }
   return { host, it, shown: () => idsIn(host) }
 }
@@ -125,6 +126,108 @@ describe('the painter', () => {
     it.show([{ ...piece('same', 0, 0), data: { fill: 'blue' } }])
     expect(host.children).toHaveLength(1)
     expect(host.children[0]!.getAttribute('data-fill')).toBe('blue')
+  })
+
+  describe('at another level', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] }))
+    afterEach(() => vi.useRealTimers())
+    const field = (columns: number, rows: number) => Array.from({ length: columns * rows }, (_, at) => piece(String(at), (at % columns) * 50, Math.floor(at / columns) * 40, 40, 30, [run(`N${at}`, 15), run(`says ${at}`, 11)]))
+    /** The pieces that say their small print. */
+    const near = (host: Element) => [...host.children].filter((child) => child.textContent!.includes('says')).map((child) => Number(child.getAttribute('data-piece')))
+    const off = (id: number, columns: number, middle: { x: number; y: number }) => {
+      const across = Math.max(0, Math.abs((id % columns) * 50 + 20 - middle.x) - 20)
+      const down = Math.max(0, Math.abs(Math.floor(id / columns) * 40 + 15 - middle.y) - 15)
+      return Math.hypot(across, down)
+    }
+
+    it('draws what is there anew over some frames, nearest the middle first, and leaves each as it was until then', () => {
+      const { it, host, shown } = painter()
+      const pieces = field(20, 20)
+      it.show(pieces)
+      it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+      // What comes into the window is there at once.
+      expect(near(host)).toHaveLength(400)
+      const order = shown()
+      it.look({ x: 0, y: 0, zoom: 0.39 }, canvas)
+      const middle = { x: 500 / 0.39, y: 400 / 0.39 }
+      const left = [near(host).length]
+      for (; vi.getTimerCount() > 0 && left.length < 100; left.push(near(host).length)) {
+        expect(shown()).toEqual(order)
+        const old = new Set(near(host))
+        const done = order.map(Number).filter((id) => !old.has(id))
+        expect(Math.max(...done.map((id) => off(id, 20, middle)))).toBeLessThanOrEqual(Math.min(...[...old].map((id) => off(id, 20, middle))))
+        vi.advanceTimersToNextFrame()
+      }
+      expect(left[0]).toBeLessThan(400)
+      expect(left[0]).toBeGreaterThan(200)
+      expect(left.at(-1)).toBe(0)
+      // Never more at once than a frame has room for.
+      expect(left.length).toBeGreaterThan(4)
+      expect(Math.max(...left.slice(1).map((now, at) => left[at]! - now))).toBeLessThanOrEqual(100)
+      expect(shown()).toEqual(order)
+      expect(host.querySelectorAll('rect')).toHaveLength(400)
+    })
+
+    it('keeps what still is as it was, when the view turns back halfway', () => {
+      const { it, host } = painter()
+      it.show(field(20, 20))
+      it.look({ x: 0, y: 0, zoom: 0.41 }, canvas)
+      const before = [...host.children]
+      it.look({ x: 0, y: 0, zoom: 0.39 }, canvas)
+      vi.advanceTimersToNextFrame()
+      const waiting = near(host)
+      it.look({ x: 0, y: 0, zoom: 0.41 }, canvas)
+      for (let i = 0; i < 100; i++) vi.advanceTimersToNextFrame()
+      expect(near(host)).toHaveLength(400)
+      expect(waiting.length).toBeGreaterThan(100)
+      for (const id of waiting) expect(host.children[id]).toBe(before[id])
+    })
+
+    it('has all that is in the window at once, wherever the view goes meanwhile, in the order of the picture, and in the end what is painted anew', () => {
+      let halfway = 0
+      for (let seed = 0; seed < 12; seed++) {
+        const draw = drawsOf(seed)
+        const { it, host, shown } = painter()
+        // Close together, so that many are in sight.
+        let pieces = Array.from({ length: 700 }, (_, at) => piece(String(at), draw(45) * 50, draw(35) * 50, 40, 30, [run(`N${at}`, 15), run(`says ${at}`, 11)]))
+        it.show(pieces)
+        let camera = { x: -draw(1000), y: -draw(1000), zoom: 1 }
+        for (let step = 0; step < 8; step++) {
+          camera = { x: camera.x + draw(500) - 250, y: camera.y + draw(400) - 200, zoom: [0.7, 0.41, 0.39, 0.3][draw(4)]! }
+          it.look(camera, canvas)
+          if (draw(5) === 0) {
+            pieces = pieces.map((one) => (draw(30) ? one : { ...one, data: { step: String(step) } }))
+            it.show(pieces)
+          }
+          for (let frames = draw(4); frames > 0; frames--) vi.advanceTimersToNextFrame()
+          if (vi.getTimerCount() > 0) halfway++
+          const order = shown().map(Number)
+          expect(order).toEqual([...new Set(order)].sort((a, b) => a - b))
+          const there = new Set(order)
+          const missing = pieces.filter(({ id, box }) => !there.has(Number(id)) && box.x * camera.zoom + camera.x < canvas.width && (box.x + 40) * camera.zoom + camera.x > 0 && box.y * camera.zoom + camera.y < canvas.height && (box.y + 30) * camera.zoom + camera.y > 0)
+          expect(missing, `seed ${seed}, step ${step}`).toEqual([])
+          const old = [...host.children].filter((child) => pieces[Number(child.getAttribute('data-piece'))]!.data?.step !== (child.getAttribute('data-step') ?? undefined))
+          expect(old, `seed ${seed}, step ${step}`).toEqual([])
+        }
+        for (let i = 0; i < 60; i++) vi.advanceTimersToNextFrame()
+        const anew = painter()
+        anew.it.show(pieces)
+        anew.it.look(camera, canvas)
+        for (let i = 0; i < 60; i++) vi.advanceTimersToNextFrame()
+        expect(host.innerHTML, `seed ${seed}`).toBe(anew.host.innerHTML)
+      }
+      expect(halfway).toBeGreaterThan(25)
+    })
+
+    it('draws nothing more once it is told to stop', () => {
+      const { it, host } = painter()
+      it.show(field(20, 20))
+      it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+      it.look({ x: 0, y: 0, zoom: 0.39 }, canvas)
+      it.stop()
+      expect(vi.getTimerCount()).toBe(0)
+      expect(host.children).toHaveLength(400)
+    })
   })
 
   it('has in the page, whatever became of the picture and wherever the view went, what is painted anew then', () => {

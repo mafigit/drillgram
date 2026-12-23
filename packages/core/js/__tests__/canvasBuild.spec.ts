@@ -13,7 +13,7 @@ import { SMALL_FUNCTIONS, functionsOf, moduleOf, pathsIn } from './builds'
 /** What it answers beside the small build: `CanvasCore` of js/index.ts, function for function. */
 const CANVAS_FUNCTIONS = [
   'log_fill',
-  ...['picture_keep', 'picture_pieces', 'picture_hit', 'picture_free', 'picture_kept'],
+  ...['picture_keep', 'picture_pieces', 'picture_hit', 'picture_held', 'picture_free', 'picture_kept'],
   ...['session_open', 'session_free', 'session_set', 'session_state', 'session_shown', 'session_event', 'session_look', 'session_noted', 'session_kept'],
   ...['canvas_rule', 'text_layout', 'text_roles'],
 ]

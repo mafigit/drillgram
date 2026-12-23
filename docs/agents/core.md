@@ -103,6 +103,7 @@ says when the core cannot go on:
 | What | The change | The outbox and the log | The page |
 |---|---|---|---|
 | The core refuses a change (`odd`, `unported`; `ChangeRefused`) | Not made; the history is the object it was | As they were; the log goes on | A card, "Drillgram could not make this change. Everything is as it was."; an agent's tool or a dialog that asked (`dispatchSaved`) gets these words as its error |
+| What the browser kept from before the server (`bring`, J61) has such a change | None of them is made: the core tries them all first | As they were | The same card; it is offered still |
 | The log that is opened holds what the core cannot read (`LogUnreadable`) | | Neither is touched | A card and "This workspace needs a newer Drillgram"; "Try again" loads the page (`CannotRead`) |
 | Such an entry arrives later (`onUnported`) | What is not written stays | The outbox stays; nothing is written any more | The same, and the editor closes |
 | The core breaks: a trap, or an answer that is none (`CoreBroken`, `onBroken`) | The one it broke over is lost: it was never in the outbox | The outbox stays as it was saved last | The editor closes, a card and "Drillgram had to stop" (`CoreBroke`); "Try again" opens the workspace on a new core, which sends what waits |
@@ -110,6 +111,36 @@ says when the core cannot go on:
 What waits is sent when the workspace is opened again, by the ordinary rules: ids keep a change from
 being there twice, and what somebody else wrote first wins (`conflict`). A guest keeps no outbox, as
 without the core. A session is left before the editor closes. J191 is the journey.
+
+**What it costs** (2026-12-23, Chromium, the built app without a server; 2,006 boxes, 591 views, a log of
+200 changes; medians of twelve rounds taken in turn): the same as without it. Open 349 ms on the core,
+405 without; the end of a drag 41 and 47; undo 43 and 42; a label changed 36 and 34. On a busier machine
+(load 34) the core was 4 to 5 ms behind in each change and 40 in opening, 640 ms and 600: that is the
+way across: the log as text into the core, the workspace as text back once and what a change made
+other after that, and the client's copy of it put together. Before the copies of a workspace shared
+their parts ([below](#what-a-change-costs-119)) opening took 1.1 s where it took 0.3 without the core.
+
+### What still asks the model's reducer
+
+With the flag on the log no longer applies a change in TypeScript. What does (2026-12-23), and what it
+would need of the core. `log_try {log, event, view}`, a change made on the log's workspace and thrown
+away again, with one view of it as the answer, would do for the first four: the reducer is in the small
+build and the workspace behind the handle, so it is a function on `boundary.rs`'s terms.
+
+| Where | What it asks | What it needs |
+|---|---|---|
+| `components/canvas/cardPlace.ts` | where the card of a box about to be added lands | `log_try` |
+| `components/canvas/cardResize.ts` | whether a size is taken | `log_try`; asked at every step of a drag, so measure it |
+| `lib/agentEditor.ts` (`resize_box`, `move_boxes`) | whether the change is taken as asked | `log_try`; later the core's session (`session_tool`), in the full build |
+| `lib/iconPick.ts` (`describeEvent`) | the words of a change before it is made | `log_try` with the words (`src/describe.rs`, in the small build) |
+| `openView` in `DiagramEditor.vue`, `session/session.ts`, `agentEditor.ts`, `export/viewKey.ts` | a view opened, which is no change | a function for `boxes::open_view` (in the small build) that answers with one view: the editor asks at each change |
+| `workers/landscape.worker.ts` (`lib/landscapes.ts`) | the log of another workspace replayed, and its people and systems | the small core loaded in the worker, a history opened on the log, and `landscapeOf`, which is not ported |
+| `session/memoryStore.ts` | a history of a session without an editor | `history_open`, `history_do`; one core for the tests that use it |
+| `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | `src/tutorial/` has the courses; only the full build does (1 MB), so it waits for a later load |
+| `lib/localWorkspace.ts` | `parseHistory` of what an old version kept in the browser | `history_open`; read once, and not worth it alone |
+| `viewer/readOnlyStore.ts` | nothing: `startHistory` applies no change | the viewer holds no core and needs none |
+| `lib/workspaceLog.ts`, `lib/coreBeside.ts` | the log without the flag | go with the flag |
+| `lib/modelBeside.ts` | the check of the journeys' builds | stays as long as the model decides |
 
 ## The rule: the reference decides
 
@@ -738,6 +769,13 @@ alike, so that a change to one is made to both:
   `framed_as_before` and to the model's `framedAsBefore`.
 - What a pass needs of the whole workspace (the ports by their boxes, the views before) is made once
   for all views.
+- A copy of a workspace copies no box, line or view: `Workspace` holds each as a `Shared<T>`
+  (`src/shared.rs`, an `Arc` read and changed like the part itself), as the reference's objects are
+  shared by its states. The first change to one that is shared copies that one, and so does every
+  `&mut` of it, also where nothing changes then: look before you ask for one, in a loop over all
+  views above all. Two that are the same `Shared` are alike without a look inside, which is how
+  `kept_clear_of_frames` finds what a change touched. Before that a log of 200 changes to 2,000
+  boxes took 1.5 s to open in the browser, nearly all of it copies; now 0.3 s.
 
 What is written down takes some 120 kB for 2,000 boxes in the core, 60 kB in the model. In the core
 a workspace shares it with the one it was made from; the states a history keeps for undo let go of
@@ -748,6 +786,8 @@ Tests that count, since time depends on what else the machine does: `src/work.rs
 compiles to nothing outside of the Rust tests) and the model's `largeWorkspaces.spec.ts` make every
 plain change on a workspace and on one four times as large, and fail where that is much more than
 four times the work. A new search or pass through all boxes, lines or views calls `did`.
+`a_change_copies_only_what_it_changes` there makes the same changes and counts the parts that are
+other ones in memory afterwards: 12 at most.
 
 ## The log of a workspace (#120, stage 2.5)
 
@@ -1516,7 +1556,7 @@ unless left out:
 | | `cargo build …` | In it | whole | gzip | brotli |
 |---|---|---|---|---|---|
 | `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 1.77 MB | 573 kB | |
-| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.84 MB | 3,298 kB | |
+| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.93 MB | 3,324 kB | |
 
 The small one is what the web app is to load at once when it runs on the core (stage 3). It has a
 budget (`js/__tests__/small.spec.ts`: 600 kB with gzip, 1,800 whole; the offline copy takes at most 2

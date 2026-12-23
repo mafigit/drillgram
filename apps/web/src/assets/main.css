@@ -2013,6 +2013,11 @@
   height: 18px;
 }
 
+/* It has no picture to be as wide as. */
+.object-card.is-code .card-icon-placeholder {
+  width: 18px;
+}
+
 .code-badge {
   display: grid;
   width: 18px;

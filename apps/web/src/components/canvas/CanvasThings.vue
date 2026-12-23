@@ -29,7 +29,7 @@ const props = defineProps<{
   chosen: ReadonlySet<string>
   /** What else is chosen, by its piece's id: a line to the frame, a part of a sequence or a timing diagram. */
   picked?: string
-  /** The step of a flow that is on, by its piece's id. */
+  /** The step of a flow that is on, by its piece's id: a message, or the line it goes along. */
   current?: string
   /** The id of what a screen reader is told of the keys on a card. */
   keys: string
@@ -133,13 +133,14 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
     <g
       v-for="{ id, piece, handle: is, d, label } in lines"
       :key="piece.id"
-      v-memo="[piece, is.role, chosen.has(id)]"
+      v-memo="[piece, is.role, chosen.has(id), current === piece.id]"
       :data-for="piece.id"
       class="canvas-line"
       :class="{ selected: chosen.has(id), 'is-held': is.pointer }"
       v-bind="{ ...said(is, 'line-keys'), ...dataOf(piece) }"
       :data-id="piece.of === 'line' ? id : undefined"
       :data-pick="piece.of === 'frameLine' && is.pointer ? piece.id : undefined"
+      :data-current="current === piece.id || undefined"
       :data-testid="piece.of === 'line' ? 'relationship' : 'boundary-relationship'"
     >
       <path class="canvas-line-hit" :d="d" />
@@ -194,6 +195,8 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
         <p v-else class="canvas-words" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
       </template>
       <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
+      <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
+      <span v-if="nodes.has(id)" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
       <Button v-if="nodes.get(id)?.data.svg" variant="outline" size="xs" class="card-convert absolute top-full left-1/2 z-10 mt-[5px] -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm" :title="actions?.frozenWhy?.value ?? (actions?.locked.value ? 'Unlock the diagram to convert it' : 'Make it a shape of ours: pick which')" :disabled="actions?.locked.value" @click.stop="actions?.changeKind(id)" @dblclick.stop>
         <ShapesIcon aria-hidden="true" />
         Convert to Drillgram shape
@@ -258,3 +261,50 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
     :style="boxed(rect)"
   />
 </template>
+
+<!-- Not scoped: whether lines are drawn here the canvas says (DisplayCanvas.vue), by an attribute of its own. -->
+<style>
+.canvas-connect {
+  position: absolute;
+  top: 50%;
+  right: -8px;
+  z-index: 21;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  border: 2px solid var(--background);
+  border-radius: 9999px;
+  background: var(--primary);
+  cursor: crosshair;
+  /* Not on every card at rest: on hover, on the selected card and while a line is drawn. A touch screen has no hover. */
+  opacity: 0;
+  transition: opacity 100ms;
+
+  :is(.canvas-card:hover, .canvas-card.selected) > &,
+  [data-draws='now'] & {
+    opacity: 1;
+  }
+
+  .display-canvas:not([data-draws]) & {
+    visibility: hidden;
+  }
+
+  @media (hover: none) {
+    opacity: 1;
+  }
+
+  /* A finger is wider: 12 px of the screen around it, never more than 40 of the diagram; out of a small card only, which else takes no line. */
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: calc(-1 * min(12px / var(--zoom, 1), 40px));
+      border-radius: 9999px;
+    }
+
+    &.is-small::after {
+      left: 0;
+    }
+  }
+}
+</style>

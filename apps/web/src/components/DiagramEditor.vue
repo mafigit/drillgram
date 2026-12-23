@@ -263,7 +263,7 @@ import { frameEdges, framesOff, routeWithClearLabels } from './canvas/routeLabel
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import DragMarks from './canvas/DragMarks.vue'
 import FrameTools from './canvas/FrameTools.vue'
-import type { CanvasPick, CanvasSeen, IconTold } from './canvas/editorCanvas'
+import type { CanvasPick, CanvasSeen, CanvasTold, IconTold } from './canvas/editorCanvas'
 import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LABEL_SELECTOR, LINE_SELECTOR, LIT_LABEL_SELECTOR, cardOf } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
@@ -1644,15 +1644,23 @@ watch(labelling, (id) => {
 
 /** A line drawn from one card to another, or to itself: what it makes is session/connect.ts's. */
 function onConnect({ source, target }: { source: string; target: string }) {
-  const { event, step, message, refused } = lineDrawn(opened(), source, target)
-  if (refused) showError(refused)
-  if (step) void flowSteps.value?.pick(step.connection, step.back)
-  if (message) void interactionPanel.value?.pick(message.from, message.to)
+  const { event, ...made } = lineDrawn(opened(), source, target)
+  onDrawn(made)
   if (!event) return
   const before = view.value.connections.length
   dispatch(event)
-  if (view.value.connections.length === before) return
-  labelling.value = view.value.connections.at(-1) ?? null
+  if (view.value.connections.length > before) labelNew(view.value.connections.at(-1))
+}
+/** The same where the canvas had it made (`CanvasTold.drawn`). */
+function onDrawn({ line, step, message, refused }: CanvasTold['drawn'][0]) {
+  if (refused) showError(refused)
+  if (step) void flowSteps.value?.pick(step.connection, step.back)
+  if (message) void interactionPanel.value?.pick(message.from, message.to)
+  if (line !== undefined) labelNew(line)
+}
+/** A line just made asks for its label. */
+function labelNew(line: string | undefined) {
+  labelling.value = line ?? null
   newLabel.value = ''
   newTechnology.value = ''
   newEnds.value = endsFormOf(undefined)
@@ -4179,11 +4187,12 @@ const paintedMarks = computed(() => {
   const item = interactionSelected.value ?? timingSelected.value
   const frameLine = boundaryLinks.value.find((link) => frameLabelId(link.key) === chosenLine.value)
   const chosen = item ? `${item.type}:${item.id}` : frameLine && `frameLine:${frameLine.key}`
-  const played = sequence.value ? playedLine.value : undefined
+  const line = playedLine.value
+  const played = sequence.value ? line : undefined
   const [steps, on] = [view.value.flow?.steps ?? [], playing.value]
   return {
     chosen,
-    current: played && `message:${steps[on!]!.id}`,
+    current: played ? `message:${steps[on!]!.id}` : line && `line:${line.id}`,
     faded: new Set(played ? [...steps.filter((_, at) => at !== on).map(({ id }) => `message:${id}`), ...sequence.value!.lifelines.filter(({ id }) => id !== played.from && id !== played.to).map(({ id }) => `lifeline:${id}`)] : []),
   }
 })
@@ -4656,6 +4665,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :min-zoom="narrow ? MIN_ZOOM_NARROW : MIN_ZOOM"
           :max-zoom="MAX_ZOOM"
           @connect="onConnect"
+          @drawn="onDrawn"
           @line="onLine"
           @frame="selectGroup"
           @ground="letGoOfItems"

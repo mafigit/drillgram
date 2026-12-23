@@ -42,6 +42,9 @@ export function routePath(
   return { path, labelX: label.x, labelY: label.y }
 }
 
+/** The points a path of `routePath` runs through, its corners and where its bends begin among them. */
+export const pointsOfRoute = (path: string): Point[] => [...path.matchAll(/[MLQ] ?(-?[\d.e-]+)[ ,](-?[\d.e-]+)/g)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))
+
 /** Whether a point lies on the border of a box. */
 function onBorder(point: Point, box: Box): boolean {
   const dx = point.x - box.x

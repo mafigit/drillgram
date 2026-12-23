@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import type { CanvasBox } from '@drillgram/core'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import type { CanvasBox, LineHeld } from '@drillgram/core'
+import type { Point } from '@drillgram/model'
 import { bandInHand } from './bandInHand'
 import { CardsInHand } from './cardsInHand'
 import type { HandCanvas, InHand } from './cardsInHand'
@@ -12,9 +13,12 @@ import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editor
 import type { Grip, Taking } from './grip'
 import { GROUP_STYLE } from './groupStyles'
 import { handleToRead } from './handles'
+import LineForm from './LineForm.vue'
+import { LineInHand, handLine } from './lineInHand'
 import { pageDraws, same } from './livePicture'
 import type { Otherwise } from './painter'
-import { CANVAS_ACTIONS } from './types'
+import { wordsOf } from './pieceWords'
+import { pointsOfRoute, routePath } from './routePath'
 import { ViewPicture } from './viewPicture'
 
 // The canvas that paints its picture itself, as the editor has it (editorCanvas.ts, #119):
@@ -26,7 +30,6 @@ import { ViewPicture } from './viewPicture'
 const props = defineProps<CanvasGiven & PictureGiven>()
 const emit = defineEmits<CanvasTold>()
 defineOptions({ inheritAttrs: false })
-const actions = inject(CANVAS_ACTIONS)
 
 const canvas = useTemplateRef('canvas')
 const picture = new ViewPicture()
@@ -48,6 +51,8 @@ function asked<T>(what: () => T): T | undefined {
 function leaveCore() {
   hand?.cancel()
   hand = undefined
+  line?.cancel()
+  line = undefined
   const was = inCore.value
   inCore.value = undefined
   movable.value = false
@@ -136,17 +141,31 @@ const lands = computed(() => {
   const box = first && at && boxOf(first.card)
   return box && { ...box, ...at }
 })
-const over = computed(() => (shown.value?.over === undefined ? undefined : boxOf(shown.value.over)))
+/** The card that takes what is in the hand: a note, or the end of a line. */
+const over = computed(() => {
+  const card = shown.value?.over ?? (lineHeld.value?.makes && lineHeld.value.over)
+  return card === undefined ? undefined : boxOf(card)
+})
 
 function select(cards: ReadonlySet<string>) {
   if (props.nodes.some(({ id, selected }) => (selected ?? false) !== cards.has(id))) emit('update:nodes', props.nodes.map((node) => ((node.selected ?? false) === cards.has(node.id) ? node : { ...node, selected: cards.has(node.id) })))
 }
-const onHand = (adds: boolean): HandCanvas => ({
+/** What cards and a line in the hand ask of the canvas alike. */
+const hands = {
   core: () => inCore.value?.hand,
   gone: () => props.gone ?? false,
   camera: () => canvas.value!.camera,
   size: () => canvas.value!.dimensions,
-  pan: (by) => canvas.value!.pan(by),
+  pan: (by: Point) => canvas.value!.pan(by),
+  refuse: (why: string) => emit('refused', why),
+  nextFrame: (step: () => void) => {
+    const frame = requestAnimationFrame(() => asked(step))
+    return () => cancelAnimationFrame(frame)
+  },
+  now: () => new Date().toISOString(),
+}
+const onHand = (adds: boolean): HandCanvas => ({
+  ...hands,
   select: (card) => {
     const selected = props.nodes.flatMap(({ id, selected }) => (selected ? [id] : []))
     if (selected.includes(card)) return selected
@@ -162,16 +181,24 @@ const onHand = (adds: boolean): HandCanvas => ({
     shown.value = now?.held
     if (was?.x !== at?.x || was?.y !== at?.y) emit('lands', now && at && { id: now.held.cards[0]!.card, place: at })
   },
-  refuse: (why) => emit('refused', why),
-  nextFrame: (step) => {
-    const frame = requestAnimationFrame(() => asked(step))
-    return () => cancelAnimationFrame(frame)
-  },
-  now: () => new Date().toISOString(),
 })
 
-/** A press on a card is the card's, one beside them with Shift begins a band; every other moves the view. */
-function take({ at, card, shift }: Taking): Grip | undefined {
+/** A line being drawn: from where to where, and the card that takes it. */
+let line: LineInHand | undefined
+const lineHeld = shallowRef<LineHeld>()
+function drawFrom(card: string, at: Point): Grip {
+  const mine = new LineInHand(card, at, { ...hands, show: (now) => (lineHeld.value = now), drawn: (made) => emit('drawn', made) })
+  line = mine
+  const done = (how: () => void) => {
+    if (line === mine) line = undefined
+    asked(how)
+  }
+  return { move: (to) => asked(() => mine.move(to)), drop: (to) => done(() => mine.drop(to)), cancel: () => done(() => mine.cancel()) }
+}
+
+/** A press on a card's handle draws a line, one on a card is the card's, one beside them with Shift begins a band; every other moves the view. */
+function take({ at, card, line, shift }: Taking): Grip | undefined {
+  if (line && card !== undefined) return props.frozen ? undefined : drawFrom(card, at)
   if (card === undefined) {
     if (!shift) return undefined
     return bandInHand(at, {
@@ -202,22 +229,23 @@ function take({ at, card, shift }: Taking): Grip | undefined {
 const NOT_YET = {
   rename: 'Writing a name on its card is not here yet: "Edit" in the card\'s menu changes it.',
   write: 'Writing a text on its card is not here yet: "Edit" in the card\'s menu changes it.',
-  line: 'The form of a line is not here yet on this canvas.',
 }
 function onPick(on: CanvasPick) {
   if (on.twice === 'rename' || on.twice === 'write') emit('refused', NOT_YET[on.twice])
-  else if (on.of === 'line' && on.twice) emit('refused', NOT_YET.line)
-  else emit('pick', on)
+  // The form of a line the editor opens by itself, on either canvas.
+  else if (on.of !== 'line') emit('pick', on)
 }
-// The keyboard and a hint ask for the form of a line too.
-watch(
-  () => props.edges.some(({ data }) => data?.labelling),
-  (asked) => {
-    if (!asked) return
-    emit('refused', NOT_YET.line)
-    actions?.cancelLabel()
-  },
-)
+
+/** The line whose form is open, along what is painted of it. */
+const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefined => {
+  const edge = props.edges.find(({ data }) => data?.labelling)
+  const piece = edge && canvas.value?.things.find(({ of, thing }) => of === 'line' && thing === edge.id)
+  const course = piece?.items.find((item) => item.type === 'path')
+  if (!edge || !course) return undefined
+  const [route, box] = [pointsOfRoute(course.d), wordsOf(piece!).find(({ part }) => part === 'label')?.box]
+  const { labelX: x, labelY: y } = routePath(route)
+  return { id: edge.id, source: edge.source, target: edge.target, route, label: box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : { x, y } }
+})
 </script>
 
 <template>
@@ -237,6 +265,7 @@ watch(
     :marks="marks"
     :icon="icon.url"
     :take="take"
+    :draws="lineHeld ? 'now' : !frozen && (movable || gone)"
     @update:nodes="(now) => emit('update:nodes', now)"
     @line="(id, chosen) => emit('line', id, chosen)"
     @frame="(id, also) => emit('frame', id, also)"
@@ -247,8 +276,14 @@ watch(
     <slot />
     <div v-if="band" class="canvas-band pointer-events-none absolute top-0 left-0" :style="{ transform: `translate(${band.x}px, ${band.y}px)`, width: `${band.width}px`, height: `${band.height}px` }" />
     <template #moving>
-      <div v-if="over" data-testid="takes-note" class="canvas-takes pointer-events-none absolute top-0 left-0" :style="{ transform: `translate(${over.x}px, ${over.y}px)`, width: `${over.width}px`, height: `${over.height}px` }" />
+      <svg v-if="lineHeld" class="pointer-events-none absolute top-0 left-0 overflow-visible" width="1" height="1" aria-hidden="true" data-testid="hand-line">
+        <path class="canvas-hand-line" :d="handLine(lineHeld)" />
+      </svg>
+      <div v-if="over" :data-testid="lineHeld ? 'takes-line' : 'takes-note'" class="canvas-takes pointer-events-none absolute top-0 left-0" :class="lineHeld && 'is-line'" :style="{ transform: `translate(${over.x}px, ${over.y}px)`, width: `${over.width}px`, height: `${over.height}px` }" />
       <DragMarks v-if="shown" :lands="lands" :guides="shown.guides" :gaps="shown.gaps" />
+    </template>
+    <template #standing>
+      <LineForm v-if="labelled" :key="labelled.id" v-bind="labelled" />
     </template>
   </DisplayCanvas>
 </template>
@@ -260,9 +295,20 @@ watch(
   background: color-mix(in oklab, var(--ring) 8%, transparent);
 }
 
+.canvas-hand-line {
+  fill: none;
+  stroke: var(--ring);
+  stroke-width: 1.5px;
+}
+
 .canvas-takes {
   border-radius: var(--radius-xl);
   outline: 2px dashed var(--note-pin);
   outline-offset: 4px;
+
+  &.is-line {
+    outline: 2px solid var(--ring);
+    outline-offset: 0;
+  }
 }
 </style>

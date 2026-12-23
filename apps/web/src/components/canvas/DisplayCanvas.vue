@@ -31,7 +31,8 @@ import type { ConnectionEdge, ObjectNode } from './types'
 // element for each card and line, for a press, the keyboard and a screen reader (CanvasThings.vue);
 // what a press or a key selects is as on Vue Flow's canvas, and said to the editor by its events.
 // It moves nothing: who can take a press before the view does (`take`), and says what is otherwise
-// while something is in a hand (`hold`; PaintedCanvas.vue). What is marked then comes in `moving`.
+// while something is in a hand (`hold`; PaintedCanvas.vue). What is marked then comes in `moving`, what
+// is to press or to write in over a card or a line in `standing`: both go with the view.
 // What stands on the canvas comes in the slot and finds the camera by `useCanvasSurface` (surface.ts).
 //
 // The camera is written to the page by hand, not by the template: a step of a pan renders nothing.
@@ -48,6 +49,8 @@ const props = defineProps<
       movable?: boolean
       /** What a press takes hold of before the view does; nothing: the view goes with it. */
       take?: (press: Taking) => Grip | undefined
+      /** The cards have the handle a line is drawn from; `now`: one is being drawn, and all show it. */
+      draws?: boolean | 'now'
     }
 >()
 const emit = defineEmits<CanvasTold>()
@@ -56,6 +59,7 @@ defineOptions({ inheritAttrs: false })
 const root = useTemplateRef<HTMLElement>('root')
 const pane = useTemplateRef<HTMLElement>('pane')
 const world = useTemplateRef<HTMLElement>('world')
+const standing = useTemplateRef<HTMLElement>('standing')
 const host = useTemplateRef<SVGGElement>('host')
 const over = useTemplateRef<HTMLElement>('over')
 const markers = useTemplateRef<SVGDefsElement>('markers')
@@ -104,7 +108,7 @@ let hand: Hand | undefined
 let grip: Grip | undefined
 const A_FRAME = 500
 const FEW = 100
-const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-line-hit' : '.canvas-open'
+const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-connect, .canvas-line-hit' : '.canvas-open'
 let resting: ReturnType<typeof setTimeout> | undefined
 let sizing = 0
 function write(on: HTMLElement | SVGElement) {
@@ -145,7 +149,7 @@ function sizeSoon() {
 onBeforeUnmount(sizeStop)
 function look() {
   const { x, y, zoom } = camera.value
-  world.value?.style.setProperty('transform', `translate(${x}px, ${y}px) scale(${zoom})`)
+  for (const layer of [world.value, standing.value]) layer?.style.setProperty('transform', `translate(${x}px, ${y}px) scale(${zoom})`)
   const gap = GROUND.gap * zoom
   for (const [name, value] of Object.entries({ x: x % gap, y: y % gap, width: gap, height: gap, patternTransform: `translate(-${gap / 2},-${gap / 2})` })) dots.value?.setAttribute(name, String(value))
   for (const name of ['cx', 'cy', 'r']) dot.value?.setAttribute(name, String((GROUND.dot * zoom) / 2))
@@ -249,6 +253,8 @@ defineExpose({
   camera,
   dimensions,
   hold,
+  /** All there is, as it is shown now. */
+  things,
   /** The view moves by so many px of the canvas. */
   pan: ({ x, y }: { x: number; y: number }) => void (camera.value = { ...camera.value, x: camera.value.x + x, y: camera.value.y + y }),
 })
@@ -401,7 +407,7 @@ let pressed: { x: number; y: number } | undefined
 /** What a press takes, if anything takes it: not one on what is to press of a card. */
 function taken(event: Event, at: { x: number; y: number }): Grip | undefined {
   if (!props.take || (event.target as Element).closest('button, a, input, textarea, select')) return undefined
-  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: cardIn(event)?.dataset.id })
+  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: cardIn(event)?.dataset.id, line: (event.target as Element).closest('.canvas-connect') !== null })
 }
 /** The click that ends a pan or a drag presses nothing. */
 function noClick() {
@@ -494,7 +500,7 @@ useEventListener(
 
 <template>
   <!-- Clipped, not hidden: a hidden overflow scrolls to what takes the focus, beside the camera. -->
-  <div ref="root" :data-movable="movable || undefined" class="display-canvas relative size-full overflow-clip">
+  <div ref="root" :data-movable="movable || undefined" :data-draws="draws || undefined" class="display-canvas relative size-full overflow-clip">
     <span :id="`${id}-keys`" hidden>{{ CARD_KEYS['node.a11yDescription.default'] }}</span>
     <div
       ref="pane"
@@ -523,6 +529,8 @@ useEventListener(
         <slot name="moving" />
       </div>
     </div>
+    <!-- Beside what a press moves or selects: a press on what stands here is its own. -->
+    <div ref="standing" class="pointer-events-none absolute top-0 left-0 origin-top-left"><slot name="standing" /></div>
     <slot />
   </div>
 </template>

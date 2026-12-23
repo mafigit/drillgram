@@ -3,7 +3,7 @@ import type { Held, Placed } from '../../session/drag'
 import type { TagLens } from '../../scene/reader'
 import type { Piece } from '../../scene/picture'
 import type { SceneInput } from '../../scene/scene'
-import type { PictureHit } from '@drillgram/core'
+import type { LineDropped, PictureHit } from '@drillgram/core'
 import type { CanvasPlace } from '../../lib/onCanvas'
 import type { ConnectionEdge, ObjectNode } from './types'
 
@@ -94,8 +94,10 @@ export interface CanvasTold {
   band: [drawn: boolean]
   /** A menu is asked for at a point of the window, on a card or on the empty canvas. */
   menu: [at: { x: number; y: number }, card?: string]
-  /** A line was drawn from one card to another, or to itself. */
+  /** A line was drawn from one card to another, or to itself: what it makes is the editor's to make. Vue Flow alone tells this. */
   connect: [ends: { source: string; target: string }]
+  /** The same where the canvas had it made: what it made, or why nothing. */
+  drawn: [made: LineDropped]
   /** A press that does more than select (`CanvasPick`). Where each leads is the editor's to say. */
   pick: [on: CanvasPick]
   /** Where the one card in the hand would land; none: none is held any more, or several. The lines are laid for there. */

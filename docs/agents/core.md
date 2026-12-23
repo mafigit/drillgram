@@ -125,7 +125,7 @@ in `e2e/serve`, on in `e2e/serve-browser`, for J189. Such a build holds the canv
 ([Three builds](#three-builds)), and so does a viewer built with it. With `VITE_CORE_LOG` the open log
 goes on in it once it is there. With `VITE_DISPLAY_CANVAS=1` as well, the canvas that paints takes its
 picture ([below](#the-picture-of-a-live-canvas-116-119)) and a session from it: the editor is on it, and
-cards are moved by it (apps/web `components/canvas/PaintedCanvas.vue`).
+cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas.vue`).
 
 - **`src/lib/coreCanvas.ts`**: `startCanvas(log)`, called by `OpenWorkspace.vue` once it is there, waits
   until the diagram is painted, the page loaded and the browser quiet (`afterDrawn` in

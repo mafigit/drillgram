@@ -160,7 +160,9 @@ cache (scope `image`), and the release takes them from there.
   what is known to differ has a name in `scripts/canvas-differences.mjs`, with whose it is to mend
   (the picture's or the painter's), and it fails on anything else and on a name nothing differs by
   any longer. `node scripts/canvas-frames.mjs [cards,…] [browser]`
-  measures the frames of a pan and a zoom on both.
+  measures the frames of a pan and a zoom on both. So does `node scripts/canvas-drag.mjs [cards,…]
+  [browser] [vue-flow | painted]` in the editor, of a drag and a pan, with what the core was asked
+  meanwhile; the head of the script says how to build both.
 - `pnpm --filter drillgram-viewer build:package` (or `npm pack` in `packages/viewer`) puts that
   into the npm package. Use in a site: `packages/viewer/README.md`.
 - A release goes to npm by itself from `.github/workflows/viewer.yml`, after every green run of

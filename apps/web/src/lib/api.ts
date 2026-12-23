@@ -85,10 +85,21 @@ export class PageLeft extends Error {
   }
 }
 
+/**
+ * An answer that did not arrive whole: the page was left or the line broke with it on its way. The
+ * server says JSON, or nothing with 204. WebKit gives an empty text then, and no error (J61 on CI:
+ * the "opened" mark's answer came back as the page was left).
+ */
+export class AnswerCut extends Error {
+  constructor() {
+    super('The answer of the server was cut short.')
+  }
+}
+
 /** A browser lets a request outlive its page only when it carries less than 64 KiB. */
 const OUTLIVES_PAGE = 60_000
 
-/** Asks the server. A request that never arrives throws: fetch's own error, without a status. */
+/** Asks the server. A request that never arrives throws, and an answer that does not: an error without a status. */
 async function askServer(method: string, path: string, sent?: string): Promise<Answer> {
   if (leaving && method === 'GET') throw new PageLeft()
   const answer = await fetch(`/api${path}`, {
@@ -112,6 +123,7 @@ async function askServer(method: string, path: string, sent?: string): Promise<A
   } catch {
     data = undefined
   }
+  if (answer.ok && answer.status !== 204 && data === undefined) throw new AnswerCut()
   return { status: answer.status, data }
 }
 

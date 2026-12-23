@@ -118,6 +118,10 @@ func TestABrowserGetsTheFilesOfAnEarlierBuildThatIsPutBack(t *testing.T) {
 			if tag == "" {
 				t.Fatalf("%s has no ETag", path)
 			}
+			// No date goes with it: an earlier server, put back, would answer by it that nothing changed.
+			if date := first.header.Get("Last-Modified"); date != "" {
+				t.Errorf("%s says when it was made: %s", path, date)
+			}
 			// The same build says "not changed", without the file.
 			if again := asking(now, map[string]string{"If-None-Match": tag}).is(http.StatusNotModified); again.body != "" || again.header.Get("Cache-Control") != "no-cache" {
 				t.Errorf("%s not changed: %q, Cache-Control %q", path, again.body, again.header.Get("Cache-Control"))

@@ -188,7 +188,9 @@ The web app needs it: see "The web app and the server" below.
   TURN (the Worker's needs a key of Cloudflare's): browsers without a direct way talk through
   the room, encrypted.
 - **The web app from the same server:** with `DRILLGRAM_WEB_DIR` it gives out the built app;
-  an address that is no file (a diagram, `/login`) gets the app's page.
+  an address that is no file (a diagram, `/login`) gets the app's page. What is not under
+  `assets/` is asked for each time, and has not changed only where its content is the same (an
+  `ETag`; the date does not count): so an earlier image that is put back reaches the browsers.
 
 ## The web app and the server
 

@@ -203,11 +203,11 @@ function typeLine(card: SceneCard, said: string, x: number, y: number, room: num
   ]
 }
 
-/** A card's name around the middle of its room: in two lines at most in the export, as the canvas has it in a live picture (`cardName`), `pad` beside it, a container's (`oneLine`) on one. */
-function nameOf(name: string, room: number, options: Drawing, pad = 0, oneLine?: boolean): { height: number; at: (middle: number, top: number, look?: NameLook) => DisplayItem[] } {
+/** A card's name around the middle of its room: in two lines at most in the export, as the canvas has it in a live picture (`cardName`), `pad` beside it, a container's (`oneLine`) on one, which starts `clear` or more into its room. */
+function nameOf(name: string, room: number, options: Drawing, { pad = 0, oneLine, clear = 0 }: { pad?: number; oneLine?: boolean; clear?: number } = {}): { height: number; at: (middle: number, top: number, look?: NameLook) => DisplayItem[] } {
   if (options.live) {
-    const set = cardName(name, room, options.measure, { pad, oneLine })
-    return { height: set.height, at: (middle, top, look) => set.at(middle - set.width / 2, top, look) }
+    const set = cardName(name, room - clear, options.measure, { pad, oneLine })
+    return { height: set.height, at: (middle, top, look) => set.at(Math.max(middle - set.width / 2, middle - room / 2 + clear), top, look) }
   }
   const lines = wrapped(name, room, 2, FONT.name, options.measure)
   return {
@@ -215,6 +215,9 @@ function nameOf(name: string, room: number, options: Drawing, pad = 0, oneLine?:
     at: (middle, top, look) => lines.map((line, i) => text({ x: middle, y: top + CARD.nameLine * (i + 0.5), part: 'title', ...line, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), ...look })),
   }
 }
+
+/** How far into its room the name of a container starts that has nothing over it: beside the sign in the card's corner that opens it (`.beside-open`). */
+const besideOpen = (card: SceneCard, options: Drawing): number => (options.live && card.holds && card.opens ? 16 : 0)
 
 /** A card's text as the export has it: its plain lines, wrapped to a width. */
 const textLines = (said: string, width: number, measure: Measure): string[] => plainLines(said).flatMap((line) => wrap(line, width, Infinity, FONT.description, measure))
@@ -439,9 +442,10 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
   } else {
     const icons = options.live ? iconsOf(card, options) : []
     const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
-    const name = nameOf(look.name, inner - 2 * iconsRoom, options, UML.padX, card.holds)
+    const clear = look.keywords === undefined ? besideOpen(card, options) : 0
+    const name = nameOf(look.name, inner - 2 * iconsRoom, options, { pad: UML.padX, oneLine: card.holds, clear })
     items.push(...name.at(middle, y, look.nameLook))
-    icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + UML.padX + i * CARD.iconStep, y + name.height / 2 - CARD.icon / 2, CARD.icon, options)))
+    icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + UML.padX + clear + i * CARD.iconStep, y + name.height / 2 - CARD.icon / 2, CARD.icon, options)))
     y += name.height + UML.nameBottom
   }
   if (options.live && card.linkedFrom) {
@@ -588,9 +592,10 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const icons = options.live ? iconsOf(card, options) : []
   const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
   const middle = card.x + card.width / 2
+  const clear = besideOpen(card, options)
   const nameRoom = card.width - 2 * (edge + CARD.padX) - 2 * iconsRoom
   const name = options.live
-    ? nameOf(card.name, nameRoom, options, CARD.padX, card.holds)
+    ? nameOf(card.name, nameRoom, options, { pad: CARD.padX, oneLine: card.holds, clear })
     : { height: CARD.nameLine, at: () => [text({ x: middle, y: card.y + TABLE.head / 2, part: 'title', ...cut(card.name, nameRoom, FONT.name, measure), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') })] }
   // Where its name ends, and where its columns start, under the line.
   const headHeight = its.head + name.height - CARD.nameLine
@@ -612,7 +617,7 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
     ruleAcross(card, head, options),
     ...name.at(middle, card.y + EDGE + LIVE_TABLE.name),
   ]
-  icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + 8 + i * CARD.iconStep, (card.y + edge + head) / 2 - CARD.icon / 2, CARD.icon, options)))
+  icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + 8 + clear + i * CARD.iconStep, (card.y + edge + head) / 2 - CARD.icon / 2, CARD.icon, options)))
   const under = options.live ? tableUnder(card, headHeight, items, options) : { head: 0, foot: 0 }
   const room = Math.max(0, Math.floor((options.live ? under.foot - rows - under.head : card.height - TABLE.head - 2) / TABLE.row))
   const columns = card.columns ?? []
@@ -950,13 +955,15 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   // On the canvas a note is its text alone, larger, from the top.
   if (options.live && isNote) return [group([...items, ...noteText(card, middle - inner / 2, inner, pad, options)])]
   // A send or an accept in its own outline (SysML 6/10) says its title, `Stop() to driver`.
-  const name = nameOf(drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name, Math.max(inner - 2 * iconsRoom, 20), options, 0, card.holds)
-  const nameHeight = name.height
+  const title = drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name
   // A box in the outline its metaclass gives it says its keywords over its name (J110: «executionEnvironment»).
   // So does a send or an accept in SysML's (SysML 6/10): «send», «accept». On the canvas they take room of their own there.
   const keywords = card.uml && card.shape && METACLASS_SHAPE[card.uml.metaclass] === card.shape ? umlKeywords(card.uml) : []
   const sysmlSaid = drawnInSysmlOutline(card) ? sysmlKeywordOf(card.sysml!) : undefined
   const over = sysmlSaid ?? keywords.map((keyword) => `«${keyword}»`).join(' ')
+  const clear = over === '' && !iconNode ? besideOpen(card, options) : 0
+  const name = nameOf(title, Math.max(inner - 2 * iconsRoom, 20), options, { oneLine: card.holds, clear })
+  const nameHeight = name.height
   const overHeight = options.live && over !== '' ? UML.keywordsTop + UML.keywordsLine + CARD.descriptionGap : 0
   const sourceHeight = options.live && card.linkedFrom ? CARD.descriptionGap + CARD.typeLine : 0
   // What runs inside a deployment node, under its name, as its card names it (J83, #63).
@@ -1000,7 +1007,7 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
           ? missingIcon(x, y, size, 'No icon yet: press Icons to give it one')
           : { type: 'rect', x: x + 1, y: y + 1, width: size - 2, height: size - 2, r: 10, fill: 'none', stroke: MUTED, strokeWidth: 2, dash: '6 4' },
     )
-  } else icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + pad.left + i * CARD.iconStep, start + nameHeight / 2 - CARD.icon / 2, CARD.icon, options)))
+  } else icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + pad.left + clear + i * CARD.iconStep, start + nameHeight / 2 - CARD.icon / 2, CARD.icon, options)))
   if (sourceHeight > 0) items.push(sourceLine(card.linkedFrom!, middle, start + nameHeight + CARD.descriptionGap, inner, options))
   if (inside.length > 0) items.push(insideList(inside, middle, start + nameHeight + sourceHeight + CARD.descriptionGap, options))
   const below = start + nameHeight + sourceHeight + insideHeight + CARD.descriptionGap

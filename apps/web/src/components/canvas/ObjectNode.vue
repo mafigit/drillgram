@@ -96,6 +96,8 @@ const iconTitle = (icon: string) => library.value?.get(icon)?.title ?? icon
 
 /** A box with the shape `icon` is its icon, large, over its name (J76): not beside the name. */
 const isIconNode = computed(() => props.data.shape === 'icon')
+/** Whether its name starts beside the sign in its corner that opens it: a container's, on one line and nothing over it (main.css `.beside-open`). */
+const besideOpen = computed(() => !!props.data.holds && !!props.data.opens && !isCode.value && !isIconNode.value && !keywords.value && !(sysml.value ?? sysmlOutlined.value) && writing.value !== 'name')
 /** Room the icons take left of the name. The same is kept free on the right, so the name stays in the middle. */
 const iconsRoom = computed(() => (props.data.icons.length > 0 && !isIconNode.value ? `${props.data.icons.length * 18 + 14}px` : '0px'))
 /** Where an icon node's icon stands, and how large: as the outline leaves room for it (shapes.ts). */
@@ -803,7 +805,7 @@ const resized = ({ params }: OnResizeEnd) => {
       </svg>
       <p v-if="!keywords && (sysml ?? sysmlOutlined)" data-testid="sysml-keyword" class="card-uml-keywords">{{ sysmlKeywordOf((sysml ?? sysmlOutlined)!) }}</p>
       <!-- The name, with the icons left of it; as much room is kept free on its right. -->
-      <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :style="isCode ? undefined : { paddingInline: iconsRoom }">
+      <div v-if="!isNote" class="card-name-row relative w-full shrink-0" :class="{ 'beside-open': besideOpen }" :style="isCode ? undefined : { paddingInline: iconsRoom }">
         <span v-if="badge" data-testid="code-badge" class="code-badge" aria-hidden="true">{{ badge }}</span>
         <!-- On a class box the icons stand in the row, after the badge; else left of the name, over the row's padding. -->
         <div v-if="!isIconNode" class="card-icons flex items-center" :class="isCode ? 'flex-none' : 'absolute top-1/2 left-0 -translate-y-1/2'">

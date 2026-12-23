@@ -753,9 +753,6 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     } else {
         data.name.clone()
     };
-    let name_room = NameRoom::on(data, js_max(inner - 2.0 * icons_room, 20.0));
-    let name = Name::of(&title, name_room, drawing);
-    let name_height = name.height();
     // A box in the outline its metaclass gives it says its keywords over its name (J110); so does
     // a send or an accept in SysML's (SysML 6/10). On the canvas they take room of their own there.
     let keywords = match (&data.uml, &data.shape) {
@@ -773,6 +770,12 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     } else {
         (!keywords.is_empty()).then(|| guillemets(&keywords))
     };
+    let mut name_room = NameRoom::on(data, js_max(inner - 2.0 * icons_room, 20.0));
+    if keywords.is_none() && !icon_node {
+        name_room = name_room.beside_open(data, drawing);
+    }
+    let name = Name::of(&title, name_room, drawing);
+    let name_height = name.height();
     let over_height = match (drawing.live, &keywords) {
         (Some(_), Some(said)) if !said.is_empty() => {
             UML_KEYWORDS_TOP + UML_KEYWORDS_LINE + DESCRIPTION_GAP
@@ -894,7 +897,7 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         for (i, icon) in icons.iter().enumerate() {
             items.push(icon_picture(
                 icon,
-                card.x + edge + pad_left + i as f64 * ICON_STEP,
+                card.x + edge + pad_left + name_room.clear + i as f64 * ICON_STEP,
                 start + name_height / 2.0 - ICON / 2.0,
                 ICON,
                 drawing,
@@ -1599,15 +1602,18 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             None => Vec::new(),
         };
         let room = inner - 2.0 * icons_room(&icons);
-        let room = NameRoom {
+        let mut room = NameRoom {
             pad: UML_PAD_X,
             ..NameRoom::on(data, room)
         };
+        if look.keywords.is_none() {
+            room = room.beside_open(data, drawing);
+        }
         let name = Name::of(&look.name, room, drawing);
         let name_height = name.height();
         items.extend(name.at(middle, y, look.set));
         for (i, icon) in icons.into_iter().enumerate() {
-            let x = card.x + edge + UML_PAD_X + i as f64 * ICON_STEP;
+            let x = card.x + edge + UML_PAD_X + room.clear + i as f64 * ICON_STEP;
             let top = y + name_height / 2.0 - ICON / 2.0;
             items.push(icon_picture(icon, x, top, ICON, drawing));
         }
@@ -1970,13 +1976,14 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         None => Vec::new(),
     };
     let name_room = card.width - 2.0 * (edge + PAD_X) - 2.0 * icons_room(&icons);
+    let room = NameRoom {
+        pad: PAD_X,
+        ..NameRoom::on(data, name_room)
+    };
+    let room = room.beside_open(data, drawing);
     let middle = card.x + card.width / 2.0;
     let (name_height, name) = match drawing.live {
         Some(_) => {
-            let room = NameRoom {
-                pad: PAD_X,
-                ..NameRoom::on(data, name_room)
-            };
             let name = Name::of(&data.name, room, drawing);
             let top = card.y + EDGE + LIVE_TABLE_NAME;
             (name.height(), name.at(middle, top, NameLook::default()))
@@ -2028,7 +2035,7 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     ]);
     items.extend(name);
     for (i, icon) in icons.into_iter().enumerate() {
-        let x = card.x + edge + 8.0 + i as f64 * ICON_STEP;
+        let x = card.x + edge + 8.0 + room.clear + i as f64 * ICON_STEP;
         let top = (card.y + edge + head) / 2.0 - ICON / 2.0;
         items.push(icon_picture(icon, x, top, ICON, drawing));
     }

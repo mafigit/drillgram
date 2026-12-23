@@ -776,6 +776,7 @@ pub fn set_view_enclosing(ws: &Workspace, view: &View, shown: Option<bool>) -> O
 /// Where the boundary of the box around is on a view (`enclosingFrame`).
 fn enclosing_frame(ws: &Workspace, view: &View, members: &[String]) -> Rect {
     let notes = sticky_notes(ws);
+    crate::work::did(view.positions.len());
     let own: Vec<Rect> = view
         .positions
         .keys()
@@ -809,6 +810,7 @@ pub fn in_the_enclosings_way(ws: &Workspace, view: &View) -> Vec<String> {
         return Vec::new();
     };
     let frame = enclosing_frame(ws, view, &members);
+    crate::work::did(view.positions.len());
     view.positions
         .keys()
         .filter(|id| {

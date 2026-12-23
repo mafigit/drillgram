@@ -136,7 +136,10 @@ impl<'a> Landing<'a> {
 
     /// Whether it may lie there.
     fn fits(&self, at: Point) -> bool {
-        let free = |other: &Rect| apart(at, self.size, other.at(), other.size());
+        let free = |other: &Rect| {
+            crate::work::did(1);
+            apart(at, self.size, other.at(), other.size())
+        };
         self.near.iter().all(free) && self.clear(at)
     }
 }
@@ -280,13 +283,26 @@ pub(super) fn landing_place(
     }
     let place = best_place(ctx, opened, id, wanted)?;
     let inside = framed_of(ws, view).is_some() && ctx.is_inside(id);
-    let notes = sticky_notes(ws);
+    Ok(clear_of_frames(opened, id, wanted, place, inside, alone))
+}
+
+/// The place found for a card, unless a frame would then run over a card outside it: then the nearest
+/// to the wanted one where neither the card nor a frame is in the way, or where the card stands.
+fn clear_of_frames(
+    opened: &Opened,
+    id: &str,
+    wanted: Point,
+    place: Point,
+    inside: bool,
+    alone: bool,
+) -> Point {
+    let notes = sticky_notes(&opened.workspace);
     let landing = Landing::of(opened, id, &notes, inside, !alone);
     if landing.clear(place) {
-        return Ok(place);
+        return place;
     }
     let fits = |at: &Point| landing.fits(*at);
-    Ok(nearest_place(wanted, REACH, fits).unwrap_or(view.positions[id]))
+    nearest_place(wanted, REACH, fits).unwrap_or(opened.view().positions[id])
 }
 
 /// Where each card lands, or the words why none moves.
@@ -486,4 +502,53 @@ fn pull_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Mea
         return Ok(changed(false));
     };
     Ok(changed(session.commit(&event, at)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frames::tests::blocks;
+    use crate::work::tests::work_of;
+
+    /// The places of the grid around a wanted one, `REACH` to each side.
+    const PLACES: usize = 121 * 121;
+    const BLOCKS: usize = 64;
+
+    /// A card dragged where it may not land is tried on every place of the grid around, at each step
+    /// of the pointer: every frame of the view was gone through again for each of them, and a drag
+    /// on a diagram with many took the core half a second a step (#119). The web's twin:
+    /// `session/__tests__/landing.spec.ts`.
+    #[test]
+    fn a_place_a_dragged_card_is_tried_at_costs_little_on_a_view_with_many_frames() {
+        let mut slow = vec![];
+        for (on, id) in [
+            ("landscape", "b0x3"),
+            ("a box", "b0x3"),
+            ("a box in a boundary", "b0x3"),
+            ("a box in a boundary", "Rider"),
+        ] {
+            let workspace = blocks(BLOCKS, on);
+            let view_id = workspace.views.last().expect("a view").id.clone();
+            let opened = Opened { workspace, view_id };
+            // In the middle of the view.
+            let wanted = Point {
+                x: 4800.0,
+                y: 2800.0,
+            };
+            let inside = on != "landscape" && id != "Rider";
+            let mut lands = wanted;
+            let work =
+                work_of(|| lands = clear_of_frames(&opened, id, wanted, wanted, inside, true));
+            assert_eq!(
+                lands,
+                opened.view().positions[id],
+                "{id} on {on}: a place is near"
+            );
+            // Five cards and three frames a block: a place costs less than a look at a quarter of them.
+            if work >= PLACES * 2 * BLOCKS {
+                slow.push(format!("{id} on {on}: {} a place", work / PLACES));
+            }
+        }
+        assert!(slow.is_empty(), "{slow:#?}");
+    }
 }

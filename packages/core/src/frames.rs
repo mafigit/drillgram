@@ -514,8 +514,11 @@ impl<'a> GroupTrial<'a> {
         let mut frames = self.frames.iter().zip(&self.closed);
         frames.all(|((group, was, others), closed)| {
             let now = moved.as_ref().map_or(*was, |moved| moved[group]);
-            (!closed || clear_of(card, now))
-                && (now == *was || others.iter().all(|other| clear_of(*other, now)))
+            let clear = |other: &Rect| {
+                crate::work::did(1);
+                clear_of(*other, now)
+            };
+            (!closed || clear(&card)) && (now == *was || others.iter().all(clear))
         })
     }
 }
@@ -1301,7 +1304,7 @@ pub fn frames_to_keep_clear(view: &View) -> Vec<Rect> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use serde_json::json;
 
     use super::*;
@@ -1346,8 +1349,10 @@ mod tests {
 
     /// Blocks of five boxes: four in a frame, two of them in a frame of their own inside it, all in
     /// one more that has no card itself, and one right of the frames in none. On the view of no box,
-    /// or on the one inside a box, its people around. The model's twin: `manyGroups.spec.ts`.
-    fn blocks(count: usize, inside: bool) -> Workspace {
+    /// or on the one inside a box, its people around, or with a boundary around that box which holds a
+    /// neighbour (J96). The model's twin: `diagram/testing/blocks.ts`.
+    pub(crate) fn blocks(count: usize, on: &str) -> Workspace {
+        let (inside, bounded) = (on != "landscape", on == "a box in a boundary");
         let across = (count as f64).sqrt().ceil() as usize;
         let (mut objects, mut positions, mut groups) = (vec![], serde_json::Map::new(), vec![]);
         for block in 0..count {
@@ -1360,7 +1365,7 @@ mod tests {
                 let mut object =
                     json!({ "id": card(i), "name": card(i), "kind": "softwareSystem" });
                 if inside {
-                    object["kind"] = json!("container");
+                    object["kind"] = json!(if bounded { "component" } else { "container" });
                     object["parent"] = json!("Box");
                 }
                 objects.push(object);
@@ -1377,10 +1382,19 @@ mod tests {
         }
         let mut views = vec![];
         if inside {
-            objects.push(json!({ "id": "Box", "name": "Box", "kind": "softwareSystem" }));
+            let mut opened = json!({ "id": "Box", "name": "Box", "kind": "softwareSystem" });
+            if bounded {
+                opened["kind"] = json!("container");
+                opened["parent"] = json!("System");
+                objects.push(json!({ "id": "System", "name": "System", "kind": "softwareSystem" }));
+                objects.push(json!({ "id": "Beside", "name": "Beside", "kind": "container", "parent": "System" }));
+                positions.insert("Beside".into(), json!({ "x": 0, "y": -260 }));
+            }
+            objects.push(opened);
             objects.push(json!({ "id": "Rider", "name": "Rider", "kind": "person" }));
-            positions.insert("Rider".into(), json!({ "x": 0, "y": -400 }));
-            let both = json!({ "Box": { "x": 0, "y": 0 }, "Rider": { "x": 400, "y": 0 } });
+            positions.insert("Rider".into(), json!({ "x": 0, "y": -600 }));
+            let outermost = if bounded { "System" } else { "Box" };
+            let both = json!({ outermost: { "x": 0, "y": 0 }, "Rider": { "x": 400, "y": 0 } });
             views.push(json!({ "id": "landscape", "positions": both, "connections": [] }));
         }
         let mut view = json!({ "id": "landscape", "positions": positions, "connections": [], "groups": groups });
@@ -1398,12 +1412,10 @@ mod tests {
     #[test]
     fn a_change_of_a_view_with_many_frames_costs_no_more_than_the_view_is_larger() {
         let mut slow = vec![];
-        for inside in [false, true] {
-            let (view, kind) = if inside {
-                ("inside-Box", "container")
-            } else {
-                ("landscape", "softwareSystem")
-            };
+        for (on, view, kind) in [
+            ("landscape", "landscape", "softwareSystem"),
+            ("a box", "inside-Box", "container"),
+        ] {
             // What it is and how many cards that do not take part go elsewhere for it.
             let changes = [
                 (
@@ -1452,7 +1464,7 @@ mod tests {
                     Ok(after) => after.into_owned(),
                     Err(_) => panic!("not applied: {event}"),
                 };
-                let ws = blocks(9, inside);
+                let ws = blocks(9, on);
                 let after = done(&ws);
                 let taken = &event["moves"][0]["object"];
                 let there =
@@ -1464,7 +1476,7 @@ mod tests {
                     .count();
                 assert_eq!(moved, *pushed, "{event}");
                 let cost = |count: usize| {
-                    let ws = blocks(count, inside);
+                    let ws = blocks(count, on);
                     crate::work::tests::work_of(|| drop(done(&ws)))
                 };
                 let (little, much) = (cost(16), cost(64));
@@ -1483,7 +1495,7 @@ mod tests {
     #[test]
     fn a_place_tried_on_a_view_with_many_frames_costs_no_more_either() {
         crate::work::tests::assert_grows_along(16, |count| {
-            let ws = blocks(count, false);
+            let ws = blocks(count, "landscape");
             let view = find_view(&ws, "landscape").expect("the view");
             let mut changed = view.clone();
             let (notes, at) = (HashSet::default(), Point { x: 270.0, y: 260.0 });

@@ -51,7 +51,7 @@ describe('routerThrough', () => {
 
   it('lays the lines in a worker and gives its answer', async () => {
     const route = routerThrough(start)
-    const keepOff = [[{ x: 1, y: 2, width: 3, height: 4 }]]
+    const keepOff = { frames: [{ x: 1, y: 2, width: 3, height: 4 }], holding: [[]] }
     const laid = route({ ...ask(1), keepOff })
     expect(workers).toHaveLength(1)
     expect(workers[0]!.asked.map((message) => message.ask)).toEqual([{ ...ask(1), keepOff }])
@@ -163,8 +163,8 @@ describe('routerThrough', () => {
 
   it('asks anew where anything in the ask differs', async () => {
     const card = (id: string, x: number) => ({ id, x, y: 0, width: 200, height: 100 })
-    const edge = { x: 1, y: 2, width: 3, height: 0 }
-    const base: RouteAsk = { request: { cards: [card('a', 0), card('b', 400)], connections: [{ from: 'a', to: 'b', label: { width: 40, height: 22 } }] }, keepOff: [[edge]] }
+    const frame = { x: 1, y: 2, width: 3, height: 4 }
+    const base: RouteAsk = { request: { cards: [card('a', 0), card('b', 400)], connections: [{ from: 'a', to: 'b', label: { width: 40, height: 22 } }] }, keepOff: { frames: [frame], holding: [[0]] } }
     const [{ cards, connections }, line] = [base.request, base.request.connections[0]!]
     const others: RouteAsk[] = [
       { ...base, request: { cards: [card('a', 0), card('b', 401)], connections } },
@@ -176,8 +176,8 @@ describe('routerThrough', () => {
       { ...base, request: { cards, connections: [{ ...line, more: 1 } as RouteRequest['connections'][number]] } },
       { ...base, request: { cards, connections: [{ ...line, from: 'b', to: 'a' }] } },
       { ...base, request: { cards, connections: [line, line] } },
-      { ...base, keepOff: [[{ ...edge, y: 3 }]] },
-      { ...base, keepOff: [[]] },
+      { ...base, keepOff: { frames: [{ ...frame, y: 3 }], holding: [[0]] } },
+      { ...base, keepOff: { frames: [frame], holding: [[]] } },
       { request: base.request },
     ]
     for (const other of others) {
@@ -321,7 +321,7 @@ describe('layLines', () => {
   const asking = (first?: number, then?: number) => {
     const frame = (width?: number) => (width === undefined ? undefined : { x: 0, y: 0, width, height: 1 })
     return {
-      ask: (box?: { width: number }) => ({ ...ask(box?.width ?? 0), keepOff: [], finish: (answer: Routes) => answer.routes[0]![0]!.x }),
+      ask: (box?: { width: number }) => ({ ...ask(box?.width ?? 0), finish: (answer: Routes) => answer.routes[0]![0]!.x }),
       first: frame(first),
       grown: (laid: number) => (laid === first ? frame(then) : undefined),
     }

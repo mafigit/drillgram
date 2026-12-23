@@ -1,12 +1,14 @@
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, applyEvent, emptyWorkspace, openView } from '@drillgram/model'
 import type { ElementKind, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { framesOff } from '../../components/canvas/routeLabels'
 import { linesOfView } from '../lines'
-import { frameEdges, routeRequestOfView } from '../routes'
+import { groupFramesAt, routeRequestOfView } from '../routes'
 
 // What the layout engine is asked to lay a view's lines for (#112): the cards in its way, each
-// line between them with its label's size, the names of frames as more cards, and per line the
-// frames' lines its label keeps off; its answer read back by line. The frame of the opened box is
+// line between them with its label's size, the names of frames as more cards, and the frames whose
+// lines the labels keep off; its answer read back by line. The frame of the opened box is
 // asked for twice where the lines inside take it further.
 
 const play = (events: WorkspaceEvent[], ws: Workspace = emptyWorkspace()) => events.reduce(applyEvent, ws)
@@ -59,10 +61,64 @@ describe('routeRequestOfView', () => {
     const ws = play([{ type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: ['Shop', 'Bank'], name: 'Payments area' }], shop())
     const asked = request(ws)!.ask()
     expect(asked.request.cards.some((card) => card.id.startsWith('\u0000name'))).toBe(true)
-    const [pays, mails] = asked.keepOff
     // Shop to Bank stays in the frame: its label may lie anywhere in it. Shop to Mail leaves it.
-    expect(pays).toEqual([])
-    expect(mails).toHaveLength(4)
+    expect(framesOff(asked.keepOff, 0)).toEqual([])
+    expect(framesOff(asked.keepOff, 1)).toHaveLength(4)
+    // The canvas asks by line, for the labels drawn larger far out.
+    const { around } = asked.finish({ routes: [], labels: [] })
+    const [pays, mails] = ws.model.connections.map((c) => c.id)
+    expect([around.keepOff(pays!), around.keepOff(mails!), around.keepOff('no line')].map((boxes) => boxes.length)).toEqual([0, 4, 0])
+  })
+
+  // Written out per line, the frames of a large diagram were most of what the worker is sent:
+  // 12 MB at 1,000 cards in 53 frames, each frame's line once per connection.
+  it('names a frame once, however many lines keep off it, and per line only those that hold it', () => {
+    const names = Array.from({ length: 12 }, (_, i) => `Card ${i}`)
+    let ws = play(names.map((name) => add(name)))
+    ws = play(names.slice(1).map((name, i): WorkspaceEvent => ({ type: 'connected', view: ROOT_VIEW_ID, from: idOf(ws, names[i]!), to: idOf(ws, name) })), ws)
+    ws = play([0, 4, 8].map((at): WorkspaceEvent => ({ type: 'cardsGrouped', view: ROOT_VIEW_ID, objects: names.slice(at, at + 4).map((name) => idOf(ws, name)), name: `Area ${at}` })), ws)
+    const { keepOff } = request(ws)!.ask()
+    expect(keepOff.frames).toHaveLength(3)
+    // Eleven lines in a row: three in each area, two from one area to the next.
+    expect(keepOff.holding.map((frames) => frames.length)).toEqual([1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1])
+  })
+
+  it('keeps each label off the lines of just the frames that do not hold both ends of its line, group in group and the opened box\'s too', () => {
+    const cards = ['A', 'B', 'C', 'D', 'E', 'F', 'Bank']
+    const pick = fc.integer({ min: 0, max: cards.length - 1 })
+    const some = fc.uniqueArray(pick, { minLength: 1, maxLength: 4 })
+    fc.assert(
+      fc.property(fc.array(some, { maxLength: 4 }), fc.array(fc.tuple(pick, pick), { minLength: 1, maxLength: 6 }), fc.boolean(), (areas, pairs, inside) => {
+        let ws = play([add('Shop'), add('Bank')])
+        const viewId = inside ? `inside-${idOf(ws, 'Shop')}` : ROOT_VIEW_ID
+        if (inside) ws = openView(ws, viewId)
+        ws = play(cards.slice(0, -1).map((name) => add(name, viewId, inside ? 'container' : 'softwareSystem')), ws)
+        // The bank stands outside the opened box: a line to it runs across the box's frame.
+        if (inside) ws = play([{ type: 'objectPlaced', view: viewId, object: idOf(ws, 'Bank') }], ws)
+        const id = (i: number) => idOf(ws, cards[i]!)
+        ws = play(areas.map((area, i): WorkspaceEvent => ({ type: 'cardsGrouped', view: viewId, objects: area.map(id), name: `Area ${i}` })), ws)
+        ws = play(pairs.filter(([a, b]) => a !== b).map(([a, b]): WorkspaceEvent => ({ type: 'connected', view: viewId, from: id(a), to: id(b) })), ws)
+        const lines = linesOfView(ws, viewId, new Set())
+        const asking = request(ws, viewId)
+        if (!asking) return
+        const frame = asking.first
+        expect(frame !== undefined).toBe(inside)
+        const groups = groupFramesAt(ws.views.find((v) => v.id === viewId)!, new Set(), {}, MEASURE.textWidth)
+        const edges = ({ x, y, width, height }: { x: number; y: number; width: number; height: number }) => [
+          { x, y, width, height: 0 },
+          { x, y: y + height, width, height: 0 },
+          { x, y, width: 0, height },
+          { x: x + width, y, width: 0, height },
+        ]
+        const { keepOff } = asking.ask(frame)
+        lines.forEach((line, i) => {
+          const frames = groups.filter((group) => !(group.cards.has(line.from) && group.cards.has(line.to))).map((group) => group.frame)
+          if (frame && [line.from, line.to].includes(idOf(ws, 'Bank'))) frames.push(frame)
+          expect(framesOff(keepOff, i)).toEqual(frames.flatMap(edges))
+        })
+      }),
+      { numRuns: 150 },
+    )
   })
 
   it('frames the opened box round its parts before the lines are laid, and again where they take it further', () => {
@@ -76,11 +132,11 @@ describe('routeRequestOfView', () => {
     const call = ws.model.connections.find((c) => c.label === 'Calls')!.id
     // Laid inside the cards' frame, nothing grows; a label far below takes the frame there.
     const [mx, my] = [first.x + first.width / 2, first.y + first.height / 2]
-    const within = { found: new Map([[call, { route: [{ x: mx, y: my }, { x: mx + 10, y: my }] }]]), around: { obstacles: [], keepOff: new Map() } }
+    const within = { found: new Map([[call, { route: [{ x: mx, y: my }, { x: mx + 10, y: my }] }]]), around: { obstacles: [], keepOff: () => [] } }
     expect(asked.grown(within)).toBeUndefined()
-    const below = { found: new Map([[call, { route: within.found.get(call)!.route, labelAt: { x: first.x + 30, y: first.y + first.height + 200 } }]]), around: { obstacles: [], keepOff: new Map() } }
+    const below = { found: new Map([[call, { route: within.found.get(call)!.route, labelAt: { x: first.x + 30, y: first.y + first.height + 200 } }]]), around: { obstacles: [], keepOff: () => [] } }
     expect(asked.grown(below)!.height).toBeGreaterThan(first.height)
-    // The frame's own line is what a label inside keeps off, with the frame asked for.
-    expect(frameEdges(first)).toHaveLength(4)
+    // The frame holds the one line there is: its label keeps off no line of it.
+    expect(asked.ask(first).keepOff).toEqual({ frames: [first], holding: [[0]] })
   })
 })

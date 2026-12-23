@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step", "kind_details", "deletion_impact", "impact_text", "session_event"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step", "kind_details", "deletion_impact", "impact_text", "session_event", "picture_keep", "picture_pieces", "picture_hit", "picture_held", "picture_free", "picture_kept"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -240,4 +240,27 @@ fn a_session_takes_an_event_of_the_editors_own() {
     let done = asked("session_event", json!({ "handle": handle, "event": event, "at": "2026-12-22T10:00:00.000Z" }));
     assert_eq!(done, json!({ "changed": true }));
     asked("session_free", json!({ "handle": handle }));
+}
+
+/// A picture the core keeps for a live canvas (src/display/kept.rs): kept, its pieces, what lies at
+/// a point, and freed again, so that `picture_kept` says none is left.
+#[test]
+fn a_kept_picture_is_painted_from_its_pieces_and_freed() {
+    let kept = |answer: String| serde_json::from_str::<Value>(&answer).unwrap()["kept"].as_u64().unwrap();
+    let before = kept(ask("picture_kept", "{}"));
+    let workspace: Value = serde_json::from_str(&ask("apply", &example())).unwrap();
+    let request = json!({ "workspace": workspace["workspace"], "view": "landscape", "measure": "core" });
+    let answer: Value = serde_json::from_str(&ask("picture_keep", &request.to_string())).unwrap();
+    let handle = answer["handle"].as_u64().unwrap_or_else(|| panic!("a handle: {answer:.300}"));
+    assert!(answer["put"].as_array().is_some_and(|put| put.len() > 3), "every piece is new: {answer:.300}");
+    assert_eq!(kept(ask("picture_kept", "{}")), before + 1);
+    let pieces: Value = serde_json::from_str(&ask("picture_pieces", &json!({ "handle": handle }).to_string())).unwrap();
+    let customer = pieces["pieces"].as_array().unwrap().iter().find(|p| p["thing"] == "Customer").expect("Customer's card");
+    assert!(customer["items"].as_array().is_some_and(|items| !items.is_empty()));
+    let room = &customer["rect"];
+    let middle = json!({ "x": room["x"].as_f64().unwrap() + room["width"].as_f64().unwrap() / 2.0, "y": room["y"].as_f64().unwrap() + room["height"].as_f64().unwrap() / 2.0 });
+    let hit: Value = serde_json::from_str(&ask("picture_hit", &json!({ "handle": handle, "at": middle, "finger": true }).to_string())).unwrap();
+    assert_eq!(hit["hit"]["thing"], "Customer", "{hit}");
+    assert_eq!(ask("picture_free", &json!({ "handle": handle }).to_string()), "{}");
+    assert_eq!(kept(ask("picture_kept", "{}")), before, "none left");
 }

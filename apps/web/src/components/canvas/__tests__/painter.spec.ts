@@ -29,6 +29,7 @@ function painter() {
     },
     look: painter.look.bind(painter),
     stop: () => painter.stop(),
+    mark: painter.mark.bind(painter),
   }
   return { host, it, shown: () => idsIn(host) }
 }
@@ -45,6 +46,36 @@ function drawsOf(seed: number): (below: number) => number {
 }
 
 describe('the painter', () => {
+  it('marks what is faded or lit, that which comes into sight later and that which is painted anew too', () => {
+    const { it, host } = painter()
+    const marked = (name: string) => [...host.querySelectorAll(`.${name}`)].map((element) => element.getAttribute('data-piece'))
+    it.show([piece('a', 0, 0), piece('b', 200, 0), piece('far', 9000, 0)])
+    it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+    it.mark('is-faded', new Set(['b', 'far']))
+    it.mark('is-chosen', new Set(['a']))
+    expect([marked('is-faded'), marked('is-chosen')]).toEqual([['b'], ['a']])
+    it.show([piece('a', 0, 0), piece('b', 220, 0), piece('far', 9000, 0)])
+    expect(marked('is-faded')).toEqual(['b'])
+    it.look({ x: -8900, y: 0, zoom: 1 }, canvas)
+    expect(marked('is-faded')).toEqual(['far'])
+    it.mark('is-faded', new Set())
+    expect([marked('is-faded'), host.querySelector('[class]')?.getAttribute('class') ?? '']).toEqual([[], ''])
+  })
+
+  it('has dots run along a line while it shows which way it goes, under its label and in its colour', () => {
+    const { it, host } = painter()
+    const line = (id: string, data?: Record<string, string>): Piece => ({ ...near(id, { type: 'path', d: 'M0 0L9 9' }, run('Label', 12)), of: 'line', ...(data && { data }) })
+    it.show([line('a'), line('b', { colour: 'red' })])
+    it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+    it.mark('is-flowing', new Set(['a', 'b']))
+    it.mark('is-flowing', new Set(['a', 'b']))
+    const dots = [...host.querySelectorAll('.connection-flow')]
+    expect(dots.map((one) => [one.parentElement!.getAttribute('data-piece'), one.getAttribute('d'), one.getAttribute('style')])).toEqual([['a', 'M0 0L9 9', null], ['b', 'M0 0L9 9', 'stroke: var(--line-red)']])
+    expect([...dots[0]!.parentElement!.children].map((child) => child.tagName)).toEqual(['path', 'path', 'text'])
+    it.mark('is-flowing', new Set(['b']))
+    expect([...host.querySelectorAll('.connection-flow')].map((one) => one.parentElement!.getAttribute('data-piece'))).toEqual(['b'])
+  })
+
   it('draws only what the tiles in sight show, and takes it away again', () => {
     const { it, shown } = painter()
     it.show([piece('here', 0, 0), piece('far', 9000, 0), piece('further', 0, 9000)])
@@ -100,9 +131,12 @@ describe('the painter', () => {
     it.look({ x: 0, y: 0, zoom: 0.3 }, canvas)
     expect(host.textContent).toBe('Shop')
     expect(host.querySelectorAll('rect')).toHaveLength(1)
-    it.look({ x: 0, y: 0, zoom: 0.2 }, canvas)
-    expect(host.textContent).toBe('Shop')
-    expect(host.querySelectorAll('rect')).toHaveLength(1)
+    // A name stays a name however far out: a map of bars does not say what it shows (J9).
+    for (const zoom of [0.26, 0.05]) {
+      it.look({ x: 0, y: 0, zoom }, canvas)
+      expect(host.textContent).toBe('Shop')
+      expect(host.querySelectorAll('rect')).toHaveLength(1)
+    }
     it.look({ x: 0, y: 0, zoom: 1 }, canvas)
     expect(host.textContent).toBe('ShopSells things')
   })

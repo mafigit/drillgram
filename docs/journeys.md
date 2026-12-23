@@ -2582,7 +2582,7 @@ outer one under those in it. A line from a card in a frame to a card in a frame 
 
 ## J80 Diagrams in a page of your own, read-only
 
-Test: `apps/web/e2e/j80-viewer.spec.ts`
+Test: `apps/web/e2e/j80-viewer.spec.ts`, played on both canvases of the viewer (J192)
 
 1. Open the app, add a person "Customer" and the software systems "Online Shop" and "Billing",
    connect "Customer" to "Online Shop" with "Places orders in"; open "Online Shop" and add the
@@ -6448,12 +6448,27 @@ diagram itself (`VITE_DISPLAY_CANVAS`, #105).
 6. Open a box whose parts are joined by a line that runs round the part between them, the engine
    that lays it coming late.
 7. Open a file whose card has an icon the app does not have.
+8. Open a file with a person, a system with two parts and a link in its text, another system, a
+   frame around the systems and two lines. Read it with a screen reader.
+9. With the keyboard: Tab to the cards, the arrow keys to the next one, Tab to its link and to the
+   lines, the arrow keys along them, Tab out and Shift+Tab back. Select a card with Space, let it go
+   with Escape; open the system with Enter and go back up with Alt and the up arrow. Turn the
+   wheel until all cards are out of sight and press an arrow key, for each of them.
+10. Press a card, another, one more with Ctrl, then the empty canvas; press the link; press the
+    system's magnifier, go back, and double-click it (two taps on a touch screen).
 
 Expected: the whole diagram is shown, every name on the screen. The view goes with the hand to the
 pixel, whether it starts on the canvas or on a card; the wheel moves it half as far as it turns, and
 with Ctrl it grows about the pointer: what is under it stays there. "Fit to screen" shows it all as
 it opened. A large diagram is read near, and the search brings a card to the middle. The canvas that
-paints the diagram has only what is on the screen in the page, and from afar a bar where a name
-stands; it takes the colours of the theme, but a card of a colour of its own stays light with dark
-ink. The console says nothing. However late the lines are laid, the diagram opens as "Fit to screen"
-shows it. The missing icon is a dashed square that says its name, on the card and in the key.
+paints the diagram has only what is on the screen in the page, and from afar a bar where the
+small print stands, with every name as text; it takes the colours of the theme, but a card of a
+colour of its own stays light with dark ink. The console says nothing. However late the lines are
+laid, the diagram opens as "Fit to screen" shows it. The missing icon is a dashed square that says its name, on the card and in the key.
+A screen reader finds each card by its name, with what it is, its text said once and whole, its link
+and its button "Open Online Shop, 2 parts", each line as "Customer to Online Shop: Places orders in"
+and the frame's name; what is painted says nothing beside it. The cards are one stop of Tab and the
+lines the next, the focus is seen, and a card out of sight comes to the middle with it. Enter opens a
+box with the keyboard on its first part; back up it is on the box again. A press selects a card
+alone, with Ctrl one more, on the empty canvas none; the link opens in a page of its own, which is
+not told where from.

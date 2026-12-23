@@ -32,6 +32,35 @@ const small = JSON.stringify({
   },
 })
 
+/** A system with two parts, whose text has a link, between a person and another system; a group around the systems. */
+const read = JSON.stringify({
+  format: 'drillgram-diagram',
+  version: 1,
+  name: 'Bookshop',
+  view: 'landscape',
+  workspace: {
+    model: {
+      objects: [
+        { id: 'customer', kind: 'person', name: 'Customer' },
+        { id: 'shop', kind: 'softwareSystem', name: 'Online Shop', description: 'Sells [new books](https://books.example/new) to all' },
+        { id: 'billing', kind: 'softwareSystem', name: 'Billing', external: true },
+        { id: 'web', kind: 'container', name: 'Web App', parent: 'shop', technology: 'Vue' },
+        { id: 'stock', kind: 'container', name: 'Stock', parent: 'shop' },
+      ],
+      connections: [{ id: 'orders', from: 'customer', to: 'shop', label: 'Places orders in' }, { id: 'bills', from: 'shop', to: 'billing', colour: 'blue' }],
+    },
+    views: [
+      {
+        id: 'landscape',
+        positions: { customer: { x: 40, y: 60 }, shop: { x: 440, y: 60 }, billing: { x: 840, y: 60 } },
+        connections: ['orders', 'bills'],
+        groups: [{ id: 'ours', name: 'Our own', members: ['shop', 'billing'] }],
+      },
+      { id: 'inside-shop', scope: 'shop', positions: { web: { x: 80, y: 80 }, stock: { x: 400, y: 80 } }, connections: [] },
+    ],
+  },
+})
+
 /** Three parts in a row in an opened box, the first joined to the last: that line runs round the middle one, and the frame reaches around it. */
 const inside = JSON.stringify({
   format: 'drillgram-diagram',
@@ -169,7 +198,135 @@ for (const { canvas, url, painted } of VIEWERS) {
       const why = 'no-such-icon: not in this workspace any more'
       if (painted) await expect(viewer.canvas.getByTestId('painting').locator('[data-part=icon] > title')).toHaveText(why)
       else await expect(viewer.canvas.getByTitle(why)).toHaveCount(1)
+      await expect(viewer.canvas.getByRole('group').getByRole('img', { name: 'no-such-icon', exact: true })).toHaveCount(1)
       await expect(viewer.canvas.locator('image[href*=no-such], img[src*=no-such]')).toHaveCount(0)
+    })
+
+    test('J192 A screen reader finds the cards, what they say and the lines by the names they have', async ({ page, consoleErrors }) => {
+      const viewer = await open(page, url, read)
+      await expect(viewer.cards).toHaveCount(3)
+      for (const name of ['Customer', 'Online Shop', 'Billing']) await expect(viewer.element(name)).toBeVisible()
+      const shop = viewer.element('Online Shop')
+      await expect(shop).toHaveAccessibleDescription(/arrow keys go to the next card that way.*Enter opens it/)
+      for (const words of ['Online Shop', /^Software system$/i, 'Sells new books to all']) await expect(shop.getByText(words, { exact: true })).toHaveCount(1)
+      await expect(viewer.element('Billing').getByText('External system')).toHaveCount(1)
+      await expect(shop.getByRole('link')).toHaveAccessibleName('new books')
+      await expect(shop.getByRole('button', { name: 'Open Online Shop, 2 parts', exact: true })).toBeVisible()
+      await expect(viewer.canvas.getByRole('button', { name: 'Customer to Online Shop: Places orders in', exact: true })).toHaveCount(1)
+      await expect(viewer.canvas.getByRole('button', { name: 'Online Shop to Billing', exact: true })).toHaveAttribute('data-colour', 'blue')
+      await expect(viewer.canvas.getByRole('button', { name: 'Group Our own', exact: true })).toBeVisible()
+      // The painting itself says nothing: it would say it all twice.
+      if (painted) await expect(viewer.canvas.locator('svg[aria-hidden=true]').and(viewer.canvas.getByTestId('painting'))).toHaveCount(1)
+      expect(consoleErrors).toEqual([])
+    })
+
+    test('J192 The keyboard goes from card to card and to the lines, opens a box and comes back', async ({ page, hasTouch }) => {
+      test.skip(hasTouch, 'The keyboard: a touch screen has none at hand')
+      const viewer = await open(page, url, read)
+      const [customer, shop, billing] = ['Customer', 'Online Shop', 'Billing'].map((name) => viewer.element(name)) as [Locator, Locator, Locator]
+      const line = (name: string) => viewer.canvas.getByRole('button', { name, exact: true })
+      await expect(customer).toHaveAttribute('tabindex', '0')
+      await expect(shop).toHaveAttribute('tabindex', '-1')
+      await viewer.tabTo(customer)
+      // The focus is seen: a ring of 3:1 at the least.
+      expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
+      await page.keyboard.press('ArrowRight')
+      await expect(shop).toBeFocused()
+      await expect(customer).toHaveAttribute('tabindex', '-1')
+      // Its link is the next stop, then the lines, one stop with the arrow keys between them.
+      await page.keyboard.press('Tab')
+      await expect(shop.getByRole('link', { name: 'new books' })).toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(line('Customer to Online Shop: Places orders in')).toBeFocused()
+      expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
+      if (painted) {
+        // The painted line is thicker with it: 3 px of the screen.
+        const wide = () => viewer.canvas.getByTestId('painting').locator('[data-piece="line:orders"] > path').first().evaluate((path: SVGPathElement) => parseFloat(getComputedStyle(path).strokeWidth) * path.getScreenCTM()!.a)
+        await expect.poll(wide).toBeCloseTo(3, 1)
+      }
+      await page.keyboard.press('ArrowDown')
+      await expect(line('Online Shop to Billing')).toBeFocused()
+      await page.keyboard.press('Tab')
+      expect(await viewer.canvas.evaluate((canvas) => document.activeElement!.closest('[role=group][aria-label], [data-testid=relationship]') === null || !canvas.contains(document.activeElement))).toBe(true)
+      await page.keyboard.press('Shift+Tab')
+      await expect(line('Online Shop to Billing')).toBeFocused()
+      // Space selects, Escape lets go, of the focus too. A line as well, but not on Vue Flow: its
+      // lines listen for `key-down`, which no browser sends.
+      for (const thing of painted ? [line('Online Shop to Billing'), billing] : [billing]) {
+        await thing.focus()
+        await page.keyboard.press('Space')
+        await expect(thing).toHaveClass(/\bselected\b/)
+        await page.keyboard.press('Escape')
+        await expect(thing).not.toHaveClass(/\bselected\b/)
+        await expect(thing).not.toBeFocused()
+      }
+      // Enter opens a box, the keyboard then on its first part; back up, on the box again.
+      await shop.focus()
+      await page.keyboard.press('Enter')
+      await expect(viewer.title).toHaveText('Online Shop')
+      await expect(viewer.element('Web App')).toBeFocused()
+      await page.keyboard.press('Alt+ArrowUp')
+      await expect(viewer.title).toHaveText('Overview')
+      await expect(shop).toBeFocused()
+      // A card out of sight comes to the middle as the keyboard comes to it.
+      const canvasBox = (await viewer.canvas.boundingBox())!
+      await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2)
+      for (const [key, card] of [['ArrowLeft', customer], ['ArrowRight', shop], ['ArrowRight', billing]] as const) {
+        await page.mouse.wheel(0, 3000)
+        await expect(card).not.toBeInViewport()
+        await page.keyboard.press(key)
+        await expect(card).toBeFocused()
+        await expect.poll(async () => {
+          const box = (await card.boundingBox())!
+          return Math.hypot(box.x + box.width / 2 - canvasBox.x - canvasBox.width / 2, box.y + box.height / 2 - canvasBox.y - canvasBox.height / 2)
+        }).toBeLessThan(5)
+      }
+    })
+
+    test('J192 A press selects a card, follows its link, and opens it', async ({ page, context, hasTouch }) => {
+      await context.route('https://books.example/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>New books</title>' }))
+      const viewer = await open(page, url, read)
+      const [customer, shop, billing] = ['Customer', 'Online Shop', 'Billing'].map((name) => viewer.element(name)) as [Locator, Locator, Locator]
+      const press = (thing: Locator) => (hasTouch ? thing.tap() : thing.click())
+      const selected = /\bselected\b/
+      const name = (card: Locator, words: string) => card.getByText(words, { exact: true })
+      await press(name(customer, 'Customer'))
+      await expect(customer).toHaveClass(selected)
+      // Another one instead, both with Ctrl, none where the canvas is empty.
+      await press(name(billing, 'Billing'))
+      await expect(billing).toHaveClass(selected)
+      await expect(customer).not.toHaveClass(selected)
+      if (!hasTouch) {
+        await name(customer, 'Customer').click({ modifiers: ['ControlOrMeta'] })
+        await expect(customer).toHaveClass(selected)
+        await expect(billing).toHaveClass(selected)
+      }
+      await viewer.clickCanvas()
+      await expect(viewer.canvas.locator('[role=group].selected')).toHaveCount(0)
+      // The link opens in a page of its own, which is told nothing of this one.
+      const link = shop.getByRole('link', { name: 'new books' })
+      if (painted && !hasTouch) {
+        // It lies over its words as they are painted: as small as a tablet shows them they are bars.
+        const [there, words] = await Promise.all([link, viewer.canvas.getByTestId('painting').locator('text', { hasText: /^new books$/ })].map(async (one) => (await one.boundingBox())!))
+        for (const side of ['x', 'width'] as const) expect(Math.abs(there![side] - words![side])).toBeLessThan(1.5)
+        expect(Math.abs(there!.y + there!.height / 2 - words!.y - words!.height / 2)).toBeLessThan(2)
+      }
+      const [books] = await Promise.all([context.waitForEvent('page'), press(link)])
+      await expect(books).toHaveTitle('New books')
+      expect(await books.evaluate(() => [document.referrer, window.opener])).toEqual(['', null])
+      await books.close()
+      // The magnifier keeps its 24 px of the screen from afar. It opens, and so does a double-click on a box with parts.
+      const size = async () => Math.round((await viewer.openButton('Online Shop').boundingBox())!.width)
+      for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Zoom out' }).click()
+      await expect.poll(size).toBe(24)
+      await page.getByRole('button', { name: 'Fit to screen' }).click()
+      await press(viewer.openButton('Online Shop'))
+      await expect(viewer.title).toHaveText('Online Shop')
+      await viewer.backTo('Overview')
+      await expect(shop).toBeVisible()
+      if (hasTouch) await viewer.doubleTap('Online Shop', 'Online Shop')
+      else await name(shop, 'Online Shop').dblclick()
+      await expect(viewer.title).toHaveText('Online Shop')
     })
 
     test('J192 A large diagram is read near and seen as a whole from afar', async ({ page, consoleErrors }) => {
@@ -184,6 +341,8 @@ for (const { canvas, url, painted } of VIEWERS) {
       // As far out as it goes: more of it than near, with its names, and in bars where the small print stands.
       for (let i = 0; i < 12; i++) await out.click()
       if (painted) {
+        // How far out is written over nothing that is painted: the browser would style it all anew at each step.
+        expect(await picture.evaluate((picture) => getComputedStyle(picture).getPropertyValue('--zoom'))).toBe('')
         await expect.poll(drawn).toBeGreaterThan(300)
         await expect.poll(() => picture.locator('text', { hasText: /^System / }).count()).toBeGreaterThan(100)
         await expect(picture.locator('text', { hasText: /^Works in row/ })).toHaveCount(0)

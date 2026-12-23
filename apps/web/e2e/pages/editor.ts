@@ -2952,9 +2952,10 @@ export class DiagramEditor {
     return this.element(name)
   }
 
-  /** Two taps on a card's middle, one right after the other: a finger's double-click. */
-  async doubleTap(name: string): Promise<void> {
-    const at = await centre(this.element(name))
+  /** Two taps on a card's middle, or on some of its words, one right after the other: a finger's double-click. */
+  async doubleTap(name: string, words?: string): Promise<void> {
+    const card = this.element(name)
+    const at = await centre(words === undefined ? card : card.getByText(words, { exact: true }))
     await this.page.touchscreen.tap(at.x, at.y)
     await this.page.touchscreen.tap(at.x, at.y)
   }

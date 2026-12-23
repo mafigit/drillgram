@@ -566,7 +566,7 @@ pub fn kept_ports(ws: Workspace) -> Applied<Workspace> {
         match with_ports(&ws, view, &|_| None, &by_box)? {
             Some(kept) => {
                 changed = true;
-                views.push(kept);
+                views.push(kept.into());
             }
             None => views.push(view.clone()),
         }

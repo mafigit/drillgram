@@ -12,6 +12,8 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::shared::Shared;
+
 /// A record of the TypeScript code: an object whose keys are ids, in the order they were set.
 pub type Record<T> = IndexMap<String, T>;
 
@@ -19,7 +21,7 @@ pub type Record<T> = IndexMap<String, T>;
 #[serde(rename_all = "camelCase")]
 pub struct Workspace {
     pub model: Model,
-    pub views: Vec<View>,
+    pub views: Vec<Shared<View>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hints: Option<HintSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -40,8 +42,8 @@ pub struct Workspace {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Model {
-    pub objects: Vec<ModelObject>,
-    pub connections: Vec<Connection>,
+    pub objects: Vec<Shared<ModelObject>>,
+    pub connections: Vec<Shared<Connection>>,
     /// Where the objects stand in the list, by their ids (`Model::object`).
     #[serde(skip)]
     pub places: Places,
@@ -84,13 +86,13 @@ impl Model {
 
     /// The object of an id.
     pub fn object(&self, id: &str) -> Option<&ModelObject> {
-        self.place(id).map(|at| &self.objects[at])
+        self.place(id).map(|at| &*self.objects[at])
     }
 
     /// Some objects by their ids, each once and in the model's order (`objectsInOrder`).
     pub fn in_order<'i>(&self, ids: impl IntoIterator<Item = &'i String>) -> Vec<&ModelObject> {
         let places: BTreeSet<usize> = ids.into_iter().filter_map(|id| self.place(id)).collect();
-        places.into_iter().map(|at| &self.objects[at]).collect()
+        places.into_iter().map(|at| &*self.objects[at]).collect()
     }
 }
 
@@ -390,7 +392,7 @@ impl Workspace {
     pub fn empty() -> Workspace {
         Workspace {
             model: Model::default(),
-            views: vec![View::new(ROOT_VIEW_ID)],
+            views: vec![View::new(ROOT_VIEW_ID).into()],
             hints: None,
             key: None,
             tags: None,

@@ -146,7 +146,7 @@ pub(crate) fn rule_set_name(id: &str) -> &str {
 }
 
 fn find_view<'w>(ws: &'w Workspace, id: &str) -> Option<&'w View> {
-    ws.views.iter().find(|v| v.id == id)
+    ws.views.iter().map(|v| &**v).find(|v| v.id == id)
 }
 
 /// `"name"` of a box, or its id where there is none.
@@ -772,7 +772,7 @@ fn described(before: &Workspace, event: &Value, kind: &str) -> Said {
                             crate::opened::set_view_enclosing(ws, shown_view, None)
                             && let Some(slot) = without.views.iter_mut().find(|v| v.id == view)
                         {
-                            *slot = changed;
+                            *slot = changed.into();
                         }
                         let again = find_view(&without, view).expect("the view is there");
                         crate::opened::enclosing_switch(&without, again)

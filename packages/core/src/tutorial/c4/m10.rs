@@ -43,7 +43,7 @@ impl Environment {
             Environment::Live => &["Production", "Prod"],
         };
         let own = self.name();
-        ws.views.iter().find(|v| {
+        ws.views.iter().map(|v| &**v).find(|v| {
             v.scope.is_none()
                 && v.flow.is_none()
                 && v.context.is_none()
@@ -93,7 +93,7 @@ fn environment_of_node<'w>(ws: &'w Workspace, node: &str) -> Option<&'w str> {
 
 /// `nodesOf`: the nodes of an environment, at any depth.
 fn nodes_of<'w>(ws: &'w Workspace, view: &View) -> Vec<&'w ModelObject> {
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| is_node(o) && environment_of_node(ws, &o.id) == Some(&view.id))
         .collect()
 }
@@ -165,7 +165,7 @@ const BROKER: &[&str] = &["broker", "mqtt", "mosquitto"];
 /// its nodes that talks to the broker. A container in its place is said to be the wrong kind.
 fn simulator_wired(ws: &Workspace, view: &View) -> Option<String> {
     let all = Deployments::of(ws);
-    let boxes = ws.model.objects.iter();
+    let boxes = ws.model.objects.iter().map(|o| &**o);
     let found: Vec<&ModelObject> = boxes
         .filter(|o| {
             holds(&o.name, SIMULATOR)

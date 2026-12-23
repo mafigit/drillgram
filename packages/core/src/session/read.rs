@@ -175,7 +175,7 @@ pub(crate) fn profiles_of(ws: &Workspace) -> Vec<Profile> {
         .model
         .objects
         .iter()
-        .map(|o| (o.id.as_str(), o))
+        .map(|o| (o.id.as_str(), &**o))
         .collect();
     let profile_around = |id: &str| -> Option<String> {
         let mut seen = HashSet::new();

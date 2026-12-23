@@ -505,7 +505,7 @@ pub(crate) fn view_filtered(
     if crate::sysml_views::same_list(&sysml, before, "filters") {
         return Ok(None);
     }
-    let objects: HashMap<&str, &ModelObject> = (ws.model.objects.iter())
+    let objects: HashMap<&str, &ModelObject> = (ws.model.objects.iter().map(|o| &**o))
         .map(|object| (object.id.as_str(), object))
         .collect();
     let mut sources = Texts::new(ws);

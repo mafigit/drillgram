@@ -269,7 +269,13 @@ fn same_technology(model: Option<&str>, file: Option<&str>) -> bool {
 pub(crate) fn compose_drift(ws: &Workspace, box_id: &str, text: &str) -> Read<Vec<Value>> {
     let services = read_compose(text)?;
     let inside = |o: &&ModelObject| o.parent.as_deref() == Some(box_id) && o.kind == "container";
-    let containers: Vec<&ModelObject> = ws.model.objects.iter().filter(inside).collect();
+    let containers: Vec<&ModelObject> = ws
+        .model
+        .objects
+        .iter()
+        .map(|o| &**o)
+        .filter(inside)
+        .collect();
     let mut entries = Vec::new();
     let said = |text: Option<&str>| text.filter(|text| !text.is_empty()).map(|text| json!(text));
     let entry = |pairs: Vec<(&str, Option<Value>)>| {

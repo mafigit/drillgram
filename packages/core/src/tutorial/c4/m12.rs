@@ -94,7 +94,7 @@ fn keeps_data(o: &ModelObject) -> bool {
 
 /// `hubs`: the containers every message goes through.
 fn hubs(ws: &Workspace) -> Vec<&ModelObject> {
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| {
         let said = format!("{} {}", o.name, technology_of(o));
         is_container(o) && holds(&said, HUB) && !holds(technology_of(o), TOPIC)
@@ -105,7 +105,13 @@ fn hubs(ws: &Workspace) -> Vec<&ModelObject> {
 /// `readingsTopic`: the topic of the readings, wherever it stands: one the Smart Lock publishes
 /// to, else one by its name.
 fn readings_topic(ws: &Workspace) -> Option<&ModelObject> {
-    let all = || ws.model.objects.iter().filter(|o| is_topic(o));
+    let all = || {
+        ws.model
+            .objects
+            .iter()
+            .map(|o| &**o)
+            .filter(|o| is_topic(o))
+    };
     let lock = find_object(ws, &smart_lock());
     let published = lock.and_then(|lock| {
         let mut topics = all();

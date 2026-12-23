@@ -198,7 +198,7 @@ fn view_from(ws: &Workspace, opened: &str, inside: Option<&str>) -> Result<Strin
 /// shows the view it was asked on).
 fn made_and_opened(session: &mut Session, change: &Value, at: &str, asked_on: &str) -> Answered {
     let made = commit(session, change, at, |session| {
-        summary_of(session, |w| w.views.last())
+        summary_of(session, |w| w.views.last().map(|v| &**v))
     })?;
     navigate_to(session, &made, asked_on)?;
     Ok(made)
@@ -442,7 +442,7 @@ fn callable_operations(ws: &Workspace, id: &str) -> Result<Vec<String>, Fault> {
     } else {
         match uml.get("classifier") {
             None => None,
-            Some(name) => ws.model.objects.iter().find(|o| {
+            Some(name) => ws.model.objects.iter().map(|o| &**o).find(|o| {
                 name.as_str() == Some(o.name.as_str())
                     && o.uml
                         .as_ref()

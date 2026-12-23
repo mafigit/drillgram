@@ -11,6 +11,7 @@ use crate::model::{
     Connection, CustomIconSet, Decision, HintSettings, KeySettings, Model, ModelObject, Point,
     TagGroup, View, Workspace,
 };
+use crate::shared::Shared;
 use crate::workspace_change::{Alike, json, stretch};
 
 /// Which of the two states is made.
@@ -164,11 +165,11 @@ impl Viewed {
 enum Views {
     /// The same views in the same order: those that are other ones, each at its place.
     Each(Vec<(usize, Viewed)>),
-    Other(Listed<View>),
+    Other(Listed<Shared<View>>),
 }
 
 impl Views {
-    fn between(was: &[View], now: &[View]) -> Option<Views> {
+    fn between(was: &[Shared<View>], now: &[Shared<View>]) -> Option<Views> {
         let (from, _, to) = stretch(was, now)?;
         if was.len() == now.len() && was.iter().zip(now).all(|(a, b)| a.id == b.id) {
             let each = (from..to).filter(|&at| !was[at].alike(&now[at]));
@@ -178,7 +179,7 @@ impl Views {
         Listed::between(was, now).map(Views::Other)
     }
 
-    fn make(&self, views: &mut Vec<View>, way: Way) {
+    fn make(&self, views: &mut Vec<Shared<View>>, way: Way) {
         match self {
             Views::Each(each) => {
                 for (at, viewed) in each {
@@ -195,8 +196,8 @@ type Field<T> = Option<Pair<Option<T>>>;
 
 /// What is between a state and the next.
 pub struct Between {
-    objects: Option<Listed<ModelObject>>,
-    connections: Option<Listed<Connection>>,
+    objects: Option<Listed<Shared<ModelObject>>>,
+    connections: Option<Listed<Shared<Connection>>>,
     views: Option<Views>,
     /// The interactions one by one where both states have some.
     interactions: Option<Recorded<Value>>,

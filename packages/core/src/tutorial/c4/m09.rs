@@ -33,7 +33,7 @@ fn unlock_flow(ws: &Workspace) -> Option<&View> {
     ];
     let platform = find_object(ws, &platform())?;
     let example = example();
-    ws.views.iter().find(|v| {
+    ws.views.iter().map(|v| &**v).find(|v| {
         let name = v.name.as_deref().unwrap_or_default();
         v.flow.is_some()
             && v.scope.as_ref() == Some(&platform.id)

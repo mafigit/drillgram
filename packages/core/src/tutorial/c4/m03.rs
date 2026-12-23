@@ -53,7 +53,7 @@ pub(super) fn neighbours(ws: &Workspace) -> Vec<&ModelObject> {
             }
         })
         .collect();
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| ends.contains(o.id.as_str())).collect()
 }
 
@@ -109,7 +109,7 @@ fn line_problem(ws: &Workspace, id: &str, starts: bool) -> Option<String> {
 /// `contextOf`: the System Context view of Ride Platform, when it has one.
 pub(super) fn context_of(ws: &Workspace) -> Option<&View> {
     let platform = find_object(ws, &platform())?;
-    let mut views = ws.views.iter();
+    let mut views = ws.views.iter().map(|v| &**v);
     views.find(|v| v.context.as_ref() == Some(&platform.id))
 }
 

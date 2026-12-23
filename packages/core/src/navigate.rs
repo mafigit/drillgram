@@ -47,6 +47,7 @@ pub fn drill_down<'a>(
         with_view
             .views
             .iter()
+            .map(|v| &**v)
             .find(|v| v.scope.as_deref() == Some(object_id) && v.name.as_ref() == Some(name))
     });
     let view_id = named.unwrap_or(first).id.clone();

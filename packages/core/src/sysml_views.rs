@@ -349,7 +349,7 @@ pub fn with_view_data<'a>(
     let next = with_cards(ws, next, &shown, &HashMap::new());
     let mut out = ws.clone();
     for one in out.views.iter_mut().filter(|one| one.id == view_id) {
-        *one = next.clone();
+        *one = next.clone().into();
     }
     Ok(Cow::Owned(out))
 }
@@ -523,7 +523,7 @@ pub fn set_view<'a>(
     let carded = with_cards(&next, now, &shown, &HashMap::new());
     let mut out = next;
     for one in out.views.iter_mut().filter(|one| one.id == view.id) {
-        *one = carded.clone();
+        *one = carded.clone().into();
     }
     Ok(Cow::Owned(out))
 }
@@ -712,7 +712,7 @@ pub(crate) fn with_sysml_views(
             sysml: Some(sysml),
         };
         let view = with_cards(ws, view, &exposes, &places);
-        ws.views.push(view);
+        ws.views.push(view.into());
     }
     Ok(())
 }

@@ -11,7 +11,7 @@ use crate::model::{ModelObject, ROOT_VIEW_ID, Workspace};
 
 /// `ownSystem`: a software system of the learner's own: any but Ride Platform.
 fn own_system(ws: &Workspace) -> Option<&ModelObject> {
-    let mut all = ws.model.objects.iter();
+    let mut all = ws.model.objects.iter().map(|o| &**o);
     all.find(|o| o.kind == "softwareSystem" && !same_name(&o.name, &["Ride Platform"]))
 }
 

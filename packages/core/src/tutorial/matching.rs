@@ -114,7 +114,7 @@ impl ObjectMatch {
 
 /// `findObjects`: the boxes a match describes, in the model's order.
 pub(crate) fn find_objects<'w>(ws: &'w Workspace, wanted: &ObjectMatch) -> Vec<&'w ModelObject> {
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|object| wanted.takes(ws, object)).collect()
 }
 
@@ -123,6 +123,7 @@ pub(crate) fn find_object<'w>(ws: &'w Workspace, wanted: &ObjectMatch) -> Option
     ws.model
         .objects
         .iter()
+        .map(|o| &**o)
         .find(|object| wanted.takes(ws, object))
 }
 
@@ -134,12 +135,13 @@ pub(crate) fn find_connection<'w>(
 ) -> Option<&'w Connection> {
     // Two boxes of one id: the reference's map has the last.
     let end = |id: &str, wanted: &ObjectMatch| {
-        let object = ws.model.objects.iter().rfind(|o| o.id == id);
+        let object = ws.model.objects.iter().map(|o| &**o).rfind(|o| o.id == id);
         object.is_some_and(|object| wanted.takes(ws, object))
     };
     ws.model
         .connections
         .iter()
+        .map(|c| &**c)
         .find(|c| end(&c.from, from) && end(&c.to, to))
 }
 

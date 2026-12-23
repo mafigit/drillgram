@@ -13,6 +13,7 @@ use crate::boxes;
 use crate::event::Applied;
 use crate::js;
 use crate::model::{Connection, ModelObject, Point, Record, Size, View, Workspace};
+use crate::shared::Shared;
 use crate::sysml;
 use crate::sysml_data;
 use crate::uml;
@@ -174,9 +175,10 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
     if before.model == after.model {
         return shown_on(before, after);
     }
-    let by_id: HashMap<&str, &ModelObject> = all.iter().map(|o| (o.id.as_str(), o)).collect();
+    let by_id: HashMap<&str, &ModelObject> = all.iter().map(|o| (o.id.as_str(), &**o)).collect();
     let own: Vec<&ModelObject> = all
         .iter()
+        .map(|o| &**o)
         .filter(|o| !is_inherited(o.sysml.as_ref()))
         .collect();
     let mut own_children: HashMap<&str, Vec<&ModelObject>> = HashMap::new();
@@ -242,20 +244,24 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
 
     // The boxes: those of its own as they are, each copy as its member says it, where it was.
     let mut changed = false;
-    let mut kept: Vec<ModelObject> = Vec::new();
+    let mut kept: Vec<Shared<ModelObject>> = Vec::new();
     for object in all {
         if !is_inherited(object.sysml.as_ref()) {
             kept.push(object.clone());
         } else if let Some(made) = wanted.get(&object.id) {
             let same = same_json(made, object);
-            kept.push(if same { object.clone() } else { made.clone() });
+            kept.push(if same {
+                object.clone()
+            } else {
+                made.clone().into()
+            });
             changed |= !same;
         }
     }
     let had: HashSet<&str> = all.iter().map(|o| o.id.as_str()).collect();
     for made in wanted.values() {
         if !had.contains(made.id.as_str()) {
-            kept.push(made.clone());
+            kept.push(made.clone().into());
         }
     }
     changed |= kept.len() != all.len();
@@ -265,7 +271,7 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
         .map(|o| o.id.clone())
         .collect();
     let final_by_id: HashMap<&str, &ModelObject> =
-        kept.iter().map(|o| (o.id.as_str(), o)).collect();
+        kept.iter().map(|o| (o.id.as_str(), &**o)).collect();
     let mut children: HashMap<&str, Vec<&ModelObject>> = HashMap::new();
     for object in &kept {
         if let Some(parent) = object.parent.as_deref() {
@@ -320,16 +326,16 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
             wanted_lines.insert(made.id.clone(), lines.retargeted(&made));
         }
     }
-    let mut connections: Vec<Connection> = Vec::new();
+    let mut connections: Vec<Shared<Connection>> = Vec::new();
     let mut next_own = own_lines.into_iter();
     for line in &after.model.connections {
         if !is_inherited(line.sysml.as_ref()) {
-            connections.push(next_own.next().expect("a line of its own"));
+            connections.push(next_own.next().expect("a line of its own").into());
         } else if let Some(made) = wanted_lines.get(&line.id) {
             connections.push(if same_json(made, line) {
                 line.clone()
             } else {
-                made.clone()
+                made.clone().into()
             });
         }
     }
@@ -341,7 +347,7 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
         .collect();
     for made in wanted_lines.values() {
         if !drawn.contains(made.id.as_str()) {
-            connections.push(made.clone());
+            connections.push(made.clone().into());
         }
     }
     changed |= connections.len() != after.model.connections.len()
@@ -655,7 +661,7 @@ fn shown_on(before: &Workspace, after: Workspace) -> Applied<Workspace> {
     for view in &after.views {
         match shown_view(before, &after, view)? {
             Some(shown) => {
-                views.push(shown);
+                views.push(shown.into());
                 changed = true;
             }
             None => views.push(view.clone()),
@@ -674,7 +680,11 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
     if view.flow.is_some() || view.interaction.is_some() {
         return Ok(None);
     }
-    let was = before.views.iter().find(|one| one.id == view.id);
+    let was = before
+        .views
+        .iter()
+        .map(|v| &**v)
+        .find(|one| one.id == view.id);
     let mut positions = Cow::Borrowed(&view.positions);
     let mut sizes = Cow::Borrowed(&view.sizes);
     let interconnection = |ws: &Workspace| {
@@ -688,7 +698,7 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
             .model
             .objects
             .iter()
-            .map(|o| (o.id.as_str(), o))
+            .map(|o| (o.id.as_str(), &**o))
             .collect();
         let left_off = |id: &str| {
             view.left_off
@@ -897,7 +907,7 @@ pub fn inherited_change_problem(ws: &Workspace, event: &Value) -> Option<String>
         .model
         .objects
         .iter()
-        .map(|o| (o.id.as_str(), o))
+        .map(|o| (o.id.as_str(), &**o))
         .collect();
     let get = |id: Option<&str>| by_id.get(id.unwrap_or("")).copied();
     // A box added on the view inside a copy would stand in it, where the definition says what stands.

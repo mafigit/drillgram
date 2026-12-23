@@ -19,7 +19,7 @@ use crate::tutorial::plan::{Plan, said, solution, with};
 
 /// `ownSystems`: the software systems not marked external that stand in no box.
 fn own_systems(ws: &Workspace) -> Vec<&ModelObject> {
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| o.kind == "softwareSystem" && o.parent.is_none() && o.external != Some(true))
         .collect()
 }
@@ -33,12 +33,12 @@ fn focus_of(ws: &Workspace) -> Option<&ModelObject> {
 }
 
 fn people(ws: &Workspace) -> Vec<&ModelObject> {
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| o.kind == "person").collect()
 }
 
 fn externals(ws: &Workspace) -> Vec<&ModelObject> {
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| o.kind == "softwareSystem" && o.external == Some(true))
         .collect()
 }
@@ -71,7 +71,7 @@ fn no_focus(ws: &Workspace) -> Option<String> {
 
 /// The containers right inside a box.
 fn containers_in<'w>(ws: &'w Workspace, focus: &str) -> Vec<&'w ModelObject> {
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| o.kind == "container" && o.parent.as_deref() == Some(focus))
         .collect()
 }
@@ -95,7 +95,7 @@ fn reaches_one(ws: &Workspace, id: &str, parts: &HashSet<String>) -> bool {
 /// `toTheFrame`: the line between a box and the system in focus itself, which stops at its frame
 /// on the view inside it.
 fn to_the_frame<'w>(ws: &'w Workspace, id: &str, focus: &str) -> Option<&'w Connection> {
-    let mut lines = ws.model.connections.iter();
+    let mut lines = ws.model.connections.iter().map(|c| &**c);
     lines.find(|c| (c.from == id && c.to == focus) || (c.to == id && c.from == focus))
 }
 
@@ -117,7 +117,7 @@ fn lines_to_focus<'w>(ws: &'w Workspace, id: &str) -> Vec<&'w Connection> {
     let inner = all.filter(|o| o.parent.as_ref() == Some(&focus.id));
     let mut ends: HashSet<String> = inner.map(|o| o.id.clone()).collect();
     ends.insert(focus.id.clone());
-    let lines = ws.model.connections.iter();
+    let lines = ws.model.connections.iter().map(|c| &**c);
     lines.filter(|c| joins(c, id, &ends)).collect()
 }
 

@@ -86,7 +86,7 @@ fn protocols_inside(ws: &Workspace) -> Vec<&Connection> {
         };
         a.kind == "component" && b.kind == "component" && a.parent == b.parent
     };
-    let lines = ws.model.connections.iter();
+    let lines = ws.model.connections.iter().map(|c| &**c);
     lines
         .filter(|c| said(c.technology.as_ref()) && inside_one(c))
         .collect()

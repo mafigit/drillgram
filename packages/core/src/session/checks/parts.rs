@@ -171,7 +171,7 @@ impl<'w> Layer<'w> {
                 });
             }
         }
-        let by_id = ws.model.objects.iter().map(|o| (o.id.as_str(), o));
+        let by_id = ws.model.objects.iter().map(|o| (o.id.as_str(), &**o));
         Ok(Layer {
             ws,
             objects,

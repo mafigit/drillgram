@@ -16,6 +16,7 @@ use serde_json::{Map, Value, json};
 use crate::boxes::{self, PointArg, is_sticky_note};
 use crate::event::{Applied, NotApplied, truthy};
 use crate::model::{Record, View, Workspace};
+use crate::shared::Shared;
 use crate::{js, timing};
 
 /// `INTERACTION_NOTATIONS`: the notations that draw an interaction.
@@ -1157,7 +1158,7 @@ pub fn kept_interactions(ws: Cow<'_, Workspace>) -> Applied<Cow<'_, Workspace>> 
     for (id, interaction) in &all {
         shaped(interaction)?;
         // The views as they are now: each is changed in its own turn only.
-        let showing: Vec<View> = next
+        let showing: Vec<Shared<View>> = next
             .views
             .iter()
             .filter(|view| view.interaction.as_deref() == Some(id.as_str()))

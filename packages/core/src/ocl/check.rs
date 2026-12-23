@@ -196,6 +196,7 @@ fn read_constraints(ws: &Workspace) -> Result<Read<'_>, Stop> {
         .model
         .objects
         .iter()
+        .map(|o| &**o)
         .filter(|o| metaclass(o.uml.as_ref()) == Some("Constraint"))
         .collect();
     let mut texts: HashMap<&str, Result<Rc<Document>, Problem>> = HashMap::new();

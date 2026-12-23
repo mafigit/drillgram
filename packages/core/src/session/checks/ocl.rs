@@ -62,7 +62,11 @@ fn called(ws: &Workspace, id: &str) -> String {
 }
 
 fn line_of<'w>(ws: &'w Workspace, id: &str) -> Option<&'w crate::model::Connection> {
-    ws.model.connections.iter().find(|c| c.id == id)
+    ws.model
+        .connections
+        .iter()
+        .map(|c| &**c)
+        .find(|c| c.id == id)
 }
 
 /// A clause in words (`clauseCalled`): `the invariant adult`, `a postcondition`.

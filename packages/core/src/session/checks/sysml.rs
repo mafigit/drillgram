@@ -50,7 +50,11 @@ fn as_written(ws: &Workspace) -> Cow<'_, Workspace> {
     {
         return Cow::Borrowed(ws);
     }
-    let by_id = model.objects.iter().map(|o| (o.id.as_str(), o)).collect();
+    let by_id = model
+        .objects
+        .iter()
+        .map(|o| (o.id.as_str(), &**o))
+        .collect();
     let mut written = ws.clone();
     written.model.objects.retain(|o| !inherited(&o.sysml));
     written.model.connections.retain(|c| !inherited(&c.sysml));

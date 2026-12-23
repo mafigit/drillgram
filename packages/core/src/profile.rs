@@ -11,6 +11,7 @@ use crate::boxes::{self, PointArg};
 use crate::event::Applied;
 use crate::js;
 use crate::model::{ModelObject, ROOT_VIEW_ID, Workspace};
+use crate::shared::Shared;
 use crate::uml::metaclass;
 use crate::uml_data::tidy_attribute;
 
@@ -55,7 +56,12 @@ struct Profiling {
 
 impl Profiling {
     /// A box added on a view, given back: the one the model did not have before.
-    fn add(&mut self, view: &str, name: &str, details: Value) -> Applied<Option<ModelObject>> {
+    fn add(
+        &mut self,
+        view: &str,
+        name: &str,
+        details: Value,
+    ) -> Applied<Option<Shared<ModelObject>>> {
         let added = boxes::add_object(
             &self.w,
             view,
@@ -81,7 +87,7 @@ impl Profiling {
         Ok(made)
     }
 
-    fn own(&self, profile: &str, metaclass_said: &str, name: &str) -> Option<ModelObject> {
+    fn own(&self, profile: &str, metaclass_said: &str, name: &str) -> Option<Shared<ModelObject>> {
         self.w
             .model
             .objects

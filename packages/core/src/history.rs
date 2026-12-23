@@ -713,7 +713,7 @@ mod tests {
         let ask = |ws: &Workspace| {
             for _ in 0..10 {
                 for object in &ws.model.objects {
-                    assert_eq!(ws.model.object(&object.id), Some(object));
+                    assert_eq!(ws.model.object(&object.id), Some(&**object));
                 }
             }
             assert!(ws.model.places.held());

@@ -1515,8 +1515,8 @@ unless left out:
 
 | | `cargo build …` | In it | whole | gzip | brotli |
 |---|---|---|---|---|---|
-| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 1.75 MB | 570 kB | 427 kB |
-| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.82 MB | 3,294 kB | |
+| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 1.77 MB | 573 kB | |
+| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.84 MB | 3,298 kB | |
 
 The small one is what the web app is to load at once when it runs on the core (stage 3). It has a
 budget (`js/__tests__/small.spec.ts`: 600 kB with gzip, 1,800 whole; the offline copy takes at most 2

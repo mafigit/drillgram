@@ -233,6 +233,7 @@ pub fn nearest_notation<'w>(ws: &'w Workspace, view: &'w View) -> Option<&'w str
     let first = |scope: Option<&str>| {
         ws.views
             .iter()
+            .map(|v| &**v)
             .find(|v| v.scope.as_deref() == scope && v.name.is_none())
     };
     let mut at = Some(view);

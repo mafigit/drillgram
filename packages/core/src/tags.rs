@@ -37,7 +37,7 @@ fn retagged<'a>(
     ws: Cow<'a, Workspace>,
     change: impl Fn(&ModelObject) -> Option<Vec<String>>,
 ) -> Cow<'a, Workspace> {
-    let changes: Vec<Option<Vec<String>>> = ws.model.objects.iter().map(&change).collect();
+    let changes: Vec<Option<Vec<String>>> = ws.model.objects.iter().map(|o| change(o)).collect();
     if changes.iter().all(Option::is_none) {
         return ws;
     }

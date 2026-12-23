@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::history::History;
 use crate::interactions::same_json;
 use crate::model::{Connection, Model, ModelObject, Point, View, Workspace};
+use crate::shared::Shared;
 
 /// Whether two values are the same, the order of their records too: a record is walked in its
 /// order, and `==` on a map does not look at it.
@@ -59,6 +60,12 @@ impl Alike for View {
             && same_orders(&self.sizes, &other.sizes)
             && same_orders(&self.attached, &other.attached)
             && alike_json(&self.sysml, &other.sysml)
+    }
+}
+
+impl<T: Alike> Alike for Shared<T> {
+    fn alike(&self, other: &Self) -> bool {
+        self.same(other) || (**self).alike(other)
     }
 }
 

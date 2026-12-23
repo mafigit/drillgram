@@ -72,7 +72,7 @@ fn person_of(ws: &Workspace) -> Option<&ModelObject> {
             connected.insert(&line.to);
         }
     }
-    let mut all = ws.model.objects.iter();
+    let mut all = ws.model.objects.iter().map(|o| &**o);
     let known = all.find(|o| o.kind == "person" && connected.contains(&o.id));
     known.or_else(|| find_object(ws, &ObjectMatch::kind("person").named(&["User"])))
 }
@@ -162,7 +162,7 @@ fn card_of(ws: &Workspace, id: &str) -> Applied<Size> {
 /// `redLines`: the red lines of Scooter Platform's parts.
 fn red_lines(ws: &Workspace) -> Vec<&Connection> {
     let parts = ids_of(&parts_of(ws));
-    let all = ws.model.connections.iter();
+    let all = ws.model.connections.iter().map(|c| &**c);
     all.filter(|c| {
         c.colour.as_deref() == Some("red") && (parts.contains(&c.from) || parts.contains(&c.to))
     })
@@ -362,7 +362,7 @@ fn mended_content() -> Solution {
         wrong.retain(|o| (o.kind == "container" && is_class(o)) || is_weather(o));
         let wrong = wrong.iter().map(|o| o.id.clone()).collect();
         remove_boxes(plan, wrong)?;
-        let mut all = plan.state.model.objects.iter();
+        let mut all = plan.state.model.objects.iter().map(|o| &**o);
         let weather = match id(all.find(|o| o.kind == "softwareSystem" && is_weather(o))) {
             Some(there) => Some(there),
             None => plan.add(json!({
@@ -439,6 +439,7 @@ fn weather_outside(ws: &Workspace) -> Verdict {
         .model
         .objects
         .iter()
+        .map(|o| &**o)
         .filter(|o| o.kind == "softwareSystem" && o.external == Some(true) && is_weather(o));
     let systems: Vec<&ModelObject> = systems.collect();
     let asked = |o: &ModelObject| {

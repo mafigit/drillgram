@@ -11,6 +11,7 @@ use crate::boxes::{remove_connections, remove_objects, sync_view};
 use crate::event::{Applied, truthy};
 use crate::js::{collapse_spaces, is_space, lower, trim};
 use crate::model::{Connection, ModelObject, ROOT_VIEW_ID, SourceLink, Workspace};
+use crate::shared::Shared;
 
 const GATHERED_KINDS: [&str; 2] = ["person", "softwareSystem"];
 
@@ -166,12 +167,12 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
                 })
             });
             let at = named.unwrap_or_else(|| {
-                objects.push(ModelObject {
+                objects.push(Shared::from(ModelObject {
                     id: unique_id(b.name, &mut taken),
                     kind: b.kind.to_string(),
                     name: trim(b.name).to_string(),
                     ..ModelObject::default()
-                });
+                }));
                 objects.len() - 1
             });
             matched.insert(at);
@@ -247,12 +248,12 @@ pub fn gather_sources<'a>(ws: &'a Workspace, sources: &[Value]) -> Applied<Cow<'
                 while used.contains(format!("c{next}").as_str()) {
                     next += 1;
                 }
-                connections.push(Connection {
+                connections.push(Shared::from(Connection {
                     id: format!("c{next}"),
                     from: from.clone(),
                     to: to.clone(),
                     ..Connection::default()
-                });
+                }));
                 connections.len() - 1
             });
             kept.insert(at);
@@ -324,7 +325,7 @@ pub(crate) fn gathered_changes(before: &Workspace, after: &Workspace) -> String 
         ws.model
             .objects
             .iter()
-            .map(|o| (o.id.as_str(), o))
+            .map(|o| (o.id.as_str(), &**o))
             .collect()
     }
     let (was, now) = (by_id(before), by_id(after));

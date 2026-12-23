@@ -24,7 +24,7 @@ const STAFF_CONSOLE: [&str; 4] = ["Staff Console", "Staff Portal", "Staff App", 
 /// `containersOfPlatform`; without a Ride Platform, those that stand in no box.
 fn containers_of_platform(ws: &Workspace) -> Vec<&ModelObject> {
     let platform = box_id(ws, BoxKey::RidePlatform);
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| o.kind == "container" && o.parent == platform)
         .collect()
 }

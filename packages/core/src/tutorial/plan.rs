@@ -96,6 +96,7 @@ pub(crate) fn line_between<'w>(ws: &'w Workspace, from: &str, to: &str) -> Optio
     ws.model
         .connections
         .iter()
+        .map(|c| &**c)
         .find(|c| c.from == from && c.to == to)
 }
 

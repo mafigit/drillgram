@@ -46,6 +46,7 @@ pub(crate) fn relationship<'w>(
     ws.model
         .connections
         .iter()
+        .map(|c| &**c)
         .find(|c| c.id == id)
         .ok_or_else(|| Fault::Refused(format!("Unknown relationship: {id}.")))
 }
@@ -713,6 +714,7 @@ fn resize_box(session: &mut Session, args: Option<&Value>, at: &str) -> Answered
     let unchanged = planned
         .views
         .iter()
+        .map(|v| &**v)
         .find(|v| v.id == view.id)
         .is_some_and(|v| v == view);
     let same = card_size(view, object_id) == size;
@@ -1441,9 +1443,10 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
         let beside = ws
             .views
             .iter()
+            .map(|v| &**v)
             .filter(showing)
             .find(|v| !crate::communication::is_communication_view(Some(v)))
-            .or_else(|| ws.views.iter().find(showing));
+            .or_else(|| ws.views.iter().map(|v| &**v).find(showing));
         known_interaction(ws, shown)?;
         let change = event(vec![
             ("type", Some(json!("viewAdded"))),
@@ -1462,7 +1465,7 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
                 "The {drawing} could not be added: a lifeline of {shown} cannot stand on a view of this box."
             ));
         }
-        let made = summary_of(session, |w| w.views.last())?;
+        let made = summary_of(session, |w| w.views.last().map(|v| &**v))?;
         navigate_to(session, &made, &view_id)?;
         return Ok(made);
     }
@@ -1477,7 +1480,10 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
             super::read::view_summary(ws, known)?
         } else if session.commit(&json!({ "type": "contextViewAdded", "object": focus }), at)? {
             summary_of(session, |w| {
-                w.views.iter().find(|v| v.context.as_deref() == Some(focus))
+                w.views
+                    .iter()
+                    .map(|v| &**v)
+                    .find(|v| v.context.as_deref() == Some(focus))
             })?
         } else {
             return refused(format!(
@@ -1517,14 +1523,16 @@ fn create_view(session: &mut Session, args: Option<&Value>, at: &str) -> Answere
     if !session.commit(&change, at)? {
         return Ok(changed(false));
     }
-    let mut made = summary_of(session, |w| w.views.last())?;
+    let mut made = summary_of(session, |w| w.views.last().map(|v| &**v))?;
     if let (Some(before), Some(id)) = (before, made.get("id").and_then(Value::as_str)) {
         let id = id.to_string();
         if let Err(fault) = commit_sysml_view(session, &id, json!({ "filters": filters }), at) {
             *session = before;
             return Err(fault);
         }
-        made = summary_of(session, |w| w.views.iter().find(|v| v.id == id))?;
+        made = summary_of(session, |w| {
+            w.views.iter().map(|v| &**v).find(|v| v.id == id)
+        })?;
     }
     navigate_to(session, &made, &view_id)?;
     Ok(made)

@@ -68,6 +68,7 @@ fn feature_names(ws: &Workspace, id: &str) -> IndexSet<String> {
         .model
         .objects
         .iter()
+        .map(|o| &**o)
         .filter(|o| generals.contains(o.name.as_str()) && is_classifier(metaclass(o.uml.as_ref())))
         .collect();
     let mut names: IndexSet<String> = classes

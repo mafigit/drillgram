@@ -22,6 +22,7 @@ use crate::js::{length, same_name, trim};
 use crate::key::MAX_KEY_MEANING;
 use crate::model::{Flow, ModelObject, ROOT_VIEW_ID, View, Workspace};
 use crate::opened;
+use crate::shared::Shared;
 use crate::uml;
 use crate::valid;
 
@@ -196,7 +197,7 @@ fn mended(saved: Workspace) -> Workspace {
     let freed = with_ports_off_themselves(saved);
     let ws = boxes::kept_left_off(Cow::Owned(with_deployments(freed))).into_owned();
     let objects: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
-    let views: Vec<View> = ws
+    let views: Vec<Shared<View>> = ws
         .views
         .iter()
         .map(|view| {
@@ -226,7 +227,7 @@ fn mended(saved: Workspace) -> Workspace {
                 .cloned()
                 .collect();
             if wrong.is_empty() && outside.is_empty() {
-                return with_known_steps(&ws, view.clone());
+                return with_known_steps(&ws, (**view).clone());
             }
             let groups = view.groups.as_deref().unwrap_or_default();
             if wrong.is_empty() {
@@ -251,6 +252,7 @@ fn mended(saved: Workspace) -> Workspace {
             let framed = frames::with_groups(&kept, frames::without(groups, &gone));
             with_known_steps(&ws, framed)
         })
+        .map(Shared::from)
         .collect();
     Workspace { views, ..ws }
 }
@@ -703,7 +705,7 @@ fn is_view_valid(ws: &Workspace, view: &View) -> bool {
         if ws
             .views
             .iter()
-            .any(|v| !std::ptr::eq(v, view) && v.context.as_ref() == Some(context))
+            .any(|v| !std::ptr::eq(&**v, view) && v.context.as_ref() == Some(context))
         {
             return false;
         }
@@ -736,7 +738,7 @@ fn is_view_valid(ws: &Workspace, view: &View) -> bool {
         && ws
             .views
             .iter()
-            .any(|v| !std::ptr::eq(v, view) && v.scope == view.scope && v.name.is_none())
+            .any(|v| !std::ptr::eq(&**v, view) && v.scope == view.scope && v.name.is_none())
     {
         return false;
     }

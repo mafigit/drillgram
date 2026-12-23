@@ -18,6 +18,7 @@ use crate::boxes::card_size;
 use crate::event::{Applied, NotApplied};
 use crate::interactions::{self, Fields};
 use crate::model::{ModelObject, Size, View, Workspace};
+use crate::shared::Shared;
 
 use super::frames::LabelSize;
 use super::geometry::js_max;
@@ -904,7 +905,7 @@ fn message_event_marks(interaction: &Value, layout: &InteractionLayout) -> Appli
 /// (#103): those its box declares, then those of the boxes nested in it that are no lifeline of
 /// the view, each named after the way down to it (`controller.sensed`), the boxes in their order.
 fn sysml_lifeline_events_of(
-    objects: &[ModelObject],
+    objects: &[Shared<ModelObject>],
     lifeline: &str,
     lifelines: &HashSet<&str>,
 ) -> Applied<Vec<String>> {
@@ -912,7 +913,7 @@ fn sysml_lifeline_events_of(
         return Ok(Vec::new());
     };
     fn nested(
-        objects: &[ModelObject],
+        objects: &[Shared<ModelObject>],
         parent: &str,
         prefix: &str,
         lifelines: &HashSet<&str>,

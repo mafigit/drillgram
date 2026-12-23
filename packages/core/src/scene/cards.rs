@@ -390,6 +390,7 @@ pub fn cards_of_view(
             .model
             .objects
             .iter()
+            .map(|o| &**o)
             .filter(|o| {
                 (o.parent.as_deref() == Some(node.id.as_str())
                     && !is_sticky_note(Some(o))

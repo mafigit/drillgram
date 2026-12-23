@@ -45,7 +45,7 @@ fn impact_of(ws: &Workspace, view_id: &str, ids: &[String]) -> Applied<Impact> {
         views: 0,
     };
     let gone = |o: &&crate::model::ModelObject| !left.contains(o.id.as_str());
-    for object in ws.model.objects.iter().filter(gone) {
+    for object in ws.model.objects.iter().map(|o| &**o).filter(gone) {
         if ids.contains(&object.id) {
             impact.deleted.push(object.name.clone());
         } else {

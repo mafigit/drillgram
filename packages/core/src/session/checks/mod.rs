@@ -124,7 +124,7 @@ impl RuleSet {
             RuleSet::Ocl => true,
             RuleSet::Sysml => o.sysml.is_some(),
         };
-        let owned = ws.model.objects.iter().filter(owns);
+        let owned = ws.model.objects.iter().map(|o| &**o).filter(owns);
         owned.map(|o| o.id.as_str()).collect()
     }
 

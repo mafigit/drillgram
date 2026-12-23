@@ -43,6 +43,7 @@ fn view_key(ws: &Workspace, view: &str) -> Applied<Value> {
         .model
         .connections
         .iter()
+        .map(|c| &**c)
         .filter(|line| ids.contains(line.id.as_str()))
         .collect();
     let drawn = |kind: &str| {

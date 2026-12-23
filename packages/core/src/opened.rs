@@ -10,8 +10,8 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::boxes::{
-    CARD, ancestors, card_size, first_free, grid_slot, is_attached, is_deployment_node, is_free,
-    is_infrastructure_node, is_placed, object, place, replace_view, without_cards,
+    CARD, all_inside, ancestors, card_size, first_free, grid_slot, is_attached, is_deployment_node,
+    is_free, is_infrastructure_node, is_placed, object, place, replace_view, without_cards,
 };
 use crate::event::Applied;
 use crate::frames::{Rect, card_box, clear_of, sticky_notes};
@@ -47,6 +47,7 @@ pub fn find_view_inside<'w>(ws: &'w Workspace, id: &str) -> Option<&'w View> {
     crate::work::did(ws.views.len());
     ws.views
         .iter()
+        .map(|v| &**v)
         .find(|v| v.scope.as_deref() == Some(id) && v.name.is_none())
 }
 
@@ -189,6 +190,7 @@ fn environment_of(ws: &Workspace, node: &str) -> String {
     let drawn_on: Vec<&View> = ws
         .views
         .iter()
+        .map(|v| &**v)
         .filter(|v| {
             v.flow.is_none()
                 && is_placed(v, &top.id)
@@ -297,7 +299,15 @@ pub fn with_neighbours(ws: &Workspace, view: &View) -> Applied<Option<View>> {
     // Inside a deployment node also what is deployed in it or in a node inside it (J83).
     let deployment = is_deployment_node(object(ws, scope));
     let is_in = |chain: &[&ModelObject]| chain.iter().any(|o| o.id == scope);
+    let within = if deployment || object(ws, scope).is_none() {
+        HashSet::new()
+    } else {
+        all_inside(ws, [scope.to_string()])
+    };
     let inside = |id: &str| {
+        if !deployment {
+            return within.contains(id);
+        }
         chains_for(ws, &deployments, view, id)
             .iter()
             .any(|c| is_in(c))
@@ -552,7 +562,7 @@ pub fn ensure_view_inside(ws: &mut Workspace, id: &str) {
             other => other,
         })
         .map(str::to_string);
-    ws.views.push(view);
+    ws.views.push(view.into());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -697,7 +707,7 @@ pub fn add_context_view(ws: &Workspace, id: &str) -> Applied<Option<Workspace>> 
     view.notation = Some("c4".to_string());
     let id = view.id.clone();
     let mut out = ws.clone();
-    out.views.push(view);
+    out.views.push(view.into());
     Ok(Some(crate::boxes::sync_view(&out, &id)?.into_owned()))
 }
 

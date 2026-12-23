@@ -56,7 +56,7 @@ pub(crate) fn is_metaclass(name: &str) -> bool {
 }
 
 pub(crate) fn object_of<'w>(ws: &'w Workspace, id: &str) -> Option<&'w ModelObject> {
-    ws.model.objects.iter().find(|o| o.id == id)
+    ws.model.objects.iter().map(|o| &**o).find(|o| o.id == id)
 }
 
 /// `lowerFirst`: a character JavaScript keeps in two halves stays as it is.
@@ -1176,8 +1176,11 @@ impl<'w> Instances<'w> {
                 enumerations.insert(&o.name, literals.collect());
             }
         }
-        let boxes: HashMap<&str, &ModelObject> =
-            model.objects.iter().map(|o| (o.id.as_str(), o)).collect();
+        let boxes: HashMap<&str, &ModelObject> = model
+            .objects
+            .iter()
+            .map(|o| (o.id.as_str(), &**o))
+            .collect();
         let name_of = |id: &str| boxes.get(id).map(|o| o.name.as_str());
         let classifier_of = |id: &str| {
             let uml = boxes.get(id)?.uml.as_ref()?;
@@ -1188,6 +1191,7 @@ impl<'w> Instances<'w> {
         let associations: Vec<(&Connection, &Json)> = model
             .connections
             .iter()
+            .map(|c| &**c)
             .filter_map(|c| Some((c, c.uml.as_ref()?)))
             .filter(|(_, uml)| text(uml, "metaclass") == Some("Association"))
             .collect();
@@ -1259,7 +1263,12 @@ impl<'w> Instances<'w> {
         };
         let mut classes: HashMap<Option<&str>, Class<'w>> = HashMap::new();
         let mut objects = IndexMap::new();
-        for o in model.objects.iter().filter(|o| is_instance(o)) {
+        for o in model
+            .objects
+            .iter()
+            .map(|o| &**o)
+            .filter(|o| is_instance(o))
+        {
             let uml = o.uml.as_ref().expect("an instance has UML data");
             let classifier = text(uml, "classifier");
             let class = classes.entry(classifier).or_insert_with(|| {
@@ -1267,6 +1276,7 @@ impl<'w> Instances<'w> {
                     model
                         .objects
                         .iter()
+                        .map(|o| &**o)
                         .find(|o| o.name == name && is_classifier(metaclass(o.uml.as_ref())))
                 }))
             });

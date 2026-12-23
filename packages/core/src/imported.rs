@@ -22,6 +22,7 @@ use crate::frames::{self, GROUP_STYLES};
 use crate::js::{self, trim};
 use crate::model::{Connection, ModelObject, Point, Size, TableColumn, View, Workspace};
 use crate::opened::{can_show, ensure_view_inside, find_view_inside, frame_of, is_within};
+use crate::shared::Shared;
 use crate::sysml_data;
 use crate::uml::{self, Side};
 use crate::uml_data;
@@ -1151,8 +1152,14 @@ fn import_boxes<'a>(
     }
 
     let mut result = ws.clone();
-    result.model.objects.extend(objects.iter().cloned());
-    result.model.connections.extend(connections.iter().cloned());
+    result
+        .model
+        .objects
+        .extend(objects.iter().cloned().map(Shared::from));
+    result
+        .model
+        .connections
+        .extend(connections.iter().cloned().map(Shared::from));
     let by_new: HashMap<&str, &str> = ids.iter().map(|(file, id)| (id.as_str(), *file)).collect();
     // Each sticky note of the file stuck on a card, to that card, by their new ids.
     let stuck_on: HashMap<&str, &str> = diagram
@@ -1480,7 +1487,7 @@ fn import_boxes<'a>(
     let by_box = uml::ports_by_box(&ported);
     for one in &mut result.views {
         if let Some(with) = uml::with_ports(&ported, one, &|_| None, &by_box)? {
-            *one = with;
+            *one = with.into();
         }
     }
     // What the export would write at the end of the text now (SysML 3/10), each box named by what
@@ -1516,6 +1523,7 @@ fn deployment_instance<'w>(
     ws.model
         .objects
         .iter()
+        .map(|o| &**o)
         .find(|o| o.kind == element.kind && o.name == element.name)
 }
 
@@ -1595,7 +1603,7 @@ fn import_deployment<'a>(
         let id = format!("c{next}");
         next += 1;
         used.insert(id.clone());
-        connections.push(Connection {
+        connections.push(Shared::from(Connection {
             id,
             from,
             to,
@@ -1604,14 +1612,17 @@ fn import_deployment<'a>(
             colour: r.colour.and_then(Value::as_str).map(str::to_string),
             line: r.line.and_then(Value::as_str).map(str::to_string),
             ..Connection::default()
-        });
+        }));
     }
     let made: Vec<String> = connections[ws.model.connections.len()..]
         .iter()
         .map(|c| c.id.clone())
         .collect();
     let mut result = ws.clone();
-    result.model.objects.extend(objects);
+    result
+        .model
+        .objects
+        .extend(objects.into_iter().map(Shared::from));
     result.model.connections = connections;
     // The outermost elements on the open view, each at its place when that is free, as large as the
     // place says.
@@ -1864,7 +1875,7 @@ fn imported_ports(ws: &Workspace, view: View, free: &[&ModelObject]) -> View {
         .model
         .objects
         .iter()
-        .map(|o| (o.id.as_str(), o))
+        .map(|o| (o.id.as_str(), &**o))
         .collect();
     let frame = view.scope.as_ref().map(|_| frame_of(ws, &view));
     let box_of = |port: &ModelObject| -> Option<frames::Rect> {

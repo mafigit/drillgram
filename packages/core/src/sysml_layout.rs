@@ -361,6 +361,7 @@ fn diagram_of_view<'w>(ws: &'w Workspace, view: &'w View) -> Diagram<'w> {
         .model
         .objects
         .iter()
+        .map(|o| &**o)
         .filter(|o| !inherited(o.sysml.as_ref()))
         .collect();
     let mut wanted: HashSet<&str> = objects
@@ -423,12 +424,13 @@ fn diagram_of_view<'w>(ws: &'w Workspace, view: &'w View) -> Diagram<'w> {
         .model
         .objects
         .iter()
-        .map(|o| (o.id.as_str(), o))
+        .map(|o| (o.id.as_str(), &**o))
         .collect();
     let lines = ws
         .model
         .connections
         .iter()
+        .map(|c| &**c)
         .filter(|c| !inherited(c.sysml.as_ref()))
         .filter_map(|c| {
             let (from, to) = (own_end(&by_id, &c.from), own_end(&by_id, &c.to));

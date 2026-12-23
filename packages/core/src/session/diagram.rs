@@ -137,6 +137,7 @@ pub(crate) fn diagram_of_view(ws: &Workspace, view: &View) -> Result<Value, Faul
         .model
         .objects
         .iter()
+        .map(|o| &**o)
         .filter(|o| is_placed(view, &o.id))
         .collect();
     let scope = view.scope.as_deref().and_then(|id| object(ws, id));

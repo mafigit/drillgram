@@ -31,7 +31,7 @@ pub(super) fn sketch_key(object: &ModelObject) -> Option<BoxKey> {
 
 /// `sketchBox`: the box of the sketch that is a box of the example, wherever it stands now.
 pub(super) fn sketch_box(ws: &Workspace, key: BoxKey) -> Option<&ModelObject> {
-    let mut all = ws.model.objects.iter();
+    let mut all = ws.model.objects.iter().map(|o| &**o);
     all.find(|o| sketch_key(o) == Some(key))
 }
 
@@ -86,7 +86,7 @@ const AGENT_AT: Point = Point { x: 1400.0, y: 40.0 };
 
 /// `staff`: the persons who are not the Rider.
 fn staff(ws: &Workspace) -> Vec<&ModelObject> {
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| o.kind == "person" && sketch_key(o) != Some(BoxKey::Rider))
         .collect()
 }

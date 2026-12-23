@@ -11,13 +11,14 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::boxes::{
-    LINE_COLOURS, among, apart, card_size, find_view, is_attached, is_deployment_node, is_free_of,
-    is_placed, is_sticky_note, replace_view, trimmed_maybe, unported,
+    LINE_COLOURS, all_inside, among, apart, card_size, find_view, is_attached, is_deployment_node,
+    is_free_of, is_placed, is_sticky_note, replace_view, trimmed_maybe, unported,
 };
 use crate::event::{Applied, NotApplied};
 use crate::js::{self, hypot, round, trim};
 use crate::model::{ModelObject, Point, Size, View, ViewGroup, Workspace};
 use crate::opened;
+use crate::shared::Shared;
 
 /// Room a frame of a group takes around its cards: at the sides, above for its name, under them.
 pub(crate) const GROUP_FRAME_SIDE: f64 = 14.0;
@@ -1073,12 +1074,24 @@ fn cleared_frames(
 
 /// The objects that are other ones after a change, that came with it or went with it.
 fn others(before: &Workspace, after: &Workspace) -> HashSet<String> {
+    // Those both have in one stretch from the start and one to the end are the same: most.
+    let (mut had_all, mut has_all) = (&before.model.objects[..], &after.model.objects[..]);
+    while let ([was, had_rest @ ..], [is, has_rest @ ..]) = (had_all, has_all)
+        && was.same(is)
+    {
+        (had_all, has_all) = (had_rest, has_rest);
+    }
+    while let ([had_rest @ .., was], [has_rest @ .., is]) = (had_all, has_all)
+        && was.same(is)
+    {
+        (had_all, has_all) = (had_rest, has_rest);
+    }
     let mut had: HashMap<&str, &ModelObject> = HashMap::new();
-    for object in &before.model.objects {
+    for object in had_all {
         had.insert(&object.id, object);
     }
     let mut other = HashSet::new();
-    for object in &after.model.objects {
+    for object in has_all {
         if had.remove(object.id.as_str()) != Some(object) {
             other.insert(object.id.clone());
         }
@@ -1089,7 +1102,8 @@ fn others(before: &Workspace, after: &Workspace) -> HashSet<String> {
 
 /// `framedAsBefore`: whether the frames of a view inside a box that is as it was stand as they did,
 /// so that none came over a card: they do unless one of its cards, the box it is inside or a box
-/// around one of those is another now (`other`), or what is deployed in it. Most changes are to one
+/// around one of those is another now (`other`: these and all that stands in one of them), or what is
+/// deployed in it. Most changes are to one
 /// box, and most views show nothing of it: going over the frames of every view made each change of
 /// a large workspace slow.
 fn framed_as_before(
@@ -1098,19 +1112,15 @@ fn framed_as_before(
     view: &View,
     other: &HashSet<String>,
 ) -> bool {
-    let stands = |id: &str| {
-        let mut at = Some(id);
-        while let Some(id) = at {
-            crate::work::did(1);
-            if other.contains(id) {
-                return false;
-            }
-            at = after.model.object(id).and_then(|o| o.parent.as_deref());
-        }
-        true
-    };
     let scope = view.scope.as_deref().unwrap_or_default();
-    if !stands(scope) || !view.positions.keys().all(|id| stands(id)) {
+    let (few, cards) = (other.len(), view.positions.len());
+    crate::work::did(few.min(cards));
+    let shown = if few < cards {
+        other.iter().any(|id| view.positions.contains_key(id))
+    } else {
+        view.positions.keys().any(|id| other.contains(id))
+    };
+    if shown || other.contains(scope) {
         return false;
     }
     !is_deployment_node(after.model.object(scope))
@@ -1124,9 +1134,10 @@ pub fn kept_clear_of_frames<'a>(
     after: Cow<'a, Workspace>,
 ) -> Applied<Cow<'a, Workspace>> {
     let mut ws = after;
-    let were: HashMap<&str, &View> = before.views.iter().map(|v| (v.id.as_str(), v)).collect();
+    let were: HashMap<&str, &Shared<View>> =
+        before.views.iter().map(|v| (v.id.as_str(), v)).collect();
     let same_model = before.model == ws.model;
-    let other = others(before, &ws);
+    let other = all_inside(&ws, others(before, &ws));
     for index in 0..ws.views.len() {
         let view = &ws.views[index];
         if view.flow.is_some()
@@ -1142,8 +1153,8 @@ pub fn kept_clear_of_frames<'a>(
             continue;
         }
         let view = view.clone();
-        if let Some(cleared) = cleared_frames(before, &ws, &view, was)? {
-            ws.to_mut().views[index] = cleared;
+        if let Some(cleared) = cleared_frames(before, &ws, &view, was.map(|v| &**v))? {
+            ws.to_mut().views[index] = cleared.into();
         }
     }
     Ok(ws)

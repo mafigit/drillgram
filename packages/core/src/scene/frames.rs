@@ -263,7 +263,7 @@ pub fn boundary_of(
         .model
         .objects
         .iter()
-        .map(|o| (o.id.as_str(), o))
+        .map(|o| (o.id.as_str(), &**o))
         .collect();
     // The box's own ports stand on its frame (J109), not in it: the frame is around the rest.
     let ports: HashSet<&str> = frame_ports(ws, view).into_iter().collect();
@@ -769,7 +769,7 @@ pub fn tethers_of(
         .model
         .objects
         .iter()
-        .map(|o| (o.id.as_str(), o))
+        .map(|o| (o.id.as_str(), &**o))
         .collect();
     let mut found = Vec::new();
     for (note, on) in view.attached.iter().flatten() {

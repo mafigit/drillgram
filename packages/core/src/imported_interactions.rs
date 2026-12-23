@@ -215,7 +215,10 @@ pub(crate) fn import_named_interactions<'a>(
             Cow::Owned(now) => now,
             Cow::Borrowed(_) => placed,
         };
-        made.insert(one.id, view.interaction.expect("a view of an interaction"));
+        made.insert(
+            one.id,
+            view.interaction.clone().expect("a view of an interaction"),
+        );
     }
     let brought = next.clone();
     let made_ids: HashSet<&str> = made.values().map(String::as_str).collect();
@@ -356,9 +359,10 @@ pub(crate) fn interaction_name<'w>(ws: &'w Workspace, id: &str) -> Option<&'w st
     let of = |v: &&View| v.interaction.as_deref() == Some(id);
     ws.views
         .iter()
+        .map(|v| &**v)
         .filter(of)
         .find(|v| interaction_notation(v) == Some("umlSequence"))
-        .or_else(|| ws.views.iter().find(of))
+        .or_else(|| ws.views.iter().map(|v| &**v).find(of))
         .and_then(|v| v.name.as_deref())
 }
 

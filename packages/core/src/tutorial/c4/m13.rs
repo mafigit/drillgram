@@ -46,7 +46,11 @@ fn meaning_in<'w>(ws: &'w Workspace, entry: &str) -> Option<&'w String> {
 fn mobile_lines(ws: &Workspace) -> [Option<&Connection>; 2] {
     [LineKey::GatewayCommands, LineKey::LockReports].map(|key| {
         let id = line_id(ws, key)?;
-        ws.model.connections.iter().find(|c| c.id == id)
+        ws.model
+            .connections
+            .iter()
+            .map(|c| &**c)
+            .find(|c| c.id == id)
     })
 }
 
@@ -168,7 +172,7 @@ fn explained() -> Solution {
         let example = example();
         let of = &example.spoke;
         let mut bare = plan.state.model.objects.clone();
-        bare.retain(unexplained);
+        bare.retain(|o| unexplained(o));
         for one in bare {
             let says = match &of.description {
                 Some(says) if one.name == of.name => says.clone(),
@@ -199,7 +203,7 @@ fn explained() -> Solution {
 /// `platformContainers`: the containers of Ride Platform; without one, those that stand in no box.
 fn platform_containers(ws: &Workspace) -> Vec<&ModelObject> {
     let platform = platform_id(ws);
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| o.kind == "container" && o.parent == platform)
         .collect()
 }
@@ -269,6 +273,7 @@ fn replies(ws: &Workspace) -> Vec<&Connection> {
     let lines = &ws.model.connections;
     lines
         .iter()
+        .map(|line| &**line)
         .filter(|line| {
             holds(line.label.as_deref().unwrap_or_default(), REPLY)
                 && lines.iter().any(|other| {

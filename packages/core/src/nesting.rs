@@ -14,6 +14,7 @@ use crate::frames::{Rect, card_box};
 use crate::js;
 use crate::model::{ModelObject, Point, Size, View, Workspace};
 use crate::opened;
+use crate::shared::Shared;
 use crate::sysml;
 use crate::uml;
 
@@ -186,8 +187,8 @@ pub fn kept_nested_parts(
         return None;
     }
     let mut changed = false;
-    let were: HashMap<&str, &View> = before.views.iter().map(|v| (v.id.as_str(), v)).collect();
-    let views: Vec<View> = after
+    let were: HashMap<&str, &View> = before.views.iter().map(|v| (v.id.as_str(), &**v)).collect();
+    let views: Vec<Shared<View>> = after
         .views
         .iter()
         .map(|view| {
@@ -196,7 +197,7 @@ pub fn kept_nested_parts(
             match nested_view(after, view, was, placed.map(|one| &one.cards)) {
                 Some(kept) => {
                     changed = true;
-                    kept
+                    kept.into()
                 }
                 None => view.clone(),
             }

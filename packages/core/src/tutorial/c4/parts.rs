@@ -116,7 +116,7 @@ pub(crate) fn tagged_in(ws: &Workspace, id: &str, group: Option<&TagGroup>) -> b
 pub(crate) fn paying_view(ws: &Workspace) -> Option<&View> {
     let api = box_id(ws, BoxKey::RideApi)?;
     let names = &example().paying_names;
-    ws.views.iter().find(|v| {
+    ws.views.iter().map(|v| &**v).find(|v| {
         v.scope.as_ref() == Some(&api)
             && v.flow.is_none()
             && v.interaction.is_none()

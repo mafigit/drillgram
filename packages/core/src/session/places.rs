@@ -170,7 +170,14 @@ impl FrameTrial {
         if view.scope.is_none() || framed_of(ws, view).is_none() {
             return trial;
         }
-        let by_id = |id: &str| ws.model.objects.iter().rev().find(|o| o.id == id);
+        let by_id = |id: &str| {
+            ws.model
+                .objects
+                .iter()
+                .map(|o| &**o)
+                .rev()
+                .find(|o| o.id == id)
+        };
         let on_frame: HashSet<&str> = frame_ports(ws, view).into_iter().collect();
         for id in view.positions.keys() {
             let (is_inside, mine) = (holds(ws, view, id), id == object_id);

@@ -53,7 +53,7 @@ fn flow_sequence(ws: &Workspace, view: &View) -> Option<(Vec<String>, Vec<Told>)
         .model
         .objects
         .iter()
-        .map(|o| (o.id.as_str(), o))
+        .map(|o| (o.id.as_str(), &**o))
         .collect();
     let taking = messages.iter().flat_map(|m| [m.from.clone(), m.to.clone()]);
     let cards = view

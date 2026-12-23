@@ -69,7 +69,7 @@ pub(super) fn check(ws: &Workspace) -> Vec<Hint> {
         .model
         .objects
         .iter()
-        .map(|o| (o.id.as_str(), o))
+        .map(|o| (o.id.as_str(), &**o))
         .collect();
     let mut hints = Vec::new();
     hints.extend(relationship_label(ws, &objects));
@@ -91,7 +91,12 @@ fn ended<'w>(
         let (from, to) = (objects.get(c.from.as_str())?, objects.get(c.to.as_str())?);
         Some((c, *from, *to))
     };
-    ws.model.connections.iter().filter_map(ends).collect()
+    ws.model
+        .connections
+        .iter()
+        .map(|c| &**c)
+        .filter_map(ends)
+        .collect()
 }
 
 /// 1. Every relationship says what it is for.

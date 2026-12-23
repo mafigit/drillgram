@@ -131,6 +131,7 @@ fn model_graph(session: &mut Session, args: Option<&Value>) -> Answered {
         .model
         .objects
         .iter()
+        .map(|o| &**o)
         .filter(|o| !crate::boxes::is_sticky_note(Some(o)))
         .collect();
     let known: HashSet<&str> = boxes.iter().map(|o| o.id.as_str()).collect();
@@ -189,6 +190,7 @@ fn boxes_in<'w>(ws: &'w Workspace, scope: Option<&str>) -> Vec<&'w ModelObject> 
     ws.model
         .objects
         .iter()
+        .map(|o| &**o)
         .filter(|o| {
             !crate::boxes::is_sticky_note(Some(o))
                 && (o.parent.as_deref() == scope

@@ -44,7 +44,7 @@ fn context_lines(ws: &Workspace) -> Vec<&Connection> {
     };
     let tops = ws.model.objects.iter().filter(|o| o.parent.is_none());
     let top: HashSet<&str> = tops.map(|o| o.id.as_str()).collect();
-    let lines = ws.model.connections.iter();
+    let lines = ws.model.connections.iter().map(|c| &**c);
     lines
         .filter(|c| {
             (c.from == platform.id && top.contains(c.to.as_str()))

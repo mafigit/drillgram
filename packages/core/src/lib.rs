@@ -73,6 +73,7 @@ pub mod room;
 pub mod scene;
 #[cfg(feature = "full")]
 pub mod session;
+pub mod shared;
 #[cfg(feature = "full")]
 pub mod steps;
 pub mod svg_drawing;

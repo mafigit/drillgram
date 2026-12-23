@@ -229,7 +229,7 @@ pub(crate) mod tests {
             let ws = large(systems);
             work_of(|| {
                 for object in ws.model.objects.iter().rev() {
-                    assert_eq!(ws.model.object(&object.id), Some(object));
+                    assert_eq!(ws.model.object(&object.id), Some(&**object));
                 }
             }) as f64
         };

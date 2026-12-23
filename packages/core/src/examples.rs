@@ -16,6 +16,7 @@ use crate::model::{
     Connection, ModelObject, Point, ROOT_VIEW_ID, Record, View, ViewGroup, Workspace,
 };
 use crate::opened;
+use crate::shared::Shared;
 
 /// `EXAMPLE_EDITION`: the bookshop's edition the editor loads. 1: the landscape and the diagrams
 /// inside three boxes; 2: also the flow "Checkout" and the view "Deployment".
@@ -1904,7 +1905,7 @@ pub fn add_example<'a>(
             .map(|c| (c.id.clone(), free_id(&c.id, &mut connection_ids)))
             .collect(),
     };
-    let objects: Vec<ModelObject> = example
+    let objects: Vec<Shared<ModelObject>> = example
         .model
         .objects
         .iter()
@@ -1914,10 +1915,11 @@ pub fn add_example<'a>(
                 None => scope.clone(),
                 Some(parent) => Some(renames.object(parent)),
             },
-            ..o.clone()
+            ..(**o).clone()
         })
+        .map(Shared::from)
         .collect();
-    let connections: Vec<Connection> = example
+    let connections: Vec<Shared<Connection>> = example
         .model
         .connections
         .iter()
@@ -1925,8 +1927,9 @@ pub fn add_example<'a>(
             id: renames.connection(&c.id),
             from: renames.object(&c.from),
             to: renames.object(&c.to),
-            ..c.clone()
+            ..(**c).clone()
         })
+        .map(Shared::from)
         .collect();
 
     // The Overview of the example onto the open view, to the right of what is there.
@@ -2039,7 +2042,7 @@ pub fn add_example<'a>(
             *view = merged.clone();
         }
     }
-    added.views.extend(others);
+    added.views.extend(others.into_iter().map(Shared::from));
     if let Cow::Owned(synced) = boxes::sync_view(&added, view_id)? {
         added = synced;
     }

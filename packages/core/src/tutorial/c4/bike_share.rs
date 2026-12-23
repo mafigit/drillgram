@@ -78,7 +78,7 @@ pub(crate) fn box_id(ws: &Workspace, key: BoxKey) -> Option<String> {
 
 /// `namedView`: an added view of the Overview by its name, a deployment environment.
 pub(crate) fn named_view<'w>(ws: &'w Workspace, name: &str) -> Option<&'w View> {
-    ws.views.iter().find(|v| {
+    ws.views.iter().map(|v| &**v).find(|v| {
         v.scope.is_none()
             && v.name.as_deref() == Some(name)
             && v.flow.is_none()

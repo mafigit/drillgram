@@ -48,14 +48,14 @@ pub(crate) fn parts_of<'w>(ws: &'w Workspace, parent: Option<&str>) -> Vec<&'w M
     let Some(parent) = parent else {
         return Vec::new();
     };
-    let all = ws.model.objects.iter();
+    let all = ws.model.objects.iter().map(|o| &**o);
     all.filter(|o| o.parent.as_deref() == Some(parent))
         .collect()
 }
 
 /// `linesBetween`: the lines between two boxes, either way round.
 pub(crate) fn lines_between<'w>(ws: &'w Workspace, a: &str, b: &str) -> Vec<&'w Connection> {
-    let all = ws.model.connections.iter();
+    let all = ws.model.connections.iter().map(|c| &**c);
     all.filter(|c| (c.from == a && c.to == b) || (c.from == b && c.to == a))
         .collect()
 }

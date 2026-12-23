@@ -19,6 +19,7 @@ use crate::model::{
     ViewGroup, Workspace,
 };
 use crate::opened::{self, holds};
+use crate::shared::Shared;
 
 pub const CARD: Size = Size {
     width: 220.0,
@@ -262,7 +263,7 @@ fn unique(ids: &[String]) -> Vec<String> {
 
 pub fn find_view<'w>(ws: &'w Workspace, id: &str) -> Option<&'w View> {
     crate::work::did(ws.views.len());
-    ws.views.iter().find(|v| v.id == id)
+    ws.views.iter().map(|v| &**v).find(|v| v.id == id)
 }
 
 fn view_index(ws: &Workspace, id: &str) -> Option<usize> {
@@ -383,7 +384,7 @@ pub(crate) fn place(view: &View, id: &str, at: Option<Point>, size: Option<Size>
 
 pub(crate) fn replace_view(ws: &mut Workspace, view: View) {
     if let Some(slot) = ws.views.iter_mut().find(|v| v.id == view.id) {
-        *slot = view;
+        *slot = view.into();
     }
 }
 
@@ -401,6 +402,27 @@ pub(crate) fn ancestors<'w>(ws: &'w Workspace, id: Option<&str>) -> Vec<&'w Mode
         at = found.parent.as_deref();
     }
     chain
+}
+
+/// The ids given and those of every object that stands in one of them, however deep.
+pub(crate) fn all_inside(ws: &Workspace, of: impl IntoIterator<Item = String>) -> HashSet<String> {
+    let mut found: HashSet<String> = of.into_iter().collect();
+    // Mostly one look finds the parts of a few boxes and the next one theirs, where asking for each
+    // object what it stands in would look at all there is again for each of them.
+    let mut had = usize::MAX;
+    while found.len() != had && !found.is_empty() {
+        had = found.len();
+        crate::work::did(ws.model.objects.len());
+        for object in &ws.model.objects {
+            if let Some(parent) = &object.parent
+                && found.contains(parent)
+                && !found.contains(&object.id)
+            {
+                found.insert(object.id.clone());
+            }
+        }
+    }
+    found
 }
 
 /// `uniqueId`: the name without what is no letter, digit or `_`, numbered when taken.
@@ -612,7 +634,7 @@ fn kept_attached(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
             continue;
         }
         changed = true;
-        let mut loose = with_attached(view.clone(), kept);
+        let mut loose = with_attached((**view).clone(), kept);
         for note in attached.keys() {
             if is_attached(&loose, note) || !is_placed(&loose, note) {
                 continue;
@@ -629,7 +651,7 @@ fn kept_attached(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
     let mut out = ws.into_owned();
     for (slot, view) in out.views.iter_mut().zip(views) {
         if let Some(view) = view {
-            *slot = view;
+            *slot = view.into();
         }
     }
     Cow::Owned(out)
@@ -672,7 +694,9 @@ fn kept_steps(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
     }
     let mut out = ws.into_owned();
     for (view, kept) in out.views.iter_mut().zip(kept_all) {
-        if let (Some(kept), Some(flow)) = (kept, view.flow.as_mut()) {
+        if let Some(kept) = kept
+            && let Some(flow) = view.flow.as_mut()
+        {
             flow.steps = kept;
         }
     }
@@ -723,8 +747,31 @@ pub(crate) fn without_cards(view: &View, gone: &HashSet<String>, kept: &HashSet<
     out
 }
 
+/// `without_cards` for one of many views: most have none of the cards and stay the part they are.
+fn cleared(view: &Shared<View>, gone: &HashSet<String>, kept: &HashSet<String>) -> Shared<View> {
+    let stays = view.connections.iter().all(|id| kept.contains(id))
+        && !view.positions.keys().any(|id| gone.contains(id));
+    let lists_none = view.sizes.is_none()
+        && view.groups.is_none()
+        && [&view.deployed, &view.around, &view.left_off]
+            .iter()
+            .all(|list| list.is_none());
+    if stays && lists_none {
+        return view.clone();
+    }
+    let left = without_cards(view, gone, kept);
+    if left == **view {
+        view.clone()
+    } else {
+        left.into()
+    }
+}
+
 /// The workspace without what views say they leave off but show after all, or what is gone (`keptLeftOff`).
 pub fn kept_left_off(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
+    if ws.views.iter().all(|view| view.left_off.is_none()) {
+        return ws;
+    }
     let known: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
     let mut next: Vec<Option<Option<Vec<String>>>> = Vec::new();
     for view in &ws.views {
@@ -852,15 +899,19 @@ pub fn open_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
 // ---------------------------------------------------------------------------------------------
 // Changes of the model.
 
-fn with_object(ws: &Workspace, index: usize, changed: ModelObject) -> Workspace {
+fn with_object(ws: &Workspace, index: usize, changed: impl Into<Shared<ModelObject>>) -> Workspace {
     let mut out = ws.clone();
-    out.model.objects[index] = changed;
+    out.model.objects[index] = changed.into();
     out
 }
 
-fn with_connection(ws: &Workspace, index: usize, changed: Connection) -> Workspace {
+fn with_connection(
+    ws: &Workspace,
+    index: usize,
+    changed: impl Into<Shared<Connection>>,
+) -> Workspace {
     let mut out = ws.clone();
-    out.model.connections[index] = changed;
+    out.model.connections[index] = changed.into();
     out
 }
 
@@ -1225,7 +1276,9 @@ pub fn remove_connections<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Work
     let mut out = ws.clone();
     out.model.connections.retain(|c| !gone.contains(&c.id));
     for view in &mut out.views {
-        view.connections.retain(|id| !gone.contains(id));
+        if view.connections.iter().any(|id| gone.contains(id)) {
+            view.connections.retain(|id| !gone.contains(id));
+        }
     }
     let out = kept_steps(Cow::Owned(out)).into_owned();
     Cow::Owned(without_orphaned_constraints(out))
@@ -1270,7 +1323,7 @@ pub fn remove_objects<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Workspac
     if gone.is_empty() {
         return Cow::Borrowed(ws);
     }
-    let connections: Vec<Connection> = ws
+    let connections: Vec<Shared<Connection>> = ws
         .model
         .connections
         .iter()
@@ -1278,14 +1331,14 @@ pub fn remove_objects<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Workspac
         .cloned()
         .collect();
     let kept: HashSet<String> = connections.iter().map(|c| c.id.clone()).collect();
-    let views: Vec<View> = ws
+    let views: Vec<Shared<View>> = ws
         .views
         .iter()
         .filter(|v| {
             v.scope.as_ref().is_none_or(|s| !gone.contains(s))
                 && v.context.as_ref().is_none_or(|c| !gone.contains(c))
         })
-        .map(|v| without_cards(v, &gone, &kept))
+        .map(|v| cleared(v, &gone, &kept))
         .collect();
     let mut out = ws.clone();
     out.model.objects.retain(|o| !gone.contains(&o.id));
@@ -1405,7 +1458,7 @@ pub fn add_object<'a>(
         None => None,
     };
     let mut out = ws.clone();
-    out.model.objects.push(object);
+    out.model.objects.push(object.into());
     // A SysML parameter's pin (#103) on the frame by its direction, as an imported one: in on the
     // left, out on the right, wherever it was asked for.
     let pin = match parent {
@@ -1487,7 +1540,7 @@ pub fn copy_object<'a>(
     };
     let placed = place(view, &copy_id, Some(position), Some(size))?;
     let mut out = with_view(ws, placed);
-    out.model.objects.push(copy);
+    out.model.objects.push(copy.into());
     Ok(Cow::Owned(out))
 }
 
@@ -2015,7 +2068,7 @@ pub fn add_view<'a>(
         view.notation = like.notation.clone();
     }
     let mut out = ws.clone();
-    out.views.push(view);
+    out.views.push(view.into());
     Ok(Cow::Owned(out))
 }
 
@@ -2338,7 +2391,7 @@ pub fn connect<'a>(
     let mut drawn = view.clone();
     drawn.connections.push(connection.id.clone());
     let mut out = with_view(ws, drawn);
-    out.model.connections.push(connection);
+    out.model.connections.push(connection.into());
     Ok(Cow::Owned(out))
 }
 
@@ -2348,7 +2401,7 @@ pub fn connect<'a>(
 /// A view after a box moved or changed its kind (`afterMove`): without the cards it may no longer
 /// show and without `take_off`, its frames holding only what is inside its box, its node
 /// deploying only what it may.
-fn after_move(ws: &Workspace, view: &View, take_off: Option<&str>) -> View {
+fn after_move(ws: &Workspace, view: &Shared<View>, take_off: Option<&str>) -> Shared<View> {
     let gone: HashSet<String> = view
         .positions
         .keys()
@@ -2367,7 +2420,7 @@ fn after_move(ws: &Workspace, view: &View, take_off: Option<&str>) -> View {
     let mut after = if gone.is_empty() {
         view.clone()
     } else {
-        without_cards(view, &gone, &kept())
+        without_cards(view, &gone, &kept()).into()
     };
     if after.scope.is_some()
         && let Some(groups) = &after.groups
@@ -2432,7 +2485,7 @@ pub fn move_into<'a>(
         }
     };
     let left = home(&moved, from.as_deref());
-    let views: Vec<View> = moved
+    let views: Vec<Shared<View>> = moved
         .views
         .iter()
         .map(|view| {
@@ -2447,12 +2500,10 @@ pub fn move_into<'a>(
         let arrived = opened::find_view_inside(&moved, into)
             .expect("the view inside was just made")
             .clone();
-        let taken = if is_placed(&arrived, id) {
-            after_move(&moved, &arrived, Some(id))
-        } else {
-            arrived.clone()
-        };
-        replace_view(&mut moved, taken);
+        if is_placed(&arrived, id) {
+            let taken = after_move(&moved, &arrived.clone().into(), Some(id));
+            replace_view(&mut moved, taken.into_inner());
+        }
         if let Cow::Owned(placed) = place_object(&moved, &arrived.id, id, PointArg::None)? {
             moved = placed;
         }
@@ -2869,7 +2920,7 @@ pub fn change_kind<'a>(ws: &'a Workspace, id: &str, to: &BoxKind) -> Applied<Cow
     };
     let mut after = ws.clone();
     after.model.objects[index] = changed;
-    let views: Vec<View> = after
+    let views: Vec<Shared<View>> = after
         .views
         .iter()
         .map(|view| after_move(&after, view, None))

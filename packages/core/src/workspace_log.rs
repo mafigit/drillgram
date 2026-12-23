@@ -674,17 +674,26 @@ impl Log {
                 .as_array()
                 .is_some_and(|all| !all.is_empty())
         };
+        let mut changes: Vec<(Value, String, String, Option<&str>)> = Vec::new();
         if any("objects") || any("connections") {
             let at = match log.first().and_then(|first| first["at"].as_str()) {
                 Some(at) => at.to_owned(),
                 None => now,
             };
             let event = json!({ "type": "workspaceBrought", "workspace": base });
-            self.change(&event, &at, id()?, None, false)?;
+            changes.push((event, at, id()?, None));
         }
         for logged in log {
-            let (at, by) = (logged["at"].as_str(), logged["by"].as_str());
-            self.change(&logged["event"], at.unwrap_or_default(), id()?, by, false)?;
+            let at = logged["at"].as_str().unwrap_or_default().to_owned();
+            changes.push((logged["event"].clone(), at, id()?, logged["by"].as_str()));
+        }
+        // Tried first: one that is refused is not to leave those before it behind.
+        let mut trial = self.history.clone();
+        for (event, at, _, by) in &changes {
+            trial.record(event, at, *by, self.who.as_deref())?;
+        }
+        for (event, at, id, by) in changes {
+            self.change(&event, &at, id, by, false)?;
         }
         let place = self.history.log().len() as f64 - (log.len() as f64 - cursor as f64);
         self.go_to(place, id()?, false);

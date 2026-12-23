@@ -1460,7 +1460,10 @@ async function addExample(id: string) {
 const kept = shallowRef(window.localStorage.getItem(BROUGHT_KEY) === null ? localHistory() : undefined)
 function bringKept() {
   if (!kept.value) return
+  const before = store.history.value
   store.bring(kept.value)
+  // Not taken (a card says so): it is offered still.
+  if (store.history.value === before) return
   window.localStorage.setItem(BROUGHT_KEY, new Date().toISOString())
   kept.value = undefined
 }

@@ -25,8 +25,9 @@ describe('labelSize', () => {
       if (tag === 'canvas') (element as HTMLCanvasElement).getContext = (() => context) as never
       return element
     })
-    const come = () => {
-      font.loaded = true
+    /** A font face is there; `of` another weight or alphabet, no letter of ours changes with it. */
+    const come = (of: 'ours' | 'another' = 'ours') => {
+      if (of === 'ours') font.loaded = true
       for (const listener of listeners) listener()
     }
     return { come }
@@ -46,5 +47,31 @@ describe('labelSize', () => {
     fonts.come()
     expect(labelSize('abcdefghij').width).toBe(70 + 12)
     expect(width.value).toBe(70 + 12)
+  })
+  // The browser says so for every face that comes, and once more when all have (`fonts.ready`):
+  // what hangs on the widths, a large diagram's lines, is worked out only where one changed.
+  it('works nothing out again for a font that changes no width', async () => {
+    const fonts = fakeFonts()
+    const { labelSize } = await import('../labelSize')
+    let worked = 0
+    const width = computed(() => (worked++, labelSize('abcdefghij').width + labelSize('abc').width))
+    expect(width.value).toBe(130 + 24)
+    fonts.come('another')
+    expect(width.value).toBe(130 + 24)
+    expect(worked).toBe(1)
+    fonts.come()
+    expect(width.value).toBe(91 + 24)
+    expect(worked).toBe(2)
+    fonts.come()
+    expect(width.value).toBe(91 + 24)
+    expect(worked).toBe(2)
+  })
+
+  it('measures again what it measured before the font came, though the first widths are the same in both', async () => {
+    const fonts = fakeFonts()
+    const { labelSize } = await import('../labelSize')
+    expect([labelSize('').width, labelSize('abc').width]).toEqual([12, 42])
+    fonts.come()
+    expect([labelSize('').width, labelSize('abc').width]).toEqual([12, 33])
   })
 })

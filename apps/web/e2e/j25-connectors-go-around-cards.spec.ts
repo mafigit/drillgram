@@ -131,6 +131,17 @@ test('J25 On a big diagram the canvas says its connectors are being laid while t
     const name = new URL(request.url()).pathname.split('/').pop()!
     if (/^(route\.worker|tidy_layout)\b/.test(name)) loads.push(name.replace(/-[^.]*\./, '.'))
   })
+  // How often the worker was asked to lay lines.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage
+    const counted = window as unknown as { linesAsked: number }
+    counted.linesAsked = 0
+    Worker.prototype.postMessage = function (this: Worker, message: unknown, ...rest: unknown[]) {
+      if (typeof message === 'object' && message !== null && 'ask' in message) counted.linesAsked++
+      return (post as (...args: unknown[]) => void).call(this, message, ...rest)
+    }
+  })
+  const linesAsked = () => page.evaluate(() => (window as unknown as { linesAsked: number }).linesAsked)
   await editor.open()
   await editor.openImport('Excalidraw')
   await page.keyboard.insertText(bigDrawing())
@@ -148,8 +159,38 @@ test('J25 On a big diagram the canvas says its connectors are being laid while t
   await expect.poll(throughAnyCard).toBe(0)
   await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
 
-  // Billing goes: the connector is laid anew, one straight line now.
+  // A description, and the card grows with it: the connector goes round it anew.
+  const describe = async (name: string, words: string) => {
+    await editor.openEditForm(name)
+    const form = page.getByRole('form', { name: /^Edit/ })
+    await form.getByRole('textbox', { name: 'Description' }).fill(words)
+    await form.getByRole('button', { name: 'Save' }).click()
+    await expect(editor.element(name)).toContainText(words)
+  }
+  const before = await linesAsked()
+  expect(before).toBeGreaterThan(0)
+  const height = async (card: Locator) => (await card.boundingBox())!.height
+  const low = await height(billing!)
+  await describe('Billing', 'Writes them.')
+  await expect.poll(() => height(billing!)).toBeGreaterThan(low)
+  await expect.poll(linesAsked).toBe(before + 1)
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+
+  // Another name, other words and undoing both move no card: no connector is laid anew, and the
+  // canvas does not say so either.
   const busy = await editor.recordAttribute(editor.canvas, 'aria-busy')
+  await editor.rename('Billing', 'Invoices')
+  const invoices = editor.element('Invoices')
+  await expect(invoices).toBeVisible()
+  await describe('Invoices', 'Sends them.')
+  await editor.undo()
+  await expect(invoices).toContainText('Writes them.')
+  await editor.undo()
+  await expect(billing!).toBeVisible()
+  expect(await busy()).toEqual([])
+  expect(await linesAsked()).toBe(before + 1)
+
+  // Billing goes: the connector is laid anew, one straight line now.
   await editor.delete('Billing')
   await expect(billing!).toHaveCount(0)
   await expect.poll(async () => {
@@ -157,6 +198,7 @@ test('J25 On a big diagram the canvas says its connectors are being laid while t
     return Math.max(...ys) - Math.min(...ys)
   }).toBeLessThanOrEqual(2)
   await expect.poll(busy).toEqual(['true', 'false'])
+  expect(await linesAsked()).toBe(before + 2)
   expect(loads.filter((load) => load.endsWith('.wasm'))).toEqual(['tidy_layout.wasm'])
   expect(loads).toContain('route.worker.js')
   expect(consoleErrors).toEqual([])

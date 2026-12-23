@@ -166,7 +166,9 @@ fn walk_lines<'w>(
         }
         // `[from, to].sort().join(' ')`: by UTF-16 code units.
         let mut pair = [from.as_str(), to.as_str()];
-        pair.sort_by(|a, b| js::utf16_cmp(a, b));
+        if js::utf16_cmp(pair[0], pair[1]).is_gt() {
+            pair.reverse();
+        }
         let line = lines
             .entry(pair.join(" "))
             .or_insert_with(|| CommunicationLine {

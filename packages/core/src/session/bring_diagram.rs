@@ -250,7 +250,7 @@ fn laid_out(cards: &[&Element], given: &Places, stuck: impl Fn(&Element) -> bool
         .filter(|one| !stuck(one))
         .filter_map(|one| placed(one))
         .collect();
-    loose.sort_by(|a, b| a.x.total_cmp(&b.x));
+    crate::js::sort_by(&mut loose, |a, b| a.x.total_cmp(&b.x));
     let mut k = 1.0;
     while k < 4.0 && !are_clear(&loose, k) {
         k += 0.25;

@@ -301,7 +301,8 @@ pub(crate) fn names<S: AsRef<str>>(list: impl IntoIterator<Item = S>) -> String 
 /// `Object.keys` of a record: keys that are array indices first, in their order.
 pub(crate) fn keys_in_order<T>(record: &crate::model::Record<T>) -> Vec<&str> {
     let mut keys: Vec<&str> = record.keys().map(String::as_str).collect();
-    keys.sort_by_key(|key| crate::uml_data::array_index(key).map_or(u64::MAX, u64::from));
+    let place = |key: &str| crate::uml_data::array_index(key).map_or(u64::MAX, u64::from);
+    crate::js::sort_by(&mut keys, |a, b| place(a).cmp(&place(b)));
     keys
 }
 

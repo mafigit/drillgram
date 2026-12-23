@@ -493,7 +493,9 @@ fn clear_corner(route: &[Point], size: Size, obstacles: &[Rect]) -> Option<Point
                         )
                     })
                     .collect();
-                blocked.sort_by(|a, b| a.0.partial_cmp(&b.0).expect("no place is NaN"));
+                crate::js::sort_by(&mut blocked, |a, b| {
+                    a.0.partial_cmp(&b.0).expect("no place is NaN")
+                });
                 let mut distance = half + CLEARANCE;
                 for (near, far) in blocked {
                     if distance <= near {

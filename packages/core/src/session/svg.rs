@@ -437,9 +437,9 @@ fn nearest_weight(wanted: f64, weights: &[f64]) -> f64 {
         return wanted;
     }
     let mut up: Vec<f64> = weights.iter().copied().filter(|w| *w > wanted).collect();
-    up.sort_by(f64::total_cmp);
+    crate::js::sort_by(&mut up, f64::total_cmp);
     let mut down: Vec<f64> = weights.iter().copied().filter(|w| *w < wanted).collect();
-    down.sort_by(|a, b| b.total_cmp(a));
+    crate::js::sort_by(&mut down, |a, b| b.total_cmp(a));
     let first = |list: &[f64]| list.first().copied();
     let found = if (400.0..=500.0).contains(&wanted) {
         let to_five_hundred: Vec<f64> = up.iter().copied().filter(|w| *w <= 500.0).collect();

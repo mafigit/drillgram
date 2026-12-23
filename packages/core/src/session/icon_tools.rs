@@ -109,23 +109,23 @@ fn catalogue_sets(ws: &Workspace, libraries: &[Library]) -> Vec<CatalogueSet> {
 
 /// The sets by their names, whatever their case, then by prefix; the icons of each by name.
 fn in_order(mut sets: Vec<CatalogueSet>) -> Result<Vec<CatalogueSet>, Fault> {
-    let mut unknown = false;
-    sets.sort_by(|a, b| {
+    let unknown = std::cell::Cell::new(false);
+    crate::js::sort_by(&mut sets, |a, b| {
         let by_name = locale::compare(&js::lower(&a.name), &js::lower(&b.name));
         let order = match by_name {
             Some(Ordering::Equal) => locale::compare(&a.prefix, &b.prefix),
             order => order,
         };
-        unknown |= order.is_none();
+        unknown.set(unknown.get() || order.is_none());
         order.unwrap_or(Ordering::Equal)
     });
-    if unknown {
+    if unknown.get() {
         return Err(Fault::Unported(
             "the order of icon sets by names the core cannot compare as ICU does".into(),
         ));
     }
     for set in &mut sets {
-        set.names.sort_by(|a, b| js::utf16_cmp(a, b));
+        crate::js::sort_by(&mut set.names, |a, b| js::utf16_cmp(a, b));
     }
     Ok(sets)
 }
@@ -357,7 +357,7 @@ fn import_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> A
         return refused(format!("No icon could be cleaned. {}", skipped.join(" ")));
     }
     let mut names: Vec<String> = read.icons.keys().cloned().collect();
-    names.sort_by(|a, b| js::utf16_cmp(a, b));
+    crate::js::sort_by(&mut names, |a, b| js::utf16_cmp(a, b));
     let icons = Value::Object(read.icons);
     if let Some(problem) = import_problem(&session.opened()?.workspace, &details, &icons) {
         return refused(problem);

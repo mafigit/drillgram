@@ -34,7 +34,7 @@ export function cardName(name: string, room: number, measure: Measure, { pad = 0
     over: !fits(line.width, room),
   }))
   if (oneLine && (lines.length > 1 || lines[0]?.over)) {
-    const said = cut(name, room, FONT.name, measure)
+    const said = cut(name, room, FONT.name, measure, true)
     return {
       height: NAME_LINE,
       width: room,

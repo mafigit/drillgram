@@ -68,7 +68,7 @@ export function openSign(card: SceneCard): DisplayItem[] {
 
 /** Where a card was gathered from (J99): a line under its name, its middle at `middle`, its top at `top`. */
 export const sourceLine = (from: string, middle: number, top: number, room: number, { measure }: Drawing): DisplayItem =>
-  text({ x: middle, y: top + 6.25, part: 'origin', ...cut(`from ${from}`, room, FONT.inside, measure), line: 12.5, font: FONT.inside, size: 10, weight: 400, fill: MUTED, italic: true })
+  text({ x: middle, y: top + 6.25, part: 'origin', ...cut(`from ${from}`, room, FONT.inside, measure, true), line: 12.5, font: FONT.inside, size: 10, weight: 400, fill: MUTED, italic: true })
 
 /** In the place of an icon there is no picture of: a dashed square that says why (`.card-icon-placeholder`). */
 export const missingIcon = (x: number, y: number, size: number, why: string): DisplayItem =>
@@ -121,7 +121,7 @@ export function keptAsDrawn(card: SceneCard, drawing: SvgDrawing, options: Drawi
     group([
       { type: 'rect', x: card.x - 3, y: card.y - 3, width: card.width + 6, height: card.height + 6, r: 9, fill: 'none', stroke: KEPT, strokeWidth: 2, dash: '6 4' },
       group(figures, { data: { drawn: '' }, at, scale }),
-      ...(type ? [text({ x: card.x + card.width / 2, y: card.y + card.height - 6.25, part: 'type', ...cut(type, card.width, FONT.type, options.measure), line: 12.5, font: FONT.type, size: 10, weight: 400, family: 'mono', fill: MUTED })] : []),
+      ...(type ? [text({ x: card.x + card.width / 2, y: card.y + card.height - 6.25, part: 'type', ...cut(type, card.width, FONT.type, options.measure, true), line: 12.5, font: FONT.type, size: 10, weight: 400, family: 'mono', fill: MUTED })] : []),
     ]),
   ]
 }

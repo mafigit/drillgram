@@ -51,9 +51,11 @@ impl Drawing<'_> {
         crate::text::wrap(self.measure, role, text, width, most)
     }
 
-    /// `cut`: a text cut to a width, and what it says in full where it was.
+    /// `cut`: a text cut to a width, and what it says in full where it was. A live picture keeps a
+    /// blank before the "…", as the browsers do.
     pub(crate) fn cut(&self, text: &str, width: f64, role: Role) -> Cut {
-        let drawn = self.truncate(text, width, role);
+        let live = self.live.is_some();
+        let drawn = crate::text::shortened(self.measure, role, text, width, live);
         let cut = drawn != text;
         Cut {
             text: drawn,

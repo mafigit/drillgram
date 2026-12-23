@@ -69,13 +69,25 @@ fn words(text: &str) -> Vec<&str> {
 /// A text cut to a width, with "…" where it was cut (`truncate`): the clusters that fit with the
 /// ellipsis, without the blanks they end in.
 pub fn truncate<W: Widths + ?Sized>(measure: &W, role: Role, text: &str, width: f64) -> String {
+    shortened(measure, role, text, width, false)
+}
+
+/// The same; with `blanks` those before the "…" stay, as `text-overflow: ellipsis` has them.
+pub fn shortened<W: Widths + ?Sized>(
+    measure: &W,
+    role: Role,
+    text: &str,
+    width: f64,
+    blanks: bool,
+) -> String {
     if measure.width(role, text) <= width {
         return text.to_string();
     }
     let ends = ends(text);
     let mut kept = ends.len();
     let cut = |kept: usize| {
-        let mut cut = trim_end(&text[..if kept == 0 { 0 } else { ends[kept - 1] }]).to_string();
+        let said = &text[..if kept == 0 { 0 } else { ends[kept - 1] }];
+        let mut cut = if blanks { said } else { trim_end(said) }.to_string();
         cut.push(ELLIPSIS);
         cut
     };

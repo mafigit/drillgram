@@ -52,11 +52,14 @@ function wordsOf(text: string): string[][] {
   return words
 }
 
-/** A text cut to a width, with "…" where it was cut: the clusters that fit with it, without the blanks they end in. */
-export function truncate(text: string, width: number, font: string, measure: Measure): string {
+/** A text cut to a width, with "…" where it was cut: the clusters that fit with it, without the blanks they end in, or with them (`blanks`). */
+export function truncate(text: string, width: number, font: string, measure: Measure, blanks = false): string {
   if (measure(text, font) <= width) return text
   const clusters = clustersOf(text)
-  const cut = (kept: number) => `${clusters.slice(0, kept).join('').trimEnd()}…`
+  const cut = (kept: number) => {
+    const said = clusters.slice(0, kept).join('')
+    return `${blanks ? said : said.trimEnd()}…`
+  }
   let kept = clusters.length
   while (kept > 0 && measure(cut(kept), font) > width) kept--
   return cut(kept)
@@ -100,9 +103,9 @@ export interface Cut {
   room?: number
 }
 
-/** A text cut to a width (`truncate`), and what it says in full where it was. */
-export function cut(text: string, width: number, font: string, measure: Measure): Cut {
-  const drawn = truncate(text, width, font, measure)
+/** A text cut to a width (`truncate`), and what it says in full where it was. `live`: as `text-overflow: ellipsis` cuts it, a blank before the "…" kept (Chromium and WebKit, measured 2026-12-23). */
+export function cut(text: string, width: number, font: string, measure: Measure, live = false): Cut {
+  const drawn = truncate(text, width, font, measure, live)
   return drawn === text ? { text } : { text: drawn, full: text, room: width }
 }
 

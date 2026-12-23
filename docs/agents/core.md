@@ -2219,7 +2219,8 @@ What only the live picture does (`Drawing.live`):
   With nothing over it that line is the magnifier's: the name keeps the middle as long as it is clear of
   the sign and else starts beside it, its icons always (`beside_open`, on the page `.beside-open`).
 - **A line cut short with "…"** starts at the left end of its room (`Cut::room`), as a browser has it, and
-  is not in the middle again.
+  is not in the middle again. Cut at a blank it keeps that before the "…" where both have room, as the
+  browsers do (`shortened`); the export does not (`truncate`).
 - **A code element** has its badge, the place of its icons (its gap also with none in it) and its name in
   one row; one that is a class too says what it is on top (`CodeRow`, `codeRow`). A logo in it is 18 px
   high and as wide as its picture is, up to 44: the client says how wide a picture is for its height

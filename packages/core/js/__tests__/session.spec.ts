@@ -417,17 +417,21 @@ describe('each tool of slice 2 by hand, with its refusals (#119)', () => {
     const c = inner()
     const said = await inBoth(emptyWorkspace(), [...nested, { type: 'connected', view: ROOT_VIEW_ID, from: b, to: s } as WorkspaceEvent], [
       { name: 'open_view', args: { inside_box_id: s } },
-      // The view keeps the Buyer, a neighbour, above the frame: at y 148, the Web app at y 400.
+      // The Buyer, a neighbour, above the frame: at y 148 with the Web app at y 400, and no lower.
+      // The view was never saved, so the log places its cards as the change goes along: at y 210 the
+      // Buyer would lie elsewhere than asked, though not on the view as it is shown (openView).
       { name: 'move_boxes', args: { moves: [{ box_id: c, x: 400, y: 400 }, { box_id: b, x: 400, y: 210 }] } },
+      { name: 'move_boxes', args: { moves: [{ box_id: c, x: 400, y: 400 }, { box_id: b, x: 400, y: 148 }] } },
       { name: 'read_diagram', args: {} },
       // The frame reaches 72 px above its card (FRAME.top): the Buyer grown to 180 px comes into its gap, to 160 px it does not.
       { name: 'resize_box', args: { box_id: b, width: 220, height: 180 } },
       { name: 'resize_box', args: { box_id: b, width: 220, height: 160 } },
     ])
-    expect(said[1]).toEqual({ answer: { changed: true } })
-    expect((said[2] as Answered).answer['positions']).toEqual({ [c]: { x: 400, y: 400 }, [b]: { x: 400, y: 148 } })
-    expect(said[3]).toEqual({ refused: 'At that size the card would reach into another card or a frame; it keeps its size.' })
-    expect(said[4]).toEqual({ answer: { changed: true } })
+    expect(said[1]).toEqual({ refused: 'The requested positions do not fit on this view.' })
+    expect(said[2]).toEqual({ answer: { changed: true } })
+    expect((said[3] as Answered).answer['positions']).toEqual({ [c]: { x: 400, y: 400 }, [b]: { x: 400, y: 148 } })
+    expect(said[4]).toEqual({ refused: 'At that size the card would reach into another card or a frame; it keeps its size.' })
+    expect(said[5]).toEqual({ answer: { changed: true } })
   })
 
   it('moves boxes where they fit, refusing places that do not and a box named twice', async () => {

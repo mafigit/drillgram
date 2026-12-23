@@ -269,6 +269,8 @@ export class WorkspaceLog {
     const alone = last < 0 ? all.length : last
     let size = FIRST
     for (let at = 0; ; ) {
+      await pace.pause()
+      if (this.freed) return place
       const to = at + size >= alone ? all.length : at + size
       const began = pace.now()
       const said = logs.fill(place.log, { head: to === all.length ? head : all[to - 1]!.seq, entries: all.slice(at, to), ...(to === all.length && waiting && { waiting }) })
@@ -276,8 +278,6 @@ export class WorkspaceLog {
       if (to === all.length) return place
       at = to
       size = Math.max(1, Math.min(size * 4, Math.floor((size * pace.most) / Math.max(pace.now() - began, 0.1))))
-      await pace.pause()
-      if (this.freed) return place
     }
   }
 

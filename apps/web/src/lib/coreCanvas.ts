@@ -3,6 +3,7 @@ import type { Pace } from '@drillgram/core/workspaceLog'
 import { canvasUrl, loadCanvasCore } from '@/lib/canvasFile'
 import { afterDrawn } from './afterFirstLoad'
 import { arriving } from './coreArriving'
+import { handsOff } from './handsOff'
 import type { OnCanvas } from './onCanvas'
 
 // The core's canvas build as the app loads it (VITE_CORE_CANVAS, #119): what a page needs of the core
@@ -39,12 +40,26 @@ async function network(): Promise<void> {
   while (!navigator.onLine) await new Promise((resolve) => addEventListener('online', resolve, { once: true }))
 }
 
-/** A log moves in the page's quiet moments, none longer than what fits in a frame beside drawing it. */
-const PACE: Pace = {
-  now: () => performance.now(),
-  most: 8,
-  // Safari says no quiet moment.
-  pause: () => new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: 500 }) : setTimeout(resolve, 16))),
+/** A quiet moment of the browser; Safari says none. */
+const idle = () => new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: 500 }) : setTimeout(resolve, 16)))
+
+/** From before that core is there: a card taken up while it came is in the hand still. */
+const hands = handsOff()
+
+/**
+ * A log moves in the page's quiet moments, in stretches that fit in a frame beside drawing it. But
+ * one entry is one stretch, and a workspace brought in whole is one entry: with 2,000 boxes some
+ * 100 ms, felt in a drag. So it moves only while nobody is at the page.
+ */
+function pace(): Pace {
+  return {
+    now: () => performance.now(),
+    most: 8,
+    async pause() {
+      do await idle()
+      while (await hands())
+    },
+  }
 }
 
 /**
@@ -60,5 +75,5 @@ export async function startCanvas(log?: OnCanvas): Promise<void> {
   } catch {
     return log?.stay()
   }
-  await log?.moveTo(core, PACE)
+  await log?.moveTo(core, pace())
 }

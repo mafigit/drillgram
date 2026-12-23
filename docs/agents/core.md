@@ -1022,8 +1022,9 @@ state and the same outputs, down to the numbers of its requests and waits. So:
 2. In the new core a log is opened with none of the server's entries and filled with them in stretches
    (`log_fill` `{log, head, entries, waiting?}`, the canvas build's; what waited in the outbox comes with the
    last), then given the inputs kept. Its outputs are dropped: the first core said them already. Each stretch
-   takes about 8 ms, in a quiet moment of the page (one entry is never split: a workspace brought
-   whole is one).
+   takes about 8 ms, in a quiet moment of the page. One entry is never split, and a workspace brought
+   whole is one: with 2,000 boxes some 100 ms. So the web app moves on only while nobody is at the
+   page (`lib/handsOff.ts`): no pointer held, and nothing moved, turned or typed for 300 ms.
 3. Once it has had all, it is the first asked, from one input to the next. An answer of the server still
    on its way fits, for its number is the same there.
 4. The first core follows: it is given the same inputs in quiet moments, and what both had is

@@ -187,6 +187,42 @@ pub(crate) mod tests {
         grows_with_the_workspace(interconnected);
     }
 
+    /// A history of 200 changes to 2,000 boxes took the core 1.5 seconds to read, most of it to copy
+    /// what no change had touched: the parts a change leaves alone are the ones of the workspace
+    /// before it, found here by where their ids lie in memory.
+    #[test]
+    fn a_change_copies_only_what_it_changes() {
+        fn copied<'w>(
+            before: impl Iterator<Item = &'w String>,
+            after: impl Iterator<Item = &'w String>,
+        ) -> usize {
+            let before: std::collections::HashSet<_> = before.map(|id| id.as_ptr()).collect();
+            after.filter(|id| !before.contains(&id.as_ptr())).count()
+        }
+        let ws = large(LARGE);
+        let mut much = vec![];
+        for change in &changes(LARGE) {
+            let after = after(&ws, change);
+            let (was, is) = (&ws.model, &after.model);
+            let copied = copied(
+                was.objects.iter().map(|o| &o.id),
+                is.objects.iter().map(|o| &o.id),
+            ) + copied(
+                was.connections.iter().map(|c| &c.id),
+                is.connections.iter().map(|c| &c.id),
+            ) + copied(
+                ws.views.iter().map(|v| &v.id),
+                after.views.iter().map(|v| &v.id),
+            );
+            // A box added comes with its view, one taken out leaves the views it stood on and the
+            // ends of its lines; the workspace has 400 boxes, as many lines and 120 views.
+            if copied > 12 {
+                much.push(format!("{copied} parts copied: {change}"));
+            }
+        }
+        assert!(much.is_empty(), "{much:#?}");
+    }
+
     #[test]
     fn each_box_is_found_in_one_look() {
         let cost = |systems: usize| {

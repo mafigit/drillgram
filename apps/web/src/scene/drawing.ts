@@ -718,14 +718,21 @@ function interactionCard(shown: SceneCard, tag: string, options: Drawing): Displ
   ]
   if (lines) {
     const font = `400 ${INLINE.size}px ${SANS}`
-    const inner = shown.width - 2 * INLINE.side
-    const name = cut(shown.name, shown.width - INLINE.nameLeft - CARD.padX, FONT.name, options.measure)
-    items.push(text({ x: shown.x + INLINE.nameLeft, y: shown.y + INLINE.nameTop, part: 'title', ...name, line: lineOf(options, CARD.nameLine), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), anchor: 'start' }))
-    const room = Math.max(0, Math.floor((shown.height - INLINE.top - INLINE.bottom) / INLINE.line))
-    if (room === 0) items.push(...unseen(lines, shown.x + INLINE.side, Math.min(shown.y + INLINE.top, shown.y + shown.height), inner, options, 'compartment'))
+    // On the canvas all of it stands within the card's border, the name in the middle of its room.
+    const edge = edgeOf(options)
+    const inner = shown.width - 2 * (edge + INLINE.side)
+    const nameRoom = shown.width - INLINE.nameLeft - (options.live ? 2 * (edge + CARD.padX) : CARD.padX)
+    const name = cut(shown.name, nameRoom, FONT.name, options.measure)
+    const nameAt = options.live
+      ? { x: shown.x + edge + CARD.padX + INLINE.nameLeft + nameRoom / 2, y: shown.y + edge + CARD.padTop + CARD.nameLine / 2 }
+      : { x: shown.x + INLINE.nameLeft, y: shown.y + INLINE.nameTop, anchor: 'start' as const }
+    const top = shown.y + edge + INLINE.top
+    items.push(text({ ...nameAt, part: 'title', ...name, line: lineOf(options, CARD.nameLine), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') }))
+    const room = Math.max(0, Math.floor((shown.height - 2 * edge - INLINE.top - INLINE.bottom) / INLINE.line))
+    if (room === 0) items.push(...unseen(lines, shown.x + edge + INLINE.side, Math.min(top, shown.y + shown.height), inner, options, 'compartment'))
     lines.slice(0, room).forEach((line, i) =>
       items.push(
-        text({ x: shown.x + INLINE.side, y: shown.y + INLINE.top + INLINE.line * (i + 0.5), part: 'compartment', ...cut(line, inner, font, options.measure), ...(i === room - 1 && lines.length > room && { full: lines.slice(i).join('\n') }), line: lineOf(options, INLINE.line), font, size: INLINE.size, weight: 400, fill: token('card-foreground'), anchor: 'start', data: { 'inline-message': '' } }),
+        text({ x: shown.x + edge + INLINE.side, y: top + INLINE.line * (i + 0.5), part: 'compartment', ...cut(line, inner, font, options.measure), ...(i === room - 1 && lines.length > room && { full: lines.slice(i).join('\n') }), line: lineOf(options, INLINE.line), font, size: INLINE.size, weight: 400, fill: token('card-foreground'), anchor: 'start', data: { 'inline-message': '' } }),
       ),
     )
   }

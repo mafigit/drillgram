@@ -2304,33 +2304,42 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
             .anchor("start"),
     );
     if let Some(lines) = lines {
-        let inner = shown.width - 2.0 * INLINE_SIDE;
-        let name = drawing.cut(
-            &shown.data.name,
-            shown.width - INLINE_NAME_LEFT - PAD_X,
-            Role::Name,
-        );
-        items.push(
-            text_cut(
+        // On the canvas all of it stands within the card's border, the name in the middle of its room.
+        let edge = edge_of(drawing);
+        let inner = shown.width - 2.0 * (edge + INLINE_SIDE);
+        let beside = match drawing.live {
+            Some(_) => 2.0 * (edge + PAD_X),
+            None => PAD_X,
+        };
+        let name_room = shown.width - INLINE_NAME_LEFT - beside;
+        let name = drawing.cut(&shown.data.name, name_room, Role::Name);
+        let (x, y, anchor) = match drawing.live {
+            Some(_) => (
+                shown.x + edge + PAD_X + INLINE_NAME_LEFT + name_room / 2.0,
+                shown.y + edge + PAD_TOP + NAME_LINE / 2.0,
+                "middle",
+            ),
+            None => (
                 shown.x + INLINE_NAME_LEFT,
                 shown.y + INLINE_NAME_TOP,
-                name,
-                15.0,
-                600.0,
-                token("card-foreground"),
-            )
-            .in_line(drawing.line(NAME_LINE))
-            .part("title")
-            .anchor("start"),
+                "start",
+            ),
+        };
+        items.push(
+            text_cut(x, y, name, 15.0, 600.0, token("card-foreground"))
+                .anchor(anchor)
+                .in_line(drawing.line(NAME_LINE))
+                .part("title"),
         );
+        let top = shown.y + edge + INLINE_TOP;
         let room = js_max(
             0.0,
-            ((shown.height - INLINE_TOP - INLINE_BOTTOM) / INLINE_LINE).floor(),
+            ((shown.height - 2.0 * edge - INLINE_TOP - INLINE_BOTTOM) / INLINE_LINE).floor(),
         );
         if room == 0.0 {
-            let y = js_min(shown.y + INLINE_TOP, shown.y + shown.height);
+            let y = js_min(top, shown.y + shown.height);
             let said: Vec<&str> = lines.iter().map(String::as_str).collect();
-            let none = unseen(&said, [shown.x + INLINE_SIDE, y, inner], drawing);
+            let none = unseen(&said, [shown.x + edge + INLINE_SIDE, y, inner], drawing);
             items.extend(none.map(|none| none.part("compartment")));
         }
         for (i, line) in lines[..slice_at(room, lines.len())].iter().enumerate() {
@@ -2340,8 +2349,8 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
             }
             items.push(
                 text_cut(
-                    shown.x + INLINE_SIDE,
-                    shown.y + INLINE_TOP + INLINE_LINE * (i as f64 + 0.5),
+                    shown.x + edge + INLINE_SIDE,
+                    top + INLINE_LINE * (i as f64 + 0.5),
                     said,
                     INLINE_SIZE,
                     400.0,

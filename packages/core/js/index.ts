@@ -270,7 +270,7 @@ export type IceServer = { urls: string | string[]; username?: string; credential
 
 /** What a room is opened as (#120, src/room). `now`: the client's clock, in milliseconds. */
 export type RoomOpening =
-  | { as: 'live'; now: number }
+  | { as: 'live'; now: number; role?: string }
   | { as: 'host'; now: number; room: string; secret: string; name: string; workspace: string }
   | { as: 'guest'; now: number; room: string; name: string; key: boolean }
 

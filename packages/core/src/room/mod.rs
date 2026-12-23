@@ -316,7 +316,8 @@ thread_local! {
 #[serde(tag = "as", rename_all = "camelCase")]
 enum Opening {
     /// In the room of a workspace, by account.
-    Live { now: f64 },
+    /// `role`: this user's, as the workspace was opened.
+    Live { now: f64, role: Option<String> },
     /// Shares a workspace by a link: `room` is the name the secret opens.
     Host {
         now: f64,
@@ -362,9 +363,9 @@ pub fn open_json(input: &str) -> String {
     };
     let mut desk = Desk::default();
     let kind = match opening {
-        Opening::Live { now } => {
+        Opening::Live { now, role } => {
             desk.now = now;
-            Kind::Live(live::Live::open(&mut desk))
+            Kind::Live(live::Live::open(&mut desk, role))
         }
         Opening::Host {
             now,

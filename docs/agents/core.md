@@ -1148,7 +1148,7 @@ handle, as the log's client is one: in the room of a workspace by account (`live
 servers on its way. `js/room.ts` is the client for the web, with the reference's own interfaces; the
 web app does not use it yet (stage 3).
 
-`room_open` `{as, now, …}` gives `{room, outputs}`: `live`; `host` with `room`, `secret`, `name`,
+`room_open` `{as, now, …}` gives `{room, outputs}`: `live` with `role?`, this user's as the workspace was opened; `host` with `room`, `secret`, `name`,
 `workspace`; `guest` with `room`, `name`, `key` (whether the link has one that seals).
 `room_give` `{room, now, input}` gives `{outputs}`, to be carried out in order. `room_ways` `{room}`
 says whom a room by account talks to directly and through the room, `room_free` lets go, `room_kept`
@@ -1175,7 +1175,7 @@ of, not stopped.
 | `wait` `{wait, milliseconds}` | One that no longer matters is not taken back: `waited` then does nothing |
 | `state`, `people` `{people, you}`, `pointer` and `selection` `{from, at?}`, `nobody` | What to show |
 | `entered` | A room by account: this client is in, the first time or again. Its log is to be read: what was kept before, nobody says again |
-| `entries`, `kept`, `role` `{role?}` | A room by account: changes of another, what the log kept, this user's role (none: no member any more) |
+| `entries`, `kept`, `role` `{role?}` | A room by account: changes of another, what the log kept, this user's role, changed in the room or while this client was out of it (none: no member any more) |
 | `read`, `append`; each `{request, …}`, `wrote` | A host: ask the log; a guest wrote to it |
 | `joined`, `moved`, `answered`, `refused`, `ended` `{why}` | A guest |
 | `failed` `{why}`; `odd`, `unported` | It did not begin; the reference throws here; it reads this and the core does not |

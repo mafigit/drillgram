@@ -25,6 +25,8 @@ const GONE = 4404
 
 export interface LiveDeps {
   workspace: string
+  /** This user's role as the workspace was opened. */
+  role?: MemberRole
   /**
    * This browser is in the room: from here on it hears what the log keeps. What was kept before
    * (since the log was read, or while the connection was lost) nobody says again.
@@ -48,6 +50,8 @@ export function liveSharing(deps: LiveDeps): LiveSharing {
   let ping: ReturnType<typeof setInterval> | undefined
   /** What this browser has selected: said again in a room entered anew. */
   let mine: Selection | undefined
+  /** This user's role as this browser knows it: the room says it changed only to who is in it. */
+  let role = deps.role
 
   function enter(): void {
     if (stopped) return
@@ -68,7 +72,7 @@ export function liveSharing(deps: LiveDeps): LiveSharing {
       onSelection: state.selected,
       onEntries: deps.onEntries,
       onKept: deps.onKept,
-      onRole: deps.onRole,
+      onRole: (now) => deps.onRole((role = now)),
     })
     mesh = here
     here.select(mine)
@@ -78,7 +82,12 @@ export function liveSharing(deps: LiveDeps): LiveSharing {
       try {
         const message = JSON.parse(event.data) as FromLive
         here.heard(message)
-        if (message.type === 'welcome') deps.onEntered()
+        if (message.type !== 'welcome') return
+        deps.onEntered()
+        // A role that was changed while this browser was out is said now.
+        const before = role
+        role = message.seats.find((seat) => seat.id === message.you)!.role
+        if (before && role !== before) deps.onRole(role)
       } catch {
         // Not a message of the room.
       }

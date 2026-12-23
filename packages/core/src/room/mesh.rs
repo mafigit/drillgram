@@ -134,6 +134,12 @@ impl Mesh {
         }
     }
 
+    /// This client's own role, as the room has it.
+    pub fn role(&self) -> Option<&str> {
+        let own = self.seats.iter().find(|seat| seat.id == self.you)?;
+        Some(&own.role)
+    }
+
     /// The seats it talks to directly, and those through the room.
     pub fn ways(&self) -> (Vec<&String>, Vec<&String>) {
         let all = |fits: fn(&To) -> bool| {

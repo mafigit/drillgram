@@ -224,6 +224,7 @@ export interface LiveDeps {
   workspace: string
   seen: Seen
   connect: Connect
+  role?: Role
   onEntered(): void
   onEntries(after: number, entries: LogEntry[]): void
   onKept(head: number, entries: { seq: number; entry: LogEntry }[]): void
@@ -232,7 +233,7 @@ export interface LiveDeps {
 
 /** `liveSharing`: in the room of a workspace, by account. */
 export function liveSharing(core: Core, deps: LiveDeps) {
-  const { give, free, ways } = client(core, { as: 'live', now: Date.now() }, {
+  const { give, free, ways } = client(core, { as: 'live', now: Date.now(), role: deps.role }, {
     seen: deps.seen,
     connect: deps.connect,
     address: () => `${origin()}/api/workspaces/${deps.workspace}/live`,

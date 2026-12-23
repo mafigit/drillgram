@@ -17,16 +17,19 @@ pub(super) struct Live {
     attempt: i32,
     /// What this client has selected: said again in a room entered anew.
     mine: Option<Value>,
+    /// This user's role as this client knows it: the room says it changed only to who is in it.
+    role: Option<String>,
 }
 
 impl Live {
-    pub fn open(desk: &mut Desk) -> Self {
+    pub fn open(desk: &mut Desk, role: Option<String>) -> Self {
         let mut live = Live {
             mesh: Mesh::new(0),
             socket: 0,
             stopped: false,
             attempt: 0,
             mine: None,
+            role,
         };
         live.enter(desk);
         live
@@ -93,6 +96,13 @@ impl Live {
         // From here on it hears what the log keeps; what was kept before, nobody says again.
         if entered {
             desk.put(json!({ "do": "entered" }));
+        }
+        // A role that was changed while this client was out is said now.
+        if let Some(now) = self.mesh.role().map(String::from) {
+            let before = self.role.replace(now.clone());
+            if entered && before.is_some_and(|before| before != now) {
+                desk.put(json!({ "do": "role", "role": now }));
+            }
         }
     }
 

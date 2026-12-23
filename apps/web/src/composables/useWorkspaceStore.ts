@@ -141,6 +141,7 @@ async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) 
   const [info, opened] = await Promise.all([api.get<WorkspaceInfo>(`/workspaces/${workspaceId}`), openLog(told, storedOutbox(workspaceId), onProblem, signedInName())])
   live = liveSharing({
     workspace: workspaceId,
+    role: info.role,
     onEntered: () => void opened.log.pull(),
     onEntries: (after, entries) => opened.log.tentative(after, entries),
     onKept: (head, entries) => opened.log.received(head, entries.map(vouched)),

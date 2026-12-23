@@ -137,11 +137,49 @@ describe("the core's canvas build", () => {
     for (const then of quiet.splice(0)) then()
     await goesOn()
     expect(went).toBe(true)
+
+    // With a card in the hand the browser has such moments too, and a long stretch would be felt there.
+    went = false
+    window.dispatchEvent(new PointerEvent('pointermove', { buttons: 1 }))
+    void pace.pause().then(() => (went = true))
+    for (let moment = 0; moment < 3; moment++) {
+      for (const then of quiet.splice(0)) then()
+      await goesOn()
+    }
+    expect(went).toBe(false)
+    window.dispatchEvent(new PointerEvent('pointerup', { buttons: 0 }))
+    await vi.waitUntil(() => quiet.length > 0)
+    for (const then of quiet.splice(0)) then()
+    await goesOn()
+    expect(went).toBe(true)
+
     // Safari has no such moment to tell of.
     vi.stubGlobal('requestIdleCallback', undefined)
     Reflect.deleteProperty(globalThis, 'requestIdleCallback')
     await pace.pause()
     expect(log.stay).not.toHaveBeenCalled()
+  })
+
+  // Taken up before the core was there, and held still since: nothing says so any more by then.
+  it('knows of a card that was in the hand before it came', async () => {
+    const log = aLog()
+    const started = canvas.startCanvas(log)
+    window.dispatchEvent(new PointerEvent('pointerdown', { buttons: 1 }))
+    await goesOn()
+    await drawn()
+    await started
+    let went = false
+    void log.moveTo.mock.lastCall![1].pause().then(() => (went = true))
+    for (let moment = 0; moment < 3; moment++) {
+      for (const then of quiet.splice(0)) then()
+      await goesOn()
+    }
+    expect(went).toBe(false)
+    window.dispatchEvent(new PointerEvent('pointerup', { buttons: 0 }))
+    await vi.waitUntil(() => quiet.length > 0)
+    for (const then of quiet.splice(0)) then()
+    await goesOn()
+    expect(went).toBe(true)
   })
 
   it('leaves the log where it is where it does not come, and nothing is kept for it any more', async () => {

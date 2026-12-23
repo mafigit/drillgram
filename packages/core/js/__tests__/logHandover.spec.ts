@@ -342,6 +342,21 @@ describe('a log and the core it moves to', () => {
     log.free()
   })
 
+  // The first entry may be a whole workspace: a stretch as long as any.
+  it('begins there no sooner than the page is quiet', async () => {
+    const { log } = await opened({ entries: kept('Ann') })
+    const fill = vi.spyOn(canvas.logs, 'fill')
+    let quiet = () => {}
+    const moving = log.moveTo(canvas, { ...AT_ONCE(), pause: () => new Promise((resolve) => (quiet = resolve)) }, () => {})
+    await drained()
+    expect(fill).not.toHaveBeenCalled()
+    quiet()
+    expect(await moving).toBe(true)
+    expect(fill).toHaveBeenCalledOnce()
+    fill.mockRestore()
+    log.free()
+  })
+
   it('has it all from then on in the small core too, once the page is quiet', async () => {
     const { log, names } = await opened({ entries: kept('Ann') })
     const quiet: (() => void)[] = []

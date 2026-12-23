@@ -272,12 +272,4 @@ test.describe('on the canvas that paints the diagram', () => {
     await expect.poll(async () => (await from(editor, 'Customer')).x).toBeLessThan(was.x)
     expect(consoleErrors).toEqual([])
   })
-
-  test('J193 What this canvas cannot do yet says so', async ({ page, editor, consoleErrors }) => {
-    await openBookshop(page, editor)
-    // A name and a text, by a double-click.
-    await editor.element('Customer').dblclick({ position: { x: 20, y: 20 } })
-    await expect(editor.errors.last()).toContainText('not here yet')
-    expect(consoleErrors).toEqual([])
-  })
 })

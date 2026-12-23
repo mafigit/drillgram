@@ -2314,8 +2314,8 @@ Test: `apps/web/e2e/j68-resize-a-card.spec.ts`
 7. Add "Notes" and "Neighbour"; pull the corner of "Notes" out and back, still holding, first
    sideways, then down.
 8. Add the initial state "Start" of a state machine and pull its corner out a little, then in.
-9. On the canvas that paints the diagram: pull "Notes" larger and press Escape, still holding. Have the
-   core's part for a canvas fail to load, and pull.
+9. On the canvas that paints the diagram: pull "Notes" larger and press Escape, still holding. Pull before the
+   core's part for a canvas has come, and once more where that has failed to load.
 
 Expected: a selected card has a handle on each corner and can be pulled at each side; an
 unselected one shows none. The card follows the pointer and lands on the grid, the side across
@@ -2328,8 +2328,8 @@ where its text would no longer show whole: no line of the text, no part of the n
 the first step, and is pulled no smaller than it was. While a card is resized, a width or
 height being changed that is the same as that of a card nearby is marked in green across both,
 as equal gaps are while dragging; letting go takes the marks away. On the canvas that paints the
-diagram Escape puts the card back as it was, without a change; where the core's part did not load, a pull
-says why nothing is resized.
+diagram Escape puts the card back as it was, without a change; the handles are there from the start, and
+without the core's part a pull says why nothing is resized.
 
 ## J69 Stick a note on a shape
 
@@ -6549,7 +6549,7 @@ that paints the diagram itself (#119).
 5. With a second person at the workspace, who has it open in a browser of theirs, move a card up.
 6. Lock the workspace and drag a card.
 7. On the canvas that paints the diagram: press Escape with a card in the hand. Move a card before the
-   core's part for a canvas has come. Double-click a name.
+   core's part for a canvas has come.
 8. In a workspace of three cards, two of them joined, move the third down and let it go with the hand on the
    toolbar; move it up again. Move the view with the hand over the toolbar.
 
@@ -6561,8 +6561,8 @@ place on the grid, without an outline; one that is not selected goes alone and i
 frame of the opened box reaches as far as the card in the hand. The move is one change of the
 history, is saved, and the other person sees the card where it was let go. A locked diagram moves as a
 whole. Escape puts the card back and nothing has happened. Before the core's part is there a card
-says so and stays under the hand's place, and as that comes it does not jump. What the canvas that
-paints the diagram does not have yet, it says. No words of the panels are selected by a hand that goes over them.
+says so and stays under the hand's place, and as that comes it does not jump. No words of the panels are
+selected by a hand that goes over them.
 
 ## J194 Drawing a line
 

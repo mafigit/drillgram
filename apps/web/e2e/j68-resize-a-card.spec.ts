@@ -184,7 +184,7 @@ test.describe('J68 the canvas that paints its diagram', () => {
     expect(consoleErrors).toEqual([])
   })
 
-  test('J68 The handles come with the core; where that does not come, a pull says why nothing is resized', async ({ page, editor }) => {
+  test('J68 The handles are there from the start; without the core\'s part a pull says why nothing is resized', async ({ page, editor }) => {
     let fail!: () => void
     const failing = new Promise<void>((resolve) => (fail = resolve))
     await page.route('**/drillgram_canvas*.wasm', async (route) => {
@@ -195,17 +195,23 @@ test.describe('J68 the canvas that paints its diagram', () => {
     const notes = await editor.addElement('Box', 'Notes')
     const corner = notes.getByTestId('resize-bottom-right')
     await notes.click()
-    await expect(corner).toBeAttached()
-    await expect(corner).toBeHidden()
-    fail()
     await expect(corner).toBeVisible()
     const before = await boxOf(notes)
-    const at = await boxOf(corner)
-    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(at.x + 80, at.y + 60, { steps: 4 })
-    await page.mouse.up()
-    await expect(editor.errors).toContainText('Nothing can be resized: a part of Drillgram did not load.')
+    const pull = async () => {
+      const at = await boxOf(corner)
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(at.x + 80, at.y + 60, { steps: 4 })
+      await page.mouse.up()
+    }
+    await pull()
+    await expect(editor.errors).toContainText('Nothing can be resized just yet: a part of Drillgram is still loading.')
+    fail()
+    // Said once the core has failed: until then it is still loading.
+    await expect(async () => {
+      await pull()
+      await expect(editor.errors.last()).toContainText('Nothing can be resized: a part of Drillgram did not load.', { timeout: 1000 })
+    }).toPass()
     expect((await boxOf(notes)).width).toBeCloseTo(before.width, 0)
   })
 })

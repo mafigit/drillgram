@@ -240,7 +240,8 @@ for (const { canvas, url, painted } of VIEWERS) {
       await expect(line('Customer to Online Shop: Places orders in')).toBeFocused()
       expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
       if (painted) {
-        // The painted line is thicker with it: 3 px of the screen.
+        // The painted line is thicker with it: 3 px of the screen, from further out too.
+        await viewer.zoomWithWheel(400)
         const wide = () => viewer.canvas.getByTestId('painting').locator('[data-piece="line:orders"] > path').first().evaluate((path: SVGPathElement) => parseFloat(getComputedStyle(path).strokeWidth) * path.getScreenCTM()!.a)
         await expect.poll(wide).toBeCloseTo(3, 1)
       }
@@ -265,6 +266,7 @@ for (const { canvas, url, painted } of VIEWERS) {
       await page.keyboard.press('Enter')
       await expect(viewer.title).toHaveText('Online Shop')
       await expect(viewer.element('Web App')).toBeFocused()
+      await expect(viewer.canvas.getByTestId('boundary-name')).toContainText('Online Shop')
       await page.keyboard.press('Alt+ArrowUp')
       await expect(viewer.title).toHaveText('Overview')
       await expect(shop).toBeFocused()
@@ -301,8 +303,13 @@ for (const { canvas, url, painted } of VIEWERS) {
         await expect(customer).toHaveClass(selected)
         await expect(billing).toHaveClass(selected)
       }
+      // A line where it says what it is.
+      const line = viewer.canvas.getByRole('button', { name: 'Customer to Online Shop: Places orders in', exact: true })
+      await press(line)
+      await expect(line).toHaveClass(selected)
       await viewer.clickCanvas()
       await expect(viewer.canvas.locator('[role=group].selected')).toHaveCount(0)
+      await expect(line).not.toHaveClass(selected)
       // The link opens in a page of its own, which is told nothing of this one.
       const link = shop.getByRole('link', { name: 'new books' })
       if (painted && !hasTouch) {
@@ -329,7 +336,7 @@ for (const { canvas, url, painted } of VIEWERS) {
       await expect(viewer.title).toHaveText('Online Shop')
     })
 
-    test('J192 A large diagram is read near and seen as a whole from afar', async ({ page, consoleErrors }) => {
+    test('J192 A large diagram is read near and seen as a whole from afar', async ({ page, consoleErrors, hasTouch }) => {
       const viewer = await open(page, url, largeDiagram(12, 20))
       const name = (row: number, column: number) => viewer.canvas.getByText(cardAt(row, column), { exact: true }).first()
       const out = page.getByRole('button', { name: 'Zoom out' })
@@ -359,6 +366,25 @@ for (const { canvas, url, painted } of VIEWERS) {
         })
         expect(inPage).toBeLessThan(120)
         expect(onScreen).toBeGreaterThan(0)
+      }
+      if (painted && !hasTouch) {
+        // A magnifier stays as large as it was pressed, and is let go of; then it is 24 px of the screen again.
+        await viewer.searchAndOpen(cardAt(5, 9))
+        const magnifier = viewer.openButton(cardAt(5, 9))
+        const wide = async () => Math.round((await magnifier.boundingBox())!.width)
+        await expect.poll(wide).toBe(24)
+        await magnifier.hover()
+        await page.mouse.down()
+        await page.keyboard.down('Control')
+        await page.mouse.wheel(0, 100)
+        await page.keyboard.up('Control')
+        await expect.poll(wide).toBeLessThan(23)
+        const pressed = await wide()
+        await page.waitForTimeout(500)
+        expect(await wide()).toBe(pressed)
+        await page.mouse.move(2, 2)
+        await page.mouse.up()
+        await expect.poll(wide).toBe(24)
       }
       // Sought: it glides to the middle, and is there to read.
       await viewer.searchAndOpen(cardAt(11, 19))

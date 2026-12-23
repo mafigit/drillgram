@@ -1,6 +1,7 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram, withPortsFreed } from './model'
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramLayout, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, ReferredInteraction, Relationship, TableColumn } from './model'
+import { ByPlace } from './byPlace'
 import { allClear, cardSides, clearAcross, sidesOf } from './clearance'
 import type { KeptClear, Sides } from './clearance'
 import { objectById, objectsInOrder, objectsOn } from './objectById'
@@ -1188,9 +1189,11 @@ export function arrangeView(ws: Workspace, viewId: string, cards: readonly Arran
   // A note stuck on a card may lie over any card.
   const ids = Object.keys(positions).filter((id) => stuckTo(arranged, id) === undefined)
   const nested = nestedCards(ws, arranged)
-  for (const [i, a] of ids.entries()) {
-    for (const b of ids.slice(i + 1)) {
-      if (!apart(positions[a]!, cardSize(arranged, a), positions[b]!, cardSize(arranged, b)) && !oneInOther(nested, a, b)) return ws
+  const boxes = ids.map((id) => ({ ...positions[id]!, ...cardSize(arranged, id) }))
+  const places = new ByPlace(boxes)
+  for (const [i, a] of boxes.entries()) {
+    for (const j of places.near(a, CARD_GAP)) {
+      if (j > i && !apart(a, a, boxes[j]!, boxes[j]!) && !oneInOther(nested, ids[i]!, ids[j]!)) return ws
     }
   }
   return { ...ws, views: replaceView(ws, arranged) }

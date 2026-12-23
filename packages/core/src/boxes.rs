@@ -9,6 +9,7 @@ use std::borrow::Cow;
 
 use serde_json::{Map, Value};
 
+use crate::by_place::ByPlace;
 use crate::event::{Applied, NotApplied};
 use crate::frames;
 use crate::icons::is_icon_part;
@@ -3057,15 +3058,29 @@ pub fn arrange_view<'a>(
         .filter(|id| !is_attached(&arranged, id))
         .collect();
     let nested = crate::nesting::nested_cards(ws, &arranged);
-    for (i, a) in ids.iter().enumerate() {
-        for b in &ids[i + 1..] {
+    let boxes: Vec<frames::Rect> = ids
+        .iter()
+        .map(|id| frames::card_box(&arranged, id))
+        .collect();
+    let mut places = ByPlace::default();
+    for (i, card) in boxes.iter().enumerate() {
+        places.put(*card, i);
+    }
+    let place = |card: &frames::Rect| {
+        let (x, y) = (card.x, card.y);
+        let size = Size {
+            width: card.width,
+            height: card.height,
+        };
+        (Point { x, y }, size)
+    };
+    for (i, a) in boxes.iter().enumerate() {
+        for (b, j) in places.near(&[*a], CARD_GAP) {
             crate::work::did(1);
-            if !apart(
-                arranged.positions[a.as_str()],
-                card_size(&arranged, a),
-                arranged.positions[b.as_str()],
-                card_size(&arranged, b),
-            ) && !crate::nesting::one_in_other(&nested, a, b)
+            let ((a, a_size), (b, b_size)) = (place(a), place(b));
+            if *j > i
+                && !apart(a, a_size, b, b_size)
+                && !crate::nesting::one_in_other(&nested, ids[i], ids[*j])
             {
                 return Ok(Cow::Borrowed(ws));
             }

@@ -18,6 +18,7 @@
 pub(crate) mod between;
 pub mod boundary;
 pub mod boxes;
+pub(crate) mod by_place;
 #[cfg(feature = "canvas")]
 pub mod canvas;
 #[cfg(feature = "canvas")]

@@ -1,4 +1,4 @@
-import { portSide } from '@drillgram/model'
+import { ByPlace, portSide } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
 
@@ -119,11 +119,14 @@ export function portRequest(cards: readonly RouteCard[], lines: readonly RouteLi
   })
   // What still overlaps goes: a card no line ends at first, else the later one with its lines.
   const all = [...asked.values()]
+  const places = new ByPlace(all)
   const gone = new Set<string>()
-  for (let i = 0; i < all.length; i++) {
-    for (let j = i + 1; j < all.length && !gone.has(all[i]!.id); j++) {
-      const [a, b] = [all[i]!, all[j]!]
-      if (gone.has(b.id) || gap(a, b) > 0) continue
+  for (const [i, a] of all.entries()) {
+    if (gone.has(a.id)) continue
+    for (const j of places.near(a, 0)) {
+      const b = all[j]!
+      if (gone.has(a.id)) break
+      if (j <= i || gone.has(b.id) || gap(a, b) > 0) continue
       const ending = (id: string) => ends.some((end) => end?.from === id || end?.to === id)
       const going = ending(b.id) && !ending(a.id) ? a.id : b.id
       gone.add(going)

@@ -3,11 +3,12 @@
 //!
 //! The protocol, in rounds: the client asks for widths, lines, cuts or the room of cards. Where a
 //! run no embedded font draws has no width yet, the core answers `{needs: [[role, run], …]}`
-//! instead: every run it met, at once (a run it lacks counts as too wide, so a line is broken and
-//! a cut goes on as far as they could, and the runs of every shorter try are asked for too). The
+//! instead: every run it met, at once (a run it lacks counts as too wide, so a line is broken and a
+//! cut goes on as far as they could, and the runs of every shorter try are asked for too; as wide
+//! as its clusters once those are known, so that a line of them is asked for in one round). The
 //! client measures them in its fonts and asks again with `widths: [[role, run, px], …]`; the core
-//! keeps them (per role and run, for later asks too) and answers `{answers: […]}`, one per ask,
-//! or needs more. Two rounds are the rule; a client gives up after a handful.
+//! keeps them (per role and run, for later asks too) and answers `{answers: […]}`, one per ask, or
+//! needs more. Two or three rounds are the rule; a client gives up after a handful.
 //!
 //! `runs` says how a text is itemised, its blanks as canvas has them: which runs the core's fonts
 //! draw and which the client's. A client draws its own runs in the font it measured them with.

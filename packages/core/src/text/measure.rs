@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use indexmap::IndexSet;
 use rustybuzz::{Direction, GlyphBuffer, Script, ShapePlan, UnicodeBuffer};
+use unicode_segmentation::UnicodeSegmentation;
 
 use super::fonts::fonts;
 use super::itemise::{Source, blanks, runs};
@@ -75,7 +76,8 @@ impl<'c> Measure<'c> {
         self.client.edition()
     }
 
-    /// A text's width in a role, in pixels; infinite when the client has not measured a run of it yet.
+    /// A text's width in a role, in pixels. A run the client has not measured yet is noted, and counts
+    /// as wide as its clusters; infinite where it has not measured those either.
     pub fn width(&self, role: Role, text: &str) -> f64 {
         let font = role.font();
         let fonts = fonts();
@@ -92,13 +94,24 @@ impl<'c> Measure<'c> {
                 Source::Client => match self.client.get(role, run) {
                     Some(measured) => width += measured,
                     None => {
-                        lacking = true;
-                        self.needs.borrow_mut().insert((role, run.to_string()));
+                        let about = self.lacks(role, run);
+                        lacking |= about.is_none();
+                        width += about.unwrap_or(0.0);
                     }
                 },
             }
         }
         if lacking { f64::INFINITY } else { width }
+    }
+
+    /// Notes a run the client has not measured: about how wide it is, where its clusters are known.
+    /// What breaks a line by that asks at once for the runs a later step measures, and not for one
+    /// more in each round: a line of 20 ideographs took 20 (#119).
+    fn lacks(&self, role: Role, run: &str) -> Option<f64> {
+        (self.needs.borrow_mut()).insert((role, run.to_string()));
+        run.graphemes(true)
+            .map(|cluster| self.client.get(role, cluster))
+            .sum()
     }
 
     /// The runs the client is to measure, in the order they were met.

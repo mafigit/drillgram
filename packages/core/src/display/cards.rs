@@ -771,7 +771,7 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         (!keywords.is_empty()).then(|| guillemets(&keywords))
     };
     let mut name_room = NameRoom::on(data, js_max(inner - 2.0 * icons_room, 20.0));
-    if keywords.is_none() && !icon_node {
+    if holds && keywords.is_none() && !icon_node {
         name_room = name_room.beside_open(data, drawing);
     }
     let name = Name::of(&title, name_room, drawing);
@@ -1601,9 +1601,11 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             Some(_) => icons_of(data, drawing),
             None => Vec::new(),
         };
-        let room = inner - 2.0 * icons_room(&icons);
+        let beside = icons_room(&icons);
+        let room = inner - 2.0 * beside;
         let mut room = NameRoom {
             pad: UML_PAD_X,
+            spare: beside,
             ..NameRoom::on(data, room)
         };
         if look.keywords.is_none() {
@@ -1975,9 +1977,11 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         Some(_) => icons_of(data, drawing),
         None => Vec::new(),
     };
-    let name_room = card.width - 2.0 * (edge + PAD_X) - 2.0 * icons_room(&icons);
+    let beside = icons_room(&icons);
+    let name_room = card.width - 2.0 * (edge + PAD_X) - 2.0 * beside;
     let room = NameRoom {
         pad: PAD_X,
+        spare: beside,
         ..NameRoom::on(data, name_room)
     };
     let room = room.beside_open(data, drawing);

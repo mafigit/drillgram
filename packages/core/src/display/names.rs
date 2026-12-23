@@ -39,8 +39,10 @@ pub(crate) struct NameRoom {
     pub anywhere: bool,
     /// Whether it stays on one line: a container's.
     pub one_line: bool,
-    /// How far into its room it starts at the least: `NameRoom::beside_open`.
+    /// What a sign takes of it at its left: `NameRoom::beside_open`.
     pub clear: f64,
+    /// What is free at its right besides, as much as its icons take at its left.
+    pub spare: f64,
 }
 
 impl NameRoom {
@@ -53,10 +55,10 @@ impl NameRoom {
         }
     }
 
-    /// The room with the sign in the card's corner that opens it kept clear: a container's name
-    /// that has nothing over it starts beside that (`besideOpen`).
+    /// The room with the sign in the card's corner that opens it: a name at the top of a card with
+    /// nothing over it starts beside that (`besideOpen`); a code element's stands beside its badge.
     pub(crate) fn beside_open(self, card: &CardData, drawing: &Drawing) -> Self {
-        let clear = if drawing.live.is_some() && self.one_line && card.opens {
+        let clear = if drawing.live.is_some() && card.opens && card.kind != "code" {
             BESIDE_OPEN
         } else {
             0.0
@@ -79,10 +81,10 @@ pub(crate) struct CardName<'n> {
 }
 
 impl<'n> CardName<'n> {
-    /// In what `room` leaves beside its `clear`.
+    /// One on one line is cut short to keep `clear` free.
     pub(crate) fn of(said: &'n str, room: NameRoom, drawing: &Drawing) -> Self {
         let room = NameRoom {
-            width: room.width - room.clear,
+            width: room.width - if room.one_line { room.clear } else { 0.0 },
             ..room
         };
         let mut lines = name_lines(said, room.width, room.anywhere, drawing.measure);
@@ -170,8 +172,13 @@ impl<'n> Name<'n> {
     pub(crate) fn at(self, middle: f64, top: f64, look: NameLook) -> Vec<Item> {
         let lines = match self {
             Name::Live(name) => {
-                let (room, clear) = (name.room.width + name.room.clear, name.room.clear);
-                let left = js_max(middle - name.width / 2.0, middle - room / 2.0 + clear);
+                // `nameStart`: in the middle while that is clear of the sign, else as far to the
+                // right as it must and as there is room.
+                let NameRoom { clear, spare, .. } = name.room;
+                let room = name.room.width + if name.room.one_line { clear } else { 0.0 };
+                let free = room - name.width;
+                let start = js_max(free / 2.0, js_min(clear, free + spare));
+                let left = middle - room / 2.0 + start;
                 return name.at(left, top, look);
             }
             Name::Export(lines) => lines,

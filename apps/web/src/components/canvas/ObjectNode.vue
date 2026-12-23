@@ -48,7 +48,9 @@ import { portArrowPath, portArrows } from './sysmlInterconnection'
 import type { ObjectNode } from './types'
 import { writtenOn } from './writtenText'
 import { drawnDash, drawnText } from './drawnFigures'
-import { PIECE } from './nameBreaks'
+import { BESIDE_OPEN, PIECE, nameStart } from './nameBreaks'
+import { textWidth } from './labelSize'
+import { FONT } from '@/scene/items'
 
 const props = defineProps<Pick<NodeProps<ObjectNode>, 'id' | 'data' | 'selected' | 'width' | 'height'>>()
 
@@ -99,8 +101,8 @@ const iconTitle = (icon: string) => library.value?.get(icon)?.title ?? icon
 
 /** A box with the shape `icon` is its icon, large, over its name (J76): not beside the name. */
 const isIconNode = computed(() => props.data.shape === 'icon')
-/** Whether its name starts beside the sign in its corner that opens it: a container's, on one line and nothing over it (main.css `.beside-open`). */
-const besideOpen = computed(() => !!props.data.holds && !!props.data.opens && !isCode.value && !isIconNode.value && !keywords.value && !(sysml.value ?? sysmlOutlined.value) && writing.value !== 'name')
+/** Whether its name is on the line of the sign in its corner that opens it, and keeps clear of that: a container's, a class's or a table's, with nothing over it (main.css `.beside-open`). */
+const besideOpen = computed(() => !!props.data.opens && !!(props.data.holds || isTable.value || uml.value || instance.value) && !isCode.value && !isIconNode.value && !keywords.value && !(sysml.value ?? sysmlOutlined.value) && writing.value !== 'name')
 /** Room the icons take left of the name. The same is kept free on the right, so the name stays in the middle. */
 const iconsRoom = computed(() => (props.data.icons.length > 0 && !isIconNode.value ? `${props.data.icons.length * 18 + 14}px` : '0px'))
 /** Where an icon node's icon stands, and how large: as the outline leaves room for it (shapes.ts). */
@@ -258,6 +260,17 @@ const text = computed(() => (written.value && 'html' in written.value ? written.
 const FAR = 0.9
 const words = computed(() => shownName.value.split(/\s+/).filter(Boolean).flatMap((word) => word.split(PIECE)))
 const widestWord = computed(() => Math.max(1, ...words.value.map(emWidth)) * 1.04)
+/**
+ * How far right of the middle the name of a class or a table stands, to be clear of that sign as far
+ * as there is room (`nameStart`): never on a line more. A container's is cut short beside it instead.
+ */
+const nameAside = computed(() => {
+  if (!besideOpen.value || props.data.holds || far.value) return undefined
+  const spare = parseFloat(iconsRoom.value)
+  const room = (typeof props.width === 'number' ? props.width : CARD.width) - 26 - 2 * spare
+  const width = Math.min(textWidth(shownName.value, FONT.name), room)
+  return `${nameStart(width, room, BESIDE_OPEN, spare) - (room - width) / 2}px`
+})
 /** The name in the pieces between which it may break, as one string (`NAME_BREAK` between them): a new one only when they change, not at every step of a zoom. */
 const NAME_BREAK = '\u0000'
 /** A soft hyphen: where a word may break, shown as "-" only where it does. */
@@ -825,7 +838,7 @@ const resized = ({ params }: OnResizeEnd) => {
           </template>
         </div>
         <CardNameField v-if="writing === 'name'" :id="id" :name="data.name" @done="writing = undefined" />
-        <strong v-else data-card-name :data-testid="sysml ? 'sysml-title' : undefined" class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': widestWord }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameBreaks.split(NAME_BREAK)" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
+        <strong v-else data-card-name :data-testid="sysml ? 'sysml-title' : undefined" class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': widestWord, left: nameAside }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameBreaks.split(NAME_BREAK)" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
       <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full shrink-0 truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>

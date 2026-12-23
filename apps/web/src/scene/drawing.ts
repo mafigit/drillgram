@@ -22,6 +22,7 @@ import type { Drawing, DrawingOptions } from './items'
 import { INSIDE_SHOWN, KIND_LABEL, cardType } from './kinds'
 import { interactionBoxes, interactionItems } from './interactionDrawing'
 import { CROSSING, timingBoxes, timingItems } from './timingDrawing'
+import { BESIDE_OPEN, nameStart } from '../components/canvas/nameBreaks'
 import { cardName } from './cardName'
 import type { NameLook } from './cardName'
 import { CARD_TEXT, CODE_TEXT, NOTE_TEXT, PART_TEXT, cardText, shownText } from './cardText'
@@ -206,11 +207,11 @@ function typeLine(card: SceneCard, said: string, x: number, y: number, room: num
   ]
 }
 
-/** A card's name around the middle of its room: in two lines at most in the export, as the canvas has it in a live picture (`cardName`), `pad` beside it, a container's (`oneLine`) on one, which starts `clear` or more into its room. */
-function nameOf(name: string, room: number, options: Drawing, { pad = 0, oneLine, clear = 0 }: { pad?: number; oneLine?: boolean; clear?: number } = {}): { height: number; at: (middle: number, top: number, look?: NameLook) => DisplayItem[] } {
+/** A card's name around the middle of its room: in two lines at most in the export, as the canvas has it in a live picture (`cardName`), `pad` beside it, a container's (`oneLine`) on one, cut short to keep `clear` free at its left (`nameStart`). */
+function nameOf(name: string, room: number, options: Drawing, { pad = 0, oneLine, clear = 0, spare = 0 }: { pad?: number; oneLine?: boolean; clear?: number; spare?: number } = {}): { height: number; at: (middle: number, top: number, look?: NameLook) => DisplayItem[] } {
   if (options.live) {
-    const set = cardName(name, room - clear, options.measure, { pad, oneLine })
-    return { height: set.height, at: (middle, top, look) => set.at(Math.max(middle - set.width / 2, middle - room / 2 + clear), top, look) }
+    const set = cardName(name, oneLine ? room - clear : room, options.measure, { pad, oneLine })
+    return { height: set.height, at: (middle, top, look) => set.at(middle - room / 2 + nameStart(set.width, room, clear, spare), top, look) }
   }
   const lines = wrapped(name, room, 2, FONT.name, options.measure)
   return {
@@ -219,8 +220,8 @@ function nameOf(name: string, room: number, options: Drawing, { pad = 0, oneLine
   }
 }
 
-/** How far into its room the name of a container starts that has nothing over it: beside the sign in the card's corner that opens it (`.beside-open`). */
-const besideOpen = (card: SceneCard, options: Drawing): number => (options.live && card.holds && card.opens ? 16 : 0)
+/** What the sign in the card's corner that opens it takes of the room of a name at the top with nothing over it; a code element's stands beside its badge. */
+const besideOpen = (card: SceneCard, options: Drawing): number => (options.live && card.opens && card.kind !== 'code' ? BESIDE_OPEN : 0)
 
 /** A card's text as the export has it: its plain lines, wrapped to a width. */
 const textLines = (said: string, width: number, measure: Measure): string[] => plainLines(said).flatMap((line) => wrap(line, width, Infinity, FONT.description, measure))
@@ -446,7 +447,7 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
     const icons = options.live ? iconsOf(card, options) : []
     const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
     const clear = look.keywords === undefined ? besideOpen(card, options) : 0
-    const name = nameOf(look.name, inner - 2 * iconsRoom, options, { pad: UML.padX, oneLine: card.holds, clear })
+    const name = nameOf(look.name, inner - 2 * iconsRoom, options, { pad: UML.padX, oneLine: card.holds, clear, spare: iconsRoom })
     items.push(...name.at(middle, y, look.nameLook))
     icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + UML.padX + clear + i * CARD.iconStep, y + name.height / 2 - CARD.icon / 2, CARD.icon, options)))
     y += name.height + UML.nameBottom
@@ -598,7 +599,7 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const clear = besideOpen(card, options)
   const nameRoom = card.width - 2 * (edge + CARD.padX) - 2 * iconsRoom
   const name = options.live
-    ? nameOf(card.name, nameRoom, options, { pad: CARD.padX, oneLine: card.holds, clear })
+    ? nameOf(card.name, nameRoom, options, { pad: CARD.padX, oneLine: card.holds, clear, spare: iconsRoom })
     : { height: CARD.nameLine, at: () => [text({ x: middle, y: card.y + TABLE.head / 2, part: 'title', ...lineIn(card.name, nameRoom, FONT.name, options), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') })] }
   // Where its name ends, and where its columns start, under the line.
   const headHeight = its.head + name.height - CARD.nameLine
@@ -964,7 +965,7 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   const keywords = card.uml && card.shape && METACLASS_SHAPE[card.uml.metaclass] === card.shape ? umlKeywords(card.uml) : []
   const sysmlSaid = drawnInSysmlOutline(card) ? sysmlKeywordOf(card.sysml!) : undefined
   const over = sysmlSaid ?? keywords.map((keyword) => `«${keyword}»`).join(' ')
-  const clear = over === '' && !iconNode ? besideOpen(card, options) : 0
+  const clear = card.holds && over === '' && !iconNode ? besideOpen(card, options) : 0
   const name = nameOf(title, Math.max(inner - 2 * iconsRoom, 20), options, { oneLine: card.holds, clear })
   const nameHeight = name.height
   const overHeight = options.live && over !== '' ? UML.keywordsTop + UML.keywordsLine + CARD.descriptionGap : 0

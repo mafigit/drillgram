@@ -2220,6 +2220,8 @@ What only the live picture does (`Drawing.live`):
   A container's (`NameRoom::on`) stays on one line, at the card's top, cut short with "…": what it holds starts under it.
   With nothing over it that line is the magnifier's: the name keeps the middle as long as it is clear of
   the sign and else starts beside it, its icons always (`beside_open`, on the page `.beside-open`).
+  A class's and a table's name goes there only as far as there is room on its right (`nameStart`): it never
+  takes a line more for it, so no card is taller and none loses a row; one that wraps stays as it is.
 - **A line cut short with "…"** starts at the left end of its room (`Cut::room`), as a browser has it, and
   is not in the middle again. Cut at a blank it keeps that before the "…" where both have room, as the
   browsers do (`shortened`); the export does not (`truncate`).

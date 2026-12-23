@@ -2951,25 +2951,33 @@ ul.canvas-words {
   }
 }
 
-/* With nothing over it a container's name is on the line of the sign that opens the card
-   (`.card-open`, 28 px of its corner, 12 of them the name's own room beside it): in the middle as
-   long as it is clear of the sign, else as far to the right as that takes, its icons too. Far out
-   the sign is at the card's bottom edge. */
-.object-card.is-container .card-name-row.beside-open {
+/* With nothing over it the name at the top of a card is on the line of the sign that opens the card
+   (`.card-open`, 28 px of its corner, 12 of them the name's own room beside it): its icons stand
+   beside that. A container's name is in the middle as long as it is clear of the sign, else as far
+   to the right as that takes, cut short where it must; a class's and a table's goes there only as
+   far as there is room (ObjectNode.vue `nameAside`). Far out the sign is at the card's bottom edge. */
+.card-name-row.beside-open {
   --beside-open: 16px;
+
+  > .card-icons {
+    margin-left: var(--beside-open);
+  }
+
+  > .card-name {
+    position: relative;
+  }
+}
+
+.object-card.is-container .card-name-row.beside-open {
   display: grid;
   grid-template-columns: minmax(var(--beside-open), 1fr) fit-content(100%) minmax(0, 1fr);
 
   > .card-name {
     grid-column: 2;
   }
-
-  > .card-icons {
-    margin-left: var(--beside-open);
-  }
 }
 
-.is-far .object-card.is-container .card-name-row.beside-open {
+.is-far .card-name-row.beside-open {
   --beside-open: 0px;
 }
 

@@ -113,12 +113,8 @@ export function keptAsDrawn(card: SceneCard, drawing: SvgDrawing, options: Drawi
     const pale = part.opacity !== undefined && { opacity: part.opacity }
     if (part.type === 'image') return [{ type: 'image', icon: '', href: part.href, x: part.x, y: part.y, width: part.width, height: part.height, ...pale }]
     const { x, anchor, lines } = drawnText(part)
-    return lines.flatMap((line, row): DisplayItem[] =>
-      line === ''
-        ? []
-        : // Measured at 11 px and as much wider: a width grows with its font.
-          [{ type: 'text', part: 'text', x, y: part.y + part.size + part.size * 1.25 * row, text: line, font: { size: part.size }, anchor, fill: drawnColour(part.colour ?? 'currentColor'), width: (options.measure(line, FONT.description) / 11) * part.size, ...pale }],
-    )
+    // Measured at 11 px and as much wider: a width grows with its font.
+    return lines.map((line): DisplayItem => ({ type: 'text', part: 'text', x, y: line.y, text: line.text, font: { size: part.size }, anchor, fill: drawnColour(part.colour ?? 'currentColor'), width: (options.measure(line.text, FONT.description) / 11) * part.size, ...pale }))
   })
   const type = cardType(card)
   return [

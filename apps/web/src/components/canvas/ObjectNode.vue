@@ -777,13 +777,11 @@ function commitText() {
           />
           <text
             v-else-if="part.type === 'text'"
-            :x="drawnText(part).x"
-            :y="part.y"
             :font-size="part.size"
             :text-anchor="drawnText(part).anchor"
             :fill="part.colour ?? 'currentColor'"
             :opacity="part.opacity"
-          ><tspan v-for="(line, row) in drawnText(part).lines" :key="row" :x="drawnText(part).x" :dy="row === 0 ? part.size : part.size * 1.25">{{ line }}</tspan></text>
+          ><tspan v-for="line in drawnText(part).lines" :key="line.y" :x="drawnText(part).x" :y="line.y">{{ line.text }}</tspan></text>
           <image v-else-if="part.type === 'image'" :x="part.x" :y="part.y" :width="part.width" :height="part.height" :href="part.href" :opacity="part.opacity" preserveAspectRatio="none" />
         </template>
       </svg>

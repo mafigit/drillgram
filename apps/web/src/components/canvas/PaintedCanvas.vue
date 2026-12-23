@@ -265,7 +265,7 @@ const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefine
     :marks="marks"
     :icon="icon.url"
     :take="take"
-    :draws="lineHeld ? 'now' : !frozen && (movable || gone)"
+    :draws="lineHeld ? 'now' : !frozen"
     @update:nodes="(now) => emit('update:nodes', now)"
     @line="(id, chosen) => emit('line', id, chosen)"
     @frame="(id, also) => emit('frame', id, also)"

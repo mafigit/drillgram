@@ -88,7 +88,9 @@ function paint() {
 /** What is otherwise while something of the picture is in a hand; nothing: all is as it is. */
 let heldThings: HeldThings | undefined
 let arrowheadsHeld: SVGElement[] = []
+let otherwise: Otherwise | undefined
 function hold(now: Otherwise | undefined) {
+  otherwise = now
   for (const marker of arrowheadsHeld) marker.remove()
   arrowheadsHeld = now ? markersIn(document, now.arrowheads, pen) : []
   markers.value?.append(...arrowheadsHeld)
@@ -96,6 +98,8 @@ function hold(now: Otherwise | undefined) {
   heldThings ??= new HeldThings(over.value!)
   heldThings.hold(now)
 }
+/** A render writes where the frames are in the picture: while something is held they are as wide as it reaches. */
+const rendered = () => otherwise && heldThings?.hold(otherwise)
 /** Between the dots of the ground, and how wide one is, px of the diagram. */
 const GROUND = { gap: 24, dot: 1.5 }
 // How large the view is shown, for what keeps its size on the screen (`--zoom`: a button, the ring of
@@ -172,7 +176,11 @@ onMounted(() => {
 const fadedCards = inject(CANVAS_FADED)
 const focusedLine = ref<string>()
 const linesThat = (is: (edge: ConnectionEdge) => unknown) => new Set(props.edges.filter(is).map(({ id }) => id))
-const chosen = computed(() => linesThat((edge) => edge.selected))
+/** The same set while the same lines are chosen: the lines are others with each step of a card in the hand, and with another set all that stands over the painting is rendered. */
+const chosen = computed((before?: Set<string>) => {
+  const now = linesThat((edge) => edge.selected)
+  return before?.size === now.size && [...now].every((id) => before.has(id)) ? before : now
+})
 const given = (id?: string) => (id === undefined ? [] : [id])
 function mark() {
   const lines = (ids: Iterable<string>) => [...ids].map((id) => `line:${id}`)
@@ -526,7 +534,7 @@ useEventListener(
           <g ref="host" />
         </svg>
         <div ref="over">
-          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" @group="(id, also) => emit('frame', id, also)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
+          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
         </div>
         <slot name="moving" />
       </div>

@@ -447,6 +447,10 @@ for (const on of VIEWERS) {
         await expect.poll(drawn).toBeGreaterThan(300)
         await expect.poll(() => picture.locator('text', { hasText: /^System / }).count()).toBeGreaterThan(100)
         await expect(picture.locator('text', { hasText: /^Works in row/ })).toHaveCount(0)
+        // Each card has its name, and no other text but the keywords over one.
+        await expect(picture.locator('[data-of=card]:not(:has(text))')).toHaveCount(0)
+        const named = ':is([data-part=title], [data-part=keywords])'
+        await expect(picture.locator(`[data-of=card] text:not(${named}, ${named} *)`)).toHaveCount(0)
       }
       const afar = painted ? await drawn() : 0
       // Near: a card in the middle of the diagram, its name and what it says of itself.

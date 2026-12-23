@@ -103,3 +103,20 @@ test('J99 A workspace that cannot be read is said on a card, which stays beside 
   await expect(editor.cards).toHaveCount(1)
   expect(consoleErrors.filter((text) => !text.startsWith('Failed to load resource'))).toEqual([])
 })
+
+test('J99 Where a card came from stays whole under its name, however long its text is', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.newWorkspace('Payments team')
+  await editor.addElement('Software System', 'Ride Platform')
+  await editor.addElement('Software System', 'Fleet Registry', { description: 'Keeps the bikes. '.repeat(40) })
+  await editor.newWorkspace('Bike Share landscape')
+  await editor.openGather()
+  await editor.gatherDialog.getByRole('checkbox', { name: 'Payments team' }).check()
+  await editor.gatherDialog.getByRole('button', { name: 'Gather', exact: true }).click()
+  const heightOn = async (name: string) => (await editor.element(name).getByTestId('card-source').boundingBox())!.height
+  await expect(editor.element('Fleet Registry').getByTestId('card-source')).toHaveText('from Payments team')
+  // The card is too small for its text: that gives way, not the line.
+  expect(await editor.element('Fleet Registry').locator('.card-text').evaluate((said) => said.scrollHeight > said.clientHeight)).toBe(true)
+  expect(await heightOn('Fleet Registry')).toBeCloseTo(await heightOn('Ride Platform'), 0)
+  expect(consoleErrors).toEqual([])
+})

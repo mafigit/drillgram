@@ -14,6 +14,14 @@ import type { Measure } from './display'
 export const SANS = "'Geist Static', ui-sans-serif, system-ui, sans-serif"
 export const MONO = "'Geist Mono Static', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace"
 
+/** How far the letters of Geist reach over their line and under it, in whole pixels as the browsers take them. */
+export const above = (size: number) => Math.round(1.005 * size)
+export const under = (size: number) => Math.round(0.295 * size)
+/** Where the letters of a line stand, from its top: in its middle, the room over them in whole pixels. */
+export const baseline = (size: number, line: number) => Math.floor((line - above(size) - under(size)) / 2) + above(size)
+/** How far under its middle a text stands, in its own size: half of what Geist reaches over its line and under it. */
+export const UNDER_MIDDLE = 0.355
+
 // Lines and cuts fall between grapheme clusters (UAX #29, `Intl.Segmenter`), as the core's do
 // (packages/core src/text/wrap.rs, #116 slice 6b): a family of emoji joined by ZWJ, a flag, an
 // emoji with its skin tone or a letter with its marks is never cut in two, and no line starts with

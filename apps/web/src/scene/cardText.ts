@@ -2,7 +2,7 @@ import { plainLines, textBlocks } from '../lib/markdown'
 import type { TextBlock, TextSpan } from '../lib/markdown'
 import type { DisplayItem, Measure, Paint } from './display'
 import { MUTED, token } from './items'
-import { MONO, SANS } from './text'
+import { MONO, SANS, above, baseline, under } from './text'
 import { cutLength, flow, upLength, widestCluster } from './textFlow'
 import type { Line, Run } from './textFlow'
 
@@ -59,11 +59,6 @@ const BORDER = token('border')
 const GROUND = token('muted')
 const INK = token('card-foreground')
 
-/** How far the letters of Geist reach over their line and under it, in whole pixels as the browsers take them. */
-const above = (size: number) => Math.round(1.005 * size)
-const under = (size: number) => Math.round(0.295 * size)
-/** Where the letters of a line stand, from its top: in its middle, the room over them in whole pixels. */
-const baseline = (size: number, line: number) => Math.floor((line - above(size) - under(size)) / 2) + above(size)
 
 /** How the words being read are set. */
 interface Style {

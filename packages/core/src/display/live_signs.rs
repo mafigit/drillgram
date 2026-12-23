@@ -14,7 +14,7 @@ use crate::text::roles::Role;
 
 use super::cards::kind_icon;
 use super::notation::card_type;
-use super::{Drawing, Font, Item, MUTED, Paint, kind_token, n, text_cut, token};
+use super::{Drawing, Font, Item, MUTED, Paint, kind_token, n, text, text_cut, token};
 
 /// `.kind-chip` in assets/main.css: a square before the type, with the kind's icon in it (`CHIP`).
 const CHIP_SIZE: f64 = 14.0;
@@ -120,6 +120,7 @@ pub(crate) fn open_sign(card: &SceneCard) -> Option<Item> {
 pub(crate) fn source_line(from: &str, middle: f64, top: f64, room: f64, drawing: &Drawing) -> Item {
     let said = drawing.cut(&format!("from {from}"), room, Role::Inside);
     text_cut(middle, top + 6.25, said, 10.0, 400.0, MUTED)
+        .in_line(Some(12.5))
         .part("origin")
         .italic(true)
 }
@@ -139,14 +140,21 @@ pub(crate) fn missing_icon(x: f64, y: f64, size: f64, why: String) -> Item {
     .title(why)
 }
 
-/// `emptyTable`: a table without columns says how it gets them, under its name.
-pub(crate) fn empty_table(middle: f64, top: f64, room: f64, drawing: &Drawing) -> Item {
-    let said = drawing.cut(
-        "No columns yet: double-click to add them",
-        room,
-        Role::Description,
-    );
-    text_cut(middle, top + 18.25, said, 11.0, 400.0, MUTED).part("compartment")
+/// `emptyTable`: a table without columns says how it gets them, under its name, in as many lines
+/// as it takes: the lines and how tall they are with the room around them.
+pub(crate) fn empty_table(middle: f64, top: f64, room: f64, drawing: &Drawing) -> (Vec<Item>, f64) {
+    const PAD_Y: f64 = 10.0;
+    const LINE: f64 = 16.5;
+    const SAID: &str = "No columns yet: double-click to add them";
+    let lines = drawing.wrap(SAID, room, None, Role::Description);
+    let height = 2.0 * PAD_Y + lines.len() as f64 * LINE;
+    let set = |(i, line): (usize, String)| {
+        let y = top + PAD_Y + LINE * (i as f64 + 0.5);
+        text(middle, y, line, 11.0, 400.0, MUTED)
+            .in_line(Some(LINE))
+            .part("compartment")
+    };
+    (lines.into_iter().enumerate().map(set).collect(), height)
 }
 
 fn number(value: &Value, key: &str) -> Option<f64> {
@@ -295,6 +303,7 @@ pub(crate) fn kept_as_drawn(card: &SceneCard, svg: &Value, drawing: &Drawing) ->
                 400.0,
                 MUTED,
             )
+            .in_line(Some(12.5))
             .part("type")
             .mono(),
         );

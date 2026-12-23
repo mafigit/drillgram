@@ -10,7 +10,7 @@ import { token } from './items'
 import type { Drawing, DrawingOptions } from './items'
 import type { SceneCard, SceneConnector, SceneInput, ViewParts } from './scene'
 import { messagePoints, sceneOfParts, tethersOfParts, viewPartsOf } from './scene'
-import { MONO, SANS } from './text'
+import { MONO, SANS, UNDER_MIDDLE } from './text'
 import { timingItems } from './timingDrawing'
 
 // The picture of a view a live canvas is painted from (#116, #119): the display list's items
@@ -118,11 +118,16 @@ class Extent {
 /** The CSS font an item is drawn in, as it is measured: upright, a slanted face being as wide. */
 const fontOf = (font: Extract<DisplayItem, { type: 'text' }>['font']) => `${font.weight ?? 400} ${font.size}px ${font.family === 'mono' ? MONO : SANS}`
 
-/** The items with the width of each run of text. */
+/**
+ * The items with the width of each run of text, and each on its baseline: where the middle of a
+ * font's letters is, every browser and platform says for itself.
+ */
 function measured(items: readonly DisplayItem[], measure: Measure): DisplayItem[] {
   return items.map((item) => {
     if (item.type === 'group') return { ...item, items: measured(item.items, measure) }
-    return item.type === 'text' && item.width === undefined ? { ...item, width: measure(item.text, fontOf(item.font)) } : item
+    if (item.type !== 'text') return item
+    const { middle, ...text } = item
+    return { ...text, y: middle ? item.y + UNDER_MIDDLE * item.font.size : item.y, width: item.width ?? measure(item.text, fontOf(item.font)) }
   })
 }
 
@@ -140,7 +145,7 @@ function reach(items: readonly DisplayItem[], extent: Extent, at: Point = { x: 0
     else if (item.type === 'text') {
       const width = item.width ?? 0
       const left = item.anchor === 'end' ? item.x - width : item.anchor === 'middle' ? item.x - width / 2 : item.x
-      add(left, item.y - (item.middle ? 0.75 : 1.1) * item.font.size, width, 1.5 * item.font.size)
+      add(left, item.y - 1.1 * item.font.size, width, 1.5 * item.font.size)
     } else if (item.type === 'group') {
       const from = { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }
       // What is cut off is not painted.
@@ -245,7 +250,7 @@ export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, 
     const about = framedOf(ws, viewId)?.about.id
     made.add({ id: 'frame', of: 'frame', ...(about !== undefined && { thing: about }), name: scene.boundary.name, room: roomOf(scene.boundary), rect: boxOf(scene.boundary), items: boundary(scene.boundary, measure, FRAME_LINE) })
   }
-  addDiagram(made, parts, scene.interaction && interactionItems(scene.interaction, measure), scene.timing && timingItems(scene.timing), nameOf)
+  addDiagram(made, parts, scene.interaction && interactionItems(scene.interaction, measure), scene.timing && timingItems(scene.timing, true), nameOf)
 
   connectors.messages.forEach((one) => made.add(one))
   for (const band of parts.timing?.bands ?? [])

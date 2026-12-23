@@ -115,7 +115,7 @@ fn under(size: f64) -> f64 {
 
 /// Where the letters of a line stand, from its top: in its middle, the room over them in whole
 /// pixels.
-fn baseline(size: f64, line: f64) -> f64 {
+pub(crate) fn baseline(size: f64, line: f64) -> f64 {
     ((line - above(size) - under(size)) / 2.0).floor() + above(size)
 }
 

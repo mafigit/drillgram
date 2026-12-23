@@ -8,6 +8,7 @@ use crate::scene::geometry::js_min;
 use crate::scene::interaction::LaidBox;
 use crate::scene::timing::{Axis, BandValue, LaidConstraint, TimingBand};
 use crate::scene::{SceneInteraction, SceneTiming};
+use crate::text::blocks::baseline;
 use crate::text::roles::Role;
 
 use super::{Drawing, Font, Item, MUTED, Paint, n, token};
@@ -38,6 +39,14 @@ fn label(
     )
     .fill(fill)
     .middle()
+}
+
+/// `set`: a label of the page, in a line of 16 px whose top is at its `y`.
+fn set(mut item: Item) -> Item {
+    let size = item.font.as_ref().map_or(0.0, |font| font.size);
+    item.y = item.y.map(|y| y + baseline(size, 16.0));
+    item.middle = None;
+    item
 }
 
 /// `interactionItems`: the fragments under the lifelines, the activations and crosses over them.
@@ -198,8 +207,9 @@ pub(crate) fn interaction_boxes(drawing_of: &SceneInteraction) -> Vec<LaidBox> {
 pub(crate) const CROSSING: f64 = 5.0;
 
 /// `valuePath`: a value lifeline's value, a long hexagon from its change to the next.
-fn value_path(value: &BandValue) -> String {
-    let (x1, x2, y, height) = (value.x1, value.x2, value.y, value.height);
+fn value_path(value: &BandValue, inset: f64) -> String {
+    let (x1, x2) = (value.x1 + inset, value.x2 + inset);
+    let (y, height) = (value.y + inset, value.height);
     let mid = y + height / 2.0;
     let reach = js_min(CROSSING, (x2 - x1) / 2.0);
     format!(
@@ -217,8 +227,10 @@ fn value_path(value: &BandValue) -> String {
     )
 }
 
-/// `timingItems`: the bands under the messages, the constraints and the axis.
-pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
+/// `timingItems`: the bands under the messages, the constraints and the axis; `live`, as the page
+/// has them, where what is in a band stands within its border.
+pub(crate) fn timing_items(drawing_of: &SceneTiming, live: bool) -> Vec<Item> {
+    let inset = if live { 1.0 } else { 0.0 };
     let axis = &drawing_of.axis;
     let mut items: Vec<Item> = drawing_of
         .bands
@@ -230,36 +242,37 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
                 width,
                 height,
             } = band.at;
-            let mut items = vec![
+            let outline = if live {
+                Item::rect(x + 0.5, y + 0.5, width - 1.0, height - 1.0).r(1.5)
+            } else {
                 Item::rect(x, y, width, height)
-                    .fill(Paint::None)
-                    .stroke(token("border")),
-            ];
+            };
+            let mut items = vec![outline.fill(Paint::None).stroke(token("border"))];
             for level in &band.levels {
                 items.push(
-                    Item::path(format!("M{} {}H{}", n(axis.x1), n(level.y), n(axis.x2)))
-                        .part("level")
-                        .stroke(token("border"))
-                        .dash("2 4"),
-                );
-                items.push(
-                    label(
-                        level.label_box.x + level.label_box.width,
-                        level.y,
-                        level.state.clone(),
-                        12.0,
-                        None,
-                        MUTED,
-                    )
+                    Item::path(format!(
+                        "M{} {}H{}",
+                        n(axis.x1 + inset),
+                        n(level.y + inset),
+                        n(axis.x2 + inset)
+                    ))
                     .part("level")
-                    .anchor("end"),
+                    .stroke(token("border"))
+                    .dash("2 4"),
                 );
+                let at = &level.label_box;
+                let said = |x, y| label(x, y, level.state.clone(), 12.0, None, MUTED).part("level");
+                items.push(if live {
+                    set(said(at.x + inset, at.y + inset)).anchor("start")
+                } else {
+                    said(at.x + at.width, level.y).anchor("end")
+                });
             }
             if band.points.len() > 1 {
                 let points: Vec<String> = band
                     .points
                     .iter()
-                    .map(|p| format!("{} {}", n(p.x), n(p.y)))
+                    .map(|p| format!("{} {}", n(p.x + inset), n(p.y + inset)))
                     .collect();
                 items.push(
                     Item::path(format!("M{}", points.join("L")))
@@ -270,24 +283,23 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
             }
             for value in &band.values {
                 items.push(
-                    Item::path(value_path(value))
+                    Item::path(value_path(value, inset))
                         .part("value")
                         .fill(token("card"))
                         .stroke(token("foreground"))
                         .stroke_width(1.5),
                 );
-                items.push(
-                    label(
-                        (value.x1 + value.x2) / 2.0,
-                        value.y + value.height / 2.0,
-                        value.state.clone(),
-                        12.0,
-                        None,
-                        token("foreground"),
-                    )
-                    .part("value")
-                    .anchor("middle"),
-                );
+                let at = &value.label_box;
+                let said = |x, y| {
+                    let ink = token("foreground");
+                    label(x, y, value.state.clone(), 12.0, None, ink).part("value")
+                };
+                items.push(if live {
+                    set(said(at.x + inset, at.y + inset)).anchor("start")
+                } else {
+                    let middle = value.y + value.height / 2.0;
+                    said((value.x1 + value.x2) / 2.0, middle).anchor("middle")
+                });
             }
             Item::group(items).data("timeline", value_string(&band.style))
         })
@@ -319,21 +331,16 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
             ))
             .fill(Paint::None)
         };
+        let at = &constraint.label_box;
+        let said = |x, y| label(x, y, constraint.text.clone(), 12.0, None, MUTED).part("text");
+        let said = if live {
+            set(said(at.x, at.y)).anchor("start")
+        } else {
+            said((x1 + x2) / 2.0, at.y + at.height / 2.0).anchor("middle")
+        };
         items.push(
-            Item::group(vec![
-                line.stroke(MUTED).stroke_width(1.2),
-                label(
-                    (x1 + x2) / 2.0,
-                    constraint.label_box.y + constraint.label_box.height / 2.0,
-                    constraint.text.clone(),
-                    12.0,
-                    None,
-                    MUTED,
-                )
-                .part("text")
-                .anchor("middle"),
-            ])
-            .data("time-constraint", ""),
+            Item::group(vec![line.stroke(MUTED).stroke_width(1.2), said])
+                .data("time-constraint", ""),
         );
     }
     let mut axis_items = vec![
@@ -345,11 +352,15 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
         axis_items.push(
             Item::path(format!("M{} {}V{}", n(tick.x), n(axis.y), n(axis.y + 5.0))).stroke(MUTED),
         );
-        axis_items.push(
-            label(tick.x, axis.y + 14.0, tick.label.clone(), 11.0, None, MUTED)
-                .part("label")
-                .anchor("middle"),
-        );
+        let said = |y| {
+            let said = label(tick.x, y, tick.label.clone(), 11.0, None, MUTED);
+            said.part("label").anchor("middle")
+        };
+        axis_items.push(if live {
+            set(said(axis.y + 7.0))
+        } else {
+            said(axis.y + 14.0)
+        });
     }
     items.push(Item::group(axis_items).data("time-axis", ""));
     items

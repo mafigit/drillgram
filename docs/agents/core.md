@@ -2037,7 +2037,18 @@ What only the live picture does (`Drawing.live`):
   `scene/cardText.ts` on `scene/textFlow.ts`): bold, slanted, struck and code in their faces,
   headings, lists with bullets, numbers and a task's box, quotes, rules, blocks of code and tables,
   in the look of a card, a classifier or table, a note or a code element. Each run is a text item of
-  its own with its width, a link too; it stands on its baseline (no `middle`).
+  its own with its width, a link too.
+- **Every text stands on its baseline**, never by its `middle`, which each browser and platform puts
+  elsewhere. Where in a line that is, is the browsers' rule (`baseline`): what the font reaches over the
+  line and under it in whole pixels, the room left over them in whole pixels too. `Item::in_line`
+  (`line` of `text` in apps/web `scene/items.ts`) takes the height of the page's line: 18.75 px for a name,
+  12.5 for "from …" and a type, 16 for a member. A text without a line known is put 0.355 of its size
+  under its middle.
+- **Keywords over the name** of a box in the outline of what it is (`«executionEnvironment»` on a cube)
+  take room of their own, so the name stands lower. An instance count stands in the corner, an empty
+  table's words take the lines they need, a timing diagram's texts start at the left of their room.
+- **A shadow** under a card that is a box (`shadow_under`): one rectangle of black at 3.5 %, as strong on each
+  row of pixels as the page's `shadow-xs` but for a hundredth. **A faded card** is at 0.55, the export's at 0.25.
 - **A text too long** for its card is a group with a `clip`, the room it shows in, and `full`, all it
   says. A block of code wider than its card is a `clip` alone, which scrolls in the page.
 - **What is painted over what**: the grounds of groups (`groupFill`, a piece of its own, at the
@@ -2049,7 +2060,7 @@ What only the live picture does (`Drawing.live`):
   by a dictionary; the letters of a slanted text no face of the core draws, measured upright.
 - **Better than the page, on purpose**: a classifier's, SysML element's or table's text too long for its
   card is cut off at the card's end, where the page lets it run out of it; "from …" stays readable under a long text;
-  an actor's figure stands in the middle also beside a magnifier. Names stand 0.7 px lower.
+  an actor's figure stands in the middle also beside a magnifier.
 
 `cardText.spec.ts` holds the text to the page: `.card-text` with the page's own HTML in Chromium
 (`cardProbe.ts`, `textProbe.ts`), every piece in its face, place and width, every ground, bar, rule and

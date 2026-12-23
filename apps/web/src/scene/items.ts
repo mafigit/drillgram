@@ -1,7 +1,7 @@
 import type { ElementKind } from '@drillgram/model'
 import type { Colour } from '../export/palette'
 import type { DisplayItem, Measure, Paint, Part, RunLink } from './display'
-import { MONO, SANS } from './text'
+import { MONO, SANS, baseline } from './text'
 import type { Cut } from './text'
 
 // What the painters of a scene share (drawing.ts, liveSigns.ts, picture.ts): what a picture is
@@ -73,21 +73,26 @@ interface Text {
   part?: Part
   /** All it says, where the line is cut short. */
   full?: string
+  /** On the canvas (`lineOf`): how tall the line of the page is that it stands in, `y` its middle. Its letters stand where a browser sets them in it, which is not its very middle. */
+  line?: number
   data?: Record<string, string>
   extra?: Omit<Extract<DisplayItem, { type: 'text' }>, 'type' | 'x' | 'y' | 'text' | 'font' | 'anchor' | 'middle' | 'italic' | 'underline' | 'data' | 'part' | 'full'>
 }
 
-/** One line of text, its middle at `y`. */
-export function text({ x, y, text, size, weight, fill, anchor = 'middle', family = 'sans', italic, underline, part, full, data, extra }: Text): DisplayItem {
+/** The height of a line of the page, for `text`: a live picture's letters stand as the page has them, the export's in the middle. */
+export const lineOf = (options: Drawing, height: number): number | undefined => (options.live ? height : undefined)
+
+/** One line of text, its middle at `y`; in a `line` of the page on its baseline. */
+export function text({ x, y, text, size, weight, fill, anchor = 'middle', family = 'sans', italic, underline, part, full, line, data, extra }: Text): DisplayItem {
   return {
     type: 'text',
     x,
-    y,
+    y: line === undefined ? y : y - line / 2 + baseline(size, line),
     text,
     font: { family, size, weight },
     fill,
     anchor,
-    middle: true,
+    ...(line === undefined && { middle: true as const }),
     ...(italic && { italic: true }),
     ...(underline && { underline: true }),
     ...(data && { data }),

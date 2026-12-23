@@ -207,13 +207,45 @@ pub(crate) fn grow_by_card(bounds: &mut Bounds, c: &SceneCard, drawing: &Drawing
 pub(crate) fn card_items(shown: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let mut items = card(shown, drawing);
     if drawing.live.is_some() {
+        if let Some(shadow) = shadow_under(shown, &items) {
+            items.insert(0, shadow);
+        }
         items.extend(open_sign(shown));
     }
     if shown.faded.unwrap_or(false) {
-        return vec![Item::group(items).data("faded", "").opacity(0.25)];
+        // Stepped back, on the canvas still to be read (`.is-faded` in assets/main.css).
+        let pale = if drawing.live.is_some() { 0.55 } else { 0.25 };
+        return vec![Item::group(items).data("faded", "").opacity(pale)];
     }
     items.extend(perspective_badge(shown, drawing));
     items
+}
+
+/// `shadowUnder`: the shadow of a card that is a box (`shadow-xs`: 1 px down, blurred over 2, a
+/// twentieth of black), as a rectangle under it that is to be seen as far as the shadow is, and as
+/// strong on each row of pixels but for a hundredth. A box seen through has none: it would lie in
+/// it.
+fn shadow_under(card: &SceneCard, drawn: &[Item]) -> Option<Item> {
+    fn box_of<'i>(card: &SceneCard, items: &'i [Item]) -> Option<&'i Item> {
+        items.iter().find_map(|item| match &item.items {
+            Some(inner) => box_of(card, inner),
+            None => (item.kind == "rect"
+                && item.x == Some(card.x + 0.5)
+                && item.width == Some(card.width - 1.0))
+            .then_some(item),
+        })
+    }
+    let ground = box_of(card, drawn).filter(|_| !is_port(&card.data))?;
+    if ground.fill == Some(Paint::None) || ground.fill_opacity.is_some() {
+        return None;
+    }
+    let shadow = Item::rect(card.x - 0.5, card.y, card.width + 1.0, card.height + 1.5);
+    let shadow = shadow.r(ground.r.unwrap_or(0.0) + 1.0);
+    Some(
+        shadow
+            .fill(Paint::Colour("#000000".into()))
+            .fill_opacity(0.035),
+    )
 }
 
 /// `card`: a card as it is drawn. A port is its small square; a part says its type and
@@ -396,9 +428,6 @@ fn icons_room(icons: &[&String]) -> f64 {
     }
 }
 
-/// How far under a line's middle its letters stand, 10 px large.
-const TYPE_MIDDLE: f64 = 3.55;
-
 /// `typeHeightOf`: how tall the line is that says what a card is: the canvas makes room for the
 /// kind's sign in it.
 fn type_height_of(data: &CardData, drawing: &Drawing) -> f64 {
@@ -418,14 +447,14 @@ fn type_line(
     room: f64,
     drawing: &Drawing,
 ) -> Vec<Item> {
-    // On the canvas its letters stand 9 px under the line's top, with the sign, which is taller,
-    // and without.
+    // On the canvas its letters stand in a line at the top of the sign's, which is taller.
     let letters = match drawing.live {
-        Some(_) => y - type_height_of(data, drawing) / 2.0 + 9.0 - TYPE_MIDDLE,
+        Some(_) => y - type_height_of(data, drawing) / 2.0 + TYPE_LINE / 2.0,
         None => y,
     };
     let line = |x: f64, cut: Cut| {
         text_cut(x, letters, cut, 10.0, 400.0, MUTED)
+            .in_line(drawing.line(TYPE_LINE))
             .part("type")
             .mono()
     };
@@ -611,6 +640,29 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         Role::Name,
     );
     let name_height = name.len().max(1) as f64 * NAME_LINE;
+    // A box in the outline its metaclass gives it says its keywords over its name (J110); so does
+    // a send or an accept in SysML's (SysML 6/10). On the canvas they take room of their own there.
+    let keywords = match (&data.uml, &data.shape) {
+        (Some(uml), Some(shape))
+            if !shape.is_empty()
+                && metaclass_shape(uml_metaclass(data)) == Some(shape.as_str()) =>
+        {
+            uml_keywords(uml)
+        }
+        _ => Vec::new(),
+    };
+    let keywords = if in_outline {
+        let sysml = data.sysml.as_ref().expect("in SysML's outline");
+        Some(sysml_keyword_of(sysml))
+    } else {
+        (!keywords.is_empty()).then(|| guillemets(&keywords))
+    };
+    let over_height = match (drawing.live, &keywords) {
+        (Some(_), Some(said)) if !said.is_empty() => {
+            UML_KEYWORDS_TOP + UML_KEYWORDS_LINE + DESCRIPTION_GAP
+        }
+        _ => 0.0,
+    };
     let source = drawing.live.and_then(|_| source_of(data));
     let source_height = if source.is_some() {
         DESCRIPTION_GAP + TYPE_LINE
@@ -639,6 +691,7 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         - pad_bottom
         - 2.0 * edge
         - type_height
+        - over_height
         - name_height
         - source_height
         - inside_height
@@ -662,7 +715,8 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             description.push(drawing.truncate(&rest, inner, Role::Description));
         }
     }
-    let content = name_height
+    let content = over_height
+        + name_height
         + source_height
         + inside_height
         + if description.is_empty() {
@@ -680,7 +734,7 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         top
     } else {
         top + (bottom - top - content) / 2.0
-    };
+    } + over_height;
     for (i, line) in name.into_iter().enumerate() {
         items.push(
             text_cut(
@@ -691,29 +745,24 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
                 600.0,
                 token("card-foreground"),
             )
+            .in_line(drawing.line(NAME_LINE))
             .part("title"),
         );
     }
-    // A box in the outline its metaclass gives it says its keywords over its name (J110); so does
-    // a send or an accept in SysML's (SysML 6/10).
-    let keywords = match (&data.uml, &data.shape) {
-        (Some(uml), Some(shape))
-            if !shape.is_empty()
-                && metaclass_shape(uml_metaclass(data)) == Some(shape.as_str()) =>
-        {
-            uml_keywords(uml)
-        }
-        _ => Vec::new(),
-    };
-    let sysml_said =
-        in_outline.then(|| sysml_keyword_of(data.sysml.as_ref().expect("in SysML's outline")));
-    if !keywords.is_empty() || sysml_said.is_some() {
-        let said = drawing.cut(
-            &sysml_said.unwrap_or_else(|| guillemets(&keywords)),
-            inner,
-            Role::Keywords,
+    if let Some(said) = keywords {
+        let (y, room) = match drawing.live {
+            Some(_) => (
+                start - DESCRIPTION_GAP - UML_KEYWORDS_LINE / 2.0,
+                inner - 2.0 * UML_PAD_X,
+            ),
+            None => (start - 7.0, inner),
+        };
+        let said = drawing.cut(&said, room, Role::Keywords);
+        items.push(
+            text_cut(middle, y, said, 10.5, 400.0, MUTED)
+                .in_line(drawing.line(UML_KEYWORDS_LINE))
+                .part("keywords"),
         );
-        items.push(text_cut(middle, start - 7.0, said, 10.5, 400.0, MUTED).part("keywords"));
     }
     if icon_node {
         let size = icon_node_size(card.width - 1.0, card.height - 1.0);
@@ -753,6 +802,7 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             &inside,
             middle,
             start + name_height + source_height + DESCRIPTION_GAP,
+            drawing,
         ));
     }
     let below = start + name_height + source_height + inside_height + DESCRIPTION_GAP;
@@ -779,18 +829,16 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     }
     // A deployment node's instance count, bottom right (J84).
     if let Some(count) = count {
+        let (x, y) = match drawing.live {
+            Some(_) => (card.x + card.width - 9.0, card.y + card.height - 12.5),
+            None => (card.x + card.width - 8.0, bottom + TYPE_LINE / 2.0),
+        };
         items.push(
-            text(
-                card.x + card.width - 8.0,
-                bottom + TYPE_LINE / 2.0,
-                count,
-                10.0,
-                600.0,
-                MUTED,
-            )
-            .part("instances")
-            .mono()
-            .anchor("end"),
+            text(x, y, count, 10.0, 600.0, MUTED)
+                .in_line(drawing.line(15.0))
+                .part("instances")
+                .mono()
+                .anchor("end"),
         );
     }
     vec![Item::group(items)]
@@ -840,6 +888,7 @@ fn constraint_on_note(
         let wide = drawing.width(&line, Role::Constraint) * scale;
         let y = CONSTRAINT_LINE * (at as f64 + 0.5);
         let mut item = text(0.0, y, line, CONSTRAINT_SIZE, 400.0, token("foreground"))
+            .in_line(Some(CONSTRAINT_LINE))
             .mono()
             .anchor("start");
         item.keep_spaces = Some(true);
@@ -1009,7 +1058,7 @@ fn inside_rows(inside: &[String], width: f64, drawing: &Drawing) -> Vec<Vec<Insi
 }
 
 /// `insideList`: the rows of an Inside list drawn, from `top`, each centred on `middle`.
-fn inside_list(rows: &[Vec<InsideItem>], middle: f64, top: f64) -> Item {
+fn inside_list(rows: &[Vec<InsideItem>], middle: f64, top: f64, drawing: &Drawing) -> Item {
     let mut items = Vec::new();
     for (at, row) in rows.iter().enumerate() {
         let y = top + at as f64 * (INSIDE_ROW + INSIDE_GAP);
@@ -1024,18 +1073,21 @@ fn inside_list(rows: &[Vec<InsideItem>], middle: f64, top: f64) -> Item {
                         .stroke(token("border")),
                 );
             }
-            items.push(text_cut(
-                x + item.width / 2.0,
-                y + INSIDE_ROW / 2.0,
-                item.text.clone(),
-                10.0,
-                400.0,
-                if item.boxed {
-                    token("foreground")
-                } else {
-                    MUTED
-                },
-            ));
+            items.push(
+                text_cut(
+                    x + item.width / 2.0,
+                    y + INSIDE_ROW / 2.0,
+                    item.text.clone(),
+                    10.0,
+                    400.0,
+                    if item.boxed {
+                        token("foreground")
+                    } else {
+                        MUTED
+                    },
+                )
+                .in_line(drawing.line(INSIDE_LINE)),
+            );
             x += item.width + INSIDE_GAP;
         }
     }
@@ -1121,6 +1173,7 @@ fn code_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             600.0,
             token("card-foreground"),
         )
+        .in_line(drawing.line(10.0))
         .part("icon")
         .mono(),
     );
@@ -1137,6 +1190,7 @@ fn code_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     }
     items.push(
         text_cut(x, row, name, 15.0, 600.0, token("card-foreground"))
+            .in_line(drawing.line(CODE_NAME_LINE))
             .part("title")
             .anchor("start")
             .italic(is_abstract_code(data.technology.as_deref())),
@@ -1315,7 +1369,8 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             y += UML_KEYWORDS_TOP;
             let said = drawing.cut(keywords, inner, Role::Keywords);
             let at = y + UML_KEYWORDS_LINE / 2.0;
-            items.push(text_cut(middle, at, said, 10.5, 400.0, MUTED).part("keywords"));
+            let said = text_cut(middle, at, said, 10.5, 400.0, MUTED).part("keywords");
+            items.push(said.in_line(drawing.line(UML_KEYWORDS_LINE)));
             y += UML_KEYWORDS_LINE + UML_NAME_AFTER_KEYWORDS;
         }
         None => y += UML_NAME_TOP,
@@ -1343,6 +1398,7 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
                 600.0,
                 token("card-foreground"),
             )
+            .in_line(drawing.line(UML_NAME_LINE))
             .part("title")
             .italic(look.italic)
             .underline(look.underline),
@@ -1377,6 +1433,7 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
                     400.0,
                     MUTED,
                 )
+                .in_line(drawing.line(COMPARTMENT_NAME_LINE))
                 .italic(true)
                 .data("compartment-name", ""),
             );
@@ -1407,6 +1464,7 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
                     400.0,
                     token("card-foreground"),
                 )
+                .in_line(drawing.line(UML_ROW))
                 .anchor("start")
                 .underline(row.is_static)
                 .italic(row.is_abstract)
@@ -1656,6 +1714,7 @@ fn sysml_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
                 400.0,
                 token("card-foreground"),
             )
+            .in_line(drawing.line(16.0))
             .part("subject")
             .anchor("start"),
             drawn,
@@ -1678,8 +1737,6 @@ const TABLE_TYPE: f64 = 96.0;
 const LIVE_TABLE_HEAD: f64 = 36.75;
 const LIVE_TABLE_NAME: f64 = 9.0;
 const LIVE_TABLE_KEY: f64 = 20.0;
-/// How tall the words are that a table has no columns yet.
-const NO_COLUMNS: f64 = 36.5;
 
 /// `tableCard`: its name over a line on a tinted ground, then a row per column with its key, its
 /// name and, at the right, its type, as many as there is room for.
@@ -1735,6 +1792,7 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             600.0,
             token("card-foreground"),
         )
+        .in_line(drawing.line(NAME_LINE))
         .part("title"),
     ];
     for (i, icon) in icons.into_iter().enumerate() {
@@ -1788,6 +1846,7 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
                 600.0,
                 colour,
             )
+            .in_line(drawing.line(12.75))
             .part("compartment")
             .mono();
             sign.text = match key {
@@ -1815,12 +1874,14 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
                 if key == Some("primary") { 600.0 } else { 400.0 },
                 token("card-foreground"),
             )
+            .in_line(drawing.line(16.5))
             .part("compartment")
             .anchor("start"),
         );
         if let Some(kind) = kind {
             items.push(
                 text_cut(right - edge - TABLE_PAD_RIGHT, y, kind, 10.0, 400.0, MUTED)
+                    .in_line(drawing.line(15.0))
                     .part("compartment")
                     .mono()
                     .anchor("end"),
@@ -1867,8 +1928,11 @@ fn table_under(card: &SceneCard, items: &mut Vec<Item>, drawing: &Drawing) -> (f
         y += over;
     }
     let columns = data.columns.as_ref().map_or(0, Vec::len);
+    let mut none = 0.0;
     if columns == 0 {
-        items.push(empty_table(middle, y, inner, drawing));
+        let (lines, height) = empty_table(middle, y, inner, drawing);
+        items.extend(lines);
+        none = height;
     }
     let Some(said) = written(data) else {
         return (over, bottom);
@@ -1876,7 +1940,7 @@ fn table_under(card: &SceneCard, items: &mut Vec<Item>, drawing: &Drawing) -> (f
     // The text keeps its room, the columns take what is left; both stand from the top.
     let text = card_text(said, card.width - 2.0 * EDGE, &PART_TEXT, drawing.measure);
     let top = if columns == 0 {
-        y + NO_COLUMNS
+        y + none
     } else {
         let ends = y + columns as f64 * TABLE_ROW;
         js_max(y, js_min(ends, bottom - EDGE - text.height))
@@ -1991,6 +2055,7 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
                 600.0,
                 token("card-foreground"),
             )
+            .in_line(drawing.line(NAME_LINE))
             .part("title")
             .anchor("start"),
         );
@@ -2012,6 +2077,7 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
                     400.0,
                     token("card-foreground"),
                 )
+                .in_line(drawing.line(INLINE_LINE))
                 .part("compartment")
                 .anchor("start")
                 .data("inline-message", ""),

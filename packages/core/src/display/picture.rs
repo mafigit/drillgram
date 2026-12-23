@@ -114,6 +114,9 @@ fn pieces_alone<S: Serializer>(pieces: &[Drawn], serializer: S) -> Result<S::Ok,
 
 /// How far a line's ends, its arrow, a diamond, a triangle, reach out of its points (`ENDS`).
 const ENDS: f64 = 20.0;
+/// How far under its middle a text stands, in its own size: half of what Geist reaches over its
+/// line and under it.
+const UNDER_MIDDLE: f64 = 0.355;
 /// Half a line's width, and a hair for what is rounded (`EDGE`).
 const EDGE: f64 = 2.0;
 
@@ -198,8 +201,7 @@ impl Extent {
                         _ => of(item.x),
                     };
                     let size = item.font.as_ref().map_or(0.0, |font| font.size);
-                    let over = if item.middle == Some(true) { 0.75 } else { 1.1 };
-                    (left, of(item.y) - over * size, width, 1.5 * size)
+                    (left, of(item.y) - 1.1 * size, width, 1.5 * size)
                 }
                 "group" => {
                     let from = item.at.unwrap_or_default();
@@ -384,9 +386,14 @@ impl Pieces<'_, '_> {
         }
     }
 
-    /// `measured`: each run of text with its width.
+    /// `measured`: each run of text with its width, and each on its baseline: where the middle of a
+    /// font's letters is, every browser and platform says for itself.
     fn measure(&self, items: &mut [Item]) {
         for item in items {
+            if let (Some(true), Some(y), Some(font)) = (item.middle, item.y, &item.font) {
+                item.y = Some(y + UNDER_MIDDLE * font.size);
+                item.middle = None;
+            }
             if let Some(inner) = item.items.as_mut() {
                 self.measure(inner);
             } else if let (None, Some(said), Some(font)) = (item.width, &item.text, &item.font) {
@@ -844,7 +851,7 @@ fn add_over(
 
 /// A timing diagram's bands, constraints and axis.
 fn add_timing(made: &mut Pieces, timing: &SceneTiming, names: &Names) {
-    let mut drawn = timing_items(timing).into_iter();
+    let mut drawn = timing_items(timing, true).into_iter();
     for (band, item) in timing.bands.iter().zip(drawn.by_ref()) {
         let name = names.of(&band.id);
         made.add(

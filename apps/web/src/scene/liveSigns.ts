@@ -4,7 +4,7 @@ import type { DisplayItem, Paint } from './display'
 import { FONT, MUTED, group, kindIcon, n, text, token } from './items'
 import type { Drawing } from './items'
 import { cardType } from './kinds'
-import { cut } from './text'
+import { cut, wrap } from './text'
 import type { SceneCard } from './scene'
 
 // The signs a card has on the canvas (canvas/ObjectNode.vue, assets/main.css) and not in the
@@ -68,15 +68,23 @@ export function openSign(card: SceneCard): DisplayItem[] {
 
 /** Where a card was gathered from (J99): a line under its name, its middle at `middle`, its top at `top`. */
 export const sourceLine = (from: string, middle: number, top: number, room: number, { measure }: Drawing): DisplayItem =>
-  text({ x: middle, y: top + 6.25, part: 'origin', ...cut(`from ${from}`, room, FONT.inside, measure), font: FONT.inside, size: 10, weight: 400, fill: MUTED, italic: true })
+  text({ x: middle, y: top + 6.25, part: 'origin', ...cut(`from ${from}`, room, FONT.inside, measure), line: 12.5, font: FONT.inside, size: 10, weight: 400, fill: MUTED, italic: true })
 
 /** In the place of an icon there is no picture of: a dashed square that says why (`.card-icon-placeholder`). */
 export const missingIcon = (x: number, y: number, size: number, why: string): DisplayItem =>
   group([{ type: 'rect', x: x + 1, y: y + 1, width: size - 2, height: size - 2, r: 9, fill: 'none', stroke: MUTED, strokeOpacity: 0.45, strokeWidth: 2, dash: '6 4' }], { part: 'icon', title: why })
 
-/** A table without columns says how it gets them, under its name (`.card-columns-none`). */
-export const emptyTable = (middle: number, top: number, room: number, { measure }: Drawing): DisplayItem =>
-  text({ x: middle, y: top + 18.25, part: 'compartment', ...cut('No columns yet: double-click to add them', room, FONT.description, measure), font: FONT.description, size: 11, weight: 400, fill: MUTED })
+/** `.card-columns-none` in assets/main.css: the room around its lines. */
+const NONE = { padY: 10, line: 16.5 }
+
+/** A table without columns says how it gets them, under its name, in as many lines as it takes. */
+export function emptyTable(middle: number, top: number, room: number, { measure }: Drawing): { items: DisplayItem[]; height: number } {
+  const lines = wrap('No columns yet: double-click to add them', room, Infinity, FONT.description, measure)
+  return {
+    items: lines.map((line, i) => text({ x: middle, y: top + NONE.padY + NONE.line * (i + 0.5), part: 'compartment', text: line, line: NONE.line, font: FONT.description, size: 11, weight: 400, fill: MUTED })),
+    height: 2 * NONE.padY + lines.length * NONE.line,
+  }
+}
 
 /** The red a card kept as drawn is outlined in until it is converted (`.card-drawing`). */
 const KEPT: Paint = { colour: '#dc2626' }
@@ -117,7 +125,7 @@ export function keptAsDrawn(card: SceneCard, drawing: SvgDrawing, options: Drawi
     group([
       { type: 'rect', x: card.x - 3, y: card.y - 3, width: card.width + 6, height: card.height + 6, r: 9, fill: 'none', stroke: KEPT, strokeWidth: 2, dash: '6 4' },
       group(figures, { data: { drawn: '' }, at, scale }),
-      ...(type ? [text({ x: card.x + card.width / 2, y: card.y + card.height - 6.25, part: 'type', ...cut(type, card.width, FONT.type, options.measure), font: FONT.type, size: 10, weight: 400, family: 'mono', fill: MUTED })] : []),
+      ...(type ? [text({ x: card.x + card.width / 2, y: card.y + card.height - 6.25, part: 'type', ...cut(type, card.width, FONT.type, options.measure), line: 12.5, font: FONT.type, size: 10, weight: 400, family: 'mono', fill: MUTED })] : []),
     ]),
   ]
 }

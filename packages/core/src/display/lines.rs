@@ -256,6 +256,10 @@ pub(crate) fn connector(c: &SceneConnector, drawing: &Drawing) -> Vec<Item> {
 /// picture's names stand so much further in.
 const FRAME_LINE: f64 = 2.0;
 
+/// The lines of the page a frame's name and its kind stand in (`linesOfFrame`).
+const FRAME_NAME: f64 = 20.0;
+const FRAME_SMALL: f64 = 16.0;
+
 fn frame_line(drawing: &Drawing) -> f64 {
     drawing.live.map_or(0.0, |_| FRAME_LINE)
 }
@@ -294,6 +298,7 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
             600.0,
             token("foreground"),
         )
+        .in_line(drawing.line(FRAME_NAME))
         .part("title")
         .anchor("start"),
         text(
@@ -304,23 +309,27 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
             400.0,
             MUTED,
         )
+        .in_line(drawing.line(FRAME_SMALL))
         .part("type")
         .anchor("start"),
     ];
     // A deployment node's instance count after its kind (J84).
     if let Some(instances) = frame.instances.as_deref().filter(|i| !i.is_empty()) {
-        items.push(
-            text(
-                x + 32.0 + name_width + 8.0 + drawing.width(&frame.tag, Role::Small) + 8.0,
-                y,
-                format!("x{instances}"),
-                12.0,
-                600.0,
-                MUTED,
-            )
-            .part("instances")
-            .anchor("start"),
-        );
+        let count = text(
+            x + 32.0 + name_width + 8.0 + drawing.width(&frame.tag, Role::Small) + 8.0,
+            y,
+            format!("x{instances}"),
+            12.0,
+            600.0,
+            MUTED,
+        )
+        .in_line(drawing.line(FRAME_SMALL))
+        .part("instances")
+        .anchor("start");
+        items.push(match drawing.live {
+            Some(_) => count.mono(),
+            None => count,
+        });
     }
     items
 }
@@ -459,6 +468,7 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
     }
     items.push(
         text_cut(x, y, name, 12.0, 600.0, ink)
+            .in_line(drawing.line(GROUP_NAME))
             .part("title")
             .anchor("start"),
     );
@@ -470,6 +480,7 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
         };
         items.push(
             text_cut(x, y + down, kind, 10.0, 400.0, MUTED)
+                .in_line(drawing.line(GROUP_TYPE))
                 .part("type")
                 .anchor("start"),
         );
@@ -503,6 +514,7 @@ pub(crate) fn enclosing_frame(frame: &SceneEnclosing, drawing: &Drawing) -> Item
             600.0,
             token("foreground"),
         )
+        .in_line(drawing.line(FRAME_NAME))
         .part("title")
         .anchor("start"),
         text(
@@ -513,6 +525,7 @@ pub(crate) fn enclosing_frame(frame: &SceneEnclosing, drawing: &Drawing) -> Item
             400.0,
             MUTED,
         )
+        .in_line(drawing.line(FRAME_SMALL))
         .part("type")
         .anchor("start"),
     ])

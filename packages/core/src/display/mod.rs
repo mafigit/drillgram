@@ -39,6 +39,7 @@ use crate::js::{number_string, round};
 use crate::model::Point;
 use crate::scene::Scene;
 use crate::scene::geometry::{js_max, js_min};
+use crate::text::blocks::baseline;
 use crate::text::roles::Role;
 
 /// The width of a text in a role, in pixels: the platform's, until the core lays text out itself.
@@ -79,6 +80,12 @@ impl<'a> Drawing<'a> {
     /// The width of a text in a role.
     pub(crate) fn width(&self, text: &str, role: Role) -> f64 {
         (self.measure)(text, role)
+    }
+
+    /// `lineOf`: the height of a line of the page, for `Item::in_line`: a live picture's letters
+    /// stand as the page has them, the export's in the middle.
+    pub(crate) fn line(&self, height: f64) -> Option<f64> {
+        self.live.map(|_| height)
     }
 
     /// Whether the reader has a picture of an icon.
@@ -426,6 +433,16 @@ impl Item {
         self
     }
 
+    /// In a line of the page as tall as this, whose middle its `y` was: its letters stand where a
+    /// browser sets them in it, which is not its very middle.
+    pub(crate) fn in_line(mut self, line: Option<f64>) -> Item {
+        if let (Some(line), Some(y), Some(font)) = (line, self.y, &self.font) {
+            self.y = Some(y - line / 2.0 + baseline(font.size, line));
+            self.middle = None;
+        }
+        self
+    }
+
     /// Slanted, where `italic` is true; nothing said otherwise.
     pub(crate) fn italic(mut self, italic: bool) -> Item {
         if italic {
@@ -713,7 +730,7 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
     diagram.extend(under);
     // A UML timing diagram (J115): its bands, constraints and axis under its messages.
     if let Some(timing) = &scene.timing {
-        diagram.extend(parts::timing_items(timing));
+        diagram.extend(parts::timing_items(timing, false));
     }
     // A sequence diagram's lifelines under its arrows (J97).
     for l in scene.lifelines.iter().flatten() {

@@ -24,6 +24,10 @@ export interface LivePicture {
   keep(): Changes & { arrowheads: readonly Arrowhead[] }
   /** The pieces that paint in this part of the view, from back to front, as they are drawn at this zoom: of the picture `keep` told of last. */
   pieces(area: Box, zoom: number): { level: Level; pieces: readonly Piece[] }
+  /** All of them, from back to front, as they are drawn near. */
+  readonly things: readonly Piece[]
+  /** These, of whatever part of the view, as they are drawn at this zoom. */
+  only(ids: readonly string[], zoom: number): readonly Piece[]
 }
 
 /** Whether two plain values say the same: told at the first thing that differs. */
@@ -53,6 +57,15 @@ export class PagePicture implements LivePicture {
   pieces(area: Box, zoom: number): { level: Level; pieces: readonly Piece[] } {
     const level = levelAt(zoom)
     return { level, pieces: piecesIn(this.told, area).map((piece) => pieceAt(piece, level)) }
+  }
+
+  get things(): readonly Piece[] {
+    return this.told.pieces
+  }
+
+  only(ids: readonly string[], zoom: number): readonly Piece[] {
+    const [level, wanted] = [levelAt(zoom), new Set(ids)]
+    return this.told.pieces.filter(({ id }) => wanted.has(id)).map((piece) => pieceAt(piece, level))
   }
 }
 

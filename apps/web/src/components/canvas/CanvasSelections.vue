@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useVueFlow } from '@xyflow/vue'
 import { selectionsShown } from '../../collab/selection'
 import type { Sharing } from '../../collab/sharing'
 import { CARD } from './geometry'
+import { useCanvasSurface, viewOf } from './surface'
 
 // What the others have selected (J134): each card one of them has selected on this diagram is
 // marked in their colour, with their name, as their pointer is (CanvasPointers.vue). One's own
@@ -14,7 +14,9 @@ const props = defineProps<{
   view: string
 }>()
 
-const { viewport, getNodes } = useVueFlow()
+const surface = useCanvasSurface()
+const viewport = viewOf(surface)
+const { getNodes } = surface
 
 const shown = computed(() => {
   const { x, y, zoom } = viewport.value
@@ -24,7 +26,8 @@ const shown = computed(() => {
     const node = nodes.get(card)!
     const width = typeof node.width === 'number' ? node.width : (node.measured?.width ?? CARD.width)
     const height = typeof node.height === 'number' ? node.height : (node.measured?.height ?? CARD.height)
-    const name = typeof node.data?.name === 'string' ? node.data.name : card
+    const { name: written } = (node.data ?? {}) as { name?: unknown }
+    const name = typeof written === 'string' ? written : card
     return { key: `${person.id}:${card}`, person, name, left: node.position.x * zoom + x, top: node.position.y * zoom + y, width: width * zoom, height: height * zoom }
   })
 })

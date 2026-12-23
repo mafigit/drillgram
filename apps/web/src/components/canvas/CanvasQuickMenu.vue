@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Component } from 'vue'
-import { useVueFlow } from '@xyflow/vue'
 import type { BoxShape, Point } from '@drillgram/model'
 import { iconUrl } from '../../composables/useTechIcons'
 import { placeRing } from './floating'
 import ShapeGlyph from './ShapeGlyph.vue'
+import { pointAt, useCanvasSurface } from './surface'
 
 // The quick menu: a right-click on the empty canvas opens a ring of round buttons around the
 // pointer. What is picked happens at that point of the diagram.
@@ -33,7 +33,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const { screenToFlowPosition } = useVueFlow()
+const surface = useCanvasSurface()
 
 /** The ring about the pointer, and its buttons on it (floating.ts). */
 const place = computed(() => props.openAt && placeRing(props.items.length, props.openAt, { width: window.innerWidth, height: window.innerHeight }))
@@ -60,7 +60,7 @@ function step(by: number) {
 }
 
 function pick(key: string) {
-  if (props.openAt) emit('pick', key, screenToFlowPosition(props.openAt))
+  if (props.openAt) emit('pick', key, pointAt(surface, props.openAt))
 }
 </script>
 

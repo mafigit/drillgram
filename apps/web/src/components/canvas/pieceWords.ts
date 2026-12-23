@@ -176,3 +176,12 @@ export function openSignOf({ items }: Piece): string | undefined {
   for (const item of items) if (item.type === 'group' && item.part === 'open') return item.title
   return undefined
 }
+
+/** Where a frame's name is painted, with its kind under it. */
+export function titleOf(piece: Piece): Box {
+  const [title, type] = wordsOf(piece)
+  if (!title) return piece.rect!
+  const [a, b] = [title.box, type?.box ?? title.box]
+  const left = Math.min(a.x, b.x)
+  return { x: left, y: a.y, width: Math.max(a.x + a.width, b.x + b.width) - left, height: b.y + b.height - a.y }
+}

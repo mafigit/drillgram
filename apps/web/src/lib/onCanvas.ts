@@ -1,5 +1,5 @@
-import { shallowReadonly, shallowRef } from 'vue'
-import type { ShallowRef } from 'vue'
+import { readonly, ref, shallowReadonly, shallowRef } from 'vue'
+import type { Ref, ShallowRef } from 'vue'
 import type { CanvasCore } from '@drillgram/core'
 import type { Pace, WorkspaceLog as CoreLog } from '@drillgram/core/workspaceLog'
 import type { OpenLog } from './workspaceLog'
@@ -26,6 +26,8 @@ export interface OnCanvas {
    * its pictures and sessions are gone with it, and the log went back, with nothing lost.
    */
   readonly place: Readonly<ShallowRef<CanvasPlace | undefined>>
+  /** No place comes for this log, or no other: that core did not load, did not take it, or broke. */
+  readonly gone: Readonly<Ref<boolean>>
   /** Has the log go on in that core, a stretch at a time. One that does not take it leaves the log where it is. */
   moveTo(core: CanvasCore, pace: Pace): Promise<void>
   /** No such core comes: nothing is kept for it any more. */
@@ -35,8 +37,10 @@ export interface OnCanvas {
 /** `editors`: the log as the editor has it, through which what is done on a session is made. */
 export function onCanvas(log: CoreLog, editors: Pick<OpenLog, 'dispatch'>): OnCanvas {
   const place = shallowRef<CanvasPlace>()
+  const gone = ref(false)
   return {
     place: shallowReadonly(place),
+    gone: readonly(gone),
     async moveTo(core, pace) {
       const take = (session: number): void => {
         // One at a time: the session is the log's again as soon as that has the change.
@@ -48,11 +52,19 @@ export function onCanvas(log: CoreLog, editors: Pick<OpenLog, 'dispatch'>): OnCa
         }
       }
       try {
-        await log.moveTo(core, pace, (there) => (place.value = there === undefined ? undefined : { core, log: there, take }))
+        const moved = await log.moveTo(core, pace, (there) => {
+          place.value = there === undefined ? undefined : { core, log: there, take }
+          gone.value = there === undefined
+        })
+        if (!moved) gone.value = true
       } catch (failure) {
         console.error('The log stays where it is, as the core for the canvas did not take it:', failure)
+        gone.value = true
       }
     },
-    stay: () => log.stay(),
+    stay: () => {
+      gone.value = true
+      log.stay()
+    },
   }
 }

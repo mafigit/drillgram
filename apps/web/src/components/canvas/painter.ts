@@ -73,6 +73,17 @@ export function elementIn(document: Document, { tag, attributes, title, text, ma
 /** What may be said of a piece for a while: stepped back, chosen, with the keyboard's focus, showing which way it runs. */
 export type Mark = 'is-faded' | 'is-chosen' | 'is-focused' | 'is-flowing'
 
+/** What of a picture is otherwise for a while, as cards of it are held (`PictureWhileHeld` of the core): what is in no list is painted as it is. */
+export interface Otherwise {
+  /** Pieces as they are, so far to the right and down, with their room there. */
+  moved: readonly { id: string; by: { x: number; y: number }; box: Box }[]
+  gone: readonly { id: string }[]
+  /** Pieces that are other ones, or new, from back to front; of a new one the piece it lies over. */
+  put: readonly { id: string; after?: string }[]
+  pieces: readonly Piece[]
+  arrowheads: readonly Arrowhead[]
+}
+
 export class Painter {
   private camera?: View
   private canvas = { width: 0, height: 0 }
@@ -80,6 +91,7 @@ export class Painter {
   private readonly shown = new Map<string, { element: SVGElement; level: Level }>()
   /** The tiles in sight, as last asked for. */
   private drawn = ''
+  private inTiles: Box = { x: 0, y: 0, width: 0, height: 0 }
   private level: Level = 'full'
   /** What the tiles in sight show, in the picture's order, and beside each its element, once it has one. */
   private pieces: readonly Piece[] = []
@@ -89,6 +101,10 @@ export class Painter {
   private frame?: number
   /** The classes pieces have for as long as they are said of them, each with the ids of those that do. */
   private readonly marks = new Map<Mark, ReadonlySet<string>>()
+  /** What is otherwise for now: how far a piece is moved, which are hidden, and what is painted for them. */
+  private readonly otherwise = { by: new Map<string, { x: number; y: number }>(), hidden: new Set<string>(), painted: new Map<string, SVGElement>() }
+  private held?: Otherwise
+  private places?: { things: readonly Piece[]; at: ReadonlyMap<string, number> }
   private readonly host: SVGElement
   private readonly pen: Pen
   private readonly picture: LivePicture
@@ -114,6 +130,82 @@ export class Painter {
     this.camera = camera
     this.canvas = canvas
     this.draw()
+  }
+
+  /**
+   * Paints what is otherwise while cards are held, said against the picture and not against what was
+   * said before; nothing: all is as it is in the picture. Where the lists are short so is the work.
+   */
+  hold(now: Otherwise | undefined): void {
+    this.held = now
+    const { by, hidden, painted } = this.otherwise
+    for (const element of painted.values()) element.remove()
+    painted.clear()
+    const [byNow, hiddenNow] = [new Map(now?.moved.map((one) => [one.id, one.by])), new Set([...(now?.gone ?? []), ...(now?.put ?? [])].map(({ id }) => id))]
+    const touched = new Set([...by.keys(), ...hidden, ...byNow.keys(), ...hiddenNow])
+    by.clear()
+    hidden.clear()
+    for (const [id, far] of byNow) by.set(id, far)
+    for (const id of hiddenNow) hidden.add(id)
+    for (const id of touched) {
+      const element = this.shown.get(id)?.element
+      if (element) this.place(id, element)
+    }
+    this.add()
+  }
+
+  /** Where a piece of the picture is for now, and whether it is seen. */
+  private place(id: string, element: SVGElement): void {
+    const { by, hidden } = this.otherwise
+    const far = by.get(id)
+    if (far) element.setAttribute('transform', `translate(${far.x} ${far.y})`)
+    else element.removeAttribute('transform')
+    if (hidden.has(id)) element.setAttribute('display', 'none')
+    else element.removeAttribute('display')
+  }
+
+  /** The pieces that are other ones for now, each where it is in the picture's order; and those moved here from out of sight. */
+  private add(): void {
+    const { held, camera } = this
+    if (!held || !camera) return
+    const { painted, by } = this.otherwise
+    const strangers = held.moved.filter(({ id, box }) => !this.shown.has(id) && reaches({ box }, this.inTiles))
+    const carried = strangers.length > 0 ? this.picture.only(strangers.map(({ id }) => id), camera.zoom) : []
+    const pieces = [...held.pieces, ...carried]
+    if (pieces.length === 0) return
+    const after = new Map(held.put.map((one) => [one.id, one.after]))
+    const order = this.order()
+    const placeOf = (id: string) => {
+      const [own, under] = [order.get(id), after.get(id)]
+      return own ?? (under === undefined ? -1 : (order.get(under) ?? -1) + 0.5)
+    }
+    // From back to front: each comes right under what of the picture is over it, so over those before it.
+    for (const { piece, at } of pieces.map((piece) => ({ piece, at: placeOf(piece.id) })).sort((a, b) => a.at - b.at)) {
+      const element = this.elementOf(piece)
+      const far = by.get(piece.id)
+      if (far) element.setAttribute('transform', `translate(${far.x} ${far.y})`)
+      this.host.insertBefore(element, this.over(order, at))
+      painted.set(piece.id, element)
+    }
+  }
+
+  /** The place of each piece in the picture's order: made once for a picture, not with every step of a hand. */
+  private order(): ReadonlyMap<string, number> {
+    const { things } = this.picture
+    if (this.places?.things !== things) this.places = { things, at: new Map(things.map(({ id }, at) => [id, at])) }
+    return this.places.at
+  }
+
+  /** What is in the page over a place in the picture's order. */
+  private over(order: ReadonlyMap<string, number>, at: number): SVGElement | null {
+    let [low, high] = [0, this.pieces.length]
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if ((order.get(this.pieces[middle]!.id) ?? -1) < at) low = middle + 1
+      else high = middle
+    }
+    while (low < this.elements.length && !this.elements[low]) low++
+    return this.elements[low] ?? null
   }
 
   /** Nothing more is painted by itself: the canvas is gone. */
@@ -156,7 +248,8 @@ export class Painter {
     const drawn = `${tile} ${left} ${top} ${right} ${bottom}`
     if (drawn === this.drawn) return this.fill(window)
     this.drawn = drawn
-    const { level, pieces } = this.picture.pieces({ x: left * tile, y: top * tile, width: (right - left) * tile, height: (bottom - top) * tile }, zoom)
+    this.inTiles = { x: left * tile, y: top * tile, width: (right - left) * tile, height: (bottom - top) * tile }
+    const { level, pieces } = this.picture.pieces(this.inTiles, zoom)
     const inSight = new Set(pieces.map(({ id }) => id))
     for (const id of [...this.shown.keys()]) if (!inSight.has(id)) this.drop(id)
     this.level = level
@@ -170,6 +263,8 @@ export class Painter {
       .map(({ at }) => at)
     this.fill(window)
     this.more()
+    // Other tiles, or another level: what is otherwise is said anew against them.
+    if (this.held) this.hold(this.held)
   }
 
   /** Whatever is in the window and not in the page is painted at once: nobody sees a hole. */
@@ -202,6 +297,7 @@ export class Painter {
       while (over < elements.length && !elements[over]) over++
       this.host.insertBefore(element, elements[over] ?? null)
     }
+    if (this.held) this.place(pieces[at]!.id, element)
     elements[at] = element
     this.shown.set(pieces[at]!.id, { element, level })
   }

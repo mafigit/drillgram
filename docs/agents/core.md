@@ -110,8 +110,9 @@ some 3 s, so it would have to be made with the build.
 Behind `VITE_CORE_CANVAS=1`, beside `VITE_CORE_LOG` and free of it: off in every build that ships and
 in `e2e/serve`, on in `e2e/serve-browser`, for J189. Such a build holds the canvas build too
 ([Three builds](#three-builds)), and so does a viewer built with it. With `VITE_CORE_LOG` the open log
-goes on in it once it is there. No canvas takes it yet: it is for the painter's `LivePicture`
-([below](#the-picture-of-a-live-canvas-116-119)) and the editor's session.
+goes on in it once it is there. With `VITE_DISPLAY_CANVAS=1` as well, the canvas that paints takes its
+picture ([below](#the-picture-of-a-live-canvas-116-119)) and a session from it: the editor is on it, and
+cards are moved by it (apps/web `components/canvas/PaintedCanvas.vue`).
 
 - **`src/lib/coreCanvas.ts`**: `startCanvas(log)`, called by `OpenWorkspace.vue` once it is there, waits
   until the diagram is painted, the page loaded and the browser quiet (`afterDrawn` in
@@ -131,7 +132,8 @@ goes on in it once it is there. No canvas takes it yet: it is for the painter's 
 - **It is in nobody's way.** The page draws by itself as without it. A file that does not come is no
   card: the page goes on so, and the next diagram opened asks again. Home asks for nothing.
 - **Not in the offline copy**, which takes 2 MiB of a file (`globIgnores` in `vite.config.ts`). A later
-  visit has it from what the browser keeps of the site.
+  visit has it from what the browser keeps of the site. Where diagrams are edited by it, in a build with
+  `VITE_DISPLAY_CANVAS`, it is: files up to 5 MiB are then.
 - Both files load by one code, `lib/coreArriving.ts` (once, what is said, a broken file fetched anew),
   and `lib/canvasFile.none.ts` stands in for `lib/canvasFile.ts` in a build without the flag. The
   JavaScript of it (`js/canvasCore.ts`, about 3 kB with gzip) comes with it and not with the page's first;
@@ -2151,9 +2153,9 @@ nothing is left out of the comparison.
 What the web's canvas is painted from where it leaves Vue Flow: the display list's items, but
 in pieces that say what they belong to, and with what only a canvas shows. The reference is
 `pictureOfView` (apps/web `scene/picture.ts`), the core's `src/display/picture.rs`. It is
-painted by apps/web `components/canvas/painter.ts`, in the viewer behind `VITE_DISPLAY_CANVAS`, as the
-web makes it: the painter asks a `LivePicture` (`livePicture.ts`), whose two calls are `keep` and
-`pieces` below, so that the core can take the page's place there. Through the boundary as `picture` (`js/index.ts`: `pictureOf`), asked as
+painted by apps/web `components/canvas/painter.ts` behind `VITE_DISPLAY_CANVAS`, as the
+web makes it, and by the core where the editor is on it: the painter asks a `LivePicture`
+(`livePicture.ts`), whose two calls are `keep` and `pieces` below, so the core takes the page's place there. Through the boundary as `picture` (`js/index.ts`: `pictureOf`), asked as
 `display_list` is, both measures alike. The export's list is made by the same painters
 (`Drawing.live` unset) and says none of it.
 

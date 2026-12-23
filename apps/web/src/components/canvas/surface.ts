@@ -14,6 +14,8 @@ export interface Placed {
   position: { x: number; y: number }
   width?: unknown
   height?: unknown
+  /** As large as it came out on the page. */
+  measured?: { width?: number; height?: number }
   hidden?: boolean
   selected?: boolean
   data?: unknown
@@ -58,6 +60,13 @@ export function useCanvasSurface(): CanvasSurface {
   const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
   const { transform, dimensions, vueFlowRef, minZoom, maxZoom } = storeToRefs(useVueFlowStore())
   return { root: vueFlowRef, transform, dimensions, minZoom, maxZoom, getNodes, getNode, setViewport, setCenter, zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), fitView }
+}
+
+/** A point of the window as one of the diagram. */
+export function pointAt({ root, transform }: CanvasSurface, { x, y }: { x: number; y: number }) {
+  const { left = 0, top = 0 } = root.value?.getBoundingClientRect() ?? {}
+  const [ox, oy, zoom] = transform.value
+  return { x: (x - left - ox) / zoom, y: (y - top - oy) / zoom }
 }
 
 /** The camera of a canvas as a view. */

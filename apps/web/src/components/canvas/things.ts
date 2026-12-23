@@ -5,6 +5,8 @@
 
 /** The canvas itself, the element whose edges are its own. */
 export const CANVAS_SELECTOR = ':is(.vue-flow, .display-canvas)'
+/** What the camera moves: its transform is the view. */
+export const CAMERA_SELECTOR = ':is(.vue-flow__viewport, .canvas-camera)'
 export const CARD_SELECTOR = ':is(.vue-flow__node, .canvas-card)'
 /** What holds the cards. */
 export const CARDS_SELECTOR = ':is(.vue-flow__nodes, .canvas-cards)'
@@ -12,6 +14,9 @@ export const LINE_SELECTOR = ':is(.vue-flow__edge, .canvas-line)'
 
 /** A card on the page, by its id. */
 export const cardOf = (id: string, within: ParentNode = document) => within.querySelector<HTMLElement>(`${CARD_SELECTOR}[data-id="${CSS.escape(id)}"]`) ?? undefined
+
+/** The bare canvas and what stands on it, not what lies over them: a panel, the minimap. */
+export const GROUND_SELECTOR = ':is(.vue-flow__pane, .vue-flow__node, [data-testid="canvas-pane"])'
 
 /** What a canvas paints that is no element for each thing: it says nothing and takes no press. */
 export const PAINTING_SELECTOR = '.canvas-painting'

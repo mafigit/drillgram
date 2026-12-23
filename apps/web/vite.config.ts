@@ -30,6 +30,8 @@ const core = !viewer && (process.env.VITE_CORE_LOG === '1' || process.env.VITE_C
  * In any other `src/lib/canvasFile.none.ts` stands in its file's place.
  */
 const canvas = process.env.VITE_CORE_CANVAS === '1' || process.env.VITEST !== undefined
+/** A diagram is edited by it (lib/displayCanvas.ts): without a network too, then. */
+const edits = process.env.VITE_CORE_CANVAS === '1' && process.env.VITE_DISPLAY_CANVAS === '1'
 
 /** `embed.js` as it is, under that name: a page of somebody else's loads it by its address. */
 const embed = (): Plugin => ({
@@ -112,8 +114,9 @@ export default defineConfig({
         directoryIndex: '',
         // The icon library is thousands of files: only the icons a diagram shows are kept for
         // offline use, as they are fetched.
-        // The core's canvas build is past the 2 MiB, and a page draws without it (lib/coreCanvas.ts).
-        globIgnores: ['tech-icons/**', 'assets/drillgram_canvas-*.wasm'],
+        // The core's canvas build is past the 2 MiB: in the copy only where a diagram is edited by it.
+        globIgnores: ['tech-icons/**', ...(edits ? [] : ['assets/drillgram_canvas-*.wasm'])],
+        ...(edits && { maximumFileSizeToCacheInBytes: 5 * 2 ** 20 }),
         runtimeCaching: [
           {
             // The server's own addresses are not the app's: single sign-on sends the browser

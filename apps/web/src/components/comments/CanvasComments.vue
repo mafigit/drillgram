@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
 import { useEventListener } from '@vueuse/core'
-import { storeToRefs, useVueFlowStore } from '@xyflow/vue'
 import type { Point } from '@drillgram/model'
 import CommentCard from './CommentCard.vue'
 import { placeFloating } from '../canvas/floating'
+import { pointAt, useCanvasSurface } from '../canvas/surface'
+import { CARD_SELECTOR } from '../canvas/things'
 import { initialOf, pinColour } from './author'
 import type { Comments } from './useComments'
 
@@ -14,7 +15,8 @@ import type { Comments } from './useComments'
 // drag). The card of the open one floats beside its pin.
 const props = defineProps<{ comments: Comments }>()
 
-const { transform, vueFlowRef } = storeToRefs(useVueFlowStore())
+const surface = useCanvasSurface()
+const { root, transform } = surface
 
 /** A point of the diagram on the screen, from the canvas' top left corner. */
 const onScreen = (at: Point): Point => {
@@ -34,20 +36,18 @@ const draft = computed(() => {
 })
 
 // Placing: the click lands on a card or on the canvas, not on a panel over it.
-watchEffect(() => vueFlowRef.value?.classList.toggle('is-commenting', props.comments.placing.value))
+watchEffect(() => root.value?.classList.toggle('is-commenting', props.comments.placing.value))
 useEventListener(
-  vueFlowRef,
+  root,
   'click',
   (event: MouseEvent) => {
     if (!props.comments.placing.value) return
     const target = event.target as Element
-    if (target.closest('.vue-flow__panel, .vue-flow__minimap, .comment-pin')) return
+    if (target.closest('.vue-flow__panel, .vue-flow__minimap, .canvas-minimap, .comment-pin')) return
     event.stopPropagation()
     event.preventDefault()
-    const canvas = vueFlowRef.value!.getBoundingClientRect()
-    const [x, y, zoom] = transform.value
-    const at = { x: (event.clientX - canvas.left - x) / zoom, y: (event.clientY - canvas.top - y) / zoom }
-    const card = target.closest('.vue-flow__node')?.getAttribute('data-id') ?? undefined
+    const at = pointAt(surface, { x: event.clientX, y: event.clientY })
+    const card = target.closest(CARD_SELECTOR)?.getAttribute('data-id') ?? undefined
     props.comments.place(at, { x: event.clientX, y: event.clientY }, card)
   },
   { capture: true },
@@ -172,7 +172,9 @@ const close = () => (props.comments.opened.value = undefined)
 /* "Comment" is pressed: a click places one, on the canvas or a card. */
 .vue-flow.is-commenting .vue-flow__pane,
 .vue-flow.is-commenting .vue-flow__node,
-.vue-flow.is-commenting .vue-flow__node * {
+.vue-flow.is-commenting .vue-flow__node *,
+.display-canvas.is-commenting [data-testid='canvas-pane'],
+.display-canvas.is-commenting [data-testid='canvas-pane'] * {
   cursor: crosshair !important;
 }
 </style>

@@ -7,7 +7,7 @@ import type { Box, Piece } from '../../scene/picture'
 import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import type { Handle, HandleOf } from './handles'
-import { openSignOf, runsOf, signsOf, wordsOf } from './pieceWords'
+import { openSignOf, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_HINTS, hintsLabel } from './types'
 import type { ObjectNode } from './types'
 import { writtenLook, writtenOn } from './writtenText'
@@ -35,8 +35,10 @@ const props = defineProps<{
   keys: string
   /** What the frame of an opened box says while nothing is inside. */
   empty?: string
+  /** Nothing is changed here now: what would is off. */
+  frozen?: boolean
 }>()
-const emit = defineEmits<{ group: [id: string, also: boolean] }>()
+const emit = defineEmits<{ group: [id: string, also: boolean]; part: [piece: Piece, part: 'open' | 'pin', event: MouseEvent] }>()
 
 const actions = inject(CANVAS_ACTIONS)
 const decisions = inject(CANVAS_DECISIONS)
@@ -108,15 +110,6 @@ function writtenOf(id: string, { of }: Piece) {
 /** A block of code the focus has left stands as it is painted, also where it was still on its way. */
 const unscrolled = ({ target }: Event) => target !== document.activeElement && (target as Element).scrollTo(0, 0)
 
-/** Where a frame's name is painted, with its kind under it. */
-function titleOf(piece: Piece): Box {
-  const [title, type] = wordsOf(piece)
-  if (!title) return piece.rect!
-  const [a, b] = [title.box, type?.box ?? title.box]
-  const left = Math.min(a.x, b.x)
-  return { x: left, y: a.y, width: Math.max(a.x + a.width, b.x + b.width) - left, height: b.y + b.height - a.y }
-}
-
 // The menu of a card is drawn for the one under the pointer and those selected: it shows on no other.
 const pointed = ref<string>()
 const onOver = (event: PointerEvent) => event.pointerType !== 'touch' && (pointed.value = (event.target as Element).closest<HTMLElement>('.canvas-card')?.dataset.id ?? pointed.value)
@@ -131,7 +124,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
 
 <template>
   <!-- The frames say their names; the opened box's takes the focus while nothing is inside. -->
-  <div v-for="{ piece, handle: is, rect, words } in frames" :key="piece.id" class="absolute" :class="piece.of === 'frame' && 'canvas-frame'" :data-testid="piece.of === 'frame' ? 'boundary' : 'enclosing'" :tabindex="piece.of === 'frame' ? -1 : undefined" v-bind="said(is, '')" :style="boxed(rect)">
+  <div v-for="{ piece, handle: is, rect, words } in frames" :key="piece.id" :data-for="piece.id" class="absolute" :class="piece.of === 'frame' && 'canvas-frame'" :data-testid="piece.of === 'frame' ? 'boundary' : 'enclosing'" :tabindex="piece.of === 'frame' ? -1 : undefined" v-bind="said(is, '')" :style="boxed(rect)">
     <p class="canvas-words" :data-testid="piece.of === 'frame' ? 'boundary-name' : 'enclosing-name'">{{ words }}</p>
     <p v-if="piece.of === 'frame' && empty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: px(FRAME.top + 2), left: px(FRAME.side), right: px(FRAME.side) }">{{ empty }}</p>
   </div>
@@ -141,6 +134,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
       v-for="{ id, piece, handle: is, d, label } in lines"
       :key="piece.id"
       v-memo="[piece, is.role, chosen.has(id)]"
+      :data-for="piece.id"
       class="canvas-line"
       :class="{ selected: chosen.has(id), 'is-held': is.pointer }"
       v-bind="{ ...said(is, 'line-keys'), ...dataOf(piece) }"
@@ -160,6 +154,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
     :is="is.role === 'button' ? 'button' : 'div'"
     v-for="{ id, piece, handle: is, at } in groups"
     :key="piece.id"
+    :data-for="piece.id"
     :type="is.role === 'button' ? 'button' : undefined"
     class="absolute z-10 rounded-md"
     :class="is.pointer && 'hover:bg-accent/40 pointer-events-auto'"
@@ -172,7 +167,8 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
     <div
       v-for="{ id, piece, handle: is, rect, words, signs, opens } in cards"
       :key="piece.id"
-      v-memo="[piece, is.role, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, decisions?.get(id), hints?.get(id), actions?.umlView.value]"
+      v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, decisions?.get(id), hints?.get(id), actions?.umlView.value]"
+      :data-for="piece.id"
       class="canvas-card absolute"
       :class="{ selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer }"
       :aria-roledescription="is.role === 'group' ? 'node' : undefined"
@@ -181,7 +177,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
       :style="boxed(rect)"
     >
       <!-- A note stuck on a card: taken off it only where it can be changed. -->
-      <button v-if="nodes.get(id)?.data.stuckOn !== undefined" type="button" disabled class="canvas-pin absolute -top-2.5 left-1/2 size-6 -translate-x-1/2" :aria-label="`Stuck on ${nodes.get(id)!.data.stuckOn}`" :title="`Stuck on ${nodes.get(id)!.data.stuckOn}: it goes where that goes`" />
+      <button v-if="nodes.get(id)?.data.stuckOn !== undefined" type="button" :disabled="frozen ?? false" class="canvas-pin absolute -top-2.5 left-1/2 size-6 -translate-x-1/2" :aria-label="`Stuck on ${nodes.get(id)!.data.stuckOn}`" :title="`Stuck on ${nodes.get(id)!.data.stuckOn}: it goes where that goes${frozen ? '' : '. Press to take it off'}`" @click="(event: MouseEvent) => emit('part', piece, 'pin', event)" />
       <span v-for="(sign, i) in signs" :key="i" class="absolute z-1" :role="sign.name === undefined ? undefined : 'img'" :aria-label="sign.name" :title="sign.title" :style="boxed(sign.box, rect)" />
       <template v-for="(block, i) in words" :key="i">
         <ul v-if="'rows' in block" class="canvas-words" :aria-label="block.name" :style="boxed(block.box, rect)">
@@ -197,7 +193,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
         </template>
         <p v-else class="canvas-words" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
       </template>
-      <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :aria-label="opens" :title="opens" @click="actions?.open(id)" />
+      <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
       <Button v-if="nodes.get(id)?.data.svg" variant="outline" size="xs" class="card-convert absolute top-full left-1/2 z-10 mt-[5px] -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm" :title="actions?.frozenWhy?.value ?? (actions?.locked.value ? 'Unlock the diagram to convert it' : 'Make it a shape of ours: pick which')" :disabled="actions?.locked.value" @click.stop="actions?.changeKind(id)" @dblclick.stop>
         <ShapesIcon aria-hidden="true" />
         Convert to Drillgram shape

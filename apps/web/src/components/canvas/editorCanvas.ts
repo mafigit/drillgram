@@ -1,9 +1,15 @@
-import type { Held } from '../../session/drag'
+import type { Workspace } from '@drillgram/model'
+import type { Held, Placed } from '../../session/drag'
+import type { TagLens } from '../../scene/reader'
+import type { Piece } from '../../scene/picture'
+import type { SceneInput } from '../../scene/scene'
+import type { PictureHit } from '@drillgram/core'
+import type { CanvasPlace } from '../../lib/onCanvas'
 import type { ConnectionEdge, ObjectNode } from './types'
 
 // How the editor (DiagramEditor.vue) and the canvas it stands on speak to each other (#119): one way
 // for every canvas. There are two, a component each, picked in one place: Vue Flow's (FlowCanvas.vue)
-// and the one that paints a picture (DisplayCanvas.vue, behind a build flag, lib/displayCanvas.ts).
+// and the one that paints a picture (PaintedCanvas.vue, behind a build flag, lib/displayCanvas.ts).
 // What only one of them needs is made in that one.
 //
 // A canvas owns what a hand does on it: the camera, which card is under a press, what is held. The
@@ -26,6 +32,54 @@ export interface CanvasGiven {
   maxZoom: number
 }
 
+/** The view as it is seen, for a canvas that makes its picture itself. Vue Flow's is given it drawn, as cards and lines. */
+export interface CanvasSeen {
+  /** With the view opened in it. */
+  workspace: Workspace
+  view: string
+  lens: TagLens
+  notesHidden: boolean
+  /** The rest of what the page's own picture takes, asked for only where the page draws. */
+  input: () => SceneInput
+  /** The routes the page's engine laid, of the lines and of those to the frame, of cards held for where they would land. */
+  routes: SceneInput['routes']
+  frameRoutes: SceneInput['frameRoutes']
+  /** The icons there are: another one each time that is known better. */
+  icons: unknown
+}
+
+/** What a canvas that paints a picture is given beside. */
+export interface PictureGiven {
+  seen: CanvasSeen
+  /** The core with the open log in it (lib/onCanvas.ts), once it is there. Without, nothing on the canvas can be moved. */
+  place?: CanvasPlace
+  /** Nor does it come any more. */
+  gone?: boolean
+  icon: IconTold
+  /** What the frame of an opened box says while nothing is inside. */
+  empty?: string
+  /** What of the pieces that are no card and no line of the view is chosen (a message, a line to the frame), and of a flow that is played: the step that is on, what steps back. By the pieces' ids. */
+  marks?: CanvasMarked
+}
+export interface CanvasMarked {
+  chosen?: string
+  current?: string
+  faded: ReadonlySet<string>
+}
+/** What the page has of an icon: the URL of its picture, its title, how wide it is for its height. */
+export interface IconTold {
+  url: (name: string) => string | undefined
+  title: (name: string) => string
+  ratio: (name: string) => number | undefined
+}
+
+/**
+ * What a press means that does more than select a card or a line: `of` and `thing` say what it is on,
+ * `id` which piece of the picture. On a `part` of a card that has something to press ("open", "pin"), it
+ * is for that. `twice`: a second press on the same, which is for what this says.
+ */
+export type CanvasPick = Pick<NonNullable<PictureHit['hit']>, 'thing' | 'part'> & { id: string; of: Piece['of']; twice?: NonNullable<PictureHit['hit']>['twice'] | true; at: { x: number; y: number } }
+
 /** What a canvas tells. */
 export interface CanvasTold {
   /** The cards with others selected or, while a hand has them, elsewhere. */
@@ -42,6 +96,12 @@ export interface CanvasTold {
   menu: [at: { x: number; y: number }, card?: string]
   /** A line was drawn from one card to another, or to itself. */
   connect: [ends: { source: string; target: string }]
+  /** A press that does more than select (`CanvasPick`). Where each leads is the editor's to say. */
+  pick: [on: CanvasPick]
+  /** Where the one card in the hand would land; none: none is held any more, or several. The lines are laid for there. */
+  lands: [card: Placed | undefined]
+  /** Why nothing came of what a hand did, in words. */
+  refused: [why: string]
   /**
    * Vue Flow alone tells this and `dropped`, and both go with it: nothing else is to be built on them.
    * Cards are in the hand, `card` the one under it, and the editor works out where they land.

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from 'vue'
-import { useVueFlow } from '@xyflow/vue'
 import { CARD, STICKY_NOTE } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import { onToolDrop, toolDrag } from '../../composables/useToolDrag'
 import type { DragTool } from '../../composables/useToolDrag'
+import { pointAt, useCanvasSurface, viewOf } from './surface'
+import { GROUND_SELECTOR } from './things'
 
 // A button of the toolbar dragged onto the canvas: an outline of the card follows the pointer,
 // as big as the card will be at this zoom. Let go on the canvas, the card is wanted there.
@@ -13,13 +14,14 @@ const emit = defineEmits<{
   drop: [tool: DragTool, screen: Point, at: Point]
 }>()
 
-const { screenToFlowPosition, viewport } = useVueFlow()
+const surface = useCanvasSurface()
+const viewport = viewOf(surface)
 
 /** Over the canvas itself or a card on it, not over a panel or the toolbar above it. */
-const overCanvas = (at: Point) => document.elementFromPoint(at.x, at.y)?.closest('.vue-flow__pane, .vue-flow__node') != null
+const overCanvas = (at: Point) => document.elementFromPoint(at.x, at.y)?.closest(GROUND_SELECTOR) != null
 
 onBeforeUnmount(onToolDrop((tool, screen) => {
-  if (overCanvas(screen)) emit('drop', tool, screen, screenToFlowPosition(screen))
+  if (overCanvas(screen)) emit('drop', tool, screen, pointAt(surface, screen))
 }))
 
 const ghost = computed(() => {

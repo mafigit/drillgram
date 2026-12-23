@@ -11,7 +11,7 @@ import type { OnCanvas } from './onCanvas'
 // waits for it: the page draws as it does without, and then this comes, for a canvas to take its
 // picture and its session from (`core.pictures`, `core.sessions`). Where the log of the open
 // workspace is a core's (VITE_CORE_LOG), it goes on in this one then, and both are of the log itself
-// (onCanvas.ts). No canvas takes it yet.
+// (onCanvas.ts). The canvas that paints its picture takes both (components/canvas/PaintedCanvas.vue).
 
 // Behind whatever else the page still fetches. One that breaks is asked nothing more: the next
 // diagram opened gets a new one.
@@ -32,11 +32,12 @@ export const canvasState = canvas.state
 export const canvasThere: () => Promise<CanvasCore> = canvas.there
 
 /**
- * Without a network it is not to be had: it is not in the offline copy, whose files have a limit it
- * passes, and asked for all the same it would be an error on the console. Who needs it asks
- * `canvasThere`, which does not wait for this.
+ * Without a network it is not to be had where no diagram is edited by it: then it is not in the offline
+ * copy (vite.config.ts), and asked for all the same it would be an error on the console. Who needs it
+ * asks `canvasThere`, which does not wait for this.
  */
 async function network(): Promise<void> {
+  if (import.meta.env.VITE_DISPLAY_CANVAS === '1') return
   while (!navigator.onLine) await new Promise((resolve) => addEventListener('online', resolve, { once: true }))
 }
 

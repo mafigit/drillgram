@@ -143,8 +143,7 @@ import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
 import CanvasPanel from './canvas/CanvasPanel.vue'
 import { MIN_ZOOM, MIN_ZOOM_NARROW } from './canvas/fit'
-import { PagePicture, pageDraws } from './canvas/livePicture'
-import { CanvasMinimap, DisplayCanvas } from '../lib/displayCanvas'
+import { CanvasMinimap, PaintedCanvas } from '../lib/displayCanvas'
 import { namedInteractions } from './canvas/interactionNodes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -262,8 +261,9 @@ import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { frameEdges, framesOff, routeWithClearLabels } from './canvas/routeLabels'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
-import { handleToRead } from './canvas/handles'
-import { CANVAS_SELECTOR, CARD_SELECTOR, LINE_SELECTOR, cardOf } from './canvas/things'
+import DragMarks from './canvas/DragMarks.vue'
+import type { CanvasPick, CanvasSeen, IconTold } from './canvas/editorCanvas'
+import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LINE_SELECTOR, cardOf } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
@@ -1562,8 +1562,8 @@ function commitAdding() {
  * there is gone to (CanvasControls.vue `reveal`) and marked.
  */
 function placeSeen(event: WorkspaceEvent): SeenPlace {
-  const canvas = document.querySelector<HTMLElement>('.vue-flow')
-  const pane = canvas?.querySelector<HTMLElement>('.vue-flow__viewport')
+  const canvas = document.querySelector<HTMLElement>(CANVAS_SELECTOR)
+  const pane = canvas?.querySelector<HTMLElement>(CAMERA_SELECTOR)
   if (!canvas || !pane || typeof DOMMatrixReadOnly === 'undefined') return {}
   const matrix = new DOMMatrixReadOnly(getComputedStyle(pane).transform)
   const room = canvas.getBoundingClientRect()
@@ -2450,11 +2450,6 @@ const resize = ref<Resizing>()
 function resizingCard(objectId: string, box: (Point & Size) | undefined) {
   resize.value = box && resizing(view.value, objectId, box, resize.value)
 }
-/** How long the end marks of a gap are, across it. */
-const GAP_MARK = 12
-/** How far a guide reaches past the outermost cards, so it reads as a line and not as an edge. */
-const GUIDE_OVERSHOOT = 24
-
 /** The free place on the grid nearest to a wanted one, for a card that is not on the diagram yet. */
 function freePlaceNear(wanted: Point, size: Size = CARD, alsoTaken: readonly Box[] = []): Point {
   return freePlaceNearOf(opened(), engine.value, wanted, size, alsoTaken)
@@ -3944,7 +3939,7 @@ const { width: toolbarWidth, height: toolbarHeight } = useElementSize(toolbar, u
 // canvas, so that the view moves the cards under it clear of it (CanvasControls `cover`).
 const formCover = computed(() => {
   const bar = toolbar.value
-  const canvas = bar && addingKind.value && !floatAt.value && toolbarHeight.value > 0 ? document.querySelector<HTMLElement>('.vue-flow') : null
+  const canvas = bar && addingKind.value && !floatAt.value && toolbarHeight.value > 0 ? document.querySelector<HTMLElement>(CANVAS_SELECTOR) : null
   if (!bar || !canvas) return undefined
   const [at, room] = [bar.getBoundingClientRect(), canvas.getBoundingClientRect()]
   return { x: at.left - room.left, y: at.top - room.top, width: at.width, height: at.height }
@@ -4147,29 +4142,13 @@ function drawnView(): DiagramLayout {
 /** The icon library, for the names of the icons in the key; asked for only when a card has icons. */
 const iconLibrary = computed(() => (nodes.value.some((node) => node.data.icons.length > 0) ? useTechIcons().value : undefined))
 
-/**
- * The canvas that paints a view's picture (canvas/DisplayCanvas.vue, #105) in Vue Flow's place: in
- * the viewer, where nothing is changed, behind a build flag (lib/displayCanvas.ts).
- */
-const painted = DisplayCanvas !== undefined && readOnly
-const painting = painted ? new PagePicture() : undefined
-if (painting) {
-  // Not before all of this is set up: a picture asks for much that is made further down.
-  onBeforeMount(() =>
-    watch(
-      // The library too: which icons there are and their titles come with it, later than the diagram.
-      () => [workspace.value, viewId.value, sceneInput(), iconLibrary.value] as const,
-      async ([ws, view, input], _, onCleanup) => {
-        let stale = false
-        onCleanup(() => (stale = true))
-        const drawn = await pageDraws(ws, view, input, iconPictures.url)
-        if (!stale) painting.show(drawn)
-      },
-      { immediate: true },
-    ),
-  )
-}
-
+/** The canvas that paints a view's picture (canvas/PaintedCanvas.vue, #105, #119) stands in Vue Flow's place, behind a build flag (lib/displayCanvas.ts). */
+const painted = PaintedCanvas !== undefined
+/** What is seen, and how, for that canvas. */
+const seen = computed(
+  (): CanvasSeen => ({ workspace: workspace.value, view: viewId.value, lens: tagLens.value, notesHidden: notesHidden.value, input: sceneInput, routes: routes.value, frameRoutes: frameRoutes.value, icons: iconLibrary.value }),
+)
+const iconTold: IconTold = { url: iconPictures.url, title: editorPlatform.iconTitle ?? ((name) => name), ratio: (name) => editorPlatform.iconRatio?.(name) }
 /** What of the picture is chosen beside the cards and the lines, by its piece's id, and what a flow that is played has on and stepping back. */
 const paintedMarks = computed(() => {
   const item = interactionSelected.value ?? timingSelected.value
@@ -4183,9 +4162,13 @@ const paintedMarks = computed(() => {
     faded: new Set(played ? [...steps.filter((_, at) => at !== on).map(({ id }) => `message:${id}`), ...sequence.value!.lifelines.filter(({ id }) => id !== played.from && id !== played.to).map(({ id }) => `lifeline:${id}`)] : []),
   }
 })
-/** A piece of the picture is pressed that is no card and no line of the view. */
-function pickPiece({ id, of, thing }: Piece) {
-  if (of === 'frameLine') chooseFrameLine(id.slice('frameLine:'.length))
+/** A press on the painted canvas that does more than select (`CanvasPick`). */
+function onPick({ id, of, thing, part, twice, at }: CanvasPick) {
+  if (thing !== undefined && (part === 'open' || twice === 'open')) canvasActions.open(thing)
+  else if (thing !== undefined && part === 'pin') canvasActions.detach(thing)
+  else if (thing !== undefined && of === 'group') groupEditing.value = { id: thing, at }
+  else if (thing !== undefined && twice === 'form') canvasActions.edit(thing, at)
+  else if (of === 'frameLine') chooseFrameLine(id.slice('frameLine:'.length))
   else if (thing !== undefined && (of === 'stateChange' || of === 'constraint' || (of === 'message' && timingLaid.value))) selectTimingItem({ type: of, id: thing })
   else if (thing !== undefined && (of === 'fragment' || of === 'message')) selectInteractionItem({ type: of, id: thing })
 }
@@ -4637,8 +4620,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       >
         <!-- Vue Flow, or the canvas that paints the view's picture (canvas/editorCanvas.ts). -->
         <component
-          :is="painted ? DisplayCanvas : FlowCanvas"
-          v-bind="painting ? { picture: painting, handle: handleToRead, icon: iconPictures.url, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, onPick: pickPiece } : {}"
+          :is="PaintedCanvas ?? FlowCanvas"
+          v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks } : {}"
           v-model:nodes="nodes"
           :edges="edges"
           :frozen="frozen"
@@ -4652,6 +4635,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @ground="letGoOfItems"
           @band="onBand"
           @menu="openQuickMenu"
+          @pick="onPick"
+          @lands="(card: Placed | undefined) => (drag = card)"
+          @refused="showError"
           @held="onHeld"
           @dropped="onDropped"
         >
@@ -4907,11 +4893,10 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           </CanvasControls>
           <CanvasSelections v-if="sharing" :sharing="sharing" :view="viewId" />
           <CanvasPointers v-if="sharing" :sharing="sharing" :view="viewId" />
-          <CanvasToolDrop v-if="!painted" @drop="onToolDropped" />
+          <CanvasToolDrop @drop="onToolDropped" />
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
-          <CanvasComments v-if="!painted" :comments="comments" />
+          <CanvasComments :comments="comments" />
           <CanvasQuickMenu
-            v-if="!painted || quickMenuCard !== undefined"
             :items="quickMenuCard === undefined ? quickMenuItems : cardMenuItems"
             :open-at="quickMenuAt"
             @pick="onQuickMenuPick"
@@ -5201,79 +5186,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               >
                 {{ label.text }}
               </div>
-              <div
-                v-for="guide in hints.guides"
-                :key="`${guide.upright} ${guide.at} ${guide.from}`"
-                data-testid="alignment-guide"
-                class="pointer-events-none absolute top-0 left-0 bg-(--line-green)"
-                :style="
-                  guide.upright
-                    ? {
-                        transform: `translate(${guide.at}px, ${guide.from - GUIDE_OVERSHOOT}px)`,
-                        width: '1px',
-                        height: `${guide.to - guide.from + 2 * GUIDE_OVERSHOOT}px`,
-                      }
-                    : {
-                        transform: `translate(${guide.from - GUIDE_OVERSHOOT}px, ${guide.at}px)`,
-                        width: `${guide.to - guide.from + 2 * GUIDE_OVERSHOOT}px`,
-                        height: '1px',
-                      }
-                "
-              />
-              <div
-                v-for="gap in hints.gaps"
-                :key="`${gap.upright} ${gap.from}`"
-                data-testid="spacing-guide"
-                class="pointer-events-none absolute top-0 left-0 flex items-center justify-center border-(--line-green)"
-                :class="gap.upright ? 'border-y-2' : 'border-x-2'"
-                :style="
-                  gap.upright
-                    ? {
-                        transform: `translate(${gap.at - GAP_MARK / 2}px, ${gap.from}px)`,
-                        width: `${GAP_MARK}px`,
-                        height: `${gap.to - gap.from}px`,
-                      }
-                    : {
-                        transform: `translate(${gap.from}px, ${gap.at - GAP_MARK / 2}px)`,
-                        width: `${gap.to - gap.from}px`,
-                        height: `${GAP_MARK}px`,
-                      }
-                "
-              >
-                <div class="bg-(--line-green)" :class="gap.upright ? 'h-full w-0.5' : 'h-0.5 w-full'" />
-              </div>
-              <div
-                v-for="mark in hints.sizes"
-                :key="`${mark.upright} ${mark.at} ${mark.from}`"
-                data-testid="size-guide"
-                class="pointer-events-none absolute top-0 left-0 flex items-center justify-center border-(--line-green)"
-                :class="mark.upright ? 'border-y-2' : 'border-x-2'"
-                :style="
-                  mark.upright
-                    ? {
-                        transform: `translate(${mark.at - GAP_MARK / 2}px, ${mark.from}px)`,
-                        width: `${GAP_MARK}px`,
-                        height: `${mark.to - mark.from}px`,
-                      }
-                    : {
-                        transform: `translate(${mark.from}px, ${mark.at - GAP_MARK / 2}px)`,
-                        width: `${mark.to - mark.from}px`,
-                        height: `${GAP_MARK}px`,
-                      }
-                "
-              >
-                <div class="bg-(--line-green)" :class="mark.upright ? 'h-full w-0.5' : 'h-0.5 w-full'" />
-              </div>
-              <div
-                v-if="drag"
-                data-testid="drop-preview"
-                class="border-primary/70 bg-primary/5 pointer-events-none absolute rounded-xl border-2 border-dashed"
-                :style="{
-                  transform: `translate(${drag.place.x}px, ${drag.place.y}px)`,
-                  width: `${cardSize(view, drag.id).width}px`,
-                  height: `${cardSize(view, drag.id).height}px`,
-                }"
-              />
+              <DragMarks :lands="drag && { ...drag.place, ...cardSize(view, drag.id) }" :guides="hints.guides" :gaps="hints.gaps" :sizes="hints.sizes" />
           </template>
         </component>
       </div>

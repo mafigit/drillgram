@@ -69,7 +69,7 @@ export function changed(before: readonly Piece[], { gone, put }: Changes, pieces
 }
 
 /** Whether a piece paints anything in this part of the view. */
-export const reaches = (piece: Piece, area: Box): boolean =>
+export const reaches = (piece: Pick<Piece, 'box'>, area: Box): boolean =>
   piece.box.x < area.x + area.width && piece.box.x + piece.box.width > area.x && piece.box.y < area.y + area.height && piece.box.y + piece.box.height > area.y
 
 /** What of a picture is to be painted in a part of the view, a tile or what of it is seen. */

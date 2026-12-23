@@ -2,22 +2,27 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { Pen } from '../../export/itemElement'
-import type { Box, Piece } from '../../scene/picture'
+import type { Piece } from '../../scene/picture'
 import CanvasThings from './CanvasThings.vue'
 import { clickCounter, isDoubleTap } from './doubleTap'
 import type { Tap } from './doubleTap'
 import type { LivePicture } from './livePicture'
 import { ZOOM_STEP, centred, zoomed } from './camera'
 import { ALSO_SELECT, CARD_KEYS } from './editorCanvas'
-import type { CanvasGiven, CanvasTold } from './editorCanvas'
+import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editorCanvas'
 import type { View } from './fit'
 import { moved, touched, wheeled } from './gesture'
 import type { Hand } from './gesture'
+import type { Grip, Taking } from './grip'
 import type { HandleOf } from './handles'
+import { HeldThings } from './heldThings'
 import { Painter, markersIn, pageColour } from './painter'
+import type { Otherwise } from './painter'
+import { wordsOf } from './pieceWords'
+import { pressedTwice } from './pressedTwice'
 import { provideSurface } from './surface'
 import { LINE_SELECTOR } from './things'
-import { CANVAS_ACTIONS, CANVAS_FADED } from './types'
+import { CANVAS_FADED } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
 
 // A canvas that paints the picture of a view (livePicture.ts, #105), for reading a diagram: no Vue
@@ -25,29 +30,27 @@ import type { ConnectionEdge, ObjectNode } from './types'
 // wheel, the mouse and fingers by the rules in gesture.ts, which are Vue Flow's. Over the painting an
 // element for each card and line, for a press, the keyboard and a screen reader (CanvasThings.vue);
 // what a press or a key selects is as on Vue Flow's canvas, and said to the editor by its events.
+// It moves nothing: who can take a press before the view does (`take`), and says what is otherwise
+// while something is in a hand (`hold`; PaintedCanvas.vue). What is marked then comes in `moving`.
 // What stands on the canvas comes in the slot and finds the camera by `useCanvasSurface` (surface.ts).
 //
 // The camera is written to the page by hand, not by the template: a step of a pan renders nothing.
 const props = defineProps<
-  CanvasGiven & {
-    /** What is painted: empty while its fonts are on their way. */
-    picture: LivePicture
-    /** What each piece is to a hand, the keyboard and a screen reader; one without is painted only. */
-    handle: HandleOf
-    /** What the frame of an opened box says while nothing is inside. */
-    empty?: string
-    /** What of the pieces that are no card and no line of the view is chosen (a message, a line to the frame), and of a flow that is played: the step that is on, what steps back. By the pieces' ids. */
-    marks?: { chosen?: string; current?: string; faded: ReadonlySet<string> }
-    /** The URL of an icon's picture. */
-    icon: (name: string) => string | undefined
-  }
+  CanvasGiven &
+    Pick<PictureGiven, 'empty' | 'marks'> & {
+      /** What is painted: empty while its fonts are on their way. */
+      picture: LivePicture
+      /** What each piece is to a hand, the keyboard and a screen reader; one without is painted only. */
+      handle: HandleOf
+      /** The URL of an icon's picture. */
+      icon: (name: string) => string | undefined
+      /** What is on it can be moved: said on the page, for who tries. */
+      movable?: boolean
+      /** What a press takes hold of before the view does; nothing: the view goes with it. */
+      take?: (press: Taking) => Grip | undefined
+    }
 >()
-const emit = defineEmits<
-  CanvasTold & {
-    /** What is chosen by a press or a key and is no card and no line of the view. */
-    pick: [piece: Piece]
-  }
->()
+const emit = defineEmits<CanvasTold>()
 defineOptions({ inheritAttrs: false })
 
 const root = useTemplateRef<HTMLElement>('root')
@@ -73,11 +76,21 @@ const pen: Pen = {
 let painter: Painter | undefined
 /** All there is, in the picture's order, as it is drawn near: what stands over the painting (CanvasThings.vue). */
 const things = shallowRef<readonly Piece[]>([])
-const EVERYWHERE: Box = { x: -1e9, y: -1e9, width: 2e9, height: 2e9 }
 function paint() {
   if (!painter) return
   markers.value?.replaceChildren(...markersIn(document, painter.show(), pen))
-  things.value = props.picture.pieces(EVERYWHERE, 1).pieces
+  things.value = props.picture.things
+}
+/** What is otherwise while something of the picture is in a hand; nothing: all is as it is. */
+let heldThings: HeldThings | undefined
+let arrowheadsHeld: SVGElement[] = []
+function hold(now: Otherwise | undefined) {
+  for (const marker of arrowheadsHeld) marker.remove()
+  arrowheadsHeld = now ? markersIn(document, now.arrowheads, pen) : []
+  markers.value?.append(...arrowheadsHeld)
+  painter?.hold(now)
+  heldThings ??= new HeldThings(over.value!)
+  heldThings.hold(now)
 }
 /** Between the dots of the ground, and how wide one is, px of the diagram. */
 const GROUND = { gap: 24, dot: 1.5 }
@@ -87,6 +100,8 @@ const GROUND = { gap: 24, dot: 1.5 }
 // many once the view rests, and so many a frame. Until then they grow and shrink with their card.
 const RESTS = 150
 let hand: Hand | undefined
+/** What holds what was pressed, in place of the view (`take`). */
+let grip: Grip | undefined
 const A_FRAME = 500
 const FEW = 100
 const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-line-hit' : '.canvas-open'
@@ -109,7 +124,7 @@ const sized = () => over.value?.querySelectorAll<HTMLElement | SVGElement>(SIZED
 function size() {
   sizeStop()
   // Not under a press: what it went down on is what it is let go of.
-  if (hand) return sizeSoon()
+  if (hand || grip) return sizeSoon()
   sizeFocus()
   const waiting = [...sized()]
   const some = () => {
@@ -124,7 +139,7 @@ function sizeStop() {
 }
 function sizeSoon() {
   sizeStop()
-  if (!hand && sized().length <= FEW) size()
+  if (!hand && !grip && sized().length <= FEW) size()
   else resting = setTimeout(size, RESTS)
 }
 onBeforeUnmount(sizeStop)
@@ -230,9 +245,16 @@ provideSurface({
   zoomOut: () => zoomBy(1 / ZOOM_STEP),
 })
 
+defineExpose({
+  camera,
+  dimensions,
+  hold,
+  /** The view moves by so many px of the canvas. */
+  pan: ({ x, y }: { x: number; y: number }) => void (camera.value = { ...camera.value, x: camera.value.x + x, y: camera.value.y + y }),
+})
+
 // Selecting, as Vue Flow does it: a press on a card selects it alone, with a key held it adds it or
 // takes it out; one on a line chooses it; one on neither lets all go.
-const actions = inject(CANVAS_ACTIONS)
 const KEYS: Record<string, 'ctrlKey' | 'metaKey' | 'shiftKey'> = { Control: 'ctrlKey', Meta: 'metaKey', Shift: 'shiftKey' }
 const adds = (event: MouseEvent | KeyboardEvent) => props.several || ALSO_SELECT.some((key) => event[KEYS[key]!])
 function selectCards(wanted: (node: ObjectNode) => boolean) {
@@ -262,19 +284,35 @@ function onClick(event: MouseEvent) {
   const pick = pickIn(event)
   if (card !== undefined) {
     selectCard(card, adds(event))
-    if (secondTap(event)) openByPress(event)
+    if (secondTap(event)) pressTwice(event)
   } else if (line !== undefined) emit('line', line, true)
-  else if (pick) emit('pick', pick)
+  else if (pick) emit('pick', picked(pick, event))
   else {
     letGo()
     emit('ground')
   }
 }
-/** A double-click opens a box with parts (J123), but on a button or a link of its card. */
-function openByPress(event: MouseEvent) {
-  const id = cardIn(event)?.dataset.id
-  const data = id === undefined ? undefined : byId.value.get(id)?.data
-  if (data?.opens && data.parts > 0 && !(event.target as Element).closest('button, a')) actions?.open(id!)
+const picked = ({ id, of, thing }: Piece, at: MouseEvent, more: Pick<CanvasPick, 'part' | 'twice'> = {}): CanvasPick => ({ id, of, ...(thing !== undefined && { thing }), at: { x: at.clientX, y: at.clientY }, ...more })
+/** The piece of a card, a line or the name of a frame an event is on. */
+const pieceIn = (event: Event) => {
+  const id = (event.target as Element).closest('[data-for]')?.getAttribute('data-for')
+  return id ? things.value.find((piece) => piece.id === id) : undefined
+}
+/** Whether an event is on the name of a card, where it is painted. */
+function onName(event: MouseEvent, piece: Piece): boolean {
+  const { x, y } = onCanvas(event)
+  const view = camera.value
+  const at = { x: (x - view.x) / view.zoom, y: (y - view.y) / view.zoom }
+  return wordsOf(piece).some(({ part, box }) => part === 'title' && at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height)
+}
+/** A second press on the same (J123), but on a button or a link of a card: to open it, or to write on it. */
+function pressTwice(event: MouseEvent) {
+  const piece = pieceIn(event)
+  if (!piece || (event.target as Element).closest('button:not([data-for]), a')) return
+  const data = byId.value.get(piece.thing ?? '')?.data
+  const name = data !== undefined && onName(event, piece)
+  const twice = data ? pressedTwice(data, { name, locked: props.frozen ?? false }) : props.frozen || !['line', 'group'].includes(piece.of) ? undefined : 'form'
+  if (twice) emit('pick', picked(piece, event, { twice, ...(name && { part: 'title' }) }))
 }
 // Two taps of a finger, for which WebKit sends no double-click (doubleTap.ts).
 const clicks = clickCounter()
@@ -303,7 +341,8 @@ function onKey(event: KeyboardEvent) {
   const [card, line, pick] = [cardIn(event), lineIn(event), pickIn(event)]
   if (pick && ['Enter', ' '].includes(event.key)) {
     event.preventDefault()
-    emit('pick', pick)
+    const { left, top } = on.getBoundingClientRect()
+    emit('pick', picked(pick, new MouseEvent('click', { clientX: left, clientY: top })))
   }
   if (!['Enter', ' ', 'Escape'].includes(event.key) || (card !== on && !on.matches(LINE_SELECTOR))) return
   const wanted = event.key !== 'Escape'
@@ -359,6 +398,36 @@ function hands(what: 'down' | 'move' | 'up', fingers: { id: number; x: number; y
 }
 const MOUSE = -1
 let pressed: { x: number; y: number } | undefined
+/** What a press takes, if anything takes it: not one on what is to press of a card. */
+function taken(event: Event, at: { x: number; y: number }): Grip | undefined {
+  if (!props.take || (event.target as Element).closest('button, a, input, textarea, select')) return undefined
+  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: cardIn(event)?.dataset.id })
+}
+/** The click that ends a pan or a drag presses nothing. */
+function noClick() {
+  const nothing = (click: MouseEvent) => click.stopPropagation()
+  window.addEventListener('click', nothing, { capture: true })
+  setTimeout(() => window.removeEventListener('click', nothing, { capture: true }))
+}
+function letGoOfGrip(how: 'cancel' | { x: number; y: number }) {
+  const before = grip
+  grip = undefined
+  if (how === 'cancel') before?.cancel()
+  else before?.drop(how)
+}
+// Escape puts back what is in the hand, before any key of the editor's.
+useEventListener(
+  window,
+  'keydown',
+  (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !grip) return
+    event.stopPropagation()
+    letGoOfGrip('cancel')
+  },
+  { capture: true },
+)
+useEventListener(window, 'blur', () => letGoOfGrip('cancel'))
+onBeforeUnmount(() => letGoOfGrip('cancel'))
 useEventListener(pane, 'mousedown', (event: MouseEvent) => {
   // The left button and the wheel's.
   if (event.button > 1 || event.ctrlKey) return
@@ -366,29 +435,66 @@ useEventListener(pane, 'mousedown', (event: MouseEvent) => {
   if (event.button === 1) event.preventDefault()
   pressed = onCanvas(event)
   held.value = true
-  hands('down', [{ id: MOUSE, ...pressed }])
+  grip = event.button === 0 ? taken(event, pressed) : undefined
+  if (grip) stop()
+  else hands('down', [{ id: MOUSE, ...pressed }])
 })
-useEventListener(window, 'mousemove', (event: MouseEvent) => held.value && hands('move', [{ id: MOUSE, ...onCanvas(event) }]))
+useEventListener(window, 'mousemove', (event: MouseEvent) => {
+  if (grip) grip.move(onCanvas(event))
+  else if (held.value) hands('move', [{ id: MOUSE, ...onCanvas(event) }])
+})
 useEventListener(window, 'mouseup', (event: MouseEvent) => {
   if (!held.value) return
   held.value = false
+  letGoOfGrip(onCanvas(event))
   hands('up', [])
-  // The click that ends a pan presses nothing.
-  if (pressed && moved(pressed, onCanvas(event))) {
-    const nothing = (click: MouseEvent) => click.stopPropagation()
-    window.addEventListener('click', nothing, { capture: true })
-    setTimeout(() => window.removeEventListener('click', nothing, { capture: true }))
-  }
+  if (pressed && moved(pressed, onCanvas(event))) noClick()
 })
 const fingersOf = (event: TouchEvent) => [...event.touches].filter(({ target }) => target instanceof Node && pane.value?.contains(target)).map((touch) => ({ id: touch.identifier, ...onCanvas(touch) }))
-useEventListener(pane, 'touchstart', (event: TouchEvent) => hands('down', fingersOf(event)), { passive: true })
-useEventListener(pane, 'touchmove', (event: TouchEvent) => hands('move', fingersOf(event)), { passive: true })
-useEventListener(pane, ['touchend', 'touchcancel'], (event: TouchEvent) => hands('up', fingersOf(event)), { passive: true })
+/** Where the finger is that holds on to something. */
+let fingerAt = { x: 0, y: 0 }
+useEventListener(
+  pane,
+  'touchstart',
+  (event: TouchEvent) => {
+    const fingers = fingersOf(event)
+    // A second finger is for the view: what the first held goes back.
+    if (grip) letGoOfGrip('cancel')
+    else if (fingers.length === 1 && !hand) {
+      pressed = fingerAt = { x: fingers[0]!.x, y: fingers[0]!.y }
+      grip = taken(event, fingerAt)
+    }
+    if (grip) stop()
+    else hands('down', fingers)
+  },
+  { passive: true },
+)
+useEventListener(
+  pane,
+  'touchmove',
+  (event: TouchEvent) => {
+    const fingers = fingersOf(event)
+    if (!grip) return hands('move', fingers)
+    if (fingers[0]) fingerAt = { x: fingers[0].x, y: fingers[0].y }
+    grip.move(fingerAt)
+  },
+  { passive: true },
+)
+useEventListener(
+  pane,
+  ['touchend', 'touchcancel'],
+  (event: TouchEvent) => {
+    if (!grip) return hands('up', fingersOf(event))
+    if (pressed && moved(pressed, fingerAt)) noClick()
+    letGoOfGrip(event.type === 'touchend' ? fingerAt : 'cancel')
+  },
+  { passive: true },
+)
 </script>
 
 <template>
   <!-- Clipped, not hidden: a hidden overflow scrolls to what takes the focus, beside the camera. -->
-  <div ref="root" class="display-canvas relative size-full overflow-clip">
+  <div ref="root" :data-movable="movable || undefined" class="display-canvas relative size-full overflow-clip">
     <span :id="`${id}-keys`" hidden>{{ CARD_KEYS['node.a11yDescription.default'] }}</span>
     <div
       ref="pane"
@@ -396,7 +502,7 @@ useEventListener(pane, ['touchend', 'touchcancel'], (event: TouchEvent) => hands
       :class="held ? 'cursor-grabbing' : 'cursor-grab'"
       data-testid="canvas-pane"
       @click="onClick"
-      @dblclick="openByPress"
+      @dblclick="pressTwice"
       @contextmenu="onContextMenu"
       @keydown="onKey"
       @focusin="onFocusIn"
@@ -412,8 +518,9 @@ useEventListener(pane, ['touchend', 'touchcancel'], (event: TouchEvent) => hands
           <g ref="host" />
         </svg>
         <div ref="over">
-          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" @group="(id, also) => emit('frame', id, also)" />
+          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" @group="(id, also) => emit('frame', id, also)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
         </div>
+        <slot name="moving" />
       </div>
     </div>
     <slot />

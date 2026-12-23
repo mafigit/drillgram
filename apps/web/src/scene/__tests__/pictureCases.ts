@@ -210,6 +210,20 @@ export const PICTURE_CASES: PictureCase[] = [
     icons: ['postgresql'],
   },
   {
+    why: 'boxes in the outline of what they are, their keywords over their name, a node with how many there are of it',
+    workspace: workspaceOf(
+      [
+        box('Server', { kind: 'deploymentNode', technology: 'Linux', instances: '4', description: 'In the cellar.' }),
+        box('Runtime', { uml: { metaclass: 'ExecutionEnvironment' }, shape: 'cube', description: 'Runs them.' }),
+        box('Orders', { uml: { metaclass: 'Package', stereotypes: ['domain', 'aStereotypeThatIsLongerThanItsFolderIsWide'] }, shape: 'folder' }),
+        box('Stop', { sysml: { metaclass: 'SendActionUsage' }, shape: 'tag' }),
+      ],
+      [],
+      { view: { sizes: Object.fromEntries(['Server', 'Runtime', 'Orders', 'Stop'].map((id) => [id, { width: 220, height: 140 }])) } },
+    ),
+    view: ROOT_VIEW_ID,
+  },
+  {
     why: 'icons nobody has a picture of, an icon node without one, and icons on a classifier and a code element',
     workspace: workspaceOf([
       box('Two', { icons: ['redis', 'gone'] }),
@@ -389,6 +403,7 @@ function faultsOf(piece: Piece): string[] {
   for (const { item, x, y } of itemsIn(piece.items)) {
     if (item.type === 'text') {
       const { width, links = [], full } = item
+      if (item.middle) faults.push(`${piece.id}: "${item.text}" stands by its middle, which every font has elsewhere`)
       if (width === undefined) faults.push(`${piece.id}: "${item.text}" has no width`)
       if (full === item.text) faults.push(`${piece.id}: "${item.text}" says it is cut and is not`)
       for (const link of links) if (link.from < 0 || link.from >= link.to || link.to > item.text.length || link.x < 0 || link.x + link.width > width! + 0.01 || link.href === '') faults.push(`${piece.id}: a link out of "${item.text}": ${JSON.stringify(link)}`)

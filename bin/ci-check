@@ -18,7 +18,7 @@
 #                            unit          the private-address scan, unit tests but the core's,
 #                                          typecheck, the licence gate, the licence of every file
 #                            core          the tests of the core in Rust (packages/core)
-#                            chromium, webkit, tablet, phone, browser-only
+#                            chromium, webkit, tablet, phone, browser-only, on-the-model
 #                                          the journeys of that Playwright project
 #   bin/ci-check <part> <n>/<of>
 #                          one share of a project's journeys, as Playwright cuts them, or of the
@@ -36,9 +36,9 @@ shard=${2:-}
 base=origin/main
 if [ "$part" = changed ]; then base=${2:-$base} shard=; fi
 case "$part" in
-  changed | all | quick | image | unit | core | chromium | webkit | tablet | phone | browser-only) ;;
+  changed | all | quick | image | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model) ;;
   *)
-    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, core, chromium, webkit, tablet, phone, browser-only." >&2
+    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model." >&2
     exit 2
     ;;
 esac
@@ -73,7 +73,7 @@ inside() {
 
 # What of the check runs: `unit` (1 or nothing), the projects whose journeys all run, and the
 # spec files that run in the other projects.
-every='chromium webkit tablet phone browser-only'
+every='chromium webkit tablet phone browser-only on-the-model'
 unit=1 projects=$every specs=
 if [ "$part" = changed ]; then
   if ! plan=$(node deploy/changed-parts/src/cli.ts "$base"); then

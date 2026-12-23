@@ -77,6 +77,12 @@ Every change is test-driven. No production code without a failing test that dema
   `.wrangler`: it answers nobody while a write is on its way to the disk, not even for a file of the app.
   With another process writing to the disk 22 of J7's 49 journeys failed, the server silent for up to
   8 s; in memory none, 1.4 s at most (2026-12-23).
+- `pnpm test:e2e --project=on-the-model` builds the app with `VITE_CORE_LOG=0` and plays in Chromium the nine journeys
+  that reach a workspace's log (named in `playwright.config.ts`: 29 tests, 40 s with the build). There the
+  log is the model's in TypeScript, everywhere else the core's ([core.md](core.md)). It needs a
+  build of its own, so it is asked for by name and alone; a run of all projects leaves it out, and
+  `bin/ci-check` runs it as a part. It goes when the flag goes. A journey about something new that
+  the log keeps belongs on its list.
 - Run `browser-only` with Playwright's default workers. Wrangler's local runtime serves the app
   on about one thread (some 600 requests a second; the Go server of the other projects, 14,000),
   and a test's first visit asks it some 85 files, the service worker's precache among them. At

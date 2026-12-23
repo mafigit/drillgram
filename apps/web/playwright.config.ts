@@ -30,6 +30,20 @@ const PEER_TO_PEER = {
  */
 const asked = process.argv.flatMap((arg, at, all) => (arg.startsWith('--project=') ? [arg.slice('--project='.length)] : arg === '--project' ? [all[at + 1] ?? ''] : []))
 const runs = (withoutServer: boolean) => asked.length === 0 || asked.some((name) => (name === 'browser-only') === withoutServer)
+/**
+ * The project `on-the-model`: the journeys about what a workspace's log keeps, in Chromium, on the app
+ * built with VITE_CORE_LOG=0, whose log is the model's in TypeScript and not the core's (#119,
+ * docs/agents/core.md). It wants another build than the rest, so it is there only when it is asked for,
+ * and alone. The other projects have the build the environment asks for.
+ */
+const ON_THE_MODEL = 'on-the-model'
+const onTheModel = asked.includes(ON_THE_MODEL)
+if (onTheModel) {
+  if (asked.some((name) => name !== ON_THE_MODEL)) throw new Error(`The project ${ON_THE_MODEL} runs on a build of its own: ask for it alone.`)
+  process.env.VITE_CORE_LOG = '0'
+}
+/** A worker reads this file too, without the command line, and looks for the project it was started for. */
+const inWorker = process.env.TEST_WORKER_INDEX !== undefined
 
 // Journey tests: see docs/journeys.md and docs/agents/testing.md.
 // Deterministic defaults (fixed clock, no animations, no network outside localhost) live in
@@ -82,6 +96,17 @@ export default defineConfig<Options>({
         ...PEER_TO_PEER,
       },
     },
+    // Undo and the history, comments, the timeline, clearing, two browsers, what an old browser kept,
+    // files, landscapes and working together: all that reaches the log (lib/workspaceLog.ts).
+    ...(onTheModel || inWorker
+      ? [
+          {
+            name: ON_THE_MODEL,
+            testMatch: /j(4-edit-safely|17-comments|31-timeline|43-clear-the-workspace|60-two-browsers|61-bring-the-browsers-diagrams|64-workspace-file|99-gathered-landscape|134-live-by-account)\.spec\.ts$/,
+            use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER },
+          },
+        ]
+      : []),
   ],
   // Build once; the server gives out the production bundle and answers the API, on a database
   // of its own, so the tests see what users get. Asked to stop, not killed: its database goes
@@ -96,13 +121,17 @@ export default defineConfig<Options>({
             timeout: 180_000,
             gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 10_000 },
           },
-          // The viewer (J80): files for a static host, after the build above.
-          {
-            command: `e2e/serve-viewer ${viewerPort}`,
-            url: `${viewerURL}/viewer.html`,
-            reuseExistingServer: !process.env.CI,
-            timeout: 180_000,
-          },
+          // The viewer (J80): files for a static host, after the build above. It has no log.
+          ...(onTheModel
+            ? []
+            : [
+                {
+                  command: `e2e/serve-viewer ${viewerPort}`,
+                  url: `${viewerURL}/viewer.html`,
+                  reuseExistingServer: !process.env.CI,
+                  timeout: 180_000,
+                },
+              ]),
         ]
       : []),
     // The Cloudflare build keeps workspaces in the browser and also serves the optional MCP relay.

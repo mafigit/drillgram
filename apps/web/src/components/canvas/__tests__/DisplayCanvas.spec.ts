@@ -9,8 +9,9 @@ import { PagePicture } from '../livePicture'
 import type { Otherwise } from '../painter'
 import type { ConnectionEdge, ObjectNode } from '../types'
 
-// What stands over the painting while something is held, whatever else the page does meanwhile
-// (DisplayCanvas.vue): the lines are laid anew for where a card would land, and the hand rests.
+// DisplayCanvas.vue where a browser alone does not show it: what stands over the painting while something
+// is held, whatever else the page does meanwhile (the lines are laid anew for where a card would land, and
+// the hand rests), and a tap the browser gives to something beside it.
 const box = { x: 1, y: 2, width: 300, height: 200 }
 const frame: Piece = { id: 'frame:f', of: 'frame', thing: 'f', box, rect: box, items: [] }
 const wider = { x: -40, y: 2, width: 341, height: 200 }
@@ -23,11 +24,15 @@ const [message, change, constraint] = [
 const held: Otherwise = { moved: [], gone: [], put: [{ id: 'frame:f' }], pieces: [{ ...frame, box: wider, rect: wider }], arrowheads: [] }
 const edge = (more: Partial<ConnectionEdge> = {}) => ({ id: 'l', source: 'a', target: 'b', selected: true, ...more }) as ConnectionEdge
 
+const node = (id: string) => ({ id, position: { x: 0, y: 0 }, data: { name: id }, selected: false }) as unknown as ObjectNode
+/** A card with a sign that opens it. */
+const card = (id: string): Piece => ({ id: `card:${id}`, of: 'card', thing: id, name: id, box, rect: box, items: [{ type: 'group', part: 'open', title: `Open ${id}`, items: [] }] }) as Piece
+
 let canvas: ReturnType<typeof mounted> | undefined
-function mounted(pieces: Piece[] = [frame], more: { take?: (press: Taking) => Grip | undefined } = {}) {
+function mounted(pieces: Piece[] = [frame], more: { nodes?: ObjectNode[]; take?: (press: Taking) => Grip | undefined } = {}) {
   const picture = new PagePicture()
   picture.show({ title: '', credits: [], arrowheads: [], pieces })
-  return mount(DisplayCanvas, { props: { ...more,  picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2 }, attachTo: document.body })
+  return mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2, ...more }, attachTo: document.body })
 }
 afterEach(() => canvas?.unmount())
 async function shown() {
@@ -152,4 +157,34 @@ it.each([
   link.addEventListener('click', (event) => event.preventDefault())
   mouse('click', 60)
   expect(said).toEqual(['pressed'])
+})
+
+/** A finger goes down on one thing, and the browser sends the click to another. */
+async function tapped(down: string, click: string, detail = 1) {
+  canvas = mounted([card('a'), card('b')], { nodes: [node('a'), node('b')] })
+  await nextTick()
+  const touch = new MouseEvent('pointerdown', { bubbles: true, clientX: 9, clientY: 9 })
+  Object.defineProperty(touch, 'pointerType', { value: 'touch' })
+  canvas.get(down).element.dispatchEvent(touch)
+  canvas.get(click).element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
+  const told = canvas.emitted<[ObjectNode[]]>('update:nodes')
+  return { opened: canvas.emitted('pick')?.map(([on]) => on), selected: told?.at(-1)![0].filter(({ selected }) => selected).map(({ id }) => id) }
+}
+const [A, B, OPEN] = ['[data-for="card:a"]', '[data-for="card:b"]', '[data-for="card:a"] .canvas-open']
+
+it('gives a tap to what the finger went down on, where WebKit sends the click to a button beside it (J120)', async () => {
+  expect(await tapped(A, OPEN)).toEqual({ opened: undefined, selected: ['a'] })
+  // The next press is its own again.
+  canvas!.get(B).element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  expect(canvas!.emitted<[ObjectNode[]]>('update:nodes')!.at(-1)![0].filter(({ selected }) => selected)).toMatchObject([{ id: 'b' }])
+  canvas!.unmount()
+  expect(await tapped(B, OPEN)).toEqual({ opened: undefined, selected: ['b'] })
+  canvas!.unmount()
+  expect(await tapped(OPEN, OPEN)).toEqual({ opened: [expect.objectContaining({ thing: 'a', part: 'open' })], selected: ['a'] })
+  canvas!.unmount()
+  expect(await tapped(OPEN, A)).toMatchObject({ opened: [{ thing: 'a', part: 'open' }] })
+})
+
+it('gives a click of the keyboard to the button that has it, whatever was tapped before', async () => {
+  expect(await tapped(B, OPEN, 0)).toMatchObject({ opened: [{ thing: 'a', part: 'open' }] })
 })

@@ -371,14 +371,16 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
   await arrangeSays('Already arranged: every card is in place')
   await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
 
-  // The powertrain dragged aside, where there is room: what is in it comes along.
-  const before = (await editor.element('engine').boundingBox())!
+  // The powertrain dragged aside, where there is room: what is in it comes along. Seen from the tank,
+  // which stays: held near the edge of a narrow page, the canvas scrolls on as long as the press lasts.
+  const engineFromTank = async () => (await standing())[1]![0]!
+  const before = await engineFromTank()
   const box = (await powertrain.getByTestId('sysml-keyword').boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2 + 160, box.y + box.height / 2, { steps: 5 })
   await page.mouse.up()
-  await expect.poll(async () => Math.round((await editor.element('engine').boundingBox())!.x - before.x)).toBeGreaterThan(40)
+  await expect.poll(async () => (await engineFromTank()) - before).toBeGreaterThan(40)
   for (const name of ['engine', 'transmission']) expect(await liesIn(editor.element(name), powertrain), name).toBe(true)
 
   // The model is as it was: the export writes the same text, the places in its layout.

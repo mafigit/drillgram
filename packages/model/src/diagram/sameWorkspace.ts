@@ -29,4 +29,9 @@ export function sameModel(a: Workspace['model'], b: Workspace['model']): boolean
   return same(a, b)
 }
 
+/** Whether two parts of a workspace are the same, as `sameWorkspace` tells it of the whole. Mostly they are, in one order: nothing is sorted then. */
+export function samePart(a: object, b: object): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b) || same(a, b)
+}
+
 const same = (a: object, b: object): boolean => a === b || JSON.stringify(sorted(a, false)) === JSON.stringify(sorted(b, false))

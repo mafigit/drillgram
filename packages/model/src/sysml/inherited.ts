@@ -2,6 +2,7 @@ import { ownOf } from '../own'
 import { cardSize, effectiveNotation, removeConnections, removeObjects } from '../diagram/workspace'
 import type { Connection, ModelObject, Size, View, Workspace } from '../diagram/workspace'
 import type { WorkspaceEvent } from '../diagram/events'
+import { samePart } from '../diagram/sameWorkspace'
 import { segmentsOf } from './hintParts'
 import { isPort } from '../uml/component'
 import { INTERCONNECTION_CONNECTIONS, isInterconnectionJunction } from './interconnection'
@@ -144,7 +145,7 @@ export function keptInheritedFeatures(before: Workspace, after: Workspace): Work
     if (!isInherited(object)) kept.push(object)
     else if (wanted.has(object.id)) {
       const made = wanted.get(object.id)!
-      const same = JSON.stringify(made) === JSON.stringify(object)
+      const same = samePart(made, object)
       kept.push(same ? object : made)
       changed ||= !same
     }
@@ -228,7 +229,7 @@ export function keptInheritedFeatures(before: Workspace, after: Workspace): Work
     if (!isInherited(line)) lines.push(ownLines[nextOwn++]!)
     else if (wantedLines.has(line.id)) {
       const made = wantedLines.get(line.id)!
-      lines.push(JSON.stringify(made) === JSON.stringify(line) ? line : made)
+      lines.push(samePart(made, line) ? line : made)
     }
   }
   const drawn = new Set(after.model.connections.map((c) => c.id))

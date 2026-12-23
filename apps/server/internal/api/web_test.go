@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mafigit/drillgram/apps/server/internal/config"
 )
@@ -81,6 +82,55 @@ func TestWhatABrowserMayKeepOfTheWebApp(t *testing.T) {
 	// A file of assets/ has its content in its name: it never changes.
 	if got := c.get("/assets/index-abc.js").is(http.StatusOK).header.Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
 		t.Errorf("an asset: Cache-Control is %q", got)
+	}
+}
+
+// Which build is the current one is a matter of what the files are, never of when they were made:
+// a server put back to an earlier image has older files, and a browser that holds the later ones
+// must get them. Told "not changed", it would go on with a page whose assets are gone.
+func TestABrowserGetsTheFilesOfAnEarlierBuildThatIsPutBack(t *testing.T) {
+	later, earlier := builtApp(t), builtApp(t)
+	made := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for path, text := range map[string]string{"index.html": "<!doctype html><title>Drillplan</title>", "sw.js": "// the earlier worker"} {
+		name := filepath.Join(earlier, path)
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(name, made, made); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := start(t, func(cfg *config.Config) { cfg.WebDir = later })
+	back := start(t, func(cfg *config.Config) { cfg.WebDir = earlier })
+
+	for _, encoding := range []string{"", "gzip"} {
+		for _, path := range []string{"/", "/sw.js", "/view/inside-WebShop"} {
+			asking := func(s *server, headers map[string]string) *reply {
+				c := s.client()
+				c.headers["Accept-Encoding"] = encoding
+				for name, value := range headers {
+					c.headers[name] = value
+				}
+				return c.get(path)
+			}
+			first := asking(now, nil).is(http.StatusOK)
+			tag := first.header.Get("ETag")
+			if tag == "" {
+				t.Fatalf("%s has no ETag", path)
+			}
+			// The same build says "not changed", without the file.
+			if again := asking(now, map[string]string{"If-None-Match": tag}).is(http.StatusNotModified); again.body != "" || again.header.Get("Cache-Control") != "no-cache" {
+				t.Errorf("%s not changed: %q, Cache-Control %q", path, again.body, again.header.Get("Cache-Control"))
+			}
+			// The earlier build gives its own: to a browser with the tag, and to one that has only the
+			// date, as an earlier server gave it.
+			date := time.Now().UTC().Format(http.TimeFormat)
+			for _, headers := range []map[string]string{{"If-None-Match": tag, "If-Modified-Since": date}, {"If-Modified-Since": date}} {
+				if got := asking(back, headers).is(http.StatusOK); got.body == first.body || got.body == "" {
+					t.Errorf("%s of the earlier build, asked with %v: %q", path, headers, got.body)
+				}
+			}
+		}
 	}
 }
 

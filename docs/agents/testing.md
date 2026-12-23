@@ -181,6 +181,9 @@ know which one that is: it names no class of it and asks the page object for wha
   `labelOf(line)`, `shapeOf(card)`, `textOf(card)` and what stands beside them in `editor.ts` answer
   the usual questions. What a canvas cannot answer by a selector is a method there too, with the
   measure in it (`labelsUnderBadgesAndPanels`).
+- What a screen reader is told is heard from before the deed on: `const heard = await editor.listen()`,
+  then all that was said since (`heard()`). A look at the live region afterwards finds the last sentence
+  only, and none that was said twice.
 - A measure that answers with what is wrong ("none is all well": `namesUnder`, `lineLabelClashes`,
   `outOfSight`, `cardsShown`) says so too where it found nothing to look at. A list of nothing is no
   proof: on another canvas, or after a change of a selector, it would pass without a check. The same

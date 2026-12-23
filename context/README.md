@@ -1044,6 +1044,10 @@ Project started 2026-11-03.
   a step of the grid through the drag's own end (`moveByKey`). Tab from a selected card goes into
   the bar over it far out, one stop with the arrow keys along its buttons in the order drawn; Tab
   from there on to the lines. Vue Flow's description of a card is ours (`aria-label-config`).
+  Where a card went is said in the live region, once as Shift is let go however many steps it took,
+  and once as a hand lets go (J193): which way, and beside which card it stands now, or that it stayed
+  (`sayMoved` in `DiagramEditor.vue`, `canvas/movedWords.ts`). Not that where an error card says why:
+  that one is read already. Both canvases of the editor say it by the same words.
 - The P2 findings of the critique of 2026-12-14 (J175 to J179):
   - Undo and imports (J175): Home's example is where the workspace's history starts
     (`exampleLoaded.start`, `undoFloor` in `history.ts`): Undo is off there and Ctrl+Z keeps it.

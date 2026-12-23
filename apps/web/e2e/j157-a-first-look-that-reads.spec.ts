@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
+import { device } from './support/device.ts'
 
 // J157 A first look that reads: docs/journeys.md#j157-a-first-look-that-reads
 // Home's row of things to start from and its list of workspaces, and the tour's first and last card.
@@ -39,8 +40,8 @@ test('J157 Home lines its tiles up with their heading, with room for a focus rin
 test.describe('the tour', () => {
   test.use({ tour: true })
 
-  test('J157 The tour starts on the box and those around it, not the whole landscape, and ends on a course', async ({ page, editor, consoleErrors }, testInfo) => {
-    test.skip(testInfo.project.name === 'phone', 'A phone brings the box near already (J63)')
+  test('J157 The tour starts on the box and those around it, not the whole landscape, and ends on a course', async ({ page, editor, consoleErrors }) => {
+    test.skip(device() === 'phone', 'A phone brings the box near already (J63)')
     await editor.open()
     await editor.tourPress('Start the tour')
     await expect(editor.tourStep).toHaveText('Boxes that open')

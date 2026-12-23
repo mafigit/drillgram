@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
 import { Home } from './pages/home.ts'
+import { device } from './support/device.ts'
 
 // J167 A lesson on a phone shows what it names: docs/journeys.md#j167-a-lesson-on-a-phone-shows-what-it-names
 // Played on the phone project: a finger's targets on Home, a clue that leaves the bar it names in
@@ -11,7 +12,7 @@ const COURSE = 'How courses work'
 const box = async (locator: Locator) => (await locator.boundingBox())!
 
 test('J167 On a phone the targets take a finger, a clue leaves its bar in sight, and a closed lesson stays one press away', async ({ page, editor, consoleErrors }) => {
-  test.skip(test.info().project.name !== 'phone', "A phone's journey")
+  test.skip(device() !== 'phone', "A phone's journey")
   const home = new Home(page)
   await home.open()
 

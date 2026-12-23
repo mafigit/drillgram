@@ -1,12 +1,13 @@
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
+import { device } from './support/device.ts'
 
 // J132 A home for one's workspaces: docs/journeys.md#j132-a-home-for-ones-workspaces
-test('J132 Home lists the workspaces opened last, the starred ones, all of them and those a search finds', async ({ page, editor, server, consoleErrors }, testInfo) => {
+test('J132 Home lists the workspaces opened last, the starred ones, all of them and those a search finds', async ({ page, editor, server, consoleErrors }) => {
   const home = new Home(page)
   await home.open()
   // On a phone the sidebar folds to a button; elsewhere it stands beside the page.
-  if (testInfo.project.name === 'phone') {
+  if (device() === 'phone') {
     await expect(home.sidebar).toHaveCount(0)
     await expect(home.menu).toBeVisible()
   } else {

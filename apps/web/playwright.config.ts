@@ -41,6 +41,8 @@ if (onTheModel) {
   if (asked.some((name) => name !== ON_THE_MODEL)) throw new Error(`The project ${ON_THE_MODEL} runs on a build of its own: ask for it alone.`)
   process.env.VITE_CORE_LOG = '0'
 }
+/** The journeys a phone plays (`phone` below says why each). */
+const ON_A_PHONE = /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|132-home|156-phone-room|158-small-screens-keep-their-room|159-a-course-keeps-your-place|160-home-shows-diagrams|163-home-and-a-lesson-on-a-phone|164-home-for-coming-back|167-a-lesson-on-a-phone-shows-what-it-names|171-a-phone-opens-on-the-people|173-a-phones-controls-in-one-row|177-words-that-say-what-they-do|179-a-map-that-reads)\.spec\.ts$/
 /** What the editor on the canvas that paints its diagram plays so far (support/asked.ts): the list only grows, until it is all of them. */
 const ON_THE_PAINTED = /j(1|2-first|3|4|7|8|11|12|13|14|15|16|17|18|19|20|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51|52|53|54|55|56|58|59|60|61|63|64|66|67|68|69|70|73|74|75|77|78|79|81|82|83|84|85|86|87|88|89|90|91|92|93|94|95|96|97|98|99|100|101|102|104|105|106|107|108|109|110|111|112|113|114|115|116|117|118|119-lessons|120|121|122|124|125|126|127|128|131|134|139|140|141|142|143|144|145|146|147|148|149|150|151|152|153|154|155|157|158|159|166|168|169|172|174|175|176|178|179|180|181|183|190|192|193|194)-[^/]*\.spec\.ts$/
 /**
@@ -93,7 +95,7 @@ export default defineConfig<Options>({
     // A narrow screen and a finger (J65, and lessons on a phone, J119, and J2's steady toolbar): their own journeys only, the others are for wider screens.
     // And J123's line labels of a selected card far out, which a phone shows smallest (#69), and
     // Home's sidebar, which folds to a button there (J132); and a phone's room for the diagram (J156); Home and courses on a phone (J159, J160, J163, J164, J167).
-    { name: 'phone', testMatch: /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|132-home|156-phone-room|158-small-screens-keep-their-room|159-a-course-keeps-your-place|160-home-shows-diagrams|163-home-and-a-lesson-on-a-phone|164-home-for-coming-back|167-a-lesson-on-a-phone-shows-what-it-names|171-a-phone-opens-on-the-people|173-a-phones-controls-in-one-row|177-words-that-say-what-they-do|179-a-map-that-reads)\.spec\.ts$/, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
+    { name: 'phone', testMatch: ON_A_PHONE, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
     // The same app without a server: its own journey, and those of the others that are about
     // what a workspace keeps (the cards, the change log, clearing, several workspaces), and the
     // tour (J63): the site without a server is where most first visits are; Home (J132), whose
@@ -126,8 +128,7 @@ export default defineConfig<Options>({
           { name: 'canvas', testMatch: ON_THE_PAINTED, grepInvert: WAITS, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
           { name: 'canvas-webkit', testMatch: ON_THE_PAINTED, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['Desktop Safari'] } },
           { name: 'canvas-tablet', testMatch: ON_THE_PAINTED, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
-          // Those of `phone` that are about the canvas.
-          { name: 'canvas-phone', testMatch: /j(65-phone|156-phone-room|158-small-screens-keep-their-room|171-a-phone-opens-on-the-people|173-a-phones-controls-in-one-row|179-a-map-that-reads)\.spec\.ts$/, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
+          { name: 'canvas-phone', testMatch: ON_A_PHONE, testIgnore: /j(123|130)-/, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
         ]
       : []),
   ],

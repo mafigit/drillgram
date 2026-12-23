@@ -1,13 +1,11 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
+import { device, type Device } from './support/device.ts'
 
 // J2 First diagram, step 8: docs/journeys.md#j2-first-diagram
 // The toolbar's buttons stay where they are while a card is selected and let go, on every
 // screen: three of a desktop, a tablet held upright and sideways, a phone. A file of its own, so
 // that the phone project runs it too (the other J2 journeys are for wider screens).
-
-type Device = 'desktop' | 'tablet' | 'phone'
-const deviceOf = (project: string): Device => (project === 'tablet' ? 'tablet' : project === 'phone' ? 'phone' : 'desktop')
 
 const SCREENS: { name: string; on: Device; size?: { width: number; height: number } }[] = [
   { name: 'a desktop at 1024x768', on: 'desktop', size: { width: 1024, height: 768 } },
@@ -38,8 +36,8 @@ async function moved(toolbar: Locator, before: Map<string, number>): Promise<str
 }
 
 for (const screen of SCREENS) {
-  test(`J2 The toolbar's buttons stay where they are when a card is selected: ${screen.name}`, async ({ page, editor, hasTouch }, info) => {
-    test.skip(deviceOf(info.project.name) !== screen.on, `For ${screen.on === 'desktop' ? 'a desktop' : `the ${screen.on} project`}`)
+  test(`J2 The toolbar's buttons stay where they are when a card is selected: ${screen.name}`, async ({ page, editor, hasTouch }) => {
+    test.skip(device() !== screen.on, `For ${screen.on === 'desktop' ? 'a desktop' : `the ${screen.on} project`}`)
     if (screen.size) await page.setViewportSize(screen.size)
     const press = (target: Locator) => (hasTouch ? target.tap() : target.click())
     await editor.open()

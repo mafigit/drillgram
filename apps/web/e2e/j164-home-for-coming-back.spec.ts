@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
 import { Home } from './pages/home.ts'
+import { device } from './support/device.ts'
 
 // J164 Home for coming back: docs/journeys.md#j164-home-for-coming-back
 // A first visit sees what to start from. Once there is work of one's own, Recent comes first and
@@ -9,7 +10,7 @@ import { Home } from './pages/home.ts'
 const top = async (region: Locator) => (await region.boundingBox())!.y
 
 test("J164 A first visit starts from the tiles; once there is work of one's own, Recent comes first and the rest folds", async ({ page, editor, consoleErrors }) => {
-  const phone = test.info().project.name === 'phone'
+  const phone = device() === 'phone'
   if (!phone) await page.setViewportSize({ width: 1280, height: 800 })
   const home = new Home(page)
   await home.open()

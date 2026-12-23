@@ -1,12 +1,13 @@
 import { test, expect } from './fixtures.ts'
 import { Home } from './pages/home.ts'
+import { device } from './support/device.ts'
 
 // J163 Home and a lesson on a phone: docs/journeys.md#j163-home-and-a-lesson-on-a-phone
 // Played on the phone project: a page heading, the tiles two by two, a lesson sheet that keeps
 // its words and its help at rest, and Import's list on the screen.
 
 test('J163 On a phone Home has its heading and its tiles two by two, and the lesson sheet keeps its words and help at rest', async ({ page, editor, consoleErrors }) => {
-  test.skip(test.info().project.name !== 'phone', "A phone's journey")
+  test.skip(device() !== 'phone', "A phone's journey")
   const home = new Home(page)
   await home.open()
   await expect(page.getByRole('heading', { level: 1, name: 'Drillgram' })).toBeVisible()
@@ -33,7 +34,7 @@ test('J163 On a phone Home has its heading and its tiles two by two, and the les
 })
 
 test("J163 On a phone Import's list stays on the screen", async ({ page, editor, consoleErrors }) => {
-  test.skip(test.info().project.name !== 'phone', "A phone's journey")
+  test.skip(device() !== 'phone', "A phone's journey")
   await editor.open()
   await editor.fileButton.tap()
   await page.getByRole('menuitem', { name: 'Import' }).tap()

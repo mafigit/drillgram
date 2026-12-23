@@ -34,33 +34,42 @@ jobs:
         # The parts of bin/ci-check: what is no journey, and the journeys of each browser. The
         # slow ones are several jobs each, so that none comes near the 30 minutes it is cut off at:
         # on 2026-12-22 `unit` was, with the core's tests in it, and Chromium's journeys in one job
-        # took 30 minutes, WebKit's in three up to 27.
+        # took 30 minutes, WebKit's in three up to 27. On 2026-12-23 a third of the tablet's was cut off
+        # with no test red: a push that changes the core has every job compile it first, 11 minutes.
         include:
           - part: unit
           - part: core
-            shard: 1/3
+            shard: 1/4
           - part: core
-            shard: 2/3
+            shard: 2/4
           - part: core
-            shard: 3/3
+            shard: 3/4
+          - part: core
+            shard: 4/4
           - part: chromium
             shard: 1/2
           - part: chromium
             shard: 2/2
           - part: webkit
-            shard: 1/4
+            shard: 1/5
           - part: webkit
-            shard: 2/4
+            shard: 2/5
           - part: webkit
-            shard: 3/4
+            shard: 3/5
           - part: webkit
-            shard: 4/4
+            shard: 4/5
+          - part: webkit
+            shard: 5/5
           - part: tablet
-            shard: 1/3
+            shard: 1/5
           - part: tablet
-            shard: 2/3
+            shard: 2/5
           - part: tablet
-            shard: 3/3
+            shard: 3/5
+          - part: tablet
+            shard: 4/5
+          - part: tablet
+            shard: 5/5
           - part: phone
           - part: browser-only
     env:

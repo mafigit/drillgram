@@ -4057,7 +4057,8 @@ Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
    "Mermaid" and "D2" under File, "Export".
 6. On a tablet: drag the state change "Waiting" one unit of time to the right with a finger, and
    the card of "Customer" under the card of "Shop". With a mouse (a test of its own): drag "Waiting"
-   less than half a unit, then one unit to the right, and "order()" one unit to the left.
+   less than half a unit, then one unit to the right, then onto "Idle" at 0, and "order()" one unit to
+   the left.
 7. A second test: in File, "Import", "XMI", import a made-up timing diagram as Papyrus writes it
    (`xmiFlavours.ts`, #42: state invariants, a time constraint fixing when "order()" is sent, a
    duration and a time constraint); close the report; export it as XMI; make the workspace "From
@@ -4079,7 +4080,8 @@ the reload the timing diagram is as it was. PlantUML writes `robust "Customer" a
 and the message. Neither Mermaid nor D2 has a timing diagram (issue #38): each press puts a card up,
 "The Mermaid file could not be made. Mermaid has no timing diagram: export it as PlantUML.", and
 the same for D2; no file is saved. On the tablet the state change then happens at 4, and the band
-of "Shop" comes first. With the mouse "Waiting" stays at 3, unselected, then happens at 4, and "order()"
+of "Shop" comes first. With the mouse "Waiting" stays at 3, unselected, then happens at 4; let go
+onto "Idle" it stays there, and a card (J50) says "Customer already changes its state at 0."; "order()"
 is sent at 2. Papyrus's file says "2 elements and 0 relationships read." and nothing
 skipped (#42); it is the timing diagram "Ordering" of its own, which opens (`data-timing`):
 "Customer" with "Idle" and "Waiting", "Shop" with "Closed" and "Open", the constraints `{t..t+3}`

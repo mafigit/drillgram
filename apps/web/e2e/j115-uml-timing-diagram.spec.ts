@@ -180,6 +180,10 @@ test('J115 A state change and a message are moved along the time axis with a mou
   await expect(waiting(3)).toHaveAttribute('aria-pressed', 'false')
   await drag(waiting(3), unit)
   await expect(waiting(4)).toBeVisible()
+  // At the time of the other state of the same lifeline it stays, and that is said.
+  await drag(waiting(4), -4 * unit)
+  await expect(editor.errors).toHaveText(['Customer already changes its state at 0.'])
+  await expect(waiting(4)).toBeVisible()
   // The message goes to a time of its own: from 3 to 2, two units left of the state change now.
   await drag(line, -unit)
   await expect.poll(async () => Math.round(((await middle(waiting(4))).x - (await middle(line)).x) / unit)).toBe(2)

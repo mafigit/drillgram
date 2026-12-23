@@ -4,7 +4,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { expect, it } from 'vitest'
 import { applyEvent } from '@drillgram/model'
-import type { Point, Workspace } from '@drillgram/model'
+import type { Point, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { itemMoved, messageDropped, timeDropped } from '../../../../apps/web/src/session/itemDrag'
 import type { DraggedItem } from '../../../../apps/web/src/session/itemDrag'
 import type { ItemDropped, ItemHeld } from '../index'
@@ -16,7 +16,7 @@ import { below, counted, printed } from './sideBySide'
 import type { Counts } from './sideBySide'
 
 /** The fewest cases of each kind: a little under half of what ran on 2026-12-23, never lowered. */
-const ITEMS = { 'held: between two rows': 160, 'held: locked': 190, 'held: message of umlSequence': 1_340, 'held: message of umlTiming': 250, 'held: none there': 460, 'held: stateChange of umlTiming': 560, 'kept: message of umlSequence': 72, 'kept: message of umlTiming': 28, 'kept: stateChange of umlTiming': 32, 'let go: message of umlSequence moved': 140, 'let go: message of umlSequence pressed': 140, 'let go: message of umlSequence where it was': 230, 'let go: message of umlTiming moved': 53, 'let go: message of umlTiming pressed': 31, 'let go: message of umlTiming where it was': 14, 'let go: none': 260, 'let go: nothing changed by it': 5, 'let go: stateChange of umlTiming moved': 78, 'let go: stateChange of umlTiming pressed': 64, 'let go: stateChange of umlTiming where it was': 79 }
+const ITEMS = { 'held: between two rows': 160, 'held: locked': 190, 'held: message of umlSequence': 1_340, 'held: message of umlTiming': 250, 'held: none there': 460, 'held: stateChange of umlTiming': 560, 'kept: message of umlSequence': 72, 'kept: message of umlTiming': 28, 'kept: stateChange of umlTiming': 32, 'let go: message of umlSequence moved': 140, 'let go: message of umlSequence pressed': 140, 'let go: message of umlSequence where it was': 230, 'let go: message of umlTiming moved': 53, 'let go: message of umlTiming pressed': 31, 'let go: message of umlTiming where it was': 14, 'let go: none': 260, 'let go: refused': 5, 'let go: stateChange of umlTiming moved': 78, 'let go: stateChange of umlTiming pressed': 64, 'let go: stateChange of umlTiming where it was': 79 }
 
 const CLOCK = '2026-12-23T12:00:00.000Z'
 type Parts = ReturnType<typeof partsOf>
@@ -92,13 +92,14 @@ function dragged(random: Random, handle: number, counts: Counts, wrong: (what: s
   }
   const before = sessions.state(handle)
   const clock = random() < 0.5 ? CLOCK : undefined
-  const event = held?.lands === undefined ? undefined : itemMoved(before.view, drawing, item, held.lands)
+  const view = before.workspace.views.find((one) => one.id === before.view)!
+  const { event, refused }: { event?: WorkspaceEvent; refused?: string } = held?.lands === undefined ? {} : itemMoved({ workspace: before.workspace, view }, item, held.lands)
   const after: Workspace | undefined = event && applyEvent(before.workspace, event)
-  const theirs: ItemDropped | null = held && (event ? (clock ? { moved: after !== before.workspace } : { event }) : held.press ? { press: true } : {})
+  const theirs: ItemDropped | null = held && (refused !== undefined ? { refused } : event ? (clock ? { moved: after !== before.workspace } : { event }) : held.press ? { press: true } : {})
   const ours = sessions.dropItem(handle, { item, from, to: last }, clock, client.measure)
   if (text(ours) !== text(theirs)) wrong(`${kind} ${item.id} let go: ${text(ours)}, the web ${text(theirs)}`)
-  if (event && after === before.workspace) counted(counts, 'let go: nothing changed by it')
-  counted(counts, `let go: ${!theirs ? 'none' : theirs.press ? `${kind} pressed` : event ? `${kind} moved` : `${kind} where it was`}`)
+  if (event && after === before.workspace) wrong(`${text(event)} changes nothing, and nobody is told`)
+  counted(counts, `let go: ${!theirs ? 'none' : theirs.press ? `${kind} pressed` : refused ? 'refused' : event ? `${kind} moved` : `${kind} where it was`}`)
   const now = sessions.state(handle)
   if (!theirs || !('moved' in theirs) || !theirs.moved) {
     if (now.cursor !== before.cursor || !isDeepStrictEqual(now.workspace, before.workspace)) wrong(`${kind} ${item.id} changed the workspace, unasked`)

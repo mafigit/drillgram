@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { ROOT_VIEW_ID, addObject, emptyWorkspace } from '@drillgram/model'
 import { itemMoved, messageDropped, timeDropped } from '../itemDrag'
+import type { Opened } from '../places'
 
 // Where a message or a state change that is let go lands (#119, J107, J115).
 
@@ -44,8 +46,27 @@ describe('a state change or a message dragged along the time', () => {
   })
 })
 
-it('makes the change of what was moved: another row, another time', () => {
-  expect(itemMoved('v', 'umlSequence', { type: 'message', id: 'm1' }, 2)).toEqual({ type: 'messageMoved', view: 'v', message: 'm1', position: 2 })
-  expect(itemMoved('v', 'umlTiming', { type: 'message', id: 'm1' }, 2)).toEqual({ type: 'messageEdited', view: 'v', message: 'm1', at: 2 })
-  expect(itemMoved('v', 'umlTiming', { type: 'stateChange', id: 's1' }, 2)).toEqual({ type: 'stateChangeEdited', view: 'v', change: 's1', at: 2 })
+describe('the change that moves it', () => {
+  /** An interaction of "Customer" and "Shop", drawn as a sequence and as a timing diagram. */
+  function drawn(notation: 'umlSequence' | 'umlTiming'): Opened {
+    let ws = emptyWorkspace()
+    for (const name of ['Customer', 'Shop']) ws = addObject(ws, ROOT_VIEW_ID, 'softwareSystem', name)
+    const [customer, shop] = ws.model.objects.map((object) => object.id) as [string, string]
+    const change = (id: string, lifeline: string, at: number) => ({ id, lifeline, at, state: 'Busy' })
+    const view = { ...ws.views[0]!, id: 'v', notation, interaction: 'i1' }
+    const interactions = { i1: { lifelines: [{ object: customer }, { object: shop }], fragments: [], stateChanges: [change('s1', customer, 0), change('s2', customer, 3), change('s3', shop, 2.5)] } }
+    return { workspace: { ...ws, views: [...ws.views, view], interactions }, view }
+  }
+
+  it('puts it on another row, at another time', () => {
+    expect(itemMoved(drawn('umlSequence'), { type: 'message', id: 'm1' }, 2)).toEqual({ event: { type: 'messageMoved', view: 'v', message: 'm1', position: 2 } })
+    expect(itemMoved(drawn('umlTiming'), { type: 'message', id: 'm1' }, 2)).toEqual({ event: { type: 'messageEdited', view: 'v', message: 'm1', at: 2 } })
+    expect(itemMoved(drawn('umlTiming'), { type: 'stateChange', id: 's1' }, 2)).toEqual({ event: { type: 'stateChangeEdited', view: 'v', change: 's1', at: 2 } })
+  })
+
+  it('is refused in words at a time at which its own lifeline changes its state already', () => {
+    expect(itemMoved(drawn('umlTiming'), { type: 'stateChange', id: 's1' }, 3)).toEqual({ refused: 'Customer already changes its state at 3.' })
+    expect(itemMoved(drawn('umlTiming'), { type: 'stateChange', id: 's2' }, 0)).toEqual({ refused: 'Customer already changes its state at 0.' })
+    expect(itemMoved(drawn('umlTiming'), { type: 'stateChange', id: 's1' }, 2.5)).toHaveProperty('event')
+  })
 })

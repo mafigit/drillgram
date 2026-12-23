@@ -66,6 +66,32 @@ test.describe('Harness', () => {
     await expect.poll(() => consoleErrors.length).toBeGreaterThan(before)
   })
 
+  // A part of the app is still on its way as the page is left: WebKit fails its import, and Vue reports
+  // that on the console (the minimap: J192 and J80 on CI, the viewer loaded again).
+  test('a part of the app cut off as the page is left is no error of it, one that does not come while it stays is', async ({ page, consoleErrors, browserName }) => {
+    const said: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'error') said.push(message.text())
+    })
+    let asked = () => {}
+    const underWay = new Promise<void>((done) => (asked = done))
+    await page.route((url) => url.pathname === '/plain', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Plain</p><script src="/fetches-a-part.js"></script>' }))
+    await page.route((url) => url.pathname === '/fetches-a-part.js', (route) => route.fulfill({ contentType: 'text/javascript', body: "import('/assets/part.js').catch((error) => console.error(error))" }))
+    // It never comes: only the leaving ends its read.
+    await page.route((url) => url.pathname === '/assets/part.js', () => asked())
+    // WebKit holds the page's `load` until the part is there.
+    await page.goto('/plain', { waitUntil: 'commit' })
+    await underWay
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
+    if (browserName === 'webkit') expect(said).toEqual([expect.stringContaining('Importing a module script failed')])
+    expect(consoleErrors).toEqual([])
+
+    await page.route((url) => url.pathname === '/assets/part.js', (route) => route.abort('failed'))
+    await page.goto('/plain')
+    await expect.poll(() => consoleErrors.length).toBeGreaterThan(0)
+  })
+
   // A dialog the app fetches ahead of time (AgentConnectionDialog.vue) is cut off as the page is left:
   // WebKit then says that its style sheet did not load, and the app's loader reports that (J191).
   test('a style sheet cut off as the page is left is no error of it, one that fails while it stays is', async ({ page, consoleErrors }) => {

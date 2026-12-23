@@ -40,6 +40,13 @@ const REFUSED = /^(?:Fetch API cannot|Cannot) load (\S+) due to access control c
  */
 const NO_STYLES = /^(?:Error: )?Unable to preload CSS for (\S+)$/
 
+/**
+ * WebKit on a part of the app that was still being fetched as the page was left, as Vue reports it
+ * (the minimap: J192 and J80 on CI, the viewer loaded again): it names no address, so the file
+ * that says it tells whose it is.
+ */
+const CUT_OFF = /^(?:NetworkError:\s+A network error occurred\.|TypeError: Importing a module script failed\.)$/
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /**
@@ -231,17 +238,18 @@ export const test = base.extend<Fixtures>({
     const collect = (text: string) => {
       if (!NOT_AN_ERROR.some((notice) => text.includes(notice))) errors.push(text)
     }
-    /** Whether the words, their first line, are of something of our own cut off as the page was left. */
-    const leftBehind = (words: RegExp, said = '') => {
-      const read = words.exec(said.split('\n')[0]!)?.[1]
-      return leaving && read !== undefined && URL.canParse(read) && new URL(read).origin === new URL(page.url()).origin
+    /** Whether the words, their first line, are of something of our own cut off as the page was left; `from`: the file they were said in, where they name none. */
+    const leftBehind = (words: RegExp, said = '', from = '') => {
+      const found = words.exec(said.split('\n')[0]!)
+      const read = found?.[1] ?? from
+      return leaving && found !== null && URL.canParse(read) && new URL(read).origin === new URL(page.url()).origin
     }
     await page.addInitScript((leavingNow) => addEventListener('beforeunload', () => console.debug(leavingNow)), LEAVING)
     // The next page is there: a step in the history of the one being left is none.
     page.on('domcontentloaded', () => (leaving = false))
     page.on('console', (message) => {
       if (message.type() === 'debug' && message.text() === LEAVING) leaving = true
-      if (message.type() === 'error' && !leftBehind(NO_STYLES, message.text())) collect(message.text())
+      if (message.type() === 'error' && !leftBehind(NO_STYLES, message.text()) && !leftBehind(CUT_OFF, message.text(), message.location().url)) collect(message.text())
     })
     page.on('pageerror', (error) => {
       // Playwright cuts WebKit's words at the colon of the address: the stack holds them whole.

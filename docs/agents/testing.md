@@ -138,6 +138,8 @@ Every change is test-driven. No production code without a failing test that dema
   `beforeunload` and before the next page has loaded: WebKit refuses every read a page starts
   while it is being left and reports it as an error of the page, however the app takes it. A
   refusal at any other time, or of another origin, is an error (`Harness` in `harness.spec.ts`).
+  The same holds for a part of the app (`defineAsyncComponent`, `import()`) whose read the leaving cut
+  off: there WebKit names no address, so the file that reports it says whose it is.
 
 ### Clock and touch
 

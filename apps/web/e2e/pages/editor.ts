@@ -642,10 +642,18 @@ export class DiagramEditor {
     if (!screen) throw new Error('The page has no size')
     // What is not there covers nothing (the minimap of a diagram in sight, J45): `boundingBox` would wait for it.
     const covers = await Promise.all(Object.entries(over).map(async ([name, locator]) => ({ name, box: (await locator.count()) > 0 ? await locator.boundingBox() : null })))
+    // All of them asked at once, each for its box and its name together: one after the other, the 22
+    // cards of the example took a busy WebKit longer than a poll waits (J9 on a tablet).
+    const seen = await Promise.all(
+      things.map((thing) =>
+        thing.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect()
+          return { name: el.getAttribute('aria-label') ?? el.getAttribute('data-testid') ?? 'something', box: el.getClientRects().length > 0 ? { x, y, width, height } : null }
+        }),
+      ),
+    )
     const found: string[] = []
-    for (const thing of things) {
-      const box = await thing.boundingBox()
-      const name = (await thing.getAttribute('aria-label')) ?? (await thing.getAttribute('data-testid')) ?? 'something'
+    for (const { name, box } of seen) {
       if (!box) {
         found.push(`"${name}" is not there`)
         continue
@@ -3071,11 +3079,13 @@ export class DiagramEditor {
   async fitFaults(over: Record<string, Locator>, frames: Locator[] = [], strip = 0): Promise<string[]> {
     const canvas = (await this.canvas.boundingBox())!
     const [shown, beyond, covered]: Locator[][] = [[], [], []]
-    for (const thing of await this.cards.all()) {
-      const box = await thing.boundingBox()
-      const out = box !== null && (box.x + box.width <= canvas.x || box.y + box.height <= canvas.y || box.x >= canvas.x + canvas.width || box.y >= canvas.y + canvas.height)
+    for (const [at, box] of (await this.cardBoxes()).entries()) {
+      const thing = this.cards.nth(at)
+      // One that is not drawn is not beyond the canvas: `outOfSight` says that it is not there.
+      const drawn = box.width > 0 && box.height > 0
+      const out = drawn && (box.x + box.width <= canvas.x || box.y + box.height <= canvas.y || box.x >= canvas.x + canvas.width || box.y >= canvas.y + canvas.height)
       // On a phone a card wholly in the room of the toolbar and the row over it (`strip`) is covered there, not cut (#82).
-      const under = !out && box !== null && box.y >= canvas.y + canvas.height - strip
+      const under = drawn && !out && box.y >= canvas.y + canvas.height - strip
       ;(out ? beyond : under ? covered : shown).push(thing)
     }
     const faults = await this.outOfSight(beyond.length === 0 ? [...frames, ...shown, ...covered] : shown, beyond.length === 0 ? over : {})

@@ -71,6 +71,19 @@ describe('a view of the open log in the core', () => {
     view.free()
   })
 
+  it('makes the changes of who works at the page, not of an agent', () => {
+    const it = world(add('Shop'), add('Bank'))
+    const view = new CoreView(it.place)
+    view.keep(it.seen(), false, NO_ICONS)
+    const { session, measure } = view.hand!
+    const [shop, bank] = it.workspace.model.objects.map(({ id }) => id)
+    core.sessions.connected(session, { card: shop!, to: it.workspace.views[0]!.positions[bank!]!, left: true }, AT, measure)
+    const [entry] = core.sessions.noted(session, ['taken']).entries
+    expect(entry).toMatchObject({ type: 'change', event: { type: 'connected', from: shop, to: bank } })
+    expect(entry).not.toHaveProperty('by')
+    view.free()
+  })
+
   it('knows which lines are laid otherwise than in the picture, for as long as cards are held', () => {
     const it = world(add('Shop'))
     const view = new CoreView(it.place)

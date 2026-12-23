@@ -106,6 +106,7 @@ test('J193 A card goes with the hand, its lines and the place it will land on wi
 
   // One change: one step back, one forth.
   await editor.undo()
+  await expect(editor.changeNote).toHaveText('Undid: Moved "Customer"')
   await expect.poll(() => from(editor, 'Customer')).toEqual(was)
   await expect(editor.cards).toHaveCount(22)
   await editor.redo()

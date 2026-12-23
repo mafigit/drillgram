@@ -8,6 +8,9 @@ const files = import.meta.glob<string>('../**/*.md', { query: '?raw', import: 'd
 const anchors = new Set(SHOW_ME_ANCHORS)
 // The About card alone also links the licence of c4model.com.
 const ABOUT = '../c4/about.md'
+// Loaded before the tests, not in one: a course brings the whole model with it, which is seconds
+// of the 5 s a test has where nothing loaded it before, and the lint is milliseconds (#119).
+const courses = await Promise.all(COURSES.flatMap((course) => (course.load === undefined ? [] : [course.load().then((tutorial) => [course.id, tutorial] as const)])))
 const hostsOf = (path: string) => (path === ABOUT ? [...COURSE_HOSTS, 'creativecommons.org'] : COURSE_HOSTS)
 
 describe('course text', () => {
@@ -75,13 +78,10 @@ describe("the C4 course's About card", () => {
 
 describe('course steps', () => {
   it('finds the courses of the catalogue', () => {
-    expect(COURSES.map((course) => course.id)).toContain('fixture')
+    expect(courses.map(([id]) => id)).toContain('fixture')
   })
 
-  it.each(COURSES.filter((course) => course.load !== undefined).map((course) => [course.id, course] as const))(
-    '%s keeps to the text rules in its steps, quizzes and hints',
-    async (id, course) => {
-      expect(lintCourse(id, await course.load!(), { anchors })).toEqual([])
-    },
-  )
+  it.each(courses)('%s keeps to the text rules in its steps, quizzes and hints', (id, tutorial) => {
+    expect(lintCourse(id, tutorial, { anchors })).toEqual([])
+  })
 })

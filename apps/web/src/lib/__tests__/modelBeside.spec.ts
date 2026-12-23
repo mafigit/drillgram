@@ -21,8 +21,6 @@ beforeAll(async () => {
   const file = new Uint8Array(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_small.wasm')))
   vi.stubGlobal('fetch', async () => new Response(file, { headers: { 'Content-Type': 'application/wasm' } }))
   core = await coreThere()
-  // Loaded before a log is opened, as the core: a schedule waits for no file, and would be over before it came.
-  await import('../modelBeside')
   vi.unstubAllGlobals()
   // A log loads it when it opens. On a busy machine that took longer than all the schedules below,
   // which wait for no file: they were over before a log was open, and nothing was compared (#119).

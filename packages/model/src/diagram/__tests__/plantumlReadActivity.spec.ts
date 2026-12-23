@@ -1,3 +1,4 @@
+import { FOUR_TIMES, growth } from '../../testing/work'
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { readPlantUml } from '../plantumlRead'
@@ -277,13 +278,12 @@ describe('activities the PlantUML export wrote, read back', () => {
 })
 
 describe('a long activity', () => {
-  it('reads 5,000 steps of one text at once, each with an id of its own', () => {
-    const text = ['@startuml', 'start', ...Array.from({ length: 5000 }, () => ':Stack a crate;'), 'stop', '@enduml'].join('\n')
-    const began = performance.now()
-    const { diagram } = readPlantUml(text)
-    // Quadratic work (an id tried one suffix after another) took 1.2 s here; the read itself takes some 50 ms.
-    expect(performance.now() - began).toBeLessThan(500)
-    expect(new Set(diagram.elements.map((element) => element.id)).size).toBe(5002)
+  it('reads many steps of one text, each with an id of its own, and tries no suffix twice', () => {
+    const steps = (count: number) => ['@startuml', 'start', ...Array.from({ length: count }, () => ':Stack a crate;'), 'stop', '@enduml'].join('\n')
+    // An id tried one suffix after another took 1.2 s for 5,000 steps.
+    expect(growth(400, steps, readPlantUml)).toBeLessThan(FOUR_TIMES)
+    const { diagram } = readPlantUml(steps(1600))
+    expect(new Set(diagram.elements.map((element) => element.id)).size).toBe(1602)
     expect(diagram.elements.slice(1, 4).map((element) => element.id)).toEqual(['Stack_a_crate', 'Stack_a_crate_2', 'Stack_a_crate_3'])
   })
 })

@@ -90,7 +90,9 @@ function done(act: () => void): 'done' | 'refused' | 'not ported' {
 }
 
 describe('what the log in the core shows', () => {
-  it("shows every change of the corpus as the reference does, on the corpus's workspaces", { timeout: 120_000 }, async () => {
+  // Half a minute on a quiet machine, 80 s of its two minutes on a busy one (#119), and more with
+  // every case of the corpus.
+  it("shows every change of the corpus as the reference does, on the corpus's workspaces", { timeout: 600_000 }, async () => {
     // Half of them, and the few with files of SysML; all of them with `LOG_CHAINS=1`.
     const share = Number(process.env.LOG_CHAINS ?? 1 / 2)
     const all = chains().filter((chain) => among(chain.name, share) || JSON.stringify(chain).includes('sysmlSources'))

@@ -267,6 +267,7 @@ impl<'d> Tree<'d> {
 
     /// Counts looking at so many children; whether the reading may go on.
     pub(super) fn step(&self, steps: usize) -> bool {
+        crate::work::did(steps);
         let taken = self.steps.get().saturating_add(steps);
         self.steps.set(taken);
         if taken > MOST_STEPS {

@@ -490,5 +490,6 @@ describe('XMI of any diagram', () => {
     fc.assert(fc.property(diagram, (d) => {
       expect(xmiProblems(write(d))).toEqual([])
     }), { numRuns: 200 })
-  })
+    // A second of work alone, up to 4.3 s on a machine with twice as many processes as it has cores (#119).
+  }, 30_000)
 })

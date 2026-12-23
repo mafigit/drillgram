@@ -1,3 +1,4 @@
+import { workOf } from '../../testing/work'
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { DiagramFormatError, xmlAttribute, xmlText } from '../../index'
@@ -118,12 +119,14 @@ describe('the entities a file declares', () => {
     expect(() => parseXml(`${doctype('<!ENTITY a "x&b;">\n<!ENTITY b "y&a;">')}<shed tool="&a;"/>`)).toThrow('This is no XML: the entity a refers to itself.')
   })
 
-  it('refuse a file whose entities grow past all measure, and soon', () => {
+  it('refuse a file whose entities grow past all measure, and read each of them once', () => {
+    // Each ten times the one before it: the last is 3,000,000,000 characters.
     const laughs = ['<!ENTITY lol0 "lol">', ...Array.from({ length: 9 }, (_, n) => `<!ENTITY lol${n + 1} "${`&lol${n};`.repeat(10)}">`)].join('\n')
-    const started = performance.now()
-    expect(() => parseXml(`${doctype(laughs)}<shed tool="&lol9;"/>`)).toThrow(DiagramFormatError)
-    expect(() => parseXml(`${doctype(laughs)}<shed tool="&lol9;"/>`)).toThrow('Drillgram does not read: its entities make more than')
-    expect(performance.now() - started).toBeLessThan(1000)
+    const text = `${doctype(laughs)}<shed tool="&lol9;"/>`
+    expect(() => parseXml(text)).toThrow(DiagramFormatError)
+    expect(() => parseXml(text)).toThrow('Drillgram does not read: its entities make more than')
+    // Some 1,100 steps: one entity read again at each of its uses makes millions.
+    expect(workOf(() => expect(() => parseXml(text)).toThrow())).toBeLessThan(5_000)
   })
 
   it('are found after a comment that names a DOCTYPE itself', () => {

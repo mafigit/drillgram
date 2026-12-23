@@ -1,3 +1,4 @@
+import { FOUR_TIMES, growth } from '../../../../../packages/model/src/testing/work'
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { CARD, CARD_GAP } from '@drillgram/model'
@@ -43,11 +44,12 @@ describe('laidOut', () => {
     )
   })
 
-  it('lays out 6,000 cards in well under a second', () => {
-    const given = Object.fromEntries(Array.from({ length: 6000 }, (_, i) => [`c${i}`, { x: (i % 80) * 160, y: Math.floor(i / 80) * 100, width: 180, height: 90 }]))
-    const started = performance.now()
+  it('looks at the cards beside each, not at every pair', () => {
+    // More rows would be more cards that start as far right: it is the columns that grow.
+    const drawing = (columns: number) => Object.fromEntries(Array.from({ length: columns * 10 }, (_, i) => [`c${i}`, { x: (i % columns) * 160, y: Math.floor(i / columns) * 100, width: 180, height: 90 }]))
+    expect(growth(20, drawing, (given) => laidOut(Object.keys(given), given))).toBeLessThan(FOUR_TIMES)
+    const given = drawing(80)
     const cards = laidOut(Object.keys(given), given)!
-    expect(performance.now() - started).toBeLessThan(1500)
     // Each was too close to its neighbour: spread until clear.
     expect(cards[1]!.x - cards[0]!.x).toBeGreaterThanOrEqual(200)
   })

@@ -542,6 +542,7 @@ impl Reading<'_> {
         } else {
             rest.partition_point(|card| card.0 * zoom + at < size)
         };
+        crate::work::did(last);
         for &(from, length, index) in &rest[..last] {
             let start = from * zoom + at;
             let end = start + length * zoom;
@@ -597,6 +598,7 @@ impl Reading<'_> {
     ) -> impl Iterator<Item = (usize, &'s Cards, &'s Cards)> {
         let from = xs.live.0.max(ys.live.0);
         let to = xs.live.1.min(ys.live.1).max(from);
+        crate::work::did(to - from);
         let pairs = xs.cards[from..to].iter().zip(&ys.cards[from..to]);
         pairs.enumerate().map(move |(at, (x, y))| (from + at, x, y))
     }

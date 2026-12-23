@@ -798,8 +798,10 @@ fn place_each(view: &View, cards: &[Card]) -> View {
         .map(|(id, at)| (id.clone(), (*at, size_of(&sizes, id))))
         .collect();
     let free = |near: &IndexMap<String, (Point, Size)>, at: Point, size: Size| {
-        near.values()
-            .all(|(other, other_size)| apart(at, size, *other, *other_size))
+        near.values().all(|(other, other_size)| {
+            crate::work::did(1);
+            apart(at, size, *other, *other_size)
+        })
     };
     let frames: Vec<frames::Rect> = if view.groups.as_ref().is_some_and(|g| !g.is_empty()) {
         frames::frame_boxes(view, &HashSet::new())
@@ -1983,6 +1985,34 @@ mod tests {
         let ends = ["a", "b", "c", "d", "e", "f", "a"]
             .map(|id| chains.end(id, |id| around.get(id).copied()));
         assert_eq!(ends, [false, false, false, true, true, true, false]);
+    }
+
+    /// A drawing of 3,000 boxes comes in at once: each is held against the cards near it.
+    #[test]
+    fn a_card_looks_at_the_cards_near_it_not_at_all_of_them() {
+        crate::work::tests::assert_grows_along(150, |count| {
+            let card = |i: usize| Card {
+                id: format!("c{i}"),
+                at: Some(Point {
+                    x: (i % 20 * 130) as f64,
+                    y: (i / 20 * 70) as f64,
+                }),
+                size: Some(Size {
+                    width: 120.0,
+                    height: 60.0,
+                }),
+                as_drawn: false,
+            };
+            let cards: Vec<Card> = (0..count).map(card).collect();
+            let view: View = serde_json::from_value(
+                json!({ "id": "root", "positions": { "there": { "x": -900, "y": 0 } }, "connections": [] }),
+            )
+            .expect("a view");
+            let mut placed = None;
+            let work = crate::work::tests::work_of(|| placed = Some(place_each(&view, &cards)));
+            assert_eq!(placed.expect("a view").positions.len(), count + 1);
+            work
+        });
     }
 
     /// What a text of SysML brings has no line of a kind that shows this whole: see js/__tests__/blocks.spec.ts.

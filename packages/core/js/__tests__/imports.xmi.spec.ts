@@ -233,24 +233,19 @@ describe('XMI read for an import in the core against the reference (#119)', { ti
     expect(found.read).toBe(2)
   })
 
-  it('answers at once for a file that is deep, or makes more of itself than the memory holds', () => {
+  // That more of each is no more work each is counted in src/import/xmi/mod.rs.
+  it('answers for a file that is deep, and says so of one that makes more of itself than the memory holds', () => {
     const long = 'x'.repeat(100_000)
     const nested = (n: number, inside: string) => `${'<packagedElement xmi:type="uml:Package">'.repeat(n)}${inside}${'</packagedElement>'.repeat(n)}`
-    const files: [what: string, file: string, interaction: boolean][] = [
-      ['packages in packages', foreign(nested(90, cls('a') + cls('b'))), false],
-      ['more packages in packages than the reader of XML takes', foreign(nested(5000, cls('a'))), false],
-      ['a long name each of many features refers to', foreign(cls('a', times(20_000, () => '<ownedAttribute name="x" type="t"/>').join('')) + `<packagedElement xmi:type="uml:Class" xmi:id="t" name="${long}"/>`), false],
-      ['many constraints of one relationship each', foreign(cls('a') + times(4000, (i) => `<packagedElement xmi:type="uml:Dependency" xmi:id="d${i}" client="a" supplier="a"/><packagedElement xmi:type="uml:Constraint" constrainedElement="d${i}"/>`).join('')), false],
-      ['many messages on gates none of which binds', foreign(`<packagedElement xmi:type="uml:Interaction" xmi:id="i">${times(3000, (i) => `<formalGate xmi:id="g${i}" name="g"/><message xmi:id="m${i}" sendEvent="g${i}" receiveEvent="r${i}"/><fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="r${i}" message="m${i}"/>`).join('')}${times(3000, () => '<fragment xmi:type="uml:InteractionUse" refersTo="i"/>').join('')}</packagedElement>`), true],
-      ['a use of many gates that refers to its interaction after them', foreign(`<packagedElement xmi:type="uml:Interaction" xmi:id="i">${times(20_000, (i) => `<message xmi:id="m${i}" sendEvent="g${i}" receiveEvent="r"/>`).join('')}<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="r"/>${times(20_000, (i) => `<fragment xmi:type="uml:MessageOccurrenceSpecification" message="m${i}"/>`).join('')}<fragment xmi:type="uml:InteractionUse">${times(20_000, (i) => `<actualGate xmi:id="g${i}"/>`).join('')}<refersTo xmi:idref="i"/></fragment></packagedElement>`), true],
-      ['boxes of our own each in the next', own(times(5000, (i) => `c${i}`).join(' '), times(5000, (i) => one('Class', `c${i}`, `uml="none"${i < 4999 ? ` inside="c${i + 1}"` : ''}`)).join('')), false],
+    const files: [what: string, file: string, interaction: boolean, answer: object][] = [
+      ['packages in packages', foreign(nested(90, cls('a') + cls('b'))), false, { read: expect.anything() }],
+      ['more packages in packages than the reader of XML takes', foreign(nested(5000, cls('a'))), false, { refused: 'Maximum nested tags exceeded' }],
+      ['a long name each of many features refers to', foreign(cls('a', times(20_000, () => '<ownedAttribute name="x" type="t"/>').join('')) + `<packagedElement xmi:type="uml:Class" xmi:id="t" name="${long}"/>`), false, { unported: 'a file that makes more text of itself than the memory holds' }],
+      ['many constraints of one relationship each', foreign(cls('a') + times(4000, (i) => `<packagedElement xmi:type="uml:Dependency" xmi:id="d${i}" client="a" supplier="a"/><packagedElement xmi:type="uml:Constraint" constrainedElement="d${i}"/>`).join('')), false, { read: expect.anything() }],
+      ['many messages on gates none of which binds', foreign(`<packagedElement xmi:type="uml:Interaction" xmi:id="i">${times(3000, (i) => `<formalGate xmi:id="g${i}" name="g"/><message xmi:id="m${i}" sendEvent="g${i}" receiveEvent="r${i}"/><fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="r${i}" message="m${i}"/>`).join('')}${times(3000, () => '<fragment xmi:type="uml:InteractionUse" refersTo="i"/>').join('')}</packagedElement>`), true, { read: expect.anything() }],
+      ['a use of many gates that refers to its interaction after them', foreign(`<packagedElement xmi:type="uml:Interaction" xmi:id="i">${times(20_000, (i) => `<message xmi:id="m${i}" sendEvent="g${i}" receiveEvent="r"/>`).join('')}<fragment xmi:type="uml:OccurrenceSpecification" xmi:id="r"/>${times(20_000, (i) => `<fragment xmi:type="uml:MessageOccurrenceSpecification" message="m${i}"/>`).join('')}<fragment xmi:type="uml:InteractionUse">${times(20_000, (i) => `<actualGate xmi:id="g${i}"/>`).join('')}<refersTo xmi:idref="i"/></fragment></packagedElement>`), true, { read: expect.anything() }],
+      ['boxes of our own each in the next', own(times(5000, (i) => `c${i}`).join(' '), times(5000, (i) => one('Class', `c${i}`, `uml="none"${i < 4999 ? ` inside="c${i + 1}"` : ''}`)).join('')), false, { read: expect.anything() }],
     ]
-    for (const [what, file, interaction] of files) {
-      const from = performance.now()
-      const ours = core.imports.xmi(file, interaction)
-      expect(performance.now() - from, what).toBeLessThan(4000)
-      expect(Object.keys(ours)[0], what).toMatch(/^(read|refused|unported)$/)
-      if (process.env.IMPORT_COUNTS) console.log(`${what}: ${JSON.stringify(ours).slice(0, 160)} in ${(performance.now() - from).toFixed(0)} ms`)
-    }
+    for (const [what, file, interaction, answer] of files) expect(core.imports.xmi(file, interaction), what).toMatchObject(answer)
   })
 })

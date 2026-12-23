@@ -285,7 +285,9 @@ describe('XMI with its layout read back', () => {
       }),
       { numRuns: 200 },
     )
-  })
+    // A second of work alone, over the usual 5 s on a machine with twice as many processes as it
+    // has cores (#119).
+  }, 30_000)
 })
 
 describe('diagramOfView with what the canvas draws', () => {

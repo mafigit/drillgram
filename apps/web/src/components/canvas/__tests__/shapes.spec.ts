@@ -41,12 +41,8 @@ describe('the shapes of a box', () => {
         for (const path of [outline, ...lines]) {
           expect(path).not.toMatch(/NaN|Infinity/)
           // The points the outline runs through (a curve's handles may reach a little further).
-          for (const point of points(path)) {
-            expect(point.x).toBeGreaterThanOrEqual(-0.06 * w)
-            expect(point.x).toBeLessThanOrEqual(1.06 * w)
-            expect(point.y).toBeGreaterThanOrEqual(-0.06 * h)
-            expect(point.y).toBeLessThanOrEqual(1.06 * h)
-          }
+          // One look at them all: an `expect` for each number of 2,000 shapes took most of a second.
+          expect(points(path).filter(({ x, y }) => !(x >= -0.06 * w && x <= 1.06 * w && y >= -0.06 * h && y <= 1.06 * h))).toEqual([])
         }
         for (const side of Object.values(inset)) expect(side).toBeGreaterThanOrEqual(0)
         expect(w - inset.left - inset.right).toBeGreaterThan(w * 0.5)

@@ -1,9 +1,10 @@
+import { FOUR_TIMES, growth } from '../../../testing/work'
 import { describe, expect, it } from 'vitest'
 import { parseSysml } from '../index'
 
-// A large file reads in well under a second (SysML 2/10): the import reads it off the main thread,
-// but a person waits for it. The file is generated, the same every time: packages of parts,
-// ports, attributes, connections, actions, states and requirements, about 10,000 lines.
+// A person waits for a large file to be read (SysML 2/10), 10,000 lines in some 0.15 s on a laptop:
+// a file four times as long is four times the work. The file is generated, the same every time:
+// packages of parts, ports, attributes, connections, actions, states and requirements.
 
 function largeModel(lines: number): string {
   const out: string[] = []
@@ -55,20 +56,19 @@ function largeModel(lines: number): string {
 }
 
 describe('speed', () => {
-  it('reads 10,000 lines, with its elements and every name resolved, in well under a second', () => {
+  it('reads a longer file, with its elements and every name resolved, with no more work for each line', () => {
+    const read = (text: string) => {
+      const document = parseSysml(text)
+      const elements = document.all()
+      const resolved = elements.flatMap(({ references }) => references).filter((reference) => document.resolve(reference) !== undefined)
+      return { document, elements, resolved }
+    }
+    expect(growth(1_000, largeModel, read)).toBeLessThan(FOUR_TIMES)
+    // 10,000 lines: the core reads them too, from the corpus this test is recorded into.
     const text = largeModel(10_000)
-    expect(text.split('\n').length).toBeGreaterThanOrEqual(10_000)
-    parseSysml(largeModel(400)) // warm the engine up, as a page that has read a file before
-    const started = performance.now()
-    const document = parseSysml(text)
-    const elements = document.all()
-    let resolved = 0
-    for (const element of elements) for (const reference of element.references) if (document.resolve(reference) !== undefined) resolved++
-    const elapsed = performance.now() - started
+    const { document, elements, resolved } = read(text)
     expect(document.print()).toBe(text)
     expect(elements.length).toBeGreaterThan(9_000)
-    expect(resolved).toBeGreaterThan(1_000)
-    // About 0.15 s on a laptop; CI's runner is some 2.5 times slower, and busy beside other tests.
-    expect(elapsed).toBeLessThan(1_000)
+    expect(resolved.length).toBeGreaterThan(1_000)
   })
 })

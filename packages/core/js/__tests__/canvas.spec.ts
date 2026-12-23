@@ -149,22 +149,4 @@ describe("the canvas's rules in the core (#119)", () => {
     expect(() => rules.sizes(undefined as unknown as number)).toThrow('`zoom` is missing')
     expect(() => rules.nearestThatWay(card, [], 'north' as 'up')).toThrow('`direction`')
   })
-
-  it('fits 500 cards in a few milliseconds', () => {
-    const boxes = Array.from({ length: 500 }, (_, i) => ({ x: (i % 25) * 300, y: Math.floor(i / 25) * 220, width: 220, height: 120 }))
-    const took: Record<string, number> = {}
-    const room = { key: { width: 210, height: 180 }, corner: { width: 280, height: 220 }, focus: boxes.slice(0, 40) }
-    for (const [name, canvas] of Object.entries(CANVASES)) {
-      // The quickest of a few: the others say how busy the machine is.
-      const times = Array.from({ length: 9 }, () => {
-        const from = performance.now()
-        core.canvas.placeFit(boxes, canvas, room)
-        return performance.now() - from
-      })
-      took[name] = Math.round(Math.min(...times) * 100) / 100
-    }
-    printed('a fit of 500 cards, ms', took)
-    // The machine that runs this may be slow and busy: a bound for what goes with the square of the cards.
-    for (const [name, ms] of Object.entries(took)) expect(ms, name).toBeLessThan(150)
-  })
 })

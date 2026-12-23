@@ -628,6 +628,38 @@ mod tests {
         assert!(rule_json(huge).starts_with(r#"{"x":"#));
     }
 
+    /// 500 cards fit in some 10 ms: the places tried are no more for more cards.
+    #[test]
+    fn a_fit_of_more_cards_tries_no_more_places() {
+        crate::work::tests::assert_grows_along(125, |count| {
+            // No two in line, so that each is places of its own to try.
+            let cards: Vec<_> = (0..count)
+                .map(|i| {
+                    let (x, y) = (i % 25 * 300 + i * 7 % 60, i / 25 * 220 + i * 11 % 60);
+                    serde_json::json!({ "x": x, "y": y, "width": 220, "height": 120 })
+                })
+                .collect();
+            [(1280, 800), (390, 700)]
+                .map(|(width, height)| {
+                    let request = serde_json::json!({
+                        "op": "placeFit", "cards": cards, "canvas": { "width": width, "height": height },
+                        "room": {
+                            "key": { "width": 210, "height": 180 },
+                            "corner": { "width": 280, "height": 220 },
+                            "focus": (0..40).collect::<Vec<_>>(),
+                        },
+                    })
+                    .to_string();
+                    let mut fit = String::new();
+                    let work = crate::work::tests::work_of(|| fit = rule_json(&request));
+                    assert!(fit.ends_with(r#""whole":false}"#), "{fit}");
+                    work
+                })
+                .iter()
+                .sum()
+        });
+    }
+
     #[test]
     fn a_fit_of_no_card_and_of_one_as_large_as_nothing_answers() {
         let fit = |cards: &str| {

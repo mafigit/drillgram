@@ -1,3 +1,4 @@
+import { FOUR_TIMES, growth } from '../../testing/work'
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { placeEach, placeWanted, ROOT_VIEW_ID, CARD } from '../workspace'
@@ -32,12 +33,11 @@ describe('placeEach', () => {
     )
   })
 
-  it('places 6,000 cards in well under a second', () => {
-    const cards = Array.from({ length: 6000 }, (_, i) => ({ id: `c${i}`, at: { x: (i % 80) * 260, y: Math.floor(i / 80) * 180 }, size: { width: 180, height: 90 } }))
-    const started = performance.now()
-    const placed = placeEach(view({}), cards)
-    expect(performance.now() - started).toBeLessThan(1500)
-    expect(Object.keys(placed.positions)).toHaveLength(6000)
-    expect(placed.positions.c81).toEqual({ x: 260, y: 180 })
+  it('looks at the cards near each new one, not at all of them', () => {
+    const cards = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `c${i}`, at: { x: (i % 20) * 260, y: Math.floor(i / 20) * 180 }, size: { width: 180, height: 90 } }))
+    const placed = placeEach(view({}), cards(600))
+    expect(Object.keys(placed.positions)).toHaveLength(600)
+    expect(placed.positions.c21).toEqual({ x: 260, y: 180 })
+    expect(growth(150, cards, (some) => placeEach(view({}), some))).toBeLessThan(FOUR_TIMES)
   })
 })

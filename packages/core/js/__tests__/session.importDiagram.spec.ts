@@ -468,18 +468,15 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
     expect(left('mermaid', `flowchart LR\n${Array.from({ length: 101 }, (_, n) => `  a${n} --> a${n + 1}\n`).join('')}`)).toMatch(/^102 cards for the layout engine at once/)
   })
 
-  it('brings a drawing of thousands of boxes at once, clear of the cards that are there', async () => {
+  // That each looks at the cards near it, not at all of them, is counted in src/imported.rs.
+  it('brings a drawing of thousands of boxes, clear of the cards that are there', async () => {
     const cells = Array.from({ length: 3000 }, (_, n) => `<mxCell id="c${n}" value="Box ${n}" vertex="1" parent="1"><mxGeometry x="${(n % 60) * 130}" y="${Math.floor(n / 60) * 70}" width="120" height="60" as="geometry"/></mxCell>`).join('')
     const text = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells}</root></mxGraphModel>`
     const handle = core.sessions.open() as number
     try {
       core.sessions.tool(handle, 'add_box', { name: 'There', at: { x: 0, y: 0 } }, { at: AT })
-      const from = performance.now()
       const said = core.sessions.tool(handle, 'import_diagram', { format: 'drawio', text }, { at: AT })
-      const took = performance.now() - from
-      console.log(`session imports: 3,000 boxes of a drawing in ${took.toFixed(0)} ms`)
       expect(said).toHaveProperty('answer')
-      expect(took).toBeLessThan(5000)
       expect(core.sessions.state(handle).workspace.model.objects).toHaveLength(3001)
     } finally {
       core.sessions.free(handle)

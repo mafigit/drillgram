@@ -84,3 +84,65 @@ pub(super) fn read(text: &str, interaction: bool) -> Result<Xmi, Stop> {
         foreign::read(&tree)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::work::tests::{assert_grows_along, work_of};
+
+    fn times(count: usize, part: impl Fn(usize) -> String) -> String {
+        (0..count).map(part).collect()
+    }
+
+    /// A model of another tool, with the interaction it is about or without.
+    fn grows_along(small: usize, interaction: bool, model: impl Fn(usize) -> String) {
+        assert_grows_along(small, |count| {
+            let text = format!(
+                r#"<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20131001"><uml:Model xmi:id="m" name="M">{}</uml:Model></xmi:XMI>"#,
+                model(count)
+            );
+            work_of(|| assert!(super::read(&text, interaction).is_ok()))
+        });
+    }
+
+    /// Whether a rule is a guard is asked of its owner, which has them all.
+    #[test]
+    fn more_rules_of_one_class_are_no_more_work_each() {
+        grows_along(100, false, |count| {
+            let rule = |i| {
+                format!(
+                    r#"<ownedRule xmi:type="uml:Constraint" xmi:id="r{i}" constrainedElement="d"/>"#
+                )
+            };
+            format!(
+                r#"<packagedElement xmi:type="uml:Class" xmi:id="a" name="a">{}</packagedElement><packagedElement xmi:type="uml:Dependency" xmi:id="d" client="a" supplier="a"/>"#,
+                times(count, rule)
+            )
+        });
+    }
+
+    /// Each message on a gate of a use goes on to the gate of that name in the interaction it
+    /// refers to, and the message there: both found among all of them.
+    #[test]
+    fn more_messages_through_the_gates_of_a_use_are_no_more_work_each() {
+        grows_along(100, true, |count| {
+            let within = |i| {
+                format!(
+                    r#"<formalGate xmi:id="f{i}" name="g{i}"/><message xmi:id="n{i}" sendEvent="f{i}" receiveEvent="o{i}"/><fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="o{i}" covered="in" message="n{i}"/>"#
+                )
+            };
+            let without = |i| {
+                format!(
+                    r#"<message xmi:id="m{i}" sendEvent="s{i}" receiveEvent="a{i}"/><fragment xmi:type="uml:MessageOccurrenceSpecification" xmi:id="s{i}" covered="out" message="m{i}"/>"#
+                )
+            };
+            format!(
+                r#"<packagedElement xmi:type="uml:Interaction" xmi:id="within"><lifeline xmi:id="in" name="In"/>{}</packagedElement><packagedElement xmi:type="uml:Interaction" xmi:id="without"><lifeline xmi:id="out" name="Out"/>{}<fragment xmi:type="uml:InteractionUse" covered="out">{}<refersTo xmi:idref="within"/></fragment></packagedElement>"#,
+                times(count, within),
+                times(count, without),
+                times(count, |i| format!(
+                    r#"<actualGate xmi:id="a{i}" name="g{i}"/>"#
+                )),
+            )
+        });
+    }
+}

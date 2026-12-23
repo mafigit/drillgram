@@ -447,11 +447,13 @@ describe('XMI of any diagram read back', () => {
         for (const [id, place] of Object.entries(places)) expect(place, id).toEqual(layout?.boxes[id])
         if (!layout || d.notation === 'umlTiming') expect(places).toEqual({})
       }),
-      // As the other round trips of XMI (xmi.spec, xmiLayout.spec): 300 took 5.9 s on CI with two
-      // readings of each file, over the 5 s a test has; 200 with one come to about 2.4 s there.
+      // As the other round trips of XMI (xmi.spec, xmiLayout.spec): each run a whole file written,
+      // checked for well-formed XML and read.
       { numRuns: 200 },
     )
-  })
+    // Some 1.5 s of work with nothing in it to leave out, and 5 to 11 s on a machine with twice as
+    // many processes as it has cores (#119): a limit of its own, not fewer files.
+  }, 30_000)
 })
 
 describe('XMI of other tools', () => {

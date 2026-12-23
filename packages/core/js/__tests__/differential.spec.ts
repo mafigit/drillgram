@@ -51,7 +51,9 @@ describe('the core against the reference, on the corpus', () => {
     expect(wrong).toEqual([])
   })
 
-  it('applies every event it knows as the reference does', () => {
+  // Every case of the corpus, half a minute of it on a quiet machine and more with each case that
+  // is added: the usual two minutes were half gone on a busy one (#119).
+  it('applies every event it knows as the reference does', { timeout: 600_000 }, () => {
     // A kind the ratchet lists is not ported yet; any other, one the model does not know too, is compared.
     const notPorted = new Set<string>(NOT_PORTED)
     const counts = { compared: 0, unported: 0, odd: 0 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { answerAgentHelp } from '../../../worker/agentHelp'
 import { AGENT_HELP_PATH, HELP_WAIT_MS, loadAgentHelp } from '../agentHelp'
 
@@ -41,10 +41,22 @@ describe('the help to connect an agent', () => {
     // A fetch that waits until it is given up, as one to a server that never answers.
     const deaf = (_input: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))
-    const started = Date.now()
-    expect(await loadAgentHelp(deaf)).toBeUndefined()
-    expect(Date.now() - started).toBeGreaterThanOrEqual(HELP_WAIT_MS - 50)
-  }, HELP_WAIT_MS + 2_000)
+    // The browser's own clock for it, run out by hand: the test need not sit the wait out.
+    const wait = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(wait.signal)
+    try {
+      let help: string | undefined | 'none yet' = 'none yet'
+      const asked = loadAgentHelp(deaf).then((answer) => (help = answer))
+      expect(timeout).toHaveBeenCalledExactlyOnceWith(HELP_WAIT_MS)
+      await Promise.resolve()
+      expect(help).toBe('none yet')
+      wait.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+      await asked
+      expect(help).toBeUndefined()
+    } finally {
+      timeout.mockRestore()
+    }
+  })
 })
 
 describe('the Worker', () => {

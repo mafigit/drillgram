@@ -38,6 +38,14 @@ A change is done when there is evidence it works, not when the code is written.
   over on CI (#42) or close to it (#43); then (#44) its profile showed a copy of each diagram
   the writer does not change, which went. Never save time in the app's code for a test: reading
   checks every text for well-formed XML, the one just written too.
+- No test states how long something may take: a machine with other work makes it as long as it
+  likes, and five such tests failed on nothing but that (#119). That a cost does not grow too
+  fast is counted: `growth` in `packages/model/src/testing/work.ts` says how many times as often
+  the blocks of our own code run for four times as much to do (V8 counts them), and
+  `src/work.rs` the same for the core, where the code says what it looked at. `growth` must be
+  the first import of its spec. Check such a test with the slow form put back: it must fail.
+- A test that has nothing to leave out and still needs more than about 1.5 s of its 5 s alone gets
+  a limit of its own, with the reason beside it. No higher limit for all.
 
 ## Saved workspaces
 

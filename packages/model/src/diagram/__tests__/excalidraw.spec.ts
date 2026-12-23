@@ -1,3 +1,4 @@
+import { FOUR_TIMES, growth } from '../../testing/work'
 import { describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import { excalidrawDiagram, excalidrawElements, excalidrawFormat, excalidrawReportText, isExcalidrawText, lzBase64Text, readExcalidraw } from '../excalidraw'
@@ -490,31 +491,33 @@ describe('a large drawing', () => {
     )
   })
 
-  it('reads 27,500 elements, figures kept as drawn among them, in well under a second', () => {
-    const elements: ExcalidrawElement[] = []
-    for (let i = 0; i < 6000; i++) {
-      const [x, y] = [(i % 80) * 260, Math.floor(i / 80) * 180]
-      elements.push(shape(`b${i}`, 'rectangle', x, y, 180, 90), text(`t${i}`, `Service ${i}`, x + 40, y + 30, `b${i}`))
-      if (i % 80) elements.push(arrow(`a${i}`, x - 80, y + 45, [[0, 0], [80, 0]], { startBinding: { elementId: `b${i - 1}` }, endBinding: { elementId: `b${i}` } }))
+  it('reads a large drawing, figures kept as drawn among it, looking at what is near each element and not at all', () => {
+    const drawing = (boxes: number): ExcalidrawElement[] => {
+      const elements: ExcalidrawElement[] = []
+      for (let i = 0; i < boxes; i++) {
+        const [x, y] = [(i % 20) * 260, Math.floor(i / 20) * 180]
+        elements.push(shape(`b${i}`, 'rectangle', x, y, 180, 90), text(`t${i}`, `Service ${i}`, x + 40, y + 30, `b${i}`))
+        if (i % 20) elements.push(arrow(`a${i}`, x - 80, y + 45, [[0, 0], [80, 0]], { startBinding: { elementId: `b${i - 1}` }, endBinding: { elementId: `b${i}` } }))
+      }
+      for (let i = 0; i < boxes / 10; i++) elements.push(shape(`g${i}`, 'rectangle', (i % 6) * 780 - 20, Math.floor(i / 6) * 540 - 20, 780, 540))
+      // Figures kept as drawn (J181): a database of two ellipses and a line, grouped, with its name; a scribble.
+      for (let i = 0; i < boxes / 4; i++) {
+        const [x, y] = [(i % 20) * 260, boxes * 20 + Math.floor(i / 20) * 180]
+        elements.push(
+          shape(`d${i}a`, 'ellipse', x, y, 100, 20, { groupIds: [`db${i}`] }),
+          shape(`d${i}b`, 'ellipse', x, y + 60, 100, 20, { groupIds: [`db${i}`] }),
+          shape(`d${i}c`, 'line', x, y + 10, 0, 60, { points: [[0, 0], [0, 60]], groupIds: [`db${i}`] }),
+          text(`d${i}t`, `Store ${i}`, x + 10, y + 30, null, { groupIds: [`db${i}`] }),
+          shape(`s${i}`, 'freedraw', x + 150, y, 40, 40, { points: [[0, 0], [40, 40]] }),
+        )
+      }
+      return elements
     }
-    for (let i = 0; i < 700; i++) elements.push(shape(`g${i}`, 'rectangle', (i % 27) * 780 - 20, Math.floor(i / 27) * 540 - 20, 780, 540))
-    // Figures kept as drawn (J181): a database of two ellipses and a line, grouped, with its name; a scribble.
-    for (let i = 0; i < 1500; i++) {
-      const [x, y] = [(i % 80) * 260, 20_000 + Math.floor(i / 80) * 180]
-      elements.push(
-        shape(`d${i}a`, 'ellipse', x, y, 100, 20, { groupIds: [`db${i}`] }),
-        shape(`d${i}b`, 'ellipse', x, y + 60, 100, 20, { groupIds: [`db${i}`] }),
-        shape(`d${i}c`, 'line', x, y + 10, 0, 60, { points: [[0, 0], [0, 60]], groupIds: [`db${i}`] }),
-        text(`d${i}t`, `Store ${i}`, x + 10, y + 30, null, { groupIds: [`db${i}`] }),
-        shape(`s${i}`, 'freedraw', x + 150, y, 40, 40, { points: [[0, 0], [40, 40]] }),
-      )
-    }
-    const started = performance.now()
-    const made = excalidrawDiagram(elements)
-    expect(performance.now() - started).toBeLessThan(1500)
-    expect(made.elements.filter((element) => element.name.startsWith('Service '))).toHaveLength(6000)
-    expect(made.relationships).toHaveLength(6000 - 75)
-    expect(made.elements.filter((element) => element.svg !== undefined)).toHaveLength(3000)
+    expect(growth(200, drawing, excalidrawDiagram)).toBeLessThan(FOUR_TIMES)
+    const made = excalidrawDiagram(drawing(800))
+    expect(made.elements.filter((element) => element.name.startsWith('Service '))).toHaveLength(800)
+    expect(made.relationships).toHaveLength(800 - 40)
+    expect(made.elements.filter((element) => element.svg !== undefined)).toHaveLength(400)
   })
 })
 

@@ -37,6 +37,15 @@ pub(crate) mod tests {
         DONE.get()
     }
 
+    /// Whether the work grows with what there is to do, not with its square: `cost` says it of
+    /// `small`, then of four times that.
+    pub(crate) fn assert_grows_along(small: usize, cost: impl Fn(usize) -> usize) {
+        let (little, much) = (cost(small), cost(4 * small));
+        assert!(little >= small, "only {little} of work for {small}");
+        let ratio = much as f64 / little as f64;
+        assert!(ratio < MOST, "{ratio:.1} times the work: {little}, {much}");
+    }
+
     /// Software systems on the Overview, each connected to the next, with four containers of three
     /// components each and a view inside every box that has parts.
     pub(crate) fn large(systems: usize) -> Workspace {

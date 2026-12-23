@@ -20,13 +20,18 @@ export type CoreAnswer =
   /** A field the core does not read yet. */
   | { odd: string }
 
-/** A history as the core gives it to be compared: every state of it too. */
+/**
+ * What entries or a saved history add up to. The states between the changes are not in it (a
+ * thousand of a large workspace are more than a module holds): open or adopt it in `histories`
+ * and go there.
+ */
 export interface CoreHistory {
   base: Workspace
   log: unknown[]
   cursor: number
   comments: unknown[]
-  states: Workspace[]
+  /** The workspace where the cursor is: `states[cursor]`. */
+  workspace: Workspace
   /** `undoFloor`: the fewest changes undo leaves applied. */
   undoFloor: number
 }

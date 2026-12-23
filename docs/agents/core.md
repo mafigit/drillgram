@@ -757,6 +757,9 @@ that line's change, the log keeps `MAX_LOG` changes and the older ones go into t
 of reach of undo. The entries of the server's log add up to a history (`replay`): what no version
 wrote is passed over, and so is a change the reference throws on ("odd"); a change the core does
 not take makes the whole replay "not ported". A saved history is read as `parseHistory` reads it.
+Both answer the history with the workspace at its cursor, never with the states between its changes:
+a thousand of 3,000 cards ran the module out of its 4 GB. No client needs them all; who needs one
+keeps the history (`core.histories`, `open` or `adopt`) and goes there.
 
 The reference keeps every state between the changes and shares their parts; Rust would copy each
 whole, some 2 MB for 2,000 boxes. So the core keeps what is between each two states (`Between`,
@@ -772,7 +775,8 @@ compile in `between.rs` until it is told there.
 `js/__tests__/history.spec.ts` checks it: chains of the corpus (runs of cases of one test file
 where each starts from what the one before left) made into logs, seeded, with moves, restores,
 comments with awkward text, clears, lines labelled right after they were drawn and entries no
-version wrote between the changes; both replay each log and every state is compared. Logs past
+version wrote between the changes; both replay each log and every state is compared, asked for one by
+one of a history the core keeps. Logs past
 `MAX_LOG`, the floor of undo after an example, and saved histories, broken ones too, have tests of
 their own.
 

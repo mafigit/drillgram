@@ -97,18 +97,16 @@ struct ReplayRequest {
     entries: Vec<Value>,
 }
 
-/// A history as the tests compare it: `{ base, log, cursor, comments, states, undoFloor }`,
-/// every state.
+/// A history: `{ base, log, cursor, comments, workspace, undoFloor }`, the workspace where the cursor
+/// is. Never every state between the changes: a thousand of a large workspace are more than the
+/// module's memory holds. Who needs another goes there in a history kept here (`histories.rs`).
 fn whole(history: &mut History) -> Value {
-    let states: Vec<Value> = (0..=history.log().len())
-        .map(|i| serde_json::to_value(history.state(i)).expect("a workspace is JSON"))
-        .collect();
     json!({
+        "workspace": history.now(),
         "base": history.base(),
         "log": history.log(),
         "cursor": history.cursor(),
         "comments": history.comments(),
-        "states": states,
         "undoFloor": history.undo_floor(),
     })
 }

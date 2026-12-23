@@ -17,13 +17,14 @@ pub enum Level {
     Bars,
 }
 
-/// The smallest a run is read at, in pixels of the screen.
-const READ: f64 = 8.0;
+/// The smallest a run is set as text, in pixels of the screen: small, but words are still known by
+/// it, and a diagram that opens far out says what it shows.
+const READ: f64 = 4.0;
 /// The size of a card's name, the smallest text there still is at the level `names`.
 const NAME: f64 = 15.0;
 
 /// `levelAt`: the level a diagram is drawn at, `zoom` pixels of the screen to one of its own: the
-/// small print's 10 px and a card's name are read at 8.
+/// small print's 10 px and a card's name are seen at 4.
 pub fn level_at(zoom: f64) -> Level {
     if zoom >= READ / 10.0 {
         Level::Full

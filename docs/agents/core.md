@@ -2081,7 +2081,7 @@ or of a session it keeps itself.
 - **`pieces`** gives the pieces that paint in an `area` (a tile, a view port), or of some `ids`, from
   back to front, at the level of detail of a `zoom`. `free` lets go, `kept` counts.
 - **Levels of detail** (`levels.rs`, apps/web `scene/levels.ts`) are a rule of the picture: all of it
-  from a zoom of 0.8 on (10 px of small print seen at 8), the `names` from 8/15 on (every run under
+  from a zoom of 0.4 on (10 px of small print seen at 4), the `names` from 4/15 on (every run under
   15 px is a bar as wide as the text), `bars` below. A bar keeps the part and the data of its text.
 - **What changed** is `changesOf` (`changes.rs`, apps/web `scene/changes.ts`). Of the pieces in both
   pictures the longest run in order stays, so a card brought to the front is one `put`, not all it

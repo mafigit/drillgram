@@ -2,18 +2,18 @@ import type { DisplayItem } from './display'
 import type { Piece } from './picture'
 
 // How much of a live picture is drawn when its diagram is far out (#119): all of it, the names
-// alone with a bar for every other run of text, or bars alone. What nobody can read is not set as
-// text: a bar costs a painter a fraction of a run, and says that there is text. A rule of the
+// alone with a bar for every other run of text, or bars alone. What is too small to tell its letters
+// is not set as text: a bar costs a painter a fraction of a run, and says that there is text. A rule of the
 // picture, not of its painter, so that every client shows the same; the core has it too
 // (packages/core src/display/levels.rs).
 
 export type Level = 'full' | 'names' | 'bars'
 
-/** The smallest a run is read at, in pixels of the screen. */
-const READ = 8
+/** The smallest a run is set as text, in pixels of the screen: small, but words are still known by it, and a diagram that opens far out says what it shows. */
+const READ = 4
 /** The size of a card's name (drawing.ts, `FONT.name`), the smallest text there still is at the level `names`. */
 const NAME = 15
-/** The least zoom of the levels, the first that fits taken: the small print's 10 px and a card's name read at 8. */
+/** The least zoom of the levels, the first that fits taken: the small print's 10 px and a card's name seen at 4. */
 const LEVELS: readonly { level: Level; from: number }[] = [
   { level: 'full', from: READ / 10 },
   { level: 'names', from: READ / NAME },

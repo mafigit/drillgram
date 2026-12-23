@@ -30,6 +30,11 @@ export interface CanvasSurface {
   setViewport(view: View): Promise<unknown>
   /** A point of the diagram in the middle, gliding there for so many ms. */
   setCenter(x: number, y: number, how: { zoom: number; duration: number }): Promise<unknown>
+  /**
+   * The canvas gives the zoom to its styles itself (`--zoom`), only where it is asked for: written on
+   * the canvas at each step of a zoom, it has the browser style all that is in it anew.
+   */
+  ownZoom?: true
   zoomIn(): Promise<unknown>
   zoomOut(): Promise<unknown>
   /** Cards shown large (the tour's); a canvas for reading has no tour. */

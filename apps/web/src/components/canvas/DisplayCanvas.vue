@@ -1,37 +1,68 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import type { EdgeChange } from '@xyflow/vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { Pen } from '../../export/itemElement'
+import type { Box, Piece } from '../../scene/picture'
+import CanvasThings from './CanvasThings.vue'
+import { clickCounter, isDoubleTap } from './doubleTap'
+import type { Tap } from './doubleTap'
 import type { LivePicture } from './livePicture'
 import { ZOOM_STEP, centred, zoomed } from './camera'
 import type { View } from './fit'
 import { moved, touched, wheeled } from './gesture'
 import type { Hand } from './gesture'
+import type { HandleOf } from './handles'
 import { Painter, markersIn, pageColour } from './painter'
 import { provideSurface } from './surface'
-import type { Placed } from './surface'
+import { LINE_SELECTOR } from './things'
+import { CANVAS_ACTIONS, CANVAS_FADED } from './types'
+import type { ConnectionEdge, ObjectNode } from './types'
 
 // A canvas that paints the picture of a view (livePicture.ts, #105), for reading a diagram: no Vue
 // Flow in it. One SVG under one CSS transform, in it what the tiles in sight show (painter.ts); the
-// wheel, the mouse and fingers by the rules in gesture.ts, which are Vue Flow's. What stands on the
-// canvas comes in the slot and finds the camera by `useCanvasSurface` (surface.ts).
+// wheel, the mouse and fingers by the rules in gesture.ts, which are Vue Flow's. Over the painting an
+// element for each card and line, for a press, the keyboard and a screen reader (CanvasThings.vue);
+// what a press or a key selects is as on Vue Flow's canvas, and said to the editor by its events.
+// What stands on the canvas comes in the slot and finds the camera by `useCanvasSurface` (surface.ts).
 //
 // The camera is written to the page by hand, not by the template: a step of a pan renders nothing.
 const props = defineProps<{
   /** What is painted: empty while its fonts are on their way. */
   picture: LivePicture
-  /** The cards where they stand: what a fit goes by. */
-  nodes: readonly Placed[]
+  /** What each piece is to a hand, the keyboard and a screen reader; one without is painted only. */
+  handle: HandleOf
+  /** The cards where they stand, and which are selected. */
+  nodes: readonly ObjectNode[]
+  /** The lines: which are chosen, faded or show which way they run. */
+  edges: readonly ConnectionEdge[]
+  /** The keys that add to a selection, or that every press does ("Select several"). */
+  multiSelectionKeyCode?: string[] | boolean
+  /** What a screen reader is told of the keys on a card. */
+  ariaLabelConfig?: { 'node.a11yDescription.default': string }
+  /** What the frame of an opened box says while nothing is inside. */
+  empty?: string
   minZoom: number
   maxZoom: number
   /** The URL of an icon's picture. */
   icon: (name: string) => string | undefined
 }>()
+const emit = defineEmits<{
+  'update:nodes': [nodes: ObjectNode[]]
+  edgesChange: [changes: EdgeChange[]]
+  paneClick: [event: MouseEvent]
+  paneContextMenu: [event: MouseEvent]
+  nodeContextMenu: [on: { event: MouseEvent; node: ObjectNode }]
+  /** The name of a frame around cards was pressed. */
+  groupPress: [id: string, also: boolean]
+}>()
+defineOptions({ inheritAttrs: false })
 
 const root = useTemplateRef<HTMLElement>('root')
 const pane = useTemplateRef<HTMLElement>('pane')
 const world = useTemplateRef<HTMLElement>('world')
 const host = useTemplateRef<SVGGElement>('host')
+const over = useTemplateRef<HTMLElement>('over')
 const markers = useTemplateRef<SVGDefsElement>('markers')
 const dots = useTemplateRef<SVGPatternElement>('dots')
 const dot = useTemplateRef<SVGCircleElement>('dot')
@@ -48,11 +79,63 @@ const pen: Pen = {
   icon: (name) => props.icon(name),
 }
 let painter: Painter | undefined
+/** All there is, in the picture's order, as it is drawn near: what stands over the painting (CanvasThings.vue). */
+const things = shallowRef<readonly Piece[]>([])
+const EVERYWHERE: Box = { x: -1e9, y: -1e9, width: 2e9, height: 2e9 }
 function paint() {
-  if (painter) markers.value?.replaceChildren(...markersIn(document, painter.show(), pen))
+  if (!painter) return
+  markers.value?.replaceChildren(...markersIn(document, painter.show(), pen))
+  things.value = props.picture.pieces(EVERYWHERE, 1).pieces
 }
 /** Between the dots of the ground, and how wide one is, px of the diagram. */
 const GROUND = { gap: 24, dot: 1.5 }
+// How large the view is shown, for what keeps its size on the screen (`--zoom`: a button, the ring of
+// what has the focus, for a finger what finds a line). The browser styles all anew that it is written
+// over, half a second in WebKit with 5,000 cards: so it is written on just these, and where they are
+// many once the view rests, and so many a frame. Until then they grow and shrink with their card.
+const RESTS = 150
+let hand: Hand | undefined
+const A_FRAME = 500
+const FEW = 100
+const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-line-hit' : '.canvas-open'
+let resting: ReturnType<typeof setTimeout> | undefined
+let sizing = 0
+function write(on: HTMLElement | SVGElement) {
+  const zoom = String(camera.value.zoom)
+  if (on.style.getPropertyValue('--zoom') === zoom) return false
+  on.style.setProperty('--zoom', zoom)
+  return true
+}
+/** What has the focus, the painted line of it too. */
+function sizeFocus() {
+  const on = over.value?.querySelector<HTMLElement | SVGElement>(':focus')
+  if (on) write(on)
+  if (focusedLine.value === undefined) host.value?.style.removeProperty('--zoom')
+  else write(host.value!)
+}
+const sized = () => over.value?.querySelectorAll<HTMLElement | SVGElement>(SIZED) ?? []
+function size() {
+  sizeStop()
+  // Not under a press: what it went down on is what it is let go of.
+  if (hand) return sizeSoon()
+  sizeFocus()
+  const waiting = [...sized()]
+  const some = () => {
+    for (let written = 0; written < A_FRAME && waiting.length > 0; ) if (write(waiting.pop()!)) written++
+    if (waiting.length > 0) sizing = requestAnimationFrame(some)
+  }
+  some()
+}
+function sizeStop() {
+  clearTimeout(resting)
+  cancelAnimationFrame(sizing)
+}
+function sizeSoon() {
+  sizeStop()
+  if (!hand && sized().length <= FEW) size()
+  else resting = setTimeout(size, RESTS)
+}
+onBeforeUnmount(sizeStop)
 function look() {
   const { x, y, zoom } = camera.value
   world.value?.style.setProperty('transform', `translate(${x}px, ${y}px) scale(${zoom})`)
@@ -68,12 +151,33 @@ function measured() {
 onMounted(() => {
   measured()
   painter = new Painter(host.value!, pen, props.picture)
+  size()
   paint()
   look()
+  mark()
 })
+
+// What is selected, stepped back or pointed out is the editor's to say; the painter marks it.
+const fadedCards = inject(CANVAS_FADED)
+const focusedLine = ref<string>()
+const linesThat = (is: (edge: ConnectionEdge) => unknown) => new Set(props.edges.filter(is).map(({ id }) => id))
+const chosen = computed(() => linesThat((edge) => edge.selected))
+function mark() {
+  const lines = (ids: Iterable<string>) => [...ids].map((id) => `line:${id}`)
+  // Under a perspective the picture has them faded already.
+  const drawnFaded = new Set(things.value.flatMap(({ id, faded }) => (faded ? [id] : [])))
+  painter?.mark('is-faded', new Set([...[...(fadedCards?.value ?? [])].map((id) => `card:${id}`).filter((id) => !drawnFaded.has(id)), ...lines(linesThat((edge) => String(edge.class).split(' ').includes('faded')))]))
+  painter?.mark('is-chosen', new Set(lines(chosen.value)))
+  painter?.mark('is-flowing', new Set(lines(linesThat((edge) => edge.data?.flowing))))
+  painter?.mark('is-focused', new Set(focusedLine.value === undefined ? [] : lines([focusedLine.value])))
+}
+watch([() => props.edges, () => fadedCards?.value, focusedLine, things], mark, { flush: 'post' })
 useResizeObserver(root, measured)
 watch(() => props.picture.edition.value, paint, { flush: 'post' })
 watch([camera, dimensions], look, { flush: 'post' })
+watch(() => camera.value.zoom, sizeSoon, { flush: 'post' })
+watch(things, size, { flush: 'post' })
+watch(focusedLine, sizeFocus, { flush: 'post' })
 
 // Gliding: the view moves to a place over some ms, at once for a reader who asked for less motion;
 // a hand on the canvas takes it over where it is.
@@ -123,6 +227,7 @@ provideSurface({
   transform: computed(() => [camera.value.x, camera.value.y, camera.value.zoom] as const),
   dimensions,
   minZoom: computed(() => props.minZoom),
+  ownZoom: true,
   getNodes: computed(() => props.nodes),
   getNode: (one) => byId.value.get(one),
   setViewport: (view) => go(view),
@@ -131,8 +236,94 @@ provideSurface({
   zoomOut: () => zoomBy(1 / ZOOM_STEP),
 })
 
+// Selecting, as Vue Flow does it: a press on a card selects it alone, with a key held it adds it or
+// takes it out; one on a line chooses it; one on neither lets all go.
+const actions = inject(CANVAS_ACTIONS)
+const KEYS: Record<string, 'ctrlKey' | 'metaKey' | 'shiftKey'> = { Control: 'ctrlKey', Meta: 'metaKey', Shift: 'shiftKey' }
+const adds = (event: MouseEvent | KeyboardEvent) => props.multiSelectionKeyCode === true || (Array.isArray(props.multiSelectionKeyCode) && props.multiSelectionKeyCode.some((key) => KEYS[key] !== undefined && event[KEYS[key]]))
+function selectCards(wanted: (node: ObjectNode) => boolean) {
+  if (props.nodes.some((node) => (node.selected ?? false) !== wanted(node))) emit('update:nodes', props.nodes.map((node) => ((node.selected ?? false) === wanted(node) ? node : { ...node, selected: wanted(node) })))
+}
+function selectCard(id: string, also: boolean) {
+  const now = byId.value.get(id)?.selected ?? false
+  if (also) selectCards((node) => (node.id === id ? !now : (node.selected ?? false)))
+  else selectCards((node) => node.id === id)
+}
+function letGo() {
+  selectCards(() => false)
+  if (chosen.value.size > 0) emit('edgesChange', [...chosen.value].map((id) => ({ type: 'select', id, selected: false })))
+}
+const cardIn = (event: Event) => (event.target as Element).closest<HTMLElement>('.canvas-card')
+const lineIn = (event: Event) => (event.target as Element).closest(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
+
+function onClick(event: MouseEvent) {
+  const card = cardIn(event)?.dataset.id
+  const line = lineIn(event)
+  if (card !== undefined) {
+    selectCard(card, adds(event))
+    if (secondTap(event)) openByPress(event)
+  } else if (line !== undefined) emit('edgesChange', [{ type: 'select', id: line, selected: true }])
+  else {
+    letGo()
+    emit('paneClick', event)
+  }
+}
+/** A double-click opens a box with parts (J123), but on a button or a link of its card. */
+function openByPress(event: MouseEvent) {
+  const id = cardIn(event)?.dataset.id
+  const data = id === undefined ? undefined : byId.value.get(id)?.data
+  if (data?.opens && data.parts > 0 && !(event.target as Element).closest('button, a')) actions?.open(id!)
+}
+// Two taps of a finger, for which WebKit sends no double-click (doubleTap.ts).
+const clicks = clickCounter()
+let finger: number | undefined
+let lastTap: Tap | undefined
+useEventListener(pane, 'pointerdown', (event: PointerEvent) => (finger = event.pointerType === 'touch' ? performance.now() : undefined))
+function secondTap(event: MouseEvent): boolean {
+  if (finger === undefined || props.multiSelectionKeyCode === true) return ((lastTap = undefined), false)
+  const before = lastTap && { ...lastTap, answered: lastTap.answered ?? finger }
+  const tap: Tap = { at: finger, x: event.clientX, y: event.clientY, click: clicks() }
+  lastTap = tap
+  requestAnimationFrame(() => setTimeout(() => (tap.answered = performance.now())))
+  if (!isDoubleTap(before, tap)) return false
+  lastTap = undefined
+  return true
+}
+function onContextMenu(event: MouseEvent) {
+  const node = byId.value.get(cardIn(event)?.dataset.id ?? '')
+  if (node) emit('nodeContextMenu', { event, node })
+  else if (lineIn(event) === undefined) emit('paneContextMenu', event)
+}
+/** Enter and Space select what has the focus, Escape lets it go; the editor's own keys come before (useCanvasKeys.ts) and after. */
+function onKey(event: KeyboardEvent) {
+  const on = event.target as HTMLElement
+  const [card, line] = [cardIn(event), lineIn(event)]
+  if (!['Enter', ' ', 'Escape'].includes(event.key) || (card !== on && !on.matches(LINE_SELECTOR))) return
+  const wanted = event.key !== 'Escape'
+  if (card) {
+    if (wanted) selectCard(card.dataset.id!, adds(event))
+    else selectCards((node) => node.id !== card.dataset.id && (node.selected ?? false))
+  } else if (line !== undefined) emit('edgesChange', [{ type: 'select', id: line, selected: wanted }])
+  if (!wanted) on.blur()
+}
+/** A card out of sight comes to the middle as the keyboard comes to it. */
+function onFocusIn(event: FocusEvent) {
+  const card = cardIn(event)
+  focusedLine.value = lineIn(event)
+  sizeFocus()
+  if (!card || card !== event.target || !card.matches(':focus-visible')) return
+  const node = byId.value.get(card.dataset.id!)
+  if (!node) return
+  const [width, height] = [Number(node.width ?? 0), Number(node.height ?? 0)]
+  const { x, y, zoom } = camera.value
+  const [left, top] = [node.position.x * zoom + x, node.position.y * zoom + y]
+  if (left < dimensions.value.width && left + width * zoom > 0 && top < dimensions.value.height && top + height * zoom > 0) return
+  void go(centred({ x: node.position.x + width / 2, y: node.position.y + height / 2 }, zoom, dimensions.value))
+}
+
 // The wheel, the mouse and fingers. What is painted takes no pointer: it comes and goes as the view
-// moves, and the browser sends a finger's moves to the element it went down on, there or not.
+// moves, and the browser sends a finger's moves to the element it went down on, there or not. What
+// stands over it stays.
 const mac = /mac/i.test(navigator.userAgent)
 /** A place in the window as one on the canvas. */
 function onCanvas({ clientX, clientY }: { clientX: number; clientY: number }) {
@@ -151,7 +342,6 @@ useEventListener(
   { passive: false },
 )
 
-let hand: Hand | undefined
 const held = ref(false)
 function hands(what: 'down' | 'move' | 'up', fingers: { id: number; x: number; y: number }[]) {
   if (what === 'down') stop()
@@ -189,17 +379,33 @@ useEventListener(pane, ['touchend', 'touchcancel'], (event: TouchEvent) => hands
 </script>
 
 <template>
-  <div ref="root" class="display-canvas relative size-full">
-    <div ref="pane" class="absolute inset-0 touch-none select-none" :class="held ? 'cursor-grabbing' : 'cursor-grab'" data-testid="canvas-pane">
+  <!-- Clipped, not hidden: a hidden overflow scrolls to what takes the focus, beside the camera. -->
+  <div ref="root" class="display-canvas relative size-full overflow-clip">
+    <span :id="`${id}-keys`" hidden>{{ ariaLabelConfig?.['node.a11yDescription.default'] }}</span>
+    <div
+      ref="pane"
+      class="absolute inset-0 touch-none select-none"
+      :class="held ? 'cursor-grabbing' : 'cursor-grab'"
+      data-testid="canvas-pane"
+      @click="onClick"
+      @dblclick="openByPress"
+      @contextmenu="onContextMenu"
+      @keydown="onKey"
+      @focusin="onFocusIn"
+      @focusout="focusedLine = undefined"
+    >
       <svg class="pointer-events-none absolute inset-0 size-full" aria-hidden="true">
         <pattern :id="`${id}-ground`" ref="dots" patternUnits="userSpaceOnUse"><circle ref="dot" fill="var(--canvas-dot)" /></pattern>
         <rect width="100%" height="100%" :fill="`url(#${id}-ground)`" />
       </svg>
       <div ref="world" class="pointer-events-none absolute top-0 left-0 origin-top-left">
-        <svg class="absolute top-0 left-0 overflow-visible" width="1" height="1" aria-hidden="true" data-testid="painting">
+        <svg class="canvas-painting absolute top-0 left-0 overflow-visible" width="1" height="1" aria-hidden="true" data-testid="painting">
           <defs ref="markers" />
           <g ref="host" />
         </svg>
+        <div ref="over">
+          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :keys="`${id}-keys`" :empty="empty" @group="(id, also) => emit('groupPress', id, also)" />
+        </div>
       </div>
     </div>
     <slot />

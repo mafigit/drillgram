@@ -357,7 +357,7 @@ watch(
 const cornerRoom = computed(() => props.corner ?? (props.minimap && !fits.value ? props.minimap : undefined))
 
 // The zoom, for what keeps its size on the screen however the diagram is shown (ObjectNode.vue).
-watch(
+if (!surface.ownZoom) watch(
   () => [canvasElement.value, transform.value[2]] as const,
   ([root, zoom]) => root?.style.setProperty('--zoom', String(zoom)),
   { immediate: true },
@@ -397,7 +397,7 @@ watch(groupFont, (font) => emit('groupFont', font), { immediate: true })
 // Its name is 12 px of the screen at the least, up to 34 px of the diagram (three lines in a
 // card), in steps of 2: a style that changes only in steps leaves the cards alone while the zoom glides.
 const farName = computed(() => farNameSize(transform.value[2]))
-watch(
+if (!surface.ownZoom) watch(
   () => [canvasElement.value, farName.value] as const,
   ([root, size]) => root?.style.setProperty('--far-name', `${size}px`),
   { immediate: true },

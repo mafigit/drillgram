@@ -5,7 +5,8 @@
 //
 // The picture is to look as Vue Flow's canvas does. Where it does not yet, canvas-differences.mjs
 // says so by name; this fails on a difference it does not name, and on a name nothing differs by any
-// longer. The folder gets a picture of each view on both and what differs in red, and in
+// longer. What a screen reader finds is compared too: the cards, what each says, and the lines.
+// The folder gets a picture of each view on both and what differs in red, and in
 // differences.json every difference.
 import { createReadStream, readdirSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -136,12 +137,48 @@ const shapesOf = () => {
   })
 }
 
+/**
+ * What a screen reader and the keyboard find on a canvas: each card with what it says, its lists,
+ * buttons and links, each line, each name of a frame that is a button. In no order: Vue Flow draws
+ * a card that is selected or dragged over the others elsewhere.
+ */
+const heardOn = () => {
+  const canvas = document.querySelector('[role=application]')
+  const seen = (element) => element.checkVisibility({ visibilityProperty: true }) && !element.closest('[aria-hidden=true]')
+  const plain = (text) => text.replace(/\s+/g, ' ').trim()
+  const name = (element) => plain(element.getAttribute('aria-label') ?? element.textContent)
+  const all = (within, selector) => [...within.querySelectorAll(selector)].filter(seen)
+  const stop = (element) => (element.getAttribute('tabindex') === null ? '' : ' by key')
+  const heard = {}
+  const add = (key, value) => ((heard[key] ??= []).push(value))
+  for (const card of all(canvas, '[role=group][data-id]')) {
+    const key = `card ${name(card)}`
+    add(key, `${card.getAttribute('aria-roledescription')}${stop(card)}, ${document.getElementById(card.getAttribute('aria-describedby'))?.textContent}`)
+    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT)
+    let said = ''
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (seen(node.parentElement) && !node.parentElement.closest('button, title, [aria-label]:is(ul, ol)')) said += node.data
+    // What one breaks in two lines the other has in one: the words, not the spaces between them.
+    add(`${key}: says`, said.replace(/\s+/g, ''))
+    for (const list of all(card, ':is(ul, ol)[aria-label]')) if (list.children.length > 0) add(`${key}: list ${name(list)}`, [...list.children].map((row) => row.textContent.replace(/\s+/g, '')).join('|'))
+    for (const picture of all(card, 'img[alt], [role=img]')) add(`${key}: picture`, picture.getAttribute('aria-label') ?? picture.alt)
+    for (const button of all(card, 'button')) add(`${key}: button`, name(button))
+    for (const link of all(card, 'a[href]')) add(`${key}: link`, `${name(link).replace(/\s+/g, '')} to ${link.getAttribute('href')}, ${link.target} ${link.rel}`)
+  }
+  for (const line of all(canvas, '[data-testid=relationship]')) add(`line ${name(line)}`, `${line.getAttribute('role')}${stop(line)}, ${line.getAttribute('aria-describedby') === 'line-keys'}`)
+  for (const line of all(canvas, '[data-testid=boundary-relationship]')) add(`line to the frame ${name(line)}`, line.getAttribute('role'))
+  for (const frame of all(canvas, 'button[aria-label^="Group "]')) add(`frame ${name(frame)}`, 'button')
+  for (const frame of all(canvas, '[data-testid=boundary-name], [data-testid=enclosing-name]')) add(`${frame.dataset.testid} says`, frame.textContent.replace(/\s+/g, ''))
+  for (const values of Object.values(heard)) values.sort()
+  return heard
+}
+
 const { pages, close } = await openCanvases({ viewport: { width: 2600, height: 3000 }, colorScheme: theme === 'dark' ? 'dark' : 'light' })
 const compare = await pages[0].page.context().newPage()
 const rows = []
 for (const [at, view] of chosen.entries()) {
   const shots = []
   const texts = []
+  const heard = []
   let shapes = []
   let broken = ''
   for (const { page, show, errors, name } of pages) {
@@ -150,6 +187,7 @@ for (const [at, view] of chosen.entries()) {
       await show(fileOf(view.workspace, view.view))
       await page.addStyleTag({ content: '.vue-flow__panel, [role=toolbar], .vue-flow__background, .display-canvas pattern circle, .vue-flow__minimap, header { visibility: hidden !important } .vue-flow__panel *, [role=toolbar] * { visibility: hidden !important }' })
       await page.waitForTimeout(350)
+      heard.push(await page.evaluate(heardOn))
       texts.push(await page.evaluate(textsOf))
       if (name === 'display') shapes = await page.evaluate(shapesOf)
       shots.push((await page.locator('[role=application]').screenshot()).toString('base64'))
@@ -220,7 +258,7 @@ for (const [at, view] of chosen.entries()) {
   }, [shots, texts, shapes])
   const file = `${String(at).padStart(3, '0')} ${view.name}.png`.replace(/[^\w. -]/g, '_')
   if (side) await writeFile(join(folder, file), Buffer.from(side, 'base64'))
-  rows.push({ name: view.name, off, file, corner, texts, painted, ...(broken && { broken }) })
+  rows.push({ name: view.name, off, file, corner, texts, painted, heard, ...(broken && { broken }) })
 }
 await close()
 
@@ -253,7 +291,16 @@ function textDifferences([today, painted]) {
   for (const { text, size, cut } of left) if (!cut) found.push({ what: 'only today', of: '', part: '', text, by: `${size} px` })
   return found
 }
-const differences = rows.flatMap(({ name, texts, painted = [] }) => [...(texts ? textDifferences(texts) : []), ...painted.map((one) => ({ what: 'painted', ...one }))].map((one) => ({ view: name, ...one })))
+/** What a screen reader finds on the one canvas and not, or otherwise, on the other. */
+const heardDifferences = ([today, painted]) =>
+  [...new Set([...Object.keys(today), ...Object.keys(painted)])].flatMap((thing) => {
+    const [was, is] = [today, painted].map((heard) => (heard[thing] ?? []).join(' / '))
+    if (was === is) return []
+    // The same words in another order: read as they are painted.
+    const letters = (text) => [...text].sort().join('')
+    return [{ what: letters(was) === letters(is) ? 'heard in another order' : 'heard', of: thing.split(' ')[0], thing, was, is }]
+  })
+const differences = rows.flatMap(({ name, texts, painted = [], heard }) => [...(texts ? textDifferences(texts) : []), ...(heard ? heardDifferences(heard) : []), ...painted.map((one) => ({ what: 'painted', ...one }))].map((one) => ({ view: name, ...one })))
 const { by, unknown, gone: without } = sorted(differences, theme === 'dark')
 // Of a part of the views no name is said to be without a difference.
 const gone = named ? [] : without

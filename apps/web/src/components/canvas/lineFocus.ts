@@ -4,6 +4,7 @@
 // from line to line, Tab leaves the canvas, Shift+Tab goes back to the card (or the bar over it),
 // and coming back the line that was left has the focus again. What each key does is keys.ts's.
 import { keyOnLine as doesOnLine, lineToEnter, pressOf } from './keys'
+import { CANVAS_SELECTOR, CARDS_SELECTOR, LINE_SELECTOR } from './things'
 
 /** The attribute of the stop after the cards that leads to the lines. */
 export const LINES_STOP = 'data-lines-stop'
@@ -23,7 +24,7 @@ const lastLine = new WeakMap<Element, string>()
 
 /** The lines the keyboard reaches, in their order: those of this diagram, a button each. */
 export function keyedLines(canvas: Element): (HTMLElement | SVGElement)[] {
-  return [...canvas.querySelectorAll<SVGElement>('.vue-flow__edge[role="button"]')]
+  return [...canvas.querySelectorAll<SVGElement>(`${LINE_SELECTOR}[role="button"]`)]
 }
 
 /** The keyboard is on this line: coming back to the lines, it is the one. */
@@ -40,7 +41,7 @@ function entered<T extends Element>(canvas: Element, lines: readonly T[], forwar
 
 /** The last stop of Tab among the cards: a card, or something on it (the marker of its hints). */
 export function lastOnCards(canvas: Element): HTMLElement | SVGElement | undefined {
-  return [...(canvas.querySelector('.vue-flow__nodes')?.querySelectorAll(TABBABLE) ?? [])].filter(tabbable).at(-1)
+  return [...(canvas.querySelector(CARDS_SELECTOR)?.querySelectorAll(TABBABLE) ?? [])].filter(tabbable).at(-1)
 }
 
 /** The first stop of Tab after `after` in the page, if any. */
@@ -50,7 +51,7 @@ function nextAfter(after: Element): HTMLElement | SVGElement | undefined {
 
 /** Out of the cards and the lines, forward: what comes after the stop of the lines, or after the cards. */
 export function leaveCanvas(canvas: Element, from: Element): void {
-  const after = canvas.querySelector(`[${LINES_STOP}]`) ?? canvas.querySelector('.vue-flow__nodes')
+  const after = canvas.querySelector(`[${LINES_STOP}]`) ?? canvas.querySelector(CARDS_SELECTOR)
   const next = after && nextAfter(after)
   if (next) next.focus()
   else (from as HTMLElement).blur?.()
@@ -66,11 +67,11 @@ export function intoLines(canvas: Element, from: Element): void {
 
 /** The stop after the cards takes the focus: the line left last; else from the cards the first line, from after the canvas the last. */
 export function enterLines(event: FocusEvent): void {
-  const canvas = event.currentTarget instanceof Element ? event.currentTarget.closest('.vue-flow') : null
+  const canvas = event.currentTarget instanceof Element ? event.currentTarget.closest(CANVAS_SELECTOR) : null
   if (!canvas) return
   const lines = keyedLines(canvas)
   const from = event.relatedTarget
-  const forward = from instanceof Element && from.closest('.vue-flow__nodes, [role="toolbar"]') !== null
+  const forward = from instanceof Element && from.closest(`${CARDS_SELECTOR}, [role="toolbar"]`) !== null
   entered(canvas, lines, forward)?.focus()
 }
 

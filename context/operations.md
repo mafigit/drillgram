@@ -150,7 +150,9 @@ cache (scope `image`), and the release takes them from there.
   (#105). Nothing that ships sets that flag. With both builds there, `node
   scripts/compare-canvases.mjs <folder> [views] [light | dark] [views by name: a RegExp]` takes a
   picture of some 100 views of the scene corpus (`pnpm scene:record`) and of the picture spec's
-  cases on both and writes them side by side with what differs, word by word and pixel by pixel;
+  cases on both and writes them side by side with what differs, word by word and pixel by pixel, and in
+  what a screen reader finds (the cards with their words, lists, icons, buttons and links, the lines
+  and the frames);
   what is known to differ has a name in `scripts/canvas-differences.mjs`, with whose it is to mend
   (the picture's or the painter's), and it fails on anything else and on a name nothing differs by
   any longer. `node scripts/canvas-frames.mjs [cards,…] [browser]`

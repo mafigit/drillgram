@@ -4,6 +4,7 @@
 // that is not that one (the magnifier, the marker of its hints, its tools) is no stop either.
 
 import type { Box } from './geometry'
+import { CARD_SELECTOR } from './things'
 
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
@@ -47,7 +48,7 @@ const TAKEN = 'data-roving-tabindex'
  * Which card that is.
  */
 export function rovingCards(canvas: Element, current: string | undefined): string | undefined {
-  const cards = [...canvas.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]')]
+  const cards = [...canvas.querySelectorAll<HTMLElement>(`${CARD_SELECTOR}[data-id]`)]
   if (cards.length === 0) return undefined
   const ids = new Set(cards.map((card) => card.dataset.id!))
   let chosen = current !== undefined && ids.has(current) ? current : undefined
@@ -79,7 +80,7 @@ export function rovingCards(canvas: Element, current: string | undefined): strin
 
 /** The box of each card on the canvas, on the screen, by its id. */
 export function cardsOnScreen(canvas: Element): { id: string; element: HTMLElement; box: Box }[] {
-  return [...canvas.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]')].map((element) => {
+  return [...canvas.querySelectorAll<HTMLElement>(`${CARD_SELECTOR}[data-id]`)].map((element) => {
     const rect = element.getBoundingClientRect()
     return { id: element.dataset.id!, element, box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height } }
   })

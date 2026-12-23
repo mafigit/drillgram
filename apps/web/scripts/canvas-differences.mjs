@@ -1,6 +1,6 @@
 // How the picture of a view (src/scene/picture.ts) is known to look otherwise than Vue Flow's
 // canvas, each by name (#105): compare-canvases.mjs fails on a difference none of these names, and
-// on a name nothing differs by any longer: then it is taken out here. All of them are of the
+// on a name nothing differs by any longer: then it is taken out here. Most are of the
 // picture; the canvas that paints it draws it as it is.
 // What is to mend it is said first: the `picture` (scene/picture.ts and the core), the `painter`
 // (DisplayCanvas.vue), or `none` where it is no difference to who looks at it.
@@ -8,13 +8,15 @@
 // A difference is a word (`moved` by "x y" px, `size`, `weight`, `slant`, `colour`, `only today`: on
 // Vue Flow alone, `only painted`) or what is `painted` otherwise: how many pixels, how
 // much the most of them (of 255), and whose: the kind of piece (`of`), its `part`, SVG's `tag`, the
-// card's shape (`look`), on the `ground` of it or at its edge. A name with 'dark' at its end is of
-// the dark alone.
+// card's shape (`look`), on the `ground` of it or at its edge; or what a screen reader finds,
+// `heard` otherwise or `heard in another order`: of which `thing`, what it `was` and `is`. A name
+// with 'dark' at its end is of the dark alone.
 
 const painted = (one) => one.what === 'painted'
 /** Moved by so much at the most. */
 const moved = (one, across, down) => one.what === 'moved' && one.by.split(' ').every((by, at) => Math.abs(by) <= [across, down][at])
 const is = (one, of, ...parts) => one.of === of && (parts.length === 0 || parts.includes(one.part))
+const heard = (one, what) => one.what === 'heard' && one.thing.endsWith(`: ${what}`)
 const inView = (one, name) => one.view.includes(name)
 
 const shifted = (one, across, down) => one.what === 'moved' && one.by.split(' ').every((by, at) => Math.abs(by - [across, down][at]) <= 0.5)
@@ -23,6 +25,8 @@ const text = (one) => !painted(one)
 const ground = (one) => painted(one) && is(one, 'card', '') && one.tag === 'rect' && one.ground
 const edge = (one) => painted(one) && is(one, 'card', '') && one.tag === 'rect' && !one.ground
 const inOne = (one, ...names) => names.some((name) => inView(one, name))
+/** What is said, whatever comes first. */
+const signs = (said) => [...said.replace(/[«» ]/g, '')].sort().join('')
 
 export const KNOWN = [
   // Words, in the picture.
@@ -31,6 +35,8 @@ export const KNOWN = [
   ['picture', 'In the dark: a wide logo of a code element is 2 px wider, so what is beside it stands up to 2 px off, and a name with hardly room enough is broken elsewhere', (one) => one.dark && ((is(one, 'card', 'title', 'icon') && (moved(one, 2, 0.5) || (one.what === 'moved' && inView(one, 'names longer')))) || (edge(one) && one.most > 218 && inOne(one, 'names longer', 'icons nobody has', 'grounds and borders'))), 'dark'],
   ['picture', 'The logo of a table whose name is too long for it stands 10 px further right, and the magnifier over it', (one) => painted(one) && inView(one, 'names longer') && ground(one) && one.pixels <= 800],
   ['picture', 'A stereotype stands over the name today, under it in the picture', (one) => (is(one, 'card', 'title') && shifted(one, 0, -11)) || (is(one, 'card', 'keywords') && moved(one, 1.5, 8.5))],
+  ['picture', 'Beside a kind over it a stereotype is 1 px larger, and what is under it 1 px higher', (one) => inView(one, 'names longer than') && ((is(one, 'card', 'keywords') && one.what === 'size') || (is(one, 'card', 'title', 'icon') && moved(one, 0.6, 1.3)))],
+  ['picture', 'What is wider or lower than its card is cut off at its edge, where today it runs out of it: a stereotype on a folder, a row, a word broken over lines; a logo in a table stands 5 px further right', (one) => (inView(one, 'names longer than') && (one.what.startsWith('only') || ground(one) || edge(one))) || (inView(one, 'boxes in the outline') && (one.what === 'only today' || (is(one, 'card', 'keywords') && moved(one, 58, 0.5))))],
   ['picture', 'A name, a type or a row that has not room enough is broken and cut elsewhere', (one) => text(one) && ((inView(one, 'texts cut short') && ['card', 'group', ''].includes(one.of)) || is(one, 'card', 'instances') || (is(one, 'card', 'type') && shifted(one, 1, 0)) || (['sysml-tests-views', 'inside-AmazonWebServices', 'the kind of each', 'what was gathered', 'containers on an', 'boxes in the outline'].some((name) => inView(one, name)) && (one.what.startsWith('only') || is(one, 'card', 'title', 'type'))))],
   ['picture', 'A note cut short shows a line more than today, and does not say its kind', (one) => (is(one, 'note', 'text') && one.what === 'only painted' && inView(one, 'texts cut short')) || (inView(one, 'namesOfObjects') && one.what === 'only today' && one.by === '10 px')],
   ['picture', 'The name of a start node of an activity stands 3 px further left', (one) => inView(one, 'uml-tests-activity') && is(one, 'card', 'title') && shifted(one, -3, 0)],
@@ -67,6 +73,14 @@ export const KNOWN = [
   // Not a difference: a word broken over lines is one word in the page, a run on each line in the picture.
   ['none', 'A word too long for a line is a run on each in the picture', (one) => one.what === 'only painted' && one.part === 'title' && inView(one, 'names longer')],
   ['none', 'The numbers of a list and the guillemets of a type are words in the picture alone', (one) => one.what === 'only painted' && (one.part === 'text' ? /^(\d+|\.)$/.test(one.text) : /^[«»]$/.test(one.text))],
+
+  // What a screen reader finds.
+  ['picture', 'The words of a card are read as they are painted: a stereotype under the name, a table\'s kind before its columns', (one) => one.what === 'heard in another order'],
+  ['picture', 'A code element says its kind first, as a keyword', (one) => heard(one, 'says') && /«(Go ?struct|Java ?(class|interface))»/.test(one.is) && signs(one.is) === signs(one.was)],
+  ['picture', 'A note does not say its kind', (one) => heard(one, 'says') && one.was === `${one.is}Softwaresystem`],
+  ['picture', 'A control node says its name in words too, not as its label alone', (one) => heard(one, 'says') && one.was === '' && one.thing === `card ${one.is}: says`],
+  ['picture', 'Rows a card has no room for at all are not in its picture', (one) => (heard(one, 'list Columns') || heard(one, 'list Operations')) && one.is === ''],
+  ['painter', '"Convert to Drillgram shape" is the page\'s own, which it does not have yet', (one) => heard(one, 'button') && one.was === `Convert to Drillgram shape / ${one.is}`],
 ]
 
 /** The differences no name is for, and the names nothing differs by; each difference counts for the first name it fits. */

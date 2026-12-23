@@ -1,0 +1,17 @@
+// How the page finds what stands on a canvas: Vue Flow's, or the one that paints a picture
+// (DisplayCanvas.vue), whose cards and lines are the elements of CanvasThings.vue. The rules of the
+// keyboard, the focus and the bar over a card go by these, and care not which canvas it is. Each
+// carries the id of what it stands for as `data-id`.
+
+/** The canvas itself, the element whose edges are its own. */
+export const CANVAS_SELECTOR = ':is(.vue-flow, .display-canvas)'
+export const CARD_SELECTOR = ':is(.vue-flow__node, .canvas-card)'
+/** What holds the cards. */
+export const CARDS_SELECTOR = ':is(.vue-flow__nodes, .canvas-cards)'
+export const LINE_SELECTOR = ':is(.vue-flow__edge, .canvas-line)'
+
+/** A card on the page, by its id. */
+export const cardOf = (id: string, within: ParentNode = document) => within.querySelector<HTMLElement>(`${CARD_SELECTOR}[data-id="${CSS.escape(id)}"]`) ?? undefined
+
+/** What a canvas paints that is no element for each thing: it says nothing and takes no press. */
+export const PAINTING_SELECTOR = '.canvas-painting'

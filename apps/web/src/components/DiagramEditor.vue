@@ -264,6 +264,8 @@ import type { Box } from './canvas/geometry'
 import { joins, routePath } from './canvas/routePath'
 import { routeWithClearLabels } from './canvas/routeLabels'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
+import { handleToRead } from './canvas/handles'
+import { CANVAS_SELECTOR, CARD_SELECTOR, LINE_SELECTOR, cardOf } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
@@ -899,7 +901,7 @@ function showAdded(before: Set<string>): string | undefined {
 async function cardNodeOnScreen(id: string, turns = 3): Promise<HTMLElement | undefined> {
   for (let turn = 0; turn < turns; turn++) {
     await nextTick()
-    const node = [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => el.dataset.id === id)
+    const node = cardOf(id)
     if (node) return node
   }
 }
@@ -943,20 +945,19 @@ watch(viewId, (_now, before) => {
   const arrival = arriving
   arriving = undefined
   if (!arrival || arrival.at !== before) return
-  const node = (id: string) => [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => el.dataset.id === id)
   if (arrival.opened) {
     const { name, parts } = arrival.opened
     say(parts === 0 ? `Opened ${name}, nothing inside yet` : `Opened ${name}, ${parts} ${parts === 1 ? 'part' : 'parts'}`)
     // Its own parts: the boxes from outside that stand around it are not where the keyboard goes on.
     const isPart = (id: string) => Object.hasOwn(view.value.positions, id) && (framed.value?.isInside(id) ?? true)
     const empty = !Object.keys(view.value.positions).some(isPart)
-    void focusWhenDrawn(() => (empty ? openedFrame.value : [...document.querySelectorAll<HTMLElement>('.vue-flow__node')].find((el) => isPart(el.dataset.id ?? ''))))
+    void focusWhenDrawn(() => (empty ? (openedFrame.value ?? document.querySelector<HTMLElement>('.canvas-frame') ?? undefined) : [...document.querySelectorAll<HTMLElement>(CARD_SELECTOR)].find((el) => isPart(el.dataset.id ?? ''))))
     return
   }
   say(`Back on ${title.value}`)
   const from = arrival.from
   const back = from === undefined ? undefined : [from, ...boxesAround(workspace.value, from).reverse().map((box) => box.id)].find((id) => Object.hasOwn(view.value.positions, id))
-  if (back !== undefined) void focusWhenDrawn(() => node(back))
+  if (back !== undefined) void focusWhenDrawn(() => cardOf(back))
 })
 
 const AgentConnectionDialog = agentSharingAvailable && !readOnly && !viewer
@@ -1815,12 +1816,12 @@ const pointedLine = ref<string>()
 const pointerResting = ref(false)
 function onCanvasPointerOver(event: PointerEvent) {
   if (event.pointerType === 'touch') return
-  pointedLine.value = (event.target as Element).closest?.('.vue-flow__edge')?.getAttribute('data-id') ?? undefined
+  pointedLine.value = (event.target as Element).closest?.(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
 }
 watch(viewId, () => (chosenLine.value = pointedFrameLine.value = pointedLine.value = undefined))
 
 function onCanvasClick(event: MouseEvent) {
-  const id = (event.target as Element).closest?.('.vue-flow__edge')?.getAttribute('data-id')
+  const id = (event.target as Element).closest?.(LINE_SELECTOR)?.getAttribute('data-id')
   if (id) clickedEdge = { id, x: event.clientX, y: event.clientY, at: event.timeStamp }
 }
 
@@ -1858,7 +1859,7 @@ watch(labelling, (now) => {
   if (now === id) return
   lineToRefocus = undefined
   if (now !== null || id === undefined) return
-  void nextTick(() => document.querySelector<SVGElement>(`.vue-flow__edge[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }))
+  void nextTick(() => document.querySelector<SVGElement>(`${LINE_SELECTOR}[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }))
 })
 
 /** Enter on the line with the focus opens its form, Delete deletes it: as the double-click and "Delete relationship" do. */
@@ -2251,6 +2252,8 @@ const frameEmpty = computed(() => {
   const inside = framed.value?.isInside
   return inside !== undefined && !sequence.value && !flowView.value && !Object.keys(view.value.positions).some(inside)
 })
+
+const nothingInside = computed(() => `Nothing inside "${boundary.value?.name}" yet.${frozen.value ? '' : ' "Add shape" below gives it parts.'}`)
 
 /** The ports of the opened box, which stand on its frame (J109; placed there below, `framePortPlaces`). */
 const onFrame = computed(() => new Set(framePorts(workspace.value, viewId.value)))
@@ -3466,7 +3469,7 @@ function letGoOfCard() {
 // the bar would stand on the cards around it.
 /** What the bar keeps clear of on the canvas: the cards, and whatever a finger presses or drags there. */
 const FINGER_TARGETS = [
-  '.vue-flow__node',
+  CARD_SELECTOR,
   'button',
   '[role="button"]',
   '[role="switch"]',
@@ -3521,8 +3524,8 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
   () => {
     const bar = selectionBar.value
     const id = soleCard.value?.id
-    const card = id === undefined ? undefined : document.querySelector<HTMLElement>(`.vue-flow__node[data-id="${CSS.escape(id)}"]`)
-    const canvas = card?.closest('.vue-flow')
+    const card = id === undefined ? undefined : cardOf(id)
+    const canvas = card?.closest(CANVAS_SELECTOR)
     if (!bar || !card || !canvas || !bar.parentElement) return
     if (!canvas.classList.contains('is-far')) {
       if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
@@ -3587,7 +3590,7 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     // over their top edges, until the pointer is on them (they kept the bar 160 px off, #73). A
     // line is no place to press: the bar may lie over it, and beside its card over a line's label too.
     const targets = [...canvas.querySelectorAll(FINGER_TARGETS)].filter(
-      (target) => target !== card && !card.contains(target) && !bar.contains(target) && !target.matches('.vue-flow__edge') && target.checkVisibility({ visibilityProperty: true }),
+      (target) => target !== card && !card.contains(target) && !bar.contains(target) && !target.matches(LINE_SELECTOR) && target.checkVisibility({ visibilityProperty: true }),
     )
     const shown = (elements: Element[]) => elements.map((target) => box(target.getBoundingClientRect())).filter((other) => other.width > 0 && other.height > 0)
     const isLabel = (target: Element) => target.matches('.vue-flow__edge-textwrapper')
@@ -3615,7 +3618,7 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
       panels,
       room,
       names: () =>
-        [...canvas.querySelectorAll('.vue-flow__node [data-card-name]')]
+        [...canvas.querySelectorAll(`${CARD_SELECTOR} [data-card-name]`)]
           .filter((name) => !card.contains(name) && name.checkVisibility({ visibilityProperty: true }))
           .flatMap((name) => {
             const range = document.createRange()
@@ -4106,7 +4109,7 @@ async function tourShowWhole() {
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   const { target } = event
   const on = target instanceof Element ? target : undefined
-  const card = on?.matches('.vue-flow__node') ? nodes.value.find((node) => node.id === (on as HTMLElement).dataset.id) : undefined
+  const card = on?.matches(CARD_SELECTOR) ? nodes.value.find((node) => node.id === (on as HTMLElement).dataset.id) : undefined
   const answer = keyPressed(
     pressOf(event),
     {
@@ -4114,7 +4117,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       field: !!on?.matches('input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]'),
       modal: !!on?.closest('[aria-modal=true]'),
       dialog: !!on?.closest('[role=dialog], [role=menu]'),
-      line: (on?.matches('.vue-flow__edge') && on.getAttribute('data-id')) || undefined,
+      line: (on?.matches(LINE_SELECTOR) && on.getAttribute('data-id')) || undefined,
       card: card?.type === 'object' ? { id: card.id, opens: (card.data as { opens?: boolean }).opens === true } : undefined,
     },
     {
@@ -4408,7 +4411,7 @@ function resumeCourse(course: CourseEntry, options: { review?: boolean } = {}) {
 /** A quiz's pick mode: a press on a card answers, instead of selecting it or opening it. */
 function onPickPress(event: PointerEvent | MouseEvent) {
   if (!lesson.picking.value) return
-  const card = (event.target as Element).closest?.('.vue-flow__node')
+  const card = (event.target as Element).closest?.(CARD_SELECTOR)
   if (!card) return
   event.preventDefault()
   event.stopPropagation()
@@ -4724,7 +4727,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <!-- Vue Flow, or the canvas that paints the view's picture, which takes of all this the cards and the zoom. -->
         <component
           :is="painted ? DisplayCanvas : VueFlow"
-          v-bind="painting ? { picture: painting, icon: iconPictures.url } : {}"
+          v-bind="painting ? { picture: painting, handle: handleToRead, icon: iconPictures.url, empty: frameEmpty && boundary ? nothingInside : undefined, onGroupPress: selectGroup } : {}"
           v-model:nodes="nodes"
           :edges="edges"
           :node-types="nodeTypes"
@@ -4754,7 +4757,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @node-drag-stop="onNodeDragStop"
         >
           <!-- After the cards: the way on to the lines (J37). It never keeps the focus. -->
-          <span v-if="!painted && edges.some((edge) => edge.focusable)" :[LINES_STOP]="''" tabindex="0" class="sr-only" aria-label="Lines" @focus="enterLines" />
+          <span v-if="edges.some((edge) => edge.focusable)" :[LINES_STOP]="''" tabindex="0" class="sr-only" aria-label="Lines" @focus="enterLines" />
           <Background v-if="!painted" variant="dots" :gap="24" :size="1.5" />
           <!-- The minimap: the whole diagram small, with the part on screen marked. Dragging in it
                moves the view, the wheel over it zooms. Not on an empty diagram, not on a phone
@@ -5009,7 +5012,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <CanvasMarks v-model:marks="cameraMarks" v-model:lit="marksLit" :workspace="workspaceKey" :view="viewId" />
           <CanvasComments v-if="!painted" :comments="comments" />
           <CanvasQuickMenu
-            v-if="!painted"
+            v-if="!painted || quickMenuCard !== undefined"
             :items="quickMenuCard === undefined ? quickMenuItems : cardMenuItems"
             :open-at="quickMenuAt"
             @pick="onQuickMenuPick"
@@ -5158,7 +5161,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   </template>
                 </p>
                 <!-- Empty: where the first part will stand. -->
-                <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">Nothing inside "{{ boundary.name }}" yet.{{ frozen ? '' : ' "Add shape" below gives it parts.' }}</p>
+                <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">{{ nothingInside }}</p>
                 <!-- What the box's card offers on its frame (J109: "Add port"), in a menu as on the card. -->
                 <DropdownMenuRoot v-if="frameActions.length > 0" :modal="false">
                   <DropdownMenuTrigger as-child>

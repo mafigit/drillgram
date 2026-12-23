@@ -70,6 +70,9 @@ export function elementIn(document: Document, { tag, attributes, title, text, ma
   return element
 }
 
+/** What may be said of a piece for a while: stepped back, chosen, with the keyboard's focus, showing which way it runs. */
+export type Mark = 'is-faded' | 'is-chosen' | 'is-focused' | 'is-flowing'
+
 export class Painter {
   private camera?: View
   private canvas = { width: 0, height: 0 }
@@ -84,6 +87,8 @@ export class Painter {
   /** Which of them are still to be painted at this level, the nearest to the middle last. */
   private waiting: number[] = []
   private frame?: number
+  /** The classes pieces have for as long as they are said of them, each with the ids of those that do. */
+  private readonly marks = new Map<Mark, ReadonlySet<string>>()
   private readonly host: SVGElement
   private readonly pen: Pen
   private readonly picture: LivePicture
@@ -115,6 +120,24 @@ export class Painter {
   stop(): void {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame)
     this.frame = undefined
+  }
+
+  /** Gives these pieces a class (main.css), in sight now or later, and takes it from all others. */
+  mark(name: Mark, ids: ReadonlySet<string>): void {
+    this.marks.set(name, ids)
+    for (const [id, { element }] of this.shown) this.dress(element, name, ids.has(id))
+  }
+
+  private dress(element: SVGElement, name: Mark, on: boolean): void {
+    element.classList.toggle(name, on)
+    if (name !== 'is-flowing') return
+    // Dots run along the line, under its label.
+    const flow = element.querySelector(':scope > .connection-flow')
+    if (!on) return flow?.remove()
+    const line = element.querySelector(':scope > path')
+    if (flow || !line) return
+    const [d, colour] = [line.getAttribute('d')!, element.dataset.colour]
+    line.after(elementIn(element.ownerDocument, { tag: 'path', attributes: [['class', 'connection-flow'], ['data-testid', 'connection-flow'], ['d', d], ...(colour ? [['style', `stroke: var(--line-${colour})`] as const] : [])] }))
   }
 
   private drop(id: string): void {
@@ -191,6 +214,7 @@ export class Painter {
     })
     const own = of === 'group' ? ownColour(items) : undefined
     if (own !== undefined) element.style.setProperty('--group-colour', own)
+    for (const [name, ids] of this.marks) if (ids.has(id)) this.dress(element, name, true)
     return element
   }
 }

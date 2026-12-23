@@ -16,11 +16,10 @@ import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs,
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
 import { CopyIcon, EllipsisIcon, ImagePlusIcon, LightbulbIcon, PaletteIcon, PencilIcon, PinIcon, ScrollTextIcon, ShapesIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, constraintText, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, outsideNameWidth, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
+import { CARD, FILL_COLOURS, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, outsideNameWidth, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
 import { vFocus } from '@/lib/focus'
 import MarkdownField from '../MarkdownField.vue'
-import { renderMarkdown } from '@/lib/markdown'
 import { useTechIcons } from '../../composables/useTechIcons'
 import { useIconPictures } from '../../composables/useIconPictures'
 import { codeBadge, isAbstractCode } from './codeLanguages'
@@ -46,6 +45,7 @@ import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import { portArrowPath, portArrows } from './sysmlInterconnection'
 import type { ObjectNode } from './types'
+import { writtenOn } from './writtenText'
 import { drawnDash, drawnText } from './drawnFigures'
 import { PIECE } from './nameBreaks'
 
@@ -264,14 +264,10 @@ const slanted = computed(() => (isCode.value && isAbstractCode(props.data.techno
 // The description is Markdown (lib/markdown.ts makes it safe HTML). The card is as tall as the
 // text needs when it was added or edited (cardRoom.ts measures it with the classes used here);
 // where it is not, a card that was made longer since, the text scrolls inside the selected card.
-// A sticky note is its text alone, no name over it (J69): what it says, else its name.
 // An OCL constraint's note (UML 10/15) says its OCL in braces, as written: no Markdown.
-const constraint = computed(() => constraintText(props.data.uml))
-const text = computed(() => {
-  if (constraint.value !== undefined) return ''
-  const said = props.data.description ?? (isNote.value ? props.data.name : undefined)
-  return said ? renderMarkdown(said) : ''
-})
+const written = computed(() => writtenOn(props.data, isNote.value))
+const constraint = computed(() => (written.value && 'constraint' in written.value ? written.value.constraint : undefined))
+const text = computed(() => (written.value && 'html' in written.value ? written.value.html : ''))
 
 // Zoomed far out (below 0.9) the name is made to fit its widest word, down to 12 px of the
 // screen (main.css `--word`, in em of the name's font). A word here is a piece a line may end

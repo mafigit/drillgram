@@ -3,6 +3,7 @@ import type { Ref } from 'vue'
 import { alongToolbar, cardsOnScreen, nearestThatWay, rovingCards, toolbarButtons } from './cardFocus'
 import { keyInBar, keyOnCard, pressOf } from './keys'
 import { intoLines, keyOnLine, rememberLine } from './lineFocus'
+import { CANVAS_SELECTOR, CARD_SELECTOR, LINE_SELECTOR, PAINTING_SELECTOR, cardOf } from './things'
 
 export interface CanvasKeyOptions {
   /** The canvas: what holds Vue Flow (`role="application"`). */
@@ -29,7 +30,7 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
   /** The button of the bar the keyboard was on last. */
   let barButton: HTMLElement | undefined
 
-  const flow = () => options.canvas.value?.querySelector<HTMLElement>('.vue-flow') ?? undefined
+  const flow = () => options.canvas.value?.querySelector<HTMLElement>(CANVAS_SELECTOR) ?? undefined
   let pending = false
   const apply = () => {
     pending = false
@@ -56,7 +57,8 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
     (canvas) => {
       cards?.disconnect()
       if (!canvas) return
-      cards = new MutationObserver(later)
+      // What is painted holds no card for the keyboard, and comes and goes as the view moves.
+      cards = new MutationObserver((changes) => changes.some(({ target }) => !(target as Element).closest(PAINTING_SELECTOR)) && later())
       cards.observe(canvas, { childList: true, subtree: true })
       later()
     },
@@ -78,7 +80,7 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
     bar?.disconnect()
   })
 
-  const cardElement = (id: string | undefined) => (id === undefined ? undefined : (flow()?.querySelector<HTMLElement>(`.vue-flow__node[data-id="${CSS.escape(id)}"]`) ?? undefined))
+  const cardElement = (id: string | undefined) => (id === undefined ? undefined : cardOf(id, flow()))
   /** The bar's button to go to: the one left last, else its first. */
   const barEntry = () => {
     const element = options.bar.value
@@ -92,9 +94,9 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
   /** Where the keyboard comes to on the canvas: the card or the line it is on is the one to come back to. */
   function onFocusIn(event: FocusEvent) {
     if (!(event.target instanceof Element)) return
-    const card = event.target.closest<HTMLElement>('.vue-flow__node[data-id]')
+    const card = event.target.closest<HTMLElement>(`${CARD_SELECTOR}[data-id]`)
     if (card) current.value = card.dataset.id
-    const line = event.target.closest('.vue-flow__edge[role="button"]')
+    const line = event.target.closest(`${LINE_SELECTOR}[role="button"]`)
     const canvas = flow()
     if (line && canvas) rememberLine(canvas, line)
   }
@@ -108,7 +110,7 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
       event.stopPropagation()
       return
     }
-    const card = event.target.closest<HTMLElement>('.vue-flow__node[data-id]')
+    const card = event.target.closest<HTMLElement>(`${CARD_SELECTOR}[data-id]`)
     if (!card) return
     const id = card.dataset.id!
     const into = event.key === 'Tab' && barOver(id) ? barEntry() : undefined

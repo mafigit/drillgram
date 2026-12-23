@@ -784,7 +784,7 @@
 /* A finger finds a line far out by a band a fingertip wide, 24 px of the screen, not the 20 px
    of the diagram Vue Flow gives it (8 px of the screen at 0.4). The cards lie over it. */
 @media (pointer: coarse) {
-  .is-far-labels .vue-flow__edge-interaction {
+  .is-far-labels :is(.vue-flow__edge-interaction, .canvas-line-hit) {
     stroke-width: max(20px, calc(24px / var(--zoom, 1)));
   }
 }
@@ -850,19 +850,20 @@
 
 /* The card with the keyboard's focus says so: 2 px of the page's ink on the screen however the
    diagram is zoomed (WCAG 1.4.11 wants 3:1; the ring's grey at half had 1.5:1 on the canvas). */
-.vue-flow__node:focus-visible {
+:is(.vue-flow__node, .canvas-card):focus-visible {
   outline: calc(2px / var(--zoom, 1)) solid var(--foreground);
   outline-offset: calc(2px / var(--zoom, 1));
   border-radius: var(--radius-xl);
 }
 
 /* So does a line (J37): the same ring around it, and the line itself drawn thicker. */
-.vue-flow__edge:focus-visible {
+:is(.vue-flow__edge, .canvas-line):focus-visible {
   outline: calc(2px / var(--zoom, 1)) solid var(--foreground);
   outline-offset: calc(2px / var(--zoom, 1));
 }
 
-.vue-flow__edge:focus-visible .vue-flow__edge-path {
+.vue-flow__edge:focus-visible .vue-flow__edge-path,
+[data-piece].is-focused > path:first-of-type {
   stroke-width: calc(3px / var(--zoom, 1));
 }
 
@@ -873,6 +874,138 @@
 
 .vue-flow__edge.faded {
   opacity: 0.35;
+}
+
+/* So on the canvas that paints a view's picture (canvas/painter.ts `mark`), and a line that is chosen. */
+[data-piece] {
+  transition: opacity 120ms;
+
+  &.is-faded {
+    opacity: 0.55;
+  }
+
+  &[data-of='line'].is-faded {
+    opacity: 0.35;
+  }
+
+  &.is-chosen:not([data-colour]) > path:first-of-type {
+    stroke: var(--foreground);
+  }
+}
+
+/* What stands over that painting (canvas/CanvasThings.vue): the cards and lines a press, the keyboard
+   and a screen reader find. Seen is the ring of a card that is selected, or of what has the focus. */
+.canvas-card {
+  border-radius: var(--radius-xl);
+
+  &.selected {
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 60%, transparent);
+  }
+
+  &:is(.selected, :hover) .card-tools {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+}
+
+/* The words are painted: these are said, and stand where they are painted. Not transparent alone: the
+   browser would draw them all the same, at every step of a zoom. A link with the focus shows its ring. */
+.canvas-words:not(:focus-within),
+.canvas-label-words {
+  opacity: 0;
+}
+
+.canvas-words {
+  position: absolute;
+  overflow: hidden;
+  font-size: 11px;
+  color: transparent;
+  forced-color-adjust: none;
+
+  a:focus-visible {
+    outline: calc(2px / var(--zoom, 1)) solid var(--foreground);
+    border-radius: 2px;
+  }
+}
+
+/* What is written on a card, in the look the picture has it in (scene/cardText.ts), so that its links
+   lie over their painted words. None of it is seen but the ring of a link. */
+.canvas-text {
+  line-height: 1.375;
+  text-align: center;
+
+  &:is(.is-note, .is-rows, .is-code) {
+    text-align: left;
+  }
+
+  &.is-note {
+    font-size: 13px;
+  }
+
+  &.is-code {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+  }
+
+  .card-text,
+  .card-text * {
+    color: transparent;
+    background: none;
+    border-color: transparent;
+    text-decoration-color: transparent;
+  }
+
+  .card-text input {
+    visibility: hidden;
+  }
+
+  a {
+    pointer-events: auto;
+  }
+}
+
+/* 24 px of the screen to press, 44 for a finger, at most 80 of the diagram (WCAG 2.5.8). */
+.canvas-open {
+  width: min(calc(24px / var(--zoom, 1)), 80px);
+  height: min(calc(24px / var(--zoom, 1)), 80px);
+  border-radius: 6px;
+
+  &:hover {
+    background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  }
+
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: max(calc(-10px / var(--zoom, 1)), -20px);
+    }
+  }
+}
+
+.canvas-line {
+  pointer-events: none;
+
+  &:not(.is-held) * {
+    pointer-events: none;
+  }
+}
+
+.canvas-line-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 20;
+  pointer-events: stroke;
+}
+
+.canvas-label-hit,
+.canvas-label-words {
+  fill: transparent;
+  pointer-events: all;
+}
+
+.canvas-label-words {
+  font-size: 12px;
 }
 
 /* The connectors of a selected card flow (canvas/ConnectionEdge.vue): dots run along the line

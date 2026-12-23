@@ -51,7 +51,7 @@ function world(...events: WorkspaceEvent[]) {
 }
 const drawn = (workspace: Workspace) =>
   pageDraws(openView(workspace, ROOT_VIEW_ID), ROOT_VIEW_ID, { reader: { hidden: new Set<string>(), notesHidden: false }, labelSize: () => ({ width: 0, height: 0 }), routes: new Map(), frameRoutes: new Map(), decisions: new Map(), iconTitle: (name: string) => name }, () => undefined) as Picture
-afterEach(() => expect(core.pictures.kept(), 'every picture was let go of').toBe(0))
+afterEach(() => expect([core.pictures.kept(), core.sessions.kept()], 'every picture and session was let go of').toEqual([0, 0]))
 
 describe('a view of the open log in the core', () => {
   it('says all of its picture first, then what became of it, and nothing where nothing did', () => {
@@ -84,6 +84,29 @@ describe('a view of the open log in the core', () => {
     expect(view.laid({ ...seen, routes: new Map(structuredClone([...routes])) })).toEqual({})
     const other = new Map([['a', a!], ['c', c!]]) as unknown as CanvasSeen['routes']
     expect(view.laid({ ...seen, routes: other, frameRoutes: other })).toEqual({ routes: { c, b: null }, frameRoutes: { a, c } })
+    view.free()
+  })
+})
+
+describe('what of the page crosses', () => {
+  it('is said again only as it is another: the lines, those to the frame, the icons', () => {
+    const it = world(add('Shop'))
+    const view = new CoreView(it.place)
+    const set = vi.spyOn(core.sessions, 'set')
+    const seen = it.seen()
+    const crossed = (more: Partial<CanvasSeen>, icons = NO_ICONS) => {
+      set.mockClear()
+      view.keep({ ...seen, ...more }, false, icons)
+      return 'platform' in set.mock.calls[0]![1]
+    }
+    expect([crossed({}), crossed({})]).toEqual([true, false])
+    const frameRoutes: CanvasSeen['frameRoutes'] = new Map()
+    expect([crossed({ frameRoutes }), crossed({ frameRoutes })]).toEqual([true, false])
+    const routes: CanvasSeen['routes'] = new Map()
+    expect([crossed({ frameRoutes, routes }), crossed({ frameRoutes, routes })]).toEqual([true, false])
+    const icons = { ...NO_ICONS, iconTitles: { postgresql: 'PostgreSQL' } }
+    expect([crossed({ frameRoutes, routes }, icons), crossed({ frameRoutes, routes }, structuredClone(icons))]).toEqual([true, false])
+    set.mockRestore()
     view.free()
   })
 })
@@ -152,6 +175,7 @@ describe('the picture of an editor', () => {
       for (const piece of picture.things) if (!said.has(piece.id)) expect(piece, `step ${at}: ${piece.id}`).toBe(before.get(piece.id))
       expect(gone.length + put.length, `step ${at}`).toBeGreaterThan(0)
       expect(gone.map(({ id }) => id).filter((id) => ids(now).includes(id))).toEqual([])
+      expect(picture.keep(), `step ${at}: said once`).toEqual({ gone: [], put: [], arrowheads: [] })
     }
     view.free()
   })
@@ -177,6 +201,14 @@ describe('a band drawn around cards', () => {
     grip.drop({ x: 200, y: 60 })
     grip.move({ x: 5, y: 5 })
     expect([said.shown.at(-1), said.selected.length]).toEqual([undefined, 3])
+  })
+
+  it('is drawn to any side of where it began', () => {
+    const { grip, said } = drawnOn(core)
+    grip.move({ x: -30, y: -10 })
+    expect(said.shown).toEqual([{ x: -30, y: -10, width: 40, height: 20 }])
+    grip.cancel()
+    expect(said.shown.at(-1)).toBeUndefined()
   })
 
   it('says why it is none while the core is not there', () => {

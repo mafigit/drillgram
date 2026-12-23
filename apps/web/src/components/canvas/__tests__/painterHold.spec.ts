@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Arrowhead } from '../../../scene/display'
 import type { Box, Piece } from '../../../scene/picture'
 import { PagePicture } from '../livePicture'
@@ -66,6 +66,20 @@ describe('the painter, while cards are held', () => {
     expect(seen(host)).toEqual(['far  far as it is'])
     it.look({ x: 0, y: 0, zoom: 1 }, canvas)
     expect(seen(host)).toEqual(['a  a as it is', 'z  z as it is'])
+  })
+
+  it('has what is painted only some frames later where it is held, too', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    try {
+      // More than one frame paints, beside the window and in its tiles.
+      const pieces = Array.from({ length: 200 }, (_, at) => piece(String(at), 1010, at))
+      const { it, host } = painter(pieces)
+      it.hold({ ...nothing, moved: pieces.map((one) => moved(one, 5, 0)) })
+      vi.runAllTimers()
+      expect(seen(host)).toEqual(pieces.map(({ id }) => `${id} translate(5 0) ${id} as it is`))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('looks as the whole painted so, whatever is held and wherever the view goes', () => {

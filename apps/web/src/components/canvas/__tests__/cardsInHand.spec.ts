@@ -225,4 +225,18 @@ describe('cards in a hand', () => {
     hand.changed()
     expect([it.asked.length, it.held.length]).toEqual([2, 3])
   })
+
+  it('that go along with the one in the hand land nowhere by themselves, and what the core cannot draw yet is not shown', () => {
+    const it = world()
+    it.drags = ({ to }) => ({ cards: [{ card: 'a', at: to }, { card: 'note', at: to }], lands: { x: 0, y: 0 }, guides: [], gaps: [] }) as unknown as CardsHeld
+    const hand = new CardsInHand('a', { x: 0, y: 0 }, it.on)
+    hand.move({ x: 20, y: 0 })
+    it.frame()
+    expect(it.held[0]!.cards).toEqual([{ card: 'a', at: { x: 20, y: 0 }, lands: { x: 0, y: 0 } }, { card: 'note', at: { x: 20, y: 0 } }])
+    expect(it.shown).toHaveLength(1)
+    it.core!.core.pictures.held = () => ({ needs: [] }) as never
+    hand.move({ x: 40, y: 0 })
+    it.frame()
+    expect(it.shown).toHaveLength(1)
+  })
 })

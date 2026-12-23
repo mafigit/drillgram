@@ -54,4 +54,17 @@ describe('what stands over the painting, held', () => {
     held.hold(undefined)
     expect(root.innerHTML).toBe(before)
   })
+
+  it('is the name of a frame around cards where that is now, and what stands there the next time something is held', () => {
+    const { of, held } = page()
+    const text = { type: 'text', x: 70, y: 40, text: 'Shop', font: { size: 12 }, width: 30, part: 'title' }
+    held.hold({ ...nothing, pieces: [{ id: 'group:g', of: 'group', box, rect: { x: 60, y: 20, width: 500, height: 400 }, items: [text] } as Piece] })
+    expect(parseFloat(of('group:g').style.left)).toBe(70)
+    expect(parseFloat(of('group:g').style.width)).toBe(30)
+    held.hold(undefined)
+    // Written anew meanwhile, as its piece was.
+    of('card:a').replaceWith(of('card:a').cloneNode(true))
+    held.hold({ ...nothing, moved: [{ id: 'card:a', by: { x: 3, y: 0 }, box }] })
+    expect(of('card:a').style.transform).toBe('translate(3px, 0px)')
+  })
 })

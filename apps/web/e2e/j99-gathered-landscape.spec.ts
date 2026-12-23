@@ -83,3 +83,23 @@ test('J99 A landscape gathered from the workspaces of its teams, and updated fro
   await expect(editor.element('Docking Station')).toContainText('from Payments team')
   expect(consoleErrors).toEqual([])
 })
+
+test('J99 A workspace that cannot be read is said on a card, which stays beside what the others gave', async ({ editor, page, consoleErrors, server }) => {
+  test.skip(!server, 'It is deleted through the API')
+  await editor.open()
+  await editor.newWorkspace('Payments team')
+  await editor.addElement('Person', 'Customer')
+  await editor.newWorkspace('Core team')
+  await editor.waitUntilSaved()
+  const gone = new URL(page.url()).pathname.split('/')[2]!
+  await editor.newWorkspace('Bike Share landscape')
+  await editor.openGather()
+  for (const name of ['Payments team', 'Core team']) await editor.gatherDialog.getByRole('checkbox', { name }).check()
+  expect((await page.request.delete(`/api/workspaces/${gone}`)).ok()).toBe(true)
+  await editor.gatherDialog.getByRole('button', { name: 'Gather', exact: true }).click()
+  await expect(editor.element('Customer')).toContainText('from Payments team')
+  await editor.waitUntilSaved()
+  await expect(editor.errors).toContainText(['Core team could not be read: it is gone, or no longer shared with you. What came from it stays as it was.'])
+  await expect(editor.cards).toHaveCount(1)
+  expect(consoleErrors.filter((text) => !text.startsWith('Failed to load resource'))).toEqual([])
+})

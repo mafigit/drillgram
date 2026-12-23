@@ -111,9 +111,11 @@ test('J191 A workspace with a change of a later version gives nothing to a lands
   await editor.openGather()
   for (const name of ['Payments team', 'Core team']) await editor.gatherDialog.getByRole('checkbox', { name }).check()
   await editor.gatherDialog.getByRole('button', { name: 'Gather', exact: true }).click()
-  await expect(editor.errors).toContainText(['Core team holds a change that this version of Drillgram cannot read. What came from it stays as it was.'])
   await expect(editor.element('Customer')).toContainText('from Payments team')
   await expect(editor.cards).toHaveCount(1)
+  // The others' boxes are there, and the card that says so stands beside them.
+  await editor.waitUntilSaved()
+  await expect(editor.errors).toContainText(['Core team holds a change that this version of Drillgram cannot read. What came from it stays as it was.'])
   expect(consoleErrors).toEqual([])
 })
 

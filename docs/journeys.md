@@ -3307,6 +3307,7 @@ gathered from them, not drawn again.
 5. In "Payments team", rename "Ride Platform" to "Bike Rentals" and add "Docking Station". Back in "Bike
    Share landscape", press File, "Import", "From other workspaces", then "Update from sources". Open the history, undo,
    redo and reload.
+6. Tick two workspaces, one of which is deleted before "Gather" is pressed.
 
 Expected: with no other workspace yet the dialog says so and what a landscape needs (a workspace
 per team, its people and systems on its Overview), and "New workspace" opens the workspace
@@ -3324,7 +3325,7 @@ description there"; its place, size, colour and icons are this workspace's. The 
 the rename (the same box, its id kept) and the new system in, and deletes what no source has any
 more; the history says "Updated from 2 workspaces: 1 added, 1 changed", and one undo takes the
 whole update back. All of it stays over a reload. A workspace that cannot be read any more is
-said on a card and left as it was.
+said on a card and left as it was; the card stays beside what the others gave.
 
 ## J100 Containers from a Docker Compose file, and what differs
 

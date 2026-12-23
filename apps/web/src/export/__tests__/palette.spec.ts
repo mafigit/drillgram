@@ -32,4 +32,15 @@ describe('LIGHT', () => {
     const tokens = Object.fromEntries([...root.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]!.trim()]))
     for (const [name, value] of Object.entries(LIGHT)) expect([name, tokens[name]]).toEqual([name, value])
   })
+
+  // The Apple apps are checked on a Mac; that they know every colour of the picture shows here.
+  it("is what the Apple apps draw with, colour by colour, and their dark theme has each of them too", () => {
+    const swift = (file: string) => readFileSync(resolve(__dirname, '../../../../apple/DrillgramKit/Sources/DrillgramKit', file), 'utf8')
+    const named = (text: string) => Object.fromEntries([...text.matchAll(/"([\w-]+)": "([^"]+)"/g)].map((m) => [m[1], m[2]]))
+    const light = /let light: \[String: String\] = \[\n([\s\S]*?)\n {2}\]/.exec(swift('Palette.swift'))![1]!
+    expect(named(light)).toEqual(LIGHT)
+    const dark = /let dark = Theme\([^\n]*\n([\s\S]*?)\n {2}\]\)/.exec(swift('Theme.swift'))![1]!
+    const notes = Object.keys(LIGHT).filter((name) => name.startsWith('note'))
+    expect([...Object.keys(named(dark)), ...notes].filter((name, at, all) => all.indexOf(name) === at).sort()).toEqual(Object.keys(LIGHT).sort())
+  })
 })

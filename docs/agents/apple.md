@@ -386,7 +386,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   is (`Scene.Line.labelBox`).
 - Test first, as everywhere ([testing.md](testing.md)): the wrapper's Rust tests, `swift test`
   in `DrillgramKit` (on the Mac), the journeys in `DrillgramUITests`.
-- `bin/ci-check` runs on Linux and has no Xcode. Before a push that touches `apps/apple`, run
+- `bin/ci-check` runs on Linux and has no Xcode. It reads what a change elsewhere breaks here
+  unseen: that the wrapper's lock file has the core's crates in their versions
+  (`deploy/licences/src/__tests__/apple.spec.ts`), and that `Palette` and the dark theme have each
+  colour of the web's picture (`palette.spec.ts`). Before a push that touches `apps/apple`, run
   `apps/apple/bin/check` on a Mac (about 3 minutes with a built core): the wrapper's tests, that
   its crates are those `packages/core/crates.txt` names, in those versions (the app shows that file,
   and the licence check reads the core's), `swift test`, the journeys on an

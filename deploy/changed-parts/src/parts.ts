@@ -43,6 +43,8 @@ const RULES: readonly Rule[] = [
   // What no test reads. Its licence and private addresses are checked for every change.
   { files: /^(docs|context)\//, ...NOTHING },
   { files: /^(README|AGENTS|CLAUDE)\.md$|^NOTICE$|^REUSE\.toml$/, ...NOTHING },
+  // What a unit test reads of the Apple apps: their colours and their wrapper's lock file.
+  { files: /^apps\/apple\/(core\/Cargo\.lock|DrillgramKit\/Sources\/DrillgramKit\/(Palette|Theme)\.swift)$/, ...UNIT },
   // Checked elsewhere: on a Mac (apps/apple/bin/check), and by GitHub's own jobs.
   { files: /^apps\/apple\//, ...NOTHING },
   { files: /^deploy\/helm\/|^\.github\/|^Dockerfile$/, ...NOTHING },

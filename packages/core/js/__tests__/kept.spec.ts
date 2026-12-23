@@ -328,7 +328,7 @@ describe('what a kept picture is of', () => {
   })
 
   it('is refused in words, and kept as it was, where a request makes no sense or the view is none', () => {
-    expect(() => keep({ view: ROOT_VIEW_ID } as never)).toThrow(/of a workspace, a history or a session/)
+    expect(() => keep({ view: ROOT_VIEW_ID } as never)).toThrow(/of a workspace, a history, a log or a session/)
     expect(() => keep({ workspace: ws } as never)).toThrow(/of a view/)
     expect(() => keep({ workspace: ws, history: 1, view: ROOT_VIEW_ID } as never)).toThrow(/of one/)
     expect(() => keep({ handle: 7 })).toThrow(/no picture 7/)

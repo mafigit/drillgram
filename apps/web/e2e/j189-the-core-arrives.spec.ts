@@ -329,6 +329,70 @@ test.describe("the core's part for a canvas", () => {
     expect(consoleErrors).toEqual([])
   })
 
+  test('J189 The workspace goes on in it once it is there, and back as it breaks: no change is lost, none is made twice', async ({ page, context, editor, consoleErrors }) => {
+    await context.addInitScript(() => {
+      const watched = Object.assign(window, { asked: [] as string[], breaks: false })
+      const { instantiate } = WebAssembly
+      WebAssembly.instantiate = (async (module: WebAssembly.Module, imports?: WebAssembly.Imports) => {
+        const { exports } = (await instantiate(module, imports)) as unknown as WebAssembly.Instance
+        // Only the part for a canvas can take a log over.
+        const of = 'log_fill' in exports ? 'canvas' : 'first'
+        const seen = Object.entries(exports).map(([name, own]) => {
+          if (typeof own !== 'function' || !name.startsWith('log_')) return [name, own]
+          const call = own as (...given: number[]) => bigint
+          return [
+            name,
+            (...given: number[]) => {
+              watched.asked.push(`${of} ${name}`)
+              if (of === 'canvas' && name === 'log_give' && watched.breaks) throw new WebAssembly.RuntimeError('unreachable')
+              return call(...given)
+            },
+          ]
+        })
+        return { exports: Object.fromEntries(seen) }
+      }) as typeof WebAssembly.instantiate
+    })
+    const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked)
+    /** Whether the part for a canvas is given a change as it is made. Once it has the log, the first one follows it. */
+    const takesIt = async (change: () => Promise<unknown>) => {
+      const before = (await asked()).length
+      await change()
+      return (await asked()).slice(before).includes('canvas log_give')
+    }
+
+    // One change while it is still on its way.
+    let come: () => void = () => {}
+    const there = new Promise<void>((resolve) => (come = resolve))
+    await context.route(CANVAS, (route) => there.then(() => route.fallback()))
+    await editor.open()
+    expect(await takesIt(() => editor.addElement('Person', 'Customer'))).toBe(false)
+    come()
+    // As it takes over, the page draws and is changed as ever.
+    await expect.poll(asked).toContain('canvas log_fill')
+    await editor.addElement('Software System', 'Shop')
+    await expect.poll(async () => (await asked()).filter((one) => one === 'canvas log_give').length).toBeGreaterThan(0)
+    expect(await takesIt(() => editor.addElement('Software System', 'Bank'))).toBe(true)
+    expect(await takesIt(() => editor.undo())).toBe(true)
+    await expect(editor.element('Bank')).toHaveCount(0)
+    expect(await takesIt(() => editor.redo())).toBe(true)
+    for (const name of ['Customer', 'Shop', 'Bank']) await expect(editor.element(name)).toHaveCount(1)
+
+    // It breaks at a change: that is made all the same, and nobody hears of it.
+    const before = await page.evaluate(() => Object.assign(window as unknown as { asked: string[] }, { breaks: true }).asked.length)
+    await editor.addElement('Software System', 'Mail')
+    await expect(editor.element('Mail')).toHaveCount(1)
+    await editor.undo()
+    await expect(editor.element('Mail')).toHaveCount(0)
+    await editor.redo()
+    const since = (await asked()).slice(before).filter((one) => one.startsWith('canvas'))
+    expect(since.slice(since.indexOf('canvas log_give'))).toEqual(['canvas log_give'])
+    await expect(editor.errors).toHaveCount(0)
+
+    await page.reload()
+    for (const name of ['Customer', 'Shop', 'Bank', 'Mail']) await expect(editor.element(name)).toHaveCount(1)
+    expect(consoleErrors).toEqual([])
+  })
+
   test('J189 One that does not come is not missed: the diagram is drawn and changed as before', async ({ page, context, editor, consoleErrors }) => {
     await context.route(CANVAS, (route) => route.abort('internetdisconnected'))
     const failed = page.waitForEvent('requestfailed', (request) => CANVAS.test(request.url()))

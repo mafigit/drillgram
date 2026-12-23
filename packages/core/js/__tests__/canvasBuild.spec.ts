@@ -12,8 +12,9 @@ import { SMALL_FUNCTIONS, functionsOf, moduleOf, pathsIn } from './builds'
 
 /** What it answers beside the small build: `CanvasCore` of js/index.ts, function for function. */
 const CANVAS_FUNCTIONS = [
+  'log_fill',
   ...['picture_keep', 'picture_pieces', 'picture_free', 'picture_kept'],
-  ...['session_open', 'session_free', 'session_set', 'session_state', 'session_shown', 'session_event', 'session_look', 'session_kept'],
+  ...['session_open', 'session_free', 'session_set', 'session_state', 'session_shown', 'session_event', 'session_look', 'session_noted', 'session_kept'],
   ...['canvas_rule', 'text_layout', 'text_roles'],
 ]
 
@@ -107,17 +108,18 @@ describe('what a page has it do', () => {
     for (const [index, one] of ours.entries()) expect(text(one), `answer ${index}`).toBe(text(theirs[index]))
   })
 
-  it('is all done by one core: the log of the workspace, a session on what it shows and its picture', async () => {
+  it('is all done by one core: the log of the workspace, a session on it and its picture', async () => {
     const core = await loadCanvasCore(canvas)
     const opened = core.logs.open({ head: 0, entries: [] })
     if (!('log' in opened)) throw new Error(opened.unported)
     const given = core.logs.give(opened.log, { do: 'change', at, id: '1', event: { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'person', name: 'Customer' } })
     expect(given.odd ?? given.unported).toBeUndefined()
-    const workspace = core.logs.state(opened.log, 1)
-    const session = core.sessions.open({ base: workspace }) as number
-    const picture = core.pictures.keep({ session }, measure)
-    expect(picture).toMatchObject({ gone: [], put: [{ id: `card:${workspace.model.objects[0]!.id}` }] })
-    expect([core.logs.kept(), core.sessions.kept(), core.pictures.kept()]).toEqual([1, 1, 1])
+    const card = `card:${core.logs.state(opened.log, 1).model.objects[0]!.id}`
+    const session = core.sessions.open({ log: opened.log }) as number
+    for (const source of [{ session }, { log: opened.log, view: ROOT_VIEW_ID, measure: 'core' as const }]) {
+      expect(core.pictures.keep(source, measure)).toMatchObject({ gone: [], put: [{ id: card }] })
+    }
+    expect([core.logs.kept(), core.sessions.kept(), core.pictures.kept()]).toEqual([1, 1, 2])
   })
 
   it('leaves the agent their tools: they are the full build alone', async () => {

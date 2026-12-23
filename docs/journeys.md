@@ -6342,7 +6342,9 @@ The builds of the journeys open a workspace on the core in Rust, once that has l
    and reload, then again without a network. Update the site, every file under a new name, and
    reload; then reload without a network.
 8. Without a server (that build holds the core's part for a canvas too, `VITE_CORE_CANVAS`): open a
-   workspace with a card by its address, then from Home. Another time that part does not come.
+   workspace with a card by its address, then from Home. Another time that part does not come. And
+   once more: add a card while that part is on its way, another as it comes, a third after it, undo
+   and redo; then break it, add a fourth, undo, redo, and reload.
 
 Expected: the page says at once "Opening the workspace. Drillgram is still loading.", with its
 spinner, and opens the workspace when the core is there. A core that does not load is said on a card,
@@ -6358,7 +6360,8 @@ browser's copy holds the core and opens the workspace without a network; broken 
 anew without a word and the copy is whole again. After an update new code asks for its own core, and
 the copy answers whole: old page, old code, old core. The part for a canvas is asked for once, after
 the card is drawn, and not on Home; it is not in the copy. Where it does not come nothing is said, and
-the diagram is drawn and changed as before.
+the diagram is drawn and changed as before. Where it comes, the changes are made in it from then on, and
+in the first core again once it breaks, without a word: every card is there once, after the reload too.
 
 ## J190 One kind of thing is selected at a time
 

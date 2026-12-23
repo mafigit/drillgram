@@ -33,6 +33,8 @@ export interface AnyLog {
   words(from: number, to: number): ChangeWords[]
   unwritten(): LogEntry[]
   settled(): Promise<void>
+  /** The core's alone. */
+  free?(): void
 }
 export type Open = (deps: LogDeps) => Promise<AnyLog>
 
@@ -648,4 +650,72 @@ export function scheduleOf(seed: number, length: number, without: readonly MoveK
     return Array.from({ length: count }, move)
   })
   return { writers, steps }
+}
+
+/** What each writer of a world is like after a step, beyond what it told. */
+function standing(world: World, whole: boolean): string[] {
+  const out: string[] = []
+  for (const writer of world.writers) {
+    if (!writer.log) out.push(`writer ${writer.index}: ${writer.opening ? 'opening' : 'closed'}`)
+    else out.push(`writer ${writer.index}: ${JSON.stringify(writer.log.unwritten())} ${whole ? wholeOf(writer.log.history) : shownOf(writer.log.history)}`)
+    out.push(`outbox ${writer.index}: ${writer.outbox ?? 'empty'}`)
+  }
+  return out
+}
+
+/**
+ * Plays steps on a world of the reference and one of the core; the first difference, with the step it
+ * came at. `meanwhile`: what happens to the core alone, in the same task as each step, before it.
+ */
+export async function compared(reference: Open, core: Open, steps: Iterable<Step>, writers: number, counts: Record<string, number> = {}, meanwhile?: () => void): Promise<string | undefined> {
+  const [theirs, ours] = [new World(reference, writers), new World(core, writers)]
+  let at = 0
+  let found: string | undefined
+  const play = async (world: World, step: Step) => {
+    if (world === ours) meanwhile?.()
+    const done = step.map((move) => world.move(move))
+    await drained()
+    return { done, told: world.told(), standing: standing(world, at % 16 === 0) }
+  }
+  for (const step of steps) {
+    const a = await play(theirs, step)
+    const b = await play(ours, step)
+    counts.steps = (counts.steps ?? 0) + 1
+    counts.moves = (counts.moves ?? 0) + a.done.filter(Boolean).length
+    const lines = (one: typeof a) => [JSON.stringify(one.done), ...one.told, ...one.standing]
+    const [was, is] = [lines(a), lines(b)]
+    const line = was.findIndex((said, i) => said !== is[i])
+    if (line >= 0 || was.length !== is.length) {
+      const place = line >= 0 ? line : was.length
+      found = `step ${at} (${step.map((move) => move.do).join(', ')}):\n  the reference: ${was[place]?.slice(0, 600)}\n  the core:      ${is[place]?.slice(0, 600)}\nall the reference told:\n${a.told.map((said) => `    ${said.slice(0, 160)}`).join('\n')}\nall the core told:\n${b.told.map((said) => `    ${said.slice(0, 160)}`).join('\n')}`
+      break
+    }
+    at++
+  }
+  for (const [what, count] of Object.entries(theirs.counts)) counts[what] = (counts[what] ?? 0) + count
+  for (const world of [theirs, ours]) free(world)
+  return found
+}
+
+export function free(world: World): void {
+  for (const writer of world.writers) writer.log?.free?.()
+}
+
+/** The fewest of the steps that still fail, by leaving out ever smaller runs of them; then the fewest moves. */
+export async function shortest(steps: Step[], fails: (steps: Step[]) => Promise<boolean>): Promise<Step[]> {
+  let left = steps
+  for (let size = Math.ceil(left.length / 2); size >= 1; size = size === 1 ? 0 : Math.ceil(size / 2)) {
+    for (let at = 0; at < left.length; ) {
+      const fewer = [...left.slice(0, at), ...left.slice(at + size)]
+      if (await fails(fewer)) left = fewer
+      else at += size
+    }
+  }
+  for (let at = 0; at < left.length; at++) {
+    for (let move = left[at]!.length - 1; move >= 0 && left[at]!.length > 1; move--) {
+      const fewer = left.map((step, i) => (i === at ? step.filter((_, j) => j !== move) : step))
+      if (await fails(fewer)) left = fewer
+    }
+  }
+  return left
 }

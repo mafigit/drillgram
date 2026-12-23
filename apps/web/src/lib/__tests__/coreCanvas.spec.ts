@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID } from '@drillgram/model'
+import { shallowRef } from 'vue'
 import type * as CoreCanvas from '../coreCanvas'
+import type { OnCanvas } from '../onCanvas'
 
 // The core's canvas build as the app loads it (lib/coreCanvas.ts): after the diagram is drawn, for
 // whoever takes it then, and never in anybody's way.
@@ -111,6 +113,74 @@ describe("the core's canvas build", () => {
     await started
     expect(asked).toHaveBeenCalledOnce()
     expect(canvas.canvasState.value).toBe('there')
+  })
+
+  /** The log of the open workspace, as the store has it (lib/onCanvas.ts). */
+  const aLog = () => ({ place: shallowRef(), moveTo: vi.fn<OnCanvas['moveTo']>(async () => {}), stay: vi.fn() })
+
+  it('takes over the log of the workspace once it is there, in the quiet moments of the browser', async () => {
+    const log = aLog()
+    const started = canvas.startCanvas(log)
+    await goesOn()
+    expect(log.moveTo).not.toHaveBeenCalled()
+    await drawn()
+    await started
+    expect(log.moveTo).toHaveBeenCalledOnce()
+    const [core, pace] = log.moveTo.mock.lastCall!
+    expect(core).toBe(await canvas.canvasThere())
+    // Longer than that would be felt: a frame is 16 ms.
+    expect(pace.most).toBeLessThanOrEqual(10)
+    let went = false
+    void pace.pause().then(() => (went = true))
+    await goesOn()
+    expect(went).toBe(false)
+    for (const then of quiet.splice(0)) then()
+    await goesOn()
+    expect(went).toBe(true)
+    // Safari has no such moment to tell of.
+    vi.stubGlobal('requestIdleCallback', undefined)
+    Reflect.deleteProperty(globalThis, 'requestIdleCallback')
+    await pace.pause()
+    expect(log.stay).not.toHaveBeenCalled()
+  })
+
+  it('leaves the log where it is where it does not come, and nothing is kept for it any more', async () => {
+    site = () => Promise.reject(new TypeError('Load failed'))
+    const log = aLog()
+    const started = canvas.startCanvas(log)
+    await goesOn()
+    await drawn()
+    await started
+    expect(log.stay).toHaveBeenCalledOnce()
+    expect(log.moveTo).not.toHaveBeenCalled()
+  })
+
+  it('that broke is not given to the next diagram: that gets a new one', async () => {
+    const { instantiate } = WebAssembly
+    let breaks = false
+    const started = vi.spyOn(WebAssembly, 'instantiate').mockImplementation((async (module: WebAssembly.Module) => {
+      const { exports } = await instantiate(module)
+      const kept = exports.log_kept as (...given: number[]) => bigint
+      return {
+        exports: {
+          ...exports,
+          log_kept: (...given: number[]) => {
+            if (breaks) throw new WebAssembly.RuntimeError('unreachable')
+            return kept(...given)
+          },
+        },
+      }
+    }) as never)
+    const core = await canvas.canvasThere()
+    expect(core.logs.kept()).toBe(0)
+    breaks = true
+    expect(() => core.logs.kept()).toThrow('unreachable')
+    breaks = false
+    expect(canvas.canvasState.value).toBe('none')
+    const next = await canvas.canvasThere()
+    expect(next).not.toBe(core)
+    expect(next.logs.kept()).toBe(0)
+    started.mockRestore()
   })
 })
 

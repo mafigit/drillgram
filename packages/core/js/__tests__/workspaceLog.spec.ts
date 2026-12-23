@@ -16,7 +16,7 @@ import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { WorkspaceLog } from '../workspaceLog'
 import type { ServerEntry } from '../workspaceLog'
-import { World, drained, scheduleOf, seeded, shownOf, wholeOf } from './logWorld'
+import { World, compared, drained, free, scheduleOf, seeded, shortest, shownOf } from './logWorld'
 import type { AnyLog, Made, Open, Request, Step } from './logWorld'
 
 /** So many schedules, or as many as `LOG_SEEDS` says. */
@@ -34,70 +34,6 @@ beforeAll(async () => {
 
 const REFERENCE: Open = (deps) => Reference.open(deps)
 const CORE: Open = (deps) => WorkspaceLog.open(core, deps)
-
-/** What each writer of a world is like after a step, beyond what it told. */
-function standing(world: World, whole: boolean): string[] {
-  const out: string[] = []
-  for (const writer of world.writers) {
-    if (!writer.log) out.push(`writer ${writer.index}: ${writer.opening ? 'opening' : 'closed'}`)
-    else out.push(`writer ${writer.index}: ${JSON.stringify(writer.log.unwritten())} ${whole ? wholeOf(writer.log.history) : shownOf(writer.log.history)}`)
-    out.push(`outbox ${writer.index}: ${writer.outbox ?? 'empty'}`)
-  }
-  return out
-}
-
-/** Plays steps on a world of the reference and one of the core; the first difference, with the step it came at. */
-async function compared(steps: Iterable<Step>, writers: number, counts: Record<string, number> = {}, open = CORE): Promise<string | undefined> {
-  const [theirs, ours] = [new World(REFERENCE, writers), new World(open, writers)]
-  let at = 0
-  let found: string | undefined
-  const play = async (world: World, step: Step) => {
-    const done = step.map((move) => world.move(move))
-    await drained()
-    return { done, told: world.told(), standing: standing(world, at % 16 === 0) }
-  }
-  for (const step of steps) {
-    const a = await play(theirs, step)
-    const b = await play(ours, step)
-    counts.steps = (counts.steps ?? 0) + 1
-    counts.moves = (counts.moves ?? 0) + a.done.filter(Boolean).length
-    const lines = (one: typeof a) => [JSON.stringify(one.done), ...one.told, ...one.standing]
-    const [was, is] = [lines(a), lines(b)]
-    const line = was.findIndex((said, i) => said !== is[i])
-    if (line >= 0 || was.length !== is.length) {
-      const place = line >= 0 ? line : was.length
-      found = `step ${at} (${step.map((move) => move.do).join(', ')}):\n  the reference: ${was[place]?.slice(0, 600)}\n  the core:      ${is[place]?.slice(0, 600)}\nall the reference told:\n${a.told.map((said) => `    ${said.slice(0, 160)}`).join('\n')}\nall the core told:\n${b.told.map((said) => `    ${said.slice(0, 160)}`).join('\n')}`
-      break
-    }
-    at++
-  }
-  for (const [what, count] of Object.entries(theirs.counts)) counts[what] = (counts[what] ?? 0) + count
-  for (const world of [theirs, ours]) free(world)
-  return found
-}
-
-function free(world: World): void {
-  for (const writer of world.writers) (writer.log as WorkspaceLog & Partial<AnyLog>)?.free?.()
-}
-
-/** The fewest of the steps that still fail, by leaving out ever smaller runs of them; then the fewest moves. */
-async function shortest(steps: Step[], fails: (steps: Step[]) => Promise<boolean>): Promise<Step[]> {
-  let left = steps
-  for (let size = Math.ceil(left.length / 2); size >= 1; size = size === 1 ? 0 : Math.ceil(size / 2)) {
-    for (let at = 0; at < left.length; ) {
-      const fewer = [...left.slice(0, at), ...left.slice(at + size)]
-      if (await fails(fewer)) left = fewer
-      else at += size
-    }
-  }
-  for (let at = 0; at < left.length; at++) {
-    for (let move = left[at]!.length - 1; move >= 0 && left[at]!.length > 1; move--) {
-      const fewer = left.map((step, i) => (i === at ? step.filter((_, j) => j !== move) : step))
-      if (await fails(fewer)) left = fewer
-    }
-  }
-  return left
-}
 
 /** How often each block of the reference's file ran, by the function it is in and how its code begins. */
 async function blocksOfReference(run: () => Promise<void>): Promise<Map<string, number>> {
@@ -136,10 +72,10 @@ describe('the log in the core against the reference, side by side', () => {
     blocks = await blocksOfReference(async () => {
       for (let seed = 1; seed <= SEEDS(540) && wrong.length === 0; seed++) {
         const { steps, writers } = scheduleOf(seed, 120)
-        const found = await compared(steps, writers, counts)
+        const found = await compared(REFERENCE, CORE, steps, writers, counts)
         if (!found) continue
-        const fewest = await shortest(steps, async (fewer) => (await compared(fewer, writers)) !== undefined)
-        wrong.push(`seed ${seed}, ${writers} writers, ${found}\nthe shortest schedule: ${JSON.stringify(fewest)}\n${await compared(fewest, writers)}`)
+        const fewest = await shortest(steps, async (fewer) => (await compared(REFERENCE, CORE, fewer, writers)) !== undefined)
+        wrong.push(`seed ${seed}, ${writers} writers, ${found}\nthe shortest schedule: ${JSON.stringify(fewest)}\n${await compared(REFERENCE, CORE, fewest, writers)}`)
       }
     })
     if (process.env.LOG_COUNTS) {
@@ -185,10 +121,10 @@ describe('pages on the core and pages on the reference, on one workspace', () =>
           return which === 'core' ? CORE(deps) : REFERENCE(deps)
         }
       }
-      const found = await compared(more, writers, counts, mixed())
+      const found = await compared(REFERENCE, mixed(), more, writers, counts)
       for (const which of opened) counts[which] = (counts[which] ?? 0) + 1
       if (!found) continue
-      const fewest = await shortest([...more], async (fewer) => (await compared(fewer, writers, {}, mixed())) !== undefined)
+      const fewest = await shortest([...more], async (fewer) => (await compared(REFERENCE, mixed(), fewer, writers)) !== undefined)
       wrong.push(`seed ${seed}, ${writers} writers, ${found}\nthe shortest schedule: ${JSON.stringify(fewest)}`)
     }
     if (process.env.LOG_COUNTS) console.info(`both: ${JSON.stringify(Object.fromEntries(Object.entries(counts).sort()), null, 1)}`)

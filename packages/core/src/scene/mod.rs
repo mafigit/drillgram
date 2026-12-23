@@ -58,6 +58,8 @@ pub struct SceneInput<'a> {
     pub routes: Routes,
     pub frame_routes: Routes,
     pub icon_title: &'a dyn Fn(&str) -> String,
+    /// How wide an icon's picture is for its height; a square is 1.
+    pub icon_ratio: &'a dyn Fn(&str) -> f64,
     pub locked: bool,
 }
 

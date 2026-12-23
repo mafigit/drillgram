@@ -1179,7 +1179,7 @@ hears the same words either way.
 perspective), notes hidden, the lock, the camera and the selection, behind a handle as the histories
 are (`session_open`, `session_set`, `session_state`, `session_shown`, `session_look`, `session_tool`,
 `session_free`, `session_tools`, `session_kept`; `js/index.ts`: `core.sessions`), the names `dg_ask` takes on the iPad too. What only a client has stays the client's and is given with
-`session_set` (`platform`): the engine's routes, the icons' titles and pictures, the faces of the
+`session_set` (`platform`): the engine's routes, the icons' titles, proportions and pictures, the faces of the
 page's fonts with their `data:` URLs.
 
 A client that keeps a workspace in a file of its own (the Apple apps, #105) opens the session with
@@ -2052,7 +2052,11 @@ What only the live picture does (`Drawing.live`):
 - **A line cut short with "…"** starts at the left end of its room (`Cut::room`), as a browser has it, and
   is not in the middle again.
 - **A code element** has its badge, the place of its icons (its gap also with none in it) and its name in
-  one row; one that is a class too says what it is on top (`CodeRow`, `codeRow`).
+  one row; one that is a class too says what it is on top (`CodeRow`, `codeRow`). A logo in it is 18 px
+  high and as wide as its picture is, up to 44: the client says how wide a picture is for its height
+  (`iconRatios` beside `iconTitles`, for a session in its `platform`; not said: a square). The icon
+  library's list has it (`ratio`, `apps/web/tech-icons.vite.ts`), `svgRatio` reads it from an icon the
+  user brought.
 - **Keywords over the name** of a box in the outline of what it is (`«executionEnvironment»` on a cube)
   take room of their own, so the name stands lower. An instance count stands in the corner, an empty
   table's words take the lines they need, a timing diagram's texts start at the left of their room.

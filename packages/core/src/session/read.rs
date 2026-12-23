@@ -394,12 +394,14 @@ pub(crate) fn with_scene_input<T>(
             .cloned()
             .unwrap_or_else(|| name.to_string())
     };
+    let icon_ratio = |name: &str| crate::wasm::ratio_of(&session.platform.icon_ratios, name);
     let input = crate::scene::SceneInput {
         reader: reader_of(session, ws),
         label_size: &label_size,
         routes: session.platform.routes.clone(),
         frame_routes: session.platform.frame_routes.clone(),
         icon_title: &icon_title,
+        icon_ratio: &icon_ratio,
         locked: session.locked,
     };
     made(&input)

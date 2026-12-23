@@ -172,6 +172,8 @@ export interface SceneInput {
   decisions: ReadonlyMap<string, number>
   /** The title of an icon by its name, as the icon library has it. */
   iconTitle: (name: string) => string
+  /** How wide an icon's picture is for its height; none said: a square. */
+  iconRatio?: (name: string) => number | undefined
   /** The workspace is locked or its past is viewed (J66, J149): a card offers no change then. */
   locked?: boolean
 }

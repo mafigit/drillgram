@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 import allow from './tech-icons.allow.json' with { type: 'json' }
 import cloudflare from './tech-icons-cloudflare/SOURCE.json' with { type: 'json' }
+import { svgRatio } from './src/lib/svgRatio.ts'
 
 // The icon library: the icons of @thesvg/static that tech-icons.allow.json lets in (an open
 // licence each, see docs/icon-licences.md). The pictures are served as they are, one file per
@@ -24,6 +25,8 @@ export interface TechIcon {
   /** The set it belongs to: brands, community, aws, azure, gcp, k8s or cloudflare. */
   set: string
   licence: string
+  /** How wide its picture is for its height, where it is not a square. */
+  ratio?: number
 }
 
 const require = createRequire(import.meta.url)
@@ -59,6 +62,10 @@ export function library(): { icons: TechIcon[]; file: Map<string, string> } {
     if (file.has(icon.name)) continue
     icons.push({ name: icon.name, title: icon.title, set: 'cloudflare', licence: cloudflare.licence })
     file.set(icon.name, join(folder, icon.file))
+  }
+  for (const icon of icons) {
+    const ratio = svgRatio(readFileSync(file.get(icon.name)!, 'utf8'))
+    if (ratio !== 1) icon.ratio = ratio
   }
   icons.sort((a, b) => a.title.localeCompare(b.title, 'en'))
   return { icons, file }

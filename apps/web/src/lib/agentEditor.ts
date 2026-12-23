@@ -720,7 +720,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
           ...(set.author && { author: set.author }),
         })),
       )
-      const found = [...custom, ...icons.map((icon) => ({ ...icon, where: 'app' }))]
+      const found = [...custom, ...icons.map(({ name, title, set, licence }) => ({ name, title, set, licence, where: 'app' }))]
       return {
         icons: found.filter((icon) => icon.name.includes(query) || icon.title.toLowerCase().includes(query)).slice(0, tool.args.limit),
       }

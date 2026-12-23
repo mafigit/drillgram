@@ -210,7 +210,7 @@ function withHead(items: DisplayItem[], open: boolean): DisplayItem[] {
 export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, given: Omit<DrawingOptions, 'live'>): Picture {
   const parts = viewPartsOf(ws, viewId, input)
   const scene = sceneOfParts(ws, viewId, input, parts)
-  const drawing: Drawing = { icons: new Set(), ...given, live: { iconTitle: input.iconTitle } }
+  const drawing: Drawing = { icons: new Set(), ...given, live: { iconTitle: input.iconTitle, iconRatio: input.iconRatio } }
   const made = new Pieces(drawing.measure)
   const objects = new Map(ws.model.objects.map((object) => [object.id, object.name]))
   const nameOf = (id: string) => objects.get(id) ?? id

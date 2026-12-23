@@ -7,6 +7,8 @@ export interface TechIcon {
   title: string
   set: string
   licence: string
+  /** How wide its picture is for its height, where it is not a square. */
+  ratio?: number
 }
 
 export const ICON_SETS: Record<string, string> = {

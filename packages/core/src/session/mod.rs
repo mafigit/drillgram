@@ -198,6 +198,7 @@ pub struct Platform {
     pub routes: Routes,
     pub frame_routes: Routes,
     pub icon_titles: HashMap<String, String>,
+    pub icon_ratios: crate::wasm::IconRatios,
     /// The pictures of icons by name, as the client's URLs.
     pub icons: IndexMap<String, String>,
     pub faces: Vec<Face>,
@@ -716,6 +717,8 @@ struct PlatformGiven {
     #[serde(default)]
     icon_titles: Option<HashMap<String, String>>,
     #[serde(default)]
+    icon_ratios: Option<crate::wasm::IconRatios>,
+    #[serde(default)]
     icons: Option<IndexMap<String, String>>,
     #[serde(default)]
     faces: Option<Vec<Face>>,
@@ -774,6 +777,9 @@ pub fn set_json(input: &str) -> String {
             }
             if let Some(titles) = given.icon_titles {
                 platform.icon_titles = titles;
+            }
+            if let Some(ratios) = given.icon_ratios {
+                platform.icon_ratios = ratios;
             }
             if let Some(icons) = given.icons {
                 platform.icons = icons;

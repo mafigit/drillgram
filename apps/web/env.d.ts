@@ -14,6 +14,6 @@ interface ImportMetaEnv {
 
 // The list of the icon library, made by tech-icons.vite.ts.
 declare module 'virtual:tech-icons' {
-  const icons: { name: string; title: string; set: string; licence: string }[]
+  const icons: { name: string; title: string; set: string; licence: string; ratio?: number }[]
   export default icons
 }

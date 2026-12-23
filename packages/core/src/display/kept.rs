@@ -25,8 +25,8 @@ use crate::session::read::with_scene_input;
 use crate::session::{Opened, Session};
 use crate::text::Role;
 use crate::wasm::{
-    ByCore, CORPUS_LABELS, LabelMeasure, Labels, RouteRequest, SceneRequestInput, TextMeasure,
-    no_label_measure, of_view,
+    ByCore, CORPUS_LABELS, IconRatios, LabelMeasure, Labels, RouteRequest, SceneRequestInput,
+    TextMeasure, no_label_measure, of_view,
 };
 use crate::work::did;
 
@@ -63,6 +63,7 @@ struct Hand {
     measured: Measured,
     icons: HashSet<String>,
     icon_titles: HashMap<String, String>,
+    icon_ratios: IconRatios,
     locked: bool,
 }
 
@@ -105,6 +106,7 @@ struct Given {
     #[serde(default)]
     rerouted: IndexMap<String, Option<RouteRequest>>,
     icon_titles: Option<HashMap<String, String>>,
+    icon_ratios: Option<IconRatios>,
     locked: Option<bool>,
 }
 
@@ -133,6 +135,7 @@ impl Given {
             }
         }
         set(&mut input.icon_titles, self.icon_titles);
+        set(&mut input.icon_ratios, self.icon_ratios);
         set(&mut input.locked, self.locked);
     }
 }
@@ -323,6 +326,7 @@ fn of_input(
         measured,
         icons: look.icons.clone(),
         icon_titles: look.input.icon_titles.clone(),
+        icon_ratios: look.input.icon_ratios.clone(),
         locked: look.input.locked,
     };
     let old = pieces_by(before, &hand);
@@ -344,6 +348,7 @@ fn of_session(
         measured: Measured::Core(measure.edition()),
         icons: session.platform.icons.keys().cloned().collect(),
         icon_titles: session.platform.icon_titles.clone(),
+        icon_ratios: session.platform.icon_ratios.clone(),
         locked: session.locked,
     };
     let old = pieces_by(before, &hand);

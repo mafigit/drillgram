@@ -54,7 +54,16 @@ pub struct Drawing<'a> {
     /// For a live canvas (`picture.rs`) instead of the export: with the signs only the canvas has
     /// (`live_signs.rs`), a card's text as it is written (`crate::text::blocks`), and an icon's
     /// title by its name.
-    pub(crate) live: Option<&'a dyn Fn(&str) -> String>,
+    pub(crate) live: Option<Live<'a>>,
+}
+
+/// What only a live picture is drawn with (`LiveOptions`).
+#[derive(Clone, Copy)]
+pub struct Live<'a> {
+    /// The title of an icon by its name, as the icon library has it.
+    pub icon_title: &'a dyn Fn(&str) -> String,
+    /// How wide an icon's picture is for its height; a square is 1.
+    pub icon_ratio: &'a dyn Fn(&str) -> f64,
 }
 
 impl<'a> Drawing<'a> {
@@ -66,14 +75,10 @@ impl<'a> Drawing<'a> {
         }
     }
 
-    /// What a live canvas is painted with: also an icon's title by its name.
-    pub fn live(
-        measure: Measure<'a>,
-        icons: &'a HashSet<String>,
-        icon_title: &'a dyn Fn(&str) -> String,
-    ) -> Self {
+    /// What a live canvas is painted with: also what it knows of icons.
+    pub fn live(measure: Measure<'a>, icons: &'a HashSet<String>, live: Live<'a>) -> Self {
         Drawing {
-            live: Some(icon_title),
+            live: Some(live),
             ..Drawing::new(measure, icons)
         }
     }

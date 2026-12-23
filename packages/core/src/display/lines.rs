@@ -443,7 +443,7 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
     if let Some(icon) = icon {
         let (x, y) = (frame.x + edge + 6.0, frame.y + edge + 6.0);
         let mut image = Item::image(&icon, x, y, 24.0, 24.0).part("icon");
-        image.title = drawing.live.map(|title| title(&icon));
+        image.title = drawing.live.map(|live| (live.icon_title)(&icon));
         items.push(image);
     }
     if live && strong {

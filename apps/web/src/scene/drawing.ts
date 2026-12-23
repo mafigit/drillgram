@@ -148,9 +148,9 @@ function insideList(rows: InsideItem[][], middle: number, top: number, options: 
 const iconsOf = (card: SceneCard, options: Drawing) => (options.live ? card.icons : card.icons.filter((icon) => options.icons.has(icon)))
 
 /** An icon, `size` px square, its top-left corner at x, y; in a live picture with its title. */
-function iconPicture(icon: string, x: number, y: number, size: number, options: Drawing): DisplayItem {
+function iconPicture(icon: string, x: number, y: number, size: number, options: Drawing, width = size): DisplayItem {
   if (options.live && !options.icons.has(icon)) return missingIcon(x, y, size, `${icon}: not in this workspace any more`)
-  return { type: 'image', icon, x, y, width: size, height: size, part: 'icon', ...(options.live && { title: options.live.iconTitle(icon) }) }
+  return { type: 'image', icon, x, y, width, height: size, part: 'icon', ...(options.live && { title: options.live.iconTitle(icon) }) }
 }
 
 /** How tall the line is that says what a card is: the canvas makes room for the kind's sign in it. */
@@ -198,7 +198,7 @@ const textLines = (said: string, width: number, measure: Measure): string[] => p
 const textLine = (x: number, y: number, said: string, anchor?: 'start'): DisplayItem => text({ x, y, text: said, font: FONT.description, size: 11, weight: 400, fill: MUTED, ...(anchor && { anchor }) })
 
 /** Class-box layout of a code element: `.object-card.is-code` in assets/main.css, in pixels. */
-const CODE = { radius: 4, typeTop: 8, typeLine: 12.5, nameTop: 3, nameLine: 18.75, nameBottom: 8, sign: 18, gap: 6, lap: 8, lean: 2, padY: 6, memberLine: 14.4375, rule: 8 }
+const CODE = { radius: 4, typeTop: 8, typeLine: 12.5, nameTop: 3, nameLine: 18.75, nameBottom: 8, sign: 18, gap: 6, lap: 8, logo: 44, lean: 2, padY: 6, memberLine: 14.4375, rule: 8 }
 
 /** What the canvas keeps clear of an instance count, on both sides together (`px-12`). */
 const COUNT_ROOM = 96
@@ -224,9 +224,16 @@ function badgeAt(card: SceneCard, x: number, middle: number, options: Drawing): 
  * slanted one with room for its last letter's lean.
  */
 function codeRow(card: SceneCard, said: string, look: NameLook, { left, top, width, pad }: { left: number; top: number; width: number; pad: number }, options: Drawing): { items: DisplayItem[]; height: number } {
-  const icons = iconsOf(card, options)
+  // A logo is as wide as it is, up to a word's width; one there is no picture of a square.
+  let wide = 0
+  const icons = iconsOf(card, options).map((icon, i) => {
+    const ratio = options.icons.has(icon) ? (options.live?.iconRatio?.(icon) ?? 1) : 1
+    const its = { icon, x: wide - (i > 0 ? CODE.lap : 0), width: Math.min(CODE.sign * ratio, CODE.logo) }
+    wide = its.x + its.width
+    return its
+  })
   // The place of the icons has a gap on both sides, also with none in it.
-  const signs = 2 * (CODE.sign + CODE.gap) - (icons.length === 0 ? CODE.sign : 0) + Math.max(icons.length - 1, 0) * (CODE.sign - CODE.lap)
+  const signs = CODE.sign + CODE.gap + wide + CODE.gap
   const beside = look.italic ? CODE.lean : pad
   const name = cardName(said, width - signs - 2 * beside, options.measure, { anywhere: true, pad: beside })
   const from = left + (width - signs - 2 * beside - name.width) / 2
@@ -235,7 +242,7 @@ function codeRow(card: SceneCard, said: string, look: NameLook, { left, top, wid
     height: name.height,
     items: [
       ...badgeAt(card, from, middle, options),
-      ...icons.map((icon, i) => iconPicture(icon, from + CODE.sign + CODE.gap + i * (CODE.sign - CODE.lap), middle - CODE.sign / 2, CODE.sign, options)),
+      ...icons.map(({ icon, x, width: its }) => iconPicture(icon, from + CODE.sign + CODE.gap + x, middle - CODE.sign / 2, CODE.sign, options, its)),
       ...name.at(from + signs + beside, top, look),
     ],
   }

@@ -318,6 +318,7 @@ import { failureText } from '../lib/api'
 import { agentSharingAvailable } from '../lib/agentSharing'
 import type { AgentTool } from '../lib/agentProtocol'
 import { isUmlNotation, usesUml } from '../lib/umlInUse'
+import { svgRatio } from '../lib/svgRatio'
 import { isSysmlNotation, usesSysml } from '../lib/sysmlInUse'
 import { BROUGHT_KEY, localHistory, localHistoryOnCore } from '../lib/localWorkspace'
 import type { Brought } from '../lib/localWorkspace'
@@ -1029,6 +1030,10 @@ const editorPlatform: Platform = {
   engine: () => engine.value,
   routes: () => ({ routes: routes.value, frameRoutes: frameRoutes.value }),
   iconTitle: (name) => iconLibrary.value?.get(name)?.title ?? name,
+  iconRatio: (name) => {
+    const own = customIcon(workspace.value, name)
+    return own ? svgRatio(own.svg) : iconLibrary.value?.get(name)?.ratio
+  },
   otherWorkspaces: async () => (await loadWorkspaces()).filter((known) => known.id !== workspaceKey).map(({ id, name }) => ({ id, name })),
   readLandscapes,
 }

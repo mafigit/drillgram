@@ -415,7 +415,7 @@ fn icon_picture(icon: &str, x: f64, y: f64, size: f64, drawing: &Drawing) -> Ite
         return missing_icon(x, y, size, why);
     }
     let mut image = Item::image(icon, x, y, size, size).part("icon");
-    image.title = drawing.live.map(|title| title(icon));
+    image.title = drawing.live.map(|live| (live.icon_title)(icon));
     image
 }
 
@@ -1093,6 +1093,8 @@ const CODE_SIGN: f64 = 18.0;
 const CODE_GAP: f64 = 6.0;
 /// How far an icon lies over the one before it.
 const CODE_LAP: f64 = 8.0;
+/// How wide a logo may be.
+const CODE_LOGO: f64 = 44.0;
 /// Beside a slanted name.
 const CODE_LEAN: f64 = 2.0;
 const CODE_PAD_Y: f64 = 6.0;
@@ -1158,13 +1160,25 @@ impl CodeRow {
         drawing: &Drawing,
         items: &mut Vec<Item>,
     ) -> f64 {
-        let icons = icons_of(data, drawing);
-        let step = CODE_SIGN - CODE_LAP;
+        // A logo is as wide as it is, up to a word's width; one there is no picture of a square.
+        let mut wide = 0.0;
+        let mut icons = Vec::new();
+        for icon in icons_of(data, drawing) {
+            let ratio = match drawing.live {
+                Some(live) if drawing.has_icon(icon) => (live.icon_ratio)(icon),
+                _ => 1.0,
+            };
+            let from = if icons.is_empty() {
+                0.0
+            } else {
+                wide - CODE_LAP
+            };
+            let width = js_min(CODE_SIGN * ratio, CODE_LOGO);
+            wide = from + width;
+            icons.push((icon, from, width));
+        }
         // The place of the icons has a gap on both sides, also with none in it.
-        let signs = match icons.len() {
-            0 => CODE_SIGN + 2.0 * CODE_GAP,
-            some => 2.0 * (CODE_SIGN + CODE_GAP) + (some - 1) as f64 * step,
-        };
+        let signs = CODE_SIGN + CODE_GAP + wide + CODE_GAP;
         let beside = if look.italic { CODE_LEAN } else { self.pad };
         let room = self.width - signs - 2.0 * beside;
         let name = CardName::of(said, room, beside, true, drawing);
@@ -1172,10 +1186,14 @@ impl CodeRow {
         let height = name.height;
         let middle = self.top + height / 2.0;
         items.extend(badge_at(data, from, middle, drawing));
-        for (i, icon) in icons.into_iter().enumerate() {
-            let x = from + CODE_SIGN + CODE_GAP + i as f64 * step;
+        for (icon, x, width) in icons {
+            let x = from + CODE_SIGN + CODE_GAP + x;
             let top = middle - CODE_SIGN / 2.0;
-            items.push(icon_picture(icon, x, top, CODE_SIGN, drawing));
+            let mut picture = icon_picture(icon, x, top, CODE_SIGN, drawing);
+            if picture.kind == "image" {
+                picture.width = Some(width);
+            }
+            items.push(picture);
         }
         items.extend(name.at(from + signs + beside, self.top, look));
         height

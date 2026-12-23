@@ -417,7 +417,8 @@ export interface Core extends CanvasCore {
   /**
    * The view as a live canvas paints it (`pictureOfView`, apps/web scene/picture.ts, #119): the
    * items of what each thing of the view draws, with its id, its name and the room it takes; asked
-   * as `displayListOf` is, `input.iconTitles` for the titles of its icons; `{unported}` likewise.
+   * as `displayListOf` is, `input.iconTitles` for the titles of its icons and `input.iconRatios` for
+   * their proportions; `{unported}` likewise.
    */
   pictureOf(request: DisplayRequest, measure?: ClientMeasure): unknown
   /** A card's Markdown read, as blocks (`textBlocks`, apps/web lib/markdown.ts). */
@@ -593,6 +594,8 @@ export interface SessionPlatform {
   routes?: SceneRequestInput['routes']
   frameRoutes?: SceneRequestInput['frameRoutes']
   iconTitles?: Record<string, string>
+  /** How wide the pictures of icons are for their height; one not in it is a square. */
+  iconRatios?: Record<string, number>
   /** The pictures of icons, by name, as `data:` URLs; an icon without one is left out of an SVG. */
   icons?: Record<string, string>
   faces?: readonly SvgFace[]
@@ -1044,6 +1047,8 @@ export interface SceneRequestInput {
   routes?: Record<string, { route: { x: number; y: number }[]; labelAt?: { x: number; y: number } }>
   frameRoutes?: Record<string, { route: { x: number; y: number }[]; labelAt?: { x: number; y: number } }>
   iconTitles?: Record<string, string>
+  /** How wide the pictures of icons are for their height; one not in it is a square. */
+  iconRatios?: Record<string, number>
   locked?: boolean
 }
 

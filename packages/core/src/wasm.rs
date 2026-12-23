@@ -126,7 +126,16 @@ pub(crate) struct SceneRequestInput {
     #[serde(default)]
     pub(crate) icon_titles: std::collections::HashMap<String, String>,
     #[serde(default)]
+    pub(crate) icon_ratios: IconRatios,
+    #[serde(default)]
     pub(crate) locked: bool,
+}
+
+/// How wide the pictures of icons are for their height, by their names; one not in it is a square.
+pub(crate) type IconRatios = crate::quick::HashMap<String, f64>;
+
+pub(crate) fn ratio_of(ratios: &IconRatios, name: &str) -> f64 {
+    ratios.get(name).copied().unwrap_or(1.0)
 }
 
 pub(crate) fn routes_of(
@@ -179,6 +188,8 @@ pub(crate) fn of_view<T>(
             .cloned()
             .unwrap_or_else(|| name.to_string())
     };
+    let ratios = given.icon_ratios;
+    let icon_ratio = move |name: &str| ratio_of(&ratios, name);
     let scene_input = crate::scene::SceneInput {
         reader: crate::scene::cards::Reader {
             hidden: given.hidden.into_iter().collect(),
@@ -189,6 +200,7 @@ pub(crate) fn of_view<T>(
         routes: routes_of(given.routes),
         frame_routes: routes_of(given.frame_routes),
         icon_title: &icon_title,
+        icon_ratio: &icon_ratio,
         locked: given.locked,
     };
     let opened = crate::boxes::open_view(workspace, view).map_err(not_applied)?;

@@ -50,6 +50,8 @@ export interface Platform {
   routes?: () => { routes: Routes; frameRoutes: Routes }
   /** An icon's title in the icon library. */
   iconTitle?: (name: string) => string
+  /** How wide an icon's picture is for its height; none said: a square. */
+  iconRatio?: (name: string) => number | undefined
   /** The workspaces the user can open, but this one (J99). */
   otherWorkspaces?: () => Promise<{ id: string; name: string }[]>
   /** What those workspaces say now (J99). */
@@ -106,6 +108,7 @@ export function sceneInputOf(session: Session, platform: Platform, { workspace }
     frameRoutes: routes?.frameRoutes ?? new Map(),
     decisions: decisionCounts(workspace),
     iconTitle: platform.iconTitle ?? ((name) => name),
+    iconRatio: platform.iconRatio,
     locked: session.locked(),
   }
 }

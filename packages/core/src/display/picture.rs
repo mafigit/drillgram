@@ -31,7 +31,8 @@ use super::cards::{card_items, drawn_as_object, is_port};
 use super::notation::sysml_corners;
 use super::parts::{interaction_items, timing_items};
 use super::{
-    Arrowhead, Drawing, Font, Item, Measure, credits_of, lifeline_item, lines, tether_items, token,
+    Arrowhead, Drawing, Font, Item, Live, Measure, credits_of, lifeline_item, lines, tether_items,
+    token,
 };
 
 /// A box on the plane.
@@ -617,7 +618,11 @@ pub fn picture_of_view(
     if waits() {
         return Ok(None);
     }
-    let drawing = Drawing::live(measure, icons, input.icon_title);
+    let live = Live {
+        icon_title: input.icon_title,
+        icon_ratio: input.icon_ratio,
+    };
+    let drawing = Drawing::live(measure, icons, live);
     Ok(Some(picture_of(laid, &drawing, before)))
 }
 

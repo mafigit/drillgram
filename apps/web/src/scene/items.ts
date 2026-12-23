@@ -24,6 +24,8 @@ export interface DrawingOptions {
 export interface LiveOptions {
   /** The title of an icon by its name, as the icon library has it. */
   iconTitle: (name: string) => string
+  /** How wide an icon's picture is for its height; none said: a square. */
+  iconRatio?: (name: string) => number | undefined
 }
 
 /** The options as the painters below take them. */

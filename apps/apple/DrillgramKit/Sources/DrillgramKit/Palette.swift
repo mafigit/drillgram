@@ -30,6 +30,7 @@ public enum Palette {
     "card": "oklch(1 0 0)",
     "card-foreground": "oklch(0.145 0 0)",
     "popover": "oklch(1 0 0)",
+    "primary": "oklch(0.205 0 0)",
     "muted": "oklch(0.97 0 0)",
     "muted-foreground": "oklch(0.53 0 0)",
     "border": "oklch(0.922 0 0)",

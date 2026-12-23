@@ -62,6 +62,7 @@ public struct Theme: Sendable, Equatable {
     "card": "oklch(0.205 0 0)",
     "card-foreground": "oklch(0.985 0 0)",
     "popover": "oklch(0.205 0 0)",
+    "primary": "oklch(0.922 0 0)",
     "muted": "oklch(0.269 0 0)",
     "muted-foreground": "oklch(0.708 0 0)",
     "border": "oklch(1 0 0 / 10%)",
@@ -81,7 +82,7 @@ public struct Theme: Sendable, Equatable {
 
   static let solarizedTokens: [String: String] = [
     "canvas": "#f6f0dd", "foreground": "#073642", "card": "#fdf6e3", "card-foreground": "#073642",
-    "popover": "#fdf6e3", "muted": "#eee8d5", "muted-foreground": "#4f6369", "border": "#ddd6c1",
+    "popover": "#fdf6e3", "primary": "#073642", "muted": "#eee8d5", "muted-foreground": "#4f6369", "border": "#ddd6c1",
     "destructive": "#dc322f", "kind-box": "#586e75", "kind-person": "#268bd2", "kind-softwareSystem": "#6c71c4",
     "kind-container": "#2aa198", "kind-component": "#b58900", "kind-code": "#657b83",
     "kind-infrastructureNode": "#859900", "kind-deploymentNode": "#cb4b16",
@@ -92,7 +93,7 @@ public struct Theme: Sendable, Equatable {
   ]
   static let catppuccinTokens: [String: String] = [
     "canvas": "#e6e9ef", "foreground": "#4c4f69", "card": "#eff1f5", "card-foreground": "#4c4f69",
-    "popover": "#eff1f5", "muted": "#e6e9ef", "muted-foreground": "#5c5f77", "border": "#ccd0da",
+    "popover": "#eff1f5", "primary": "#4c4f69", "muted": "#e6e9ef", "muted-foreground": "#5c5f77", "border": "#ccd0da",
     "destructive": "#d20f39", "kind-box": "#6c6f85", "kind-person": "#1e66f5", "kind-softwareSystem": "#8839ef",
     "kind-container": "#179299", "kind-component": "#fe640b", "kind-code": "#7c7f93",
     "kind-infrastructureNode": "#40a02b", "kind-deploymentNode": "#fe640b",
@@ -106,7 +107,7 @@ public struct Theme: Sendable, Equatable {
     Theme(id: "solarized-light", dark: false, tokens: Palette.light.merging(solarizedTokens) { _, b in b }, lines: solarizedLines),
     Theme(id: "solarized-dark", dark: true, tokens: dark.tokens.merging(solarizedTokens) { _, b in b }.merging([
       "canvas": "#00252f", "foreground": "#eee8d5", "card": "#073642", "card-foreground": "#eee8d5",
-      "popover": "#073642", "muted": "#0f4a58", "muted-foreground": "#adb8b8", "border": "rgb(147 161 161 / 22%)",
+      "popover": "#073642", "primary": "#eee8d5", "muted": "#0f4a58", "muted-foreground": "#adb8b8", "border": "rgb(147 161 161 / 22%)",
       "destructive": "#e5534f", "kind-box": "#93a1a1", "kind-code": "#839496",
     ]) { _, b in b }, lines: solarizedLines),
     Theme(id: "catppuccin-latte", dark: false, tokens: Palette.light.merging(catppuccinTokens) { _, b in b }, lines: [
@@ -115,7 +116,7 @@ public struct Theme: Sendable, Equatable {
     ]),
     Theme(id: "catppuccin-mocha", dark: true, tokens: dark.tokens.merging(catppuccinTokens) { _, b in b }.merging([
       "canvas": "#181825", "foreground": "#cdd6f4", "card": "#313244", "card-foreground": "#cdd6f4",
-      "popover": "#313244", "muted": "#45475a", "muted-foreground": "#bac2de", "border": "rgb(205 214 244 / 12%)",
+      "popover": "#313244", "primary": "#cdd6f4", "muted": "#45475a", "muted-foreground": "#bac2de", "border": "rgb(205 214 244 / 12%)",
       "destructive": "#f38ba8", "kind-box": "#9399b2", "kind-person": "#89b4fa", "kind-softwareSystem": "#cba6f7",
       "kind-container": "#94e2d5", "kind-component": "#fab387", "kind-code": "#a6adc8",
       "kind-infrastructureNode": "#a6e3a1", "kind-deploymentNode": "#fab387",

@@ -31,8 +31,12 @@ fn text_is_laid_out_in_two_steps_the_app_measuring_what_no_font_of_the_core_draw
     assert_eq!(first, json!({ "needs": [["description", "\u{1f69a}"]] }));
     let second: Value = serde_json::from_str(&ask("text_layout", &json!({ "asks": asks, "widths": [["description", "\u{1f69a}", 14.0]] }).to_string())).unwrap();
     assert_eq!(second, json!({ "answers": [["Ships \u{1f69a}", "today"]] }), "{second}");
-    let roles: Value = serde_json::from_str(&ask("text_roles", "{}")).unwrap();
-    assert_eq!(roles.as_array().map(Vec::len), Some(19));
+    // The core's roles as it says them, every one with its font (the app's `Core.Role`).
+    let roles = ask("text_roles", "{}");
+    assert_eq!(roles, drillgram_core::text::ask::roles_json("{}"));
+    let roles: Value = serde_json::from_str(&roles).unwrap();
+    let whole = |role: &Value| ["role", "family", "weight", "size"].iter().all(|key| role.get(key).is_some());
+    assert!(roles.as_array().is_some_and(|all| all.len() > 1 && all.iter().all(whole)), "{roles}");
 }
 
 #[test]

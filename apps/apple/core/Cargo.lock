@@ -43,6 +43,7 @@ dependencies = [
  "serde_json",
  "tidy-layout",
  "unicode-normalization",
+ "unicode-properties",
  "unicode-segmentation",
 ]
 

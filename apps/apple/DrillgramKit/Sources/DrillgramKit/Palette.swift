@@ -115,7 +115,7 @@ public enum Palette {
 }
 
 /// The pictures of our library a display list names (`shape`): a kind's sign, Lucide's icons (ISC
-/// licence) on a 24 px grid, as apps/web/src/export/svg.ts draws them (PaletteTests keep them equal).
+/// licence) on a 24 px grid, as apps/web/src/export/itemElement.ts draws them (PaletteTests keep them equal).
 public enum Shapes {
   public static let kinds: [String: String] = [
     "box": #"<rect width="18" height="18" x="3" y="3" rx="2"/>"#,

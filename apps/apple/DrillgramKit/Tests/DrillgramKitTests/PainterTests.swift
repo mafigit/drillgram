@@ -216,7 +216,7 @@ func hex(_ colour: CGColor) -> String {
   }
 
   @Test func theKindsSignsAreTheExportsLucideIcons() throws {
-    let svg = try source("apps/web/src/export/svg.ts")
+    let svg = try source("apps/web/src/export/itemElement.ts")
     let block = try #require(svg.range(of: "const KIND_SHAPES").map { svg[$0.upperBound...] }?.prefix { $0 != "}" })
     let pairs = block.matches(of: /(\w+):\s*'([^']*)'/).map { (String($0.1), String($0.2)) }
     #expect(pairs.count == 8)

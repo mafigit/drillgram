@@ -1349,11 +1349,80 @@ export class DiagramEditor {
 
   /** What stands at an end of a line: an arrow, a triangle, a diamond; 'none' where the line only ends there. */
   async expectEndMark(line: Locator, end: 'source' | 'target', mark: string): Promise<void> {
-    if (!this.paints) return expect(line.getByTestId(`uml-end-${end}`), `Its ${end}`).toHaveAttribute('data-mark', mark)
-    const drawn = (await this.drawn(line)).locator(`[data-part=${end}][data-uml-end]`)
+    if (!this.paints) return expect(line.getByTestId(new RegExp(`^(uml|sysml)-end-${end}$`)), `Its ${end}`).toHaveAttribute('data-mark', mark)
+    const drawn = (await this.drawn(line)).locator(`[data-part=${end}]:is([data-uml-end], [data-sysml-end])`)
     await expect(await this.drawn(line), 'It is drawn').toHaveCount(1)
-    if (mark === 'none') await expect(drawn, `Its ${end}`).toHaveCount(0)
-    else await expect(drawn, `Its ${end}`).toHaveAttribute('data-uml-end', mark)
+    if (mark === 'none') return expect(drawn, `Its ${end}`).toHaveCount(0)
+    await expect.poll(() => drawn.evaluateAll((signs) => (signs as SVGElement[]).map(({ dataset }) => dataset.umlEnd ?? dataset.sysmlEnd)), `Its ${end}`).toEqual([mark])
+  }
+
+  /** Those of these lines that end in this sign, at this end or at either. */
+  async endingIn(lines: Locator, mark: string, end?: 'source' | 'target'): Promise<Locator[]> {
+    const sign = this.paints
+      ? `${end ? `[data-part=${end}]` : ''}:is([data-uml-end="${mark}"], [data-sysml-end="${mark}"])`
+      : `${end ? `[data-testid$="-end-${end}"]` : ''}[data-mark="${mark}"]`
+    const all = await lines.all()
+    const signs = await Promise.all(all.map(async (line) => (await this.drawn(line)).locator(sign).count()))
+    return all.filter((_, at) => signs[at]! > 0)
+  }
+
+  /** These words stand beside an end of a line: its multiplicity, its role, its guard. */
+  async expectEndSays(line: Locator, end: 'source' | 'target', words: string): Promise<void> {
+    if (!this.paints) return expect(line.getByTestId(`uml-end-${end}`), `Beside its ${end}`).toContainText(words)
+    await expect((await this.drawn(line)).locator(`[data-part=${end}][data-uml-end-text]`).filter({ hasText: words }), `Beside its ${end}`).toHaveCount(1)
+  }
+
+  /** The arrows on a line for what flows along it (SysML), each the way it goes: 'forward', 'back'. */
+  async flowsAlong(line: Locator): Promise<(string | null)[]> {
+    const drawn = this.paints ? (await this.drawn(line)).locator('[data-sysml-flow]') : line.getByTestId('sysml-flow')
+    return drawn.evaluateAll((arrows) => arrows.map((arrow) => arrow.getAttribute('data-direction')))
+  }
+
+  /** The arrow in the square of a SysML port points into its box, or out of it. */
+  async expectPortDirection(port: Locator, direction: 'in' | 'out', box: Locator): Promise<void> {
+    if (!this.paints) return expect(port.getByTestId('port-direction'), 'Its arrow').toHaveAttribute('data-direction', direction)
+    const [at, inside] = await Promise.all([port, box].map(async (one) => (await one.boundingBox())!))
+    // A port stands on the border: its box lies that way.
+    const [x, y] = [inside!.x + inside!.width / 2 - at!.x - at!.width / 2, inside!.y + inside!.height / 2 - at!.y - at!.height / 2]
+    const [across, down] = [Math.abs(x) - inside!.width / 2, Math.abs(y) - inside!.height / 2]
+    const inwards = across > down ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up'
+    const outwards = { right: 'left', left: 'right', down: 'up', up: 'down' }[inwards]
+    await expect((await this.drawn(port)).locator('[data-port-direction]'), 'Its arrow').toHaveAttribute('data-port-direction', direction === 'in' ? inwards : outwards!)
+  }
+
+  /** The sign a card is drawn as, or that is drawn on it, is that of this node: of an activity, an interaction overview or of SysML. */
+  async expectNode(card: Locator, metaclass: string): Promise<void> {
+    if (!this.paints) return expect(card.getByTestId(/^(activity|interaction|sysml)-node$/), 'The node').toHaveAttribute('data-node', metaclass)
+    // A control node of SysML is drawn by UML's sign for it: what it is stands around that.
+    const drawn = (await this.drawn(card)).locator(':is([data-activity-node], [data-interaction-node], [data-sysml-node])').first()
+    await expect.poll(() => drawn.evaluateAll((signs) => (signs as SVGElement[]).map(({ dataset }) => dataset.sysmlNode ?? dataset.interactionNode ?? dataset.activityNode)), 'The node').toEqual([metaclass])
+  }
+
+  /** UML's rake, in the corner of an action that calls an activity. */
+  async rakeOn(card: Locator): Promise<Locator> {
+    return this.paints ? (await this.drawn(card)).locator('[data-activity-node="CallBehaviorAction"] > path').last() : card.getByTestId('activity-rake')
+  }
+
+  /** The stick figure of a SysML actor. */
+  async stickFigureOf(card: Locator): Promise<Locator> {
+    return this.paints ? (await this.drawn(card)).locator('[data-stick-figure]') : card.getByTestId('sysml-stick-figure')
+  }
+
+  /** The name and the type under the diamond where the ends of a connection meet. */
+  junctionNameOf(card: Locator): Locator {
+    return this.paints ? this.nameOf(card) : card.getByTestId('junction-name')
+  }
+
+  /** The sign of a card's kind: the colour it is drawn in, and how much of it is in the tile it stands on. */
+  async kindSignLook(card: Locator): Promise<{ ink: string; ground: number }> {
+    if (!this.paints) {
+      return card.getByTestId('card-kind').evaluate((sign) => ({ ink: getComputedStyle(sign).color, ground: Number(/\/ ([\d.]+)\)$/.exec(getComputedStyle(sign).backgroundColor)?.[1]) }))
+    }
+    return (await this.drawn(card)).locator('g[data-part=kind]').evaluate((sign) => {
+      const tile = getComputedStyle(sign.querySelector('rect')!)
+      const ink = [...sign.querySelectorAll(':scope > :not(rect), :scope > :not(rect) *')].map((line) => getComputedStyle(line).stroke).find((stroke) => stroke !== 'none')!
+      return { ink, ground: tile.fill === ink ? Number(tile.fillOpacity) : NaN }
+    })
   }
 
   /** Words of a card that are too long for it end in "…" where they are cut. */

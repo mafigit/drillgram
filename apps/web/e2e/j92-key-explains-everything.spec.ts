@@ -5,7 +5,7 @@ import { viewerURL } from './support/viewer.ts'
 
 // J92 The key explains every colour, shape, icon and line:
 // docs/journeys.md#j92-the-key-explains-every-colour-shape-icon-and-line
-test('J92 The key lists every colour, shape, icon and line on the diagram, and says what each means', async ({ editor, page, consoleErrors, hasTouch }, testInfo) => {
+test('J92 The key lists every colour, shape, icon and line on the diagram, and says what each means', async ({ editor, page, consoleErrors, hasTouch }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Software System', 'Payments', { external: true })
@@ -49,13 +49,11 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   await expect(editor.key).not.toContainText('Card, green')
   // A kind in its colour, on the card and in the key alike: the glyph on a 14% tint, not grey.
   const kindSign = editor.keyEntry('Container').getByTestId('key-sign')
-  const cardKind = editor.element('Orders DB').getByTestId('card-kind')
-  await expect(cardKind).toBeVisible()
-  const grey = await editor.element('Orders DB').getByTestId('card-type').evaluate((type) => getComputedStyle(type).color)
+  const grey = await editor.inkOf(editor.element('Orders DB'), (await editor.element('Orders DB').getByTestId('card-type').innerText()).trim())
   const hue = await kindSign.evaluate((sign) => getComputedStyle(sign).color)
   expect(hue).not.toBe(grey)
-  await expect(cardKind).toHaveCSS('color', hue)
-  for (const chip of [kindSign, cardKind]) expect(await chip.evaluate((sign) => getComputedStyle(sign).backgroundColor)).toMatch(/\/ 0\.14\)$/)
+  await expect.poll(() => editor.kindSignLook(editor.element('Orders DB'))).toEqual({ ink: hue, ground: 0.14 })
+  expect(await kindSign.evaluate((sign) => getComputedStyle(sign).backgroundColor)).toMatch(/\/ 0\.14\)$/)
   // A kind says what C4 means by it before any words of the workspace's own.
   await expect(editor.key.getByRole('button', { name: 'What Container means' })).toHaveAttribute('title', /An application or data store of a system/)
   await editor.key.getByRole('button', { name: 'What Container means' }).click()
@@ -122,8 +120,17 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   // A meaning is taken off with an empty field.
   await editor.mean('Relationship, orange', '')
   await expect(editor.keyEntry('Relationship, orange')).not.toContainText('Reads at every page view')
+  expect(consoleErrors).toEqual([])
+})
 
-  // The viewer shows the meanings and changes none.
+test('J92 The viewer shows the meanings and changes none', async ({ editor, page, consoleErrors }, testInfo) => {
+  await editor.open()
+  const shop = await editor.addElement('Software System', 'Online Shop')
+  await shop.click()
+  await shop.getByRole('button', { name: 'Colour' }).click()
+  await shop.getByRole('button', { name: 'Blue' }).click()
+  await page.keyboard.press('Escape')
+  await editor.mean('Card, blue', 'Changes in this release')
   const download = await editor.exportAs('Viewer')
   const file = testInfo.outputPath('online-shop.json')
   await download.saveAs(file)

@@ -993,7 +993,7 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
     const general = await call('add_relationship', { from: customer.id, to: party.id, uml: { metaclass: 'Generalization' } })
     expect(general).toMatchObject({ uml: { metaclass: 'Generalization' } })
     const owns = await call('add_relationship', { from: customer.id, to: order.id, label: 'places', uml: { metaclass: 'Association', target: { multiplicity: '1..*' } } })
-    await expect(editor.umlRelationship('Generalization').getByTestId('uml-end-target')).toHaveAttribute('data-mark', 'triangle')
+    await editor.expectEndMark(editor.umlRelationship('Generalization'), 'target', 'triangle')
     // UML's rules (UML 2/15): check_diagram says what breaks them, here a composite end of more than 1.
     await call('edit_relationship', { relationship_id: owns.id, uml: { metaclass: 'Association', source: { multiplicity: '1..*', aggregation: 'composite' } } })
     const checked = await call('check_diagram')
@@ -1009,8 +1009,8 @@ test('J7 An agent draws a UML class diagram: classes with compartments, a genera
       relationship_id: owns.id, uml: { metaclass: 'Association', source: { multiplicity: '1', aggregation: 'shared' }, target: { multiplicity: '1..*', role: 'orders' } },
     })
     const association = editor.umlRelationship('Association')
-    await expect(association.getByTestId('uml-end-source')).toHaveAttribute('data-mark', 'hollow-diamond')
-    await expect(association.getByTestId('uml-end-target')).toContainText('orders')
+    await editor.expectEndMark(association, 'source', 'hollow-diamond')
+    await editor.expectEndSays(association, 'target', 'orders')
     await call('edit_box', { box_id: customer.id, uml: { metaclass: 'Class', attributes: [{ name: 'email', type: 'String', visibility: 'private' }] } })
     await expect(editor.element('Customer').getByRole('list', { name: 'Attributes' })).toHaveText('-email: String')
 
@@ -1087,12 +1087,12 @@ test('J7 An agent draws a SysML general view: part defs with an attribute, a par
     // A part inside Vehicle, typed by Engine: by name, and by a line of its own.
     await call('open_view', { inside_box_id: vehicle.id })
     const part = await call('add_box', { name: 'engine', sysml: { metaclass: 'PartUsage', type: 'Engine', multiplicity: '1' } })
-    await expect(editor.element('engine').getByTestId('sysml-title')).toHaveText('engine : Engine[1]')
+    await expect(editor.nameOf(editor.element('engine'))).toHaveText('engine : Engine[1]')
     await call('open_view', { view_id: 'landscape' })
     const sports = await call('add_box', { name: 'SportsCar', sysml: { metaclass: 'PartDefinition' } })
     const special = await call('add_relationship', { from: sports.id, to: vehicle.id, sysml: { metaclass: 'Specialization' } })
     expect(special).toMatchObject({ sysml: { metaclass: 'Specialization' } })
-    await expect(editor.sysmlRelationship('Specialization').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'triangle')
+    await editor.expectEndMark(editor.sysmlRelationship('Specialization'), 'target', 'triangle')
     // SysML's hints (SysML 9/10): check_diagram says them, never refusing; Real is the standard library's, not checked.
     expect(await call('check_diagram')).toEqual({
       rule_sets: [{ id: 'sysml', name: 'SysML', on: true }],
@@ -1106,7 +1106,7 @@ test('J7 An agent draws a SysML general view: part defs with an attribute, a par
     })
     // Changed and taken off as a whole; UML data is another matter.
     await call('edit_relationship', { relationship_id: special.id, sysml: { metaclass: 'Dependency' } })
-    await expect(editor.sysmlRelationship('Dependency').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+    await editor.expectEndMark(editor.sysmlRelationship('Dependency'), 'target', 'arrow')
     await call('edit_box', { box_id: engine.id, sysml: { metaclass: 'PartDefinition', isAbstract: true, doc: 'What drives it.' } })
     const read = await call('read_workspace')
     expect(read).toMatchObject({
@@ -1149,7 +1149,7 @@ test('J7 An agent draws SysML requirements: ids, text, a subject, a constraint, 
     expect(requirement).toMatchObject({
       sysml: { metaclass: 'RequirementUsage', shortName: 'R1', subject: { name: 'v', type: 'Vehicle' }, require: [{ expression: 'v.mass <= 2000' }], stakeholders: [{ name: 'owner', type: 'Owner' }], concerns: [{ name: 'weight', type: 'Weight' }], frames: ['economy'] },
     })
-    await expect(editor.element('massLimit').getByTestId('sysml-title')).toHaveText('<R1> massLimit')
+    await expect(editor.nameOf(editor.element('massLimit'))).toHaveText('<R1> massLimit')
     await expect(editor.element('massLimit').getByRole('list', { name: 'require constraints' }).getByRole('listitem')).toHaveText(['{ v.mass <= 2000 }'])
     // Its stakeholders, its concerns and the concerns it frames: rows of their compartments.
     await expect(editor.element('massLimit').getByRole('list', { name: 'stakeholders' }).getByRole('listitem')).toHaveText(['owner : Owner'])
@@ -1216,7 +1216,7 @@ test('J7 An agent draws SysML behaviour: an action flow with a fork, parameters,
     // A parameter of its own: a pin on the action's frame, its direction the arrow in it.
     const torque = await call('add_box', { name: 'torque', sysml: { metaclass: 'ItemUsage', type: 'Torque', direction: 'out', isParameter: true } })
     expect(torque).toMatchObject({ sysml: { metaclass: 'ItemUsage', type: 'Torque', direction: 'out', isParameter: true } })
-    await expect(editor.element('torque').getByTestId('port-direction')).toHaveAttribute('data-direction', 'out')
+    await editor.expectPortDirection(editor.element('torque'), 'out', editor.boundary)
     // On the right of the frame, as SysML draws an out pin, not where the card would have gone (#103).
     const offRight = async () => {
       const [pin, frame] = [(await editor.element('torque').boundingBox())!, (await editor.boundary.boundingBox())!]
@@ -1230,7 +1230,7 @@ test('J7 An agent draws SysML behaviour: an action flow with a fork, parameters,
     const start = await call('add_box', { name: 'start', sysml: { metaclass: 'StartNode' } })
     const fork = await call('add_box', { name: 'split', sysml: { metaclass: 'ForkNode' } })
     const cool = await call('add_box', { name: 'cool', sysml: { metaclass: 'ActionUsage' } })
-    await expect(editor.element('split').getByTestId('sysml-node')).toHaveAttribute('data-node', 'ForkNode')
+    await editor.expectNode(editor.element('split'), 'ForkNode')
     await call('add_relationship', { from: start.id, to: fork.id, sysml: { metaclass: 'Succession' } })
     const guarded = await call('add_relationship', { from: fork.id, to: cool.id, sysml: { metaclass: 'Succession', guard: 'hot' } })
     expect(guarded).toMatchObject({ label: '[hot]', sysml: { metaclass: 'Succession', guard: 'hot' } })
@@ -1287,8 +1287,8 @@ test('J7 An agent draws a SysML interconnection view: parts with ports, a flow o
     const flow = await call('add_relationship', { from: out.id, to: inlet.id, sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' } })
     expect(flow).toMatchObject({ sysml: { metaclass: 'FlowUsage', item: 'Fuel', sourceChain: 'tank.fuelOut', targetChain: 'engine.fuelIn' } })
     await expect(editor.sysmlRelationship('FlowUsage')).toHaveAccessibleName('fuelOut to fuelIn: of Fuel')
-    await expect(editor.sysmlRelationship('FlowUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'filled-arrow')
-    await expect(editor.element('fuelIn').getByTestId('port-direction')).toHaveAttribute('data-direction', 'in')
+    await editor.expectEndMark(editor.sysmlRelationship('FlowUsage'), 'target', 'filled-arrow')
+    await editor.expectPortDirection(editor.element('fuelIn'), 'in', editor.element('engine'))
     // Made an interface typed by an interface def, named; written in its context, Car.
     await call('edit_relationship', { relationship_id: flow.id, label: 'hose', sysml: { metaclass: 'InterfaceUsage', type: 'FuelLine' } })
     await expect(editor.sysmlRelationship('InterfaceUsage')).toHaveAccessibleName('fuelOut to fuelIn: «interface» hose : FuelLine')
@@ -1303,15 +1303,15 @@ test('J7 An agent draws a SysML interconnection view: parts with ports, a flow o
     for (const [end, label, multiplicity] of [[tank, 's', '1'], [engine, 'd', undefined], [inlet, undefined, undefined]] as const) {
       await call('add_relationship', { from: bus.id, to: end.id, ...(label && { label }), sysml: { metaclass: 'EndFeatureMembership', ...(multiplicity && { multiplicity }) } })
     }
-    await expect(editor.element('bus').getByTestId('sysml-node')).toHaveAttribute('data-node', 'ConnectionUsage')
-    await expect(editor.element('bus').getByTestId('junction-name')).toHaveText('bus : Bus[2]; flow of Fuel')
+    await editor.expectNode(editor.element('bus'), 'ConnectionUsage')
+    await expect(editor.junctionNameOf(editor.element('bus'))).toHaveText('bus : Bus[2]; flow of Fuel')
     await expect(editor.sysmlRelationship('EndFeatureMembership')).toHaveCount(3)
-    await expect(editor.line('bus to tank: [1] s').getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'back')
-    await expect(editor.line('bus to engine: d').getByTestId('sysml-flow')).toHaveAttribute('data-direction', 'forward')
+    await expect.poll(() => editor.flowsAlong(editor.line('bus to tank: [1] s'))).toEqual(['back'])
+    await expect.poll(() => editor.flowsAlong(editor.line('bus to engine: d'))).toEqual(['forward'])
     // Fuel flows along a connection from the tank to the engine, a message back: said on its line, written in its body.
     const feed = await call('add_relationship', { from: tank.id, to: engine.id, label: 'feed', sysml: { metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', item: 'Ping', isReversed: true }] } })
     expect(feed).toMatchObject({ sysml: { metaclass: 'ConnectionUsage', flows: [{ kind: 'flow', item: 'Fuel' }, { kind: 'message', item: 'Ping', isReversed: true }] } })
-    await expect(editor.line('tank to engine: feed; flow of Fuel; message of Ping').getByTestId('sysml-flow')).toHaveCount(2)
+    await expect.poll(() => editor.flowsAlong(editor.line('tank to engine: feed; flow of Fuel; message of Ping'))).toHaveLength(2)
     await call('open_view', { view_id: 'landscape' })
     const carried = (await call('export_diagram', { format: 'sysml' })).text
     expect(carried).toContain('    connection bus[2] : Bus connect ([1] s ::> tank, d ::> engine, engine.fuelIn) {\n        flow of Fuel from s.self to d.self;\n    }\n')
@@ -1350,7 +1350,7 @@ test('J7 An agent draws SysML cases and a sequence: a use case with its actor an
     // The actor stands in its use case, a stick figure.
     await call('open_view', { inside_box_id: drive.id })
     await call('add_box', { name: 'driver', sysml: { metaclass: 'ActorUsage', type: 'Driver' } })
-    await expect(editor.element('driver').getByTestId('sysml-stick-figure')).toBeVisible()
+    await expect(await editor.stickFigureOf(editor.element('driver'))).toBeVisible()
     await call('open_view', { view_id: 'landscape' })
     // A verification case verifies a requirement: the grid says it.
     const requirement = await call('add_box', { name: 'massLimit', sysml: { metaclass: 'RequirementUsage', shortName: 'R1' } })
@@ -1390,7 +1390,7 @@ test('J7 An agent draws a SysML allocation between two parts, and a SysML view t
     const allocation = await call('add_relationship', { from: logical.id, to: physical.id, label: 'torque', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
     expect(allocation).toMatchObject({ label: 'torque', sysml: { metaclass: 'AllocationUsage', type: 'LogicalToPhysical' } })
     await expect(editor.line('torqueGenerator to engine: «allocate» torque : LogicalToPhysical')).toBeVisible()
-    await expect(editor.sysmlRelationship('AllocationUsage').getByTestId('sysml-end-target')).toHaveAttribute('data-mark', 'arrow')
+    await editor.expectEndMark(editor.sysmlRelationship('AllocationUsage'), 'target', 'arrow')
     // A SysML view that exposes two of the parts: a view of its own with them on it, and its SysML data.
     const view = await call('create_view', { name: 'allocations', sysml: { expose: [logical.id, physical.id], render: 'Views::asInterconnectionDiagram' } })
     expect(view).toMatchObject({ name: 'allocations', sysml: { metaclass: 'ViewUsage', render: 'Views::asInterconnectionDiagram' } })
@@ -1477,7 +1477,7 @@ test('J7 An agent imports SysML v2 text: packages with what is in them, as one c
     // A folder's files (J150): read as one model, a name of one file found in another; the boxes in the files' order.
     const folder = await call('import_sysml', { files: [{ name: 'garage/cars/SportsCar.sysml', text: 'part def SportsCar :> Vehicle;\n' }, { name: 'garage/Vehicle.sysml', text: 'part def Vehicle;\n' }] })
     expect((folder.boxes as { name: string; metaclass: string }[]).map((box) => [box.name, box.metaclass])).toEqual([['Vehicle', 'PartDefinition'], ['SportsCar', 'PartDefinition']])
-    await expect(editor.sysmlRelationship('Specialization')).toBeVisible()
+    await expect(await editor.drawn(editor.sysmlRelationship('Specialization'))).toBeVisible()
     // A file of them that does not read is named, with its line and column; nothing imported.
     const brokenFile = await client.callTool({ name: 'import_sysml', arguments: { files: [{ name: 'a.sysml', text: 'part def A;\n' }, { name: 'b.sysml', text: 'package P {\n    part x : ;\n}' }] } })
     expect(brokenFile.isError).toBe(true)
@@ -1713,9 +1713,9 @@ test('J7 An agent draws a UML activity: nodes, guarded flows, a partition and an
     const invoice = await call('add_box', { name: 'Invoice', uml: { metaclass: 'ObjectNode' } })
     const refund = await call('add_box', { name: 'Refund', uml: { metaclass: 'Action' } })
     const done = await call('add_box', { name: 'Done', uml: { metaclass: 'ActivityFinalNode' } })
-    await expect(editor.activityNode('Start')).toHaveAttribute('data-node', 'InitialNode')
+    await editor.expectNode(editor.element('Start'), 'InitialNode')
     // A call behavior action carries UML's rake: it calls an activity of its own.
-    await expect(editor.element('Ship order').getByTestId('activity-rake')).toBeVisible()
+    await expect(await editor.rakeOn(editor.element('Ship order'))).toBeVisible()
 
     await call('add_relationship', { from: start.id, to: ship.id, uml: { metaclass: 'ControlFlow' } })
     // An object flow is dashed and says the object it carries.
@@ -1728,9 +1728,9 @@ test('J7 An agent draws a UML activity: nodes, guarded flows, a partition and an
     const cancels = await call('add_relationship', { from: ship.id, to: refund.id, uml: { metaclass: 'ControlFlow', guard: 'cancelled' } })
     await call('edit_relationship', { relationship_id: cancels.id, uml: { metaclass: 'ControlFlow', guard: 'cancelled', interrupting: true } })
     await expect(editor.group('While shipping')).toHaveAttribute('data-style', 'umlInterruptibleRegion')
-    const interrupting = editor.umlRelationship('ControlFlow').filter({ has: editor.page.locator('[data-mark="lightning"]') })
-    await expect(interrupting).toHaveCount(1)
-    await expect(interrupting.getByTestId('uml-end-source')).toContainText('[cancelled]')
+    const interrupting = () => editor.endingIn(editor.umlRelationship('ControlFlow'), 'lightning')
+    await expect.poll(interrupting).toHaveLength(1)
+    await editor.expectEndSays((await interrupting())[0]!, 'source', '[cancelled]')
     await expect(editor.umlRelationship('ObjectFlow')).toHaveCount(1)
     // A partition is a frame of its own style, as any frame.
     const lane = await call('group_boxes', { box_ids: [refund.id], name: 'Accounting', style: 'umlPartition' })
@@ -1774,21 +1774,21 @@ test('J7 An agent draws a UML component diagram: ports with interfaces, an assem
     const checkout = await call('add_box', { name: 'Checkout', uml: { metaclass: 'Component' } })
     // A C4 container can be a UML component too.
     const service = await call('add_box', { name: 'Order Service', kind: 'container', uml: { metaclass: 'Component', provided: ['IHealth'] } })
-    await expect(editor.element('Order Service').getByTestId('component-icon')).toBeVisible()
+    await expect(await editor.signOn(editor.element('Order Service'), 'component-icon')).toBeVisible()
 
     // A port is a box inside its box, stuck on its border.
     const orders = await call('add_port', { box_id: checkout.id, name: 'orders', uml: { required: ['IOrders'] } })
     expect(orders).toMatchObject({ name: 'orders', box_id: checkout.id, uml: { metaclass: 'Port', required: ['IOrders'] } })
     const api = await call('add_port', { box_id: service.id, name: 'api', uml: { type: 'OrdersApi', provided: ['IOrders'] } })
-    await expect(editor.element('api').getByTestId('port-name')).toHaveText('api : OrdersApi')
-    await expect(editor.element('orders').getByTestId('uml-required')).toHaveAttribute('data-interface', 'IOrders')
+    await expect(await editor.portNameOf(editor.element('api'))).toHaveText('api : OrdersApi')
+    await editor.expectInterface(editor.element('orders'), 'required', 'IOrders')
     const refused = await client.callTool({ name: 'add_port', arguments: { box_id: orders.id, name: 'nested' } })
     expect(refused.isError).toBe(true)
 
     // An assembly from what requires to what provides: a ball and a socket.
     const assembly = await call('add_relationship', { from: orders.id, to: api.id, label: 'IOrders', uml: { metaclass: 'Connector', kind: 'assembly' } })
     expect(assembly).toMatchObject({ uml: { metaclass: 'Connector', kind: 'assembly' } })
-    await expect(editor.umlRelationship('Connector').getByTestId('uml-assembly')).toHaveCount(1)
+    await expect(await editor.signOn(editor.umlRelationship('Connector'), 'uml-assembly')).toHaveCount(1)
     expect(await call('read_diagram')).toMatchObject({
       notation: 'umlComponent',
       attached: { [orders.id as string]: checkout.id, [api.id as string]: service.id },
@@ -1819,11 +1819,11 @@ test('J7 An agent draws a UML component diagram: ports with interfaces, an assem
     const admin = await call('add_port', { box_id: checkout.id, name: 'admin', uml: { provided: ['IAdmin'] } })
     expect(admin).toMatchObject({ name: 'admin', box_id: checkout.id, uml: { metaclass: 'Port', provided: ['IAdmin'] } })
     expect(await call('read_diagram')).toMatchObject({ on_frame: [orders.id, admin.id] })
-    await expect(editor.element('admin').getByTestId('uml-provided')).toHaveAttribute('data-interface', 'IAdmin')
+    await editor.expectInterface(editor.element('admin'), 'provided', 'IAdmin')
     const delegation = await call('add_relationship', { from: orders.id, to: shaft.id, uml: { metaclass: 'Connector', kind: 'delegation' } })
     expect(delegation).toMatchObject({ uml: { metaclass: 'Connector', kind: 'delegation' } })
     // A delegation runs into an open arrow.
-    await expect(editor.umlRelationship('Connector').filter({ has: editor.page.locator('[data-testid="uml-end-target"][data-mark="arrow"]') })).toHaveCount(1)
+    await expect.poll(() => editor.endingIn(editor.umlRelationship('Connector'), 'arrow', 'target')).toHaveLength(1)
     const structure = await call('export_diagram', { format: 'plantuml' })
     expect(structure.text).toContain('  rectangle "engine : Engine [1]" as engine {\n    port shaft\n  }')
     expect(structure.text).toContain('orders --> shaft : <<delegate>>')
@@ -2385,7 +2385,7 @@ test('J7 An agent draws a UML interaction overview: interaction uses behind a de
     // A node names the interaction it stands for by its ID; one that names none gets one when it is opened.
     const use = await call('add_box', { name: 'Checkout', uml: { metaclass: 'InteractionUse', interaction: checkout.interaction_id } })
     const refund = await call('add_box', { name: 'Refund', uml: { metaclass: 'InteractionUse' } })
-    await expect(editor.interactionNode('Checkout')).toHaveAttribute('data-node', 'InteractionUse')
+    await editor.expectNode(editor.element('Checkout'), 'InteractionUse')
     const nothing = await client.callTool({ name: 'add_box', arguments: { name: 'Nothing', uml: { metaclass: 'InteractionUse', interaction: 'nothing' } } })
     expect(nothing.isError).toBe(true)
     expect(JSON.stringify(nothing.content)).toContain(checkout.interaction_id)

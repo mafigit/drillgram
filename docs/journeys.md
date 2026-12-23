@@ -3757,6 +3757,7 @@ Test: `apps/web/e2e/j110-uml-deployment-package-object.spec.ts`
    view "Objects", pick "UML object diagram" and add from "UML" the object "order1": type "Order"
    under "Instance of" and fill its slots "total" with 42 and "paid" with true.
 7. Reload. Export PlantUML there, on "Packages" and on the Overview's first view.
+8. Add a node with two long stereotypes.
 
 Expected: the library "UML deployment" has Node, Execution Environment and Artifact. A UML node
 is C4's deployment node (J83) with `uml` data, not a concept of its own: its card says
@@ -3780,7 +3781,8 @@ its slots in its body), a class diagram with packages (`package Sales {` … `}`
 `artifact "shop.jar" as shopjar`, `component Orders`, `shopjar ..> Orders : <<manifest>>`,
 `shopjar ..> Appserver : <<deploy>>`, `Appserver -- DBserver : JDBC`). An agent does all of it
 through MCP (J7): `uml` on `add_box`, `edit_box` and `add_relationship`, an object's
-`classifier` and `slots`, an import's `visibility`, a link's `association`.
+`classifier` and `slots`, an import's `visibility`, a link's `association`. Keywords wider than their
+card end in "…" inside it.
 
 ## J111 A UML profile
 

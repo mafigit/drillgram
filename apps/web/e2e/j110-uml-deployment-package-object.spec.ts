@@ -123,3 +123,15 @@ test('J110 A node with an artifact that manifests a component, a package that im
   expect(deployment).toContain('\nAppserver -- DBserver : JDBC\n')
   expect(consoleErrors).toEqual([])
 })
+
+test('J110 Keywords too long for a node end in "…" inside it', async ({ editor, consoleErrors }) => {
+  await editor.open()
+  await editor.addUmlShape('UML deployment', 'Node', 'App server', { stereotypes: 'runsInTheDataCentreOfTheNorth, isPatchedEveryNight' })
+  const [card, keywords] = [editor.element('App server'), editor.element('App server').getByTestId('uml-keywords')]
+  await expect(keywords).toHaveText('«runsInTheDataCentreOfTheNorth» «isPatchedEveryNight»')
+  const [around, line] = [(await card.boundingBox())!, (await keywords.boundingBox())!]
+  expect(line.x).toBeGreaterThanOrEqual(around.x)
+  expect(line.x + line.width).toBeLessThanOrEqual(around.x + around.width)
+  expect(await keywords.evaluate((said) => said.scrollWidth > said.clientWidth && getComputedStyle(said).textOverflow)).toBe('ellipsis')
+  expect(consoleErrors).toEqual([])
+})

@@ -47,6 +47,18 @@ describe('what a change can turn red', () => {
     expect(readFileSync(join(root, 'bin/ci-check'), 'utf8')).toContain(`\nevery='${PROJECTS.join(' ')}'\n`)
   })
 
+  it('gives GitHub shares of a part only where bin/ci-check takes them, all of them, and of every part that plays whole journeys in WebKit', () => {
+    const jobs = [...readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8').matchAll(/^ +- part: (\S+)\n(?: +shard: (\d)\/(\d)\n)?/gm)].map(([, part, share, of]) => ({ part, share, of }))
+    const taken = readFileSync(join(root, 'bin/ci-check'), 'utf8')
+    for (const { part, of } of jobs.filter(({ of }) => of)) {
+      expect(taken, part).toContain(` ${part}\\ [1-9]/[1-9]`)
+      const wanted = Array.from({ length: Number(of) }, (_, n) => `${n + 1}/${of}`)
+      expect(jobs.filter((job) => job.part === part).map(({ share, of }) => `${share}/${of}`), part).toEqual(wanted)
+    }
+    // A job is cut off at 30 minutes, and these take longer in one.
+    for (const part of ['webkit', 'tablet', 'canvas-webkit', 'canvas-tablet']) expect(jobs.filter((job) => job.part === part).length, part).toBeGreaterThan(1)
+  })
+
   it('is every project with a server for the server', () => {
     expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone', 'on-the-model', 'canvas'], specs: [] })
   })

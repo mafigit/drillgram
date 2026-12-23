@@ -81,6 +81,9 @@ test('J194 A line let go on the empty canvas, back on its own card or never draw
     await expect(editor.handLine).toHaveCount(0)
     await expect(editor.relationships).toHaveCount(lines)
     await expect(page.getByRole('textbox', { name: 'Relationship label' })).toHaveCount(0)
+    // Nor is anything selected that it went over: Safari takes that in the hand at the next press, and the line stays there.
+    // Its text says nothing of it, which is empty where the cards' words cannot be selected.
+    expect(await page.evaluate(() => getSelection()!.type)).not.toBe('Range')
   }
   await expect(editor.errors).toHaveCount(0)
   expect(consoleErrors).toEqual([])

@@ -196,6 +196,23 @@ pub(crate) mod tests {
         grows_with_the_workspace(interconnected);
     }
 
+    #[test]
+    fn a_card_that_is_arranged_is_held_against_those_near_it() {
+        assert_grows_along(100, |cards| {
+            let ws = large(cards);
+            let to = json!({ "x": -400, "y": 0 });
+            let card =
+                json!({ "object": "system0", "to": to, "size": { "width": 220, "height": 120 } });
+            let mut arranged = false;
+            let work = work_of(|| {
+                let after = crate::boxes::arrange_view(&ws, "root", Some(&json!([card])));
+                arranged = matches!(after, Ok(std::borrow::Cow::Owned(_)));
+            });
+            assert!(arranged);
+            work
+        });
+    }
+
     /// A history of 200 changes to 2,000 boxes took the core 1.5 seconds to read, most of it to copy
     /// what no change had touched: the parts a change leaves alone are the ones of the workspace
     /// before it, found here by where their ids lie in memory.

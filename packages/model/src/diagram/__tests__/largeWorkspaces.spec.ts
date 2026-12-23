@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyEvent } from '../events'
 import { record, startHistory } from '../history'
-import { keptClearOfFrames, validateWorkspace } from '../workspace'
+import { CARD, ROOT_VIEW_ID, arrangeView, keptClearOfFrames, validateWorkspace } from '../workspace'
 import type { Workspace } from '../workspace'
 import { SYSTEM_BOXES, largeWorkspace, plainChanges } from '../testing/largeWorkspace'
 
@@ -101,6 +101,27 @@ describe('a change of a large workspace', () => {
       expect(asked(SMALL, change).views, change).toHaveLength(1)
       expect(asked(LARGE, change).views, change).toHaveLength(1)
     }
+  })
+
+  // "Arrange", an import and a card put elsewhere by an agent hold every card against the others.
+  it('holds a card that is arranged against those near it, not against all of the view', () => {
+    const cost = (cards: number) => {
+      const ids = Array.from({ length: cards }, (_, i) => `card${i}`)
+      const across = Math.sqrt(cards)
+      const places = ids.map((_, i) => {
+        const [x, y] = [(i % across) * 320, Math.floor(i / across) * 240]
+        return Object.defineProperty({ y } as { x: number; y: number }, 'x', { enumerable: true, get: () => (reads++, x) })
+      })
+      const ws: Workspace = {
+        model: { objects: ids.map((id) => ({ id, kind: 'softwareSystem', name: id })), connections: [] },
+        views: [{ id: ROOT_VIEW_ID, positions: Object.fromEntries(ids.map((id, i) => [id, places[i]!])), connections: [] }],
+      }
+      let after = ws
+      const read = readsOf(() => (after = arrangeView(ws, ROOT_VIEW_ID, [{ object: ids[0]!, to: { x: -400, y: 0 }, size: CARD }])))
+      expect(after).not.toBe(ws)
+      return read
+    }
+    expect(cost(400) / cost(100)).toBeLessThan(MOST)
   })
 
   it('is made once for the log, not once to see whether it changes anything and once more', () => {

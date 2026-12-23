@@ -64,6 +64,45 @@ describe('portRequest', () => {
     expect(asked.ends).toEqual([undefined, { from: 'd', to: 'c' }])
   })
 
+  it('leaves out of cards that lie on each other the same as by holding each against every other', () => {
+    const box = fc.record({ x: fc.integer({ min: 0, max: 1500 }), y: fc.integer({ min: 0, max: 1500 }), width: fc.integer({ min: 30, max: 600 }), height: fc.integer({ min: 30, max: 600 }) })
+    fc.assert(
+      fc.property(fc.array(box, { minLength: 2, maxLength: 20 }), fc.array(fc.tuple(fc.nat(), fc.nat()), { maxLength: 12 }), (boxes, pairs) => {
+        const all = boxes.map((b, i) => card(`c${i}`, b.x, b.y, b.width, b.height))
+        const lines = pairs.map(([a, b]) => ({ from: `c${a % boxes.length}`, to: `c${b % boxes.length}` }))
+        let ends = lines.map((line) => (line.from === line.to ? undefined : line))
+        const gone = new Set<string>()
+        all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
+          const apart = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width), b.y - (a.y + a.height), a.y - (b.y + b.height))
+          if (gone.has(a.id) || gone.has(b.id) || apart > 0) return
+          const ending = (id: string) => ends.some((end) => end?.from === id || end?.to === id)
+          const going = ending(b.id) && !ending(a.id) ? a.id : b.id
+          gone.add(going)
+          ends = ends.map((end) => (end?.from === going || end?.to === going ? undefined : end))
+        }))
+        const asked = portRequest(all, lines, { owners: new Map(), containers: new Map(), head: 56 })
+        expect(asked.cards).toEqual(all.filter(({ id }) => !gone.has(id)))
+        expect(asked.ends).toEqual(ends)
+      }),
+      { numRuns: 500 },
+    )
+  })
+
+  // At every change of the diagram, on the page's own thread: 150 ms with 5,000 cards.
+  it('holds a card against those near it, not against all: four times the cards, four times the work', () => {
+    const reads = (count: number) => {
+      let read = 0
+      const across = Math.sqrt(count)
+      const all = Array.from({ length: count }, (_, i) => {
+        const { x, ...rest } = card(`c${i}`, (i % across) * 320, Math.floor(i / across) * 240)
+        return Object.defineProperty(rest as typeof rest & { x: number }, 'x', { enumerable: true, get: () => (read++, x) })
+      })
+      expect(portRequest(all, [], { owners: new Map(), containers: new Map(), head: 56 }).cards).toHaveLength(count)
+      return read
+    }
+    expect(reads(1600) / reads(400)).toBeLessThan(5.5)
+  })
+
   it('never asks about two cards that overlap or touch, and keeps every line whose ends it keeps', () => {
     const box = fc.record({ x: fc.integer({ min: 0, max: 400 }), y: fc.integer({ min: 0, max: 400 }), width: fc.integer({ min: 30, max: 200 }), height: fc.integer({ min: 30, max: 200 }) })
     fc.assert(

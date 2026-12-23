@@ -3059,6 +3059,7 @@ pub fn arrange_view<'a>(
     let nested = crate::nesting::nested_cards(ws, &arranged);
     for (i, a) in ids.iter().enumerate() {
         for b in &ids[i + 1..] {
+            crate::work::did(1);
             if !apart(
                 arranged.positions[a.as_str()],
                 card_size(&arranged, a),

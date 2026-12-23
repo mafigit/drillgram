@@ -547,6 +547,23 @@ describe('a card with its own size', () => {
     expect(cardSize(view, 'constructor')).toEqual(CARD)
   })
 
+  it('refuses an arrangement where any two cards are closer than CARD_GAP, however far they are from the others, and no other', () => {
+    const card = fc.record({ x: fc.integer({ min: -900, max: 3000 }), y: fc.integer({ min: -900, max: 3000 }), width: fc.integer({ min: 1, max: 700 }), height: fc.integer({ min: 1, max: 700 }) })
+    fc.assert(
+      fc.property(fc.array(card, { minLength: 2, maxLength: 8 }), (cards) => {
+        const ids = cards.map((_, i) => `card${i}`)
+        const ws: Workspace = {
+          model: { objects: ids.map((id) => ({ id, kind: 'softwareSystem', name: id })), connections: [] },
+          views: [{ id: ROOT_VIEW_ID, positions: Object.fromEntries(ids.map((id, i) => [id, { x: i * 5000, y: 9000 }])), connections: [] }],
+        }
+        const close = cards.some((a, i) => cards.slice(i + 1).some((b) => a.x < b.x + b.width + CARD_GAP && b.x < a.x + a.width + CARD_GAP && a.y < b.y + b.height + CARD_GAP && b.y < a.y + a.height + CARD_GAP))
+        const arranged = arrangeView(ws, ROOT_VIEW_ID, cards.map(({ x, y, width, height }, i) => ({ object: ids[i]!, to: { x, y }, size: { width, height } })))
+        expect(arranged === ws).toBe(close)
+      }),
+      { numRuns: 500 },
+    )
+  })
+
   it('arranges a view in one change: places and sizes, only sizes other than CARD are kept', () => {
     const ws = two()
     const arranged = arrangeView(ws, ROOT_VIEW_ID, [

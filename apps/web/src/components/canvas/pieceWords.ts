@@ -11,8 +11,8 @@ import type { BoxShape } from '@drillgram/model'
 // runs and no headings, lists or links: here it says only where that text stands, and the page writes
 // it there as it does anywhere.
 
-/** `whole`: more than is painted, where that is cut. `seen`: what of a written text is, where it is cut off. */
-export type SaidBlock = { box: Box; part?: Part; whole?: true } & ({ said: string } | { name: string; rows: string[] } | { written: 'text'; seen?: Box })
+/** `whole`: more than is painted, where that is cut. `seen`: what of a written text is, where it is cut off. `title`: what a word stands for, a badge's. */
+export type SaidBlock = { box: Box; part?: Part; whole?: true; title?: string } & ({ said: string } | { name: string; rows: string[] } | { written: 'text'; seen?: Box })
 
 /** From a label's words to the middle of the marker beside them: the ground around the words, and the marker's half with some room. */
 const LABEL_HINT = 6 + 12
@@ -142,7 +142,8 @@ export function wordsOf(piece: Piece): SaidBlock[] {
   const said = blocks.flatMap((lines): SaidBlock[] => {
     if (!Array.isArray(lines)) return rect ? [roomOf(lines, { ...piece, rect })] : []
     const [{ part, list }] = lines
-    const at = { box: around(lines), ...(part && { part }) }
+    const badge = part === 'badge' ? signsIn(piece, 'badge')[0] : undefined
+    const at = { box: around(lines), ...(part && { part }), ...badge }
     if (list !== undefined) return [{ ...at, name: list, rows: rowsOf(lines) }]
     // What is cut says all of itself.
     const whole = lines.find(({ item }) => item.full !== undefined)?.item.full
@@ -164,14 +165,16 @@ export interface SaidSign {
   box: Box
 }
 
-/** The icons of a piece and its badge, where they are painted. */
-export function signsOf({ items }: Piece): SaidSign[] {
+/** The icons of a piece, where they are painted. */
+export const signsOf = (piece: Piece) => signsIn(piece, 'icon')
+
+function signsIn({ items }: Piece, part: 'icon' | 'badge'): SaidSign[] {
   const signs = (from: readonly DisplayItem[], at: { x: number; y: number }, scale: number): SaidSign[] =>
     from.flatMap((item): SaidSign[] => {
       const placed = ({ x, y, width, height }: Box): Box => ({ x: at.x + x * scale, y: at.y + y * scale, width: width * scale, height: height * scale })
-      if (item.type === 'image') return item.part === 'icon' && item.title !== undefined ? [{ name: item.title, title: item.title, box: placed(item) }] : []
+      if (item.type === 'image') return item.part === part && item.title !== undefined ? [{ name: item.title, title: item.title, box: placed(item) }] : []
       if (item.type !== 'group') return []
-      if (item.title === undefined || (item.part !== 'icon' && item.part !== 'badge')) return signs(item.items, { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }, scale * (item.scale ?? 1))
+      if (item.title === undefined || item.part !== part) return signs(item.items, { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }, scale * (item.scale ?? 1))
       const ground = item.items.find((one) => one.type === 'rect')
       // As it is seen: with its edge, half of which is outside of the rectangle.
       const edge = (ground?.strokeWidth ?? 0) / 2

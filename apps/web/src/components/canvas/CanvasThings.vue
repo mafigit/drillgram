@@ -223,7 +223,7 @@ function onOver(event: PointerEvent) {
             <div v-else-if="one?.text && 'html' in one.text" class="card-text absolute" :style="boxed(block.box, block.seen ?? block.box)" v-html="one.text.html" />
           </div>
         </template>
-        <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :role="block.part === 'subject' ? 'img' : undefined" :aria-label="block.part === 'subject' ? `Subject ${block.said}` : undefined" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.part === 'title' && nodes.has(id) ? titleSaid(block.said, nodes.get(id)!.data) : block.said }}</p>
+        <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :role="block.part === 'subject' ? 'img' : undefined" :aria-label="block.part === 'subject' ? `Subject ${block.said}` : undefined" :title="block.title ?? (block.whole && block.said)" :style="boxed(block.box, rect)">{{ block.part === 'title' && nodes.has(id) ? titleSaid(block.said, nodes.get(id)!.data) : block.said }}</p>
       </template>
       <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="actions && 'is-in-bar'" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
       <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->

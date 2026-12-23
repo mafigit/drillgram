@@ -1,4 +1,4 @@
-import { cardSize, enclosingStaysClear, fitsOnView, groupFramesStayClear, stickyNotes } from '@drillgram/model'
+import { enclosingStaysClear, fitsOnView, groupFramesStayClear, stickyNotes } from '@drillgram/model'
 import type { Point, Size, WorkspaceEvent } from '@drillgram/model'
 import { nearestPlace } from '../components/canvas/blockPlace'
 import type { Box } from '../components/canvas/geometry'
@@ -8,9 +8,9 @@ import { ENCLOSURE_CARD, aroundTheFrame } from './arrange'
 import type { ArrangeContext } from './arrange'
 import { SNAP_GRID, attachedOf, cardsAround, frameStaysClear, linesAmong, onTheGrid } from './places'
 
-// Where a card a person drags lands, and what a pull on its handles makes of it (#105): plain
-// functions of the open view, what it draws and the platform's engine, as the editor drags and
-// resizes (J68, J174), so that a session with no page, a native app among them, does the same.
+// Where a card a person drags lands (#105): plain functions of the open view, what it draws and the
+// platform's engine, as the editor drags (J174), so that a session with no page, a native app among
+// them, does the same. What a pull on its handles makes of it: components/canvas/cardResize.ts.
 
 /** What landing a card works from: what arranging does, without the engine's arrange. */
 export type LandingContext = Omit<ArrangeContext, 'arrange'>
@@ -90,47 +90,4 @@ export function landed(ctx: LandingContext, dropped: readonly { id: string; at: 
     return { refused: FRAME_IN_THE_WAY }
   }
   return { event: { type: 'objectsMoved', view: view.id, moves } }
-}
-
-/**
- * A corner or side of a card pulled (J68) to a box: the sides that moved land on the grid, the
- * others stay. Never smaller than its text (`fits`, the platform's `cardFits`): a side pulled in
- * goes back out a step of the grid at a time, the height first, until all of the text shows; a
- * card already too small for it may grow. A card that would then reach into another one, or take
- * its frame over one outside, keeps its size: then the words why. `same`: nothing to change.
- */
-export function pulledTo(
-  ctx: LandingContext,
-  fits: ((objectId: string, size: Size) => boolean) | undefined,
-  objectId: string,
-  box: Point & Size,
-): { event: WorkspaceEvent & { type: 'cardResized' } } | { same: true } | { refused: string } {
-  const { opened } = ctx
-  const { workspace, view } = opened
-  const at = view.positions[objectId]
-  if (!at) return { same: true }
-  const was = { ...at, ...cardSize(view, objectId) }
-  const onGrid = (value: number) => Math.round(value / SNAP_GRID) * SNAP_GRID
-  const moved = (a: number, b: number) => Math.abs(a - b) > 0.5
-  let left = moved(box.x, was.x) ? onGrid(box.x) : was.x
-  let top = moved(box.y, was.y) ? onGrid(box.y) : was.y
-  let right = moved(box.x + box.width, was.x + was.width) ? onGrid(box.x + box.width) : was.x + was.width
-  let bottom = moved(box.y + box.height, was.y + was.height) ? onGrid(box.y + box.height) : was.y + was.height
-  for (let step = 0; fits && step < 100; step++) {
-    const lower = bottom - top < was.height
-    const narrower = right - left < was.width
-    if (!(lower || narrower) || fits(objectId, { width: right - left, height: bottom - top })) break
-    if (lower && moved(box.y, was.y)) top -= SNAP_GRID
-    else if (lower) bottom += SNAP_GRID
-    else if (moved(box.x, was.x)) left -= SNAP_GRID
-    else right += SNAP_GRID
-  }
-  const size = { width: right - left, height: bottom - top }
-  const to = { x: left, y: top }
-  if (to.x === was.x && to.y === was.y && size.width === was.width && size.height === was.height) return { same: true }
-  const name = workspace.model.objects.find((o) => o.id === objectId)?.name ?? objectId
-  const refused = { refused: `"${name}" would reach into another card at that size, so it keeps its size.` }
-  const changed = { [objectId]: { ...to, ...size } }
-  if (!(frameStaysClear(opened, objectId, to, size) && groupFramesStayClear(view, changed, stickyNotes(workspace)) && enclosingStaysClear(workspace, view.id, changed))) return refused
-  return { event: { type: 'cardResized', view: view.id, object: objectId, size, ...((to.x !== was.x || to.y !== was.y) && { to }) } }
 }

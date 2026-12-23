@@ -13,14 +13,13 @@ use super::blocks::{Link, nearest_place};
 use super::edit::{changed, visible};
 use super::places::{SNAP_GRID, attached, engine_card, frame_stays_clear, on_the_grid};
 use super::schema::{Schema, id, moves, object, parse_args};
-use super::{Answered, Fault, Opened, Session, refused};
+use super::{Answered, Fault, Opened, Session, by_hand, refused};
 use crate::boxes::{card_size, is_free_of};
 use crate::frames::{Rect, group_frames_stay_clear, sticky_notes};
 use crate::layout::{self, Failed};
 use crate::model::{Point, Size, View, Workspace};
 use crate::scene::frames::{frame_ports, framed_of};
 use crate::text::Measure;
-use crate::text::card::CardText;
 use crate::text::roles::Role;
 
 /// The tools of this module.
@@ -48,7 +47,7 @@ const FRAME_IN_THE_WAY: &str =
 const REACH: i64 = 60;
 
 /// The view with some cards at other places and sizes.
-fn changed_view(view: &View, changes: &[(&str, Point, Option<Size>)]) -> View {
+pub(super) fn changed_view(view: &View, changes: &[(&str, Point, Option<Size>)]) -> View {
     let mut out = view.clone();
     for (id, at, size) in changes {
         out.positions.insert(id.to_string(), *at);
@@ -62,7 +61,7 @@ fn changed_view(view: &View, changes: &[(&str, Point, Option<Size>)]) -> View {
 }
 
 /// `enclosingStaysClear`: whether the boundary of the box around (J96) runs over no card it did not before.
-fn enclosing_stays_clear(ws: &Workspace, view: &View, changed: &View) -> bool {
+pub(super) fn enclosing_stays_clear(ws: &Workspace, view: &View, changed: &View) -> bool {
     let before: HashSet<String> = crate::opened::in_the_enclosings_way(ws, view)
         .into_iter()
         .collect();
@@ -401,25 +400,7 @@ fn where_box_lands(session: &mut Session, args: Option<&Value>, measure: &Measur
     Ok(lands.map_or(Value::Null, |to| json!({ "x": to.x, "y": to.y })))
 }
 
-/// The text a card says, as the editor measures it (`textOf`): its icons, no SysML.
-fn text_of(ws: &Workspace, id: &str) -> Option<CardText> {
-    let object = crate::boxes::object(ws, id)?;
-    Some(CardText {
-        name: object.name.clone(),
-        kind: object.kind.clone(),
-        description: object.description.clone(),
-        technology: object.technology.clone(),
-        external: object.external,
-        icons: object.icons.as_ref().map_or(0, |icons| icons.len() as u32),
-        shape: object.shape.clone(),
-        columns: (object.columns.as_ref())
-            .map(|columns| serde_json::to_value(columns).expect("columns are JSON")),
-        uml: object.uml.clone(),
-        sysml: None,
-    })
-}
-
-/// `pull_box`: a card's corners or sides pulled to a box (`pulledTo`).
+/// `pull_box`: a card's corners or sides pulled to a box, as a hand on them does it (`resizedCard`).
 fn pull_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Measure) -> Answered {
     let length = || Schema::Num {
         int: false,
@@ -438,74 +419,25 @@ fn pull_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Mea
     let (ws, view) = (&opened.workspace, opened.view());
     let box_id = args["box_id"].as_str().unwrap_or_default().to_string();
     visible(view, &box_id)?;
-    let pulled = point_in(&args);
-    let wanted = Size {
+    let Some(object) = crate::boxes::object(ws, &box_id) else {
+        return Ok(changed(false));
+    };
+    let Point { x, y } = point_in(&args);
+    let to = Rect {
+        x,
+        y,
         width: args["width"].as_f64().unwrap_or_default(),
         height: args["height"].as_f64().unwrap_or_default(),
     };
-    let here = view.positions[box_id.as_str()];
-    let size = card_size(view, &box_id);
-    let on_grid = |value: f64| crate::js::round(value / SNAP_GRID) * SNAP_GRID;
-    let moved = |a: f64, b: f64| (a - b).abs() > 0.5;
-    let side = |now: f64, was: f64| if moved(now, was) { on_grid(now) } else { was };
-    let (mut left, mut top) = (side(pulled.x, here.x), side(pulled.y, here.y));
-    let mut right = side(pulled.x + wanted.width, here.x + size.width);
-    let mut bottom = side(pulled.y + wanted.height, here.y + size.height);
-    // Never smaller than its text: a side pulled in goes back out a step at a time, the height first.
-    if let Some(text) = text_of(ws, &box_id) {
-        for _ in 0..100 {
-            let lower = bottom - top < size.height;
-            let narrower = right - left < size.width;
-            if !(lower || narrower) {
-                break;
-            }
-            let room = super::edit::room_of(measure, &text)?;
-            if !measure.needs().is_empty() {
-                return Ok(Value::Null);
-            }
-            if room.width <= right - left && room.height <= bottom - top {
-                break;
-            }
-            if lower && moved(pulled.y, here.y) {
-                top -= SNAP_GRID;
-            } else if lower {
-                bottom += SNAP_GRID;
-            } else if moved(pulled.x, here.x) {
-                left -= SNAP_GRID;
-            } else {
-                right += SNAP_GRID;
-            }
-        }
+    let landed = by_hand::landed(&opened, object, to, measure)?;
+    if !measure.needs().is_empty() {
+        return Ok(Value::Null);
     }
-    let new_size = Size {
-        width: right - left,
-        height: bottom - top,
-    };
-    let to = Point { x: left, y: top };
-    if to == here && new_size == size {
+    if let Some(words) = landed.refused {
+        return refused(words);
+    }
+    let Some(event) = landed.event else {
         return Ok(changed(false));
-    }
-    let name = crate::boxes::object(ws, &box_id).map_or(box_id.clone(), |o| o.name.clone());
-    let keeps =
-        format!("\"{name}\" would reach into another card at that size, so it keeps its size.");
-    let resized = changed_view(view, &[(box_id.as_str(), to, Some(new_size))]);
-    let clear = frame_stays_clear(&opened, &box_id, to, Some(new_size))
-        && group_frames_stay_clear(view, &resized, &sticky_notes(ws))
-        && enclosing_stays_clear(ws, view, &resized);
-    if !clear {
-        return refused(keeps);
-    }
-    let mut event = json!({
-        "type": "cardResized",
-        "view": view.id,
-        "object": box_id,
-        "size": { "width": new_size.width, "height": new_size.height },
-    });
-    if to != here {
-        event["to"] = json!({ "x": to.x, "y": to.y });
-    }
-    if !session.commit(&event, at)? {
-        return refused(keeps);
-    }
-    Ok(changed(true))
+    };
+    Ok(changed(session.commit(&event, at)?))
 }

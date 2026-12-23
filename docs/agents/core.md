@@ -1504,10 +1504,11 @@ one that is not there), with floors on every part of the answer; `impactText` by
 
 `src/session/landing.rs`: the tools `drag_boxes`, `where_box_lands` and `pull_box` (#105), where a
 card a person drags lands and what a pull on its handles makes of it, as the web's editor does
-(apps/web `session/landing.ts`, which DiagramEditor.vue calls for its own drags and resizes): the
+(apps/web `session/landing.ts` and `components/canvas/cardResize.ts`, which DiagramEditor.vue calls for its own drags and resizes): the
 engine's snap with the lines and their labels, around the frame of the opened box and the box
 around it (J96), the frames of groups and the nearest free place within 60 rings of the grid; a
-pull's sides on the grid and never smaller than the card's text; the cards nested with it (`cardsAround`) and the lines as they run between the cards asked (`linesAmong`) as the editor gives them. `session.drags.spec.ts` compares them in
+pull's sides on the grid and never smaller than the card's text, its SysML too: one rule for the tool
+and for a hand (`resizedCard`; `by_hand.rs`'s `landed`, which `session_look`'s `resize` uses as well); the cards nested with it (`cardsAround`) and the lines as they run between the cards asked (`linesAmong`) as the editor gives them. `session.drags.spec.ts` compares them in
 families of their own on the corpus's views, framed and nested worlds and their arguments, every
 place and answer exactly, the reference's engine the real one.
 

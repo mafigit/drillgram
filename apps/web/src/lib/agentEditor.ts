@@ -93,7 +93,9 @@ import type { DiagramKey } from '../export/key'
 import type { AgentTool } from './agentProtocol'
 import { loadD2Reader, readDiagramText } from './pastedKind'
 import { runTutorialTool } from './agentTutorials'
-import { landed, landingPlace, pulledTo } from '../session/landing'
+import { landed, landingPlace } from '../session/landing'
+import { resizedCard } from '../components/canvas/cardResize'
+import type { Fits } from '../components/canvas/cardResize'
 import type { LandingContext } from '../session/landing'
 import type { TutorialTab } from './agentTutorials'
 
@@ -115,8 +117,8 @@ export interface AgentEditor {
   fits: (boxId: string, size: { width: number; height: number }) => boolean
   /** What a dragged card lands by (session/landing.ts): the open view, what it draws, the engine. */
   landing: () => LandingContext
-  /** Whether a card's text shows whole at a size (the platform's `cardFits`); none where the platform cannot say. */
-  cardFits?: (boxId: string, size: { width: number; height: number }) => boolean
+  /** Whether all of a card's text shows at a size: the platform's `cardFits`, or by the room it needs. */
+  cardFits: Fits
   importDiagram: (diagram: Diagram, signal: AbortSignal) => Promise<void>
   /** Import XMI (J114): read, brought onto the visible diagram, and what was read and left out in words. */
   importXmi: (text: string, signal: AbortSignal) => Promise<string>
@@ -687,13 +689,9 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'pull_box': {
       const { box_id: id, x, y, width, height } = tool.args
       visible(id)
-      const pulled = pulledTo(editor.landing(), editor.cardFits, id, { x, y, width, height })
-      if ('same' in pulled) return { changed: false }
-      if ('refused' in pulled) throw new Error(pulled.refused)
-      const done = await commit(pulled.event)
-      // The model keeps a size that would reach into another card: then the words why.
-      if (!done.changed) throw new Error(`"${box(id).name}" would reach into another card at that size, so it keeps its size.`)
-      return done
+      const { event, refused } = resizedCard({ workspace, view }, id, { x, y, width, height }, editor.cardFits)
+      if (refused) throw new Error(refused)
+      return event ? commit(event) : { changed: false }
     }
     case 'move_boxes': {
       const moves = tool.args.moves.map(({ box_id, x, y }) => {

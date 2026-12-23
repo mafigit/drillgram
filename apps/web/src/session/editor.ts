@@ -105,13 +105,7 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
       const lines = { frameLines: frameLinesOf(ws, viewId, parts.cards, parts.lines), lines: parts.lines }
       return { opened: opened(), ...lines, boundary: parts.frame, enclosure: parts.enclosure, labelSize: platform.labelSize, engine: platform.engine() }
     },
-    cardFits: (id, size) => {
-      const object = opened().workspace.model.objects.find((o) => o.id === id)
-      if (!object) return true
-      const { name, kind, description, technology, external, shape, columns, uml } = object
-      const text = { name, kind, description, technology, external, shape, columns, uml, icons: object.icons?.length ?? 0 }
-      return (platform.cardFits ?? fitsInRoom(platform.cardRoom))(text, size)
-    },
+    cardFits: platform.cardFits ?? fitsInRoom(platform.cardRoom),
     importDiagram: (diagram, signal) => bringDiagram(importing, diagram, signal),
     importXmi: (text, signal) => bringXmi(importing, text, signal),
     importExcalidraw: (text, signal) => bringExcalidraw(importing, text, signal),

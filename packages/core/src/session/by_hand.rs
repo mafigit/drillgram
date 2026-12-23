@@ -8,6 +8,7 @@ use std::collections::HashSet;
 
 use serde_json::{Value, json};
 
+use super::landing::{changed_view, enclosing_stays_clear};
 use super::look::{Selection, card_boxes, faulted, shown_of};
 use super::places::{SNAP_GRID, attached, frame_stays_clear, on_the_grid};
 use super::{Fault, Opened, Session, read};
@@ -19,7 +20,7 @@ use crate::canvas::resize::{Grip, landed_box, pulled_box, takes_size};
 use crate::canvas::{Said, said};
 use crate::frames::{Rect, card_box, group_frames_stay_clear, sticky_notes};
 use crate::model::{ModelObject, Point, Size};
-use crate::opened::{FRAME_BOTTOM, FRAME_SIDE, FRAME_TOP, holds, in_the_enclosings_way};
+use crate::opened::{FRAME_BOTTOM, FRAME_SIDE, FRAME_TOP, holds};
 use crate::scene::frames::{frame_ports, framed_of, group_frames_of};
 use crate::text::Measure;
 use crate::text::ask::{GivenWidths, measured, needs_json};
@@ -103,13 +104,13 @@ fn pulled(
 }
 
 /// Where a card let go lies, and what that changes (`resizedCard`).
-struct Landed {
+pub(super) struct Landed {
     lies: Rect,
-    event: Option<Value>,
-    refused: Option<String>,
+    pub(super) event: Option<Value>,
+    pub(super) refused: Option<String>,
 }
 
-fn landed(
+pub(super) fn landed(
     opened: &Opened,
     object: &ModelObject,
     to: Rect,
@@ -137,19 +138,11 @@ fn landed(
         width: lies.width,
         height: lies.height,
     };
-    let mut changed = view.clone();
-    changed.positions.insert(id.to_string(), place);
-    changed
-        .sizes
-        .get_or_insert_with(Default::default)
-        .insert(id.to_string(), size);
     let clear = || {
-        let before = in_the_enclosings_way(ws, view);
+        let changed = changed_view(view, &[(id, place, Some(size))]);
         frame_stays_clear(opened, id, place, Some(size))
             && group_frames_stay_clear(view, &changed, &sticky_notes(ws))
-            && in_the_enclosings_way(ws, &changed)
-                .iter()
-                .all(|card| before.contains(card))
+            && enclosing_stays_clear(ws, view, &changed)
     };
     let mut event = json!({ "type": "cardResized", "view": view.id, "object": id, "size": size });
     if placed {

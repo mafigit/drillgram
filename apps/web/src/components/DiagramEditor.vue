@@ -4699,7 +4699,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <!-- Vue Flow, or the canvas that paints the view's picture (canvas/editorCanvas.ts). -->
         <component
           :is="PaintedCanvas ?? FlowCanvas"
-          v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, moves: paintedMoves, framed: framesShown } : {}"
+          v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, isDrawn: store.canvas?.isDrawn, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, moves: paintedMoves, framed: framesShown } : {}"
           v-model:nodes="nodes"
           :edges="edges"
           :frozen="frozen"

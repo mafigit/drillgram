@@ -55,6 +55,8 @@ export interface PictureGiven {
   place?: CanvasPlace
   /** Nor does it come any more. */
   gone?: boolean
+  /** Told once the picture stands: that core comes after it. */
+  isDrawn?: () => void
   icon: IconTold
   /** What the frame of an opened box says while nothing is inside. */
   empty?: string

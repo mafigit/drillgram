@@ -28,6 +28,9 @@ export interface OnCanvas {
   readonly place: Readonly<ShallowRef<CanvasPlace | undefined>>
   /** No place comes for this log, or no other: that core did not load, did not take it, or broke. */
   readonly gone: Readonly<Ref<boolean>>
+  /** The canvas that paints has its picture: only then that core is asked for (coreCanvas.ts), as it is large and the diagram's own parts and fonts go first. */
+  readonly drawn: Promise<void>
+  isDrawn(): void
   /** Has the log go on in that core, a stretch at a time. One that does not take it leaves the log where it is. */
   moveTo(core: CanvasCore, pace: Pace): Promise<void>
   /** No such core comes: nothing is kept for it any more. */
@@ -38,7 +41,11 @@ export interface OnCanvas {
 export function onCanvas(log: CoreLog, editors: Pick<OpenLog, 'dispatch'>): OnCanvas {
   const place = shallowRef<CanvasPlace>()
   const gone = ref(false)
+  let isDrawn = () => {}
+  const drawn = new Promise<void>((resolve) => (isDrawn = resolve))
   return {
+    drawn,
+    isDrawn,
     place: shallowReadonly(place),
     gone: readonly(gone),
     async moveTo(core, pace) {

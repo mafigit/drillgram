@@ -68,6 +68,7 @@ function pace(): Pace {
  * (`log`: none where that is not a core's). One that does not come is nobody's trouble.
  */
 export async function startCanvas(log?: OnCanvas): Promise<void> {
+  if (import.meta.env.VITE_DISPLAY_CANVAS === '1') await log?.drawn
   await afterDrawn()
   await network()
   let core: CanvasCore

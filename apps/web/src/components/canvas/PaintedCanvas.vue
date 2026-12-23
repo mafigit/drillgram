@@ -110,8 +110,13 @@ onMounted(() => {
       if (!seen) return
       let stale = false
       onCleanup(() => (stale = true))
-      const drawn = await pageDraws(seen[0], seen[1], seen[2], props.icon.url)
-      if (!stale) picture.show(drawn)
+      try {
+        const drawn = await pageDraws(seen[0], seen[1], seen[2], props.icon.url)
+        if (!stale) picture.show(drawn)
+      } finally {
+        // One the page cannot draw is the core's to draw, once it is there.
+        if (!stale) props.isDrawn?.()
+      }
     },
     { immediate: true },
   )

@@ -1,6 +1,6 @@
 // apps/web's own specs of the canvas's rules, every case as it is, on the core (#119): the fit, the
 // arrow keys between the cards, the labels far out, the bar over a card, what a selection fades,
-// what is in sight; the forms, a new card, what floats in the window, the camera marks and the keys. Where those files take a function from its module, they are given the core's.
+// what is in sight; the forms, a new card, what floats in the window, the camera marks, the keys and the double tap. Where those files take a function from its module, they are given the core's.
 // `labelBoxes.spec.ts` tests a part the core gives out only as the fit of a session
 // (canvasSession.fits.spec.ts); what `rovingCards` marks on the page stays the web's.
 import { readFile } from 'node:fs/promises'
@@ -67,6 +67,7 @@ vi.mock('../../../../apps/web/src/components/canvas/cameraMarks', async (origina
   const { markAt, markKey, marksOf, markWords } = (await loaded()).canvas
   return { ...(await original<object>()), markAt, markKey, marksOf, MARK_WORDS: markWords }
 })
+vi.mock('../../../../apps/web/src/components/canvas/doubleTap', async (original) => ({ ...(await original<object>()), isDoubleTap: (await loaded()).canvas.isDoubleTap }))
 vi.mock('../../../../apps/web/src/components/canvas/keys', async (original) => {
   const { keyPressed, keyOnCard, keyOnLine, lineToEnter, keyInBar } = (await loaded()).canvas
   return { ...(await original<object>()), keyPressed, keyOnCard, keyOnLine, lineToEnter, keyInBar }
@@ -123,3 +124,4 @@ describe('clearOfForm.spec.ts', async () => void (await import('../../../../apps
 describe('floating.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/floating.spec')))
 describe('cameraMarks.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/cameraMarks.spec')))
 describe('keys.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/keys.spec')))
+describe('doubleTap.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/doubleTap.spec')))

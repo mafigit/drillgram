@@ -2025,11 +2025,17 @@ still has it, also under the app's earlier names (`ped.`, `drillplan.`).
 3. Open the history, undo and redo.
 4. Open the app in a second browser as the same user.
 5. Delete the card and reload.
+6. Do steps 1 and 2 in a browser that kept a workspace of an early version: the Overview under its old
+   name, a level on each view, three icons on the card.
+7. Open a workspace whose log says that such a workspace was brought, with a sequence diagram held by
+   its view as it was then.
 
 Expected: a browser that kept nothing is not offered anything. After step 2 the card is there,
 with the change that made it in the change log, which undoes and redoes. The second browser
 has the card: it is on the server. The offer is made once: after step 5 the empty workspace
-offers the example only. What the browser kept stays in it, under the app's name of today.
+offers the example only. What the browser kept stays in it, under the app's name of today. In step 6
+the card comes with one icon and what is inside it, and is there after a reload; in step 7 the
+workspace opens and the diagram has its messages.
 
 ## J62 The app without a server
 

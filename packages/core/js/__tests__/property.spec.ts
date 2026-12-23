@@ -136,7 +136,7 @@ const SVG = (sanitiseSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1
 
 /**
  * Ways a saved workspace can be wrong, each refused by `validateWorkspace` (or not read by the
- * core: a key it does not know, a form of an earlier version). Not a box inside itself: the
+ * core: a key it does not know), or of an earlier version. Not a box inside itself: the
  * reference walks such a chain without end before it checks.
  */
 const BREAKS: ((w: any) => void)[] = [

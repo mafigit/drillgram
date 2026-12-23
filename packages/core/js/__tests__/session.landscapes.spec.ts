@@ -232,6 +232,10 @@ describe('each tool of slice 4a by hand, with its refusals (#119)', () => {
         outside.workspaces[1]!.later = true
         return { name: 'gather_workspaces', args: { workspaces: ['Empty', 'w-shop'] } }
       },
+      () => {
+        Object.assign(outside.workspaces[1]!, { later: false, breaks: true })
+        return { name: 'gather_workspaces', args: { workspaces: ['Empty', 'w-shop'] } }
+      },
     ], outside)
     const names = 'Payments team, Retail team, Empty, Payments team, Gone, Löst & fünd'
     expect(said[0]).toEqual({ refused: `Unknown workspace: Nobody. The others are: ${names}.` })
@@ -241,6 +245,7 @@ describe('each tool of slice 4a by hand, with its refusals (#119)', () => {
     expect(said[6]).toEqual({ refused: 'Input validation error: Invalid arguments for tool gather_workspaces: workspaces: Too small: expected array to have >=1 items' })
     expect(said[9]).toEqual({ refused: 'Input validation error: Invalid arguments for tool gather_workspaces: workspaces: Invalid input: expected array, received undefined' })
     expect(said[10]).toEqual({ refused: 'Could not read Retail team: it holds a change that this version of Drillgram cannot read.' })
+    expect(said[11]).toEqual({ refused: 'Could not read Retail team: something in Drillgram broke over it.' })
   })
 
   it('knows no other workspace where the client has none, and reads none it cannot', async () => {

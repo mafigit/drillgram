@@ -27,6 +27,8 @@ export interface OtherWorkspace {
   log?: unknown[]
   /** Its log holds a change of a later version. */
   later?: boolean
+  /** The core breaks over its log. */
+  breaks?: boolean
 }
 
 /** A set of a library with its pictures; a name without one is listed but its picture is gone. */
@@ -125,11 +127,12 @@ const readLog = (outside: Outside) => async (id: string) => {
   return log
 }
 
-/** What the workspaces chosen say, for both sides: read by the app's own code, one with a change of a later version left out by name. */
+/** What the workspaces chosen say, for both sides: read by the app's own code, one with a change of a later version and one a core breaks over left out by name. */
 const landscapesOf = (outside: Outside) => async (chosen: { workspace: string; name: string }[]) => {
-  const isLater = ({ workspace }: { workspace: string }) => outside.workspaces?.find((one) => one.id === workspace)?.later === true
-  const later = chosen.filter(isLater).map((one) => one.name)
-  return { ...(await readLandscapes(chosen.filter((one) => !isLater(one)), readLog(outside))), ...(later.length > 0 && { later }) }
+  const of = ({ workspace }: { workspace: string }) => outside.workspaces?.find((one) => one.id === workspace)
+  const later = chosen.filter((one) => of(one)?.later).map((one) => one.name)
+  const broken = chosen.filter((one) => of(one)?.breaks).map((one) => one.name)
+  return { ...(await readLandscapes(chosen.filter((one) => !of(one)?.later && !of(one)?.breaks), readLog(outside))), ...(later.length > 0 && { later }), ...(broken.length > 0 && { broken }) }
 }
 
 /** What the reference's platform gets of it, over the session's workspace. */

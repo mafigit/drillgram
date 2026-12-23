@@ -169,6 +169,30 @@ describe('on the core', () => {
     expect([sources.length, none]).toEqual([3, { unread: [] }])
   })
 
+  it('that breaks over a log, in the worker or on the page, is no fault of the workspace: it is named apart, and why is on the console', async () => {
+    const chosen = [{ workspace: 'broken', name: 'Broken' }, ...BOTH]
+    const logs = async (workspace: string) => (workspace === 'broken' ? [add('person', 'Break it')] : read(workspace))
+    const real = WebAssembly.instantiate as (module: WebAssembly.Module, imports: WebAssembly.Imports) => Promise<WebAssembly.Instance>
+    vi.spyOn(WebAssembly, 'instantiate').mockImplementation((async (module: WebAssembly.Module, imports: WebAssembly.Imports) => {
+      const { exports } = await real(module, imports)
+      const { memory, landscape_of } = exports as unknown as { memory: WebAssembly.Memory; landscape_of: (at: number, length: number) => bigint }
+      const failing = (at: number, length: number) => {
+        if (new TextDecoder().decode(new Uint8Array(memory.buffer, at, length)).includes('Break it')) throw new WebAssembly.RuntimeError('unreachable')
+        return landscape_of(at, length)
+      }
+      return { exports: { ...exports, landscape_of: failing } }
+    }) as never)
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    standIn()
+    expect(await landscapes.readLandscapes(chosen, logs)).toEqual({ sources: SOURCES, unread: [], broken: ['Broken'] })
+    vi.stubGlobal('Worker', undefined)
+    expect(await landscapes.readLandscapes(chosen, logs)).toEqual({ sources: SOURCES, unread: [], broken: ['Broken'] })
+    expect(said.mock.calls.map(([words, why]) => [words, String(why)])).toEqual([
+      ['The core broke over the log of another workspace:', expect.stringContaining('unreachable')],
+      ['The core broke over the log of another workspace:', expect.stringContaining('unreachable')],
+    ])
+  })
+
   it('that does not load, no workspace is blamed for: the reader hears why', async () => {
     standIn()
     site.mockRejectedValue(new TypeError('Load failed'))

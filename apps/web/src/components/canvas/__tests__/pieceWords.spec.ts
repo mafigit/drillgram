@@ -14,6 +14,10 @@ describe('the words of a piece', () => {
     expect(said(run('title', 'Online', 20), run('title', 'Shop', 34), run('type', 'Container: Vue', 50))).toEqual(['Online Shop', 'Container: Vue'])
   })
 
+  it('says a word that goes on in the next line as one', () => {
+    expect(said(run('title', 'flight : Flight', 20, { data: { 'goes-on': '' } }), run('title', 'Controller of', 34), run('title', 'the drone', 48))).toEqual(['flight : FlightController of the drone'])
+  })
+
   it('says what stands on one line in pieces as one, with no space where there is none', () => {
     // A sign of the kind stands between the guillemet and what it opens; a frame's kind beside its name.
     expect(said(run('type', '«', 20, { x: 40, anchor: 'start', width: 6 }), run('type', 'Go struct»', 20, { x: 63, anchor: 'start' }))).toEqual(['«Go struct»'])

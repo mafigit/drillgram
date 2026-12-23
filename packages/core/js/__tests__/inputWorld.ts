@@ -57,6 +57,11 @@ const browser = { userAgent: 'X11; Linux', maxTouchPoints: 5 }
 // What a listener of the page throws stops nothing there: here it is a fault of the check.
 let broken: Error | undefined
 page.addEventListener('error', ({ error }) => void (broken ??= error))
+// After a drag Vue Flow waits on the window for the click that ends it, and gives up by a timer. Tests
+// that never let a timer run would pile these up by the thousand, and each new one is compared with all
+// before it. No test clicks.
+const listens = page.addEventListener.bind(page) as (type: string, ...rest: unknown[]) => void
+page.addEventListener = (type: string, ...rest: unknown[]) => void (type === 'click' || listens(type, ...rest))
 vi.stubGlobal('navigator', browser)
 vi.stubGlobal('cancelAnimationFrame', () => {})
 for (const kind of ['Element', 'SVGElement', 'MouseEvent', 'WheelEvent', 'TouchEvent'] as const) vi.stubGlobal(kind, page[kind])

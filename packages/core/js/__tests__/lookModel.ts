@@ -75,6 +75,8 @@ export class LookModel {
   /** The fingers on the canvas, and the canvas they are on. */
   fingers: readonly Finger[] = []
   private pane: Pane | undefined
+  /** The view's parts, and of what: every question asks for them, and few change anything. */
+  private known: { shown: Shown; routes: Record<string, RouteGiven>; parts: Parts } | undefined
 
   constructor(
     private shown: Shown,
@@ -86,7 +88,9 @@ export class LookModel {
   }
 
   parts(): Parts {
-    return partsOf(this.shown, this.labelSize, this.routes)
+    const { shown, routes } = this
+    if (this.known?.shown !== shown || this.known.routes !== routes) this.known = { shown, routes, parts: partsOf(shown, this.labelSize, routes) }
+    return this.known.parts
   }
 
   say(): SessionLook {

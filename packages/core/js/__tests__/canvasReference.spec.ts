@@ -2,7 +2,7 @@
 // arrow keys between the cards, the labels far out, the bar over a card, what a selection fades,
 // what is in sight; the forms, a new card, what floats in the window, the camera marks and the keys. Where those files take a function from its module, they are given the core's.
 // `labelBoxes.spec.ts` tests a part the core gives out only as the fit of a session
-// (canvasSession.spec.ts); what `rovingCards` marks on the page stays the web's.
+// (canvasSession.fits.spec.ts); what `rovingCards` marks on the page stays the web's.
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { describe, vi } from 'vitest'

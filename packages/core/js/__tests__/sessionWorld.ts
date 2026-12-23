@@ -264,7 +264,7 @@ export class Reference {
       notesHidden: this.notesHidden,
       locked: this.locked,
       hidden: workspace.model.objects.map((object) => object.id).filter((id) => hidden.has(id)),
-      // No camera is set and nothing selected here: canvasSession.spec.ts has those.
+      // No camera is set and nothing selected here: canvasSession.looks.spec.ts has those.
       camera: null,
       left: null,
       selection: { cards: [] },

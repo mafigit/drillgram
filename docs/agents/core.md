@@ -264,7 +264,7 @@ build for something else, which brings the courses with it.
    A floor on what a fixed number of plays come to stands at about half of what was measured, one on
    what every case adds to a little under it, as a new case only adds; neither is ever lowered. One
    that is missed with no difference found is mended by playing more, or by a family of starts the
-   rare thing comes on, as `canvasSession.spec.ts` has them.
+   rare thing comes on, as `lookWorld.ts` has them.
    `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
    The same run writes every OCL text the model's tests parse and every workspace whose
    constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d), and
@@ -542,12 +542,13 @@ build for something else, which brings the courses with it.
    60 cards every 20th), on seeded diagrams, and at the edges (no card, a thousand, all in
    one place, huge, below zero). Every block of the reference runs but those in `NEVER`, each with
    its reason. `canvasReference.spec.ts` runs the reference's own specs on the core.
-   `canvasSession.spec.ts` compares the fit of every corpus view in a session, and seeded sessions
+   `canvasSession.fits.spec.ts` compares the fit of every corpus view in a session, and `.looks` seeded sessions
    of selecting, zooming, opening views, tools, undo and the lens with a small model of the web's
-   (`lookModel.ts`), its invariants after every step; cards pulled, let go and kept, new cards placed. Sessions of their
-   own drag one card or several, let go or not, on Vue Flow's own `XYDrag` (`Dragger` in `inputWorld.ts`), the rules
+   (`lookModel.ts`), its invariants after every step; cards pulled, let go and kept, new cards placed. The sessions of
+   `.drags` drag one card or several, let go or not, on Vue Flow's own `XYDrag` (`Dragger` in `inputWorld.ts`), the rules
    of apps/web's `session/drag.ts` and the layout engine of each side: what is shown at every step, the
-   entry in the history and the glides. `CANVAS_SEEDS=5000` plays more diagrams.
+   entry in the history and the glides. They run side by side, with `lookWorld.ts` between them; the cases
+   written by hand are in `canvasSession.spec.ts`. `CANVAS_SEEDS=5000` plays more diagrams.
    `canvasInput.spec.ts` (`inputWorld.ts`) does the same for what a person does there: the wheel, the
    mouse and up to four fingers, from down to up, as events on Vue Flow's own `XYPanZoom` and
    `XYMinimap` in a page without a browser, Mac and not; a card pulled at each corner and side, on

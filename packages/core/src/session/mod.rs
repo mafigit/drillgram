@@ -584,7 +584,7 @@ fn keep(session: Session) -> usize {
     })
 }
 
-fn with<T>(handle: usize, act: impl FnOnce(&mut Session) -> T) -> Option<T> {
+pub(crate) fn with<T>(handle: usize, act: impl FnOnce(&mut Session) -> T) -> Option<T> {
     SESSIONS.with_borrow_mut(|all| all.get_mut(handle).and_then(Option::as_mut).map(act))
 }
 

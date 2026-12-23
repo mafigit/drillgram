@@ -5,8 +5,10 @@ import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, 
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { canvasRules } from './canvas'
 import type { CanvasBox, CanvasFocus, CardPull, CardResized, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
+import type { CorePictures } from './pictures'
 
 export type * from './canvas'
+export type * from './pictures'
 
 /** What the core says to an event. */
 export type CoreAnswer =
@@ -370,6 +372,8 @@ export interface Core extends SmallCore {
    * as `displayListOf` is, `input.iconTitles` for the titles of its icons; `{unported}` likewise.
    */
   pictureOf(request: DisplayRequest, measure?: ClientMeasure): unknown
+  /** Pictures the core keeps by handle (#119): what became of one after a change, by id, and the pieces of a part of it. */
+  pictures: CorePictures
   /** A card's Markdown text as the plain lines a picture draws (`plainLines`, apps/web lib/markdown.ts); `{unported}` for what it does not read yet. */
   plainLines(text: string): string[] | { unported: string }
   /** Which details a box of a kind takes (`kindDetails`, #105); `{refused}` for what is no kind. */
@@ -1081,6 +1085,10 @@ interface CoreExports extends SmallExports {
   lines_of_view(pointer: number, length: number): bigint
   display_list(pointer: number, length: number): bigint
   picture(pointer: number, length: number): bigint
+  picture_keep(pointer: number, length: number): bigint
+  picture_pieces(pointer: number, length: number): bigint
+  picture_free(pointer: number, length: number): bigint
+  picture_kept(pointer: number, length: number): bigint
   plain_lines(pointer: number, length: number): bigint
   kind_details(pointer: number, length: number): bigint
   deletion_impact(pointer: number, length: number): bigint
@@ -1303,6 +1311,12 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     linesOfView: (workspace, view, hidden) => answered<ViewLine[]>(ask(core.lines_of_view, { workspace, view, hidden })),
     displayListOf: (request, measure) => measuredRounds(core.display_list, request, measure),
     pictureOf: (request, measure) => measuredRounds(core.picture, request, measure),
+    pictures: {
+      keep: (request, measure) => measuredRounds(core.picture_keep, request, measure) as ReturnType<CorePictures['keep']>,
+      pieces: (handle, which = {}, zoom) => answered(ask(core.picture_pieces, { handle, ...which, zoom })),
+      free: (handle) => void answered<object>(ask(core.picture_free, { handle })),
+      kept: () => answered<{ kept: number }>(ask(core.picture_kept, '')).kept,
+    },
     ocl: {
       parse: (said) => answered(ask(core.ocl, { op: 'parse', text: said })),
       parseExpression: (said) => answered(ask(core.ocl, { op: 'expression', text: said })),

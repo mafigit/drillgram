@@ -33,7 +33,7 @@ fn keep(history: History) -> usize {
     })
 }
 
-fn with<T>(handle: usize, act: impl FnOnce(&mut History) -> T) -> Option<T> {
+pub(crate) fn with<T>(handle: usize, act: impl FnOnce(&mut History) -> T) -> Option<T> {
     HISTORIES.with_borrow_mut(|all| all.get_mut(handle).and_then(Option::as_mut).map(act))
 }
 

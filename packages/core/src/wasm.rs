@@ -189,14 +189,14 @@ struct SceneRequest {
 }
 
 /// Text measured by the core itself (slice 6b of #116): `"core"`.
-#[derive(serde::Deserialize)]
+#[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum ByCore {
+pub(crate) enum ByCore {
     Core,
 }
 
 /// A line's route as the engine laid it.
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RouteRequest {
     route: Vec<crate::model::Point>,
@@ -208,30 +208,30 @@ pub(crate) struct RouteRequest {
 /// UTF-16 units), so high. A request with `measure: "core"` has the core measure its labels instead.
 #[derive(Clone, Copy, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct LabelMeasure {
+pub(crate) struct LabelMeasure {
     per_character: f64,
     height: f64,
 }
 
-#[derive(Default, serde::Deserialize)]
+#[derive(Clone, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SceneRequestInput {
+pub(crate) struct SceneRequestInput {
     #[serde(default)]
-    hidden: Vec<String>,
+    pub(crate) hidden: Vec<String>,
     #[serde(default)]
-    notes_hidden: bool,
+    pub(crate) notes_hidden: bool,
     #[serde(default)]
-    perspective: Option<crate::model::TagGroup>,
+    pub(crate) perspective: Option<crate::model::TagGroup>,
     #[serde(default)]
-    label_measure: Option<LabelMeasure>,
+    pub(crate) label_measure: Option<LabelMeasure>,
     #[serde(default)]
-    routes: indexmap::IndexMap<String, RouteRequest>,
+    pub(crate) routes: indexmap::IndexMap<String, RouteRequest>,
     #[serde(default)]
-    frame_routes: indexmap::IndexMap<String, RouteRequest>,
+    pub(crate) frame_routes: indexmap::IndexMap<String, RouteRequest>,
     #[serde(default)]
-    icon_titles: std::collections::HashMap<String, String>,
+    pub(crate) icon_titles: std::collections::HashMap<String, String>,
     #[serde(default)]
-    locked: bool,
+    pub(crate) locked: bool,
 }
 
 pub(crate) fn routes_of(
@@ -252,13 +252,13 @@ pub(crate) fn routes_of(
 }
 
 /// How the labels of a scene are measured: so wide a character and so high, or by the core.
-enum Labels<'m, 'c> {
+pub(crate) enum Labels<'m, 'c> {
     Given(LabelMeasure),
     Core(&'m crate::text::Measure<'c>),
 }
 
 /// What a request asks for of a view, the view opened first; the answer to send where there is none.
-fn of_view<T>(
+pub(crate) fn of_view<T>(
     workspace: &crate::model::Workspace,
     view: &str,
     given: SceneRequestInput,
@@ -313,13 +313,13 @@ fn scene_of_request(
 }
 
 /// The label measure the scene corpus is recorded with, where a request says none.
-const CORPUS_LABELS: LabelMeasure = LabelMeasure {
+pub(crate) const CORPUS_LABELS: LabelMeasure = LabelMeasure {
     per_character: 7.0,
     height: 16.0,
 };
 
 /// What a request the core measures may not say as well.
-fn no_label_measure(given: &SceneRequestInput) -> Result<(), String> {
+pub(crate) fn no_label_measure(given: &SceneRequestInput) -> Result<(), String> {
     match given.label_measure {
         Some(_) => Err(json!({ "error": "a request the core measures (measure: \"core\") takes no labelMeasure" }).to_string()),
         None => Ok(()),
@@ -400,9 +400,9 @@ struct DisplayRequest {
 
 /// How text is measured: as the scene corpus measures it (`CORPUS_MEASURE`: each UTF-16 unit so
 /// many ems of its font's size wide), or by the core (`"core"`).
-#[derive(serde::Deserialize)]
+#[derive(Clone, Copy, serde::Deserialize)]
 #[serde(untagged)]
-enum TextMeasure {
+pub(crate) enum TextMeasure {
     PerEm {
         #[serde(rename = "perEm")]
         per_em: f64,
@@ -430,9 +430,9 @@ fn view_drawn(
 ) -> String {
     use crate::display::{Drawing, display_list_of, picture};
     let answer = of_view(workspace, view, input, labels, |opened, input| {
-        let parts = crate::scene::view_parts_of(opened, view, input)?;
         Ok(match wanted {
             Wanted::List => {
+                let parts = crate::scene::view_parts_of(opened, view, input)?;
                 let scene = crate::scene::scene_of_parts(opened, input, parts);
                 if waits() {
                     return Ok(String::new());
@@ -441,13 +441,11 @@ fn view_drawn(
                 serde_json::to_string(&list).expect("a display list is JSON")
             }
             Wanted::Picture => {
-                let laid = picture::laid_out(opened, input, parts);
-                if waits() {
-                    return Ok(String::new());
-                }
-                let drawing = Drawing::live(measure, icons, input.icon_title);
-                let picture = picture::picture_of(laid, &drawing)?;
-                serde_json::to_string(&picture).expect("a picture is JSON")
+                let picture =
+                    picture::picture_of_view(opened, view, input, measure, icons, &[], &waits);
+                picture?.map_or(String::new(), |picture| {
+                    serde_json::to_string(&picture).expect("a picture is JSON")
+                })
             }
         })
     });
@@ -534,6 +532,37 @@ pub unsafe extern "C" fn display_list(ptr: *const u8, len: usize) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn picture(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, picture_json) }
+}
+
+/// `{handle?, workspace | history | session, view, input, measure, icons, …}` → a view's picture kept
+/// under a handle and what became of it (src/display/kept.rs).
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture_keep(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::display::kept::keep_json) }
+}
+
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture_pieces(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::display::kept::pieces_json) }
+}
+
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture_free(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::display::kept::free_json) }
+}
+
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture_kept(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::display::kept::kept_json) }
 }
 
 /// `{text}` → the plain lines of a card's Markdown (`plainLines`), `{unported: why}` for a text

@@ -8,6 +8,7 @@
 //! make a run.
 
 use std::borrow::Cow;
+use std::sync::OnceLock;
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -95,8 +96,26 @@ fn face_of(faces: &[Face], cluster: &str) -> Source {
         .map_or(Source::Client, Source::Face)
 }
 
+/// The one face that draws every plain letter (ASCII's, from the space to `~`), each a cluster of
+/// its own: most texts are of nothing else, and need no search.
+fn plain_face(family: Family) -> Option<Source> {
+    static PLAIN: [OnceLock<Option<Source>>; 2] = [OnceLock::new(), OnceLock::new()];
+    *PLAIN[family as usize].get_or_init(|| {
+        let faces = fonts().faces(family);
+        let mut plain = (' '..='~').map(|c| face_of(faces, c.encode_utf8(&mut [0; 4])));
+        let first = plain.next()?;
+        plain.all(|source| source == first).then_some(first)
+    })
+}
+
 /// A text, its blanks already as canvas has them, in runs of one source each.
 pub fn runs(family: Family, text: &str) -> Vec<(Source, &str)> {
+    if !text.is_empty()
+        && text.bytes().all(|c| matches!(c, b' '..=b'~'))
+        && let Some(source) = plain_face(family)
+    {
+        return vec![(source, text)];
+    }
     let faces = fonts().faces(family);
     let mut runs: Vec<(Source, &str)> = Vec::new();
     let mut start = 0;

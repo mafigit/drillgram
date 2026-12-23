@@ -6,9 +6,10 @@
 //! selection or a reader of the page finds. The title, the key and what is left off are the page's own.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use indexmap::IndexMap;
-use serde::Serialize;
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::event::Applied;
@@ -21,8 +22,8 @@ use crate::scene::geometry::{js_max, js_min};
 use crate::scene::interaction::{Direction, LaidBox, message_points};
 use crate::scene::key::{drawn_as_classifier, drawn_as_sysml};
 use crate::scene::{
-    Scene, SceneConnector, SceneInput, SceneInteraction, SceneTiming, ViewParts, scene_of_parts,
-    tethers_of_parts,
+    Scene, SceneCard, SceneConnector, SceneInput, SceneInteraction, SceneTiming, ViewParts,
+    scene_of_parts, tethers_of_parts, view_parts_of,
 };
 use crate::text::roles::{Family, Role};
 
@@ -30,11 +31,11 @@ use super::cards::{card_items, drawn_as_object, is_port};
 use super::notation::sysml_corners;
 use super::parts::{interaction_items, timing_items};
 use super::{
-    Arrowhead, Drawing, Font, Item, credits_of, lifeline_item, lines, tether_items, token,
+    Arrowhead, Drawing, Font, Item, Measure, credits_of, lifeline_item, lines, tether_items, token,
 };
 
 /// A box on the plane.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 pub struct Area {
     pub x: f64,
     pub y: f64,
@@ -86,7 +87,29 @@ pub struct Picture {
     /// The arrowheads its lines end in.
     pub arrowheads: Vec<Arrowhead>,
     /// From back to front.
-    pub pieces: Vec<Piece>,
+    #[serde(serialize_with = "pieces_alone")]
+    pub pieces: Vec<Drawn>,
+}
+
+/// A piece as it is drawn, and what it was drawn from, for the next picture to take it over where
+/// that is the same: drawing a card again costs more than comparing it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drawn {
+    pub piece: Rc<Piece>,
+    from: From,
+}
+
+/// What a piece was drawn from.
+#[derive(Clone, Debug, PartialEq)]
+enum From {
+    Card(Box<SceneCard>),
+    Connector(Box<(Connector, SceneConnector)>),
+    /// Few and quickly drawn: always anew.
+    Else,
+}
+
+fn pieces_alone<S: Serializer>(pieces: &[Drawn], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(pieces.iter().map(|drawn| &*drawn.piece))
 }
 
 /// How far a line's ends, its arrow, a diamond, a triangle, reach out of its points (`ENDS`).
@@ -219,8 +242,10 @@ fn role_of(font: &Font) -> Option<Role> {
 /// room (`Pieces`).
 struct Pieces<'d, 'a> {
     drawing: &'d Drawing<'a>,
-    pieces: Vec<Piece>,
+    pieces: Vec<Drawn>,
     taken: HashSet<String>,
+    /// The pieces of the picture before, by id, where it was drawn with the same.
+    before: HashMap<&'d str, &'d Drawn>,
 }
 
 /// A piece before it is measured: what `Pieces::add` is told of it.
@@ -231,6 +256,8 @@ struct Made {
     name: Option<String>,
     room: Extent,
     rect: Option<Area>,
+    handles: Option<[&'static str; 1]>,
+    faded: Option<bool>,
     data: Option<Data>,
     items: Vec<Item>,
 }
@@ -244,6 +271,8 @@ impl Made {
             name: None,
             room,
             rect: None,
+            handles: None,
+            faded: None,
             data: None,
             items,
         }
@@ -274,30 +303,57 @@ impl Made {
 }
 
 impl Pieces<'_, '_> {
-    fn add(&mut self, made: Made) -> &mut Piece {
-        let mut id = made.id.clone();
+    fn add(&mut self, made: Made) {
+        let id = self.own(made.id.clone());
+        let piece = self.measured(id, made);
+        self.put(piece, From::Else);
+    }
+
+    /// The piece called `id` drawn from this: the one of the picture before, or made anew.
+    fn add_from(&mut self, id: String, from: From, make: impl FnOnce(&Self, &From) -> Made) {
+        let id = self.own(id);
+        if let Some(same) = self.before.get(&*id).filter(|before| before.from == from) {
+            self.pieces.push((*same).clone());
+            return;
+        }
+        let made = make(self, &from);
+        let piece = self.measured(id, made);
+        self.put(piece, from);
+    }
+
+    fn put(&mut self, piece: Piece, from: From) {
+        let piece = Rc::new(piece);
+        self.pieces.push(Drawn { piece, from });
+    }
+
+    /// An id no other piece has.
+    fn own(&mut self, wanted: String) -> String {
+        let mut id = wanted.clone();
         let mut again = 2;
         while !self.taken.insert(id.clone()) {
-            id = format!("{} {again}", made.id);
+            id = format!("{wanted} {again}");
             again += 1;
         }
+        id
+    }
+
+    fn measured(&self, id: String, made: Made) -> Piece {
         let mut items = made.items;
         self.measure(&mut items);
         let mut room = made.room;
         room.reach(&items, Point::default(), 1.0);
-        self.pieces.push(Piece {
+        Piece {
             id,
             of: made.of,
             thing: made.thing,
             name: made.name,
             room: room.area(),
             rect: made.rect,
-            handles: None,
-            faded: None,
+            handles: made.handles,
+            faded: made.faded,
             data: made.data,
             items,
-        });
-        self.pieces.last_mut().expect("just made")
+        }
     }
 
     /// `measured`: each run of text with its width.
@@ -323,6 +379,7 @@ fn area_of(at: &LaidBox) -> Area {
 }
 
 /// What is known of a connector of the scene besides how it is drawn, in the scene's order.
+#[derive(Clone, Debug, PartialEq)]
 struct Connector {
     id: String,
     of: &'static str,
@@ -497,9 +554,31 @@ pub fn laid_out<'a>(ws: &'a Workspace, input: &SceneInput, parts: ViewParts) -> 
     }
 }
 
+/// The picture of a view, `ws` with it opened; none where the client is to measure its labels
+/// first, `waits`.
+pub fn picture_of_view(
+    ws: &Workspace,
+    view: &str,
+    input: &SceneInput,
+    measure: Measure,
+    icons: &HashSet<String>,
+    before: &[Drawn],
+    waits: &dyn Fn() -> bool,
+) -> Applied<Option<Picture>> {
+    let laid = laid_out(ws, input, view_parts_of(ws, view, input)?);
+    if waits() {
+        return Ok(None);
+    }
+    let drawing = Drawing::live(measure, icons, input.icon_title);
+    picture_of(laid, &drawing, before).map(Some)
+}
+
 /// `pictureOfView`: a view as a live canvas paints it; "not ported" for a card's Markdown the core
 /// does not read as the reference does.
-pub fn picture_of(laid: LaidOut, drawing: &Drawing) -> Applied<Picture> {
+///
+/// `before`: the pieces of the picture before, drawn with the same, a lock too; what was drawn from
+/// what is the same now is taken over.
+pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Applied<Picture> {
     let LaidOut {
         scene,
         names,
@@ -515,6 +594,10 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing) -> Applied<Picture> {
         drawing,
         pieces: Vec::new(),
         taken: HashSet::new(),
+        before: before
+            .iter()
+            .map(|drawn| (drawn.piece.id.as_str(), drawn))
+            .collect(),
     };
     if let Some(frame) = &scene.enclosing {
         let rect = Area {
@@ -579,8 +662,14 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing) -> Applied<Picture> {
     if let Some(interaction) = &scene.interaction {
         add_over(&mut made, interaction, &lifelines, over, &names);
     }
-    for (connector, drawn) in connectors.into_iter().zip(&scene.connectors) {
-        add_connector(&mut made, connector, drawn);
+    let credits = credits_of(&scene, drawing);
+    for (connector, drawn) in connectors.into_iter().zip(scene.connectors) {
+        let id = connector.id.clone();
+        let from = From::Connector(Box::new((connector, drawn)));
+        made.add_from(id, from, |made, from| match from {
+            From::Connector(of) => connector_made(&of.0, &of.1, made.drawing),
+            _ => unreachable!("a line is drawn from a connector"),
+        });
     }
     for band in scene.timing.iter().flat_map(|timing| &timing.bands) {
         for change in &band.changes {
@@ -608,47 +697,24 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing) -> Applied<Picture> {
         made.add(Made::new(id, "tether", room, items).thing(tether.note));
     }
     // A sticky note and a port lie over the other cards, as on the canvas (`ViewCard.zIndex`).
-    let note = |card: &CardData| card.shape.as_deref() == Some("stickyNote");
-    let over = |card: &CardData| note(card) || is_port(card);
-    let under = scene.cards.iter().filter(|card| !over(&card.data));
-    for card in under.chain(scene.cards.iter().filter(|card| over(&card.data))) {
-        let data = &card.data;
-        let of = if is_port(data) {
-            "port"
-        } else if note(data) {
-            "note"
-        } else {
-            "card"
-        };
-        let rect = Area {
-            x: card.x,
-            y: card.y,
-            width: card.width,
-            height: card.height,
-        };
-        let piece = made.add(
-            Made::boxed(
-                format!("card:{}", card.id),
-                of,
-                rect,
-                card_items(card, drawing),
-            )
-            .thing(&card.id)
-            .name(&data.name)
-            .data(card_data(data)),
-        );
-        piece.handles = (!locked).then_some(["right"]);
-        piece.faded = card.faded.filter(|&faded| faded);
+    let over = |card: &SceneCard| is_note(&card.data) || is_port(&card.data);
+    let (over, under): (Vec<_>, Vec<_>) = scene.cards.into_iter().partition(over);
+    for card in under.into_iter().chain(over) {
+        let id = format!("card:{}", card.id);
+        made.add_from(id, From::Card(Box::new(card)), |made, from| match from {
+            From::Card(card) => card_made(card, made.drawing, locked),
+            _ => unreachable!("a card is drawn from a card"),
+        });
     }
     drawing.read()?;
     let mut arrowheads: Vec<Arrowhead> = Vec::new();
-    for item in made.pieces.iter().flat_map(|piece| &piece.items) {
+    for item in made.pieces.iter().flat_map(|drawn| &drawn.piece.items) {
         if let Some(end) = item.end.as_ref().filter(|end| !arrowheads.contains(end)) {
             arrowheads.push(end.clone());
         }
     }
     Ok(Picture {
-        credits: credits_of(&scene, drawing),
+        credits,
         title: scene.title,
         arrowheads,
         pieces: made.pieces,
@@ -784,20 +850,49 @@ fn add_timing(made: &mut Pieces, timing: &SceneTiming, names: &Names) {
     made.add(Made::new("axis", "axis", room, drawn.collect()));
 }
 
+fn is_note(card: &CardData) -> bool {
+    card.shape.as_deref() == Some("stickyNote")
+}
+
+fn card_made(card: &SceneCard, drawing: &Drawing, locked: bool) -> Made {
+    let data = &card.data;
+    let of = if is_port(data) {
+        "port"
+    } else if is_note(data) {
+        "note"
+    } else {
+        "card"
+    };
+    let rect = Area {
+        x: card.x,
+        y: card.y,
+        width: card.width,
+        height: card.height,
+    };
+    let items = card_items(card, drawing);
+    Made {
+        handles: (!locked).then_some(["right"]),
+        faded: card.faded.filter(|&faded| faded),
+        ..Made::boxed(format!("card:{}", card.id), of, rect, items)
+            .thing(&card.id)
+            .name(&data.name)
+            .data(card_data(data))
+    }
+}
+
 /// A line or a message as its connector is drawn, a message with UML's arrowhead.
-fn add_connector(made: &mut Pieces, connector: Connector, drawn: &SceneConnector) {
-    let mut items = lines::connector(drawn, made.drawing);
+fn connector_made(connector: &Connector, drawn: &SceneConnector, drawing: &Drawing) -> Made {
+    let mut items = lines::connector(drawn, drawing);
     if connector.open {
         for end in items.iter_mut().filter_map(|item| item.end.as_mut()) {
             end.head = "open";
         }
     }
     let room = Extent::along(&connector.points, ENDS);
-    let piece = Made::new(connector.id, connector.of, room, items)
-        .thing(connector.thing)
-        .name(connector.name);
-    made.add(Made {
-        data: connector.data,
-        ..piece
-    });
+    Made {
+        data: connector.data.clone(),
+        ..Made::new(&connector.id, connector.of, room, items)
+            .thing(&connector.thing)
+            .name(&connector.name)
+    }
 }

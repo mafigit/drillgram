@@ -12,7 +12,10 @@
 //! card, `markdown.rs` a card's text as plain lines.
 
 pub mod cards;
+pub mod changes;
+pub mod kept;
 pub mod key;
+pub mod levels;
 pub mod lines;
 pub(crate) mod links;
 pub(crate) mod live_signs;

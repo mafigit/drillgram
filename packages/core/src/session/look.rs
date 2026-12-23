@@ -910,7 +910,7 @@ fn looked(input: &str) -> Result<String, String> {
     .unwrap_or_else(|| Err(format!("no session {handle}")))
 }
 
-pub(super) fn faulted(fault: Fault) -> String {
+pub(crate) fn faulted(fault: Fault) -> String {
     match fault {
         Fault::Unported(why) => json!({ "unported": why }).to_string(),
         fault => error(format!("{fault:?}")),

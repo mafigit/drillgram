@@ -169,6 +169,8 @@ it (0.4 s on slow 4G) and takes 3.4 s, so it would have to be made with the buil
 10. `js/__tests__/picture.spec.ts`: a view as a live canvas paints it (#119, below) against
    apps/web's `pictureOfView` live, on every view of the scene corpus, on cases made by hand and on
    generated links.
+10. `js/__tests__/kept.spec.ts`: such a picture kept by the core and changed step by step (#119,
+   "Kept up by its changes" below) against the same made anew.
 10. `js/__tests__/session.spec.ts` and `session.*.spec.ts`, a file for the tools of a kind, so that
    Vitest runs them side by side and shares them out between CI's jobs; what they share is in
    `sessionWorld.ts` (both sessions, a call made in both, a run of families) and
@@ -580,7 +582,12 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   drawing.ts's `FONT`, two of interactionDrawing.ts and the decision badge of ObjectNode.vue. The
   web draws and measures the mono roles in Geist Mono, as the core does (#118).
 - **Shaping** with `rustybuzz` per run, clusters with `unicode-segmentation`. Words are shaped
-  apart at U+200B and U+00AD (no kerning across them), as Chromium and WebKit do.
+  apart at U+200B and U+00AD (no kerning across them), as Chromium and WebKit do. How a face shapes
+  a script is planned once (`plan_of`, `measure.rs`), and a run of plain letters (ASCII) is not
+  shaped at all but summed from its pairs (`plain.rs`, #119): in these faces a letter's advance
+  depends on the next one alone, but for ligatures (`ff`, `tt`, `->`, …), whose stretches are shaped
+  once and kept. `text/tests.rs` holds the sums to shaping, for every pair and 6,000 texts a face
+  and weight: another font whose rules reach further fails there.
 - **Blanks as canvas has them**: tab, newline, form feed and CR count as a space. U+2000 to
   U+200A, U+202F, U+205F and U+3000 have no glyph in Geist and get the width HarfBuzz makes up
   for them, which is Chrome's (en space ½ em, em space 1 em, thin space ⅕ em). WebKit gives
@@ -1660,6 +1667,55 @@ kind of piece. Then `PICTURE_CASES` (apps/web `scene/__tests__/pictureCases.ts`)
 hardly any of what is new, measured by the core too, and links on 20,000 generated texts (600,000
 once, without a difference). `pictureFaults` holds for every picture whatever it shows: no id twice,
 every text with its width and its links inside it, everything painted within its piece's room.
+
+### Kept up by its changes
+
+A painter never asks for the whole picture again (`src/display/kept.rs`, `js/pictures.ts`:
+`core.pictures`). The core keeps a picture under a handle, of a workspace given to it, of a history
+or of a session it keeps itself.
+
+- **`keep`** draws the view and says what became of the picture since the last time: `gone`, the
+  pieces that are no more with the room they took, and `put`, those to be painted anew from back to
+  front, each with its room now (`box`), its room before (`was`) and the piece right under it
+  (`after`). What is in neither list is painted as it was, where it was. Ids and rooms only. What a
+  request leaves out stays as given last, `input.rerouted` names only the routes that changed, and a
+  history or a session is looked at as it is then. A new handle says everything. An answer
+  `{needs}`, `{unported}` or an error leaves the picture as it was. Dragging is not in it.
+- **`pieces`** gives the pieces that paint in an `area` (a tile, a view port), or of some `ids`, from
+  back to front, at the level of detail of a `zoom`. `free` lets go, `kept` counts.
+- **Levels of detail** (`levels.rs`, apps/web `scene/levels.ts`) are a rule of the picture: all of it
+  from a zoom of 0.8 on (10 px of small print seen at 8), the `names` from 8/15 on (every run under
+  15 px is a bar as wide as the text), `bars` below. A bar keeps the part and the data of its text.
+- **What changed** is `changesOf` (`changes.rs`, apps/web `scene/changes.ts`). Of the pieces in both
+  pictures the longest run in order stays, so a card brought to the front is one `put`, not all it
+  went over.
+- **What is not drawn again**: a card or line drawn from the same scene card or connector, with the
+  same hand (`Hand`: measure, icons, their titles, the lock), is taken over. The client's widths have
+  an edition: one measured otherwise, or all forgotten, is another hand.
+
+Times on 5,000 cards and 6,500 lines (made(5000) of spike D, Node, the best of several, 2026-12-23):
+
+| | before | now |
+|---|---|---|
+| `pictureOf`, text measured by the core, 12.2 MB of JSON | 833 ms | 200 ms |
+| the same with made-up widths | 188 ms | 192 ms |
+| `displayListOf`, text measured by the core | 616 ms | 123 ms |
+| `keep`, a new picture (1.1 MB) | | 150 ms the first time, then 103 |
+| `keep`, nothing changed / one box renamed, its event applied too | | 49 / 59 ms |
+| `pieces` of a view port of 1600 × 1000 (88 pieces) | | 1 ms |
+| `pieces`, all of them | | 100 ms |
+
+Of the 833 ms, some 640 were shaping text; now measuring costs what made-up widths do. The scene
+(cards, frames, lines and their paths) is some 50 ms and what is left of a change; the JSON of a whole
+picture is some 100 ms with its parsing, which `keep` and `pieces` save. No routes were given: they
+are more to read, not to lay out.
+
+`js/__tests__/kept.spec.ts` walks pictures through the scene corpus, whose cases follow each other
+as the states of a workspace, and through `PICTURE_CASES`, with the lens, routes, icons, the lock and
+the view changed between: painted before and changed as the core says, a picture is the one the
+reference makes anew, order included; what it says is what `changesOf` says; the pieces of a random
+part at a random zoom are the reference's. The Rust tests count: a box renamed draws three pieces
+again of 23 as of 95, and a tile costs what it shows.
 
 ## Porting a family of events
 

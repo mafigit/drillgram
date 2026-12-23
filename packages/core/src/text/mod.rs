@@ -10,6 +10,7 @@ mod flow;
 pub mod fonts;
 pub mod itemise;
 pub mod measure;
+mod plain;
 pub mod roles;
 pub mod wrap;
 

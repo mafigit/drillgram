@@ -1,9 +1,10 @@
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { elementOf, markerOf } from '../../export/itemElement'
 import type { Pen, SvgElement } from '../../export/itemElement'
+import { reaches } from '../../scene/changes'
 import type { Arrowhead, DisplayItem, Paint } from '../../scene/display'
 import type { Level } from '../../scene/levels'
-import type { Piece } from '../../scene/picture'
+import type { Box, Piece } from '../../scene/picture'
 import type { View } from './fit'
 import type { LivePicture } from './livePicture'
 
@@ -21,6 +22,11 @@ const XML = 'http://www.w3.org/XML/1998/namespace'
 
 /** How wide a tile is at a zoom, px of the diagram: the wider the further out, as about as much of the screen. */
 const tileAt = (zoom: number): number => (zoom >= 0.4 ? 1024 : zoom >= 0.27 ? 1536 : 4096)
+/** How many of the pieces that can wait are painted in a frame. A third of it made no frame shorter in WebKit with 5,000 cards, and takes three times as long. */
+const A_FRAME = 60
+
+/** How far a box is from a point. */
+const off = ({ x, y, width, height }: Box, from: { x: number; y: number }) => Math.hypot(Math.max(x - from.x, 0, from.x - x - width), Math.max(y - from.y, 0, from.y - y - height))
 
 /**
  * A colour of the picture as the page has it: a variable of the theme, so that another theme draws
@@ -67,11 +73,17 @@ export function elementIn(document: Document, { tag, attributes, title, text, ma
 export class Painter {
   private camera?: View
   private canvas = { width: 0, height: 0 }
-  /** What is in the page, by the id of its piece. */
-  private readonly shown = new Map<string, SVGElement>()
-  /** The tiles in sight and the level they are drawn at, as last drawn. */
+  /** What is in the page, by the id of its piece, and the level it is drawn at. */
+  private readonly shown = new Map<string, { element: SVGElement; level: Level }>()
+  /** The tiles in sight, as last asked for. */
   private drawn = ''
-  private level?: Level
+  private level: Level = 'full'
+  /** What the tiles in sight show, in the picture's order, and beside each its element, once it has one. */
+  private pieces: readonly Piece[] = []
+  private elements: (SVGElement | undefined)[] = []
+  /** Which of them are still to be painted at this level, the nearest to the middle last. */
+  private waiting: number[] = []
+  private frame?: number
   private readonly host: SVGElement
   private readonly pen: Pen
   private readonly picture: LivePicture
@@ -99,35 +111,76 @@ export class Painter {
     this.draw()
   }
 
+  /** Nothing more is painted by itself: the canvas is gone. */
+  stop(): void {
+    if (this.frame !== undefined) cancelAnimationFrame(this.frame)
+    this.frame = undefined
+  }
+
   private drop(id: string): void {
-    this.shown.get(id)?.remove()
+    this.shown.get(id)?.element.remove()
     this.shown.delete(id)
   }
 
   private draw(): void {
     const { camera, canvas } = this
     if (!camera || canvas.width === 0 || canvas.height === 0) return
-    const tile = tileAt(camera.zoom)
-    const [left, top] = [Math.floor(-camera.x / camera.zoom / tile), Math.floor(-camera.y / camera.zoom / tile)]
-    const [right, bottom] = [Math.ceil((canvas.width - camera.x) / camera.zoom / tile), Math.ceil((canvas.height - camera.y) / camera.zoom / tile)]
+    const { zoom } = camera
+    const window = { x: -camera.x / zoom, y: -camera.y / zoom, width: canvas.width / zoom, height: canvas.height / zoom }
+    const tile = tileAt(zoom)
+    const [left, top] = [Math.floor(window.x / tile), Math.floor(window.y / tile)]
+    const [right, bottom] = [Math.ceil((window.x + window.width) / tile), Math.ceil((window.y + window.height) / tile)]
     const drawn = `${tile} ${left} ${top} ${right} ${bottom}`
-    if (drawn === this.drawn) return
+    if (drawn === this.drawn) return this.fill(window)
     this.drawn = drawn
-    const { level, pieces } = this.picture.pieces({ x: left * tile, y: top * tile, width: (right - left) * tile, height: (bottom - top) * tile }, camera.zoom)
+    const { level, pieces } = this.picture.pieces({ x: left * tile, y: top * tile, width: (right - left) * tile, height: (bottom - top) * tile }, zoom)
     const inSight = new Set(pieces.map(({ id }) => id))
-    for (const id of [...this.shown.keys()]) if (level !== this.level || !inSight.has(id)) this.drop(id)
+    for (const id of [...this.shown.keys()]) if (!inSight.has(id)) this.drop(id)
     this.level = level
+    this.pieces = pieces
+    this.elements = pieces.map(({ id }) => this.shown.get(id)?.element)
+    const middle = { x: window.x + window.width / 2, y: window.y + window.height / 2 }
+    this.waiting = pieces
+      .map(({ id, box }, at) => ({ at, off: off(box, middle), done: this.shown.get(id)?.level === level }))
+      .filter(({ done }) => !done)
+      .sort((a, b) => b.off - a.off)
+      .map(({ at }) => at)
+    this.fill(window)
+    this.more()
+  }
+
+  /** Whatever is in the window and not in the page is painted at once: nobody sees a hole. */
+  private fill(window: Box): void {
+    if (this.waiting.length === 0) return
+    const missing = new Set(this.waiting.filter((at) => !this.elements[at] && reaches(this.pieces[at]!, window)))
+    if (missing.size === 0) return
+    this.waiting = this.waiting.filter((at) => !missing.has(at))
     // From the front of the picture back: each goes in before the one drawn over it.
-    let over: SVGElement | null = null
-    for (const piece of [...pieces].reverse()) {
-      let element = this.shown.get(piece.id)
-      if (!element) {
-        element = this.elementOf(piece)
-        this.shown.set(piece.id, element)
-        this.host.insertBefore(element, over)
-      }
-      over = element
+    for (const at of [...missing].sort((a, b) => b - a)) this.paint(at)
+  }
+
+  /**
+   * Some of the rest, and more with each frame: what is beside the window, and what stands there as
+   * another level drew it, which stays until it is painted anew. All in one frame would hold the
+   * view up where a zoom crosses a level.
+   */
+  private more(): void {
+    this.stop()
+    for (const at of this.waiting.splice(-A_FRAME).reverse()) this.paint(at)
+    if (this.waiting.length > 0) this.frame = requestAnimationFrame(() => this.more())
+  }
+
+  private paint(at: number): void {
+    const { pieces, elements, level } = this
+    const element = this.elementOf(pieces[at]!)
+    if (elements[at]) elements[at].replaceWith(element)
+    else {
+      let over = at + 1
+      while (over < elements.length && !elements[over]) over++
+      this.host.insertBefore(element, elements[over] ?? null)
     }
+    elements[at] = element
+    this.shown.set(pieces[at]!.id, { element, level })
   }
 
   private elementOf({ id, of, data, items }: Piece): SVGElement {

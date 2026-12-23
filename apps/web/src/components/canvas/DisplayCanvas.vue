@@ -84,7 +84,10 @@ function stop() {
   gliding.done()
   gliding = undefined
 }
-onBeforeUnmount(stop)
+onBeforeUnmount(() => {
+  stop()
+  painter?.stop()
+})
 function go(to: View, duration = 0): Promise<void> {
   stop()
   if (duration <= 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {

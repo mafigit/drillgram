@@ -145,13 +145,26 @@ jobs:
         with:
           submodules: true
           fetch-depth: 0
+      # A tag is made here with the token of this run, and GitHub refuses it a tag on a commit whose
+      # workflows are not those of main's newest (403): main went on with a change to them while this
+      # ran. That commit's own run then releases this one's changes too, under the same version.
       - name: Release only what is on main
-        run: git merge-base --is-ancestor HEAD origin/main
+        id: main
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          if [[ "$GITHUB_REF" == refs/tags/helm-v* ]] || git diff --quiet HEAD origin/main -- .github/workflows; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not released: main has a newer commit that changes the workflows; its run releases $VERSION"
+          fi
       - uses: actions/download-artifact@v8
+        if: steps.main.outputs.release == 'true'
         with:
           name: helm-chart
           path: dist
       - name: Let the build reach GitHub's cache
+        if: steps.main.outputs.release == 'true'
         uses: actions/github-script@v9
         with:
           script: |
@@ -160,7 +173,9 @@ jobs:
             }
       # No emulation: every stage that builds runs on amd64, arm64's server is cross-compiled.
       - uses: docker/setup-buildx-action@v4
+        if: steps.main.outputs.release == 'true'
       - name: Publish the hosted image
+        if: steps.main.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -173,6 +188,7 @@ jobs:
       # The chart goes up twice: under its version, and as drillgram.tgz, which the address of
       # the latest release (releases/latest/download/drillgram.tgz) always finds.
       - name: Publish the Helm chart
+        if: steps.main.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

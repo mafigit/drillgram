@@ -125,7 +125,10 @@ before 1.0 minor; `test`, `docs`, `ci`, `chore` and the like none). With one, it
 on kind, publishes the hosted image to GitHub Container Registry and the chart to GitHub
 Releases (also as `drillgram.tgz`, which `releases/latest/download/` finds), and tags the
 commit. One release runs at a time. The commit messages decide: a change users notice needs
-`feat` or `fix`. A `helm-v<version>` tag pushed by hand still releases that version.
+`feat` or `fix`. A `helm-v<version>` tag pushed by hand still releases that version. A commit
+that main overtook with a change under `.github/workflows` is not released, and its run says so:
+GitHub refuses the workflow's token a tag there (403, 2026-12-23). The newer commit's run releases
+both.
 
 The image is for amd64 and arm64, built without emulation: the Dockerfile's build stages run on
 the runner's platform for both, and Go cross-compiles the server (emulated, arm64 took 15 of the

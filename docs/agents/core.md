@@ -184,16 +184,35 @@ files, and the list only gets shorter:
 
 | Where | What it asks | What it needs |
 |---|---|---|
-| `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | `src/tutorial/` has the courses; only the full build does (1 MB), so it waits for a later load |
+| `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | stays in TypeScript for now ([why](#why-the-courses-stay-in-typescript-for-now-119)) |
 | `export/viewKey.ts` | `openView`, for the key of a view in a course's checks, where there is no editor | goes with the courses |
-| `session/memoryStore.ts` | a history of a session without an editor, for tests | nothing: no page loads it, and the core's session is compared with it |
+| `session/memoryStore.ts` | a history of a session without an editor, for tests | stays on the model: no page loads it, so it costs nobody anything, and the core's session is compared with it, which only says something while it is not the core itself |
 | `lib/workspaceLog.ts`, `lib/coreBeside.ts`, `lib/tried.ts`, `lib/landscapes.ts`, `lib/localWorkspace.ts` | the log without the flag, the logs of others for a landscape, and what an old version kept in the browser | go with the flag |
 | `lib/modelBeside.ts` | the check of the journeys' builds | stays as long as the model decides |
 
 What it is worth, in the build with the flag on (2026-12-23): the page loads 958 kB of JavaScript at
 once (311 with gzip), 14 kB less than when the editor tried its changes in TypeScript. The reducer is
-still in it, for the courses, loaded later, take it from there; once they do not
-ask it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the flag off.
+still in it, for the courses, loaded later, take it from there; without them asking
+it would be 891 kB (291). The landscape worker is 103 kB without it, 338 with the flag off.
+
+#### Why the courses stay in TypeScript, for now (#119)
+
+Decided on 2026-12-23. The core has the courses (`src/tutorial/`), in the full build alone. What it would take to
+play them there, in kB, and until a course's page can start, Chromium with a processor four times
+slower, Brotli as our server packs it:
+
+| The courses from | whole | gzip | Brotli | fast 4G | slow 4G |
+|---|---|---|---|---|---|
+| **today's chunks in TypeScript** (`course-*.js`) | 450 | 84 | 77 | **0.43 s** | **1.6 s** |
+| a build of the courses alone | 2,269 | 783 | 678 | 0.93 s | 4.7 s |
+| the same, inside the small build everybody loads (1,788 kB, 581, 501 without) | 2,614 | 895 | 773 | 0.97 s | 4.9 s |
+| the full build | 10,948 | 3,353 | 2,816 | 3.1 s | 16.6 s |
+
+It would take the reducer out of the page: 67 kB, 20 with gzip. A third build of 2.3 MB to save that is
+no trade, and inside the small build it would cost everybody 1.5 s on slow 4G, those too who never open a
+course, and pass the 2 MiB the offline copy takes of a file. Compiling is not what costs: 93 ms for the
+courses' build at that speed, 27 for the chunk. It is worth asking again when the page loads the full
+build for something else, which brings the courses with it.
 
 `viewer/readOnlyStore.ts` starts a history, applies nothing and opens views in TypeScript
 (`openedOn` in `lib/tried.ts`): the viewer holds no core and needs none.

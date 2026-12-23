@@ -100,6 +100,19 @@ mise run dev     # the server with a PostgreSQL that keeps its data, and the app
 More commands, and everything the server can be told:
 [context/operations.md](context/operations.md).
 
+To see that the workspaces you have come out the same on the core in Rust as on the model in
+TypeScript, once `mise install`, `pnpm install` and `packages/core/bin/build small` have run (it only reads, sends
+nothing and prints counts; `different` is to be 0):
+
+```sh
+# the server's, out of its database in its container
+docker compose exec -T db psql -U drillgram -At -c 'SELECT row_to_json(e) FROM workspace_log e' > ~/drillgram-log.jsonl
+packages/core/bin/check-logs ~/drillgram-log.jsonl
+
+# saved files: copies ("Save a copy") or the folder the app keeps workspaces in
+packages/core/bin/check-logs ~/Diagrams
+```
+
 ### On Kubernetes
 
 The [Helm chart](deploy/helm/drillgram/README.md) installs the hosted app with either a

@@ -37,7 +37,8 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 libm = { version = "0.2", optional = true }
 rustybuzz = { version = "0.20", default-features = false, features = ["std"], optional = true }
 unicode-segmentation = { version = "1", optional = true }
-# Only for the characters HTML has names for (`&hearts;`): Markdown itself is read by src/markdown.
+# Not called outside a test: src/markdown/names.txt is its table of the characters HTML has names for,
+# so its licence's text goes with every build (crates.txt), which lists what is named here.
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 unicode-normalization = { version = "0.1", default-features = false, optional = true }
 # Whether a character is a letter or a sign, for Markdown (rustybuzz brings it along).

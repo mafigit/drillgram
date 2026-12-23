@@ -2105,8 +2105,9 @@ live picture and a card's height (`text/blocks.rs`). It reads every text; there 
 
 `blocks.rs` finds the blocks by their lines, `inline.rs` what is in a text, `links.rs` the addresses
 in it (and writes and shows them as a page does, hosts in punycode), `parts.rs` a link's
-destination, title and name, `names.rs` a character by its name (`&hearts;`: the table is
-`pulldown-cmark`'s, all it is still used for). It is written from CommonMark's rules and from what
+destination, title and name, `names.rs` a character by its name (`&hearts;`: `names.txt` is
+the table of `pulldown-cmark`, which the program does not call: that took its whole reader along).
+It is written from CommonMark's rules and from what
 the web answers, never from markdown-it's code. Where the web leaves CommonMark, so does the core:
 
 - **Tables**: a row of dashes under a line with a `|` makes one, its columns as many as the head's;

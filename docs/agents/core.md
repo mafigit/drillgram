@@ -550,7 +550,8 @@ build for something else, which brings the courses with it.
    entry in the history and the glides. Those of
    `.connects` draw a line from a card and let it go, or pick its end from what "Connect to…" lists: which card takes
    it on Vue Flow's own `XYHandle` with the handles of ObjectNode.vue (`LineHand` in `inputWorld.ts`), what it makes by
-   apps/web's `session/connect.ts`. They run side by side, with `lookWorld.ts` between them; the cases
+   apps/web's `session/connect.ts`, on every view of the corpus too. `.items` drags the messages and the state changes of
+   every interaction of the corpus by apps/web's `session/itemDrag.ts`. They run side by side, with `lookWorld.ts` between them; the cases
    written by hand are in `canvasSession.spec.ts`. `CANVAS_SEEDS=5000` plays more diagrams.
    `canvasInput.spec.ts` (`inputWorld.ts`) does the same for what a person does there: the wheel, the
    mouse and up to four fingers, from down to up, as events on Vue Flow's own `XYPanZoom` and
@@ -1400,6 +1401,21 @@ Flow's `XYDrag` for where the hand has the cards):
 - **What a step costs** is what is near the hand (0.01 ms on a view of 5,000 cards): what a line of the
   card can make, and the cards by where they are (`CardsNear`), are worked out at the first step (7 ms there) and kept in the session for as long as
   the workspace, the view and what is shown of it are the same (`Lines`). So a client may ask at every move of the pointer.
+
+**Messages and state changes dragged by hand** (J107, J115; `session/item_drag.rs`; `core.sessions.dragItem`,
+`dropItem`; the web's `session/itemDrag.ts`, which its layers of the two diagrams call):
+- `dragItem` `{item, from, to}` is one step of the hand, from where it took the item to where it is, points of the
+  diagram. `by` is how far the item is drawn from where it stands: up or down for a message of a sequence diagram,
+  left or right for a message or a state change of a timing diagram. `lands` is the row (0 the first) or the time letting
+  go takes it to: the row whose arrow is nearest, of two as near the upper; the nearest tick, none before 0. Without it
+  the item goes back to where it is. `press`: it moved less than 4 px, so letting go is a press, which the client
+  answers with `look` `{do: 'item'}`. `null` where there is none to drag: not on the open view, a locked session (there
+  a press selects too).
+- `dropItem` is letting go. With `at` (the client's clock) the change is made, one entry, and `moved` says whether it
+  changed anything: a state change taken to a time at which its lifeline has another stays where it is. Without, `event`
+  says the change.
+- A step costs the same however many messages there are: where they stand is worked out at the first one and kept as
+  what a line can make is (`Asked` of `connect.rs`).
 
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,

@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Fault, Opened, ROOT_VIEW_ID, Session, by_hand, connect, drag, error, read};
+use super::{Fault, Opened, ROOT_VIEW_ID, Session, by_hand, connect, drag, error, item_drag, read};
 use crate::canvas::camera::{self, Limits, Padding};
 use crate::canvas::cards;
 use crate::canvas::deletion::{deletion_of, removal_of};
@@ -39,13 +39,13 @@ use crate::text::Measure;
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 pub(crate) struct Item {
     #[serde(rename = "type")]
-    kind: ItemKind,
-    id: String,
+    pub(super) kind: ItemKind,
+    pub(super) id: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-enum ItemKind {
+pub(super) enum ItemKind {
     Message,
     Fragment,
     Constraint,
@@ -871,6 +871,9 @@ fn looked(input: &str) -> Result<String, String> {
         // As cheap as what is near the hand: what a line needs of the view is kept.
         if connect::STEPS.contains(&what.as_str()) {
             return connect::step_json(session, &what, &mut o);
+        }
+        if item_drag::STEPS.contains(&what.as_str()) {
+            return item_drag::step_json(session, &what, &mut o);
         }
         session.settle();
         if let Some(change) = at_once(&session.look, &what, &mut o)? {

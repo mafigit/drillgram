@@ -1,7 +1,7 @@
 // What a build of the core answers beside that for a canvas (`CanvasCore`, src/wasm.rs): pictures,
 // sessions, the canvas's rules, text. By itself here: a page loads it after it has drawn.
 import { canvasRules } from './canvas'
-import type { CanvasBox, CardResized, CardsDropped, CardsHeld, ConnectTarget, LineDropped, LineHeld, SeenPlace, SessionLook } from './canvas'
+import type { CanvasBox, CardResized, CardsDropped, CardsHeld, ConnectTarget, ItemDropped, ItemHeld, LineDropped, LineHeld, SeenPlace, SessionLook } from './canvas'
 import { CoreError, crossingTo, smallCore } from './crossing'
 import type { CoreSource, Crossing, SmallExports } from './crossing'
 import type { CanvasCore, CanvasLogs, CanvasSessions, CardFitsAnswer, CardRoomAnswer, ClientMeasure, ClientMeasureLater, ClientWidthsGiven, CoreText, RoleFont, SessionShown, SessionState, TextAsk, TextRole, TextRun } from './index'
@@ -181,6 +181,14 @@ export function canvasCore(crossing: Crossing<CanvasExports>): CanvasCore {
       connectTargets: (handle, card, measure = noClient) => {
         const asked = { handle, do: 'connectTargets', card, widths: [] }
         return measuredRounds(core.session_look, asked, measure) as ConnectTarget[] | null | { unported: string }
+      },
+      dragItem: (handle, pull, measure = noClient) => {
+        const asked = { ...pull, handle, do: 'dragItem', widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as ItemHeld | null | { unported: string }
+      },
+      dropItem: (handle, pull, at, measure = noClient) => {
+        const asked = { ...pull, handle, do: 'dropItem', at, widths: [] }
+        return measuredRounds(core.session_look, asked, measure) as ItemDropped | null | { unported: string }
       },
       placeNew: (handle, event, seen, measure = noClient) => {
         const asked = { ...seen, handle, do: 'placeNew', event, widths: [] }

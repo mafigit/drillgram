@@ -36,13 +36,57 @@ struct Card {
     rect: Rect,
 }
 
+/// What is worked out for a drag and kept from step to step is of one state of the workspace, by its
+/// address (it is not kept alive), and of the view the session is asked for.
+#[derive(Clone, Debug)]
+pub(super) struct Asked {
+    of: Weak<Workspace>,
+    view: String,
+}
+
+impl Asked {
+    pub(super) fn now(session: &Session) -> Asked {
+        Asked {
+            of: Arc::downgrade(&session.history.shared(session.history.cursor())),
+            view: session.view.clone(),
+        }
+    }
+
+    /// Whether the session is as it was then.
+    pub(super) fn is_still(&self, session: &Session) -> bool {
+        let now = session.history.shared(session.history.cursor());
+        std::ptr::eq(self.of.as_ptr(), Arc::as_ptr(&now)) && self.view == session.view
+    }
+}
+
+/// What a drag needs of the open view, worked out anew; `Err`: the answer where that is none, or
+/// where the client is to measure text first.
+pub(super) fn made_anew<T>(
+    session: &mut Session,
+    o: &mut Said,
+    make: impl FnOnce(&Session, &Opened, &Measure) -> Result<Option<T>, Fault>,
+) -> Result<Result<T, String>, String> {
+    session.settle();
+    let opened = match session.opened() {
+        Ok(opened) => opened,
+        Err(fault) => return Ok(Err(faulted(fault))),
+    };
+    let (widths, forget) = (o.list("widths")?, o.yes("forget")?);
+    let (made, needs) = measured(&widths, forget, |measure| make(session, &opened, measure))?;
+    if !needs.is_empty() {
+        return Ok(Err(needs_json(needs)));
+    }
+    Ok(match made {
+        Ok(Some(made)) => Ok(made),
+        Ok(None) => Err(said(Value::Null)),
+        Err(fault) => Err(faulted(fault)),
+    })
+}
+
 /// The lines that can be drawn from one card of the open view.
 #[derive(Clone, Debug)]
 pub(super) struct Lines {
-    /// The state of the workspace they are of, by its address: it is not kept alive.
-    of: Weak<Workspace>,
-    /// The view the session is asked for, and the one that is open then.
-    asked: String,
+    of: Asked,
     view: String,
     from: usize,
     cards: Vec<Card>,
@@ -118,8 +162,7 @@ impl Lines {
             Make::Line(connectable_within(ws, view, card, ids))
         };
         Ok(Some(Lines {
-            of: Arc::downgrade(&session.history.shared(session.history.cursor())),
-            asked: session.view.clone(),
+            of: Asked::now(session),
             view: view.id.clone(),
             from,
             near: CardsNear::new(places),
@@ -130,10 +173,7 @@ impl Lines {
 
     /// Whether they are those of this card as the session is now.
     fn are_still(&self, session: &Session, card: &str) -> bool {
-        let now = session.history.shared(session.history.cursor());
-        std::ptr::eq(self.of.as_ptr(), Arc::as_ptr(&now))
-            && self.asked == session.view
-            && self.cards[self.from].id == card
+        self.cards[self.from].id == card && self.of.is_still(session)
     }
 
     fn made(&self, to: usize) -> Made<'_> {
@@ -233,25 +273,12 @@ pub(super) fn step_json(session: &mut Session, what: &str, o: &mut Said) -> Resu
     let kept = kept.filter(|lines| lines.are_still(session, &card));
     let lines = match kept {
         Some(lines) => lines,
-        None => {
-            session.settle();
-            let opened = match session.opened() {
-                Ok(opened) => opened,
-                Err(fault) => return Ok(faulted(fault)),
-            };
-            let (widths, forget) = (o.list("widths")?, o.yes("forget")?);
-            let (lines, needs) = measured(&widths, forget, |measure| {
-                Lines::of(session, &opened, &card, measure)
-            })?;
-            if !needs.is_empty() {
-                return Ok(needs_json(needs));
-            }
-            match lines {
-                Ok(Some(lines)) => lines,
-                Ok(None) => return Ok(said(Value::Null)),
-                Err(fault) => return Ok(faulted(fault)),
-            }
-        }
+        None => match made_anew(session, o, |session, opened, measure| {
+            Lines::of(session, opened, &card, measure)
+        })? {
+            Ok(lines) => lines,
+            Err(answer) => return Ok(answer),
+        },
     };
     let answer = match what {
         "connect" => lines.held(lines.end(o)?),

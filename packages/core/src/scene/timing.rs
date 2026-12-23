@@ -75,6 +75,8 @@ pub struct TimedMessage {
     pub from: String,
     pub to: String,
     pub text: String,
+    /// When it is sent.
+    pub at: f64,
     pub points: Vec<Point>,
     pub label_box: LaidBox,
 }
@@ -119,6 +121,9 @@ pub struct TimingLayout {
     pub messages: Vec<TimedMessage>,
     pub constraints: Vec<LaidConstraint>,
     pub axis: Axis,
+    /// `scale`: so many px a unit of time, ticks so many units apart.
+    pub unit: f64,
+    pub step: f64,
 }
 
 /// `TIMING`: between the cards and the bands, between the names of the states and the axis
@@ -526,6 +531,7 @@ pub fn timing_layout(input: &LifelinesOn<'_>, measure: LabelSize<'_>) -> TimingL
                     from: from.to_string(),
                     to: to.to_string(),
                     text: said.to_string(),
+                    at,
                     points,
                     label_box: LaidBox {
                         x: mx + SELF_WIDTH + OVER,
@@ -542,6 +548,7 @@ pub fn timing_layout(input: &LifelinesOn<'_>, measure: LabelSize<'_>) -> TimingL
                 from: from.to_string(),
                 to: to.to_string(),
                 text: said.to_string(),
+                at,
                 points: vec![Point { x: mx, y: y1 }, Point { x: mx, y: y2 }],
                 label_box: LaidBox {
                     x: mx + OVER + 2.0,
@@ -575,5 +582,7 @@ pub fn timing_layout(input: &LifelinesOn<'_>, measure: LabelSize<'_>) -> TimingL
             x2: axis_end,
             ticks,
         },
+        unit,
+        step,
     }
 }

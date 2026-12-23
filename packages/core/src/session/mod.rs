@@ -28,6 +28,7 @@ mod edit;
 mod icon_tools;
 mod import_diagram;
 mod import_sysml;
+mod item_drag;
 mod landing;
 mod lesson;
 pub mod look;
@@ -223,6 +224,8 @@ pub struct Session {
     pub(crate) look: look::Look,
     /// The lines that can be drawn from the card one is drawn from (`connect.rs`).
     lines: Option<connect::Lines>,
+    /// The message or the state change the hand has (`item_drag.rs`).
+    item: Option<item_drag::Dragged>,
     pub(crate) lesson: lesson::Lesson,
     /// The session as it was before the tool that runs, for one that changes it before it has all
     /// it needs; put back where it is to be asked again.
@@ -285,6 +288,7 @@ impl Session {
             platform: Platform::default(),
             look: look::Look::default(),
             lines: None,
+            item: None,
             lesson: lesson::Lesson::default(),
             before: None,
             told: None,
@@ -792,6 +796,7 @@ pub fn set_json(input: &str) -> String {
     let handle = settings.handle;
     with(handle, |session| {
         session.lines = None;
+        session.item = None;
         if let Some(view) = settings.view {
             session.view = view;
         }

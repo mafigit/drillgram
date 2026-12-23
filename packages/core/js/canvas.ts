@@ -653,6 +653,27 @@ export interface ConnectTarget {
   name: string
   kind: string
 }
+/** A message or a state change in the hand: taken at `from`, now at `to`, points of the diagram. */
+export interface ItemPull {
+  item: { type: 'message' | 'stateChange'; id: string }
+  from: CanvasPoint
+  to: CanvasPoint
+}
+/** What is shown of it: `by` how far it is drawn from where it stands, up or down over the rows (J107), left or right along the time (J115). */
+export interface ItemHeld {
+  by: CanvasPoint
+  /** It moved so little that letting go is a press. */
+  press?: true
+  /** The row (0 the first) or the time letting go takes it to; without, it goes back to where it is. */
+  lands?: number
+}
+/** What letting it go comes to: a press, which selects it; the change, while it is only said, or whether it was made; nothing where it goes back. */
+export interface ItemDropped {
+  press?: true
+  event?: object
+  moved?: boolean
+  refused?: string
+}
 /** The sizes of a card being resized that are those of cards nearby (J68). */
 export interface SameSizes {
   /** Whether its width, its height was another than the card's at any step yet: said again with the next (`changed`). */

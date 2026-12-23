@@ -7,7 +7,7 @@ import { TEXT_ROUNDS, canvasCore, measuredRuns, textRounds, tooMany } from './ca
 import type { CanvasExports } from './canvasCore'
 import { CoreError, crossingTo } from './crossing'
 import type { CoreSource } from './crossing'
-import type { CanvasBox, CanvasFocus, CardDrag, CardPull, CardResized, CardStep, CardsDropped, CardsHeld, ConnectTarget, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LineDropped, LineHeld, LinePull, LookStep, PressedKey, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
+import type { CanvasBox, CanvasFocus, CardDrag, CardPull, CardResized, CardStep, CardsDropped, CardsHeld, ConnectTarget, CoreCanvas, ItemDropped, ItemHeld, ItemPull, KeyAnswered, KeyOpen, KeyWhere, LineDropped, LineHeld, LinePull, LookStep, PressedKey, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
 import type { CorePictures } from './pictures'
 
 export { loadCanvasCore } from './canvasCore'
@@ -888,6 +888,14 @@ export interface CanvasSessions {
   connected(handle: number, line: LinePull | { card: string; onto: string }, at?: string, measure?: ClientMeasure): LineDropped | null | { unported: string }
   /** The cards "Connect to…" on a card lists, in the order they are drawn: every other one but the notes. `null` where the card has no "Connect to…": a note, and as `connect`. */
   connectTargets(handle: number, card: string, measure?: ClientMeasure): ConnectTarget[] | null | { unported: string }
+  /**
+   * What is shown of a message of a sequence diagram, or of a message or a state change of a timing
+   * diagram, while it is dragged (src/session/item_drag.rs). A step costs the same however many there
+   * are. `null` where none can be: not on the open view, a locked diagram. `measure` as `tool`'s.
+   */
+  dragItem(handle: number, pull: ItemPull, measure?: ClientMeasure): ItemHeld | null | { unported: string }
+  /** It is let go: with `at`, the client's clock, the change is made; without, it is only said. */
+  dropItem(handle: number, pull: ItemPull, at?: string, measure?: ClientMeasure): ItemDropped | null | { unported: string }
   /** Where the card of `event`, an `objectAdded` for the open view asked for nowhere in particular, goes so that it is seen (J124). */
   placeNew(handle: number, event: object, seen: SeenAsked, measure?: ClientMeasure): SeenPlace | { unported: string }
   /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */

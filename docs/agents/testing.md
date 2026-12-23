@@ -142,6 +142,23 @@ Every change is test-driven. No production code without a failing test that dema
    handle or a relationship line).
 3. Never by CSS class, DOM structure or position.
 
+### Which canvas
+
+The same journeys are played on whatever canvas shows the diagram (#119), so a journey does not
+know which one that is: it names no class of it and asks the page object for what a person sees.
+
+- `e2e/support/canvas.ts` is the one place that says what a canvas is made of: a list of its parts
+  (`CanvasParts`: a card, its shape, a line's path, its label, the empty ground, what "far out" is).
+  `TODAYS_CANVAS` says which one is there. Another canvas is another list, handed to the page object
+  (`new DiagramEditor(page, parts)`), not another journey.
+- `editor.zoom()`, `expectFarOut()`, `expectSelected(thing)`, `focusOnCanvas()`, `pathOf(line)`,
+  `labelOf(line)`, `shapeOf(card)`, `textOf(card)` and what stands beside them in `editor.ts` answer
+  the usual questions. What a canvas cannot answer by a selector is a method there too, with the
+  measure in it (`labelsUnderBadgesAndPanels`).
+- `src/lib/__tests__/journeysByMeaning.spec.ts` finds a file of `e2e` that names a part of the canvas
+  by its class. Its exceptions are listed there, each with the reason; today one, of J192, which asks
+  which canvas of the viewer it is on.
+
 ## Tools and commands
 
 - Unit and component tests use Vitest, with `@vue/test-utils` and jsdom for Vue components.

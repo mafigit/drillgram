@@ -378,7 +378,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   an arrow key move the selected cards a step of the grid (20), as the web's J174; VoiceOver's
   actions on a selected card: "Move left", "Move right", "Move up", "Move down", and on the one
   selected "Wider", "Narrower", "Taller", "Shorter". `MoveJourney` drags, pans, pulls and moves by
-  the keys on the iPad; a view fitted and untouched is fitted again after the change, so it
+  the keys on the iPad, and but for the keys on the iPhone too: there the inspector's sheet lies
+  over the card's lower corner where the view is fitted, so the journey puts it away before it
+  pulls a handle, as a person does; and every card tapped brings the sheet, which holds the keys
+  while it is up, the canvas (a UIKit view in SwiftUI) not getting them back after it. Shift and an
+  arrow key in the sheet would take them from its text fields, and an iPhone with a keyboard is
+  rare: the keys' test is written for the iPad (`XCTSkipUnless`); a view fitted and untouched is fitted again after the change, so it
   compares places in units of another card, not of the screen.
 - Undo and Redo (the bar, ⌘Z, ⇧⌘Z; `move_history`) are disabled while locked, at the floor of
   undo and at the end of the history, and say what they did in the history's words

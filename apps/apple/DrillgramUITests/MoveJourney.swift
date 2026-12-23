@@ -1,9 +1,9 @@
 import XCTest
 
-/// Moving and resizing cards (#105, the web's J26, J68, J174): a selected card is dragged and lands
-/// where the core lands it, on the grid; a finger on a card not selected pans; the handles of the
-/// selected card resize it; Shift and an arrow key move it a step. Each is one change of the
-/// history, undone in one step and said in its words.
+/// Moving and resizing cards (#105, the web's J26, J68, J174), on the iPad and the iPhone: a
+/// selected card is dragged and lands where the core lands it, on the grid; a finger on a card not
+/// selected pans; the handles of the selected card resize it; Shift and an arrow key move it a step
+/// (on the iPad). Each is one change of the history, undone in one step and said in its words.
 @MainActor final class MoveJourney: XCTestCase {
   let app = XCUIApplication()
 
@@ -38,6 +38,22 @@ import XCTest
   }
 
   func frame(_ element: XCUIElement) -> CGRect { element.frame }
+
+  /// On the phone the inspector comes as a sheet over the lower part of the canvas, where it may lie
+  /// over what is pulled next: it is pulled down by a finger held on its bar, once it stands still.
+  func putSheetAway() {
+    let sheet = app.navigationBars["Box"]
+    guard sheet.waitForExistence(timeout: 2) else { return }
+    var was = sheet.frame
+    let still = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      MainActor.assumeIsolated { let now = sheet.frame; defer { was = now }; return now == was }
+    }, object: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 5), .completed, "the sheet stands still")
+    let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    bar.press(forDuration: 0.1, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: app.windows.firstMatch.frame.maxY - sheet.frame.midY)))
+    let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: sheet)
+    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the sheet put away")
+  }
 
   /// A card's frame in units of Customer's card, from its top left: a view fitted and untouched is
   /// fitted again after a change, so places on the screen are not compared.
@@ -82,11 +98,14 @@ import XCTest
     XCTAssertFalse(app.buttons["Undo"].isEnabled, "no change was made")
   }
 
-  /// The handles of the selected card resize it, its sides landing on the grid.
+  /// The handles of the selected card resize it, its sides landing on the grid. On the phone the
+  /// inspector's sheet lies over the card's lower corner where the view is fitted: it is put away
+  /// first, as a person does to reach it.
   func testTheHandlesOfTheSelectedCardResizeIt() {
     edit()
     let ad = card("Ad Network")
     ad.tap()
+    if UIDevice.current.userInterfaceIdiom == .phone { putSheetAway() }
     let was = relative(ad)
     // The view is fitted far out (a card is some 40 points wide): a short pull is a long one on it.
     drag(ad, from: CGVector(dx: 1, dy: 1), by: CGVector(dx: 10, dy: 4))
@@ -101,8 +120,13 @@ import XCTest
     XCTAssertEqual(relative(ad).width, was.width, accuracy: 0.01)
   }
 
-  /// Shift and an arrow key move the selected card a step of the grid, as on the web (J174).
-  func testShiftAndAnArrowKeyMoveTheSelectedCard() {
+  /// Shift and an arrow key move the selected card a step of the grid, as on the web (J174). Written
+  /// for the iPad: on the iPhone every card tapped brings the inspector as a sheet, which holds the
+  /// keys while it is up, and the canvas (a UIKit view in SwiftUI) never gets them back after it;
+  /// Shift and an arrow key in the sheet would take them from its text fields, and an iPhone with a
+  /// keyboard is rare (2026-12-23).
+  func testShiftAndAnArrowKeyMoveTheSelectedCard() throws {
+    try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "on the iPhone the inspector's sheet holds the keys")
     edit()
     let ad = card("Ad Network")
     ad.tap()

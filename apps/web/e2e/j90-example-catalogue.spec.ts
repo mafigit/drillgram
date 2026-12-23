@@ -134,21 +134,20 @@ test('J90 An example goes onto no sequence diagram: its cards are lifelines', as
   expect(consoleErrors).toEqual([])
 })
 
-test('J90 Every example opens as a fit shows it, whole where its names read', async ({ page, editor, consoleErrors }) => {
-  await editor.open()
-  for (const [, examples] of CATALOGUE) {
-    for (const name of examples) {
-      const catalogue = await openCatalogue(page, editor)
-      await catalogue.getByRole('button', { name: `Add ${name}` }).click()
-      await expect(catalogue).toHaveCount(0)
-      await expect(editor.cards.first()).toBeVisible()
-      // Where the whole does not fit at a zoom whose names read, the part that does (#78).
-      await expect.poll(async () => editor.fitFaults(over(page, editor), await editor.groups.all()), name).toEqual([])
-      await expect(editor.boundaryConnectors, name).toHaveCount(0)
-      // Each into the empty workspace: undo takes it out again.
-      await editor.undo()
-      await expect(editor.cards).toHaveCount(0)
-    }
-  }
-  expect(consoleErrors).toEqual([])
-})
+// A test for each example: all of them in one took most of its time on a quiet machine, and more on a busy one.
+for (const name of CATALOGUE.flatMap(([, examples]) => examples)) {
+  test(`J90 The example ${name} opens as a fit shows it, whole where its names read`, async ({ page, editor, consoleErrors }) => {
+    await editor.open()
+    const catalogue = await openCatalogue(page, editor)
+    await catalogue.getByRole('button', { name: `Add ${name}` }).click()
+    await expect(catalogue).toHaveCount(0)
+    await expect(editor.cards.first()).toBeVisible()
+    // Where the whole does not fit at a zoom whose names read, the part that does (#78).
+    await expect.poll(async () => editor.fitFaults(over(page, editor), await editor.groups.all())).toEqual([])
+    await expect(editor.boundaryConnectors).toHaveCount(0)
+    // Undo takes it out of the empty workspace again.
+    await editor.undo()
+    await expect(editor.cards).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  })
+}

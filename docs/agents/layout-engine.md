@@ -136,6 +136,10 @@ done piece by piece.
   place is taken as it is. On a taken place a card without connections gets the nearest free
   one; a card with connections makes that one move around the wanted place, looking 40 px
   further than the nearest free place.
+  Its work grows along with the diagram (2026-12-23): a list of every card's own connections, as
+  the pipeline has it, where each place tried went over all of them for each card around it. The
+  recorded answers are the same, and `tests/snap_same_answers.rs` asks the `snap` of before beside
+  it, at 30,000 steps of cards drawn over seeded diagrams.
 - The router's visibility graph (`routing::ovg::build`): ports, the points a route may pass,
   tunnels between cards that face each other, and the free stretches between all of them. Checked
   against 480 recorded graphs.

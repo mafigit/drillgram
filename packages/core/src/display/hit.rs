@@ -219,10 +219,10 @@ fn part_of_card<'p>(card: &SceneCard, items: &'p [Item], at: Point) -> Option<Pa
         return on_it.then(Part::default);
     }
     let mut found = Part::default();
-    texts_at(items, at, &mut |text, by| {
+    texts_at(items, at, (true, true), &mut |text, by| {
         let link = text.links.iter().flatten().find(|link| {
             let from = by.left + link.x;
-            by.in_height && by.x >= from && by.x <= from + link.width
+            by.in_height && by.in_width && by.x >= from && by.x <= from + link.width
         });
         if let Some(link) = link {
             found = Part {
@@ -236,15 +236,23 @@ fn part_of_card<'p>(card: &SceneCard, items: &'p [Item], at: Point) -> Option<Pa
     Some(found)
 }
 
-/// A point as a text has it: how far along, where the text begins, and whether it is in its height.
+/// A point as a text has it: how far along, where the text begins, whether it is in its height, and
+/// whether what the text is cut to reaches so far along.
 struct By {
     x: f64,
     left: f64,
     in_height: bool,
+    in_width: bool,
 }
 
-/// Every text of these items with the point in its own coordinates.
-fn texts_at<'p>(items: &'p [Item], at: Point, each: &mut impl FnMut(&'p Item, By)) {
+/// Every text of these items with the point in its own coordinates. `seen`: whether the groups they
+/// are in show what is there, along and down; what is cut off is not pressed.
+fn texts_at<'p>(
+    items: &'p [Item],
+    at: Point,
+    seen: (bool, bool),
+    each: &mut impl FnMut(&'p Item, By),
+) {
     for item in items {
         if let Some(inner) = &item.items {
             let (from, scale) = (item.at.unwrap_or_default(), item.scale.unwrap_or(1.0));
@@ -252,16 +260,22 @@ fn texts_at<'p>(items: &'p [Item], at: Point, each: &mut impl FnMut(&'p Item, By
                 x: (at.x - from.x) / scale,
                 y: (at.y - from.y) / scale,
             };
-            texts_at(inner, own, each);
+            let seen = item.clip.as_ref().map_or(seen, |clip| {
+                let along = own.x >= clip.x && own.x <= clip.x + clip.width;
+                let down = own.y >= clip.y && own.y <= clip.y + clip.height;
+                (seen.0 && along, seen.1 && down)
+            });
+            texts_at(inner, own, seen, each);
         } else if item.kind == "text" {
             let room = text_room(item);
-            let in_height = at.y >= room.y && at.y <= room.y + room.height;
+            let in_height = seen.1 && at.y >= room.y && at.y <= room.y + room.height;
             each(
                 item,
                 By {
                     x: at.x,
                     left: room.x,
                     in_height,
+                    in_width: seen.0,
                 },
             );
         }

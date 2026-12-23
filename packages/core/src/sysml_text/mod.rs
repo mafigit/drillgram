@@ -22,6 +22,7 @@ use std::rc::Rc;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::from_text::from_text;
 use crate::model::Workspace;
 use cst::{Child, Offsets, ROOT};
 use document::{Document, parse};
@@ -68,7 +69,7 @@ fn no_text(error: &serde_json::Error) -> String {
 /// `{text, kerml?}` → `{tree, printed, elements}` (`parseSysml`), `{refused: {message, line, column,
 /// offset}}` (`SysmlSyntaxError`) or `{unported: why}`.
 pub fn read_json(input: &str) -> String {
-    let request: ReadRequest = match serde_json::from_str(input) {
+    let request: ReadRequest = match from_text(input) {
         Ok(request) => request,
         Err(error) => return no_text(&error),
     };
@@ -98,7 +99,7 @@ fn verdict_json(verdict: &Verdict) -> Value {
 /// for each filter given apart (null for one that does not read) and for each written in the text,
 /// each a verdict an element, in the order of the text: kept or not, or why it is undecided.
 pub fn judge_json(input: &str) -> String {
-    let request: ReadRequest = match serde_json::from_str(input) {
+    let request: ReadRequest = match from_text(input) {
         Ok(request) => request,
         Err(error) => return no_text(&error),
     };
@@ -152,7 +153,7 @@ pub fn view_edit_json(input: &str) -> String {
         view: String,
         change: Value,
     }
-    match serde_json::from_str::<Asked>(input) {
+    match from_text::<Asked>(input) {
         Ok(asked) => match views::edit(&asked.workspace, &asked.view, &asked.change) {
             Ok(edit) => edit.json().to_string(),
             Err(why) => json!({ "unported": why }).to_string(),
@@ -176,7 +177,7 @@ pub fn diagram_json(input: &str) -> String {
         #[serde(default)]
         context: Vec<String>,
     }
-    let asked: Asked = match serde_json::from_str(input) {
+    let asked: Asked = match from_text(input) {
         Ok(asked) => asked,
         Err(error) => return no_text(&error),
     };

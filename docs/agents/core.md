@@ -1786,6 +1786,11 @@ with, and some of it is large. In the small build that was 326 of 2,078 kB (57 o
 - *Reading a struct from a second source.* serde makes the reader of every struct again for each
   source. All are read from text, so one that must be read from a `Value` is read by way of its text
   (`js::read`), never with `serde_json::from_value`: one use of it costs up to 110 kB whole.
+- *Reading a struct from a list.* serde writes a second reader for every struct, which takes
+  `["a"]` for `{"id": "a"}`, and serde_json asks for it. So text is read with `from_text` (`src/from_text.rs`), never
+  with `serde_json::from_str`: a struct is asked for as a map there. 43 kB less (17 with gzip), of the full
+  build 71, and what the model refuses is refused. One struct read the other way brings the readers
+  of all that is in it back.
 - *An enum with a tag inside* (`#[serde(tag = …)]`, `flatten`, `untagged`) is kept in a form of
   serde's own first, a third source: 93 kB for the inputs of a log and the operations of a history.
   They are read as one struct of all their fields (`Written` in `workspace_log.rs`, `histories.rs`).

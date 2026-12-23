@@ -35,6 +35,7 @@ mod yaml;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::from_text::from_text;
 use crate::js::{inherited, value_string};
 use pattern::{begin, give_up, given_up, pattern};
 
@@ -125,7 +126,7 @@ fn js_string(value: Option<&Value>) -> String {
 /// `JSON.parse`: none for what is no JSON. What JavaScript reads and Rust does not hold (half of a
 /// character, a number beyond a double, more than 128 levels) gives the reading up.
 fn parse_json(text: &str) -> Option<Value> {
-    serde_json::from_str(text)
+    from_text(text)
         .map_err(|error| {
             let said = error.to_string();
             if [
@@ -206,7 +207,7 @@ fn quoted_start(text: &str) -> String {
 
 /// What is asked, or the answer to what cannot be.
 fn asked<T: for<'t> Deserialize<'t>>(input: &str) -> Result<T, String> {
-    serde_json::from_str(input).map_err(|error| {
+    from_text(input).map_err(|error| {
         let said = error.to_string();
         // Half of a character of two, which JavaScript's text may hold.
         if said.contains("surrogate") || said.contains("unexpected end of hex escape") {

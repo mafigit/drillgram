@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::event::NotApplied;
+use crate::from_text::from_text;
 use crate::history::History;
 use crate::js;
 use crate::model::Workspace;
@@ -50,7 +51,7 @@ struct Opened {
 
 /// `{base?}` → `{handle}`: `startHistory(base)`.
 pub fn open_json(input: &str) -> String {
-    match serde_json::from_str::<Opened>(input) {
+    match from_text::<Opened>(input) {
         Ok(Opened { base }) => {
             let history = base.map_or_else(History::empty, History::start);
             json!({ "handle": keep(history) }).to_string()
@@ -76,7 +77,7 @@ pub fn adopt_json(input: &str) -> String {
         log,
         cursor,
         comments,
-    } = match serde_json::from_str(input) {
+    } = match from_text(input) {
         Ok(adopted) => adopted,
         Err(why) => return error(format!("no history to adopt: {why}")),
     };
@@ -94,7 +95,7 @@ struct Handle {
 
 /// `{handle}` → `{handle}`: a copy, to change while the one it came from stays.
 pub fn fork_json(input: &str) -> String {
-    let Ok(Handle { handle }) = serde_json::from_str(input) else {
+    let Ok(Handle { handle }) = from_text(input) else {
         return error("no handle");
     };
     match with(handle, |history| history.clone()) {
@@ -105,7 +106,7 @@ pub fn fork_json(input: &str) -> String {
 
 /// `{handle}` → `{}`: the history is let go of.
 pub fn free_json(input: &str) -> String {
-    let Ok(Handle { handle }) = serde_json::from_str(input) else {
+    let Ok(Handle { handle }) = from_text(input) else {
         return error("no handle");
     };
     HISTORIES.with_borrow_mut(|all| {
@@ -196,7 +197,7 @@ impl Written {
 /// `{handle, op, …}` → `{entry?}` (the history changed in place; no entry: it did not change),
 /// `{unported}` or `{odd}` (it is as it was).
 pub fn do_json(input: &str) -> String {
-    let written = serde_json::from_str::<Written>(input).map_err(|why| why.to_string());
+    let written = from_text::<Written>(input).map_err(|why| why.to_string());
     let (handle, operation) = match written.and_then(|w| Ok((w.handle, w.operation()?))) {
         Ok(done) => done,
         Err(why) => return error(format!("no operation: {why}")),
@@ -241,7 +242,7 @@ struct Viewed {
 /// `{handle, from?}` → `{cursor, length, log, comments, undoFloor, workspace}`: what the editor
 /// shows of it, the log from the entry `from` on and how long it is.
 pub fn view_json(input: &str) -> String {
-    let Ok(Viewed { handle, from }) = serde_json::from_str(input) else {
+    let Ok(Viewed { handle, from }) = from_text(input) else {
         return error("no handle");
     };
     with(handle, |history| {

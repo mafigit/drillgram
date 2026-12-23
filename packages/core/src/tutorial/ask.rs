@@ -11,6 +11,7 @@ use super::progress::run_checks;
 use super::quiz::{Answer, grade};
 use crate::boxes::unported;
 use crate::event::{Applied, NotApplied};
+use crate::from_text::from_text;
 use crate::model::Workspace;
 
 #[derive(Deserialize)]
@@ -44,7 +45,7 @@ struct Asked {
 /// `{unported}`, `{wants: [{want: "courses"}]}` or `{error}`.
 pub fn step_json(input: &str) -> String {
     let error = |why: String| json!({ "error": why }).to_string();
-    let mut asked: Asked = match serde_json::from_str(input) {
+    let mut asked: Asked = match from_text(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no step to ask after: {why}")),
     };

@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::boxes::{object, open_view, step_ends};
 use crate::event::{Applied, NotApplied};
 use crate::events::apply_event;
+use crate::from_text::from_text;
 use crate::js;
 use crate::model::{View, Workspace};
 
@@ -321,7 +322,7 @@ struct Asked {
 
 /// `{workspace, event}` → `words`; `{error}` for a request that is none.
 pub fn words_json(input: &str) -> String {
-    match serde_json::from_str::<Asked>(input) {
+    match from_text::<Asked>(input) {
         Ok(Asked { workspace, event }) => words(&workspace, &event).to_string(),
         Err(why) => {
             json!({ "error": format!("the request is no workspace and event: {why}") }).to_string()

@@ -19,6 +19,7 @@ use super::changes::{Changes, Gone, Put, changes_of, reaches};
 use super::levels::{Level, level_at, piece_at};
 use super::picture::{Area, Drawn, Picture, Piece, picture_of_view};
 use super::{Arrowhead, Measure};
+use crate::from_text::from_text;
 use crate::model::{TagGroup, Workspace};
 use crate::session::read::with_scene_input;
 use crate::session::{Opened, Session};
@@ -174,7 +175,7 @@ fn error(text: impl std::fmt::Display) -> String {
 /// picture since it was kept last, all of it where it is new. `{needs}`, `{unported}` and `{error}`
 /// leave it as it was.
 pub fn keep_json(input: &str) -> String {
-    let asked: Asked = match serde_json::from_str(input) {
+    let asked: Asked = match from_text(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no picture to keep: {why}")),
     };
@@ -401,7 +402,7 @@ struct PiecesAnswer<'p> {
 /// `{handle, area?, ids?, zoom?}` → `{level, pieces}`: the pieces of a kept picture that paint in
 /// an area, of those ids, from back to front, as they are drawn at the zoom.
 pub fn pieces_json(input: &str) -> String {
-    let asked: Pieces = match serde_json::from_str(input) {
+    let asked: Pieces = match from_text(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no pieces of a picture: {why}")),
     };
@@ -434,7 +435,7 @@ struct Handle {
 
 /// `{handle}` → `{}`: the picture is let go of.
 pub fn free_json(input: &str) -> String {
-    let Ok(Handle { handle }) = serde_json::from_str(input) else {
+    let Ok(Handle { handle }) = from_text(input) else {
         return error("no handle");
     };
     KEPT.with_borrow_mut(|all| {

@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::from_text::from_text;
 use crate::steps;
 
 /// The room, or the host, gave no answer in this time: it is not there.
@@ -355,7 +356,7 @@ fn outputs(room: &mut Room) -> Value {
 
 /// `{as, now, …}` → `{room, outputs}`.
 pub fn open_json(input: &str) -> String {
-    let opening: Opening = match serde_json::from_str(input) {
+    let opening: Opening = match from_text(input) {
         Ok(opening) => opening,
         Err(why) => return error(why),
     };
@@ -402,7 +403,7 @@ pub fn open_json(input: &str) -> String {
 
 /// `{room, now, input}` → `{outputs}`.
 pub fn give_json(input: &str) -> String {
-    let given: Given = match serde_json::from_str(input) {
+    let given: Given = match from_text(input) {
         Ok(given) => given,
         Err(why) => return error(why),
     };
@@ -423,7 +424,7 @@ fn with(number: usize, act: impl FnOnce(&mut Room) -> Value) -> String {
 /// `{room}` → `{seat, direct, relayed}`: this client's seat, and the seats it talks to directly
 /// and through the room; of a room by account.
 pub fn ways_json(input: &str) -> String {
-    let handle: Handle = match serde_json::from_str(input) {
+    let handle: Handle = match from_text(input) {
         Ok(handle) => handle,
         Err(why) => return error(why),
     };
@@ -438,7 +439,7 @@ pub fn ways_json(input: &str) -> String {
 
 /// `{room}` → `{}`. Its sockets, connections and waits are the client's to close.
 pub fn free_json(input: &str) -> String {
-    match serde_json::from_str::<Handle>(input) {
+    match from_text::<Handle>(input) {
         Ok(handle) => {
             let gone = ROOMS.with_borrow_mut(|all| all.get_mut(handle.room).and_then(Option::take));
             drop(gone);
@@ -473,7 +474,7 @@ enum Rule {
 
 /// `{op, …}` → its answer.
 pub fn rule_json(input: &str) -> String {
-    match serde_json::from_str(input) {
+    match from_text(input) {
         Ok(Rule::TidyName { typed }) => json!(said::tidy_name(typed.as_deref())),
         Ok(Rule::SelectionsShown(asked)) => said::selections_shown(&asked),
         Ok(Rule::IsRoom { name }) => json!(meeting::is_room(&name)),
@@ -485,7 +486,7 @@ pub fn rule_json(input: &str) -> String {
 
 /// `{room, seats, from, text}` → the first step of a work, or what came of it: `{do: "effects"}`.
 pub fn heard_json(input: &str) -> String {
-    match serde_json::from_str(input) {
+    match from_text(input) {
         Ok(told) => steps::begin(|client| meeting::heard(client, told)).to_string(),
         Err(why) => error(why),
     }

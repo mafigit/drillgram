@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::boxes::{self, PointArg};
 use crate::event::{Applied, NotApplied};
 use crate::frames;
+use crate::from_text::from_text;
 use crate::loaded;
 use crate::model::{
     Connection, ModelObject, Point, ROOT_VIEW_ID, Record, View, ViewGroup, Workspace,
@@ -149,7 +150,7 @@ impl Builder {
     /// A new object on a view at a place; `details` as JSON.
     fn add(&mut self, view: Made, kind: &str, name: &str, at: (f64, f64), details: &str) -> Made {
         self.take(&|ws, made| {
-            let details = serde_json::from_str(details).map_err(|_| refused(name))?;
+            let details = from_text(details).map_err(|_| refused(name))?;
             add(ws, &made[view.0], kind, name, at, &details).map(Some)
         })
     }
@@ -182,7 +183,7 @@ impl Builder {
     /// A step of a flow along a connection; `details` as JSON.
     fn step(&mut self, flow: Made, connection: Made, text: &str, details: &str) {
         self.take(&|ws, made| {
-            let details = serde_json::from_str(details).map_err(|_| refused(text))?;
+            let details = from_text(details).map_err(|_| refused(text))?;
             step(ws, &made[flow.0], &made[connection.0], text, &details).map(|()| None)
         });
     }

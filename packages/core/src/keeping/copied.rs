@@ -5,6 +5,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::from_text::from_text;
 use crate::steps::{self, Client, Done, Stop};
 use crate::workspace_file::since_cleared;
 
@@ -110,7 +111,7 @@ async fn copied(client: Client, open: Option<String>) -> Done<Value> {
 /// `{open?}` → the first step, or what came of it: `{do: "copied", open}` with the id the open
 /// workspace has in the folder, or `{do: "refused", why}`.
 pub fn copy_json(input: &str) -> String {
-    match serde_json::from_str::<Asked>(input) {
+    match from_text::<Asked>(input) {
         Ok(asked) => steps::begin(|client| copied(client, asked.open)).to_string(),
         Err(why) => json!({ "error": why.to_string() }).to_string(),
     }

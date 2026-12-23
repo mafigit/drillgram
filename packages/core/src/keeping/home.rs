@@ -12,6 +12,7 @@ use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
 use super::time;
+use crate::from_text::from_text;
 use crate::js;
 use crate::steps::{self, Client, Done, Stop};
 
@@ -306,7 +307,7 @@ async fn answered(client: Client, asked: Asked) -> Done<Value> {
 
 /// `{op, …}` → the first step, or the answer.
 pub fn home_json(input: &str) -> String {
-    match serde_json::from_str::<Asked>(input) {
+    match from_text::<Asked>(input) {
         Ok(asked) => steps::begin(|client| answered(client, asked)).to_string(),
         Err(why) => json!({ "error": format!("no list of Home: {why}") }).to_string(),
     }

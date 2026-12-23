@@ -23,6 +23,7 @@ use serde_json::{Map, Value, json};
 use crate::boxes::open_view;
 use crate::event::{Applied, NotApplied};
 use crate::events::apply_event;
+use crate::from_text::from_text;
 use crate::history::{History, MAX_LOG};
 use crate::js;
 use crate::model::Workspace;
@@ -1266,7 +1267,7 @@ fn refused(answer: &mut Map<String, Value>, why: NotApplied) {
 /// `{who?, head, entries, waiting?: {after, entries}}` → `{log, shown, outputs, writing, looking}`
 /// or `{unported}`.
 pub fn open_json(input: &str) -> String {
-    let opening: Opening = match serde_json::from_str(input) {
+    let opening: Opening = match from_text(input) {
         Ok(opening) => opening,
         Err(why) => return error(format!("no log to open: {why}")),
     };
@@ -1305,7 +1306,7 @@ struct Given {
 
 /// `{log, input}` → `{outputs, writing, looking, odd?, unported?}`.
 pub fn give_json(input: &str) -> String {
-    let given = serde_json::from_str(input).map_err(|why| why.to_string());
+    let given = from_text(input).map_err(|why| why.to_string());
     let (log, input) = match given.and_then(|Given { log, input }| Ok((log, input.input()?))) {
         Ok(given) => given,
         Err(why) => return error(format!("no input of a log: {why}")),
@@ -1325,7 +1326,7 @@ struct At {
 
 /// `{log, at}` → the workspace after `at` changes of the history shown.
 pub fn state_json(input: &str) -> String {
-    let Ok(At { log, at }) = serde_json::from_str(input) else {
+    let Ok(At { log, at }) = from_text(input) else {
         return error("no log and place");
     };
     with(log, |log| {
@@ -1347,7 +1348,7 @@ struct Stretch {
 /// in words (`describe::words`): each on what the one before it left, so a stretch costs one state
 /// and its changes, not the states of all before.
 pub fn words_json(input: &str) -> String {
-    let Ok(Stretch { log, from, to }) = serde_json::from_str(input) else {
+    let Ok(Stretch { log, from, to }) = from_text(input) else {
         return error("no log and stretch");
     };
     with(log, |log| {
@@ -1375,7 +1376,7 @@ struct Trial {
 /// as it would be, where there is one then; with `words`, what it would be called. `{odd}` or
 /// `{unported}` for one that would not be made.
 pub fn try_json(input: &str) -> String {
-    let trial = match serde_json::from_str(input) {
+    let trial = match from_text(input) {
         Ok(trial) => trial,
         Err(why) => return error(format!("no change to try: {why}")),
     };
@@ -1417,7 +1418,7 @@ struct Views {
 /// shown (`openView`), as the change of a workspace says it; it stays as it is. `{odd}` or
 /// `{unported}` where one cannot be opened.
 pub fn opened_json(input: &str) -> String {
-    let Ok(Views { log, views }) = serde_json::from_str(input) else {
+    let Ok(Views { log, views }) = from_text(input) else {
         return error("no log and views");
     };
     with(log, |log| {
@@ -1444,7 +1445,7 @@ pub fn opened_json(input: &str) -> String {
 
 /// `{log}` → `{}`: the log is let go of.
 pub fn free_json(input: &str) -> String {
-    let Ok(At { log, .. }) = serde_json::from_str(input) else {
+    let Ok(At { log, .. }) = from_text(input) else {
         return error("no log");
     };
     LOGS.with_borrow_mut(|all| {

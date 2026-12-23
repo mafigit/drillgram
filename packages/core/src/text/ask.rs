@@ -22,6 +22,7 @@ use super::itemise::{Source, blanks, runs};
 use super::measure::{ClientWidths, Measure};
 use super::roles::{Family, Role};
 use super::wrap::{truncate, wrap};
+use crate::from_text::from_text;
 
 /// How many widths of the client the core keeps at most; past it, it forgets them all first.
 const KEPT: usize = 100_000;
@@ -151,7 +152,7 @@ pub fn needs_json(needs: Vec<(Role, String)>) -> String {
 
 /// `{asks, widths?, forget?}` → `{answers}`, `{needs}` or `{error}`.
 pub fn layout_json(input: &str) -> String {
-    let request: Request = match serde_json::from_str(input) {
+    let request: Request = match from_text(input) {
         Ok(request) => request,
         Err(error) => {
             return json!({ "error": format!("the request is no asks and widths: {error}") })

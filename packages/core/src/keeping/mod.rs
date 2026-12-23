@@ -17,6 +17,7 @@ pub mod time;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use crate::from_text::from_text;
 use crate::js;
 use crate::steps::{self, Client, Done, Stop};
 
@@ -277,7 +278,7 @@ async fn answered(client: Client, asked: Asked) -> Done<Value> {
 
 /// `{in, method, path, body?, id}` → the first step, or the answer.
 pub fn ask_json(input: &str) -> String {
-    match serde_json::from_str::<Asked>(input) {
+    match from_text::<Asked>(input) {
         Ok(asked) => steps::begin(|client| answered(client, asked)).to_string(),
         Err(why) => json!({ "error": format!("no request: {why}") }).to_string(),
     }
@@ -310,7 +311,7 @@ enum Rule {
 
 /// `{op, …}` → its answer, or null.
 pub fn rule_json(input: &str) -> String {
-    let rule = match serde_json::from_str(input) {
+    let rule = match from_text(input) {
         Ok(rule) => rule,
         Err(why) => return json!({ "error": format!("no rule: {why}") }).to_string(),
     };
@@ -333,7 +334,7 @@ pub fn rule_json(input: &str) -> String {
 
 /// What was written as an outbox, null for anything else: then nothing waits.
 fn outbox(text: &str) -> Value {
-    let kept: Option<Map<String, Value>> = serde_json::from_str(text).ok();
+    let kept: Option<Map<String, Value>> = from_text(text).ok();
     let kept = kept.filter(|kept| {
         kept.get("after").is_some_and(Value::is_number)
             && kept.get("entries").is_some_and(Value::is_array)

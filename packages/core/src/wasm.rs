@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::boundary::ask;
 pub use crate::boundary::*;
+use crate::from_text::from_text;
 use crate::model::Workspace;
 
 #[cfg(feature = "full")]
@@ -25,7 +26,7 @@ struct BoxShapeRequest {
 /// `{shape, width, height}` → the drawing of a box of that shape (`boxShape`, #116), `null` for a
 /// shape the reference does not know, or `{error}`.
 pub fn box_shape_json(input: &str) -> String {
-    match serde_json::from_str::<BoxShapeRequest>(input) {
+    match from_text::<BoxShapeRequest>(input) {
         Ok(request) => serde_json::to_string(&crate::scene::shapes::box_shape(
             &request.shape,
             request.width,
@@ -49,7 +50,7 @@ struct LinesRequest {
 /// `{workspace, view, hidden}` → the lines the view shows (`linesOfView`, #116), the workspace with
 /// the view opened, or `{error}`: also for a view that is not there, as the reference throws.
 pub fn lines_of_view_json(input: &str) -> String {
-    match serde_json::from_str::<LinesRequest>(input) {
+    match from_text::<LinesRequest>(input) {
         Ok(request) if crate::boxes::find_view(&request.workspace, &request.view).is_none() => {
             json!({ "error": format!("linesOfView: no view {}", request.view) }).to_string()
         }
@@ -239,7 +240,7 @@ fn measured_answer(
 /// a run no font of it draws; `{unported: why}` for a view the core does not draw yet, `{error}` for
 /// a request it cannot read.
 pub fn scene_of_view_json(input: &str) -> String {
-    let request = match serde_json::from_str::<SceneRequest>(input) {
+    let request = match from_text::<SceneRequest>(input) {
         Ok(request) => request,
         Err(error) => {
             return json!({ "error": format!("the request is no workspace and view: {error}") })
@@ -361,7 +362,7 @@ pub fn picture_json(input: &str) -> String {
 }
 
 fn drawn_json(input: &str, wanted: Wanted) -> String {
-    let request = match serde_json::from_str::<DisplayRequest>(input) {
+    let request = match from_text::<DisplayRequest>(input) {
         Ok(request) => request,
         Err(error) => {
             return json!({ "error": format!("the request is no workspace and view: {error}") })
@@ -451,7 +452,7 @@ pub fn text_blocks_json(input: &str) -> String {
     struct Asked {
         text: String,
     }
-    match serde_json::from_str::<Asked>(input) {
+    match from_text::<Asked>(input) {
         Ok(asked) => crate::markdown::blocks_json(&crate::markdown::read(&asked.text)).to_string(),
         Err(error) => json!({ "error": format!("the request is no text: {error}") }).to_string(),
     }
@@ -463,7 +464,7 @@ pub fn plain_lines_json(input: &str) -> String {
     struct Asked {
         text: String,
     }
-    match serde_json::from_str::<Asked>(input) {
+    match from_text::<Asked>(input) {
         Ok(asked) => json!(crate::display::markdown::plain_lines(&asked.text)).to_string(),
         Err(error) => json!({ "error": format!("the request is no text: {error}") }).to_string(),
     }

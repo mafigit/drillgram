@@ -30,6 +30,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::frames::Rect;
+use crate::from_text::from_text;
 use crate::model::{Point, Size};
 use crate::text::Measure;
 use camera::{Limits, MinimapAsked, Padding};
@@ -67,9 +68,7 @@ pub(crate) struct Said(Map<String, Value>);
 
 impl Said {
     pub(crate) fn read(input: &str) -> Result<Said, String> {
-        serde_json::from_str(input)
-            .map(Said)
-            .map_err(|why| why.to_string())
+        from_text(input).map(Said).map_err(|why| why.to_string())
     }
 
     /// A field that must be there.

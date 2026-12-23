@@ -5,6 +5,7 @@
 
 use crate::boxes::{ELEMENT_KINDS, can_be_external, can_have_shape, find_view, has_technology};
 use crate::event::Applied;
+use crate::from_text::from_text;
 use crate::model::Workspace;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -204,7 +205,7 @@ struct KindAsked {
 
 /// `{kind}` → `{technology, language, instances, external, shape}`, or `{refused}` for no kind.
 pub fn kind_details_json(input: &str) -> String {
-    match serde_json::from_str::<KindAsked>(input) {
+    match from_text::<KindAsked>(input) {
         Ok(KindAsked { kind }) if ELEMENT_KINDS.contains(&kind.as_str()) => {
             serde_json::to_string(&kind_details(&kind)).expect("details are JSON")
         }
@@ -225,7 +226,7 @@ struct DeletingAsked {
 /// `{workspace, view, objects}` → `{impact, text?}`: what "Delete" on those cards of the view takes
 /// with it and its words; `{unported}` where the core does not take the cards off as the reference.
 pub fn deletion_impact_json(input: &str) -> String {
-    let asked: DeletingAsked = match serde_json::from_str(input) {
+    let asked: DeletingAsked = match from_text(input) {
         Ok(asked) => asked,
         Err(error) => {
             return json!({ "error": format!("the request is no workspace, view and cards: {error}") })
@@ -255,7 +256,7 @@ struct TextAsked {
 
 /// `{impact, cards}` → the words, or null where it takes nothing with it.
 pub fn impact_text_json(input: &str) -> String {
-    match serde_json::from_str::<TextAsked>(input) {
+    match from_text::<TextAsked>(input) {
         Ok(asked) => json!(impact_text(&asked.impact, asked.cards)).to_string(),
         Err(error) => json!({ "error": format!("the request is no impact: {error}") }).to_string(),
     }

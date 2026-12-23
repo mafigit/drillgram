@@ -16,6 +16,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+use crate::from_text::from_text;
+
 /// Why a work ends without what it was to give.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stop {
@@ -137,7 +139,7 @@ pub fn give_json(input: &str) -> String {
     let Given {
         work: number,
         given,
-    } = match serde_json::from_str(input) {
+    } = match from_text(input) {
         Ok(given) => given,
         Err(why) => return error(format!("no answer to a step: {why}")),
     };
@@ -158,7 +160,7 @@ pub fn give_json(input: &str) -> String {
 
 /// `{work}` → `{}`: a work whose client could not do a step is let go of.
 pub fn free_json(input: &str) -> String {
-    let Ok(Given { work, .. }) = serde_json::from_str(input) else {
+    let Ok(Given { work, .. }) = from_text(input) else {
         return error("no work");
     };
     let gone = WORKS.with_borrow_mut(|all| all.get_mut(work).and_then(Option::take));

@@ -17,6 +17,7 @@ use crate::between::{Between, Way};
 use crate::comments::apply_comment;
 use crate::event::{Applied, NotApplied};
 use crate::events::apply_event;
+use crate::from_text::from_text;
 use crate::js;
 use crate::loaded;
 use crate::model::Workspace;
@@ -575,7 +576,7 @@ impl History {
 
     /// `parseHistory`: a saved history, its log replayed.
     pub fn parse(text: &str) -> Result<History, Unread> {
-        let Ok(value) = serde_json::from_str::<Value>(text) else {
+        let Ok(value) = from_text::<Value>(text) else {
             return Err(Unread::Refused("Not a history: invalid JSON"));
         };
         let field = |key: &str| value.as_object().and_then(|fields| fields.get(key));

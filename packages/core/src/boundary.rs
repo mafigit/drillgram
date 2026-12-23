@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 
 use crate::event::NotApplied;
 use crate::events::{PORTED, apply_event};
+use crate::from_text::from_text;
 use crate::history::{History, Unread};
 use crate::model::Workspace;
 
@@ -65,7 +66,7 @@ struct ApplyRequest {
 
 /// `{workspace, event}` → `{workspace}`, `{same: true}`, `{unported: kind}`, `{odd: why}` or `{error}`.
 pub fn apply_json(input: &str) -> String {
-    let request: ApplyRequest = match serde_json::from_str(input) {
+    let request: ApplyRequest = match from_text(input) {
         Ok(request) => request,
         Err(error) => {
             return json!({ "error": format!("the request is no workspace and event: {error}") })
@@ -84,7 +85,7 @@ pub fn apply_json(input: &str) -> String {
 
 /// A workspace read and written again: what the core keeps of it.
 pub fn roundtrip_json(input: &str) -> String {
-    match serde_json::from_str::<Workspace>(input) {
+    match from_text::<Workspace>(input) {
         Ok(ws) => serde_json::to_string(&ws).expect("a workspace is JSON"),
         Err(error) => json!({ "error": format!("no workspace: {error}") }).to_string(),
     }
@@ -114,7 +115,7 @@ fn whole(history: &mut History) -> Value {
 /// `{base?, entries}` → `{history}` (what `replay` adds the entries up to, from the history
 /// started at the base), `{unported: why}` or `{error}`.
 pub fn replay_json(input: &str) -> String {
-    let request: ReplayRequest = match serde_json::from_str(input) {
+    let request: ReplayRequest = match from_text(input) {
         Ok(request) => request,
         Err(error) => {
             return json!({ "error": format!("the request is no base and entries: {error}") })
@@ -142,7 +143,7 @@ struct LandscapeRequest {
 /// `{base?, entries, workspace, name}` → `{source}` (`landscapeOf` of what the log of that other
 /// workspace adds up to now, J99), `{unported: why}` or `{error}`.
 pub fn landscape_of_json(input: &str) -> String {
-    let request: LandscapeRequest = match serde_json::from_str(input) {
+    let request: LandscapeRequest = match from_text(input) {
         Ok(request) => request,
         Err(error) => {
             return json!({ "error": format!("the request is no log of a named workspace: {error}") })
@@ -182,7 +183,7 @@ struct DrillRequest {
 
 /// `{workspace, view, box}` → `{workspace, viewId}` (`drillDown`), `{none: true}`, `{unported}` or `{error}`.
 pub fn drill_down_json(input: &str) -> String {
-    let request: DrillRequest = match serde_json::from_str(input) {
+    let request: DrillRequest = match from_text(input) {
         Ok(request) => request,
         Err(error) => return json!({ "error": format!("the request is no workspace, view and box: {error}") }).to_string(),
     };
@@ -206,7 +207,7 @@ struct ViewRequest {
 
 /// `{workspace, view}` → `[{viewId, label}]` (`breadcrumb`) or `{error}`.
 pub fn breadcrumb_json(input: &str) -> String {
-    match serde_json::from_str::<ViewRequest>(input) {
+    match from_text::<ViewRequest>(input) {
         Ok(request) => serde_json::to_string(&crate::navigate::breadcrumb(
             &request.workspace,
             &request.view,

@@ -201,6 +201,7 @@ where
     Request: serde::de::DeserializeOwned,
     Response: serde::Serialize,
 {
+    // Not `from_text`: what is no request is refused in the engine's words, and this is not in the small build.
     let asked = serde_json::from_str::<Request>(input)
         .map_err(|why| Failed::Said(format!("not {what} request: {why}")));
     match asked.and_then(ask) {

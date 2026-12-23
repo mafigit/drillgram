@@ -11,6 +11,7 @@ use super::parse::{
     Context, Document, Id, Item, Node, Problem, Unread, Variable, parse_document, parse_expression,
 };
 use super::value::Value;
+use crate::from_text::from_text;
 use crate::model::Workspace;
 
 #[derive(Deserialize)]
@@ -77,7 +78,7 @@ fn evaluated(host: &Host, world: World, ask: &Ask) -> Result<Json, Stop> {
 
 /// A question of OCL (`{op, …}`) to its answer, as `js/index.ts` says them (`CoreOcl`).
 pub fn ocl_json(input: &str) -> String {
-    let question: Question = match serde_json::from_str(input) {
+    let question: Question = match from_text(input) {
         Ok(question) => question,
         Err(error) => {
             return json!({ "error": format!("the request is no question of OCL: {error}") })
@@ -376,5 +377,5 @@ fn expression_json(document: &Document, root: Id) -> String {
 
 /// A number as `JSON.stringify` writes it: a whole one without its point, null where there is none.
 fn whole(n: f64) -> Json {
-    serde_json::from_str(&crate::js::number_string(n)).unwrap_or(Json::Null)
+    from_text(&crate::js::number_string(n)).unwrap_or(Json::Null)
 }

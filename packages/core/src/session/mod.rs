@@ -47,6 +47,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::event::NotApplied;
+use crate::from_text::from_text;
 use crate::history::{AGENT, History};
 use crate::model::{View, Workspace};
 use crate::scene::frames::Routes;
@@ -631,7 +632,7 @@ struct Opening {
 /// keeps the entries of the log that what is done on it makes (`session_noted`), for a client
 /// that writes them where the history came from, a workspace's file.
 pub fn open_json(input: &str) -> String {
-    let opening: Opening = match serde_json::from_str(input) {
+    let opening: Opening = match from_text(input) {
         Ok(opening) => opening,
         Err(why) => return error(format!("no session to open: {why}")),
     };
@@ -662,7 +663,7 @@ struct Handle {
 
 /// `{handle}` → `{}`: the session is let go of.
 pub fn free_json(input: &str) -> String {
-    let Ok(Handle { handle }) = serde_json::from_str(input) else {
+    let Ok(Handle { handle }) = from_text(input) else {
         return error("no handle");
     };
     SESSIONS.with_borrow_mut(|all| {
@@ -684,7 +685,7 @@ struct NotedAsked {
 /// opened with `notes` made since it was last asked, the oldest first and as many as there are
 /// ids, each with one of them; `left`, how many are still to be asked for.
 pub fn noted_json(input: &str) -> String {
-    let Ok(NotedAsked { handle, ids }) = serde_json::from_str(input) else {
+    let Ok(NotedAsked { handle, ids }) = from_text(input) else {
         return error("no handle");
     };
     with(handle, |session| {
@@ -742,7 +743,7 @@ struct Settings {
 /// `{handle, view?, lens?, notesHidden?, locked?, platform?}` → `{}`: what is given is set, what
 /// is left out stays.
 pub fn set_json(input: &str) -> String {
-    let settings: Settings = match serde_json::from_str(input) {
+    let settings: Settings = match from_text(input) {
         Ok(settings) => settings,
         Err(why) => return error(format!("no settings: {why}")),
     };
@@ -797,7 +798,7 @@ struct StateAsked {
 /// `{handle, from?}` → `{view, cursor, length, log, comments, undoFloor, workspace}`: what it holds
 /// now, the log from the entry `from` on, the workspace where the history is.
 pub fn state_json(input: &str) -> String {
-    let Ok(StateAsked { handle, from }) = serde_json::from_str(input) else {
+    let Ok(StateAsked { handle, from }) = from_text(input) else {
         return error("no handle");
     };
     with(handle, |session| {
@@ -826,7 +827,7 @@ pub fn state_json(input: &str) -> String {
 /// `viewTitle`), the way down to it, how the reader looks at it, and the boxes their tags leave out
 /// (`hiddenOf`), in the workspace's order; the camera and the selection (`look.rs`). `{unported}` where the core does not open the view.
 pub fn shown_json(input: &str) -> String {
-    let Ok(Handle { handle }) = serde_json::from_str(input) else {
+    let Ok(Handle { handle }) = from_text(input) else {
         return error("no handle");
     };
     with(handle, |session| {
@@ -875,7 +876,7 @@ struct EventAsked {
 /// Delete), recorded as the session records a tool's change (`commit`: a person's where the session
 /// says so). What the reducer makes nothing of is `{changed: false}`, nothing logged.
 pub fn event_json(input: &str) -> String {
-    let asked: EventAsked = match serde_json::from_str(input) {
+    let asked: EventAsked = match from_text(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no event to apply: {why}")),
     };
@@ -921,7 +922,7 @@ struct ToolAsked {
 /// session is as it was; or `{error}`. A tool of the tutorials says beside `answer` or `refused`
 /// what the client is to keep and show (`tutorials`, `lesson.rs`).
 pub fn tool_json(input: &str) -> String {
-    let mut asked: ToolAsked = match serde_json::from_str(input) {
+    let mut asked: ToolAsked = match from_text(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no tool to run: {why}")),
     };

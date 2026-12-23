@@ -3,6 +3,8 @@
 
 use std::cmp::Ordering;
 
+use crate::from_text::from_text;
+
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -10,7 +12,7 @@ use serde_json::Value;
 /// by way of its text: `serde_json::from_value` needs a second reader of every struct it is asked
 /// for, 110 kB of the small build for the two places that ask.
 pub fn read<T: DeserializeOwned>(value: &Value) -> Option<T> {
-    serde_json::from_str(&value.to_string()).ok()
+    from_text(&value.to_string()).ok()
 }
 
 /// Sorts a list, what is alike as it stood (JavaScript's `sort`). One sort of places does it for
@@ -260,7 +262,7 @@ pub enum Unparsed {
 
 /// `JSON.parse`.
 pub fn parse(text: &str) -> Result<Value, Unparsed> {
-    serde_json::from_str(text).map_err(|error| {
+    from_text(text).map_err(|error| {
         let said = error.to_string();
         // serde_json's words for what JavaScript reads: a number beyond a double (Infinity
         // there), values deeper than serde_json goes, and a surrogate without its pair
@@ -378,11 +380,12 @@ mod tests {
             serde_json::json!({ "x": u64::MAX, "name": "a" }),
             serde_json::json!({ "x": "1" }),
             serde_json::json!({ "name": "a" }),
-            serde_json::json!([1, "a", null]),
             Value::Null,
         ] {
             assert_eq!(read::<Card>(&value), serde_json::from_value(value).ok());
         }
+        // But not from a list of its fields (`from_text`).
+        assert_eq!(read::<Card>(&serde_json::json!([1, "a", null])), None);
     }
 
     #[test]

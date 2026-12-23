@@ -69,6 +69,12 @@ public struct Scene: Sendable {
   public let scope: String?
   /// The frame round the parts of the box a view looks into, as the core's scene draws it.
   public let frame: CGRect?
+  /// The frames of the view's groups (J52), as the core's scene draws them: a name and a box.
+  public let frames: [Frame]
+  public struct Frame: Sendable, Equatable {
+    public let name: String
+    public let box: CGRect
+  }
   /// The view as the core draws it, in units of the picture: the view's moved by `-bounds.origin`.
   public let picture: Picture?
   /// Why there is no picture, where there are fonts to draw it with.
@@ -79,7 +85,7 @@ public struct Scene: Sendable {
   /// there are none) and the icons the app carries. Its cards are those the core's scene shows.
   public init(workspace: Workspace, view id: String, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled, lens: Lens = Lens(), hidden: Set<String> = []) {
     guard let view = workspace.views.first(where: { $0.id == id }) else {
-      cards = []; lines = []; routes = []; bounds = .zero; scope = nil; frame = nil; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
+      cards = []; lines = []; routes = []; bounds = .zero; scope = nil; frame = nil; frames = []; picture = nil; failure = nil; grid = Grid(cards: [], lines: []); return
     }
     scope = view.scope
     let boxes = Dictionary(workspace.model.objects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -93,7 +99,7 @@ public struct Scene: Sendable {
       guard shown.contains(c.id), boxes[c.from] != nil, let a = frames[c.from], let b = frames[c.to] else { return nil }
       return Line(id: c.id, from: c.from, to: c.to, label: c.label, points: Scene.between(a, b))
     }
-    var picture: Picture?, failure: String?, boundary: CGRect?, routes: [Route] = []
+    var picture: Picture?, failure: String?, boundary: CGRect?, routes: [Route] = [], groupFrames: [Frame] = []
     if let faces {
       do {
         let input = try lens.input(in: workspace, hidden: hidden)
@@ -102,12 +108,14 @@ public struct Scene: Sendable {
         let seen = try Scene.seen(workspace: workspace, view: id, faces: faces, input: input)
         cards = Scene.shown(cards, seen: seen.cards)
         boundary = seen.boundary.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
+        groupFrames = (seen.groups ?? []).map { Frame(name: $0.name, box: CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height)) }
         let left = Set(cards.map(\.id))
         (lines, routes) = try Scene.routed(lines.filter { left.contains($0.from) && left.contains($0.to) }, connectors: seen.connectors, faces: faces)
       } catch { failure = "\(error)" }
     }
     self.cards = cards
     self.frame = boundary
+    self.frames = groupFrames
     self.routes = routes
     self.lines = lines
     self.picture = picture
@@ -126,7 +134,8 @@ public struct Scene: Sendable {
   struct Badge: Decodable { let group: String; let tag: String }
   struct SeenCard: Decodable { let id: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat; let perspective: Badge? }
   struct Boundary: Decodable { let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
-  struct Seen: Decodable { let cards: [SeenCard]; let connectors: [Connector]; let boundary: Boundary? }
+  struct SeenGroup: Decodable { let name: String; let x: CGFloat; let y: CGFloat; let width: CGFloat; let height: CGFloat }
+  struct Seen: Decodable { let cards: [SeenCard]; let connectors: [Connector]; let boundary: Boundary?; let groups: [SeenGroup]? }
 
   /// The core's scene of the view (`scene_of_view`) as the reader sees it, measured by the core.
   static func seen(workspace: Workspace, view: String, faces: Faces, input: Data) throws -> Seen {

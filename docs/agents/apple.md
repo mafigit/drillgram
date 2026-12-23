@@ -304,6 +304,33 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   selected stay, and that Undo brings back each place relative to another card, not coordinates.
 - In the read-through a row scrolled under the inspector's bar is not audited for contrast: the
   system fades it there (its scroll edge), 2.48 : 1 measured on "Name" once the form grew.
+- Groups and frames (E3, J52): "Group" in a box's inspector opens the web's form "Group the
+  selection" (GroupForm.vue's words and order: the frame to put them in, "New group" or one of the
+  view; Title; What it is; "Ungroup" where one of them stands in a frame; "Group"); the cards it
+  takes are the core's (`session_look`'s `acts`: a sticky note stands in no frame, a card from
+  outside the opened box is grouped on its own view), `group_boxes` and `ungroup_boxes` each one
+  step said in the history's words ('Grouped 2 objects as "Front"'). Style, colour and opacity are
+  not in the form yet. At the accessibility text sizes the inspector's actions say their words
+  alone (`ActionLabelStyle`): "Group", one word that cannot break, was found cut beside its icon.
+  Each frame of the scene (`scene_of_view`'s `groups`) is an element for
+  VoiceOver and the journeys, "frame: Front", read before the cards in it. A tap on a frame's
+  name (selecting its cards, `session_look`'s `group`), a double tap to change it, and a frame's
+  rename wait for the core to say where the name's chip is.
+- Sticky notes (E3, J69): "Sticky note" first in "+" adds one (`add_box`, the shape `stickyNote`);
+  a note is its text alone, its description, named by its first line by the core (`note_title`),
+  so its inspector has one field, "Text", which takes the keys at once with its words selected,
+  and "Done" over the keyboard ends the typing as for every field of lines of their own (Return
+  is a new line there). Let go over a card, the core sticks it there (`drop`'s `over`, 'Stuck "Ask
+  legal" on "Customer"'), and it goes where the card goes. "Take off" in a stuck note's inspector
+  is the web's pin (`detach_note`); "Stick on…" in a loose one's, a list of the view's cards
+  (`attach_note`), is the way without a drag: moved a step at a time a note lands clear of the
+  cards as any loose card, so it never comes over one. The pin itself waits for the core to say
+  where it is drawn.
+- The glide (E3): a card a drop lets go elsewhere than it lands (`Dropped.glides`) goes there in
+  motion, its own picture drawn by `Painter` from the core's, over a patch of paper where it lands,
+  in `Motion.glide` (0.3 s, ease out); none with Reduce Motion. While cards are held the outline
+  follows the hand at once, the core's answer once it comes, and the hand's way again where an
+  answer is none or the call fails (`DragFollow`): it never stands still under a moving finger.
 - "Select several" (J47, the web's button for a finger): while it holds, a tap adds a card to the
   selection or takes it out, the first too, the next then the one; Shift and Command with a
   keyboard do the same. Before Delete in the iPad's bottom bar, as the web's toolbar has it,

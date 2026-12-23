@@ -105,4 +105,47 @@ import Testing
     #expect(picture.gaps.count == 1 && picture.gaps[0].0 == CGPoint(x: 220, y: 60) && picture.gaps[0].1 == CGPoint(x: 400, y: 60))
     #expect(picture.frames == [CGRect(x: -20, y: -20, width: 300, height: 600), CGRect(x: -14, y: 360, width: 548, height: 174)])
   }
+
+  /// E2's follow-up: where the core answers none from the second step on (the card stays put, the
+  /// call failed), the hand's own way takes over again: the outline never stands still.
+  @Test func theHandsWayTakesOverWhereTheCoreAnswersNone() throws {
+    let frames = ["c": CGRect(x: 600, y: 0, width: 220, height: 120)]
+    var follow = DragFollow(cards: ["c"])
+    follow.moved(by: CGSize(width: 5, height: 5))
+    #expect(follow.picture(cards: frames).outlines == [CGRect(x: 605, y: 5, width: 220, height: 120)], "at once, the hand's way")
+    let answers: [Session.Held?] = [
+      Session.Held(cards: [.init(card: "c", at: Session.Point(x: 0, y: 200))], lands: nil, over: nil, guides: [], gaps: [], frames: .init(frame: nil, enclosing: nil, groups: [])),
+      nil, nil,
+    ]
+    let hands = [CGSize(width: -597, height: 203), CGSize(width: -500, height: 300), CGSize(width: -400, height: 310)]
+    var drawn: [[CGRect]] = []
+    for (hand, answer) in zip(hands, answers) {
+      follow.moved(by: hand)
+      follow.answered(answer)
+      drawn.append(follow.picture(cards: frames).outlines)
+    }
+    #expect(drawn[0] == [CGRect(x: 0, y: 200, width: 220, height: 120)], "the core's place")
+    #expect(drawn[1] == [CGRect(x: 100, y: 300, width: 220, height: 120)], "none: the hand's way again")
+    #expect(drawn[2] == [CGRect(x: 200, y: 310, width: 220, height: 120)], "and it goes on following the hand")
+    #expect(follow.offset(of: "c", from: frames["c"]) == CGSize(width: -400, height: 310))
+  }
+
+  /// J69 without a drag (VoiceOver): moved a step at a time a note lands clear of the cards as any
+  /// loose card, so it is stuck by "Stick on…" in its inspector (`attach_note`) and taken off by
+  /// "Take off" (`detach_note`), each one change in the history's words.
+  @Test func aNoteIsStuckOnACardAndTakenOffWithoutADrag() async throws {
+    let session = try await Session.open(try Workspace.empty())
+    _ = try await session.change("add_box", Arguments(["name": "Checkout", "kind": "box"]))
+    // A note is its text alone, named by its first line.
+    _ = try await session.change("add_box", Arguments(["name": "Note", "kind": "box", "shape": "stickyNote", "description": "Ask legal"]))
+    let objects = try await session.shown().workspace.model.objects
+    let ids = Dictionary(uniqueKeysWithValues: objects.map { ($0.name, $0.id) })
+    let (checkout, note) = (try #require(ids["Checkout"]), try #require(ids["Ask legal"]))
+    let stuck = try await session.change("attach_note", Arguments(["note_id": note, "box_id": checkout])).shown
+    #expect(stuck.workspace.views.first { $0.id == stuck.view }?.attached[note] == checkout)
+    #expect(try await session.said(at: stuck.place.cursor) == #"Stuck "Ask legal" on "Checkout""#)
+    let off = try await session.change("detach_note", Arguments(["note_id": note])).shown
+    #expect(off.workspace.views.first { $0.id == off.view }?.attached[note] == nil)
+    #expect(try await session.said(at: off.place.cursor) == #"Took "Ask legal" off "Checkout""#)
+  }
 }

@@ -89,9 +89,16 @@ import Testing
     #expect(Set(landscape.lines(of: "Customer").map(\.id)) == expected)
     #expect(landscape.lines(of: "nobody").isEmpty)
   }
+
+  /// A card let go elsewhere than it lands glides there; with Reduce Motion it is there at once.
+  @Test func aCardLetGoGlidesToWhereItLandsButForReduceMotion() {
+    #expect(Motion(reduced: false).glide > 0)
+    #expect(Motion(reduced: true).glide == 0)
+  }
 }
 
 /// Two transforms alike, their moves to a thousandth of their scale.
 func close(_ a: CGAffineTransform, _ b: CGAffineTransform) -> Bool {
   [a.a - b.a, a.b - b.b, a.c - b.c, a.d - b.d, (a.tx - b.tx) / 1000, (a.ty - b.ty) / 1000].allSatisfy { abs($0) < 1e-6 }
+
 }

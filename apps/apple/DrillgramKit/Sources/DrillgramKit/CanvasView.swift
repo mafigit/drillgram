@@ -116,6 +116,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   private var landing: CAShapeLayer?
   private var dragGuides: CAShapeLayer?
   private var dragFrames: CAShapeLayer?
+  /// What the drag of cards shows: the hand's way, or the core's answer while it holds them.
+  private var following: DragFollow?
   private var handles: CAShapeLayer?
   private var besideRings: CAShapeLayer?
   /// A step of the drag asked of the core and not answered yet, and the newest asked for after it.
@@ -456,6 +458,60 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     UIView.animate(withDuration: 0.15, delay: 0.05, options: [.allowUserInteraction]) { old.alpha = 0 } completion: { _ in old.removeFromSuperview() }
   }
 
+  /// Cards let go somewhere else than they land (`Dropped.glides`): each card, drawn as the core
+  /// draws it where it lies now, goes there in motion from where the hand let it go, over a patch of
+  /// paper where it lands; none with Reduce Motion (`Motion.glide`).
+  public struct Glide: Equatable, Sendable {
+    public struct Move: Equatable, Sendable {
+      public let card: String
+      public let from: CGPoint
+      public let to: CGPoint
+      public init(card: String, from: CGPoint, to: CGPoint) { (self.card, self.from, self.to) = (card, from, to) }
+    }
+    public let count: Int
+    public let moves: [Move]
+    public init(count: Int, moves: [Move]) { (self.count, self.moves) = (count, moves) }
+  }
+
+  /// Whether the scene shows each card of a glide where it lands: the glide waits for it.
+  public func lands(_ glide: Glide) -> Bool {
+    glide.moves.allSatisfy { move in card(move.card).map { $0.frame.origin == move.to } ?? true }
+  }
+
+  public func glide(_ glide: Glide) {
+    let motion = Motion(reduced: UIAccessibility.isReduceMotionEnabled)
+    guard motion.glide > 0, let picture = scene.picture else { return }
+    let scale = (window?.screen.scale ?? 2) * scroll.zoomScale
+    for move in glide.moves {
+      guard let card = card(move.card) else { continue }
+      let at = content.local(card.frame), start = content.local(CGRect(origin: move.from, size: card.frame.size))
+      let format = UIGraphicsImageRendererFormat()
+      format.scale = scale
+      let image = UIGraphicsImageRenderer(size: at.size, format: format).image { drawn in
+        drawn.cgContext.translateBy(x: -at.minX, y: -at.minY)
+        Painter.paint(picture, on: ContextSurface(drawn.cgContext), visible: at, scale: scale, theme: theme)
+      }
+      let paper = CALayer()
+      paper.frame = at.insetBy(dx: -2, dy: -2)
+      paper.backgroundColor = theme.paper
+      let ghost = CALayer()
+      ghost.contents = image.cgImage
+      ghost.contentsScale = scale
+      ghost.frame = at
+      content.layer.addSublayer(paper)
+      content.layer.addSublayer(ghost)
+      CATransaction.begin()
+      CATransaction.setCompletionBlock { paper.removeFromSuperlayer(); ghost.removeFromSuperlayer() }
+      let travel = CABasicAnimation(keyPath: "position")
+      travel.fromValue = CGPoint(x: start.midX, y: start.midY)
+      travel.toValue = CGPoint(x: at.midX, y: at.midY)
+      travel.duration = motion.glide
+      travel.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      ghost.add(travel, forKey: "glide")
+      CATransaction.commit()
+    }
+  }
+
   /// Shows another view of the workspace: drills into the card of the box it looks into, or out
   /// of the card the old one looked into, else fades across (`Motion`). A press during it lands.
   public func show(_ new: Scene) {
@@ -717,6 +773,14 @@ final class Tiles: UIView {
   func makeElements() {
     elements = [:]
     let scene = state.scene
+    // The frames of the groups first, as VoiceOver reads a frame before what stands in it (J52).
+    let frames = scene.frames.map { frame in
+      let element = UIAccessibilityElement(accessibilityContainer: self)
+      element.accessibilityIdentifier = "frame: \(frame.name)"
+      element.accessibilityLabel = "\(frame.name), frame"
+      element.accessibilityFrameInContainerSpace = local(frame.box)
+      return element
+    }
     let cards = scene.cards.map { card in
       let element = UIAccessibilityElement(accessibilityContainer: self)
       element.accessibilityIdentifier = "card: \(card.name)"
@@ -735,7 +799,7 @@ final class Tiles: UIView {
       elements[.line(line.id)] = element
       return element
     }
-    accessibilityElements = cards + lines
+    accessibilityElements = frames + cards + lines
     sizeLines()
     updateElements()
   }
@@ -960,13 +1024,11 @@ extension CanvasView {
     dragOutline = outline
     switch drag {
     case .move(let lead, let ids):
-      // Until the core answers, the hand's own way: something moves at once.
-      if dragGuides == nil {
-        let path = CGMutablePath()
-        for id in ids { if let one = card(id) { path.addRoundedRect(in: one.frame.offsetBy(dx: by.width, dy: by.height).applying(local), cornerWidth: 8, cornerHeight: 8) } }
-        outline.path = path
-        follow(ids, by: by)
-      }
+      // At once: the hand's own way until the core answers, then the core's (`DragFollow`).
+      var now = following ?? DragFollow(cards: ids)
+      now.moved(by: by)
+      following = now
+      draw(now, lead: lead)
       if let down = downAt { askHeld(lead, ids, from: inScene(down), to: inScene(CGPoint(x: down.x + by.width, y: down.y + by.height))) }
     case .pull(let id, let corner):
       if let one = card(id) { outline.path = CGPath(roundedRect: Moving.pulled(one.frame, corner: corner, by: by).applying(local), cornerWidth: 8, cornerHeight: 8, transform: nil) }
@@ -987,18 +1049,17 @@ extension CanvasView {
     lines.path = path
   }
 
-  /// The core's answer drawn: the cards where it holds them, the lines following, the landing, the
-  /// card a note would stick on, the guides and gaps, the frames (`DragPicture`).
-  private func draw(_ held: Session.Held, lead: String) {
+  /// What the drag shows drawn (`DragFollow`): the cards where the hand or the core has them, the
+  /// lines following, and of the core's answer the landing, the card a note would stick on, the
+  /// guides and gaps, the frames; none of those while the hand has the cards.
+  private func draw(_ shown: DragFollow, lead: String) {
     let local = CGAffineTransform(translationX: -scene.bounds.minX, y: -scene.bounds.minY)
-    let picture = DragPicture(held, cards: Dictionary(scene.cards.map { ($0.id, $0.frame) }, uniquingKeysWith: { a, _ in a }))
+    let picture = shown.picture(cards: Dictionary(scene.cards.map { ($0.id, $0.frame) }, uniquingKeysWith: { a, _ in a }))
     let outlines = CGMutablePath()
     for box in picture.outlines { outlines.addRoundedRect(in: box.applying(local), cornerWidth: 8, cornerHeight: 8) }
     if let over = picture.over { outlines.addRoundedRect(in: over.insetBy(dx: -6, dy: -6).applying(local), cornerWidth: 12, cornerHeight: 12) }
     dragOutline?.path = outlines
-    if let was = card(lead), let at = held.cards.first(where: { $0.card == lead })?.at {
-      follow(held.cards.map(\.card), by: CGSize(width: at.x - was.frame.minX, height: at.y - was.frame.minY))
-    }
+    if let by = shown.offset(of: lead, from: card(lead)?.frame) { follow(shown.cards, by: by) }
     let ghost = landing ?? layer(dashed: true)
     landing = ghost
     ghost.fillColor = nil
@@ -1047,7 +1108,12 @@ extension CanvasView {
     Task { @MainActor in
       let answer = await held(lead, selected, from, to)
       asking = false
-      if case .move(let now, let moving)? = dragging, now == lead, moving == ids, let answer { draw(answer, lead: lead) }
+      // None (the card stays put, the call failed) gives the cards back to the hand.
+      if case .move(let now, let moving)? = dragging, now == lead, moving == ids, var follow = following {
+        follow.answered(answer)
+        following = follow
+        draw(follow, lead: lead)
+      }
       if let next = askNext { askNext = nil; askHeld(next.lead, next.cards, from: next.from, to: next.to) }
     }
   }
@@ -1066,6 +1132,7 @@ extension CanvasView {
   func clearDrag() {
     for shape in [dragOutline, dragLines, landing, dragGuides, dragFrames] { shape?.removeFromSuperlayer() }
     (dragOutline, dragLines, landing, dragGuides, dragFrames) = (nil, nil, nil, nil, nil)
+    following = nil
     askNext = nil
     showHandles()
   }

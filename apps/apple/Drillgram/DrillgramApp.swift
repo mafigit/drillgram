@@ -58,6 +58,8 @@ struct WorkspaceScreen: View {
   @State private var answers = 0
   /// The inspector put away on the phone, until another selection.
   @State private var inspectorAway = false
+  /// The cards the last drop let go elsewhere than they land: they glide there.
+  @State private var glide: CanvasView.Glide?
   /// The box just added, whose name is to be typed: the inspector's field takes the keys.
   @State private var naming: String?
   /// The box a line is being drawn from: the card tapped next, or found, is its other end.
@@ -95,7 +97,7 @@ struct WorkspaceScreen: View {
         if let scene {
           Canvas(scene: scene, inPlace: inPlace, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played,
                  panel: shown?.kinds[view] == "flow" ? panel : nil,
-                 undo: undo, editing: moving, several: several && editing, besides: { besides = $0 }, step: { by in
+                 undo: undo, editing: moving, glide: glide, several: several && editing, besides: { besides = $0 }, step: { by in
             guard let at = playing, let count = shown?.flows[view]?.count else { return }
             playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
           }, tapped: { if !several { inspectorAway = false } }) { open($0) }
@@ -196,6 +198,9 @@ struct WorkspaceScreen: View {
         ToolbarItem(placement: .topBarTrailing) {
           // The web's palette of kinds ("Add shape": Basic's box and C4's elements).
           Menu {
+            // The web's "Sticky note" beside "Add shape" (J69): a note, its text typed at once.
+            Button("Sticky note", systemImage: "note.text") { addNote() }
+              .accessibilityIdentifier("Sticky note")
             // The web's "Add existing object" (J48): a box of the model this view can take.
             Button("Add existing object", systemImage: "plus.square.on.square") { pickExisting() }
               .accessibilityIdentifier("Add existing object")
@@ -360,7 +365,12 @@ struct WorkspaceScreen: View {
     .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) {
       Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete,
                 history: (undo: shown?.place.canUndo == true && changes.waiting == 0, redo: shown?.place.canRedo == true && changes.waiting == 0, move: { move(back: $0) }),
-                connect: { connecting = $0; inspectorAway = true }, duplicate: { duplicate($0) }, naming: $naming) { change($0, $1) }
+                connect: { connecting = $0; inspectorAway = true }, duplicate: { duplicate($0) },
+                grouping: { await groupAsk() }, grouped: { group($0) },
+                stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
+                takeOff: { change("detach_note", ["note_id": $0], words: true) },
+                stickOn: { change("attach_note", ["note_id": $0, "box_id": $1], words: true) },
+                naming: $naming) { change($0, $1) }
         .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
         // On the phone a sheet that leaves the canvas and the bar at the top to be pressed.
         .presentationDetents([.fraction(0.45), .large])
@@ -594,6 +604,41 @@ struct WorkspaceScreen: View {
     }
   }
 
+  /// A sticky note (J69): a box drawn as a note, "Sticky note" its text to type over at once, shown
+  /// where notes were hidden, as the web's toolbar adds one.
+  private func addNote() {
+    if shown?.lens.notesHidden == true, let lens = shown?.lens { var shownNotes = lens; shownNotes.notesHidden = false; look(shownNotes) }
+    // A note is its text alone, named by its first line (the core's `note_title`).
+    change("add_box", ["name": "Sticky note", "kind": "box", "shape": "stickyNote", "description": "Sticky note"]) { answer in
+      if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String {
+        revealing = id
+        naming = id
+      }
+    }
+  }
+
+  /// What "Group" asks the core of the cards selected (`acts`), with the frames of the view.
+  private func groupAsk() async -> GroupAsk? {
+    guard let session, editing, let first = chosenCards.first else { return nil }
+    let chosen = chosenCards
+    guard let acts = try? await session.acts(on: first, selected: chosen) else { return nil }
+    let groups = shown.flatMap { now in now.workspace.views.first { $0.id == now.view }?.groups } ?? []
+    return GroupAsk(cards: acts.group, selected: chosen, grouped: acts.grouped, existing: groups)
+  }
+
+  /// The form of "Group" let go: the cards in a frame (`group_boxes`; a name the view has joins
+  /// that frame), or out of theirs (`ungroup_boxes`), said in the history's words.
+  private func group(_ choice: GroupChoice) {
+    switch choice {
+    case .group(let cards, let name, let what):
+      var arguments: [String: Any] = ["box_ids": cards, "name": name]
+      if let what { arguments["description"] = what }
+      change("group_boxes", arguments, words: true)
+    case .ungroup(let cards):
+      change("ungroup_boxes", ["box_ids": cards], words: true)
+    }
+  }
+
   /// A line from one box to another (`add_relationship`), selected after: its label next.
   private func connect(_ from: String, to: String) {
     connecting = nil
@@ -701,6 +746,9 @@ struct WorkspaceScreen: View {
       guard let made = try await letting() else { return (session, try await session.shown(), nil) }
       if let why = made.refused { failed = why }
       else if made.moved, let sentence = try await session.said(at: made.shown.place.cursor) { say(sentence) }
+      if !made.glides.isEmpty {
+        glide = CanvasView.Glide(count: (glide?.count ?? 0) + 1, moves: made.glides.map { .init(card: $0.card, from: $0.from.cg, to: $0.to.cg) })
+      }
       return (session, made.shown, nil)
     }
   }
@@ -1365,6 +1413,8 @@ struct Canvas: UIViewRepresentable {
   var undo: UndoManager? = nil
   /// Moving and resizing cards, while the workspace may be changed.
   var editing: CanvasView.Editing? = nil
+  /// Cards a drop let go elsewhere than they land, to glide there once the scene shows them there.
+  var glide: CanvasView.Glide? = nil
   /// "Select several" holds: a tap adds a card or takes it out.
   var several = false
   /// Told the cards selected beside the one, after the canvas's update pass.
@@ -1375,7 +1425,7 @@ struct Canvas: UIViewRepresentable {
   var tapped: (() -> Void)? = nil
   let open: (String) -> Void
 
-  final class Coordinator { var fits = 0; var reveal = 0; var played: Played? }
+  final class Coordinator { var fits = 0; var reveal = 0; var glided = 0; var played: Played? }
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeUIView(context: Context) -> CanvasView {
@@ -1414,6 +1464,10 @@ struct Canvas: UIViewRepresentable {
     view.onSelect = { selected = $0 }
     view.onTap = tapped
     view.onOpen = open
+    if let glide, context.coordinator.glided != glide.count, view.lands(glide) {
+      context.coordinator.glided = glide.count
+      view.glide(glide)
+    }
     if context.coordinator.fits != fits {
       context.coordinator.fits = fits
       view.fit(animated: !UIAccessibility.isReduceMotionEnabled)
@@ -1445,9 +1499,20 @@ struct Inspector: View {
   let connect: (String) -> Void
   /// "Duplicate": the box copied beside it, with those selected beside it.
   let duplicate: (String) -> Void
+  /// "Group": what the core says of the cards selected, for the form; and what it came to.
+  let grouping: () async -> GroupAsk?
+  let grouped: (GroupChoice) -> Void
+  /// The card a sticky note is stuck on, by note (J69), and "Take off".
+  let stuck: [String: String]
+  let takeOff: (String) -> Void
+  /// "Stick on…": the note stuck on a card of the view without a drag (`attach_note`).
+  let stickOn: (_ note: String, _ card: String) -> Void
   /// A box just added: its name field takes the keys, its words selected.
   @Binding var naming: String?
   let change: (String, [String: Any]) -> Void
+  @State private var groupForm: GroupAsk?
+  /// The note "Stick on…" asks a card for.
+  @State private var stickingOn: String?
 
   var body: some View {
     NavigationStack {
@@ -1461,7 +1526,29 @@ struct Inspector: View {
               Button("Duplicate", systemImage: "doc.on.doc") { duplicate(box.id) }
                 .accessibilityHint("Copies \(box.name) beside it, with its details.")
                 .accessibilityIdentifier("Duplicate")
+              // The web's "Group" (J52): the cards selected in a frame, or out of theirs.
+              Button("Group", systemImage: "square.on.square.dashed") { Task { groupForm = await grouping() } }
+                .accessibilityHint("Puts the selected cards in a frame with a name.")
+                .accessibilityIdentifier("Group")
+              // A sticky note stuck on a card (J69): the web's pin, "Take off".
+              if let on = stuck[box.id] {
+                Button("Take off", systemImage: "pin.slash") { takeOff(box.id) }
+                  .accessibilityHint("Takes the note off \(names[on] ?? on).")
+                  .accessibilityIdentifier("Take off")
+              } else if box.shape == "stickyNote" {
+                // Without a drag (VoiceOver): stepped, a note lands clear of the cards as any card.
+                Button("Stick on…", systemImage: "pin") { stickingOn = box.id }
+                  .accessibilityHint("Sticks the note on a card: it then goes where the card goes.")
+                  .accessibilityIdentifier("Stick on")
+                  .confirmationDialog("Stick it on", isPresented: Binding(get: { stickingOn == box.id }, set: { if !$0 { stickingOn = nil } }), titleVisibility: .visible) {
+                    ForEach(cardsToStickOn(besides: box.id), id: \.id) { card in Button(card.name) { stickOn(box.id, card.id) } }
+                    Button("Cancel", role: .cancel) {}
+                  }
+              }
             }
+            // At the accessibility sizes the actions say their words alone: a word that cannot
+            // break ("Group") then has the icon's room too, and is not cut.
+            .labelStyle(ActionLabelStyle())
             BoxFields(box: box, groups: workspace?.tags ?? [], answers: answers, naming: $naming, change: change)
           }
         case .line(let id):
@@ -1481,6 +1568,12 @@ struct Inspector: View {
       }
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
+      .sheet(item: $groupForm) { ask in
+        GroupForm(ask: ask) { choice in
+          groupForm = nil
+          if let choice { grouped(choice) }
+        }
+      }
       .toolbar {
         if width == .compact {
           ToolbarItemGroup(placement: .topBarLeading) {
@@ -1498,6 +1591,12 @@ struct Inspector: View {
 
   private var names: [String: String] {
     Dictionary(workspace?.model.objects.map { ($0.id, $0.name) } ?? [], uniquingKeysWith: { a, _ in a })
+  }
+
+  /// The cards of the view a note can be stuck on: any but notes, in the order the scene draws them.
+  private func cardsToStickOn(besides note: String) -> [DrillgramKit.Scene.Card] {
+    let notes = Set(workspace?.model.objects.filter { $0.shape == "stickyNote" }.map(\.id) ?? [])
+    return (scene?.cards ?? []).filter { $0.id != note && !notes.contains($0.id) }
   }
 
   private var title: String {
@@ -1519,6 +1618,14 @@ struct BoxFields: View {
   @State private var tag = ""
 
   var body: some View {
+    if box.shape == "stickyNote" {
+      // A sticky note is its text alone (J69): its first line names it, as the core says.
+      Section {
+        Field(title: "Text", value: box.description ?? "", answers: answers, lines: true, focus: naming == box.id ? { naming = nil } : nil) {
+          change("edit_box", ["box_id": box.id, "description": $0])
+        }
+      }
+    } else {
     Section {
       // A box gathered from other workspaces says their name, description and technology (J99).
       let linked = box.linkedFrom
@@ -1536,6 +1643,7 @@ struct BoxFields: View {
         ForEach(Kinds.all) { Text($0.label).tag($0.id) }
       }
       .accessibilityIdentifier("Kind")
+    }
     }
     Section {
       // Its title a row of the section: as a section's header it failed Apple's contrast in the dark.
@@ -1786,6 +1894,15 @@ struct Field: View {
       .onSubmit(commit)
       .disabled(fixed)
       .accessibilityIdentifier(title)
+      // Lines of their own take Return as a new line: "Done" over the keyboard ends the typing.
+      .toolbar {
+        if lines && focused {
+          ToolbarItemGroup(placement: .keyboard) {
+            Spacer()
+            Button("Done") { focused = false }.accessibilityIdentifier("Done typing")
+          }
+        }
+      }
   }
 
   private func commit() {
@@ -1802,4 +1919,99 @@ struct WorkspaceDocument: FileDocument {
   init(data: Data) { self.data = data }
   init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
   func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+/// What "Group" asks about the cards selected: which of them can stand in a frame (the core's
+/// `acts`), whether one already stands in one, and the frames of the view to join.
+struct GroupAsk: Identifiable {
+  let id = UUID()
+  let cards: [String]
+  let selected: [String]
+  let grouped: Bool
+  let existing: [Workspace.View.Group]
+}
+
+/// What the form of "Group" comes to.
+enum GroupChoice {
+  /// Into a new frame with a title and what it is, or into a frame of the view by its name.
+  case group(cards: [String], name: String, what: String?)
+  case ungroup(cards: [String])
+}
+
+/// The web's form "Group the selection" (GroupForm.vue), in its words and order: the frame to put
+/// them in (a new one, or one of the view), its title and what it is; "Ungroup" where one of them
+/// stands in a frame; "Group". Style, colour and opacity are not here yet.
+struct GroupForm: View {
+  let ask: GroupAsk
+  let done: (GroupChoice?) -> Void
+  @State private var into = ""
+  @State private var title = ""
+  @State private var what = ""
+  @FocusState private var naming: Bool
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        if !ask.existing.isEmpty {
+          Picker("Group", selection: $into) {
+            Text("New group").tag("")
+            ForEach(ask.existing, id: \.id) { group in Text(group.name).tag(group.name) }
+          }
+          .accessibilityIdentifier("Group to join")
+        }
+        if into.isEmpty {
+          Section {
+            TextField("Title", text: $title, prompt: Text("Title, e.g. prod-appsvc-shop"))
+              .focused($naming)
+              .submitLabel(.done)
+              .onSubmit { if ready { finish() } }
+              .accessibilityIdentifier("Title")
+            TextField("What it is", text: $what, prompt: Text("What it is, e.g. Deployment Node: Azure App Service"))
+              .accessibilityIdentifier("What it is")
+          }
+        }
+        if ask.grouped {
+          Section {
+            Button("Ungroup", systemImage: "square.dashed") { done(.ungroup(cards: ask.selected)) }
+              .accessibilityHint("Takes the selected cards out of their frames.")
+              .accessibilityIdentifier("Ungroup")
+          }
+        }
+      }
+      .navigationTitle("Group the selection")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Group") { finish() }
+            .disabled(!ready)
+            .accessibilityIdentifier("Group these")
+        }
+      }
+      .onAppear { naming = ask.existing.isEmpty || into.isEmpty }
+    }
+    .presentationDetents([.medium, .large])
+  }
+
+  /// A new frame needs its title; one of the view is joined by its name.
+  private var ready: Bool { !ask.cards.isEmpty && (!into.isEmpty || !title.trimmingCharacters(in: .whitespaces).isEmpty) }
+
+  private func finish() {
+    let name = into.isEmpty ? title.trimmingCharacters(in: .whitespaces) : into
+    let said = what.trimmingCharacters(in: .whitespaces)
+    done(.group(cards: ask.cards, name: name, what: into.isEmpty && !said.isEmpty ? said : nil))
+  }
+}
+
+/// An action's label as the system draws it, but at the accessibility text sizes its words alone.
+struct ActionLabelStyle: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View { Words(configuration: configuration) }
+
+  private struct Words: View {
+    let configuration: LabelStyleConfiguration
+    @Environment(\.dynamicTypeSize) private var size
+    var body: some View {
+      if size.isAccessibilitySize { configuration.title } else { Label(configuration) }
+    }
+  }
 }

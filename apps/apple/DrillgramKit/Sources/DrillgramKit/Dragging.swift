@@ -45,6 +45,7 @@ extension Session {
       public let enclosing: Box?
       public let groups: [Group]
       enum Keys: String, CodingKey { case frame, enclosing, groups }
+      init(frame: Box?, enclosing: Box?, groups: [Group]) { (self.frame, self.enclosing, self.groups) = (frame, enclosing, groups) }
       public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         frame = try c.decodeIfPresent(Box.self, forKey: .frame)
@@ -107,6 +108,18 @@ extension Session {
     return Dropped(moved: said.moved, refused: said.refused, glides: said.glides, shown: try shown())
   }
 
+  /// What an action on the cards selected is applied to (`session_look`'s `acts`, the web's
+  /// `selectedGroupable`): those that can stand in a frame, and whether one of them stands in one.
+  public struct Acts: Decodable, Sendable, Equatable {
+    public let group: [String]
+    public let grouped: Bool
+  }
+
+  public func acts(on card: String, selected: [String]) throws -> Acts {
+    try select(selected)
+    return try JSONDecoder().decode(Acts.self, from: try look("acts", [("card", Core.text(card))]))
+  }
+
   /// The cards selected on the open view, as the core's look holds them: a drag moves them.
   func select(_ cards: [String]) throws {
     _ = try look("select", [("cards", try JSONSerialization.data(withJSONObject: cards))])
@@ -157,4 +170,45 @@ public struct DragPicture: Equatable {
     let same = { (x: [(CGPoint, CGPoint)], y: [(CGPoint, CGPoint)]) in x.count == y.count && zip(x, y).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 } }
     return a.outlines == b.outlines && a.landing == b.landing && a.over == b.over && same(a.guides, b.guides) && same(a.gaps, b.gaps) && a.frames == b.frames
   }
+}
+
+/// What a drag shows while the hand moves: the hand's own way until the core answers, the core's
+/// answer while it answers, and the hand's way again where an answer is none (the card stays put,
+/// the call failed): the outline never stands still under a moving finger.
+public struct DragFollow: Equatable {
+  /// The cards the hand moves, the one under it first.
+  public let cards: [String]
+  /// The core's newest answer, while it holds the cards.
+  public private(set) var held: Session.Held?
+  /// How far the hand is from where it went down, in the scene's units.
+  public private(set) var by: CGSize = .zero
+
+  public init(cards: [String]) { self.cards = cards }
+
+  /// The hand moved: drawn at once by its own way, unless the core holds the cards.
+  public mutating func moved(by: CGSize) { self.by = by }
+
+  /// The core's answer to a step: none gives the cards back to the hand.
+  public mutating func answered(_ answer: Session.Held?) { held = answer }
+
+  /// How far the card `lead`, which stood at `was`, is shown from there: where the core holds it,
+  /// else as far as the hand went.
+  public func offset(of lead: String, from was: CGRect?) -> CGSize? {
+    guard let held else { return by }
+    guard let was, let at = held.cards.first(where: { $0.card == lead })?.at else { return nil }
+    return CGSize(width: at.x - was.minX, height: at.y - was.minY)
+  }
+
+  /// What to draw: the core's picture, else the outlines where the hand has the cards.
+  public func picture(cards frames: [String: CGRect]) -> DragPicture {
+    if let held { return DragPicture(held, cards: frames) }
+    var byHand = DragPicture(Session.Held.none, cards: [:])
+    byHand.outlines = cards.compactMap { frames[$0]?.offsetBy(dx: by.width, dy: by.height) }
+    return byHand
+  }
+}
+
+extension Session.Held {
+  /// Nothing held: no card, guide, gap or frame.
+  static let none = Session.Held(cards: [], lands: nil, over: nil, guides: [], gaps: [], frames: .init(frame: nil, enclosing: nil, groups: []))
 }

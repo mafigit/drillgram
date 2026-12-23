@@ -41,6 +41,9 @@ public struct Motion: Sendable {
   public let fadeInto: (from: Double, to: Double) = (0.55, 0.75), fadeOutOf: (from: Double, to: Double) = (0, 0.7)
   /// One round of a line's dots.
   public let flow: TimeInterval = 0.7
+  /// Seconds a card let go takes from where the hand let it go to where it lands (`Dropped.glides`);
+  /// none with Reduce Motion, where it is there at once.
+  public let glide: TimeInterval
 
   public init(reduced: Bool) {
     zooms = !reduced
@@ -50,6 +53,7 @@ public struct Motion: Sendable {
     drillOut = reduced ? 0.2 : 0.34
     ringIn = reduced ? 0.12 : 0.18
     ringOut = 0.1
+    glide = reduced ? 0 : 0.3
   }
 
   /// The transform, about the middle of `screen`, that makes `card` (in the same space) as large

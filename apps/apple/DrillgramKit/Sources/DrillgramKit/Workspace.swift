@@ -95,8 +95,20 @@ public struct Workspace: Equatable, Sendable {
     public let positions: [String: CGPoint]
     public let sizes: [String: CGSize]
     public let connections: [String]
+    /// Its frames (J52): each a name and the cards it holds.
+    public let groups: [Group]
+    /// The sticky notes stuck on cards, by note (J69).
+    public let attached: [String: String]
 
-    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections }
+    public struct Group: Decodable, Sendable, Equatable {
+      public let id: String
+      public let name: String
+      /// What it is: "Deployment Node: Azure App Service".
+      public let type: String?
+      public let members: [String]
+    }
+
+    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections, groups, attached }
     struct XY: Decodable { let x: CGFloat; let y: CGFloat }
     struct WH: Decodable { let width: CGFloat; let height: CGFloat }
 
@@ -108,6 +120,8 @@ public struct Workspace: Equatable, Sendable {
       positions = try c.decodeIfPresent([String: XY].self, forKey: .positions)?.mapValues { CGPoint(x: $0.x, y: $0.y) } ?? [:]
       sizes = try c.decodeIfPresent([String: WH].self, forKey: .sizes)?.mapValues { CGSize(width: $0.width, height: $0.height) } ?? [:]
       connections = (try? c.decodeIfPresent([String].self, forKey: .connections)) ?? []
+      groups = (try? c.decodeIfPresent([Group].self, forKey: .groups)) ?? []
+      attached = (try? c.decodeIfPresent([String: String].self, forKey: .attached)) ?? [:]
     }
   }
 }

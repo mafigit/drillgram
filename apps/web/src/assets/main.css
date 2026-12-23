@@ -466,6 +466,13 @@
   overflow: clip;
 }
 
+/* The line under a word of it is 1 px, as in the page, where an SVG has it a tenth of the letters'
+   size. A link's stands 2 px lower in the page (`.card-text a`): Chromium takes no
+   `text-underline-offset` in an SVG. */
+.display-canvas text {
+  text-decoration-thickness: 1px;
+}
+
 /* A logo on it: on white in the dark, as `.card-icon` has it (export/itemElement.ts). */
 :root:not(.dark) .display-canvas .on-dark,
 .dark .display-canvas .on-light {

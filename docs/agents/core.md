@@ -2149,7 +2149,13 @@ What only the live picture does (`Drawing.live`):
   rectangle, whose fill ends in the middle of its line. The outline of a card with a shape is drawn a pixel
   smaller at each side (`within_border`), as the page fits it into what the card's border leaves.
 - **What is not ours** has the token `external` for its ground, on every look a card has (`--external` of
-  main.css, `muted` but in the dark); the export has `muted`, and nothing on a code element or a table.
+  main.css, `muted` but in the dark); the export has `muted`, and nothing on a table.
+  The head of such a table is tinted in the muted colour, not in its kind's.
+- **A UML node drawn as a card** (`kindless`): an object node, a call of a behaviour and an interaction say their
+  type without the sign of a kind; an interaction's frame is in the colour of the text, the export's in the
+  border's.
+- **An underline** is 1 px thick, one under a link 2 px lower than one under a name: `underline` says that there
+  is one, and `links` which it is.
 - **A logo** says the `tile` it stands on in a dark theme: white, as large as its box, `pad` px around the
   picture, corners of `r`. In a light theme it is the picture alone.
 - **A text too long** for its card is a group with a `clip`, the room it shows in, and `full`, all it

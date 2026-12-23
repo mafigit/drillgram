@@ -623,6 +623,7 @@ pub fn picture_of_view(
     let live = Live {
         icon_title: input.icon_title,
         icon_ratio: input.icon_ratio,
+        kindless: false,
     };
     let drawing = Drawing::live(measure, icons, live);
     Ok(Some(picture_of(laid, &drawing, before)))

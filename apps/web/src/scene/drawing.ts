@@ -45,13 +45,16 @@ const MARGIN = 32
 const TITLE_HEIGHT = 20
 const GAP = 24
 
-/** The first rectangle with corners of `from` in drawing order, with corners of `to` (an outline in another's corners); a live picture's line, which is apart, with it. */
-function cornered(items: readonly DisplayItem[], from: number, to: number): DisplayItem[] {
-  const left = [[from, to], [from - EDGE / 2, Math.max(to - EDGE / 2, 0)]] as const
+/** The first rectangle with corners of `from` in drawing order, with corners of `to` (an outline in another's corners); a live picture's line, which is apart, with it, in `ink` where it has its own. */
+function cornered(items: readonly DisplayItem[], from: number, to: number, ink?: Paint): DisplayItem[] {
+  const left: [number, number, Look?][] = [[from, to], [from - EDGE / 2, Math.max(to - EDGE / 2, 0), ink && { stroke: ink }]]
   let at = 0
   const walk = (list: readonly DisplayItem[]): DisplayItem[] =>
     list.map((item) => {
-      if (item.type === 'rect' && item.r === left[at]?.[0]) return { ...item, r: left[at++]![1] }
+      if (item.type === 'rect' && item.r === left[at]?.[0]) {
+        const [, r, look] = left[at++]!
+        return { ...item, r, ...look }
+      }
       return item.type === 'group' ? { ...item, items: walk(item.items) } : item
     })
   return walk(items)
@@ -171,14 +174,15 @@ function iconPicture(icon: string, x: number, y: number, size: number, options: 
 }
 
 /** How tall the line is that says what a card is: the canvas makes room for the kind's sign in it. */
-const typeHeightOf = (card: SceneCard, options: Drawing) => (options.live && kindChip(card) ? CARD.kindLine : CARD.typeLine)
+const typeHeightOf = (card: SceneCard, options: Drawing) => (chipOf(card, options) ? CARD.kindLine : CARD.typeLine)
+const chipOf = (card: SceneCard, { live }: Drawing) => (live && !live.kindless ? kindChip(card) : undefined)
 
 /**
  * The line that says what a card is, its middle at x, y; a live picture has the kind's sign before
  * it, in the guillemets of a code element's.
  */
 function typeLine(card: SceneCard, said: string, x: number, y: number, room: number, options: Drawing): DisplayItem[] {
-  const chip = options.live && kindChip(card)
+  const chip = chipOf(card, options)
   const type = cut(said, room - (chip ? chip.room : 0), FONT.type, options.measure)
   const width = chip ? (type.room ?? options.measure(type.text, FONT.type)) : 0
   // On the canvas its letters stand in a line at the top of the sign's, which is taller.
@@ -572,7 +576,8 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const headHeight = its.head + name.height - CARD.nameLine
   const head = card.y + headHeight
   const rows = head + edge
-  const kind = token(`kind-${card.kind}`)
+  // On the canvas the grey of what is not ours.
+  const kind = options.live && card.external ? MUTED : token(`kind-${card.kind}`)
   // The tint of its head: on the canvas within the border, else to the middle of its line.
   const tint = options.live ? EDGE : EDGE / 2
   const [left, right] = [card.x, card.x + card.width]
@@ -662,9 +667,12 @@ function controlNode(card: SceneCard, node: Parameters<typeof activitySign>[0]):
   return group(items, { data: { 'activity-node': node }, at: { x: card.x, y: card.y } })
 }
 
+/** For a UML node drawn as a card: its look says what it is, so the kind's sign is not before its type. */
+const kindless = (options: Drawing): Drawing => (options.live ? { ...options, live: { ...options.live, kindless: true } } : options)
+
 /** An object node (square corners) or a call behavior action (UML's rake in its corner), J106: a card as any. */
 function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction', options: Drawing): DisplayItem[] {
-  const drawn = card({ ...shown, uml: undefined }, options)
+  const drawn = card({ ...shown, uml: undefined }, kindless(options))
   const rake: DisplayItem = { type: 'path', d: RAKE, at: { x: shown.x + shown.width - 20, y: shown.y + shown.height - 18 }, fill: 'none', stroke: MUTED, strokeWidth: 1.5 }
   return [group(node === 'ObjectNode' ? cornered(drawn, CARD.radius, 2) : [...drawn, rake], { data: { 'activity-node': node } })]
 }
@@ -680,7 +688,7 @@ const INLINE = { top: 38.4, side: 9.6, bottom: 6.4, size: 10, line: 13.5, nameLe
  */
 function interactionCard(shown: SceneCard, tag: string, options: Drawing): DisplayItem[] {
   const lines = shown.inlineMessages
-  const drawn = cornered(card({ ...shown, uml: undefined, ...(lines && { name: '', description: undefined }) }, options), CARD.radius, 0)
+  const drawn = cornered(card({ ...shown, uml: undefined, ...(lines && { name: '', description: undefined }) }, kindless(options)), CARD.radius, 0, token('foreground'))
   const ink = token('foreground')
   const width = options.measure(tag, FONT.end) + 18
   const items: DisplayItem[] = [

@@ -19,7 +19,8 @@ use crate::text::roles::Role;
 use crate::uml::{Side, control_node_size, vertex_size};
 
 use super::live_signs::{
-    empty_table, ink_on_paper, kept_as_drawn, kind_chip, missing_icon, open_sign, source_line,
+    KindChip, empty_table, ink_on_paper, kept_as_drawn, kind_chip, missing_icon, open_sign,
+    source_line,
 };
 use super::names::{CardName, NAME_LINE, Name, NameLook};
 use super::notation::{
@@ -31,7 +32,8 @@ use super::notation::{
 use super::signs::{activity_sign, interface_signs, port_arrow_path, port_arrows, truthy};
 use super::text::Cut;
 use super::{
-    Bounds, Drawing, Item, MUTED, Paint, Tile, kind_token, n, plain_lines, text, text_cut, token,
+    Bounds, Drawing, Item, Live, MUTED, Paint, Tile, kind_token, n, plain_lines, text, text_cut,
+    token,
 };
 
 /// Card layout: canvas/ObjectNode.vue in pixels (`CARD`).
@@ -178,23 +180,27 @@ fn outline_rect(card: &SceneCard) -> Item {
 }
 
 /// `cornered`: the first rectangle with corners of `from` in drawing order, with corners of `to`; a
-/// live picture's line, which is apart, with it.
-fn cornered(items: &mut [Item], from: f64, to: f64) {
-    fn walk(items: &mut [Item], left: &mut &[(f64, f64)]) {
+/// live picture's line, which is apart, with it, in `ink` where it has its own.
+fn cornered(items: &mut [Item], from: f64, to: f64, ink: Option<Paint>) {
+    type Corners = (f64, f64, Option<Paint>);
+    fn walk(items: &mut [Item], left: &mut &[Corners]) {
         for item in items {
-            if let Some(((from, to), rest)) = left.split_first()
+            if let Some(((from, to, ink), rest)) = left.split_first()
                 && item.kind == "rect"
                 && item.r == Some(*from)
             {
                 item.r = Some(*to);
+                if ink.is_some() {
+                    item.stroke = ink.clone();
+                }
                 *left = rest;
             } else if let Some(inner) = item.items.as_mut() {
                 walk(inner, left);
             }
         }
     }
-    let line = (from - EDGE / 2.0, js_max(to - EDGE / 2.0, 0.0));
-    walk(items, &mut [(from, to), line].as_slice());
+    let line = (from - EDGE / 2.0, js_max(to - EDGE / 2.0, 0.0), ink);
+    walk(items, &mut [(from, to, None), line].as_slice());
 }
 
 /// `isPort`: a UML port, a SysML port usage or a SysML parameter's pin.
@@ -524,11 +530,17 @@ fn icons_room(icons: &[&String]) -> f64 {
 /// `typeHeightOf`: how tall the line is that says what a card is: the canvas makes room for the
 /// kind's sign in it.
 fn type_height_of(data: &CardData, drawing: &Drawing) -> f64 {
-    if drawing.live.is_some() && kind_chip(data).is_some() {
+    if chip_of(data, drawing).is_some() {
         KIND_LINE
     } else {
         TYPE_LINE
     }
+}
+
+/// `chipOf`: the sign of a card's kind before its type.
+fn chip_of<'c>(data: &'c CardData, drawing: &Drawing) -> Option<KindChip<'c>> {
+    drawing.live.filter(|live| !live.kindless)?;
+    kind_chip(data)
 }
 
 /// `typeLine`: the line that says what a card is, its middle at x, y; a live picture has the
@@ -551,7 +563,7 @@ fn type_line(
             .part("type")
             .mono()
     };
-    let chip = drawing.live.and_then(|_| kind_chip(data));
+    let chip = chip_of(data, drawing);
     let Some(chip) = chip else {
         return vec![line(x, drawing.cut(said, room, Role::Type))];
     };
@@ -1921,7 +1933,11 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let table_head = table_head + name_height - NAME_LINE;
     let head = card.y + table_head;
     let first_row = head + edge;
-    let colour = kind_token(&data.kind);
+    // On the canvas the grey of what is not ours.
+    let colour = match drawing.live {
+        Some(_) if data.external => MUTED,
+        _ => kind_token(&data.kind),
+    };
     let (left, right) = (card.x, card.x + card.width);
     // The tint of its head: on the canvas within the border, else to the middle of its line.
     let tint = if drawing.live.is_some() {
@@ -2153,11 +2169,23 @@ fn without_uml(shown: &SceneCard) -> SceneCard {
     plain
 }
 
+/// `kindless`: for a UML node drawn as a card: its look says what it is, so the kind's sign is not
+/// before its type.
+fn kindless<'a>(drawing: &Drawing<'a>) -> Drawing<'a> {
+    Drawing {
+        live: drawing.live.map(|live| Live {
+            kindless: true,
+            ..live
+        }),
+        ..Drawing::new(drawing.measure, drawing.icons)
+    }
+}
+
 /// `activityCard`: an object node (square corners) or a call behavior action (UML's rake in its corner), J106.
 fn activity_card(shown: &SceneCard, node: &str, drawing: &Drawing) -> Vec<Item> {
-    let mut drawn = card(&without_uml(shown), drawing);
+    let mut drawn = card(&without_uml(shown), &kindless(drawing));
     if node == "ObjectNode" {
-        cornered(&mut drawn, RADIUS, 2.0);
+        cornered(&mut drawn, RADIUS, 2.0, None);
     } else {
         drawn.push(
             Item::path(RAKE)
@@ -2189,9 +2217,9 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
         plain.data.name = String::new();
         plain.data.description = None;
     }
-    let mut items = card(&plain, drawing);
-    cornered(&mut items, RADIUS, 0.0);
+    let mut items = card(&plain, &kindless(drawing));
     let ink = token("foreground");
+    cornered(&mut items, RADIUS, 0.0, Some(ink.clone()));
     let width = drawing.width(tag, Role::Description) + 18.0;
     items.push(
         Item::path(format!(

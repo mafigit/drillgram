@@ -64,6 +64,8 @@ pub struct Live<'a> {
     pub icon_title: &'a dyn Fn(&str) -> String,
     /// How wide an icon's picture is for its height; a square is 1.
     pub icon_ratio: &'a dyn Fn(&str) -> f64,
+    /// A UML node drawn as a card: its look says what it is, not a sign of its kind before its type.
+    pub(crate) kindless: bool,
 }
 
 impl<'a> Drawing<'a> {

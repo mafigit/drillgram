@@ -26,6 +26,8 @@ export interface LiveOptions {
   iconTitle: (name: string) => string
   /** How wide an icon's picture is for its height; none said: a square. */
   iconRatio?: (name: string) => number | undefined
+  /** A UML node drawn as a card (drawing.ts): its look says what it is, not a sign of its kind before its type. */
+  kindless?: true
 }
 
 /** The options as the painters below take them. */

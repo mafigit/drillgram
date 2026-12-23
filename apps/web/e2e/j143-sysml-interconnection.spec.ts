@@ -391,7 +391,7 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
   expect(consoleErrors).toEqual([])
 })
 
-test('J143 A box that is no SysML element says its name above what it holds', async ({ editor, consoleErrors }) => {
+test('J143 A box that is no SysML element says its name above what it holds, beside its "has parts" sign', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.setNotation('SysML interconnection view')
   await editor.addElement('Box', 'Trailer')
@@ -404,5 +404,17 @@ test('J143 A box that is no SysML element says its name above what it holds', as
   expect(await liesIn(axle, trailer)).toBe(true)
   const [name, held] = [(await trailer.getByText('Trailer', { exact: true }).boundingBox())!, (await axle.boundingBox())!]
   expect(name.y + name.height).toBeLessThanOrEqual(held.y)
+
+  // A name that takes all of its line starts beside the sign in the card's corner, not under it.
+  const LONG = 'TRAILER WITH A CRANE AND A BED FOR LONG LOADS MADE OF WOOD AND STEEL'
+  await trailer.getByText('Trailer', { exact: true }).click()
+  await trailer.getByRole('button', { name: 'Edit', exact: true }).click()
+  const form = page.getByRole('form', { name: /^Edit / })
+  await form.getByRole('textbox', { name: 'Title' }).fill(LONG)
+  await form.getByRole('button', { name: 'Save' }).click()
+  const long = (await editor.element(LONG).getByText(LONG, { exact: true }).boundingBox())!
+  const sign = (await editor.openButton(LONG).locator('svg').boundingBox())!
+  expect(sign.y + sign.height, 'on the line of the name').toBeGreaterThan(long.y)
+  expect(long.x, 'the name beside the sign').toBeGreaterThanOrEqual(sign.x + sign.width)
   expect(consoleErrors).toEqual([])
 })

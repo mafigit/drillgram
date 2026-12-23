@@ -5241,7 +5241,9 @@ powertrain takes the engine and the transmission along. The exported text is the
 A box that is no SysML element does the same: on an Overview in the notation "SysML
 interconnection view" add the box "Trailer", in it the box "Axle", go back and add "Axle" to the
 Overview. Expected: it stands inside the card of "Trailer", which says its name above it, not
-behind it.
+behind it. Rename "Trailer" to "TRAILER WITH A CRANE AND A BED FOR LONG LOADS MADE OF WOOD AND
+STEEL". Expected: the name, which takes all of its line now, starts beside the "has parts" sign in
+the card's corner, not under it.
 
 ## J144 SysML requirements
 

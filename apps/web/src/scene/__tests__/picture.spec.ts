@@ -645,8 +645,8 @@ describe('the signs of the canvas in a live picture', () => {
     const lines = textsOf(partIn(long.items, 'title'))
     const [said] = lines
     expect(lines).toHaveLength(1)
-    expect(said).toMatchObject({ text: expect.stringMatching(/^A plain box with a name.*…$/), full: 'A plain box with a name that runs on for longer than its card is wide', anchor: 'start', x: long.rect!.x + 1 + 12 })
-    expect(said!.width!).toBeLessThanOrEqual(long.rect!.width - 2 * (1 + 12))
+    expect(said).toMatchObject({ text: expect.stringMatching(/^A plain box with a name.*…$/), full: 'A plain box with a name that runs on for longer than its card is wide', anchor: 'start', x: long.rect!.x + 1 + 12 + 16 })
+    expect(said!.width!).toBeLessThanOrEqual(long.rect!.width - 2 * (1 + 12) - 16)
     // At its top: the line 17 px under it, 14 px to its letters' ground.
     expect(lines[0]!.y - long.rect!.y).toBeCloseTo(1 + 16 + 14)
   })
@@ -654,12 +654,39 @@ describe('the signs of the canvas in a live picture', () => {
   it('says the name of every container on one line, whatever its card looks like', () => {
     const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('other containers'))!)
     const titles = picture.pieces.filter((piece) => piece.data?.container === 'true').map((piece) => textsOf(partIn(piece.items, 'title')))
-    expect(titles.map((lines) => lines.length)).toEqual([1, 1, 1, 1])
-    for (const [line] of titles) {
+    expect(titles.map((lines) => lines.length)).toEqual([1, 1, 1, 1, 1])
+    // All but the last, whose name just fits.
+    for (const [line] of titles.slice(0, 4)) {
       expect(line!.text).toMatch(/…$/)
       expect(line!.full).toMatch(/onger ?.*ide$/i)
       expect(line!.anchor).toBe('start')
     }
+  })
+
+  it('starts the name of a container beside the sign in its corner, not under it, and has a short one in the middle all the same', () => {
+    const one = PICTURE_CASES.find(({ why }) => why.startsWith('other containers'))!
+    /** Where its name and its first icon start in a card, and the sign and the middle of the card. */
+    const lineOf = (picture: Picture, id: string) => {
+      const { rect, items } = pieceOf(picture, `card:${id}`)
+      const [line] = textsOf(partIn(items, 'title'))
+      const icon = [...itemsIn(items)].find(({ item }) => item.type === 'image')
+      return { from: line!.x - (line!.anchor === 'middle' ? line!.width! / 2 : 0) - rect!.x, icon: icon && (icon.item as { x: number }).x - rect!.x }
+    }
+    const long = caseDrawn(one)
+    // The border, 12 px beside it and 16 more, where the sign ends; its icons first, 32 px and a gap for two of them.
+    expect(lineOf(long, 'class')).toEqual({ from: 29, icon: undefined })
+    expect(lineOf(long, 'table')).toEqual({ from: 29, icon: undefined })
+    expect(lineOf(long, 'iconed')).toEqual({ from: 29 + 2 * 18 + 14, icon: 29 })
+
+    const named = (names: Record<string, string>): Workspace => ({ ...one.workspace, model: { ...one.workspace.model, objects: one.workspace.model.objects.map((object) => ({ ...object, name: names[object.id] ?? object.name })) } })
+    const short = caseDrawn({ ...one, workspace: named({ class: 'Order', table: 'orders', iconed: 'Shop' }) })
+    for (const id of ['class', 'table', 'iconed']) {
+      const { rect, items } = pieceOf(short, `card:${id}`)
+      expect(textsOf(partIn(items, 'title'))[0], id).toMatchObject({ anchor: 'middle', x: rect!.x + 150 })
+    }
+    // One that hardly fits its line, 252 px of 258, moves just as far as it must.
+    expect(lineOf(long, 'hardly')).toEqual({ from: 29, icon: undefined })
+    expect(textsOf(partIn(pieceOf(long, 'card:hardly').items, 'title'))[0]).toMatchObject({ text: 'Shop WITH ITS OWN WAREHOUSES', width: 252 })
   })
 
   it('sets the name of an inline interaction in the middle beside its tag, and its messages within its border', () => {
@@ -675,7 +702,7 @@ describe('the signs of the canvas in a live picture', () => {
   it('shows what stands in a container through it, whatever its card looks like', () => {
     const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('other containers'))!)
     const grounds = picture.pieces.filter((piece) => piece.data?.container === 'true').map((piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'rect' && item.x === piece.rect!.x && item.height === piece.rect!.height ? [item.fillOpacity] : [])))
-    expect(grounds).toEqual([[0.4], [0.4], [0.4], [0.4]])
+    expect(grounds).toEqual([[0.4], [0.4], [0.4], [0.4], [0.4]])
   })
 
   it('has the figures of a card kept as drawn', () => {

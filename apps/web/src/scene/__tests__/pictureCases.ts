@@ -268,6 +268,34 @@ export const PICTURE_CASES: PictureCase[] = [
     icons: ['redis', 'go'],
   },
   {
+    why: 'grounds and borders: what is not ours, on every look a card has, also with a colour; a pseudostate, a bar and a device of a network, plain, not ours and in a colour; a cloud with its icon; an object node and an interaction, with corners of their own',
+    workspace: workspaceOf(
+      [
+        box('Bank', { kind: 'softwareSystem', external: true }),
+        box('Ann', { kind: 'person', external: true }),
+        box('Bob', { kind: 'person', fill: 'yellow' }),
+        box('Repo', { kind: 'code', technology: 'Go struct', icons: ['go'] }),
+        box('Order', { kind: 'softwareSystem', uml: { metaclass: 'Class' }, external: true }),
+        box('Pump', { kind: 'softwareSystem', sysml: { metaclass: 'PartDefinition' }, external: true }),
+        box('orders', { kind: 'softwareSystem', shape: 'table', external: true, columns: [{ name: 'id' }, { name: 'total' }] }),
+        box('Store', { kind: 'softwareSystem', shape: 'cylinder', external: true }),
+        box('Start', { shape: 'filledCircle' }),
+        box('Fork', { kind: 'softwareSystem', shape: 'bar', external: true }),
+        box('Join', { shape: 'bar', fill: 'green' }),
+        box('Router', { shape: 'router' }),
+        box('Logo', { shape: 'icon', icons: ['go'] }),
+        box('Host', { kind: 'deploymentNode' }),
+        box('Runs', { parent: 'Host', kind: 'container' }),
+        box('Data', { kind: 'softwareSystem', uml: { metaclass: 'ObjectNode' }, external: true }),
+        box('Pay', { uml: { metaclass: 'InteractionUse' } }),
+      ],
+      [],
+      { view: { groups: [{ id: 'cloud', name: 'Cloud', members: ['Bank'], style: 'awsCloud' }] } },
+    ),
+    view: ROOT_VIEW_ID,
+    icons: ['go', 'aws-group-aws-cloud'],
+  },
+  {
     why: 'what was gathered from other workspaces says from where, on every look a card has',
     workspace: workspaceOf(
       [

@@ -422,6 +422,56 @@ describe('the signs of the canvas in a live picture', () => {
     expect(['car', 'engine'].map((id) => shadow(containers, id).length)).toEqual([0, 1])
   })
 
+  describe('has the grounds and borders the page has', () => {
+    const grounds = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('grounds and borders'))!)
+    const boxesOf = (from: Picture, id: string) => [...itemsIn(pieceOf(from, `card:${id}`).items)].flatMap(({ item }) => (item.type === 'rect' && item.fillOpacity !== 0.035 ? [item] : []))
+    const outlineOf = (id: string) => [...itemsIn(pieceOf(grounds, `card:${id}`).items)].flatMap(({ item }) => (item.type === 'path' ? [item] : []))[0]!
+
+    it('a ground under all of a card\'s border, which is seen through in the dark, and the border half a pixel in', () => {
+      const { rect } = pieceOf(picture, 'card:Shop')
+      const { x, y, width, height } = rect!
+      expect(boxesOf(picture, 'Shop').slice(0, 2)).toEqual([
+        { type: 'rect', x, y, width, height, r: 14, fill: { token: 'card' } },
+        { type: 'rect', x: x + 0.5, y: y + 0.5, width: width - 1, height: height - 1, r: 13.5, fill: 'none', stroke: { token: 'border' } },
+      ])
+      const corners = (from: Picture, id: string) => boxesOf(from, id).slice(0, 2).map((one) => one.r)
+      expect(['Repo', 'Order', 'Pump', 'orders', 'Data', 'Pay'].map((id) => corners(grounds, id))).toEqual([[4, 3.5], [4, 3.5], [0, 0], [6, 5.5], [2, 1.5], [0, 0]])
+      // So has a person's figure, and what runs inside a node.
+      expect(boxesOf(grounds, 'Ann').filter((one) => one.part === 'figure').map((one) => [one.width, one.stroke])).toEqual([[28, undefined], [27, { token: 'border' }]])
+      const inside = [...itemsIn(partIn(pieceOf(grounds, 'card:Host').items, 'inside'))].flatMap(({ item }) => (item.type === 'rect' ? [item] : []))
+      expect(inside.map((one) => [one.r, one.fill])).toEqual([[6, { token: 'card' }], [5.5, 'none']])
+    })
+
+    it('what is not ours on its own colour, on every look; a colour of the card before it, but on a person\'s figure', () => {
+      const ground = (id: string) => boxesOf(grounds, id)[0]!.fill
+      for (const id of ['Bank', 'Ann', 'Order', 'Pump', 'orders', 'Data']) expect(ground(id), id).toEqual({ token: 'external' })
+      expect(outlineOf('Store').fill).toEqual({ token: 'external' })
+      const figure = (id: string) => boxesOf(grounds, id).find((one) => one.part === 'figure')!.fill
+      expect([ground('Bob'), figure('Bob'), figure('Ann')]).toEqual([{ fill: 'yellow' }, { token: 'card' }, { token: 'external' }])
+    })
+
+    it('the outline of a card with a shape within the card\'s border, as large as there is room', () => {
+      const { rect, items } = pieceOf(grounds, 'card:Store')
+      const outline = [...itemsIn(items)].flatMap(({ item }) => (item.type === 'group' && item.scale !== undefined ? [item] : []))[0]!
+      const scale = Math.min((rect!.width - 2) / rect!.width, (rect!.height - 2) / rect!.height)
+      expect(outline.scale).toBeCloseTo(scale)
+      expect(outline.at!.x + (rect!.width / 2 - 0.5) * scale).toBeCloseTo(rect!.x + rect!.width / 2)
+      expect(outline.at!.y + (rect!.height / 2 - 0.5) * scale).toBeCloseTo(rect!.y + rect!.height / 2)
+    })
+
+    it('a sign all of one colour in the muted one, or the card\'s own; the lines of a device paler', () => {
+      expect(['Start', 'Fork', 'Join'].map((id) => outlineOf(id).fill)).toEqual([{ token: 'muted-foreground' }, { token: 'external' }, { fill: 'green' }])
+      expect(outlineOf('Router')).toMatchObject({ stroke: { token: 'muted-foreground' }, strokeOpacity: 0.75 })
+    })
+
+    it('a logo on white in the dark: how much of it is around it, and its corners', () => {
+      const tiles = (id: string) => [...itemsIn(pieceOf(grounds, id).items)].flatMap(({ item }) => (item.type === 'image' ? [item.tile] : []))
+      expect(tiles('card:Repo')).toEqual([{ pad: 2, r: 6 }])
+      expect(tiles('card:Logo')).toEqual([{ pad: 4, r: 10 }])
+      expect(tiles('group:cloud')).toEqual([{ pad: 1, r: 6 }])
+    })
+  })
+
   it('has a card that steps back still to be read, where the export has it paler', () => {
     const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('a perspective'))!
     const input = inputOf(workspace, { reader: { hidden: new Set(), notesHidden: false, perspective: workspace.tags![0] } })
@@ -433,7 +483,8 @@ describe('the signs of the canvas in a live picture', () => {
   it('shows what stands in a container through it, unless it has a colour of its own', () => {
     const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('containers on an'))!)
     const cards = picture.pieces.filter((piece) => piece.of === 'card')
-    const ground = (piece: Piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'rect' && item.stroke !== undefined ? [item] : []))[0]!
+    const ground = (piece: Piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'rect' && item.x === piece.rect!.x ? [item] : []))[0]!
+    expect(cards.filter((card) => card.data?.container === 'true').map((card) => ground(card).fill)).toEqual([{ token: 'card' }, { fill: 'blue' }, { token: 'card' }])
     expect(cards.filter((card) => card.data?.container === 'true').map((card) => ground(card).fillOpacity)).toEqual([0.4, undefined, 0.4])
     expect(cards.filter((card) => !card.data?.container).map((card) => ground(card).fillOpacity)).toEqual([undefined, undefined, undefined])
     const long = cards.find((card) => card.data?.container && card.name!.startsWith('A plain'))!

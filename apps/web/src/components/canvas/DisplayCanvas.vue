@@ -398,7 +398,7 @@ useEventListener(pane, ['touchend', 'touchcancel'], (event: TouchEvent) => hands
         <pattern :id="`${id}-ground`" ref="dots" patternUnits="userSpaceOnUse"><circle ref="dot" fill="var(--canvas-dot)" /></pattern>
         <rect width="100%" height="100%" :fill="`url(#${id}-ground)`" />
       </svg>
-      <div ref="world" class="pointer-events-none absolute top-0 left-0 origin-top-left">
+      <div ref="world" class="canvas-camera pointer-events-none absolute top-0 left-0 origin-top-left">
         <svg class="canvas-painting absolute top-0 left-0 overflow-visible" width="1" height="1" aria-hidden="true" data-testid="painting">
           <defs ref="markers" />
           <g ref="host" />

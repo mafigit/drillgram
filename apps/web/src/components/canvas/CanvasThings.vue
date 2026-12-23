@@ -159,7 +159,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
             <div v-else-if="one?.text && 'html' in one.text" class="card-text absolute" :style="boxed(block.box, block.seen ?? block.box)" v-html="one.text.html" />
           </div>
         </template>
-        <p v-else class="canvas-words" :data-card-name="block.part === 'title' ? '' : undefined" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
+        <p v-else class="canvas-words" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
       </template>
       <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :aria-label="opens" :title="opens" @click="actions?.open(id)" />
       <button v-if="decisions?.get(id)" type="button" class="decision-badge absolute -top-5.5 left-1 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium whitespace-nowrap shadow-xs" :title="`Decisions about ${piece.name}: why it is so`" @click.stop="actions?.showDecisions(id)">

@@ -11,6 +11,14 @@
 // card's shape (`look`), on the `ground` of it or at its edge; or what a screen reader finds,
 // `heard` otherwise or `heard in another order`: of which `thing`, what it `was` and `is`. A name
 // with 'dark' at its end is of the dark alone.
+//
+// What no picture shows: the browser's find meets a word twice, once painted and once in what a screen
+// reader reads (CanvasThings.vue): all a card says, a line's label, an opened box's frame; not the name
+// of a group. `user-select` does not take a word out of a find. `inert` on the painting does in
+// Chromium, not in WebKit, and then what is found is lit on words nobody sees. `content-visibility:
+// hidden` on the read words takes them from the screen reader too. Words written by CSS (`content:
+// attr()`) are read and not found, but a link's text cannot be, and a test would not find them on their
+// card either.
 
 const painted = (one) => one.what === 'painted'
 /** Moved by so much at the most. */

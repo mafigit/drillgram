@@ -7,6 +7,7 @@ import { pictureOfView } from '../picture'
 import type { Picture, Piece } from '../picture'
 import { sceneOfView } from '../scene'
 import type { SceneInput } from '../scene'
+import { cut } from '../text'
 import { CORPUS_MEASURE } from './corpusMeasure'
 import { PICTURE_CASES, itemsIn, pictureFaults, workspaceOf } from './pictureCases'
 import type { PictureCase } from './pictureCases'
@@ -281,6 +282,14 @@ describe('the texts of a live picture', () => {
     const title = onlyText(pieceOf(drawn(workspaceOf([box('Shop')])), 'card:Shop'), 'title')
     expect(title).toMatchObject({ text: 'Shop', width: 4 * 15 * 0.6 })
     expect(title).not.toHaveProperty('full')
+  })
+
+  it('keep the blank before "…" where a line is cut short at one, as the browsers do, and not in the export', () => {
+    const one = PICTURE_CASES.find(({ why }) => why.startsWith('containers on an'))!
+    const nameIn = (items: readonly DisplayItem[]) => textsOf(items).find((line) => (line.full ?? line.text).startsWith('A trailer'))!
+    // 27 letters and the "…" are 252 px, in a room of 258.
+    expect(nameIn(pieceOf(caseDrawn(one), 'card:trailer').items).text).toBe('A trailer with a name that …')
+    expect(cut('A trailer with a name that runs on', 258, '15px sans', CORPUS_MEASURE).text).toBe('A trailer with a name that…')
   })
 
   it('say all of it where the line is cut short', () => {

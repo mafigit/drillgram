@@ -92,6 +92,25 @@ describe('a card dragged by itself', () => {
   })
 })
 
+describe('a card with no place near', () => {
+  it('goes back without the whole model gone through at each of the places tried', () => {
+    // A card right under the frame is in its way wherever the part goes: every place is tried.
+    let ws = boxes({ Shop: { x: 0, y: 0 }, Bank: { x: 600, y: 0 } })
+    ws = ensureViewInside(ws, 'Shop')
+    const inside = ws.views.at(-1)!.id
+    for (const name of ['Cart', 'Prices']) ws = addObject(ws, inside, 'component', name)
+    ws = { ...ws, views: ws.views.map((view) => (view.id === inside ? { ...view, positions: { Cart: { x: 0, y: 0 }, Prices: { x: 400, y: 0 }, Bank: { x: 0, y: 110 } } } : view)) }
+    const ctx = dragging(ws, inside)
+    const { objects } = ctx.opened.workspace.model
+    let asked = 0
+    const model = { ...ctx.opened.workspace.model }
+    Object.defineProperty(model, 'objects', { enumerable: true, get: () => ((asked += 1), objects) })
+    const opened = { ...ctx.opened, workspace: { ...ctx.opened.workspace, model } }
+    expect(landingPlace({ ...ctx, opened }, 'Prices', { x: 800, y: 400 })).toEqual({ x: 400, y: 0 })
+    expect(asked).toBeLessThan(200)
+  })
+})
+
 describe('several cards dragged together', () => {
   const zone = () => groupCards(boxes({ A: { x: 0, y: 0 }, B: { x: 0, y: 300 }, C: { x: 700, y: 0 }, D: { x: 700, y: 1200 } }), ROOT_VIEW_ID, ['A', 'B'], 'Zone')
 

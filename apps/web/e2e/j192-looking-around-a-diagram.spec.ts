@@ -87,7 +87,7 @@ for (const { canvas, url, painted } of VIEWERS) {
       if (zoom >= 0.4) await expectInSight(said('Our own'))
       else await expect(viewer.canvas.getByText('Our own', { exact: true })).toHaveCount(0)
       // The icon of a card, which says what it is.
-      if (painted) await expect(viewer.canvas.getByTestId('painting').locator('image[href] > title')).toHaveText('Amazon Kinesis Data Streams')
+      if (painted) await expect(viewer.canvas.getByTestId('painting').locator('[data-part=icon] > title')).toHaveText('Amazon Kinesis Data Streams')
       // Which canvas this is.
       await expect(page.locator('.vue-flow')).toHaveCount(painted ? 0 : 1)
       const at = async (words = 'Online Shop') => (await said(words).boundingBox())!

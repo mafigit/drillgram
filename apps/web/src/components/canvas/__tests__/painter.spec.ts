@@ -230,6 +230,19 @@ describe('the painter', () => {
     expect([brought!.getAttribute('href'), brought!.getAttribute('preserveAspectRatio'), brought!.getAttribute('opacity')]).toEqual([own, 'none', '0.5'])
   })
 
+  it('puts a logo on white, smaller, where the theme is dark, and shows it as it is in the light', () => {
+    const { it, host } = painter()
+    it.show([near('logo', { type: 'image', icon: 'known', title: 'Known', part: 'icon', tile: { pad: 2, r: 6 }, x: 10, y: 20, width: 40, height: 18 })])
+    it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+    const logo = host.querySelector('[data-part=icon]')!
+    expect(logo.textContent).toBe('Known')
+    const said = (name: string) => [...logo.querySelectorAll(name)].map((one) => ['class', 'x', 'y', 'width', 'height'].map((what) => one.getAttribute(what)))
+    expect(said('rect')).toEqual([['on-dark', '10', '20', '40', '18']])
+    expect([logo.querySelector('rect')!.getAttribute('rx'), logo.querySelector('rect')!.getAttribute('fill')]).toEqual(['6', '#ffffff'])
+    expect(said('image')).toEqual([['on-light', '10', '20', '40', '18'], ['on-dark', '12', '22', '36', '14']])
+    expect([...logo.querySelectorAll('image')].map((one) => one.getAttribute('href'))).toEqual(['/known.svg', '/known.svg'])
+  })
+
   it('puts no shadow of its own under anything: they are in the picture, a note\'s too', () => {
     const { it, host } = painter()
     const paper: DisplayItem = { type: 'path', d: 'M10 20h80v40h-80z', at: { x: 1, y: 2 } }

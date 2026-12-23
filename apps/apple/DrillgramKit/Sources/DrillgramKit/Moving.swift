@@ -1,9 +1,10 @@
 import CoreGraphics
 
 /// Moving and resizing cards (#105), what of it is no view's: which cards a drag moves, where a
-/// card's outline is while it is dragged or pulled, and what a step of the grid is. Where a card
-/// lands, how large it may be and what a frame allows are the core's (`drag_boxes`,
-/// `where_box_lands`, `pull_box`); this only says what the hand did.
+/// card's outline is while it is pulled, and what a step of the grid is. Where cards are held and
+/// land, the guides, gaps and frames meanwhile, how large a card may be and what a frame allows
+/// are the core's (`session_look`'s `drag` and `drop`, `pull_box`; `Dragging`); this only says
+/// what the hand did.
 public enum Moving {
   /// A step of the grid, in canvas pixels (`SNAP_GRID`): what Shift and an arrow key move by, and
   /// VoiceOver's "Move left" and "Wider".

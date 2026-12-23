@@ -679,19 +679,30 @@ struct WorkspaceScreen: View {
     return (session, now, nil)
   }
 
-  /// Moving and resizing cards while editing (#105): where a card lands, how large it may be and
-  /// what a frame allows are the core's (`where_box_lands`, `drag_boxes`, `pull_box`); each drag
-  /// or pull is one change, said in the history's words, a refusal on the error card.
+  /// Moving and resizing cards while editing (#105): what cards held show, where they land and
+  /// what a frame allows are the core's (`session_look`'s `drag` and `drop`, `pull_box`); each drag
+  /// or pull is one change, said in the history's words, a refusal on the error card in the core's.
   private var moving: CanvasView.Editing? {
     guard editing, let session else { return nil }
     return CanvasView.Editing(
-      lands: { id, at in try? await session.lands(id, at: at) },
-      drop: { moves in
-        change("drag_boxes", ["moves": moves.map { ["box_id": $0.id, "x": Double($0.at.x), "y": Double($0.at.y)] }], words: true)
-      },
+      held: { card, selected, from, to in try? await session.drag(card, selected: selected, from: from, to: to) },
+      drop: { card, selected, from, to in dropped { try await session.drop(card, selected: selected, from: from, to: to) } },
+      step: { card, selected, by in dropped { try await session.drop(card, selected: selected, by: by) } },
       pull: { id, frame in
         change("pull_box", ["box_id": id, "x": Double(frame.minX), "y": Double(frame.minY), "width": Double(frame.width), "height": Double(frame.height)], words: true)
       })
+  }
+
+  /// Cards let go: the change the core made of it, said in the history's words; where it made
+  /// none, why in its words on the error card, and the cards stay where they were.
+  private func dropped(_ letting: @escaping () async throws -> Session.Dropped?) {
+    guard let session, editing else { return }
+    ask(failing: { said($0) }, keep: true) {
+      guard let made = try await letting() else { return (session, try await session.shown(), nil) }
+      if let why = made.refused { failed = why }
+      else if made.moved, let sentence = try await session.said(at: made.shown.place.cursor) { say(sentence) }
+      return (session, made.shown, nil)
+    }
   }
 
   /// The cards selected, the one first.
@@ -1141,7 +1152,7 @@ struct KeyPanel: View {
       let _ = format.scale = displayScale
       let image = UIGraphicsImageRenderer(size: CGSize(width: sign.width * zoom, height: sign.height * zoom), format: format).image { context in
         context.cgContext.scaleBy(x: zoom, y: zoom)
-        Painter.paint(sign, on: ContextSurface(context.cgContext), visible: CGRect(x: 0, y: 0, width: sign.width, height: sign.height), scale: zoom * displayScale, theme: scheme == .dark ? .dark : .light)
+        Painter.paint(sign, on: ContextSurface(context.cgContext), visible: CGRect(x: 0, y: 0, width: sign.width, height: sign.height), scale: zoom * displayScale, theme: .canvas(dark: scheme == .dark))
       }
       Image(uiImage: image)
     } else {
@@ -1641,7 +1652,8 @@ struct LineFields: View {
 
   private func swatch(_ colour: String?) -> some View {
     let on = line.colour == colour
-    let theme = scheme == .dark ? Theme.dark : Theme.light
+    // The colour the line gets on the canvas, in the theme the canvas is painted in.
+    let theme = Theme.canvas(dark: scheme == .dark)
     return Button { change("set_relationship_color", ["relationship_id": line.id, "color": colour ?? NSNull()]) } label: {
       Circle()
         .fill(colour.flatMap { theme.colour(of: .line($0)) }.map { Color(cgColor: $0) } ?? Color(.secondarySystemBackground))

@@ -54,6 +54,11 @@ public struct Theme: Sendable, Equatable {
   /// The selection's colour.
   public static let accent = CGColor(red: 0.15, green: 0.39, blue: 0.92, alpha: 1)
 
+  /// The theme the canvas is painted in, and so what a line's or a card's colour is on it: the
+  /// system's appearance, light or dark, as the web's canvas follows it where no theme is chosen.
+  /// Whatever paints or shows a colour of the canvas (its swatches, the key's signs) takes it here.
+  public static func canvas(dark: Bool) -> Theme { dark ? .dark : .light }
+
   public static let light = Theme(id: "light", dark: false, tokens: Palette.light, lines: Palette.lines)
 
   public static let dark = Theme(id: "dark", dark: true, tokens: Palette.light.merging([

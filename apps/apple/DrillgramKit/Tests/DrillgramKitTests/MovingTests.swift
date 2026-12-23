@@ -33,17 +33,6 @@ import Testing
     #expect(follow[0].0 == CGPoint(x: 60, y: 70) && follow[0].1 == CGPoint(x: 350, y: 50))
   }
 
-  /// The core lands a dragged card on the grid, as the editor does, and the drag is one change.
-  @Test func aDraggedCardLandsWhereTheCoreLandsItInOneChange() async throws {
-    let session = try await Session.open(Core.loadExample())
-    let lands = try await session.lands("AdNetwork", at: CGPoint(x: 1003, y: 611))
-    #expect(lands.x.truncatingRemainder(dividingBy: 20) == 0 && lands.y.truncatingRemainder(dividingBy: 20) == 0)
-    let shown = try await session.change("drag_boxes", Arguments(["moves": [["box_id": "AdNetwork", "x": 1003, "y": 611]]])).shown
-    #expect(shown.workspace.views.first { $0.id == "landscape" }?.positions["AdNetwork"] == lands)
-    #expect(shown.place.length == 1)
-    #expect(try await session.said(at: 1) == #"Moved "Ad Network""#)
-  }
-
   /// A pull that would reach into another card is refused in the editor's words, and changes nothing.
   @Test func aPullIntoAnotherCardIsRefusedInTheEditorsWords() async throws {
     let session = try await Session.open(Core.loadExample())

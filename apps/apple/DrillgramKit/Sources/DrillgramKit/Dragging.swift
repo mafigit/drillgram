@@ -1,0 +1,160 @@
+import CoreGraphics
+import Foundation
+
+/// Cards dragged by hand (#105, E2): what the web shows while cards are held and the one change
+/// letting them go makes are the core's (`session_look`'s `drag` and `drop`, the web's
+/// session/drag.ts); the app draws what it says and says nothing of its own.
+extension Session {
+  /// A place of the canvas, in its pixels.
+  public struct Point: Decodable, Sendable, Equatable {
+    public let x: Double
+    public let y: Double
+    public var cg: CGPoint { CGPoint(x: x, y: y) }
+  }
+
+  /// A box of the canvas, in its pixels.
+  public struct Box: Decodable, Sendable, Equatable {
+    public let x: Double
+    public let y: Double
+    public let width: Double
+    public let height: Double
+    public var cg: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+  }
+
+  /// A line that shows cards are in line, or a gap as wide as another (`CanvasGuide`): at `at`
+  /// across, from `from` to `to` along.
+  public struct Guide: Decodable, Sendable, Equatable {
+    public let upright: Bool
+    public let at: Double
+    public let from: Double
+    public let to: Double
+  }
+
+  /// What is shown while cards are held (`CardsHeld`).
+  public struct Held: Decodable, Sendable, Equatable {
+    public struct Card: Decodable, Sendable, Equatable {
+      public let card: String
+      public let at: Point
+    }
+    public struct Group: Decodable, Sendable, Equatable {
+      public let group: String
+      public let box: Box
+    }
+    public struct Frames: Decodable, Sendable, Equatable {
+      public let frame: Box?
+      public let enclosing: Box?
+      public let groups: [Group]
+      enum Keys: String, CodingKey { case frame, enclosing, groups }
+      public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        frame = try c.decodeIfPresent(Box.self, forKey: .frame)
+        enclosing = try c.decodeIfPresent(Box.self, forKey: .enclosing)
+        groups = try c.decodeIfPresent([Group].self, forKey: .groups) ?? []
+      }
+    }
+    /// Every card that goes with the hand and where it is shown: those dragged, then what is stuck on them.
+    public let cards: [Card]
+    /// Where the one card dragged would lie were it let go now; none for several.
+    public let lands: Point?
+    /// The card a sticky note would stick on.
+    public let over: String?
+    public let guides: [Guide]
+    public let gaps: [Guide]
+    public let frames: Frames
+  }
+
+  /// What letting cards go made (`CardsDropped`), and what stands around the view then.
+  public struct Dropped: Sendable {
+    public struct Glide: Decodable, Sendable, Equatable {
+      public let card: String
+      public let from: Point
+      public let to: Point
+    }
+    /// The view changed by it: one step of the history.
+    public let moved: Bool
+    /// Why the cards go back to where they were, in the core's words.
+    public let refused: String?
+    /// The cards not shown where they lie then: from where to where each goes.
+    public let glides: [Glide]
+    public let shown: Shown
+  }
+
+  /// What the cards a hand on `card` moves show with the hand gone from `from` to `to` (canvas
+  /// pixels), `selected` the cards selected then; none where the card stays put.
+  public func drag(_ card: String, selected: [String], from: CGPoint, to: CGPoint) throws -> Held? {
+    try select(selected)
+    let answer = try look("drag", [("card", Core.text(card)), ("from", Self.point(from)), ("to", Self.point(to))])
+    return try JSONDecoder().decode(Held?.self, from: answer)
+  }
+
+  /// The cards let go: the one change the core makes of it, with the clock (`drop`).
+  public func drop(_ card: String, selected: [String], from: CGPoint, to: CGPoint) throws -> Dropped? {
+    try select(selected)
+    return try dropped(try look("drop", [("card", Core.text(card)), ("from", Self.point(from)), ("to", Self.point(to)), clock]))
+  }
+
+  /// The cards moved a step without a hand: Shift and an arrow key, VoiceOver's "Move left".
+  public func drop(_ card: String, selected: [String], by: CGSize) throws -> Dropped? {
+    try select(selected)
+    return try dropped(try look("drop", [("card", Core.text(card)), ("by", Self.point(CGPoint(x: by.width, y: by.height))), clock]))
+  }
+
+  private var clock: (String, Data) { ("at", Core.text(ISO8601DateFormatter.withFractionalSeconds.string(from: Date()))) }
+
+  private func dropped(_ answer: Data) throws -> Dropped? {
+    struct Said: Decodable { let moved: Bool; let refused: String?; let glides: [Dropped.Glide] }
+    guard let said = try JSONDecoder().decode(Said?.self, from: answer) else { return nil }
+    return Dropped(moved: said.moved, refused: said.refused, glides: said.glides, shown: try shown())
+  }
+
+  /// The cards selected on the open view, as the core's look holds them: a drag moves them.
+  func select(_ cards: [String]) throws {
+    _ = try look("select", [("cards", try JSONSerialization.data(withJSONObject: cards))])
+  }
+
+  /// A step of `session_look`, in the rounds of `text_layout`; `{unported}` and an error are thrown.
+  func look(_ step: String, _ members: [(String, Data)]) throws -> Data {
+    let answer = try Core.measured("session_look", [it, ("do", Core.text(step))] + members, measure: Core.measuredWith(Faces.bundled))
+    if answer.first == UInt8(ascii: "{"), let said = try? Core.said(answer) {
+      if let why = said["unported"] as? String { throw CoreError.unported(why) }
+      if said["error"] != nil { throw CoreError(said) }
+    }
+    return answer
+  }
+
+  static func point(_ p: CGPoint) -> Data { Data(#"{"x":\#(Double(p.x)),"y":\#(Double(p.y))}"#.utf8) }
+}
+
+/// What a drag shows over the tiles, worked out of the core's answer alone: the outlines of the
+/// cards where they are held, the landing, the guides, the gaps and the frames, in the canvas's
+/// pixels.
+public struct DragPicture: Equatable {
+  public var outlines: [CGRect] = []
+  public var landing: CGRect?
+  /// The card a sticky note would stick on.
+  public var over: CGRect?
+  /// Each guide and each gap as a segment.
+  public var guides: [(CGPoint, CGPoint)] = []
+  public var gaps: [(CGPoint, CGPoint)] = []
+  /// The frames around the cards where they are shown: the opened box's, the enclosure, the groups.
+  public var frames: [CGRect] = []
+
+  /// `cards` are the scene's frames: the core says where the held cards are, not how large.
+  public init(_ held: Session.Held, cards: [String: CGRect]) {
+    outlines = held.cards.compactMap { one in cards[one.card].map { CGRect(origin: one.at.cg, size: $0.size) } }
+    if let lands = held.lands, let lead = held.cards.first, let card = cards[lead.card] { landing = CGRect(origin: lands.cg, size: card.size) }
+    over = held.over.flatMap { cards[$0] }
+    let segment = { (guide: Session.Guide) -> (CGPoint, CGPoint) in
+      guide.upright ? (CGPoint(x: guide.at, y: guide.from), CGPoint(x: guide.at, y: guide.to))
+        : (CGPoint(x: guide.from, y: guide.at), CGPoint(x: guide.to, y: guide.at))
+    }
+    guides = held.guides.map(segment)
+    gaps = held.gaps.map(segment)
+    frames = [held.frames.frame, held.frames.enclosing].compactMap { $0?.cg } + held.frames.groups.map(\.box.cg)
+  }
+
+  public static func == (a: DragPicture, b: DragPicture) -> Bool {
+    let same = { (x: [(CGPoint, CGPoint)], y: [(CGPoint, CGPoint)]) in x.count == y.count && zip(x, y).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 } }
+    return a.outlines == b.outlines && a.landing == b.landing && a.over == b.over && same(a.guides, b.guides) && same(a.gaps, b.gaps) && a.frames == b.frames
+  }
+}

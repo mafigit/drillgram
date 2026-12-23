@@ -8,7 +8,7 @@ the core's ([core.md](core.md)).
 
 | Path | What |
 | --- | --- |
-| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes, `session_event` for an event of the editor's own (`cardsRemoved`), `kind_details` and `deletion_impact` (#105), and the session's tools `drag_boxes`, `where_box_lands` and `pull_box` for moving and resizing, and `session_look`'s `placeable` for "Add existing object"; `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
+| `core/` | `drillgram-apple-core`: `packages/core` as a static library. One C function, `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes, `session_event` for an event of the editor's own (`cardsRemoved`), `kind_details` and `deletion_impact` (#105), and `session_look`'s `drag` and `drop` and the session's tool `pull_box` for moving and resizing, and `session_look`'s `placeable` for "Add existing object"; `dg_free` gives the answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
 | `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Session.Step` and `Scene.route` what playing a flow reads; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
@@ -290,7 +290,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   tiles, which stopped the app); "Cancel" leaves it. Two cards from outside the box a view is of are
   refused in the core's words. The web asks the label at once; here it is the inspector's field.
 - On the phone the inspector's sheet lies over the bar: it has Undo and Redo of its own at its top
-  ("Undo in the sheet"), as it has its own Delete.
+  ("Undo in the sheet"), as it has its own Delete. The journeys pull it down by a finger held on
+  its bar to the window's foot, once it and the menu before it stand still: XCUITest's flick
+  (`swipeDown`) was now and then not taken (1 of 4).
 - Arrange (J32, J33): `arrange_diagram` on the session's thread, the view or, with two or more
   cards selected ("Select several", Shift or Command), those only; one step of the history, said
   in its words, "Already arranged: every card is in place" where nothing moved. Under "More" on
@@ -314,7 +316,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   core's, "Ad Network copy". "Add existing object" first under "+": the core's offers
   (`session_look`'s `placeable`, core.md) in a list found by name, the Overview's first, then
   each "Inside Web Shop › API"; `place_box` and the card brought into sight. A line's inspector
-  has its colour (the web's swatches, "No colour" first) and its style (Solid, Dashed, Dotted),
+  has its colour (the web's swatches, "No colour" first, each in the colour the line gets in the
+  theme the canvas is painted in, `Theme.canvas`) and its style (Solid, Dashed, Dotted),
   `set_relationship_color` and `set_relationship_line`.
 - The phone's bar holds five items before the system folds the rest under its own "…": there
   View, Share and Search are under "More", Undo, Redo and "+" come with editing, "Edit" goes
@@ -355,13 +358,22 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   select a card beside the one selected, and a drag on any of them moves them all (`Moving.moved`:
   the plainest rule, the core's `acts` is not asked yet). The handles at the corners of the one
   card selected resize it; a handle reaches 22 points round its corner, never more than a quarter
-  of the card, so on a card small on the screen a drag in it moves it. Where cards land, how large
-  a card may be and what a frame allows are the core's: `drag_boxes` and `pull_box`, tools of the
-  session the web's editor runs too (session/landing.ts), each one change, said in the history's
-  words ('Moved "Ad Network"'), a refusal on the error card in the editor's words. While the hand
-  moves, outlines of the cards and the lines to them follow on layers over the tiles, and where the
-  one card would land is asked of the core (`where_box_lands`), one ask at a time; no tile is drawn
-  until the change is made. The way of a drag is measured from where the finger went down
+  of the card, so on a card small on the screen a drag in it moves it. What a drag shows and where
+  the cards land are the core's (E2, `Dragging`): `session_look`'s `drag`, with the cards selected
+  told to the core's look first, says at each step of the hand where each card is held (on the
+  grid, several by one step), where the one card would land, the card a sticky note would stick
+  on, the guides of cards in line (J26), the gaps as wide as another (J27) and the frames around
+  them (the opened box's, the enclosure, the groups, J52); `drop` with the clock makes the one
+  change, or says why none in its words (a frame that would run over a card), and the cards go
+  back. A card that stood off the grid lands on it, so several let go can differ by less than a
+  step. `DragPicture` draws the answer, nothing worked out in Swift; one ask at a time, the newest
+  place next; until the first answer the outlines follow the hand at once. No tile is drawn until
+  the change is made. How large a card may be is `pull_box`'s; Shift and an arrow key and
+  VoiceOver's moves are `drop` by a step. Each change is said in the history's words ('Moved "Ad
+  Network"'). `DragJourney` checks on the iPad and the iPhone what a drop leaves (J23, J29,
+  several cards as one, each undone exactly); what shows while a finger holds cannot be looked at
+  by XCUITest (its drag returns once the finger lifts), so `DragTests` checks the core's answers
+  and their picture. The way of a drag is measured from where the finger went down
   (`shouldReceive`): the pan's own translation leaves out the 10 points before it begins. Shift and
   an arrow key move the selected cards a step of the grid (20), as the web's J174; VoiceOver's
   actions on a selected card: "Move left", "Move right", "Move up", "Move down", and on the one

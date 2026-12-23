@@ -187,7 +187,7 @@ public actor Session {
 
   func onItsThread() -> Bool { Session.thread.isCurrent }
 
-  private var it: (String, Data) { ("handle", Data("\(handle)".utf8)) }
+  var it: (String, Data) { ("handle", Data("\(handle)".utf8)) }
 
   /// The view open and the history's workspace (`session_state`), without its log.
   private func state() throws -> (view: String, workspace: Data) {
@@ -322,14 +322,6 @@ public actor Session {
     try event(json: Core.object([
       ("type", Core.text("cardsRemoved")), ("view", Core.text(view)), ("objects", try JSONSerialization.data(withJSONObject: cards)),
     ]))
-  }
-
-  /// Where a box dragged alone would land were it let go at `at` (`where_box_lands`), as the web's
-  /// editor lands it: the core's place on the grid, clear of the other cards and of frames.
-  public func lands(_ box: String, at: CGPoint) throws -> CGPoint {
-    struct Said: Decodable { let x: Double; let y: Double }
-    let said = try JSONDecoder().decode(Said.self, from: try tool("where_box_lands", ["box_id": box, "x": Double(at.x), "y": Double(at.y)]))
-    return CGPoint(x: said.x, y: said.y)
   }
 
   /// A box of the model the view open can take, and where it stands: "Overview" or "Inside Web Shop › API".

@@ -74,16 +74,21 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   private var playDots: CAShapeLayer?
 
   /// Moving and resizing (#105): what the canvas asks of the core while the workspace may be
-  /// changed; none while it is locked.
+  /// changed; none while it is locked. A hand on `card` with `selected` the cards selected, gone
+  /// from `from` to `to` in the scene's units.
   public struct Editing {
-    /// Where a card dragged alone would land were it let go at a place (`where_box_lands`).
-    public var lands: (String, CGPoint) async -> CGPoint?
-    /// Cards let go, each at its place (`drag_boxes`): one change.
-    public var drop: ([(id: String, at: CGPoint)]) -> Void
+    /// What the cards held show (`session_look`'s `drag`): where each is, the landing, the guides,
+    /// the gaps and the frames; none where the card stays put.
+    public var held: (_ card: String, _ selected: [String], _ from: CGPoint, _ to: CGPoint) async -> Session.Held?
+    /// The cards let go there (`drop`): one change.
+    public var drop: (_ card: String, _ selected: [String], _ from: CGPoint, _ to: CGPoint) -> Void
+    /// The cards moved a step without a hand (`drop` by a step): one change.
+    public var step: (_ card: String, _ selected: [String], _ by: CGSize) -> Void
     /// A card's handles pulled to a frame (`pull_box`).
     public var pull: (String, CGRect) -> Void
-    public init(lands: @escaping (String, CGPoint) async -> CGPoint?, drop: @escaping ([(id: String, at: CGPoint)]) -> Void, pull: @escaping (String, CGRect) -> Void) {
-      (self.lands, self.drop, self.pull) = (lands, drop, pull)
+    public init(held: @escaping (String, [String], CGPoint, CGPoint) async -> Session.Held?, drop: @escaping (String, [String], CGPoint, CGPoint) -> Void,
+                step: @escaping (String, [String], CGSize) -> Void, pull: @escaping (String, CGRect) -> Void) {
+      (self.held, self.drop, self.step, self.pull) = (held, drop, step, pull)
     }
   }
 
@@ -97,21 +102,25 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public var onBesides: (([String]) -> Void)?
   /// "Select several" (J47): a finger has no Shift, so a tap adds a card or takes it out.
   public var severalHeld = false
-  /// What a drag does while it lasts: the cards it moves, or the corner of a card it pulls.
-  private enum Drag { case move([String]), pull(String, Moving.Corner) }
+  /// What a drag does while it lasts: the card under the hand and the cards it moves, or the
+  /// corner of a card it pulls.
+  private enum Drag { case move(String, [String]), pull(String, Moving.Corner) }
   private var dragging: Drag?
   private weak var movingRecognizer: UIPanGestureRecognizer?
   /// Where the finger of a drag went down, in the canvas's units.
   private var downAt: CGPoint?
-  /// What a drag shows over the tiles: the outlines where the hand has them, the lines to them, where the one card would land.
+  /// What a drag shows over the tiles: the outlines where the hand has them, the lines to them,
+  /// where the one card would land, and the core's guides, gaps and frames.
   private var dragOutline: CAShapeLayer?
   private var dragLines: CAShapeLayer?
   private var landing: CAShapeLayer?
+  private var dragGuides: CAShapeLayer?
+  private var dragFrames: CAShapeLayer?
   private var handles: CAShapeLayer?
   private var besideRings: CAShapeLayer?
-  /// The landing asked for and not answered yet, and the place asked for after it.
+  /// A step of the drag asked of the core and not answered yet, and the newest asked for after it.
   private var asking = false
-  private var askNext: (String, CGPoint)?
+  private var askNext: (lead: String, cards: [String], from: CGPoint, to: CGPoint)?
 
   /// A panel over the canvas, in its points (a flow's steps): a fit keeps the cards clear of it,
   /// as the web fits a flow beside its list of steps.
@@ -128,7 +137,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   public init(scene: Scene) {
     super.init(frame: .zero)
-    theme = traitCollection.userInterfaceStyle == .dark ? .dark : .light
+    theme = .canvas(dark: traitCollection.userInterfaceStyle == .dark)
     backgroundColor = UIColor(cgColor: theme.paper)
     scroll.delegate = self
     scroll.backgroundColor = backgroundColor
@@ -143,7 +152,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     minimap.onMove = { [weak self] point, animated in self?.centre(on: point, animated: animated) }
     self.scene = scene
     registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: CanvasView, _: UITraitCollection) in
-      view.paint(in: view.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
+      view.paint(in: .canvas(dark: view.traitCollection.userInterfaceStyle == .dark))
     }
   }
 
@@ -916,7 +925,7 @@ extension CanvasView {
       return true
     }
     guard case .card(let id) = scene.hit(at), !Moving.moved(by: id, selected: chosen).isEmpty else { return false }
-    dragging = .move(Moving.moved(by: id, selected: chosen))
+    dragging = .move(id, Moving.moved(by: id, selected: chosen))
     return true
   }
 
@@ -943,29 +952,79 @@ extension CanvasView {
     }
   }
 
-  /// A drag shown at once, while the hand moves: outlines and lines on layers of their own, no tile drawn again.
+  /// A drag shown at once, while the hand moves: outlines and lines on layers of their own, no tile
+  /// drawn again; then where the core holds the cards, with its guides, gaps and frames.
   private func show(_ drag: Drag, by: CGSize) {
     let local = CGAffineTransform(translationX: -scene.bounds.minX, y: -scene.bounds.minY)
     let outline = dragOutline ?? layer(dashed: false)
     dragOutline = outline
-    let path = CGMutablePath()
     switch drag {
-    case .move(let ids):
-      for id in ids { if let one = card(id) { path.addRoundedRect(in: one.frame.offsetBy(dx: by.width, dy: by.height).applying(local), cornerWidth: 8, cornerHeight: 8) } }
-      let lines = dragLines ?? layer(dashed: true)
-      dragLines = lines
-      let follow = CGMutablePath()
-      for (from, to) in Moving.following(scene.lines, cards: scene.cards, moved: Set(ids), by: by) {
-        follow.move(to: from.applying(local))
-        follow.addLine(to: to.applying(local))
+    case .move(let lead, let ids):
+      // Until the core answers, the hand's own way: something moves at once.
+      if dragGuides == nil {
+        let path = CGMutablePath()
+        for id in ids { if let one = card(id) { path.addRoundedRect(in: one.frame.offsetBy(dx: by.width, dy: by.height).applying(local), cornerWidth: 8, cornerHeight: 8) } }
+        outline.path = path
+        follow(ids, by: by)
       }
-      lines.path = follow
-      if ids.count == 1, let one = card(ids[0]) { askLanding(ids[0], at: CGPoint(x: one.frame.minX + by.width, y: one.frame.minY + by.height)) }
+      if let down = downAt { askHeld(lead, ids, from: inScene(down), to: inScene(CGPoint(x: down.x + by.width, y: down.y + by.height))) }
     case .pull(let id, let corner):
-      if let one = card(id) { path.addRoundedRect(in: Moving.pulled(one.frame, corner: corner, by: by).applying(local), cornerWidth: 8, cornerHeight: 8) }
+      if let one = card(id) { outline.path = CGPath(roundedRect: Moving.pulled(one.frame, corner: corner, by: by).applying(local), cornerWidth: 8, cornerHeight: 8, transform: nil) }
       handles?.isHidden = true
     }
-    outline.path = path
+  }
+
+  /// The lines of the moved cards following them, `by` as far as the cards went.
+  private func follow(_ ids: [String], by: CGSize) {
+    let local = CGAffineTransform(translationX: -scene.bounds.minX, y: -scene.bounds.minY)
+    let lines = dragLines ?? layer(dashed: true)
+    dragLines = lines
+    let path = CGMutablePath()
+    for (from, to) in Moving.following(scene.lines, cards: scene.cards, moved: Set(ids), by: by) {
+      path.move(to: from.applying(local))
+      path.addLine(to: to.applying(local))
+    }
+    lines.path = path
+  }
+
+  /// The core's answer drawn: the cards where it holds them, the lines following, the landing, the
+  /// card a note would stick on, the guides and gaps, the frames (`DragPicture`).
+  private func draw(_ held: Session.Held, lead: String) {
+    let local = CGAffineTransform(translationX: -scene.bounds.minX, y: -scene.bounds.minY)
+    let picture = DragPicture(held, cards: Dictionary(scene.cards.map { ($0.id, $0.frame) }, uniquingKeysWith: { a, _ in a }))
+    let outlines = CGMutablePath()
+    for box in picture.outlines { outlines.addRoundedRect(in: box.applying(local), cornerWidth: 8, cornerHeight: 8) }
+    if let over = picture.over { outlines.addRoundedRect(in: over.insetBy(dx: -6, dy: -6).applying(local), cornerWidth: 12, cornerHeight: 12) }
+    dragOutline?.path = outlines
+    if let was = card(lead), let at = held.cards.first(where: { $0.card == lead })?.at {
+      follow(held.cards.map(\.card), by: CGSize(width: at.x - was.frame.minX, height: at.y - was.frame.minY))
+    }
+    let ghost = landing ?? layer(dashed: true)
+    landing = ghost
+    ghost.fillColor = nil
+    ghost.path = picture.landing.map { CGPath(roundedRect: $0.applying(local), cornerWidth: 8, cornerHeight: 8, transform: nil) }
+    let guides = dragGuides ?? layer(dashed: false)
+    dragGuides = guides
+    guides.fillColor = nil
+    let lines = CGMutablePath()
+    // A gap is drawn with a tick at each end, as the web marks one.
+    let tick = 6 / max(scroll.zoomScale, 0.01)
+    for (a, b) in picture.guides { lines.move(to: a.applying(local)); lines.addLine(to: b.applying(local)) }
+    for (a, b) in picture.gaps {
+      lines.move(to: a.applying(local)); lines.addLine(to: b.applying(local))
+      let across = a.x == b.x ? CGSize(width: tick, height: 0) : CGSize(width: 0, height: tick)
+      for end in [a, b] {
+        lines.move(to: CGPoint(x: end.x - across.width, y: end.y - across.height).applying(local))
+        lines.addLine(to: CGPoint(x: end.x + across.width, y: end.y + across.height).applying(local))
+      }
+    }
+    guides.path = lines
+    let frames = dragFrames ?? layer(dashed: true)
+    dragFrames = frames
+    frames.fillColor = nil
+    let boxes = CGMutablePath()
+    for box in picture.frames { boxes.addRoundedRect(in: box.applying(local), cornerWidth: 8, cornerHeight: 8) }
+    frames.path = boxes
   }
 
   private func layer(dashed: Bool) -> CAShapeLayer {
@@ -979,47 +1038,42 @@ extension CanvasView {
     return shape
   }
 
-  /// Where the one card would land, asked of the core one at a time: the newest place asked for next.
-  private func askLanding(_ id: String, at: CGPoint) {
-    guard let lands = editing?.lands else { return }
-    if asking { askNext = (id, at); return }
+  /// What the cards held show, asked of the core one step at a time: the newest place asked for next.
+  private func askHeld(_ lead: String, _ ids: [String], from: CGPoint, to: CGPoint) {
+    guard let held = editing?.held else { return }
+    if asking { askNext = (lead, ids, from, to); return }
     asking = true
+    let selected = selectedCards
     Task { @MainActor in
-      let place = await lands(id, at)
+      let answer = await held(lead, selected, from, to)
       asking = false
-      if case .move(let ids)? = dragging, ids == [id], let place, let one = card(id) {
-        let ghost = landing ?? layer(dashed: true)
-        landing = ghost
-        ghost.fillColor = nil
-        let local = CGRect(origin: place, size: one.frame.size).offsetBy(dx: -scene.bounds.minX, dy: -scene.bounds.minY)
-        ghost.path = CGPath(roundedRect: local, cornerWidth: 8, cornerHeight: 8, transform: nil)
-      }
-      if let next = askNext { askNext = nil; askLanding(next.0, at: next.1) }
+      if case .move(let now, let moving)? = dragging, now == lead, moving == ids, let answer { draw(answer, lead: lead) }
+      if let next = askNext { askNext = nil; askHeld(next.lead, next.cards, from: next.from, to: next.to) }
     }
   }
 
   private func finish(_ drag: Drag, by: CGSize) {
     guard let editing, abs(by.width) + abs(by.height) > 0.5 else { showHandles(); return }
     switch drag {
-    case .move(let ids):
-      editing.drop(ids.compactMap { id in card(id).map { (id: id, at: CGPoint(x: $0.frame.minX + by.width, y: $0.frame.minY + by.height)) } })
+    case .move(let lead, _):
+      guard let down = downAt else { showHandles(); return }
+      editing.drop(lead, selectedCards, inScene(down), inScene(CGPoint(x: down.x + by.width, y: down.y + by.height)))
     case .pull(let id, let corner):
       if let one = card(id) { editing.pull(id, Moving.pulled(one.frame, corner: corner, by: by)) }
     }
   }
 
   func clearDrag() {
-    for shape in [dragOutline, dragLines, landing] { shape?.removeFromSuperlayer() }
-    (dragOutline, dragLines, landing) = (nil, nil, nil)
+    for shape in [dragOutline, dragLines, landing, dragGuides, dragFrames] { shape?.removeFromSuperlayer() }
+    (dragOutline, dragLines, landing, dragGuides, dragFrames) = (nil, nil, nil, nil, nil)
     askNext = nil
     showHandles()
   }
 
   /// Shift and an arrow key, or VoiceOver's "Move left": the selected cards a step of the grid.
   func nudge(by: CGSize) {
-    guard let editing else { return }
-    let ids = selectedCards
-    editing.drop(ids.compactMap { id in card(id).map { (id: id, at: CGPoint(x: $0.frame.minX + by.width, y: $0.frame.minY + by.height)) } })
+    guard let editing, let lead = selectedCards.first else { return }
+    editing.step(lead, selectedCards, by)
   }
 
   /// The handles of the one card selected while editing: a square at each corner.

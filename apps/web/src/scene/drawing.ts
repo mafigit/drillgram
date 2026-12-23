@@ -747,31 +747,47 @@ function portName(card: Pick<SceneCard, 'name' | 'uml' | 'sysml'>): string {
   return card.sysml && !card.uml ? sysmlTitle(card.name, card.sysml) : typedName(card.name, card.uml)
 }
 
+/** The ground of a name beside a sign on the canvas (`.port-name` in assets/main.css): as high as its line, that much wider on either side. */
+const NAME_GROUND = { pad: 2, line: 13.97, radius: 2 } as const
+
+/** The name of a port or a junction as the canvas has it, on a light ground over what is there; `at` is where the ground begins, ends or has its middle. */
+function besideSign(name: string, at: { x: number; y: number; anchor: 'start' | 'middle' | 'end' }, options: Drawing): DisplayItem[] {
+  const width = options.measure(name, FONT.end) + 2 * NAME_GROUND.pad
+  const x = at.anchor === 'start' ? at.x : at.anchor === 'end' ? at.x - width : at.x - width / 2
+  const inIt = at.anchor === 'start' ? NAME_GROUND.pad : at.anchor === 'end' ? -NAME_GROUND.pad : 0
+  return [
+    { type: 'rect', part: 'title', x, y: at.y - NAME_GROUND.line / 2, width, height: NAME_GROUND.line, r: NAME_GROUND.radius, fill: token('card'), fillOpacity: 0.85 },
+    text({ x: at.x + inIt, y: at.y, part: 'title', text: name, line: NAME_GROUND.line, font: FONT.end, size: 11, weight: 400, fill: token('foreground'), anchor: at.anchor }),
+  ]
+}
+
 /**
  * A UML port (J109) or a SysML port usage (J140): a small square on its box's border, its name
  * beside it away from the box, as the canvas draws it (ObjectNode.vue).
  */
-function portCard(card: SceneCard): DisplayItem {
+function portCard(card: SceneCard, options: Drawing): DisplayItem {
   const ink = token('foreground')
   const name = portName(card)
   const [middleX, middleY] = [card.x + card.width / 2, card.y + card.height / 2]
   // On the inner side, over its box; a SysML port usage's on the outer side (portNameOutside); above a loose one (on the view inside its box).
+  // On the canvas a pixel nearer: the page counts from within the border of the square.
+  const [beside, above] = options.live ? [2, 8] : [3, 9]
   const side = card.portSide === undefined ? undefined : portNameOutside(card) ? OPPOSITE[card.portSide] : card.portSide
   const at: { x: number; y: number; anchor: 'start' | 'middle' | 'end' } =
     side === 'right'
-      ? { x: card.x - 3, y: middleY, anchor: 'end' }
+      ? { x: card.x - beside, y: middleY, anchor: 'end' }
       : side === 'left'
-        ? { x: card.x + card.width + 3, y: middleY, anchor: 'start' }
+        ? { x: card.x + card.width + beside, y: middleY, anchor: 'start' }
         : side === 'top'
-          ? { x: middleX, y: card.y + card.height + 9, anchor: 'middle' }
-          : { x: middleX, y: card.y - 9, anchor: 'middle' }
+          ? { x: middleX, y: card.y + card.height + above, anchor: 'middle' }
+          : { x: middleX, y: card.y - above, anchor: 'middle' }
   const sysml = card.sysml && !card.uml
   return group(
     [
       { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: 2, fill: cardFill(card), stroke: ink },
       // A SysML port's direction (SysML 4/10): the arrow in its square, into its owner or out of it.
       ...(sysml ? portArrows(card.sysml!.direction, card.portSide).map((heading): DisplayItem => ({ type: 'path', data: { 'port-direction': heading }, d: portArrowPath(heading, card.width), at: { x: card.x, y: card.y }, fill: ink })) : []),
-      text({ x: at.x, y: at.y, part: 'title', text: name, font: FONT.end, size: 11, weight: 400, fill: ink, anchor: at.anchor }),
+      ...(options.live ? besideSign(name, at, options) : [text({ x: at.x, y: at.y, part: 'title', text: name, font: FONT.end, size: 11, weight: 400, fill: ink, anchor: at.anchor })]),
     ],
     { data: { [sysml ? 'sysml-port' : 'uml-port']: card.name } },
   )
@@ -849,7 +865,7 @@ function noteShadow(width: number, height: number): DisplayItem {
 function card(shown: SceneCard, options: Drawing): DisplayItem[] {
   // A port (J109) is its small square; a part says its type and multiplicity; a component has its
   // icon; each with the lollipops and sockets of its interfaces.
-  if (isPort(shown)) return [portCard(shown), ...interfacesOf(shown)]
+  if (isPort(shown)) return [portCard(shown, options), ...interfacesOf(shown)]
   const drawn = cardItself(shown.uml?.metaclass === 'Property' ? { ...shown, name: typedName(shown.name, shown.uml) } : shown, options)
   const icon: DisplayItem[] =
     shown.uml?.metaclass === 'Component' && drawnAsClassifier(shown)
@@ -871,7 +887,8 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   const sign = card.sysml && !card.uml && !card.shape ? sysmlSign(card.sysml.metaclass) : undefined
   if (sign !== undefined) {
     const title = isInterconnectionJunction(card.sysml!.metaclass) ? junctionTitle(card.name, card.sysml!) : ''
-    const below: DisplayItem[] = title === '' ? [] : [{ type: 'text', x: card.x + card.width / 2, y: card.y + card.height + 13, text: title, font: { size: 11 }, anchor: 'middle', fill: token('foreground'), part: 'title' }]
+    const middle = card.x + card.width / 2
+    const below: DisplayItem[] = title === '' ? [] : options.live ? besideSign(title, { x: middle, y: card.y + card.height + 9, anchor: 'middle' }, options) : [{ type: 'text', x: middle, y: card.y + card.height + 13, text: title, font: { size: 11 }, anchor: 'middle', fill: token('foreground'), part: 'title' }]
     return [group([controlNode(card, sign), ...below], { data: { 'sysml-node': card.sysml!.metaclass } })]
   }
   if (card.uml?.metaclass === 'ObjectNode' || card.uml?.metaclass === 'CallBehaviorAction') return activityCard(card, card.uml.metaclass, options)

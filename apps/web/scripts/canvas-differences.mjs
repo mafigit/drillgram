@@ -50,7 +50,7 @@ export const KNOWN = [
   ['picture', 'A name, a type or a row that has not room enough is broken and cut elsewhere', (one) => text(one) && ((inView(one, 'texts cut short') && ['card', 'group', ''].includes(one.of)) || is(one, 'card', 'instances') || (is(one, 'card', 'type') && shifted(one, 1, 0)) || (['sysml-tests-views', 'inside-AmazonWebServices', 'the kind of each', 'what was gathered', 'boxes in the outline'].some((name) => inView(one, name)) && (one.what.startsWith('only') || is(one, 'card', 'title', 'type'))))],
   ['picture', 'A note cut short shows a line more than today, and does not say its kind', (one) => (is(one, 'note', 'text') && one.what === 'only painted' && inView(one, 'texts cut short')) || (inView(one, 'namesOfObjects') && one.what === 'only today' && one.by === '10 px')],
   ['picture', 'The name of a start node of an activity stands 3 px further left', (one) => inView(one, 'uml-tests-activity') && is(one, 'card', 'title') && shifted(one, -3, 0)],
-  ['picture', 'A port\'s name, a line\'s ends and a message stand 1 px lower, a port\'s name 1 px nearer', (one) => (is(one, 'line', 'source', 'target') || is(one, 'message', 'label') || is(one, 'port', 'title')) && moved(one, 1.5, 2.1)],
+  ['picture', 'A line\'s ends and a message stand 1 px lower', (one) => (is(one, 'line', 'source', 'target') || is(one, 'message', 'label')) && moved(one, 1.5, 2.1)],
   ['picture', 'The names of a card\'s interfaces are paler and 1 px further left', (one) => one.part === 'interfaces' && (one.what === 'colour' || moved(one, 1.1, 0.5))],
   ['picture', '"No columns yet" stands 3 px further left, a text under it 16 px higher; "from …" 1 px lower', (one) => (inView(one, 'tables:') && (is(one, 'card', 'compartment') || (is(one, 'card', 'text') && one.what === 'moved'))) || (one.part === 'origin' && moved(one, 0.5, 1))],
   ['picture', 'The words of a sequence and a timing diagram stand up to 3 px off, a level 12', (one) => ['fragment', 'axis', 'constraint', 'timeline'].includes(one.of) && moved(one, 12.5, 3.5)],
@@ -68,7 +68,7 @@ export const KNOWN = [
   ['picture', 'A note\'s pin has no sign in it; its line to the card is darker', (one) => painted(one) && (one.of === 'tether' || is(one, 'note', 'pin'))],
   ['none', 'The right and the lower side of a note stand up to half a pixel off, as the page rounds the room of its outline; the shade of its shadow is off by a hundredth', (one) => painted(one) && (is(one, 'note', '') || (one.of === 'nothing' && one.most <= 17))],
   ['picture', 'A port\'s square stands half a pixel off', (one) => painted(one) && is(one, 'port', '')],
-  ['picture', 'The name of a port has a light ground behind it today', (one) => ground(one) && one.container && inView(one, 'sysml-tests-inherited')],
+  ['none', 'The edges of the ground under the name of a port or a junction are other shades in up to 6 pixels: the page rounds its width', (one) => painted(one) && one.pixels <= 6 && (is(one, 'port', 'title') || (is(one, 'card', 'title') && inView(one, 'names beside a sign')))],
   ['picture', 'Fragments, activations and timelines are drawn thicker and darker', (one) => painted(one) && ['fragment', 'activation', 'timeline', 'constraint', 'stateChange', 'axis'].includes(one.of)],
   ['picture', 'The bullets, boxes to tick and quotes of Markdown stand up to 1 px off', (one) => painted(one) && one.part === 'text'],
 
@@ -87,7 +87,7 @@ export const KNOWN = [
   ['picture', 'The words of a card are read as they are painted: a stereotype under the name, a table\'s kind before its columns', (one) => one.what === 'heard in another order'],
   ['picture', 'A code element says its kind first, as a keyword', (one) => heard(one, 'says') && /«(Go ?struct|Java ?(class|interface))»/.test(one.is) && signs(one.is) === signs(one.was)],
   ['picture', 'A note does not say its kind', (one) => heard(one, 'says') && one.was === `${one.is}Softwaresystem`],
-  ['picture', 'A control node says its name in words too, not as its label alone', (one) => heard(one, 'says') && one.was === '' && one.thing === `card ${one.is}: says`],
+  ['picture', 'A control node says its name in words too, not as its label alone', (one) => heard(one, 'says') && one.was === '' && (one.thing === `card ${one.is}: says` || one.thing === 'card hub: says')],
   ['picture', 'A node says the names of all that runs inside it that it has no room for, not how many more there are', (one) => heard(one, 'list Inside') && inView(one, 'cards without room') && one.is.endsWith('Thefifth|Thesixth')],
 ]
 

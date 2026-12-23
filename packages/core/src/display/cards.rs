@@ -357,7 +357,7 @@ fn note_shadow(width: f64, height: f64) -> Item {
 /// multiplicity; a component has its icon; each with the lollipops and sockets of its interfaces.
 pub(crate) fn card(shown: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     if is_port(&shown.data) {
-        let mut items = vec![port_card(shown)];
+        let mut items = vec![port_card(shown, drawing)];
         items.extend(interfaces_of(shown));
         return items;
     }
@@ -460,10 +460,14 @@ fn card_itself(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             String::new()
         };
         let mut items = vec![control_node(card, sign)];
-        if !title.is_empty() {
+        let middle = card.x + card.width / 2.0;
+        if !title.is_empty() && drawing.live.is_some() {
+            let y = card.y + card.height + 9.0;
+            items.extend(beside_sign(title, middle, y, "middle", drawing));
+        } else if !title.is_empty() {
             items.push(
                 Item::raw_text(
-                    card.x + card.width / 2.0,
+                    middle,
                     card.y + card.height + 13.0,
                     title,
                     super::Font {
@@ -2367,9 +2371,36 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
     vec![Item::group(items).data("interaction-node", metaclass)]
 }
 
+/// `NAME_GROUND`: the ground of a name beside a sign on the canvas: as high as its line, that much
+/// wider on either side.
+const NAME_GROUND_PAD: f64 = 2.0;
+const NAME_GROUND_LINE: f64 = 13.97;
+
+/// `besideSign`: the name of a port or a junction as the canvas has it, on a light ground over what
+/// is there; `x` is where the ground begins, ends or has its middle.
+fn beside_sign(name: String, x: f64, y: f64, anchor: &'static str, drawing: &Drawing) -> [Item; 2] {
+    let width = drawing.width(&name, Role::Description) + 2.0 * NAME_GROUND_PAD;
+    let (left, pad) = match anchor {
+        "start" => (x, NAME_GROUND_PAD),
+        "end" => (x - width, -NAME_GROUND_PAD),
+        _ => (x - width / 2.0, 0.0),
+    };
+    [
+        Item::rect(left, y - NAME_GROUND_LINE / 2.0, width, NAME_GROUND_LINE)
+            .part("title")
+            .r(2.0)
+            .fill(token("card"))
+            .fill_opacity(0.85),
+        text(x + pad, y, name, 11.0, 400.0, token("foreground"))
+            .in_line(Some(NAME_GROUND_LINE))
+            .part("title")
+            .anchor(anchor),
+    ]
+}
+
 /// `portCard`: a UML port (J109) or a SysML port usage (J140): a small square on its box's border,
 /// its name beside it away from the box.
-fn port_card(card: &SceneCard) -> Item {
+fn port_card(card: &SceneCard, drawing: &Drawing) -> Item {
     let data = &card.data;
     let ink = token("foreground");
     let name = port_name(data);
@@ -2387,11 +2418,17 @@ fn port_card(card: &SceneCard) -> Item {
             Side::Bottom => Side::Top,
         }
     });
+    // On the canvas a pixel nearer: the page counts from within the border of the square.
+    let (beside, above) = if drawing.live.is_some() {
+        (2.0, 8.0)
+    } else {
+        (3.0, 9.0)
+    };
     let (x, y, anchor) = match side {
-        Some(Side::Right) => (card.x - 3.0, middle_y, "end"),
-        Some(Side::Left) => (card.x + card.width + 3.0, middle_y, "start"),
-        Some(Side::Top) => (middle_x, card.y + card.height + 9.0, "middle"),
-        _ => (middle_x, card.y - 9.0, "middle"),
+        Some(Side::Right) => (card.x - beside, middle_y, "end"),
+        Some(Side::Left) => (card.x + card.width + beside, middle_y, "start"),
+        Some(Side::Top) => (middle_x, card.y + card.height + above, "middle"),
+        _ => (middle_x, card.y - above, "middle"),
     };
     let sysml = sysml_only(data);
     let mut items = vec![
@@ -2412,11 +2449,15 @@ fn port_card(card: &SceneCard) -> Item {
             );
         }
     }
-    items.push(
-        text(x, y, name, 11.0, 400.0, ink)
-            .part("title")
-            .anchor(anchor),
-    );
+    if drawing.live.is_some() {
+        items.extend(beside_sign(name, x, y, anchor, drawing));
+    } else {
+        items.push(
+            text(x, y, name, 11.0, 400.0, ink)
+                .part("title")
+                .anchor(anchor),
+        );
+    }
     let what = if sysml.is_some() {
         "sysml-port"
     } else {

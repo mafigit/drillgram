@@ -590,6 +590,11 @@ describe('a frame with a colour and an opacity (J86)', () => {
     expect(frame({ colour: 'blue', opacity: 40 })).toEqual({ stroke: '#2563eb', fill: '#2563eb', opacity: '0.4', name: '#2563eb' })
   })
 
+  it('is as pale as the canvas has it without a colour of its own: a hundredth more is seen, as two frames in one add up', () => {
+    expect(frame({}).opacity).toBe('0.025')
+    expect(frame({ opacity: 100 / 3 }).opacity).toBe('0.333')
+  })
+
   it('takes its colour over a cloud style, and from half on writes the name in ink', () => {
     const vpc = { id: 'awsVpc', label: 'VPC', cloud: 'AWS' as const, colour: '#8c4fff', dashed: false }
     expect(frame({ style: vpc, colour: 'orange', opacity: 100 })).toEqual({ stroke: '#ea580c', fill: '#ea580c', opacity: '1', name: COLOURS.foreground })

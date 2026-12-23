@@ -45,7 +45,7 @@ case "$part" in
 esac
 case "$part $shard" in
   *' ') ;;
-  core\ [1-9]/[1-9] | chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9]) ;;
+  core\ [1-9]/[1-9] | chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9] | canvas\ [1-9]/[1-9] | canvas-webkit\ [1-9]/[1-9] | canvas-tablet\ [1-9]/[1-9]) ;;
   *)
     echo "ci-check: \"$shard\" is no share of \"$part\". A share is <n>/<of>, as in: bin/ci-check tablet 1/2" >&2
     exit 2

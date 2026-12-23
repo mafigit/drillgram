@@ -36,6 +36,7 @@ jobs:
         # on 2026-12-22 `unit` was, with the core's tests in it, and Chromium's journeys in one job
         # took 30 minutes, WebKit's in three up to 27. On 2026-12-23 a third of the tablet's was cut off
         # with no test red: a push that changes the core has every job compile it first, 11 minutes.
+        # In the night after it the painted canvas's 370 journeys on the tablet were, 253 of them played.
         include:
           - part: unit
           - part: core
@@ -74,8 +75,29 @@ jobs:
           - part: browser-only
           - part: on-the-model
           - part: canvas
+            shard: 1/2
+          - part: canvas
+            shard: 2/2
           - part: canvas-webkit
+            shard: 1/5
+          - part: canvas-webkit
+            shard: 2/5
+          - part: canvas-webkit
+            shard: 3/5
+          - part: canvas-webkit
+            shard: 4/5
+          - part: canvas-webkit
+            shard: 5/5
           - part: canvas-tablet
+            shard: 1/5
+          - part: canvas-tablet
+            shard: 2/5
+          - part: canvas-tablet
+            shard: 3/5
+          - part: canvas-tablet
+            shard: 4/5
+          - part: canvas-tablet
+            shard: 5/5
           - part: canvas-phone
     env:
       # The image a job builds in one step and checks with in the next: one of its own, also

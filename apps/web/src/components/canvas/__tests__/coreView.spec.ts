@@ -9,7 +9,7 @@ import type { CanvasPlace } from '../../../lib/onCanvas'
 import { CORPUS_MEASURE } from '../../../scene/__tests__/corpusMeasure'
 import type { Piece } from '../../../scene/picture'
 import { bandInHand } from '../bandInHand'
-import { CoreView } from '../coreView'
+import { CoreView, iconsNamed } from '../coreView'
 import type { IconsKnown } from '../coreView'
 import type { CanvasSeen } from '../editorCanvas'
 import { pageDraws } from '../livePicture'
@@ -230,5 +230,14 @@ describe('a band drawn around cards', () => {
     grip.move({ x: 90, y: 60 })
     grip.drop({ x: 90, y: 60 })
     expect([said.refused, said.shown]).toEqual([[expect.stringContaining('still loading')], []])
+  })
+})
+
+describe('iconsNamed', () => {
+  it('names the icon of a code element\'s language, which it shows without having one of its own (J46), and none beside its own', () => {
+    const code = (name: string, technology: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'code', name, details: { technology } })
+    const { workspace } = world(code('Order', 'Go struct'), code('Cart', 'C++ class'), { type: 'objectIconsSet', object: 'Cart', icons: ['redis'] }, code('Repo', 'Rust trait'), add('Shop'))
+    const [named, frames] = [iconsNamed(workspace), iconsNamed(emptyWorkspace())]
+    expect([...named].filter((name) => !frames.has(name)).sort()).toEqual(['go', 'redis'])
   })
 })

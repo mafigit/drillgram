@@ -5,13 +5,12 @@ import type { Point } from '@drillgram/model'
 import { bandInHand } from './bandInHand'
 import { CardsInHand } from './cardsInHand'
 import type { HandCanvas, InHand } from './cardsInHand'
-import { CoreView } from './coreView'
+import { CoreView, iconsNamed } from './coreView'
 import type { IconsKnown } from './coreView'
 import DisplayCanvas from './DisplayCanvas.vue'
 import DragMarks from './DragMarks.vue'
 import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editorCanvas'
 import type { Grip, Taking } from './grip'
-import { GROUP_STYLE } from './groupStyles'
 import { handleToRead } from './handles'
 import LineForm from './LineForm.vue'
 import { LineInHand, handLine } from './lineInHand'
@@ -69,8 +68,7 @@ const icons = computed((before?: IconsKnown): IconsKnown => {
   const known: IconsKnown = { iconTitles: {}, iconRatios: {}, icons: {} }
   // Read, so that they are looked up again once more is known of them.
   void props.seen.icons
-  const names = [...props.seen.workspace.model.objects.flatMap((object) => object.icons ?? []), ...Object.values(GROUP_STYLE).flatMap(({ icon }) => icon ?? [])]
-  for (const name of new Set(names)) {
+  for (const name of iconsNamed(props.seen.workspace)) {
     known.iconTitles[name] = props.icon.title(name)
     const ratio = props.icon.ratio(name)
     if (ratio !== undefined) known.iconRatios[name] = ratio

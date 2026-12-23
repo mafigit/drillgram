@@ -104,6 +104,9 @@ export interface LaidCards {
   timing?: Readonly<Record<string, Point>>
 }
 
+/** The names of a box's icons, in their order: its own, or its language's where it is code and has none (J46). */
+export const iconsOfBox = ({ icons, kind, technology }: Pick<ModelObject, 'icons' | 'kind' | 'technology'>): string[] => icons ?? (kind === 'code' ? [languageIcon(technology)].filter((icon) => icon !== undefined) : [])
+
 /**
  * The cards the view `viewId` of `ws` shows, `ws` with that view opened, the containers first so
  * that what is in them is drawn over them. `locked`: the workspace is locked (J66), and only a
@@ -192,8 +195,7 @@ export function cardsOfView(ws: Workspace, viewId: string, reader: CardsReader, 
           context: contextable(object) && (!locked || contextViewOf(ws, object.id) !== undefined),
           ...(withContainers.has(object.id) && { containers: true }),
           parts: parts.get(object.id) ?? 0,
-          // A code element without an icon of its own shows its language's.
-          icons: object.icons ?? (object.kind === 'code' ? [languageIcon(object.technology)].filter((icon) => icon !== undefined) : []),
+          icons: iconsOfBox(object),
           stuckOn: stuckOn(object),
           ...(sideOf(object) && { portSide: sideOf(object) }),
           ...(object.uml?.metaclass === 'Interaction' && { inlineMessages: inlineLinesOf(object.uml.interaction) }),

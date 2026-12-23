@@ -1,8 +1,11 @@
 import type { ClientMeasure, PictureChanged, PictureHeld, SessionSettings } from '@drillgram/core'
+import type { Workspace } from '@drillgram/model'
 import type { CanvasPlace } from '../../lib/onCanvas'
+import { iconsOfBox } from '../../scene/cards'
 import type { Routes } from '../../scene/frames'
 import type { HandCore } from './cardsInHand'
 import type { CanvasSeen } from './editorCanvas'
+import { GROUP_STYLE } from './groupStyles'
 import { same } from './livePicture'
 import { pageMeasure } from './viewPicture'
 
@@ -12,6 +15,8 @@ import { pageMeasure } from './viewPicture'
 
 /** What the page knows of icons: titles and proportions, and which there is a picture of. */
 export type IconsKnown = Required<Pick<NonNullable<SessionSettings['platform']>, 'iconTitles' | 'iconRatios' | 'icons'>>
+/** The icons any view of a workspace may show: of its boxes, and of the frames that are drawn as a cloud's. */
+export const iconsNamed = (workspace: Workspace): ReadonlySet<string> => new Set([...workspace.model.objects.flatMap(iconsOfBox), ...Object.values(GROUP_STYLE).flatMap(({ icon }) => icon ?? [])])
 type RoutesGiven = NonNullable<NonNullable<SessionSettings['platform']>['routes']>
 
 const plainly = (routes: Routes) => Object.fromEntries(routes) as unknown as RoutesGiven

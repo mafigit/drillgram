@@ -6,6 +6,7 @@ import DisplayCanvas from '../DisplayCanvas.vue'
 import type { Grip, Taking } from '../grip'
 import { handleToRead } from '../handles'
 import { PagePicture } from '../livePicture'
+import type { LivePicture } from '../livePicture'
 import type { Otherwise } from '../painter'
 import type { ConnectionEdge, ObjectNode } from '../types'
 
@@ -88,6 +89,49 @@ it('has a marker on a line the hints are about, where its label would be, and it
   expect(mark.attributes('transform')).toBe('translate(100 100) scale(1)')
   await canvas.setProps({ edges: [edge({ selected: false })] })
   expect(canvas.find('.hint-mark-line').exists()).toBe(false)
+})
+
+it('has that marker beside the label as it is painted far out, as large as that, and where it was near once it waits', async () => {
+  Object.defineProperties(HTMLElement.prototype, { clientWidth: { configurable: true, get: () => 1000 }, clientHeight: { configurable: true, get: () => 800 } })
+  try {
+    const label = (x: number, size: number): Piece['items'][number] => ({ type: 'text', part: 'label', x, y: 100, text: 'says', font: { size }, width: 4 * size, fill: { token: 'foreground' } })
+    const near: Piece = { ...line, items: [...line.items, label(100, 12)] }
+    const far: Record<string, Piece> = { 0.5: { ...near, as: 'far', items: [...line.items, label(300, 24)] }, 0.3: { ...near, as: 'waits', items: line.items } }
+    const level = 'full' as const
+    const picture: LivePicture = {
+      edition: { value: undefined } as LivePicture['edition'],
+      things: [near],
+      keep: () => ({ gone: [], put: [{ id: near.id, box }], arrowheads: [] }),
+      pieces: (_, zoom) => ({ level, holds: { from: zoom, to: zoom + 0.01 }, pieces: [far[zoom] ?? near] }),
+      only: () => [],
+      rest: () => ({ pieces: [], more: false }),
+      see: () => {},
+      light: () => [],
+    }
+    canvas = mounted()
+    canvas.unmount()
+    canvas = mount(DisplayCanvas, { props: { ...canvas.props(), picture, edges: [edge({ selected: false, data: { labelling: false, hints: [hint] } })] }, attachTo: document.body })
+    await nextTick()
+    const place = async (zoom: number) => {
+      canvas!.vm.camera = { x: 0, y: 0, zoom }
+      await nextTick()
+      await nextTick()
+      return canvas!.get('.hint-mark-line').attributes('transform')
+    }
+    // 18 left of the words, which end 4.8 under and begin 13.2 over their line, all of it twice as large.
+    expect(await place(1)).toBe('translate(82 95.8) scale(1)')
+    expect(await place(0.5)).toBe('translate(264 91.6) scale(2)')
+    expect(await place(0.3)).toBe('translate(82 95.8) scale(1)')
+    // What is in the hand has it as it is painted there.
+    await place(0.5)
+    canvas.vm.hold({ ...held, put: [{ id: near.id }], pieces: [{ ...far[0.5]!, items: [...line.items, label(400, 24)] }] })
+    expect(canvas.get('.hint-mark-line').attributes('transform')).toBe('translate(364 91.6) scale(2)')
+    canvas.vm.hold(undefined)
+    expect(canvas.get('.hint-mark-line').attributes('transform')).toBe('translate(264 91.6) scale(2)')
+    expect(await place(1)).toBe('translate(82 95.8) scale(1)')
+  } finally {
+    for (const name of ['clientWidth', 'clientHeight'] as const) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+  }
 })
 
 it('draws a line an agent just changed as one, for as long as the editor says so', async () => {

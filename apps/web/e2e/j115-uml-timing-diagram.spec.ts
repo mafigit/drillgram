@@ -155,6 +155,37 @@ test("J115 Another tool's timing diagram imported from XMI is a timing diagram, 
   expect(consoleErrors).toEqual([])
 })
 
+test('J115 A state change and a message are moved along the time axis with a mouse', async ({ page, editor, consoleErrors }) => {
+  await ordering(editor)
+  await editor.addStateChange('Customer', 0, 'Idle')
+  await editor.addStateChange('Customer', 3, 'Waiting')
+  await editor.addMessage('Customer', 'Shop', 'Asynchronous message', 'order()', 3)
+  await editor.foldMessages()
+  const waiting = (at: number) => page.getByRole('button', { name: `State Waiting of Customer at ${at}`, exact: true })
+  const line = editor.timingMessages.first().getByTestId('timing-message-line')
+  const middle = async (thing: Locator) => {
+    const b = await box(thing)
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+  }
+  const drag = async (thing: Locator, by: number) => {
+    const { x, y } = await middle(thing)
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + by, y, { steps: 4 })
+    await page.mouse.up()
+  }
+  const unit = ((await middle(waiting(3))).x - (await middle(page.getByRole('button', { name: 'State Idle of Customer at 0', exact: true }))).x) / 3
+  // Let go nearest to the time it has, it stays, and is not selected as a press would.
+  await drag(waiting(3), unit * 0.4)
+  await expect(waiting(3)).toHaveAttribute('aria-pressed', 'false')
+  await drag(waiting(3), unit)
+  await expect(waiting(4)).toBeVisible()
+  // The message goes to a time of its own: from 3 to 2, two units left of the state change now.
+  await drag(line, -unit)
+  await expect.poll(async () => Math.round(((await middle(waiting(4))).x - (await middle(line)).x) / unit)).toBe(2)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J115 A state change is moved along the time axis and a band reordered with a finger', async ({ page, editor, hasTouch, consoleErrors }) => {
   test.skip(!hasTouch, 'Touch runs on the tablet project only')
   await ordering(editor)

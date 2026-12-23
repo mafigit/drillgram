@@ -86,8 +86,8 @@ const CARD_STARTS: Partial<Record<Cards, Prepare>> = {
 }
 
 /**
- * The fewest calls compared per family of slice 3c, well below 2026-12-22's (cards 1790, cardsMixed
- * 2335, of 3200 each), as each new test of the model moves the draws: never lowered. A sequence stops where a
+ * The fewest calls compared per family of slice 3c, about half of 2026-12-23's (cards 3249, cardsMixed
+ * 4658, of 6200 each): never lowered. A sequence stops where a
  * card's text is one the core does not lay out (textBrowser.spec.ts lists what): a text slanted in
  * a font the core does not draw, code in a code element's text.
  */
@@ -96,7 +96,7 @@ const CARD_FLOORS: Record<Cards, number> = { cards: 1530, cardsMixed: 1980 }
 describe('the session in the core against sessionEditor, slice 3c (#119)', () => {
   it('runs seeded sequences that add, edit, resize, change and stereotype cards of every kind, mixed with the slices before, as the reference does, each room as cardRoom.ts gives it', async () => {
     const from = roomed.length
-    const { compared, answered, unported, report } = await runFamilies(CARDS, 1195, 720, CARD_STARTS)
+    const { compared, answered, unported, report } = await runFamilies(CARDS, 1195, 1240, CARD_STARTS)
     console.log(`session cards: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session cards answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -113,8 +113,8 @@ describe('the session in the core against sessionEditor, slice 3c (#119)', () =>
 })
 
 /**
- * The fewest cards of each kind the family sized, compared with cardRoom.ts, some below what was
- * measured on 2026-12-22 (plain 223, markdown 153, uml 203, sysml 163, code 90, table 189).
+ * The fewest cards of each kind the family sized, compared with cardRoom.ts, about half of what was
+ * measured on 2026-12-23 (plain 411, markdown 240, uml 431, sysml 315, code 198, table 325).
  */
 const CARD_ROOM_FLOORS: Record<CardKind, number> = { plain: 205, markdown: 145, uml: 230, sysml: 158, code: 88, table: 180 }
 

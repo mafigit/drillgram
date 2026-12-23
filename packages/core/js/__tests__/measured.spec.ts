@@ -20,6 +20,8 @@ import { loadCore } from '../index'
 import type { ClientMeasure, Core, TextRole } from '../index'
 import { clientCounting as clientOf, coreMeasured, referenceInput as inputOf, referenceMeasure as measureOf } from './coreMeasure'
 import type { CoreMeasured, RouteGiven } from './coreMeasure'
+import { among, drawnFor } from './byName'
+import { sceneName } from './corpus'
 
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
 
@@ -35,18 +37,6 @@ const referenceMeasure = (client: ClientMeasure) => measureOf(core, measured, cl
 const referenceInput = (ws: Workspace, measure: (text: string, font: string) => number, routes: Record<string, RouteGiven> = {}) => inputOf(ws, measure, {}, routes)
 
 type Point = { x: number; y: number }
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 /** A route the engine might have laid: from the middle of one box's left side, round to the left of both, into the other's, the label beside it. */
 function routeBetween(from: Point & { width: number; height: number }, to: Point & { width: number; height: number }): RouteGiven {
@@ -116,7 +106,6 @@ describe('the scene and display list measured by the core (#116, slice 6b)', () 
   }, 1_800_000)
 
   it('draws as the reference with the engine\'s routes and places for the labels, which it then measures', async () => {
-    const random = seeded(1162)
     let compared = 0
     let labelled = 0
     const said: string[] = []
@@ -125,7 +114,8 @@ describe('the scene and display list measured by the core (#116, slice 6b)', () 
       const client = clientCounting()
       const measure = referenceMeasure(client.measure)
       for await (const line of lines) {
-        if (line === '' || random() > 0.12) continue
+        if (line === '' || !among(`measured ${sceneName(line)}`, 0.2)) continue
+        const random = drawnFor(`measured ${sceneName(line)}`)
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         const plain = referenceInput(workspace, measure)
         const parts = viewPartsOf(workspace, view, plain)

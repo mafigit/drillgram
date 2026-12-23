@@ -6,7 +6,8 @@ import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { canonical, firstDifference } from '../canonical'
 import { clientCounting } from './coreMeasure'
 import { sysmlLineWorld, sysmlWorld, umlLineWorld, umlWorld, worldOf } from './worlds'
-import { core, measured, AT, seeded, bothOf, coreSaid, pick, someOf, runFamilies, inBoth, handMade, coreUnported } from './sessionWorld'
+import { seeded } from './byName'
+import { core, measured, AT, bothOf, coreSaid, pick, someOf, runFamilies, inBoth, handMade, coreUnported } from './sessionWorld'
 import type { FamilyOf, Prepare } from './sessionWorld'
 import { around, topBoxes, appliedAll, earlier, OCL_RULES, checkedOf } from './sessionFamilies'
 import type { HintSaid } from './sessionFamilies'
@@ -63,8 +64,8 @@ const CHECK_STARTS: Partial<Record<keyof typeof CHECKS, Prepare>> = {
     return events
   },
 }
-/** The fewest calls compared, a little below what was measured on 2026-12-22 (2799 of 2800), and the fewest checks answered, well below (1483), as they come by luck: never lowered. */
-const CHECK_FLOOR = 2770
+/** The fewest calls compared, a little below what was measured on 2026-12-23 (3298 of 3300), and the fewest checks answered, well below (1789), as they come by luck: never lowered. */
+const CHECK_FLOOR = 3270
 const CHECKS_ANSWERED = 1160
 /** The fewest checks of seeded workspaces compared, and the fewest workspaces that show each rule. */
 const WORLDS = 35_900
@@ -108,7 +109,7 @@ describe('the session in the core against sessionEditor, slice 4b: the rules of 
   }, 600_000)
 
   it('runs seeded sequences that change workspaces and check them, mixed with the earlier slices, as the reference does', async () => {
-    const { compared, answered, unported, report } = await runFamilies(CHECKS, 1198, 280, CHECK_STARTS)
+    const { compared, answered, unported, report } = await runFamilies(CHECKS, 1198, 330, CHECK_STARTS)
     console.log(`session checks: ${JSON.stringify(Object.fromEntries(compared))} calls compared, ${answered.get('check_diagram')} checks answered; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
     expect(compared.get('checks')).toBeGreaterThan(CHECK_FLOOR)

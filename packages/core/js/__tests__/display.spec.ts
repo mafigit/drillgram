@@ -21,6 +21,8 @@ import { loadCore } from '../index'
 import type { Core } from '../index'
 import { clientCounting, coreMeasured, referenceInput, referenceMeasure } from './coreMeasure'
 import type { CoreMeasured } from './coreMeasure'
+import { among, drawnFor, seeded } from './byName'
+import { sceneName } from './corpus'
 
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
 
@@ -37,18 +39,6 @@ beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
   measured = coreMeasured(core)
 })
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 /** A path with its list positions left out: where differences of one kind gather. */
 const pathKind = (said: string) => said.split(':')[0]!.replace(/\[\d+\]/g, '[]')
@@ -116,7 +106,6 @@ describe('the display list of a view (#116, slice 6a)', () => {
   }, 900_000)
 
   it('draws as the reference with what the reader hides and looks through, a lock, the engine\'s routes and the icons the reader has', async () => {
-    const random = seeded(1166)
     let compared = 0
     let withIcons = 0
     let images = 0
@@ -126,7 +115,8 @@ describe('the display list of a view (#116, slice 6a)', () => {
     for await (const { file, line } of corpus()) {
       // A view in eight, and every one with icons: on its cards, of its frames' clouds, its workspace's own.
       const hasIcons = line.includes('"customIcons"') || line.includes('"icons":["') || line.includes('"icon":"')
-      if (random() > 0.12 && !hasIcons) continue
+      if (!hasIcons && !among(`shown ${sceneName(line)}`, 0.12)) continue
+      const random = drawnFor(`display ${sceneName(line)}`)
       const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
       const found = workspace.views.find((one) => one.id === view)
       if (!found) continue

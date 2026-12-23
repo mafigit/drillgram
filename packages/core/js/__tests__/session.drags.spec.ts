@@ -5,8 +5,10 @@ import { describe, expect, it } from 'vitest'
 import { CARD, ROOT_VIEW_ID } from '@drillgram/model'
 import type { Size, Workspace } from '@drillgram/model'
 import { framedWorld, nestedWorld } from './arrangeWorlds'
-import { AT, core, handMade, inBoth, measured, pick, placeOf, runFamilies, seeded } from './sessionWorld'
-import type { Chain, FamilyOf } from './sessionWorld'
+import { seeded } from './byName'
+import { chainOf } from './corpus'
+import { AT, core, handMade, inBoth, measured, pick, placeOf, runFamilies } from './sessionWorld'
+import type { FamilyOf } from './sessionWorld'
 import { around } from './sessionFamilies'
 import { clientCounting, coreFitting } from './coreMeasure'
 
@@ -71,7 +73,7 @@ describe('the tools of dragging and pulling (#105)', () => {
   it('drags, lands and pulls cards as the editor does, on seeded sequences', async () => {
     const made = (world: (random: () => number) => Workspace, seed: number, name: string) => {
       const random = seeded(seed)
-      return Array.from({ length: 300 }, (_, at): Chain => ({ file: `${name} ${at}`, base: world(random), events: [] }))
+      return Array.from({ length: 300 }, (_, at) => chainOf(`${name} ${at}`, world(random)))
     }
     const bases = { framed: made(framedWorld, 1051, 'framed'), nested: made(nestedWorld, 1052, 'nested') }
     const { compared, answered, unported, report } = await runFamilies(DRAGS, 105, 800, {}, { bases })

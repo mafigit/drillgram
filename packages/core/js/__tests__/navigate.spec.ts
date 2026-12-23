@@ -10,34 +10,24 @@ import { canonical, firstDifference } from '../canonical'
 import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { corpusCases } from './corpus'
+import { drawnFor, fewOf } from './byName'
 
 let core: SmallCore
 
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 beforeAll(async () => {
   core = await loadBuild()
 })
 
-/** The workspaces of the corpus, each once, that the core reads as they are. */
-function workspaces(): Workspace[] {
+/** The workspaces of the corpus, each once, that the core reads as they are, and the text each is drawn by. */
+function workspaces(): { text: string; ws: Workspace }[] {
   const seen = new Set<string>()
-  const found: Workspace[] = []
+  const found: ReturnType<typeof workspaces> = []
   for (const { line } of corpusCases()) {
     const { workspace } = JSON.parse(line) as { workspace: Workspace }
     const text = canonical(workspace)
     if (seen.has(text)) continue
     seen.add(text)
-    found.push(workspace)
+    found.push({ text, ws: workspace })
   }
   return found
 }
@@ -64,10 +54,10 @@ describe('moving through the views in the core against the reference (#115)', { 
     let drills = 0
     let trails = 0
     let opened = 0
-    for (const [n, ws] of all.entries()) {
+    for (const { text, ws } of all) {
       // What a drill-down gives depends on the box and the name of the view it starts from: each
       // such pair once, at most a dozen a workspace, from the boxes of each view in a seeded order.
-      const pick = seeded(n + 1)
+      const pick = drawnFor(`navigated ${text}`)
       const done = new Set<string>()
       for (const view of ws.views) {
         const trail = core.breadcrumb({ workspace: ws, view: view.id })
@@ -102,7 +92,7 @@ describe('moving through the views in the core against the reference (#115)', { 
   })
 
   it('opens onto nothing from a view that is not there, and into nothing that is no box', () => {
-    const ws = workspaces().find((one) => one.model.objects.length > 0)!
+    const { ws } = workspaces().find((one) => one.ws.model.objects.length > 0)!
     const box = ws.model.objects[0]!.id
     expect(core.drillDown({ workspace: ws, view: 'nowhere', box })).toEqual({ none: true })
     expect(core.drillDown({ workspace: ws, view: ws.views[0]!.id, box: 'no-such-box' })).toEqual(drilledByModel(ws, ws.views[0]!.id, 'no-such-box'))
@@ -116,7 +106,7 @@ describe('reading a workspace’s file in the core against the reference (#115)'
 
   it('reads the files of the corpus’s workspaces as the reference does', () => {
     let read = 0
-    for (const [n, ws] of workspaces().slice(0, 400).entries()) {
+    for (const [n, { ws }] of fewOf(workspaces(), 400, ({ text }) => text).entries()) {
       const entries = [
         change(1, { type: 'workspaceLoaded', workspace: ws }),
         { id: 'c1', type: 'comment', at, event: { type: 'commentAdded', id: 't1', view: ws.views[0]?.id ?? 'overview', at: { x: 1, y: 2 }, text: 'Looks right?' } },

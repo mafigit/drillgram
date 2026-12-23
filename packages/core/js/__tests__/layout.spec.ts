@@ -12,6 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { ArrangeRequest, Card, Connection, RouteRequest, SnapRequest } from '../../../layout/js/index'
 import { loadCore } from '../index'
 import type { Core } from '../index'
+import { seeded } from './byName'
 
 const ENGINE = new URL('../../../layout/', import.meta.url)
 
@@ -57,18 +58,6 @@ function both(operation: Operation, request: SnapRequest | RouteRequest | Arrang
   const engine = askText(ofEngine, ofEngine[operation], text)
   const said = askText(ofCore, ofCore[`layout_${operation}`], text)
   return { same: said === engine, core: said, engine }
-}
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
 }
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, ENGINE), 'utf8')) as unknown

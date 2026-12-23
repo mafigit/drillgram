@@ -5,6 +5,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Workspace } from '@drillgram/model'
 import { CORPUS } from './corpus'
+import { seeded } from './byName'
+
+export { seeded }
 
 export interface RecordedOcl {
   file: string
@@ -20,18 +23,6 @@ export function recordedOcl(): RecordedOcl[] {
   return readdirSync(folder)
     .sort()
     .map((file) => ({ file, ...(JSON.parse(readFileSync(join(folder, file), 'utf8')) as Omit<RecordedOcl, 'file'>) }))
-}
-
-/** mulberry32: a seeded source of random numbers in [0, 1). */
-export function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
 }
 
 /** The names a workspace gives an expression to speak of. */

@@ -11,6 +11,7 @@ import { loadCore } from '../index'
 import type { Core } from '../index'
 import { readFile } from 'node:fs/promises'
 import { corpusCases, namesAlone } from './corpus'
+import { among, drawnFor } from './byName'
 
 let core: Core
 
@@ -18,21 +19,9 @@ beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
 })
 
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
 /** The workspaces of the corpus, each once, read once for the whole file. */
-let read: Workspace[] | undefined
-function workspaces(): Workspace[] {
+let read: { name: string; ws: Workspace }[] | undefined
+function workspaces(): { name: string; ws: Workspace }[] {
   if (read) return read
   const seen = new Set<string>()
   read = []
@@ -42,7 +31,7 @@ function workspaces(): Workspace[] {
     const text = line.slice(0, line.lastIndexOf(',"event":'))
     if (seen.has(text)) continue
     seen.add(text)
-    read.push((JSON.parse(line) as { workspace: Workspace }).workspace)
+    read.push({ name: text, ws: (JSON.parse(line) as { workspace: Workspace }).workspace })
   }
   return read
 }
@@ -67,13 +56,13 @@ describe('which details a kind takes (#105)', () => {
 })
 
 describe('what a delete of cards takes with it (#105)', () => {
-  it('is what the reference counts and says, on a fifth of the views of the corpus by seed', () => {
-    const random = seeded(105)
+  it('is what the reference counts and says, on a fifth of the views of the corpus', () => {
     const counts = { views: 0, asks: 0, said: 0, deleted: 0, parts: 0, diagrams: 0, flows: 0, connections: 0, steps: 0, others: 0 }
-    for (const ws of workspaces()) {
+    for (const { name, ws } of workspaces()) {
+      const random = drawnFor(`deleted ${name}`)
       for (const view of ws.views) {
         const cards = Object.keys(view.positions)
-        // A fifth of the views, by seed: the corpus has some 20,000, and CI is slower than this Mac.
+        // A fifth of the views: the corpus has some 20,000, and CI is slower than this Mac.
         if (cards.length === 0 || random() >= 0.2) continue
         counts.views++
         const picks: string[][] = [[pick(random, cards)], cards.filter(() => random() < 0.4)]
@@ -129,9 +118,9 @@ describe('what a delete of cards takes with it (#105)', () => {
 
 describe('the editor’s change through a session (#105)', () => {
   it('takes cards off a view as the reference does, a person’s change', () => {
-    const random = seeded(1105)
     let compared = 0
-    for (const ws of workspaces().filter(() => random() < 0.2)) {
+    for (const { name, ws } of workspaces().filter(({ name }) => among(name, 0.2))) {
+      const random = drawnFor(`taken off ${name}`)
       const view = ws.views.find((one) => Object.keys(one.positions).length > 0)
       if (!view) continue
       const handle = core.sessions.open({ base: ws })

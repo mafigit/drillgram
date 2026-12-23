@@ -15,6 +15,7 @@ import { loadBuild } from './builds'
 import { ChangeRefused, CoreBroken, LogUnreadable, WorkspaceLog } from '../workspaceLog'
 import type { LogDeps, ServerEntry } from '../workspaceLog'
 import { chains } from './corpus'
+import { among, drawnFor } from './byName'
 import { drained, seeded, shownOf, wholeOf } from './logWorld'
 import type { AnyLog, Open } from './logWorld'
 
@@ -90,15 +91,15 @@ function done(act: () => void): 'done' | 'refused' | 'not ported' {
 
 describe('what the log in the core shows', () => {
   it("shows every change of the corpus as the reference does, on the corpus's workspaces", { timeout: 120_000 }, async () => {
-    // A third of them, and the few with files of SysML: all take half a minute, with `LOG_CHAINS=1`.
-    const every = Number(process.env.LOG_CHAINS ?? 3)
-    const all = chains().filter((chain, at) => at % every === 0 || JSON.stringify(chain).includes('sysmlSources'))
+    // Half of them, and the few with files of SysML; all of them with `LOG_CHAINS=1`.
+    const share = Number(process.env.LOG_CHAINS ?? 1 / 2)
+    const all = chains().filter((chain) => among(chain.name, share) || JSON.stringify(chain).includes('sysmlSources'))
     expect(all.length, 'the corpus: pnpm corpus:record').toBeGreaterThan(100)
-    const random = seeded(120)
     const counts = { chains: 0, shown: 0, refused: 0, notPorted: 0, moved: 0, others: 0, words: 0, tried: 0, untouched: 0, opened: 0, asIs: 0, down: 0 }
     const fields = new Set<string>()
     const kept = { same: 0 }
-    for (const [at, { file, base, events }] of all.entries()) {
+    for (const [at, { file, name, base, events }] of all.entries()) {
+      const random = drawnFor(`shown ${name}`)
       const brought = change('b', { type: 'workspaceBrought', workspace: base })
       const theirs = await page(REFERENCE, [brought])
       const ours = await page(CORE, [brought])

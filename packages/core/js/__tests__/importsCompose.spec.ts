@@ -12,6 +12,7 @@ import type { Form } from './composeTexts'
 import { compared as comparedAs, expectFloors, loadReaders, printed, saidOf, tally, timed, times, whyLeft as left } from './importCompare'
 import type { Floors, Tally } from './importCompare'
 import { COMPOSE_REFUSALS, COMPOSE_SELDOM } from './composeLines'
+import { drawnFor, picker } from './byName'
 import { brokenText } from './mermaidTexts'
 
 beforeAll(async () => {
@@ -68,12 +69,13 @@ describe('a Docker Compose file read for an import in the core against the refer
 
   it('reads broken variants of them as the reference does, or refuses them in its words', () => {
     const found = tally()
-    const random = seeded(119)
     const texts = [...recordedCompose(), ...COMPOSE_SELDOM]
+    const other = picker(texts)
     for (const [n, text] of texts.entries()) {
+      const random = drawnFor(`broken ${text}`)
       for (let variant = 0; variant < 60; variant++) {
-        let made = brokenText(random, text, pick(random, texts))
-        while (random() < 0.25) made = brokenText(random, made, pick(random, texts))
+        let made = brokenText(random, text, other(random))
+        while (random() < 0.25) made = brokenText(random, made, other(random))
         compared(made, `file ${n}, variant ${variant}`, found)
       }
     }

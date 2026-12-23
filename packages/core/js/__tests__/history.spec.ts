@@ -13,23 +13,12 @@ import type { CoreHistory, SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { chains } from './corpus'
 import type { Chain } from './corpus'
+import { drawnFor, fewOf } from './byName'
 
 let core: SmallCore
 beforeAll(async () => {
   core = await loadBuild()
 })
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 const AWKWARD = ['', ' ', 'Why?', '  two   words  ', ' x ', '😀'.repeat(3), 'é'.repeat(4001), ' ﻿ ', 'a'.repeat(41)]
 const AUTHORS: unknown[] = ['Ann', '  Ann   Lee  ', '', ' ', undefined, 5, 'x'.repeat(50), '\t😀\t']
@@ -64,8 +53,8 @@ function commentEvent(random: () => number, threads: string[]): object {
  * A log of entries made from a chain, and the reference's history after each: the next entry may
  * depend on it (a label for the line just drawn).
  */
-function logOf(chain: Chain, seed: number): { entries: unknown[]; reference: History; joined: number } {
-  const random = seeded(seed)
+function logOf(chain: Chain, what = 'log'): { entries: unknown[]; reference: History; joined: number } {
+  const random = drawnFor(`${what} ${chain.name}`)
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!
   let reference = startHistory(chain.base)
   const entries: unknown[] = []
@@ -192,7 +181,7 @@ describe('the history in the core against the reference', () => {
     const counts = { compared: 0, unported: 0, joined: 0, changes: 0, comments: 0, cleared: 0 }
     const wrong: string[] = []
     found.forEach((chain, i) => {
-      const { entries, reference, joined } = logOf(chain, 20261220 + i)
+      const { entries, reference, joined } = logOf(chain)
       const answer = core.replay({ base: chain.base, entries })
       if ('unported' in answer) {
         counts.unported++
@@ -273,7 +262,7 @@ describe('the history in the core against the reference', () => {
   })
 
   it('reads a saved history as the reference does, and refuses what it refuses', () => {
-    const saved = found.slice(0, 200).map((chain, i) => serializeHistory(logOf(chain, 7 + i).reference))
+    const saved = fewOf(found, 200, ({ name }) => name).map((chain) => serializeHistory(logOf(chain, 'saved').reference))
     const broken = (text: string, change: (value: Record<string, unknown>) => void) => {
       const value = JSON.parse(text) as Record<string, unknown>
       change(value)

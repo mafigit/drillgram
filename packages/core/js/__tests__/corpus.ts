@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyEvent } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import { numberOf } from './byName'
 
 export const CORPUS = fileURLToPath(new URL('../../corpus/out', import.meta.url))
 
@@ -38,14 +39,29 @@ export function corpusCases(): Case[] {
  */
 export const namesAlone = (file: string): boolean => file.includes('namesOfObjects')
 
+/** What a line of the scene corpus is a scene of, its view and workspace: what it is drawn by (byName.ts). */
+export const sceneName = (line: string): string => line.slice(0, line.indexOf(SCENE))
+/** The scene of such a line, read without the workspace before it and the display list after it, which are most of it. */
+export const sceneIn = (line: string): Record<string, unknown> => {
+  const from = line.indexOf(SCENE) + SCENE.length
+  return JSON.parse(line.slice(from, line.indexOf(DISPLAY, from))) as Record<string, unknown>
+}
+/** Where the parts of a line meet: within a text the quotation marks would be escaped. */
+const [SCENE, DISPLAY] = [',"scene":', ',"display":']
+
 export interface Chain {
   file: string
+  /** Its file, its workspace and its events: what it is picked and seeded by (byName.ts). */
+  name: string
   base: Workspace
   events: WorkspaceEvent[]
 }
 
-/** Runs of cases in a test file where each case starts from what the one before left. */
-export function chains(): Chain[] {
+/** A chain named by what is in it: wherever it stands, and whatever comes beside it, it is the same. */
+export const chainOf = (file: string, base: Workspace, events: WorkspaceEvent[] = []): Chain => ({ file, name: `${file} ${numberOf(JSON.stringify([base, events]))}`, base, events })
+
+/** Runs of cases in a test file where each case starts from what the one before left, of so many events at least and at most. */
+export function chains(least = 3, most = 40): Chain[] {
   const byFile = new Map<string, { workspace: Workspace; event: WorkspaceEvent }[]>()
   for (const { file, line } of corpusCases()) {
     const list = byFile.get(file) ?? []
@@ -54,31 +70,30 @@ export function chains(): Chain[] {
   }
   const found: Chain[] = []
   for (const [file, cases] of byFile) {
-    let chain: Chain | undefined
+    let chain: { base: Workspace; events: WorkspaceEvent[] } | undefined
     let left = ''
+    const ended = () => {
+      if (chain && chain.events.length >= least) found.push(chainOf(file, chain.base, chain.events))
+    }
     for (const { workspace, event } of cases) {
       const text = JSON.stringify(workspace)
       if (!chain || text !== left) {
-        if (chain && chain.events.length >= 3) found.push(chain)
-        chain = { file, base: workspace, events: [] }
-      }
-      let after: Workspace
-      try {
-        after = applyEvent(workspace, event)
-      } catch {
-        // A case the reference refuses: it ends no chain, the log passes over it.
-        chain.events.push(event)
-        left = text
-        continue
+        ended()
+        chain = { base: workspace, events: [] }
       }
       chain.events.push(event)
-      left = JSON.stringify(after)
-      if (chain.events.length >= 40) {
-        found.push(chain)
+      try {
+        left = JSON.stringify(applyEvent(workspace, event))
+      } catch {
+        // A case the reference refuses: it ends no chain, the log passes over it.
+        left = text
+      }
+      if (chain.events.length >= most) {
+        ended()
         chain = undefined
       }
     }
-    if (chain && chain.events.length >= 3) found.push(chain)
+    ended()
   }
   return found
 }

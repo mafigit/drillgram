@@ -18,7 +18,7 @@ import { answerXmi } from '../../../../apps/web/src/lib/reading/xmi'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
-import { pick, seeded } from './mermaidTexts'
+import { drawnFor, picker, seeded } from './byName'
 import { NOTED, REFUSED, foreign, one, own } from './xmiLines'
 import { changedXmi, flavours, madeXmi, recordedXmi, writtenXmi } from './xmiTexts'
 import { brokenXml } from './xmlTexts'
@@ -137,10 +137,13 @@ describe('XMI read for an import in the core against the reference (#119)', { ti
 
   it('reads changed and broken variants of all of them as the reference does', () => {
     const [changed, broken] = [tally(), tally()]
-    const random = seeded(114)
-    const texts = [...recordedXmi(), ...written(), ...times(600, (n) => madeXmi(random, n % 2 === 0))].filter((text) => text.length < 30_000)
-    for (let n = 0; n < 2500 * ROUNDS; n++) compared(changedXmi(random, pick(random, texts), pick(random, texts)), `changed ${n}`, changed)
-    for (let n = 0; n < 2500 * ROUNDS; n++) compared(brokenXml(random, pick(random, texts), pick(random, texts)), `broken ${n}`, broken)
+    const made = seeded(114)
+    const text = picker([...recordedXmi(), ...written(), ...times(600, (n) => madeXmi(made, n % 2 === 0))].filter((text) => text.length < 30_000))
+    for (let n = 0; n < 2500 * ROUNDS; n++) {
+      const [changes, breaks] = [drawnFor(`changed ${n}`), drawnFor(`broken ${n}`)]
+      compared(changedXmi(changes, text(changes), text(changes)), `changed ${n}`, changed)
+      compared(brokenXml(breaks, text(breaks), text(breaks)), `broken ${n}`, broken)
+    }
     printed('changed', changed)
     printed('broken', broken)
     expectFloors(changed, FLOORS.changed)

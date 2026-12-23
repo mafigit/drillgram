@@ -19,7 +19,7 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { afterAll, beforeAll, expect, vi } from 'vitest'
-import { CARD, ROOT_VIEW_ID, applyEvent, breadcrumb, dayOf, diagramTitle, emptyWorkspace, record, startHistory, goTo, viewTitle } from '@drillgram/model'
+import { CARD, ROOT_VIEW_ID, breadcrumb, dayOf, diagramTitle, emptyWorkspace, record, startHistory, goTo, viewTitle } from '@drillgram/model'
 import type { History, Size, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { runAgentTool } from '../../../../apps/web/src/lib/agentEditor'
 import { parseAgentTool } from '../../../../apps/web/src/lib/agentTools'
@@ -41,7 +41,9 @@ import { loadCore } from '../index'
 import type { ClientMeasure, Core, SessionPlatform, SessionShown, SessionState, ToolAnswer } from '../index'
 import { clientCounting, coreMeasured, referenceMeasure } from './coreMeasure'
 import type { CoreMeasured } from './coreMeasure'
-import { corpusCases, namesAlone } from './corpus'
+import { drawnFor, picker } from './byName'
+import { chains as runsOf, namesAlone } from './corpus'
+import type { Chain } from './corpus'
 import { chromium } from 'playwright-core'
 import type { Browser, Page } from 'playwright-core'
 import type { CardText } from '../index'
@@ -148,18 +150,6 @@ const given = (ids: readonly string[]) => ({ at: AT, day: TODAY, ids })
 const PAGE_FACES = parseFaces(readFileSync(new URL('../../../../apps/web/src/assets/fonts/fonts.css', import.meta.url), 'utf8'))
 const faceUrl = (file: string) => `data:font/woff2;base64,${file}`
 const FACES: SessionPlatform['faces'] = PAGE_FACES.map(({ family, name, weight, range, file }) => ({ family, name, weight, range, url: faceUrl(file) }))
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-export function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 /** What a tool said: its answer, or the words it threw; the core may also say it does not run it yet. */
 export type Said = { answer: unknown } | { refused: string } | { unported: string }
@@ -311,45 +301,13 @@ export function historyOf(base: Workspace, events: readonly WorkspaceEvent[], by
   return history
 }
 
-export interface Chain {
-  file: string
-  base: Workspace
-  events: WorkspaceEvent[]
-}
+export type { Chain }
 
-/** Runs of cases in a test file of the corpus where each starts from what the one before left (as history.spec.ts). */
-export function chains(): Chain[] {
-  const byFile = new Map<string, { workspace: Workspace; event: WorkspaceEvent }[]>()
-  for (const { file, line } of corpusCases()) {
-    const list = byFile.get(file) ?? []
-    list.push(JSON.parse(line) as { workspace: Workspace; event: WorkspaceEvent })
-    byFile.set(file, list)
-  }
-  const found: Chain[] = []
-  for (const [file, cases] of byFile) {
-    let chain: Chain | undefined
-    let left = ''
-    for (const { workspace, event } of cases) {
-      const text = JSON.stringify(workspace)
-      if (!chain || text !== left) {
-        if (chain && chain.events.length >= 2) found.push(chain)
-        chain = { file, base: workspace, events: [] }
-      }
-      chain.events.push(event)
-      try {
-        left = JSON.stringify(applyEvent(workspace, event))
-      } catch {
-        left = text
-      }
-      if (chain.events.length >= 30) {
-        found.push(chain)
-        chain = undefined
-      }
-    }
-    if (chain && chain.events.length >= 2) found.push(chain)
-  }
-  return found
-}
+/** Runs of cases in a test file of the corpus where each starts from what the one before left. */
+export const chains = (): Chain[] => runsOf(2, 30)
+
+/** Picks a chain by its name (byName.ts). */
+export const oneChain = (from: readonly Chain[]) => picker(from, ({ name }) => name)
 
 /** A call of a tool: its name and arguments. */
 export type Call = { name: string; args: unknown } | { set: Partial<Pick<Reference, 'lens' | 'notesHidden' | 'locked' | 'given'>> }
@@ -394,11 +352,16 @@ export async function runFamilies<F extends string>(
   starts: number,
   prepare: Partial<Record<F, Prepare>> = {},
   /** Families that start from workspaces of their own, not the corpus's; what sees each answer compared, with the view open before; what a session finds outside itself. */
-  { bases = {}, saw, outside }: { bases?: Partial<Record<F, readonly Chain[]>>; saw?: (name: string, answer: Record<string, unknown>, before: string, reference: Reference) => void; outside?: (random: () => number) => Outside } = {},
+  { bases = {}, saw, outside }: { bases?: Partial<Record<F, readonly Chain[] | ((random: () => number) => Chain)>>; saw?: (name: string, answer: Record<string, unknown>, before: string, reference: Reference) => void; outside?: (random: () => number) => Outside } = {},
 ): Promise<Measured<F>> {
   const all = chains().filter(({ file }) => !namesAlone(file))
   expect(all.length, 'the corpus is recorded: pnpm corpus:record').toBeGreaterThan(500)
-  const random = seeded(seed)
+  // Each start draws from a stream of its own, and picks where it starts by the name of the chain.
+  const names = Object.keys(families) as F[]
+  const starting = Object.fromEntries(names.map((family) => {
+    const from = bases[family] ?? all
+    return [family, typeof from === 'function' ? from : oneChain(from)]
+  })) as Record<F, (random: () => number) => Chain>
   const compared = new Map<F, number>()
   const answered = new Map<string, number>()
   const unported = new Map<string, number>()
@@ -410,10 +373,10 @@ export async function runFamilies<F extends string>(
     differing.set(key, entry)
   }
   const shown = { compared: 0, inside: 0, hidden: 0, anew: 0 }
-  const names = Object.keys(families) as F[]
   for (let start = 0; start < starts; start++) {
     const family = names[start % names.length]!
-    const chain = pick(random, bases[family] ?? all)
+    const random = drawnFor(`${seed} ${family} ${start}`)
+    const chain = starting[family](random)
     let history = historyOf(chain.base, chain.events)
     history = goTo(history, Math.floor(random() * (history.log.length + 1)))
     // Some families start from more of what they work on: changes the model makes, recorded after the cursor.

@@ -187,13 +187,18 @@ asks it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the
    tests are played on one fast-check seed there (`corpus/record.setup.ts`), so the corpus is the
    same on every run and every machine: the property tests take their starts out of it, and on a
    seed of their own each run their floors held on one machine and failed on another (#105).
-   It still grows with every test the model gets, and then every seeded draw from it is another:
-   a floor on what comes by luck (an outcome, a tool answered, a text that ends a sequence) stands
-   a fifth or more under what was measured. One that is missed with no difference found is mended
-   by playing more sequences, never by lowering it. Better, a new case leaves the draws of the others
-   as they were: `canvasSession.spec.ts` picks the views it plays, and seeds what it draws on each, by
-   a hash of the view's own name, not by one stream that runs through all. What comes rarely there has
-   a family of views it comes on, or is drawn while it can be done, instead of being waited for.
+   It still grows with every test the model gets, and a new case must leave the draws of all others
+   as they were: else a floor on something rare is missed with no difference found, by a change that
+   has nothing to do with it. So nothing is drawn from one stream that runs through the corpus, nor
+   picked by a place in a list of it: `js/__tests__/byName.ts` seeds what is drawn on a case by the
+   case's own name or text (`drawnFor`), picks from the corpus by the names of what is there
+   (`picker`: a new case takes the few picks that fall to it), and takes some or a share of it by
+   name (`fewOf`, `among`). A new case changes the sequences it is in, and `DRAWS=<file>` shows which:
+   it writes down each stream and the cases it picked, to be sorted and compared before and after.
+   A floor on what a fixed number of plays come to stands at about half of what was measured, one on
+   what every case adds to a little under it, as a new case only adds; neither is ever lowered. One
+   that is missed with no difference found is mended by playing more, or by a family of starts the
+   rare thing comes on, as `canvasSession.spec.ts` has them.
    `js/__tests__/record.spec.ts` records a few of those files twice and expects the same.
    The same run writes every OCL text the model's tests parse and every workspace whose
    constraints they check to `corpus/out/ocl/`, a file per test file (#119, slice 3d), and
@@ -260,8 +265,9 @@ asks it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the
    Vitest runs them side by side and shares them out between CI's jobs; what they share is in
    `sessionWorld.ts` (both sessions, a call made in both, a run of families) and
    `sessionFamilies.ts` (the families a later file mixes with its own; one it alone draws from
-   stays in it). A new tool's tests go into the file of its kind or a new one. A family's seed is
-   its own, so what it plays does not depend on the file it is in.
+   stays in it). A new tool's tests go into the file of its kind or a new one. Each start
+   of a family has a stream of its own (its seed, its name, its number), so what it plays depends
+   neither on the file it is in nor on what the others came to.
    They hold the session and the agent's tools in the core (#119, below)
    against `runAgentTool` on a `sessionEditor` over `memoryStore`: seeded sequences of tool calls
    by family (navigate, history, workspace, lens, export, arguments) on the corpus's histories,
@@ -461,9 +467,10 @@ asks it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the
 19. `js/__tests__/canvas*.spec.ts`: how a view is looked at (#119, below). `canvas.spec.ts` compares
    each rule of `src/canvas/` as JSON text, every number to its last bit, with apps/web's
    `components/canvas/` and, for the rubber band, zooming and cards brought near, with Vue Flow and
-   d3-zoom as apps/web has them installed: on every view of the scene corpus at the canvas of a
-   phone, a tablet upright and lying and a desktop, with panels and without (of the grown views of
-   more than 60 cards every 20th), on seeded diagrams, and at the edges (no card, a thousand, all in
+   d3-zoom as apps/web has them installed: on every view of the scene corpus (in
+   `canvas.views.spec.ts`, so that Vitest runs the two side by side) at the canvas of a phone, a
+   tablet upright and lying and a desktop, with panels and without (of the grown views of more than
+   60 cards every 20th), on seeded diagrams, and at the edges (no card, a thousand, all in
    one place, huge, below zero). Every block of the reference runs but those in `NEVER`, each with
    its reason. `canvasReference.spec.ts` runs the reference's own specs on the core.
    `canvasSession.spec.ts` compares the fit of every corpus view in a session, and seeded sessions

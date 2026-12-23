@@ -1,19 +1,6 @@
 // What a view is drawn with beside its workspace, for the pictures of the core against the
-// reference's (picture.spec.ts, kept.spec.ts): draws of a case's own, routes, the icons it names.
+// reference's (picture.spec.ts, kept.spec.ts): routes, the icons it names.
 import type { Scene } from '../../../../apps/web/src/scene/scene'
-
-/** A stream of numbers in [0, 1) of this name's own: FNV-1a of it, then mulberry32. */
-export function drawsOf(name: string): () => number {
-  let a = 0x811c9dc5
-  for (let i = 0; i < name.length; i++) a = Math.imul(a ^ name.charCodeAt(i), 0x01000193) >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 type Point = { x: number; y: number }
 type Box = Point & { width: number; height: number }

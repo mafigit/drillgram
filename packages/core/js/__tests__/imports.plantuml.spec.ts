@@ -27,6 +27,7 @@ import type { Core } from '../index'
 import { PUML_LINES, PUML_LINES_OF_ALL, PUML_REFUSALS, PUML_SELDOM } from './plantumlLines'
 import { PUML_KINDS, brokenPlantUml, madePlantUml, markedPlantUml, patternedPlantUml, recordedPlantUml, writtenPlantUml } from './plantumlTexts'
 import type { PumlKind } from './plantumlTexts'
+import { drawnFor, picker } from './byName'
 import { pick, seeded } from './sysmlTexts'
 
 let core: Core
@@ -162,12 +163,13 @@ describe('a PlantUML text read for an import in the core against the reference (
 
   it('reads broken variants of them as the reference does, or refuses them in its words', () => {
     const found = tally()
-    const random = seeded(119)
     const texts = [...recordedPlantUml(), ...writtenPlantUml(600)]
+    const other = picker(texts)
     for (const [n, text] of texts.entries()) {
+      const random = drawnFor(`broken ${text}`)
       for (let variant = 0; variant < (text.length > 20_000 ? 2 : 12); variant++) {
-        let made = brokenPlantUml(random, text, pick(random, texts))
-        while (random() < 0.25) made = brokenPlantUml(random, made, pick(random, texts))
+        let made = brokenPlantUml(random, text, other(random))
+        while (random() < 0.25) made = brokenPlantUml(random, made, other(random))
         compared(made, `text ${n}, variant ${variant}`, found)
       }
     }

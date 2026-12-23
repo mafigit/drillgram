@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { plainLines } from '../../../../apps/web/src/lib/markdown'
+import { fewOf } from './byName'
+import { sceneIn, sceneName } from './corpus'
 import type { CardText, TextRole } from '../index'
 
 export const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
@@ -43,19 +45,17 @@ interface Scene {
   connectors: { label?: string }[]
 }
 
-/** Each scene of the corpus, or the first `perFile` of each file, in the order of the files' names. */
+/** Each scene of the corpus, or `perFile` of each file, chosen by their names (byName.ts), in the order of the files'. */
 async function eachScene(perFile: number, visit: (scene: Scene) => void): Promise<void> {
   if (!existsSync(SCENES)) throw new Error('the scene corpus is recorded: pnpm scene:record in apps/web')
   for (const file of readdirSync(SCENES).filter((name) => name.endsWith('.jsonl')).sort()) {
-    let read = 0
-    const lines = createInterface({ input: createReadStream(join(SCENES, file)), crlfDelay: Infinity })
-    for await (const line of lines) {
-      if (read++ >= perFile) {
-        lines.close()
-        break
-      }
-      visit((JSON.parse(line) as { scene: Scene }).scene)
+    const chosen: string[] = []
+    for await (const line of createInterface({ input: createReadStream(join(SCENES, file)), crlfDelay: Infinity })) {
+      if (line === '') continue
+      if (perFile === Infinity) visit(sceneIn(line) as unknown as Scene)
+      else chosen.push(line)
     }
+    for (const line of fewOf(chosen, perFile, sceneName)) visit(sceneIn(line) as unknown as Scene)
   }
 }
 
@@ -81,8 +81,8 @@ export async function sceneCards(perFile = Infinity, every = false): Promise<Car
 }
 
 /**
- * Every text of the scene corpus, or of the first `perFile` scenes of each file: in the order
- * of the files' names, each text once.
+ * Every text of the scene corpus, or of `perFile` scenes of each file: in the order of the files'
+ * names, each text once.
  */
 export async function sceneTexts(perFile = Infinity): Promise<SceneText[]> {
   const seen = new Set<string>()

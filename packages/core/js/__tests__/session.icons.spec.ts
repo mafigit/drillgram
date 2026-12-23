@@ -12,7 +12,8 @@ import type { Outside, OutsideSet } from './outside'
 import techIcons from 'virtual:tech-icons'
 import { library } from '../../../../apps/web/tech-icons.vite'
 import { ICON_NAMES, iconifyText, libraries, svgText } from './pictures'
-import { core, measured, AT, seeded, bothOf, coreSaid, historyOf, pick, someOf, runFamilies, inBoth, coreUnported, boxAdded } from './sessionWorld'
+import { seeded } from './byName'
+import { core, measured, AT, bothOf, coreSaid, historyOf, pick, someOf, runFamilies, inBoth, coreUnported, boxAdded } from './sessionWorld'
 import type { Said, FamilyOf, Prepare, Answered } from './sessionWorld'
 import { around, earlier } from './sessionFamilies'
 
@@ -71,8 +72,8 @@ const ICON_STARTS: Partial<Record<keyof typeof ICONS, Prepare>> = {
   },
 }
 const ICON_TOOLS = ['search_icons', 'set_box_icons', 'import_icons'] as const
-/** The fewest calls compared, a little below what was measured on 2026-12-22 (3299 of 3300), and the fewest each tool answered, well below (880, 528, 243), as they come by luck: never lowered. */
-const ICON_FLOOR = 3280
+/** The fewest calls compared, a little below what was measured on 2026-12-23 (3998 of 4000), and the fewest each tool answered, well below (1061, 664, 362), as they come by luck: never lowered. */
+const ICON_FLOOR = 3970
 const ICON_ANSWERS: Record<(typeof ICON_TOOLS)[number], number> = { search_icons: 690, set_box_icons: 375, import_icons: 200 }
 /** Why a picture does not come, as svgIcon.ts and iconFiles.ts say it, and the fewest seeded calls that say each. */
 const SKIPPED = ['This is no SVG.', 'It declares entities of its own', 'Nothing of it can be shown', 'It has no size', 'Another file makes the same name', 'It has no picture.', 'It is turned or mirrored', 'Its name is not lower-case'] as const
@@ -103,7 +104,7 @@ async function eachAlone(calls: Iterable<{ name: string; args: unknown }>, seen:
 
 describe('the session in the core against sessionEditor, slice 4c: icons (#119)', () => {
   it('runs seeded sequences of icons searched, picked and brought in, mixed with the earlier slices, as the reference does', async () => {
-    const { compared, answered, unported, report } = await runFamilies(ICONS, 1199, 330, ICON_STARTS, { outside: () => ({ icons: libraries() }) })
+    const { compared, answered, unported, report } = await runFamilies(ICONS, 1199, 400, ICON_STARTS, { outside: () => ({ icons: libraries() }) })
     console.log(`session icons: ${JSON.stringify(Object.fromEntries(compared))} calls compared; answered: ${JSON.stringify(Object.fromEntries(ICON_TOOLS.map((tool) => [tool, answered.get(tool)])))}; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
     expect(compared.get('icons')).toBeGreaterThan(ICON_FLOOR)

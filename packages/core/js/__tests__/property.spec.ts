@@ -10,12 +10,22 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
 import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
+import { among, drawnFor, noted, numberOf, picker } from './byName'
 import { corpusCases, namesAlone } from './corpus'
 
 let core: SmallCore
 beforeAll(async () => {
   core = await loadBuild()
 })
+
+/** One of a list that comes from the corpus, by its name (byName.ts): `fc.constantFrom` takes another for each once the list has one more. */
+function fromAll<T>(all: readonly T[]): fc.Arbitrary<T> {
+  const chosen = picker(all)
+  return fc.noBias(fc.nat({ max: 2 ** 30 - 1 })).map((number) => chosen(() => number / 2 ** 30))
+}
+
+/** The seed of the samples made for a workspace, or for a view of it. */
+const seedOf = (what: string, ws: Workspace, view = '') => numberOf(`${what} ${view} ${JSON.stringify(ws)}`) | 0
 
 // Some workspaces of the corpus to start from: the empty one and those with the most objects,
 // tags and decisions, so ids that exist come up as often as ids that do not.
@@ -247,9 +257,6 @@ const DATA_KEYS = [
  */
 const DATA_BROKEN: unknown[] = (() => {
   const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-  let seed = 20261220
-  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
-  const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!
   const holding = plainStarts.filter((ws) => umlish(ws) + sysmlish(ws) + interacting(ws) > 0 || ws.views.some((v) => v.sysml)).slice(0, 40)
   const texts = holding.slice(0, 4).map((ws) => ({
     ...structuredClone(ws),
@@ -274,8 +281,11 @@ const DATA_BROKEN: unknown[] = (() => {
     return found
   }
   const made: unknown[] = []
-  for (let n = 0; n < 1200 && bases.length > 0; n++) {
-    const w = structuredClone(pick(bases)) as any
+  const base = picker<Workspace>(bases)
+  for (let n = 0; n < 1200; n++) {
+    const random = drawnFor(`broken ${n}`)
+    const pick = <T,>(items: readonly T[]): T => items[Math.floor(random() * items.length)]!
+    const w = structuredClone(base(random)) as any
     const all = spots(w)
     if (all.length === 0) continue
     const { holder, key } = pick(all)
@@ -298,8 +308,6 @@ const DATA_BROKEN: unknown[] = (() => {
  */
 const DATA_SWEPT: unknown[] = (() => {
   const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-  let seed = 20261221
-  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
   // Every workspace of the corpus that holds such data, plain or not: the smallest with each kind of spot is taken.
   const seen = new Set<string>()
   const holding: Workspace[] = []
@@ -348,7 +356,8 @@ const DATA_SWEPT: unknown[] = (() => {
     return [{}, [], 'x', null]
   }
   const made: unknown[] = []
-  for (const { base, path } of kinds.values()) {
+  for (const [kind, { base, path }] of kinds) {
+    const random = drawnFor(`swept ${kind}`)
     const at = (w: any) => path.slice(0, -1).reduce((holder, key) => holder[key], w)
     const key = path.at(-1)!
     const value = at(base)[key]
@@ -456,8 +465,9 @@ const snapshots: unknown[] = (() => {
   }
   const modelTurned = { ...gathered, model: { connections: gathered.model.connections, objects: gathered.model.objects } }
   TURNED.push(linksTurned, modelTurned)
-  return [EMPTY, gathered, linksTurned, modelTurned, ...plainStarts.filter((_, i) => i % 4 === 0), ...broken, ...mended, ...starts.filter((ws) => !plain(ws)).slice(0, 5), ...DATA_BROKEN.filter((_, i) => i % 10 === 0), null, 3, 'x', {}, { model: {} }]
+  return [EMPTY, gathered, linksTurned, modelTurned, ...plainStarts.filter((ws) => among(JSON.stringify(ws), 1 / 4)), ...broken, ...mended, ...starts.filter((ws) => !plain(ws)).slice(0, 5), ...DATA_BROKEN.filter((load) => among(JSON.stringify(load), 1 / 10)), null, 3, 'x', {}, { model: {} }]
 })()
+const snapshot = fromAll(snapshots)
 
 /**
  * A start the model makes with its own events, for what the corpus has too little of: a software
@@ -1409,9 +1419,9 @@ function boxesOf(ws: Workspace): fc.Arbitrary<object>[] {
     }),
     ...(arranged.length ? [fc.constantFrom(...arranged)] : []),
     // A workspace whole: a checkpoint, this one again, or one brought into an empty workspace.
-    fc.record({ type: fc.constant('checkpointLoaded'), workspace: fc.oneof({ arbitrary: fc.constantFrom(...snapshots), weight: 6 }, { arbitrary: fc.constant(ws), weight: 1 }) }),
-    fc.record({ type: fc.constant('workspaceBrought'), workspace: fc.constantFrom(...snapshots) }),
-    fc.constantFrom(...snapshots).map((workspace) => ({ type: 'changesApplied', events: [{ type: 'checkpointLoaded', workspace: EMPTY }, { type: 'workspaceBrought', workspace }] })),
+    fc.record({ type: fc.constant('checkpointLoaded'), workspace: fc.oneof({ arbitrary: snapshot, weight: 6 }, { arbitrary: fc.constant(ws), weight: 1 }) }),
+    fc.record({ type: fc.constant('workspaceBrought'), workspace: snapshot }),
+    snapshot.map((workspace) => ({ type: 'changesApplied', events: [{ type: 'checkpointLoaded', workspace: EMPTY }, { type: 'workspaceBrought', workspace }] })),
     // An example of the catalogue (J90): loaded into a workspace emptied first, or added to a view.
     fc
       .record({ type: fc.constant('exampleLoaded'), example: maybe(fc.constantFrom<unknown>(...EXAMPLE_IDS, 'nope', null, 3)), edition: maybe(fc.constantFrom<unknown>(1, 2, 3, null, '2')) })
@@ -1680,8 +1690,12 @@ const TEAMS = [
 /** What the plain starts give a landscape (J99), as `landscapeOf` reads them, each as one of the teams. */
 const LANDSCAPES = plainStarts
   .slice(0, 12)
-  .map((start, i) => landscapeOf(start, TEAMS[i % 3]!.workspace, TEAMS[i % 3]!.name))
+  .map((start) => {
+    const team = TEAMS[numberOf(JSON.stringify(start)) % 3]!
+    return landscapeOf(start, team.workspace, team.name)
+  })
   .filter((source) => source.boxes.length > 0)
+const landscape = fromAll(LANDSCAPES)
 
 /**
  * Sources gathered onto the Overview (J99): the starts' landscapes, this workspace's own, and
@@ -1720,11 +1734,12 @@ function gatheredOf(ws: Workspace): fc.Arbitrary<object>[] {
     .map(({ team, name, boxes, relationships }) => ({ workspace: team.workspace, name: name ?? team.name, boxes, relationships }))
   const own = TEAMS.map((team) => landscapeOf(ws, team.workspace, team.name))
   const source = fc.oneof(
-    { arbitrary: made, weight: 6 },
-    { arbitrary: fc.constantFrom(...LANDSCAPES, ...own), weight: 3 },
+    { arbitrary: made, weight: 30 },
+    { arbitrary: landscape, weight: 12 },
+    { arbitrary: fc.constantFrom(...own), weight: 3 },
     // What the gathered snapshots were gathered from, again as it was.
-    { arbitrary: fc.constant(TEAM_0), weight: 2 },
-    { arbitrary: fc.constantFrom<unknown>(null, { workspace: 'team-0' }, { workspace: ' ', name: 'x', boxes: [], relationships: [] }), weight: 1 },
+    { arbitrary: fc.constant(TEAM_0), weight: 10 },
+    { arbitrary: fc.constantFrom<unknown>(null, { workspace: 'team-0' }, { workspace: ' ', name: 'x', boxes: [], relationships: [] }), weight: 5 },
   )
   const view = fc.oneof({ arbitrary: fc.constant('landscape'), weight: 6 }, { arbitrary: fc.constantFrom(...ws.views.map((v) => v.id), 'inside-a', 'nope'), weight: 1 })
   return [
@@ -1753,6 +1768,7 @@ const EXPORTED: object[] = [...plainStarts.slice(0, 16), ...plainStarts.filter((
     return made
   }),
 )
+const exported = fromAll(EXPORTED)
 
 /** Where an import wants the cards of a diagram: none, apart, on top of each other, sized, or not points at all. */
 function placesFor(ids: string[]): fc.Arbitrary<unknown> {
@@ -2341,7 +2357,7 @@ function importsOf(ws: Workspace, only?: { onto: string; of: 'texts' | 'deployme
     { arbitrary: clean, weight: 4 },
     { arbitrary: modelled, weight: 4 },
     { arbitrary: deployed, weight: 3 },
-    ...(EXPORTED.length ? [{ arbitrary: fc.constantFrom(...EXPORTED), weight: 3 }] : []),
+    { arbitrary: exported, weight: 3 },
   )
   const view = only ? fc.constant(only.onto) : fc.oneof(
     { arbitrary: fc.constant('landscape'), weight: 4 },
@@ -2431,7 +2447,7 @@ function framesOf(ws: Workspace, view: fc.Arbitrary<string>, object: fc.Arbitrar
 /** The plain starts that draw an interaction: where the interactions' family (5) starts. */
 const drawnStarts = plainStarts.filter((ws) => ws.views.some((v) => v.interaction !== undefined))
 
-const logs = fc.tuple(fc.constantFrom(...starts), fc.constantFrom(...plainStarts), fc.constantFrom(...drawnStarts), fc.nat()).chain(([rich, plainOne, drawn, n]) => {
+const logs = fc.tuple(fromAll(starts), fromAll(plainStarts), fromAll(drawnStarts), fc.nat()).chain(([rich, plainOne, drawn, n]) => {
   // The boxes (family 0) come up in three logs of eight, from a plain workspace, which the
   // core takes; the interactions (family 5) in one of eight, from one that draws an interaction;
   // the other families in one of eight each, from the richest workspaces.
@@ -2483,8 +2499,8 @@ describe('the core against the reference, on random logs', () => {
     // that carry UML or SysML and deployment diagrams, each on the start as it is.
     const on = [...plainStarts.filter((ws) => umlish(ws) + sysmlish(ws) > 0).slice(0, 6), ...plainStarts.slice(0, 3)]
     const seen = { changed: 0, same: 0, unported: 0 }
-    for (const [i, start] of on.entries()) {
-      const events = fc.sample(importsOf(start)[0]!, { seed: 20261220 + i, numRuns: 400 }) as WorkspaceEvent[]
+    for (const start of on) {
+      const events = fc.sample(importsOf(start)[0]!, { seed: seedOf('uml', start), numRuns: 400 }) as WorkspaceEvent[]
       const wanted = (diagram: unknown) => /"(uml|sysml)"/.test(JSON.stringify(diagram)) || (diagram as { level?: unknown } | undefined)?.level === 'deployment'
       for (const event of events.filter((e) => wanted((e as { diagram?: unknown }).diagram))) {
         const answer = core.apply(JSON.stringify({ workspace: start, event }))
@@ -2508,8 +2524,8 @@ describe('the core against the reference, on random logs', () => {
     // family (`interacted`), each on the start as it is: into a view of one, else beside it.
     const on = [...plainStarts.filter((ws) => interacting(ws) > 0).slice(0, 5), ...plainStarts.slice(0, 3)]
     const seen = { changed: 0, same: 0, unported: 0, named: 0 }
-    for (const [i, start] of on.entries()) {
-      const events = fc.sample(importsOf(start)[0]!, { seed: 20261221 + i, numRuns: 400 }) as WorkspaceEvent[]
+    for (const start of on) {
+      const events = fc.sample(importsOf(start)[0]!, { seed: seedOf('interactions', start), numRuns: 700 }) as WorkspaceEvent[]
       for (const event of events.filter((e) => (e as { diagram?: { interaction?: unknown } }).diagram?.interaction)) {
         const answer = core.apply(JSON.stringify({ workspace: start, event }))
         let after: Workspace
@@ -2529,7 +2545,7 @@ describe('the core against the reference, on random logs', () => {
         if (after !== start && (event as { diagram?: { referred?: unknown } }).diagram?.referred) seen.named++
       }
     }
-    // About 460 change the start, 300 of them with interactions they name, and 150 do not (2026-12-20).
+    // About 560 change the start, 360 of them with interactions they name, and 220 do not (2026-12-23).
     expect(seen.changed).toBeGreaterThan(300)
     expect(seen.named).toBeGreaterThan(150)
     expect(seen.same).toBeGreaterThan(80)
@@ -2542,8 +2558,8 @@ describe('the core against the reference, on random logs', () => {
     const on = [...plainStarts.filter((ws) => umlish(ws) > 0).slice(0, 2), ...plainStarts.slice(0, 4)]
     const seen = { changed: 0, same: 0, unported: 0, drawn: 0 }
     const drawing = (diagram: unknown) => /"(svg|drawnText)"/.test(JSON.stringify(diagram))
-    for (const [i, start] of on.entries()) {
-      const events = fc.sample(importsOf(start)[0]!, { seed: 20261222 + i, numRuns: 1000 }) as WorkspaceEvent[]
+    for (const start of on) {
+      const events = fc.sample(importsOf(start)[0]!, { seed: seedOf('drawings', start), numRuns: 1700 }) as WorkspaceEvent[]
       for (const event of events.filter((e) => drawing((e as { diagram?: unknown }).diagram))) {
         const answer = core.apply(JSON.stringify({ workspace: start, event }))
         if ('unported' in answer) {
@@ -2559,7 +2575,7 @@ describe('the core against the reference, on random logs', () => {
         if (after.model.objects.some((o) => o.svg !== undefined && !start.model.objects.includes(o))) seen.drawn++
       }
     }
-    // About 440 change the start, 340 of them with a box kept as drawn, and 200 do not (2026-12-20).
+    // About 650 change the start, 490 of them with a box kept as drawn, and 270 do not (2026-12-23).
     expect(seen.changed).toBeGreaterThan(300)
     expect(seen.drawn).toBeGreaterThan(250)
     expect(seen.same).toBeGreaterThan(100)
@@ -2573,8 +2589,8 @@ describe('the core against the reference, on random logs', () => {
     const on = [...texts, ...plainStarts.filter((ws) => sysmlish(ws) > 0).slice(0, 3), ...plainStarts.slice(0, 3)]
     const seen = { changed: 0, same: 0, unported: 0, viewed: 0, again: 0 }
     const written: Record<string, number> = { DiagramView: 0, DiagramBox: 0, DiagramLine: 0, DiagramRow: 0, DiagramMessage: 0 }
-    for (const [i, start] of on.entries()) {
-      const events = fc.sample(importsOf(start)[0]!, { seed: 20261223 + i, numRuns: 600 }) as WorkspaceEvent[]
+    for (const start of on) {
+      const events = fc.sample(importsOf(start)[0]!, { seed: seedOf('texts', start), numRuns: 750 }) as WorkspaceEvent[]
       for (const event of events.filter((e) => (e as { diagram?: { sysmlSource?: unknown } }).diagram?.sysmlSource !== undefined)) {
         const answer = core.apply(JSON.stringify({ workspace: start, event }))
         if ('unported' in answer) {
@@ -2591,8 +2607,8 @@ describe('the core against the reference, on random logs', () => {
         for (const kind of Object.keys(written)) if (layout.includes(`metadata ${kind} {`)) written[kind]!++
       }
     }
-    // About 400 change the start, 260 of them a start with texts already, 360 with views made, and
-    // 240 do not (2026-12-20); every kind of usage the layout writes is written.
+    // About 510 change the start, 340 of them a start with texts already, 470 with views made, and
+    // 350 do not (2026-12-23); every kind of usage the layout writes is written.
     expect(seen.changed).toBeGreaterThan(250)
     expect(seen.again).toBeGreaterThan(150)
     expect(seen.viewed).toBeGreaterThan(150)
@@ -2625,12 +2641,12 @@ describe('the core against the reference, on random logs', () => {
       ]),
     ]
     const count = { changed: 0, same: 0, unported: 0, context: 0, deployment: 0, written: 0, messages: 0 }
-    for (const [i, start] of on.entries()) {
+    for (const start of on) {
       // The views that write something of their own first, then the rest, a few of each start.
       const special = (v: Workspace['views'][number]) => v.context !== undefined || deploymentOf(v, start) || v.sysml !== undefined || v.notation?.startsWith('sysml') === true || v.scope !== undefined
       const views = [...start.views.filter(special), ...start.views.filter((v) => !special(v))].slice(0, 8)
-      for (const [j, view] of views.entries()) {
-        const events = fc.sample(importsOf(start, { onto: view.id, of: 'texts' })[0]!, { seed: 20261220 + 100 * i + j, numRuns: 14 }) as WorkspaceEvent[]
+      for (const view of views) {
+        const events = fc.sample(importsOf(start, { onto: view.id, of: 'texts' })[0]!, { seed: seedOf('texts', start, view.id), numRuns: 14 }) as WorkspaceEvent[]
         for (const event of events) {
           const answer = core.apply(JSON.stringify({ workspace: start, event }))
           if ('unported' in answer) {
@@ -2673,11 +2689,11 @@ describe('the core against the reference, on random logs', () => {
     // come onto the views that hold both ends, flows and boxes opened among them.
     const on = plainStarts.filter((ws) => ws.model.objects.some((o) => o.kind === 'container' || o.kind === 'softwareSystem')).slice(0, 40)
     const count = { changed: 0, same: 0, unported: 0, elsewhere: 0, instances: 0 }
-    for (const [i, start] of on.entries()) {
+    for (const start of on) {
       // A flow takes no deployment: one of those is enough.
       const views = [...start.views.filter((v) => !v.flow), ...start.views.filter((v) => v.flow).slice(0, 1)].slice(0, 6)
-      for (const [j, view] of views.entries()) {
-        const events = fc.sample(importsOf(start, { onto: view.id, of: 'deployments' })[0]!, { seed: 20261221 + 100 * i + j, numRuns: 12 }) as WorkspaceEvent[]
+      for (const view of views) {
+        const events = fc.sample(importsOf(start, { onto: view.id, of: 'deployments' })[0]!, { seed: seedOf('deployments', start, view.id), numRuns: 15 }) as WorkspaceEvent[]
         for (const event of events) {
           const answer = core.apply(JSON.stringify({ workspace: start, event }))
           if ('unported' in answer) {
@@ -2700,9 +2716,9 @@ describe('the core against the reference, on random logs', () => {
         }
       }
     }
-    // 778 change the start, 212 of them with instances of its boxes, 13 with lines on other views
-    // than the one imported onto; 293 are refused, all onto a flow; 441 have places with more than
-    // where or not well formed, which the core does not take (2026-12-20; the corpus is recorded
+    // 1292 change the start, 344 of them with instances of its boxes, 26 with lines on other views
+    // than the one imported onto; 367 are refused, all onto a flow; 231 have places with more than
+    // where or not well formed, which the core does not take (2026-12-23; the corpus is recorded
     // on one seed, so the same everywhere: corpus/record.setup.ts).
     expect(count.changed).toBeGreaterThan(400)
     expect(count.instances).toBeGreaterThan(100)
@@ -2722,8 +2738,10 @@ describe('the core against the reference, on random logs', () => {
   it('plays every random log of the ported events as the reference does', () => {
     const ported = new Set(core.ported())
     const compared: Record<string, number> = {}
+    let played = 0
     fc.assert(
       fc.property(logs, ([start, log]) => {
+        noted(`log ${played++}`, () => JSON.stringify([start, log]))
         let reference = start
         let ours = start
         for (const event of log) {
@@ -2753,9 +2771,6 @@ describe('the core against the reference, on random logs', () => {
           reference = after
         }
       }),
-      // The starts come from the corpus, which the model's own random tests make anew at each
-      // recording: the counts below move by some percent from one to the next, so a kind needs room
-      // above its hundred (CI ended viewEnclosingSet at 99 once, 2026-12-19).
       { seed: 20261218, numRuns: 6_000 },
     )
     // Each ported kind was played, not only ended on: the boxes' too.

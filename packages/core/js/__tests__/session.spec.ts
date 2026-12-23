@@ -16,12 +16,11 @@ type Family = keyof typeof FAMILIES
 type Edit = keyof typeof EDITS
 
 /**
- * The fewest calls compared per family of slice 2, a little below what was measured on 2026-12-21
- * with the rooms of every kind of card ported (slice 3c: boxes 1200, lines 1200, tags 1121, groups
- * 1200, views 1200, editArguments 1200, of 1200 each; no sequence ends early, tags has calls that
- * only set the lens): never lowered; raised as slices port more.
+ * The fewest calls compared per family of slice 2, a little below the 1600 there are of each: no
+ * sequence ends early, so nothing here comes by luck, but for the calls of tags that only set the
+ * lens. Never lowered; raised as slices port more.
  */
-const EDIT_FLOORS: Record<Edit, number> = { boxes: 1180, lines: 1180, tags: 1100, groups: 1180, views: 1180, editArguments: 1180 }
+const EDIT_FLOORS: Record<Edit, number> = { boxes: 1570, lines: 1570, tags: 1450, groups: 1570, views: 1570, editArguments: 1570 }
 
 /** Boxes given tags of two groups, for a lens to focus on and hide: hardly a workspace of the corpus has any. */
 const tagged: Prepare = (random, ws) =>
@@ -51,7 +50,7 @@ const BOUNDARIES = 50
 
 describe('the session in the core against sessionEditor (#119)', () => {
   it('runs seeded sequences of tool calls on the corpus\'s histories as the reference does', async () => {
-    const { compared, unported, report, shown } = await runFamilies(FAMILIES, 119, 840, { lens: tagged })
+    const { compared, unported, report, shown } = await runFamilies(FAMILIES, 119, 1080, { lens: tagged })
     console.log(`session shown: ${JSON.stringify(shown)}`)
     console.log(`session: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -68,7 +67,7 @@ describe('the session in the core against sessionEditor (#119)', () => {
   }, 600_000)
 
   it('runs seeded sequences of the tools of boxes and lines, mixed with slice 1\'s, as the reference does (slice 2)', async () => {
-    const { compared, answered, unported, report } = await runFamilies(EDITS, 1192, 720)
+    const { compared, answered, unported, report } = await runFamilies(EDITS, 1192, 960)
     console.log(`session edits: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session edits answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
@@ -86,12 +85,12 @@ describe('the session in the core against sessionEditor (#119)', () => {
 })
 
 /**
- * The fewest calls compared per family, a tenth below what was measured on 2026-12-22 (navigate
- * 1400, history 1400, workspace 1400, lens 895, export 647, arguments 1400; lens and export stop
- * at an export the core does not write yet), as every new test of the model moves the draws: a tool
- * that stops being ported, or a family that stops being drawn, fails here. Never lowered; raised as slices port more.
+ * The fewest calls compared per family, a little below what was measured on 2026-12-23 where every
+ * call of 1800 is, well below it for lens (1190) and export, which stop at an export the core does
+ * not write yet: a tool that stops being ported, or a family that stops being drawn, fails here.
+ * Never lowered; raised as slices port more.
  */
-const FLOORS: Record<Family, number> = { navigate: 1350, history: 1350, workspace: 1350, lens: 800, export: 580, arguments: 1350 }
+const FLOORS: Record<Family, number> = { navigate: 1750, history: 1750, workspace: 1750, lens: 800, export: 580, arguments: 1750 }
 
 describe('each tool of slice 1 by hand, with its refusals (#119)', () => {
   it('opens a view by its id and the view inside a box, and refuses what is not there', async () => {

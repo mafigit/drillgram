@@ -10,7 +10,7 @@ import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
 import { markdownText } from './markdownTexts'
-import { drawsOf } from './pictureInput'
+import { drawnFor } from './byName'
 
 let core: Core
 beforeAll(async () => {
@@ -28,7 +28,7 @@ describe('a card\'s Markdown', () => {
     const said: string[] = []
     const met = new Map<string, number>()
     for (let i = 0; i < 60_000 && said.length < 10; i++) {
-      const text = markdownText(drawsOf(`markdown ${i}`), 12)
+      const text = markdownText(drawnFor(`markdown ${i}`), 12)
       const differs = otherwise(text)
       if (differs) said.push(differs)
       for (const [, type] of JSON.stringify(textBlocks(text)).matchAll(/"(?:type|open)":"(\w+)"|"(?:code|picture|task)":/g)) met.set(type ?? 'part', (met.get(type ?? 'part') ?? 0) + 1)
@@ -52,7 +52,7 @@ describe('a card\'s Markdown', () => {
     for (const [name, all, before, after] of signs) {
       const one = [...all]
       for (let i = 0; i < 20_000 && said.length < 10; i++) {
-        const random = drawsOf(`${name} ${i}`)
+        const random = drawnFor(`${name} ${i}`)
         const text = Array.from({ length: 1 + Math.floor(random() * 20) }, () => one[Math.floor(random() * one.length)]!).join('')
         const differs = otherwise(before + text + after)
         if (differs) said.push(`${name}: ${differs}`)
@@ -62,7 +62,7 @@ describe('a card\'s Markdown', () => {
   }, 300_000)
 
   it('is read so over many blocks in each other', () => {
-    const said = Array.from({ length: 1500 }, (_, i) => otherwise(markdownText(drawsOf(`long markdown ${i}`), 120)))
+    const said = Array.from({ length: 1500 }, (_, i) => otherwise(markdownText(drawnFor(`long markdown ${i}`), 120)))
     expect(said.filter(Boolean).slice(0, 5)).toEqual([])
   }, 300_000)
 

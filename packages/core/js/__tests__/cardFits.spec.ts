@@ -19,7 +19,7 @@ import { cardOf, kindOf } from './cardKinds'
 import { coreFits, probePage, probedEdges, probedFits } from './cardProbe'
 import type { CardKind } from './cardProbe'
 import { sceneCards } from './sceneTexts'
-import { seeded } from './canvasWorld'
+import { among, drawnFor, seeded } from './byName'
 
 const KINDS: CardKind[] = ['plain', 'markdown', 'uml', 'sysml', 'code', 'table']
 const SHAPES = [...BASIC_SHAPES, ...STATE_SHAPES, ...DEPLOYMENT_SHAPES, ...NETWORK_SHAPES]
@@ -51,12 +51,12 @@ interface Compared {
   differ: string[]
 }
 
-async function compared(page: Page, cards: readonly CardText[], seed: number): Promise<Compared> {
-  const random = seeded(seed)
-  const between = (from: number, to: number) => from + random() * (to - from)
-  const asked = cards.map((card, i) => {
+async function compared(page: Page, cards: readonly CardText[]): Promise<Compared> {
+  const asked = cards.map((card) => {
+    const random = drawnFor(`fits ${JSON.stringify(card)}`)
+    const between = (from: number, to: number) => from + random() * (to - from)
     // As a hand or a file gives a size: whole pixels mostly, and what a zoomed pointer leaves.
-    const step = i % 5 === 0 ? 0.25 : 1
+    const step = random() < 0.2 ? 0.25 : 1
     const width = () => Math.round((random() < 0.2 ? between(8, 100) : random() < 0.8 ? between(100, 320) : between(320, 900)) / step) * step
     return { card, widths: [width()], height: random() < 0.8 ? 480 : Math.round(between(60, 480)), step }
   })
@@ -94,7 +94,7 @@ describe("whether a card's text shows whole at a size, against apps/web's cardRo
   const compare = async (type: BrowserType, name: string, cards: readonly CardText[]) => {
     const { browser, page } = await probePage(type)
     browsers.push(browser)
-    const said = await compared(page, cards, 1195)
+    const said = await compared(page, cards)
     const total = [...said.sizes.values()].reduce((a, b) => a + b, 0)
     console.log(`${name}: ${total} sizes of ${cards.length} cards ${JSON.stringify(Object.fromEntries(said.sizes))}, ${said.fits} show all, ${said.edge} on the edge of a pixel, ${said.differ.length} otherwise; not laid out: ${JSON.stringify(Object.fromEntries(said.unported))}\n${said.differ.slice(0, 10).join('\n')}`)
     return { ...said, total }
@@ -111,7 +111,7 @@ describe("whether a card's text shows whole at a size, against apps/web's cardRo
   }, 300_000)
 
   it.each([['WebKit', webkit], ['Firefox', firefox]] as const)('is what it says in %s but for the few that browser lays out otherwise', async (name, type) => {
-    const said = await compare(type, name, cards.filter((_, i) => i % 5 === 0))
+    const said = await compare(type, name, cards.filter((card) => among(JSON.stringify(card), 0.2)))
     expect(said.total).toBeGreaterThan(4_000)
     expect(said.differ.length).toBeLessThan(said.total * APART[name])
   }, 300_000)

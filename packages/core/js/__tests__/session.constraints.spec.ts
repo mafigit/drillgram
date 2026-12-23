@@ -6,8 +6,10 @@ import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { canonical, firstDifference } from '../canonical'
 import { clientCounting } from './coreMeasure'
 import { broken, maker, recordedOcl, vocabulary, written } from './oclTexts'
-import { core, measured, AT, seeded, bothOf, coreSaid, historyOf, pick, runFamilies, inBoth, shop, ids, handMade, coreUnported, answerOf, CONSTRAINT_TOOLS, countUp } from './sessionWorld'
-import type { Chain, FamilyOf, Prepare } from './sessionWorld'
+import { drawnFor, picker } from './byName'
+import { chainOf } from './corpus'
+import { core, measured, AT, bothOf, coreSaid, historyOf, pick, runFamilies, inBoth, shop, ids, handMade, coreUnported, answerOf, CONSTRAINT_TOOLS, countUp } from './sessionWorld'
+import type { FamilyOf, Prepare } from './sessionWorld'
 import { around, ABOUT_STARTS, storyOf, OCL_RULES, checkedOf } from './sessionFamilies'
 
 /** What a check of the session said, counted: by outcome, and every key a result, a call or a check had. */
@@ -36,13 +38,13 @@ function sawConstraints(into: Checked) {
 
 const recordedConstraints = recordedOcl()
 /** The workspaces the model's own tests check, each a start: classes, objects with slots, profiles, sequence diagrams. */
-const CHECKED: Chain[] = recordedConstraints.flatMap((one) => one.workspaces.map((base, at): Chain => ({ file: `${one.file} ${at}`, base, events: [] })))
-const SPECIFICATIONS = [...new Set(recordedConstraints.filter((one) => one.workspaces.length > 0).flatMap((one) => one.documents))].filter((text) => text.length < 1500)
+const CHECKED = recordedConstraints.flatMap((one) => one.workspaces.map((base) => chainOf(one.file, base)))
+const recordedText = picker([...new Set(recordedConstraints.filter((one) => one.workspaces.length > 0).flatMap((one) => one.documents))].filter((text) => text.length < 1500))
 
 /** An OCL text for a constraint: one of the model's tests, one made from the grammar with the workspace's names, or one of these broken. */
 function specificationOf(random: () => number, ws: Workspace): string {
   const roll = random()
-  if (roll < 0.35) return pick(random, SPECIFICATIONS)
+  if (roll < 0.35) return recordedText(random)
   const make = maker(random, vocabulary(ws), random() < 0.3)
   if (roll < 0.75) return written(random, make.document(1 + Math.floor(random() * 3)))
   if (roll < 0.87) return broken(random, make.document(2))
@@ -334,13 +336,13 @@ const OCL_CALLS = 2580
 
 describe('check_diagram with OCL (#119)', () => {
   it('says of the constraints of the workspaces the model tests check, and of others written into them, what the reference says', async () => {
-    const random = seeded(1200)
     const rules = new Map<string, number>()
     const words = new Map<string, number>()
     const unported = new Map<string, number>()
     let checked = 0
     for (let round = 0; round < 24; round++) {
-      for (const { file, base } of CHECKED) {
+      for (const { file, name, base } of CHECKED) {
+        const random = drawnFor(`round ${round} ${name}`)
         const ws = structuredClone(base)
         // First as they are, then with other texts.
         if (round > 0) {

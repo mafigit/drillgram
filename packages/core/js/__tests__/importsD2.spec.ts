@@ -8,6 +8,7 @@ import { FORMS, madeD2, pick, recordedD2, seeded } from './d2Texts'
 import type { Form } from './d2Texts'
 import { compared as comparedAs, expectFloors, loadReaders, printed, readByCore, saidOf, tally, timed, times, whyLeft as left } from './importCompare'
 import type { Floors, Tally } from './importCompare'
+import { drawnFor, picker } from './byName'
 import { brokenText } from './mermaidTexts'
 
 beforeAll(loadReaders)
@@ -63,12 +64,13 @@ describe('a text of D2’s read for an import in the core against the reference 
 
   it('reads broken variants of them as the reference does, or refuses them in its words', () => {
     const found = tally()
-    const random = seeded(119)
     const texts = [...recordedD2(), ...D2_SELDOM]
+    const other = picker(texts)
     for (const [n, text] of texts.entries()) {
+      const random = drawnFor(`broken ${text}`)
       for (let variant = 0; variant < 24; variant++) {
-        let made = brokenText(random, text, pick(random, texts))
-        while (random() < 0.25) made = brokenText(random, made, pick(random, texts))
+        let made = brokenText(random, text, other(random))
+        while (random() < 0.25) made = brokenText(random, made, other(random))
         compared(made, `text ${n}, variant ${variant}`, found)
       }
     }

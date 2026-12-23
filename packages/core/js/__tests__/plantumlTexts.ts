@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { diagramOfView, plantumlFormat, plantumlWrites } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 import ts from 'typescript'
+import { fewOf } from './byName'
 import { CORPUS, corpusCases } from './corpus'
 import { brokenText, pick } from './mermaidTexts'
 
@@ -44,7 +45,7 @@ export function recordedPlantUml(): string[] {
   return [...new Set([...recorded, ...writtenTexts()])]
 }
 
-/** What the model writes in PlantUML of every view of the corpus's workspaces that has a UML notation, each text once; at most `most` of them, taken evenly. */
+/** What the model writes in PlantUML of every view of the corpus's workspaces that has a UML notation, each text once; at most `most` of them, chosen by their names (byName.ts). */
 export function writtenPlantUml(most: number): string[] {
   const texts = new Set<string>()
   const seen = new Set<string>()
@@ -63,9 +64,7 @@ export function writtenPlantUml(most: number): string[] {
       }
     }
   }
-  const all = [...texts]
-  const step = Math.max(1, all.length / most)
-  return Array.from({ length: Math.min(all.length, most) }, (_, n) => all[Math.floor(n * step)]!)
+  return fewOf([...texts], most)
 }
 
 type Random = () => number

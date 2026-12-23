@@ -24,7 +24,8 @@ import { loadCore } from '../index'
 import type { Core } from '../index'
 import { clientCounting, coreMeasured, referenceInput, referenceMeasure } from './coreMeasure'
 import type { CoreMeasured } from './coreMeasure'
-import { drawsOf, iconsNamed, routeOf } from './pictureInput'
+import { drawnFor } from './byName'
+import { iconsNamed, routeOf } from './pictureInput'
 import type { RouteGiven } from './pictureInput'
 
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
@@ -60,7 +61,7 @@ describe('a view as a live canvas paints it (#116, #119)', () => {
         if (line === '') continue
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         if (!workspace.views.some((one) => one.id === view)) continue
-        const random = drawsOf(`${view} ${JSON.stringify(workspace)}`)
+        const random = drawnFor(`${view} ${JSON.stringify(workspace)}`)
         // One in three as it is; the others with everything around them drawn.
         const varied = random() < 0.67
         const now = (share: number) => varied && random() < share
@@ -223,7 +224,7 @@ describe('a card\'s Markdown (#116, #119)', () => {
     const met = { links: 0, cut: 0, wide: 0, pictures: 0, bold: 0, rounds: 0, circles: 0 }
     const said: string[] = []
     for (let i = 0; i < 24_000; i++) {
-      const random = drawsOf(`links ${i}`)
+      const random = drawnFor(`links ${i}`)
       const glue = random() < 0.4 ? '' : random() < 0.8 ? ' ' : '\n'
       const text = Array.from({ length: 1 + Math.floor(random() * 12) }, () => PIECES[Math.floor(random() * PIECES.length)]!).join(glue)
       const size = SIZES[Math.floor(random() * SIZES.length)]!

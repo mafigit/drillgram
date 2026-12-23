@@ -39,6 +39,7 @@ import { sceneCards, sceneTexts } from './sceneTexts'
 import { coreRooms, probePage, probedRooms } from './cardProbe'
 import type { CardKind } from './cardProbe'
 import { cardOf, kindOf } from './cardKinds'
+import { among, drawnFor, picker, seeded } from './byName'
 
 /** How far the core may be from the browser on text its fonts draw, in pixels (spike B: 0.12). */
 const BOUND = 0.15
@@ -142,13 +143,16 @@ function cardsOf(corpus: CardText[]): CardText[] {
   ])
   const kinds: ElementKind[] = ['box', 'container', 'component', 'person', 'softwareSystem']
   const shapes: (BoxShape | undefined)[] = [undefined, ...BASIC_SHAPES]
-  return corpus.flatMap((card, i) => {
-    const longer = [card.description, corpus[(i + 1) % corpus.length]!.description, corpus[(i + 2) % corpus.length]!.description].join(i % 2 ? '\n\n' : '\n')
-    const shape = shapes[i % shapes.length]
+  const other = picker(corpus)
+  return corpus.flatMap((card) => {
+    const random = drawnFor(`card ${JSON.stringify(card)}`)
+    const oneOf = <T>(all: readonly T[]) => all[Math.floor(random() * all.length)]!
+    const longer = [card.description, other(random).description, other(random).description].join(oneOf(['\n\n', '\n']))
+    const shape = oneOf(shapes)
     return [
       card,
-      { ...card, kind: kinds[i % kinds.length]!, icons: (i % 3) as number, ...(shape && { shape }) },
-      { ...card, name: `${card.name} ${corpus[(i + 3) % corpus.length]!.name}`, description: longer, icons: i % 2 },
+      { ...card, kind: oneOf(kinds), icons: oneOf([0, 1, 2]), ...(shape && { shape }) },
+      { ...card, name: `${card.name} ${other(random).name}`, description: longer, icons: oneOf([0, 1]) },
     ]
   }).concat(breaking)
 }
@@ -156,8 +160,8 @@ function cardsOf(corpus: CardText[]): CardText[] {
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
   roles = core.text.roles()
-  // A few hundred of the corpus: the texts of the first scenes of each file, every third.
-  const corpus = [...new Set((await sceneTexts(3)).map((text) => text.text))].filter((_, i) => i % 3 === 0)
+  // A few hundred of the corpus: the texts of three scenes of each file, one text in three.
+  const corpus = [...new Set((await sceneTexts(3)).map((text) => text.text))].filter((text) => among(text, 1 / 3))
   texts = [...corpus, ...AWKWARD]
   cards = cardsOf(await sceneCards())
   corpusCards = await sceneCards(Infinity, true)
@@ -463,14 +467,3 @@ describe("the room of every kind of card, against apps/web's cardRoom.ts (#119, 
 /** The fewest cards of each kind compared in the page (2026-12-21), a little below what was measured. */
 const ROOM_FLOORS: Record<CardKind, number> = { plain: 1600, markdown: 325, uml: 700, sysml: 510, code: 360, table: 480 }
 
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}

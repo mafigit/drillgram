@@ -11,6 +11,7 @@ import type { Diagram, Workspace } from '@drillgram/model'
 import ts from 'typescript'
 import * as DIAGRAMS from '../../../model/src/uml/testing/xmiDiagrams'
 import * as FLAVOURS from '../../../model/src/uml/testing/xmiFlavours'
+import { among, fewOf } from './byName'
 import { corpusCases } from './corpus'
 import { recorded } from './drawingTexts'
 import { pick } from './mermaidTexts'
@@ -51,7 +52,7 @@ export function laidOut(diagram: Diagram): Diagram {
  * What our own export writes: of the diagrams of the export's own tests and of the views of the
  * corpus's workspaces, each text once, every other one with where its boxes stand; of the views' at
  * most `most` of each kind (its notation, and whether it holds lines, frames, an interaction, the
- * box around), taken evenly.
+ * box around), chosen by their names (byName.ts).
  */
 export function writtenXmi(most: number): string[] {
   const texts = new Map<string, Set<string>>()
@@ -75,7 +76,7 @@ export function writtenXmi(most: number): string[] {
       } catch {
         continue // A workspace a test broke on purpose.
       }
-      const text = write(seen.size % 2 === 0 ? laidOut(diagram) : diagram)
+      const text = write(among(key, 1 / 2) ? laidOut(diagram) : diagram)
       if (text === undefined) continue
       const { relationships, frames, interaction, referred, boundary, enclosing, elements } = diagram
       const kind = JSON.stringify([diagram.notation, relationships.length > 0, frames !== undefined, interaction !== undefined, referred !== undefined, boundary !== undefined, enclosing !== undefined, elements.some((one) => one.uml), elements.some((one) => one.columns ?? one.attachedTo ?? one.region)])
@@ -83,9 +84,8 @@ export function writtenXmi(most: number): string[] {
       texts.get(kind)!.add(text)
     }
   }
-  const evenly = (all: string[]) => Array.from({ length: Math.min(all.length, most) }, (_, n) => all[Math.floor(n * Math.max(1, all.length / most))]!)
   const own = (Object.values(DIAGRAMS) as Diagram[]).flatMap((diagram) => [write(structuredClone(diagram))!, write(laidOut(diagram))!])
-  return [...own, ...[...texts.values()].flatMap((of) => evenly([...of]))]
+  return [...own, ...[...texts.values()].flatMap((of) => fewOf([...of], most))]
 }
 
 type Random = () => number

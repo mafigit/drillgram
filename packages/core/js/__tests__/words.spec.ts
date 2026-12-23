@@ -8,7 +8,7 @@ import type { ChangeWords, SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { chains, corpusCases } from './corpus'
 import { CRAFTED } from './crafted'
-import { seeded } from './logWorld'
+import { among, drawnFor } from './byName'
 
 let core: SmallCore
 beforeAll(async () => {
@@ -93,9 +93,9 @@ describe('what a change did, in words', () => {
   })
 
   it('is said of any stretch of a log the core keeps', () => {
-    const random = seeded(4122)
     const counts = { logs: 0, said: 0, unported: 0 }
-    for (const { file, base, events } of chains().filter((_, at) => at % 3 === 0)) {
+    for (const { file, name, base, events } of chains().filter((chain) => among(chain.name, 2 / 3))) {
+      const random = drawnFor(`words ${name}`)
       const entries = [{ type: 'workspaceBrought', workspace: base } as WorkspaceEvent, ...events].map((event, at) => ({ seq: at + 1, entry: { id: `e${at}`, type: 'change', at: '2026-01-01T00:00:00.000Z', event } }))
       const opened = core.logs.open({ head: entries.length, entries })
       if ('unported' in opened) continue

@@ -6,8 +6,9 @@ import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { parseSysml, readSysmlDiagram } from '@drillgram/model/sysml-text'
 import { corpusViews, filterOf, importedViews, namesOf } from './sysmlTexts'
 import { asked } from './sysmlWorker'
-import { core, seeded, Reference, pick, someOf, runFamilies, inBoth, answerOf } from './sessionWorld'
-import type { Said, Chain, FamilyOf } from './sessionWorld'
+import { chainOf } from './corpus'
+import { core, Reference, pick, someOf, runFamilies, inBoth, answerOf } from './sessionWorld'
+import type { Said, FamilyOf } from './sessionWorld'
 import { around, mostly, STORY_STARTS } from './sessionFamilies'
 
 describe('SysML views with filters, and their data changed after they are made (SysML 8/10, #119)', () => {
@@ -97,15 +98,15 @@ describe('SysML views with filters, and their data changed after they are made (
 
   const VIEWS = { importedTexts: views, corpusSysml: views, corpusHistories: views, viewArguments } satisfies Record<string, FamilyOf>
   type Views = keyof typeof VIEWS
-  /** The fewest calls compared per family, and the fewest edits that did each thing, below what was measured on 2026-12-22 (3600 of 3600 in each family; 2658 views filtered, 808 lost a box, 87 got one, 673 have one undecided), what comes by luck well below: never lowered. */
-  const VIEW_FLOORS: Record<Views, number> = { importedTexts: 3580, corpusSysml: 3580, corpusHistories: 3580, viewArguments: 3580 }
+  /** The fewest calls compared per family, and the fewest edits that did each thing, below what was measured on 2026-12-23 (4500 of 4500 in each family; 3393 views filtered, 1061 lost a box, 112 got one, 872 have one undecided), what comes by luck well below: never lowered. */
+  const VIEW_FLOORS: Record<Views, number> = { importedTexts: 4480, corpusSysml: 4480, corpusHistories: 4480, viewArguments: 4480 }
   const DID_FLOORS = { filtered: 2100, off: 660, brought: 50, undecided: 510 }
 
   it('runs seeded sequences that make SysML views with filters and change their data, on the texts of the reference\'s tests imported and on the corpus, as the reference does', async () => {
-    const start = (file: string) => (base: Workspace, at: number): Chain => ({ file: `${file} ${at}`, base, events: [] })
+    const start = (file: string) => (base: Workspace) => chainOf(file, base)
     const before = asked.count
-    const bases = { importedTexts: importedViews(seeded(1198)).map(start('imported')), corpusSysml: corpusViews().map(start('corpus')) }
-    const { compared, answered, unported, report } = await runFamilies(VIEWS, 1197, 1440, { corpusHistories: STORY_STARTS.sysmlViews!, viewArguments: STORY_STARTS.sysmlViews! }, { bases })
+    const bases = { importedTexts: importedViews('views in a session').map(start('imported')), corpusSysml: corpusViews().map(start('corpus')) }
+    const { compared, answered, unported, report } = await runFamilies(VIEWS, 1197, 1800, { corpusHistories: STORY_STARTS.sysmlViews!, viewArguments: STORY_STARTS.sysmlViews! }, { bases })
     console.log(`session SysML views: ${JSON.stringify(Object.fromEntries(compared))} calls compared; not ported: ${JSON.stringify(Object.fromEntries(unported))}`)
     console.log(`session SysML views answered: ${JSON.stringify(Object.fromEntries([...answered].sort()))}; the worker asked ${asked.count - before} times; ${JSON.stringify(did)}`)
     expect(report, 'calls whose answer or session differs (core ≠ reference)').toBe('')

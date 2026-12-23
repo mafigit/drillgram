@@ -22,18 +22,11 @@ import { focusOf, leavingWith, movingWith } from '../../../../apps/web/src/compo
 import { counted } from './sideBySide'
 import type { Counts } from './sideBySide'
 import type { Camera, CanvasBox, CanvasPoint, CanvasSize, ClientMeasure, Core } from '../index'
+import { drawnFor, seeded } from './byName'
+import { sceneIn, sceneName } from './corpus'
 
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-export function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+export { seeded }
+
 export type Random = () => number
 export const oneOf = <T>(random: Random, all: readonly T[]): T => all[Math.floor(random() * all.length)]!
 
@@ -44,21 +37,23 @@ const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
 /**
  * Every view of the scene corpus, each drawing once however many cases show it. The model's
  * history and tutorials specs let one diagram grow a box at a time to 1,000: past 60 cards, where
- * the reference takes a second for a fit, every 20th of them.
+ * the reference takes a second for a fit, every 20th of them. What is drawn on a view is seeded by
+ * its drawing (`scene`), which is the same in whichever file it comes first.
  */
-export async function* corpusViews(): AsyncGenerator<{ name: string; workspace: Workspace; view: string }> {
+export async function* corpusViews(): AsyncGenerator<{ name: string; scene: string; workspace: Workspace; view: string }> {
   expect(existsSync(SCENES), 'the scene corpus is recorded: pnpm scenes:record').toBe(true)
   const seen = new Set<string>()
   for (const file of readdirSync(SCENES).filter((name) => name.endsWith('.jsonl')).sort()) {
     for await (const line of createInterface({ input: createReadStream(join(SCENES, file), 'utf8'), crlfDelay: Infinity })) {
       if (line === '') continue
-      const { workspace, view, scene } = JSON.parse(line) as { workspace: Workspace; view: string; scene: Record<string, unknown> }
+      const scene = sceneIn(line)
       const key = createHash('sha1').update(JSON.stringify([scene.cards, scene.connectors, scene.groups, scene.boundary, scene.enclosing])).digest('base64')
       if (seen.has(key)) continue
       seen.add(key)
       const cards = (scene.cards as unknown[]).length
       if (cards > LARGE && cards % 20 !== 0) continue
-      yield { name: `${file} ${view}`, workspace, view }
+      const { workspace, view } = JSON.parse(`${sceneName(line)}}`) as { workspace: Workspace; view: string }
+      yield { name: `${file} ${view}`, scene: key, workspace, view }
     }
   }
 }
@@ -112,6 +107,8 @@ export async function vueFlow(): Promise<Flowing> {
 /** A diagram the rules are asked about. */
 export interface Situation {
   name: string
+  /** What tells it from every other, where the name does not: what is drawn on it is seeded by it. */
+  scene?: string
   cards: { id: string; box: CanvasBox; first?: boolean }[]
   lines: { id: string; from: string; to: string }[]
   labels: FarLabelInput[]
@@ -129,8 +126,6 @@ export class Rules {
   readonly differing: string[] = []
   readonly slowest = new Map<string, number>()
   private differ = 0
-  /** What came to the checks later draws from a stream of its own: the diagrams and what is asked of them stay. */
-  private readonly later = seeded(226)
 
   constructor(
     private readonly core: Core,
@@ -293,7 +288,7 @@ export class Rules {
     const at = Math.floor(random() * screen.length)
     let card = screen[at]!
     // A card far larger than the canvas, or as large as a number can say.
-    const { later } = this
+    const later = drawnFor(`a card far larger ${s.scene ?? s.name}`)
     if (later() < 0.08) {
       const by = oneOf(later, [40, 1e6, 1e12, 1e200])
       card = { x: card.x - later() * by * 200, y: card.y - (later() < 0.5 ? later() * by * 100 : 0), width: card.width * by, height: card.height * (later() < 0.5 ? by : 1) }
@@ -332,7 +327,7 @@ export class Rules {
       counted(this.counts, `a ${what} label waiting`, placed?.waiting.size ?? 0)
     }
     // One of a line without a route waits.
-    const loose = this.later() < 0.05 ? [{ id: 'loose', text: 'Uses', route: [], at: s.labels[0]!.at }] : []
+    const loose = drawnFor(`a loose label ${camera.zoom} ${s.scene ?? s.name}`)() < 0.05 ? [{ id: 'loose', text: 'Uses', route: [], at: s.labels[0]!.at }] : []
     const own = { labels: [...s.labels, ...loose], obstacles, room, font: farLabelFont(zoom), ...(within && { within }) }
     const far = this.same('farLabels', () => own, () => rules.farLabels(own, client), () => farLabels(own))
     count('far', far)

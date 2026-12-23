@@ -7,21 +7,12 @@ import { FILL_COLOURS, LINE_COLOURS, ROOT_VIEW_ID, applyEvent } from '@drillgram
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import * as bikeShare from '../../../../apps/web/src/tutorials/c4/bikeShare'
 import * as seeds from '../../../../apps/web/src/tutorials/c4/seeds'
+import { seeded } from './byName'
+
+export { seeded }
 
 export type Random = () => number
 export const pick = <T>(random: Random, list: readonly T[]): T => list[Math.floor(random() * list.length)]!
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-export function seeded(seed: number): Random {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 const TUTORIALS = new URL('../../../../apps/web/src/tutorials/', import.meta.url)
 const SOURCES = [

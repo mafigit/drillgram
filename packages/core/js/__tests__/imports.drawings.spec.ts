@@ -24,6 +24,7 @@ import { LINES, REFUSALS, SELDOM_DRAWIO, SELDOM_XML } from './drawingLines'
 import { recorded, recordedDrawings, writtenDrawings } from './drawingTexts'
 import { brokenBytes, brokenDrawio, madeDrawio, madePng, madeStream, streamed } from './drawioTexts'
 import { brokenScene, madeExcalidraw, packedText } from './excalidrawTexts'
+import { drawnFor, picker } from './byName'
 import { brokenText, pick, seeded } from './mermaidTexts'
 import { byApp } from './readByApp'
 import { brokenXml, madeXml } from './xmlTexts'
@@ -170,10 +171,12 @@ describe('a drawing read for an import in the core against the reference (#119)'
     const texts = recordedDrawings('excalidraw')
     const [whole, broken] = [tally(), tally()]
     for (const [n, text] of texts.entries()) for (const format of ['excalidraw', 'mermaid']) comparedText('excalidraw', text, `text ${n}`, whole, format)
-    const random = seeded(180)
-    for (const [n, text] of texts.entries())
+    const other = picker(texts)
+    for (const [n, text] of texts.entries()) {
+      const random = drawnFor(`broken ${text}`)
       for (let variant = 0; variant < (text.length > 30_000 ? 1 : 10); variant++)
-        comparedText('excalidraw', (random() < 0.7 ? brokenScene(random, text) : undefined) ?? brokenText(random, text, pick(random, texts)), `text ${n}, variant ${variant}`, broken)
+        comparedText('excalidraw', (random() < 0.7 ? brokenScene(random, text) : undefined) ?? brokenText(random, text, other(random)), `text ${n}, variant ${variant}`, broken)
+    }
     printed('Excalidraw, recorded', whole)
     printed('Excalidraw, broken', broken)
     expectFloors(whole, FLOORS.excalidraw.recorded)
@@ -199,9 +202,11 @@ describe('a drawing read for an import in the core against the reference (#119)'
     const texts = recordedDrawings('drawio')
     const [whole, broken] = [tally(), tally()]
     for (const [n, text] of [...texts, ...SELDOM_DRAWIO].entries()) for (const format of ['drawio', 'mermaid']) comparedText('drawio', text, `text ${n}`, whole, format)
-    const random = seeded(182)
-    for (const [n, text] of texts.entries())
-      for (let variant = 0; variant < (text.length > 30_000 ? 1 : 16); variant++) comparedText('drawio', brokenDrawio(random, text, pick(random, texts)), `text ${n}, variant ${variant}`, broken)
+    const other = picker(texts)
+    for (const [n, text] of texts.entries()) {
+      const random = drawnFor(`broken ${text}`)
+      for (let variant = 0; variant < (text.length > 30_000 ? 1 : 16); variant++) comparedText('drawio', brokenDrawio(random, text, other(random)), `text ${n}, variant ${variant}`, broken)
+    }
     printed('draw.io, recorded', whole)
     printed('draw.io, broken', broken)
     expectFloors(whole, FLOORS.drawio.recorded)
@@ -225,9 +230,11 @@ describe('a drawing read for an import in the core against the reference (#119)'
     const found = tally()
     const random = seeded(2182)
     const bytes = (one: string) => new Uint8Array(Buffer.from(one, 'base64'))
-    for (const [n, png] of recorded<string>('png').map(bytes).entries()) {
+    for (const [n, text] of recorded<string>('png').entries()) {
+      const png = bytes(text)
+      const drawn = drawnFor(`broken ${text}`)
       comparedPng(png, `PNG ${n}`, found)
-      for (let variant = 0; variant < 6; variant++) comparedPng(brokenBytes(random, png), `PNG ${n}, variant ${variant}`, found)
+      for (let variant = 0; variant < 6; variant++) comparedPng(brokenBytes(drawn, png), `PNG ${n}, variant ${variant}`, found)
     }
     for (const [n, stream] of recorded<string>('packed').map(bytes).entries()) comparedPng(streamed(stream), `stream ${n}`, found)
     printed('PNG, recorded', found)
@@ -251,7 +258,11 @@ describe('a drawing read for an import in the core against the reference (#119)'
     for (const [n, text] of [...texts, ...SELDOM_XML].entries()) comparedXml(text, `document ${n}`, whole)
     const random = seeded(37)
     const small = texts.filter((text) => text.length < 20_000)
-    for (const [n, text] of small.entries()) for (let variant = 0; variant < 5; variant++) comparedXml(brokenXml(random, text, pick(random, small)), `document ${n}, variant ${variant}`, whole)
+    const other = picker(small)
+    for (const [n, text] of small.entries()) {
+      const drawn = drawnFor(`broken ${text}`)
+      for (let variant = 0; variant < 5; variant++) comparedXml(brokenXml(drawn, text, other(drawn)), `document ${n}, variant ${variant}`, whole)
+    }
     let last = '<a/>'
     for (let n = 0; n < 20_000; n++) {
       const text = madeXml(random, n % 4 !== 0)

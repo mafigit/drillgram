@@ -9,8 +9,10 @@ import { clientCounting } from './coreMeasure'
 import { corpusViews, importedViews } from './sysmlTexts'
 import type { Outside } from './outside'
 import { flatWorld, framedWorld, nestedWorld, ruledIn } from './arrangeWorlds'
-import { core, measured, arranged, AT, seeded, bothOf, historyOf, pick, someOf, placeOf, runFamilies, inBoth, shop, ids, handMade, coreUnported, answerOf } from './sessionWorld'
-import type { Chain, FamilyOf, Prepare } from './sessionWorld'
+import { seeded } from './byName'
+import { chainOf } from './corpus'
+import { core, measured, arranged, AT, bothOf, historyOf, pick, someOf, placeOf, runFamilies, inBoth, shop, ids, handMade, coreUnported, answerOf } from './sessionWorld'
+import type { FamilyOf, Prepare } from './sessionWorld'
 import { around, STORY_STARTS } from './sessionFamilies'
 
 describe('arrange_diagram, with the layout engine linked into the core (#119)', () => {
@@ -81,13 +83,13 @@ describe('arrange_diagram, with the layout engine linked into the core (#119)', 
   it('runs seeded sequences that arrange diagrams, whole and in part, among other changes, as the reference does', async () => {
     const made = (world: (random: () => number) => Workspace, seed: number, name: string) => {
       const random = seeded(seed)
-      return Array.from({ length: 400 }, (_, at): Chain => ({ file: `${name} ${at}`, base: world(random), events: [] }))
+      return Array.from({ length: 400 }, () => chainOf(name, world(random)))
     }
     const bases = {
       flat: made(flatWorld, 1311, 'flat'),
       framed: made(framedWorld, 1312, 'framed'),
       nested: made(nestedWorld, 1313, 'nested'),
-      sysmlTexts: [...importedViews(seeded(1314)), ...corpusViews()].map((base, at): Chain => ({ file: `text ${at}`, base, events: [] })),
+      sysmlTexts: [...importedViews('arranged'), ...corpusViews()].map((base) => chainOf('text', base)),
     }
     const before = { ...arranged }
     const stories: Prepare = (random, ws) => pick(random, [STORY_STARTS.flows!, STORY_STARTS.interactions!, STORY_STARTS.timing!])(random, ws)

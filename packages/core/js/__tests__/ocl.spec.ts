@@ -18,7 +18,8 @@ import type { Workspace } from '@drillgram/model'
 import { loadCore } from '../index'
 import type { Core, OclAnswer, OclAsk } from '../index'
 import { corpusCases } from './corpus'
-import { broken, maker, recordedOcl, seeded, vocabulary, written } from './oclTexts'
+import { among, drawnFor, numberOf, picker, seeded } from './byName'
+import { broken, maker, recordedOcl, vocabulary, written } from './oclTexts'
 
 let core: Core
 beforeAll(async () => {
@@ -143,7 +144,7 @@ function sameChecks(ws: Workspace, count: CheckCounts, from: string) {
   }
 }
 
-/** The floors, a little below what was measured on 2026-12-21 (docs/agents/core.md has the numbers): never lowered. */
+/** The floors: a little below what was measured where each case of the corpus is asked, to which a new one only adds, about half where it is picked from (docs/agents/core.md): never lowered. */
 function atLeast<T extends object>(count: T, floors: Partial<Record<keyof T, number>>) {
   for (const [kind, floor] of Object.entries(floors)) expect(count[kind as keyof T], kind).toBeGreaterThanOrEqual(floor as number)
 }
@@ -193,12 +194,14 @@ describe('OCL in the core and in the reference (#119)', () => {
       const parsed = parseOcl(text)
       if (parsed.ok) for (const context of parsed.value.contexts) for (const clause of context.clauses) texts.add(clause.source)
     }
-    const random = seeded(3)
-    const worlds = [...starts].sort((a, b) => b.model.objects.length - a.model.objects.length).filter((_, at) => at % 12 === 0)
-    for (const ws of worlds) {
+    for (const ws of starts.filter((start) => among(json(start), 1 / 12))) {
       for (const world of ['instances', 'elements'] as const) {
         const ids = [...referenceWorld(ws, world).objects.keys()]
-        sameValues(ws, world, [...texts].map((expression) => (ids.length === 0 || random() < 0.1 ? { expression } : { expression, self: ids[Math.floor(random() * ids.length)]! })), count)
+        const asks = [...texts].map((expression) => {
+          const random = seeded(numberOf(`${world} ${expression}`))
+          return ids.length === 0 || random() < 0.1 ? { expression } : { expression, self: ids[Math.floor(random() * ids.length)]! }
+        })
+        sameValues(ws, world, asks, count)
       }
     }
     report('recorded expressions evaluated', count)
@@ -215,14 +218,14 @@ describe('OCL in the core and in the reference (#119)', () => {
     atLeast(count, { workspaces: 280, constraints: 390, problems: 55, holds: 1100, breaks: 110, undecided: 235, atCalls: 1300, unchecked: 5, conflicts: 6 })
   })
 
-  const SEEDS = 44
+  const SEEDS = 80
   it('reads and evaluates expressions made from the grammar, whole and broken', () => {
     const count = counts()
     const parses = counts()
-    const large = [...starts].sort((a, b) => b.model.objects.length + b.model.connections.length - a.model.objects.length - a.model.connections.length)
+    const start = picker(starts)
     for (let seed = 1; seed <= SEEDS; seed++) {
-      const random = seeded(seed)
-      const ws = large[Math.floor(random() * large.length)]!
+      const random = drawnFor(`expressions ${seed}`)
+      const ws = start(random)
       for (const world of ['instances', 'elements'] as const) {
         const ids = [...referenceWorld(ws, world).objects.keys()]
         const make = maker(random, vocabulary(ws), world === 'elements')
@@ -246,24 +249,27 @@ describe('OCL in the core and in the reference (#119)', () => {
   it('checks workspaces whose constraints say something made from the grammar, or the text of another broken', () => {
     const count = checkCounts()
     const parses = counts()
-    const pool = [...new Set(recorded.filter((one) => one.workspaces.length > 0).flatMap((one) => one.documents))]
+    const recordedText = picker([...new Set(recorded.filter((one) => one.workspaces.length > 0).flatMap((one) => one.documents))])
     for (let seed = 1; seed <= 8; seed++) {
-      const random = seeded(1000 + seed)
       starts.forEach((start, at) => {
+        const random = drawnFor(`constraints ${seed} ${json(start)}`)
         const ws = structuredClone(start)
         const make = maker(random, vocabulary(ws), random() < 0.4)
         for (const constraint of constraintsIn(ws)) {
           const kind = random()
+          // One in a hundred reads a variable that has no item, for which a check stops: made from the grammar that is rare.
           const specification =
             kind < 0.55
               ? written(random, make.document(1 + Math.floor(random() * 3)))
-              : kind < 0.65
-                ? broken(random, make.document(2))
-                : kind < 0.75
-                  ? broken(random, pool[Math.floor(random() * pool.length)]!.split(/(\s+|\b)/).filter((word) => word.trim() !== ''))
-                  : kind < 0.9
-                    ? pool[Math.floor(random() * pool.length)]!
-                    : constraint.uml!.specification
+              : kind < 0.56
+                ? 'inv: Set{1}->select(a, b | b.size() > 0)->notEmpty()'
+                : kind < 0.65
+                  ? broken(random, make.document(2))
+                  : kind < 0.75
+                    ? broken(random, recordedText(random).split(/(\s+|\b)/).filter((word) => word.trim() !== ''))
+                    : kind < 0.9
+                      ? recordedText(random)
+                      : constraint.uml!.specification
           if (specification !== undefined) sameDocument(specification, parses)
           constraint.uml = { ...constraint.uml!, ...(specification !== undefined && { specification }) }
         }

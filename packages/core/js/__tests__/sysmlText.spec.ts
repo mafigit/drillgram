@@ -18,7 +18,8 @@ import { answerSysml } from '../../../../apps/web/src/lib/reading/sysml'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
-import { METACLASSES, broken, corpusViews, filterOf, importedViews, namesOf, parsed, pick, piecesOf, recorded, seeded, sysmlTexts } from './sysmlTexts'
+import { drawnFor, picker } from './byName'
+import { METACLASSES, broken, corpusViews, filterOf, importedViews, namesOf, parsed, pick, piecesOf, recorded, sysmlTexts } from './sysmlTexts'
 import type { Read } from './sysmlTexts'
 
 let core: Core
@@ -148,14 +149,14 @@ describe('SysML v2 text read in the core against the reference (#119)', { timeou
   })
 
   it('reads seeded broken variants of them, or refuses them in the same words at the same place', () => {
-    const random = seeded(119)
     const count = { read: 0, refused: 0, unported: 0 }
     const ways: Record<string, number> = {}
     const words = new Set<string>()
     const all = recorded()
-    const pieces = { sysml: piecesOf(all.filter((read) => !read.kerml)), kerml: piecesOf(all.filter((read) => read.kerml)) }
+    const pieces = { sysml: picker(piecesOf(all.filter((read) => !read.kerml))), kerml: picker(piecesOf(all.filter((read) => read.kerml))) }
     for (const [n, read] of all.entries()) {
       if (read.text.length > 20_000) continue
+      const random = drawnFor(`broken ${read.kerml ? 'KerML' : 'SysML'} ${read.text}`)
       // Few texts of KerML are recorded, so each is broken more often.
       for (let i = 0; i < (read.kerml ? 500 : 12); i++) {
         const variant = broken(random, read, read.kerml ? pieces.kerml : pieces.sysml)
@@ -175,7 +176,6 @@ describe('SysML v2 text read in the core against the reference (#119)', { timeou
   })
 
   it('evaluates filters, those written in the texts and seeded ones, on every element as the reference does', () => {
-    const random = seeded(8)
     const count = { texts: 0, filters: 0, unread: 0, own: 0, kept: 0, left: 0, undecided: 0, unported: 0 }
     const reasons = new Set<string>()
     for (const [n, read] of recorded().entries()) {
@@ -186,10 +186,11 @@ describe('SysML v2 text read in the core against the reference (#119)', { timeou
       } catch {
         continue
       }
+      const random = drawnFor(`filters ${read.text}`)
       const { names, features } = namesOf(document)
       const own = ownConditions(document).length
       // More of them where there is metadata to judge by.
-      const filters = Array.from({ length: names.length > 40 || own > 0 ? 14 : 2 }, () => filterOf(random, names, features))
+      const filters = Array.from({ length: names.length > 40 || own > 0 ? 18 : 3 }, () => filterOf(random, names, features))
       const ours = core.sysml.judge(read.text, filters, read.kerml)
       if ('unported' in ours) {
         count.unported++
@@ -224,9 +225,9 @@ describe('SysML v2 text read in the core against the reference (#119)', { timeou
   })
 
   it('says of an edit of a SysML view, on the workspaces of the corpus and those the recorded texts make, what the web app’s worker says', () => {
-    const random = seeded(103)
     const count = { views: 0, edits: 0, problems: 0, filtered: 0, same: 0, off: 0, back: 0, undecided: 0, unported: 0 }
-    for (const workspace of [...corpusViews(), ...importedViews(random)]) {
+    for (const workspace of [...corpusViews(), ...importedViews('views edited')]) {
+      const random = drawnFor(`edited ${JSON.stringify(workspace)}`)
       const views = workspace.views.filter((view) => view.sysml !== undefined).slice(0, 6)
       const texts = (workspace.sysmlSources ?? []).flatMap((source) => {
         try {
@@ -631,16 +632,16 @@ describe('SysML v2 text read for the import in the core against the reference (#
   })
 
   it('reads seeded broken variants of them, alone and with other texts of the workspace beside them', () => {
-    const random = seeded(141)
     const { count, boxes, lines, why, add } = tally()
     const texts = sysmlTexts()
-    const pieces = piecesOf(texts.map((text) => ({ text, kerml: false })))
+    const [piece, other] = [picker(piecesOf(texts.map((text) => ({ text, kerml: false })))), picker(texts)]
     for (const [n, text] of texts.entries()) {
       if (text.length > 20_000) continue
+      const random = drawnFor(`broken for the import ${text}`)
       // Few of the texts draw a frame, so each of those is broken more often.
       for (let i = 0; i < (/role = "(boundary|enclosing)"/.test(text) ? 80 : 10); i++) {
-        const variant = broken(random, { text, kerml: false }, pieces)
-        const context = random() < 0.7 ? [] : Array.from({ length: 1 + Math.floor(random() * 3) }, () => pick(random, texts)).filter((one) => one.length < 20_000)
+        const variant = broken(random, { text, kerml: false }, piece)
+        const context = random() < 0.7 ? [] : Array.from({ length: 1 + Math.floor(random() * 3) }, () => other(random)).filter((one) => one.length < 20_000)
         add(importCompared(variant.text, context, `text ${n}, ${variant.how}, ${context.length} beside it`))
       }
     }
@@ -652,31 +653,32 @@ describe('SysML v2 text read for the import in the core against the reference (#
   })
 
   it('reads what the package at the end of a text says of the drawing, changed at random, as the reference does', () => {
-    const random = seeded(142)
     const { count, why, add } = tally()
     for (const [n, text] of sysmlTexts().entries()) {
       if (!text.includes('package DiagramLayouts') || text.length > 20_000) continue
-      for (let i = 0; i < 12; i++) add(importCompared(redrawn(random, text), [], `text ${n}, drawn otherwise`))
+      const random = drawnFor(`drawn otherwise ${text}`)
+      for (let i = 0; i < 16; i++) add(importCompared(redrawn(random, text), [], `text ${n}, drawn otherwise`))
     }
     console.log('layouts changed:', JSON.stringify(count), [...why])
     expectFloors(count, { read: 8000, boxes: 40_000, lines: 12_000, placed: 8700, kept: 6100, views: 800, frames: 890, referred: 90 })
     expect([...why.keys()]).toEqual(['a frame of a diagram that two rows of its text say something of'])
-    expect(count.unported).toBeLessThan(15)
+    // By luck too: about one in 500.
+    expect(count.unported).toBeLessThan(count.read / 250)
   })
 
   it('reads the files of a folder as one model, and says which one does not read', () => {
-    const random = seeded(150)
     const { count, why, add } = tally()
-    const texts = sysmlTexts().filter((text) => text.length < 5000)
+    const recordedText = picker(sysmlTexts().filter((text) => text.length < 5000))
     const names = ['a.sysml', 'b.sysml', 'B.sysml', 'src/a.sysml', 'src/lib/z.sysml', 'ä.sysml', '😀.sysml', '￮.sysml', 'model 2.sysml', 'model 10.sysml']
     const inFile = new Set<string>()
-    for (let i = 0; i < 3800; i++) {
+    for (let i = 0; i < 6500; i++) {
+      const random = drawnFor(`folder ${i}`)
       const from = Math.floor(random() * names.length)
       const files = Array.from({ length: 1 + Math.floor(random() * 4) }, (_, n) => {
-        const text = pick(random, texts)
-        return { name: names[(from + 3 * n) % names.length]!, text: random() < 0.15 ? broken(random, { text, kerml: false }, []).text : random() < 0.1 ? text.replaceAll('\n', '\r\n') : random() < 0.1 ? text.trimEnd() : text }
+        const text = recordedText(random)
+        return { name: names[(from + 3 * n) % names.length]!, text: random() < 0.15 ? broken(random, { text, kerml: false }).text : random() < 0.1 ? text.replaceAll('\n', '\r\n') : random() < 0.1 ? text.trimEnd() : text }
       })
-      const said = importCompared(files, random() < 0.8 ? [] : [pick(random, texts)], `folder ${i}`)
+      const said = importCompared(files, random() < 0.8 ? [] : [recordedText(random)], `folder ${i}`)
       add(said)
       if (said.became === 'refused') inFile.add(said.why!.replace(/,.*$/s, ''))
     }

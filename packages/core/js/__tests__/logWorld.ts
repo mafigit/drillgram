@@ -8,6 +8,9 @@ import type { ChangeAuthor, CommentEvent, History, LogEntry, View, Workspace, Wo
 import { canonical } from '../canonical'
 import type { ChangeWords } from '../index'
 import type { LogDeps, LogProblem, ServerEntry } from '../workspaceLog'
+import { seeded } from './byName'
+
+export { seeded }
 
 /** What the world uses of a log: the interface both have. */
 export interface AnyLog {
@@ -32,18 +35,6 @@ export interface AnyLog {
   settled(): Promise<void>
 }
 export type Open = (deps: LogDeps) => Promise<AnyLog>
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-export function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 /** Everything that waited to run has run: every small task (microtask) there was, and those they made. */
 export const drained = () => new Promise<void>((resolve) => setImmediate(resolve))

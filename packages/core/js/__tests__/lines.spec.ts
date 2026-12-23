@@ -12,6 +12,7 @@ import { CoreError, loadCore } from '../index'
 import type { Core } from '../index'
 import { canonical, firstDifference } from '../canonical'
 import { corpusCases } from './corpus'
+import { drawnFor } from './byName'
 
 let core: Core
 
@@ -19,30 +20,18 @@ beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
 })
 
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-/** The workspaces of the corpus, each once, and of the examples. */
-function workspaces(): { name: string; workspace: Workspace }[] {
+/** The workspaces of the corpus, each once, and of the examples, with the text each is drawn by. */
+function workspaces(): { name: string; text: string; workspace: Workspace }[] {
   const seen = new Set<string>()
-  const found: { name: string; workspace: Workspace }[] = []
+  const found: ReturnType<typeof workspaces> = []
   for (const { file, line } of corpusCases()) {
     const { workspace } = JSON.parse(line) as { workspace: Workspace }
     const text = canonical(workspace)
     if (seen.has(text)) continue
     seen.add(text)
-    found.push({ name: file, workspace })
+    found.push({ name: file, text, workspace })
   }
-  for (const example of EXAMPLES) found.push({ name: `example ${example.id}`, workspace: example.build(example.edition) })
+  for (const example of EXAMPLES) found.push({ name: `example ${example.id}`, text: example.id, workspace: example.build(example.edition) })
   return found
 }
 
@@ -78,8 +67,8 @@ describe('the lines of a view in the core against the reference (#116)', { timeo
     let hiddenViews = 0
     let lines = 0
     const seen = { lifted: 0, flow: 0, communication: 0, labelled: 0, technology: 0, keyword: 0, uml: 0, sysml: 0, junctionEnd: 0 }
-    for (const [n, { name, workspace }] of all.entries()) {
-      const pick = seeded(n + 1)
+    for (const { name, text, workspace } of all) {
+      const pick = drawnFor(`lines ${text}`)
       for (const viewId of viewsOf(workspace)) {
         const opened = openView(workspace, viewId)
         const expected = byModel(opened, viewId, new Set())

@@ -7,7 +7,8 @@ import type { Workspace } from '@drillgram/model'
 import { canonical, firstDifference } from '../canonical'
 import { clientCounting } from './coreMeasure'
 import { composeText } from './composeFiles'
-import { core, measured, AT, seeded, bothOf, coreSaid, inBoth, handMade, coreUnported } from './sessionWorld'
+import { seeded } from './byName'
+import { core, measured, AT, bothOf, coreSaid, inBoth, handMade, coreUnported } from './sessionWorld'
 import type { Said, Answered } from './sessionWorld'
 
 // Slice 4d: a Docker Compose file against the containers of a box (J100).

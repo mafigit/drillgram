@@ -16,6 +16,7 @@ import type { Floating } from '../../../../apps/web/src/components/canvas/floati
 import { SMALLEST, leastSize } from '../../../../apps/web/src/components/canvas/cardResize'
 import { cardFormRoom, placeForm, placeLineForm, toolsBelow } from '../../../../apps/web/src/components/canvas/formPlace'
 import { keyInBar, keyOnCard, keyOnLine, keyPressed, lineToEnter } from '../../../../apps/web/src/components/canvas/keys'
+import { drawnFor } from './byName'
 import { Rules, oneOf, seeded } from './canvasWorld'
 import type { Flowing, Random, Situation } from './canvasWorld'
 import { counted } from './sideBySide'
@@ -287,11 +288,12 @@ export const paneOf = (flow: Flowing, camera: Camera, canvas: CanvasSize, limits
 /**
  * Whether two cameras after a turn of the wheel are one but for the last bit of the zoom: two to
  * the power of a turn is each engine's own there (V8 rounds 45 of 60,000 the other way than exact
- * arithmetic does, the core others), and the web's differs by it from browser to browser.
+ * arithmetic does, the core others), and the web's differs by it from browser to browser. A bit
+ * is at most 2.2e-16 of the power, and the zoom times it is rounded once more in each, by 1.1e-16.
  */
 export function sameButForPower(a: Camera, b: Camera): boolean {
   const near = (p: number, q: number, by: number) => Math.abs(p - q) <= by * Math.max(1, Math.abs(p))
-  return a.zoom !== b.zoom && Math.abs(a.zoom - b.zoom) <= 2.3e-16 * a.zoom && near(a.x, b.x, 1e-9) && near(a.y, b.y, 1e-9)
+  return a.zoom !== b.zoom && Math.abs(a.zoom - b.zoom) <= 4.5e-16 * a.zoom && near(a.x, b.x, 1e-9) && near(a.y, b.y, 1e-9)
 }
 
 /** Turns whose zoom differs in that bit: few, or something else is wrong. */
@@ -603,12 +605,9 @@ export class InputRules extends Rules {
     pane.close()
   }
 
-  /** What came later draws from a stream of its own: what is asked of the others stays. */
-  private readonly apart = seeded(619)
-
   /** A card pulled at a corner or a side, every step taken. */
   private pull(s: Situation): void {
-    const random = this.apart
+    const random = drawnFor(`pulled ${s.scene ?? s.name}`)
     const small = { x: random() * 300, y: random() * 300, width: oneOf(random, [20, 40, 60.5]), height: oneOf(random, [20, 40, 70]) }
     const was = s.cards.length > 0 && random() < 0.8 ? oneOf(random, s.cards).box : small
     const [grip, from] = [oneOf(random, GRIPS), { x: was.x + random() * was.width, y: was.y + random() * was.height }]
@@ -624,7 +623,7 @@ export class InputRules extends Rules {
   }
 
   private minimap(s: Situation, camera: Camera, canvas: CanvasSize): void {
-    const random = this.apart
+    const random = drawnFor(`minimap ${s.scene ?? s.name}`)
     const cards = s.cards.map((card) => card.box)
     const map = oneOf(random, [{ width: 180, height: 120 }, { width: 240.5, height: 100 }])
     const steps = Array.from({ length: 3 }, () => ({ x: (random() - 0.5) * 60, y: (random() - 0.5) * 60 }))

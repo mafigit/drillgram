@@ -8,24 +8,13 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { SHAPE_ABOUT, boxShape } from '../../../../apps/web/src/components/canvas/shapes'
 import { loadCore } from '../index'
 import type { Core } from '../index'
+import { seeded } from './byName'
 
 let core: Core
 
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
 })
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 const SHAPES = Object.keys(SHAPE_ABOUT) as BoxShape[]
 

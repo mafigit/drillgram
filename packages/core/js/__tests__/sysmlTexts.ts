@@ -11,18 +11,9 @@ import type { SysmlTextDocument, SysmlTextElement } from '@drillgram/model/sysml
 import { KERML_KEYWORDS, SYSML_KEYWORDS } from '../../../model/src/sysml/text/lexer'
 import { canonical } from '../canonical'
 import { CORPUS, corpusCases } from './corpus'
+import { drawnFor, picker, seeded } from './byName'
 
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-export function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+export { seeded }
 
 export const pick = <T>(random: () => number, from: readonly T[]): T => from[Math.floor(random() * from.length)]!
 
@@ -70,7 +61,7 @@ function spliced<T>(list: readonly T[], at: number, out: number, ...put: readonl
 }
 
 /** A text changed in one place, at its tokens; how. Most no longer read; `renamed` and `spliced` mostly do, their names found otherwise. */
-export function broken(random: () => number, read: Read, pieces: readonly string[]): Read & { how: string } {
+export function broken(random: () => number, read: Read, piece?: (random: () => number) => string): Read & { how: string } {
   let tokens: string[]
   try {
     tokens = lexSysml(read.text, read.kerml ? KERML_KEYWORDS : SYSML_KEYWORDS).map((token) => token.text)
@@ -91,9 +82,9 @@ export function broken(random: () => number, read: Read, pieces: readonly string
       return { ...joined(renamed), how: 'renamed' }
     }
   }
-  if (random() < 0.2 && pieces.length > 0) {
+  if (random() < 0.2 && piece) {
     const ends = tokens.flatMap((token, index) => (token === '{' || token === '}' || token === ';' ? [index + 1] : []))
-    return { ...joined(spliced(tokens, ends.length === 0 ? 0 : pick(random, ends), 0, ` ${pick(random, pieces)} `)), how: 'spliced' }
+    return { ...joined(spliced(tokens, ends.length === 0 ? 0 : pick(random, ends), 0, ` ${piece(random)} `)), how: 'spliced' }
   }
   const roll = random()
   if (roll < 0.2) return { ...joined(tokens.slice(0, at)), how: 'cut' }
@@ -172,15 +163,17 @@ export function withText(workspace: Workspace, text: string): Workspace | undefi
   return applyEvent(workspace, { type: 'diagramImported', view: ROOT_VIEW_ID, diagram })
 }
 
-/** Workspaces made of the recorded texts that have views, as they are and with names changed, alone and with other texts after them. */
-export function importedViews(random: () => number): Workspace[] {
+/** Workspaces made of the recorded texts that have views, as they are and with names changed, alone and with other texts after them; what each text is drawn for tells them apart. */
+export function importedViews(what: string): Workspace[] {
   const texts = recorded().filter((read) => !read.kerml && read.text.length < 6000)
+  const other = picker(texts, ({ text }) => text)
   const found: Workspace[] = []
   for (const read of texts.filter(({ text }) => /\bview\b/.test(text) && /\b(expose|filter)\b/.test(text))) {
-    for (const text of [read.text, ...Array.from({ length: 3 }, () => broken(random, read, []).text)]) {
+    const random = drawnFor(`${what} ${read.text}`)
+    for (const text of [read.text, ...Array.from({ length: 3 }, () => broken(random, read).text)]) {
       let workspace = withText(emptyWorkspace(), text)
       if (workspace === undefined) continue
-      for (let more = Math.floor(random() * 4); more > 0; more--) workspace = withText(workspace, pick(random, texts).text) ?? workspace
+      for (let more = Math.floor(random() * 4); more > 0; more--) workspace = withText(workspace, other(random).text) ?? workspace
       found.push(workspace)
     }
   }

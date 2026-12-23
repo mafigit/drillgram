@@ -17,6 +17,8 @@ import type { SceneInput } from '../../../../apps/web/src/scene/scene'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
+import { among, drawnFor } from './byName'
+import { sceneName } from './corpus'
 
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
 
@@ -30,18 +32,6 @@ let core: Core
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
 })
-
-/** mulberry32: a seeded stream of numbers in [0, 1). */
-function seeded(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
 
 type Point = { x: number; y: number }
 type Box = Point & { width: number; height: number }
@@ -117,7 +107,6 @@ describe('the scene of a view (#116)', () => {
   }, 900_000)
 
   it('draws as the reference with what the reader hides and looks through, a lock, and the engine\'s routes', async () => {
-    const random = seeded(116)
     const files = readdirSync(SCENES).filter((name) => name.endsWith('.jsonl')).sort()
     let compared = 0
     const given = new Map<string, number>()
@@ -126,7 +115,8 @@ describe('the scene of a view (#116)', () => {
     for (const file of files) {
       const lines = createInterface({ input: createReadStream(join(SCENES, file), 'utf8'), crlfDelay: Infinity })
       for await (const line of lines) {
-        if (line === '' || random() > 0.4) continue
+        if (line === '' || !among(`chosen ${sceneName(line)}`, 0.4)) continue
+        const random = drawnFor(`scene ${sceneName(line)}`)
         const { workspace, view } = JSON.parse(line) as { workspace: Workspace; view: string }
         const found = workspace.views.find((one) => one.id === view)
         if (!found) continue

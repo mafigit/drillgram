@@ -10,6 +10,7 @@ import { placeInSight } from '../../../../apps/web/src/components/canvas/cardPla
 import { viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import { loadCore } from '../index'
 import type { CanvasHand, Core, Finger } from '../index'
+import { drawnFor } from './byName'
 import { CANVASES, corpusViews, oneOf, randomSituation, seeded, vueFlow } from './canvasWorld'
 import type { Flowing } from './canvasWorld'
 import { clientCounting, coreMeasured, referenceInput, referenceMeasure } from './coreMeasure'
@@ -67,13 +68,13 @@ describe("what is done on the canvas, in the core (#119)", () => {
 
   it('answers as the reference on every view of the scene corpus', async () => {
     const rules = rulesOf()
-    const random = seeded(127)
     let views = 0
-    for await (const { name, workspace, view } of corpusViews()) {
+    for await (const { name, scene, workspace, view } of corpusViews()) {
       const parts = viewPartsOf(workspace, view, referenceInput(workspace, referenceMeasure(core, measured, clientCounting(measured).measure)))
       const cards = parts.cards.map(({ id, position, width, height }) => ({ id, box: { ...position, width, height } }))
       const labels = parts.courses.flatMap(({ line, points }) => (points.length < 2 ? [] : [{ id: line.id, text: line.label ?? '', route: points, at: { x: (points[0]!.x + points[1]!.x) / 2, y: (points[0]!.y + points[1]!.y) / 2 + 14 } }]))
-      rules.onDiagram(random, { name, cards, lines: [], labels, frames: [], groups: [] }, oneOf(random, Object.values(CANVASES)))
+      const random = drawnFor(`input ${scene}`)
+      rules.onDiagram(random, { name, scene, cards, lines: [], labels, frames: [], groups: [] }, oneOf(random, Object.values(CANVASES)))
       views++
     }
     printed(`input on ${views} views`, rules.counts)

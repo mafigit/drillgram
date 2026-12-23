@@ -5,20 +5,23 @@ import { ROOT_VIEW_ID, emptyWorkspace } from '@drillgram/model'
 import type { Workspace, WorkspaceEvent } from '@drillgram/model'
 import { sysmlLayoutText } from '@drillgram/model/sysml-text'
 import { broken as brokenText, importedViews, piecesOf, placedText, sysmlTexts } from './sysmlTexts'
-import { core, arranged, seeded, pick, runFamilies, inBoth, shop, answerOf } from './sessionWorld'
-import type { Chain, FamilyOf } from './sessionWorld'
+import { fewOf, picker, seeded } from './byName'
+import { chainOf } from './corpus'
+import { core, arranged, pick, runFamilies, inBoth, shop, answerOf } from './sessionWorld'
+import type { FamilyOf } from './sessionWorld'
 import { around } from './sessionFamilies'
 
 describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
   // The reader of the reference here is the app's own for a session with no page (`inPlaceReaders`
   // of session/readers.ts); the cards a text places nowhere are arranged by the engine in both.
   const texts = sysmlTexts().filter((text) => text.length < 6000)
-  const pieces = piecesOf(texts.slice(0, 400).map((text) => ({ text, kerml: false })))
+  const recordedText = picker(texts)
+  const piece = picker(piecesOf(fewOf(texts, 400).map((text) => ({ text, kerml: false }))))
 
   const texted = (random: () => number) => {
-    const text = pick(random, texts)
+    const text = recordedText(random)
     const roll = random()
-    if (roll < 0.08) return brokenText(random, { text, kerml: false }, pieces).text
+    if (roll < 0.08) return brokenText(random, { text, kerml: false }, piece).text
     if (roll < 0.16) return text
     return placedText(random, text, roll < 0.4 ? 1 : 0)
   }
@@ -28,7 +31,7 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
     if (roll < 0.5) {
       if (random() < 0.8) return { name: 'import_sysml', args: { text: texted(random) } }
       const names = ['a.sysml', 'B.sysml', 'src/b.sysml', '😀.sysml']
-      const files = Array.from({ length: 1 + Math.floor(random() * 3) }, (_, n) => ({ name: names[n]!, text: random() < 0.6 ? texted(random) : pick(random, pieces) }))
+      const files = Array.from({ length: 1 + Math.floor(random() * 3) }, (_, n) => ({ name: names[n]!, text: random() < 0.6 ? texted(random) : piece(random) }))
       return { name: 'import_sysml', args: { files } }
     }
     if (roll < 0.62) return { name: 'open_view', args: random() < 0.6 && all.length > 0 ? { inside_box_id: box() } : { view_id: pick(random, ws.views).id } }
@@ -59,7 +62,7 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
   const DID_FLOORS = { imports: 2700, boxes: 9600, nested: 6900, kept: 3850, arranged: 310 }
   it('runs seeded sequences that import SysML texts and folders of them, among other changes, as the reference does', async () => {
     const did = { boxes: 0, imports: 0, kept: 0, nested: 0, arranged: -arranged.asked }
-    const bases = { ontoNothing: [{ file: 'nothing', base: emptyWorkspace(), events: [] }], ontoViews: importedViews(seeded(141)).map((base, at): Chain => ({ file: `imported ${at}`, base, events: [] })) }
+    const bases = { ontoNothing: [chainOf('nothing', emptyWorkspace())], ontoViews: importedViews('imported onto').map((base) => chainOf('imported', base)) }
     const { compared, answered, unported, report } = await runFamilies(IMPORTS, 141, 1200, {}, {
       bases,
       saw: (name, answer) => {

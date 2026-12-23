@@ -25,7 +25,9 @@ import { PICTURE_CASES, itemsIn, workspaceOf } from '../../../../apps/web/src/sc
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core, PictureChanged, PictureKeep, PictureLook } from '../index'
-import { drawsOf, iconsNamed, routeOf } from './pictureInput'
+import { among, drawnFor } from './byName'
+import { sceneName } from './corpus'
+import { iconsNamed, routeOf } from './pictureInput'
 import type { RouteGiven } from './pictureInput'
 
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
@@ -187,11 +189,10 @@ describe('a picture kept by the core (#119)', () => {
   it('is, painted before and changed as it says, the one made anew, whatever changes', async () => {
     expect(existsSync(SCENES), 'the scene corpus is recorded: pnpm scene:record in apps/web').toBe(true)
     const { count, step, lookAgain, held } = walking()
-    const RUN = 8
     for (const file of readdirSync(SCENES).filter((name) => name.endsWith('.jsonl')).sort()) {
       let at = 0
       let taken = false
-      let random = drawsOf(file)
+      let random = drawnFor(`pictures ${file}`)
       let kept = new Map<string, Kept>()
       const done = () => {
         for (const { handle } of kept.values()) core.pictures.free(handle)
@@ -199,9 +200,13 @@ describe('a picture kept by the core (#119)', () => {
       }
       for await (const line of createInterface({ input: createReadStream(join(SCENES, file), 'utf8'), crlfDelay: Infinity })) {
         if (line === '') continue
-        if (at++ % RUN === 0) {
+        at++
+        // A run of eight or so, which ends where a case says so by its name: one more in the corpus
+        // changes the run it is in and leaves the others where they are.
+        const name = sceneName(line)
+        if (among(`first ${name}`, 1 / 8)) {
           done()
-          random = drawsOf(line)
+          random = drawnFor(`pictures ${name}`)
           taken = random() < 0.12
         }
         if (!taken) continue
@@ -232,7 +237,7 @@ describe('a picture kept by the core (#119)', () => {
   it('is that too where a view has all a live picture says: tags, icons, routes, diagrams of messages and time', () => {
     const { step, lookAgain, held } = walking()
     for (const { why, workspace, view } of PICTURE_CASES) {
-      const random = drawsOf(why)
+      const random = drawnFor(why)
       let now = step(undefined, plainly(workspace, view), {}, random, why)
       for (let i = 0; now && i < 300; i++) {
         const next = lookAgain(now.seen, random)

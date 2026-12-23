@@ -12,7 +12,9 @@ import { recordedDrawings } from './drawingTexts'
 import { madeExcalidraw } from './excalidrawTexts'
 import { madeDrawio } from './drawioTexts'
 import { laidOut as laidOutXmi, madeXmi, recordedXmi } from './xmiTexts'
-import { core, arranged, fitted, fitsAsTheWebApp, AT, seeded, chains, pick, someOf, placeOf, runFamilies, inBoth, shop, ids, coreUnported, answerOf } from './sessionWorld'
+import { picker, seeded } from './byName'
+import { chainOf } from './corpus'
+import { core, arranged, fitted, fitsAsTheWebApp, AT, chains, oneChain, pick, someOf, placeOf, runFamilies, inBoth, shop, ids, coreUnported, answerOf } from './sessionWorld'
 import type { Said, Chain, Call, FamilyOf, Prepare } from './sessionWorld'
 import { around, STORY_STARTS } from './sessionFamilies'
 
@@ -21,11 +23,11 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
   // it: where its cards go, what the engine is asked, the view that opens, the change and its words.
   const imported = (format: string, text: string) => ({ name: 'import_diagram', args: { format, text } })
   const BOXES_PER_IMPORT = 14
-  /** The texts the tests of the model and the web app read and the journeys open, those short enough. */
-  const short = (texts: readonly string[]) => texts.filter((text) => text.length < 6000)
+  /** One of the texts the tests of the model and the web app read and the journeys open, those short enough. */
+  const short = (texts: readonly string[]) => picker(texts.filter((text) => text.length < 6000))
   let readBefore: ReturnType<typeof readThere> | undefined
   const readThere = () => ({
-    texts: recordedTexts().filter(([, text]) => text.length < 6000),
+    texts: picker(recordedTexts().filter(([, text]) => text.length < 6000)),
     plantuml: short(recordedPlantUml()),
     excalidraw: short(recordedDrawings('excalidraw')),
     drawio: short(recordedDrawings('drawio')),
@@ -78,15 +80,15 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
     },
     d2: (random) => ['d2', madeD2(random, pick(random, ['people', 'own', 'wild']))],
     compose: (random) => ['compose', madeCompose(random, random() < 0.9 ? 'people' : 'formed')],
-    plantuml: (random) => ['plantuml', random() < 0.3 ? pick(random, known().plantuml) : madePlantUml(random, pick(random, PUML_KINDS), random() < 0.2)],
-    excalidraw: (random) => ['excalidraw', random() < 0.3 ? pick(random, known().excalidraw) : madeExcalidraw(random, random() < 0.2)],
-    drawio: (random) => ['drawio', random() < 0.3 ? pick(random, known().drawio) : madeDrawio(random, random() < 0.2)],
+    plantuml: (random) => ['plantuml', random() < 0.3 ? known().plantuml(random) : madePlantUml(random, pick(random, PUML_KINDS), random() < 0.2)],
+    excalidraw: (random) => ['excalidraw', random() < 0.3 ? known().excalidraw(random) : madeExcalidraw(random, random() < 0.2)],
+    drawio: (random) => ['drawio', random() < 0.3 ? known().drawio(random) : madeDrawio(random, random() < 0.2)],
     xmi: (random, ws) => {
       if (random() < 0.3) return packed(random, ws)
       const own = random() < 0.4 ? written(random, ws) : undefined
-      return ['xmi', own ?? (random() < 0.5 ? pick(random, known().xmi) : madeXmi(random, random() < 0.2))]
+      return ['xmi', own ?? (random() < 0.5 ? known().xmi(random) : madeXmi(random, random() < 0.2))]
     },
-    recorded: (random) => pick(random, known().texts),
+    recorded: (random) => known().texts(random),
   }
   const FORMATS = ['mermaid', 'd2', 'compose', 'xmi', 'excalidraw', 'drawio', 'plantuml']
   /** Texts too large for the engine to lay out while many are compared: it takes seconds for some thirty cards. */
@@ -133,10 +135,10 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
   } satisfies Record<string, FamilyOf>
   type Brought = keyof typeof FAMILY
   /**
-   * Below what was measured on 2026-12-22: 1382 to 1500 calls a family of 1500, a sequence ending where
+   * Below what was measured on 2026-12-23: 1450 to 1700 calls a family of 1700, a sequence ending where
    * the core leaves a text. Of what the 4385 imports did, about half. Never lowered.
    */
-  const IMPORT_FLOORS: Record<Brought, number> = { mermaid: 1400, interactions: 1400, d2: 1400, compose: 1400, plantuml: 1400, excalidraw: 1300, drawio: 1300, xmi: 1350, recorded: 1400, importArguments: 1350 }
+  const IMPORT_FLOORS: Record<Brought, number> = { mermaid: 1600, interactions: 1600, d2: 1600, compose: 1600, plantuml: 1600, excalidraw: 1300, drawio: 1300, xmi: 1350, recorded: 1600, importArguments: 1350 }
   /** The fewest cards asked of at a file's size, held to Chromium, and of those whose text shows whole there (2026-12-22). */
   const FITTED_FLOORS = { asked: 3_000, whole: 1_400 }
   const DID_FLOORS: Record<string, number> = {
@@ -152,14 +154,17 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
     const from = fitted.length
     const did: Record<string, number> = { arranged: -arranged.asked, refused: -arranged.refused }
     const count = (what: string) => (did[what] = (did[what] ?? 0) + 1)
-    const nothing: Chain = { file: 'nothing', base: emptyWorkspace(), events: [] }
     const corpus = chains()
     // Half onto an empty workspace, half onto the corpus's; interactions onto the drawings of others too.
     const told = corpus.filter(({ base }) => base.views.some((view) => view.interaction !== undefined))
-    const bases = Object.fromEntries(Object.keys(FAMILY).map((family) => [family, Array.from({ length: 400 }, (_, at) => (at % 2 === 0 ? nothing : corpus[(at * 37) % corpus.length]!))])) as Record<Brought, Chain[]>
-    bases.interactions = Array.from({ length: 400 }, (_, at) => (at % 4 === 0 ? nothing : told[(at * 37) % told.length]!))
+    const onto = (from: readonly Chain[], empty: number) => {
+      const [nothing, chain] = [chainOf('nothing', emptyWorkspace()), oneChain(from)]
+      return (random: () => number) => (random() < empty ? nothing : chain(random))
+    }
+    const ontoAny = onto(corpus, 1 / 2)
+    const bases = { ...Object.fromEntries(Object.keys(FAMILY).map((family) => [family, ontoAny])), interactions: onto(told, 1 / 4) }
     const stories: Prepare = (random, ws) => pick(random, [STORY_STARTS.interactions!, STORY_STARTS.timing!])(random, ws)
-    const { compared, answered, unported, report } = await runFamilies(FAMILY, 1141, 1500, { interactions: stories }, {
+    const { compared, answered, unported, report } = await runFamilies(FAMILY, 1141, 1700, { interactions: stories }, {
       bases,
       saw: (name, answer, before, reference) => {
         if (name !== 'import_diagram') return

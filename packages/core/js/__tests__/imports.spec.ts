@@ -14,6 +14,7 @@ import { CSS_COLOURS } from '../../../model/src/diagram/cssColours'
 import { compared as comparedAs, expectFloors, loadReaders, printed, readByCore, saidOf, tally, timed, times, whyLeft as left } from './importCompare'
 import type { Floors, Tally } from './importCompare'
 import { LINES, REFUSALS, SELDOM } from './importLines'
+import { drawnFor, picker } from './byName'
 import { KINDS, brokenText, madeText, pick, recordedTexts, seeded } from './mermaidTexts'
 import type { Kind } from './mermaidTexts'
 
@@ -76,12 +77,13 @@ describe('a text read for an import in the core against the reference (#119)', {
 
   it('reads broken variants of them as the reference does, or refuses them in its words', () => {
     const found = tally()
-    const random = seeded(119)
     const texts = recordedTexts().map(([, text]) => text)
+    const other = picker(texts)
     for (const [n, text] of texts.entries()) {
+      const random = drawnFor(`broken ${text}`)
       for (let variant = 0; variant < (text.length > 20_000 ? 2 : 24); variant++) {
-        let made = brokenText(random, text, pick(random, texts))
-        while (random() < 0.25) made = brokenText(random, made, pick(random, texts))
+        let made = brokenText(random, text, other(random))
+        while (random() < 0.25) made = brokenText(random, made, other(random))
         compared('mermaid', made, `text ${n}, variant ${variant}`, found)
       }
     }

@@ -1,0 +1,803 @@
+//! The picture of a view a live canvas is painted from (#116, #119), as apps/web's
+//! `pictureOfView` (`scene/picture.ts`) gives it: the display list's items in the view's own
+//! coordinates, in pieces. A piece is what one thing of the view draws, a card, a line, a frame,
+//! with its id, what it is, its name for who does not see it, the room it takes and where it is
+//! taken hold of: what a painter needs to change one thing alone, and what a press, a pointer, a
+//! selection or a reader of the page finds. The title, the key and what is left off are the page's own.
+
+use std::collections::{HashMap, HashSet};
+
+use indexmap::IndexMap;
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::event::Applied;
+use crate::js::{number_string, value_string};
+use crate::model::{Point, Workspace};
+use crate::scene::cards::CardData;
+use crate::scene::frames::Tether;
+use crate::scene::frames::framed_of;
+use crate::scene::geometry::{js_max, js_min};
+use crate::scene::interaction::{Direction, LaidBox, message_points};
+use crate::scene::key::{drawn_as_classifier, drawn_as_sysml};
+use crate::scene::{
+    Scene, SceneConnector, SceneInput, SceneInteraction, SceneTiming, ViewParts, scene_of_parts,
+    tethers_of_parts,
+};
+use crate::text::roles::{Family, Role};
+
+use super::cards::{card_items, drawn_as_object, is_port};
+use super::notation::sysml_corners;
+use super::parts::{interaction_items, timing_items};
+use super::{
+    Arrowhead, Drawing, Font, Item, credits_of, lifeline_item, lines, tether_items, token,
+};
+
+/// A box on the plane.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Area {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// What one thing of a view draws (`Piece`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Piece {
+    /// Its own in the picture, and the same after a change: "card:shop", "line:c3".
+    pub id: String,
+    /// What it belongs to (`PieceOf`): a card, a line, the frame.
+    pub of: &'static str,
+    /// The id in the workspace of what it draws; the card's of a line to the frame, the lifeline's
+    /// of what stands on one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thing: Option<String>,
+    /// What it is called, for who does not see it: "Shop", "Customer to Shop: Buys from".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// All the room it paints, or a little more.
+    #[serde(rename = "box")]
+    pub room: Area,
+    /// The box itself, without what stands out of it: a card's, a frame's, a group's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rect: Option<Area>,
+    /// The sides of a card a line is drawn from by hand.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handles: Option<[&'static str; 1]>,
+    /// Under a perspective it has no tag of its group (J12).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub faded: Option<bool>,
+    /// What more it is, for a reader to find it by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<Data>,
+    /// What it paints, from back to front.
+    pub items: Vec<Item>,
+}
+
+type Data = IndexMap<&'static str, String>;
+
+/// A view as a live canvas paints it (`Picture`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Picture {
+    pub title: String,
+    /// The custom icons it may draw, whose they are and under what licence (#104).
+    pub credits: Vec<String>,
+    /// The arrowheads its lines end in.
+    pub arrowheads: Vec<Arrowhead>,
+    /// From back to front.
+    pub pieces: Vec<Piece>,
+}
+
+/// How far a line's ends, its arrow, a diamond, a triangle, reach out of its points (`ENDS`).
+const ENDS: f64 = 20.0;
+/// Half a line's width, and a hair for what is rounded (`EDGE`).
+const EDGE: f64 = 2.0;
+
+/// What is taken of the plane (`Extent`).
+#[derive(Clone, Copy)]
+struct Extent {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+impl Extent {
+    const NONE: Extent = Extent {
+        left: f64::INFINITY,
+        top: f64::INFINITY,
+        right: f64::NEG_INFINITY,
+        bottom: f64::NEG_INFINITY,
+    };
+
+    fn add(&mut self, x: f64, y: f64, width: f64, height: f64, more: f64) {
+        self.left = js_min(self.left, x - more);
+        self.top = js_min(self.top, y - more);
+        self.right = js_max(self.right, x + width + more);
+        self.bottom = js_max(self.bottom, y + height + more);
+    }
+
+    fn of(area: Area, more: f64) -> Extent {
+        let mut extent = Extent::NONE;
+        extent.add(area.x, area.y, area.width, area.height, more);
+        extent
+    }
+
+    fn along(points: &[Point], more: f64) -> Extent {
+        let mut extent = Extent::NONE;
+        for point in points {
+            extent.add(point.x, point.y, 0.0, 0.0, more);
+        }
+        extent
+    }
+
+    fn area(&self) -> Area {
+        Area {
+            x: self.left,
+            y: self.top,
+            width: self.right - self.left,
+            height: self.bottom - self.top,
+        }
+    }
+
+    /// `reach`: what items take of the plane, but for their paths, which their piece's own room
+    /// holds. `at` and `scale`: where the group they are in stands.
+    fn reach(&mut self, items: &[Item], at: Point, scale: f64) {
+        for item in items {
+            let of = |value: Option<f64>| value.unwrap_or(0.0);
+            let (x, y, width, height) = match item.kind {
+                "rect" | "image" => (of(item.x), of(item.y), of(item.width), of(item.height)),
+                "circle" => {
+                    let r = of(item.r);
+                    (of(item.cx) - r, of(item.cy) - r, 2.0 * r, 2.0 * r)
+                }
+                "line" => {
+                    let (x1, x2) = (of(item.x1), of(item.x2));
+                    let (y1, y2) = (of(item.y1), of(item.y2));
+                    (
+                        js_min(x1, x2),
+                        js_min(y1, y2),
+                        (x2 - x1).abs(),
+                        (y2 - y1).abs(),
+                    )
+                }
+                "shape" => {
+                    let size = 24.0 * of(item.scale);
+                    let at = item.at.unwrap_or_default();
+                    (at.x, at.y, size, size)
+                }
+                "text" => {
+                    let width = of(item.width);
+                    let left = match item.anchor {
+                        Some("end") => of(item.x) - width,
+                        Some("middle") => of(item.x) - width / 2.0,
+                        _ => of(item.x),
+                    };
+                    let size = item.font.as_ref().map_or(0.0, |font| font.size);
+                    let over = if item.middle == Some(true) { 0.75 } else { 1.1 };
+                    (left, of(item.y) - over * size, width, 1.5 * size)
+                }
+                "group" => {
+                    let from = item.at.unwrap_or_default();
+                    let at = Point {
+                        x: at.x + from.x * scale,
+                        y: at.y + from.y * scale,
+                    };
+                    let inner = item.items.as_deref().unwrap_or_default();
+                    self.reach(inner, at, scale * item.scale.unwrap_or(1.0));
+                    continue;
+                }
+                _ => continue,
+            };
+            self.add(
+                at.x + x * scale,
+                at.y + y * scale,
+                width * scale,
+                height * scale,
+                EDGE,
+            );
+        }
+    }
+}
+
+/// The role of the font an item is drawn in, upright, a slanted face being as wide. Every text of
+/// a picture is in one or brings its width along (`picture.spec.ts`).
+fn role_of(font: &Font) -> Option<Role> {
+    let family = match font.family {
+        Some("mono") => Family::Mono,
+        _ => Family::Sans,
+    };
+    let weight = font.weight.unwrap_or(400.0);
+    Role::all().find(|role| {
+        let of = role.font();
+        of.family == family && f64::from(of.weight) == weight && of.size == font.size
+    })
+}
+
+/// The pieces of a picture put together, each with an id of its own, its texts measured and its
+/// room (`Pieces`).
+struct Pieces<'d, 'a> {
+    drawing: &'d Drawing<'a>,
+    pieces: Vec<Piece>,
+    taken: HashSet<String>,
+}
+
+/// A piece before it is measured: what `Pieces::add` is told of it.
+struct Made {
+    id: String,
+    of: &'static str,
+    thing: Option<String>,
+    name: Option<String>,
+    room: Extent,
+    rect: Option<Area>,
+    data: Option<Data>,
+    items: Vec<Item>,
+}
+
+impl Made {
+    fn new(id: impl Into<String>, of: &'static str, room: Extent, items: Vec<Item>) -> Made {
+        Made {
+            id: id.into(),
+            of,
+            thing: None,
+            name: None,
+            room,
+            rect: None,
+            data: None,
+            items,
+        }
+    }
+
+    /// A piece with a box of its own.
+    fn boxed(id: impl Into<String>, of: &'static str, rect: Area, items: Vec<Item>) -> Made {
+        Made {
+            rect: Some(rect),
+            ..Made::new(id, of, Extent::of(rect, EDGE), items)
+        }
+    }
+
+    fn thing(mut self, thing: impl Into<String>) -> Made {
+        self.thing = Some(thing.into());
+        self
+    }
+
+    fn name(mut self, name: impl Into<String>) -> Made {
+        self.name = Some(name.into());
+        self
+    }
+
+    fn data(mut self, data: Data) -> Made {
+        self.data = Some(data);
+        self
+    }
+}
+
+impl Pieces<'_, '_> {
+    fn add(&mut self, made: Made) -> &mut Piece {
+        let mut id = made.id.clone();
+        let mut again = 2;
+        while !self.taken.insert(id.clone()) {
+            id = format!("{} {again}", made.id);
+            again += 1;
+        }
+        let mut items = made.items;
+        self.measure(&mut items);
+        let mut room = made.room;
+        room.reach(&items, Point::default(), 1.0);
+        self.pieces.push(Piece {
+            id,
+            of: made.of,
+            thing: made.thing,
+            name: made.name,
+            room: room.area(),
+            rect: made.rect,
+            handles: None,
+            faded: None,
+            data: made.data,
+            items,
+        });
+        self.pieces.last_mut().expect("just made")
+    }
+
+    /// `measured`: each run of text with its width.
+    fn measure(&self, items: &mut [Item]) {
+        for item in items {
+            if let Some(inner) = item.items.as_mut() {
+                self.measure(inner);
+            } else if let (None, Some(said), Some(font)) = (item.width, &item.text, &item.font) {
+                let width = role_of(font).map(|role| self.drawing.width(said, role));
+                item.width = Some(width.unwrap_or(0.0));
+            }
+        }
+    }
+}
+
+fn area_of(at: &LaidBox) -> Area {
+    Area {
+        x: at.x,
+        y: at.y,
+        width: at.width,
+        height: at.height,
+    }
+}
+
+/// What is known of a connector of the scene besides how it is drawn, in the scene's order.
+struct Connector {
+    id: String,
+    of: &'static str,
+    thing: String,
+    name: String,
+    points: Vec<Point>,
+    data: Option<Data>,
+    /// A message with an open arrowhead, as UML draws all but a call and what destroys.
+    open: bool,
+}
+
+/// The names of the workspace's boxes by id, or the id of what is none.
+struct Names<'w>(HashMap<&'w str, &'w str>);
+
+impl Names<'_> {
+    fn of<'s>(&'s self, id: &'s str) -> &'s str {
+        self.0.get(id).copied().unwrap_or(id)
+    }
+}
+
+/// The lines of a view and its messages, in the order the scene has their connectors.
+fn connectors_of(parts: &ViewParts, names: &Names) -> Vec<Connector> {
+    let metaclass = |typed: &Option<Value>| {
+        let of = typed.as_ref()?.get("metaclass")?;
+        Some(value_string(of))
+    };
+    let mut found = Vec::new();
+    for course in &parts.courses {
+        let line = &course.line;
+        let filled = |said: &Option<String>| said.clone().filter(|said| !said.is_empty());
+        let said = filled(&line.label).map_or(String::new(), |label| format!(": {label}"));
+        let data = [
+            ("colour", filled(&line.colour)),
+            ("line", filled(&line.line)),
+            ("lifted", line.lifted.then(|| "true".to_string())),
+            ("uml", metaclass(&line.uml)),
+            ("sysml", metaclass(&line.sysml)),
+        ];
+        found.push(Connector {
+            id: format!("line:{}", line.id),
+            of: "line",
+            thing: line.id.clone(),
+            name: format!("{} to {}{said}", names.of(&line.from), names.of(&line.to)),
+            points: course.points.clone(),
+            data: Some(said_of(data)),
+            open: false,
+        });
+    }
+    let message = |id: &str, from: &str, to: &str, said: &str| Connector {
+        id: format!("message:{id}"),
+        of: "message",
+        thing: id.to_string(),
+        name: format!("{} to {}: {said}", names.of(from), names.of(to)),
+        points: Vec::new(),
+        data: None,
+        open: true,
+    };
+    for m in parts.sequence.iter().flat_map(|s| &s.messages) {
+        let direction = if m.x2 < m.x1 { "left" } else { "right" };
+        found.push(Connector {
+            points: vec![Point { x: m.x1, y: m.y }, Point { x: m.x2, y: m.y }],
+            data: Some(said_of([
+                ("reply", m.reply.then(|| "true".to_string())),
+                ("direction", Some(direction.to_string())),
+            ])),
+            open: false,
+            ..message(&m.id, &m.from, &m.to, &m.label)
+        });
+    }
+    for m in parts.interaction.iter().flat_map(|l| &l.messages) {
+        let direction = match m.direction {
+            Direction::Left => "left",
+            Direction::Right => "right",
+            Direction::SelfMessage => "self",
+        };
+        found.push(Connector {
+            points: message_points(m),
+            data: Some(said_of([
+                ("kind", Some(m.kind.clone())),
+                ("direction", Some(direction.to_string())),
+            ])),
+            open: !matches!(m.kind.as_str(), "sync" | "destroy"),
+            ..message(&m.id, &m.from, &m.to, &m.text)
+        });
+    }
+    for m in parts.timing.iter().flat_map(|l| &l.messages) {
+        found.push(Connector {
+            points: m.points.clone(),
+            data: Some(said_of([("kind", Some(m.kind.clone()))])),
+            ..message(&m.id, &m.from, &m.to, &m.text)
+        });
+    }
+    for line in &parts.frame_lines {
+        found.push(Connector {
+            id: format!("frameLine:{}", line.key),
+            of: "frameLine",
+            thing: line.other.clone(),
+            name: line.says.clone(),
+            points: line.points.clone(),
+            data: None,
+            open: false,
+        });
+    }
+    found
+}
+
+/// What is said of a piece, what is not left out.
+fn said_of<const N: usize>(said: [(&'static str, Option<String>); N]) -> Data {
+    said.into_iter()
+        .filter_map(|(key, value)| Some((key, value?)))
+        .collect()
+}
+
+/// `cardData`: a card's look, for who looks for one: what `data-` says of it on the canvas.
+fn card_data(card: &CardData) -> Data {
+    let fill = card.fill.clone();
+    let note = (card.shape.as_deref() == Some("stickyNote")).then(|| "yellow".to_string());
+    let as_sysml = !is_port(card)
+        && !drawn_as_classifier(card)
+        && !drawn_as_object(card)
+        && drawn_as_sysml(card);
+    let sysml = card.sysml.as_ref().filter(|_| as_sysml);
+    let yes = || "true".to_string();
+    said_of([
+        ("card-name", Some(card.name.clone())),
+        ("fill", fill.or(note)),
+        ("sysml", sysml.map(|sysml| sysml_corners(sysml).to_string())),
+        ("container", (card.holds == Some(true)).then(yes)),
+        ("drawn", card.svg.as_ref().map(|_| yes())),
+        (
+            "shape",
+            card.shape.clone().filter(|shape| !shape.is_empty()),
+        ),
+    ])
+}
+
+/// A view laid out, not drawn yet: its scene, and what in the workspace each part of it is of.
+pub struct LaidOut<'a> {
+    scene: Scene,
+    names: Names<'a>,
+    connectors: Vec<Connector>,
+    /// The ids of its frames of groups, in their order.
+    groups: Vec<String>,
+    /// The boxes its two frames are of: the one around the opened one, and that itself.
+    around: Option<String>,
+    about: Option<String>,
+    tethers: Vec<Tether>,
+    lifelines: Vec<Lifeline>,
+    locked: bool,
+}
+
+/// The view of `ws` these parts are of (`view_parts_of`), `ws` with that view opened, laid out: its
+/// labels are measured by then.
+pub fn laid_out<'a>(ws: &'a Workspace, input: &SceneInput, parts: ViewParts) -> LaidOut<'a> {
+    let names = Names(
+        ws.model
+            .objects
+            .iter()
+            .map(|o| (o.id.as_str(), o.name.as_str()))
+            .collect(),
+    );
+    LaidOut {
+        connectors: connectors_of(&parts, &names),
+        groups: parts.groups.iter().map(|group| group.id.clone()).collect(),
+        around: parts.enclosure.as_ref().map(|around| around.id.clone()),
+        about: framed_of(ws, parts.view).map(|about| about.id.clone()),
+        tethers: tethers_of_parts(ws, input, &parts),
+        lifelines: lifelines_of(&parts),
+        locked: input.locked,
+        names,
+        scene: scene_of_parts(ws, input, parts),
+    }
+}
+
+/// `pictureOfView`: a view as a live canvas paints it; "not ported" for a card's Markdown the core
+/// does not read as the reference does.
+pub fn picture_of(laid: LaidOut, drawing: &Drawing) -> Applied<Picture> {
+    let LaidOut {
+        scene,
+        names,
+        connectors,
+        groups,
+        around,
+        about,
+        tethers,
+        lifelines,
+        locked,
+    } = laid;
+    let mut made = Pieces {
+        drawing,
+        pieces: Vec::new(),
+        taken: HashSet::new(),
+    };
+    if let Some(frame) = &scene.enclosing {
+        let rect = Area {
+            x: frame.x,
+            y: frame.y,
+            width: frame.width,
+            height: frame.height,
+        };
+        let items = vec![lines::enclosing_frame(frame, drawing)];
+        let mut piece = Made::boxed("enclosing", "enclosing", rect, items).name(&frame.name);
+        piece.thing = around;
+        made.add(piece);
+    }
+    if let Some(frame) = &scene.boundary {
+        let rect = Area {
+            x: frame.x,
+            y: frame.y,
+            width: frame.width,
+            height: frame.height,
+        };
+        let items = lines::boundary(frame, drawing);
+        let mut piece = Made::boxed("frame", "frame", rect, items).name(&frame.name);
+        piece.thing = about;
+        made.add(piece);
+    }
+    for (group, id) in scene.groups.iter().zip(&groups) {
+        let rect = Area {
+            x: group.x,
+            y: group.y,
+            width: group.width,
+            height: group.height,
+        };
+        let style = group.style.as_ref().and_then(|style| style.get("id"));
+        let colour = group.colour.clone().filter(|colour| !colour.is_empty());
+        let items = vec![lines::group_frame(group, drawing)];
+        made.add(
+            Made::boxed(format!("group:{id}"), "group", rect, items)
+                .thing(id)
+                .name(format!("Group {}", group.name))
+                .data(said_of([
+                    ("name", Some(group.name.clone())),
+                    ("style", style.map(value_string)),
+                    ("colour", colour),
+                ])),
+        );
+    }
+    let over = match &scene.interaction {
+        Some(interaction) => add_fragments(&mut made, interaction),
+        None => Vec::new(),
+    };
+    if let Some(timing) = &scene.timing {
+        add_timing(&mut made, timing, &names);
+    }
+    for line in &lifelines {
+        let mut room = Extent::NONE;
+        room.add(line.x, line.top, 0.0, line.bottom - line.top, EDGE);
+        let items = vec![lifeline_item(line.x, line.top, line.bottom)];
+        made.add(
+            Made::new(format!("lifeline:{}", line.id), "lifeline", room, items).thing(&line.id),
+        );
+    }
+    if let Some(interaction) = &scene.interaction {
+        add_over(&mut made, interaction, &lifelines, over, &names);
+    }
+    for (connector, drawn) in connectors.into_iter().zip(&scene.connectors) {
+        add_connector(&mut made, connector, drawn);
+    }
+    for band in scene.timing.iter().flat_map(|timing| &timing.bands) {
+        for change in &band.changes {
+            let point = Item::circle(change.x, change.y, 5.0)
+                .fill(token("canvas"))
+                .stroke(token("foreground"))
+                .stroke_width(2.0);
+            let id = format!("stateChange:{}", change.id);
+            made.add(
+                Made::new(id, "stateChange", Extent::NONE, vec![point])
+                    .thing(&change.id)
+                    .name(format!(
+                        "State {} of {} at {}",
+                        change.state,
+                        names.of(&band.id),
+                        number_string(change.at)
+                    )),
+            );
+        }
+    }
+    for tether in tethers {
+        let room = Extent::along(&[tether.from, tether.to], EDGE);
+        let items = tether_items(tether.from, tether.to).into();
+        let id = format!("tether:{}", tether.note);
+        made.add(Made::new(id, "tether", room, items).thing(tether.note));
+    }
+    // A sticky note and a port lie over the other cards, as on the canvas (`ViewCard.zIndex`).
+    let note = |card: &CardData| card.shape.as_deref() == Some("stickyNote");
+    let over = |card: &CardData| note(card) || is_port(card);
+    let under = scene.cards.iter().filter(|card| !over(&card.data));
+    for card in under.chain(scene.cards.iter().filter(|card| over(&card.data))) {
+        let data = &card.data;
+        let of = if is_port(data) {
+            "port"
+        } else if note(data) {
+            "note"
+        } else {
+            "card"
+        };
+        let rect = Area {
+            x: card.x,
+            y: card.y,
+            width: card.width,
+            height: card.height,
+        };
+        let piece = made.add(
+            Made::boxed(
+                format!("card:{}", card.id),
+                of,
+                rect,
+                card_items(card, drawing),
+            )
+            .thing(&card.id)
+            .name(&data.name)
+            .data(card_data(data)),
+        );
+        piece.handles = (!locked).then_some(["right"]);
+        piece.faded = card.faded.filter(|&faded| faded);
+    }
+    drawing.read()?;
+    let mut arrowheads: Vec<Arrowhead> = Vec::new();
+    for item in made.pieces.iter().flat_map(|piece| &piece.items) {
+        if let Some(end) = item.end.as_ref().filter(|end| !arrowheads.contains(end)) {
+            arrowheads.push(end.clone());
+        }
+    }
+    Ok(Picture {
+        credits: credits_of(&scene, drawing),
+        title: scene.title,
+        arrowheads,
+        pieces: made.pieces,
+    })
+}
+
+/// A lifeline, a participant's or a sequence diagram's.
+struct Lifeline {
+    id: String,
+    x: f64,
+    top: f64,
+    bottom: f64,
+    destroyed: bool,
+}
+
+fn lifelines_of(parts: &ViewParts) -> Vec<Lifeline> {
+    let laid = parts.interaction.iter().flat_map(|l| &l.lifelines);
+    let flow = parts.sequence.iter().flat_map(|s| &s.lifelines);
+    let laid = laid.map(|l| Lifeline {
+        id: l.id.clone(),
+        x: l.x,
+        top: l.top,
+        bottom: l.bottom,
+        destroyed: l.destroyed,
+    });
+    laid.chain(flow.map(|l| Lifeline {
+        id: l.id.clone(),
+        x: l.x,
+        top: l.top,
+        bottom: l.bottom,
+        destroyed: false,
+    }))
+    .collect()
+}
+
+/// A sequence diagram's fragments; what it has over its lifelines is given back.
+fn add_fragments(made: &mut Pieces, interaction: &SceneInteraction) -> Vec<Item> {
+    let (under, over) = interaction_items(interaction, made.drawing);
+    for (fragment, item) in interaction.fragments.iter().zip(under) {
+        let id = value_string(&fragment.id);
+        let said = fragment.text.as_deref().filter(|said| !said.is_empty());
+        let said = said.map_or(String::new(), |said| format!(" {said}"));
+        let operator = value_string(&fragment.operator);
+        let rect = area_of(&fragment.at);
+        made.add(
+            Made::boxed(format!("fragment:{id}"), "fragment", rect, vec![item])
+                .thing(id)
+                .name(format!("Fragment {operator}{said}")),
+        );
+    }
+    over
+}
+
+/// What a sequence diagram has over its lifelines, in the order of `interaction_items`: its
+/// activations, the crosses of destroyed lifelines, SysML's event occurrences.
+fn add_over(
+    made: &mut Pieces,
+    interaction: &SceneInteraction,
+    lifelines: &[Lifeline],
+    over: Vec<Item>,
+    names: &Names,
+) {
+    let mut over = over.into_iter();
+    let mut drawn = || over.by_ref().take(1).collect::<Vec<Item>>();
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for activation in &interaction.activations {
+        let lifeline = activation.lifeline.as_str();
+        let count = counts.entry(lifeline).or_default();
+        *count += 1;
+        let id = format!("activation:{lifeline}:{count}");
+        let rect = area_of(&activation.at);
+        made.add(Made::boxed(id, "activation", rect, drawn()).thing(lifeline));
+    }
+    for line in lifelines.iter().filter(|line| line.destroyed) {
+        let mut room = Extent::NONE;
+        room.add(line.x, line.bottom, 0.0, 0.0, 9.0);
+        let id = format!("destroyed:{}", line.id);
+        made.add(Made::new(id, "destroyed", room, drawn()).thing(&line.id));
+    }
+    for event in &interaction.events {
+        let name = value_string(&event.name);
+        let id = match &event.message {
+            Some((message, end)) => format!("event:{message}:{end}"),
+            None => format!("event:{}:{name}", event.lifeline),
+        };
+        let of = names.of(&event.lifeline);
+        made.add(
+            Made::new(id, "event", Extent::NONE, drawn())
+                .thing(&event.lifeline)
+                .name(format!("Event occurrence {name} of {of}")),
+        );
+    }
+}
+
+/// A timing diagram's bands, constraints and axis.
+fn add_timing(made: &mut Pieces, timing: &SceneTiming, names: &Names) {
+    let mut drawn = timing_items(timing).into_iter();
+    for (band, item) in timing.bands.iter().zip(drawn.by_ref()) {
+        let name = names.of(&band.id);
+        made.add(
+            Made::boxed(
+                format!("timeline:{}", band.id),
+                "timeline",
+                area_of(&band.at),
+                vec![item],
+            )
+            .thing(&band.id)
+            .name(name)
+            .data(said_of([
+                ("style", Some(value_string(&band.style))),
+                ("name", Some(name.to_string())),
+            ])),
+        );
+    }
+    let level = |x1: f64, x2: f64, y: f64| {
+        let mut room = Extent::NONE;
+        room.add(x1, y, x2 - x1, 0.0, 6.0);
+        room
+    };
+    for constraint in &timing.constraints {
+        let id = &constraint.id;
+        let room = level(constraint.x1, constraint.x2, constraint.y);
+        let items = drawn.by_ref().take(1).collect();
+        let of = names.of(&constraint.lifeline);
+        made.add(
+            Made::new(format!("constraint:{id}"), "constraint", room, items)
+                .thing(id)
+                .name(format!("Constraint {} of {of}", constraint.text)),
+        );
+    }
+    let axis = &timing.axis;
+    let room = level(axis.x1, axis.x2, axis.y);
+    made.add(Made::new("axis", "axis", room, drawn.collect()));
+}
+
+/// A line or a message as its connector is drawn, a message with UML's arrowhead.
+fn add_connector(made: &mut Pieces, connector: Connector, drawn: &SceneConnector) {
+    let mut items = lines::connector(drawn, made.drawing);
+    if connector.open {
+        for end in items.iter_mut().filter_map(|item| item.end.as_mut()) {
+            end.head = "open";
+        }
+    }
+    let room = Extent::along(&connector.points, ENDS);
+    let piece = Made::new(connector.id, connector.of, room, items)
+        .thing(connector.thing)
+        .name(connector.name);
+    made.add(Made {
+        data: connector.data,
+        ..piece
+    });
+}

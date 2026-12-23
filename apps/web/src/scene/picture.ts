@@ -1,0 +1,342 @@
+import { enclosingOf, isPort } from '@drillgram/model'
+import type { BorderSide, Point, Workspace } from '@drillgram/model'
+import { drawnAsClassifier, drawnAsObject } from '../components/canvas/umlForm'
+import { drawnAsSysml, sysmlCorners } from '../components/canvas/sysmlForm'
+import type { Arrowhead, DisplayItem, Measure } from './display'
+import { boundary, cardItems, connector, creditsOf, enclosingFrame, groupFrame, lifelineItem, tetherItems } from './drawing'
+import { framedOf } from './frames'
+import { interactionItems } from './interactionDrawing'
+import { token } from './items'
+import type { Drawing, DrawingOptions } from './items'
+import type { SceneCard, SceneConnector, SceneInput, ViewParts } from './scene'
+import { messagePoints, sceneOfParts, tethersOfParts, viewPartsOf } from './scene'
+import { MONO, SANS } from './text'
+import { timingItems } from './timingDrawing'
+
+// The picture of a view a live canvas is painted from (#116, #119): the display list's items
+// (drawing.ts), in the view's own coordinates, in pieces. A piece is what one thing of the view
+// draws, a card, a line, a frame, with its id, what it is, its name for who does not see it, the
+// room it takes and where it is taken hold of: what a painter needs to change one thing alone, and
+// what a press, a pointer, a selection or a reader of the page finds. The core in Rust gives the
+// same (packages/core src/display/picture.rs). The title, the key and what is left off are the
+// page's own, as on the canvas today.
+
+/** What a piece of a picture belongs to. */
+export type PieceOf =
+  /** The boundary of the box around the opened one, and the opened one's frame. */
+  | 'enclosing'
+  | 'frame'
+  | 'group'
+  /** A sequence diagram's: a combined fragment, a lifeline, an activation on it, its cross, an event occurrence. */
+  | 'fragment'
+  | 'lifeline'
+  | 'activation'
+  | 'destroyed'
+  | 'event'
+  /** A timing diagram's: a band, a constraint, the axis, a point where a state changes. */
+  | 'timeline'
+  | 'constraint'
+  | 'axis'
+  | 'stateChange'
+  | 'line'
+  /** A line to the frame of the opened box. */
+  | 'frameLine'
+  | 'message'
+  /** The line from a sticky note to what it is stuck on. */
+  | 'tether'
+  | 'card'
+  | 'port'
+  | 'note'
+
+export interface Box {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** What one thing of a view draws. */
+export interface Piece {
+  /** Its own in the picture, and the same after a change: "card:shop", "line:c3". */
+  id: string
+  of: PieceOf
+  /** The id in the workspace of what it draws: a box's, a connection's, a message's; the card's of a line to the frame, the lifeline's of what stands on one. */
+  thing?: string
+  /** What it is called, for who does not see it: "Shop", "Customer to Shop: Buys from". */
+  name?: string
+  /** All the room it paints, or a little more. */
+  box: Box
+  /** The box itself, without what stands out of it: a card's, a frame's, a group's. */
+  rect?: Box
+  /** The sides of a card a line is drawn from by hand. */
+  handles?: readonly BorderSide[]
+  /** Under a perspective it has no tag of its group (J12). */
+  faded?: true
+  /** What more it is, for a reader to find it by (the journeys, a test). */
+  data?: Readonly<Record<string, string>>
+  /** What it paints, from back to front. */
+  items: readonly DisplayItem[]
+}
+
+/** A view as a live canvas paints it. */
+export interface Picture {
+  title: string
+  /** The custom icons it may draw, whose they are and under what licence (#104). */
+  credits: readonly string[]
+  /** The arrowheads its lines end in. */
+  arrowheads: readonly Arrowhead[]
+  /** From back to front. */
+  pieces: readonly Piece[]
+}
+
+/** How far a line's ends, its arrow, a diamond, a triangle, reach out of its points. */
+const ENDS = 20
+/** Half a line's width, and a hair for what is rounded. */
+const EDGE = 2
+
+class Extent {
+  left = Infinity
+  top = Infinity
+  right = -Infinity
+  bottom = -Infinity
+
+  add(x: number, y: number, width = 0, height = 0, more = 0): this {
+    this.left = Math.min(this.left, x - more)
+    this.top = Math.min(this.top, y - more)
+    this.right = Math.max(this.right, x + width + more)
+    this.bottom = Math.max(this.bottom, y + height + more)
+    return this
+  }
+
+  get box(): Box {
+    return { x: this.left, y: this.top, width: this.right - this.left, height: this.bottom - this.top }
+  }
+}
+
+/** The CSS font an item is drawn in, as it is measured: upright, a slanted face being as wide. */
+const fontOf = (font: Extract<DisplayItem, { type: 'text' }>['font']) => `${font.weight ?? 400} ${font.size}px ${font.family === 'mono' ? MONO : SANS}`
+
+/** The items with the width of each run of text. */
+function measured(items: readonly DisplayItem[], measure: Measure): DisplayItem[] {
+  return items.map((item) => {
+    if (item.type === 'group') return { ...item, items: measured(item.items, measure) }
+    return item.type === 'text' && item.width === undefined ? { ...item, width: measure(item.text, fontOf(item.font)) } : item
+  })
+}
+
+/**
+ * What items take of the plane, but for their paths, which their piece's own room holds: a
+ * painter would have to read a path to know. `at` and `scale`: where the group they are in stands.
+ */
+function reach(items: readonly DisplayItem[], extent: Extent, at: Point = { x: 0, y: 0 }, scale = 1): Extent {
+  const add = (x: number, y: number, width: number, height: number, more = EDGE) => extent.add(at.x + x * scale, at.y + y * scale, width * scale, height * scale, more)
+  for (const item of items) {
+    if (item.type === 'rect' || item.type === 'image') add(item.x, item.y, item.width, item.height)
+    else if (item.type === 'circle') add(item.cx - item.r, item.cy - item.r, 2 * item.r, 2 * item.r)
+    else if (item.type === 'line') add(Math.min(item.x1, item.x2), Math.min(item.y1, item.y2), Math.abs(item.x2 - item.x1), Math.abs(item.y2 - item.y1))
+    else if (item.type === 'shape') add(item.at.x, item.at.y, 24 * item.scale, 24 * item.scale)
+    else if (item.type === 'text') {
+      const width = item.width ?? 0
+      const left = item.anchor === 'end' ? item.x - width : item.anchor === 'middle' ? item.x - width / 2 : item.x
+      add(left, item.y - (item.middle ? 0.75 : 1.1) * item.font.size, width, 1.5 * item.font.size)
+    } else if (item.type === 'group') reach(item.items, extent, { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }, scale * (item.scale ?? 1))
+  }
+  return extent
+}
+
+/** A card's look, for who looks for one: what `data-` says of it on the canvas. */
+function cardData(card: SceneCard): Record<string, string> {
+  const fill = card.fill ?? (card.shape === 'stickyNote' ? 'yellow' : undefined)
+  const sysml = !isPort(card) && !drawnAsClassifier(card) && !drawnAsObject(card) && drawnAsSysml(card) ? (sysmlCorners(card.sysml!) ?? 'other') : undefined
+  return {
+    'card-name': card.name,
+    ...(fill && { fill }),
+    ...(sysml && { sysml }),
+    ...(card.holds && { container: 'true' }),
+    ...(card.svg && { drawn: 'true' }),
+    ...(card.shape && { shape: card.shape }),
+  }
+}
+
+/** The pieces of a picture put together, each with an id of its own, its texts measured and its room. */
+class Pieces {
+  readonly pieces: Piece[] = []
+  private readonly taken = new Set<string>()
+
+  constructor(private readonly measure: Measure) {}
+
+  add({ id, room, items, ...piece }: Omit<Piece, 'box'> & { room: Extent }): void {
+    let own = id
+    for (let i = 2; this.taken.has(own); i++) own = `${id} ${i}`
+    this.taken.add(own)
+    const drawn = measured(items, this.measure)
+    this.pieces.push({ id: own, ...piece, box: reach(drawn, room).box, items: drawn })
+  }
+}
+
+const roomOf = (box: Box, more = EDGE) => new Extent().add(box.x, box.y, box.width, box.height, more)
+const boxOf = ({ x, y, width, height }: Box): Box => ({ x, y, width, height })
+function roomAlong(points: readonly Point[], more: number): Extent {
+  const extent = new Extent()
+  for (const point of points) extent.add(point.x, point.y, 0, 0, more)
+  return extent
+}
+
+/** The arrowheads items end in, each once, in the order they come. */
+function arrowheadsIn(pieces: readonly Piece[]): Arrowhead[] {
+  const found = new Map<string, Arrowhead>()
+  for (const { items } of pieces) for (const item of items) if (item.type === 'path' && item.end) found.set(JSON.stringify(item.end), item.end)
+  return [...found.values()]
+}
+
+/** A message's arrow as UML draws it: filled for a call and what destroys, open for the rest. */
+function withHead(items: DisplayItem[], open: boolean): DisplayItem[] {
+  return open ? items.map((item) => (item.type === 'path' && item.end ? { ...item, end: { ...item.end, head: 'open' as const } } : item)) : items
+}
+
+/** The view `viewId` of `ws` as a live canvas paints it, `ws` with that view opened. */
+export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, given: Omit<DrawingOptions, 'live'>): Picture {
+  const parts = viewPartsOf(ws, viewId, input)
+  const scene = sceneOfParts(ws, viewId, input, parts)
+  const drawing: Drawing = { icons: new Set(), ...given, live: { iconTitle: input.iconTitle } }
+  const made = new Pieces(drawing.measure)
+  const objects = new Map(ws.model.objects.map((object) => [object.id, object.name]))
+  const nameOf = (id: string) => objects.get(id) ?? id
+  const { measure } = drawing
+
+  if (scene.enclosing) {
+    const around = enclosingOf(ws, viewId)?.box.id
+    made.add({ id: 'enclosing', of: 'enclosing', ...(around !== undefined && { thing: around }), name: scene.enclosing.name, room: roomOf(scene.enclosing), rect: boxOf(scene.enclosing), items: [enclosingFrame(scene.enclosing, measure)] })
+  }
+  if (scene.boundary) {
+    const about = framedOf(ws, viewId)?.about.id
+    made.add({ id: 'frame', of: 'frame', ...(about !== undefined && { thing: about }), name: scene.boundary.name, room: roomOf(scene.boundary), rect: boxOf(scene.boundary), items: boundary(scene.boundary, measure) })
+  }
+  scene.groups!.forEach((group, i) => {
+    const { id, style } = parts.groups[i]!
+    made.add({
+      id: `group:${id}`,
+      of: 'group',
+      thing: id,
+      name: `Group ${group.name}`,
+      room: roomOf(group),
+      rect: boxOf(group),
+      data: { name: group.name, ...(style && { style: style.id }), ...(group.colour && { colour: group.colour }) },
+      items: [groupFrame(group, drawing)],
+    })
+  })
+  addDiagram(made, parts, scene.interaction && interactionItems(scene.interaction, measure), scene.timing && timingItems(scene.timing), nameOf)
+
+  addConnectors(made, parts, scene.connectors, nameOf, drawing)
+  for (const band of parts.timing?.bands ?? [])
+    for (const change of band.changes)
+      made.add({
+        id: `stateChange:${change.id}`,
+        of: 'stateChange',
+        thing: change.id,
+        name: `State ${change.state} of ${nameOf(band.id)} at ${change.at}`,
+        room: new Extent(),
+        items: [{ type: 'circle', cx: change.x, cy: change.y, r: 5, fill: token('canvas'), stroke: token('foreground'), strokeWidth: 2 }],
+      })
+  for (const tether of tethersOfParts(ws, viewId, input, parts)) made.add({ id: `tether:${tether.note}`, of: 'tether', thing: tether.note, room: roomAlong([tether.from, tether.to], EDGE), items: tetherItems(tether) })
+
+  // A sticky note and a port lie over the other cards, as on the canvas (`ViewCard.zIndex`).
+  const over = (at: number) => (parts.cards[at]!.zIndex ?? 0) > 1000
+  const order = scene.cards.map((_, at) => at)
+  for (const at of [...order.filter((one) => !over(one)), ...order.filter(over)]) {
+    const card = scene.cards[at]!
+    const { id } = parts.cards[at]!
+    made.add({
+      id: `card:${id}`,
+      of: isPort(card) ? 'port' : card.shape === 'stickyNote' ? 'note' : 'card',
+      thing: id,
+      name: card.name,
+      room: roomOf(card),
+      rect: boxOf(card),
+      ...(!input.locked && { handles: ['right'] }),
+      ...(card.faded && { faded: true as const }),
+      data: cardData(card),
+      items: cardItems(card, drawing),
+    })
+  }
+  return { title: scene.title, credits: creditsOf(scene, drawing), arrowheads: arrowheadsIn(made.pieces), pieces: made.pieces }
+}
+
+/** What a sequence and a timing diagram have under their messages, piece by piece in the order of its items. */
+function addDiagram(made: Pieces, { sequence, interaction, timing, events }: ViewParts, sequenceDrawn: ReturnType<typeof interactionItems> | undefined, timingDrawn: DisplayItem[] | undefined, nameOf: (id: string) => string): void {
+  interaction?.fragments.forEach((fragment, i) =>
+    made.add({
+      id: `fragment:${fragment.id}`,
+      of: 'fragment',
+      thing: fragment.id,
+      name: `Fragment ${fragment.operator}${fragment.text ? ` ${fragment.text}` : ''}`,
+      room: roomOf(fragment.box),
+      rect: boxOf(fragment.box),
+      items: [sequenceDrawn!.under[i]!],
+    }),
+  )
+  const drawn = timingDrawn ?? []
+  timing?.bands.forEach((band, i) =>
+    made.add({ id: `timeline:${band.id}`, of: 'timeline', thing: band.id, name: nameOf(band.id), room: roomOf(band.box), rect: boxOf(band.box), data: { style: band.style, name: nameOf(band.id) }, items: [drawn[i]!] }),
+  )
+  timing?.constraints.forEach((constraint, i) => {
+    const { id, x1, x2, y } = constraint
+    made.add({ id: `constraint:${id}`, of: 'constraint', thing: id, name: `Constraint ${constraint.text} of ${nameOf(constraint.lifeline)}`, room: new Extent().add(x1, y, x2 - x1, 0, 6), items: [drawn[timing.bands.length + i]!] })
+  })
+  if (timing) made.add({ id: 'axis', of: 'axis', room: new Extent().add(timing.axis.x1, timing.axis.y, timing.axis.x2 - timing.axis.x1, 0, 6), items: [drawn.at(-1)!] })
+  const lifelines = interaction?.lifelines ?? sequence?.lifelines ?? []
+  for (const line of lifelines) made.add({ id: `lifeline:${line.id}`, of: 'lifeline', thing: line.id, room: new Extent().add(line.x, line.top, 0, line.bottom - line.top, EDGE), items: [lifelineItem(line)] })
+  if (!interaction) return
+  const over = [...sequenceDrawn!.over]
+  const counts = new Map<string, number>()
+  for (const { lifeline, box } of interaction.activations) {
+    const count = (counts.get(lifeline) ?? 0) + 1
+    counts.set(lifeline, count)
+    made.add({ id: `activation:${lifeline}:${count}`, of: 'activation', thing: lifeline, room: roomOf(box), rect: boxOf(box), items: [over.shift()!] })
+  }
+  for (const { id, x, bottom, destroyed } of interaction.lifelines) if (destroyed) made.add({ id: `destroyed:${id}`, of: 'destroyed', thing: id, room: new Extent().add(x, bottom, 0, 0, 9), items: [over.shift()!] })
+  for (const event of events) {
+    const at = event.message === undefined ? `${event.lifeline}:${event.name}` : `${event.message}:${event.end}`
+    made.add({ id: `event:${at}`, of: 'event', thing: event.lifeline, name: `Event occurrence ${event.name} of ${nameOf(event.lifeline)}`, room: new Extent(), items: [over.shift()!] })
+  }
+}
+
+/** The lines of a view and its messages, in the order the scene has their connectors. */
+function addConnectors(made: Pieces, { view, courses, sequence, interaction, timing, frameLines }: ViewParts, connectors: readonly SceneConnector[], nameOf: (id: string) => string, { measure }: Drawing): void {
+  let next = 0
+  const drawn = () => connector(connectors[next++]!, measure)
+  for (const { line, points } of courses)
+    made.add({
+      id: `line:${line.id}`,
+      of: 'line',
+      thing: line.id,
+      name: `${nameOf(line.from)} to ${nameOf(line.to)}${line.label ? `: ${line.label}` : ''}`,
+      room: roomAlong(points, ENDS),
+      data: {
+        ...(line.colour && { colour: line.colour }),
+        ...(line.line && { line: line.line }),
+        ...(line.lifted && { lifted: 'true' }),
+        ...(line.uml && { uml: line.uml.metaclass }),
+        ...(line.sysml && { sysml: line.sysml.metaclass }),
+      },
+      items: drawn(),
+    })
+  const message = (id: string, { from, to, said, points, data, open }: { from: string; to: string; said: string; points: readonly Point[]; data: Record<string, string>; open: boolean }) =>
+    made.add({ id: `message:${id}`, of: 'message', thing: id, name: `${nameOf(from)} to ${nameOf(to)}: ${said}`, room: roomAlong(points, ENDS), data, items: withHead(drawn(), open) })
+  // A step of a flow drawn as a sequence is numbered there (`sequenceOfView`): its own id stays the same.
+  for (const m of sequence?.messages ?? [])
+    message(view.flow!.steps[Number(m.id) - 1]!.id, {
+      from: m.from,
+      to: m.to,
+      said: m.label,
+      points: [
+        { x: m.x1, y: m.y },
+        { x: m.x2, y: m.y },
+      ],
+      data: { ...(m.reply && { reply: 'true' }), direction: m.direction },
+      open: false,
+    })
+  for (const m of interaction?.messages ?? []) message(m.id, { from: m.from, to: m.to, said: m.text, points: messagePoints(m), data: { kind: m.kind, direction: m.direction }, open: m.kind !== 'sync' && m.kind !== 'destroy' })
+  for (const m of timing?.messages ?? []) message(m.id, { from: m.from, to: m.to, said: m.text, points: m.points, data: { kind: m.kind }, open: true })
+  for (const line of frameLines) made.add({ id: `frameLine:${line.key}`, of: 'frameLine', thing: line.other, name: line.says, room: roomAlong(line.points, ENDS), items: drawn() })
+}

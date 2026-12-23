@@ -301,6 +301,7 @@ pub fn frame_ports<'w>(ws: &'w Workspace, view: &View) -> Vec<&'w str> {
 /// The box around the opened one (J96): its name and what it is, its members, where it stands.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Enclosure {
+    pub id: String,
     pub name: String,
     pub kind: String,
     pub tag: String,
@@ -327,6 +328,7 @@ pub fn enclosure_of(
         .collect();
     let rect = Rect::around(&all, ENCLOSING_SIDE, ENCLOSING_TOP, ENCLOSING_BOTTOM);
     Some(Enclosure {
+        id: around.id.clone(),
         name: around.name.clone(),
         kind: around.kind.clone(),
         tag: frame_tag(around),

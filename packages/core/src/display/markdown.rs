@@ -12,11 +12,17 @@
 //! to one, a paragraph's line to the other), a link found in plain text that markdown-it would
 //! write otherwise (`%` and two hex digits, `xn--`), a numeric character reference markdown-it
 //! takes for U+FFFD, the alt text of a picture with marks in it (markdown-it says it as written),
-//! a link's definition, `~~` between marks, a link found in plain text next to marks, a fence
+//! a link's definition, `~~` between marks, a link found in plain text next to marks (not next to
+//! brackets, a `_` inside a word or an `&` that starts no reference, and not in code), a fence
 //! closed with a tab after it, a code span over lines, a tab, a line of dashes under a paragraph
 //! where there may be a task, a quote beside an indented line, a link's destination after a line
 //! break, a backslash at a line's end before a block, a backslash alone on its line, a list item
 //! whose text starts as code. `js/__tests__/display.spec.ts` compares both on generated Markdown.
+//!
+//! For a live picture the lines come with their links (`said_lines`), and more is "not ported": a
+//! link to a host in other letters or next to a sign the core does not know (`links.rs`), and one
+//! that could run code whose address has marks in it: markdown-it says such a link as written.
+//! `js/__tests__/picture.spec.ts` compares those.
 
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
@@ -56,23 +62,11 @@ pub(crate) fn unread(text: &str) -> Option<&'static str> {
     if text.contains('|') {
         return Some("a pipe, which may make a table");
     }
-    // A link markdown-it finds in plain text takes marks next to it into its text, as written.
-    for run in text.split(char::is_whitespace) {
-        // A link's own destination, `](…)`, is no text for one to be found in.
-        let mut lower = run.to_lowercase();
-        let mut from = 0;
-        while let Some(at) = lower[from..].find("](").map(|at| from + at) {
-            // Only a destination closed: an open one is text.
-            if let Some(end) = lower[at..].find(')') {
-                lower.replace_range(at + 1..at + end + 1, "");
-            }
-            from = at + 1;
-        }
-        let run = lower.as_str();
-        let link = lower.contains("://") || lower.contains("www.") || lower.contains('@');
-        if link && run.contains(['*', '_', '~', '[', ']', '(', ')', '<', '>', '&', '`', '\\']) {
-            return Some("a link found in plain text next to marks");
-        }
+    // A link markdown-it finds in plain text takes marks next to it into its text, as written; in
+    // code it finds none.
+    let beside_marks = |text: &str| text.split(char::is_whitespace).any(link_beside_marks);
+    if beside_marks(text) && beside_marks(&without_code(text)) {
+        return Some("a link found in plain text next to marks");
     }
     // A link's definition: markdown-it may take the line after it for its title.
     if text.contains("]:") {
@@ -174,6 +168,66 @@ pub(crate) fn unread(text: &str) -> Option<&'static str> {
     None
 }
 
+/// Whether there may be a link in a word of plain text, and marks next to it.
+fn link_beside_marks(word: &str) -> bool {
+    // A link's own destination, `](…)`, is no text for one to be found in.
+    let mut lower = word.to_lowercase();
+    let mut from = 0;
+    while let Some(at) = lower[from..].find("](").map(|at| from + at) {
+        // Only a destination closed: an open one is text.
+        if let Some(end) = lower[at..].find(')') {
+            lower.replace_range(at + 1..at + end + 1, "");
+        }
+        from = at + 1;
+    }
+    let link = lower.contains("://") || lower.contains("www.") || lower.contains('@');
+    link && marked(&lower)
+}
+
+/// A text with "`" for each stretch of code in it.
+fn without_code(text: &str) -> String {
+    let mut said = String::with_capacity(text.len());
+    let mut from = 0;
+    let mut block = false;
+    for (event, range) in Parser::new_ext(text, Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
+        match event {
+            Event::Start(Tag::CodeBlock(_)) => block = true,
+            Event::End(TagEnd::CodeBlock) => block = false,
+            Event::Text(_) if block => {}
+            Event::Code(_) => {}
+            _ => continue,
+        }
+        if block || matches!(event, Event::Code(_)) {
+            said.push_str(text.get(from..range.start).unwrap_or(""));
+            said.push('`');
+            from = from.max(range.end);
+        }
+    }
+    said.push_str(&text[from..]);
+    said
+}
+
+/// Whether a word has a sign in it that may be Markdown's: not a `_` inside a word, an `&` that
+/// starts no character reference, or brackets without a link.
+fn marked(word: &str) -> bool {
+    if word.contains(['*', '~', '[', ']', '<', '>', '`', '\\']) {
+        return true;
+    }
+    if word
+        .split_once('&')
+        .is_some_and(|(_, rest)| rest.contains(';'))
+    {
+        return true;
+    }
+    let bytes = word.as_bytes();
+    let letter = |at: Option<usize>| {
+        at.and_then(|at| bytes.get(at))
+            .is_some_and(u8::is_ascii_alphanumeric)
+    };
+    word.match_indices('_')
+        .any(|(at, _)| !letter(at.checked_sub(1)) || !letter(Some(at + 1)))
+}
+
 /// The code points of the numeric character references in a text: `&#123;`, `&#x7B;`.
 fn numeric_references(text: &str) -> impl Iterator<Item = u32> + '_ {
     text.match_indices("&#").filter_map(move |(at, _)| {
@@ -238,15 +292,114 @@ pub(crate) fn task_box(source: &str) -> Option<&'static str> {
     }
 }
 
+/// A link in a line of text (`TextLink`): its bytes and its address.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Link {
+    pub from: usize,
+    pub to: usize,
+    pub href: String,
+}
+
+/// A line of text and the links in it (`SaidLine`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Said {
+    pub text: String,
+    pub links: Vec<Link>,
+}
+
+impl Said {
+    fn plain(text: &str) -> Said {
+        Said {
+            text: text.to_string(),
+            links: Vec::new(),
+        }
+    }
+
+    /// `partOfLine`: the part of a line between two of its bytes, with what of its links lies in it.
+    pub(crate) fn part(&self, from: usize, to: usize) -> Said {
+        Said {
+            text: self.text[from..to].to_string(),
+            links: self
+                .links
+                .iter()
+                .map(|link| Link {
+                    from: link.from.max(from) - from,
+                    to: link.to.min(to).saturating_sub(from),
+                    href: link.href.clone(),
+                })
+                .filter(|link| link.from < link.to)
+                .collect(),
+        }
+    }
+
+    /// `joinedLines`: lines one after the other in one, with `between` between them.
+    pub(crate) fn joined(lines: &[Said], between: &str) -> Said {
+        let mut joined = Said::default();
+        for (at, line) in lines.iter().enumerate() {
+            if at > 0 {
+                joined.text.push_str(between);
+            }
+            let start = joined.text.len();
+            joined.links.extend(line.links.iter().map(|link| Link {
+                from: link.from + start,
+                to: link.to + start,
+                href: link.href.clone(),
+            }));
+            joined.text.push_str(&line.text);
+        }
+        joined
+    }
+
+    /// Its own lines, by its `\n`.
+    fn lines(&self) -> Vec<Said> {
+        let mut from = 0;
+        self.text
+            .split('\n')
+            .map(|line| {
+                let part = self.part(from, from + line.len());
+                from += line.len() + 1;
+                part
+            })
+            .collect()
+    }
+
+    /// Without the blanks at its ends.
+    fn trimmed(self) -> Said {
+        let trimmed = crate::js::trim(&self.text);
+        if trimmed.len() == self.text.len() {
+            return self;
+        }
+        let from = self.text.len() - self.text.trim_start_matches(crate::js::is_space).len();
+        self.part(from, from + trimmed.len())
+    }
+}
+
 /// `plainLines`: a Markdown text as plain lines, without its marks; `Err` with why for a text
 /// the core does not read as the reference does yet.
 pub fn plain_lines(text: &str) -> Result<Vec<String>, &'static str> {
+    let lines = said_lines(text, false)?;
+    Ok(lines.into_iter().map(|line| line.text).collect())
+}
+
+/// `saidLines`: a Markdown text as plain lines, without its marks but, where they are asked for,
+/// with its links, written and found in plain text; `Err` with why for a text the core does not
+/// read as the reference does yet.
+pub(crate) fn said_lines(text: &str, with_links: bool) -> Result<Vec<Said>, &'static str> {
     if let Some(why) = unread(text) {
         return Err(why);
     }
-    let mut lines: Vec<String> = Vec::new();
-    // The text of the inline run being read (markdown-it's `inline` token), none outside one.
+    let mut lines: Vec<Said> = Vec::new();
+    // The text of the inline run being read (markdown-it's `inline` token), none outside one, the
+    // links written in it so far, where its plain text is cut, and where it is in the source.
     let mut said: Option<String> = None;
+    let mut links: Vec<Link> = Vec::new();
+    let mut cuts: Vec<Cut> = Vec::new();
+    let mut source = 0..0;
+    // Where the link being read starts in the run, and its address; none for one that could run
+    // code, which markdown-it leaves as it is written.
+    let mut open: Option<(usize, Option<String>)> = None;
+    // Where in the source the last thing read inside the run ended.
+    let mut read = 0usize;
     // The text of the code block being read, none outside one.
     let mut code: Option<String> = None;
     // Where a picture starts in the source, and how deep in pictures the reading is.
@@ -257,10 +410,22 @@ pub fn plain_lines(text: &str) -> Result<Vec<String>, &'static str> {
     let mut place = Place::Elsewhere;
     // How much of a task's mark is still to be left out of the text.
     let mut skip = 0usize;
-    let flush = |said: &mut Option<String>, lines: &mut Vec<String>| {
-        if let Some(text) = said.take() {
-            lines.extend(text.split('\n').map(str::to_string));
+    let flush = |said: &mut Option<String>,
+                 links: &mut Vec<Link>,
+                 cuts: &mut Vec<Cut>,
+                 source: &std::ops::Range<usize>,
+                 lines: &mut Vec<Said>|
+     -> Result<(), &'static str> {
+        let mut links = std::mem::take(links);
+        let cuts = std::mem::take(cuts);
+        let Some(run) = said.take() else {
+            return Ok(());
+        };
+        if with_links {
+            find_links(&run, &cuts, &text[source.clone()], &mut links)?;
         }
+        lines.extend(Said { text: run, links }.lines());
+        Ok(())
     };
     for (event, range) in Parser::new_ext(text, Options::ENABLE_STRIKETHROUGH).into_offset_iter() {
         let inline = code.is_none()
@@ -293,6 +458,7 @@ pub fn plain_lines(text: &str) -> Result<Vec<String>, &'static str> {
         };
         if inline && said.is_none() {
             said = Some(String::new());
+            source = range.clone();
             // markdown-it's task rule: the first run of a list item's paragraph, starting with a
             // box. An escaped bracket is none: its text starts after the backslash.
             let escaped = text[..range.start].ends_with('\\');
@@ -301,6 +467,12 @@ pub fn plain_lines(text: &str) -> Result<Vec<String>, &'static str> {
                 skip = 4;
             }
         }
+        if inline {
+            source.end = source.end.max(range.end);
+        }
+        let length = |said: &Option<String>| said.as_ref().map_or(0, String::len);
+        // Whether what is read stands in a link's own words, where no other is looked for.
+        let linked = matches!(open, Some((_, Some(_))));
         if images > 0 {
             // Inside a picture: its alt text is said as written, read below at its end.
             match event {
@@ -310,37 +482,109 @@ pub fn plain_lines(text: &str) -> Result<Vec<String>, &'static str> {
                     if images == 0 {
                         let start = image.take().unwrap_or(range.start);
                         let alt = alt_as_written(&text[start..range.end])?;
+                        let from = length(&said);
                         push_text(&mut said, &mut skip, &alt);
+                        if !linked {
+                            cuts.push(Cut::over(from, length(&said)));
+                        }
+                        read = range.end;
                     }
                 }
                 _ => {}
             }
             continue;
         }
+        // A sign written as `\*` or `&amp;` is a text of its own to markdown-it, and so is any
+        // other character after a backslash, with that.
+        let written = &text[range.clone()];
+        let escaped = text[..range.start].ends_with('\\') && read != range.start;
+        if inline && !matches!(event, Event::Start(_) | Event::End(TagEnd::Link)) {
+            read = range.end;
+        }
         match event {
             Event::Text(t) => match code.as_mut() {
                 Some(code) => code.push_str(&t),
-                None => push_text(&mut said, &mut skip, &t),
+                None => {
+                    push_text(&mut said, &mut skip, &t);
+                    if !linked {
+                        // Of a task's mark a part is no longer in the run.
+                        let end = length(&said);
+                        let at = |i: usize| (end + i).checked_sub(t.len());
+                        let reference = written.starts_with('&') && written != &*t;
+                        cuts.extend(signs(&t, reference, escaped).into_iter().filter_map(
+                            |(from, to)| {
+                                Some(Cut {
+                                    from: at(from)?,
+                                    to: at(to)?,
+                                    sign: true,
+                                })
+                            },
+                        ));
+                    }
+                }
             },
             // markdown-it takes the blanks at the start of a paragraph's line off before it reads
             // a code span over lines.
             Event::Code(_) if text[range.clone()].contains('\n') => {
                 return Err("a code span over lines");
             }
-            Event::Code(t) => push_text(&mut said, &mut skip, &t),
+            Event::Code(t) => {
+                let from = length(&said);
+                push_text(&mut said, &mut skip, &t);
+                if !linked {
+                    cuts.push(Cut::over(from, length(&said)));
+                }
+            }
             Event::SoftBreak | Event::HardBreak => push_text(&mut said, &mut skip, "\n"),
-            Event::Start(Tag::Image { .. }) => {
+            Event::Start(Tag::Image { dest_url, .. }) => {
+                if matches!(super::links::written(&dest_url), Ok(None)) {
+                    return Err("a picture that could run code");
+                }
                 images = 1;
                 image = Some(range.start);
             }
+            Event::Start(Tag::Link { dest_url, .. }) => {
+                let href = match super::links::written(&dest_url) {
+                    Err(why) if with_links => return Err(why),
+                    Err(_) => Some(String::new()),
+                    Ok(href) => href,
+                };
+                if href.is_none() {
+                    push_text(&mut said, &mut skip, "[");
+                }
+                open = Some((length(&said), href));
+                read = range.start + 1;
+            }
+            Event::End(TagEnd::Link) => {
+                let Some((from, href)) = open.take() else {
+                    continue;
+                };
+                let to = length(&said);
+                let Some(href) = href else {
+                    let rest = &text[read..range.end];
+                    let plain = |c: char| c.is_ascii_alphanumeric() || " .,:;()-+=%?!'".contains(c);
+                    if !rest
+                        .strip_prefix(']')
+                        .is_some_and(|rest| rest.chars().all(plain))
+                    {
+                        return Err("a link that could run code");
+                    }
+                    push_text(&mut said, &mut skip, rest);
+                    continue;
+                };
+                cuts.push(Cut::over(from, to));
+                if with_links && from < to && !href.is_empty() {
+                    links.push(Link { from, to, href });
+                }
+            }
             Event::Start(Tag::CodeBlock(_)) => {
-                flush(&mut said, &mut lines);
+                flush(&mut said, &mut links, &mut cuts, &source, &mut lines)?;
                 code = Some(String::new());
             }
             Event::End(TagEnd::CodeBlock) => {
                 let content = code.take().unwrap_or_default();
                 let content = content.strip_suffix('\n').unwrap_or(&content);
-                lines.extend(content.split('\n').map(str::to_string));
+                lines.extend(content.split('\n').map(Said::plain));
             }
             Event::Html(_) | Event::InlineHtml(_) => return Err("HTML"),
             Event::FootnoteReference(_)
@@ -349,16 +593,108 @@ pub fn plain_lines(text: &str) -> Result<Vec<String>, &'static str> {
             | Event::TaskListMarker(_) => {
                 return Err("what markdown-it does not read");
             }
-            Event::Start(_) | Event::End(_) if !inline => flush(&mut said, &mut lines),
+            Event::Start(_) | Event::End(_) if !inline => {
+                flush(&mut said, &mut links, &mut cuts, &source, &mut lines)?;
+            }
+            // A mark: `*`, `**` or `~~`.
+            Event::Start(_) | Event::End(_) if !linked => {
+                cuts.push(Cut::over(length(&said), length(&said)));
+            }
             _ => {}
         }
     }
-    flush(&mut said, &mut lines);
+    flush(&mut said, &mut links, &mut cuts, &source, &mut lines)?;
     Ok(lines
-        .iter()
-        .map(|line| crate::js::trim(line).to_string())
-        .filter(|line| !line.is_empty())
+        .into_iter()
+        .map(Said::trimmed)
+        .filter(|line| !line.text.is_empty())
         .collect())
+}
+
+/// Where the plain text of a run is cut: no link found in it goes over one, nor into what it holds,
+/// a link's own words, code, a picture's; or nothing, where a mark stands.
+struct Cut {
+    from: usize,
+    to: usize,
+    /// A sign written as `\*` or `&amp;`: what looks like a link right after it is none.
+    sign: bool,
+}
+
+impl Cut {
+    fn over(from: usize, to: usize) -> Cut {
+        Cut {
+            from,
+            to,
+            sign: false,
+        }
+    }
+}
+
+/// The links found in the plain text of a run besides those written in it, in their order: in each
+/// stretch between two cuts by itself. `source`: the run as it is written, in which markdown-it
+/// looks first: where it finds none there, it looks no further than for `://`.
+fn find_links(
+    text: &str,
+    cuts: &[Cut],
+    source: &str,
+    links: &mut Vec<Link>,
+) -> Result<(), &'static str> {
+    if !text.contains("//") && !text.contains('@') {
+        return Ok(());
+    }
+    let mut looks: Option<bool> = None;
+    let mut from = 0;
+    let mut after_sign = false;
+    for cut in cuts.iter().chain([&Cut::over(text.len(), text.len())]) {
+        if cut.from > from {
+            for found in super::links::links_in(&text[from..cut.from])? {
+                if !found.schemed {
+                    if after_sign && found.from == 0 {
+                        continue;
+                    }
+                    let looked = match looks {
+                        Some(looked) => looked,
+                        None => super::links::any_in(source)?,
+                    };
+                    looks = Some(looked);
+                    if !looked {
+                        continue;
+                    }
+                }
+                links.push(Link {
+                    from: from + found.from,
+                    to: from + found.to,
+                    href: found.href,
+                });
+            }
+        }
+        from = from.max(cut.to);
+        after_sign = cut.sign;
+    }
+    links.sort_by_key(|link| link.from);
+    Ok(())
+}
+
+/// Where in a text read in one go the signs are that markdown-it reads each as a text of its own:
+/// all of a character reference, a character after a backslash that is said without it
+/// (`escaped`), and a backslash that is said, with the character after it but for a space.
+fn signs(text: &str, reference: bool, escaped: bool) -> Vec<(usize, usize)> {
+    if reference {
+        return vec![(0, text.len())];
+    }
+    let mut found = Vec::new();
+    let mut chars = text.char_indices();
+    if escaped && let Some((_, c)) = chars.next() {
+        found.push((0, c.len_utf8()));
+    }
+    while let Some((at, c)) = chars.next() {
+        if c == '\\'
+            && let Some((next, c)) = chars.next()
+        {
+            found.push((at, if c == ' ' { next } else { next + c.len_utf8() }));
+        }
+    }
+    found
 }
 
 /// Text into the run being read, less what is left of a task's mark.

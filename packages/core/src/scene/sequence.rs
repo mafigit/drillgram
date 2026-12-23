@@ -18,6 +18,8 @@ use super::geometry::{js_max, js_min};
 
 /// A step of the flow as a message (`FlowSequence.messages`).
 struct Told {
+    /// The step it tells.
+    step: String,
     from: String,
     to: String,
     label: String,
@@ -39,6 +41,7 @@ fn flow_sequence(ws: &Workspace, view: &View) -> Option<(Vec<String>, Vec<Told>)
                 step,
             });
             Some(Told {
+                step: step.id.clone(),
                 from,
                 to,
                 label,
@@ -69,6 +72,10 @@ fn flow_sequence(ws: &Workspace, view: &View) -> Option<(Vec<String>, Vec<Told>)
 /// A step's arrow (`SequenceMessage`): its height, its ends on the lifelines, its label's box.
 #[derive(Clone, Debug)]
 pub struct SequenceMessage {
+    /// The step of the flow, and the participants it runs between.
+    pub id: String,
+    pub from: String,
+    pub to: String,
     pub label: String,
     pub reply: bool,
     pub y: f64,
@@ -80,6 +87,8 @@ pub struct SequenceMessage {
 /// A lifeline down from a participant's card.
 #[derive(Clone, Debug)]
 pub struct Lifeline {
+    /// The participant.
+    pub id: String,
     pub x: f64,
     pub top: f64,
     pub bottom: f64,
@@ -220,6 +229,9 @@ fn sequence_layout(
         y += size.height + OVER;
         let (x1, x2) = (middle[a], middle[b]);
         laid.push(SequenceMessage {
+            id: m.step,
+            from: m.from,
+            to: m.to,
             label: m.label,
             reply: m.reply,
             y,
@@ -241,6 +253,7 @@ fn sequence_layout(
         .iter()
         .enumerate()
         .map(|(i, p)| Lifeline {
+            id: p.id.clone(),
             x: middle[i],
             top: p.size.height,
             bottom: end,

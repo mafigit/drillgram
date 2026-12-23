@@ -83,3 +83,23 @@ export function wrap(text: string, width: number, most: number, font: string, me
   kept[most - 1] = truncate(`${kept[most - 1]} ${lines[most]}`, width, font, measure)
   return kept
 }
+
+/** What is drawn of a text in its room: a line of it, and all it says where the line is cut short. */
+export interface Cut {
+  text: string
+  full?: string
+}
+
+/** A text cut to a width (`truncate`), and what it says in full where it was. */
+export function cut(text: string, width: number, font: string, measure: Measure): Cut {
+  const drawn = truncate(text, width, font, measure)
+  return drawn === text ? { text } : { text: drawn, full: text }
+}
+
+/** A text broken into lines (`wrap`), all of it said in full by the last one where that is cut. */
+export function wrapped(text: string, width: number, most: number, font: string, measure: Measure): Cut[] {
+  const lines = wrap(text, width, most, font, measure)
+  const letters = (said: string) => said.replace(/\s/g, '')
+  const whole = letters(lines.join('')) === letters(text)
+  return lines.map((line, at) => (whole || at < lines.length - 1 ? { text: line } : { text: line, full: text }))
+}

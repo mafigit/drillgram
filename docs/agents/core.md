@@ -166,6 +166,9 @@ it (0.4 s on slow 4G) and takes 3.4 s, so it would have to be made with the buil
    the core's own widths, on every view of the scene corpus and a seeded sample with the
    engine's routes, and the rounds with the client on texts in scripts and emoji Geist does not
    draw.
+10. `js/__tests__/picture.spec.ts`: a view as a live canvas paints it (#119, below) against
+   apps/web's `pictureOfView` live, on every view of the scene corpus, on cases made by hand and on
+   generated links.
 10. `js/__tests__/session.spec.ts` and `session.*.spec.ts`, a file for the tools of a kind, so that
    Vitest runs them side by side and shares them out between CI's jobs; what they share is in
    `sessionWorld.ts` (both sessions, a call made in both, a run of families) and
@@ -1433,7 +1436,7 @@ unless left out:
 | | `cargo build …` | In it | whole | gzip | brotli |
 |---|---|---|---|---|---|
 | `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 2.04 MB | 618 kB | 458 kB |
-| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.08 MB | 3,011 kB | |
+| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 11.04 MB | 3,308 kB | |
 
 The small one is what the web app is to load at once when it runs on the core (stage 3). It has a
 budget (`js/__tests__/small.spec.ts`: 645 kB with gzip, 2,090 whole, which also keeps it below the 2
@@ -1589,7 +1592,7 @@ Markdown is read with `pulldown-cmark` (MIT, no default features), not markdown-
 CommonMark alike but in corners, so `markdown.rs` answers "not ported" for what it does not read as
 markdown-it does (its head says which: HTML and autolinks, pipes, as markdown-it's tables are not
 GFM's, tabs, runs of `~` other than two and `~~` between marks, setext-like lines, links found in
-plain text next to marks or that markdown-it would decode, a link's definition, entities
+plain text next to marks (not in code) or that markdown-it would decode, a link's definition, entities
 markdown-it takes for U+FFFD, a picture's alt text with marks, corners of nested lists and quotes).
 A drawing that holds such a text answers `unported`.
 
@@ -1609,6 +1612,54 @@ and broken, SysML's event occurrences on a sequence view (its messages', those i
 nested boxes declare), an inline interaction's message lines, more than it has room for, one cut;
 each of them measured by the core too, against the reference fed the core's widths. Markdown is compared on 60,000 generated texts (pieces plain
 and marked, blocks whole, now and then one the core does not read), above a floor of compared.
+
+## The picture of a live canvas (#116, #119)
+
+What the web's canvas is to be painted from once it leaves Vue Flow: the display list's items, but
+in pieces that say what they belong to, and with what only a canvas shows. The reference is
+`pictureOfView` (apps/web `scene/picture.ts`), the core's `src/display/picture.rs`. Nothing paints
+from it yet. Through the boundary as `picture` (`js/index.ts`: `pictureOf`), asked as
+`display_list` is, both measures alike. The export's list is made by the same painters
+(`Drawing.live` unset) and says none of it.
+
+- **A piece** is what one thing of the view draws: `id`, its own in the picture and the same after
+  a change (`card:shop`, `line:c3`), `of` what it is (`PieceOf`: card, port, note, line, frame line,
+  tether, frame, enclosing, group, fragment, lifeline, activation, destroyed, event, message,
+  timeline, constraint, axis, stateChange), `thing` the id in the workspace, `name` for who does not
+  see it, `box` the room it paints, `rect` the thing itself, the `handles`, `faded`, `data` for the
+  journeys, and its `items`, in the view's own coordinates. Pieces come from back to front.
+- **An item** says its `part` of the piece (title, type, text, label, compartment, figure, icon,
+  pin, open, origin, …), a text its `width`, its whole text (`full`) where it is cut, and its
+  `links` (from, to, x, width, href).
+- **Links** are those markdown-it writes and finds (`links.rs`, by its rules in our own words). It
+  looks for them in each stretch of plain text by itself (an entity, an escape, a mark ends one),
+  and but for `://` only where the source of the block has what looks like one. What the core does
+  not know for sure it refuses, and with it the whole picture: a host in other letters (punycode),
+  a sign next to a link of which it does not know the kind, and what a display list refuses.
+
+What today's cards and lines show (`ObjectNode.vue`, `ConnectionEdge.vue`), and where it is:
+
+| In the picture | Stays an overlay in the page |
+|---|---|
+| All the export draws: outlines, names, types, texts, compartments, icons, figures, badges, ends, labels | The tools over a card, its "More" menu, the colour picker |
+| The coloured icon of a card's kind (`kind_chip`), the magnifier where it opens with how many parts it has (`open_sign`) | The forms: a name, a text, a label being written |
+| Where a gathered card is from (`source_line`), an icon nobody has a picture of (`missing_icon`), "No columns yet" (`empty_table`) | The grips to resize, the handle to connect, "make it a box" |
+| A card kept as drawn (`kept_as_drawn`), a note as its text alone, the pin of a stuck one | The press on a pin, the count of decisions (J101), the hints' marks (J87), the ring of an agent's change |
+| Ink on paper: a filled card's texts in the note's ink in every theme; a container seen through | The dots running along a line, a line's or label's look under the pointer, selected or far out |
+| The points where a state changes, a message's open or filled head | The × and menu of a frame, an empty frame's hint, the guides while dragging |
+| | The key, the title, what is left off, the overview map |
+
+Drawn otherwise than today, to be decided before the canvas is painted from it: bold, lists and
+code in a card's text are plain lines, as in the export; a group's name and frame lie under the
+lines. The names enlarged far out are to be levels of detail instead.
+
+`js/__tests__/picture.spec.ts`: every view of the scene corpus, two in three with boxes hidden, a
+perspective, a lock, routes and icons varied, each drawn from a stream seeded by the view itself, so
+that a new test case of the model moves no other's draws; floors at about half of what ran for each
+kind of piece. Then `PICTURE_CASES` (apps/web `scene/__tests__/pictureCases.ts`), for the corpus has
+hardly any of what is new, measured by the core too, and links on 20,000 generated texts (600,000
+once, without a difference). `pictureFaults` holds for every picture whatever it shows: no id twice,
+every text with its width and its links inside it, everything painted within its piece's room.
 
 ## Porting a family of events
 

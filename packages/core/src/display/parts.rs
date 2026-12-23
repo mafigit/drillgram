@@ -70,6 +70,7 @@ pub(crate) fn interaction_items(
                         n(y + 12.0),
                         n(y)
                     ))
+                    .part("operator")
                     .fill(token("canvas")),
                 ),
                 Item::raw_text(
@@ -82,6 +83,7 @@ pub(crate) fn interaction_items(
                         weight: Some(600.0),
                     },
                 )
+                .part("operator")
                 .fill(token("foreground"))
                 .middle(),
             ];
@@ -95,6 +97,7 @@ pub(crate) fn interaction_items(
                         Some(500.0),
                         token("foreground"),
                     )
+                    .part("text")
                     .anchor("middle"),
                 );
             }
@@ -114,14 +117,17 @@ pub(crate) fn interaction_items(
                     operand.guard.as_deref().filter(|g| !g.is_empty()),
                     &operand.guard_box,
                 ) {
-                    items.push(label(
-                        at.x,
-                        at.y + at.height / 2.0,
-                        format!("[{guard}]"),
-                        12.0,
-                        None,
-                        token("foreground"),
-                    ));
+                    items.push(
+                        label(
+                            at.x,
+                            at.y + at.height / 2.0,
+                            format!("[{guard}]"),
+                            12.0,
+                            None,
+                            token("foreground"),
+                        )
+                        .part("guard"),
+                    );
                 }
             }
             Item::group(items).data("fragment", operator)
@@ -169,7 +175,8 @@ pub(crate) fn interaction_items(
                     12.0,
                     None,
                     MUTED,
-                ),
+                )
+                .part("title"),
             ])
             .data("event-occurrence", name),
         );
@@ -231,6 +238,7 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
             for level in &band.levels {
                 items.push(
                     Item::path(format!("M{} {}H{}", n(axis.x1), n(level.y), n(axis.x2)))
+                        .part("level")
                         .stroke(token("border"))
                         .dash("2 4"),
                 );
@@ -243,6 +251,7 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
                         None,
                         MUTED,
                     )
+                    .part("level")
                     .anchor("end"),
                 );
             }
@@ -262,6 +271,7 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
             for value in &band.values {
                 items.push(
                     Item::path(value_path(value))
+                        .part("value")
                         .fill(token("card"))
                         .stroke(token("foreground"))
                         .stroke_width(1.5),
@@ -275,6 +285,7 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
                         None,
                         token("foreground"),
                     )
+                    .part("value")
                     .anchor("middle"),
                 );
             }
@@ -319,6 +330,7 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
                     None,
                     MUTED,
                 )
+                .part("text")
                 .anchor("middle"),
             ])
             .data("time-constraint", ""),
@@ -334,7 +346,9 @@ pub(crate) fn timing_items(drawing_of: &SceneTiming) -> Vec<Item> {
             Item::path(format!("M{} {}V{}", n(tick.x), n(axis.y), n(axis.y + 5.0))).stroke(MUTED),
         );
         axis_items.push(
-            label(tick.x, axis.y + 14.0, tick.label.clone(), 11.0, None, MUTED).anchor("middle"),
+            label(tick.x, axis.y + 14.0, tick.label.clone(), 11.0, None, MUTED)
+                .part("label")
+                .anchor("middle"),
         );
     }
     items.push(Item::group(axis_items).data("time-axis", ""));

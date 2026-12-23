@@ -16,7 +16,7 @@ use super::signs::{
     LabelBox, assembly_sign, sysml_dashed, sysml_ends, sysml_flow_marks, truthy, uml_dashed,
     uml_ends,
 };
-use super::{Arrowhead, Bounds, Drawing, Item, MUTED, Paint, kind_token, text, token};
+use super::{Arrowhead, Bounds, Drawing, Item, MUTED, Paint, kind_token, text, text_cut, token};
 
 /// How each line style is dashed (`LINE_DASHES`, J85).
 pub(crate) fn line_dashes(style: &str) -> Option<&'static str> {
@@ -81,14 +81,19 @@ fn end_fill(fill: Option<&str>, colour: &Paint) -> Paint {
     }
 }
 
+/// The parts the two ends of a line are, in the order its ends come.
+const SIDES: [&str; 2] = ["source", "target"];
+
 /// `umlEndMarks`: the ends of a UML relationship (issue #41) and its multiplicity and role
 /// beside each end, edged with the canvas.
 fn uml_end_marks(uml: &Value, c: &SceneConnector, colour: &Paint) -> Vec<Item> {
     let mut items = Vec::new();
-    for end in uml_ends(uml, &c.points) {
+    // The source's end first, then the target's.
+    for (end, side) in uml_ends(uml, &c.points).into_iter().zip(SIDES) {
         if let Some(path) = end.path {
             items.push(
                 Item::path(path)
+                    .part(side)
                     .data("uml-end", end.mark)
                     .fill(end_fill(end.fill, colour))
                     .stroke(colour.clone())
@@ -99,6 +104,7 @@ fn uml_end_marks(uml: &Value, c: &SceneConnector, colour: &Paint) -> Vec<Item> {
         for said in end.texts {
             let mut item = text(said.x, said.y, said.text, 11.0, 400.0, token("foreground"))
                 .anchor(said.anchor)
+                .part(side)
                 .data("uml-end-text", "")
                 .stroke(token("canvas"))
                 .stroke_width(3.0)
@@ -117,6 +123,7 @@ fn sysml_end_marks(sysml: &Value, c: &SceneConnector, colour: &Paint) -> Vec<Ite
         .into_iter()
         .map(|mark| {
             Item::path(mark.path)
+                .part("flow")
                 .data("sysml-flow", mark.kind)
                 .data("direction", mark.direction)
                 .fill(colour.clone())
@@ -125,7 +132,7 @@ fn sysml_end_marks(sysml: &Value, c: &SceneConnector, colour: &Paint) -> Vec<Ite
                 .join_round()
         })
         .collect();
-    for end in sysml_ends(sysml, &c.points) {
+    for (end, side) in sysml_ends(sysml, &c.points).into_iter().zip(SIDES) {
         let Some(path) = end.path else {
             continue;
         };
@@ -145,7 +152,7 @@ fn sysml_end_marks(sysml: &Value, c: &SceneConnector, colour: &Paint) -> Vec<Ite
                     .join_round(),
             );
         }
-        items.push(Item::group(parts).data("sysml-end", end.mark));
+        items.push(Item::group(parts).part(side).data("sysml-end", end.mark));
     }
     items
 }
@@ -215,6 +222,7 @@ pub(crate) fn connector(c: &SceneConnector, drawing: &Drawing) -> Vec<Item> {
                     .stroke(colour.clone())
                     .stroke_width(1.5),
             ])
+            .part("joint")
             .data("uml-assembly", ""),
         );
     }
@@ -224,17 +232,21 @@ pub(crate) fn connector(c: &SceneConnector, drawing: &Drawing) -> Vec<Item> {
     let at = c.label_at.expect("a label has its place");
     items.push(
         Item::rect(b.x, b.y, b.width, b.height)
+            .part("label")
             .r(LABEL_RADIUS)
             .fill(token("canvas")),
     );
-    items.push(text(
-        at.x,
-        at.y,
-        c.label.clone().unwrap_or_default(),
-        12.0,
-        500.0,
-        token("foreground"),
-    ));
+    items.push(
+        text(
+            at.x,
+            at.y,
+            c.label.clone().unwrap_or_default(),
+            12.0,
+            500.0,
+            token("foreground"),
+        )
+        .part("label"),
+    );
     items
 }
 
@@ -258,10 +270,11 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
         .stroke_width(2.0)
         .dash("6 4"),
         Item::rect(x, y - 12.0, 24.0, 24.0)
+            .part("kind")
             .r(8.0)
             .fill(colour.clone())
             .fill_opacity(0.14),
-        kind_icon(&frame.kind, x + 5.0, y - 7.0, 14.0, colour),
+        kind_icon(&frame.kind, x + 5.0, y - 7.0, 14.0, colour).part("kind"),
         text(
             x + 32.0,
             y,
@@ -270,6 +283,7 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
             600.0,
             token("foreground"),
         )
+        .part("title")
         .anchor("start"),
         text(
             x + 32.0 + name_width + 8.0,
@@ -279,6 +293,7 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
             400.0,
             MUTED,
         )
+        .part("type")
         .anchor("start"),
     ];
     // A deployment node's instance count after its kind (J84).
@@ -292,6 +307,7 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
                 600.0,
                 MUTED,
             )
+            .part("instances")
             .anchor("start"),
         );
     }
@@ -363,29 +379,33 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
     };
     let mut items = vec![outline];
     if let Some(icon) = icon {
-        items.push(Item::image(&icon, frame.x + 6.0, frame.y + 6.0, 24.0, 24.0));
+        let mut image = Item::image(&icon, frame.x + 6.0, frame.y + 6.0, 24.0, 24.0).part("icon");
+        image.title = drawing.live.map(|title| title(&icon));
+        items.push(image);
     }
     items.push(
-        text(
+        text_cut(
             x,
             y,
-            drawing.truncate(&frame.name, room, Role::GroupName),
+            drawing.cut(&frame.name, room, Role::GroupName),
             12.0,
             600.0,
             ink,
         )
+        .part("title")
         .anchor("start"),
     );
     if let Some(kind) = frame.group_type.as_deref().filter(|t| !t.is_empty()) {
         items.push(
-            text(
+            text_cut(
                 x,
                 y + 13.0,
-                drawing.truncate(&format!("[{kind}]"), room, Role::Inside),
+                drawing.cut(&format!("[{kind}]"), room, Role::Inside),
                 10.0,
                 400.0,
                 MUTED,
             )
+            .part("type")
             .anchor("start"),
         );
     }
@@ -409,7 +429,7 @@ pub(crate) fn enclosing_frame(frame: &SceneEnclosing, drawing: &Drawing) -> Item
         .stroke_opacity(0.55)
         .stroke_width(2.0)
         .dash("6 4"),
-        kind_icon(&frame.kind, x, y - 7.0, 14.0, MUTED),
+        kind_icon(&frame.kind, x, y - 7.0, 14.0, MUTED).part("kind"),
         text(
             x + 22.0,
             y,
@@ -418,6 +438,7 @@ pub(crate) fn enclosing_frame(frame: &SceneEnclosing, drawing: &Drawing) -> Item
             600.0,
             token("foreground"),
         )
+        .part("title")
         .anchor("start"),
         text(
             x + 22.0 + drawing.width(&frame.name, Role::BoundaryName) + 8.0,
@@ -427,6 +448,7 @@ pub(crate) fn enclosing_frame(frame: &SceneEnclosing, drawing: &Drawing) -> Item
             400.0,
             MUTED,
         )
+        .part("type")
         .anchor("start"),
     ])
     .data("enclosing", frame.name.clone())

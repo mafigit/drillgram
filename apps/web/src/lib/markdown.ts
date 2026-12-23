@@ -49,33 +49,88 @@ export function renderMarkdown(text: string): string {
   return markdown.render(text)
 }
 
+/** A link in a line of text: its characters, `from` the first, `to` past the last, as JavaScript counts them. */
+export interface TextLink {
+  from: number
+  to: number
+  href: string
+}
+
+/** A line of text and the links in it, in their order; one that says no address is none. */
+export interface SaidLine {
+  text: string
+  links: TextLink[]
+}
+
+/** The part of a line from `from` to `to`, with what of its links lies in it. */
+export function partOfLine(line: SaidLine, from: number, to: number): SaidLine {
+  const links = line.links.map((link) => ({ from: Math.max(link.from, from) - from, to: Math.min(link.to, to) - from, href: link.href }))
+  return { text: line.text.slice(from, to), links: links.filter((link) => link.from < link.to) }
+}
+
+/** Lines one after the other in one, with `between` between them. */
+export function joinedLines(lines: readonly SaidLine[], between: string): SaidLine {
+  const joined: SaidLine = { text: '', links: [] }
+  lines.forEach((line, at) => {
+    if (at > 0) joined.text += between
+    const start = joined.text.length
+    joined.links.push(...line.links.map((link) => ({ from: link.from + start, to: link.to + start, href: link.href })))
+    joined.text += line.text
+  })
+  return joined
+}
+
+/** A line's own lines, by its `\n`. */
+function linesIn(said: SaidLine): SaidLine[] {
+  let from = 0
+  return said.text.split('\n').map((line) => {
+    const part = partOfLine(said, from, from + line.length)
+    from += line.length + 1
+    return part
+  })
+}
+
+/** A line without the blanks at its ends. */
+function trimmed(line: SaidLine): SaidLine {
+  const from = line.text.length - line.text.trimStart().length
+  return partOfLine(line, from, Math.max(from, line.text.trimEnd().length))
+}
+
+const unlinked = (text: string): SaidLine => ({ text, links: [] })
+
 /**
- * A Markdown text as plain lines, without its marks, for where nothing but text can be drawn
- * (the SVG and PNG export): one line per paragraph, heading, list item or table row.
+ * A Markdown text as plain lines, without its marks but with its links, for where nothing but text
+ * is drawn: one line per paragraph, heading, list item or table row.
  */
-export function plainLines(text: string): string[] {
-  const lines: string[] = []
-  let row: string[] | undefined
+export function saidLines(text: string): SaidLine[] {
+  const lines: SaidLine[] = []
+  let row: SaidLine[] | undefined
   for (const token of markdown.parse(text, {})) {
     if (token.type === 'tr_open') row = []
     else if (token.type === 'tr_close' && row) {
-      lines.push(row.join(' | '))
+      lines.push(joinedLines(row, ' | '))
       row = undefined
     } else if (token.type === 'fence' || token.type === 'code_block') {
-      lines.push(...token.content.replace(/\n$/, '').split('\n'))
+      lines.push(...token.content.replace(/\n$/, '').split('\n').map(unlinked))
     } else if (token.type === 'inline') {
-      const said = (token.children ?? [])
-        .map((child) => {
-          if (child.type === 'softbreak' || child.type === 'hardbreak') return '\n'
-          // The box of a task: the only HTML the rules above put in.
-          if (child.type === 'html_inline') return child.content.includes('checked') ? '☑ ' : '☐ '
-          if (child.type.endsWith('_open') || child.type.endsWith('_close')) return ''
-          return child.content
-        })
-        .join('')
-      if (row) row.push(said.replace(/\n/g, ' '))
-      else lines.push(...said.split('\n'))
+      const said: SaidLine = { text: '', links: [] }
+      let open: { from: number; href: string } | undefined
+      for (const child of token.children ?? []) {
+        if (child.type === 'link_open') open = { from: said.text.length, href: String(child.attrGet('href') ?? '') }
+        else if (child.type === 'link_close') {
+          if (open && open.href !== '' && open.from < said.text.length) said.links.push({ from: open.from, to: said.text.length, href: open.href })
+          open = undefined
+        } else if (child.type === 'softbreak' || child.type === 'hardbreak') said.text += '\n'
+        // The box of a task: the only HTML the rules above put in.
+        else if (child.type === 'html_inline') said.text += child.content.includes('checked') ? '☑ ' : '☐ '
+        else if (!child.type.endsWith('_open') && !child.type.endsWith('_close')) said.text += child.content
+      }
+      if (row) row.push({ ...said, text: said.text.replace(/\n/g, ' ') })
+      else lines.push(...linesIn(said))
     }
   }
-  return lines.map((line) => line.trim()).filter((line) => line !== '')
+  return lines.map(trimmed).filter((line) => line.text !== '')
 }
+
+/** A Markdown text as plain lines, their words alone (the SVG and PNG export). */
+export const plainLines = (text: string): string[] => saidLines(text).map((line) => line.text)

@@ -27,15 +27,15 @@ export function interactionItems(drawing: SceneInteraction, measure: Measure): {
     const items: DisplayItem[] = [
       { type: 'rect', x, y, width, height, fill: 'none', ...LINE },
       // The operator in a pentagon in the top left corner.
-      { type: 'path', d: `M${n(x)} ${n(y + 20)}H${n(x + labelWidth - 8)}L${n(x + labelWidth)} ${n(y + 12)}V${n(y)}`, fill: { token: 'canvas' }, ...LINE },
-      { type: 'text', x: x + 6, y: y + 10, text: label, font: { family: 'mono', size: 12, weight: 600 }, fill: { token: 'foreground' }, middle: true },
+      { type: 'path', part: 'operator', d: `M${n(x)} ${n(y + 20)}H${n(x + labelWidth - 8)}L${n(x + labelWidth)} ${n(y + 12)}V${n(y)}`, fill: { token: 'canvas' }, ...LINE },
+      { type: 'text', part: 'operator', x: x + 6, y: y + 10, text: label, font: { family: 'mono', size: 12, weight: 600 }, fill: { token: 'foreground' }, middle: true },
       ...(fragment.text
-        ? [{ type: 'text', x: x + width / 2, y: y + height / 2, text: fragment.text, font: { family: 'sans', size: 14, weight: 500 }, fill: { token: 'foreground' }, anchor: 'middle', middle: true } satisfies DisplayItem]
+        ? [{ type: 'text', part: 'text', x: x + width / 2, y: y + height / 2, text: fragment.text, font: { family: 'sans', size: 14, weight: 500 }, fill: { token: 'foreground' }, anchor: 'middle', middle: true } satisfies DisplayItem]
         : []),
       ...fragment.operands.flatMap((operand, i): DisplayItem[] => [
         ...(i > 0 ? [{ type: 'path', d: `M${n(x)} ${n(operand.top)}H${n(x + width)}`, ...LINE, dash: '6 4' } satisfies DisplayItem] : []),
         ...(operand.guard && operand.guardBox
-          ? [{ type: 'text', x: operand.guardBox.x, y: operand.guardBox.y + operand.guardBox.height / 2, text: `[${operand.guard}]`, font: { family: 'sans', size: 12 }, fill: { token: 'foreground' }, middle: true } satisfies DisplayItem]
+          ? [{ type: 'text', part: 'guard', x: operand.guardBox.x, y: operand.guardBox.y + operand.guardBox.height / 2, text: `[${operand.guard}]`, font: { family: 'sans', size: 12 }, fill: { token: 'foreground' }, middle: true } satisfies DisplayItem]
           : []),
       ]),
     ]
@@ -50,7 +50,7 @@ export function interactionItems(drawing: SceneInteraction, measure: Measure): {
         data: { 'event-occurrence': name },
         items: [
           { type: 'circle', cx: x, cy: y, r: 4, fill: { token: 'foreground' } },
-          { type: 'text', x: x + 6, y: y + 10, text: name, font: { family: 'sans', size: 12 }, fill: { token: 'muted-foreground' }, middle: true },
+          { type: 'text', part: 'title', x: x + 6, y: y + 10, text: name, font: { family: 'sans', size: 12 }, fill: { token: 'muted-foreground' }, middle: true },
         ],
       }),
     ),

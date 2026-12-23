@@ -14,9 +14,12 @@
 pub mod cards;
 pub mod key;
 pub mod lines;
+pub(crate) mod links;
+pub(crate) mod live_signs;
 pub mod markdown;
 pub mod notation;
 pub mod parts;
+pub mod picture;
 pub mod signs;
 pub mod text;
 
@@ -43,6 +46,9 @@ pub struct Drawing<'a> {
     pub measure: Measure<'a>,
     /// The icons the picture may draw, by name: those its reader has pictures of.
     pub icons: &'a HashSet<String>,
+    /// For a live canvas (`picture.rs`) instead of the export: with the signs only the canvas has
+    /// (`live_signs.rs`), its links, and an icon's title by its name.
+    pub(crate) live: Option<&'a dyn Fn(&str) -> String>,
     /// A card's Markdown the core does not read as the reference does yet, and why.
     unread: RefCell<Option<&'static str>>,
 }
@@ -52,17 +58,40 @@ impl<'a> Drawing<'a> {
         Drawing {
             measure,
             icons,
+            live: None,
             unread: RefCell::new(None),
         }
     }
 
-    /// `plainLines` of a card's Markdown; none where the core does not read it as the reference
-    /// does, and the drawing answers "not ported".
-    pub(crate) fn plain_lines(&self, said: &str) -> Vec<String> {
-        markdown::plain_lines(said).unwrap_or_else(|why| {
+    /// What a live canvas is painted with: also an icon's title by its name.
+    pub fn live(
+        measure: Measure<'a>,
+        icons: &'a HashSet<String>,
+        icon_title: &'a dyn Fn(&str) -> String,
+    ) -> Self {
+        Drawing {
+            live: Some(icon_title),
+            ..Drawing::new(measure, icons)
+        }
+    }
+
+    /// `saidLines` of a card's Markdown, its links with them in a live picture; none where the
+    /// core does not read it as the reference does, and the drawing answers "not ported".
+    pub(crate) fn said_lines(&self, said: &str) -> Vec<markdown::Said> {
+        markdown::said_lines(said, self.live.is_some()).unwrap_or_else(|why| {
             self.unread.borrow_mut().get_or_insert(why);
             Vec::new()
         })
+    }
+
+    /// "Not ported" where a card's Markdown is not read yet.
+    fn read(&self) -> Applied<()> {
+        match *self.unread.borrow() {
+            Some(why) => Err(NotApplied::Unported(format!(
+                "display: Markdown with {why}"
+            ))),
+            None => Ok(()),
+        }
     }
 
     /// The width of a text in a role.
@@ -130,6 +159,17 @@ pub struct Font {
     pub size: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weight: Option<f64>,
+}
+
+/// A link in a run of text (`RunLink`): its characters as JavaScript counts them, and where they
+/// stand from the run's left end.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RunLink {
+    pub href: String,
+    pub from: usize,
+    pub to: usize,
+    pub x: f64,
+    pub width: f64,
 }
 
 /// An item of the display list (`DisplayItem`): its type, what that type has, how it is painted
@@ -216,6 +256,18 @@ pub struct Item {
     pub opacity: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<IndexMap<String, String>>,
+    /// Which part of its piece it is (`Part`): only a live picture says it, as what follows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<&'static str>,
+    /// What a text says in full, where it is cut short.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full: Option<String>,
+    /// The links of a text's Markdown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub links: Option<Vec<RunLink>>,
+    /// The `data:` address of a picture a card kept as drawn holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
 }
 
 impl Item {
@@ -399,6 +451,21 @@ impl Item {
         self
     }
 
+    pub(crate) fn part(mut self, part: &'static str) -> Item {
+        self.part = Some(part);
+        self
+    }
+
+    pub(crate) fn full(mut self, full: Option<String>) -> Item {
+        self.full = full;
+        self
+    }
+
+    pub(crate) fn links(mut self, links: Vec<RunLink>) -> Item {
+        self.links = (!links.is_empty()).then_some(links);
+        self
+    }
+
     /// In the monospaced font.
     pub(crate) fn mono(mut self) -> Item {
         if let Some(font) = self.font.as_mut() {
@@ -432,6 +499,18 @@ pub(crate) fn text(
     .middle()
 }
 
+/// `text` of what is left of a text in its room, with all it says.
+pub(crate) fn text_cut(
+    x: f64,
+    y: f64,
+    cut: text::Cut,
+    size: f64,
+    weight: f64,
+    fill: Paint,
+) -> Item {
+    text(x, y, cut.text, size, weight, fill).full(cut.full)
+}
+
 /// `n`: a number rounded to hundredths, as JavaScript prints it.
 pub(crate) fn n(value: f64) -> String {
     number_string(round(value * 100.0) / 100.0)
@@ -440,6 +519,17 @@ pub(crate) fn n(value: f64) -> String {
 /// `Math.round(n * 10) / 10`.
 pub(crate) fn tenth(value: f64) -> f64 {
     round(value * 10.0) / 10.0
+}
+
+/// `asExported`: items as the export says them, without what only a live picture says.
+fn as_exported(items: &mut [Item]) {
+    for item in items {
+        item.part = None;
+        item.full = None;
+        if let Some(inner) = item.items.as_mut() {
+            as_exported(inner);
+        }
+    }
 }
 
 /// A picture (`DisplayList`): its size, title, who its custom icons are by, the arrowheads its
@@ -482,6 +572,53 @@ const NOTE_HEIGHT: f64 = 32.0;
 
 /// How a lifeline is dashed (J97).
 pub(crate) const LIFELINE_DASHES: &str = "6 5";
+
+/// `lifelineItem`: a sequence diagram's lifeline (J97), dashed, down from its card.
+fn lifeline_item(x: f64, top: f64, bottom: f64) -> Item {
+    Item::path(format!("M{} {}V{}", n(x), n(top), n(bottom)))
+        .data("lifeline", "")
+        .fill(Paint::None)
+        .stroke(MUTED)
+        .stroke_opacity(0.7)
+        .stroke_width(1.5)
+        .dash(LIFELINE_DASHES)
+}
+
+/// `tetherItems`: the line from a sticky note to what it is stuck on, with its dot.
+fn tether_items(from: Point, to: Point) -> [Item; 2] {
+    [
+        Item::path(format!(
+            "M{} {}L{} {}",
+            n(from.x),
+            n(from.y),
+            n(to.x),
+            n(to.y)
+        ))
+        .data("tether", "")
+        .fill(Paint::None)
+        .stroke(token("note-pin"))
+        .stroke_width(1.5)
+        .dash("4 4"),
+        Item::circle(to.x, to.y, 3.5).fill(token("note-pin")),
+    ]
+}
+
+/// `creditsOf`: whose the custom icons of the drawing are, and under what licence (#104): one line each.
+fn credits_of(scene: &Scene, drawing: &Drawing) -> Vec<String> {
+    let Some(custom) = &scene.custom_icons else {
+        return Vec::new();
+    };
+    let mut named: Vec<(&String, &String)> = drawing
+        .icons
+        .iter()
+        .filter_map(|name| Some((name, &custom.get(name)?.credit)))
+        .collect();
+    named.sort_by(|(a, _), (b, _)| crate::js::utf16_cmp(a, b));
+    named
+        .into_iter()
+        .map(|(name, credit)| format!("{name}: {credit}"))
+        .collect()
+}
 
 /// `displayListOf`: how a scene is drawn, the picture of a view as the export draws it. Its width
 /// and height are whole pixels. "Not ported" where a text is cut inside a surrogate pair.
@@ -589,15 +726,7 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> Applied<DisplayList>
     }
     // A sequence diagram's lifelines under its arrows (J97).
     for l in scene.lifelines.iter().flatten() {
-        diagram.push(
-            Item::path(format!("M{} {}V{}", n(l.x), n(l.top), n(l.bottom)))
-                .data("lifeline", "")
-                .fill(Paint::None)
-                .stroke(MUTED)
-                .stroke_opacity(0.7)
-                .stroke_width(1.5)
-                .dash(LIFELINE_DASHES),
-        );
+        diagram.push(lifeline_item(l.x, l.top, l.bottom));
     }
     diagram.extend(over);
     // Connectors under the cards, their labels over the lines, as on the canvas.
@@ -605,33 +734,10 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> Applied<DisplayList>
         diagram.extend(lines::connector(c, drawing));
     }
     for t in &scene.tethers {
-        diagram.push(
-            Item::path(format!(
-                "M{} {}L{} {}",
-                n(t.from.x),
-                n(t.from.y),
-                n(t.to.x),
-                n(t.to.y)
-            ))
-            .data("tether", "")
-            .fill(Paint::None)
-            .stroke(token("note-pin"))
-            .stroke_width(1.5)
-            .dash("4 4"),
-        );
-        diagram.push(Item::circle(t.to.x, t.to.y, 3.5).fill(token("note-pin")));
+        diagram.extend(tether_items(t.from, t.to));
     }
     for c in &scene.cards {
-        if c.faded.unwrap_or(false) {
-            diagram.push(
-                Item::group(cards::card(c, drawing))
-                    .data("faded", "")
-                    .opacity(0.25),
-            );
-        } else {
-            diagram.extend(cards::card(c, drawing));
-            diagram.extend(cards::perspective_badge(c, drawing));
-        }
+        diagram.extend(cards::card_items(c, drawing));
     }
 
     let mut items = vec![
@@ -676,35 +782,13 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> Applied<DisplayList>
     if let Some(key) = &key {
         items.push(key::key_box(key, MARGIN, key_top, drawing));
     }
-    // Whose the custom icons of the drawing are, and under what licence (#104): one line each.
-    let mut named: Vec<&String> = drawing
-        .icons
-        .iter()
-        .filter(|name| {
-            scene
-                .custom_icons
-                .as_ref()
-                .is_some_and(|icons| icons.contains_key(name.as_str()))
-        })
-        .collect();
-    named.sort_by(|a, b| crate::js::utf16_cmp(a, b));
-    let credits = named
-        .into_iter()
-        .map(|name| {
-            let credit = &scene.custom_icons.as_ref().expect("named above")[name.as_str()].credit;
-            format!("{name}: {credit}")
-        })
-        .collect();
-    if let Some(why) = *drawing.unread.borrow() {
-        return Err(NotApplied::Unported(format!(
-            "display: Markdown with {why}"
-        )));
-    }
+    drawing.read()?;
+    as_exported(&mut items);
     Ok(DisplayList {
         width,
         height,
         title: scene.title.clone(),
-        credits,
+        credits: credits_of(scene, drawing),
         arrowheads: lines::arrowheads_of(scene),
         items,
     })

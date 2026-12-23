@@ -1,5 +1,5 @@
 import { SELF_MESSAGE, cardSize, diagramTitle, enclosingOf, framePorts, iconSetInWords, isCommunicationView, portPlace, portSide, stickyNotes, viewTitle, ownOf } from '@drillgram/model'
-import type { BorderSide, BoxShape, DiagramLayout, DrawnBox, ElementKind, FillColour, LineColour, LineStyle, Point, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement, Workspace } from '@drillgram/model'
+import type { BorderSide, BoxShape, DiagramLayout, DrawnBox, ElementKind, FillColour, LineColour, LineStyle, Point, SvgDrawing, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement, Workspace } from '@drillgram/model'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
 import { elbow } from '../components/canvas/geometry'
 import type { Box } from '../components/canvas/geometry'
@@ -64,6 +64,17 @@ export interface SceneCard {
   portSide?: BorderSide
   /** An inline interaction of an interaction overview (J116): a line per message, drawn in its frame. */
   inlineMessages?: readonly string[]
+  // What only a live picture shows (picture.ts), from the card's data (cards.ts).
+  /** It has a next level to open. */
+  opens?: boolean
+  /** How many boxes are inside it. */
+  parts?: number
+  /** Parts of it stand in its card, over it (SysML 4/10). */
+  holds?: boolean
+  /** Gathered from other workspaces (J99): their names. */
+  linkedFrom?: string
+  /** Kept as drawn (J181): its figures. */
+  svg?: SvgDrawing
 }
 
 /** A connector, as the canvas draws it. */
@@ -299,10 +310,19 @@ export function drawnViewOf(ws: Workspace, viewId: string, input: SceneInput): D
   }
 }
 
+/** The parts of a view (`viewPartsOf`). */
+export type ViewParts = ReturnType<typeof viewPartsOf>
+
 /** The view `viewId` of `ws` as the export draws it, `ws` with that view opened. */
-export function sceneOfView(ws: Workspace, viewId: string, input: SceneInput): Scene {
-  const { reader, labelSize, routes } = input
-  const { view, sequence, interaction, timing, events, cards, lines, boxes, enclosure, groups, frame, frameLines, courses, key } = viewPartsOf(ws, viewId, input)
+export const sceneOfView = (ws: Workspace, viewId: string, input: SceneInput): Scene => sceneOfParts(ws, viewId, input, viewPartsOf(ws, viewId, input))
+
+/** The lines from the view's sticky notes to what they are stuck on (J69), each with its note. */
+export const tethersOfParts = (ws: Workspace, viewId: string, input: SceneInput, { boxes, lines }: ViewParts) => (input.reader.notesHidden ? [] : tethersOf(ws, viewId, boxes, lines, input.routes))
+
+/** The scene of a view from its parts: its cards, connectors, tethers and groups in the parts' own order. */
+export function sceneOfParts(ws: Workspace, viewId: string, input: SceneInput, parts: ViewParts): Scene {
+  const { reader, labelSize } = input
+  const { view, sequence, interaction, timing, events, cards, lines, enclosure, groups, frame, frameLines, courses, key } = parts
   const faded = perspectiveFadedOf(cards, reader.perspective)
 
   const connectors = courses.map(({ line, points, corner }): SceneConnector => {
@@ -357,7 +377,7 @@ export function sceneOfView(ws: Workspace, viewId: string, input: SceneInput): S
       customIcons: Object.fromEntries(ws.iconSets.flatMap((set) => Object.entries(set.icons).map(([name, svg]) => [`${set.prefix}:${name}`, { svg, credit: iconSetInWords(set) }]))),
     }),
     connectors,
-    tethers: (reader.notesHidden ? [] : tethersOf(ws, viewId, boxes, lines, routes)).map(({ from, to }) => ({ from, to })),
+    tethers: tethersOfParts(ws, viewId, input, parts).map(({ from, to }) => ({ from, to })),
     ...(sequence && { lifelines: sequence.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })) }),
     ...(interaction && {
       lifelines: interaction.lifelines.map(({ x, top, bottom }) => ({ x, top, bottom })),

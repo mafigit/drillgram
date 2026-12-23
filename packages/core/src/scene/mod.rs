@@ -545,9 +545,30 @@ pub fn perspective_faded_of(cards: &[ViewCard], perspective: Option<&TagGroup>) 
         .collect()
 }
 
+/// `tethersOfParts`: the lines from the view's sticky notes to what they are stuck on (J69).
+pub(crate) fn tethers_of_parts(
+    ws: &Workspace,
+    input: &SceneInput,
+    parts: &ViewParts,
+) -> Vec<frames::Tether> {
+    if input.reader.notes_hidden {
+        return Vec::new();
+    }
+    tethers_of(ws, parts.view, &parts.boxes, &parts.lines, &input.routes)
+}
+
 /// `sceneOfView`: the view `view_id` of `ws` as the export draws it, `ws` with that view opened.
 pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Applied<Scene> {
-    let parts = view_parts_of(ws, view_id, input)?;
+    Ok(scene_of_parts(
+        ws,
+        input,
+        view_parts_of(ws, view_id, input)?,
+    ))
+}
+
+/// `sceneOfParts`: the scene of a view from its parts: its cards, connectors, tethers and groups
+/// in the parts' own order.
+pub(crate) fn scene_of_parts(ws: &Workspace, input: &SceneInput, parts: ViewParts) -> Scene {
     let view = parts.view;
     let faded = perspective_faded_of(&parts.cards, input.reader.perspective.as_ref());
     let mut connectors: Vec<SceneConnector> = parts
@@ -684,18 +705,14 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
         }
         icons
     });
-    let tethers = if input.reader.notes_hidden {
-        Vec::new()
-    } else {
-        tethers_of(ws, view, &parts.boxes, &parts.lines, &input.routes)
-            .into_iter()
-            .map(|t| SceneTether {
-                from: t.from,
-                to: t.to,
-            })
-            .collect()
-    };
-    Ok(Scene {
+    let tethers = tethers_of_parts(ws, input, &parts)
+        .into_iter()
+        .map(|t| SceneTether {
+            from: t.from,
+            to: t.to,
+        })
+        .collect();
+    Scene {
         title: diagram_title(ws, view),
         file: crate::sysml_layout::view_title(ws, view),
         cards: parts
@@ -790,7 +807,7 @@ pub fn scene_of_view(ws: &Workspace, view_id: &str, input: &SceneInput) -> Appli
             .as_ref()
             .map(|k| k.meanings.clone())
             .unwrap_or_default(),
-    })
+    }
 }
 
 /// A message of a sequence or timing diagram as a connector: through its points, its label in the

@@ -1,5 +1,5 @@
 import type { TimingLayout } from '@drillgram/model'
-import type { DisplayItem, Paint } from './display'
+import type { DisplayItem, Paint, Part } from './display'
 
 // What a UML timing diagram (J115) adds to the picture (drawing.ts), as the canvas draws it
 // (canvas/TimingLayer.vue): each band with its state line and the names of its states, or its
@@ -14,8 +14,9 @@ const MUTED: Paint = { token: 'muted-foreground' }
 /** How far a value lifeline's crossing reaches in from each change. */
 export const CROSSING = 5
 
-const label = (x: number, y: number, text: string, anchor: 'start' | 'middle' | 'end', fill: Paint = { token: 'foreground' }, size = 12): DisplayItem => ({
+const label = (part: Part, x: number, y: number, text: string, anchor: 'start' | 'middle' | 'end', fill: Paint = { token: 'foreground' }, size = 12): DisplayItem => ({
   type: 'text',
+  part,
   x,
   y,
   text,
@@ -40,13 +41,13 @@ export function timingItems(drawing: SceneTiming): DisplayItem[] {
     const items: DisplayItem[] = [
       { type: 'rect', x, y, width, height, fill: 'none', stroke: { token: 'border' } },
       ...band.levels.flatMap((level): DisplayItem[] => [
-        { type: 'path', d: `M${n(drawing.axis.x1)} ${n(level.y)}H${n(drawing.axis.x2)}`, stroke: { token: 'border' }, dash: '2 4' },
-        label(level.labelBox.x + level.labelBox.width, level.y, level.state, 'end', MUTED),
+        { type: 'path', part: 'level', d: `M${n(drawing.axis.x1)} ${n(level.y)}H${n(drawing.axis.x2)}`, stroke: { token: 'border' }, dash: '2 4' },
+        label('level', level.labelBox.x + level.labelBox.width, level.y, level.state, 'end', MUTED),
       ]),
       ...(band.points.length > 1 ? [{ type: 'path', d: `M${band.points.map((p) => `${n(p.x)} ${n(p.y)}`).join('L')}`, fill: 'none', stroke: { token: 'foreground' }, strokeWidth: 2 } satisfies DisplayItem] : []),
       ...band.values.flatMap((value): DisplayItem[] => [
-        { type: 'path', d: valuePath(value), fill: { token: 'card' }, stroke: { token: 'foreground' }, strokeWidth: 1.5 },
-        label((value.x1 + value.x2) / 2, value.y + value.height / 2, value.state, 'middle'),
+        { type: 'path', part: 'value', d: valuePath(value), fill: { token: 'card' }, stroke: { token: 'foreground' }, strokeWidth: 1.5 },
+        label('value', (value.x1 + value.x2) / 2, value.y + value.height / 2, value.state, 'middle'),
       ]),
     ]
     return { type: 'group', data: { timeline: band.style }, items }
@@ -57,12 +58,12 @@ export function timingItems(drawing: SceneTiming): DisplayItem[] {
       x2 > x1
         ? { type: 'path', d: `M${n(x1)} ${n(y)}H${n(x2)}M${n(x1)} ${n(y - 4)}V${n(y + 4)}M${n(x2)} ${n(y - 4)}V${n(y + 4)}`, stroke: MUTED, strokeWidth: 1.2 }
         : { type: 'path', d: `M${n(x1 - 4)} ${n(y - 4)}L${n(x1)} ${n(y)}L${n(x1 + 4)} ${n(y - 4)}`, fill: 'none', stroke: MUTED, strokeWidth: 1.2 }
-    return { type: 'group', data: { 'time-constraint': '' }, items: [line, label((x1 + x2) / 2, constraint.labelBox.y + constraint.labelBox.height / 2, constraint.text, 'middle', MUTED)] }
+    return { type: 'group', data: { 'time-constraint': '' }, items: [line, label('text', (x1 + x2) / 2, constraint.labelBox.y + constraint.labelBox.height / 2, constraint.text, 'middle', MUTED)] }
   })
   const { axis } = drawing
   const ticks = axis.ticks.flatMap((tick): DisplayItem[] => [
     { type: 'path', d: `M${n(tick.x)} ${n(axis.y)}V${n(axis.y + 5)}`, stroke: MUTED },
-    label(tick.x, axis.y + 14, tick.label, 'middle', MUTED, 11),
+    label('label', tick.x, axis.y + 14, tick.label, 'middle', MUTED, 11),
   ])
   return [...bands, ...constraints, { type: 'group', data: { 'time-axis': '' }, items: [{ type: 'path', d: `M${n(axis.x1)} ${n(axis.y)}H${n(axis.x2)}`, stroke: MUTED, strokeWidth: 1.2 }, ...ticks] }]
 }

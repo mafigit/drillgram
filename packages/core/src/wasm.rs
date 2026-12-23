@@ -257,13 +257,14 @@ enum Labels<'m, 'c> {
     Core(&'m crate::text::Measure<'c>),
 }
 
-/// The scene a request asks for, the view opened first; the answer to send where there is none.
-fn scene_of_request(
+/// What a request asks for of a view, the view opened first; the answer to send where there is none.
+fn of_view<T>(
     workspace: &crate::model::Workspace,
     view: &str,
     given: SceneRequestInput,
     labels: Labels,
-) -> Result<crate::scene::Scene, String> {
+    asked: impl FnOnce(&crate::model::Workspace, &crate::scene::SceneInput) -> crate::event::Applied<T>,
+) -> Result<T, String> {
     let label_size = move |text: &str| match &labels {
         Labels::Given(measure) => crate::model::Size {
             width: measure.per_character * crate::js::length(text) as f64,
@@ -296,7 +297,19 @@ fn scene_of_request(
         locked: given.locked,
     };
     let opened = crate::boxes::open_view(workspace, view).map_err(not_applied)?;
-    crate::scene::scene_of_view(&opened, view, &scene_input).map_err(not_applied)
+    asked(&opened, &scene_input).map_err(not_applied)
+}
+
+/// The scene a request asks for, the view opened first; the answer to send where there is none.
+fn scene_of_request(
+    workspace: &crate::model::Workspace,
+    view: &str,
+    given: SceneRequestInput,
+    labels: Labels,
+) -> Result<crate::scene::Scene, String> {
+    of_view(workspace, view, given, labels, |opened, input| {
+        crate::scene::scene_of_view(opened, view, input)
+    })
 }
 
 /// The label measure the scene corpus is recorded with, where a request says none.
@@ -397,17 +410,48 @@ enum TextMeasure {
     By(ByCore),
 }
 
-/// The display list of a scene, or the answer to send where there is none.
-fn drawn(
-    scene: &crate::scene::Scene,
+/// How a request wants a view drawn: as the export does, or as a live canvas paints it.
+#[derive(Clone, Copy)]
+enum Wanted {
+    List,
+    Picture,
+}
+
+/// What a request asks for of how a view is drawn, or the answer to send where there is none.
+/// `waits`: whether the core still lacks widths of the client's, asked once the view is laid out:
+/// its labels' runs first, for it is laid out with their widths before it is drawn.
+fn view_drawn(
+    (workspace, view, input): (&crate::model::Workspace, &str, SceneRequestInput),
+    labels: Labels,
     measure: crate::display::Measure,
     icons: &std::collections::HashSet<String>,
+    wanted: Wanted,
+    waits: impl Fn() -> bool,
 ) -> String {
-    let drawing = crate::display::Drawing::new(measure, icons);
-    match crate::display::display_list_of(scene, &drawing) {
-        Ok(list) => serde_json::to_string(&list).expect("a display list is JSON"),
-        Err(not) => not_applied(not),
-    }
+    use crate::display::{Drawing, display_list_of, picture};
+    let answer = of_view(workspace, view, input, labels, |opened, input| {
+        let parts = crate::scene::view_parts_of(opened, view, input)?;
+        Ok(match wanted {
+            Wanted::List => {
+                let scene = crate::scene::scene_of_parts(opened, input, parts);
+                if waits() {
+                    return Ok(String::new());
+                }
+                let list = display_list_of(&scene, &Drawing::new(measure, icons))?;
+                serde_json::to_string(&list).expect("a display list is JSON")
+            }
+            Wanted::Picture => {
+                let laid = picture::laid_out(opened, input, parts);
+                if waits() {
+                    return Ok(String::new());
+                }
+                let drawing = Drawing::live(measure, icons, input.icon_title);
+                let picture = picture::picture_of(laid, &drawing)?;
+                serde_json::to_string(&picture).expect("a picture is JSON")
+            }
+        })
+    });
+    answer.unwrap_or_else(|answer| answer)
 }
 
 /// `{workspace, view, input, measure, icons, widths?, forget?}` → the display list of the view
@@ -415,6 +459,16 @@ fn drawn(
 /// run no font of it draws (the scene's first: its labels are laid out before anything is drawn);
 /// `{unported: why}` where the core does not draw it yet, `{error}` for a request it cannot read.
 pub fn display_list_json(input: &str) -> String {
+    drawn_json(input, Wanted::List)
+}
+
+/// As [`display_list_json`], the same request → the view as a live canvas paints it, in pieces
+/// (`pictureOfView`).
+pub fn picture_json(input: &str) -> String {
+    drawn_json(input, Wanted::Picture)
+}
+
+fn drawn_json(input: &str, wanted: Wanted) -> String {
     let request = match serde_json::from_str::<DisplayRequest>(input) {
         Ok(request) => request,
         Err(error) => {
@@ -440,29 +494,32 @@ pub fn display_list_json(input: &str) -> String {
                 return answer;
             }
             return measured_answer(&widths, forget, |measure| {
-                let scene = match scene_of_request(&workspace, &view, input, Labels::Core(measure))
-                {
-                    Ok(scene) => scene,
-                    Err(answer) => return answer,
-                };
-                // The labels' runs first: the scene is laid out with their widths before it is drawn.
-                if !measure.needs().is_empty() {
-                    return String::new();
-                }
                 let width = |text: &str, role: crate::text::Role| measure.width(role, text);
-                drawn(&scene, &width, &icons)
+                let waits = || !measure.needs().is_empty();
+                let labels = Labels::Core(measure);
+                view_drawn(
+                    (&workspace, &view, input),
+                    labels,
+                    &width,
+                    &icons,
+                    wanted,
+                    waits,
+                )
             });
         }
     };
     let labels = Labels::Given(input.label_measure.unwrap_or(CORPUS_LABELS));
-    let scene = match scene_of_request(&workspace, &view, input, labels) {
-        Ok(scene) => scene,
-        Err(answer) => return answer,
-    };
     let measure = move |text: &str, role: crate::text::roles::Role| {
         crate::js::length(text) as f64 * role.font().size * per_em
     };
-    drawn(&scene, &measure, &icons)
+    view_drawn(
+        (&workspace, &view, input),
+        labels,
+        &measure,
+        &icons,
+        wanted,
+        || false,
+    )
 }
 
 /// # Safety
@@ -470,6 +527,13 @@ pub fn display_list_json(input: &str) -> String {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn display_list(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, display_list_json) }
+}
+
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, picture_json) }
 }
 
 /// `{text}` → the plain lines of a card's Markdown (`plainLines`), `{unported: why}` for a text

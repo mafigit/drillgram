@@ -32,6 +32,70 @@ export interface Look {
 /** What an item is, for a reader to find it by (the journeys, a test, accessibility): `{ 'uml-card': 'Order' }`. */
 export interface Named {
   data?: Readonly<Record<string, string>>
+  /** Which part of its piece it is (picture.ts). Only a live picture says it. */
+  part?: Part
+}
+
+/**
+ * Which part of the thing it belongs to an item of a live picture is (picture.ts), for what a
+ * press, a pointer or a reader of the page finds there. Unsaid: its body, the outline of a card, the
+ * course of a line, the frame of a group.
+ */
+export type Part =
+  /** A name: a card's, a frame's, a group's. */
+  | 'title'
+  /** The keywords over a name: «interface». */
+  | 'keywords'
+  /** What it is: a card's last line, a frame's tag, a group's kind. */
+  | 'type'
+  /** What it says: a card's text, a constraint's. */
+  | 'text'
+  | 'icon'
+  /** A deployment node's instance count. */
+  | 'instances'
+  /** What runs inside a deployment node. */
+  | 'inside'
+  /** A compartment of a classifier, a table's columns, an inline interaction's messages. */
+  | 'compartment'
+  /** The figure of a person or an actor. */
+  | 'figure'
+  /** The lollipops and sockets of a card's interfaces. */
+  | 'interfaces'
+  /** The badge of a perspective. */
+  | 'badge'
+  /** The pin of a sticky note stuck on a card. */
+  | 'pin'
+  /** What the case drawn in the card is about: the name on its frame. */
+  | 'subject'
+  /** Where it opens: the magnifier, the square in a square of what has parts. */
+  | 'open'
+  /** The sign of its kind, in the kind's colour. */
+  | 'kind'
+  /** Where it was gathered from: "from Payments team". */
+  | 'origin'
+  /** The ends of a line: their marks, multiplicities and roles. */
+  | 'source'
+  | 'target'
+  /** What a line carries: a small arrow each. */
+  | 'flow'
+  /** The ball and socket of an assembly. */
+  | 'joint'
+  /** What a line or a message says. */
+  | 'label'
+  /** A fragment's operator, and the guard of an operand. */
+  | 'operator'
+  | 'guard'
+  /** A state's level on a timeline, a value on it. */
+  | 'level'
+  | 'value'
+
+/** A link in a run of text: its characters (as JavaScript counts them), and where they stand from the run's left end. */
+export interface RunLink {
+  href: string
+  from: number
+  to: number
+  x: number
+  width: number
 }
 
 export interface Point {
@@ -75,9 +139,19 @@ export type DisplayItem = (
       keepSpaces?: true
       /** The stroke under the fill: a halo of the stroke's paint around the letters. */
       strokeUnder?: true
+      /** How wide the run is as measured. Only a live picture says it, as what follows. */
+      width?: number
+      /** What it says in full, where the run is cut short. */
+      full?: string
+      /** The links of its Markdown. */
+      links?: readonly RunLink[]
     }
-  /** An icon of the workspace or a library, by name, fitted into its box. */
-  | { type: 'image'; icon: string; x: number; y: number; width: number; height: number }
+  /**
+   * An icon of the workspace or a library, by name, fitted into its box; in a live picture with its
+   * title. Or, only there, a picture a card kept as drawn (J181) holds, at its `data:` address,
+   * filling its box.
+   */
+  | { type: 'image'; icon: string; href?: string; title?: string; x: number; y: number; width: number; height: number }
   /** A picture of our library by name (`kind:person`, Lucide's), on a 24 px grid, its top left at `at`, scaled. */
   | { type: 'shape'; name: string; at: Point; scale: number }
   /** Items together: moved by `at`, scaled, painted alike, with a tooltip. */

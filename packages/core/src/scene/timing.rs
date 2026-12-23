@@ -71,6 +71,9 @@ pub struct TimingBand {
 pub struct TimedMessage {
     pub id: String,
     pub kind: String,
+    /// The lifelines it runs between.
+    pub from: String,
+    pub to: String,
     pub text: String,
     pub points: Vec<Point>,
     pub label_box: LaidBox,
@@ -520,6 +523,8 @@ pub fn timing_layout(input: &LifelinesOn<'_>, measure: LabelSize<'_>) -> TimingL
                 return TimedMessage {
                     id,
                     kind,
+                    from: from.to_string(),
+                    to: to.to_string(),
                     text: said.to_string(),
                     points,
                     label_box: LaidBox {
@@ -534,6 +539,8 @@ pub fn timing_layout(input: &LifelinesOn<'_>, measure: LabelSize<'_>) -> TimingL
             TimedMessage {
                 id,
                 kind,
+                from: from.to_string(),
+                to: to.to_string(),
                 text: said.to_string(),
                 points: vec![Point { x: mx, y: y1 }, Point { x: mx, y: y2 }],
                 label_box: LaidBox {

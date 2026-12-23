@@ -364,6 +364,12 @@ export interface Core extends SmallCore {
    * the reader has pictures of; `{unported}` for what the core does not draw yet.
    */
   displayListOf(request: DisplayRequest, measure?: ClientMeasure): unknown
+  /**
+   * The view as a live canvas paints it (`pictureOfView`, apps/web scene/picture.ts, #119): the
+   * items of what each thing of the view draws, with its id, its name and the room it takes; asked
+   * as `displayListOf` is, `input.iconTitles` for the titles of its icons; `{unported}` likewise.
+   */
+  pictureOf(request: DisplayRequest, measure?: ClientMeasure): unknown
   /** A card's Markdown text as the plain lines a picture draws (`plainLines`, apps/web lib/markdown.ts); `{unported}` for what it does not read yet. */
   plainLines(text: string): string[] | { unported: string }
   /** Which details a box of a kind takes (`kindDetails`, #105); `{refused}` for what is no kind. */
@@ -1074,6 +1080,7 @@ interface CoreExports extends SmallExports {
   scene_of_view(pointer: number, length: number): bigint
   lines_of_view(pointer: number, length: number): bigint
   display_list(pointer: number, length: number): bigint
+  picture(pointer: number, length: number): bigint
   plain_lines(pointer: number, length: number): bigint
   kind_details(pointer: number, length: number): bigint
   deletion_impact(pointer: number, length: number): bigint
@@ -1295,6 +1302,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     sceneOfView: (request, measure) => measuredRounds(core.scene_of_view, request, measure),
     linesOfView: (workspace, view, hidden) => answered<ViewLine[]>(ask(core.lines_of_view, { workspace, view, hidden })),
     displayListOf: (request, measure) => measuredRounds(core.display_list, request, measure),
+    pictureOf: (request, measure) => measuredRounds(core.picture, request, measure),
     ocl: {
       parse: (said) => answered(ask(core.ocl, { op: 'parse', text: said })),
       parseExpression: (said) => answered(ask(core.ocl, { op: 'expression', text: said })),

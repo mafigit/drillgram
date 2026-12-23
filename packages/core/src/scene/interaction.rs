@@ -755,6 +755,10 @@ pub fn message_points(message: &LaidMessage) -> Vec<crate::model::Point> {
 pub struct EventMark {
     #[serde(skip)]
     pub lifeline: String,
+    /// The message that starts or ends at it, and which of its ends (`from`, `to`); none for one
+    /// only a lifeline's box declares.
+    #[serde(skip)]
+    pub message: Option<(String, &'static str)>,
     pub name: Value,
     pub x: f64,
     pub y: f64,
@@ -837,6 +841,7 @@ fn sysml_event_marks(
             for (one, name) in names.iter().enumerate().take(end).skip(at) {
                 marks.push(EventMark {
                     lifeline: lifeline.id.clone(),
+                    message: None,
                     name: Value::String(name.clone()),
                     x: lifeline.x,
                     y: top + ((bottom - top) * (one - at + 1) as f64) / (end - at + 1) as f64,
@@ -885,6 +890,7 @@ fn message_event_marks(interaction: &Value, layout: &InteractionLayout) -> Appli
             };
             marks.push(EventMark {
                 lifeline: lifeline.to_string(),
+                message: Some((m.id.to_string(), end)),
                 name: name.clone(),
                 x,
                 y: at.y + lower,

@@ -18,8 +18,6 @@ import { PinIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, outsideNameWidth, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
-import { vFocus } from '@/lib/focus'
-import MarkdownField from '../MarkdownField.vue'
 import { useTechIcons } from '../../composables/useTechIcons'
 import { useIconPictures } from '../../composables/useIconPictures'
 import { codeBadge, isAbstractCode } from './codeLanguages'
@@ -43,6 +41,8 @@ import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_FADED, CANVAS_NOTE_TARGET,
 import { farInsideFont, insideCount, insideForm, insideMore } from './insideList'
 import CardConvert from './CardConvert.vue'
 import CardMarks from './CardMarks.vue'
+import CardNameField from './CardNameField.vue'
+import CardTextField from './CardTextField.vue'
 import CardTools from './CardTools.vue'
 import { portArrowPath, portArrows } from './sysmlInterconnection'
 import type { ObjectNode } from './types'
@@ -409,29 +409,10 @@ const card = useTemplateRef<HTMLElement>('card')
 /** What is done to the card, over its top edge: placed as the pointer comes onto it. */
 const tools = useTemplateRef('tools')
 
-// Renaming: double-click the card and type. Enter or leaving the field saves, Escape does not.
-const newName = ref<string>()
-
-function commitName() {
-  const name = newName.value
-  newName.value = undefined
-  if (name !== undefined) actions?.rename(props.id, name)
-}
-
-// The text opens the same way: a double-click on it, or anywhere on the card that is not the
-// name, shows it as it was written (Markdown), in a field over the card with buttons for the
-// usual marks. Leaving the field or Ctrl/Cmd with Enter saves, Escape does not.
-const newText = ref<string>()
-// The field is as large on the screen however the diagram is zoomed: drawn at a fixed size and
-// scaled back by the zoom, from its top middle, which stays under the name.
+// What of the card is being written in place: its name, by a double-click on it (CardNameField.vue),
+// or its text, by one anywhere else on the card (CardTextField.vue).
+const writing = ref<'name' | 'text'>()
 const { transform, multiSelectionActive } = storeToRefs(useVueFlowStore())
-const TEXT_FIELD = { width: 340, height: 280 }
-const textFieldStyle = computed(() => ({
-  width: `${TEXT_FIELD.width}px`,
-  height: `${TEXT_FIELD.height}px`,
-  transform: `translateX(-50%) scale(${1 / transform.value[2]})`,
-  transformOrigin: 'top center',
-}))
 /**
  * Far out a box with parts has its badge on its bottom edge (main.css `.card-open.has-parts`). A
  * name that reaches down there (two lines on a short card, far out) keeps it lower, under its last
@@ -537,15 +518,15 @@ watch([textFont, text, constraint, fontsLoaded, hasBadge], () => measureTextFit(
 onBeforeUnmount(() => textWatch?.disconnect())
 
 function onDoubleClick(event: MouseEvent) {
-  if (newName.value !== undefined || newText.value !== undefined) return
+  if (writing.value) return
   const target = event.target as Element
   // Not on a button of the card, and not on a link in its text: those have their own click.
   if (target.closest('button, a, input, textarea, .vue-flow__handle')) return
   const deed = pressedTwice(props.data, { name: target.closest('[data-card-name]') !== null, locked: locked.value })
   if (deed === 'open') actions?.open(props.id)
   else if (deed === 'form') edit(event)
-  else if (deed === 'rename') newName.value = props.data.name
-  else if (deed === 'write') newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
+  else if (deed === 'rename') writing.value = 'name'
+  else if (deed === 'write') writing.value = 'text'
 }
 
 // A tap selects the card as the finger touches it (Vue Flow), and the selected card shows its
@@ -612,12 +593,6 @@ const resized = ({ params }: OnResizeEnd) => {
   pulled.value = false
   actions?.resizing(props.id, undefined)
   actions?.resize(props.id, params)
-}
-
-function commitText() {
-  const text = newText.value
-  newText.value = undefined
-  if (text !== undefined && text.trim() !== (props.data.description ?? '')) actions?.describe(props.id, text)
 }
 </script>
 
@@ -819,7 +794,7 @@ function commitText() {
     <div
       ref="body"
       class="card-body relative flex min-h-0 w-full flex-1 flex-col items-center gap-1"
-      :class="[newText !== undefined ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center', drawing && newName === undefined && newText === undefined && 'sr-only']"
+      :class="[writing === 'text' ? 'justify-start pt-3' : isIconNode ? 'justify-start' : 'justify-center', drawing && !writing && 'sr-only']"
     >
       <p v-if="keywords" data-testid="uml-keywords" class="card-uml-keywords">{{ keywords }}</p>
       <!-- An actor (SysML 7/10): a stick figure over its keyword. -->
@@ -845,17 +820,7 @@ function commitText() {
             />
           </template>
         </div>
-        <input
-          v-if="newName !== undefined"
-          v-model="newName"
-          v-focus.select
-          aria-label="Title"
-          autocomplete="off"
-          class="nodrag nopan bg-background w-full rounded-sm border px-1 text-center text-[15px] font-semibold outline-none"
-          @keydown.enter="commitName"
-          @keydown.esc="newName = undefined"
-          @blur="commitName"
-        />
+        <CardNameField v-if="writing === 'name'" :id="id" :name="data.name" @done="writing = undefined" />
         <strong v-else data-card-name :data-testid="sysml ? 'sysml-title' : undefined" class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': widestWord }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameBreaks.split(NAME_BREAK)" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
@@ -924,18 +889,8 @@ function commitText() {
       <!-- The text being written: under the name, over the card and out of it where it is
            larger (its size is the screen's, not the diagram's). The empty block keeps the name
            at the top meanwhile. -->
-      <div v-if="newText !== undefined" class="relative h-0 w-full shrink-0">
-        <MarkdownField
-          v-model="newText"
-          label="Description"
-          placeholder="Markdown works."
-          autofocus
-          class="nodrag nopan nowheel absolute top-0 left-1/2 z-10 text-xs leading-snug shadow-lg"
-          :style="textFieldStyle"
-          @save="commitText"
-          @leave="commitText"
-          @cancel="newText = undefined"
-        />
+      <div v-if="writing === 'text'" class="relative h-0 w-full shrink-0">
+        <CardTextField :id="id" :text="data.description" :otherwise="isNote ? data.name : undefined" @done="writing = undefined" />
       </div>
       <p
         v-else-if="constraint !== undefined"
@@ -1018,7 +973,7 @@ function commitText() {
 
     <!-- Not while the text is written in place: the handles would lie over the field. -->
     <!-- A port (J109) keeps its small square. -->
-    <template v-if="selected && !locked && newText === undefined && !isPortCard">
+    <template v-if="selected && !locked && writing !== 'text' && !isPortCard">
       <NodeResizeControl
         v-for="side in SIDES"
         :key="side"
@@ -1059,7 +1014,7 @@ function commitText() {
       :position="Position.Right"
       class="connect-handle"
       :is-valid-connection="mayEnd"
-      :class="{ invisible: locked || newText !== undefined, 'is-passive': takesDrop, 'is-shown': selected || connection.inProgress }"
+      :class="{ invisible: locked || writing === 'text', 'is-passive': takesDrop, 'is-shown': selected || connection.inProgress }"
       data-testid="connection-handle"
       title="Drag to connect"
     />

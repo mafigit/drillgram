@@ -2298,7 +2298,6 @@ export class DiagramEditor {
 
   /** Select cards by drawing a frame around them on the canvas, with Shift held. */
   async selectFrame(names: string[]): Promise<void> {
-    await this.takesHands()
     const boxes = await Promise.all(names.map((name) => this.element(name).boundingBox()))
     const found = boxes.filter((box) => box !== null)
     if (found.length !== names.length) throw new Error('Not every card is visible')

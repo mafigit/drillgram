@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { CanvasPlace } from '../../../lib/onCanvas'
 import { CORPUS_MEASURE } from '../../../scene/__tests__/corpusMeasure'
 import type { Piece } from '../../../scene/picture'
-import { bandInHand } from '../bandInHand'
+import { bandInHand, bandTakes } from '../bandInHand'
 import { CoreView, iconsNamed } from '../coreView'
 import type { IconsKnown } from '../coreView'
 import type { CanvasSeen } from '../editorCanvas'
@@ -194,16 +194,27 @@ describe('the picture of an editor', () => {
   })
 })
 
+/** mulberry32: a seeded stream of numbers in [0, 1). */
+function seeded(seed: number): () => number {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = Math.imul(a ^ (a >>> 15), a | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
 describe('a band drawn around cards', () => {
   const cards = [{ id: 'a', x: 0, y: 0, width: 100, height: 50 }, { id: 'b', x: 200, y: 0, width: 100, height: 50 }]
-  const drawnOn = (has: CanvasCore | undefined) => {
-    const said = { shown: [] as unknown[], selected: [] as string[][], refused: [] as string[] }
-    const grip = bandInHand({ x: 10, y: 10 }, { core: () => has, gone: () => false, camera: () => ({ x: 20, y: 20, zoom: 0.5 }), cards: () => cards, show: (band) => void said.shown.push(band), select: (ids) => void said.selected.push([...ids]), refuse: (why) => void said.refused.push(why) })
+  const drawn = () => {
+    const said = { shown: [] as unknown[], selected: [] as string[][] }
+    const grip = bandInHand({ x: 10, y: 10 }, { camera: () => ({ x: 20, y: 20, zoom: 0.5 }), cards: () => cards, show: (band) => void said.shown.push(band), select: (ids) => void said.selected.push([...ids]) })
     return { grip, said }
   }
 
   it('selects those wholly in it as it grows, and is gone when it is let go of', () => {
-    const { grip, said } = drawnOn(core)
+    const { grip, said } = drawn()
     grip.move({ x: 10, y: 11 })
     expect(said.shown).toEqual([])
     grip.move({ x: 60, y: 60 })
@@ -217,19 +228,30 @@ describe('a band drawn around cards', () => {
   })
 
   it('is drawn to any side of where it began', () => {
-    const { grip, said } = drawnOn(core)
+    const { grip, said } = drawn()
     grip.move({ x: -30, y: -10 })
     expect(said.shown).toEqual([{ x: -30, y: -10, width: 40, height: 20 }])
     grip.cancel()
     expect(said.shown.at(-1)).toBeUndefined()
   })
 
-  it('says why it is none while the core is not there', () => {
-    const { grip, said } = drawnOn(undefined)
-    grip.move({ x: 60, y: 60 })
-    grip.move({ x: 90, y: 60 })
-    grip.drop({ x: 90, y: 60 })
-    expect([said.refused, said.shown]).toEqual([[expect.stringContaining('still loading')], []])
+  it('takes the cards the core says a band takes, wherever it is drawn', () => {
+    const random = seeded(119)
+    const upTo = (most: number) => Math.round(random() * most * 4) / 4
+    const counts = [0, 0]
+    for (let round = 0; round < 500; round++) {
+      const camera = { x: upTo(200) - 100, y: upTo(200) - 100, zoom: 0.1 + random() * 2 }
+      const some = Array.from({ length: 6 }, (_, at) => ({ id: `${at}`, x: upTo(400), y: upTo(400), width: 1 + upTo(120), height: 1 + upTo(80) }))
+      // Half of them end right at the edge of a card, to less than a px² of it.
+      const edge = some[0]!
+      const from = { x: edge.x * camera.zoom + camera.x, y: edge.y * camera.zoom + camera.y }
+      const short = round % 2 ? 0 : random() / 20
+      const band = { ...from, width: (edge.width - short) * camera.zoom + (round % 4 < 2 ? 0 : upTo(300)), height: (edge.height - short) * camera.zoom + (round % 4 < 2 ? 0 : upTo(300)) }
+      const taken = bandTakes(some, band, camera)
+      expect(taken, JSON.stringify({ camera, band, some })).toEqual(core.canvas.bandTakes(some, band, camera))
+      counts[taken.includes('0') ? 1 : 0]!++
+    }
+    expect(Math.min(...counts)).toBeGreaterThan(50)
   })
 })
 

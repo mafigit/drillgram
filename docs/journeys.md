@@ -6563,12 +6563,13 @@ that paints the diagram itself (#119).
 1. Open the bookshop example. Press a card, another one, one more with Ctrl; a line; a card; the empty
    canvas. Hold Shift and draw a frame around two cards.
 2. Hold "Customer" and move it to the right, let it go; undo, redo, reload.
-3. Draw a frame around two cards and move one of them; undo. Select one card and move another one.
+3. Draw a frame around two cards and move one of them; undo. Select one card and move another one. Hold
+   Ctrl (Cmd on a Mac) and move the first one.
 4. Open "Web Shop", hold the part furthest to the left and move it further left; let it go.
 5. With a second person at the workspace, who has it open in a browser of theirs, move a card up.
 6. Lock the workspace and drag a card.
-7. On the canvas that paints the diagram: press Escape with a card in the hand. Move a card before the
-   core's part for a canvas has come.
+7. On the canvas that paints the diagram: press Escape with a card in the hand. Before the core's part for a
+   canvas has come, draw a frame around two cards and move a card.
 8. In a workspace of three cards, two of them joined, move the third down and let it go with the hand on the
    toolbar; move it up again. Move the view with the hand over the toolbar.
 9. In a workspace of two cards, move the second under the first and let go. Take it, move it out and back, and
@@ -6578,12 +6579,13 @@ Expected: one card is selected, then several; a line lets the cards go and a car
 selects the cards wholly in it and no line. A card goes with the hand on the grid, its lines with it,
 an outline where it will land and a guide through the cards it is in line with; let go it stays
 there, in one step to undo, and after a reload too. Selected cards go together, each to its own
-place on the grid, without an outline; one that is not selected goes alone and is selected then. The
+place on the grid, without an outline; one that is not selected goes alone and is selected then, and with
+Ctrl held it goes with those that are. The
 frame of the opened box reaches as far as the card in the hand. The move is one change of the
 history, is saved, and the other person sees the card where it was let go. A locked diagram moves as a
-whole. Escape puts the card back and nothing has happened. Before the core's part is there a card
-says so and stays under the hand's place, and as that comes it does not jump. No words of the panels are
-selected by a hand that goes over them.
+whole. Escape puts the card back and nothing has happened. Before the core's part is there a frame selects its
+cards as always; a card says that it cannot be moved yet and stays under the hand's place, and as that
+part comes it does not jump. No words of the panels are selected by a hand that goes over them.
 A screen reader is told where a card was let go ('"Bank" moved down and left, below "Shop".'), or that it
 stayed where it was; not where an error card says why it stayed (J23).
 

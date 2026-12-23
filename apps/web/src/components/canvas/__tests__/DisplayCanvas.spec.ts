@@ -188,3 +188,26 @@ it('gives a tap to what the finger went down on, where WebKit sends the click to
 it('gives a click of the keyboard to the button that has it, whatever was tapped before', async () => {
   expect(await tapped(B, OPEN, 0)).toMatchObject({ opened: [{ thing: 'a', part: 'open' }] })
 })
+
+it('gives a press with Ctrl on a card to who takes it, and takes it back where that opens a menu, as on a Mac (J193)', async () => {
+  const did: string[] = []
+  canvas = mounted([card('a')], { nodes: [node('a')] })
+  await canvas.setProps({ take: ({ card, adds }) => (did.push(`${card} ${adds}`), { move: () => did.push('moved'), drop: () => did.push('let go'), cancel: () => did.push('put back') }) })
+  const mouse = (type: string, on: Element | Window, ctrlKey = true) => on.dispatchEvent(new MouseEvent(type, { bubbles: true, ctrlKey, clientX: 9, clientY: 9 }))
+  const [on, ground] = [canvas.get(A).element, canvas.get('[data-testid="canvas-pane"]').element]
+  mouse('mousedown', on)
+  mouse('mousemove', window)
+  mouse('mouseup', window)
+  expect(did.splice(0)).toEqual(['a true', 'moved', 'let go'])
+  mouse('mousedown', on)
+  mouse('contextmenu', on)
+  mouse('mousemove', window)
+  mouse('mouseup', window)
+  expect(did.splice(0)).toEqual(['a true', 'put back'])
+  expect(canvas.emitted('menu')).toHaveLength(1)
+  // Beside the cards it is nobody's, nor the view's.
+  mouse('mousedown', ground)
+  expect(did).toEqual([])
+  mouse('mousedown', ground, false)
+  expect(did).toEqual(['undefined false'])
+})

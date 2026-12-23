@@ -146,6 +146,15 @@ test('J193 Several selected go together, the others stay; and one that is not se
   expect(await from(editor, 'Support Agent')).toEqual(agent)
   await editor.expectSelected(editor.element('Customer'))
   await editor.expectSelected(editor.element('Support Agent'), false)
+
+  // With Ctrl held it is taken along with those selected.
+  const beside = await from(editor, 'Customer')
+  await page.keyboard.down('ControlOrMeta')
+  await editor.move('Support Agent', { x: 100 * zoom, y: 0 })
+  await page.keyboard.up('ControlOrMeta')
+  await goes(editor, 'Customer', beside, 100, 20)
+  await goes(editor, 'Support Agent', agent, 100, 20)
+  await expect(editor.selectedCards).toHaveCount(2)
   expect(consoleErrors).toEqual([])
 })
 
@@ -279,6 +288,11 @@ test.describe('on the canvas that paints the diagram', () => {
       await route.continue()
     })
     await openBookshop(page, editor)
+    // To select needs no core: neither a press nor a frame drawn around cards.
+    await editor.selectFrame(['Customer', 'Support Agent'])
+    await expect(editor.selectedCards).toHaveCount(2)
+    await expect(editor.errors).toHaveCount(0)
+    await editor.clickCanvas()
     const was = await from(editor, 'Customer')
     const grab = await boxOf(editor.element('Customer'))
     const [x, y] = [grab.x + grab.width / 2, grab.y + grab.height / 2]

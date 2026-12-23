@@ -4,22 +4,22 @@
 //! context of "Arrange", `Arranging`) and the layout engine linked into the core.
 
 use crate::quick::HashSet;
-use std::cell::RefCell;
 
 use serde_json::{Value, json};
 use tidy_layout::api::Card;
 
 use super::arrange::{Arranging, ENCLOSURE_CARD, FRAME_CARD};
-use super::blocks::{Link, nearest_place};
+use super::blocks::{Link, nearest_clear};
 use super::edit::{changed, visible};
-use super::places::{FrameTrial, attached, engine_card, on_the_grid, snapped, unsigned_zero};
+use super::places::{attached, engine_card, frame_kept_clear, on_the_grid, snapped, unsigned_zero};
 use super::schema::{Schema, id, moves, object, parse_args};
 use super::{Answered, Fault, Opened, Session, by_hand, refused};
-use crate::boxes::{apart, card_size, is_attached};
-use crate::frames::{GroupTrial, Rect, card_box, group_frames_stay_clear, sticky_notes};
+use crate::boxes::{card_size, is_attached};
+use crate::clearance::{KeptClear, all_clear};
+use crate::frames::{Rect, card_box, group_frames_stay_clear, groups_kept_clear, sticky_notes};
 use crate::model::{Point, Size, View, Workspace};
 use crate::nesting::nested_with;
-use crate::opened::{enclosing_of, in_the_enclosings_way};
+use crate::opened::enclosing_kept_clear;
 use crate::scene::frames::{frame_ports, framed_of};
 use crate::text::Measure;
 use crate::text::roles::Role;
@@ -72,76 +72,16 @@ pub(super) fn enclosing_stays_clear(ws: &Workspace, view: &View, changed: &View)
         .all(|id| before.contains(id))
 }
 
-/// One card of the view tried at many places (`clear` and `free` of landing.ts): what no place
-/// changes is worked out once.
-struct Landing<'a> {
-    opened: &'a Opened,
-    id: &'a str,
-    size: Size,
-    /// The cards it may not come near; none where it is stuck on one.
-    near: Vec<Rect>,
-    frame: Option<FrameTrial>,
-    groups: Option<GroupTrial<'a>>,
-    /// The cards in the way of the boundary around already, where there is one, and the view to try it in.
-    around: Option<(Vec<String>, RefCell<View>)>,
-}
-
-impl<'a> Landing<'a> {
-    /// `inside`: the frame of the opened box goes with it. `together`: it is held with others, and
-    /// the frames of groups are looked at where they all land.
-    fn of(
-        opened: &'a Opened,
-        id: &'a str,
-        notes: &'a HashSet<String>,
-        inside: bool,
-        together: bool,
-    ) -> Landing<'a> {
-        let (ws, view) = (&opened.workspace, opened.view());
-        let near = if is_attached(view, id) {
-            Vec::new()
-        } else {
-            let nested = nested_with(ws, view, id);
-            let others = view.positions.keys();
-            let others = others.filter(|other| {
-                *other != id && !nested.contains(other) && !is_attached(view, other)
-            });
-            others.map(|other| card_box(view, other)).collect()
-        };
-        let around = !together && enclosing_of(ws, view).is_some();
-        Landing {
-            opened,
-            id,
-            size: card_size(view, id),
-            near,
-            frame: inside.then(|| FrameTrial::of(opened, id, None)),
-            groups: (!together).then(|| GroupTrial::of(view, id, notes)),
-            around: around.then(|| (in_the_enclosings_way(ws, view), RefCell::new(view.clone()))),
-        }
+/// What `fitsOnView` asks of one card at many places (`cardsKeptClear`).
+fn cards_kept_clear<'a>(ws: &Workspace, view: &View, id: &str) -> Vec<KeptClear<'a>> {
+    if is_attached(view, id) {
+        return Vec::new();
     }
-
-    /// Whether every frame stays clear with it there.
-    fn clear(&self, at: Point) -> bool {
-        self.frame
-            .as_ref()
-            .is_none_or(|frame| frame.stays_clear(at))
-            && (self.groups.as_ref()).is_none_or(|groups| groups.stay_clear(at))
-            && self.around.as_ref().is_none_or(|(before, view)| {
-                let mut view = view.borrow_mut();
-                view.positions.insert(self.id.to_string(), at);
-                in_the_enclosings_way(&self.opened.workspace, &view)
-                    .iter()
-                    .all(|card| before.contains(card))
-            })
-    }
-
-    /// Whether it may lie there.
-    fn fits(&self, at: Point) -> bool {
-        let free = |other: &Rect| {
-            crate::work::did(1);
-            apart(at, self.size, other.at(), other.size())
-        };
-        self.near.iter().all(free) && self.clear(at)
-    }
+    let nested = nested_with(ws, view, id);
+    let others = (view.positions.keys())
+        .filter(|other| *other != id && !nested.contains(other) && !is_attached(view, other))
+        .map(|other| card_box(view, other).into());
+    vec![KeptClear::card(card_size(view, id), others.collect())]
 }
 
 /// `cardsAround`: the cards in the way of one that is dropped, and that one: not what is stuck on
@@ -296,13 +236,21 @@ fn clear_of_frames(
     inside: bool,
     alone: bool,
 ) -> Point {
-    let notes = sticky_notes(&opened.workspace);
-    let landing = Landing::of(opened, id, &notes, inside, !alone);
-    if landing.clear(place) {
+    let (ws, view) = (&opened.workspace, opened.view());
+    // What is in the way is worked out once for the card, however many places are looked at.
+    let mut frames = Vec::new();
+    if inside {
+        frames.extend(frame_kept_clear(opened, id, None));
+    }
+    if alone {
+        frames.extend(groups_kept_clear(view, id, &sticky_notes(ws)));
+        frames.extend(enclosing_kept_clear(ws, view, id));
+    }
+    if all_clear(&frames, place) {
         return place;
     }
-    let fits = |at: &Point| landing.fits(*at);
-    nearest_place(wanted, REACH, fits).unwrap_or(opened.view().positions[id])
+    frames.extend(cards_kept_clear(ws, view, id));
+    nearest_clear(wanted, REACH, &frames).unwrap_or(view.positions[id])
 }
 
 /// Where each card lands, or the words why none moves.

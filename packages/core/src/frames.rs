@@ -12,6 +12,8 @@ use crate::boxes::{
     CARD_GAP, LINE_COLOURS, all_inside, among, apart, card_size, find_view, is_attached,
     is_deployment_node, is_placed, is_sticky_note, replace_view, trimmed_maybe, unported,
 };
+#[cfg(feature = "canvas")]
+use crate::clearance::{KeptClear, at_of};
 use crate::event::{Applied, NotApplied};
 use crate::js::{self, hypot, round, trim};
 use crate::model::{ModelObject, Point, Size, View, ViewGroup, Workspace};
@@ -127,39 +129,48 @@ fn groups_of(view: &View) -> &[ViewGroup] {
     view.groups.as_deref().unwrap_or(&[])
 }
 
-/// A card moved to a place for a trial, without a copy of the view.
-type Moved<'m> = Option<(&'m str, Point)>;
-
-/// Where a card stands, or would stand with `moved`.
-fn at_in(view: &View, moved: Moved, id: &str) -> Option<Point> {
-    match moved {
-        Some((m, p)) if m == id => Some(p),
-        _ => view.positions.get(id).copied(),
-    }
-}
-
 /// The frame of each group of a view, by its id (`frameBoxes`), around its cards and the frames
 /// in it; `notes` take no room in it. A group with nothing placed in it has none.
 pub fn frame_boxes<'v>(view: &'v View, notes: &HashSet<String>) -> IndexMap<&'v str, Rect> {
-    frame_boxes_in(view, groups_of(view), None, notes)
+    frame_boxes_in(view, groups_of(view), notes)
 }
 
-/// `frameBoxes` with these groups in place of the view's, and a card moved (`moved`).
+/// `frameBoxes` with these groups in place of the view's.
 fn frame_boxes_in<'g>(
     view: &View,
     groups: &'g [ViewGroup],
-    moved: Moved,
     notes: &HashSet<String>,
 ) -> IndexMap<&'g str, Rect> {
-    struct Frames<'a, 'g> {
-        view: &'a View,
-        moved: Moved<'a>,
-        notes: &'a HashSet<String>,
+    frames_of(groups.iter(), |group| {
+        crate::work::did(group.members.len());
+        let cards = cards_of_group(view, group, notes);
+        cards.map(|id| card_box(view, id)).collect()
+    })
+}
+
+/// The cards that take room in the frame of a group itself (`cardsOfGroup`).
+fn cards_of_group<'g>(
+    view: &View,
+    group: &'g ViewGroup,
+    notes: &HashSet<String>,
+) -> impl Iterator<Item = &'g String> {
+    let takes_room = |id: &&String| !notes.contains(*id) && view.positions.contains_key(*id);
+    group.members.iter().filter(takes_room)
+}
+
+/// The frame of each of some groups, around what it holds itself (`in_it`) and the frames of those of
+/// them that stand in it (`framesOf`).
+fn frames_of<'g>(
+    groups: impl Iterator<Item = &'g ViewGroup> + Clone,
+    in_it: impl Fn(&ViewGroup) -> Vec<Rect>,
+) -> IndexMap<&'g str, Rect> {
+    struct Frames<'g, F> {
+        in_it: F,
         inside: HashMap<&'g str, Vec<&'g ViewGroup>>,
         boxes: IndexMap<&'g str, Rect>,
         seen: HashSet<&'g str>,
     }
-    impl<'g> Frames<'_, 'g> {
+    impl<'g, F: Fn(&ViewGroup) -> Vec<Rect>> Frames<'g, F> {
         fn frame_of(&mut self, group: &'g ViewGroup) -> Option<Rect> {
             if let Some(found) = self.boxes.get(group.id.as_str()) {
                 return Some(*found);
@@ -168,16 +179,8 @@ fn frame_boxes_in<'g>(
             if !self.seen.insert(&group.id) {
                 return None;
             }
-            crate::work::did(1 + group.members.len());
-            let mut inside: Vec<Rect> = (group.members.iter())
-                .filter(|id| !self.notes.contains(*id))
-                .filter_map(|id| {
-                    Some(rect(
-                        at_in(self.view, self.moved, id)?,
-                        card_size(self.view, id),
-                    ))
-                })
-                .collect();
+            crate::work::did(1);
+            let mut inside = (self.in_it)(group);
             // Taken out: each is gone through once.
             for child in self.inside.remove(group.id.as_str()).unwrap_or_default() {
                 inside.extend(self.frame_of(child));
@@ -188,14 +191,12 @@ fn frame_boxes_in<'g>(
         }
     }
     let mut frames = Frames {
-        view,
-        moved,
-        notes,
+        in_it,
         inside: HashMap::default(),
         boxes: IndexMap::default(),
         seen: HashSet::default(),
     };
-    for group in groups {
+    for group in groups.clone() {
         if let Some(parent) = &group.parent {
             frames.inside.entry(parent).or_default().push(group);
         }
@@ -395,7 +396,7 @@ impl<'a, 'b> Framed<'a, 'b> {
         for card in &mut self.cards {
             card.at = rect(view.positions[card.id], card.at.size());
         }
-        self.frames = frame_boxes_in(view, groups, None, notes);
+        self.frames = frame_boxes_in(view, groups, notes);
         self.changed = self.compared();
     }
 
@@ -449,78 +450,93 @@ pub(crate) fn group_frames_stay_clear(
     groups.iter().all(|group| now.come(&group.id).is_empty())
 }
 
-/// `groupFramesStayClear` for one card tried at many places: what no place changes is worked out once.
+/// What `groupFramesStayClear` asks of one card at many places (`groupsKeptClear`). Of the frames only
+/// those around the card go with it, and of the cards only it.
 #[cfg(feature = "canvas")]
-pub(crate) struct GroupTrial<'a> {
+pub(crate) fn groups_kept_clear<'a>(
     view: &'a View,
-    id: &'a str,
-    notes: &'a HashSet<String>,
-    /// Each frame where the view has it; one around the card, which moves with it, with the cards
-    /// that do not stand in it nor in its way.
-    frames: Vec<(&'a str, Rect, Vec<Rect>)>,
-    /// The card's room and the frames it may not come into; none where it is stuck on another.
-    size: Size,
-    closed: Vec<bool>,
-    /// Whether a frame stands around it: then frames move with it.
-    held: bool,
+    id: &str,
+    notes: &HashSet<String>,
+) -> Vec<KeptClear<'a>> {
+    let groups = groups_of(view);
+    if groups.is_empty() || !view.positions.contains_key(id) {
+        return Vec::new();
+    }
+    let (cards, frames) = (cards_in_the_way(view), frame_boxes(view, notes));
+    let nesting = Nesting::of(groups);
+    let mine = nesting.around(id);
+    let size = card_size(view, id);
+    // The frames it may not come into: those it stood clear of. A note stuck on a card may lie in any.
+    let own = cards.iter().find(|card| card.id == id);
+    let closed = own.map_or_else(Vec::new, |own| {
+        let others = frames.iter().filter(|(group, _)| !mine.contains(group));
+        let clear = others.filter(|(_, frame)| clear_of(own.at, **frame));
+        clear.map(|(_, frame)| (*frame).into()).collect()
+    });
+    let mut kept = vec![KeptClear::card(size, closed)];
+    let around = |group: &&ViewGroup| mine.contains(&group.id.as_str());
+    // What stands in each of the frames around it, but for the card and those frames: as far as it
+    // reaches, and whether the card stands in it itself.
+    type Held = (Vec<Rect>, bool);
+    let held: HashMap<&str, Held> = (groups.iter().filter(around))
+        .map(|group| {
+            let own: Vec<&String> = cards_of_group(view, group, notes).collect();
+            let inner = groups.iter().filter(|one| {
+                one.parent.as_ref() == Some(&group.id) && !mine.contains(&one.id.as_str())
+            });
+            let others = own.iter().filter(|card| **card != id);
+            let still = (others.map(|card| card_box(view, card)))
+                .chain(inner.filter_map(|one| frames.get(one.id.as_str()).copied()));
+            let holds = own.iter().any(|card| *card == id);
+            (group.id.as_str(), (outermost(still.collect()), holds))
+        })
+        .collect();
+    let moving: Vec<&ViewGroup> = groups.iter().filter(around).collect();
+    let frames_with = std::rc::Rc::new(move |at: Point| {
+        frames_of(moving.iter().copied(), |group| {
+            let (still, holds) = &held[group.id.as_str()];
+            let mut boxes = still.clone();
+            boxes.extend(holds.then(|| at_of(at, size)));
+            boxes
+        })
+    });
+    // The cards none of those frames may come over: not its own, nor one that stood in its way before.
+    for group in groups.iter().filter(around) {
+        let Some(was) = frames.get(group.id.as_str()) else {
+            continue;
+        };
+        let others = (cards.iter())
+            .filter(|card| {
+                clear_of(card.at, *was) && !nesting.around(card.id).contains(&group.id.as_str())
+            })
+            .map(|card| card.at.into())
+            .collect();
+        let frames_with = frames_with.clone();
+        let sides = Box::new(move |at| frames_with(at)[group.id.as_str()].into());
+        kept.push(KeptClear { sides, others });
+    }
+    kept
 }
 
+/// Those of some boxes that reach furthest to each side: a frame around them is one around all.
 #[cfg(feature = "canvas")]
-impl<'a> GroupTrial<'a> {
-    pub(crate) fn of(view: &'a View, id: &'a str, notes: &'a HashSet<String>) -> GroupTrial<'a> {
-        let mut trial = GroupTrial {
-            view,
-            id,
-            notes,
-            frames: Vec::new(),
-            size: card_size(view, id),
-            closed: Vec::new(),
-            held: groups_of(view)
-                .iter()
-                .any(|g| g.members.iter().any(|m| m == id)),
-        };
-        if groups_of(view).is_empty() {
-            return trial;
-        }
-        let nesting = Nesting::of(groups_of(view));
-        let around = nesting.around(id);
-        let cards = cards_in_the_way(view);
-        let own = cards.iter().find(|card| card.id == id);
-        for (group, frame) in frame_boxes(view, notes) {
-            // A card that stood in a frame before may stay.
-            let holds = around.contains(&group);
-            (trial.closed).push(!holds && own.is_some_and(|card| clear_of(card.at, frame)));
-            let kept_out = |card: &&Card| {
-                crate::work::did(1);
-                clear_of(card.at, frame) && !nesting.around(card.id).contains(&group)
-            };
-            let others = if holds { &cards[..] } else { &[] };
-            let others = others.iter().filter(kept_out).map(|card| card.at).collect();
-            trial.frames.push((group, frame, others));
-        }
-        trial
+pub(crate) fn outermost(boxes: Vec<Rect>) -> Vec<Rect> {
+    if boxes.len() <= 4 {
+        return boxes;
     }
-
-    pub(crate) fn stay_clear(&self, at: Point) -> bool {
-        let card = Rect {
-            x: at.x,
-            y: at.y,
-            width: self.size.width,
-            height: self.size.height,
+    let reaches: [fn(&Rect) -> f64; 4] =
+        [|b| -b.x, |b| -b.y, |b| b.x + b.width, |b| b.y + b.height];
+    let furthest = |reach: fn(&Rect) -> f64| {
+        let further = |most: Rect, one: Rect| {
+            if reach(&one) > reach(&most) {
+                one
+            } else {
+                most
+            }
         };
-        let groups = groups_of(self.view);
-        let moved =
-            (self.held).then(|| frame_boxes_in(self.view, groups, Some((self.id, at)), self.notes));
-        let mut frames = self.frames.iter().zip(&self.closed);
-        frames.all(|((group, was, others), closed)| {
-            let now = moved.as_ref().map_or(*was, |moved| moved[group]);
-            let clear = |other: &Rect| {
-                crate::work::did(1);
-                clear_of(*other, now)
-            };
-            (!closed || clear(&card)) && (now == *was || others.iter().all(clear))
-        })
-    }
+        boxes.iter().copied().reduce(further)
+    };
+    reaches.into_iter().filter_map(furthest).collect()
 }
 
 /// A view with these groups; without the key when there are none (`withGroups`).
@@ -1502,8 +1518,6 @@ pub(crate) mod tests {
             changed.positions.insert("b0x3".into(), at);
             crate::work::tests::work_of(|| {
                 assert!(group_frames_stay_clear(view, &changed, &notes));
-                #[cfg(feature = "full")]
-                assert!(GroupTrial::of(view, "b0x3", &notes).stay_clear(at));
             })
         });
     }

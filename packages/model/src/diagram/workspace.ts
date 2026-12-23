@@ -1,6 +1,8 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram, withPortsFreed } from './model'
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramLayout, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, ReferredInteraction, Relationship, TableColumn } from './model'
+import { allClear, cardSides, sidesOf } from './clearance'
+import type { KeptClear } from './clearance'
 import { objectById, objectsInOrder, objectsOn } from './objectById'
 import { svgDrawingProblem } from './svgDrawing'
 import { UML_METACLASSES, copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
@@ -1110,20 +1112,18 @@ export function fitsOnView(
   objectId: string,
   position: Point,
 ): boolean {
-  return fittingOnView(ws, viewId, objectId)(position)
+  return findView(ws, viewId) !== undefined && allClear(cardsKeptClear(ws, viewId, objectId), position)
 }
 
-/** `fitsOnView` for many places of one card: what no place changes is looked up once. */
-export function fittingOnView(ws: Workspace, viewId: string, objectId: string): (position: Point) => boolean {
+/** What `fitsOnView` asks of one card at many places (`groupsKeptClear`). */
+export function cardsKeptClear(ws: Workspace, viewId: string, objectId: string): KeptClear[] {
   const view = findView(ws, viewId)
-  if (!view) return () => false
-  if (stuckTo(view, objectId) !== undefined) return () => true
+  if (!view || stuckTo(view, objectId) !== undefined) return []
   // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
   const except = new Set([objectId, ...nestedWith(ws, view, objectId)])
-  const size = cardSize(view, objectId)
   // A note stuck on a card is in nobody's way.
-  const others = Object.entries(view.positions).flatMap(([id, at]) => (except.has(id) || stuckTo(view, id) !== undefined ? [] : [{ at, size: cardSize(view, id) }]))
-  return (position) => others.every((other) => apart(position, size, other.at, other.size))
+  const others = Object.entries(view.positions).flatMap(([id, at]) => (except.has(id) || stuckTo(view, id) !== undefined ? [] : [sidesOf({ ...at, ...cardSize(view, id) })]))
+  return [{ sides: cardSides(cardSize(view, objectId)), others }]
 }
 
 /** The size of an object's card on a view: what the view stores for it, else `CARD`. */
@@ -1912,6 +1912,56 @@ export function groupFramesStayClear(view: View, changed: Readonly<Record<string
   return view.groups.every((group) => come(group.id).length === 0)
 }
 
+/**
+ * What `groupFramesStayClear` asks of one card at many places, as a drag looks for a free one. Of the
+ * frames only those around the card go with it, and of the cards only it: going over all of both for
+ * each place, a drag on a diagram with many frames took seconds a step (#119).
+ */
+export function groupsKeptClear(view: View, objectId: string, notes: ReadonlySet<string> = new Set()): KeptClear[] {
+  const groups = view.groups ?? []
+  if (groups.length === 0 || !isPlaced(view, objectId)) return []
+  const { cards, frames, around } = framedOn(view, {}, notes, framesAround(groups))
+  const mine = around(objectId)
+  const size = cardSize(view, objectId)
+  // The frames it may not come into: those it stood clear of. A note stuck on a card may lie in any.
+  const own = cards.find((card) => card.id === objectId)
+  const closed = own ? [...frames].flatMap(([group, frame]) => (mine.has(group) || !apart(own, own, frame, frame) ? [] : [sidesOf(frame)])) : []
+  const moving = groups.filter((group) => mine.has(group.id))
+  // What stands in each of the frames around it, but for the card and those frames: as far as it reaches.
+  const held = new Map(
+    moving.map((group) => {
+      const own = cardsOfGroup(view, group, notes)
+      const inner = groups.flatMap((g) => (g.parent === group.id && !mine.has(g.id) ? (frames.get(g.id) ?? []) : []))
+      return [group, { still: outermost([...own.flatMap((id) => (id === objectId ? [] : cardBox(view, id, {}))), ...inner]), holds: own.includes(objectId) }]
+    }),
+  )
+  const framesWith = (at: Point) =>
+    framesOf(moving, (group) => {
+      const { still, holds } = held.get(group)!
+      return holds ? [...still, { x: at.x, y: at.y, ...size }] : still
+    })
+  return [
+    { sides: cardSides(size), others: closed },
+    // The cards none of those frames may come over: not its own, nor one that stood in its way before.
+    ...moving.flatMap(({ id }) => {
+      const was = frames.get(id)
+      if (!was) return []
+      const others = cards.filter((card) => !around(card.id).has(id) && apart(card, card, was, was)).map(sidesOf)
+      return [{ sides: (at: Point) => sidesOf(framesWith(at).get(id)!), others }]
+    }),
+  ]
+}
+
+/** Those of some boxes that reach furthest to each side: a frame around them is one around all. */
+function outermost<Box extends Point & Size>(boxes: readonly Box[]): Box[] {
+  if (boxes.length <= 4) return [...boxes]
+  const furthest = (reach: (box: Box) => number) => boxes.reduce((most, box) => (reach(box) > reach(most) ? box : most))
+  return [furthest((b) => -b.x), furthest((b) => -b.y), furthest((b) => b.x + b.width), furthest((b) => b.y + b.height)]
+}
+
+/** The cards that take room in the frame of a group itself. */
+const cardsOfGroup = (view: View, group: ViewGroup, notes: ReadonlySet<string>): string[] => group.members.filter((id) => isPlaced(view, id) && !notes.has(id))
+
 /** Where a card of a view is, and how large: where `changed` puts it, else where it stands. */
 function cardBox(view: View, id: string, changed: Readonly<Record<string, Point & Partial<Size>>>): Point & Size {
   const size = cardSize(view, id)
@@ -1932,7 +1982,11 @@ export function frameBoxes(
   changed: Readonly<Record<string, Point & Partial<Size>>> = {},
   notes: ReadonlySet<string> = new Set(),
 ): Map<string, Point & Size> {
-  const groups = view.groups ?? []
+  return framesOf(view.groups ?? [], (group) => cardsOfGroup(view, group, notes).map((id) => cardBox(view, id, changed)))
+}
+
+/** The frame of each of some groups, around what it holds itself (`inIt`) and the frames of those of them that stand in it. */
+function framesOf(groups: readonly ViewGroup[], inIt: (group: ViewGroup) => readonly (Point & Size)[]): Map<string, Point & Size> {
   const inside = new Map<string, ViewGroup[]>()
   for (const group of groups) if (group.parent !== undefined) listed(inside, group.parent, group)
   const boxes = new Map<string, Point & Size>()
@@ -1942,10 +1996,7 @@ export function frameBoxes(
     // A saved frame inside itself (refused by `validateWorkspace`) ends here, not in a loop.
     if (seen.has(group.id)) return undefined
     seen.add(group.id)
-    const box = frameAround([
-      ...group.members.filter((id) => isPlaced(view, id) && !notes.has(id)).map((id) => cardBox(view, id, changed)),
-      ...(inside.get(group.id) ?? []).flatMap((g) => frameOf(g) ?? []),
-    ])
+    const box = frameAround([...inIt(group), ...(inside.get(group.id) ?? []).flatMap((g) => frameOf(g) ?? [])])
     if (box) boxes.set(group.id, box)
     return box
   }
@@ -2618,16 +2669,26 @@ export function setViewEnclosing(ws: Workspace, viewId: string, shown: boolean |
   return { ...ws, views: replaceView(ws, kept === undefined ? rest : { ...rest, enclosing: kept }) }
 }
 
+/** The cards of a view that the frame of the opened box is drawn around: its own, but for notes and what stands on it. */
+function cardsOfFrame(ws: Workspace, view: View): string[] {
+  const notes = stickyNotes(ws)
+  return Object.keys(view.positions).filter((id) => stuckTo(view, id) === undefined && !notes.has(id) && holds(ws, view, id) && !onFrame(view, objectById(ws, id)))
+}
+
 /**
  * Where the boundary of the box around is on a view (J96), with the cards where `changed` puts
- * them: around the frame of the opened box (its cards with `FRAME`; where the first card will be
- * while it has none) and the cards it holds, with `ENCLOSING_FRAME` beyond them.
+ * them: around the frame of the opened box and the cards it holds (`boundaryAround`).
  */
 function enclosingFrame(ws: Workspace, view: View, members: readonly string[], changed: Readonly<Record<string, Point & Partial<Size>>>): Point & Size {
-  const notes = stickyNotes(ws)
-  const own = Object.keys(view.positions)
-    .filter((id) => stuckTo(view, id) === undefined && !notes.has(id) && holds(ws, view, id) && !onFrame(view, objectById(ws, id)))
-    .map((id) => cardBox(view, id, changed))
+  const box = (id: string) => cardBox(view, id, changed)
+  return boundaryAround(cardsOfFrame(ws, view).map(box), members.map(box))
+}
+
+/**
+ * The boundary around the frame of the opened box (its cards, `own`, with `FRAME`; where the first
+ * card will be while it has none) and the cards it holds besides, with `ENCLOSING_FRAME` beyond them.
+ */
+function boundaryAround(own: readonly (Point & Size)[], members: readonly (Point & Size)[]): Point & Size {
   const cards = own.length > 0 ? own : [{ x: 40, y: 40, ...CARD }]
   const frame = {
     x: Math.min(...cards.map((b) => b.x)) - FRAME.side,
@@ -2635,7 +2696,7 @@ function enclosingFrame(ws: Workspace, view: View, members: readonly string[], c
     right: Math.max(...cards.map((b) => b.x + b.width)) + FRAME.side,
     bottom: Math.max(...cards.map((b) => b.y + b.height)) + FRAME.bottom,
   }
-  const boxes = [frame, ...members.map((id) => cardBox(view, id, changed)).map((b) => ({ x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height }))]
+  const boxes = [frame, ...members.map((b) => ({ x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height }))]
   const x = Math.min(...boxes.map((b) => b.x)) - ENCLOSING_FRAME.side
   const y = Math.min(...boxes.map((b) => b.y)) - ENCLOSING_FRAME.top
   const right = Math.max(...boxes.map((b) => b.right)) + ENCLOSING_FRAME.side
@@ -2643,15 +2704,19 @@ function enclosingFrame(ws: Workspace, view: View, members: readonly string[], c
   return { x, y, width: right - x, height: bottom - y }
 }
 
-/** The cards in the way of the boundary of the box around (J96): neither in the frame nor held by the boundary, and not clear of it. */
+/** The cards of a view that stand outside the boundary of the box around (J96): neither in the frame nor held by the boundary, nor stuck on another. */
+function cardsAroundTheBoundary(ws: Workspace, view: View, members: readonly string[]): string[] {
+  const held = new Set(members)
+  return Object.keys(view.positions).filter((id) => !held.has(id) && stuckTo(view, id) === undefined && !holds(ws, view, id))
+}
+
+/** The cards in the way of the boundary of the box around (J96), with the cards where `changed` puts them: those outside it that are not clear of it. */
 function inTheEnclosingsWay(ws: Workspace, view: View, changed: Readonly<Record<string, Point & Partial<Size>>>): Set<string> {
   const enclosing = enclosingOf(ws, view.id)
   if (!enclosing) return new Set()
   const frame = enclosingFrame(ws, view, enclosing.members, changed)
-  const members = new Set(enclosing.members)
   return new Set(
-    Object.keys(view.positions).filter((id) => {
-      if (members.has(id) || stuckTo(view, id) !== undefined || holds(ws, view, id)) return false
+    cardsAroundTheBoundary(ws, view, enclosing.members).filter((id) => {
       const card = cardBox(view, id, changed)
       return !apart(card, card, frame, frame)
     }),
@@ -2689,6 +2754,31 @@ export function enclosingStaysClear(ws: Workspace, viewId: string, changed: Read
   if (!view) return true
   const before = inTheEnclosingsWay(ws, view, {})
   return [...inTheEnclosingsWay(ws, view, changed)].every((id) => before.has(id))
+}
+
+/** What `enclosingStaysClear` asks of one card at many places (`groupsKeptClear`). */
+export function enclosingKeptClear(ws: Workspace, viewId: string, objectId: string): KeptClear[] {
+  const view = findView(ws, viewId)
+  const enclosing = enclosingOf(ws, viewId)
+  if (!view || !enclosing || !isPlaced(view, objectId)) return []
+  const { members } = enclosing
+  const box = (id: string) => cardBox(view, id, {})
+  const own = cardsOfFrame(ws, view)
+  const was = enclosingFrame(ws, view, members, {})
+  const clear = cardsAroundTheBoundary(ws, view, members).filter((id) => {
+    const card = box(id)
+    return apart(card, card, was, was)
+  })
+  const size = cardSize(view, objectId)
+  if (clear.includes(objectId)) return [{ sides: cardSides(size), others: [sidesOf(was)] }]
+  if (!own.includes(objectId) && !members.includes(objectId)) return []
+  /** Those of some cards that reach furthest, and the card where it is tried if it is one of them. */
+  const withIt = (ids: readonly string[]) => {
+    const still = outermost(ids.filter((id) => id !== objectId).map(box))
+    return ids.includes(objectId) ? (at: Point) => [...still, { x: at.x, y: at.y, ...size }] : () => still
+  }
+  const [ownAt, membersAt] = [withIt(own), withIt(members)]
+  return [{ sides: (at) => sidesOf(boundaryAround(ownAt(at), membersAt(at))), others: clear.map((id) => sidesOf(box(id))) }]
 }
 
 /**

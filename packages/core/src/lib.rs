@@ -20,6 +20,8 @@ pub mod boundary;
 pub mod boxes;
 #[cfg(feature = "canvas")]
 pub mod canvas;
+#[cfg(feature = "canvas")]
+mod clearance;
 pub mod comments;
 #[cfg(feature = "canvas")]
 pub mod communication;

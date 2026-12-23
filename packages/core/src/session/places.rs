@@ -7,7 +7,8 @@ use tidy_layout::api::{Card, Position, SnapRequest};
 use super::arrange::connection;
 use super::blocks::Link;
 use super::{Fault, Opened};
-use crate::boxes::{CARD_GAP, card_size, is_sticky_note};
+use crate::boxes::{card_size, is_sticky_note};
+use crate::clearance::{KeptClear, Sides, all_clear, at_of};
 use crate::frames::{Rect, card_box};
 use crate::layout::{self, Failed};
 use crate::model::{Point, Size, View};
@@ -143,115 +144,88 @@ pub(crate) fn frame_stays_clear(
     place: Point,
     size: Option<Size>,
 ) -> bool {
-    FrameTrial::of(opened, object_id, size).stays_clear(place)
+    all_clear(&frame_kept_clear(opened, object_id, size), place)
 }
 
-/// The frame of the opened box with one card tried at places: what no place changes is looked up once.
-pub(super) struct FrameTrial {
-    /// Room of the card tried where it stands in the frame, and where it may stand in its way.
-    inside: Option<Size>,
-    outside: Option<Size>,
-    /// Left, top, right and bottom of the other cards in the frame.
-    own: (f64, f64, f64, f64),
-    /// The other cards that may stand in the way.
-    others: Vec<Rect>,
-}
-
-impl FrameTrial {
-    pub(super) fn of(opened: &Opened, object_id: &str, size: Option<Size>) -> FrameTrial {
-        let (ws, view) = (&opened.workspace, opened.view());
-        let mut trial = FrameTrial {
-            inside: None,
-            outside: None,
-            own: NOTHING,
-            others: Vec::new(),
-        };
-        if view.scope.is_none() || framed_of(ws, view).is_none() {
-            return trial;
+/// What `frame_stays_clear` asks of one card at many places (`frameKeptClear`).
+pub(super) fn frame_kept_clear<'a>(
+    opened: &Opened,
+    object_id: &str,
+    size: Option<Size>,
+) -> Vec<KeptClear<'a>> {
+    let (ws, view) = (&opened.workspace, opened.view());
+    if view.scope.is_none() || framed_of(ws, view).is_none() {
+        return Vec::new();
+    }
+    // Room of the card tried where it stands in the frame, and where it may stand in its way.
+    let (mut inside, mut outside) = (None, None);
+    // The other cards in the frame, and those that may stand in the way.
+    let (mut own, mut others) = (NOTHING, Vec::new());
+    let on_frame: HashSet<&str> = frame_ports(ws, view).into_iter().collect();
+    for id in view.positions.keys() {
+        let mine = id == object_id;
+        let mut card = card_box(view, id);
+        if let Some(size) = size.filter(|_| mine) {
+            (card.width, card.height) = (size.width, size.height);
         }
-        let by_id = |id: &str| {
-            ws.model
-                .objects
-                .iter()
-                .map(|o| &**o)
-                .rev()
-                .find(|o| o.id == id)
-        };
-        let on_frame: HashSet<&str> = frame_ports(ws, view).into_iter().collect();
-        for id in view.positions.keys() {
-            let (is_inside, mine) = (holds(ws, view, id), id == object_id);
-            let mut card = card_box(view, id);
-            if let Some(size) = size.filter(|_| mine) {
-                (card.width, card.height) = (size.width, size.height);
+        if holds(ws, view, id) {
+            // The ports on the frame stand on it, not in it (J109).
+            let sizes = !is_sticky_note(ws.model.object(id)) && !on_frame.contains(id.as_str());
+            if sizes && mine {
+                inside = Some(card.size());
+            } else if sizes {
+                own = with_card(own, &card.into());
             }
-            if is_inside {
-                // The ports on the frame stand on it, not in it (J109).
-                let sizes = !is_sticky_note(by_id(id)) && !on_frame.contains(id.as_str());
-                if sizes && mine {
-                    trial.inside = Some(card.size());
-                } else if sizes {
-                    trial.own = with_card(trial.own, &card);
-                }
-            } else if !attached(opened, &on_frame, id) {
-                if mine {
-                    trial.outside = Some(card.size());
-                } else {
-                    trial.others.push(card);
-                }
+        } else if !attached(opened, &on_frame, id) {
+            if mine {
+                outside = Some(card.size());
+            } else {
+                others.push(card.into());
             }
         }
-        // A card not here yet is a new part (`placeSeen`).
-        if !view.positions.contains_key(object_id) {
-            trial.inside = Some(size.unwrap_or(crate::boxes::CARD));
-        }
-        trial
     }
-
-    pub(super) fn stays_clear(&self, place: Point) -> bool {
-        let at = |size: Size| Rect {
-            x: place.x,
-            y: place.y,
-            width: size.width,
-            height: size.height,
-        };
-        let own = match self.inside {
-            Some(size) => with_card(self.own, &at(size)),
-            None => self.own,
-        };
-        // None in it: no frame to keep clear.
-        if own == NOTHING {
-            return true;
-        }
-        let (left, top) = (own.0 - FRAME_SIDE, own.1 - FRAME_TOP);
-        let (right, bottom) = (own.2 + FRAME_SIDE, own.3 + FRAME_BOTTOM);
-        let mine = self.outside.map(at);
-        self.others.iter().chain(&mine).all(|card| {
-            card.x >= right + CARD_GAP
-                || card.x + card.width + CARD_GAP <= left
-                || card.y >= bottom + CARD_GAP
-                || card.y + card.height + CARD_GAP <= top
-        })
+    // A card not here yet is a new part (`placeSeen`).
+    if !view.positions.contains_key(object_id) {
+        inside = Some(size.unwrap_or(crate::boxes::CARD));
     }
+    // None in it: no frame to keep clear.
+    if inside.is_none() && own.left == NOTHING.left {
+        return Vec::new();
+    }
+    let frame = move |at: Point| {
+        let cards = inside.map_or(own, |size| with_card(own, &at_of(at, size).into()));
+        Sides {
+            left: cards.left - FRAME_SIDE,
+            top: cards.top - FRAME_TOP,
+            right: cards.right + FRAME_SIDE,
+            bottom: cards.bottom + FRAME_BOTTOM,
+        }
+    };
+    let mut kept = vec![KeptClear {
+        sides: Box::new(frame),
+        others,
+    }];
+    // A card outside it moves no frame, wherever it is tried.
+    let still = || vec![frame(Point { x: 0.0, y: 0.0 })];
+    kept.extend(outside.map(|size| KeptClear::card(size, still())));
+    kept
 }
 
-const NOTHING: (f64, f64, f64, f64) = (
-    f64::INFINITY,
-    f64::INFINITY,
-    f64::NEG_INFINITY,
-    f64::NEG_INFINITY,
-);
+const NOTHING: Sides = Sides {
+    left: f64::INFINITY,
+    top: f64::INFINITY,
+    right: f64::NEG_INFINITY,
+    bottom: f64::NEG_INFINITY,
+};
 
-/// The left, top, right and bottom of cards, one more with them.
-fn with_card(
-    (left, top, right, bottom): (f64, f64, f64, f64),
-    card: &Rect,
-) -> (f64, f64, f64, f64) {
-    (
-        left.min(card.x),
-        top.min(card.y),
-        right.max(card.x + card.width),
-        bottom.max(card.y + card.height),
-    )
+/// The sides of cards, one more with them.
+fn with_card(all: Sides, card: &Sides) -> Sides {
+    Sides {
+        left: all.left.min(card.left),
+        top: all.top.min(card.top),
+        right: all.right.max(card.right),
+        bottom: all.bottom.max(card.bottom),
+    }
 }
 
 /// `fitsAt`: whether a card may have this size at its place, clear of the opened box's frame and

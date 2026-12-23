@@ -11,6 +11,7 @@ use indexmap::IndexMap;
 
 use super::places::SNAP_GRID;
 use crate::boxes::{CARD, CARD_GAP};
+use crate::clearance::{KeptClear, Sides};
 use crate::frames::Rect;
 use crate::js;
 use crate::layout::Failed;
@@ -139,6 +140,57 @@ pub(super) fn nearest_place(
             y: origin.y + y as f64 * SNAP_GRID,
         });
         steps.into_iter().find(&fits)
+    })
+}
+
+/// `nearestClear`: `nearest_place` where all of `kept` keeps its gap. A place is out where one of the
+/// others is met both in its column of the grid and in its row, so each of them is asked for the
+/// columns and the rows, not for each place.
+pub(super) fn nearest_clear(wanted: Point, reach: i64, kept: &[KeptClear]) -> Option<Point> {
+    let origin = super::places::on_the_grid(wanted);
+    let line = |from: f64| -> Vec<f64> {
+        let steps = (-reach..=reach).map(|step| from + step as f64 * SNAP_GRID);
+        steps.collect()
+    };
+    let (columns, rows) = (line(origin.x), line(origin.y));
+    // The places of each row that are out, and how many of it are left.
+    let mut out = vec![vec![false; columns.len()]; rows.len()];
+    let mut left = vec![columns.len(); rows.len()];
+    for KeptClear { sides, others } in kept {
+        let across: Vec<Sides> = (columns.iter())
+            .map(|x| sides(Point { x: *x, y: origin.y }))
+            .collect();
+        let down: Vec<Sides> = (rows.iter())
+            .map(|y| sides(Point { x: origin.x, y: *y }))
+            .collect();
+        for other in others {
+            let met: Vec<usize> = (0..columns.len())
+                .filter(|column| !across[*column].clear_across(other))
+                .collect();
+            if met.is_empty() {
+                continue;
+            }
+            for (row, there) in down.iter().enumerate() {
+                if left[row] == 0 || there.clear_down(other) {
+                    continue;
+                }
+                for column in &met {
+                    left[row] -= usize::from(!std::mem::replace(&mut out[row][*column], true));
+                }
+            }
+        }
+    }
+    if left.iter().all(|places| *places == 0) {
+        return None;
+    }
+    (0..=reach).find_map(|ring| {
+        let at = |(x, y): (i64, i64)| ((x + reach) as usize, (y + reach) as usize);
+        let mut places = ring_steps(ring).into_iter().map(at);
+        let (column, row) = places.find(|(column, row)| !out[*row][*column])?;
+        Some(Point {
+            x: columns[column],
+            y: rows[row],
+        })
     })
 }
 

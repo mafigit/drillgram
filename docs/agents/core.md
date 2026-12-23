@@ -902,6 +902,14 @@ alike, so that a change to one is made to both:
   a frame looks at what is beside its row. Every frame was worked out for each of them before, and
   held against every card: with 30 frames around 300 boxes one box added took the model some 25 ms,
   now 1, and a history of 689 changes 3.5 s to open, now 0.13 (the core 1.5 s and 0.2).
+- What keeps a dragged card from a place is worked out once for the card (`KeptClear`, the model's
+  `clearance.ts`, the core's `src/clearance.rs`): the card and the frames that go with it, and what
+  each keeps its gap to. Left and right hang on the place's `x` alone, top and bottom on its `y`, so
+  the search for a place (`nearestClear`) asks for the 121 columns and 121 rows of the grid around,
+  not for each of the 14,641 places. Every frame was worked out for each of those before: dragging
+  a card of a frame across 320 cards in 192 frames took the page seconds a step. A new rule on where
+  a card may land is one more `KeptClear`, never a function asked of one place after the other;
+  `js/__tests__/landing.spec.ts` holds them to the plain rules on drawn worlds full of frames.
 - What a pass needs of the whole workspace (the ports by their boxes, the views before) is made once
   for all views.
 - A copy of a workspace copies no box, line or view: `Workspace` holds each as a `Shared<T>`
@@ -924,7 +932,8 @@ four times the work. A new search or pass through all boxes, lines or views call
 fit of a view (`canvas/fit.rs`), the places of the cards an import brings (`place_each`, which finds
 the cards near a place by cells of the plane, as the model does) and the questions of the reader of
 XMI (`Tree::step`), each with a test of its own beside it (`assert_grows_along`), and so
-does a view full of frames (`frames.rs`, the model's `manyGroups.spec.ts`). For the model and the
+does a view full of frames (`frames.rs`, the model's `manyGroups.spec.ts`) and a card dragged on one
+(`session/landing.rs`, the web's `session/__tests__/landing.spec.ts`). For the model and the
 web app V8 counts ([verification](verification.md)).
 `a_change_copies_only_what_it_changes` there makes the same changes and counts the parts that are
 other ones in memory afterwards: 12 at most.

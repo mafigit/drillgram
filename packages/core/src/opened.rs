@@ -12,6 +12,8 @@ use crate::boxes::{
     CARD, all_inside, ancestors, card_size, first_free, grid_slot, is_attached, is_deployment_node,
     is_free, is_infrastructure_node, is_placed, object, place, replace_view, without_cards,
 };
+#[cfg(feature = "canvas")]
+use crate::clearance::{KeptClear, at_of};
 use crate::event::Applied;
 use crate::frames::{Rect, card_box, clear_of, sticky_notes};
 use crate::model::{ModelObject, Point, View, Workspace};
@@ -773,35 +775,99 @@ pub fn set_view_enclosing(ws: &Workspace, view: &View, shown: Option<bool>) -> O
     Some(out)
 }
 
-/// Where the boundary of the box around is on a view (`enclosingFrame`).
-fn enclosing_frame(ws: &Workspace, view: &View, members: &[String]) -> Rect {
+/// The cards of a view that the frame of the opened box is drawn around: its own, but for notes and
+/// what stands on it (`cardsOfFrame`).
+fn cards_of_frame<'v>(ws: &Workspace, view: &'v View) -> Vec<&'v String> {
     let notes = sticky_notes(ws);
     crate::work::did(view.positions.len());
-    let own: Vec<Rect> = view
-        .positions
-        .keys()
+    (view.positions.keys())
         .filter(|id| {
             !is_attached(view, id)
                 && !notes.contains(*id)
                 && holds(ws, view, id)
                 && !crate::uml::on_frame(view, object(ws, id))
         })
-        .map(|id| card_box(view, id))
-        .collect();
-    let cards = if own.is_empty() {
-        vec![Rect {
+        .collect()
+}
+
+/// Where the boundary of the box around is on a view (`enclosingFrame`).
+fn enclosing_frame(ws: &Workspace, view: &View, members: &[String]) -> Rect {
+    let own = cards_of_frame(ws, view);
+    boundary_around(
+        own.iter().map(|id| card_box(view, id)).collect(),
+        members.iter().map(|id| card_box(view, id)),
+    )
+}
+
+/// The boundary around the frame of the opened box, which is around its cards (`own`) or where the
+/// first will be, and the cards it holds besides (`boundaryAround`).
+fn boundary_around(mut own: Vec<Rect>, members: impl Iterator<Item = Rect>) -> Rect {
+    if own.is_empty() {
+        own.push(Rect {
             x: 40.0,
             y: 40.0,
             width: CARD.width,
             height: CARD.height,
-        }]
-    } else {
-        own
-    };
-    let frame = Rect::around(&cards, FRAME_SIDE, FRAME_TOP, FRAME_BOTTOM);
+        });
+    }
+    let frame = Rect::around(&own, FRAME_SIDE, FRAME_TOP, FRAME_BOTTOM);
     let mut boxes = vec![frame];
-    boxes.extend(members.iter().map(|id| card_box(view, id)));
+    boxes.extend(members);
     Rect::around(&boxes, ENCLOSING_SIDE, ENCLOSING_TOP, ENCLOSING_BOTTOM)
+}
+
+/// What the boundary of the box around asks of one card at many places (`enclosingKeptClear`).
+#[cfg(feature = "canvas")]
+pub(crate) fn enclosing_kept_clear<'a>(
+    ws: &Workspace,
+    view: &View,
+    id: &str,
+) -> Vec<KeptClear<'a>> {
+    let Some((_, members)) = enclosing_of(ws, view) else {
+        return Vec::new();
+    };
+    if !view.positions.contains_key(id) {
+        return Vec::new();
+    }
+    let was = enclosing_frame(ws, view, &members);
+    let clear: Vec<&String> = (view.positions.keys())
+        .filter(|card| {
+            clear_of(card_box(view, card), was)
+                && !members.contains(card)
+                && !is_attached(view, card)
+                && !holds(ws, view, card)
+        })
+        .collect();
+    let size = card_size(view, id);
+    if clear.iter().any(|card| *card == id) {
+        return vec![KeptClear::card(size, vec![was.into()])];
+    }
+    let own = cards_of_frame(ws, view);
+    // Those of some cards that reach furthest, and whether the card is one of them.
+    let with_it = |ids: &[&String]| {
+        let still = ids.iter().filter(|card| **card != id);
+        let still = still.map(|card| card_box(view, card)).collect();
+        (
+            crate::frames::outermost(still),
+            ids.iter().any(|card| *card == id),
+        )
+    };
+    let (own, members) = (with_it(&own), with_it(&members.iter().collect::<Vec<_>>()));
+    if !own.1 && !members.1 {
+        return Vec::new();
+    }
+    let others = clear.iter().map(|card| card_box(view, card).into());
+    let others = others.collect();
+    let sides = Box::new(move |at| {
+        let card = at_of(at, size);
+        let with = |(still, holds): &(Vec<Rect>, bool)| {
+            let mut boxes = still.clone();
+            boxes.extend(holds.then_some(card));
+            boxes
+        };
+        boundary_around(with(&own), with(&members).into_iter()).into()
+    });
+    vec![KeptClear { sides, others }]
 }
 
 /// The cards in the way of the boundary of the box around (`inTheEnclosingsWay`), in the order of the view.

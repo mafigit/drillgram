@@ -76,6 +76,28 @@ describe('sceneOfView', () => {
     expect(stale.connectors[0]!.points).toEqual(first.connectors[0]!.points)
   })
 
+  it('draws a line from a card to itself as a loop at its corner, until the engine has laid it, and ties a note on it to the loop', () => {
+    let ws = play([add('Shop')])
+    const shop = idOf(ws, 'Shop')
+    ws = play([{ type: 'connected', view: ROOT_VIEW_ID, from: shop, to: shop, label: 'Retries' }], ws)
+    const line = ws.model.connections[0]!.id
+    const drawn = sceneOfView(ws, ROOT_VIEW_ID, input())
+    const [card] = drawn.cards
+    const [right, bottom] = [card!.x + card!.width, card!.y + card!.height]
+    const loop = [{ x: right, y: bottom - 20 }, { x: right + 24, y: bottom - 20 }, { x: right + 24, y: bottom + 24 }, { x: right - 20, y: bottom + 24 }, { x: right - 20, y: bottom }]
+    expect(drawn.connectors[0]!.points).toEqual(loop)
+
+    const above = [{ x: card!.x + 20, y: card!.y }, { x: card!.x + 20, y: card!.y - 24 }, { x: card!.x + 60, y: card!.y - 24 }, { x: card!.x + 60, y: card!.y }]
+    expect(sceneOfView(ws, ROOT_VIEW_ID, input({ routes: new Map([[line, { route: above }]]) })).connectors[0]!.points).toEqual(above)
+    const stale = above.map((p) => ({ x: p.x + 500, y: p.y }))
+    expect(sceneOfView(ws, ROOT_VIEW_ID, input({ routes: new Map([[line, { route: stale }]]) })).connectors[0]!.points).toEqual(loop)
+
+    ws = play([{ type: 'constraintAdded', view: ROOT_VIEW_ID, connection: line, specification: 'at most 3' }], ws)
+    const tied = sceneOfView(ws, ROOT_VIEW_ID, input())
+    const { x, y } = tied.tethers![0]!.to
+    expect(x > right || y > bottom, `the tether ends at ${x}, ${y}, not in the card`).toBe(true)
+  })
+
   it('frames the opened box round its parts, its port on the frame, and runs the line to the frame from the card outside', () => {
     let ws = shop()
     const inside = `inside-${idOf(ws, 'Shop')}`

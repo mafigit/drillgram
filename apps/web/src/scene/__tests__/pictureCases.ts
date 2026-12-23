@@ -196,6 +196,14 @@ export const PICTURE_CASES: PictureCase[] = [
     icons: ['go', 'rust'],
   },
   {
+    why: 'lines from a card to itself: a loop at its corner, also of a cylinder and with a constraint on it',
+    workspace: workspaceOf(
+      [box('shop', { name: 'Shop' }), box('store', { name: 'Store', shape: 'cylinder' }), box('rule', { name: '', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: 'at most 3', connection: 'again' } })],
+      [{ id: 'again', from: 'shop', to: 'shop', label: 'Retries' }, { id: 'keeps', from: 'store', to: 'store' }, { id: 'reads', from: 'shop', to: 'store', label: 'Reads' }],
+    ),
+    view: ROOT_VIEW_ID,
+  },
+  {
     why: 'containers on an interconnection view: what stands in them shows through, unless they have a colour, and their name is at the top',
     workspace: workspaceOf(
       [

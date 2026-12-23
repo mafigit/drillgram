@@ -8,7 +8,7 @@
 # - is of the public history, which began with PUBLIC_ROOT: a clone that still holds the
 #   history from before must never push it, also not merged into a later commit;
 # - carries the address EMAIL, as author and as committer;
-# and unless bin/public-check finds nothing in its files. See docs/agents/publishing.md.
+# and unless bin/public-check finds nothing in its files, and no very large one in any commit of it. See docs/agents/publishing.md.
 PUBLIC_ROOT=0bc5bdcd7cb06698852a7fd49c2ce6e6633803bb
 EMAIL=mafi@inagile.org
 
@@ -30,9 +30,9 @@ while read -r local_ref local_sha _ remote_sha; do
   case "$remote_sha" in *[!0]*) range="$remote_sha..$local_sha" ;; *) range="$local_sha" ;; esac
   others=$(git log --format='%ae%n%ce' "$range" | sort -u | grep -vx "$EMAIL")
   [ -z "$others" ] || refuse "$local_ref has commits with another address than $EMAIL: $(echo $others)"
-  bin/public-check "$local_sha" >&2 || refuse "$local_ref has files that say what must stay private"
   # Against what is there already, or main for a new branch.
   case "$remote_sha" in *[!0]*) base=$remote_sha ;; *) base=$(git rev-parse -q --verify refs/remotes/origin/main) ;; esac
+  bin/public-check "$local_sha" $base >&2 || refuse "$local_ref has files that must not go there"
   [ -z "$base" ] || bin/migrations-check "$base" "$local_sha" >&2 || refuse "$local_ref changes the server's migrations in a way databases that ran them would not follow"
 done
 exit 0

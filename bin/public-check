@@ -3,13 +3,31 @@
 # of a private network, a host of a local domain, or the open port of a Docker daemon. Such
 # things belong in context/private/ (in .gitignore). bin/ci-check and bin/pre-push run it; see
 # docs/agents/publishing.md. Checks the commit given (default HEAD), not the working tree.
+# Fails too on a very large file, which no source is: the memory a crashed browser left was once
+# committed with everything else, and what a program had in memory is nobody's business. With a base,
+# what is public already, it looks at every commit since: a file taken out again stays readable there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 commit=${1:-HEAD}
+base=${2:-}
+largest=2000000
+
+if [ -n "$base" ]; then
+  large=$(git rev-list --objects "$commit" "^$base" | git cat-file --batch-check='%(objecttype) %(objectsize) %(rest)' |
+    awk -v most="$largest" '$1 == "blob" && $2 > most { size = $2; sub(/^blob [0-9]+ /, ""); print $0 ": " size " bytes" }')
+else
+  large=$(git ls-tree -r --format='%(objectsize) %(path)' "$commit" |
+    awk -v most="$largest" '$1 != "-" && $1 > most { size = $1; sub(/^[0-9]+ /, ""); print $0 ": " size " bytes" }')
+fi
+if [ -n "$large" ]; then
+  echo "$large" >&2
+  echo "public-check: FAIL: the files above are larger than $largest bytes. Take them out of the commit they are in, not in a later one (see docs/agents/publishing.md)." >&2
+  exit 1
+fi
 
 octet='[0-9]{1,3}'
 private="(10\.$octet|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.$octet\.$octet"
-pattern="(^|[^0-9.])$private([^0-9.]|\$)|[A-Za-z0-9-]+\.local\.[A-Za-z]|:2375([^0-9]|\$)"
+pattern="(^|[^0-9.])$private([^0-9.]|\.[^0-9]|\.?\$)|[A-Za-z0-9-]+\.local\.[A-Za-z]|:2375([^0-9]|\$)"
 # Pictures and lock files hold runs of numbers that only look like addresses; this file names
 # the port it looks for. The Impeccable skill is a public upstream's, unchanged, and names files
 # like config.local.json.

@@ -15,3 +15,5 @@ context/private/
 .*/skills/impeccable/scripts/bin/
 # Codex's hooks of this machine: its own, no file of the repository.
 .codex/hooks.json
+# What a crashed program had in memory (a browser in a large test, say).
+core.[0-9]*

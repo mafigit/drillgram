@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FAR_LABELS, apart, farNameSize, inSight, labelsWait, litFontAt, minimapOf, onCanvas, panelsOver, partShown, sameView, underKey, viewShowing } from '../camera'
 
 const CANVAS = { width: 1280, height: 752 }
@@ -66,6 +66,30 @@ describe('viewShowing', () => {
     expect(drawn.zoom).toBeCloseTo(1232 / 2500)
     // As large as the cards fit, while the labels still wait.
     expect(waiting.zoom).toBe(FAR_LABELS - 0.005)
+  })
+  // A diagram too large to be shown whole looks the same with its labels and without: the part of it
+  // that reads was looked for twice at every fit, seconds on a large view (#105).
+  it('looks once for the part that reads, whether labels wait or not', () => {
+    const many = Array.from({ length: 400 }, (_, i) => card((i % 20) * 320, Math.floor(i / 20) * 240))
+    const measured = vi.spyOn(Math, 'hypot')
+    try {
+      const fitting = (labels: readonly { x: number; y: number; width: number; height: number }[]) => {
+        measured.mockClear()
+        const view = viewShowing({ cards: many, canvas: CANVAS, room: {}, frames: [], labels, drawnAt: () => false })
+        return { view, tried: measured.mock.calls.length }
+      }
+      const bare = fitting([])
+      expect(bare.view.whole).toBe(false)
+      expect(fitting([{ x: 7000, y: 0, width: 100, height: 22 }])).toEqual(bare)
+    } finally {
+      measured.mockRestore()
+    }
+  })
+  it('shows all of it still where only a label that waits reaches too far out', () => {
+    const far = [{ x: 6000, y: 0, width: 100, height: 22 }]
+    expect(viewShowing({ cards, canvas: CANVAS, room: {}, frames: [], labels: far }).whole).toBe(false)
+    const waiting = viewShowing({ cards, canvas: CANVAS, room: {}, frames: [], labels: far, drawnAt: () => false })
+    expect(waiting).toMatchObject({ whole: true, zoom: FAR_LABELS - 0.005 })
   })
   it('says when labels wait: below 0.7, not drawn at the size there', () => {
     expect(labelsWait(0.69, () => false)).toBe(true)

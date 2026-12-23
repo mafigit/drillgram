@@ -661,6 +661,30 @@ mod tests {
         });
     }
 
+    /// A diagram too large to be shown whole looks the same with its labels and without: the part of
+    /// it that reads was looked for twice at every fit (#105).
+    #[test]
+    fn the_part_that_reads_is_looked_for_once_whether_labels_wait_or_not() {
+        let cards: Vec<_> = (0..400)
+            .map(|i| serde_json::json!({ "x": i % 20 * 320, "y": i / 20 * 240, "width": 220, "height": 110 }))
+            .collect();
+        let fit = |labels: serde_json::Value| {
+            let request = serde_json::json!({
+                "op": "viewShowing", "cards": cards, "canvas": { "width": 1280, "height": 752 },
+                "room": {}, "frames": [], "labels": labels, "drawn": false,
+            })
+            .to_string();
+            let mut fit = String::new();
+            let work = crate::work::tests::work_of(|| fit = rule_json(&request));
+            assert!(fit.ends_with(r#""whole":false}"#), "{fit}");
+            (fit, work)
+        };
+        let label = serde_json::json!([{ "x": 7000, "y": 0, "width": 100, "height": 22 }]);
+        let (bare, waiting) = (fit(serde_json::json!([])), fit(label));
+        assert_eq!(bare.0, waiting.0);
+        assert!(2 * waiting.1 < 3 * bare.1, "{} for {}", waiting.1, bare.1);
+    }
+
     #[test]
     fn a_fit_of_no_card_and_of_one_as_large_as_nothing_answers() {
         let fit = |cards: &str| {

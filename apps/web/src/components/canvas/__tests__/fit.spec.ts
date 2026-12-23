@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import { FRAME } from '@drillgram/model'
 import { READABLE_ZOOM, placeFit } from '../fit'
@@ -304,5 +304,58 @@ describe('placeFit on a phone uses the free height (#82)', () => {
     expect(shownFrame!.width).toBeLessThanOrEqual(PHONE.width)
     expect(shownFrame!.x).toBeGreaterThanOrEqual(0)
     expect(rightOf(shownFrame!)).toBeLessThanOrEqual(PHONE.width)
+  })
+})
+
+// Where a view is too large to be shown whole, the part that reads is looked for among up to 240
+// places across and as many down, at seven zooms. Every card was judged at each of them: a view of
+// 1,000 cards held the page for over half a second at every fit, one of 5,000 for 2.5 (#105). Counted, not
+// timed: how often a card is asked where it stands, and how many views are measured to the end.
+describe('a fit of a large diagram', () => {
+  const PHONE = { width: 390, height: 760 }
+  const room: FitRoom = { minimap: MINIMAP, key: { width: 205, height: 200 }, controls: { width: 190, height: 220 }, said: 48 }
+  /** Cards in rows, no two in line, that count how often they are asked where they stand. */
+  const counting = (count: number) => {
+    const asked = { times: 0 }
+    const across = Math.round(Math.sqrt(count))
+    const cards = Array.from({ length: count }, (_, i): Box => {
+      const { x, y, ...size } = card((i % across) * 320 + ((i * 7) % 60), Math.floor(i / across) * 240 + ((i * 11) % 60))
+      return {
+        ...size,
+        get x() {
+          asked.times++
+          return x
+        },
+        get y() {
+          asked.times++
+          return y
+        },
+      }
+    })
+    return { cards, asked }
+  }
+
+  it.each([
+    ['a wide canvas', CANVAS],
+    ['a phone', PHONE],
+  ])('asks no card where it stands for every view it tries on %s', (_, canvas) => {
+    const { cards, asked } = counting(1000)
+    expect(placeFit(cards, canvas, room).whole).toBe(false)
+    expect(asked.times / cards.length).toBeLessThan(200)
+  })
+
+  it.each([
+    ['a wide canvas', CANVAS],
+    ['a phone', PHONE],
+  ])('measures only the views that can be the best on %s', (_, canvas) => {
+    const { cards } = counting(1000)
+    const measured = vi.spyOn(Math, 'hypot')
+    try {
+      placeFit(cards, canvas, room)
+      // Of some 400,000 it tries.
+      expect(measured.mock.calls.length).toBeLessThan(20_000)
+    } finally {
+      measured.mockRestore()
+    }
   })
 })

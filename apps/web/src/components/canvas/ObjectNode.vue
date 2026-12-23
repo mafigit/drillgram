@@ -37,7 +37,7 @@ import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
 import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
-import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_FADED, CANVAS_NOTE_TARGET, INSIDE_SHOWN } from './types'
+import { CANVAS_ACTIONS, CANVAS_FADED, CANVAS_NOTE_TARGET, INSIDE_SHOWN } from './types'
 import { farInsideFont, insideCount, insideForm, insideMore } from './insideList'
 import CardConvert from './CardConvert.vue'
 import CardMarks from './CardMarks.vue'
@@ -56,7 +56,6 @@ const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
 const faded = inject(CANVAS_FADED)
 /** An agent just changed it (J7). */
-const agentTouched = inject(CANVAS_AGENT_TOUCHED, undefined)
 /** A sticky note is dragged over this card: let go, it sticks here (J69). */
 const noteTarget = inject(CANVAS_NOTE_TARGET, undefined)
 const takesNote = computed(() => noteTarget?.value === props.id)
@@ -964,11 +963,9 @@ const resized = ({ params }: OnResizeEnd) => {
       <span v-if="data.parts > 0" data-testid="has-parts" class="card-open-parts" aria-hidden="true" />
     </Button>
 
-    <!-- Its decisions and its hints. -->
+    <!-- Its decisions, its hints, and that an agent just changed it. -->
     <CardMarks :id="id" :name="data.name" />
 
-    <!-- An agent just changed it (J7): an ink ring that fades (main.css). -->
-    <span v-if="agentTouched?.has(id)" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
     <CardTools :id="id" ref="tools" :data="data" :selected="selected" :fill="fill" :is-note="isNote" />
 
     <!-- Not while the text is written in place: the handles would lie over the field. -->

@@ -70,8 +70,8 @@ export function elementIn(document: Document, { tag, attributes, title, text, ma
   return element
 }
 
-/** What may be said of a piece for a while: stepped back, chosen, with the keyboard's focus, showing which way it runs. */
-export type Mark = 'is-faded' | 'is-chosen' | 'is-focused' | 'is-flowing'
+/** What may be said of a piece for a while: stepped back, just changed by an agent, chosen, with the keyboard's focus, showing which way it runs. */
+export type Mark = 'is-faded' | 'is-touched' | 'is-chosen' | 'is-focused' | 'is-flowing'
 
 /** What of a picture is otherwise for a while, as cards of it are held (`PictureWhileHeld` of the core): what is in no list is painted as it is. */
 export interface Otherwise {
@@ -108,11 +108,19 @@ export class Painter {
   private readonly host: SVGElement
   private readonly pen: Pen
   private readonly picture: LivePicture
+  /** Told of each piece that is painted, or painted anew. */
+  private readonly painted?: (id: string, element: SVGElement) => void
 
-  constructor(host: SVGElement, pen: Pen, picture: LivePicture) {
+  constructor(host: SVGElement, pen: Pen, picture: LivePicture, painted?: (id: string, element: SVGElement) => void) {
     this.host = host
     this.pen = pen
     this.picture = picture
+    this.painted = painted
+  }
+
+  /** What is painted of a piece, where it is in the page. */
+  elementOfPiece(id: string): SVGElement | undefined {
+    return this.shown.get(id)?.element
   }
 
   /** The picture may be another one: what changed is painted anew, the rest stays as it is. The arrowheads its lines end in. */
@@ -309,6 +317,7 @@ export class Painter {
     }
     elements[at] = element
     this.shown.set(pieces[at]!.id, { element, level })
+    this.painted?.(pieces[at]!.id, element)
   }
 
   private elementOf({ id, of, data, items }: Piece): SVGElement {

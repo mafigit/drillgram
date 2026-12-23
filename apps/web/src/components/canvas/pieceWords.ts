@@ -1,5 +1,6 @@
 import type { DisplayItem, Part, Room } from '../../scene/display'
 import type { Box, Piece } from '../../scene/picture'
+import { pointsOfRoute, routePath } from './routePath'
 import { boxShape } from './shapes'
 import type { BoxShape } from '@drillgram/model'
 
@@ -12,6 +13,9 @@ import type { BoxShape } from '@drillgram/model'
 
 /** `whole`: more than is painted, where that is cut. `seen`: what of a written text is, where it is cut off. */
 export type SaidBlock = { box: Box; part?: Part; whole?: true } & ({ said: string } | { name: string; rows: string[] } | { written: 'text'; seen?: Box })
+
+/** From a label's words to the middle of the marker beside them: the ground around the words, and the marker's half with some room. */
+const LABEL_HINT = 6 + 12
 
 /** The parts that are signs, or stand beside a card as part of its outline: its interfaces. */
 const SIGNS = new Set<Part | undefined>(['icon', 'kind', 'figure', 'pin', 'open', 'flow', 'joint', 'interfaces'])
@@ -191,4 +195,14 @@ export function titleOf(piece: Piece): Box {
   const [a, b] = [title.box, type?.box ?? title.box]
   const left = Math.min(a.x, b.x)
   return { x: left, y: a.y, width: Math.max(a.x + a.width, b.x + b.width) - left, height: b.y + b.height - a.y }
+}
+
+/** Where the marker of a line's hints stands (LineHint.vue): left of its label, or where a label would be. */
+export function hintPlaceOf(piece: Piece): { x: number; y: number } {
+  const label = wordsOf(piece).find(({ part }) => part === 'label')?.box
+  if (label) return { x: label.x - LABEL_HINT, y: label.y + label.height / 2 }
+  const course = piece.items.find((item) => item.type === 'path')
+  if (!course) return { x: piece.box.x, y: piece.box.y }
+  const { labelX: x, labelY: y } = routePath(pointsOfRoute(course.d))
+  return { x, y }
 }

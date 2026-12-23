@@ -1,6 +1,6 @@
 import type { Box, Piece } from '../../scene/picture'
 import type { Otherwise } from './painter'
-import { titleOf, wordsOf } from './pieceWords'
+import { hintPlaceOf, titleOf, wordsOf } from './pieceWords'
 
 // What stands over the painting (CanvasThings.vue) while cards are held: the elements of the cards, the
 // lines and the frames go with what is painted for them, by hand and not by a render, which would look
@@ -67,6 +67,11 @@ export class HeldThings {
     }
     const course = piece.items.find((item) => item.type === 'path')
     if (course) put(element.querySelector<SVGElement>('.canvas-line-hit'), { d: course.d })
+    const hint = element.querySelector<SVGElement>('.hint-mark-line')
+    if (hint) {
+      const { x, y } = hintPlaceOf(piece)
+      put(hint, { transform: `translate(${x} ${y}) scale(1)` })
+    }
     const label = wordsOf(piece).find((block) => block.part === 'label')?.box
     if (!label) return
     put(element.querySelector<SVGElement>('.canvas-label-hit'), { x: String(label.x), y: String(label.y), width: String(label.width), height: String(label.height) })

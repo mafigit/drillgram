@@ -284,6 +284,7 @@ const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefine
     :max-zoom="maxZoom"
     :empty="empty"
     :marks="marks"
+    :moves="moves"
     :framed="framed"
     :writing="writing?.what === 'text' ? writing.id : undefined"
     :icon="icon.url"

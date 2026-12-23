@@ -10,10 +10,11 @@ import CardConvert from './CardConvert.vue'
 import CardMarks from './CardMarks.vue'
 import CardTools from './CardTools.vue'
 import FrameTools from './FrameTools.vue'
+import LineHint from './LineHint.vue'
 import { GROUP_STYLE } from './groupStyles'
 import type { GroupStyleLook } from './groupStyles'
 import type { Handle, HandleOf } from './handles'
-import { openSignOf, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
+import { hintPlaceOf, openSignOf, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
 import { smallOf } from './smallCards'
 import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
@@ -34,6 +35,8 @@ const props = defineProps<{
   nodes: ReadonlyMap<string, ObjectNode>
   /** The lines that are chosen. */
   chosen: ReadonlySet<string>
+  /** What the hints about the lines say (J87), by their ids. */
+  hints?: ReadonlyMap<string, readonly string[]>
   /** What else is chosen, by its piece's id: a line to the frame, a part of a sequence or a timing diagram. */
   picked?: string
   /** The step of a flow that is on, by its piece's id: a message, or the line it goes along. */
@@ -114,7 +117,7 @@ const groups = computed(() => held('group').flatMap(({ piece, handle, id }) => (
 const frames = computed(() => held('frame', 'enclosing').flatMap(({ piece, handle }) => (piece.rect ? [{ piece, handle, rect: piece.rect, words: wordsOf(piece).map((block) => ('said' in block ? block.said : '')).join(' ') }] : [])))
 
 /** What of a card's words a journey looks for by itself, as on the other canvas. */
-const wordsId = ({ data }: Piece, part: Part | undefined) => (part === 'keywords' ? (data?.sysml === undefined ? 'uml-keywords' : 'sysml-keyword') : part && { type: 'card-type', origin: 'card-source', instances: 'card-instances' }[part as string])
+const wordsId = ({ data }: Piece, part: Part | undefined) => (part === 'keywords' ? (data?.sysml === undefined ? 'uml-keywords' : 'sysml-keyword') : part && { type: 'card-type', origin: 'card-source', instances: 'card-instances', badge: 'perspective-badge' }[part as string])
 
 /** Where a selected card is pulled larger or smaller (J68): the sides, and over their ends the corners. */
 const GRIPS: readonly ResizeGrip[] = ['top', 'right', 'bottom', 'left', 'top-left', 'top-right', 'bottom-left', 'bottom-right']
@@ -157,7 +160,7 @@ function onOver(event: PointerEvent) {
     <g
       v-for="{ id, piece, handle: is, d, label } in lines"
       :key="piece.id"
-      v-memo="[piece, is.role, chosen.has(id), current === piece.id]"
+      v-memo="[piece, is.role, chosen.has(id), current === piece.id, piece.of === 'line' && hints?.get(id)]"
       :data-for="piece.id"
       class="canvas-line"
       :class="{ selected: chosen.has(id), 'is-held': is.pointer }"
@@ -172,6 +175,7 @@ function onOver(event: PointerEvent) {
         <rect class="canvas-label-hit" :x="label.box.x" :y="label.box.y" :width="label.box.width" :height="label.box.height" />
         <text class="canvas-label-words" :x="label.box.x" :y="label.box.y + label.box.height * 0.75" :textLength="label.box.width" lengthAdjust="spacingAndGlyphs">{{ label.said }}</text>
       </template>
+      <LineHint v-if="piece.of === 'line' && hints?.get(id)" :hints="hints.get(id)!" v-bind="hintPlaceOf(piece)" />
     </g>
   </svg>
   <!-- A frame's name and its × lie over the cards and their tools, and are reached before them; the frame lets the pointer through. -->
@@ -198,7 +202,7 @@ function onOver(event: PointerEvent) {
       v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, writing === id]"
       :data-for="piece.id"
       class="canvas-card absolute"
-      :class="[smallOf(nodes.get(id)?.data), { selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer }]"
+      :class="[smallOf(nodes.get(id)?.data), { selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer, 'has-drawn-text': nodes.get(id)?.data.drawnText }]"
       :aria-roledescription="is.role === 'group' ? 'node' : undefined"
       v-bind="{ ...said(is, keys), ...dataOf(piece) }"
       :data-id="id"

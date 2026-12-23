@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { LightbulbIcon, ScrollTextIcon } from '@lucide/vue'
-import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_HINTS, hintsLabel } from './types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_HINTS, hintsLabel } from './types'
 
 // What a card has to say of itself: how many decisions are about its box (J101) and which hints
-// (J87), each a button that lists them. They stand in the card's own element on the canvas, whichever
+// (J87), each a button that lists them, and that an agent just changed it (J7). They stand in the card's own element on the canvas, whichever
 // canvas that is.
 const props = defineProps<{ id: string; name: string }>()
 
@@ -15,6 +15,8 @@ const hints = computed(() => hintsOf?.value.get(props.id) ?? [])
 /** How many decisions are about this card's box (J101): a badge on its top edge, pressed it lists them. */
 const decisionsOf = inject(CANVAS_DECISIONS, undefined)
 const decisions = computed(() => decisionsOf?.value.get(props.id) ?? 0)
+/** What an agent just changed. */
+const agentTouched = inject(CANVAS_AGENT_TOUCHED, undefined)
 </script>
 
 <template>
@@ -50,6 +52,9 @@ const decisions = computed(() => decisionsOf?.value.get(props.id) ?? 0)
   >
     <LightbulbIcon class="size-2.5" aria-hidden="true" />
   </button>
+
+  <!-- An agent just changed it (J7): an ink ring that fades (main.css). -->
+  <span v-if="agentTouched?.has(id)" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
 </template>
 
 <style scoped>

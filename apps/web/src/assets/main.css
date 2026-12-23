@@ -902,7 +902,17 @@
     opacity: 0.2;
   }
 
-  &.is-chosen:not([data-colour]) > path:first-of-type {
+  /* While cards move by themselves (canvas/cardMotion.ts) the lines are away: their new routes would jump. */
+  [data-moves] &:is([data-of='line'], [data-of='frameLine'], [data-of='tether']) {
+    opacity: 0;
+  }
+
+  [data-moves='travelling'] &:is([data-of='line'], [data-of='frameLine'], [data-of='tether']) {
+    transition-duration: 0ms;
+  }
+
+  /* What an agent just changed too (J7). */
+  &:is(.is-chosen, .is-touched):not([data-colour]) > path:first-of-type {
     stroke: var(--foreground);
   }
 }
@@ -1931,6 +1941,10 @@ ul.canvas-words {
   cursor: pointer;
   pointer-events: all;
   color: var(--background);
+}
+
+[data-moves] .hint-mark-line {
+  opacity: 0;
 }
 
 .hint-mark-line circle {

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import type { ResizeGrip } from '@drillgram/core'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { Pen } from '../../export/itemElement'
-import type { Piece } from '../../scene/picture'
+import type { Box, Piece } from '../../scene/picture'
+import { CardMotion, MOST, cardsElsewhere, isCard } from './cardMotion'
+import type { Motion } from './cardMotion'
 import CanvasThings from './CanvasThings.vue'
 import { clickCounter, isDoubleTap } from './doubleTap'
 import type { Tap } from './doubleTap'
@@ -39,7 +41,7 @@ import type { ConnectionEdge, ObjectNode } from './types'
 // The camera is written to the page by hand, not by the template: a step of a pan renders nothing.
 const props = defineProps<
   CanvasGiven &
-    Pick<PictureGiven, 'empty' | 'marks' | 'framed'> & {
+    Pick<PictureGiven, 'empty' | 'marks' | 'moves' | 'framed'> & {
       /** What is painted: empty while its fonts are on their way. */
       picture: LivePicture
       /** What each piece is to a hand, the keyboard and a screen reader; one without is painted only. */
@@ -85,8 +87,10 @@ let painter: Painter | undefined
 const things = shallowRef<readonly Piece[]>([])
 function paint() {
   if (!painter) return
+  const before = things.value
   markers.value?.replaceChildren(...markersIn(document, painter.show(), pen))
   things.value = props.picture.things
+  if (moving.value?.how === 'gliding') glide(before)
 }
 /** What is otherwise while something of the picture is in a hand; nothing: all is as it is. */
 let heldThings: HeldThings | undefined
@@ -168,7 +172,7 @@ function measured() {
 }
 onMounted(() => {
   measured()
-  painter = new Painter(host.value!, pen, props.picture)
+  painter = new Painter(host.value!, pen, props.picture, (id, element) => motion.on(id, element))
   size()
   paint()
   look()
@@ -184,12 +188,18 @@ const chosen = computed((before?: Set<string>) => {
   const now = linesThat((edge) => edge.selected)
   return before?.size === now.size && [...now].every((id) => before.has(id)) ? before : now
 })
+/** So with what the hints about the lines say. */
+const hints = computed((before?: Map<string, readonly string[]>) => {
+  const now = new Map(props.edges.flatMap(({ id, data }) => (data?.hints ? [[id, data.hints] as const] : [])))
+  return before?.size === now.size && [...now].every(([id, said]) => before.get(id) === said) ? before : now
+})
 const given = (id?: string) => (id === undefined ? [] : [id])
 function mark() {
   const lines = (ids: Iterable<string>) => [...ids].map((id) => `line:${id}`)
   // Under a perspective the picture has them faded already.
   const drawnFaded = new Set(things.value.flatMap(({ id, faded }) => (faded ? [id] : [])))
   painter?.mark('is-faded', new Set([...[...(fadedCards?.value ?? [])].map((id) => `card:${id}`).filter((id) => !drawnFaded.has(id)), ...lines(linesThat((edge) => String(edge.class).split(' ').includes('faded'))), ...(props.marks?.faded ?? [])]))
+  painter?.mark('is-touched', new Set(lines(linesThat((edge) => String(edge.class).split(' ').includes('agent-touched')))))
   painter?.mark('is-chosen', new Set([...lines(chosen.value), ...given(props.marks?.chosen)]))
   painter?.mark('is-flowing', new Set(lines(linesThat((edge) => edge.data?.flowing))))
   painter?.mark('is-focused', new Set(focusedLine.value === undefined ? [] : lines([focusedLine.value])))
@@ -201,6 +211,88 @@ watch([camera, dimensions], look, { flush: 'post' })
 watch(() => camera.value.zoom, sizeSoon, { flush: 'post' })
 watch(things, size, { flush: 'post' })
 watch(focusedLine, sizeFocus, { flush: 'post' })
+
+// What moves by itself (`moves`, cardMotion.ts): the cards. The lines step back meanwhile, as they would
+// jump (main.css `data-moves`). A press on the canvas ends a glide: the cards stand in their places,
+// and what is pressed is what the pointer went down on, wherever it is then.
+const motion = new CardMotion()
+const landed = ref(false)
+const moving = computed(() => (landed.value ? undefined : props.moves))
+const lessMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+const inSight = ({ x, y, width, height }: Box) => {
+  const { zoom, ...at } = camera.value
+  const [left, top] = [x * zoom + at.x, y * zoom + at.y]
+  return left < dimensions.value.width && left + width * zoom > 0 && top < dimensions.value.height && top + height * zoom > 0
+}
+const elementsOver = () => over.value?.querySelectorAll<HTMLElement>('.canvas-card') ?? []
+/** These cards move from now on: what is painted of them, and what stands over that once it is rendered, before either is seen. */
+function move(motions: ReadonlyMap<string, Motion>) {
+  motion.begin(motions)
+  for (const id of motions.keys()) {
+    const element = painter?.elementOfPiece(id)
+    if (element) motion.on(id, element)
+  }
+  if (motions.size > 0) void nextTick(() => elementsOver().forEach((element) => motion.on(element.dataset.for!, element)))
+}
+function glide(before: readonly Piece[]) {
+  const elsewhere = [...cardsElsewhere(before, things.value)].filter(([, { from, to }]) => inSight(from) || inSight(to))
+  // Where no card went elsewhere, one on its way goes on: a line came.
+  if (elsewhere.length === 0) return
+  const glides = lessMotion() || elsewhere.length > MOST ? [] : elsewhere
+  // One on its way already goes on from where it is seen.
+  move(new Map(glides.map(([id, { by, turn }]) => [id, { turn, by: { x: by.x + motion.off(id).x, y: by.y + motion.off(id).y } }])))
+}
+/** The cards that are arranged glow until they are in their places. */
+let glowing: HTMLElement[] = []
+function glow(cards: ReadonlySet<string>) {
+  for (const { style } of glowing) style.removeProperty('box-shadow')
+  glowing = [...elementsOver()].filter(({ dataset }) => cards.has(dataset.id!))
+  for (const { style, dataset } of glowing) {
+    const { external, kind } = byId.value.get(dataset.id!)?.data ?? {}
+    const colour = external ? 'var(--muted-foreground)' : `var(--kind-${kind})`
+    style.setProperty('box-shadow', `0 0 0 2px color-mix(in oklch, ${colour} 45%, transparent), 0 14px 28px -12px color-mix(in oklch, ${colour} 55%, transparent)`)
+  }
+}
+watch(() => props.moves, () => (landed.value = false))
+watch(
+  () => moving.value?.how,
+  (how) => {
+    // The glide itself begins with the picture the cards are elsewhere in (`paint`).
+    if (how === 'gliding') return motion.end()
+    const cards = how ? things.value.filter((piece) => isCard(piece) && inSight(piece.rect!)) : []
+    const arranged = cards.length > MOST ? [] : cards.filter(({ thing }) => moving.value!.cards?.has(thing!) ?? true)
+    glow(new Set(arranged.map(({ thing }) => thing!)))
+    move(new Map(lessMotion() ? [] : arranged.map(({ id, rect }, turn) => [id, { turn, around: { x: rect!.x + rect!.width / 2, y: rect!.y + rect!.height / 2 } }])))
+  },
+)
+/** What the pointer went down on, where that was on its way. */
+let pressedOn: Element | undefined
+useEventListener(
+  pane,
+  'pointerdown',
+  ({ target }: PointerEvent) => {
+    pressedOn = undefined
+    if (moving.value?.how !== 'gliding') return
+    if (motion.any) pressedOn = target as Element
+    landed.value = true
+    motion.end()
+  },
+  { capture: true },
+)
+// Let go of, it is no longer there: the browser says a click of what both places are in.
+useEventListener(
+  window,
+  'click',
+  (event: MouseEvent) => {
+    const on = pressedOn
+    pressedOn = undefined
+    if (!on || on.contains(event.target as Element)) return
+    event.stopPropagation()
+    event.preventDefault()
+    on.dispatchEvent(new MouseEvent('click', event))
+  },
+  { capture: true },
+)
 
 // Gliding: the view moves to a place over some ms, at once for a reader who asked for less motion;
 // a hand on the canvas takes it over where it is.
@@ -217,7 +309,7 @@ onBeforeUnmount(() => {
 })
 function go(to: View, duration = 0): Promise<void> {
   stop()
-  if (duration <= 0 || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+  if (duration <= 0 || lessMotion()) {
     camera.value = to
     return Promise.resolve()
   }
@@ -417,12 +509,14 @@ const MOUSE = -1
 let pressed: { x: number; y: number } | undefined
 /** What a press takes, if anything takes it: not one on what is to press of a card. */
 function taken(event: Event, at: { x: number; y: number }): Grip | undefined {
-  if (!props.take || (event.target as Element).closest('button, a, input, textarea, select')) return undefined
-  const on = event.target as Element
-  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: cardIn(event)?.dataset.id, line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
+  // While they are arranged the cards are on their way elsewhere already.
+  if (!props.take || moving.value?.how === 'thinking' || (event.target as Element).closest('button, a, input, textarea, select')) return undefined
+  const on = pressedOn ?? (event.target as Element)
+  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: on.closest<HTMLElement>('.canvas-card')?.dataset.id, line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
 }
 /** The click that ends a pan or a drag presses nothing. */
 function noClick() {
+  pressedOn = undefined
   const nothing = (click: MouseEvent) => click.stopPropagation()
   window.addEventListener('click', nothing, { capture: true })
   setTimeout(() => window.removeEventListener('click', nothing, { capture: true }))
@@ -514,7 +608,7 @@ useEventListener(
 
 <template>
   <!-- Clipped, not hidden: a hidden overflow scrolls to what takes the focus, beside the camera. -->
-  <div ref="root" :data-movable="movable || undefined" :data-draws="draws || undefined" class="display-canvas relative size-full overflow-clip">
+  <div ref="root" :data-movable="movable || undefined" :data-draws="draws || undefined" :data-moves="moving && (moving.by === 'history' ? 'travelling' : moving.how)" class="display-canvas relative size-full overflow-clip">
     <span :id="`${id}-keys`" hidden>{{ CARD_KEYS['node.a11yDescription.default'] }}</span>
     <div
       ref="pane"
@@ -538,7 +632,7 @@ useEventListener(
           <g ref="host" />
         </svg>
         <div ref="over">
-          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" :framed="framed" :writing="writing" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @unframe="(id) => emit('unframe', id)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
+          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :hints="hints" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" :framed="framed" :writing="writing" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @unframe="(id) => emit('unframe', id)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
         </div>
         <slot name="moving" />
       </div>

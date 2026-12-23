@@ -264,7 +264,7 @@ import { LINES_STOP, enterLines } from './canvas/lineFocus'
 import BoxFrameMenu from './canvas/BoxFrameMenu.vue'
 import DragMarks from './canvas/DragMarks.vue'
 import FrameTools from './canvas/FrameTools.vue'
-import type { CanvasPick, CanvasSeen, CanvasTold, IconTold } from './canvas/editorCanvas'
+import type { CanvasMoves, CanvasPick, CanvasSeen, CanvasTold, IconTold } from './canvas/editorCanvas'
 import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LABEL_SELECTOR, LINE_SELECTOR, LIT_LABEL_SELECTOR, cardOf } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
@@ -2540,6 +2540,8 @@ const arrangeSome = computed(() => selected.value.length > 1)
 // A sequence diagram lays itself out (J97).
 const canArrange = computed(() => engine.value !== undefined && Object.keys(view.value.positions).length > 1 && !sequenceStyle.value && !interactionView.value && !timingView.value)
 const arranging = ref<'thinking' | 'gliding'>()
+/** Which cards, where not all of them. */
+const arrangedCards = shallowRef<ReadonlySet<string>>()
 // Why a press changed nothing ("Arrange" found no layout, a connection is not drawn here) is said
 // on an error card (composables/useErrors.ts). The cards are about the diagram as it was: they
 // go with the next change.
@@ -2562,6 +2564,7 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
   }
   const asked = { workspace: workspace.value, view: viewId.value }
   const selection = boxIds ?? (!signal && arrangeSome.value ? selected.value : undefined)
+  arrangedCards.value = selection && new Set(selection)
   arranging.value = 'thinking'
   clearErrors()
   try {
@@ -4200,6 +4203,11 @@ const paintedMarks = computed(() => {
     faded: new Set(played ? [...steps.filter((_, at) => at !== on).map(({ id }) => `message:${id}`), ...sequence.value!.lifelines.filter(({ id }) => id !== played.from && id !== played.to).map(({ id }) => `lifeline:${id}`)] : []),
   }
 })
+/** What moves by itself on it: the cards that are arranged, or that a step in the history takes elsewhere. */
+const paintedMoves = computed((): CanvasMoves | undefined => {
+  if (arranging.value) return { how: arranging.value, by: 'arrange', cards: arrangedCards.value }
+  return travelling.value ? { how: 'gliding', by: 'history' } : undefined
+})
 /** A press on the painted canvas that does more than select (`CanvasPick`). */
 function onPick({ id, of, thing, part, twice, at }: CanvasPick) {
   if (thing !== undefined && (part === 'open' || twice === 'open')) canvasActions.open(thing)
@@ -4660,7 +4668,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <!-- Vue Flow, or the canvas that paints the view's picture (canvas/editorCanvas.ts). -->
         <component
           :is="PaintedCanvas ?? FlowCanvas"
-          v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, framed: framesShown } : {}"
+          v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, moves: paintedMoves, framed: framesShown } : {}"
           v-model:nodes="nodes"
           :edges="edges"
           :frozen="frozen"

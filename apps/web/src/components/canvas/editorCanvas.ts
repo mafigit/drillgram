@@ -60,8 +60,17 @@ export interface PictureGiven {
   empty?: string
   /** What of the pieces that are no card and no line of the view is chosen (a message, a line to the frame), and of a flow that is played: the step that is on, what steps back. By the pieces' ids. */
   marks?: CanvasMarked
+  /** What moves by itself now; nothing: what is elsewhere stands there at once. */
+  moves?: CanvasMoves
   /** The frames around cards that show how they are deleted: pointed at, or chosen. */
   framed?: ReadonlySet<string>
+}
+/** The cards move by themselves (cardMotion.ts), and the lines step back meanwhile: on the spot while they are arranged, then to their new places, as after a step in the history. */
+export interface CanvasMoves {
+  how: 'thinking' | 'gliding'
+  by: 'arrange' | 'history'
+  /** Where only some cards are arranged, which. */
+  cards?: ReadonlySet<string>
 }
 export interface CanvasMarked {
   chosen?: string

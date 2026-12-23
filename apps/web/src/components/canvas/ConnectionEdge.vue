@@ -2,16 +2,16 @@
 import { computed, inject } from 'vue'
 import { BaseEdge, EdgeLabelRenderer, EdgeText, useInternalNode } from '@xyflow/vue'
 import type { EdgeProps, InternalNode } from '@xyflow/vue'
-import { LightbulbIcon } from '@lucide/vue'
 import type { Point } from '@drillgram/model'
 import { CARD, elbow, loopOf } from './geometry'
 import type { Box } from './geometry'
 import { labelSize } from './labelSize'
 import LineForm from './LineForm.vue'
+import LineHint from './LineHint.vue'
 import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
 import { toOutlines } from './outlineEnds'
 import { joins, routePath } from './routePath'
-import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, hintsLabel } from './types'
+import { CANVAS_ACTIONS, CANVAS_DRAG, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
 import { umlDashed, umlEnds } from './umlEnds'
 import { sysmlDashed, sysmlEnds, sysmlFlowMarks } from './sysmlEnds'
@@ -218,17 +218,7 @@ const hintAt = computed(() => {
       />
     </g>
     <!-- Hints (J87): the line breaks a rule of its notation; pressed, the marker opens them. -->
-    <g
-      v-if="hintAt && data?.hints"
-      role="button"
-      class="hint-mark-line"
-      :aria-label="hintsLabel(data.hints)"
-      :transform="`translate(${hintAt.x} ${hintAt.y}) scale(${hintAt.scale})`"
-      @click.stop="actions?.showHints()"
-    >
-      <circle r="8" />
-      <LightbulbIcon :x="-5" :y="-5" :width="10" :height="10" aria-hidden="true" />
-    </g>
+    <LineHint v-if="hintAt && data?.hints" :hints="data.hints" v-bind="hintAt" />
     <EdgeLabelRenderer v-if="data?.labelling && actions">
       <LineForm :id="id" :source="props.source" :target="props.target" :route="course?.points ?? []" :label="{ x: line.labelX, y: line.labelY }" />
     </EdgeLabelRenderer>

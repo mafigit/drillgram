@@ -193,7 +193,6 @@ public struct Scene: Sendable {
   }
 
 
-  /// What a tap at a point hits: the card on top there, else a line within `slop`.
   /// Whether the scene has what was selected.
   public func has(_ hit: Hit) -> Bool {
     switch hit {
@@ -202,11 +201,21 @@ public struct Scene: Sendable {
     }
   }
 
-  public func hit(_ point: CGPoint, slop: CGFloat = 8) -> Hit? {
-    let near = grid.at(point)
-    if let i = near.cards.last(where: { cards[$0].frame.contains(point) }) { return .card(cards[i].id) }
-    if let i = near.lines.last(where: { Scene.near(point, lines[$0].points, slop) }) { return .line(lines[i].id) }
-    return nil
+  /// What a press takes, as the core answers it (`Session.hit`), in this scene's terms: a card, a
+  /// sticky note or a port by its box, a line by its id (`lifted A B` one lifted from below); what
+  /// the scene has no element for is nothing.
+  public func taken(_ answer: Session.Hit) -> Hit? {
+    guard let taken = answer.hit, let thing = taken.thing else { return nil }
+    switch taken.of {
+    case "card", "note", "port": return has(.card(thing)) ? .card(thing) : nil
+    case "line": return has(.line(thing)) ? .line(thing) : nil
+    default: return nil
+    }
+  }
+
+  /// The card on top at a point, by the cards' frames alone: where there is no live picture to ask.
+  public func card(at point: CGPoint) -> String? {
+    grid.at(point).cards.last { cards[$0].frame.contains(point) }.map { cards[$0].id }
   }
 
   /// A line by the cards it joins: "Customer → Support Desk".
@@ -223,13 +232,6 @@ public struct Scene: Sendable {
 
   /// The lines from a card and to it.
   public func lines(of card: String) -> [Line] { lines.filter { $0.from == card || $0.to == card } }
-
-  /// The same as `hit`, by looking at every card and line: what the grid must agree with.
-  func hitByLookingAtEverything(_ point: CGPoint, slop: CGFloat = 8) -> Hit? {
-    if let card = cards.last(where: { $0.frame.contains(point) }) { return .card(card.id) }
-    if let line = lines.last(where: { Scene.near(point, $0.points, slop) }) { return .line(line.id) }
-    return nil
-  }
 
   static func type(of box: Workspace.Box) -> String {
     switch box.kind {

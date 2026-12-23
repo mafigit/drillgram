@@ -15,6 +15,8 @@ struct WorkspaceScreen: View {
   /// as the session opens it, and the way back out.
   @State private var session: Session?
   @State private var shown: Session.Shown?
+  /// A frame of the view being changed in its form, from a second press on its name.
+  @State private var framing: FrameEdit?
   /// Counts the asks of a session; an answer older than the one shown is dropped.
   @State private var asked = 0
   @State private var answered = 0
@@ -104,7 +106,13 @@ struct WorkspaceScreen: View {
             // A zoom into the level of detail the canvas lacks: drawn where it stands, with it.
             guard let shown else { return }
             draw(shown.view, of: shown.workspace, through: shown.lens, hidden: shown.hidden, inPlace: true, zoom: zoom)
-          }) { open($0) }
+          }, press: session.map { session in { at, zoom, finger in try? await session.hit(at: at, zoom: zoom, finger: finger) } },
+            cardsInFrame: { group in shownView?.cards(inFrame: group) ?? [] },
+            frameForm: { group in
+              guard editing, let view = shownView, let frame = view.groups.first(where: { $0.id == group }) else { return }
+              framing = FrameEdit(group: frame, frames: view.frames(outside: group).map { ($0.id, $0.name) })
+            },
+            pin: { note in change("detach_note", ["note_id": note], words: true) }) { open($0) }
         } else {
           ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -387,6 +395,12 @@ struct WorkspaceScreen: View {
       Text(asked.text)
     }
     .sheet(isPresented: $notices) { Notices() }
+    .sheet(item: $framing) { frame in
+      GroupForm(edit: frame) { choice in
+        framing = nil
+        if let choice { group(choice) }
+      }
+    }
     .sheet(isPresented: Binding(get: { offers != nil }, set: { if !$0 { offers = nil } })) {
       ExistingPicker(offers: offers ?? []) { id in
         offers = nil
@@ -429,6 +443,8 @@ struct WorkspaceScreen: View {
   }
 
   private var workspace: Workspace? { shown?.workspace }
+  /// The view open, as the session says it.
+  private var shownView: Workspace.View? { shown.flatMap { now in now.workspace.views.first { $0.id == now.view } } }
   private var view: String { shown?.view ?? "landscape" }
   private var crumbs: [Core.Crumb] { shown?.crumbs ?? [] }
 
@@ -634,12 +650,21 @@ struct WorkspaceScreen: View {
   /// that frame), or out of theirs (`ungroup_boxes`), said in the history's words.
   private func group(_ choice: GroupChoice) {
     switch choice {
-    case .group(let cards, let name, let what):
+    case .group(let cards, let name, let what, let look):
       var arguments: [String: Any] = ["box_ids": cards, "name": name]
       if let what { arguments["description"] = what }
+      if !look.style.isEmpty { arguments["style"] = look.style }
+      if !look.colour.isEmpty { arguments["color"] = look.colour }
+      if let opacity = look.opacity { arguments["opacity"] = opacity }
       change("group_boxes", arguments, words: true)
     case .ungroup(let cards):
       change("ungroup_boxes", ["box_ids": cards], words: true)
+    case .edit(let group, let name, let what, let look, let parent):
+      var arguments: [String: Any] = ["group_id": group, "name": name, "description": what, "style": look.style, "color": look.colour, "parent_group_id": parent]
+      if let opacity = look.opacity { arguments["opacity"] = opacity }
+      change("edit_group", arguments, words: true)
+    case .delete(let group):
+      change("delete_group", ["group_id": group], words: true)
     }
   }
 
@@ -733,13 +758,16 @@ struct WorkspaceScreen: View {
   /// or pull is one change, said in the history's words, a refusal on the error card in the core's.
   private var moving: CanvasView.Editing? {
     guard editing, let session else { return nil }
-    return CanvasView.Editing(
+    var editing = CanvasView.Editing(
       held: { card, selected, from, to in try? await session.drag(card, selected: selected, from: from, to: to) },
       drop: { card, selected, from, to in dropped { try await session.drop(card, selected: selected, from: from, to: to) } },
       step: { card, selected, by in dropped { try await session.drop(card, selected: selected, by: by) } },
       pull: { id, frame in
         change("pull_box", ["box_id": id, "x": Double(frame.minX), "y": Double(frame.minY), "width": Double(frame.width), "height": Double(frame.height)], words: true)
       })
+    // While cards are held, the live picture with them where the core holds them (`held`).
+    editing.picture = { cards, zoom in try? await session.heldPicture(cards: cards, zoom: zoom) }
+    return editing
   }
 
   /// Cards let go: the change the core made of it, said in the history's words; where it made
@@ -1458,6 +1486,11 @@ struct Canvas: UIViewRepresentable {
   var tapped: (() -> Void)? = nil
   /// A zoom at a level of detail the live picture is not decoded at yet.
   var level: ((Double) -> Void)? = nil
+  /// What a press takes, the core's (`Session.hit`); the cards in a frame; a frame's form; a pin.
+  var press: ((CGPoint, Double, Bool) async -> Session.Hit?)? = nil
+  var cardsInFrame: ((String) -> [String])? = nil
+  var frameForm: ((String) -> Void)? = nil
+  var pin: ((String) -> Void)? = nil
   let open: (String) -> Void
 
   final class Coordinator { var fits = 0; var reveal = 0; var glided = 0; var played: Played? }
@@ -1469,6 +1502,10 @@ struct Canvas: UIViewRepresentable {
     view.onSelect = { selected = $0 }
     view.onOpen = open
     view.onLevel = level
+    view.press = scene.live == nil ? nil : press
+    view.cardsInFrame = cardsInFrame
+    view.onFrameForm = frameForm
+    view.onPin = pin
     context.coordinator.fits = fits
     context.coordinator.reveal = reveal?.count ?? 0
     return view
@@ -1500,6 +1537,10 @@ struct Canvas: UIViewRepresentable {
     view.onSelect = { selected = $0 }
     view.onTap = tapped
     view.onLevel = level
+    view.press = scene.live == nil ? nil : press
+    view.cardsInFrame = cardsInFrame
+    view.onFrameForm = frameForm
+    view.onPin = pin
     view.onOpen = open
     if let glide, context.coordinator.glided != glide.count, view.lands(glide) {
       context.coordinator.glided = glide.count
@@ -1970,26 +2011,63 @@ struct GroupAsk: Identifiable {
 
 /// What the form of "Group" comes to.
 enum GroupChoice {
-  /// Into a new frame with a title and what it is, or into a frame of the view by its name.
-  case group(cards: [String], name: String, what: String?)
+  /// Into a new frame with a title, what it is and how it looks, or into a frame of the view by its name.
+  case group(cards: [String], name: String, what: String?, look: FrameLook)
   case ungroup(cards: [String])
+  /// A frame of the view changed (`edit_group`), or taken away, its cards staying (`delete_group`).
+  case edit(group: String, name: String, what: String, look: FrameLook, parent: String)
+  case delete(group: String)
 }
 
-/// The web's form "Group the selection" (GroupForm.vue), in its words and order: the frame to put
-/// them in (a new one, or one of the view), its title and what it is; "Ungroup" where one of them
-/// stands in a frame; "Group". Style, colour and opacity are not here yet.
+/// How a frame looks (the web's `FrameLook`): its cloud's style, its colour, and how strongly that
+/// fills it, none where it has its usual tint.
+struct FrameLook: Equatable {
+  var style = ""
+  var colour = ""
+  var opacity: Int?
+}
+
+/// A frame of the view to change, with the frames it can stand in.
+struct FrameEdit: Identifiable {
+  var id: String { group.id }
+  let group: Workspace.View.Group
+  let frames: [(id: String, name: String)]
+}
+
+/// The web's form of a frame (GroupForm.vue), in its words and order: the frame to put the cards in
+/// (a new one, or one of the view), its title and what it is, its style, colour and opacity, and
+/// for a frame of the view the frame it stands in; "Ungroup" where one of the cards stands in a
+/// frame, "Delete" for a frame of the view; "Group" or "Save".
 struct GroupForm: View {
-  let ask: GroupAsk
+  var ask: GroupAsk?
+  var edit: FrameEdit?
   let done: (GroupChoice?) -> Void
   @State private var into = ""
   @State private var title = ""
   @State private var what = ""
+  @State private var look = FrameLook()
+  @State private var opacity = 10.0
+  @State private var parent = ""
   @FocusState private var naming: Bool
+  @Environment(\.colorScheme) private var scheme
+
+  init(ask: GroupAsk? = nil, edit: FrameEdit? = nil, done: @escaping (GroupChoice?) -> Void) {
+    self.ask = ask
+    self.edit = edit
+    self.done = done
+    if let group = edit?.group {
+      _title = State(initialValue: group.name)
+      _what = State(initialValue: group.type ?? "")
+      _look = State(initialValue: FrameLook(style: group.style ?? "", colour: group.colour ?? "", opacity: group.opacity.map { Int($0.rounded()) }))
+      _opacity = State(initialValue: group.opacity ?? 10)
+      _parent = State(initialValue: group.parent ?? "")
+    }
+  }
 
   var body: some View {
     NavigationStack {
       Form {
-        if !ask.existing.isEmpty {
+        if let ask, !ask.existing.isEmpty {
           Picker("Group", selection: $into) {
             Text("New group").tag("")
             ForEach(ask.existing, id: \.id) { group in Text(group.name).tag(group.name) }
@@ -2006,37 +2084,111 @@ struct GroupForm: View {
             TextField("What it is", text: $what, prompt: Text("What it is, e.g. Deployment Node: Azure App Service"))
               .accessibilityIdentifier("What it is")
           }
+          Section { lookFields }
+          if let edit {
+            Picker("Inside", selection: $parent) {
+              Text("No frame").tag("")
+              ForEach(edit.frames, id: \.id) { frame in Text(frame.name).tag(frame.id) }
+            }
+            .accessibilityHint("The frame it stands in.")
+            .accessibilityIdentifier("Inside")
+          }
         }
-        if ask.grouped {
+        if ask?.grouped == true {
           Section {
-            Button("Ungroup", systemImage: "square.dashed") { done(.ungroup(cards: ask.selected)) }
+            Button("Ungroup", systemImage: "square.dashed") { done(.ungroup(cards: ask?.selected ?? [])) }
               .accessibilityHint("Takes the selected cards out of their frames.")
               .accessibilityIdentifier("Ungroup")
           }
         }
+        if let edit {
+          Section {
+            Button("Delete", systemImage: "trash", role: .destructive) { done(.delete(group: edit.group.id)) }
+              .accessibilityHint("Deletes the group: its cards stay.")
+              .accessibilityIdentifier("Delete the group")
+          }
+        }
       }
-      .navigationTitle("Group the selection")
+      .navigationTitle(edit == nil ? "Group the selection" : "Edit the group")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Group") { finish() }
+          Button(edit == nil ? "Group" : "Save") { finish() }
             .disabled(!ready)
-            .accessibilityIdentifier("Group these")
+            .accessibilityIdentifier(edit == nil ? "Group these" : "Save")
         }
       }
-      .onAppear { naming = ask.existing.isEmpty || into.isEmpty }
+      .onAppear { naming = edit == nil && (ask?.existing.isEmpty != false || into.isEmpty) }
     }
     .presentationDetents([.medium, .large])
   }
 
-  /// A new frame needs its title; one of the view is joined by its name.
-  private var ready: Bool { !ask.cards.isEmpty && (!into.isEmpty || !title.trimmingCharacters(in: .whitespaces).isEmpty) }
+  /// Its style (J77), its colour and how strongly that fills it (J86), as the web's form has them.
+  @ViewBuilder private var lookFields: some View {
+    Picker("Style", selection: $look.style) {
+      Text("Plain frame").tag("")
+      ForEach(GroupStyles.clouds, id: \.self) { cloud in
+        Section(cloud) {
+          ForEach(GroupStyles.all.filter { $0.cloud == cloud }, id: \.id) { style in Text(style.label).tag(style.id) }
+        }
+      }
+    }
+    .accessibilityIdentifier("Style")
+    Text("Colour")
+    LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44)), count: 5), spacing: 8) {
+      swatch("")
+      ForEach(LineFields.colours, id: \.self) { swatch($0) }
+    }
+    .padding(.vertical, 4)
+    HStack {
+      Text("Opacity")
+      Slider(value: $opacity, in: 0...100, step: 5) { Text("Opacity") }
+        .accessibilityHint("How strongly the colour fills the frame.")
+        .accessibilityIdentifier("Opacity")
+        .onChange(of: opacity) { _, now in look.opacity = Int(now.rounded()) }
+      Text(look.opacity.map { "\($0)%" } ?? "Usual")
+        .monospacedDigit()
+        .frame(minWidth: 52, alignment: .trailing)
+        .accessibilityIdentifier("Opacity value")
+    }
+  }
+
+  private func swatch(_ colour: String) -> some View {
+    let on = look.colour == colour
+    let theme = Theme.canvas(dark: scheme == .dark)
+    return Button { look.colour = colour } label: {
+      Circle()
+        .fill(colour.isEmpty ? Color(.secondarySystemBackground) : theme.colour(of: .line(colour)).map { Color(cgColor: $0) } ?? .clear)
+        .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
+        .overlay { if colour.isEmpty { Image(systemName: "slash.circle").foregroundStyle(.secondary).accessibilityHidden(true) } }
+        .frame(width: 32, height: 32)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(colour.isEmpty ? "No colour" : colour.prefix(1).uppercased() + colour.dropFirst())
+    .accessibilityAddTraits(on ? .isSelected : [])
+    .accessibilityIdentifier("Frame colour: \(colour.isEmpty ? "none" : colour)")
+  }
+
+  /// A new frame needs a title or a style, then named after it; one of the view is joined by its name.
+  private var ready: Bool {
+    if edit != nil { return !title.trimmingCharacters(in: .whitespaces).isEmpty || !look.style.isEmpty }
+    return ask?.cards.isEmpty == false && (!into.isEmpty || !title.trimmingCharacters(in: .whitespaces).isEmpty || !look.style.isEmpty)
+  }
 
   private func finish() {
-    let name = into.isEmpty ? title.trimmingCharacters(in: .whitespaces) : into
+    let typed = title.trimmingCharacters(in: .whitespaces)
+    let name = typed.isEmpty ? GroupStyles.look(look.style)?.label ?? typed : typed
     let said = what.trimmingCharacters(in: .whitespaces)
-    done(.group(cards: ask.cards, name: name, what: into.isEmpty && !said.isEmpty ? said : nil))
+    if let edit {
+      done(.edit(group: edit.group.id, name: name, what: said, look: look, parent: parent))
+    } else if !into.isEmpty {
+      done(.group(cards: ask?.cards ?? [], name: into, what: nil, look: FrameLook()))
+    } else {
+      done(.group(cards: ask?.cards ?? [], name: name, what: said.isEmpty ? nil : said, look: look))
+    }
   }
 }
 

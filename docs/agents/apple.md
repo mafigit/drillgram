@@ -317,6 +317,19 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   picture (the bar names the view, the Key panel holds the key). The display list stays for Share
   (PNG, PDF), the key's signs, and the canvas where the live picture fails. `LiveCanvasTests`
   check a canvas kept up change by change against one drawn anew.
+- Presses and holds on the live picture (#105, part 3): what a tap, a double tap or the start of a
+  drag takes is the core's (`Session.hit`, asked off the main thread with a finger's reach or a
+  pointer's at the canvas's zoom; `Scene.taken` puts it in the scene's terms). A drag starts on
+  the core's answer for where the finger went down, or, until it has come, on the card on top
+  there by the frames; without a live picture the frames alone answer. A note's pin takes it off,
+  a card's "open" sign opens it, a frame's name selects the cards in it (J79) and a second press
+  opens the frame's form ("Edit the group": title, what it is, style, colour, opacity, the frame
+  it stands in, Delete). A second press on a card opens it, one with nothing in it onto a view
+  made for it, as the app always did (the core says a second press there writes its text). While
+  cards are held, `held` paints them where the core holds them with their lines laid anew, over a
+  veil where they stood (`HeldView`); the outlines of `DragFollow` stand in until it answers. A
+  drag or a pull is no tap where the finger lets go. The form of "Group" has the web's style
+  (`GroupStyles`, kept equal to groupStyles.ts), colour and opacity.
 - Arrange (J32, J33): `arrange_diagram` on the session's thread, the view or, with two or more
   cards selected ("Select several", Shift or Command), those only; one step of the history, said
   in its words, "Already arranged: every card is in place" where nothing moved. Under "More" on

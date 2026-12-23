@@ -174,6 +174,36 @@ extension Session {
     }
   }
 
+  /// What of the kept picture is otherwise while cards are held (`held`): the pieces as far as the
+  /// hand went, those gone, and those put anew (a line laid to where the cards are, a frame grown),
+  /// painted; the kept picture staying as it was.
+  public struct HeldPicture: Sendable {
+    public struct Moved: Sendable { public let id: String; public let by: CGSize; public let box: CGRect }
+    public let moved: [Moved]
+    /// What is no more while they are held, and the room it took.
+    public let gone: [(id: String, was: CGRect)]
+    public let put: [PictureChange.Put]
+    /// What to paint of `put`, from back to front.
+    public let pieces: [Piece]
+  }
+
+  /// The kept picture with `cards` where the hand has them (each card's top left), at the zoom's
+  /// level of detail; decoded here, on the session's thread.
+  public func heldPicture(cards: [Held.Card], zoom: Double, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled) throws -> HeldPicture {
+    guard let kept = picture else { throw CoreError.error("no picture is kept: keepPicture first") }
+    let hand = try JSONSerialization.data(withJSONObject: cards.map { ["card": $0.card, "at": ["x": $0.at.x, "y": $0.at.y]] })
+    let answer = try Core.measured("picture_held", [("handle", Data("\(kept.handle)".utf8)), ("cards", hand), ("zoom", Data("\(zoom)".utf8))], measure: Core.measuredWith(faces))
+    struct Said: Decodable {
+      struct Moved: Decodable { let id: String; let by: Point; let box: Box }
+      let moved: [Moved]
+      let gone: [PictureChange.Gone]
+      let put: [PictureChange.Put]
+    }
+    guard let raw = RawPieces(json: answer), let said = try? JSONDecoder().decode(Said.self, from: answer) else { throw CoreError(try Core.said(answer)) }
+    return HeldPicture(moved: said.moved.map { .init(id: $0.id, by: CGSize(width: $0.by.x, height: $0.by.y), box: $0.box.cg) },
+                       gone: said.gone.map { ($0.id, $0.was.cg) }, put: said.put, pieces: try decode(raw, faces: faces, icons: icons).pieces)
+  }
+
   /// What a press at `at` (the view's pixels) takes at the zoom, with a finger's reach or a pointer's.
   public func hit(at: CGPoint, zoom: Double, finger: Bool) throws -> Hit {
     guard let kept = picture else { throw CoreError.error("no picture is kept: keepPicture first") }

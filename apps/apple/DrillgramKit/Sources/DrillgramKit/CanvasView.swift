@@ -16,6 +16,23 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   private var levelAsked = false
   /// A drag began since the finger went down: its lifting is no tap.
   private var draggedThisTouch = false
+
+  /// What a press at a point of the view takes (`Session.hit`): the core's answer on its live
+  /// picture, asked off the main thread; none where there is no live picture, and the cards' frames
+  /// alone answer.
+  public var press: ((_ at: CGPoint, _ zoom: Double, _ finger: Bool) async -> Session.Hit?)?
+  /// The cards in a frame, at any depth (J79): a press on its name selects them.
+  public var cardsInFrame: ((String) -> [String])?
+  /// A second press on a frame's name: its form.
+  public var onFrameForm: ((String) -> Void)?
+  /// A sticky note's pin pressed: the note taken off its card (J69).
+  public var onPin: ((String) -> Void)?
+  /// Whether the last touch was a finger's, which reaches further than a pointer.
+  private var finger = true
+  /// The core's answer for where the finger went down, once it has come: what a drag starts on.
+  private enum Down { case asking, answered(Session.Hit?) }
+  private var down: Down = .asking
+  private var downs = 0
   /// While a scene is set: the zoom it passes through on the way is no zoom of the reader's.
   private var settingScene = false
 
@@ -96,6 +113,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     public var step: (_ card: String, _ selected: [String], _ by: CGSize) -> Void
     /// A card's handles pulled to a frame (`pull_box`).
     public var pull: (String, CGRect) -> Void
+    /// The live picture with the cards where the core holds them (`held`): what is painted while
+    /// they are held; none without a live picture, and the outlines stand in.
+    public var picture: ((_ cards: [Session.Held.Card], _ zoom: Double) async -> Session.HeldPicture?)?
     public init(held: @escaping (String, [String], CGPoint, CGPoint) async -> Session.Held?, drop: @escaping (String, [String], CGPoint, CGPoint) -> Void,
                 step: @escaping (String, [String], CGSize) -> Void, pull: @escaping (String, CGRect) -> Void) {
       (self.held, self.drop, self.step, self.pull) = (held, drop, step, pull)
@@ -132,6 +152,12 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   private var besideRings: CAShapeLayer?
   /// A step of the drag asked of the core and not answered yet, and the newest asked for after it.
   private var asking = false
+  /// The held picture painted over the tiles while cards are held, and what is asked of it next.
+  private var heldView: HeldView?
+  private var painting = false
+  private var paintNext: [Session.Held.Card]?
+  /// The live picture's pieces by id, for the one it is of.
+  private var piecesById: (of: ObjectIdentifier, near: Bool, pieces: [String: Session.Piece])?
   private var askNext: (lead: String, cards: [String], from: CGPoint, to: CGPoint)?
 
   /// A panel over the canvas, in its points (a flow's steps): a fit keeps the cards clear of it,
@@ -285,11 +311,45 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     // A card dragged or a handle pulled is no tap where the finger is let go.
     guard !draggedThisTouch else { return }
     onTap?()
-    let at = tap.location(in: content)
-    let hit = scene.hit(CGPoint(x: at.x + scene.bounds.minX, y: at.y + scene.bounds.minY))
+    let point = inScene(tap.location(in: content))
     // With Shift or Command, or while "Select several" holds, a card joins those selected or
     // leaves them, as the web's (J2, J47).
     let adding = severalHeld || !tap.modifierFlags.intersection([.shift, .command]).isEmpty
+    guard let press else { take(scene.card(at: point).map { .card($0) }, adding: adding); return }
+    let zoom = Double(scroll.zoomScale), finger = self.finger
+    Task { @MainActor [weak self] in
+      let answer = await press(point, zoom, finger)
+      self?.pressed(answer, adding: adding)
+    }
+  }
+
+  /// What a press took, as the web's canvas does it: a sticky note's pin takes it off, a card's
+  /// "open" sign opens it, a frame's name selects the cards in it; else the card or the line.
+  private func pressed(_ answer: Session.Hit?, adding: Bool) {
+    if let taken = answer?.hit, let thing = taken.thing {
+      if taken.part == "pin", editing != nil { onPin?(thing); return }
+      if taken.part == "open" { onOpen?(thing); return }
+      if taken.of == "group" { selectFrame(thing, adding: adding); return }
+    }
+    take(answer.flatMap(scene.taken), adding: adding)
+  }
+
+  /// The cards in a frame selected, the first the one, beside those selected with Shift.
+  private func selectFrame(_ group: String, adding: Bool) {
+    let cards = (cardsInFrame?(group) ?? []).filter { scene.has(.card($0)) }
+    guard let first = cards.first else { return }
+    if adding, case .card = selected {
+      let one = selectedCards.first
+      besides = (besides + cards.filter { !besides.contains($0) }).filter { $0 != one }
+    } else {
+      select(.card(first))
+      besides = Array(cards.dropFirst())
+    }
+    markBesides()
+  }
+
+  /// A card or a line taken by a tap: selected, or with Shift added to the cards selected.
+  private func take(_ hit: Scene.Hit?, adding: Bool) {
     if editing != nil, adding, case .card(let id) = hit, case .card(let first) = selected {
       if first == id {
         // The first taken out: the next is the one, else none is selected.
@@ -305,9 +365,17 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     select(hit)
   }
 
+  /// A second press: on a card it opens its box, as it always has in the app, one with nothing in it
+  /// onto a view made for it (the web writes its text there); on a frame's name the frame's form.
   @objc private func tappedTwice(_ tap: UITapGestureRecognizer) {
-    let at = tap.location(in: content)
-    if case .card(let id) = scene.hit(CGPoint(x: at.x + scene.bounds.minX, y: at.y + scene.bounds.minY)) { onOpen?(id) }
+    let point = inScene(tap.location(in: content))
+    guard let press else { if let id = scene.card(at: point) { onOpen?(id) }; return }
+    let zoom = Double(scroll.zoomScale), finger = self.finger
+    Task { @MainActor [weak self] in
+      guard let taken = await press(point, zoom, finger)?.hit, let thing = taken.thing else { return }
+      if taken.of == "group", taken.twice == "form" { self?.onFrameForm?(thing) }
+      else if let self, case .card(let card)? = self.scene.taken(Session.Hit(hit: taken, frame: nil)) { self.onOpen?(card) }
+    }
   }
 
   /// A tap selects at once and a double tap opens: neither waits for the other.
@@ -1030,13 +1098,32 @@ extension CanvasView {
       dragging = .pull(one.id, corner)
       return true
     }
-    guard case .card(let id) = scene.hit(at), !Moving.moved(by: id, selected: chosen).isEmpty else { return false }
+    // The card the core says the finger went down on; until it has answered, the card on top there.
+    let under: String? = switch down {
+    case .answered(let answer): if case .card(let id)? = answer.flatMap(scene.taken) { id } else { nil }
+    case .asking: scene.card(at: at)
+    }
+    guard let id = under, !Moving.moved(by: id, selected: chosen).isEmpty else { return false }
     dragging = .move(id, Moving.moved(by: id, selected: chosen))
     return true
   }
 
   public func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    if recognizer === movingRecognizer { downAt = touch.location(in: content); draggedThisTouch = false }
+    finger = touch.type == .direct
+    if recognizer === movingRecognizer {
+      downAt = touch.location(in: content)
+      draggedThisTouch = false
+      // Asked at once: by the time the finger has moved far enough to drag, the answer is in.
+      downs += 1
+      down = .asking
+      if let press {
+        let asked = downs, at = inScene(downAt!), zoom = Double(scroll.zoomScale), finger = self.finger
+        Task { @MainActor [weak self] in
+          let answer = await press(at, zoom, finger)
+          if let self, self.downs == asked { self.down = .answered(answer) }
+        }
+      }
+    }
     return true
   }
 
@@ -1158,9 +1245,55 @@ extension CanvasView {
         follow.answered(answer)
         following = follow
         draw(follow, lead: lead)
+        if let answer { askPicture(answer.cards) }
       }
       if let next = askNext { askNext = nil; askHeld(next.lead, next.cards, from: next.from, to: next.to) }
     }
+  }
+
+  /// The held picture for the cards where the core has them, one ask at a time, the newest next.
+  private func askPicture(_ cards: [Session.Held.Card]) {
+    guard let picture = editing?.picture, scene.live != nil else { return }
+    if painting { paintNext = cards; return }
+    painting = true
+    let zoom = Double(scroll.zoomScale)
+    Task { @MainActor in
+      let answer = await picture(cards, zoom)
+      painting = false
+      if case .move? = dragging, let answer { paint(answer) }
+      if let next = paintNext { paintNext = nil; askPicture(next) }
+    }
+  }
+
+  /// The held picture over the tiles: what stood where the cards and their lines were dimmed under
+  /// a veil of paper, the cards as far as the hand went, the lines laid anew. The outlines and the
+  /// straight lines of the hand's own way (`DragFollow`) go.
+  private func paint(_ held: Session.HeldPicture) {
+    guard let live = scene.live else { return }
+    let zoom = Double(scroll.zoomScale), near = LiveCanvas.level(at: zoom) == .near
+    if piecesById?.of != ObjectIdentifier(live) || piecesById?.near != near {
+      let level = (near ? live.near ?? live.far : live.far ?? live.near) ?? []
+      piecesById = (ObjectIdentifier(live), near, Dictionary(level.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }))
+    }
+    let pieces = piecesById!.pieces
+    var drawn = HeldView.Drawn(veils: held.moved.map(\.box) + held.gone.map(\.was), moved: [], put: held.pieces.map(\.nodes))
+    var room = drawn.veils.reduce(CGRect.null) { $0.union($1) }
+    for one in held.moved {
+      guard let piece = pieces[one.id] else { continue }
+      drawn.moved.append((piece.nodes, one.by))
+      room = room.union(one.box.offsetBy(dx: one.by.width, dy: one.by.height))
+    }
+    for piece in held.pieces { room = room.union(piece.box) }
+    guard !room.isNull else { return }
+    room = room.insetBy(dx: -4, dy: -4)
+    let view = heldView ?? HeldView()
+    heldView = view
+    if view.superview !== content { content.addSubview(view) }
+    view.frame = room.offsetBy(dx: -scene.bounds.minX, dy: -scene.bounds.minY)
+    view.contentScaleFactor = min(max(traitCollection.displayScale * scroll.zoomScale, 1), 3)
+    view.show(drawn, from: room.origin, theme: theme)
+    dragOutline?.path = nil
+    dragLines?.path = nil
   }
 
   private func finish(_ drag: Drag, by: CGSize) {
@@ -1177,6 +1310,9 @@ extension CanvasView {
   func clearDrag() {
     for shape in [dragOutline, dragLines, landing, dragGuides, dragFrames] { shape?.removeFromSuperlayer() }
     (dragOutline, dragLines, landing, dragGuides, dragFrames) = (nil, nil, nil, nil, nil)
+    heldView?.removeFromSuperview()
+    heldView = nil
+    paintNext = nil
     following = nil
     askNext = nil
     showHandles()
@@ -1251,4 +1387,48 @@ extension CanvasView {
     return all
   }
 }
+/// The held picture, over the tiles while cards are held (`CanvasView.paint`): the veils over where
+/// pieces stood, the pieces moved, the pieces laid anew; in the view's pixels from `origin`.
+final class HeldView: UIView {
+  struct Drawn {
+    var veils: [CGRect]
+    var moved: [(nodes: [Picture.Node], by: CGSize)]
+    var put: [[Picture.Node]]
+  }
+  private var drawn = Drawn(veils: [], moved: [], put: [])
+  private var origin = CGPoint.zero
+  private var theme = Theme.light
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isOpaque = false
+    isUserInteractionEnabled = false
+    backgroundColor = .clear
+  }
+
+  required init?(coder: NSCoder) { fatalError("made in code") }
+
+  func show(_ drawn: Drawn, from origin: CGPoint, theme: Theme) {
+    (self.drawn, self.origin, self.theme) = (drawn, origin, theme)
+    setNeedsDisplay()
+  }
+
+  override func draw(_ rect: CGRect) {
+    guard let ctx = UIGraphicsGetCurrentContext() else { return }
+    ctx.translateBy(x: -origin.x, y: -origin.y)
+    let all = CGRect(origin: origin, size: bounds.size)
+    // What stood there, dimmed: a veil of paper, as a piece let go of fades.
+    ctx.setFillColor(theme.paper.copy(alpha: 0.8)!)
+    for veil in drawn.veils { ctx.fill(veil.insetBy(dx: -2, dy: -2)) }
+    let surface = ContextSurface(ctx)
+    for put in drawn.put { Painter.paint(put, on: surface, visible: all, scale: ctx.ctm.a, theme: theme, bars: false) }
+    for (nodes, by) in drawn.moved {
+      ctx.saveGState()
+      ctx.translateBy(x: by.width, y: by.height)
+      Painter.paint(nodes, on: surface, visible: all.offsetBy(dx: -by.width, dy: -by.height), scale: ctx.ctm.a, theme: theme, bars: false)
+      ctx.restoreGState()
+    }
+  }
+}
+
 #endif

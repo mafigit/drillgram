@@ -106,6 +106,38 @@ public struct Workspace: Equatable, Sendable {
       /// What it is: "Deployment Node: Azure App Service".
       public let type: String?
       public let members: [String]
+      /// The frame it stands in (J79), its cloud's style (J77), its colour and how strongly that
+      /// fills it, in hundredths (J86).
+      public var parent: String? = nil
+      public var style: String? = nil
+      public var colour: String? = nil
+      public var opacity: Double? = nil
+    }
+
+    /// A frame and those that stand in it, at any depth, in the view's order (`framesWithin`).
+    public func frames(within id: String) -> [String] {
+      var found: Set<String> = [id]
+      var more = true
+      while more {
+        more = false
+        for group in groups where group.parent.map(found.contains) == true && !found.contains(group.id) {
+          found.insert(group.id)
+          more = true
+        }
+      }
+      return groups.map(\.id).filter(found.contains)
+    }
+
+    /// The cards in a frame: its own and those of the frames in it (`cardsWithin`).
+    public func cards(inFrame id: String) -> [String] {
+      let frames = Set(frames(within: id))
+      return groups.filter { frames.contains($0.id) }.flatMap(\.members)
+    }
+
+    /// The frames a frame can be put in: every other one but those in it.
+    public func frames(outside id: String) -> [Group] {
+      let within = Set(frames(within: id))
+      return groups.filter { !within.contains($0.id) }
     }
 
     enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections, groups, attached }

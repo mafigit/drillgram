@@ -244,8 +244,8 @@ fn brings_more(event: &Value) -> bool {
             &["interaction", "notation", "sysml", "expose"]
         }
         // A SysML view (SysML 8/10): its data and the boxes it exposes; a notation, said of no
-        // interaction, the model leaves alone.
-        Some("viewAdded") => &["sysml", "expose", "notation"],
+        // interaction, the model leaves alone, and so an interaction that is no id of one.
+        Some("viewAdded") => &["sysml", "expose", "notation", "interaction"],
         Some("viewSysmlSet") => &["sysml"],
         Some("interactionAdded") => &["notation"],
         Some("fragmentAdded" | "fragmentEdited" | "interactionOpened") => &["interaction"],

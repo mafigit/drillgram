@@ -375,11 +375,12 @@ pub(crate) fn on_interaction<'a>(
 
 /// `nextInteractionId`: `interaction-` and a number past every one there.
 pub(crate) fn next_interaction_id(interactions: Option<&Record<Value>>) -> Applied<String> {
-    let numbers: Vec<f64> = interactions
-        .into_iter()
-        .flat_map(|all| all.keys())
-        .map(|id| number_after(id, "interaction-"))
-        .collect();
+    interaction_after(interactions.into_iter().flat_map(|all| all.keys()))
+}
+
+/// The same past the ids given.
+pub(crate) fn interaction_after<'i>(ids: impl Iterator<Item = &'i String>) -> Applied<String> {
+    let numbers: Vec<f64> = ids.map(|id| number_after(id, "interaction-")).collect();
     next_numbered("interaction-", numbers.into_iter())
 }
 

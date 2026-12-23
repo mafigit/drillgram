@@ -18,6 +18,7 @@ use crate::boxes::{self, unported};
 use crate::event::Applied;
 use crate::frames;
 use crate::icons;
+use crate::interactions::interaction_after;
 use crate::js::{length, same_name, trim};
 use crate::key::MAX_KEY_MEANING;
 use crate::model::{Flow, ModelObject, ROOT_VIEW_ID, View, Workspace};
@@ -105,9 +106,13 @@ pub fn brought(value: Option<&Value>) -> Applied<Option<Workspace>> {
     if !is_shaped(value) {
         return Ok(None);
     }
-    if is_of_before(value) {
-        return Err(unported("a workspace of an earlier version"));
-    }
+    let of_before;
+    let value = if is_of_before(value) {
+        of_before = upgraded(value)?;
+        &of_before
+    } else {
+        value
+    };
     let Some(read) = crate::js::read::<Workspace>(value) else {
         return Err(unported("a workspace the core does not read"));
     };
@@ -170,6 +175,50 @@ fn is_of_before(value: &Value) -> bool {
         || objects
             .filter_map(|o| o.get("icons").and_then(Value::as_array))
             .any(|icons| icons.len() > MAX_ICONS)
+}
+
+/// `upgrade`: a workspace that a version of before 2026-12-03 saved, as this one has it. The start
+/// view was called `context`; a view had a C4 level, and a system a System Context view besides the
+/// view inside it, which goes; of up to six icons the first stays; and an interaction moves out of
+/// its view into the workspace, by an id the view names (`interactionsApart`).
+fn upgraded(value: &Value) -> Applied<Value> {
+    let mut ws = value.clone();
+    if let Some(objects) = ws["model"]["objects"].as_array_mut() {
+        for icons in objects.iter_mut().filter_map(|o| o.get_mut("icons")) {
+            if let Value::Array(icons) = icons {
+                icons.truncate(MAX_ICONS);
+            }
+        }
+    }
+    let mut interactions = match ws.get("interactions") {
+        Some(Value::Object(all)) => all.clone(),
+        _ => serde_json::Map::new(),
+    };
+    let mut moved = false;
+    if let Some(views) = ws["views"].as_array_mut() {
+        let context = |view: &Value| view.get("level").and_then(Value::as_str) == Some("context");
+        views.retain(|view| !(context(view) && view.get("scope").is_some()));
+        for view in views {
+            if context(view) && view["id"] == "context" {
+                view["id"] = ROOT_VIEW_ID.into();
+            }
+            if let Value::Object(fields) = view {
+                fields.shift_remove("level");
+            }
+            if is_object(view.get("interaction")) {
+                let id = interaction_after(interactions.keys())?;
+                interactions.insert(
+                    id.clone(),
+                    std::mem::replace(&mut view["interaction"], id.into()),
+                );
+                moved = true;
+            }
+        }
+    }
+    if moved {
+        ws["interactions"] = Value::Object(interactions);
+    }
+    Ok(ws)
 }
 
 /// Whether two values are the same JSON: numbers by their value, the keys of objects in any order.

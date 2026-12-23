@@ -579,8 +579,9 @@ A workspace that comes whole (`checkpointLoaded`, `workspaceBrought`; `src/loade
 into the typed workspace first and then checked as `validateWorkspace` checks the JSON, after
 `mended`; the form of its UML, SysML and interactions as `src/valid.rs` checks it, a yes or no
 for each of the model's `…Problem` functions (only whether something is wrong counts, not the
-words). What does not read, or reads with less than it said (a key no field knows, a `null`),
-what is not plain, and a form of an earlier version that `upgrade` changes
+words). A form of an earlier version is made this one's before it is read, as `upgrade` does
+(`upgraded`; [What earlier versions wrote](#what-earlier-versions-wrote-119)). What does not read, or
+reads with less than it said (a key no field knows, a `null`), and what is not plain
 answer "not ported". The random logs load the starts of UML, SysML and interactions with one
 spot of that data changed (`DATA_BROKEN`, seeded), and a check loads each of them alone, with
 every kind of spot swept as well (`DATA_SWEPT`: each given values near its own, or taken off, or a
@@ -644,6 +645,29 @@ Even an empty diagram makes a new workspace in the reference, and so in the core
 The core's checks run after the tests of the other packages (the root `test`), not beside
 them: building the core, recording the corpus and the random logs keep the CPU busy for minutes,
 and beside them the slowest tests of the web app ran past vitest's 5 s on CI (2026-12-19).
+
+### What earlier versions wrote (#119)
+
+A log on the server is never changed, so the core meets what every version before this one wrote; a
+browser may still hold a workspace from before the app had a server (J61). A form it does not take is a
+workspace that does not open, so it takes every one the model takes. To find them, the model's own
+tests were run at 124 commits from 2026-11-26 on (the last one of each day, and each one that changed the
+type of an event or of a workspace), with a hook in that commit's `applyEvent`, `parseWorkspace` and
+`parseHistory`; what they were given was opened on today's core and today's model with
+`packages/core/bin/check-logs` (2026-12-23: 32,096 logs with 264,464 changes, 300 of them put together
+from four versions each, and 2,837 saved workspaces; alike, once these two were mended):
+
+- **Workspaces of before 2026-12-03** (`upgrade` in the model): the Overview called `context`, a C4 level
+  on each view, a System Context view beside the view inside a system, up to six icons on a card, and an
+  interaction held by its view. The core refused each, and so the log of a workspace that one was
+  brought into.
+- **`viewAdded` with a whole interaction** in it, of some hours of 2026-12-02: the model adds the view and
+  leaves the interaction alone.
+
+`js/__tests__/earlierForms.json` keeps the smallest set of what was found that has every form today's
+own tests write no more, and `earlierVersions.spec.ts` takes each through every way in: kept in a
+browser, in a log, loaded as a course's checkpoint, gathered for a landscape, waiting in the outbox, sent
+by a page that is still open. When the form of an event or of a workspace changes, add the one of before.
 
 ## Text layout (stage 2, decided by spike B, #105; built in #116, slice 5)
 

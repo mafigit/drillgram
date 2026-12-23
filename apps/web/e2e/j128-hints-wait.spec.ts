@@ -72,7 +72,7 @@ test('J128 C4 hints only in C4; a new card, a card just changed and a new line w
 
   // A line: not while its form is open, and a moment after it closed.
   values = await recordCount(page)
-  await editor.element('Shop').getByTestId('connection-handle').dragTo(editor.element('Payments'))
+  await editor.connectionHandle('Shop').dragTo(editor.element('Payments'))
   const label = page.getByRole('textbox', { name: 'Relationship label' })
   await expect(label).toBeFocused()
   const closed = await now(page)

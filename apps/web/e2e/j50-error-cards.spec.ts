@@ -16,7 +16,7 @@ async function insideWithTwoOutside(editor: DiagramEditor) {
   await editor.addExisting('Customer')
   await editor.addExisting('Payments')
 }
-const tryIt = (editor: DiagramEditor) => editor.element('Customer').getByTestId('connection-handle').dragTo(editor.element('Payments'))
+const tryIt = (editor: DiagramEditor) => editor.connectionHandle('Customer').dragTo(editor.element('Payments'))
 
 test('J50 An error is a card in the top right corner, said once, with a button to close it', async ({ editor, page, consoleErrors }) => {
   await insideWithTwoOutside(editor)

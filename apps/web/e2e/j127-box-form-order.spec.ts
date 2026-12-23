@@ -67,7 +67,7 @@ test('J127 Escape closes the form wherever the cursor is, and a line drawn close
       expect(card!.y + card!.height).toBeLessThanOrEqual(over!.y)
     }).toPass()
   }
-  await editor.element('API').getByTestId('connection-handle').dragTo(editor.element('Web'))
+  await editor.connectionHandle('API').dragTo(editor.element('Web'))
   const label = page.getByRole('textbox', { name: 'Relationship label' })
   await expect(label).toBeFocused()
   await expect(page.getByRole('form', { name: 'New container' })).toHaveCount(0)

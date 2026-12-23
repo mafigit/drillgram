@@ -59,7 +59,7 @@ test('J176 The form of a SysML box says what it is first, names each field over 
 
   // A line between two parts asks what SysML asks of it, not C4's purpose and technology.
   await editor.addSysml('Part', 'tank', { type: 'Tank' })
-  await editor.element('tank').getByTestId('connection-handle').dragTo(editor.element('engine'))
+  await editor.connectionHandle('tank').dragTo(editor.element('engine'))
   const name = page.getByRole('textbox', { name: 'Relationship label' })
   await expect(name).toBeVisible()
   expect(await name.evaluate((field: HTMLInputElement) => field.labels![0]!.textContent!.trim())).toBe('Name')

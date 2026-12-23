@@ -138,9 +138,9 @@ export class DiagramEditor {
     await expect(this.tourStep).toHaveText('Welcome to Drillgram')
   }
 
-  /** The round handle a line is dragged from, on an element's card. */
+  /** The round handle a line is dragged from, on an element's card: found once a line can be drawn (`takesHands`). */
   connectionHandle(name: string): Locator {
-    return this.element(name).getByTestId('connection-handle')
+    return this.canvas.locator(this.parts.movable).getByRole('group', { name, exact: true }).getByTestId('connection-handle')
   }
 
   /**
@@ -827,7 +827,7 @@ export class DiagramEditor {
   }
 
   async connect(from: string, to: string, label?: string, technology?: string): Promise<void> {
-    await this.element(from).getByTestId('connection-handle').dragTo(this.element(to))
+    await this.connectionHandle(from).dragTo(this.element(to))
     if (label !== undefined) {
       const labelField = this.page.getByRole('textbox', { name: 'Relationship label' })
       if (technology !== undefined) {
@@ -845,8 +845,7 @@ export class DiagramEditor {
 
   /** Take hold of a card's handle and go by these points of the window with the line, without letting go. */
   async holdLine(from: string, ...by: Point[]): Promise<void> {
-    await this.takesHands()
-    const handle = this.element(from).getByTestId('connection-handle')
+    const handle = this.connectionHandle(from)
     await handle.hover()
     await this.page.mouse.down()
     for (const { x, y } of by) await this.page.mouse.move(x, y, { steps: 5 })
@@ -1362,7 +1361,7 @@ export class DiagramEditor {
   async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string; guard?: string; label?: string } = {}): Promise<void> {
     // In small moves (testing.md): moved there at once, the pointer reached a small card (a
     // control node of J106) before it was ready to take the line, and nothing was connected.
-    const handle = this.element(from).getByTestId('connection-handle')
+    const handle = this.connectionHandle(from)
     await handle.hover()
     const [start, end] = [await centre(handle), await centre(this.element(to))]
     await this.page.mouse.move(start.x, start.y)
@@ -1407,7 +1406,7 @@ export class DiagramEditor {
 
   /** Connect two cards as a SysML relationship (J140): picked under "SysML relationship" in the form that opens on the new line. */
   async connectSysml(from: string, to: string, kind: string): Promise<void> {
-    const handle = this.element(from).getByTestId('connection-handle')
+    const handle = this.connectionHandle(from)
     await handle.hover()
     const [start, end] = [await centre(handle), await centre(this.element(to))]
     await this.page.mouse.move(start.x, start.y)
@@ -1424,7 +1423,7 @@ export class DiagramEditor {
    * trigger, guard and effect each in a field of its own.
    */
   async connectSysmlTransition(from: string, to: string, parts: TransitionParts = {}): Promise<void> {
-    const handle = this.element(from).getByTestId('connection-handle')
+    const handle = this.connectionHandle(from)
     await handle.hover()
     const [start, end] = [await centre(handle), await centre(this.element(to))]
     await this.page.mouse.move(start.x, start.y)
@@ -1561,7 +1560,7 @@ export class DiagramEditor {
    * card and coming back onto it.
    */
   async connectTransition(from: string, to: string, parts: TransitionParts = {}): Promise<void> {
-    const handle = this.element(from).getByTestId('connection-handle')
+    const handle = this.connectionHandle(from)
     if (from !== to) await handle.dragTo(this.element(to))
     else {
       const grip = (await handle.boundingBox())!
@@ -3041,7 +3040,7 @@ export class DiagramEditor {
   }
 
   async dragToConnect(from: string, to: string): Promise<void> {
-    const handle = this.element(from).getByTestId('connection-handle')
+    const handle = this.connectionHandle(from)
     const start = await centre(handle)
     const end = await centre(this.element(to))
     await touch(handle, 'touchstart', [start])

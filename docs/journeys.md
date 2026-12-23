@@ -6567,11 +6567,12 @@ that is refused J49's, a line from a state to itself J105's.
 2. Let a line go on the empty canvas; take one a little out of "Customer" and back onto it; press the handle and
    let go.
 3. Take a line to the edge of the canvas and wait.
-4. On the canvas that paints the diagram: press Escape with a line in the hand. Have the core's part for
-   a canvas fail to load, and draw a line.
+4. On the canvas that paints the diagram: press Escape with a line in the hand. Draw a line before the
+   core's part for a canvas has come, and one after it failed to load.
 
 Expected: a line goes from the card to the hand, and on the canvas that paints the diagram the card that
 would take it has a ring. Let go it joins the two cards, in one change of the history and one step to undo,
 and is there after a reload. Step 2 makes no line and says nothing. At the edge the view goes along until
-the line is let go. Escape calls the line off. The handles show once lines can be drawn; where the core's part
-did not load they show too, and a line says why there is none.
+the line is let go. Escape calls the line off. The handles are there from the start, so that none comes under a
+finger on its way to a line; while the core's part is loading, and where it did not load, a line says why
+there is none.

@@ -116,7 +116,7 @@ test.describe('on the canvas that paints the diagram', () => {
     expect(consoleErrors).toEqual([])
   })
 
-  test('J194 The handles come with the core; where that does not come, a line says why there is none', async ({ page, editor }) => {
+  test('J194 The handles are there from the start; without the core\'s part a line says why there is none', async ({ page, editor }) => {
     let fail!: () => void
     const failing = new Promise<void>((resolve) => (fail = resolve))
     await page.route('**/drillgram_canvas*.wasm', async (route) => {
@@ -126,11 +126,17 @@ test.describe('on the canvas that paints the diagram', () => {
     await editor.open()
     await page.getByRole('button', { name: 'Open the bookshop example' }).click()
     await expect(editor.cards).toHaveCount(22)
+    // One that came later would take the press a finger is on its way to give the line beside it.
+    const handle = editor.element('Customer').getByTestId('connection-handle')
     await editor.element('Customer').hover()
-    await expect(editor.element('Customer').getByTestId('connection-handle')).toBeHidden()
+    await expect(handle).toBeVisible()
+    await handle.dragTo(editor.element('Support Agent'))
+    await expect(editor.errors).toContainText('No line can be drawn just yet: a part of Drillgram is still loading.')
     fail()
-    await expect(editor.element('Customer').getByTestId('connection-handle')).toBeVisible()
-    await editor.element('Customer').getByTestId('connection-handle').dragTo(editor.element('Support Agent'))
-    await expect(editor.errors).toContainText('No line can be drawn: a part of Drillgram did not load.')
+    // Said once the core has failed: until then it is still loading.
+    await expect(async () => {
+      await handle.dragTo(editor.element('Support Agent'))
+      await expect(editor.errors.last()).toContainText('No line can be drawn: a part of Drillgram did not load.', { timeout: 1000 })
+    }).toPass()
   })
 })

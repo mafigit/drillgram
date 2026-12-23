@@ -386,7 +386,7 @@ test('J147 A view that shows the boxes of another package draws no empty frame o
   await expect(editor.boundary).toHaveCount(0)
 
   // A line between the two is none of this view's, which holds neither: it says so.
-  await editor.element('Wheel').getByTestId('connection-handle').dragTo(editor.element('Seat'))
+  await editor.connectionHandle('Wheel').dragTo(editor.element('Seat'))
   await expect(editor.errors).toHaveText(['Cards outside the frame are connected on a diagram they are on, not here.'])
   await expect(editor.relationships).toHaveCount(0)
   expect(consoleErrors).toEqual([])

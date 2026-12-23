@@ -13,7 +13,7 @@ test('J49 Inside a box, cards connect inside the frame and across it, not outsid
   await editor.addExisting('Payments')
 
   // Two cards outside the frame: no line, and the editor says where such a line is drawn.
-  await editor.element('Customer').getByTestId('connection-handle').dragTo(editor.element('Payments'))
+  await editor.connectionHandle('Customer').dragTo(editor.element('Payments'))
   await expect(editor.errors).toHaveText(['Cards outside the frame are connected on a diagram they are on, not here.'])
   await expect(editor.relationships).toHaveCount(0)
   await expect(editor.page.getByRole('textbox', { name: 'Relationship label' })).toHaveCount(0)

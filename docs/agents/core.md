@@ -1755,6 +1755,16 @@ and for a hand (`resizedCard`; `by_hand.rs`'s `landed`, which `session_look`'s `
 families of their own on the corpus's views, framed and nested worlds and their arguments, every
 place and answer exactly, the reference's engine the real one.
 
+`src/session/offers.rs` (#119): what "Add existing object" offers on the open view, `session_look`'s
+`placeable`, `[{ id, name, kind, where }]`: the boxes of the model the view can take
+(`placeableObjects`, on `boxes::placeable_object`, the rule `placeable` checks one box by) and where
+each stands (`boxesAround`), "Overview" or "Inside Web Shop › API", the Overview's first. The model
+is gone over once, its ids looked up in a map: 2,000 boxes answer in some 10 ms. Full build only.
+`js/__tests__/offers.spec.ts` compares it with apps/web's `placeableOffers` (session/offers.ts, which
+the editor shows): on the corpus's views drawn by each case's own name (1,277 views on 2026-12-23,
+678 offering something, 489 a box from inside another; the floors half of that, `OFFER_COUNTS=<file>`
+writes the counts), and by hand.
+
 ## The scene of a view (#116)
 
 `src/scene/` is apps/web's `scene/` (stage 2.4 of #105): what a view shows, worked out from the

@@ -30,6 +30,7 @@ mod import_sysml;
 mod landing;
 mod lesson;
 pub mod look;
+mod offers;
 pub(crate) mod places;
 pub(crate) mod read;
 mod schema;

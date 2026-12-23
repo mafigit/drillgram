@@ -3,6 +3,7 @@
 // boxes of the model the open view can take and where each stands, the Overview's first. On views
 // of the corpus drawn by each case's own name, and by hand: a port, a sticky note, a deployment
 // node and what is deployed in it, a view that is not there, two boxes of one name (#119).
+import { writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -63,11 +64,12 @@ describe('what a view can take of the model (#119)', () => {
         core.sessions.free(handle)
       }
     }
-    // About half of what ran on 2026-12-23 (OFFER_COUNTS=1 prints it).
-    if (process.env['OFFER_COUNTS']) console.warn(JSON.stringify({ views, offering, inside }))
-    expect(views).toBeGreaterThan(400)
-    expect(offering, 'views that offer something').toBeGreaterThan(150)
-    expect(inside, 'views that offer a box from inside another').toBeGreaterThan(40)
+    // About half of what ran on 2026-12-23 (OFFER_COUNTS=<file> writes it there).
+    if (process.env['OFFER_COUNTS']) writeFileSync(process.env['OFFER_COUNTS'], JSON.stringify({ views, offering, inside }))
+    // Measured: 1277 views, 678 offering something, 489 a box from inside another.
+    expect(views).toBeGreaterThan(630)
+    expect(offering, 'views that offer something').toBeGreaterThan(330)
+    expect(inside, 'views that offer a box from inside another').toBeGreaterThan(240)
     expect(core.sessions.kept()).toBe(0)
   })
 

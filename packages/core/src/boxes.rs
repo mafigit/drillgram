@@ -1547,16 +1547,21 @@ pub fn copy_object<'a>(
 /// `placeableObjects` for one object: one of the model not on the view yet that the view may
 /// show; inside a deployment node also a card around its frame that can be deployed there.
 pub(crate) fn placeable(ws: &Workspace, view: &View, id: &str) -> bool {
+    object(ws, id).is_some_and(|o| placeable_object(ws, view, o))
+}
+
+/// `placeable` of an object at hand: the rule `placeableObjects` filters the model by.
+pub(crate) fn placeable_object(ws: &Workspace, view: &View, o: &ModelObject) -> bool {
+    let id = o.id.as_str();
     // A port comes with its box (J109), never by itself.
-    let port = object(ws, id).is_some_and(|o| crate::uml::is_port(Some(o)) && o.parent.is_some());
-    object(ws, id).is_some()
-        && ((!is_placed(view, id) && opened::can_show(ws, view, id) && !port)
-            || (is_placed(view, id)
-                && !view
-                    .deployed
-                    .as_ref()
-                    .is_some_and(|d| d.iter().any(|x| x == id))
-                && opened::deploys(ws, view, id)))
+    let port = crate::uml::is_port(Some(o)) && o.parent.is_some();
+    (!is_placed(view, id) && opened::can_show(ws, view, id) && !port)
+        || (is_placed(view, id)
+            && !view
+                .deployed
+                .as_ref()
+                .is_some_and(|d| d.iter().any(|x| x == id))
+            && opened::deploys(ws, view, id))
 }
 
 /// `placeObject`: an object of the model shown on a view. What is inside the view's box goes

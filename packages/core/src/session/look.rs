@@ -879,6 +879,12 @@ fn looked(input: &str) -> Result<String, String> {
         match what.as_str() {
             "focus" => return Ok(answered(focus(session, &opened, o.maybe("played")?))),
             "acts" => return Ok(answered(acts(session, &opened, o.maybe("card")?))),
+            "placeable" => {
+                return Ok(said(json!(super::offers::placeable(
+                    &opened.workspace,
+                    opened.view()
+                ))));
+            }
             "deletion" => {
                 let (cards, left) = (o.maybe("cards")?, o.yes("left")?);
                 return Ok(answered(deletion(session, &opened, cards, left)));

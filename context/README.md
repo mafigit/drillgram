@@ -881,7 +881,9 @@ Project started 2026-11-03.
   (#62, #78). A fit never goes further out than where a card's name is 12 px of the screen
   (`READABLE_ZOOM`, 0.353): where the whole does not fit there it shows the part that reads (the
   most people and boxes with parts, then the most cards, a canvas's edge cutting no card, up to
-  1.3 times nearer where that is what it takes; `readablePart`) and says the rest is a drag away.
+  1.3 times nearer where that is what it takes; `readablePart`) and says the rest is a drag away. That status is wider than the zoom under it:
+  its room (`SAID`) is known to the fit before it shows, so the next fit, with it there, shows the
+  same part (the view of a large diagram jumped once its lines were laid, #105).
   While not all of the diagram is on the canvas, a selected card's labels far out are placed in
   the part that is (`part`). On a phone the part also keeps clear of "Model views", and uses the
   free height (#82, 2026-12-09): a card wholly in the bottom 130 px, the toolbar and the row over

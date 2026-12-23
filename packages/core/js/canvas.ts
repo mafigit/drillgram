@@ -22,7 +22,7 @@ export interface CanvasRoom {
   key?: CanvasSize
   controls?: CanvasSize
   above?: CanvasSize
-  said?: number
+  said?: CanvasSize
   least?: number
   maxZoom?: number
   top?: boolean
@@ -97,7 +97,7 @@ export interface CanvasConstants {
   maxZoom: number
   readableZoom: number
   zoomStep: number
-  said: number
+  said: CanvasSize
   /** The grid cards lie on (session/places.ts `SNAP_GRID`). */
   grid: number
   /** The least a card is pulled to by hand; one that is smaller, to its own size (cardResize.ts `leastSize`). */
@@ -486,7 +486,11 @@ export interface SessionLook {
   whole?: boolean
 }
 
-/** The panels over the canvas, as `CanvasRoom` has them; what the session knows itself is left out. */
+/**
+ * The panels over the canvas, as `CanvasRoom` has them; what the session knows itself is left
+ * out. `said` left out is the status's room (`CanvasConstants.said`): a client that shows it already
+ * and has it in its `controls` says a size of 0.
+ */
 export type SessionRoom = Pick<CanvasRoom, 'corner' | 'minimap' | 'key' | 'controls' | 'above' | 'said' | 'least'>
 
 /** What moves the camera of a session's open view, or changes what is selected on it. */

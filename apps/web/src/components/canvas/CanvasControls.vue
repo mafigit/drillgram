@@ -9,7 +9,7 @@ import { useCanvasSurface, viewOf } from './surface'
 import { SHORTCUTS } from './shortcuts'
 import { CARD } from './geometry'
 import type { Box } from './geometry'
-import { TITLE_ROOM, TOOLBAR_HEIGHT } from './fit'
+import { SAID, TITLE_ROOM, TOOLBAR_HEIGHT } from './fit'
 import type { View } from './fit'
 import { FAR, FAR_LABELS, apart, farNameSize, inSight as boxInSight, litFontAt, onCanvas, panelsOver, partShown, sameView, underKey as boxUnderKey, viewShowing } from './camera'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
@@ -199,7 +199,7 @@ async function fit(asked = false) {
   // shows keeps clear of them. The status that says the rest is a drag away stands over the zoom
   // once it shows.
   const controls = controlsRoom()
-  const room = { least: lesson ? minZoom.value : undefined, framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: narrow.value ? undefined : controls, above: narrow.value ? controls : undefined, said: notAll.value ? 0 : SAID, top: props.top, focus, frames }
+  const room = { least: lesson ? minZoom.value : undefined, framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: narrow.value ? undefined : controls, above: narrow.value ? controls : undefined, said: notAll.value ? undefined : SAID, top: props.top, focus, frames }
   const view = viewShowing({ cards, canvas: dimensions.value, room, frames, labels, drawnAt: props.labelsDrawnAt })
   resting()
   // The press on "Fit to screen" moved the view, not the user's pan: the status is not heard by it.
@@ -211,9 +211,8 @@ async function fit(asked = false) {
 }
 
 // A fit that cannot show it all says so, until the view is zoomed or panned: in two lines over the
-// zoom, which take this much more room there (`text-xs`, `py-1`, the gap).
+// zoom (`text-xs`, `py-1`, `w-56`), whose room every fit knows ahead (fit.ts `SAID`).
 const notAll = ref(false)
-const SAID = 48
 let stopSaying: (() => void) | undefined
 /**
  * The diagrams whose status went with a pan or a zoom of the user's own (J156): it was heard there,
@@ -649,7 +648,7 @@ watch(
     <div v-if="$slots.default && !narrow" class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">
       <slot />
     </div>
-    <p v-if="notAll" role="status" class="bg-popover/90 max-w-56 rounded-lg border px-2 py-1 text-xs shadow-sm backdrop-blur">
+    <p v-if="notAll" role="status" class="bg-popover/90 w-56 rounded-lg border px-2 py-1 text-xs shadow-sm backdrop-blur">
       The whole diagram does not fit this screen: drag to see the rest.
     </p>
     <div class="bg-popover/90 flex items-center gap-0.5 rounded-xl border p-1 shadow-lg backdrop-blur">

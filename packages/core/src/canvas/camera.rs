@@ -23,8 +23,12 @@ const FAR_LABELS: f64 = 0.7;
 pub const MAX_ZOOM: f64 = 2.0;
 /// What a press on the zoom buttons zooms by (Vue Flow's `zoomIn`), or one over it.
 pub const ZOOM_STEP: f64 = 1.2;
-/// What the status that not all fits takes over the zoom buttons (`SAID`).
-pub const SAID: f64 = 48.0;
+/// What the status that not all fits takes over the zoom buttons, from the canvas's right edge
+/// (`SAID`).
+pub const SAID: Size = Size {
+    width: 239.0,
+    height: 48.0,
+};
 /// The least a name is on the screen, px (frameNames.ts `LEGIBLE_NAME`), and the own size of the
 /// name of the opened box and of a frame around cards.
 const LEGIBLE_NAME: f64 = 12.0;

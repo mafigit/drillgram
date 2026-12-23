@@ -40,6 +40,12 @@ export function toolbarRoom(canvasWidth: number): number {
 export function coveredStrip(canvasWidth: number): number {
   return canvasWidth < NARROW ? toolbarRoom(canvasWidth) : 0
 }
+/**
+ * The room of the status that the rest is a drag away, over the zoom buttons (CanvasControls.vue):
+ * its width from the canvas's right edge (`w-56` and the panel's 15 px), its height in two lines
+ * with the gap under it. Said ahead, so that the next fit, which finds it there, shows the same part.
+ */
+export const SAID: Size = { width: 239, height: 48 }
 /** Between the outermost card and the edge of the canvas, and between a card and a panel over it. */
 const AIR = 24
 
@@ -69,8 +75,11 @@ export type FitRoom = {
    * there, the part that reads of them too, "Model views" standing higher than that room.
    */
   above?: Size
-  /** How much higher the controls stand where the whole cannot be shown: the status that says so stands over them. */
-  said?: number
+  /**
+   * The status that says that the whole cannot be shown, where it does not show yet: it will stand
+   * over the controls, so they are at least as wide then and that much higher.
+   */
+  said?: Size
   /** The smallest zoom the fit may take: READABLE_ZOOM unless said. */
   least?: number
   maxZoom?: number
@@ -106,11 +115,11 @@ export function placeFit(cards: readonly Box[], canvas: Size, room: FitRoom, bey
 
 const freeRoom = (canvas: Size): Rect => ({ left: AIR, top: TITLE_ROOM, right: canvas.width - AIR, bottom: canvas.height - toolbarRoom(canvas.width) })
 
-/** What stands over the canvas: what is in the corner, the key, and the controls, `said` px higher. */
-const panelsOf = (canvas: Size, { key }: FitRoom, corner: Size | undefined, said = 0, controls?: Size): Rect[] => [
+/** What stands over the canvas: what is in the corner, the key, and the controls with `said` over them. */
+const panelsOf = (canvas: Size, { key }: FitRoom, corner: Size | undefined, said?: Size, controls?: Size): Rect[] => [
   ...(corner ? [{ left: canvas.width - corner.width, top: -Infinity, right: Infinity, bottom: corner.height }] : []),
   ...(key ? [{ left: -Infinity, top: canvas.height - key.height - AIR, right: key.width + AIR, bottom: Infinity }] : []),
-  ...(controls ? [{ left: canvas.width - controls.width - AIR, top: canvas.height - controls.height - said - AIR, right: Infinity, bottom: Infinity }] : []),
+  ...(controls ? [{ left: canvas.width - Math.max(controls.width, said?.width ?? 0) - AIR, top: canvas.height - controls.height - (said?.height ?? 0) - AIR, right: Infinity, bottom: Infinity }] : []),
 ]
 
 /** `placeFit` where it shows all of it; none where that would be too small to read. */
@@ -127,7 +136,7 @@ export function placeWhole(cards: readonly Box[], canvas: Size, room: FitRoom, b
 
   // All of it: the largest zoom at which a place clear of the panels is found, the minimap aside,
   // which goes once all is in sight.
-  const over = panelsOf(canvas, room, room.corner, 0, room.controls)
+  const over = panelsOf(canvas, room, room.corner, undefined, room.controls)
   const largest = Math.min(most, (free.right - free.left) / outer.width, (free.bottom - free.top) / outer.height)
   if (largest >= least) {
     let zoom = largest

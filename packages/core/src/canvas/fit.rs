@@ -104,7 +104,7 @@ pub struct FitRoom {
     pub key: Option<Size>,
     pub controls: Option<Size>,
     pub above: Option<Size>,
-    pub said: Option<f64>,
+    pub said: Option<Size>,
     pub least: Option<f64>,
     pub max_zoom: Option<f64>,
     pub top: bool,
@@ -147,7 +147,7 @@ pub fn place_fit(cards: &[Rect], canvas: Size, room: &FitRoom, beyond: &[Rect]) 
         canvas,
         room,
         room.corner.or(room.minimap),
-        room.said.unwrap_or(0.0),
+        room.said,
         room.controls.or(room.above),
     );
     let least = room.least.unwrap_or_else(readable_zoom);
@@ -169,12 +169,13 @@ fn free_room(canvas: Size) -> Edges {
     }
 }
 
-/// What stands over the canvas: what is in the corner, the key, and the controls, `said` px higher.
+/// What stands over the canvas: what is in the corner, the key, and the controls with `said` over
+/// them.
 fn panels_of(
     canvas: Size,
     room: &FitRoom,
     corner: Option<Size>,
-    said: f64,
+    said: Option<Size>,
     controls: Option<Size>,
 ) -> Vec<Edges> {
     let corner = corner.map(|corner| Edges {
@@ -189,9 +190,13 @@ fn panels_of(
         right: key.width + AIR,
         bottom: f64::INFINITY,
     });
+    let said = said.unwrap_or(Size {
+        width: 0.0,
+        height: 0.0,
+    });
     let controls = controls.map(|controls| Edges {
-        left: canvas.width - controls.width - AIR,
-        top: canvas.height - controls.height - said - AIR,
+        left: canvas.width - js_max(controls.width, said.width) - AIR,
+        top: canvas.height - controls.height - said.height - AIR,
         right: f64::INFINITY,
         bottom: f64::INFINITY,
     });
@@ -226,7 +231,7 @@ pub fn place_whole(cards: &[Rect], canvas: Size, room: &FitRoom, beyond: &[Rect]
 
     // All of it: the largest zoom at which a place clear of the panels is found, the minimap aside,
     // which goes once all is in sight.
-    let over = panels_of(canvas, room, room.corner, 0.0, room.controls);
+    let over = panels_of(canvas, room, room.corner, None, room.controls);
     let largest = js_min(
         js_min(most, (free.right - free.left) / outer.width),
         (free.bottom - free.top) / outer.height,

@@ -4583,7 +4583,8 @@ A fit never shows a card's name under 12 px of the screen (#78): at 1024×768 th
 on an upright tablet and on a phone, where the whole does not fit at that zoom, the part that
 reads, the people and the boxes with parts ("Customer" and "Web Shop" in view on a phone), no card
 cut by the canvas's edge, and the status "The whole diagram does not fit this screen: drag to see
-the rest."; inside "Web Shop" too, with its frame. On a phone that part uses the free height: where
+the rest."; inside "Web Shop" too, with its frame. The part keeps clear of the room that status
+takes before it shows, so a fit after it shows the same part. On a phone that part uses the free height: where
 cards lie below it, the first card stands no more than 40 px under the title, and a card wholly in
 the bottom 130 px (the toolbar and the row over it) is covered there rather than cut (#82). The press that loaded the example points at no
 line: a line under it says no more than far out a line says unpointed, its words where they have

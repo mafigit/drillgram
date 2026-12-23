@@ -29,7 +29,7 @@ pub(crate) mod tests {
     const LARGE: usize = 4 * SMALL;
     /// Four times the boxes: four times the work, and some room. The square of it would be sixteen
     /// times.
-    const MOST: f64 = 5.5;
+    pub(crate) const MOST: f64 = 5.5;
 
     pub(crate) fn work_of(run: impl FnOnce()) -> usize {
         DONE.set(0);

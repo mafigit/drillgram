@@ -185,6 +185,7 @@ fn frame_boxes_in(
                     });
                 }
             }
+            crate::work::did(group.members.len() + self.groups.len());
             for child in 0..self.groups.len() {
                 if self.groups[child].parent.as_deref() == Some(&self.groups[index].id)
                     && let Some(frame) = self.frame_of(child)
@@ -224,6 +225,7 @@ pub fn frames_within(groups: &[ViewGroup], id: &str) -> HashSet<String> {
     let mut found: HashSet<String> = HashSet::from([id.to_string()]);
     let mut more = true;
     while more {
+        crate::work::did(groups.len());
         more = false;
         for group in groups {
             if let Some(parent) = &group.parent
@@ -273,6 +275,7 @@ fn frames_in_the_way(view: &View, notes: &HashSet<String>) -> HashSet<String> {
     let mut found = HashSet::new();
     for (group, frame) in frame_boxes(view, notes) {
         let within: HashSet<String> = cards_within(groups_of(view), &group).into_iter().collect();
+        crate::work::did(cards.len());
         for (id, card) in &cards {
             if !within.contains(*id) && !clear_of(*card, frame) {
                 found.insert(format!("{group} {id}"));
@@ -321,6 +324,7 @@ impl<'a> GroupTrial<'a> {
         for (group, frame) in frame_boxes(view, notes) {
             let within: HashSet<String> =
                 cards_within(groups_of(view), &group).into_iter().collect();
+            crate::work::did(cards.len());
             // A card that stood in a frame before may stay.
             let kept_out =
                 |(card, at): &&(&String, Rect)| !within.contains(*card) && clear_of(*at, frame);
@@ -776,6 +780,7 @@ fn frames_but(view: &View, id: &str, notes: &HashSet<String>) -> Vec<Rect> {
 /// card of the view but those.
 fn free_but(view: &View, at: Point, size: Size, except: &HashSet<&str>) -> bool {
     view.positions.iter().all(|(id, other)| {
+        crate::work::did(1);
         // The cheap test first: most cards are far away.
         apart(at, size, *other, card_size(view, id))
             || except.contains(id.as_str())
@@ -867,6 +872,7 @@ fn gathered(
             else {
                 return Vec::new();
             };
+            crate::work::did(on.positions.len());
             on.positions
                 .keys()
                 .filter(|id| {
@@ -1052,6 +1058,7 @@ fn cleared_frames(
         let within: HashSet<String> = cards_within(groups_of(&next), &group.id)
             .into_iter()
             .collect();
+        crate::work::did(next.positions.len());
         let out: Vec<String> = next
             .positions
             .iter()
@@ -1171,6 +1178,8 @@ pub fn frames_to_keep_clear(view: &View) -> Vec<Rect> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     fn group(id: &str, parent: Option<&str>, members: &[&str]) -> ViewGroup {
@@ -1209,5 +1218,157 @@ mod tests {
         ];
         assert_eq!(cards_within(&groups, "g1"), ["a", "b", "c"]);
         assert_eq!(cards_within(&groups, "g2"), ["b", "c"]);
+    }
+
+    /// Blocks of five boxes: four in a frame, two of them in a frame of their own inside it, all in
+    /// one more that has no card itself, and one right of the frames in none. On the view of no box,
+    /// or on the one inside a box, its people around. The model's twin: `manyGroups.spec.ts`.
+    fn blocks(count: usize, inside: bool) -> Workspace {
+        let across = (count as f64).sqrt().ceil() as usize;
+        let (mut objects, mut positions, mut groups) = (vec![], serde_json::Map::new(), vec![]);
+        for block in 0..count {
+            let (x, y) = (block % across * 1200, block / across * 700);
+            let card = |i: usize| format!("b{block}x{i}");
+            for (i, (right, down)) in [(0, 0), (260, 0), (0, 260), (260, 260), (640, 0)]
+                .into_iter()
+                .enumerate()
+            {
+                let mut object =
+                    json!({ "id": card(i), "name": card(i), "kind": "softwareSystem" });
+                if inside {
+                    object["kind"] = json!("container");
+                    object["parent"] = json!("Box");
+                }
+                objects.push(object);
+                positions.insert(card(i), json!({ "x": x + right, "y": y + down }));
+            }
+            let (within, out, all) = (
+                format!("in{block}"),
+                format!("out{block}"),
+                format!("all{block}"),
+            );
+            groups.push(json!({ "id": within, "name": format!("In {block}"), "parent": out, "members": [card(0), card(1)] }));
+            groups.push(json!({ "id": all, "name": format!("All {block}"), "members": [] }));
+            groups.push(json!({ "id": out, "name": format!("Out {block}"), "parent": all, "members": [card(2), card(3)] }));
+        }
+        let mut views = vec![];
+        if inside {
+            objects.push(json!({ "id": "Box", "name": "Box", "kind": "softwareSystem" }));
+            objects.push(json!({ "id": "Rider", "name": "Rider", "kind": "person" }));
+            positions.insert("Rider".into(), json!({ "x": 0, "y": -400 }));
+            let both = json!({ "Box": { "x": 0, "y": 0 }, "Rider": { "x": 400, "y": 0 } });
+            views.push(json!({ "id": "landscape", "positions": both, "connections": [] }));
+        }
+        let mut view = json!({ "id": "landscape", "positions": positions, "connections": [], "groups": groups });
+        if inside {
+            view["id"] = json!("inside-Box");
+            view["scope"] = json!("Box");
+        }
+        views.push(view);
+        let model = json!({ "objects": objects, "connections": [] });
+        serde_json::from_value(json!({ "model": model, "views": views })).expect("a workspace")
+    }
+
+    /// The frames of a view were all worked out anew for each of them after each change, and each was
+    /// held against every card (#119).
+    #[test]
+    fn a_change_of_a_view_with_many_frames_costs_no_more_than_the_view_is_larger() {
+        let mut slow = vec![];
+        for inside in [false, true] {
+            let (view, kind) = if inside {
+                ("inside-Box", "container")
+            } else {
+                ("landscape", "softwareSystem")
+            };
+            // What it is and how many cards that do not take part go elsewhere for it.
+            let changes = [
+                (
+                    json!({ "type": "objectAdded", "view": view, "kind": kind, "name": "New", "at": { "x": 640, "y": 260 } }),
+                    0,
+                ),
+                (
+                    json!({ "type": "objectsMoved", "view": view, "moves": [{ "object": "b0x0", "to": { "x": -10, "y": 0 } }] }),
+                    0,
+                ),
+                (
+                    json!({ "type": "objectsMoved", "view": view, "moves": [{ "object": "b0x3", "to": { "x": 480, "y": 260 } }] }),
+                    1,
+                ),
+                (
+                    json!({ "type": "objectsMoved", "view": view, "moves": [{ "object": "b0x3", "to": { "x": 1840, "y": 260 } }] }),
+                    6,
+                ),
+                (
+                    json!({ "type": "cardsGrouped", "view": view, "objects": ["b0x4"], "name": "In 1" }),
+                    0,
+                ),
+                (
+                    json!({ "type": "cardsGrouped", "view": view, "objects": ["b0x4"], "name": "In 2" }),
+                    1,
+                ),
+                (
+                    json!({ "type": "cardsGrouped", "view": view, "objects": ["b0x4", "b1x4"], "name": "New" }),
+                    1,
+                ),
+                (
+                    json!({ "type": "cardResized", "view": view, "object": "b0x1", "size": { "width": 340, "height": 120 } }),
+                    1,
+                ),
+                (
+                    json!({ "type": "groupRemoved", "view": view, "group": "in0" }),
+                    0,
+                ),
+                (
+                    json!({ "type": "cardsUngrouped", "view": view, "objects": ["b0x0", "b0x1", "b0x2", "b0x3"] }),
+                    0,
+                ),
+            ];
+            for (event, pushed) in &changes {
+                let done = |ws: &Workspace| match crate::events::apply_event(ws, event) {
+                    Ok(after) => after.into_owned(),
+                    Err(_) => panic!("not applied: {event}"),
+                };
+                let ws = blocks(9, inside);
+                let after = done(&ws);
+                let taken = &event["moves"][0]["object"];
+                let there =
+                    |ws: &Workspace| find_view(ws, view).expect("the view").positions.clone();
+                let now = there(&after);
+                let moved = there(&ws)
+                    .iter()
+                    .filter(|(id, at)| *taken != json!(id) && now[id.as_str()] != **at)
+                    .count();
+                assert_eq!(moved, *pushed, "{event}");
+                let cost = |count: usize| {
+                    let ws = blocks(count, inside);
+                    crate::work::tests::work_of(|| drop(done(&ws)))
+                };
+                let (little, much) = (cost(16), cost(64));
+                let ratio = much as f64 / little as f64;
+                if ratio >= crate::work::tests::MOST {
+                    slow.push(format!(
+                        "{ratio:.1} times the work, {little} and {much}: {event}"
+                    ));
+                }
+            }
+        }
+        assert!(slow.is_empty(), "{slow:#?}");
+    }
+
+    /// Nor does a place tried in a drag.
+    #[test]
+    fn a_place_tried_on_a_view_with_many_frames_costs_no_more_either() {
+        crate::work::tests::assert_grows_along(16, |count| {
+            let ws = blocks(count, false);
+            let view = find_view(&ws, "landscape").expect("the view");
+            let mut changed = view.clone();
+            let (notes, at) = (HashSet::new(), Point { x: 270.0, y: 260.0 });
+            changed.positions.insert("b0x3".into(), at);
+            crate::work::tests::work_of(|| {
+                assert!(group_frames_stay_clear(view, &changed, &notes));
+                #[cfg(feature = "full")]
+                assert!(GroupTrial::of(view, "b0x3", &notes).stay_clear(at));
+            })
+        });
     }
 }

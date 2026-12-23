@@ -13,6 +13,7 @@ import DragMarks from './DragMarks.vue'
 import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editorCanvas'
 import type { Grip, Taking } from './grip'
 import { handleToRead } from './handles'
+import { ItemInHand } from './itemInHand'
 import LineForm from './LineForm.vue'
 import { LineInHand, handLine } from './lineInHand'
 import { pageDraws, same } from './livePicture'
@@ -129,7 +130,7 @@ onMounted(() => {
 onBeforeUnmount(leaveCore)
 
 // What a hand does.
-let hand: CardsInHand | SizeInHand | undefined
+let hand: CardsInHand | SizeInHand | ItemInHand | undefined
 /** What is marked while cards are held. */
 const shown = shallowRef<InHand['held']>()
 const band = shallowRef<CanvasBox>()
@@ -207,8 +208,8 @@ function drawFrom(card: string, at: Point): Grip {
 
 /** What is marked while a card is pulled larger or smaller. */
 const sized = shallowRef<SizeHeld>()
-/** What holds cards goes on with the workspace while it does: it is the hand's until it lets go. */
-function holding(mine: CardsInHand | SizeInHand): Grip {
+/** What holds cards, or a part of a diagram, goes on with the workspace while it does: it is the hand's until it lets go. */
+function holding(mine: CardsInHand | SizeInHand | ItemInHand): Grip {
   hand = mine
   const done = (how: () => void) => {
     if (hand === mine) hand = undefined
@@ -217,10 +218,24 @@ function holding(mine: CardsInHand | SizeInHand): Grip {
   return { move: (to) => mine.move(to), drop: (to) => done(() => mine.drop(to)), cancel: () => done(() => mine.cancel()) }
 }
 
-/** A press on a card's handle draws a line, one on its corner or its side resizes it, one on a card is the card's, one beside them with Shift begins a band; every other moves the view. */
-function take({ at, card, line, size, shift }: Taking): Grip | undefined {
+/** A message or a state change goes with the hand, by itself. */
+function moveItem({ id, of, thing, box }: NonNullable<Taking['piece']>, at: Point): Grip | undefined {
+  if (props.frozen || thing === undefined || (of !== 'message' && of !== 'stateChange')) return undefined
+  return holding(
+    new ItemInHand({ type: of, id: thing }, at, {
+      ...hands,
+      show: (by) => canvas.value?.hold(by && { moved: [{ id, by, box: { ...box, x: box.x + by.x, y: box.y + by.y } }], gone: [], put: [], pieces: [], arrowheads: [] }),
+      press: () => emit('pick', { id, of, thing, at }),
+    }),
+  )
+}
+
+/** A press on a card's handle draws a line, one on its corner or its side resizes it, one on a message or a state change moves it, one on a card is the card's, one beside them with Shift begins a band; every other moves the view. */
+function take({ at, card, piece, line, size, shift }: Taking): Grip | undefined {
   if (line && card !== undefined) return props.frozen ? undefined : drawFrom(card, at)
   if (size && card !== undefined) return props.frozen ? undefined : holding(new SizeInHand(card, size, at, onSize))
+  const item = piece && moveItem(piece, at)
+  if (item) return item
   if (card === undefined) {
     if (!shift) return undefined
     return bandInHand(at, {

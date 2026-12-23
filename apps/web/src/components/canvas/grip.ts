@@ -1,13 +1,15 @@
 import type { ResizeGrip } from '@drillgram/core'
 import type { Point } from '@drillgram/model'
+import type { Piece } from '../../scene/picture'
 
 // A press on the canvas that paints a picture may be somebody's before it is the view's
-// (DisplayCanvas.vue `take`): a card dragged or pulled larger, a band drawn. Points are px of the canvas.
+// (DisplayCanvas.vue `take`): a card dragged or pulled larger, a message moved, a band drawn. Points are px of the canvas.
 
-/** A press: where, on which card, `line`: on the handle a line is drawn from; `size`: on a corner or a side it is resized by; with Shift or without. */
+/** A press: where, on which card, or on which `piece` that is chosen by itself (a message, a state change), `line`: on the handle a line is drawn from; `size`: on a corner or a side it is resized by; with Shift or without. */
 export interface Taking {
   at: Point
   card?: string
+  piece?: Pick<Piece, 'id' | 'of' | 'thing' | 'box'>
   line?: boolean
   size?: ResizeGrip
   shift: boolean

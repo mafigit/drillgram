@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
+import { PAINTED } from './support/asked.ts'
 import { PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 import { readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 
@@ -167,6 +168,7 @@ test('J115 A state change and a message are moved along the time axis with a mou
     const b = await box(thing)
     return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   }
+  await editor.takesHands()
   const drag = async (thing: Locator, by: number) => {
     const { x, y } = await middle(thing)
     await page.mouse.move(x, y)
@@ -201,6 +203,7 @@ test('J115 A state change is moved along the time axis and a band reordered with
   const waiting = page.getByRole('button', { name: 'State Waiting of Customer at 3', exact: true })
   // One unit of time is a third of the way from 0 to 3: dragged that far right, it changes at 4.
   const unit = ((await box(waiting)).x - (await box(idle)).x) / 3
+  await editor.takesHands()
   await editor.fingerDragBy(waiting, { x: unit, y: 0 })
   await expect(page.getByRole('button', { name: 'State Waiting of Customer at 4', exact: true })).toBeVisible()
   // The customer's card dragged under the shop's: its band goes under the shop's.
@@ -209,6 +212,44 @@ test('J115 A state change is moved along the time axis and a band reordered with
   await expect.poll(async () => (await box(editor.element('Customer'))).y).toBeGreaterThan((await box(editor.element('Shop'))).y)
   await expect(editor.timelines.nth(0)).toHaveAttribute('data-name', 'Shop')
   expect(consoleErrors).toEqual([])
+})
+
+test.describe('on the canvas that paints the diagram', () => {
+  test.skip(!PAINTED, 'Vue Flow keeps a state change in the hand through Escape.')
+
+  test('J115 A state change goes with the hand along the time axis; Escape puts it back, let go it is one change', async ({ page, editor, consoleErrors }) => {
+    await ordering(editor)
+    await editor.addStateChange('Customer', 0, 'Idle')
+    await editor.addStateChange('Customer', 3, 'Waiting')
+    await editor.foldMessages()
+    const [idle, waiting] = [page.getByRole('button', { name: 'State Idle of Customer at 0', exact: true }), page.getByRole('button', { name: /^State Waiting of Customer at / })]
+    const was = await box(waiting)
+    const unit = (was.x - (await box(idle)).x) / 3
+    await editor.openHistory()
+    const changes = await editor.changes.count()
+    await editor.takesHands()
+    const hold = async () => {
+      await page.mouse.move(was.x + was.width / 2, was.y + was.height / 2)
+      await page.mouse.down()
+      // Along the time only, whichever way the hand goes.
+      await page.mouse.move(was.x + was.width / 2 + unit, was.y + was.height / 2 + 20, { steps: 4 })
+      await expect.poll(async () => Math.abs((await box(waiting)).x - was.x - unit)).toBeLessThan(2)
+      expect(Math.abs((await box(waiting)).y - was.y)).toBeLessThan(1)
+    }
+    await hold()
+    await page.keyboard.press('Escape')
+    await expect.poll(async () => Math.abs((await box(waiting)).x - was.x)).toBeLessThan(1)
+    await page.mouse.up()
+    await expect(waiting).toHaveAttribute('aria-label', 'State Waiting of Customer at 3')
+    await expect(waiting).toHaveAttribute('aria-pressed', 'false')
+    await expect(editor.changes).toHaveCount(changes)
+
+    await hold()
+    await page.mouse.up()
+    await expect(waiting).toHaveAttribute('aria-label', 'State Waiting of Customer at 4')
+    await expect(editor.changes).toHaveCount(changes + 1)
+    expect(consoleErrors).toEqual([])
+  })
 })
 
 async function box(locator: Locator) {

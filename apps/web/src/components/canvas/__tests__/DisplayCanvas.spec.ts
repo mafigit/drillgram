@@ -3,6 +3,7 @@ import { nextTick } from 'vue'
 import { afterEach, expect, it } from 'vitest'
 import type { Piece } from '../../../scene/picture'
 import DisplayCanvas from '../DisplayCanvas.vue'
+import type { Grip, Taking } from '../grip'
 import { handleToRead } from '../handles'
 import { PagePicture } from '../livePicture'
 import type { Otherwise } from '../painter'
@@ -13,14 +14,20 @@ import type { ConnectionEdge, ObjectNode } from '../types'
 const box = { x: 1, y: 2, width: 300, height: 200 }
 const frame: Piece = { id: 'frame:f', of: 'frame', thing: 'f', box, rect: box, items: [] }
 const wider = { x: -40, y: 2, width: 341, height: 200 }
+const run = (text: string, part?: string) => ({ type: 'text', x: 50, y: 40, text, font: { size: 12 }, width: 40, ...(part && { part }) })
+const [message, change, constraint] = [
+  { id: 'message:m', of: 'message', thing: 'm', name: 'a to b: Ask', data: { kind: 'sync', direction: 'right' }, box, items: [{ type: 'path', d: 'M0 50L100 50' }, run('Ask', 'label')] },
+  { id: 'stateChange:s', of: 'stateChange', thing: 's', name: 'State Idle of a at 0', box, items: [] },
+  { id: 'constraint:c', of: 'constraint', thing: 'c', name: 'Constraint {t} of a', box, items: [{ type: 'path', d: 'M0 5L9 5' }, run('{t}')] },
+] as unknown as Piece[]
 const held: Otherwise = { moved: [], gone: [], put: [{ id: 'frame:f' }], pieces: [{ ...frame, box: wider, rect: wider }], arrowheads: [] }
 const edge = (more: Partial<ConnectionEdge> = {}) => ({ id: 'l', source: 'a', target: 'b', selected: true, ...more }) as ConnectionEdge
 
 let canvas: ReturnType<typeof mounted> | undefined
-function mounted() {
+function mounted(pieces: Piece[] = [frame], more: { take?: (press: Taking) => Grip | undefined } = {}) {
   const picture = new PagePicture()
-  picture.show({ title: '', credits: [], arrowheads: [], pieces: [frame] })
-  return mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2 }, attachTo: document.body })
+  picture.show({ title: '', credits: [], arrowheads: [], pieces })
+  return mount(DisplayCanvas, { props: { ...more,  picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2 }, attachTo: document.body })
 }
 afterEach(() => canvas?.unmount())
 async function shown() {
@@ -89,4 +96,29 @@ it('draws a line an agent just changed as one, for as long as the editor says so
   } finally {
     for (const name of ['clientWidth', 'clientHeight'] as const) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
   }
+})
+
+it('says on which part of a diagram a press went down, also where that is a button, and moves its element with it', async () => {
+  const presses: (Taking['piece'] | undefined)[] = []
+  canvas = mounted([message!, change!, constraint!], { take: ({ piece }) => void presses.push(piece) })
+  await nextTick()
+  const on = (id: string) => canvas!.get<HTMLElement>(`[data-for="${id}"]`)
+  const down = async (element: { trigger: (event: string) => Promise<unknown> }) => {
+    await element.trigger('mousedown')
+    window.dispatchEvent(new MouseEvent('mouseup'))
+  }
+  await down(on('message:m').get('.canvas-label-hit'))
+  await down(on('stateChange:s'))
+  await down(on('constraint:c').get('button'))
+  await down(canvas.get('[data-testid="canvas-pane"]'))
+  expect(presses).toEqual([
+    { of: 'message', id: 'message:m', thing: 'm', box },
+    { of: 'stateChange', id: 'stateChange:s', thing: 's', box },
+    { of: 'constraint', id: 'constraint:c', thing: 'c', box },
+    undefined,
+  ])
+  canvas.vm.hold({ ...held, put: [], pieces: [], moved: [{ id: 'message:m', by: { x: 0, y: 7 }, box }, { id: 'stateChange:s', by: { x: 5, y: 0 }, box }] })
+  expect([on('message:m').attributes('transform'), on('stateChange:s').element.style.transform]).toEqual(['translate(0 7)', 'translate(5px, 0px)'])
+  canvas.vm.hold(undefined)
+  expect([on('message:m').attributes('transform'), on('stateChange:s').element.style.transform]).toEqual([undefined, ''])
 })

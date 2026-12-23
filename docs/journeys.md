@@ -3614,6 +3614,8 @@ Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
    the Overview and "Checkout" again; open the Overview, move it, and open "Checkout" again.
 11. Fifth test: build "Checkout" as in steps 1 to 4; open the Overview, reload, open "Checkout";
    reload.
+12. Sixth test, on the canvas that paints its diagram: drag "placeOrder()" to the row of "new" and to
+   the right and press Escape; drag it there again and let go; undo; lock the diagram and drag it.
 
 Expected: a sequence diagram is an added view (`View.interaction`) in UML's notation, its tab
 marked with its sign. Each box added to it is a lifeline: its card is the head, side by side in
@@ -3634,7 +3636,9 @@ there after the reload. The SVG draws the lifelines, the messages, the fragment 
 and the activation; D2 writes a `sequence_diagram` with the fragment as a group; PlantUML a
 sequence diagram (`create Order`, `alt paid`, `activate`); Mermaid a `sequenceDiagram`
 (`create participant Order`, `alt paid` … `else else` … `end`), which the import reads back into
-another sequence diagram as it was, its participants the boxes of the same names. On a tablet a
+another sequence diagram as it was, its participants the boxes of the same names. A message in the hand
+goes up and down only; Escape puts it back, unselected and with nothing in the history, let go it is one
+change, and on a locked diagram it stays. On a tablet a
 finger drags a message and a lifeline as the mouse does. On a tablet the list of messages covers
 the right half of the canvas: when it grows over a lifeline's head that was in sight, the diagram
 is shown whole beside it. A fit puts a sequence diagram at the top of the canvas, which it grows
@@ -4089,6 +4093,8 @@ Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
    (`xmiFlavours.ts`, #42: state invariants, a time constraint fixing when "order()" is sent, a
    duration and a time constraint); close the report; export it as XMI; make the workspace "From
    XMI" and import that file.
+8. On the canvas that paints its diagram: drag "Waiting" one unit to the right and down and press
+   Escape; drag it there again and let go.
 
 Expected: the timing diagram is a view of its own beside the sequence diagram, its tab marked with
 its sign (`data-timing`), and shows the same interaction. Its lifelines are bands, one under the
@@ -4108,7 +4114,8 @@ and the message. Neither Mermaid nor D2 has a timing diagram (issue #38): each p
 the same for D2; no file is saved. On the tablet the state change then happens at 4, and the band
 of "Shop" comes first. With the mouse "Waiting" stays at 3, unselected, then happens at 4; let go
 onto "Idle" it stays there, and a card (J50) says "Customer already changes its state at 0."; "order()"
-is sent at 2. Papyrus's file says "2 elements and 0 relationships read." and nothing
+is sent at 2. In the hand it goes along the time axis only, whichever way the hand goes; Escape puts it
+back, unselected and with nothing in the history, and let go it is one change. Papyrus's file says "2 elements and 0 relationships read." and nothing
 skipped (#42); it is the timing diagram "Ordering" of its own, which opens (`data-timing`):
 "Customer" with "Idle" and "Waiting", "Shop" with "Closed" and "Open", the constraints `{t..t+3}`
 and `{t <= 5}`, two messages. Exported, the file is valid, with four state invariants and a

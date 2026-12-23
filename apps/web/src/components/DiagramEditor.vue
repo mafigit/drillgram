@@ -3763,11 +3763,12 @@ const cornerPanelShown = computed(() => (flowView.value || interactionView.value
  * keeps the cards beside it. Told at once, the canvas fitted a sequence diagram as if its
  * list of messages were not there, and on a tablet the list covered half of it (#43). Unset until
  * then on a reload onto such a diagram, which the canvas had decided about as soon as its cards
- * were there, with the list unmeasured: the list covered "Shop" and "Order" (#44).
+ * were there, with the list unmeasured: the list covered "Shop" and "Order" (#44). Nor before the canvas is there to be
+ * told, which comes after the list where its part of the app is loaded on its own (PaintedCanvas.vue).
  */
 const cameraView = ref<string>()
 watch(
-  [viewId, () => !cornerPanelShown.value || flowStepsRoom.value !== undefined],
+  [viewId, () => !cornerPanelShown.value || (flowStepsRoom.value !== undefined && controls.value !== null)],
   ([id, measured]) => {
     if (measured) cameraView.value = id
   },

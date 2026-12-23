@@ -1068,6 +1068,11 @@ ul.canvas-words {
   }
 }
 
+/* Dragged where something may be changed: a message to another row or time, a state change to another time. */
+.display-canvas[data-draws] :is(.canvas-message, .canvas-part.is-stateChange) {
+  cursor: grab;
+}
+
 /* Drawn over a message that is chosen, or the step that is on, in the colour of the words. */
 .canvas-message-on {
   fill: none;

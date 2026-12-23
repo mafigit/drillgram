@@ -18,7 +18,7 @@ import { hintPlaceOf, openSignOf, runsOf, signsOf, titleOf, wordsOf } from './pi
 import { smallOf } from './smallCards'
 import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
-import { writtenLook, writtenOn } from './writtenText'
+import { titleSaid, writtenLook, writtenOn } from './writtenText'
 
 // What stands on the canvas that paints a picture (DisplayCanvas.vue), over the painting, which
 // says nothing and takes no press: an element for each piece `handle` gives one, with its role and its
@@ -223,7 +223,7 @@ function onOver(event: PointerEvent) {
             <div v-else-if="one?.text && 'html' in one.text" class="card-text absolute" :style="boxed(block.box, block.seen ?? block.box)" v-html="one.text.html" />
           </div>
         </template>
-        <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
+        <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :role="block.part === 'subject' ? 'img' : undefined" :aria-label="block.part === 'subject' ? `Subject ${block.said}` : undefined" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.part === 'title' && nodes.has(id) ? titleSaid(block.said, nodes.get(id)!.data) : block.said }}</p>
       </template>
       <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="actions && 'is-in-bar'" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
       <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
@@ -240,7 +240,7 @@ function onOver(event: PointerEvent) {
     </div>
   </div>
   <!-- A sequence and a timing diagram, over the cards. Of a fragment its operator is pressed: what it stands around is not under it. -->
-  <div v-for="{ piece, handle: is, rect, button, runs, own } in under" :key="piece.id" class="absolute" :class="picked === piece.id && 'is-picked'" :data-testid="TEST_IDS[piece.of]" v-bind="dataOf(piece)" :style="boxed(rect)">
+  <div v-for="{ piece, handle: is, rect, button, runs, own } in under" :key="piece.id" :data-for="piece.id" class="absolute" :class="picked === piece.id && 'is-picked'" :data-testid="TEST_IDS[piece.of]" v-bind="dataOf(piece)" :style="boxed(rect)">
     <button v-if="button" type="button" class="canvas-part" :class="`is-${piece.of}`" v-bind="pressed(piece, is)" :style="boxed(button, rect)">
       <span v-for="(run, i) in own" :key="i" class="canvas-words whitespace-nowrap" :style="boxed(run.box, button)">{{ run.said }}</span>
     </button>
@@ -257,6 +257,7 @@ function onOver(event: PointerEvent) {
       v-for="{ piece, handle: is, testId, d, dash, head, label } in messages"
       :key="piece.id"
       v-memo="[piece, is.role, picked === piece.id, current === piece.id]"
+      :data-for="piece.id"
       class="canvas-message"
       :class="{ 'is-held': is.pointer }"
       v-bind="{ ...pressed(piece, is), ...dataOf(piece) }"
@@ -275,6 +276,7 @@ function onOver(event: PointerEvent) {
     :is="is.role === 'button' ? 'button' : 'div'"
     v-for="{ piece, handle: is, rect } in after"
     :key="piece.id"
+    :data-for="piece.id"
     :type="is.role === 'button' ? 'button' : undefined"
     class="absolute"
     :class="is.role === 'button' && `canvas-part is-${piece.of}`"

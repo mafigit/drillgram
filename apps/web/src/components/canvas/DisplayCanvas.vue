@@ -381,11 +381,12 @@ function letGo() {
 const cardIn = (event: Event) => (event.target as Element).closest<HTMLElement>('.canvas-card')
 const lineIn = (event: Event) => (event.target as Element).closest(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
 
-/** The piece an event is on that is chosen by itself: neither a card nor a line of the view. */
-function pickIn(event: Event): Piece | undefined {
-  const id = (event.target as Element).closest('[data-pick]')?.getAttribute('data-pick')
+/** The piece an element is of that is chosen by itself: neither a card nor a line of the view. */
+function pickOn(on: Element): Piece | undefined {
+  const id = on.closest('[data-pick]')?.getAttribute('data-pick')
   return id ? things.value.find((piece) => piece.id === id) : undefined
 }
+const pickIn = (event: Event) => pickOn(event.target as Element)
 
 function onClick(event: MouseEvent) {
   const card = cardIn(event)?.dataset.id
@@ -507,12 +508,13 @@ function hands(what: 'down' | 'move' | 'up', fingers: { id: number; x: number; y
 }
 const MOUSE = -1
 let pressed: { x: number; y: number } | undefined
-/** What a press takes, if anything takes it: not one on what is to press of a card. */
+/** What a press takes, if anything takes it: not one on what is to press of a card. A state change is a button, and dragged too. */
 function taken(event: Event, at: { x: number; y: number }): Grip | undefined {
-  // While they are arranged the cards are on their way elsewhere already.
-  if (!props.take || moving.value?.how === 'thinking' || (event.target as Element).closest('button, a, input, textarea, select')) return undefined
   const on = pressedOn ?? (event.target as Element)
-  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: on.closest<HTMLElement>('.canvas-card')?.dataset.id, line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
+  // While they are arranged the cards are on their way elsewhere already.
+  if (!props.take || moving.value?.how === 'thinking' || on.closest('button:not([data-pick]), a, input, textarea, select')) return undefined
+  const pick = pickOn(on)
+  return props.take({ at, shift: (event as MouseEvent).shiftKey, card: on.closest<HTMLElement>('.canvas-card')?.dataset.id, ...(pick && { piece: { id: pick.id, of: pick.of, thing: pick.thing, box: pick.box } }), line: on.closest('.canvas-connect') !== null, size: on.closest<HTMLElement>('[data-size-grip]')?.dataset.sizeGrip as ResizeGrip | undefined })
 }
 /** The click that ends a pan or a drag presses nothing. */
 function noClick() {

@@ -2796,44 +2796,124 @@ export function enclosingKeptClear(ws: Workspace, viewId: string, objectId: stri
  */
 export function keptClearOfFrames(before: Workspace, after: Workspace, isAsItWas = framedAsBefore(before, after)): Workspace {
   let ws = after
-  const wasThere = new Map(before.views.map((view) => [view.id, view]))
-  for (const view of after.views) {
-    if (view.flow || view.interaction || (view.scope === undefined && !view.groups?.length)) continue
-    const was = wasThere.get(view.id)
+  let byId: Map<string, View> | undefined
+  for (const [at, view] of after.views.entries()) {
+    // Nearly every view stands where it stood.
+    const was = before.views[at] === view ? view : (byId ??= new Map(before.views.map((one) => [one.id, one]))).get(view.id)
     if (was && isAsItWas(was, view)) continue
+    if (view.flow || view.interaction || (view.scope === undefined && !view.groups?.length)) continue
     ws = clearedFrames(before, ws, view, was)
   }
   return ws
 }
 
 /**
+ * What of a box is another to frames: they go around cards, whose places and sizes are the view's
+ * own, and of a box they ask what it is and what it stands in. Every field is named, so that a new
+ * one is decided on. Its name counts for a port of SysML (`sameToFrames`).
+ */
+const OF_A_BOX: Readonly<Record<keyof ModelObject, boolean>> = {
+  id: true,
+  kind: true,
+  shape: true,
+  uml: true,
+  sysml: true,
+  parent: true,
+  name: false,
+  description: false,
+  technology: false,
+  external: false,
+  columns: false,
+  inside: false,
+  region: false,
+  fill: false,
+  icons: false,
+  instances: false,
+  viewEnclosing: false,
+  svg: false,
+  drawnText: false,
+  tags: false,
+  sources: false,
+}
+
+/** What of a view is another to its frames: not which lines it shows, what it leaves off or what it is drawn in. */
+const OF_A_VIEW: Readonly<Record<keyof View, boolean>> = {
+  id: true,
+  name: true,
+  scope: true,
+  positions: true,
+  sizes: true,
+  groups: true,
+  deployed: true,
+  attached: true,
+  flow: true,
+  enclosing: true,
+  interaction: true,
+  connections: false,
+  around: false,
+  notation: false,
+  leftOff: false,
+  context: false,
+  sysml: false,
+}
+
+const thoseOf = <T extends string>(fields: Readonly<Record<T, boolean>>) => (Object.keys(fields) as T[]).filter((field) => fields[field])
+const [BOX_FIELDS, VIEW_FIELDS] = [thoseOf(OF_A_BOX), thoseOf(OF_A_VIEW)]
+
+/** Whether a box is the same to the frames of every view. A port's name may stand beside it (`portNameBoxes`), and its box's frame goes around that too. */
+const sameToFrames = (was: ModelObject, is: ModelObject): boolean => was === is || (BOX_FIELDS.every((field) => was[field] === is[field]) && (is.sysml === undefined || was.name === is.name))
+
+/** The boxes that are others to frames after a change, that came with it or went with it. */
+function othersToFrames(before: readonly ModelObject[], after: readonly ModelObject[]): Set<string> {
+  const other = new Set<string>()
+  if (before === after) return other
+  // Those both have in one stretch from the start and one to the end are the same: most.
+  let [start, had, has] = [0, before.length, after.length]
+  while (start < had && start < has && before[start] === after[start]) start++
+  while (had > start && has > start && before[had - 1] === after[has - 1]) [had, has] = [had - 1, has - 1]
+  const were = new Map(before.slice(start, had).map((object) => [object.id, object]))
+  for (const object of after.slice(start, has)) {
+    const was = were.get(object.id)
+    if (!was || !sameToFrames(was, object)) other.add(object.id)
+    were.delete(object.id)
+  }
+  for (const gone of were.keys()) other.add(gone)
+  return other
+}
+
+/**
  * Whether the frames of a view stand after a change as they did (`was`), so that none came over a
- * card: they do on a view that is alike, unless one of its cards, the box it is inside or a box
- * around one of those is another now, or what is deployed in it. Most changes are to one box, and
- * most views show nothing of it: going over the frames of every view made each change of a large
- * workspace slow.
+ * card. They are drawn by what the view says itself (`OF_A_VIEW`) and by what its cards, the box it
+ * is inside and the boxes around these are (`OF_A_BOX`), and inside a deployment node by what is
+ * deployed in it: where none of these is another, they stand. Most changes are none of it, and the
+ * others are to one box or one view: going over the frames of every view made each change of a large
+ * workspace slow, and a box renamed is no reason to go over any.
  */
 function framedAsBefore(before: Workspace, after: Workspace): (was: View, view: View) => boolean {
-  if (before.model === after.model) return (was, view) => was === view
-  const other = new Set<string>()
-  const had = new Map(before.model.objects.map((object) => [object.id, object]))
-  for (const object of after.model.objects) {
-    if (had.get(object.id) !== object) other.add(object.id)
-    had.delete(object.id)
-  }
-  for (const gone of had.keys()) other.add(gone)
+  const other = othersToFrames(before.model.objects, after.model.objects)
   const stands = (id: string | undefined): boolean => {
     for (let at = id; at !== undefined; at = objectById(after, at)?.parent) if (other.has(at)) return false
     return true
   }
+  const allStand = (view: View) => other.size === 0 || (stands(view.scope) && Object.keys(view.positions).every(stands))
+  // The deployment nodes of whose views one is another: what is deployed in one may be too (`deployedIn`).
+  const nodes = new Set<string>()
+  for (let at = 0; at < Math.max(before.views.length, after.views.length); at++) {
+    const [was, is] = [before.views[at], after.views[at]]
+    if (was === is) continue
+    for (const scope of [was?.scope, is?.scope]) if (scope !== undefined && isDeploymentNode(objectById(after, scope))) nodes.add(scope)
+  }
   return (was, view) => {
-    if (view.scope === undefined) return was === view
-    if (!alikeView(was, view) || !stands(view.scope) || !Object.keys(view.positions).every(stands)) return false
-    return !isDeploymentNode(objectById(after, view.scope)) || findViewInside(before, view.scope) === findViewInside(after, view.scope)
+    // Nothing is another but the views that are: no look at one that is not.
+    if (was === view && other.size === 0 && nodes.size === 0) return true
+    // A view of no box that is as it was stays as it is, whatever its cards are now.
+    if (view.scope === undefined) return was === view || (alikeView(was, view) && allStand(view))
+    if (!alikeView(was, view) || !allStand(view)) return false
+    return !nodes.has(view.scope) || findViewInside(before, view.scope) === findViewInside(after, view.scope)
   }
 }
 
-/** Whether two views say the same, each part of them the same object or a list or record of the same: a view made anew from its parts (`withoutCards`) is alike. */
+/** Whether two views say the same of all that frames are drawn by, each part of them the same object or a list or record of the same: a view made anew from its parts (`withoutCards`) is alike. */
 function alikeView(was: View, view: View): boolean {
   if (was === view) return true
   const alike = (one: unknown, other: unknown): boolean => {
@@ -2842,8 +2922,7 @@ function alikeView(was: View, view: View): boolean {
     const [parts, others] = [Object.entries(one), Object.entries(other)]
     return parts.length === others.length && parts.every(([key, part], i) => others[i]![0] === key && others[i]![1] === part)
   }
-  const fields = Object.keys(was)
-  return fields.length === Object.keys(view).length && fields.every((field) => Object.hasOwn(view, field) && alike(was[field as keyof View], view[field as keyof View]))
+  return VIEW_FIELDS.every((field) => alike(was[field], view[field]))
 }
 
 /** A view (`view`, `was` before the change) with what its frames came over moved out (`keptClearOfFrames`). */

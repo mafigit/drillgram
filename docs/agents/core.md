@@ -892,10 +892,21 @@ alike, so that a change to one is made to both:
   writes down where the boxes stand once searching has cost more than that. A place is looked at
   before it is believed, so code may change the list as it likes; where enough of it is out of date
   it is written anew. A box that is not there is searched for in full.
-- After a change only views whose frames can have changed are gone over (`kept_clear_of_frames`):
-  one that is another now, or that shows a box, is inside a box, or has a box around one of these
-  that is another now. What makes frames depend on something else has to be added to
-  `framed_as_before` and to the model's `framedAsBefore`.
+- After a change only views whose frames can have changed are gone over (`kept_clear_of_frames`,
+  the model's `keptClearOfFrames`). What a frame is drawn by is written down field by field, and a
+  new field of a box or a view does not compile until somebody decides on it: what the view says
+  itself (`same_frames`, `OF_A_VIEW`: places, sizes, groups, what is stuck on what, and the like;
+  not its lines or its notation) and what its cards, the box it is inside and the boxes around
+  these are (`same_to_frames`, `OF_A_BOX`: kind, shape, UML, SysML and the box it stands in; of a
+  SysML port its name too, which stands beside it). In a deployment node it is what is deployed
+  there as well, which every view of the node asks the first one for. So a box renamed, edited or
+  tagged and a line labelled go over no view, a card moved over its own, and a box of another kind
+  over those that show it or something in it. What makes frames depend on something else is added in
+  both; a card that then goes out of a frame is a case for `frames-stay-clear.spec.ts`.
+  `js/__tests__/everyView.ts` holds the rule against going over every view: the corpus, drawn logs
+  and drawn frames spec give it each change they make, to the same places.
+- The view that is gone over is not copied, and the sticky notes are asked of its own cards, not of
+  the workspace: a box renamed among 2,000 took the core 0.37 ms with that and takes 0.04 now.
 - On such a view a frame of a group that is where it was has only the cards asked after it that are
   elsewhere, new or no longer in it (`Framed`, the model's `comeIntoFrames`), and the frames are
   worked out once for each place the cards have. Whether a card stands in a frame is asked from the

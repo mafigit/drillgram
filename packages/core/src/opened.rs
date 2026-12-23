@@ -10,12 +10,13 @@ use std::cell::RefCell;
 
 use crate::boxes::{
     CARD, all_inside, ancestors, card_size, first_free, grid_slot, is_attached, is_deployment_node,
-    is_free, is_infrastructure_node, is_placed, object, place, replace_view, without_cards,
+    is_free, is_infrastructure_node, is_placed, is_sticky_note, object, place, replace_view,
+    without_cards,
 };
 #[cfg(feature = "canvas")]
 use crate::clearance::{KeptClear, at_of};
 use crate::event::Applied;
-use crate::frames::{Rect, card_box, clear_of, sticky_notes};
+use crate::frames::{Rect, card_box, clear_of};
 use crate::model::{ModelObject, Point, View, Workspace};
 use crate::quick::{HashMap, HashSet};
 
@@ -778,12 +779,11 @@ pub fn set_view_enclosing(ws: &Workspace, view: &View, shown: Option<bool>) -> O
 /// The cards of a view that the frame of the opened box is drawn around: its own, but for notes and
 /// what stands on it (`cardsOfFrame`).
 fn cards_of_frame<'v>(ws: &Workspace, view: &'v View) -> Vec<&'v String> {
-    let notes = sticky_notes(ws);
     crate::work::did(view.positions.len());
     (view.positions.keys())
         .filter(|id| {
             !is_attached(view, id)
-                && !notes.contains(*id)
+                && !is_sticky_note(object(ws, id))
                 && holds(ws, view, id)
                 && !crate::uml::on_frame(view, object(ws, id))
         })
@@ -977,11 +977,10 @@ pub fn frame_of(ws: &Workspace, view: &View) -> Rect {
 /// The cards a view's frame runs over though its box does not hold them (`inTheFramesWay`), in the
 /// order of the view.
 pub fn in_the_frames_way(ws: &Workspace, view: &View) -> Vec<String> {
-    let notes = sticky_notes(ws);
     let ids: Vec<&String> = view
         .positions
         .keys()
-        .filter(|id| !notes.contains(*id) && !is_attached(view, id))
+        .filter(|id| !is_sticky_note(object(ws, id)) && !is_attached(view, id))
         .collect();
     if !ids.iter().any(|id| holds(ws, view, id)) {
         return Vec::new();

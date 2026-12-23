@@ -1138,7 +1138,18 @@ fn cleared_frames(
     view: &View,
     was: Option<&View>,
 ) -> Applied<Option<View>> {
-    let notes = sticky_notes(ws);
+    // Of no card but those of the view is asked whether it is a sticky note. One that went from it may
+    // be gone altogether, and a box that is not there is looked for in full: all notes are found then.
+    let went = |was: &View| was.positions.keys().any(|id| !is_placed(view, id));
+    let notes: HashSet<String> = if was.is_some_and(went) {
+        sticky_notes(ws)
+    } else {
+        let cards = view.positions.keys();
+        cards
+            .filter(|id| is_sticky_note(ws.model.object(id)))
+            .cloned()
+            .collect()
+    };
     let opened = view.scope.is_some();
     let stood: HashSet<String> = match was {
         Some(was) if opened => opened::in_the_frames_way(before, was)
@@ -1178,7 +1189,12 @@ fn cleared_frames(
     let mut next = view.clone();
     // The frame of the opened box first, then the boundary around it, which holds the frame.
     for boundary in if opened { &[false, true][..] } else { &[][..] } {
-        let now = opened::with_view(ws, &next);
+        // The workspace has the view as it is until a card of it went elsewhere.
+        let now = if next == *view {
+            Cow::Borrowed(ws)
+        } else {
+            Cow::Owned(opened::with_view(ws, &next))
+        };
         let Some((over, frame)) = opened::opened_out(&now, &next, *boundary) else {
             continue;
         };
@@ -1220,7 +1236,76 @@ fn cleared_frames(
     Ok((next != *view).then_some(next))
 }
 
-/// The objects that are other ones after a change, that came with it or went with it.
+/// Whether an object is the same to the frames of every view (`sameToFrames`): they go around
+/// cards, whose places and sizes are the view's own, and of an object they ask what it is and what
+/// it stands in. Every field is named here, so that a new one is decided on.
+fn same_to_frames(was: &ModelObject, is: &ModelObject) -> bool {
+    let ModelObject {
+        id,
+        kind,
+        shape,
+        uml,
+        sysml,
+        parent,
+        name,
+        description: _,
+        technology: _,
+        external: _,
+        columns: _,
+        inside: _,
+        region: _,
+        fill: _,
+        icons: _,
+        instances: _,
+        view_enclosing: _,
+        svg: _,
+        drawn_text: _,
+        tags: _,
+        sources: _,
+    } = was;
+    (id, kind, shape, uml, sysml, parent)
+        == (&is.id, &is.kind, &is.shape, &is.uml, &is.sysml, &is.parent)
+        // A SysML port's name may stand beside it, and its box's frame goes around that too.
+        && (sysml.is_none() || *name == is.name)
+}
+
+/// Whether the frames of two views are the same as far as the views say (`sameFrames`): not which
+/// lines they show, what they leave off or what they are drawn in. Every field is named here, so
+/// that a new one is decided on.
+fn same_frames(was: &View, is: &View) -> bool {
+    let View {
+        id: _,
+        name,
+        scope,
+        positions,
+        sizes,
+        groups,
+        deployed,
+        attached,
+        flow,
+        enclosing,
+        interaction,
+        connections: _,
+        around: _,
+        notation: _,
+        left_off: _,
+        context: _,
+        sysml: _,
+    } = was;
+    (name, scope, deployed, enclosing, interaction)
+        == (
+            &is.name,
+            &is.scope,
+            &is.deployed,
+            &is.enclosing,
+            &is.interaction,
+        )
+        && flow.is_some() == is.flow.is_some()
+        && (attached, sizes, groups) == (&is.attached, &is.sizes, &is.groups)
+        && *positions == is.positions
+}
+
+/// The objects that are other ones to frames after a change, that came with it or went with it.
 fn others(before: &Workspace, after: &Workspace) -> HashSet<String> {
     // Those both have in one stretch from the start and one to the end are the same: most.
     let (mut had_all, mut has_all) = (&before.model.objects[..], &after.model.objects[..]);
@@ -1234,13 +1319,14 @@ fn others(before: &Workspace, after: &Workspace) -> HashSet<String> {
     {
         (had_all, has_all) = (had_rest, has_rest);
     }
-    let mut had: HashMap<&str, &ModelObject> = HashMap::default();
+    let mut had: HashMap<&str, &Shared<ModelObject>> = HashMap::default();
     for object in had_all {
         had.insert(&object.id, object);
     }
     let mut other = HashSet::default();
     for object in has_all {
-        if had.remove(object.id.as_str()) != Some(object) {
+        let was = had.remove(object.id.as_str());
+        if !was.is_some_and(|was| was.same(object) || same_to_frames(was, object)) {
             other.insert(object.id.clone());
         }
     }
@@ -1248,56 +1334,64 @@ fn others(before: &Workspace, after: &Workspace) -> HashSet<String> {
     other
 }
 
-/// `framedAsBefore`: whether the frames of a view inside a box that is as it was stand as they did,
-/// so that none came over a card: they do unless one of its cards, the box it is inside or a box
-/// around one of those is another now (`other`: these and all that stands in one of them), or what is
-/// deployed in it. Most changes are to one
-/// box, and most views show nothing of it: going over the frames of every view made each change of
-/// a large workspace slow.
-fn framed_as_before(
-    before: &Workspace,
-    after: &Workspace,
-    view: &View,
-    other: &HashSet<String>,
-) -> bool {
-    let scope = view.scope.as_deref().unwrap_or_default();
-    let (few, cards) = (other.len(), view.positions.len());
-    crate::work::did(few.min(cards));
-    let shown = if few < cards {
-        other.iter().any(|id| view.positions.contains_key(id))
-    } else {
-        view.positions.keys().any(|id| other.contains(id))
-    };
-    if shown || other.contains(scope) {
-        return false;
+/// The deployment nodes of whose views one is another after a change: what is deployed in one may
+/// be too (`opened::deployed_in`), and that every view of the node asks.
+fn nodes_seen_into(before: &Workspace, after: &Workspace) -> HashSet<String> {
+    let mut nodes = HashSet::default();
+    for at in 0..before.views.len().max(after.views.len()) {
+        let (was, is) = (before.views.get(at), after.views.get(at));
+        if was.zip(is).is_some_and(|(was, is)| was.same(is)) {
+            continue;
+        }
+        for scope in [was, is]
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.scope.as_ref())
+        {
+            if is_deployment_node(after.model.object(scope)) {
+                nodes.insert(scope.clone());
+            }
+        }
     }
-    !is_deployment_node(after.model.object(scope))
-        || opened::find_view_inside(before, scope) == opened::find_view_inside(after, scope)
+    nodes
 }
 
 /// `keptClearOfFrames`: every view whose frames now run over cards that do not belong in them,
 /// with those cards moved out.
+///
+/// Only the views a change can have moved a frame on are gone over (`framedAsBefore`). The frames of
+/// a view are drawn by what the view says itself (`same_frames`) and by what its cards, the box it is
+/// inside and the boxes around these are (`same_to_frames`: `other`, and all that stands in one of
+/// them), and inside a deployment node by what is deployed in it. Where none of these is another, no
+/// frame came over a card. Most changes are none of it, and the others are to one box or one view.
 pub fn kept_clear_of_frames<'a>(
     before: &Workspace,
     after: Cow<'a, Workspace>,
 ) -> Applied<Cow<'a, Workspace>> {
     let mut ws = after;
-    let were: HashMap<&str, &Shared<View>> =
-        before.views.iter().map(|v| (v.id.as_str(), v)).collect();
-    let same_model = before.model == ws.model;
     let other = all_inside(&ws, others(before, &ws));
+    let nodes = nodes_seen_into(before, &ws);
+    let mut were: Option<HashMap<&str, &Shared<View>>> = None;
     for index in 0..ws.views.len() {
         let view = &ws.views[index];
+        // Nearly every view stands where it stood, and is the same part of both workspaces.
+        let stood = before.views.get(index).filter(|was| was.same(view));
+        if stood.is_some() && other.is_empty() && nodes.is_empty() {
+            continue;
+        }
+        crate::work::did(1);
         if view.flow.is_some()
             || view.interaction.is_some()
             || (view.scope.is_none() && groups_of(view).is_empty())
         {
             continue;
         }
-        let was = were.get(view.id.as_str()).copied();
-        if was == Some(view)
-            && (same_model || view.scope.is_none() || framed_as_before(before, &ws, view, &other))
-        {
+        let was = stood.or_else(|| {
+            let were = were
+                .get_or_insert_with(|| before.views.iter().map(|v| (v.id.as_str(), v)).collect());
+            were.get(view.id.as_str()).copied()
+        });
+        if was.is_some_and(|was| framed_as_before(before, &ws, was, view, &other, &nodes)) {
             continue;
         }
         let view = view.clone();
@@ -1306,6 +1400,40 @@ pub fn kept_clear_of_frames<'a>(
         }
     }
     Ok(ws)
+}
+
+/// `framedAsBefore`: whether the frames of a view (`was` before the change) stand as they did.
+fn framed_as_before(
+    before: &Workspace,
+    after: &Workspace,
+    was: &Shared<View>,
+    view: &Shared<View>,
+    other: &HashSet<String>,
+    nodes: &HashSet<String>,
+) -> bool {
+    let same = was.same(view);
+    if !same && !same_frames(was, view) {
+        return false;
+    }
+    let Some(scope) = &view.scope else {
+        // A view of no box that is as it was stays as it is, whatever its cards are now.
+        return same || !shows_one_of(view, other) || **was == **view;
+    };
+    !shows_one_of(view, other)
+        && !other.contains(scope)
+        && (!nodes.contains(scope)
+            || opened::find_view_inside(before, scope) == opened::find_view_inside(after, scope))
+}
+
+/// Whether one of some objects has a card on a view.
+fn shows_one_of(view: &View, objects: &HashSet<String>) -> bool {
+    let (few, cards) = (objects.len(), view.positions.len());
+    crate::work::did(few.min(cards));
+    if few < cards {
+        objects.iter().any(|id| view.positions.contains_key(id))
+    } else {
+        view.positions.keys().any(|id| objects.contains(id))
+    }
 }
 
 /// The frames a card the model puts somewhere by itself keeps clear of (`firstFree`): every frame

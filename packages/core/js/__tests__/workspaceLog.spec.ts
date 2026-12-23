@@ -16,7 +16,7 @@ import type { SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { WorkspaceLog } from '../workspaceLog'
 import type { ServerEntry } from '../workspaceLog'
-import { World, drained, scheduleOf, shownOf, wholeOf } from './logWorld'
+import { World, drained, scheduleOf, seeded, shownOf, wholeOf } from './logWorld'
 import type { AnyLog, Made, Open, Request, Step } from './logWorld'
 
 /** So many schedules, or as many as `LOG_SEEDS` says. */
@@ -47,8 +47,8 @@ function standing(world: World, whole: boolean): string[] {
 }
 
 /** Plays steps on a world of the reference and one of the core; the first difference, with the step it came at. */
-async function compared(steps: Iterable<Step>, writers: number, counts: Record<string, number> = {}): Promise<string | undefined> {
-  const [theirs, ours] = [new World(REFERENCE, writers), new World(CORE, writers)]
+async function compared(steps: Iterable<Step>, writers: number, counts: Record<string, number> = {}, open = CORE): Promise<string | undefined> {
+  const [theirs, ours] = [new World(REFERENCE, writers), new World(open, writers)]
   let at = 0
   let found: string | undefined
   const play = async (world: World, step: Step) => {
@@ -162,6 +162,41 @@ describe('the log in the core against the reference, side by side', () => {
     expect([...blocks].filter(([, count]) => count === 0).map(([block]) => block)).toEqual(['confirm: continue;'])
     expect([...blocks].filter(([block, count]) => WRITING.test(block) && count > 0 && count < 15)).toEqual([])
     expect([...blocks.keys()].filter((block) => WRITING.test(block)).length).toBeGreaterThan(35)
+  })
+})
+
+// While the app goes over to the core, and if it goes back (`VITE_CORE_LOG=0`), pages of both builds have
+// one workspace open, and a page finds the outbox a page of the other build left.
+describe('pages on the core and pages on the reference, on one workspace', () => {
+  it('do what pages on the reference alone do, in the same order', { timeout: LONGEST }, async () => {
+    const counts: Record<string, number> = {}
+    const wrong: string[] = []
+    for (let seed = 20_001; seed <= 20_000 + SEEDS(160) && wrong.length === 0; seed++) {
+      const { steps, writers } = scheduleOf(seed, 120)
+      // Now and then a page more is loaded again, with what waits in its outbox.
+      const random = seeded(seed)
+      const more = steps.map((step): Step => (random() < 0.08 ? [...step, { do: 'reload', r: [random(), random(), 0, 0] }] : step))
+      const opened: ('core' | 'reference')[] = []
+      const mixed = (): Open => {
+        let page = seed
+        return (deps) => {
+          const which = page++ % 2 ? 'core' : 'reference'
+          opened.push(which)
+          return which === 'core' ? CORE(deps) : REFERENCE(deps)
+        }
+      }
+      const found = await compared(more, writers, counts, mixed())
+      for (const which of opened) counts[which] = (counts[which] ?? 0) + 1
+      if (!found) continue
+      const fewest = await shortest([...more], async (fewer) => (await compared(fewer, writers, {}, mixed())) !== undefined)
+      wrong.push(`seed ${seed}, ${writers} writers, ${found}\nthe shortest schedule: ${JSON.stringify(fewest)}`)
+    }
+    if (process.env.LOG_COUNTS) console.info(`both: ${JSON.stringify(Object.fromEntries(Object.entries(counts).sort()), null, 1)}`)
+    expect(wrong.join('\n')).toBe('')
+    if (process.env.LOG_SEEDS) return
+    // Half of what these came to.
+    const floors = { core: 500, reference: 500, load: 580, append: 980, 'problem conflict': 170, 'problem offline': 150, 'problem online': 65, saved: 130, cleared: 45 }
+    expect(Object.entries(floors).filter(([what, floor]) => (counts[what] ?? 0) < floor)).toEqual([])
   })
 })
 

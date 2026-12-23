@@ -14,7 +14,7 @@ if (!fontsLoaded.value) void document.fonts.ready.then(() => (fontsLoaded.value 
 import { computed, inject, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import { Handle, NodeResizeControl, Position, ResizeControlVariant, storeToRefs, useConnection, useVueFlowStore } from '@xyflow/vue'
 import type { NodeProps, OnResize, OnResizeEnd, ResizeParams } from '@xyflow/vue'
-import { LightbulbIcon, PinIcon, ScrollTextIcon, ShapesIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
+import { PinIcon, SquareSquareIcon, UserIcon, ZoomInIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { CARD, FILL_COLOUR_HEX, METACLASS_SHAPE, instanceTitle, isActivityNode, isControlNode, isPort, junctionTitle, outsideNameWidth, portNameOutside, sysmlSign, printAttribute, printOperation, printSlot, printSysmlFeature, sysmlCompartmentsOf, sysmlSubjectFrame, sysmlTitle, typedName } from '@drillgram/model'
 import type { FillColour } from '@drillgram/model'
@@ -39,8 +39,10 @@ import { RAKE, activitySign } from './activityNodes'
 import { frameTag } from './interactionNodes'
 import { COMPONENT_ICON, interfaceSigns } from './componentNodes'
 import { ICON_NODE_TOP, boxShape, iconNodeSize } from './shapes'
-import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_HINTS, CANVAS_NOTE_TARGET, INSIDE_SHOWN, hintsLabel } from './types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_FADED, CANVAS_NOTE_TARGET, INSIDE_SHOWN } from './types'
 import { farInsideFont, insideCount, insideForm, insideMore } from './insideList'
+import CardConvert from './CardConvert.vue'
+import CardMarks from './CardMarks.vue'
 import CardTools from './CardTools.vue'
 import { portArrowPath, portArrows } from './sysmlInterconnection'
 import type { ObjectNode } from './types'
@@ -52,17 +54,9 @@ const props = defineProps<NodeProps<ObjectNode>>()
 
 const actions = inject(CANVAS_ACTIONS)
 const locked = computed(() => actions?.locked.value === true)
-/** Viewing the past (J149): the buttons that change the card stay, disabled, with this as their title. */
-const frozenWhy = computed(() => actions?.frozenWhy?.value)
 const faded = inject(CANVAS_FADED)
 /** An agent just changed it (J7). */
 const agentTouched = inject(CANVAS_AGENT_TOUCHED, undefined)
-/** What the hints about this card say (J87): a marker beside "Open", pressed it opens them. */
-const hintsOf = inject(CANVAS_HINTS, undefined)
-const hints = computed(() => hintsOf?.value.get(props.id) ?? [])
-/** How many decisions are about this card's box (J101): a badge on its top edge, pressed it lists them. */
-const decisionsOf = inject(CANVAS_DECISIONS, undefined)
-const decisions = computed(() => decisionsOf?.value.get(props.id) ?? 0)
 /** A sticky note is dragged over this card: let go, it sticks here (J69). */
 const noteTarget = inject(CANVAS_NOTE_TARGET, undefined)
 const takesNote = computed(() => noteTarget?.value === props.id)
@@ -725,19 +719,7 @@ function commitText() {
         </template>
       </svg>
     </div>
-    <Button
-      v-if="drawing"
-      variant="outline"
-      size="xs"
-      class="card-convert nodrag nopan absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm"
-      :title="frozenWhy ?? (locked ? 'Unlock the diagram to convert it' : 'Make it a shape of ours: pick which')"
-      :disabled="locked"
-      @click.stop="actions?.changeKind(id)"
-      @dblclick.stop
-    >
-      <ShapesIcon aria-hidden="true" />
-      Convert to Drillgram shape
-    </Button>
+    <CardConvert v-if="drawing" :id="id" />
     <!-- A node of a UML activity (J106): a control node's sign fills its card; a call behavior
          action has UML's rake in its bottom right corner. `data-node` says its metaclass. -->
     <svg
@@ -1027,38 +1009,8 @@ function commitText() {
       <span v-if="data.parts > 0" data-testid="has-parts" class="card-open-parts" aria-hidden="true" />
     </Button>
 
-    <!-- Decisions (J101): why the box is so. A badge standing on the top edge, above the Open
-         button, clear of the figure of a person and the pin of a note in the middle; explained in
-         the key. Above the edge, not across it: inside, the marker of hints (J87) and the card's
-         buttons hold the top strip, and a badge across the edge lay over both. -->
-    <button
-      v-if="decisions > 0"
-      type="button"
-      class="decision-badge nodrag nopan absolute -top-5.5 left-1 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium shadow-xs"
-      :aria-label="`${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`"
-      :title="`Decisions about ${data.name}: why it is so`"
-      @click.stop="actions?.showDecisions(id)"
-      @dblclick.stop
-    >
-      <ScrollTextIcon class="size-3" aria-hidden="true" />
-      {{ decisions }} {{ decisions === 1 ? 'decision' : 'decisions' }}
-    </button>
-
-    <!-- Hints (J87): the card breaks a rule of its notation. A marker, never more: top left, beside
-         "Open", in the strip of the card's own buttons. Not at the bottom: a double-click there
-         writes the description (J44, J66), and a marker took it over. Not in a corner: the corners
-         resize the card, the top right holds its tools, the bottom right its instances. -->
-    <button
-      v-if="hints.length > 0"
-      type="button"
-      class="hint-mark nodrag nopan absolute top-1.5 left-8 z-10 grid size-4 place-items-center rounded-full"
-      :aria-label="hintsLabel(hints)"
-      :title="hints.join('\n')"
-      @click.stop="actions?.showHints()"
-      @dblclick.stop
-    >
-      <LightbulbIcon class="size-2.5" aria-hidden="true" />
-    </button>
+    <!-- Its decisions and its hints. -->
+    <CardMarks :id="id" :name="data.name" />
 
     <!-- An agent just changed it (J7): an ink ring that fades (main.css). -->
     <span v-if="agentTouched?.has(id)" data-testid="agent-touched" class="agent-ring pointer-events-none absolute -inset-1 rounded-[inherit]" aria-hidden="true" />
@@ -1138,14 +1090,6 @@ function commitText() {
 .connect-handle.is-passive,
 .connect-handle.is-passive::after {
   pointer-events: none !important;
-}
-
-/* The marker of hints is small, its press is not: 24 px round its middle (WCAG 2.5.8). */
-.hint-mark::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: 9999px;
 }
 
 /* Open is 24 px of the screen to press at any zoom the cards are drawn near at, as WCAG 2.5.8

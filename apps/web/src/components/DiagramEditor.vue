@@ -88,7 +88,6 @@ import {
   hintKey,
   hintsOnView,
   ruleSetsOf,
-  openView,
   placeableObjects,
   taggedWith,
   tagsOf,
@@ -394,7 +393,7 @@ const router = useRouter()
 // What is on screen: the workspace with the view of the address opened, that is created the first
 // time and filled from the model where C4 defines its content (the Overview, System Context).
 // Opening is no change and is not saved; `applyEvent` opens the view of a change the same way.
-const workspace = computed(() => openView(store.workspace.value, props.viewId ?? ROOT_VIEW_ID))
+const workspace = computed(() => store.opened(props.viewId ?? ROOT_VIEW_ID))
 
 // The diagram on screen: one view of the model.
 const view = computed(() => {
@@ -3879,7 +3878,7 @@ function travel(to: number, confirm = false) {
   }
   labelling.value = null
   // Going back: the view of the change undone; going forward: of the one applied (session/session.ts).
-  const target = viewAfterTravel(history.value, from, viewId.value)
+  const target = viewAfterTravel(store, from, viewId.value)
   if (target !== undefined) {
     const navigated = router.replace(viewPath(target, ROOT_VIEW_ID))
     if (saved) return Promise.all([saved, navigated]).then(([ok]) => ok)

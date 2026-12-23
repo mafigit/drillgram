@@ -32,6 +32,12 @@ export interface WorkspaceStore {
   tried: TryOut
   /** What a change would be called if it were made now: for the label of several made as one. */
   wouldSay: (event: WorkspaceEvent) => string
+  /**
+   * The workspace with these views opened, one after the other, as the editor shows them: made the
+   * first time and brought up to date with the model (`openView`). No change of it, and the same
+   * object where opening adds nothing.
+   */
+  opened: (...views: string[]) => Workspace
   /** The one way to change the workspace: the change is applied and logged with its time; `by`: an agent's (J7). */
   dispatch: (event: WorkspaceEvent, by?: ChangeAuthor) => void
   dispatchSaved: (event: WorkspaceEvent, by?: ChangeAuthor) => Promise<boolean>
@@ -226,6 +232,8 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
     words: (from, to) => log.words(from, to),
     tried: (event, view) => log.tried(event, view),
     wouldSay: (event) => log.wouldSay(event),
+    // Read, so that what is computed from it follows the history.
+    opened: (...views) => (now.value, log.opened(...views)),
     dispatch: (event, by) => log.dispatch(event, new Date().toISOString(), by),
     dispatchSaved: (event, by) => log.dispatchSaved(event, new Date().toISOString(), by),
     comments: computed(() => now.value.comments),

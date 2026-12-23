@@ -2,7 +2,7 @@ import { canonical, firstDifference } from '@drillgram/core/canonical'
 import { applyEvent, changeEntry, commentEntry, describeEvent, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
 import type { ChangeAuthor, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { DIFFERS } from './coreBeside'
-import { triedOn } from './tried'
+import { openedOn, triedOn } from './tried'
 import type { Tried } from './tried'
 import type { OpenLog, Problem, ServerEntry } from './workspaceLog'
 
@@ -86,12 +86,13 @@ export class ModelBeside {
       words: (from, to) => log.words(from, to),
       tried: (event, view) => this.asked(`tried ${event.type}`, log.tried(event, view), (now) => triedOn(now, event, view)),
       wouldSay: (event) => this.asked(`the words of ${event.type}`, log.wouldSay(event), (now) => describeEvent(now, event)),
+      opened: (...views) => this.asked(`the view ${views.join(', then ')} opened`, log.opened(...views), (now) => openedOn(now, views)),
       unwritten: () => log.unwritten(),
     }
   }
 
   /** What the core says to a question, held against what the model says to it. */
-  private asked<T extends string | Tried>(what: string, said: T, model: (now: Workspace) => T): T {
+  private asked<T extends string | Tried | Workspace>(what: string, said: T, model: (now: Workspace) => T): T {
     if (this.broke) return said
     let expected: T
     try {
@@ -100,10 +101,9 @@ export class ModelBeside {
       // What the model throws on is refused when it is made.
       return said
     }
-    if (typeof said === 'string' || typeof expected === 'string') {
-      if (said !== expected) differs(`${what}: ${String(expected)} ≠ ${String(said)}`)
-    } else if (said.changed !== expected.changed) differs(`${what}: ${expected.changed} ≠ ${said.changed}`)
-    else if (canonical(said.view) !== canonical(expected.view)) differs(`${what}: the view: ${firstDifference(expected.view, said.view)}`)
+    if (typeof said === 'string') {
+      if (said !== expected) differs(`${what}: ${String(expected)} ≠ ${said}`)
+    } else if (canonical(said) !== canonical(expected)) differs(`${what}: ${firstDifference(expected, said)}`)
     return said
   }
 

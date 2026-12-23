@@ -2,7 +2,7 @@ import { computed, shallowRef } from 'vue'
 import { applyComment, changeWords, describeEvent, emptyWorkspace, goTo, record, restore, startHistory, undoFloor } from '@drillgram/model'
 import type { History, Workspace } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
-import { triedOn } from '../lib/tried'
+import { openedOn, triedOn } from '../lib/tried'
 
 /**
  * A workspace kept in memory with its change log, no server and no browser storage (#114): a
@@ -18,6 +18,7 @@ export function memoryStore(start: Workspace | History, now: () => string = () =
     words: (from, to) => changeWords(history.value, from, to),
     tried: (event, view) => triedOn(store.workspace.value, event, view),
     wouldSay: (event) => describeEvent(store.workspace.value, event),
+    opened: (...views) => openedOn(store.workspace.value, views),
     dispatch: (event, by) => {
       history.value = record(history.value, event, now(), by)
     },

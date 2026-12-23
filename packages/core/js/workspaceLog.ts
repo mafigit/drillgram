@@ -5,7 +5,7 @@
 import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, LoggedEvent, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { CoreError } from './index'
 import { reused } from './reused'
-import type { ChangeWords, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, TriedAnswer, WorkspaceChange } from './index'
+import type { ChangeWords, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
 
 export type { LogProblem } from './index'
 
@@ -266,7 +266,7 @@ export class WorkspaceLog {
    * would be, where there is one then. Nothing is made. Throws `ChangeRefused` as `dispatch` would.
    */
   tried(event: WorkspaceEvent, view: string): { changed: boolean; view?: View } {
-    const answer = this.triedOn({ event, view })
+    const answer = this.question(() => this.logs.tried(this.log, { event, view }))
     if (!answer) return { changed: false }
     refusedIn(answer)
     return { changed: answer.changed!, ...(answer.view && { view: answer.view }) }
@@ -274,15 +274,27 @@ export class WorkspaceLog {
 
   /** What a change would be called if it were made now. */
   wouldSay(event: WorkspaceEvent): string {
-    const answer = this.triedOn({ event, words: true })
+    const answer = this.question(() => this.logs.tried(this.log, { event, words: true }))
     return answer ? (answer.says ?? UNSAID) : ''
   }
 
-  /** Asks the core about a change; nothing once it is asked nothing more. */
-  private triedOn(asked: Parameters<CoreLogs['tried']>[1]): TriedAnswer | undefined {
+  /**
+   * The workspace with these views opened, one after the other, as the editor shows them: made the
+   * first time and brought up to date with the model. What opening leaves as it is, is the object it
+   * is, the workspace too. Nothing of it is in the log. Throws `ChangeRefused` for a view the core
+   * cannot open.
+   */
+  opened(...views: string[]): Workspace {
+    const answer = this.question(() => this.logs.opened(this.log, views))
+    if (answer) refusedIn(answer)
+    return answer?.views ? changed(this.shown, { views: answer.views }) : this.shown
+  }
+
+  /** Asks the core what changes nothing; no answer once it is asked nothing more. */
+  private question<T>(ask: () => T): T | undefined {
     if (this.freed) return undefined
     try {
-      return this.asked(() => this.logs.tried(this.log, asked))
+      return this.asked(ask)
     } catch (failure) {
       if (this.deps.onBroken) return undefined
       throw failure

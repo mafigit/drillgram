@@ -20,12 +20,13 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::boxes::open_view;
 use crate::event::{Applied, NotApplied};
 use crate::events::apply_event;
 use crate::history::{History, MAX_LOG};
 use crate::js;
 use crate::model::Workspace;
-use crate::workspace_change::{Kept, json, nothing, shown};
+use crate::workspace_change::{Kept, json, nothing, shown, splice};
 
 /// `MAX_BATCH`: the server takes this many entries in one request.
 const MAX_BATCH: usize = 500;
@@ -1247,12 +1248,19 @@ fn answered(log: &mut Log, done: Applied<()>) -> Map<String, Value> {
     answer.insert("outputs".into(), json!(outputs));
     answer.insert("writing".into(), json!(log.busy()));
     answer.insert("looking".into(), json!(log.looking.is_some()));
-    match done {
-        Ok(()) => {}
-        Err(NotApplied::Odd(why)) => drop(answer.insert("odd".into(), json!(why))),
-        Err(NotApplied::Unported(why)) => drop(answer.insert("unported".into(), json!(why))),
+    if let Err(why) = done {
+        refused(&mut answer, why);
     }
     answer
+}
+
+/// Says in an answer why the core does not do what was asked: `odd` or `unported`.
+fn refused(answer: &mut Map<String, Value>, why: NotApplied) {
+    let (field, why) = match why {
+        NotApplied::Odd(why) => ("odd", why),
+        NotApplied::Unported(why) => ("unported", why),
+    };
+    answer.insert(field.into(), json!(why));
 }
 
 /// `{who?, head, entries, waiting?: {after, entries}}` → `{log, shown, outputs, writing, looking}`
@@ -1389,14 +1397,46 @@ pub fn try_json(input: &str) -> String {
                         answer.insert("view".into(), json(view));
                     }
                 }
-                Err(NotApplied::Odd(why)) => drop(answer.insert("odd".into(), json!(why))),
-                Err(NotApplied::Unported(why)) => {
-                    drop(answer.insert("unported".into(), json!(why)));
-                }
+                Err(why) => refused(&mut answer, why),
             }
         }
         if words && let Some(says) = crate::describe::words(now, &event).get("says") {
             answer.insert("says".into(), says.clone());
+        }
+        Value::Object(answer).to_string()
+    })
+}
+
+#[derive(Deserialize)]
+struct Views {
+    log: usize,
+    views: Vec<String>,
+}
+
+/// `{log, views}` → `{views?}`: what opening these views one after the other adds to the workspace
+/// shown (`openView`), as the change of a workspace says it; it stays as it is. `{odd}` or
+/// `{unported}` where one cannot be opened.
+pub fn opened_json(input: &str) -> String {
+    let Ok(Views { log, views }) = serde_json::from_str(input) else {
+        return error("no log and views");
+    };
+    with(log, |log| {
+        let now = log.history.shared(log.history.cursor());
+        let mut answer = Map::new();
+        let mut opened = Cow::Borrowed(&*now);
+        for view in &views {
+            let more = match open_view(&opened, view) {
+                Ok(Cow::Borrowed(_)) => continue,
+                Ok(Cow::Owned(more)) => more,
+                Err(why) => {
+                    refused(&mut answer, why);
+                    return Value::Object(answer).to_string();
+                }
+            };
+            opened = Cow::Owned(more);
+        }
+        if let Some(views) = splice(&now.views, &opened.views) {
+            answer.insert("views".into(), views);
         }
         Value::Object(answer).to_string()
     })

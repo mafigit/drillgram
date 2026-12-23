@@ -135,11 +135,13 @@ what a change would do: it asks the store, `tried(event, view)` ("would it chang
 would this view be?") and `wouldSay(event)` ("what would it be called?"), which ask the log
 ([below](#the-log-of-a-workspace-120-stage-25), `log_try`). A new box's place (`canvas/cardPlace.ts`), a
 card let go (`canvas/cardResize.ts`), an agent's `resize_box`, `pull_box` and `move_boxes`, and the label
-of an icon that comes in with its picture (`lib/iconPick.ts`) do. A pull asks once, when the card is let
+of an icon that comes in with its picture (`lib/iconPick.ts`) do. A view is opened by the log as well:
+`opened(...views)`, the workspace with these views opened in turn (`log_opened`), is what the editor, a
+session and an agent's `open_view` and `check_diagram` show and look at. A pull asks once, when the card is let
 go: the steps on the way ask only for the room of the text. A change that the log would refuse is
-`{changed: true}` with no view: it is made all the same, and refused then, in the words of the table
-above. The model's own answer to `tried` is `lib/tried.ts`, which a page whose log is the core's does not
-load.
+`{changed: true}` with no view: it is made all the same, and refused then, in the words of the
+table above. The model's own answers to `tried` and `opened` are in `lib/tried.ts`, which a page whose log is
+the core's does not load.
 
 What still does (2026-12-23), and what it would need of the core; `lib/__tests__/core.spec.ts` holds the
 files, and the list only gets shorter:
@@ -147,6 +149,7 @@ files, and the list only gets shorter:
 | Where | What it asks | What it needs |
 |---|---|---|
 | `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | `src/tutorial/` has the courses; only the full build does (1 MB), so it waits for a later load |
+| `export/viewKey.ts` | `openView`, for the key of a view in a course's checks, where there is no editor | goes with the courses |
 | `lib/localWorkspace.ts` | `parseHistory` of what an old version kept in the browser | `parse_history`; read once, and not worth it alone |
 | `session/memoryStore.ts` | a history of a session without an editor, for tests | nothing: no page loads it |
 | `lib/workspaceLog.ts`, `lib/coreBeside.ts`, `lib/tried.ts`, `lib/landscapes.ts` | the log without the flag, and the logs of others for a landscape | go with the flag |
@@ -157,10 +160,8 @@ once (311 with gzip), 14 kB less than when the editor tried its changes in TypeS
 still in it, for the courses, loaded later, and `lib/localWorkspace.ts` take it from there; once neither
 asks it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the flag off.
 
-`openView` in `DiagramEditor.vue`, `session/session.ts`, `agentEditor.ts` and `export/viewKey.ts` applies
-no change, but is code of the model beside the reducer: it would need a function for `boxes::open_view`
-(in the small build) that answers with one view, asked at each change. `viewer/readOnlyStore.ts` starts a
-history and applies nothing: the viewer holds no core and needs none.
+`viewer/readOnlyStore.ts` starts a history, applies nothing and opens views in TypeScript
+(`openedOn` in `lib/tried.ts`): the viewer holds no core and needs none.
 
 ## The rule: the reference decides
 
@@ -884,6 +885,13 @@ state shown and thrown away, so only the event and one view cross, never the wor
 of them on the view, 0.4 to 0.7 ms, 1 kB in and 8 out (the reference 0.5 to 2.4; Node, 2026-12-23). In
 js/workspaceLog.ts these are `tried(event, view)`, which throws `ChangeRefused` as `dispatch` would, and
 `wouldSay(event)`.
+
+A view is opened the same way, for looking is no change: `log_opened` `{log, views}` opens the views
+named in turn in the state shown (made the first time, brought up to date with the model) and gives
+`views`, a splice of the workspace's views as in `show`, left out where opening adds nothing; the log
+stays as it is. js/workspaceLog.ts makes `opened(...views)` of it: the workspace shown, the same object
+where nothing was added, else one with every part that is as it was. It is asked once for each change shown: a view or two of
+4,000 boxes 0.3 to 1.4 ms, of 190 0.1 to 0.2 (the reference 0.2 to 1.7, and 0.02 to 0.2; Node, the same day).
 
 After a trap the core's memory is as the panic left it. js/workspaceLog.ts then asks nothing more of
 it: it tells `onBroken` once, who waits for a confirmation hears `false`, `clear` is refused, and the

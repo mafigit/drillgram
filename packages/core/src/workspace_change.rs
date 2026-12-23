@@ -108,7 +108,7 @@ pub(crate) fn stretch<T: Alike>(was: &[T], now: &[T]) -> Option<(usize, usize, u
 }
 
 /// Part of a list replaced: what stood from `from` up to `to` is now `put`.
-fn splice<T: Alike + Serialize>(was: &[T], now: &[T]) -> Option<Value> {
+pub(crate) fn splice<T: Alike + Serialize>(was: &[T], now: &[T]) -> Option<Value> {
     stretch(was, now).map(|(from, to, end)| {
         let put: Vec<Value> = now[from..end].iter().map(json).collect();
         json!({ "from": from, "to": to, "put": put })

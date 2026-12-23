@@ -129,7 +129,7 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
       const { store } = session
       const from = store.history.value.cursor
       const saved = await store.goToSaved(position)
-      const target = viewAfterTravel(store.history.value, from, opened().view.id)
+      const target = viewAfterTravel(store, from, opened().view.id)
       if (target !== undefined) await session.navigate(target)
       return saved
     },

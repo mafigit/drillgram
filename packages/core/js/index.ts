@@ -204,6 +204,8 @@ export interface CoreLogs {
    * changes anything, and that view as it would be; with `words`, what it would be called.
    */
   tried(log: number, asked: { event: WorkspaceEvent; view?: string; words?: true }): TriedAnswer
+  /** What opening these views, one after the other, adds to the workspace shown, which stays as it is. */
+  opened(log: number, views: readonly string[]): { views?: Splice<View>; odd?: string; unported?: string }
   free(log: number): void
   /** How many logs the core keeps. */
   kept(): number
@@ -1096,6 +1098,7 @@ interface SmallExports {
   log_state(pointer: number, length: number): bigint
   log_words(pointer: number, length: number): bigint
   log_try(pointer: number, length: number): bigint
+  log_opened(pointer: number, length: number): bigint
   words(pointer: number, length: number): bigint
   log_free(pointer: number, length: number): bigint
   log_kept(pointer: number, length: number): bigint
@@ -1238,6 +1241,7 @@ function smallCore({ core, ask, answered }: Crossing<SmallExports>): SmallCore {
       state: (log, at) => answered<Workspace>(ask(core.log_state, { log, at })),
       words: (log, from, to) => answered<(ChangeWords | { unported: string })[]>(ask(core.log_words, { log, from, to })),
       tried: (log, asked) => answered<TriedAnswer>(ask(core.log_try, { log, ...asked })),
+      opened: (log, views) => answered<ReturnType<CoreLogs['opened']>>(ask(core.log_opened, { log, views })),
       free: (log) => void answered<object>(ask(core.log_free, { log })),
       kept: () => answered<{ kept: number }>(ask(core.log_kept, '')).kept,
     },

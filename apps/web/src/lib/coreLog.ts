@@ -133,6 +133,16 @@ function forTheEditor(log: OpenLog, { onProblem }: LogDeps<Problem>): OpenLog {
       }
     },
     wouldSay: (event) => log.wouldSay(event),
+    // A view it cannot open is shown as it was saved; one that was never saved is not there.
+    opened: (...views) => {
+      try {
+        return log.opened(...views)
+      } catch (failure) {
+        if (!(failure instanceof ChangeRefused)) throw failure
+        console.error('The core did not open a view:', failure.message)
+        return log.history.states[log.history.cursor]!
+      }
+    },
     unwritten: () => log.unwritten(),
   }
 }

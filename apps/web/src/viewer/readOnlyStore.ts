@@ -2,6 +2,7 @@ import { computed, shallowRef } from 'vue'
 import { startHistory } from '@drillgram/model'
 import type { DiagramFile } from '@drillgram/model'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
+import { openedOn } from '../lib/tried'
 
 /** The diagrams of a file for the editor, which looks at them and never changes them (J80). */
 export function readOnlyStore({ name, workspace }: DiagramFile): WorkspaceStore {
@@ -12,6 +13,7 @@ export function readOnlyStore({ name, workspace }: DiagramFile): WorkspaceStore 
     words: () => [],
     tried: () => ({ changed: false }),
     wouldSay: () => '',
+    opened: (...views) => openedOn(workspace, views),
     dispatch: () => {},
     dispatchSaved: nothing,
     comments: computed(() => []),

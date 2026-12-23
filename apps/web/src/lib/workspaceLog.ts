@@ -1,8 +1,8 @@
 import { changeWords, describeEvent, emptyWorkspace, startHistory } from '@drillgram/model'
-import type { ChangeAuthor, ChangeWords, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
+import type { ChangeAuthor, ChangeWords, CommentEvent, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 // The model's functions of the log, compared with the core's where it runs beside them (#111).
 import { changeEntry, commentEntry, moveEntry, replay, restoreEntry } from './coreBeside'
-import { triedOn } from './tried'
+import { openedOn, triedOn } from './tried'
 import type { Tried } from './tried'
 
 /** An entry as the server gives it back, with its number in the log. */
@@ -84,7 +84,7 @@ export interface LogDeps<Told = LogProblem> {
 /** An open log, as the editor's store uses it (useWorkspaceStore.ts): this file's, or the core's (coreLog.ts). */
 export type OpenLog = Pick<
   WorkspaceLog,
-  'dispatch' | 'dispatchSaved' | 'comment' | 'goTo' | 'goToSaved' | 'restore' | 'bring' | 'clear' | 'pull' | 'received' | 'tentative' | 'words' | 'tried' | 'wouldSay' | 'unwritten'
+  'dispatch' | 'dispatchSaved' | 'comment' | 'goTo' | 'goToSaved' | 'restore' | 'bring' | 'clear' | 'pull' | 'received' | 'tentative' | 'words' | 'tried' | 'wouldSay' | 'opened' | 'unwritten'
 > & { readonly history: History }
 
 /** The server takes this many entries in one request. */
@@ -356,6 +356,11 @@ export class WorkspaceLog {
   /** What a change would be called if it were made now. */
   wouldSay(event: WorkspaceEvent): string {
     return describeEvent(this.history.states[this.history.cursor]!, event)
+  }
+
+  /** The workspace with these views opened, one after the other: no change of it. */
+  opened(...views: string[]): Workspace {
+    return openedOn(this.history.states[this.history.cursor]!, views)
   }
 
   /** The entries the server does not have yet, in order: shown already, on their way or waiting (J64). */

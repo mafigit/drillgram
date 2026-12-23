@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue'
-import { ROOT_VIEW_ID, decisionCounts, eventView, inheritedChangeProblem, openView } from '@drillgram/model'
+import { ROOT_VIEW_ID, decisionCounts, eventView, inheritedChangeProblem } from '@drillgram/model'
 import type { History, Size, Workspace } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
@@ -20,7 +20,7 @@ import type { Readers } from './readers'
 
 export interface Session {
   store: WorkspaceStore
-  /** The view asked for: the workspace opens it (`openView`); one that is not there is the Overview. */
+  /** The view asked for: the store opens it (`opened`); one that is not there is the Overview. */
   viewId: () => string
   /** Open another view: the editor's address, a session's own. */
   navigate: (viewId: string) => Promise<void>
@@ -88,7 +88,7 @@ export function openedOf(session: Session): Opened {
   const asked = session.viewId()
   const last = lastOpened.get(session)
   if (last?.stored === stored && last.asked === asked) return last.opened
-  const workspace = openView(stored, asked)
+  const workspace = session.store.opened(asked)
   const view = workspace.views.find((v) => v.id === asked) ?? workspace.views.find((v) => v.id === ROOT_VIEW_ID)!
   const opened = { workspace, view }
   lastOpened.set(session, { stored, asked, opened })
@@ -147,12 +147,12 @@ export function agentStoreOf(store: WorkspaceStore, workspace: () => Workspace, 
  * The view a move in the history goes to: that of the change undone going back, of the change
  * applied going forward; none where it stays or the view is no more.
  */
-export function viewAfterTravel(history: History, from: number, open: string): string | undefined {
+export function viewAfterTravel(store: Pick<WorkspaceStore, 'history' | 'opened'>, from: number, open: string): string | undefined {
+  const history = store.history.value
   const now = history.cursor
   if (now === from) return undefined
   const entry = history.log[now < from ? now : now - 1]
   const target = entry && eventView(entry.event)
   if (target === undefined || target === open) return undefined
-  const ws = history.states[now]!
-  return openView(ws, target).views.some((v) => v.id === target) ? target : undefined
+  return store.opened(target).views.some((v) => v.id === target) ? target : undefined
 }

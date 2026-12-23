@@ -42,7 +42,6 @@ import {
   stepEnds,
   groupable,
   hintsOnView,
-  openView,
   placeableObjects,
   ruleSetsOf,
   diagramTitle,
@@ -536,7 +535,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         return { view: viewSummary(editor.view()) }
       }
       const id = tool.args.view_id ?? drillDown(workspace, viewId, tool.args.inside_box_id!)?.viewId
-      if (id === undefined || !openView(workspace, id).views.some((item) => item.id === id)) {
+      if (id === undefined || !store.opened(viewId, id).views.some((item) => item.id === id)) {
         throw new Error('That view or box is not in this workspace.')
       }
       await editor.navigate(id)
@@ -1297,7 +1296,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return commit({ type: 'decisionRemoved', number: tool.args.number })
     case 'check_diagram': {
       const id = tool.args.view_id
-      const checked = id === undefined ? workspace : openView(workspace, id)
+      const checked = id === undefined ? workspace : store.opened(viewId, id)
       if (id !== undefined && !checked.views.some((item) => item.id === id)) throw new Error('That view is not in this workspace.')
       const found = checkWorkspace(checked)
       return {

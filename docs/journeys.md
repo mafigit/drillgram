@@ -6423,3 +6423,30 @@ browser that it refuses nothing comes in, and it is offered still. A workspace t
 read gives a landscape nothing, the others do, and a card says "Core team holds a change that this
 version of Drillgram cannot read. What came from it stays as it was."; where the core breaks over it, the
 card says instead that something in Drillgram broke over it.
+
+## J192 Looking around a diagram
+
+Test: `apps/web/e2e/j192-looking-around-a-diagram.spec.ts`
+
+Played on both canvases of the viewer (J80): Vue Flow's, which ships, and the one that paints the
+diagram itself (`VITE_DISPLAY_CANVAS`, #105).
+
+1. Open a file with a person, a system, a system with a colour and an icon of its own in a frame,
+   and two lines, one with a label.
+2. Drag the empty canvas, then a card. Turn the wheel; turn it with Ctrl over a card. On a touch
+   screen drag with one finger and pinch with two.
+3. Press "Zoom out", "Zoom in" and "Fit to screen".
+4. Open a file with 240 cards. Zoom out as far as it goes, then in as far. Search the last card.
+5. Look at the first file in a dark theme.
+6. Open a box whose parts are joined by a line that runs round the part between them, the engine
+   that lays it coming late.
+7. Open a file whose card has an icon the app does not have.
+
+Expected: the whole diagram is shown, every name on the screen. The view goes with the hand to the
+pixel, whether it starts on the canvas or on a card; the wheel moves it half as far as it turns, and
+with Ctrl it grows about the pointer: what is under it stays there. "Fit to screen" shows it all as
+it opened. A large diagram is read near, and the search brings a card to the middle. The canvas that
+paints the diagram has only what is on the screen in the page, and from afar a bar where a name
+stands; it takes the colours of the theme, but a card of a colour of its own stays light with dark
+ink. The console says nothing. However late the lines are laid, the diagram opens as "Fit to screen"
+shows it. The missing icon is a dashed square that says its name, on the card and in the key.

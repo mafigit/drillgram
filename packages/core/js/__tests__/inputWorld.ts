@@ -15,6 +15,8 @@ import { FLOATS, placeFloating, placeRing } from '../../../../apps/web/src/compo
 import type { Floating } from '../../../../apps/web/src/components/canvas/floating'
 import { SMALLEST, leastSize } from '../../../../apps/web/src/components/canvas/cardResize'
 import { cardFormRoom, placeForm, placeLineForm, toolsBelow } from '../../../../apps/web/src/components/canvas/formPlace'
+import { touched, wheeled } from '../../../../apps/web/src/components/canvas/gesture'
+import type { Hand } from '../../../../apps/web/src/components/canvas/gesture'
 import { keyInBar, keyOnCard, keyOnLine, keyPressed, lineToEnter } from '../../../../apps/web/src/components/canvas/keys'
 import { drawnFor } from './byName'
 import { Rules, oneOf, seeded } from './canvasWorld'
@@ -560,6 +562,8 @@ export class InputRules extends Rules {
         counted(this.counts, POWER)
         return after
       }, () => after)
+      // The page's own rule, for the canvas that has no Vue Flow (#105): it raises to a power as d3 does.
+      this.same('wheeled in the page', () => ({ from, turn, canvas, limits }), () => wheeled(from, turn, canvas, limits), () => after)
       counted(this.counts, at.zoom !== from.zoom ? 'a wheel that zooms' : at.x !== from.x || at.y !== from.y ? 'a wheel that pans' : 'a wheel that moves nothing')
     }
   }
@@ -570,6 +574,7 @@ export class InputRules extends Rules {
     const limits = { min: canvas.width < 640 ? 0.1 : 0.2, max: 2 }
     const pane = paneOf(this.panes, camera, canvas, limits)
     let hand: CanvasHand | undefined
+    let paged: Hand | undefined
     let ours = camera
     const both = (what: 'down' | 'move' | 'up', fingers: readonly Finger[], reference: () => Camera) => {
       const [from, before] = [ours, hand]
@@ -578,6 +583,11 @@ export class InputRules extends Rules {
         hand = answer.hand
         return (ours = answer.camera)
       }, reference)
+      this.same('touched in the page', () => ({ from, what, fingers, limits }), () => {
+        const answer = touched(from, paged, what, fingers, limits)
+        paged = answer.hand
+        return answer.camera
+      }, () => after)
       if (what === 'move') counted(this.counts, after.zoom !== from.zoom ? 'fingers that zoom' : after.x !== from.x || after.y !== from.y ? 'fingers that move the view' : 'fingers that move nothing')
       if (what === 'move' && inOnePoint(fingers)) counted(this.counts, 'fingers in one point')
     }

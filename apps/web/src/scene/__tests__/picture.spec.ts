@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EXAMPLES, ROOT_VIEW_ID, decisionCounts, openView } from '@drillgram/model'
+import { EXAMPLES, ROOT_VIEW_ID, decisionCounts, openView, readDiagramFile, writeDiagramFile } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 import type { DisplayItem } from '../display'
 import { displayListOf } from '../drawing'
@@ -61,6 +61,10 @@ function bare(item: DisplayItem): unknown {
 }
 
 describe('the pieces of a live picture', () => {
+  it.each(PICTURE_CASES.map((one) => [one.why, one] as const))('are of a diagram that can be opened: %s', (_, { workspace, view }) => {
+    expect(() => readDiagramFile(writeDiagramFile({ name: 'Case', view, workspace }, '2026-01-01T00:00:00Z'))).not.toThrow()
+  })
+
   it('say what each belongs to, its name for who does not see it, and which box it is', () => {
     const ws = workspaceOf(
       [box('Ann', { kind: 'person' }), box('Shop', { kind: 'softwareSystem', fill: 'blue' }), box('Todo', { shape: 'stickyNote' }), box('p', { uml: { metaclass: 'Port' } })],

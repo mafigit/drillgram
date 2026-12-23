@@ -2667,7 +2667,7 @@ export class DiagramEditor {
     const box = (await this.canvas.boundingBox())!
     const spots = [0.5, 0.3, 0.7, 0.2, 0.8].map((at) => ({ x: box.x + box.width / 2, y: box.y + box.height * at }))
     const empty = await this.page.evaluate(
-      (points) => points.findIndex((p) => [-50, 0, 50].every((dx) => document.elementFromPoint(p.x + dx, p.y)?.classList.contains('vue-flow__pane') === true)),
+      (points) => points.findIndex((p) => [-50, 0, 50].every((dx) => document.elementFromPoint(p.x + dx, p.y)?.matches('.vue-flow__pane, [data-testid=canvas-pane]') === true)),
       spots,
     )
     const mid = spots[Math.max(0, empty)]!
@@ -2696,7 +2696,7 @@ export class DiagramEditor {
       const box = canvas.getBoundingClientRect()
       for (let y = box.top + 60; y < box.bottom; y += 10) {
         for (let x = box.left + 20; x < box.right; x += 20) {
-          if (document.elementFromPoint(x, y)?.classList.contains('vue-flow__pane')) return { x, y }
+          if (document.elementFromPoint(x, y)?.matches('.vue-flow__pane, [data-testid=canvas-pane]')) return { x, y }
         }
       }
       throw new Error('No empty place on the canvas')
@@ -2825,7 +2825,7 @@ export class DiagramEditor {
   async tapEmptyCanvas(): Promise<void> {
     const canvas = (await this.canvas.boundingBox())!
     const points = [0.3, 0.2, 0.4, 0.5, 0.6].flatMap((v) => [0.5, 0.25, 0.75].map((u) => ({ x: canvas.x + canvas.width * u, y: canvas.y + canvas.height * v })))
-    const free = await this.page.evaluate((points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.classList.contains('vue-flow__pane') === true), points)
+    const free = await this.page.evaluate((points) => points.findIndex((p) => document.elementFromPoint(p.x, p.y)?.matches('.vue-flow__pane, [data-testid=canvas-pane]') === true), points)
     if (free < 0) throw new Error('No empty canvas to tap')
     await this.page.touchscreen.tap(points[free]!.x, points[free]!.y)
   }

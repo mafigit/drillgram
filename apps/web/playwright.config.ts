@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 import type { Options } from './e2e/fixtures.ts'
-import { viewerPort, viewerURL } from './e2e/support/viewer.ts'
+import { displayViewerPort, displayViewerURL, viewerPort, viewerURL } from './e2e/support/viewer.ts'
 
 const port = 4173
 const baseURL = `http://localhost:${port}`
@@ -128,6 +128,13 @@ export default defineConfig<Options>({
                 {
                   command: `e2e/serve-viewer ${viewerPort}`,
                   url: `${viewerURL}/viewer.html`,
+                  reuseExistingServer: !process.env.CI,
+                  timeout: 180_000,
+                },
+                // The same on the canvas that paints the display list (#105), off in what ships.
+                {
+                  command: `e2e/serve-viewer ${displayViewerPort} display`,
+                  url: `${displayViewerURL}/viewer.html`,
                   reuseExistingServer: !process.env.CI,
                   timeout: 180_000,
                 },

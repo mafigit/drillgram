@@ -68,7 +68,7 @@ export const PICTURE_CASES: PictureCase[] = [
     why: 'the kind of each card in its colour, where it opens and how many parts it has, and none of it on a plain box, a note, a port, a control node',
     workspace: workspaceOf(
       [
-        box('Shop', { kind: 'softwareSystem', technology: 'Vue and a technology that runs on far past the width of its card' }),
+        box('Shop', { kind: 'softwareSystem' }),
         box('Web', { kind: 'container', parent: 'Shop' }),
         box('Api', { kind: 'container', parent: 'Shop' }),
         box('Bank', { kind: 'softwareSystem', external: true }),
@@ -82,6 +82,7 @@ export const PICTURE_CASES: PictureCase[] = [
         box('Pump', { sysml: { metaclass: 'PartDefinition' }, kind: 'component' }),
         box('p', { uml: { metaclass: 'Port' } }),
         box('Pack', { kind: 'container', shape: 'cylinder' }),
+        box('Pay', { kind: 'container', technology: 'Vue and a technology that runs on far past the width of its card' }),
       ],
       [line('l', 'Ann', 'Shop', { label: 'Buys from' })],
     ),
@@ -179,7 +180,7 @@ export const PICTURE_CASES: PictureCase[] = [
         ...['A name that goes on for far longer than the two lines there are on a card for it', 'Donaudampfschifffahrtsgesellschaft', 'Orders', 'CustomerRelationshipPlatformGateway', 'the-payment/settlement_service.of.everyone in the north'].flatMap((name, i) => [
           box(`box${i}`, { name, kind: 'container', technology: 'Go', description: 'Sells.' }),
           box(`code${i}`, { name, kind: 'code', technology: i % 2 === 0 ? 'Go struct' : 'Java interface', icons: ['go'] }),
-          box(`class${i}`, { name, uml: { metaclass: 'Class', ...(i % 2 === 0 && { isAbstract: true }), attributes: [{ name: 'id' }] }, icons: i === 1 ? ['go'] : [] }),
+          box(`class${i}`, { name, uml: { metaclass: 'Class', ...(i % 2 === 0 && { isAbstract: true }), attributes: [{ name: 'id' }] }, ...(i === 1 && { icons: ['go'] }) }),
           box(`table${i}`, { name, shape: 'table', columns: [{ name: 'id', type: 'int', key: 'primary' }], description: 'Kept.' }),
           box(`iconed${i}`, { name, icons: ['go', 'rust'] }),
         ]),
@@ -200,17 +201,17 @@ export const PICTURE_CASES: PictureCase[] = [
       [
         box('car', { sysml: { metaclass: 'PartUsage', type: 'Car' } }),
         box('engine', { parent: 'car', sysml: { metaclass: 'PartUsage' } }),
-        box('A trailer with a name that runs on for longer than its card is wide', { fill: 'blue' }),
-        box('wheel', { parent: 'A trailer with a name that runs on for longer than its card is wide', sysml: { metaclass: 'PartUsage' } }),
-        box('A plain box with a name that runs on for longer than its card is wide', { external: true }),
-        box('part', { parent: 'A plain box with a name that runs on for longer than its card is wide' }),
+        box('trailer', { name: 'A trailer with a name that runs on for longer than its card is wide', fill: 'blue' }),
+        box('wheel', { parent: 'trailer', sysml: { metaclass: 'PartUsage' } }),
+        box('plain', { kind: 'softwareSystem', name: 'A plain box with a name that runs on for longer than its card is wide', external: true }),
+        box('part', { parent: 'plain' }),
       ],
       [],
       {
         view: {
           notation: 'sysmlInterconnection',
-          positions: { car: at(0, 0), engine: at(30, 60), 'A trailer with a name that runs on for longer than its card is wide': at(500, 0), wheel: at(530, 60), 'A plain box with a name that runs on for longer than its card is wide': at(1000, 0), part: at(1030, 60) },
-          sizes: Object.fromEntries(['car', 'A trailer with a name that runs on for longer than its card is wide', 'A plain box with a name that runs on for longer than its card is wide'].map((id) => [id, { width: 300, height: 220 }])),
+          positions: { car: at(0, 0), engine: at(30, 60), trailer: at(500, 0), wheel: at(530, 60), plain: at(1000, 0), part: at(1030, 60) },
+          sizes: Object.fromEntries(['car', 'trailer', 'plain'].map((id) => [id, { width: 300, height: 220 }])),
         },
       },
     ),

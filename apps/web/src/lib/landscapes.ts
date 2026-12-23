@@ -15,20 +15,24 @@ export function landscapeFromLog(workspace: string, name: string, entries: reado
   return landscapeOf(history.states[history.cursor] ?? history.base, workspace, name)
 }
 
+/** The log holds what the core does not take: a change of a later version. Anything else thrown is a fault of ours. */
+export class LaterChange extends Error {}
+
 /**
  * The same by the core in Rust (#119), on one of its own: what breaks it there breaks nothing else.
- * Throws where the core does not take the log; the model is not asked in its place.
+ * Throws where the core does not take the log (`LaterChange`) or breaks over it; the model is not
+ * asked in its place.
  */
 export async function landscapeOnCore(core: WebAssembly.Module, workspace: string, name: string, entries: readonly unknown[]): Promise<GatheredSource> {
   const answer = (await loadSmallCore(core)).landscapeOf({ entries, workspace, name })
-  if ('unported' in answer) throw new Error(answer.unported)
+  if ('unported' in answer) throw new LaterChange(answer.unported)
   return answer.source
 }
 
-type Answer = { id: number; source: GatheredSource } | { id: number; error: string }
+type Answer = { id: number; source: GatheredSource } | { id: number; error: string; later?: true }
 
-/** The worker started, and what reads the log there does not take it. */
-class Refused extends Error {}
+/** The worker started, and what reads the log there broke over it. */
+class Broke extends Error {}
 
 /**
  * `landscapeFromLog` in a worker of its own (`workers/landscape.worker.ts`), or `landscapeOnCore`
@@ -40,13 +44,13 @@ async function inBackground(core: WebAssembly.Module | undefined, workspace: str
   const worker = new Worker(new URL('../workers/landscape.worker.ts', import.meta.url), { type: 'module' })
   try {
     return await new Promise<GatheredSource>((resolve, reject) => {
-      worker.addEventListener('message', ({ data }: MessageEvent<Answer>) => ('error' in data ? reject(new Refused(data.error)) : resolve(data.source)))
+      worker.addEventListener('message', ({ data }: MessageEvent<Answer>) => ('error' in data ? reject(new (data.later ? LaterChange : Broke)(data.error)) : resolve(data.source)))
       worker.addEventListener('error', () => reject(new Error('The worker could not read the workspace')))
       worker.postMessage({ id: 0, workspace, name, entries, ...(CORE_LOG && { core }) })
     })
   } catch (failure) {
-    // The core says of a log on the page what it said in the worker.
-    if (CORE_LOG && failure instanceof Refused) throw failure
+    // The core does with a log on the page what it did in the worker.
+    if (CORE_LOG && (failure instanceof LaterChange || failure instanceof Broke)) throw failure
     // Without its worker: the replay is pure, the page does it itself.
     return onPage()
   } finally {
@@ -61,6 +65,8 @@ export interface Landscapes {
   unread: string[]
   /** There, but its log holds what the core does not take: a change of a later version. None: left out. */
   later?: string[]
+  /** There, but the core broke over its log, which is no fault of the workspace. None: left out. */
+  broken?: string[]
 }
 
 /**
@@ -79,9 +85,13 @@ export async function readLandscapes(
     try {
       entries = await read(workspace)
       said.sources.push(await inBackground(core, workspace, name, entries))
-    } catch {
-      if (CORE_LOG && entries) (said.later ??= []).push(name)
-      else said.unread.push(name)
+    } catch (failure) {
+      if (!CORE_LOG || !entries) said.unread.push(name)
+      else if (failure instanceof LaterChange) (said.later ??= []).push(name)
+      else {
+        console.error('The core broke over the log of another workspace:', failure)
+        ;(said.broken ??= []).push(name)
+      }
     }
   }
   return said

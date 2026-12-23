@@ -1193,7 +1193,7 @@ const shareMenu = useTemplateRef<InstanceType<typeof ShareMenu>>('shareMenu')
 const clearMenu = useTemplateRef<InstanceType<typeof ClearWorkspace>>('clearMenu')
 const gatheredSources = computed(() => workspaceSources(store.workspace.value))
 async function gatherWorkspaces(chosen: { workspace: string; name: string }[], update: boolean) {
-  const { sources, unread, later } = await readLandscapes(chosen)
+  const { sources, unread, later, broken } = await readLandscapes(chosen)
   if (sources.length > 0) {
     dispatch({ type: 'workspacesGathered', view: ROOT_VIEW_ID, sources, ...(update && { update: true as const }) })
     // Said after the change has closed the cards before it.
@@ -1201,6 +1201,7 @@ async function gatherWorkspaces(chosen: { workspace: string; name: string }[], u
   }
   if (unread.length > 0) showError(`${unread.join(', ')} could not be read: it is gone, or no longer shared with you. What came from it stays as it was.`)
   if (later) showError(`${later.join(', ')} ${later.length > 1 ? 'hold' : 'holds'} a change that this version of Drillgram cannot read. What came from it stays as it was.`)
+  if (broken) showError(`${broken.join(', ')} could not be read: something in Drillgram broke over it. What came from it stays as it was.`)
   if (sources.length === 0) throw new Error('No workspace could be read. Try again in a moment.')
 }
 

@@ -6406,4 +6406,5 @@ broke it joins nobody. A change that the core refuses is said ("Drillgram could 
 Everything is as it was."), all is as it was, and the editor goes on. Of a workspace brought from the
 browser that it refuses nothing comes in, and it is offered still. A workspace that the core cannot
 read gives a landscape nothing, the others do, and a card says "Core team holds a change that this
-version of Drillgram cannot read. What came from it stays as it was."
+version of Drillgram cannot read. What came from it stays as it was."; where the core breaks over it, the
+card says instead that something in Drillgram broke over it.

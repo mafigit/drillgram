@@ -132,6 +132,12 @@ fn bring_landscapes(
             said.later.join(", ")
         ));
     }
+    if !said.broken.is_empty() {
+        return refused(format!(
+            "Could not read {}: something in Drillgram broke over it.",
+            said.broken.join(", ")
+        ));
+    }
     let change = event(vec![
         ("type", Some(json!("workspacesGathered"))),
         ("view", Some(json!(ROOT_VIEW_ID))),

@@ -1140,9 +1140,10 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
           return { workspace: found.id, name: found.name }
         })
       }
-      const { sources, unread, later } = await editor.readLandscapes(chosen)
+      const { sources, unread, later, broken } = await editor.readLandscapes(chosen)
       if (unread.length > 0) throw new Error(`Could not read ${unread.join(', ')}: it is gone, or no longer shared with you.`)
       if (later) throw new Error(`Could not read ${later.join(', ')}: it holds a change that this version of Drillgram cannot read.`)
+      if (broken) throw new Error(`Could not read ${broken.join(', ')}: something in Drillgram broke over it.`)
       const from = new Set(chosen.map((one) => one.workspace))
       return commit({ type: 'workspacesGathered', view: ROOT_VIEW_ID, sources, ...(update && { update: true as const }) }, () => ({
         sources: workspaceSources(editor.workspace()),

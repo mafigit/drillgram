@@ -70,7 +70,9 @@ has loaded, and on it ([below](#the-editors-log-on-the-core-119)). J189 is the j
   landscape (`landscape_of` on boundary.rs, `src/gather.rs`; `js/__tests__/landscapes.spec.ts` holds it to
   the model). Where a worker does not start, the page does the same on another core of its own. A log
   that the core does not take is not read by the model instead: `readLandscapes` names that workspace in
-  `later`, and the card says that it holds a change of a later version. `lib/coreFlag.ts` has
+  `later`, and the card says that it holds a change of a later version. One that the core breaks over is
+  in `broken`: the card says that something in Drillgram broke over it, for that is no fault of the
+  workspace, and the console says why. `lib/coreFlag.ts` has
   `CORE_LOG` alone, for a worker.
 - **Old and new never meet**: the file's name carries its content's hash and stands in the code, so
   new code asks for its own core and the offline copy holds the pair it was built with.

@@ -108,7 +108,9 @@ import XCTest
     if UIDevice.current.userInterfaceIdiom == .phone { putSheetAway() }
     let was = relative(ad)
     // The view is fitted far out (a card is some 40 points wide): a short pull is a long one on it.
-    drag(ad, from: CGVector(dx: 1, dy: 1), by: CGVector(dx: 10, dy: 4))
+    // Longer than the 10 points a pan waits for before it begins: one of 10 began or not as the
+    // moves came grouped.
+    drag(ad, from: CGVector(dx: 1, dy: 1), by: CGVector(dx: 20, dy: 8))
     XCTAssertTrue(status.waitForExistence(timeout: 5))
     XCTAssertEqual(status.label, #"Resized "Ad Network""#)
     XCTAssertTrue(moved(ad, from: was))

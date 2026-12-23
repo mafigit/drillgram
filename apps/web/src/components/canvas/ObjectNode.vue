@@ -932,7 +932,7 @@ function commitText() {
         <strong v-else data-card-name :data-testid="sysml ? 'sysml-title' : undefined" class="card-name line-clamp-2 block text-[15px] leading-tight font-semibold" :class="{ italic: slanted, underline: instance !== undefined, 'sr-only': isVertexSign || isPortCard }" :style="{ '--word': widestWord }" @pointerenter="sayWholeName"><template v-for="(part, at) in nameBreaks.split(NAME_BREAK)" :key="at"><wbr v-if="at > 0" />{{ part }}</template></strong>
       </div>
       <!-- Gathered from other workspaces (J99), with their names: the key explains it. -->
-      <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
+      <span v-if="data.linkedFrom" data-testid="card-source" class="card-source text-muted-foreground w-full shrink-0 truncate text-[10px] leading-tight italic">from {{ data.linkedFrom }}</span>
       <!-- What runs inside a deployment node (J83): a small box each, as C4 draws a node nested;
            one level, the first few and how many more. Its diagram, opened, has them all. -->
       <ul

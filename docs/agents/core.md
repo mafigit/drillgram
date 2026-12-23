@@ -2151,7 +2151,7 @@ What only the live picture does (`Drawing.live`):
   group; their title stands instead); lines of Thai, Lao, Khmer and Burmese, which the browsers break
   by a dictionary; the letters of a slanted text no face of the core draws, measured upright.
 - **Better than the page, on purpose**: a classifier's, SysML element's or table's text too long for its
-  card is cut off at the card's end, where the page lets it run out of it; "from …" stays readable under a long text;
+  card is cut off at the card's end, where the page lets it run out of it;
   keywords too long for a box in the outline of what it is end in "…", where the page lets them run out of it; an actor's figure stands in the middle also beside a magnifier.
 
 `cardText.spec.ts` holds the text to the page: `.card-text` with the page's own HTML in Chromium

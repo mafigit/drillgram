@@ -209,7 +209,7 @@ export class WorkspaceLog {
     this.give({ do: 'restore', id: this.deps.newId() })
   }
 
-  bring(from: History): void {
+  bring(from: Pick<History, 'base' | 'log' | 'cursor'>): void {
     const { base, log, cursor } = from
     const begins = base.model.objects.length > 0 || base.model.connections.length > 0
     const ids = Array.from({ length: log.length + (begins ? 2 : 1) }, () => this.deps.newId())

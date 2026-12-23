@@ -9,6 +9,7 @@ import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
 import { api, ApiError, browserOnly } from '../lib/api'
 import type { SpaceRef, WorkspaceInfo } from '../lib/api'
+import type { Brought } from '../lib/localWorkspace'
 import { CORE_LOG, coreThere } from '../lib/core'
 import { openCoreLog } from '../lib/coreLog'
 import { storedOutbox } from '../lib/outbox'
@@ -60,7 +61,7 @@ export interface WorkspaceStore {
    */
   clear: () => Promise<void>
   /** Bring a workspace that this browser kept from before the server, with its change log. */
-  bring: (from: History) => void
+  bring: (from: Brought) => void
   /** Takes what was written to the log elsewhere (a folder changed from outside, J71). */
   pull: () => Promise<void>
   /** The entries of the log the server does not have yet, in order (J64): none in the viewer. */

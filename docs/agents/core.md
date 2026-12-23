@@ -74,6 +74,10 @@ has loaded, and on it ([below](#the-editors-log-on-the-core-119)). J189 is the j
   in `broken`: the card says that something in Drillgram broke over it, for that is no fault of the
   workspace, and the console says why. `lib/coreFlag.ts` has
   `CORE_LOG` alone, for a worker.
+- **What a browser kept from before the server** (`localHistoryOnCore` in `lib/localWorkspace.ts`, J61) is
+  read on another core of its own too, so what breaks it there breaks no workspace that is open: the
+  workspace as `parse_history` gives it, and the log where `history_adopt` takes it and it leads to that
+  workspace. The core asks less of an entry than `parseHistory`, so its form is looked at before.
 - **Old and new never meet**: the file's name carries its content's hash and stands in the code, so
   new code asks for its own core and the offline copy holds the pair it was built with.
 - **A build without it holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
@@ -153,15 +157,14 @@ files, and the list only gets shorter:
 |---|---|---|
 | `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | `src/tutorial/` has the courses; only the full build does (1 MB), so it waits for a later load |
 | `export/viewKey.ts` | `openView`, for the key of a view in a course's checks, where there is no editor | goes with the courses |
-| `lib/localWorkspace.ts` | `parseHistory` of what an old version kept in the browser | `parse_history`; read once, and not worth it alone |
-| `session/memoryStore.ts` | a history of a session without an editor, for tests | nothing: no page loads it |
-| `lib/workspaceLog.ts`, `lib/coreBeside.ts`, `lib/tried.ts`, `lib/landscapes.ts` | the log without the flag, and the logs of others for a landscape | go with the flag |
+| `session/memoryStore.ts` | a history of a session without an editor, for tests | nothing: no page loads it, and the core's session is compared with it |
+| `lib/workspaceLog.ts`, `lib/coreBeside.ts`, `lib/tried.ts`, `lib/landscapes.ts`, `lib/localWorkspace.ts` | the log without the flag, the logs of others for a landscape, and what an old version kept in the browser | go with the flag |
 | `lib/modelBeside.ts` | the check of the journeys' builds | stays as long as the model decides |
 
 What it is worth, in the build with the flag on (2026-12-23): the page loads 958 kB of JavaScript at
 once (311 with gzip), 14 kB less than when the editor tried its changes in TypeScript. The reducer is
-still in it, for the courses, loaded later, and `lib/localWorkspace.ts` take it from there; once neither
-asks it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the flag off.
+still in it, for the courses, loaded later, take it from there; once they do not
+ask it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the flag off.
 
 `viewer/readOnlyStore.ts` starts a history, applies nothing and opens views in TypeScript
 (`openedOn` in `lib/tried.ts`): the viewer holds no core and needs none.
@@ -1004,7 +1007,7 @@ request to one of the two places.
 (`folder.ts`), opening the database and letting go of it for a later version, locks: they are the
 platform's. The order of texts and the zone: they depend on the reader's language and system, and
 the core carries no tables for them. `lib/localWorkspace.ts`: the storage of browsers that ran the
-app before it had a server, in forms of the model the core says it does not take. That what waits is
+app before it had a server; what they kept is the core's to read. That what waits is
 lost when the storage is full.
 
 **Said, not guessed.** A file with a number beyond a double, half a surrogate or values nested more

@@ -52,7 +52,7 @@ export function memoryStore(start: Workspace | History, now: () => string = () =
       history.value = startHistory(emptyWorkspace())
     },
     bring: (from) => {
-      history.value = from
+      history.value = goTo(from.log.reduce((made, { event, at, by, who }) => record(made, event, at, by, who), startHistory(from.base)), from.cursor)
     },
     pull: async () => {},
     unwritten: () => [],

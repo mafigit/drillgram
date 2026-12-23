@@ -3,6 +3,7 @@ import type { ChangeAuthor, ChangeWords, CommentEvent, History, LogEntry, Worksp
 // The model's functions of the log, compared with the core's where it runs beside them (#111).
 import { changeEntry, commentEntry, moveEntry, replay, restoreEntry } from './coreBeside'
 import { openedOn, triedOn } from './tried'
+import type { Brought } from './localWorkspace'
 import type { Tried } from './tried'
 
 /** An entry as the server gives it back, with its number in the log. */
@@ -220,7 +221,7 @@ export class WorkspaceLog {
    * Brings a history from elsewhere into this workspace, which is empty: where it began, every
    * change with the time it was made at, and the place the editor was at.
    */
-  bring(from: History): void {
+  bring(from: Brought): void {
     const { model } = from.base
     if (model.objects.length > 0 || model.connections.length > 0) {
       this.dispatch({ type: 'workspaceBrought', workspace: from.base }, from.log[0]?.at ?? new Date().toISOString())

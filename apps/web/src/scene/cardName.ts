@@ -1,12 +1,14 @@
 import { PIECE } from '../components/canvas/nameBreaks'
 import type { DisplayItem, Measure } from './display'
 import { FONT, text, token } from './items'
+import { cut } from './text'
 import { fits, flow, upLength } from './textFlow'
 
 // The name of a card as the canvas has it (`.card-name`, canvas/ObjectNode.vue): in as many lines
 // as it takes, broken where the browsers break a text and where one of its words begins; a word too
 // long for a line stays whole and is cut off at the card's edge, but for a code element's, which
-// breaks anywhere. The core has the same (packages/core src/text/name.rs).
+// breaks anywhere. A container's is on one line, cut short with "…": what it holds starts under
+// it. The core has the same (packages/core src/display/names.rs, src/text/name.rs).
 
 /** A place to break that shows nothing: what a `<wbr>` is in a line. */
 const BREAK = '\u200b'
@@ -24,13 +26,21 @@ export interface CardName {
   at: (x: number, y: number, look?: NameLook) => DisplayItem[]
 }
 
-/** A name in a room so wide, `pad` beside it where what is too wide still shows. */
-export function cardName(name: string, room: number, measure: Measure, { pad = 0, anywhere = false } = {}): CardName {
+/** A name in a room so wide, `pad` beside it where what is too wide still shows; `oneLine`: a container's. */
+export function cardName(name: string, room: number, measure: Measure, { pad = 0, anywhere = false, oneLine = false } = {}): CardName {
   const lines = flow([{ text: name.replace(PIECES, BREAK), font: FONT.name }], room, measure, { anywhere }).map((line) => ({
     text: line.parts.map((part) => part.text.replaceAll(BREAK, '')).join(''),
     width: line.width,
     over: !fits(line.width, room),
   }))
+  if (oneLine && (lines.length > 1 || lines[0]?.over)) {
+    const said = cut(name, room, FONT.name, measure)
+    return {
+      height: NAME_LINE,
+      width: room,
+      at: (x, y, look) => [text({ x: x + room / 2, y: y + NAME_LINE / 2, part: 'title', ...said, line: NAME_LINE, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), ...look })],
+    }
+  }
   const height = Math.max(lines.length, 1) * NAME_LINE
   const isCut = lines.some((line) => line.over)
   const width = lines.length === 1 && !isCut ? Math.min(upLength(lines[0]!.width), room) : room

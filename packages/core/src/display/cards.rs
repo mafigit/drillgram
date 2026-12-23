@@ -22,7 +22,7 @@ use super::live_signs::{
     KindChip, empty_table, ink_on_paper, kept_as_drawn, kind_chip, missing_icon, open_sign,
     source_line,
 };
-use super::names::{CardName, NAME_LINE, Name, NameLook};
+use super::names::{CardName, NAME_LINE, Name, NameLook, NameRoom};
 use super::notation::{
     card_type, code_badge, constraint_text, guillemets, instance_title, is_abstract_code,
     is_instance, is_junction, junction_title, print_attribute, print_operation, print_slot,
@@ -742,7 +742,8 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     } else {
         data.name.clone()
     };
-    let name = Name::of(&title, js_max(inner - 2.0 * icons_room, 20.0), 0.0, drawing);
+    let name_room = NameRoom::on(data, js_max(inner - 2.0 * icons_room, 20.0));
+    let name = Name::of(&title, name_room, drawing);
     let name_height = name.height();
     // A box in the outline its metaclass gives it says its keywords over its name (J110); so does
     // a send or an accept in SysML's (SysML 6/10). On the canvas they take room of their own there.
@@ -1290,7 +1291,12 @@ impl CodeRow {
         let signs = CODE_SIGN + CODE_GAP + wide + CODE_GAP;
         let beside = if look.italic { CODE_LEAN } else { self.pad };
         let room = self.width - signs - 2.0 * beside;
-        let name = CardName::of(said, room, beside, true, drawing);
+        let place = NameRoom {
+            pad: beside,
+            anywhere: true,
+            ..NameRoom::on(data, room)
+        };
+        let name = CardName::of(said, place, drawing);
         let from = self.left + (self.width - signs - 2.0 * beside - name.width) / 2.0;
         let height = name.height;
         let middle = self.top + height / 2.0;
@@ -1558,7 +1564,11 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             None => Vec::new(),
         };
         let room = inner - 2.0 * icons_room(&icons);
-        let name = Name::of(&look.name, room, UML_PAD_X, drawing);
+        let room = NameRoom {
+            pad: UML_PAD_X,
+            ..NameRoom::on(data, room)
+        };
+        let name = Name::of(&look.name, room, drawing);
         let name_height = name.height();
         items.extend(name.at(middle, y, look.set));
         for (i, icon) in icons.into_iter().enumerate() {
@@ -1918,7 +1928,11 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let middle = card.x + card.width / 2.0;
     let (name_height, name) = match drawing.live {
         Some(_) => {
-            let name = Name::of(&data.name, name_room, PAD_X, drawing);
+            let room = NameRoom {
+                pad: PAD_X,
+                ..NameRoom::on(data, name_room)
+            };
+            let name = Name::of(&data.name, room, drawing);
             let top = card.y + EDGE + LIVE_TABLE_NAME;
             (name.height(), name.at(middle, top, NameLook::default()))
         }

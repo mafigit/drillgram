@@ -574,6 +574,11 @@
     overflow-wrap: anywhere;
   }
 
+  /* A container's stays on its line, above what it holds. */
+  &.is-container .card-name {
+    display: block;
+  }
+
   /* A piece of code: its badge and its language's logo would take the name's room on a card a few
      pixels wide; the chip on its corner says its kind. */
   &.is-code .card-name-row {
@@ -2896,10 +2901,18 @@
   justify-content: flex-start;
 }
 
-/* Its title on one line, as wide as the card is made for it at 15 px (`NESTED_NAME_CHARACTER`,
-   nesting.ts): the parts it holds start below one line. Larger far out, it ends in an ellipsis. */
+/* Its title on one line, about as wide as the card is made for it at 15 px
+   (`NESTED_NAME_CHARACTER`, nesting.ts): the parts it holds start below one line. One wider than
+   its card, in wide letters or larger far out, ends in an ellipsis (J152). */
 .object-card.is-container .card-name {
-  -webkit-line-clamp: 1;
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  /* Chromium breaks a line at one that wraps nowhere else. */
+  wbr {
+    display: none;
+  }
 }
 
 /* The tour's step on connecting (J63, #92): the handle of the selected card is shown, at least

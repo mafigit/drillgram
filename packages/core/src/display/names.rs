@@ -1,7 +1,9 @@
 //! A card's name around the middle of its room: in two lines at most in the export
 //! (`Drawing::wrapped`), in a live picture as the canvas has it (`crate::text::name`), apps/web's
-//! `scene/cardName.ts`: a word too long for a line is cut off at the card's edge.
+//! `scene/cardName.ts`: a word too long for a line is cut off at the card's edge. A container's is
+//! on one line, cut short with "…": what it holds starts under it.
 
+use crate::scene::cards::CardData;
 use crate::scene::geometry::js_min;
 use crate::text::name::{NameLine, name_lines};
 use crate::text::roles::Role;
@@ -26,13 +28,36 @@ fn styled(item: Item, look: NameLook) -> Item {
     item.italic(look.italic).underline(look.underline)
 }
 
+/// How a name takes its room.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct NameRoom {
+    pub width: f64,
+    /// Beside it, where what is too wide still shows.
+    pub pad: f64,
+    /// Whether a word too long for a line breaks.
+    pub anywhere: bool,
+    /// Whether it stays on one line: a container's.
+    pub one_line: bool,
+}
+
+impl NameRoom {
+    /// The room of a card's name.
+    pub(crate) fn on(card: &CardData, width: f64) -> Self {
+        NameRoom {
+            width,
+            one_line: card.holds == Some(true),
+            ..NameRoom::default()
+        }
+    }
+}
+
 /// A name as the canvas has it (`cardName`).
 pub(crate) struct CardName<'n> {
     said: &'n str,
     lines: Vec<NameLine>,
-    room: f64,
-    /// Beside its room, where what is too wide still shows.
-    pad: f64,
+    /// Its one line where it is cut short, in place of `lines`.
+    short: Option<Cut>,
+    room: NameRoom,
     cut: bool,
     pub height: f64,
     /// How wide it is: its line, or all its room where it takes more than one.
@@ -40,33 +65,38 @@ pub(crate) struct CardName<'n> {
 }
 
 impl<'n> CardName<'n> {
-    pub(crate) fn of(
-        said: &'n str,
-        room: f64,
-        pad: f64,
-        anywhere: bool,
-        drawing: &Drawing,
-    ) -> Self {
-        let lines = name_lines(said, room, anywhere, drawing.measure);
-        let cut = lines.iter().any(|line| line.over);
+    pub(crate) fn of(said: &'n str, room: NameRoom, drawing: &Drawing) -> Self {
+        let mut lines = name_lines(said, room.width, room.anywhere, drawing.measure);
+        let long = lines.len() > 1 || lines.iter().any(|line| line.over);
+        let short = (room.one_line && long).then(|| {
+            lines.truncate(1);
+            drawing.cut(said, room.width, Role::Name)
+        });
+        let cut = short.is_none() && lines.iter().any(|line| line.over);
         let width = match lines.as_slice() {
-            [line] if !cut => js_min(line.width, room),
-            _ => room,
+            [line] if !cut => js_min(line.width, room.width),
+            _ => room.width,
         };
         CardName {
             said,
             height: lines.len().max(1) as f64 * NAME_LINE,
+            width: if short.is_some() { room.width } else { width },
             lines,
+            short,
             room,
-            pad,
             cut,
-            width,
         }
     }
 
     /// The name with the left end of its room at x, its top at y: its lines in the middle of its
     /// width, one wider than its room from where that starts.
     pub(crate) fn at(self, x: f64, y: f64, look: NameLook) -> Vec<Item> {
+        if let Some(line) = self.short {
+            let ink = token("card-foreground");
+            let (x, y) = (x + self.room.width / 2.0, y + NAME_LINE / 2.0);
+            let line = text_cut(x, y, line, NAME_SIZE, NAME_WEIGHT, ink).in_line(Some(NAME_LINE));
+            return vec![styled(line.part("title"), look)];
+        }
         let (left, top) = if self.cut { (0.0, 0.0) } else { (x, y) };
         let middle = left + self.width / 2.0;
         let cut = self.cut;
@@ -88,26 +118,26 @@ impl<'n> CardName<'n> {
         }
         let mut group = Item::group(lines).part("title").at(x, y);
         group.clip = Some(Area {
-            x: -self.pad,
+            x: -self.room.pad,
             y: 0.0,
-            width: self.room + 2.0 * self.pad,
+            width: self.room.width + 2.0 * self.room.pad,
             height: self.height,
         });
         vec![group.full(Some(self.said.to_string()))]
     }
 }
 
-/// `nameOf`: a name around the middle of its room, `pad` beside it.
+/// `nameOf`: a name around the middle of its room.
 pub(crate) enum Name<'n> {
     Live(CardName<'n>),
     Export(Vec<Cut>),
 }
 
 impl<'n> Name<'n> {
-    pub(crate) fn of(said: &'n str, room: f64, pad: f64, drawing: &Drawing) -> Self {
+    pub(crate) fn of(said: &'n str, room: NameRoom, drawing: &Drawing) -> Self {
         match drawing.live {
-            Some(_) => Name::Live(CardName::of(said, room, pad, false, drawing)),
-            None => Name::Export(drawing.wrapped(said, room, 2, Role::Name)),
+            Some(_) => Name::Live(CardName::of(said, room, drawing)),
+            None => Name::Export(drawing.wrapped(said, room.width, 2, Role::Name)),
         }
     }
 

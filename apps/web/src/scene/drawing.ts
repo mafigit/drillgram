@@ -199,10 +199,10 @@ function typeLine(card: SceneCard, said: string, x: number, y: number, room: num
   ]
 }
 
-/** A card's name around the middle of its room: in two lines at most in the export, as the canvas has it in a live picture (`cardName`), `pad` beside it. */
-function nameOf(name: string, room: number, options: Drawing, pad = 0): { height: number; at: (middle: number, top: number, look?: NameLook) => DisplayItem[] } {
+/** A card's name around the middle of its room: in two lines at most in the export, as the canvas has it in a live picture (`cardName`), `pad` beside it, a container's (`oneLine`) on one. */
+function nameOf(name: string, room: number, options: Drawing, pad = 0, oneLine?: boolean): { height: number; at: (middle: number, top: number, look?: NameLook) => DisplayItem[] } {
   if (options.live) {
-    const set = cardName(name, room, options.measure, { pad })
+    const set = cardName(name, room, options.measure, { pad, oneLine })
     return { height: set.height, at: (middle, top, look) => set.at(middle - set.width / 2, top, look) }
   }
   const lines = wrapped(name, room, 2, FONT.name, options.measure)
@@ -256,7 +256,7 @@ function codeRow(card: SceneCard, said: string, look: NameLook, { left, top, wid
   // The place of the icons has a gap on both sides, also with none in it.
   const signs = CODE.sign + CODE.gap + wide + CODE.gap
   const beside = look.italic ? CODE.lean : pad
-  const name = cardName(said, width - signs - 2 * beside, options.measure, { anywhere: true, pad: beside })
+  const name = cardName(said, width - signs - 2 * beside, options.measure, { anywhere: true, pad: beside, oneLine: card.holds })
   const from = left + (width - signs - 2 * beside - name.width) / 2
   const middle = top + name.height / 2
   return {
@@ -428,7 +428,7 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
   } else {
     const icons = options.live ? iconsOf(card, options) : []
     const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
-    const name = nameOf(look.name, inner - 2 * iconsRoom, options, UML.padX)
+    const name = nameOf(look.name, inner - 2 * iconsRoom, options, UML.padX, card.holds)
     items.push(...name.at(middle, y, look.nameLook))
     icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + UML.padX + i * CARD.iconStep, y + name.height / 2 - CARD.icon / 2, CARD.icon, options)))
     y += name.height + UML.nameBottom
@@ -570,7 +570,7 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const middle = card.x + card.width / 2
   const nameRoom = card.width - 2 * (edge + CARD.padX) - 2 * iconsRoom
   const name = options.live
-    ? nameOf(card.name, nameRoom, options, CARD.padX)
+    ? nameOf(card.name, nameRoom, options, CARD.padX, card.holds)
     : { height: CARD.nameLine, at: () => [text({ x: middle, y: card.y + TABLE.head / 2, part: 'title', ...cut(card.name, nameRoom, FONT.name, measure), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') })] }
   // Where its name ends, and where its columns start, under the line.
   const headHeight = its.head + name.height - CARD.nameLine
@@ -905,7 +905,7 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   // On the canvas a note is its text alone, larger, from the top.
   if (options.live && isNote) return [group([...items, ...noteText(card, middle - inner / 2, inner, pad, options)])]
   // A send or an accept in its own outline (SysML 6/10) says its title, `Stop() to driver`.
-  const name = nameOf(drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name, Math.max(inner - 2 * iconsRoom, 20), options)
+  const name = nameOf(drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name, Math.max(inner - 2 * iconsRoom, 20), options, 0, card.holds)
   const nameHeight = name.height
   // A box in the outline its metaclass gives it says its keywords over its name (J110: «executionEnvironment»).
   // So does a send or an accept in SysML's (SysML 6/10): «send», «accept». On the canvas they take room of their own there.

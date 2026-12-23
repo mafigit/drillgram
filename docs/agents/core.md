@@ -2213,6 +2213,7 @@ What only the live picture does (`Drawing.live`):
   begins (`PIECE` in canvas/nameBreaks.ts: "PerMinute|Tariff", after a hyphen, a dot, a slash, an underscore), a
   break that shows nothing. A word too long for a line stays whole, starts at the left and is cut off at the
   card's edge (a `clip` with `full`); on a code element it breaks anywhere. `leading-tight`: 18.75 px a line.
+  A container's (`NameRoom::on`) stays on one line, at the card's top, cut short with "…": what it holds starts under it.
 - **A line cut short with "…"** starts at the left end of its room (`Cut::room`), as a browser has it, and
   is not in the middle again.
 - **A code element** has its badge, the place of its icons (its gap also with none in it) and its name in

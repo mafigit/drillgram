@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
-import type { EdgeChange } from '@xyflow/vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { Pen } from '../../export/itemElement'
 import type { Box, Piece } from '../../scene/picture'
@@ -9,6 +8,8 @@ import { clickCounter, isDoubleTap } from './doubleTap'
 import type { Tap } from './doubleTap'
 import type { LivePicture } from './livePicture'
 import { ZOOM_STEP, centred, zoomed } from './camera'
+import { ALSO_SELECT, CARD_KEYS } from './editorCanvas'
+import type { CanvasGiven, CanvasTold } from './editorCanvas'
 import type { View } from './fit'
 import { moved, touched, wheeled } from './gesture'
 import type { Hand } from './gesture'
@@ -27,39 +28,26 @@ import type { ConnectionEdge, ObjectNode } from './types'
 // What stands on the canvas comes in the slot and finds the camera by `useCanvasSurface` (surface.ts).
 //
 // The camera is written to the page by hand, not by the template: a step of a pan renders nothing.
-const props = defineProps<{
-  /** What is painted: empty while its fonts are on their way. */
-  picture: LivePicture
-  /** What each piece is to a hand, the keyboard and a screen reader; one without is painted only. */
-  handle: HandleOf
-  /** The cards where they stand, and which are selected. */
-  nodes: readonly ObjectNode[]
-  /** The lines: which are chosen, faded or show which way they run. */
-  edges: readonly ConnectionEdge[]
-  /** The keys that add to a selection, or that every press does ("Select several"). */
-  multiSelectionKeyCode?: string[] | boolean
-  /** What a screen reader is told of the keys on a card. */
-  ariaLabelConfig?: { 'node.a11yDescription.default': string }
-  /** What the frame of an opened box says while nothing is inside. */
-  empty?: string
-  minZoom: number
-  maxZoom: number
-  /** What of the pieces that are no card and no line of the view is chosen (a message, a line to the frame), and of a flow that is played: the step that is on, what steps back. By the pieces' ids. */
-  marks?: { chosen?: string; current?: string; faded: ReadonlySet<string> }
-  /** The URL of an icon's picture. */
-  icon: (name: string) => string | undefined
-}>()
-const emit = defineEmits<{
-  'update:nodes': [nodes: ObjectNode[]]
-  edgesChange: [changes: EdgeChange[]]
-  paneClick: [event: MouseEvent]
-  paneContextMenu: [event: MouseEvent]
-  nodeContextMenu: [on: { event: MouseEvent; node: ObjectNode }]
-  /** The name of a frame around cards was pressed. */
-  groupPress: [id: string, also: boolean]
-  /** What is chosen by a press or a key and is no card and no line of the view. */
-  pick: [piece: Piece]
-}>()
+const props = defineProps<
+  CanvasGiven & {
+    /** What is painted: empty while its fonts are on their way. */
+    picture: LivePicture
+    /** What each piece is to a hand, the keyboard and a screen reader; one without is painted only. */
+    handle: HandleOf
+    /** What the frame of an opened box says while nothing is inside. */
+    empty?: string
+    /** What of the pieces that are no card and no line of the view is chosen (a message, a line to the frame), and of a flow that is played: the step that is on, what steps back. By the pieces' ids. */
+    marks?: { chosen?: string; current?: string; faded: ReadonlySet<string> }
+    /** The URL of an icon's picture. */
+    icon: (name: string) => string | undefined
+  }
+>()
+const emit = defineEmits<
+  CanvasTold & {
+    /** What is chosen by a press or a key and is no card and no line of the view. */
+    pick: [piece: Piece]
+  }
+>()
 defineOptions({ inheritAttrs: false })
 
 const root = useTemplateRef<HTMLElement>('root')
@@ -246,7 +234,7 @@ provideSurface({
 // takes it out; one on a line chooses it; one on neither lets all go.
 const actions = inject(CANVAS_ACTIONS)
 const KEYS: Record<string, 'ctrlKey' | 'metaKey' | 'shiftKey'> = { Control: 'ctrlKey', Meta: 'metaKey', Shift: 'shiftKey' }
-const adds = (event: MouseEvent | KeyboardEvent) => props.multiSelectionKeyCode === true || (Array.isArray(props.multiSelectionKeyCode) && props.multiSelectionKeyCode.some((key) => KEYS[key] !== undefined && event[KEYS[key]]))
+const adds = (event: MouseEvent | KeyboardEvent) => props.several || ALSO_SELECT.some((key) => event[KEYS[key]!])
 function selectCards(wanted: (node: ObjectNode) => boolean) {
   if (props.nodes.some((node) => (node.selected ?? false) !== wanted(node))) emit('update:nodes', props.nodes.map((node) => ((node.selected ?? false) === wanted(node) ? node : { ...node, selected: wanted(node) })))
 }
@@ -257,7 +245,7 @@ function selectCard(id: string, also: boolean) {
 }
 function letGo() {
   selectCards(() => false)
-  if (chosen.value.size > 0) emit('edgesChange', [...chosen.value].map((id) => ({ type: 'select', id, selected: false })))
+  for (const id of chosen.value) emit('line', id, false)
 }
 const cardIn = (event: Event) => (event.target as Element).closest<HTMLElement>('.canvas-card')
 const lineIn = (event: Event) => (event.target as Element).closest(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
@@ -275,11 +263,11 @@ function onClick(event: MouseEvent) {
   if (card !== undefined) {
     selectCard(card, adds(event))
     if (secondTap(event)) openByPress(event)
-  } else if (line !== undefined) emit('edgesChange', [{ type: 'select', id: line, selected: true }])
+  } else if (line !== undefined) emit('line', line, true)
   else if (pick) emit('pick', pick)
   else {
     letGo()
-    emit('paneClick', event)
+    emit('ground')
   }
 }
 /** A double-click opens a box with parts (J123), but on a button or a link of its card. */
@@ -294,7 +282,7 @@ let finger: number | undefined
 let lastTap: Tap | undefined
 useEventListener(pane, 'pointerdown', (event: PointerEvent) => (finger = event.pointerType === 'touch' ? performance.now() : undefined))
 function secondTap(event: MouseEvent): boolean {
-  if (finger === undefined || props.multiSelectionKeyCode === true) return ((lastTap = undefined), false)
+  if (finger === undefined || props.several) return ((lastTap = undefined), false)
   const before = lastTap && { ...lastTap, answered: lastTap.answered ?? finger }
   const tap: Tap = { at: finger, x: event.clientX, y: event.clientY, click: clicks() }
   lastTap = tap
@@ -304,9 +292,10 @@ function secondTap(event: MouseEvent): boolean {
   return true
 }
 function onContextMenu(event: MouseEvent) {
-  const node = byId.value.get(cardIn(event)?.dataset.id ?? '')
-  if (node) emit('nodeContextMenu', { event, node })
-  else if (lineIn(event) === undefined && !pickIn(event)) emit('paneContextMenu', event)
+  const card = cardIn(event)?.dataset.id
+  if (card === undefined && (lineIn(event) !== undefined || pickIn(event))) return
+  event.preventDefault()
+  emit('menu', { x: event.clientX, y: event.clientY }, card)
 }
 /** Enter and Space select what has the focus, Escape lets it go; the editor's own keys come before (useCanvasKeys.ts) and after. */
 function onKey(event: KeyboardEvent) {
@@ -321,7 +310,7 @@ function onKey(event: KeyboardEvent) {
   if (card) {
     if (wanted) selectCard(card.dataset.id!, adds(event))
     else selectCards((node) => node.id !== card.dataset.id && (node.selected ?? false))
-  } else if (line !== undefined) emit('edgesChange', [{ type: 'select', id: line, selected: wanted }])
+  } else if (line !== undefined) emit('line', line, wanted)
   if (!wanted) on.blur()
 }
 /** A card or a part of a diagram out of sight comes to the middle as the keyboard comes to it. */
@@ -400,7 +389,7 @@ useEventListener(pane, ['touchend', 'touchcancel'], (event: TouchEvent) => hands
 <template>
   <!-- Clipped, not hidden: a hidden overflow scrolls to what takes the focus, beside the camera. -->
   <div ref="root" class="display-canvas relative size-full overflow-clip">
-    <span :id="`${id}-keys`" hidden>{{ ariaLabelConfig?.['node.a11yDescription.default'] }}</span>
+    <span :id="`${id}-keys`" hidden>{{ CARD_KEYS['node.a11yDescription.default'] }}</span>
     <div
       ref="pane"
       class="absolute inset-0 touch-none select-none"
@@ -423,7 +412,7 @@ useEventListener(pane, ['touchend', 'touchcancel'], (event: TouchEvent) => hands
           <g ref="host" />
         </svg>
         <div ref="over">
-          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" @group="(id, also) => emit('groupPress', id, also)" />
+          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" @group="(id, also) => emit('frame', id, also)" />
         </div>
       </div>
     </div>

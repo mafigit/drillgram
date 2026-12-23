@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, markRaw, nextTick, onBeforeMount, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeMount, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useResizeObserver, watchDebounced } from '@vueuse/core'
 import {
@@ -40,9 +40,8 @@ import {
   CheckIcon,
   ShapesIcon,
 } from '@lucide/vue'
-import { Background, EdgeLabelRenderer, MarkerType, MiniMap, VueFlow } from '@xyflow/vue'
+import { MarkerType, MiniMap } from '@xyflow/vue'
 import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import type { Connection, EdgeChange, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import {
   ELEMENT_KINDS,
@@ -134,7 +133,7 @@ import {
   inheritedFrom,
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
-import type { BorderSide, BoxShape, Connection as ModelConnection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
+import type { BorderSide, BoxShape, Connection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
 import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
 import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
 import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
@@ -243,8 +242,7 @@ import CommentsPanel from './comments/CommentsPanel.vue'
 import DecisionsPanel from './decisions/DecisionsPanel.vue'
 import { useComments } from './comments/useComments'
 import type { QuickMenuItem } from './canvas/CanvasQuickMenu.vue'
-import ConnectionEdgeView from './canvas/ConnectionEdge.vue'
-import ObjectNodeView from './canvas/ObjectNode.vue'
+import FlowCanvas from './canvas/FlowCanvas.vue'
 import type { ColumnRow } from './canvas/columns'
 import { CARD } from './canvas/geometry'
 import { newCardPlace } from './canvas/cardPlace'
@@ -732,7 +730,7 @@ const shownSteps = computed<ShownStep[]>(() =>
     }
   }),
 )
-const saysConnection = (c: ModelConnection) => ({
+const saysConnection = (c: Connection) => ({
   id: c.id,
   says: `${objectName(c.from)} to ${objectName(c.to)}${c.label ? `: ${c.label}` : ''}${c.technology ? ` [${c.technology}]` : ''}`,
 })
@@ -1322,13 +1320,13 @@ function closeQuickMenu() {
   quickMenuAt.value = undefined
   quickMenuCard.value = undefined
 }
-function onNodeContextMenu({ event, node }: NodeMouseEvent) {
-  event.preventDefault()
-  if (node.type !== 'object' || !('clientX' in event)) return
-  selectNext = [node.id]
-  rebuildNodes()
-  quickMenuCard.value = node.id
-  quickMenuAt.value = { x: event.clientX, y: event.clientY }
+function openQuickMenu(at: Point, card?: string) {
+  if (card !== undefined) {
+    selectNext = [card]
+    rebuildNodes()
+  }
+  quickMenuCard.value = card
+  if (card !== undefined || !frozen.value) quickMenuAt.value = at
 }
 const cardMenuItems = computed<QuickMenuItem[]>(() => {
   const card = nodes.value.find((node) => node.id === quickMenuCard.value)
@@ -1641,7 +1639,7 @@ watch(labelling, (id) => {
 })
 
 /** A line drawn from one card to another, or to itself: what it makes is session/connect.ts's. */
-function onConnect({ source, target }: Pick<Connection, 'source' | 'target'>) {
+function onConnect({ source, target }: { source: string; target: string }) {
   const { event, step, message, refused } = lineDrawn(opened(), source, target)
   if (refused) showError(refused)
   if (step) void flowSteps.value?.pick(step.connection, step.back)
@@ -1748,7 +1746,7 @@ async function typeAheadIntoLabel() {
 // on the canvas behind it: the double-click counts for the connector the first click was on.
 let clickedEdge: { id: string; x: number; y: number; at: number } | undefined
 
-// A line pressed or tapped is chosen (Vue Flow's selection of it): far out its label shows, at
+// A line pressed or tapped is chosen: far out its label shows, at
 // 11 px of the screen or more, as one pointed at does (main.css), where nothing can point (#72).
 // A line to the opened box's frame is no line of Vue Flow's: it is chosen here when pressed, and
 // pointed at while the pointer is over it. A card selected, or the canvas pressed, lets it go.
@@ -1756,15 +1754,12 @@ let clickedEdge: { id: string; x: number; y: number; at: number } | undefined
 // selected at a time, the one Delete deletes (J190).
 const chosenLine = ref<string>()
 const pointedFrameLine = ref<string>()
-function onEdgesChange(changes: EdgeChange[]) {
-  for (const change of changes) {
-    if (change.type !== 'select') continue
-    if (change.selected) {
-      // A rubber band is drawn around cards: the lines between them, which Vue Flow selects with
-      // them, are not chosen.
-      if (!banding) chooseLine(change.id)
-    } else if (chosenLine.value === change.id) chosenLine.value = undefined
-  }
+function onLine(id: string, chosen: boolean) {
+  if (chosen) {
+    // A rubber band is drawn around cards: the lines between them, which Vue Flow selects with
+    // them, are not chosen.
+    if (!banding) chooseLine(id)
+  } else if (chosenLine.value === id) chosenLine.value = undefined
 }
 function chooseLine(id: string) {
   letGoOfItems()
@@ -1776,13 +1771,9 @@ function chooseFrameLine(key: string) {
 }
 /** Whether a rubber band is being drawn. It selects cards, so what else is selected is let go, also where it takes none. */
 let banding = false
-function onBandStart() {
-  banding = true
-  letGoOfItems()
-}
-/** The band let go; or a new press, as one the browser took away (a cancelled pointer) has no end. */
-function onBandEnd() {
-  banding = false
+function onBand(drawn: boolean) {
+  banding = drawn
+  if (drawn) letGoOfItems()
 }
 // The line a mouse or a pen points at (#79): far out its label says all it says, placed clear of
 // the names as a selected card's are. Not a finger, whose tap leaves no pointer behind: a tapped
@@ -1796,6 +1787,12 @@ function onCanvasPointerOver(event: PointerEvent) {
   pointedLine.value = (event.target as Element).closest?.(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
 }
 watch(viewId, () => (chosenLine.value = pointedFrameLine.value = pointedLine.value = undefined))
+
+function onCanvasPointerDown(event: PointerEvent) {
+  // A band the browser took away (a cancelled pointer) was never let go: a new press ends it.
+  onBand(false)
+  onPickPress(event)
+}
 
 function onCanvasClick(event: MouseEvent) {
   const id = (event.target as Element).closest?.(LINE_SELECTOR)?.getAttribute('data-id')
@@ -2147,11 +2144,8 @@ const canvasActions: CanvasActions = {
 }
 provide(CANVAS_ACTIONS, canvasActions)
 
-// Drawing: Vue Flow owns pan, zoom, selection and dragging. The workspace stays the truth: nodes
-// are rebuilt from it, and a finished drag is written back to it.
-const nodeTypes = { object: markRaw(ObjectNodeView) }
-const edgeTypes = { connection: markRaw(ConnectionEdgeView) }
-
+// Drawing: the canvas owns pan, zoom, selection and dragging (canvas/editorCanvas.ts). The workspace
+// stays the truth: nodes are rebuilt from it, and a finished drag is written back to it.
 const nodes = ref<ObjectNode[]>([])
 /** Lets go of what is selected besides cards: a line, an item of a sequence or a timing diagram. */
 function letGoOfItems() {
@@ -2169,10 +2163,8 @@ watch(
 const notesHidden = useNotesHidden()
 /** Whether the open diagram has sticky notes, shown or not. */
 const notesHere = computed(() => Object.keys(view.value.positions).some((id) => isNoteCard(id)))
-// Selecting several: a click with Ctrl, Cmd or Shift adds a card (any of them, on any system; a
-// learner tried Shift first, #57), and a frame drawn on the canvas with Shift held takes the cards
-// inside it (Vue Flow's default; it picks those alone, whatever was selected before).
-const ALSO_SELECT = ['Meta', 'Control', 'Shift']
+// Selecting several: a click with Ctrl, Cmd or Shift adds a card (`ALSO_SELECT`), and a frame drawn
+// on the canvas with Shift held takes the cards inside it (those alone, whatever was selected before).
 // A finger has no Ctrl and no Shift: "Select several" in the toolbar holds the key down for it,
 // and a tap adds a card to the selection or takes it out.
 const touch = useTouch()
@@ -2481,12 +2473,8 @@ const isNoteCard = (id: string) => isStickyNote(workspace.value.model.objects.fi
 /** The sticky notes of the workspace: they make no frame of a group larger (J69). */
 const noteIds = computed(() => stickyNotes(workspace.value))
 
-/** The cards a drag of Vue Flow's holds, where the hand has them. */
-const heldOf = (moved: readonly { id: string; position: Point }[]): Held[] => moved.map(({ id, position: { x, y } }) => ({ id, at: { x, y } }))
-
-function onNodeDrag({ node, nodes: moved }: NodeDragEvent) {
-  const held = heldOf(moved)
-  const shown = draggedCards(arrangeContext(), node.id, held)
+function onHeld(card: string, held: Held[]) {
+  const shown = draggedCards(arrangeContext(), card, held)
   // A lifeline's head (J107) goes to a column when it is let go: no place on the grid to show.
   if (!shown) return
   // A new list, where only the notes are new: Vue Flow takes a list, not a change inside one.
@@ -2499,11 +2487,11 @@ function onNodeDrag({ node, nodes: moved }: NodeDragEvent) {
   if (before?.id !== now?.id || before?.place.x !== now?.place.x || before?.place.y !== now?.place.y) drag.value = now
 }
 
-function onNodeDragStop({ nodes: moved }: NodeDragEvent) {
+function onDropped(held: Held[]) {
   drag.value = undefined
   groupDrag.value = undefined
   noteOver.value = undefined
-  const { event, refused } = droppedCards(arrangeContext(), heldOf(moved), { interaction: interactionLaid.value, timing: timingLaid.value })
+  const { event, refused } = droppedCards(arrangeContext(), held, { interaction: interactionLaid.value, timing: timingLaid.value })
   if (event) dispatch(event)
   else if (refused) showError(refused)
   // Also when nothing moved in the model (a refused place): the card goes back to where it is.
@@ -2522,7 +2510,7 @@ function moveByKey(id: string, by: Point) {
   // Shown there first, as a drag has them: the frames around them are where the hand takes them.
   const places = new Map([...held.map(({ id, at }) => [id, at] as const), ...notesAlong(view.value, held)])
   nodes.value = nodes.value.map((node) => (places.has(node.id) ? { ...node, position: places.get(node.id)! } : node))
-  onNodeDragStop({ nodes: nodes.value.filter((node) => moving.has(node.id)) } as unknown as NodeDragEvent)
+  onDropped(held)
 }
 
 // Resizing (J68): a corner or side of the selected card was pulled and let go (canvas/cardResize.ts).
@@ -3459,10 +3447,6 @@ const FINGER_TARGETS = [
 ].join(', ')
 const selectionBar = useTemplateRef<HTMLElement>('selectionBar')
 const canvasRoot = useTemplateRef<HTMLElement>('canvasRoot')
-// What a screen reader is told of the keys on a card (Vue Flow's description, which said the arrow
-// keys move it); both of its texts, as it shows one or the other.
-const CARD_KEY_TEXT = 'The arrow keys go to the next card that way; Shift and an arrow key move this one. Enter opens it, Space selects it, Tab goes on.'
-const CARD_KEYS = { 'node.a11yDescription.default': CARD_KEY_TEXT, 'node.a11yDescription.keyboardDisabled': CARD_KEY_TEXT }
 // The keyboard on the canvas (J174): the cards one stop with the arrow keys between them, Shift and
 // an arrow key to move one, Tab into the bar over a selected card, the lines the next stop.
 const canvasKeys = useCanvasKeys({
@@ -4713,7 +4697,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         aria-label="Diagram canvas"
         :aria-busy="arranging !== undefined || travelling || linesToCome"
         @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
-        @pointerdown.capture="(event: PointerEvent) => (onBandEnd(), onPickPress(event))"
+        @pointerdown.capture="onCanvasPointerDown"
         @pointerover="onCanvasPointerOver"
         @pointermove="onCanvasPointerMove"
         @pointerleave="onCanvasPointerLeave"
@@ -4721,41 +4705,28 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @focusin="canvasKeys.onFocusIn"
         @keydown.capture="canvasKeys.onKeyDown"
       >
-        <!-- Vue Flow, or the canvas that paints the view's picture, which takes of all this the cards and the zoom. -->
+        <!-- Vue Flow, or the canvas that paints the view's picture (canvas/editorCanvas.ts). -->
         <component
-          :is="painted ? DisplayCanvas : VueFlow"
-          v-bind="painting ? { picture: painting, handle: handleToRead, icon: iconPictures.url, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, onGroupPress: selectGroup, onPick: pickPiece } : {}"
+          :is="painted ? DisplayCanvas : FlowCanvas"
+          v-bind="painting ? { picture: painting, handle: handleToRead, icon: iconPictures.url, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, onPick: pickPiece } : {}"
           v-model:nodes="nodes"
           :edges="edges"
-          :node-types="nodeTypes"
-          :edge-types="edgeTypes"
+          :frozen="frozen"
+          :still="comments.placing.value"
+          :several="selectSeveral"
           :min-zoom="narrow ? MIN_ZOOM_NARROW : MIN_ZOOM"
           :max-zoom="MAX_ZOOM"
-          pan-on-scroll
-          :zoom-on-scroll="false"
-          :zoom-on-double-click="false"
-          :delete-key-code="null"
-          :multi-selection-key-code="selectSeveral || ALSO_SELECT"
-          :edges-focusable="false"
-          :aria-label-config="CARD_KEYS"
-          snap-to-grid
-          :snap-grid="[SNAP_GRID, SNAP_GRID]"
-          :nodes-draggable="!frozen && !comments.placing.value"
-          :nodes-connectable="!frozen"
-          :pro-options="{ hideAttribution: true }"
           @connect="onConnect"
-          @edges-change="onEdgesChange"
-          @pane-click="letGoOfItems"
-          @selection-start="onBandStart"
-          @selection-end="onBandEnd"
-          @pane-context-menu="(event: MouseEvent) => (event.preventDefault(), quickMenuCard = undefined, frozen || (quickMenuAt = { x: event.clientX, y: event.clientY }))"
-          @node-context-menu="onNodeContextMenu"
-          @node-drag="onNodeDrag"
-          @node-drag-stop="onNodeDragStop"
+          @line="onLine"
+          @frame="selectGroup"
+          @ground="letGoOfItems"
+          @band="onBand"
+          @menu="openQuickMenu"
+          @held="onHeld"
+          @dropped="onDropped"
         >
           <!-- After the cards: the way on to the lines (J37). It never keeps the focus. -->
           <span v-if="edges.some((edge) => edge.focusable)" :[LINES_STOP]="''" tabindex="0" class="sr-only" aria-label="Lines" @focus="enterLines" />
-          <Background v-if="!painted" variant="dots" :gap="24" :size="1.5" />
           <!-- The minimap: the whole diagram small, with the part on screen marked. Dragging in it
                moves the view, the wheel over it zooms. Not on an empty diagram, not on a phone
                (no room) nor under 500 px high (a phone held sideways: a quarter of the canvas, J158), and
@@ -5018,7 +4989,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           />
           <!-- The fills of frames (J86), under the connectors and the cards: the frames themselves
                are in the label layer, over the cards, where a strong fill would hide them. -->
-          <template #zoom-pane>
+          <template #under>
             <div class="pointer-events-none absolute top-0 left-0 -z-1">
               <div
                 v-for="frame in groupFrames.filter((each) => each.opacity !== undefined)"
@@ -5036,10 +5007,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               />
             </div>
           </template>
-          <!-- The label layer moves and zooms with the diagram, which the preview must too. Its
-               own wrapper is hidden: only the teleported outline shows. -->
-          <div v-if="!painted" class="hidden">
-            <EdgeLabelRenderer>
+          <!-- What lies over the cards and lines, and moves and zooms with them. -->
+          <template #over>
               <!-- From each sticky note stuck on a card to that card (J69): dashed, a dot at the card. -->
               <svg v-if="tethers.length > 0" class="pointer-events-none absolute top-0 left-0 size-px overflow-visible" aria-hidden="true">
                 <g v-for="line in tethers" :key="line.note" data-testid="note-tether">
@@ -5375,8 +5344,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   height: `${cardSize(view, drag.id).height}px`,
                 }"
               />
-            </EdgeLabelRenderer>
-          </div>
+          </template>
         </component>
       </div>
 

@@ -51,6 +51,8 @@ const OWN_PICTURE = /^data:image\//
 /** A number as short as SVG needs it. */
 export const svgNumber = (value: number) => String(Math.round(value * 100) / 100)
 const n = svgNumber
+/** An opacity to a thousandth: a hundredth is two or three of the 255 shades, and grounds and shadows lie over each other. */
+const share = (value: number) => String(Math.round(value * 1000) / 1000)
 
 /** A colour of the display list in the light theme. */
 export function lightColour(paint: Paint): string {
@@ -68,14 +70,14 @@ const said = <T>(name: string, value: T | undefined, as: (value: T) => string = 
 /** An item's look as SVG's attributes. */
 const lookOf = (look: Look, pen: Pen): Attributes => [
   ...said('fill', look.fill, pen.colour),
-  ...said('fill-opacity', look.fillOpacity, n),
+  ...said('fill-opacity', look.fillOpacity, share),
   ...said('stroke', look.stroke, pen.colour),
-  ...said('stroke-opacity', look.strokeOpacity, n),
+  ...said('stroke-opacity', look.strokeOpacity, share),
   ...said('stroke-width', look.strokeWidth, n),
   ...said('stroke-dasharray', look.dash),
   ...said('stroke-linecap', look.cap),
   ...said('stroke-linejoin', look.join),
-  ...said('opacity', look.opacity, n),
+  ...said('opacity', look.opacity, share),
 ]
 
 const moved = (at: { x: number; y: number } | undefined, scale?: number): Attributes =>

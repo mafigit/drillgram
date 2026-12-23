@@ -132,6 +132,12 @@ fn n(value: f64) -> String {
     crate::js::number_string(crate::js::round(value * 100.0) / 100.0)
 }
 
+/// `share`: an opacity to a thousandth, as the web writes it: a hundredth is two or three of the 255
+/// shades, and grounds and shadows lie over each other.
+fn share(value: f64) -> String {
+    crate::js::number_string(crate::js::round(value * 1000.0) / 1000.0)
+}
+
 /// `colourOf`: a colour of the display list in the light theme.
 fn colour_of(paint: &Paint) -> Result<String, Fault> {
     let found = match paint {
@@ -179,13 +185,13 @@ fn look_of(item: &Item) -> Result<String, Fault> {
         look += &format!(r#" fill="{}""#, colour_of(fill)?);
     }
     if let Some(v) = item.fill_opacity {
-        look += &format!(r#" fill-opacity="{}""#, n(v));
+        look += &format!(r#" fill-opacity="{}""#, share(v));
     }
     if let Some(stroke) = &item.stroke {
         look += &format!(r#" stroke="{}""#, colour_of(stroke)?);
     }
     if let Some(v) = item.stroke_opacity {
-        look += &format!(r#" stroke-opacity="{}""#, n(v));
+        look += &format!(r#" stroke-opacity="{}""#, share(v));
     }
     if let Some(v) = item.stroke_width {
         look += &format!(r#" stroke-width="{}""#, n(v));
@@ -200,7 +206,7 @@ fn look_of(item: &Item) -> Result<String, Fault> {
         look += &format!(r#" stroke-linejoin="{join}""#);
     }
     if let Some(v) = item.opacity {
-        look += &format!(r#" opacity="{}""#, n(v));
+        look += &format!(r#" opacity="{}""#, share(v));
     }
     Ok(look)
 }

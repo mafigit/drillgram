@@ -5,7 +5,8 @@ import { CORPUS_MEASURE } from '../../../scene/__tests__/corpusMeasure'
 import { itemsIn, workspaceOf } from '../../../scene/__tests__/pictureCases'
 import type { Picture, Piece } from '../../../scene/picture'
 
-vi.mock('../../../export/measurer', () => ({ facesReady: () => true, measureNow: () => CORPUS_MEASURE }))
+const fonts = vi.hoisted(() => ({ ready: true, load: () => Promise.resolve() }))
+vi.mock('../../../export/measurer', () => ({ facesReady: () => fonts.ready, measureNow: () => CORPUS_MEASURE, measurer: () => fonts.load().then(() => CORPUS_MEASURE) }))
 
 // The picture a page keeps for its canvas (livePicture.ts), as the core keeps one.
 const piece = (id: string, x = 0, text = id): Piece => ({ id, of: 'card', box: { x, y: 0, width: 100, height: 50 }, items: [{ type: 'text', x, y: 0, text, font: { size: 10 }, width: 60 }] })
@@ -55,5 +56,19 @@ describe('the picture a page keeps', () => {
     const input = { reader: { hidden: new Set<string>(), notesHidden: false }, labelSize: () => ({ width: 0, height: 0 }), routes: new Map(), frameRoutes: new Map(), decisions: new Map(), iconTitle: (name: string) => name }
     const drawn = pageDraws(ws, ROOT_VIEW_ID, input, (name) => (name === 'there' ? 'there.svg' : undefined)) as Picture
     expect(drawn.pieces.flatMap(({ items }) => [...itemsIn(items)]).flatMap(({ item }) => (item.type === 'image' ? [item.icon] : []))).toEqual(['there'])
+  })
+  it('waits for the fonts of the page, and is drawn in what there is where they do not come', async () => {
+    const ws = openView(workspaceOf([{ id: 'a', kind: 'box', name: 'A' }]), ROOT_VIEW_ID)
+    const input = { reader: { hidden: new Set<string>(), notesHidden: false }, labelSize: () => ({ width: 0, height: 0 }), routes: new Map(), frameRoutes: new Map(), decisions: new Map(), iconTitle: (name: string) => name }
+    const drawn = () => pageDraws(ws, ROOT_VIEW_ID, input, () => undefined)
+    const ready = drawn()
+    fonts.ready = false
+    for (const load of [() => Promise.resolve(), () => Promise.reject(new DOMException('A network error occurred.', 'NetworkError'))]) {
+      fonts.load = load
+      const later = drawn()
+      expect(later).toBeInstanceOf(Promise)
+      expect(await later).toEqual(ready)
+    }
+    fonts.ready = true
   })
 })

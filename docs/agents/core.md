@@ -121,7 +121,7 @@ some 3 s, so it would have to be made with the build.
 ### What a canvas needs, after the diagram is drawn
 
 Behind `VITE_CORE_CANVAS=1`, beside `VITE_CORE_LOG` and free of it: off in every build that ships and
-in `e2e/serve`, on in `e2e/serve-browser`, for J189. Such a build holds the canvas build too
+in `e2e/serve`, on in `e2e/serve-browser`, and in the projects of the canvas that paints, for J189. Such a build holds the canvas build too
 ([Three builds](#three-builds)), and so does a viewer built with it. With `VITE_CORE_LOG` the open log
 goes on in it once it is there. With `VITE_DISPLAY_CANVAS=1` as well, the canvas that paints takes its
 picture ([below](#the-picture-of-a-live-canvas-116-119)) and a session from it: the editor is on it, and
@@ -130,7 +130,9 @@ cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas
 - **`src/lib/coreCanvas.ts`**: `startCanvas(log)`, called by `OpenWorkspace.vue` once it is there, waits
   until the diagram is painted, the page loaded and the browser quiet (`afterDrawn` in
   `lib/afterFirstLoad.ts`), then for a network, and fetches the file behind whatever else is fetched
-  (`priority: 'low'`), once for the page. `canvasThere()` gives a promise of the core (`CanvasCore`),
+  (`priority: 'low'`), once for the page. The canvas that paints comes after the editor, and its picture
+  after the fonts of the page: there it waits until that one says so (`isDrawn` and `drawn` of
+  `onCanvas.ts`). `canvasThere()` gives a promise of the core (`CanvasCore`),
   for who cannot wait for that; `canvasState` says how far it is.
 - **`src/lib/onCanvas.ts`: the open log in it**, so that one core has the log, a session and the
   pictures. `store.canvas` (in a build with both flags) has `place`, a ref: `{ core, log, take }` once the

@@ -6368,6 +6368,7 @@ Test: `apps/web/e2e/j188-static-fonts.spec.ts`
 2. Add a piece of code (J46): "Add shape", "Code", "Add Go", the text "Total Money", a line `---`
    and "Place() error", the title "Order".
 3. Export the diagram as SVG.
+4. Open a diagram whose fonts do not come.
 
 Expected: every text of the page is drawn in the static instances of Geist and Geist Mono that
 the core measures text with (#118), never in the variable font, which the page no longer
@@ -6377,7 +6378,8 @@ weight the core has (Geist at 400, 500 and 600, Geist Mono at 400 and 600) under
 `unicode-range`, and the faces the cards use have loaded. In Chromium and WebKit a text is as
 wide in the page as the core says, in every role at every weight (within 0.15 px:
 `packages/core/js/__tests__/textBrowser.spec.ts`). The SVG names the same families and carries
-the faces its texts use, as woff2 inside the file: Latin alone for a diagram written in Latin.
+the faces its texts use, as woff2 inside the file: Latin alone for a diagram written in Latin. Without
+its fonts the diagram is drawn in one of the machine's, with no error of the page.
 
 ## J189 The core arrives with the app
 
@@ -6402,7 +6404,8 @@ A workspace opens on the core in Rust, once that has loaded
 7. Without a server: add a person and reload without a network. Break the core in the browser's copy
    and reload, then again without a network. Update the site, every file under a new name, and
    reload; then reload without a network.
-8. Without a server (that build holds the core's part for a canvas too, `VITE_CORE_CANVAS`): open a
+8. In a build that holds the core's part for a canvas too (`VITE_CORE_CANVAS`: that without a server, and
+   those of the canvas that paints): open a
    workspace with a card by its address, then from Home. Another time that part does not come. And
    once more: add a card while that part is on its way, another as it comes, a third after it, undo
    and redo; then break it, add a fourth, undo, redo, and reload.

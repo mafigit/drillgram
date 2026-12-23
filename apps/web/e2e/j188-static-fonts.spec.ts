@@ -70,3 +70,15 @@ test('J188 A card and its code text are drawn in the static Geist and Geist Mono
   expect(unquoted(families['Total Money']!.split(',')[0]!)).toBe('Geist Mono Static')
   expect(consoleErrors).toEqual([])
 })
+
+test('J188 A diagram whose fonts do not come is drawn in a font of the machine', async ({ editor, page, context, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Container', 'Shop')
+  await context.route(/\.woff2(\?.*)?$/, (route) => route.abort())
+  // Nor does the core for a canvas, which would draw it with fonts of its own.
+  await context.route(/drillgram_canvas-[^/]+\.wasm/, (route) => route.abort())
+  await page.reload()
+  await expect(editor.element('Shop')).toBeVisible()
+  // The browser says of each file that it did not come; the page has no error of its own.
+  expect(consoleErrors.filter((text) => !text.startsWith('Failed to load resource'))).toEqual([])
+})

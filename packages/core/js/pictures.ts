@@ -67,6 +67,22 @@ export interface PictureHit {
   frame?: string
 }
 
+/** What is in sight where the canvas itself has put the view: far out labels stay clear of its edge and of what covers it, as far as they can. */
+export interface PictureSight {
+  /** The zoom that view has. */
+  zoom: number
+  /** What of the diagram shows, clear of what stands at the canvas's edges. */
+  part: CanvasBox
+  /** What stands over it. */
+  panels: readonly CanvasBox[]
+}
+
+/** Lines whose labels say all they can: a selected card's, which come first and lie on no other, and the one pointed at or chosen. */
+export interface PictureLit {
+  lines: readonly string[]
+  pointed: readonly string[]
+}
+
 /** Cards held by a hand, and the picture they are held on. */
 export interface PictureHeld extends ClientWidthsGiven {
   handle: number
@@ -109,12 +125,27 @@ export interface CorePictures {
    * The pieces of a kept picture that paint in an area, of those ids, from back to front, as they are
    * drawn at the zoom (1 where unsaid). `holds`: the zooms they are drawn so for, `from` one on and
    * below `to`; a piece's `as` says how it is drawn where that is another way than near, so that a
-   * painter paints that anew at another zoom which says something else, and nothing more.
+   * painter paints that anew at another zoom which says something else, and nothing more. `sight`: the
+   * canvas itself has put the view there (`PictureSight`); it holds until another is said.
+   *
+   * Far out names and labels are drawn larger, a label where it has found room. Some are looked at in
+   * one call: with `more` there are others (`rest`), and a line whose label is one of them says so
+   * (`soon`): a painter leaves it as it is painted until it comes. `measure`: for a run of text a name
+   * is cut in there and `keep` had no width for; without one that throws.
    */
-  pieces(handle: number, which?: { area?: CanvasBox; ids?: readonly string[] }, zoom?: number): { level: PictureLevel; holds: { from: number; to?: number }; pieces: unknown[] }
+  pieces(handle: number, which?: { area?: CanvasBox; ids?: readonly string[]; sight?: PictureSight }, zoom?: number, measure?: ClientMeasure): { level: PictureLevel; holds: { from: number; to?: number }; pieces: unknown[]; more?: boolean }
+  /** Some of the labels `pieces` left for later, as their lines are drawn now: ask again for as long as there is more. */
+  rest(handle: number, measure?: ClientMeasure): { pieces: unknown[]; more: boolean }
+  /**
+   * Lights these lines and no others, by the ids of their pieces: far out their labels say all they
+   * can, as large as the zoom asks for, and those in their way wait. The pieces that are drawn another
+   * way for that, or for those lit before.
+   */
+  light(handle: number, lit: PictureLit, zoom: number, measure?: ClientMeasure): unknown[]
   /**
    * What lies at a point of the view: what has a ground there, the topmost first, else the nearest line
-   * no further off than 10 px of the diagram, for a finger 12 px of the screen where that is more.
+   * no further off than 10 px of the diagram, for a finger 12 px of the screen where that is more. At
+   * a zoom far out a thing is as large as `pieces` last gave it there.
    */
   hit(handle: number, at: CanvasPoint, how?: { zoom?: number; finger?: boolean }): PictureHit
   /**

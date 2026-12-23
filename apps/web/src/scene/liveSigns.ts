@@ -34,16 +34,21 @@ export function kindChip(card: SceneCard): { room: number; at: (left: number, mi
 /** `.card-open` in assets/main.css: a button of 24 px in the card's top left corner, 4 px within its border, its picture 55 % of it, and the dot of what has parts. */
 const OPEN = { from: 5, size: 24, icon: 0.55, dot: 6, dotFrom: 2 }
 
+/** Whether a card opens: not what has no inside, nor a state's sign (J105). */
+export const opens = (card: SceneCard): boolean => card.opens === true && card.uml?.metaclass !== 'Pseudostate' && card.uml?.metaclass !== 'FinalState'
+
+/** What the sign says that opens a card. */
+export const openSaid = ({ name, parts = 0 }: SceneCard): string => (parts === 0 ? `Open ${name}` : `Open ${name}, ${parts} ${parts === 1 ? 'part' : 'parts'}`)
+
 /**
  * Where a card opens: a magnifier, or a square in a square with a dot where there are parts
- * inside, its words as its title. None on what has no inside, nor on a state's sign (J105).
+ * inside, its words as its title. `badge`: on a round ground of its own, with a line so thick.
  */
-export function openSign(card: SceneCard): DisplayItem[] {
-  if (!card.opens || card.uml?.metaclass === 'Pseudostate' || card.uml?.metaclass === 'FinalState') return []
+export function openSign(card: SceneCard, { x, y, size } = { x: card.x + OPEN.from, y: card.y + OPEN.from, size: OPEN.size }, badge?: number): DisplayItem[] {
+  if (!opens(card)) return []
   const parts = card.parts ?? 0
   const colour = parts > 0 ? token('foreground') : card.fill ? token('note-ink') : MUTED
-  const [x, y] = [card.x + OPEN.from, card.y + OPEN.from]
-  const pad = (OPEN.size * (1 - OPEN.icon)) / 2
+  const pad = (size * (1 - OPEN.icon)) / 2
   const icon: DisplayItem[] =
     parts > 0
       ? [
@@ -54,14 +59,16 @@ export function openSign(card: SceneCard): DisplayItem[] {
           { type: 'circle', cx: 11, cy: 11, r: 8 },
           { type: 'path', d: 'M21 21L16.65 16.65M11 8V14M8 11H14' },
         ]
-  const dot = OPEN.size - OPEN.dotFrom - OPEN.dot / 2
+  const dot = ((OPEN.size - OPEN.dotFrom - OPEN.dot / 2) / OPEN.size) * size
+  const middle = { cx: x + size / 2, cy: y + size / 2 }
   return [
     group(
       [
-        group(icon, { at: { x: x + pad, y: y + pad }, scale: (OPEN.size * OPEN.icon) / 24, fill: 'none', stroke: colour, strokeWidth: 2, cap: 'round', join: 'round' }),
-        ...(parts > 0 ? [{ type: 'circle', cx: x + dot, cy: y + dot, r: OPEN.dot / 2, fill: colour } satisfies DisplayItem] : []),
+        ...(badge === undefined ? [] : [{ type: 'circle', ...middle, r: size / 2, fill: token('card'), stroke: colour, strokeWidth: badge } satisfies DisplayItem, { type: 'circle', ...middle, r: size / 2, fill: colour, fillOpacity: 0.08 } satisfies DisplayItem]),
+        group(icon, { at: { x: x + pad, y: y + pad }, scale: (size * OPEN.icon) / 24, fill: 'none', stroke: colour, strokeWidth: 2, cap: 'round', join: 'round' }),
+        ...(parts > 0 ? [{ type: 'circle', cx: x + dot, cy: y + dot, r: (OPEN.dot / OPEN.size / 2) * size, fill: colour } satisfies DisplayItem] : []),
       ],
-      { part: 'open', title: parts === 0 ? `Open ${card.name}` : `Open ${card.name}, ${parts} ${parts === 1 ? 'part' : 'parts'}` },
+      { part: 'open', title: openSaid(card) },
     ),
   ]
 }
@@ -116,7 +123,7 @@ export function keptAsDrawn(card: SceneCard, drawing: SvgDrawing, options: Drawi
     // Measured at 11 px and as much wider: a width grows with its font.
     return lines.map((line): DisplayItem => ({ type: 'text', part: 'text', x, y: line.y, text: line.text, font: { size: part.size }, anchor, fill: drawnColour(part.colour ?? 'currentColor'), width: (options.measure(line.text, FONT.description) / 11) * part.size, ...pale }))
   })
-  const type = cardType(card)
+  const type = options.live?.far ? '' : cardType(card)
   return [
     group([
       { type: 'rect', x: card.x - 3, y: card.y - 3, width: card.width + 6, height: card.height + 6, r: 9, fill: 'none', stroke: KEPT, strokeWidth: 2, dash: '6 4' },

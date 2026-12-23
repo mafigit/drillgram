@@ -266,7 +266,7 @@ import BoxFrameMenu from './canvas/BoxFrameMenu.vue'
 import DragMarks from './canvas/DragMarks.vue'
 import FrameTools from './canvas/FrameTools.vue'
 import type { CanvasMoves, CanvasPick, CanvasSeen, CanvasTold, IconTold } from './canvas/editorCanvas'
-import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LABEL_SELECTOR, LINE_SELECTOR, LIT_LABEL_SELECTOR, cardOf } from './canvas/things'
+import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LABEL_SELECTOR, LINE_SELECTOR, LIT_LABEL_SELECTOR, cardOf, otherNames } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
 import { movedWords } from './canvas/movedWords'
@@ -1796,12 +1796,16 @@ function onBand(drawn: boolean) {
 // the names as a selected card's are. Not a finger, whose tap leaves no pointer behind: a tapped
 // line is chosen. The line under the pointer, or none, as the pointer moves over the canvas.
 const pointedLine = ref<string>()
+/** A line to the frame, on the canvas that paints a picture: by its piece there. */
+const pointedPick = ref<string>()
 // Nor the line under a pointer that rests where it was as the view moved (CanvasControls.vue
 // `resting`, #78): the browser says the pointer is over a line the view brought under it.
 const pointerResting = ref(false)
 function onCanvasPointerOver(event: PointerEvent) {
   if (event.pointerType === 'touch') return
-  pointedLine.value = (event.target as Element).closest?.(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
+  const line = (event.target as Element).closest?.(LINE_SELECTOR)
+  pointedLine.value = line?.getAttribute('data-id') ?? undefined
+  pointedPick.value = line?.getAttribute('data-pick') ?? undefined
 }
 watch(viewId, () => (chosenLine.value = pointedFrameLine.value = pointedLine.value = undefined))
 
@@ -3379,7 +3383,7 @@ function onCanvasPointerMove(event: PointerEvent) {
 function onCanvasPointerLeave() {
   cancelAnimationFrame(framePointing)
   framePointing = 0
-  pointedLine.value = pointedFrame.value = undefined
+  pointedLine.value = pointedPick.value = pointedFrame.value = undefined
 }
 onBeforeUnmount(() => cancelAnimationFrame(framePointing))
 /** The frames whose × is to be seen. */
@@ -3422,8 +3426,8 @@ const soleCard = computed(() => {
  * over it says of each, the card at its other end first ("To Recommendations: Gets suggestions from [gRPC]").
  */
 function linesWaiting(card: string): string[] {
-  const waiting = litPlaces.value?.waiting
-  if (!waiting?.size) return []
+  const waiting = painted ? paintedWaiting.value : litPlaces.value?.waiting
+  if (!waiting?.size || flowView.value || communicationView.value) return []
   const name = (id: string) => workspace.value.model.objects.find((object) => object.id === id)?.name ?? ''
   // Its lines to the opened box's frame too (#72): the box is at their other end.
   const box = boundary.value?.name ?? ''
@@ -3625,8 +3629,8 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
       panels,
       room,
       names: () =>
-        [...canvas.querySelectorAll(`${CARD_SELECTOR} [data-card-name]`)]
-          .filter((name) => !card.contains(name) && name.checkVisibility({ visibilityProperty: true }))
+        otherNames(canvas, card)
+          .filter((name) => name.checkVisibility({ visibilityProperty: true }))
           .flatMap((name) => {
             const range = document.createRange()
             range.selectNodeContents(name)
@@ -4282,8 +4286,11 @@ const paintedMarks = computed(() => {
   const line = playedLine.value
   const played = sequence.value ? line : undefined
   const [steps, on] = [view.value.flow?.steps ?? [], playing.value]
+  // As `pointedPlaces`: one under a pointer that rests while the view moves is not pointed at.
+  const pointed = pointerResting.value ? undefined : pointedLine.value !== undefined ? `line:${pointedLine.value}` : pointedPick.value
   return {
     chosen,
+    pointed: [pointed, frameLine && chosen].filter((id) => id !== undefined),
     current: played ? `message:${steps[on!]!.id}` : line && `line:${line.id}`,
     faded: new Set(played ? [...steps.filter((_, at) => at !== on).map(({ id }) => `message:${id}`), ...sequence.value!.lifelines.filter(({ id }) => id !== played.from && id !== played.to).map(({ id }) => `lifeline:${id}`)] : []),
   }
@@ -4293,6 +4300,12 @@ const paintedMoves = computed((): CanvasMoves | undefined => {
   if (arranging.value) return { how: arranging.value, by: 'arrange', cards: arrangedCards.value }
   return travelling.value ? { how: 'gliding', by: 'history' } : undefined
 })
+/** The lit lines whose labels that canvas has no room for far out, by their own ids, as `litPlaces` has them. */
+const paintedWaiting = shallowRef<ReadonlySet<string>>(new Set())
+function onPaintedWaiting(pieces: ReadonlySet<string>) {
+  const ids = [...links.value.filter(({ id }) => pieces.has(`line:${id}`)).map(({ id }) => id), ...boundaryLinks.value.filter(({ key }) => pieces.has(`frameLine:${key}`)).map(({ key }) => frameLabelId(key))]
+  if (ids.length !== paintedWaiting.value.size || !ids.every((id) => paintedWaiting.value.has(id))) paintedWaiting.value = new Set(ids)
+}
 /** A press on the painted canvas that does more than select (`CanvasPick`). */
 function onPick({ id, of, thing, part, twice, at }: CanvasPick) {
   if (thing !== undefined && (part === 'open' || twice === 'open')) canvasActions.open(thing)
@@ -4773,6 +4786,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @menu="openQuickMenu"
           @pick="onPick"
           @lands="(card: Placed | undefined) => (drag = card)"
+          @settled="selectionBarFor = ''"
+          @waiting="onPaintedWaiting"
           @refused="showError"
           @held="onHeld"
           @dropped="onDropped"

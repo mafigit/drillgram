@@ -4,6 +4,8 @@ import { measureNow } from '../../export/measurer'
 import { changed, changesOf } from '../../scene/changes'
 import type { Changes } from '../../scene/changes'
 import type { Arrowhead } from '../../scene/display'
+import { UNLIT } from '../../scene/farPlaces'
+import type { Lit, Sight } from '../../scene/farPlaces'
 import type { Box, Picture, Piece } from '../../scene/picture'
 import { MONO, SANS } from '../../scene/text'
 import { PagePicture, same } from './livePicture'
@@ -25,6 +27,7 @@ export function pageMeasure({ text }: Pick<CanvasCore, 'text'>): ClientMeasure {
 interface CoreKept {
   core: CanvasCore
   handle: number
+  measure: ClientMeasure
 }
 
 export class ViewPicture implements LivePicture {
@@ -37,6 +40,9 @@ export class ViewPicture implements LivePicture {
   private news?: PictureChanged
   /** What became of the pieces nobody said in one go: it is found out by comparing them all. */
   private compare = false
+  /** What the canvas has put in sight, and which lines are lit, whoever draws. */
+  private sight?: Sight
+  private lit = UNLIT
 
   /** The page drew it. */
   show(picture: Picture): void {
@@ -50,7 +56,13 @@ export class ViewPicture implements LivePicture {
   keptBy(core: CanvasCore, news: PictureChanged): void {
     // Of a new one it says that all is new; and what it said before was not looked at yet.
     this.compare ||= this.kept?.handle !== news.handle || this.news !== undefined
-    this.kept = { core, handle: news.handle }
+    const another = this.kept?.handle !== news.handle || this.kept.core !== core
+    if (another) {
+      const measure = this.kept?.core === core ? this.kept.measure : pageMeasure(core)
+      this.kept = { core, handle: news.handle, measure }
+      // A new one knows of none; near there is nothing to draw for it.
+      core.pictures.light(news.handle, this.lit, 1, measure)
+    }
     this.news = news
     this.edition.value = {}
   }
@@ -78,14 +90,33 @@ export class ViewPicture implements LivePicture {
   }
 
   pieces(area: Box, zoom: number): Drawn {
+    const { kept, sight } = this
+    return kept ? (kept.core.pictures.pieces(kept.handle, { area, ...(sight && { sight }) }, zoom, kept.measure) as Drawn) : this.page.pieces(area, zoom)
+  }
+
+  rest(): { pieces: readonly Piece[]; more: boolean } {
     const { kept } = this
-    return kept ? (kept.core.pictures.pieces(kept.handle, { area }, zoom) as Drawn) : this.page.pieces(area, zoom)
+    return kept ? (kept.core.pictures.rest(kept.handle, kept.measure) as { pieces: Piece[]; more: boolean }) : this.page.rest()
+  }
+
+  see(sight: Sight): void {
+    this.sight = sight
+    this.page.see(sight)
+  }
+
+  light(lit: Lit, zoom: number): readonly Piece[] {
+    const { kept } = this
+    this.lit = lit
+    // The page is told too: it draws again where the core breaks.
+    if (!kept) return this.page.light(lit, zoom)
+    this.page.light(lit, 1)
+    return kept.core.pictures.light(kept.handle, lit, zoom, kept.measure) as Piece[]
   }
 
   /** These pieces, of whatever part of the view, from back to front, as they are drawn at this zoom. */
   only(ids: readonly string[], zoom: number): readonly Piece[] {
     const { kept } = this
-    if (kept) return kept.core.pictures.pieces(kept.handle, { ids }, zoom).pieces as Piece[]
+    if (kept) return kept.core.pictures.pieces(kept.handle, { ids }, zoom, kept.measure).pieces as Piece[]
     return this.page.only(ids, zoom)
   }
 

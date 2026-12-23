@@ -1,6 +1,7 @@
 import type { ElementKind } from '@drillgram/model'
 import type { Colour } from '../export/palette'
 import type { DisplayItem, Measure, Paint, Part, RunLink } from './display'
+import type { Far } from './levels'
 import { MONO, SANS, baseline } from './text'
 import type { Cut } from './text'
 
@@ -28,6 +29,8 @@ export interface LiveOptions {
   iconRatio?: (name: string) => number | undefined
   /** A UML node drawn as a card (drawing.ts): its look says what it is, not a sign of its kind before its type. */
   kindless?: true
+  /** Far out: how large what is read is drawn there (levels.ts, farCard.ts). */
+  far?: Far
 }
 
 /** The options as the painters below take them. */

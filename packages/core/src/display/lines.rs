@@ -7,19 +7,22 @@ use serde_json::Value;
 
 use crate::boxes::LINE_COLOURS;
 use crate::js::value_string;
+use crate::model::{Point, Size};
 use crate::scene::frames::Boundary;
 use crate::scene::geometry::js_max;
 use crate::scene::{Scene, SceneConnector, SceneEnclosing, SceneGroup};
 use crate::text::roles::Role;
 
 use super::cards::kind_icon;
+use super::frame_names::BoundaryName;
 use super::signs::{
     LabelBox, assembly_sign, sysml_dashed, sysml_ends, sysml_flow_marks, truthy, uml_dashed,
     uml_ends,
 };
 use super::text::Cut;
 use super::{
-    Arrowhead, Bounds, Drawing, Item, MUTED, Paint, Tile, kind_token, text, text_cut, token,
+    Arrowhead, Bounds, Drawing, Item, MUTED, Measure, Paint, Tile, kind_token, text, text_cut,
+    token,
 };
 
 /// How each line style is dashed (`LINE_DASHES`, J85).
@@ -39,16 +42,25 @@ const LABEL_PAD_X: f64 = 6.0;
 const LABEL_HEIGHT: f64 = 22.0;
 const LABEL_RADIUS: f64 = 4.0;
 
-/// `labelBox`: where a connector's label stands, none for a line without one.
-fn label_box(connector: &SceneConnector, drawing: &Drawing) -> Option<LabelBox> {
+/// `labelDrawn`: how large a label is drawn at its own size.
+pub(super) fn label_drawn(said: &str, measure: Measure) -> Size {
+    Size {
+        width: measure(said, Role::Label) + 2.0 * LABEL_PAD_X,
+        height: LABEL_HEIGHT,
+    }
+}
+
+/// `labelBox`: where a connector's label stands, drawn so much larger; none for a line without one.
+fn label_box(connector: &SceneConnector, drawing: &Drawing, scale: f64) -> Option<LabelBox> {
     let label = connector.label.as_deref().filter(|l| !l.is_empty())?;
     let at = connector.label_at?;
-    let width = drawing.width(label, Role::Label) + 2.0 * LABEL_PAD_X;
+    let own = label_drawn(label, drawing.measure);
+    let (width, height) = (own.width * scale, own.height * scale);
     Some(LabelBox {
         x: at.x - width / 2.0,
-        y: at.y - LABEL_HEIGHT / 2.0,
+        y: at.y - height / 2.0,
         width,
-        height: LABEL_HEIGHT,
+        height,
     })
 }
 
@@ -71,7 +83,7 @@ pub(crate) fn grow_by_connector(bounds: &mut Bounds, c: &SceneConnector, drawing
             }
         }
     }
-    if let Some(b) = label_box(c, drawing) {
+    if let Some(b) = label_box(c, drawing, 1.0) {
         bounds.grow(b.x, b.y, b.width, b.height);
     }
 }
@@ -161,8 +173,9 @@ fn sysml_end_marks(sysml: &Value, c: &SceneConnector, colour: &Paint) -> Vec<Ite
     items
 }
 
-/// `connector`: a line as the canvas draws it, its ends, an assembly's ball and socket, its label.
-pub(crate) fn connector(c: &SceneConnector, drawing: &Drawing) -> Vec<Item> {
+/// `connector`: a line as the canvas draws it, its ends, an assembly's ball and socket, its label,
+/// `scale` times its size.
+pub(crate) fn connector(c: &SceneConnector, drawing: &Drawing, scale: f64) -> Vec<Item> {
     let to_frame = c.to_frame.unwrap_or(false);
     // To the frame (J40): not done yet, nothing wrong; in ink, dashed, with an open arrowhead.
     let colour = if to_frame {
@@ -209,7 +222,7 @@ pub(crate) fn connector(c: &SceneConnector, drawing: &Drawing) -> Vec<Item> {
         _ => {}
     }
     // An assembly connector (J109): a ball and a socket in the middle of its line, clear of its label.
-    let label = label_box(c, drawing);
+    let label = label_box(c, drawing, scale);
     let assembly = uml.is_some_and(|uml| {
         uml.get("metaclass").and_then(Value::as_str) == Some("Connector")
             && uml.get("kind").and_then(Value::as_str) == Some("assembly")
@@ -237,20 +250,14 @@ pub(crate) fn connector(c: &SceneConnector, drawing: &Drawing) -> Vec<Item> {
     items.push(
         Item::rect(b.x, b.y, b.width, b.height)
             .part("label")
-            .r(LABEL_RADIUS)
+            .r(LABEL_RADIUS * scale)
             .fill(token("canvas")),
     );
-    items.push(
-        text(
-            at.x,
-            at.y,
-            c.label.clone().unwrap_or_default(),
-            12.0,
-            500.0,
-            token("foreground"),
-        )
-        .part("label"),
-    );
+    let said = c.label.clone().unwrap_or_default();
+    let wide = (scale != 1.0).then(|| drawing.width(&said, Role::Label) * scale);
+    let mut said = text(at.x, at.y, said, 12.0 * scale, 500.0, token("foreground"));
+    said.width = wide;
+    items.push(said.part("label"));
     items
 }
 
@@ -266,26 +273,43 @@ fn frame_line(drawing: &Drawing) -> f64 {
     drawing.live.map_or(0.0, |_| FRAME_LINE)
 }
 
+/// `grown`: what stands on a frame drawn `scale` times as large, as if what is at `from` had gone to
+/// `to`.
+fn grown(items: Vec<Item>, scale: f64, from: Point, to: Point) -> Item {
+    let mut group = Item::group(items).at(to.x - scale * from.x, to.y - scale * from.y);
+    group.scale = Some(scale);
+    group
+}
+
 /// `boundary`: the boundary of the opened box: dashed, its kind's sign, its name and its kind.
-pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
+/// `name`: how large its name is far out and whether its kind has room beside it, or nothing where
+/// neither has.
+pub(crate) fn boundary(
+    frame: &Boundary,
+    drawing: &Drawing,
+    name: Option<BoundaryName>,
+) -> Vec<Item> {
     let line = frame_line(drawing);
     let colour = kind_token(&frame.kind);
     let name_width = drawing.width(&frame.name, Role::BoundaryName);
     let (x, y) = (frame.x + line + 20.0, frame.y + line + 28.0);
+    let around = Item::rect(
+        frame.x + 1.0,
+        frame.y + 1.0,
+        frame.width - 2.0,
+        frame.height - 2.0,
+    )
+    .r(22.0)
+    .fill(token("foreground"))
+    .fill_opacity(0.02)
+    .stroke(MUTED)
+    .stroke_opacity(0.45)
+    .stroke_width(2.0)
+    .dash("6 4");
+    let Some(shown) = name else {
+        return vec![around];
+    };
     let mut items = vec![
-        Item::rect(
-            frame.x + 1.0,
-            frame.y + 1.0,
-            frame.width - 2.0,
-            frame.height - 2.0,
-        )
-        .r(22.0)
-        .fill(token("foreground"))
-        .fill_opacity(0.02)
-        .stroke(MUTED)
-        .stroke_opacity(0.45)
-        .stroke_width(2.0)
-        .dash("6 4"),
         Item::rect(x, y - 12.0, 24.0, 24.0)
             .part("kind")
             .r(8.0)
@@ -303,20 +327,25 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
         .in_line(drawing.line(FRAME_NAME))
         .part("title")
         .anchor("start"),
-        text(
-            x + 32.0 + name_width + 8.0,
-            y,
-            frame.tag.clone(),
-            12.0,
-            400.0,
-            MUTED,
-        )
-        .in_line(drawing.line(FRAME_SMALL))
-        .part("type")
-        .anchor("start"),
     ];
+    if shown.kind {
+        items.push(
+            text(
+                x + 32.0 + name_width + 8.0,
+                y,
+                frame.tag.clone(),
+                12.0,
+                400.0,
+                MUTED,
+            )
+            .in_line(drawing.line(FRAME_SMALL))
+            .part("type")
+            .anchor("start"),
+        );
+    }
     // A deployment node's instance count after its kind (J84).
-    if let Some(instances) = frame.instances.as_deref().filter(|i| !i.is_empty()) {
+    let instances = frame.instances.as_deref().filter(|i| !i.is_empty());
+    if let Some(instances) = instances.filter(|_| shown.kind) {
         let count = text(
             x + 32.0 + name_width + 8.0 + drawing.width(&frame.tag, Role::Small) + 8.0,
             y,
@@ -333,6 +362,11 @@ pub(crate) fn boundary(frame: &Boundary, drawing: &Drawing) -> Vec<Item> {
             None => count,
         });
     }
+    if shown.scale != 1.0 {
+        let from = Point { x, y: y - 12.0 };
+        items = vec![grown(items, shown.scale, from, from)];
+    }
+    items.insert(0, around);
     items
 }
 
@@ -352,6 +386,7 @@ fn group_colour(frame: &SceneGroup) -> Option<Paint> {
 /// A group's name on the canvas (`.card-group` in assets/main.css): how far under the frame's line
 /// it starts, its lines and the room around them (`GROUP`).
 const GROUP_RADIUS: f64 = 18.0;
+const GROUP_LEFT: f64 = 6.0;
 const GROUP_TOP: f64 = 6.0;
 const GROUP_NAME: f64 = 15.0;
 const GROUP_TYPE: f64 = 12.5;
@@ -368,8 +403,9 @@ pub(crate) fn group_fill(frame: &SceneGroup) -> Option<Item> {
     Some(ground.fill_opacity(opacity / 100.0))
 }
 
-/// `groupFrame`: a group's frame as the canvas draws it (.card-group): dashed, its name at the top left.
-pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
+/// `groupFrame`: a group's frame as the canvas draws it (.card-group): dashed, its name at the top left;
+/// `far`: so many times as large, its button so far under the frame's line (`frame_names.rs`).
+pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing, far: Option<(f64, f64)>) -> Item {
     let live = drawing.live.is_some();
     let style = frame.style.as_ref();
     // A cloud's frame has its icon at the top left; the name stands after it.
@@ -441,7 +477,7 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
     let name = drawing.cut(&frame.name, room, Role::GroupName);
     let kind = frame.group_type.as_deref().filter(|t| !t.is_empty());
     let kind = kind.map(|kind| drawing.cut(&format!("[{kind}]"), room, Role::Inside));
-    let mut items = vec![outline];
+    let mut items = Vec::new();
     if let Some(icon) = icon {
         let (x, y) = (frame.x + edge + 6.0, frame.y + edge + 6.0);
         let mut image = Item::image(&icon, x, y, 24.0, 24.0).part("icon");
@@ -488,6 +524,14 @@ pub(crate) fn group_frame(frame: &SceneGroup, drawing: &Drawing) -> Item {
                 .anchor("start"),
         );
     }
+    if let Some((scale, top)) = far {
+        let at = |down: f64| Point {
+            x: frame.x + edge + GROUP_LEFT,
+            y: frame.y + edge + down,
+        };
+        items = vec![grown(items, scale, at(GROUP_TOP - GROUP_PAD_Y), at(top))];
+    }
+    items.insert(0, outline);
     Item::group(items).data("group", "")
 }
 

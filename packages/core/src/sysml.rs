@@ -63,10 +63,15 @@ pub fn port_name_outside(port: &ModelObject) -> bool {
 pub(crate) const PORT_NAME_CHARACTER: f64 = 6.6;
 const PORT_NAME_HEIGHT: f64 = 16.0;
 
+/// `outsideNameWidth`: about how wide the name of a port outside its box is, 4 px to spare.
+pub(crate) fn outside_name_width(title: &str) -> f64 {
+    (js::length(title) as f64 * PORT_NAME_CHARACTER).ceil() + 4.0
+}
+
 /// `outsideNameBox`: about where the name of a port drawn outside its box stands, beside the port
 /// on the side away from the box, as wide as its text with 4 px to spare.
 pub fn outside_name_box(owner: Rect, port: Rect, title: &str) -> Rect {
-    let width = (js::length(title) as f64 * PORT_NAME_CHARACTER).ceil() + 4.0;
+    let width = outside_name_width(title);
     let (x, y) = (port.x + port.width / 2.0, port.y + port.height / 2.0);
     let (x, y) = match uml::port_side(owner, port) {
         Side::Right => (port.x + port.width + 3.0, y - PORT_NAME_HEIGHT / 2.0),

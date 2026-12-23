@@ -11,10 +11,17 @@ export const CARD_SELECTOR = ':is(.vue-flow__node, .canvas-card)'
 /** What holds the cards. */
 export const CARDS_SELECTOR = ':is(.vue-flow__nodes, .canvas-cards)'
 export const LINE_SELECTOR = ':is(.vue-flow__edge, .canvas-line)'
-/** The label of a line, as large as it is seen and pressed. */
-export const LABEL_SELECTOR = ':is(.vue-flow__edge-textwrapper, .canvas-label-hit)'
-/** The labels brought out to be read, of the lines at a selected card. The canvas that paints does not mark them yet. */
-export const LIT_LABEL_SELECTOR = `.edge-label.is-lit ${LABEL_SELECTOR}`
+/** The label of a line, as large as it is seen and pressed: where a canvas paints it, far out elsewhere than its element stands. */
+export const LABEL_SELECTOR = ':is(.vue-flow__edge-textwrapper, .canvas-message .canvas-label-hit, .canvas-painting :is([data-of=line], [data-of=frameLine]) rect[data-part=label])'
+/** The labels brought out to be read, of the lines at a selected card. */
+export const LIT_LABEL_SELECTOR = `:is(.edge-label.is-lit, .is-far-labels .canvas-painting .is-flowing) ${LABEL_SELECTOR}`
+/** The letters of the names of cards, where they are seen. */
+const NAME_SELECTOR = ':is(.vue-flow__node [data-card-name], .canvas-painting [data-of=card] [data-part=title])'
+/** Those of all cards but this one. */
+export function otherNames(canvas: ParentNode, card: Element): Element[] {
+  const painted = card.getAttribute('data-for')
+  return [...canvas.querySelectorAll(NAME_SELECTOR)].filter((name) => (painted === null ? !card.contains(name) : name.closest('[data-piece]')?.getAttribute('data-piece') !== painted))
+}
 
 /** A card on the page, by its id. */
 export const cardOf = (id: string, within: ParentNode = document) => within.querySelector<HTMLElement>(`${CARD_SELECTOR}[data-id="${CSS.escape(id)}"]`) ?? undefined

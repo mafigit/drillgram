@@ -78,6 +78,8 @@ export interface CanvasMoves {
 export interface CanvasMarked {
   chosen?: string
   current?: string
+  /** What is pointed at or chosen of the lines: far out their labels say all they can. */
+  pointed?: readonly string[]
   faded: ReadonlySet<string>
 }
 /** What the page has of an icon: the URL of its picture, its title, how wide it is for its height. */
@@ -122,6 +124,10 @@ export interface CanvasTold {
   lands: [card: Placed | undefined]
   /** The canvas moved cards that were in a hand, or they stayed: where they stood before. The editor says it (movedWords.ts). */
   moved: [before: ReadonlyMap<string, Point>]
+  /** What is in sight is painted as it is at this zoom, after a step of it: names and labels may stand elsewhere. Vue Flow has them there at once. */
+  settled: []
+  /** The lit lines whose labels have no room far out, by the ids of their pieces: they wait. Vue Flow's canvas has them placed by the editor. */
+  waiting: [lines: ReadonlySet<string>]
   /** Why nothing came of what a hand did, in words. */
   refused: [why: string]
   /**

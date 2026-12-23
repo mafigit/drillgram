@@ -3,6 +3,8 @@
 //! their compartments; a table; the signs of control nodes and junctions; a node of an
 //! interaction overview; a port; the lollipops and sockets of interfaces; a badge of a perspective.
 
+use std::iter;
+
 use serde_json::Value;
 
 use crate::js::{is_space, value_string};
@@ -13,14 +15,19 @@ use crate::scene::frames::sysml_keyword_of;
 use crate::scene::geometry::{js_max, js_min};
 use crate::scene::key::{drawn_as_classifier, drawn_as_sysml, drawn_in_sysml_outline};
 use crate::scene::shapes::{ICON_NODE_TOP, Look, box_shape, icon_node_size};
+use crate::sysml::outside_name_width;
 use crate::sysml_data;
-use crate::text::blocks::{CARD_TEXT, CODE_TEXT, CardText, Full, NOTE_TEXT, PART_TEXT, card_text};
+use crate::text::blocks::{
+    CARD_TEXT, CODE_TEXT, CardText, Full, NOTE_TEXT, PART_TEXT, TextLook, card_text,
+};
+use crate::text::name::port_name_lines;
 use crate::text::roles::Role;
 use crate::uml::{Side, control_node_size, vertex_size};
 
+use super::far_card::{badge_room, far_edge, far_signs, read_text, under_edge};
 use super::live_signs::{
-    KindChip, empty_table, ink_on_paper, kept_as_drawn, kind_chip, missing_icon, open_sign,
-    source_line,
+    KindChip, empty_table, ink_on_paper, kept_as_drawn, kind_chip, missing_icon, open_box,
+    open_sign, source_line,
 };
 use super::names::{CardName, NAME_LINE, Name, NameLook, NameRoom};
 use super::notation::{
@@ -50,6 +57,9 @@ const KIND_LINE: f64 = 14.0;
 const ICON: f64 = 26.0;
 const ICON_STEP: f64 = 18.0;
 const FIGURE: f64 = 28.0;
+
+/// What a card keeps clear beside its name far out, where the name takes the width (`FAR_PAD`).
+const FAR_PAD: f64 = 4.0;
 
 /// The border of a card, around its room: the canvas counts it, the export does not.
 const EDGE: f64 = 1.0;
@@ -277,10 +287,17 @@ pub(crate) fn grow_by_card(bounds: &mut Bounds, c: &SceneCard, drawing: &Drawing
 pub(crate) fn card_items(shown: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let mut items = card(shown, drawing);
     if drawing.live.is_some() {
+        let signs = match drawing.far() {
+            Some(far) => {
+                let radius = box_in(shown, &items).and_then(|ground| ground.r);
+                far_signs(shown, &items, radius.unwrap_or(0.0), far)
+            }
+            None => Vec::from_iter(open_sign(shown, open_box(shown), None)),
+        };
         if let Some(shadow) = shadow_under(shown, &items) {
             items.insert(0, shadow);
         }
-        items.extend(open_sign(shown));
+        items.extend(signs);
     }
     if shown.faded.unwrap_or(false) {
         // Stepped back, on the canvas still to be read (`.is-faded` in assets/main.css).
@@ -291,21 +308,21 @@ pub(crate) fn card_items(shown: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     items
 }
 
+/// `boxIn`: the box a card is, as it is drawn; none where it has another outline.
+fn box_in<'i>(card: &SceneCard, items: &'i [Item]) -> Option<&'i Item> {
+    items.iter().find_map(|item| match &item.items {
+        Some(inner) => box_in(card, inner),
+        None => (item.kind == "rect" && item.x == Some(card.x) && item.width == Some(card.width))
+            .then_some(item),
+    })
+}
+
 /// `shadowUnder`: the shadow of a card that is a box (`shadow-xs`: 1 px down, blurred over 2, a
 /// twentieth of black), as a rectangle under it that is to be seen as far as the shadow is, and as
 /// strong on each row of pixels but for a hundredth. A box seen through has none: it would lie in
 /// it.
 fn shadow_under(card: &SceneCard, drawn: &[Item]) -> Option<Item> {
-    fn box_of<'i>(card: &SceneCard, items: &'i [Item]) -> Option<&'i Item> {
-        items.iter().find_map(|item| match &item.items {
-            Some(inner) => box_of(card, inner),
-            None => {
-                (item.kind == "rect" && item.x == Some(card.x) && item.width == Some(card.width))
-                    .then_some(item)
-            }
-        })
-    }
-    let ground = box_of(card, drawn).filter(|_| !is_port(&card.data))?;
+    let ground = box_in(card, drawn).filter(|_| !is_port(&card.data))?;
     if ground.fill == Some(Paint::None) || ground.fill_opacity.is_some() {
         return None;
     }
@@ -463,7 +480,13 @@ fn card_itself(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         let middle = card.x + card.width / 2.0;
         if !title.is_empty() && drawing.live.is_some() {
             let y = card.y + card.height + 9.0;
-            items.extend(beside_sign(title, middle, y, "middle", drawing));
+            items.extend(beside_sign(
+                &title,
+                (middle, y, "middle"),
+                true,
+                f64::INFINITY,
+                drawing,
+            ));
         } else if !title.is_empty() {
             items.push(
                 Item::raw_text(
@@ -535,6 +558,14 @@ fn icons_room(icons: &[&String]) -> f64 {
         0.0
     } else {
         icons.len() as f64 * ICON_STEP + 14.0
+    }
+}
+
+/// `typeOf`: what a card is, in the line that says so: far out its chip alone says it (`far_card.rs`).
+fn type_of(data: &CardData, drawing: &Drawing) -> String {
+    match drawing.far() {
+        Some(_) => String::new(),
+        None => card_type(data),
     }
 }
 
@@ -647,8 +678,10 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         Some(_) => MUTED,
     };
     let inset = outline.as_ref().map(|o| &o.inset);
-    let pad_left = js_max(PAD_X, inset.map_or(0.0, |i| i.left + 8.0));
-    let pad_right = js_max(PAD_X, inset.map_or(0.0, |i| i.right + 8.0));
+    let far = drawing.far();
+    let pad_x = if far.is_some() { FAR_PAD } else { PAD_X };
+    let pad_left = js_max(pad_x, inset.map_or(0.0, |i| i.left + 8.0));
+    let pad_right = js_max(pad_x, inset.map_or(0.0, |i| i.right + 8.0));
     let pad_top = js_max(PAD_TOP, inset.map_or(0.0, |i| i.top + 6.0));
     let pad_bottom = js_max(PAD_BOTTOM, inset.map_or(0.0, |i| i.bottom + 4.0));
     // On the canvas its border is around that room.
@@ -705,6 +738,10 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     if data.kind == "person" {
         let x = middle - FIGURE / 2.0;
         let y = card.y - FIGURE / 2.0 - 2.0;
+        if let Some(far) = drawing.far() {
+            let radius = box_in(card, &items).and_then(|ground| ground.r);
+            items.extend(far_edge(card, radius.unwrap_or(0.0), far));
+        }
         // On the canvas it keeps the ground of a card that has no colour.
         let ground = match drawing.live {
             Some(_) => plain_ground(data, drawing),
@@ -770,15 +807,10 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     } else {
         (!keywords.is_empty()).then(|| guillemets(&keywords))
     };
-    let mut name_room = NameRoom::on(data, js_max(inner - 2.0 * icons_room, 20.0));
-    if holds && keywords.is_none() && !icon_node {
-        name_room = name_room.beside_open(data, drawing);
-    }
-    let name = Name::of(&title, name_room, drawing);
-    let name_height = name.height();
+    let (keywords_size, keywords_line) = keywords_set(drawing);
     let over_height = match (drawing.live, &keywords) {
         (Some(_), Some(said)) if !said.is_empty() => {
-            UML_KEYWORDS_TOP + UML_KEYWORDS_LINE + DESCRIPTION_GAP
+            UML_KEYWORDS_TOP + keywords_line + DESCRIPTION_GAP
         }
         _ => 0.0,
     };
@@ -788,18 +820,44 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     } else {
         0.0
     };
-    // What runs inside a deployment node, under its name (J83, #63).
-    let inside = match data.inside.as_deref() {
-        Some(inside) if !inside.is_empty() => inside_rows(inside, inner, drawing),
-        _ => Vec::new(),
+    // Far out a name of three lines may take the room over it and under it too, within the outline.
+    let lower = under_edge(data, drawing);
+    let (over_it, under_it) = match outline {
+        Some(_) => (pad_top, pad_bottom),
+        None => (0.0, 0.0),
     };
-    let inside_height = if inside.is_empty() {
-        0.0
-    } else {
-        DESCRIPTION_GAP + inside.len() as f64 * INSIDE_ROW + (inside.len() - 1) as f64 * INSIDE_GAP
+    let from = card.y + edge + lower + over_it + over_height;
+    let to = card.y + card.height - edge - under_it - source_height;
+    let mut name_room = NameRoom::on(data, js_max(inner - 2.0 * icons_room, 20.0));
+    if holds && keywords.is_none() && !icon_node {
+        name_room = name_room.beside_open(data, drawing);
+    }
+    let name = Name::of(&title, name_room, to - from, drawing);
+    let name_height = name.height();
+    let badge = badge_room(data, drawing);
+    let free = card.height
+        - pad_top
+        - pad_bottom
+        - 2.0 * edge
+        - lower
+        - over_height
+        - name_height
+        - source_height
+        - DESCRIPTION_GAP
+        - badge;
+    // What runs inside a deployment node, under its name (J83, #63).
+    let runs = data.inside.as_deref().unwrap_or_default();
+    let (inside, inside_scale) = match far {
+        _ if runs.is_empty() => (Vec::new(), 1.0),
+        Some(far) => far_inside(runs, inner, free, far.small, drawing),
+        None => (inside_near(runs, inner, drawing), 1.0),
+    };
+    let inside_height = match inside.len() {
+        0 => 0.0,
+        rows => DESCRIPTION_GAP + inside_tall(rows) * inside_scale,
     };
     // The description as plain lines, as many as the card has room for, at least two.
-    let kind = card_type(data);
+    let kind = type_of(data, drawing);
     let type_height = if drawing.live.is_some() && kind.is_empty() {
         0.0
     } else {
@@ -816,14 +874,16 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         - inside_height
         - DESCRIPTION_GAP;
     let most = js_max(
-        if inside.is_empty() { 2.0 } else { 0.0 },
+        if runs.is_empty() { 2.0 } else { 0.0 },
         (room / DESCRIPTION_LINE).floor(),
     );
-    // On the canvas it is as it is written, and cut off where the card ends.
+    // On the canvas it is as it is written, and cut off where the card ends; far out whole or not
+    // there.
     let live = drawing.live.and_then(|_| written(data));
-    let live = live.map(|said| card_text(said, inner, &CARD_TEXT, drawing.measure));
+    let live = live.and_then(|said| read_text(said, inner, &CARD_TEXT, drawing));
+    let live = live.filter(|text| far.is_none() || text.height <= free - inside_height);
     let mut description = match written(data) {
-        Some(said) if live.is_none() => text_lines(said, inner, drawing),
+        Some(said) if drawing.live.is_none() => text_lines(said, inner, drawing),
         _ => Vec::new(),
     };
     if description.len() as f64 > most {
@@ -846,29 +906,38 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         + live.as_ref().map_or(0.0, |text| {
             DESCRIPTION_GAP + js_min(text.height, js_max(room, 0.0))
         });
-    let top = card.y + edge + pad_top;
-    let bottom = card.y + card.height - edge - pad_bottom - type_height;
+    let top = card.y + edge + lower + pad_top;
+    let clear = match live.is_some() || inside_height > 0.0 {
+        true => badge,
+        false => 0.0,
+    };
+    let bottom = card.y + card.height - edge - pad_bottom - type_height - clear;
     // An icon node's name stands right under its icon; other text in the middle of the card.
-    let start = if icon_node || holds {
+    let middling = if icon_node || holds {
         top
     } else {
         top + (bottom - top - content) / 2.0
     } + over_height;
+    let start = match far {
+        Some(_) => js_max(from, js_min(middling, to - name_height)),
+        None => middling,
+    };
     items.extend(name.at(middle, start, NameLook::default()));
     if let Some(said) = keywords {
         let (y, room) = match drawing.live {
             Some(_) => (
-                start - DESCRIPTION_GAP - UML_KEYWORDS_LINE / 2.0,
-                inner - 2.0 * UML_PAD_X,
+                start - DESCRIPTION_GAP - keywords_line + keywords_line / 2.0,
+                inner - if far.is_some() { 0.0 } else { 2.0 * UML_PAD_X },
             ),
             None => (start - 7.0, inner),
         };
-        let said = drawing.cut(&said, room, Role::Keywords);
-        items.push(
-            text_cut(middle, y, said, 10.5, 400.0, MUTED)
-                .in_line(drawing.line(UML_KEYWORDS_LINE))
-                .part("keywords"),
-        );
+        items.push(keywords_item(
+            &said,
+            (middle, y),
+            room,
+            keywords_size,
+            drawing,
+        ));
     }
     if icon_node {
         let size = icon_node_size(card.width - 1.0, card.height - 1.0);
@@ -913,6 +982,7 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             &inside,
             middle,
             start + name_height + source_height + DESCRIPTION_GAP,
+            inside_scale,
             drawing,
         ));
     }
@@ -1123,10 +1193,15 @@ struct InsideItem {
 }
 
 /// `insideRows`: the first few names, each in a box, and how many more there are, wrapped to a width.
-fn inside_rows(inside: &[String], width: f64, drawing: &Drawing) -> Vec<Vec<InsideItem>> {
+fn inside_rows(
+    inside: &[String],
+    width: f64,
+    shown: usize,
+    drawing: &Drawing,
+) -> Vec<Vec<InsideItem>> {
     let mut items: Vec<InsideItem> = inside
         .iter()
-        .take(INSIDE_SHOWN)
+        .take(shown)
         .map(|name| {
             let text = drawing.cut(name, width - 2.0 * INSIDE_PAD_X - 2.0, Role::Inside);
             // On the canvas a box whose name is cut is as wide as it may be.
@@ -1142,13 +1217,13 @@ fn inside_rows(inside: &[String], width: f64, drawing: &Drawing) -> Vec<Vec<Insi
             }
         })
         .collect();
-    if inside.len() > INSIDE_SHOWN {
-        let more = format!("+{} more", inside.len() - INSIDE_SHOWN);
+    if inside.len() > shown {
+        let more = format!("+{} more", inside.len() - shown);
         let width = drawing.width(&more, Role::Inside) + 2.0 * INSIDE_MORE;
         items.push(InsideItem {
             text: Cut {
                 text: more,
-                full: Some(inside[INSIDE_SHOWN..].join("\n")),
+                full: Some(inside[shown..].join("\n")),
                 room: None,
             },
             width,
@@ -1170,7 +1245,13 @@ fn inside_rows(inside: &[String], width: f64, drawing: &Drawing) -> Vec<Vec<Insi
             _ => rows.push(vec![item]),
         }
     }
-    // The names there is no room for are said on the last one there is.
+    rows
+}
+
+/// `insideNear`: the first rows of an Inside list near; the names there is no room for are said on
+/// the last one there is.
+fn inside_near(inside: &[String], width: f64, drawing: &Drawing) -> Vec<Vec<InsideItem>> {
+    let mut rows = inside_rows(inside, width, INSIDE_SHOWN, drawing);
     let left = rows.split_off(rows.len().min(INSIDE_ROWS));
     if !left.is_empty()
         && let Some(last) = rows.last_mut().and_then(|row| row.last_mut())
@@ -1187,8 +1268,66 @@ fn inside_rows(inside: &[String], width: f64, drawing: &Drawing) -> Vec<Vec<Insi
     rows
 }
 
-/// `insideList`: the rows of an Inside list drawn, from `top`, each centred on `middle`.
-fn inside_list(rows: &[Vec<InsideItem>], middle: f64, top: f64, drawing: &Drawing) -> Item {
+/// `insideTall`: how tall so many rows are.
+fn inside_tall(rows: usize) -> f64 {
+    rows as f64 * INSIDE_ROW + (rows - 1) as f64 * INSIDE_GAP
+}
+
+/// `farInside`: an Inside list far out, as large as a text is there (`small`), and how much larger that
+/// is: as many of the first names as there is room for whole, and how many more there are; with room
+/// for none how many there are; else nothing.
+fn far_inside(
+    inside: &[String],
+    width: f64,
+    height: f64,
+    small: Option<f64>,
+    drawing: &Drawing,
+) -> (Vec<Vec<InsideItem>>, f64) {
+    let Some(small) = small else {
+        return (Vec::new(), 1.0);
+    };
+    let scale = small / 10.0;
+    let room = width / scale;
+    let fits = |rows: &Vec<Vec<InsideItem>>| {
+        let whole = |item: &InsideItem| item.width <= room && item.text.room.is_none();
+        inside_tall(rows.len()) * scale <= height && rows.iter().flatten().all(whole)
+    };
+    let shown = (1..=inside.len().min(INSIDE_SHOWN)).rev();
+    let found = shown
+        .map(|shown| inside_rows(inside, room, shown, drawing))
+        .find(fits);
+    let count = || {
+        let text = format!("{} inside", inside.len());
+        let width = drawing.width(&text, Role::Inside) + 2.0 * INSIDE_PAD_X + 2.0;
+        let text = Cut {
+            text,
+            full: Some(inside.join("\n")),
+            room: None,
+        };
+        vec![vec![InsideItem {
+            text,
+            width,
+            boxed: true,
+        }]]
+    };
+    let rows = found.or_else(|| Some(count()).filter(fits));
+    (rows.unwrap_or_default(), scale)
+}
+
+/// `insideList`: the rows of an Inside list drawn, from `top`, each centred on `middle`, `scale` times
+/// as large.
+fn inside_list(
+    rows: &[Vec<InsideItem>],
+    middle: f64,
+    top: f64,
+    scale: f64,
+    drawing: &Drawing,
+) -> Item {
+    if scale != 1.0 {
+        let mut list = inside_list(rows, 0.0, 0.0, 1.0, drawing).at(middle, top);
+        list.scale = Some(scale);
+        return list;
+    }
     let mut items = Vec::new();
     for (at, row) in rows.iter().enumerate() {
         let y = top + at as f64 * (INSIDE_ROW + INSIDE_GAP);
@@ -1284,6 +1423,8 @@ struct CodeRow {
     left: f64,
     top: f64,
     width: f64,
+    /// The room its name has far out.
+    height: f64,
     pad: f64,
 }
 
@@ -1297,6 +1438,14 @@ impl CodeRow {
         drawing: &Drawing,
         items: &mut Vec<Item>,
     ) -> f64 {
+        // Far out its badge and its logos would take the name's room.
+        if drawing.far().is_some() {
+            let room = self.width + 2.0 * (PAD_X - FAR_PAD);
+            let name = Name::of(said, NameRoom::on(data, room), self.height, drawing);
+            let height = name.height();
+            items.extend(name.at(self.left + self.width / 2.0, self.top, look));
+            return height;
+        }
         // A logo is as wide as it is, up to a word's width; one there is no picture of a square.
         let mut wide = 0.0;
         let mut icons = Vec::new();
@@ -1351,8 +1500,11 @@ fn code_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let inner = card.width - 2.0 * (edge + PAD_X);
     let bottom = card.y + card.height - edge;
     let mut items = own_box(card, CODE_RADIUS, drawing);
-    let kind = card_type(data);
-    let type_height = type_height_of(data, drawing);
+    let kind = type_of(data, drawing);
+    let type_height = match drawing.far() {
+        Some(_) => under_edge(data, drawing),
+        None => type_height_of(data, drawing),
+    };
     if !kind.is_empty() {
         let at = (
             card.x + card.width / 2.0,
@@ -1371,6 +1523,7 @@ fn code_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
             left,
             top: name_top,
             width: inner,
+            height: bottom - name_top,
             pad: 0.0,
         };
         row.of(&data.name, data, look, drawing, &mut items)
@@ -1404,14 +1557,7 @@ fn code_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     }
     items.push(rule_across(card, y, drawing));
     if drawing.live.is_some() {
-        let top = y + EDGE;
-        items.extend(written(data).map(|said| {
-            card_text(said, card.width - 2.0 * EDGE, &CODE_TEXT, drawing.measure).at(
-                card.x + EDGE,
-                top,
-                bottom - top,
-            )
-        }));
+        items.extend(text_under(card, y + EDGE, bottom, &CODE_TEXT, drawing));
         return vec![Item::group(items)];
     }
 
@@ -1465,11 +1611,50 @@ fn code_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     vec![Item::group(items)]
 }
 
+/// `textUnder`: a card's text under its rows, from `top` to `bottom`: cut off there; far out whole,
+/// clear of the card's badge, or none.
+fn text_under(
+    card: &SceneCard,
+    top: f64,
+    bottom: f64,
+    look: &TextLook,
+    drawing: &Drawing,
+) -> Option<Item> {
+    let text = read_text(written(&card.data)?, card.width - 2.0 * EDGE, look, drawing)?;
+    let clear = badge_room(&card.data, drawing);
+    let fits = drawing.far().is_none() || text.height <= bottom - top - clear;
+    fits.then(|| text.at(card.x + EDGE, top, bottom - top))
+}
+
+/// How large the keywords over a name are and the line they stand in: far out as large as they are
+/// read there.
+fn keywords_set(drawing: &Drawing) -> (f64, f64) {
+    let size = drawing.far().map_or(UML_KEYWORDS, |far| far.keywords);
+    (size, UML_KEYWORDS_LINE * (size / UML_KEYWORDS))
+}
+
+/// The keywords over a name in a room so wide, their middle at x, y.
+fn keywords_item(said: &str, (x, y): (f64, f64), room: f64, size: f64, drawing: &Drawing) -> Item {
+    let scale = size / UML_KEYWORDS;
+    let mut said = drawing.cut(said, room / scale, Role::Keywords);
+    said.room = said.room.map(|_| room);
+    let wide = drawing.width(&said.text, Role::Keywords) * scale;
+    let mut item = text_cut(x, y, said, size, 400.0, MUTED)
+        .in_line(drawing.line(UML_KEYWORDS_LINE * scale))
+        .part("keywords");
+    if scale != 1.0 {
+        item.width = Some(wide);
+    }
+    item
+}
+
 /// A UML classifier's layout: `.object-card.is-uml` and `.card-compartment` (`UML`).
 const UML_RADIUS: f64 = 4.0;
 const UML_PAD_X: f64 = 12.0;
 const UML_KEYWORDS_TOP: f64 = 7.0;
 const UML_KEYWORDS_LINE: f64 = 12.6;
+/// How large they are near.
+const UML_KEYWORDS: f64 = 10.5;
 const UML_NAME_TOP: f64 = 8.0;
 const UML_NAME_AFTER_KEYWORDS: f64 = 1.0;
 const UML_NAME_BOTTOM: f64 = 6.0;
@@ -1540,7 +1725,7 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
     let edge = edge_of(drawing);
     let inner = card.width - 2.0 * (edge + UML_PAD_X);
     let middle = card.x + card.width / 2.0;
-    let kind = card_type(data);
+    let kind = type_of(data, drawing);
     let type_height = type_height_of(data, drawing);
     let type_room = if kind.is_empty() {
         0.0
@@ -1553,7 +1738,7 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
     let ground = card_fill(data, plain_ground(data, drawing));
     let ground = bordered(room_of(card), look.radius, ground, drawing);
     let mut items = seen_through(ground, data, drawing);
-    let mut y = card.y + edge;
+    let mut y = card.y + edge + under_edge(data, drawing);
     if is_code && !kind.is_empty() {
         let at = (middle, y + 2.0 + type_height / 2.0);
         items.extend(type_line(data, &format!("«{kind}»"), at, inner, drawing));
@@ -1579,11 +1764,10 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
     match &look.keywords {
         Some(keywords) => {
             y += UML_KEYWORDS_TOP;
-            let said = drawing.cut(keywords, inner, Role::Keywords);
-            let at = y + UML_KEYWORDS_LINE / 2.0;
-            let said = text_cut(middle, at, said, 10.5, 400.0, MUTED).part("keywords");
-            items.push(said.in_line(drawing.line(UML_KEYWORDS_LINE)));
-            y += UML_KEYWORDS_LINE + UML_NAME_AFTER_KEYWORDS;
+            let (size, line) = keywords_set(drawing);
+            let at = (middle, y + line / 2.0);
+            items.push(keywords_item(keywords, at, inner, size, drawing));
+            y += line + UML_NAME_AFTER_KEYWORDS;
         }
         None => y += UML_NAME_TOP,
     }
@@ -1593,6 +1777,7 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             left: card.x + edge + UML_PAD_X,
             top: y,
             width: inner,
+            height: bottom - y,
             pad: UML_PAD_X,
         };
         y += row.of(&look.name, data, look.set, drawing, &mut items) + UML_NAME_BOTTOM;
@@ -1601,17 +1786,20 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
             Some(_) => icons_of(data, drawing),
             None => Vec::new(),
         };
+        let wider = match drawing.far() {
+            Some(_) => 2.0 * (UML_PAD_X - FAR_PAD),
+            None => 0.0,
+        };
         let beside = icons_room(&icons);
-        let room = inner - 2.0 * beside;
         let mut room = NameRoom {
             pad: UML_PAD_X,
             spare: beside,
-            ..NameRoom::on(data, room)
+            ..NameRoom::on(data, inner + wider - 2.0 * beside)
         };
         if look.keywords.is_none() {
             room = room.beside_open(data, drawing);
         }
-        let name = Name::of(&look.name, room, drawing);
+        let name = Name::of(&look.name, room, bottom - y, drawing);
         let name_height = name.height();
         items.extend(name.at(middle, y, look.set));
         for (i, icon) in icons.into_iter().enumerate() {
@@ -1726,15 +1914,17 @@ fn classifier_parts(card: &SceneCard, look: ClassifierLook, drawing: &Drawing) -
     }
     // Its text under the compartments, in the export as plain lines, as many as there is room for.
     if let Some(said) = written(data).filter(|_| y < bottom || drawing.live.is_some()) {
-        if y < bottom {
-            items.push(rule_across(card, y, drawing));
-        }
         if drawing.live.is_some() {
+            let look = if is_code { &CODE_TEXT } else { &PART_TEXT };
             let top = js_min(y + EDGE, bottom);
-            let set = if is_code { &CODE_TEXT } else { &PART_TEXT };
-            let text = card_text(said, card.width - 2.0 * EDGE, set, drawing.measure);
-            items.push(text.at(card.x + EDGE, top, bottom - top));
+            if let Some(text) = text_under(card, top, bottom, look, drawing) {
+                if y < bottom {
+                    items.push(rule_across(card, y, drawing));
+                }
+                items.push(text);
+            }
         } else {
+            items.push(rule_across(card, y, drawing));
             y += 1.0 + UML_TEXT_PAD;
             for line in text_lines(said, inner, drawing) {
                 if y + UML_TEXT_LINE > bottom {
@@ -1977,8 +2167,10 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         Some(_) => icons_of(data, drawing),
         None => Vec::new(),
     };
+    let far = drawing.far().is_some();
+    let pad = if far { FAR_PAD } else { PAD_X };
     let beside = icons_room(&icons);
-    let name_room = card.width - 2.0 * (edge + PAD_X) - 2.0 * beside;
+    let name_room = card.width - 2.0 * (edge + pad) - 2.0 * beside;
     let room = NameRoom {
         pad: PAD_X,
         spare: beside,
@@ -1986,10 +2178,12 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     };
     let room = room.beside_open(data, drawing);
     let middle = card.x + card.width / 2.0;
+    let lower = under_edge(data, drawing);
     let (name_height, name) = match drawing.live {
         Some(_) => {
-            let name = Name::of(&data.name, room, drawing);
-            let top = card.y + EDGE + LIVE_TABLE_NAME;
+            let height = card.height - LIVE_TABLE_NAME - lower - 2.0 * EDGE;
+            let name = Name::of(&data.name, room, height, drawing);
+            let top = card.y + EDGE + LIVE_TABLE_NAME + lower;
             (name.height(), name.at(middle, top, NameLook::default()))
         }
         None => {
@@ -2000,7 +2194,10 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         }
     };
     // Where its name ends, and where its columns start, under the line.
-    let table_head = table_head + name_height - NAME_LINE;
+    let mut table_head = table_head + lower + name_height - NAME_LINE;
+    if far {
+        table_head = js_min(table_head, card.height - TABLE_RADIUS);
+    }
     let head = card.y + table_head;
     let first_row = head + edge;
     // On the canvas the grey of what is not ours.
@@ -2179,7 +2376,7 @@ fn table_under(
     let data = &card.data;
     let middle = card.x + card.width / 2.0;
     let inner = card.width - 2.0 * (EDGE + UML_PAD_X);
-    let kind = card_type(data);
+    let kind = type_of(data, drawing);
     let type_height = type_height_of(data, drawing);
     let mut bottom = card.y + card.height - EDGE;
     if !kind.is_empty() {
@@ -2201,17 +2398,22 @@ fn table_under(
         items.extend(lines);
         none = height;
     }
-    let Some(said) = written(data) else {
+    let width = card.width - 2.0 * EDGE;
+    let text = written(data).and_then(|said| read_text(said, width, &PART_TEXT, drawing));
+    // The text keeps its room, the columns take what is left; both stand from the top.
+    let Some(text) = text else {
         return (over, bottom);
     };
-    // The text keeps its room, the columns take what is left; both stand from the top.
-    let text = card_text(said, card.width - 2.0 * EDGE, &PART_TEXT, drawing.measure);
     let top = if columns == 0 {
         y + none
     } else {
         let ends = y + columns as f64 * TABLE_ROW;
         js_max(y, js_min(ends, bottom - EDGE - text.height))
     };
+    let clear = badge_room(data, drawing);
+    if drawing.far().is_some() && top + EDGE + text.height > bottom - clear {
+        return (over, bottom);
+    }
     if top < bottom {
         items.push(rule_across(card, top, drawing));
     }
@@ -2322,35 +2524,47 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
         // On the canvas all of it stands within the card's border, the name in the middle of its room.
         let edge = edge_of(drawing);
         let inner = shown.width - 2.0 * (edge + INLINE_SIDE);
+        let pad = match drawing.far() {
+            Some(_) => FAR_PAD,
+            None => PAD_X,
+        };
         let beside = match drawing.live {
-            Some(_) => 2.0 * (edge + PAD_X),
+            Some(_) => 2.0 * (edge + pad),
             None => PAD_X,
         };
         let name_room = shown.width - INLINE_NAME_LEFT - beside;
-        let name = drawing.cut(&shown.data.name, name_room, Role::Name);
-        let (x, y, anchor) = match drawing.live {
-            Some(_) => (
-                shown.x + edge + PAD_X + INLINE_NAME_LEFT + name_room / 2.0,
-                shown.y + edge + PAD_TOP + NAME_LINE / 2.0,
-                "middle",
-            ),
-            None => (
-                shown.x + INLINE_NAME_LEFT,
-                shown.y + INLINE_NAME_TOP,
-                "start",
-            ),
-        };
-        items.push(
-            text_cut(x, y, name, 15.0, 600.0, token("card-foreground"))
-                .anchor(anchor)
-                .in_line(drawing.line(NAME_LINE))
-                .part("title"),
-        );
-        let top = shown.y + edge + INLINE_TOP;
-        let room = js_max(
-            0.0,
-            ((shown.height - 2.0 * edge - INLINE_TOP - INLINE_BOTTOM) / INLINE_LINE).floor(),
-        );
+        let middle = shown.x + edge + pad + INLINE_NAME_LEFT + name_room / 2.0;
+        // Far out its name is larger, and its messages start as much lower.
+        let mut lower = 0.0;
+        if drawing.far().is_some() {
+            let height = shown.height - 2.0 * edge - PAD_TOP - INLINE_BOTTOM;
+            let room = NameRoom {
+                width: name_room,
+                ..NameRoom::default()
+            };
+            let name = Name::of(&shown.data.name, room, height, drawing);
+            lower = js_max(0.0, name.height() - NAME_LINE);
+            items.extend(name.at(middle, shown.y + edge + PAD_TOP, NameLook::default()));
+        } else {
+            let name = drawing.cut(&shown.data.name, name_room, Role::Name);
+            let (x, y, anchor) = match drawing.live {
+                Some(_) => (middle, shown.y + edge + PAD_TOP + NAME_LINE / 2.0, "middle"),
+                None => (
+                    shown.x + INLINE_NAME_LEFT,
+                    shown.y + INLINE_NAME_TOP,
+                    "start",
+                ),
+            };
+            items.push(
+                text_cut(x, y, name, 15.0, 600.0, token("card-foreground"))
+                    .anchor(anchor)
+                    .in_line(drawing.line(NAME_LINE))
+                    .part("title"),
+            );
+        }
+        let top = shown.y + edge + INLINE_TOP + lower;
+        let rows = shown.height - 2.0 * edge - INLINE_TOP - lower - INLINE_BOTTOM;
+        let room = js_max(0.0, (rows / INLINE_LINE).floor());
         if room == 0.0 {
             let y = js_min(top, shown.y + shown.height);
             let said: Vec<&str> = lines.iter().map(String::as_str).collect();
@@ -2382,31 +2596,59 @@ fn interaction_card(shown: &SceneCard, tag: &str, drawing: &Drawing) -> Vec<Item
     vec![Item::group(items).data("interaction-node", metaclass)]
 }
 
-/// `NAME_GROUND`: the ground of a name beside a sign on the canvas: as high as its line, that much
+/// `NAME_GROUND`: the ground of a name beside a sign on the canvas: as high as its lines, that much
 /// wider on either side.
 const NAME_GROUND_PAD: f64 = 2.0;
 const NAME_GROUND_LINE: f64 = 13.97;
+const NAME_GROUND_SIZE: f64 = 11.0;
 
 /// `besideSign`: the name of a port or a junction as the canvas has it, on a light ground over what
-/// is there; `x` is where the ground begins, ends or has its middle.
-fn beside_sign(name: String, x: f64, y: f64, anchor: &'static str, drawing: &Drawing) -> [Item; 2] {
-    let width = drawing.width(&name, Role::Description) + 2.0 * NAME_GROUND_PAD;
+/// is there; `x` is where the ground begins, ends or has its middle, `y` its middle near. Far out it
+/// is larger, from the same place on: beside its sign around that middle, `under` it down, else up;
+/// no wider than `room` then, it wraps at its spaces (J179).
+fn beside_sign(
+    name: &str,
+    (x, y, anchor): (f64, f64, &'static str),
+    under: bool,
+    room: f64,
+    drawing: &Drawing,
+) -> Vec<Item> {
+    let far = drawing.far();
+    let size = far.map_or(NAME_GROUND_SIZE, |far| far.port);
+    let larger = size / NAME_GROUND_SIZE;
+    let own = far.map_or(f64::INFINITY, |_| room / larger);
+    let lines = port_name_lines(name, own, drawing.measure);
+    let line = NAME_GROUND_LINE * larger;
+    let wide = |most: f64, line: &(String, f64)| most.max(line.1);
+    let width = lines.iter().fold(0.0, wide) * larger + 2.0 * NAME_GROUND_PAD;
     let (left, pad) = match anchor {
         "start" => (x, NAME_GROUND_PAD),
         "end" => (x - width, -NAME_GROUND_PAD),
         _ => (x - width / 2.0, 0.0),
     };
-    [
-        Item::rect(left, y - NAME_GROUND_LINE / 2.0, width, NAME_GROUND_LINE)
+    let more = (lines.len() - 1) as f64 * line;
+    let grown = (line - NAME_GROUND_LINE) / 2.0;
+    let first = match (anchor, under) {
+        ("middle", true) => y + grown,
+        ("middle", false) => y - grown - more,
+        _ => y - more / 2.0,
+    };
+    let ground = Item::rect(left, first - line / 2.0, width, lines.len() as f64 * line)
+        .part("title")
+        .r(2.0)
+        .fill(token("card"))
+        .fill_opacity(0.85);
+    let said = |(i, (said, wide)): (usize, (String, f64))| {
+        let y = first + i as f64 * line;
+        let mut item = text(x + pad, y, said, size, 400.0, token("foreground"))
+            .in_line(Some(line))
             .part("title")
-            .r(2.0)
-            .fill(token("card"))
-            .fill_opacity(0.85),
-        text(x + pad, y, name, 11.0, 400.0, token("foreground"))
-            .in_line(Some(NAME_GROUND_LINE))
-            .part("title")
-            .anchor(anchor),
-    ]
+            .anchor(anchor);
+        item.width = far.map(|_| wide * larger);
+        item
+    };
+    let said = lines.into_iter().enumerate().map(said);
+    iter::once(ground).chain(said).collect()
 }
 
 /// `portCard`: a UML port (J109) or a SysML port usage (J140): a small square on its box's border,
@@ -2461,7 +2703,12 @@ fn port_card(card: &SceneCard, drawing: &Drawing) -> Item {
         }
     }
     if drawing.live.is_some() {
-        items.extend(beside_sign(name, x, y, anchor, drawing));
+        let room = match outside {
+            true => outside_name_width(&name) - 2.0 * NAME_GROUND_PAD,
+            false => f64::INFINITY,
+        };
+        let under = side == Some(Side::Top);
+        items.extend(beside_sign(&name, (x, y, anchor), under, room, drawing));
     } else {
         items.push(
             text(x, y, name, 11.0, 400.0, ink)

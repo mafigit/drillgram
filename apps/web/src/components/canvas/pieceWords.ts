@@ -11,8 +11,8 @@ import type { BoxShape } from '@drillgram/model'
 // runs and no headings, lists or links: here it says only where that text stands, and the page writes
 // it there as it does anywhere.
 
-/** `whole`: more than is painted, where that is cut. `seen`: what of a written text is, where it is cut off. `title`: what a word stands for, a badge's. */
-export type SaidBlock = { box: Box; part?: Part; whole?: true; title?: string } & ({ said: string } | { name: string; rows: string[] } | { written: 'text'; seen?: Box })
+/** `whole`: more than is painted, where that is cut. `seen`: what of a written text is, where it is cut off; `scale`: how many times as large it is painted, its box before that. `title`: what a word stands for, a badge's. */
+export type SaidBlock = { box: Box; part?: Part; whole?: true; title?: string } & ({ said: string } | { name: string; rows: string[] } | { written: 'text'; seen?: Box; scale?: number })
 
 /** From a label's words to the middle of the marker beside them: the ground around the words, and the marker's half with some room. */
 const LABEL_HINT = 6 + 12
@@ -33,6 +33,7 @@ interface Written {
   part: 'text'
   list?: undefined
   at: { x: number; y: number }
+  scale: number
   clip?: Room
 }
 const isWritten = (one: Line | Written): one is Written => 'at' in one
@@ -56,7 +57,7 @@ function linesOf(items: readonly DisplayItem[], data: Piece['data'], at = { x: 0
     if (SIGNS.has(item.part) || isHeading(item) || item.data?.drawn !== undefined) return []
     if (item.type === 'group') {
       const from = { x: at.x + (item.at?.x ?? 0) * scale, y: at.y + (item.at?.y ?? 0) * scale }
-      if (item.part === 'text') return [{ part: 'text', at: from, ...(item.clip && { clip: item.clip }) }]
+      if (item.part === 'text') return [{ part: 'text', at: from, scale: scale * (item.scale ?? 1), ...(item.clip && { clip: item.clip }) }]
       const inside = item.data?.compartment
       // A compartment that says its name is called by it as it is written: SysML's, where it has room or not.
       const name = inside === undefined ? list : data?.sysml !== undefined || item.items.some(isHeading) ? inside : named(inside)
@@ -109,7 +110,7 @@ function saidOf(lines: readonly Line[]): string {
 const SIDE = { border: 1, pad: 12, outline: 8 }
 
 /** The room a card's own text is written in: as far from the right side as from the left, but for an outline that comes in more on one. */
-function roomOf({ at, clip }: Written, { rect, data }: Piece & { rect: Box }): SaidBlock {
+function roomOf({ at, scale, clip }: Written, { rect, data }: Piece & { rect: Box }): SaidBlock {
   const left = at.x - rect.x
   const inset = data?.shape ? boxShape(data.shape as BoxShape, rect.width - SIDE.border, rect.height - SIDE.border)?.inset : undefined
   const side = (inset: number) => Math.max(SIDE.pad, inset + SIDE.outline)
@@ -117,7 +118,8 @@ function roomOf({ at, clip }: Written, { rect, data }: Piece & { rect: Box }): S
   return {
     part: 'text',
     written: 'text',
-    box: { ...at, width: rect.width - left - right, height: Math.max(0, rect.y + rect.height - at.y) },
+    box: { ...at, width: (rect.width - left - right) / scale, height: Math.max(0, rect.y + rect.height - at.y) / scale },
+    ...(scale !== 1 && { scale }),
     ...(clip && { whole: true as const, seen: { ...clip, x: at.x + clip.x, y: at.y + clip.y } }),
   }
 }
@@ -154,6 +156,22 @@ export function wordsOf(piece: Piece): SaidBlock[] {
   return unnamed ? [{ box: rect, part: 'title', said: name }, ...said] : said
 }
 
+/** A block of a card's words where it is painted now; `waits`: it is not, and stands where it is near. */
+export type PlacedBlock = SaidBlock & { waits?: true }
+/**
+ * What a card says near, where it is painted far out (`now`): the same words, whatever of them is
+ * painted there, and of one that is cut there alone all of it.
+ */
+export function placedAs(blocks: readonly SaidBlock[], now: Piece): PlacedBlock[] {
+  const painted = wordsOf(now)
+  return blocks.map((block): PlacedBlock => {
+    const at = painted.find((one) => one.part === block.part && ('rows' in one ? one.name : undefined) === ('rows' in block ? block.name : undefined))
+    if (!at) return { ...block, waits: true }
+    if ('written' in block) return at
+    return { ...block, box: at.box, whole: at.whole }
+  })
+}
+
 /** The words of a piece as they are painted, each run on its own: the guards of a fragment, the states of a timeline, the times of an axis. */
 export const runsOf = ({ items }: Piece): { box: Box; part?: Part; said: string }[] =>
   linesOf(items, undefined).flatMap((line) => (isWritten(line) ? [] : [{ box: line.box, ...(line.part && { part: line.part }), said: line.item.full ?? line.item.text }]))
@@ -185,9 +203,21 @@ function signsIn({ items }: Piece, part: 'icon' | 'badge'): SaidSign[] {
   return signs(items, { x: 0, y: 0 }, 1)
 }
 
+/** Whether something of these is this part of their piece. */
+export const hasPart = (items: readonly DisplayItem[], part: Part): boolean => items.some((item) => item.part === part || (item.type === 'group' && hasPart(item.items, part)))
+
 /** What the sign says that opens a piece's box ("Open Shop, 2 parts"), where it has one. */
 export function openSignOf({ items }: Piece): string | undefined {
   for (const item of items) if (item.type === 'group' && item.part === 'open') return item.title
+  return undefined
+}
+
+/** The badge far out of a box with parts, where it is painted (scene/farCard.ts); near there is none. */
+export function badgeOf({ items }: Piece): Box | undefined {
+  for (const item of items) {
+    const [round] = item.type === 'group' && item.part === 'open' ? item.items : []
+    if (round?.type === 'circle') return { x: round.cx - round.r, y: round.cy - round.r, width: 2 * round.r, height: 2 * round.r }
+  }
   return undefined
 }
 

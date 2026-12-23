@@ -1,5 +1,5 @@
 import { FRAME } from '@drillgram/model'
-import { FAR_NAME_MOST, farLabelFont, litLabelFont } from './farLabels'
+import { FAR_NAME_MOST, farLabelFont, litLabelFont } from './labelPlaces'
 import { placeFit, placeWhole, toolbarRoom } from './fit'
 import type { Fit, FitRoom, View } from './fit'
 import type { Box } from './geometry'

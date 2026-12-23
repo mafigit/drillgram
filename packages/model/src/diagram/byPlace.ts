@@ -30,13 +30,19 @@ export class ByPlace {
   private readonly squares = new Map<number, number[]>()
   /** Those in more squares than are worth it, or in none that has a number: near everything. */
   private readonly vast: number[] = []
+  private readonly boxes: Box[] = []
 
-  constructor(private readonly boxes: readonly Box[]) {
-    boxes.forEach((box, at) => {
-      const squares = squaresOf(box, 0)
-      if (!squares) this.vast.push(at)
-      else for (const square of squares) (this.squares.get(square) ?? this.squares.set(square, []).get(square)!).push(at)
-    })
+  constructor(boxes: readonly Box[] = []) {
+    for (const box of boxes) this.put(box)
+  }
+
+  /** One more: its index. */
+  put(box: Box): number {
+    const at = this.boxes.push(box) - 1
+    const squares = squaresOf(box, 0)
+    if (!squares) this.vast.push(at)
+    else for (const square of squares) (this.squares.get(square) ?? this.squares.set(square, []).get(square)!).push(at)
+    return at
   }
 
   /** Those within `by` of a box, and maybe some more: by their index, in the order they were given. */

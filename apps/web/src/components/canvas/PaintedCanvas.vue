@@ -318,6 +318,8 @@ const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefine
     @frame="(id, also) => emit('frame', id, also)"
     @unframe="(id) => emit('unframe', id)"
     @ground="emit('ground')"
+    @settled="emit('settled')"
+    @waiting="(lines) => emit('waiting', lines)"
     @menu="(at, card) => emit('menu', at, card)"
     @pick="onPick"
   >

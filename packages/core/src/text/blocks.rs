@@ -49,7 +49,7 @@ pub(crate) enum Align {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct TextLook {
     family: Family,
-    size: f64,
+    pub size: f64,
     align: Align,
     /// The room the canvas keeps around it, in which it still shows what reaches out of the text.
     pad: Point,

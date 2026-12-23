@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use serde::Serialize;
 
-use super::picture::{Area, Drawn, Piece};
+use super::picture::{Area, Drawn};
 
 /// A piece to be painted anew: new, another one than before, or over or under others than before.
 #[derive(Debug, PartialEq, Serialize)]
@@ -101,9 +101,8 @@ pub fn changes_of<'p>(before: &'p [Drawn], after: &'p [Drawn]) -> Changes<'p> {
     Changes { gone, put }
 }
 
-/// `reaches`: whether a piece paints anything in this part of the view.
-pub fn reaches(piece: &Piece, area: &Area) -> bool {
-    let room = &piece.room;
+/// `reaches`: whether a piece with this room paints anything in a part of the view.
+pub fn reaches(room: &Area, area: &Area) -> bool {
     room.x < area.x + area.width
         && room.x + room.width > area.x
         && room.y < area.y + area.height

@@ -470,6 +470,16 @@ pub unsafe extern "C" fn picture_pieces(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::display::kept::pieces_json) }
 }
 
+/// `{handle, light?, zoom?, …}` → what of a kept picture is drawn another way far out by now, or with
+/// other lines lit (src/display/far_view.rs).
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture_more(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::display::kept::more_json) }
+}
+
 /// `{handle, at, zoom?, finger?}` → what of a kept picture lies at a point (src/display/hit.rs).
 ///
 /// # Safety

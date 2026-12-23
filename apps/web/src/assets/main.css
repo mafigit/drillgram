@@ -1024,6 +1024,12 @@ ul.canvas-words {
   a {
     pointer-events: auto;
   }
+
+  /* Far out a text without the room for it waits: what cannot be seen is not pressed, nor in the way of the name. */
+  &.is-waiting,
+  &.is-waiting a {
+    pointer-events: none;
+  }
 }
 
 /* 24 px of the screen to press, 44 for a finger, at most 80 of the diagram (WCAG 2.5.8). */
@@ -1034,6 +1040,12 @@ ul.canvas-words {
 
   &:hover {
     background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  }
+
+  /* Far out one without parts opens where the chip of its kind is painted, on the corner (scene/farCard.ts). */
+  .is-far &.has-chip {
+    top: min(-7px / var(--zoom, 1), -10px);
+    left: min(-7px / var(--zoom, 1), -10px);
   }
 
   @media (pointer: coarse) {

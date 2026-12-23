@@ -14,6 +14,10 @@
 
 pub mod cards;
 pub mod changes;
+pub(crate) mod far_card;
+pub(crate) mod far_places;
+pub(crate) mod far_view;
+pub(crate) mod frame_names;
 pub mod held;
 pub mod hit;
 pub mod kept;
@@ -68,6 +72,8 @@ pub struct Live<'a> {
     pub icon_ratio: &'a dyn Fn(&str) -> f64,
     /// A UML node drawn as a card: its look says what it is, not a sign of its kind before its type.
     pub(crate) kindless: bool,
+    /// Far out: how large what is read is drawn there (`levels.rs`, `far_card.rs`).
+    pub(crate) far: Option<&'a levels::Far>,
 }
 
 impl<'a> Drawing<'a> {
@@ -96,6 +102,11 @@ impl<'a> Drawing<'a> {
     /// stand as the page has them, the export's in the middle.
     pub(crate) fn line(&self, height: f64) -> Option<f64> {
         self.live.map(|_| height)
+    }
+
+    /// How large what is read is drawn, where that is far out.
+    pub(crate) fn far(&self) -> Option<&'a levels::Far> {
+        self.live?.far
     }
 
     /// Whether the reader has a picture of an icon.
@@ -748,11 +759,15 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
         diagram.push(lines::enclosing_frame(enclosing, drawing));
     }
     if let Some(boundary) = &scene.boundary {
-        diagram.extend(lines::boundary(boundary, drawing));
+        diagram.extend(lines::boundary(
+            boundary,
+            drawing,
+            Some(frame_names::AS_NEAR),
+        ));
     }
     // The frames of groups under the connectors and the cards, as on the canvas.
     for g in &scene.groups {
-        diagram.push(lines::group_frame(g, drawing));
+        diagram.push(lines::group_frame(g, drawing, None));
     }
     diagram.extend(under);
     // A UML timing diagram (J115): its bands, constraints and axis under its messages.
@@ -766,7 +781,7 @@ pub fn display_list_of(scene: &Scene, drawing: &Drawing) -> DisplayList {
     diagram.extend(over);
     // Connectors under the cards, their labels over the lines, as on the canvas.
     for c in &scene.connectors {
-        diagram.extend(lines::connector(c, drawing));
+        diagram.extend(lines::connector(c, drawing, 1.0));
     }
     for t in &scene.tethers {
         diagram.extend(tether_items(t.from, t.to));

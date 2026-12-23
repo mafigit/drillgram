@@ -1440,8 +1440,8 @@ Flow's `XYDrag` for where the hand has the cards):
 
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
-`farLabels.ts`, `barPlace.ts`, `formPlace.ts`, `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`,
-`cameraMarks.ts`, `keys.ts`, `doubleTap.ts` (`isDoubleTap`), `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
+`farLabels.ts` (with `labelPlaces.ts` and `byPlace.ts`), `barPlace.ts`, `formPlace.ts`,
+`cardPlace.ts`, `clearOfForm.ts`, `floating.ts`, `cameraMarks.ts`, `keys.ts`, `doubleTap.ts` (`isDoubleTap`), `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
 band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`, the handles of a card: `resize.rs`, the minimap's scale and its drag). A client that has the boxes asks with them. `fit.rs` works in the reference's order and, as
 it does, passes over views that cannot be better, but counts cards 64 at a time (500 cards in 5 to 17 ms);
 it answers for anything a number can say: a place beside a card, a line or on a canvas larger than
@@ -1898,6 +1898,8 @@ with one group of functions more each time (kB, about):
 | the small build and sessions with drags and landings (`session_look`), without pictures | 3,900 | 1,260 |
 | the small build, pictures kept and sessions | 4,290 | 1,390 |
 
+With `held` and names and labels far out it is about 4,390 and 1,425.
+
 The layout engine is about 20 of that gzip: a canvas asks it only where a card lands. The most of the
 code is Rust's own made anew for each type (950 kB whole of std's), serde's readers (320), the display list (220),
 the scene (200), shaping (`rustybuzz` 180, `ttf_parser` 150) and the canvas's rules (170).
@@ -2282,8 +2284,8 @@ the two tables to each other.
 
 Where it does not look so yet, apps/web `scripts/canvas-differences.mjs` has each difference by
 name, and `scripts/compare-canvases.mjs` fails on one it does not name and on a name nothing differs
-by any longer: whoever mends one takes its name out. The names enlarged far out are to be levels of
-detail instead.
+by any longer: whoever mends one takes its name out. It compares them near; what is larger far out is
+"Far out" below.
 
 `js/__tests__/picture.spec.ts`: every view of the scene corpus, two in three with boxes hidden, a
 perspective, a lock, routes and icons varied, each drawn from a stream seeded by the view itself, so
@@ -2333,11 +2335,43 @@ history, the open log of one or a session it keeps itself.
   purpose: a line whose two ends go the same way goes along with its route (`Step::went_along`), where Vue
   Flow lays it straight until the cards are let go. What a hand on the same cards needs at each step is worked
   out once, at the first (`Grab`).
-- **Levels of detail** (`levels.rs`, apps/web `scene/levels.ts`) are a rule of the picture: all of it
-  from a zoom of 0.4 on (10 px of small print seen at 4), the `names` below: every run under 15 px is a
-  bar as wide as the text, with its part and data, but a name, a label and the keywords over a name, which
-  are read at every zoom as in the page (J9, J123, J130, J136, J176). How much larger they are there is up
-  to the painter.
+- **Levels of detail** (`levels.rs`, apps/web `scene/levels.ts`) are a rule of the picture: all of
+  it from a zoom of 0.4 on (10 px of small print seen at 4), the `names` below: every run under 15
+  px is a bar as wide as the text, with its part and data, but a name, a label and the keywords over
+  a name, which are read at every zoom as in the page (J9, J123, J130, J136, J176), and drawn larger
+  there.
+- **Far out** (`Far` in `levels.rs`) names and labels are larger in twelve steps between a zoom of
+  0.9 and 0.29, so that at the end of each a name is 12 px of the screen and a label 10, down to a
+  zoom of 0.35; a step is held while the zoom is in `holds`. In the nearer half of a step, unless it is a small one, a name whose
+  longest word would break at its size is as much smaller as still reads 12 px there (`Far.tight`,
+  said in `as` as `<step>+`), so `holds` ends at the half too. A piece of a picture is drawn anew once
+  for a step, when it is asked for there (`far_view.rs`), and what was drawn for another step is let
+  go of. `far_card.rs` has a card's: its name in up to three lines, its kind as a chip on its corner
+  and an edge in that colour, a badge where it has parts, its text and what runs inside it only
+  where that has room at a size that is read. A box drawn as a frame round its parts has its name on
+  one line, in the room above them. The name of a port outside its box wraps at its spaces
+  rather than grow past the room it has near (J179). `far_places.rs` has where the names of frames and the
+  labels of lines go, for the whole diagram and not for what is in sight, so that nothing moves
+  while the view does: a frame's name as large as it lies on nothing, then each label beside its
+  line, clear of cards, names, the labels before it and the line of each frame that does not hold
+  both ends of its own (`canvas/labels.rs`, which the page's Vue Flow asks too), else it waits. A label
+  of a line with a slanting piece waits always.
+  - `sight` tells `pieces` where the canvas itself has put the view (a fit): at that step labels
+    keep to it and off the panels over it, so that none is cut there. In a pan a label at the edge
+    is cut as a card is.
+  - 200 labels are looked at in one call, some milliseconds of 6,500 lines. `more` says there are
+    others and `rest` places the next, with their pieces; until then a line says `soon`, and a
+    painter leaves it as it is painted.
+  - `light` says which lines are lit (a selected card's, the one pointed at): their labels say all
+    they can, larger, and those in their way wait. It gives the pieces that are drawn another way
+    for that. The next `keep` has the same lines lit and the same `sight`.
+  - A name cut or broken elsewhere may need a width `keep` did not ask for: `pieces`, `rest` and
+    `light` take the client's `measure`.
+  - `hit` goes by the pieces as they were given last, where that was for the step of its `zoom`: a
+    larger name is a larger ground to press. In `held` a label waits on each line laid anew and a
+    frame's name keeps the size it has.
+  - What a piece is called, its place in the order and its `data` are the same at every zoom: who
+    does not see the picture hears nothing of it.
 - **What changed** is `changesOf` (`changes.rs`, apps/web `scene/changes.ts`). Of the pieces in both
   pictures the longest run in order stays, so a card brought to the front is one `put`, not all it
   went over.
@@ -2356,10 +2390,15 @@ Times on 5,000 cards and 6,500 lines (made(5000) of spike D, Node, the best of s
 | `keep`, nothing changed / one box renamed, its event applied too | | 49 / 59 ms |
 | `pieces` of a view port of 1600 × 1000 (88 pieces) | | 1 ms |
 | `pieces`, all of them | | 100 ms |
+| `pieces` of that view port at another step far out, 104 pieces at 0.65 / 494 at 0.3 | | 8 to 11 / 21 to 25 ms |
+| `rest`, 200 labels more / `light`, six lines | | 2 to 4 / 1 ms |
 | `hit`, anywhere | | 0.1 ms |
 | `held`, one card / ten of them | | 0.1 to 0.3 ms / 0.5 ms |
 | `held`, a hundred cards / all 5,000 | | 5 to 12 ms / 35 to 80 ms |
 | `held`, the first step of a hand | | 4 to 30 ms more |
+
+The two rows of far out are of the viewer's large diagram, 5,005 cards and 4,940 lines of which every
+tenth has a label.
 
 Of the 833 ms, some 640 were shaping text; now measuring costs what made-up widths do. The scene
 (cards, frames, lines and their paths) is some 50 ms and what is left of a change; the JSON of a whole
@@ -2367,22 +2406,29 @@ picture is some 100 ms with its parsing, which `keep` and `pieces` save. No rout
 are more to read, not to lay out.
 
 `js/__tests__/kept.spec.ts` walks pictures through the scene corpus, whose cases follow each other
-as the states of a workspace, and through `PICTURE_CASES`, with the lens, routes, icons, the lock and
-the view changed between: painted before and changed as the core says, a picture is the one the
+as the states of a workspace, and through `PICTURE_CASES`, with the lens, routes, icons, the lock
+and the view changed between: painted before and changed as the core says, a picture is the one the
 reference makes anew, order included; what it says is what `changesOf` says; the pieces of a random
-part at a random zoom are the reference's. The Rust tests count: a box renamed draws three pieces
-again of 23 as of 95, a tile costs what it shows, and a point the lines about it.
+part at a random zoom are the reference's, far out at two zooms after each other, with the view put
+somewhere, lines lit and the rest of the labels placed between (`liveViewOf` of `scene/picture.ts`).
+So it is on 25 views where every line has a label and most have the room for it (`labelField.ts`): the
+corpus has few of those.
+The Rust tests count: a box renamed draws three pieces again of 23 as of 95, a tile costs what it
+shows, a step of the zoom draws again what is seen and once, and a point costs the lines about it.
 
-`js/__tests__/hit.spec.ts` asks at 128,000 points of the scene corpus and 15,000 of `PICTURE_CASES`,
+`js/__tests__/hit.spec.ts` asks at 257,000 points of the scene corpus and 42,000 of `PICTURE_CASES`,
 drawn on and about what there is, beside a slow way that asks every piece by the items it paints
 (`hitReference.ts`) and takes what a second press on a card is for from the web's own
-`components/canvas/pressedTwice.ts`, which the card of the live canvas asks too.
+`components/canvas/pressedTwice.ts`, which the card of the live canvas asks too. Half of the points
+are far out, on the pieces as `pieces` gave them for that zoom.
 
-`js/__tests__/held.spec.ts` holds cards on the views of the scene corpus and of `PICTURE_CASES`, some 23,000 steps: one,
-several or all, dragged or resized, with routes laid for some lines. The kept picture painted over by the answer is
-the one `heldReference.ts` makes slowly, the whole view laid out with the web's own functions, order included;
-what is `put` is another piece than before, and an area and a zoom leave out what they should. The Rust test counts
-that a step draws the two lines of the one card held, on 12 systems as on 48, and none where all are held.
+`js/__tests__/held.spec.ts` holds cards on the views of the scene corpus and of `PICTURE_CASES`,
+some 23,000 steps: one, several or all, dragged or resized, with routes laid for some lines. The
+kept picture painted over by the answer is the one `heldReference.ts` makes slowly, the whole view
+laid out with the web's own functions, order included; what is `put` is another piece than before,
+an area leaves out what it should, and far out the pieces are drawn as the web's functions draw
+them, frames named as the kept picture has them there. The Rust test counts that a step draws the
+two lines of the one card held, on 12 systems as on 48, and none where all are held.
 
 ## Porting a family of events
 

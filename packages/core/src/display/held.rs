@@ -7,15 +7,11 @@
 //! (`heldReference.ts`). A step costs what is held and a look at each line of the opened box; what is
 //! worked out once for a hand on these cards is `Grab`.
 
-use std::rc::Rc;
-
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use super::changes::Gone;
-use super::picture::{
-    Area, Connector, Drawn, LaidFrom, LaidOut, Picture, Piece, picture_of, stands_over,
-};
+use super::picture::{Area, Connector, Drawn, LaidFrom, LaidOut, Picture, picture_of, stands_over};
 use super::{Arrowhead, Drawing};
 use crate::boxes::{find_view, is_sticky_note};
 use crate::frames::{Rect, sticky_notes};
@@ -82,7 +78,7 @@ pub(super) struct Shown<'p> {
     pub gone: Vec<Gone<'p>>,
     /// What is another piece than the one kept, or a new one: from back to front, each with the room
     /// it took.
-    pub put: Vec<(Rc<Piece>, Option<Area>)>,
+    pub put: Vec<(Drawn, Option<Area>)>,
     /// The pieces the kept picture has not, each with the one it comes over, by their ids.
     pub after: Vec<(String, String)>,
     /// Those the kept picture has not.
@@ -379,7 +375,7 @@ fn groups_round(
         let group = groups.iter().find(|group| Some(&group.id) == id);
         let group = group.filter(|group| !changing.contains(&*group.id));
         let parent = group.and_then(|group| group.parent.as_ref());
-        still.extend(parent.zip(one.piece.rect.as_ref().map(rect_in)));
+        still.extend(parent.zip(one.piece.rect));
     }
     let (mut reduced, mut rest) = (View::default(), CardBoxes::default());
     let mut found = Vec::new();
@@ -781,7 +777,7 @@ pub(super) fn held<'k>(
         let was = step
             .piece(&format!("group:{}", group.id))
             .and_then(|drawn| drawn.piece.rect);
-        let by = was.and_then(|was| went(&rect_in(&was), &group.rect));
+        let by = was.and_then(|was| went(&was, &group.rect));
         if let Some(by) = by {
             for of in ["group", "groupFill"] {
                 shown.went(&step, &format!("{of}:{}", group.id), by);
@@ -863,10 +859,10 @@ pub(super) fn held<'k>(
     }
     let drawn = picture_of(laid, drawing, &before);
     let mut put = Vec::new();
-    for Drawn { piece, .. } in drawn.pieces {
-        let was = step.piece(&piece.id);
-        if was.is_none_or(|was| *was.piece != *piece) {
-            put.push((piece, was.map(|was| was.piece.room)));
+    for one in drawn.pieces {
+        let was = step.piece(&one.piece.id);
+        if was.is_none_or(|was| was.piece != one.piece) {
+            put.push((one, was.map(|was| was.piece.room)));
         }
     }
     let mut arrowheads = Vec::new();
@@ -881,15 +877,6 @@ pub(super) fn held<'k>(
         put,
         after: shown.after,
         arrowheads,
-    }
-}
-
-fn rect_in(area: &Area) -> Rect {
-    Rect {
-        x: area.x,
-        y: area.y,
-        width: area.width,
-        height: area.height,
     }
 }
 

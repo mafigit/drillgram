@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import type { ResizeGrip } from '@drillgram/core'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { Pen } from '../../export/itemElement'
+import { UNLIT } from '../../scene/farPlaces'
+import type { Lit, Sight } from '../../scene/farPlaces'
 import type { Box, Piece } from '../../scene/picture'
 import { CardMotion, MOST, cardsElsewhere, isCard } from './cardMotion'
 import type { Motion } from './cardMotion'
@@ -10,10 +12,11 @@ import CanvasThings from './CanvasThings.vue'
 import { clickCounter, isDoubleTap } from './doubleTap'
 import type { Tap } from './doubleTap'
 import type { LivePicture } from './livePicture'
-import { ZOOM_STEP, centred, near, zoomed } from './camera'
+import { FAR, FAR_LABELS, ZOOM_STEP, centred, near, panelsOver, partShown, zoomed } from './camera'
 import { ALSO_SELECT, CARD_KEYS } from './editorCanvas'
 import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editorCanvas'
 import type { View } from './fit'
+import { floatingPanels } from './formPlace'
 import { moved, touched, wheeled } from './gesture'
 import type { Hand } from './gesture'
 import type { Grip, Taking } from './grip'
@@ -21,8 +24,9 @@ import type { HandleOf } from './handles'
 import { HeldThings } from './heldThings'
 import { Painter, markersIn, pageColour } from './painter'
 import type { Otherwise } from './painter'
-import { wordsOf } from './pieceWords'
+import { hasPart, wordsOf } from './pieceWords'
 import { pressedTwice } from './pressedTwice'
+import { frameEdges } from './routeLabels'
 import { provideSurface, rectOf } from './surface'
 import { LINE_SELECTOR } from './things'
 import { CANVAS_FADED } from './types'
@@ -105,8 +109,11 @@ function hold(now: Otherwise | undefined) {
   heldThings ??= new HeldThings(over.value!)
   heldThings.hold(now)
 }
-/** A render writes where the frames are in the picture: while something is held they are as wide as it reaches. */
-const rendered = () => otherwise && heldThings?.hold(otherwise)
+/** A render writes where the frames are in the picture: while something is held they are as wide as it reaches. And a card may have its tools now. */
+function rendered() {
+  if (otherwise) heldThings?.hold(otherwise)
+  for (const card of over.value?.querySelectorAll<HTMLElement>(TOOLED) ?? []) write(card)
+}
 /** Between the dots of the ground, and how wide one is, px of the diagram. */
 const GROUND = { gap: 24, dot: 1.5 }
 // How large the view is shown, for what keeps its size on the screen (`--zoom`: a button, the ring of
@@ -119,7 +126,9 @@ let hand: Hand | undefined
 let grip: Grip | undefined
 const A_FRAME = 500
 const FEW = 100
-const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-connect, .canvas-grips, [data-frame], .canvas-line-hit' : '.canvas-open, .canvas-card.selected > .canvas-connect, .canvas-grips, [data-frame]'
+/** A card with its tools: they come with the pointer on it. */
+const TOOLED = '.canvas-card:has(> .card-tools)'
+const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? `.canvas-open, .canvas-connect, .canvas-grips, [data-frame], .canvas-line-hit, ${TOOLED}` : `.canvas-open, .canvas-card.selected > .canvas-connect, .canvas-grips, [data-frame], ${TOOLED}`
 let resting: ReturnType<typeof setTimeout> | undefined
 let sizing = 0
 function write(on: HTMLElement | SVGElement) {
@@ -164,7 +173,26 @@ function look() {
   const gap = GROUND.gap * zoom
   for (const [name, value] of Object.entries({ x: x % gap, y: y % gap, width: gap, height: gap, patternTransform: `translate(-${gap / 2},-${gap / 2})` })) dots.value?.setAttribute(name, String(value))
   for (const name of ['cx', 'cy', 'r']) dot.value?.setAttribute(name, String((GROUND.dot * zoom) / 2))
-  painter?.look(camera.value, dimensions.value)
+  painter?.look(camera.value, dimensions.value, put ? sightOf(camera.value) : undefined)
+  if (!put) return
+  put = false
+  // What stands over the canvas may have come or gone with that: the minimap.
+  cancelAnimationFrame(settling)
+  const [view, before] = [camera.value, JSON.stringify(sightOf(camera.value))]
+  settling = requestAnimationFrame(() => {
+    const now = sightOf(view)
+    if (camera.value === view && JSON.stringify(now) !== before) painter?.look(view, dimensions.value, now)
+  })
+}
+/** The canvas itself has put the view where it is (a fit, a card brought to the middle), no hand: labels far out keep clear of its edge and of the panels over it (J130), and stay there while the view moves. */
+let put = false
+let settling = 0
+onBeforeUnmount(() => cancelAnimationFrame(settling))
+function sightOf(view: View): Sight | undefined {
+  if (view.zoom >= FAR || !root.value) return undefined
+  // A label beside what is clear of the title and the toolbar is not cut by the canvas's own edge either.
+  const canvas = { x: -view.x / view.zoom, y: -view.y / view.zoom, width: dimensions.value.width / view.zoom, height: dimensions.value.height / view.zoom }
+  return { zoom: view.zoom, part: partShown(view, dimensions.value), panels: [...panelsOver(floatingPanels(root.value), view), ...frameEdges(canvas)] }
 }
 function measured() {
   const { clientWidth: width = 0, clientHeight: height = 0 } = root.value ?? {}
@@ -172,7 +200,7 @@ function measured() {
 }
 onMounted(() => {
   measured()
-  painter = new Painter(host.value!, pen, props.picture, (id, element) => motion.on(id, element))
+  painter = new Painter(host.value!, pen, props.picture, { painted, settled: () => emit('settled'), lit: litSaid })
   size()
   paint()
   look()
@@ -193,7 +221,21 @@ const hints = computed((before?: Map<string, readonly string[]>) => {
   const now = new Map(props.edges.flatMap(({ id, data }) => (data?.hints ? [[id, data.hints] as const] : [])))
   return before?.size === now.size && [...now].every(([id, said]) => before.get(id) === said) ? before : now
 })
+/** What is painted another way far out than near, as it is painted there, by its pieces' ids: what stands over the painting goes by it where a hand is, and with the names of frames (AsPainted.vue). */
+const far = shallowReactive(new Map<string, Piece>())
+function painted(piece: Piece, element: SVGElement) {
+  motion.on(piece.id, element)
+  if (piece.as === undefined) far.delete(piece.id)
+  else if (piece.of !== 'line') far.set(piece.id, piece)
+}
 const given = (id?: string) => (id === undefined ? [] : [id])
+let shining: Lit = UNLIT
+/** Of the lines that are lit those the painting has no room to say: one it says nothing of has no side for a label to stand at. */
+function litSaid(pieces: readonly Piece[]) {
+  const said = new Set(pieces.flatMap(({ id, items }) => (hasPart(items, 'label') ? [id] : [])))
+  const lit = new Set((painter?.drawnAt ?? 1) < FAR_LABELS ? shining.lines : [])
+  emit('waiting', new Set(things.value.flatMap(({ id, items }) => (lit.has(id) && !said.has(id) && hasPart(items, 'label') ? [id] : []))))
+}
 function mark() {
   const lines = (ids: Iterable<string>) => [...ids].map((id) => `line:${id}`)
   // Under a perspective the picture has them faded already.
@@ -202,6 +244,9 @@ function mark() {
   painter?.mark('is-touched', new Set(lines(linesThat((edge) => String(edge.class).split(' ').includes('agent-touched')))))
   painter?.mark('is-chosen', new Set([...lines(chosen.value), ...given(props.marks?.chosen)]))
   painter?.mark('is-flowing', new Set(lines(linesThat((edge) => edge.data?.flowing))))
+  // Far out their labels say all they can (J123, J130): a selected card's lines', and one's pointed at or chosen.
+  const lit = { lines: [...lines(linesThat((edge) => edge.data?.flowing)), ...things.value.flatMap(({ id, of, thing }) => (of === 'frameLine' && byId.value.get(thing!)?.selected ? [id] : []))], pointed: [...lines(chosen.value), ...(props.marks?.pointed ?? [])] }
+  if (JSON.stringify(lit) !== JSON.stringify(shining)) painter?.light((shining = lit))
   painter?.mark('is-focused', new Set(focusedLine.value === undefined ? [] : lines([focusedLine.value])))
 }
 watch([() => props.edges, () => props.marks, () => fadedCards?.value, focusedLine, things], mark, { flush: 'post' })
@@ -309,10 +354,14 @@ onBeforeUnmount(() => {
   stop()
   painter?.stop()
 })
+function arrive(at: View) {
+  put = true
+  camera.value = at
+}
 function go(to: View, duration = 0): Promise<void> {
   stop()
   if (duration <= 0 || lessMotion()) {
-    camera.value = to
+    arrive(to)
     return Promise.resolve()
   }
   const from = camera.value
@@ -325,7 +374,7 @@ function go(to: View, duration = 0): Promise<void> {
       const part = Math.min(1, (now - began) / duration)
       if (part === 1) {
         gliding = undefined
-        camera.value = to
+        arrive(to)
         done()
         return
       }
@@ -399,15 +448,33 @@ function pickOn(on: Element): Piece | undefined {
 }
 const pickIn = (event: Event) => pickOn(targetOf(event))
 
+/** What is painted here and is pressed: far out, a line's label and a frame's name, which stand elsewhere there. */
+function signIn(event: MouseEvent): Piece | undefined {
+  const [at, { x, y, zoom }] = [onCanvas(event), camera.value]
+  const sign = painter?.signAt({ x: (at.x - x) / zoom, y: (at.y - y) / zoom })
+  return sign && props.handle(sign)?.pointer ? sign : undefined
+}
+
+/** A line pressed by its painted label has the focus as one pressed by itself, for the keys that come next: Escape lets go of it. */
+function focusOn({ of, id, thing }: Piece) {
+  const at = of === 'line' ? `${LINE_SELECTOR}[data-id="${CSS.escape(thing!)}"]` : `[data-pick="${CSS.escape(id)}"]`
+  over.value?.querySelector<SVGElement>(at)?.focus({ preventScroll: true })
+}
+
 function onClick(event: MouseEvent) {
   const card = cardIn(event)?.dataset.id
   const line = lineIn(event)
   const pick = pickIn(event)
+  const sign = card === undefined && line === undefined && !pick ? signIn(event) : undefined
+  if (sign && sign.of !== 'group') focusOn(sign)
   if (card !== undefined) {
     selectCard(card, adds(event))
     if (secondTap(event)) pressTwice(event)
   } else if (line !== undefined) emit('line', line, true)
   else if (pick) emit('pick', picked(pick, event))
+  else if (sign?.of === 'line') emit('line', sign.thing!, true)
+  else if (sign?.of === 'group') emit('frame', sign.thing!, adds(event))
+  else if (sign) emit('pick', picked(sign, event))
   else {
     letGo()
     emit('ground')
@@ -424,7 +491,7 @@ function onName(event: MouseEvent, piece: Piece): boolean {
   const { x, y } = onCanvas(event)
   const view = camera.value
   const at = { x: (x - view.x) / view.zoom, y: (y - view.y) / view.zoom }
-  return wordsOf(piece).some(({ part, box }) => part === 'title' && at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height)
+  return wordsOf(far.get(piece.id) ?? piece).some(({ part, box }) => part === 'title' && at.x >= box.x && at.x <= box.x + box.width && at.y >= box.y && at.y <= box.y + box.height)
 }
 /** A second press on the same (J123), but on a button or a link of a card: to open it, or to write on it. */
 function pressTwice(event: MouseEvent) {
@@ -687,7 +754,7 @@ useEventListener(
           <g ref="host" />
         </svg>
         <div ref="over">
-          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :hints="hints" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" :framed="framed" :writing="writing" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @unframe="(id) => emit('unframe', id)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
+          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :far="far" :chosen="chosen" :hints="hints" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" :framed="framed" :writing="writing" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @unframe="(id) => emit('unframe', id)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
         </div>
         <slot name="moving" />
       </div>

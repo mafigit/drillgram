@@ -1,4 +1,4 @@
-import { LEGIBLE_LABEL, farLabelFont } from './farLabels'
+import { LEGIBLE_LABEL, farLabelFont } from './labelPlaces'
 import { INSIDE_SHOWN } from './types'
 
 // Zoomed far out (below 0.9, main.css `.is-far`), what runs inside a deployment node (J83) would

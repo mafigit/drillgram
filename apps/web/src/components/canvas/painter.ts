@@ -3,8 +3,12 @@ import { elementOf, markerOf } from '../../export/itemElement'
 import type { Pen, SvgElement } from '../../export/itemElement'
 import { reaches } from '../../scene/changes'
 import type { Arrowhead, DisplayItem, Paint } from '../../scene/display'
+import { UNLIT } from '../../scene/farPlaces'
+import type { Lit, Sight } from '../../scene/farPlaces'
 import type { Holds } from '../../scene/levels'
 import type { Box, Piece } from '../../scene/picture'
+import { FAR } from './camera'
+import { litLabelFont } from './labelPlaces'
 import type { View } from './fit'
 import type { LivePicture } from './livePicture'
 
@@ -84,6 +88,16 @@ export interface Otherwise {
   arrowheads: readonly Arrowhead[]
 }
 
+/** What a painter tells of. */
+export interface Told {
+  /** A piece is painted, or painted anew. */
+  painted?(piece: Piece, element: SVGElement): void
+  /** All that is in sight is painted as it is drawn now, after some of it was not. */
+  settled?(): void
+  /** What the picture says of the lines that are lit, in sight or not: as it has them, and again where a step of the zoom may have placed their labels anew. */
+  lit?(pieces: readonly Piece[]): void
+}
+
 export class Painter {
   private camera?: View
   private canvas = { width: 0, height: 0 }
@@ -100,6 +114,13 @@ export class Painter {
   private elements: (SVGElement | undefined)[] = []
   /** Which of them are still to be painted as they are drawn now, the nearest to the middle last. */
   private waiting: number[] = []
+  /** The lines that are lit, and the zoom that was said for. */
+  private lit: Lit = UNLIT
+  private litFor = 1
+  /** Whether the picture has more to say of them. */
+  private unsaid = false
+  /** Whether some of it was painted by turns, and `settled` is still to be told. */
+  private unsettled = false
   private frame?: number
   /** The classes pieces have for as long as they are said of them, each with the ids of those that do. */
   private readonly marks = new Map<Mark, ReadonlySet<string>>()
@@ -110,14 +131,13 @@ export class Painter {
   private readonly host: SVGElement
   private readonly pen: Pen
   private readonly picture: LivePicture
-  /** Told of each piece that is painted, or painted anew. */
-  private readonly painted?: (id: string, element: SVGElement) => void
+  private readonly told: Told
 
-  constructor(host: SVGElement, pen: Pen, picture: LivePicture, painted?: (id: string, element: SVGElement) => void) {
+  constructor(host: SVGElement, pen: Pen, picture: LivePicture, told: Told = {}) {
     this.host = host
     this.pen = pen
     this.picture = picture
-    this.painted = painted
+    this.told = told
   }
 
   /** What is painted of a piece, where it is in the page. */
@@ -135,8 +155,12 @@ export class Painter {
     return arrowheads
   }
 
-  /** The camera moved, or the canvas has another size. */
-  look(camera: View, canvas: { width: number; height: number }): void {
+  /** The camera moved, or the canvas has another size. `sight`: the canvas itself has put the view there, and this is in sight of it (`see`). */
+  look(camera: View, canvas: { width: number; height: number }, sight?: Sight): void {
+    if (sight) {
+      this.picture.see(sight)
+      this.drawn = ''
+    }
     this.camera = camera
     this.canvas = canvas
     this.draw()
@@ -218,6 +242,32 @@ export class Painter {
     return this.elements[low] ?? null
   }
 
+  /** Lights lines, and no others: far out their labels say all they can, as large as the camera's zoom asks for. At once, as it answers a hand. */
+  light(lit: Lit): void {
+    this.lit = lit
+    this.litFor = this.camera?.zoom ?? 1
+    const pieces = this.picture.light(lit, this.litFor)
+    for (const at of this.take(pieces)) {
+      this.waiting = this.waiting.filter((other) => other !== at)
+      this.paint(at)
+    }
+    this.told.lit?.(pieces)
+  }
+
+  /** Pieces of those in sight as they are drawn now: which of them are to be painted for it. */
+  private take(pieces: readonly Piece[]): number[] {
+    if (pieces.length === 0) return []
+    const places = new Map(this.pieces.map(({ id }, at) => [id, at]))
+    const now = [...this.pieces]
+    this.pieces = now
+    return pieces.flatMap((piece) => {
+      const at = places.get(piece.id)
+      if (at === undefined) return []
+      now[at] = piece
+      return this.done(piece) ? [] : [at]
+    })
+  }
+
   /** The zoom the picture is drawn at: the camera's, or one a little further out (levels.ts, `holdsAt`). What lies where it is painted is to be asked at this one. */
   get drawnAt(): number {
     return this.at
@@ -247,12 +297,36 @@ export class Painter {
     line.after(elementIn(element.ownerDocument, { tag: 'path', attributes: [['class', 'connection-flow'], ['data-testid', 'connection-flow'], ['d', d], ...(colour ? [['style', `stroke: var(--line-${colour})`] as const] : [])] }))
   }
 
+  /**
+   * The line whose label is painted here, or the frame whose name is, a point of the diagram: far out
+   * they stand elsewhere than near, where the elements over the painting have them.
+   */
+  signAt({ x, y }: { x: number; y: number }): Piece | undefined {
+    if (this.at >= FAR) return undefined
+    const covers = (items: readonly DisplayItem[], at = { x: 0, y: 0 }, scale = 1): boolean =>
+      items.some((item) => {
+        const [left, top] = [at.x + scale * ('x' in item ? item.x : 0), at.y + scale * ('y' in item ? item.y : 0)]
+        if (item.type === 'group') return covers(item.items, { x: at.x + scale * (item.at?.x ?? 0), y: at.y + scale * (item.at?.y ?? 0) }, scale * (item.scale ?? 1))
+        if (item.type === 'rect' && item.part === 'label') return x >= left && x <= left + scale * item.width && y >= top && y <= top + scale * item.height
+        if (item.type !== 'text' || item.part !== 'title') return false
+        const size = scale * item.font.size
+        return x >= left && x <= left + scale * (item.width ?? 0) && y >= top - size && y <= top + 0.3 * size
+      })
+    return this.pieces.filter(({ of, items }) => (of === 'line' || of === 'frameLine' || of === 'group') && covers(items)).at(-1)
+  }
+
   private drop(id: string): void {
     this.shown.get(id)?.element.remove()
     this.shown.delete(id)
   }
 
   private draw(): void {
+    this.drawSight()
+    // The labels of lit lines are as large on the screen at any zoom, in steps of their own.
+    if (this.camera && this.lit !== UNLIT && litLabelFont(this.camera.zoom) !== litLabelFont(this.litFor)) this.light(this.lit)
+  }
+
+  private drawSight(): void {
     const { camera, canvas } = this
     if (!camera || canvas.width === 0 || canvas.height === 0) return
     const { zoom } = camera
@@ -267,8 +341,10 @@ export class Painter {
     this.inTiles = { x: left * tile, y: top * tile, width: (right - left) * tile, height: (bottom - top) * tile }
     // What comes into sight is drawn as the rest is, for as long as that holds.
     if (!holds) this.at = zoom
-    const { holds: now, pieces } = this.picture.pieces(this.inTiles, this.at)
+    const { holds: now, pieces, more = false } = this.picture.pieces(this.inTiles, this.at)
     this.holds = now
+    this.unsaid = more
+    this.litFor = this.at
     const inSight = new Set(pieces.map(({ id }) => id))
     for (const id of [...this.shown.keys()]) if (!inSight.has(id)) this.drop(id)
     this.pieces = pieces
@@ -286,9 +362,9 @@ export class Painter {
   }
 
   /** Whether a piece is in the page as it is drawn now. */
-  private done({ id, as }: Piece): boolean {
+  private done({ id, as, soon }: Piece): boolean {
     const shown = this.shown.get(id)
-    return shown !== undefined && shown.as === as
+    return shown !== undefined && (soon === true || shown.as === as)
   }
 
   /** Whatever is in the window and not in the page is painted at once: nobody sees a hole. */
@@ -308,8 +384,23 @@ export class Painter {
    */
   private more(): void {
     this.stop()
-    for (const at of this.waiting.splice(-A_FRAME).reverse()) this.paint(at)
-    if (this.waiting.length > 0) this.frame = requestAnimationFrame(() => this.more())
+    const some = this.waiting.splice(-A_FRAME).reverse()
+    for (const at of some) this.paint(at)
+    this.unsettled ||= some.length > 0
+    if (this.waiting.length > 0 || this.unsaid) this.frame = requestAnimationFrame(() => (this.unsaid && this.ask(), this.more()))
+    else if (this.unsettled) {
+      this.unsettled = false
+      if (this.lit !== UNLIT) this.light(this.lit)
+      this.told.settled?.()
+    }
+  }
+
+  /** What the picture has to say by now of what it left for later. */
+  private ask(): void {
+    const { pieces, more } = this.picture.rest()
+    const said = new Set(this.take(pieces))
+    this.waiting = [...this.waiting.filter((at) => !said.has(at)), ...said]
+    this.unsaid = more
   }
 
   private paint(at: number): void {
@@ -333,7 +424,7 @@ export class Painter {
     }
     elements[at] = element
     this.shown.set(pieces[at]!.id, { element, as: pieces[at]!.as })
-    this.painted?.(pieces[at]!.id, element)
+    this.told.painted?.(pieces[at]!, element)
   }
 
   private elementOf({ id, of, data, items }: Piece): SVGElement {

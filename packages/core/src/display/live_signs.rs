@@ -63,25 +63,44 @@ const OPEN_ICON: f64 = 0.55;
 const OPEN_DOT: f64 = 6.0;
 const OPEN_DOT_FROM: f64 = 2.0;
 
-/// The room to press a card's `openSign` in; none on what has no inside, nor on a state's sign (J105).
-pub(super) fn open_box(card: &SceneCard) -> Option<Area> {
-    let metaclass = card.data.uml.as_ref().and_then(|uml| uml.get("metaclass"));
+/// `opens`: whether a card opens: not what has no inside, nor a state's sign (J105).
+pub(super) fn opens(data: &CardData) -> bool {
+    let metaclass = data.uml.as_ref().and_then(|uml| uml.get("metaclass"));
     let state = metaclass
         .and_then(Value::as_str)
         .is_some_and(|m| matches!(m, "Pseudostate" | "FinalState"));
-    (card.data.opens && !state).then_some(Area {
+    data.opens && !state
+}
+
+/// Where a card's `openSign` stands near.
+pub(super) fn open_box(card: &SceneCard) -> Area {
+    Area {
         x: card.x + OPEN_FROM,
         y: card.y + OPEN_FROM,
         width: OPEN_SIZE,
         height: OPEN_SIZE,
-    })
+    }
+}
+
+/// `openSaid`: what the sign says that opens a card.
+pub(crate) fn open_said(data: &CardData) -> String {
+    match data.parts {
+        0 => format!("Open {}", data.name),
+        1 => format!("Open {}, 1 part", data.name),
+        parts => format!("Open {}, {parts} parts", data.name),
+    }
 }
 
 /// `openSign`: where a card opens: a magnifier, or a square in a square with a dot where there are
-/// parts inside, its words as its title (`open_box`).
-pub(crate) fn open_sign(card: &SceneCard) -> Option<Item> {
+/// parts inside, its words as its title. `badge`: on a round ground of its own, with a line so thick.
+pub(crate) fn open_sign(card: &SceneCard, at: Area, badge: Option<f64>) -> Option<Item> {
     let data = &card.data;
-    let Area { x, y, .. } = open_box(card)?;
+    if !opens(data) {
+        return None;
+    }
+    let Area {
+        x, y, width: size, ..
+    } = at;
     let parts = data.parts;
     let colour = if parts > 0 {
         token("foreground")
@@ -90,7 +109,7 @@ pub(crate) fn open_sign(card: &SceneCard) -> Option<Item> {
     } else {
         MUTED
     };
-    let pad = (OPEN_SIZE * (1.0 - OPEN_ICON)) / 2.0;
+    let pad = (size * (1.0 - OPEN_ICON)) / 2.0;
     let icon = if parts > 0 {
         vec![
             Item::rect(3.0, 3.0, 18.0, 18.0).r(2.0),
@@ -109,18 +128,25 @@ pub(crate) fn open_sign(card: &SceneCard) -> Option<Item> {
         .stroke_width(2.0)
         .cap_round()
         .join_round();
-    sign.scale = Some((OPEN_SIZE * OPEN_ICON) / 24.0);
-    let mut items = vec![sign];
-    if parts > 0 {
-        let dot = OPEN_SIZE - OPEN_DOT_FROM - OPEN_DOT / 2.0;
-        items.push(Item::circle(x + dot, y + dot, OPEN_DOT / 2.0).fill(colour));
+    sign.scale = Some((size * OPEN_ICON) / 24.0);
+    let mut items = Vec::new();
+    if let Some(line) = badge {
+        let round = || Item::circle(x + size / 2.0, y + size / 2.0, size / 2.0);
+        items.push(
+            round()
+                .fill(token("card"))
+                .stroke(colour.clone())
+                .stroke_width(line),
+        );
+        items.push(round().fill(colour.clone()).fill_opacity(0.08));
     }
-    let title = match parts {
-        0 => format!("Open {}", data.name),
-        1 => format!("Open {}, 1 part", data.name),
-        _ => format!("Open {}, {parts} parts", data.name),
-    };
-    Some(Item::group(items).part("open").title(title))
+    items.push(sign);
+    if parts > 0 {
+        let dot = ((OPEN_SIZE - OPEN_DOT_FROM - OPEN_DOT / 2.0) / OPEN_SIZE) * size;
+        let r = (OPEN_DOT / OPEN_SIZE / 2.0) * size;
+        items.push(Item::circle(x + dot, y + dot, r).fill(colour));
+    }
+    Some(Item::group(items).part("open").title(open_said(data)))
 }
 
 /// `sourceLine`: where a card was gathered from (J99): a line under its name, its middle at
@@ -300,7 +326,10 @@ pub(crate) fn kept_as_drawn(card: &SceneCard, svg: &Value, drawing: &Drawing) ->
         .dash("6 4"),
         fitted,
     ];
-    let kind = card_type(&card.data);
+    let kind = match drawing.far() {
+        Some(_) => String::new(),
+        None => card_type(&card.data),
+    };
     if !kind.is_empty() {
         items.push(
             text_cut(

@@ -25,6 +25,7 @@ export interface CanvasExports extends SmallExports {
   log_fill(pointer: number, length: number): bigint
   picture_keep(pointer: number, length: number): bigint
   picture_pieces(pointer: number, length: number): bigint
+  picture_more(pointer: number, length: number): bigint
   picture_free(pointer: number, length: number): bigint
   picture_held(pointer: number, length: number): bigint
   picture_hit(pointer: number, length: number): bigint
@@ -122,7 +123,9 @@ export function canvasCore(crossing: Crossing<CanvasExports>): CanvasCore {
     text,
     pictures: {
       keep: (request, measure) => measuredRounds(core.picture_keep, request, measure) as ReturnType<CorePictures['keep']>,
-      pieces: (handle, which = {}, zoom) => answered(ask(core.picture_pieces, { handle, ...which, zoom })),
+      pieces: (handle, which = {}, zoom, measure = noClient) => measuredRounds(core.picture_pieces, { handle, ...which, zoom } as object, measure) as ReturnType<CorePictures['pieces']>,
+      rest: (handle, measure = noClient) => measuredRounds(core.picture_more, { handle } as object, measure) as ReturnType<CorePictures['rest']>,
+      light: (handle, light, zoom, measure = noClient) => (measuredRounds(core.picture_more, { handle, light, zoom } as object, measure) as ReturnType<CorePictures['rest']>).pieces,
       hit: (handle, at, how = {}) => answered(ask(core.picture_hit, { handle, at, ...how })),
       held: (request, measure) => measuredRounds(core.picture_held, request, measure) as ReturnType<CorePictures['held']>,
       free: (handle) => void answered<object>(ask(core.picture_free, { handle })),

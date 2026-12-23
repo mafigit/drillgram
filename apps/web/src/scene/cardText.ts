@@ -392,6 +392,8 @@ function topOf(item: DisplayItem): number {
 /** A card's text to be put on it: how tall it is with the room around it, and drawn. */
 export interface CardText {
   height: number
+  /** Something of it is wider than its room, and cut off there. */
+  wide: boolean
   /** The text with its room at x, y; of more than `room` it shows only that, cut off as the canvas does, and says the rest. */
   at: (x: number, y: number, room: number) => DisplayItem
 }
@@ -401,6 +403,7 @@ export function shownText(laid: LaidText, said: string, width: number, pad = { x
   const height = laid.height + 2 * pad.y
   return {
     height,
+    wide: laid.wide === true,
     at: (x, y, room) => {
       const shown = Math.max(0, Math.min(room, height))
       const isCut = shown < height || laid.wide

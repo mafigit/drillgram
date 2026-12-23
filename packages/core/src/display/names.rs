@@ -5,7 +5,7 @@
 
 use crate::scene::cards::CardData;
 use crate::scene::geometry::{js_max, js_min};
-use crate::text::name::{NameLine, name_lines};
+use crate::text::name::{FarName, NameLine, name_lines};
 use crate::text::roles::Role;
 
 use super::picture::Area;
@@ -57,8 +57,10 @@ impl NameRoom {
 
     /// The room with the sign in the card's corner that opens it: a name at the top of a card with
     /// nothing over it starts beside that (`besideOpen`); a code element's stands beside its badge.
+    /// Far out that is a badge at the card's foot.
     pub(crate) fn beside_open(self, card: &CardData, drawing: &Drawing) -> Self {
-        let clear = if drawing.live.is_some() && card.opens && card.kind != "code" {
+        let near = drawing.live.is_some() && drawing.far().is_none();
+        let clear = if near && card.opens && card.kind != "code" {
             BESIDE_OPEN
         } else {
             0.0
@@ -151,14 +153,31 @@ impl<'n> CardName<'n> {
     }
 }
 
-/// `nameOf`: a name around the middle of its room.
+/// `nameOf`: a name around the middle of its room; far out larger, in a room so high, a container's
+/// in that of one line near: what stands in it starts under that.
 pub(crate) enum Name<'n> {
     Live(CardName<'n>),
+    Far(&'n str, FarName),
     Export(Vec<Cut>),
 }
 
 impl<'n> Name<'n> {
-    pub(crate) fn of(said: &'n str, room: NameRoom, drawing: &Drawing) -> Self {
+    pub(crate) fn of(said: &'n str, room: NameRoom, height: f64, drawing: &Drawing) -> Self {
+        if let Some(far) = drawing.far() {
+            let height = match room.one_line {
+                true => js_min(height, NAME_LINE),
+                false => height,
+            };
+            let name = FarName::of(
+                said,
+                room.width,
+                far.name,
+                far.tight,
+                height,
+                drawing.measure,
+            );
+            return Name::Far(said, name);
+        }
         match drawing.live {
             Some(_) => Name::Live(CardName::of(said, room, drawing)),
             None => Name::Export(drawing.wrapped(said, room.width, 2, Role::Name)),
@@ -168,6 +187,7 @@ impl<'n> Name<'n> {
     pub(crate) fn height(&self) -> f64 {
         match self {
             Name::Live(name) => name.height,
+            Name::Far(_, name) => name.lines.len() as f64 * name.tall,
             Name::Export(lines) => lines.len().max(1) as f64 * NAME_LINE,
         }
     }
@@ -184,6 +204,7 @@ impl<'n> Name<'n> {
                 let left = middle - room / 2.0 + start;
                 return name.at(left, top, look);
             }
+            Name::Far(said, name) => return far_lines(said, name, middle, top, look),
             Name::Export(lines) => lines,
         };
         let line = |(i, line)| {
@@ -194,4 +215,26 @@ impl<'n> Name<'n> {
         };
         lines.into_iter().enumerate().map(line).collect()
     }
+}
+
+/// `farCardName`, drawn: its lines around their middle, the last with all of the name where that is cut.
+fn far_lines(said: &str, name: FarName, middle: f64, top: f64, look: NameLook) -> Vec<Item> {
+    let FarName {
+        lines,
+        cut,
+        size,
+        tall,
+    } = name;
+    let count = lines.len();
+    let line = |(i, (line, width)): (usize, (String, f64))| {
+        let y = top + tall * (i as f64 + 0.5);
+        let ink = token("card-foreground");
+        let mut item = text(middle, y, line, size, NAME_WEIGHT, ink)
+            .in_line(Some(tall))
+            .part("title")
+            .full((cut && i + 1 == count).then(|| said.to_string()));
+        item.width = Some(width * (size / NAME_SIZE));
+        styled(item, look)
+    };
+    lines.into_iter().enumerate().map(line).collect()
 }

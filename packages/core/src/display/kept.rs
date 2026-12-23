@@ -6,19 +6,19 @@
 //! What changed is said as `changesOf` of apps/web `scene/changes.ts` says it. Every request and
 //! answer is JSON text, as the rest of the boundary's (`wasm.rs`).
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 
 use super::changes::{Changes, Gone, Put, changes_of, reaches};
+use super::far_places::{LabelAt, Lit, On, Sight, labels_differ, labels_fixed};
+use super::far_view::{FarView, How, card_far, drawn_so};
 use super::held::{self, Grab};
 use super::hit::{Hand as Pointing, hit};
-use super::levels::{Holds, Level, holds_at, level_at, piece_at};
+use super::levels::{Far, Holds, Level, far_at, holds_at, level_at, piece_at};
 use super::picture::{Area, Drawn, LaidFrom, Picture, Piece, picture_of_view};
 use super::{Arrowhead, Drawing, Live, Measure};
 use crate::from_text::from_text;
@@ -61,6 +61,13 @@ struct Kept {
     from: LaidFrom,
     /// What was worked out for the cards held last, with the measure it was with.
     grab: Option<(Measured, Grab)>,
+    /// What was last in sight as the canvas put it, and the lines that are lit: a later picture keeps
+    /// them.
+    sight: Option<Sight>,
+    lit: Lit,
+    /// The zoom far out pieces were asked for at last, and what was worked out for its step.
+    far_zoom: Option<f64>,
+    far: Option<FarView>,
 }
 
 /// What every piece of a picture is drawn with beside what it is drawn from: with another hand all
@@ -208,6 +215,10 @@ pub fn keep_json(input: &str) -> String {
                 picture,
                 from,
                 grab: None,
+                sight: None,
+                lit: Lit::default(),
+                far_zoom: None,
+                far: None,
             },
         ),
         Err(answer) => answer,
@@ -390,8 +401,13 @@ fn keep(handle: Option<usize>, now: Kept) -> String {
                 all.push(None);
                 all.len() - 1
             });
-        let was = all[handle].replace(now);
-        let picture = &all[handle].as_ref().expect("just put there").picture;
+        let was = all[handle].take();
+        let now = all[handle].insert(now);
+        if let Some(was) = &was {
+            now.sight.clone_from(&was.sight);
+            now.lit.clone_from(&was.lit);
+        }
+        let picture = &now.picture;
         let before = was.as_ref().map_or(&[][..], |was| &was.picture.pieces);
         let Changes { gone, put } = changes_of(before, &picture.pieces);
         let answer = Answer {
@@ -406,6 +422,88 @@ fn keep(handle: Option<usize>, now: Kept) -> String {
     })
 }
 
+/// How many labels are placed at a time far out, so that no step of the zoom holds a frame up
+/// (`AT_A_TIME`).
+const AT_A_TIME: usize = 200;
+
+/// Runs `run` with what a kept picture is drawn with; else the answer to send: the client is to measure
+/// a text first, and nothing that was worked out is to be kept.
+fn drawing_as(
+    look: &Look,
+    hand: &Hand,
+    (widths, forget): (&crate::text::ask::GivenWidths, bool),
+    run: &mut dyn FnMut(Measured, &Labels, &Drawing),
+) -> Result<(), String> {
+    let mut drawn = |measured: Measured, labels: &Labels, width: Measure| {
+        let title = |name: &str| {
+            let titles = &hand.icon_titles;
+            titles.get(name).map_or(name, String::as_str).to_string()
+        };
+        let live = Live {
+            icon_title: &title,
+            icon_ratio: &|name| ratio_of(&hand.icon_ratios, name),
+            kindless: false,
+            far: None,
+        };
+        run(measured, labels, &Drawing::live(width, &hand.icons, live));
+    };
+    match hand.measured {
+        Measured::PerEm(per_em) => {
+            let labels = Labels::Given(look.input.label_measure.unwrap_or(CORPUS_LABELS));
+            let measure = |text: &str, role: Role| per_em_width(per_em, text, role);
+            drawn(hand.measured, &labels, &measure);
+            Ok(())
+        }
+        Measured::Core(_) => {
+            let ((), needs) = crate::text::ask::measured(widths, forget, |measure| {
+                let width = |text: &str, role: Role| measure.width(role, text);
+                let edition = Measured::Core(measure.edition());
+                drawn(edition, &Labels::Core(measure), &width);
+            })
+            .map_err(error)?;
+            if needs.is_empty() {
+                return Ok(());
+            }
+            Err(crate::text::ask::needs_json(needs))
+        }
+    }
+}
+
+/// What is done with a picture far out: with what of it is in sight and which lines are lit.
+type FarOut<'r> = dyn FnMut(&mut FarView, On, Option<&Sight>, &Lit) + 'r;
+
+impl Kept {
+    /// Runs `run` with the picture as it is far out, where it went to last.
+    fn far_out(
+        &mut self,
+        widths: (&crate::text::ask::GivenWidths, bool),
+        run: &mut FarOut,
+    ) -> Result<(), String> {
+        let pieces = &self.picture.pieces;
+        let (sight, lit) = (self.sight.as_ref(), &self.lit);
+        let mut far = self.far.take();
+        drawing_as(&self.look, &self.hand, widths, &mut |_, _, drawing| {
+            let on = On { pieces, drawing };
+            let far = far.get_or_insert_with(|| {
+                let mut far = FarView::new(pieces, &self.from);
+                // A width was missing the last time, and what it had was let go of.
+                if let Some(zoom) = self.far_zoom {
+                    far.go_to(on, zoom, sight, lit);
+                }
+                far
+            });
+            run(far, on, sight, lit);
+        })?;
+        self.far = far;
+        Ok(())
+    }
+
+    /// What was worked out for a step of the zoom, where the picture went to that last.
+    fn far_at(&self, far: &Far) -> Option<&FarView> {
+        self.far.as_ref().filter(|view| view.is_at(far))
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Pieces {
@@ -413,8 +511,14 @@ struct Pieces {
     /// A part of the view: a tile, or what of it is seen.
     area: Option<Area>,
     ids: Option<HashSet<String>>,
-    /// Pixels of the screen to one of the view's, for the level of detail; none: all of it.
+    /// Pixels of the screen to one of the view's; none: 1.
     zoom: Option<f64>,
+    /// What is in sight, where the canvas itself has put the view.
+    sight: Option<Sight>,
+    #[serde(default)]
+    widths: crate::text::ask::GivenWidths,
+    #[serde(default)]
+    forget: bool,
 }
 
 #[derive(Serialize)]
@@ -422,39 +526,117 @@ struct PiecesAnswer<'p> {
     level: Level,
     /// The zooms the pieces are drawn so for.
     holds: Holds,
-    pieces: Vec<Cow<'p, Piece>>,
+    pieces: Vec<&'p Piece>,
+    /// Not all labels are placed yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    more: bool,
 }
 
-/// `{handle, area?, ids?, zoom?}` → `{level, holds, pieces}`: the pieces of a kept picture that paint in
-/// an area, of those ids, from back to front, as they are drawn at the zoom.
+/// `{handle, area?, ids?, zoom?, sight?, widths?, forget?}` → `{level, holds, pieces, more?}`: the pieces
+/// of a kept picture that paint in an area, of those ids, from back to front, as they are drawn at the
+/// zoom; `{needs}` where the client is to measure a text first.
 pub fn pieces_json(input: &str) -> String {
     let asked: Pieces = match from_text(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("no pieces of a picture: {why}")),
     };
-    KEPT.with_borrow(|all| {
-        let Some(kept) = all.get(asked.handle).and_then(Option::as_ref) else {
+    KEPT.with_borrow_mut(|all| {
+        let Some(kept) = all.get_mut(asked.handle).and_then(Option::as_mut) else {
             return error(format!("no picture {}", asked.handle));
         };
+        if asked.sight.is_some() {
+            kept.sight.clone_from(&asked.sight);
+        }
         let zoom = asked.zoom.unwrap_or(1.0);
         let (level, holds) = (level_at(zoom), holds_at(zoom));
-        let wanted = |piece: &&Rc<Piece>| {
-            asked.area.is_none_or(|area| reaches(piece, &area))
-                && asked.ids.as_ref().is_none_or(|ids| ids.contains(&piece.id))
-        };
-        let pieces: Vec<_> = kept
-            .picture
-            .pieces
-            .iter()
-            .map(|drawn| &drawn.piece)
-            .filter(wanted)
-            .map(|piece| piece_at(piece, level))
-            .collect();
+        let wanted = |piece: &Piece| (asked.ids.as_ref()).is_none_or(|ids| ids.contains(&piece.id));
+        let mut pieces = Vec::new();
+        let mut more = false;
+        if far_at(zoom).is_none() {
+            // Near, all is as it is; and who asks for that has not left where the picture is far out.
+            for Drawn { piece, .. } in &kept.picture.pieces {
+                if asked.area.is_none_or(|area| reaches(&piece.room, &area)) && wanted(piece) {
+                    pieces.push(piece_at(piece, level));
+                }
+            }
+        } else {
+            kept.far_zoom = Some(zoom);
+            let widths = (&asked.widths, asked.forget);
+            let answer = kept.far_out(widths, &mut |far, on, sight, lit| {
+                far.go_to(on, zoom, sight, lit);
+                far.places.place(on, AT_A_TIME);
+                more = !far.places.done();
+                pieces = far.within(on, asked.area.as_ref(), &wanted);
+            });
+            if let Err(answer) = answer {
+                return answer;
+            }
+        }
         did(pieces.len());
         let answer = PiecesAnswer {
             level,
             holds,
-            pieces,
+            pieces: pieces.iter().map(|piece| &**piece).collect(),
+            more,
+        };
+        serde_json::to_string(&answer).expect("pieces are JSON")
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct More {
+    handle: usize,
+    /// These lines are lit and no others, at this zoom; none said: some more labels are placed.
+    light: Option<Lit>,
+    zoom: Option<f64>,
+    #[serde(default)]
+    widths: crate::text::ask::GivenWidths,
+    #[serde(default)]
+    forget: bool,
+}
+
+#[derive(Serialize)]
+struct MoreAnswer<'p> {
+    pieces: Vec<&'p Piece>,
+    more: bool,
+}
+
+/// `{handle, light?, zoom?, widths?, forget?}` → `{pieces, more}`: what of a kept picture is drawn
+/// another way far out than `pieces` gave it: lines whose labels have a place now, or, with `light`,
+/// those for whom that says something; `{needs}` where the client is to measure a text first.
+pub fn more_json(input: &str) -> String {
+    let asked: More = match from_text(input) {
+        Ok(asked) => asked,
+        Err(why) => return error(format!("no more of a picture: {why}")),
+    };
+    KEPT.with_borrow_mut(|all| {
+        let Some(kept) = all.get_mut(asked.handle).and_then(Option::as_mut) else {
+            return error(format!("no picture {}", asked.handle));
+        };
+        let zoom = asked.zoom.unwrap_or(1.0);
+        let mut pieces = Vec::new();
+        let mut more = false;
+        // Nothing is drawn far out until pieces were asked for there.
+        if kept.far_zoom.is_some() && (asked.light.is_none() || far_at(zoom).is_some()) {
+            let widths = (&asked.widths, asked.forget);
+            let answer = kept.far_out(widths, &mut |far, on, _, _| {
+                (pieces, more) = match &asked.light {
+                    Some(lit) => (far.light(on, lit, zoom), !far.places.done()),
+                    None => far.place(on, AT_A_TIME),
+                };
+            });
+            if let Err(answer) = answer {
+                return answer;
+            }
+        }
+        if let Some(light) = asked.light {
+            kept.lit = light;
+        }
+        did(pieces.len());
+        let answer = MoreAnswer {
+            pieces: pieces.iter().map(|piece| &**piece).collect(),
+            more,
         };
         serde_json::to_string(&answer).expect("pieces are JSON")
     })
@@ -507,7 +689,8 @@ pub fn hit_json(input: &str) -> String {
         };
         let connection = |id: &str| kept.look.source.has_connection(id);
         let pieces = &kept.picture.pieces;
-        let answer = hit(pieces, asked.at, hand, kept.hand.locked, connection);
+        let far = far_at(hand.zoom).and_then(|far| kept.far_at(&far));
+        let answer = hit((pieces, far), asked.at, hand, kept.hand.locked, connection);
         serde_json::to_string(&answer).expect("what lies there is JSON")
     })
 }
@@ -518,7 +701,7 @@ struct HeldAnswer<'p> {
     moved: &'p [held::Moved<'p>],
     gone: &'p [Gone<'p>],
     put: Vec<Put<'p>>,
-    pieces: Vec<Cow<'p, Piece>>,
+    pieces: Vec<&'p Piece>,
     arrowheads: &'p [Arrowhead],
 }
 
@@ -542,69 +725,76 @@ pub fn held_json(input: &str) -> String {
 }
 
 fn held_by(kept: &Kept, asked: held::Asked, grab: &mut Option<(Measured, Grab)>) -> String {
-    let mut drawn = |measured: Measured, labels: &Labels, width: Measure| {
-        let label_size = |text: &str| labels.size(text);
-        let of = held::Kept {
-            picture: &kept.picture,
-            from: &kept.from,
-        };
-        let known = grab
-            .take()
-            .filter(|(by, grab)| *by == measured && grab.is_of(&asked.cards));
-        let known = known.unwrap_or_else(|| (measured, Grab::new(of, &asked.cards, &label_size)));
-        let Hand {
-            icons,
-            icon_titles,
-            icon_ratios,
-            locked,
-            ..
-        } = &kept.hand;
-        let title = |name: &str| {
-            icon_titles
-                .get(name)
-                .map_or(name, String::as_str)
-                .to_string()
-        };
-        let live = Live {
-            icon_title: &title,
-            icon_ratio: &|name| ratio_of(icon_ratios, name),
-            kindless: false,
-        };
-        let drawing = Drawing::live(width, icons, live);
-        let now = held::held(of, &known.1, &asked, &label_size, &drawing, *locked);
-        *grab = Some(known);
-        answer_of(&now, asked.area, asked.zoom)
-    };
-    match kept.hand.measured {
-        Measured::PerEm(per_em) => {
-            let labels = Labels::Given(kept.look.input.label_measure.unwrap_or(CORPUS_LABELS));
-            let measure = |text: &str, role: Role| per_em_width(per_em, text, role);
-            drawn(kept.hand.measured, &labels, &measure)
-        }
-        Measured::Core(_) => {
-            let measured = crate::text::ask::measured(&asked.widths, asked.forget, |measure| {
-                let width = |text: &str, role: Role| measure.width(role, text);
-                let edition = Measured::Core(measure.edition());
-                drawn(edition, &Labels::Core(measure), &width)
-            });
-            match measured {
-                Err(why) => error(why),
-                Ok((answer, needs)) if needs.is_empty() => answer,
-                Ok((_, needs)) => {
-                    // What was worked out with a width that lacked is not kept.
-                    *grab = None;
-                    crate::text::ask::needs_json(needs)
-                }
-            }
+    let mut answer = String::new();
+    let widths = (&asked.widths, asked.forget);
+    let drawn = drawing_as(
+        &kept.look,
+        &kept.hand,
+        widths,
+        &mut |measured, labels, drawing| {
+            let label_size = |text: &str| labels.size(text);
+            let of = held::Kept {
+                picture: &kept.picture,
+                from: &kept.from,
+            };
+            let known = grab
+                .take()
+                .filter(|(by, grab)| *by == measured && grab.is_of(&asked.cards));
+            let known =
+                known.unwrap_or_else(|| (measured, Grab::new(of, &asked.cards, &label_size)));
+            let locked = kept.hand.locked;
+            let now = held::held(of, &known.1, &asked, &label_size, drawing, locked);
+            *grab = Some(known);
+            answer = answer_of(kept, &now, drawing, asked.area, asked.zoom.unwrap_or(1.0));
+        },
+    );
+    match drawn {
+        Ok(()) => answer,
+        Err(answer) => {
+            // What was worked out with a width that lacked is not kept.
+            *grab = None;
+            answer
         }
     }
 }
 
-fn answer_of(now: &held::Shown, area: Option<Area>, zoom: Option<f64>) -> String {
-    let level = zoom.map_or(Level::Full, level_at);
+/// How a piece that is otherwise with the cards held is drawn far out, where that is another way than
+/// near: a label waits where its line runs elsewhere, a frame's name stands as it did.
+fn held_far(kept: &Kept, drawn: &Drawn, far: &Far) -> Option<How> {
+    if let Some(card) = drawn.card() {
+        return card_far(card, far);
+    }
+    if let Some((_, its)) = drawn.connector() {
+        let says = its.label.as_deref().is_some_and(|said| !said.is_empty());
+        let waits = says && drawn.piece.of != "message" && labels_differ(far);
+        return (waits && !labels_fixed(&kept.from)).then_some(How::Label(LabelAt::Waits));
+    }
+    let places = &kept.far_at(far)?.places;
+    match drawn.piece.of {
+        "group" => {
+            let pieces = &kept.picture.pieces;
+            let at = pieces
+                .iter()
+                .position(|one| one.piece.id == drawn.piece.id)?;
+            places.group_drawn(at)
+        }
+        "frame" => places.frame_drawn(),
+        _ => None,
+    }
+}
+
+fn answer_of(
+    kept: &Kept,
+    now: &held::Shown,
+    drawing: &Drawing,
+    area: Option<Area>,
+    zoom: f64,
+) -> String {
+    let (level, far) = (level_at(zoom), far_at(zoom));
     let mut put = Vec::new();
     let mut pieces = Vec::new();
-    for (piece, was) in &now.put {
+    for (drawn, was) in &now.put {
+        let piece = &drawn.piece;
         let after = now.after.iter().find(|(id, _)| *id == piece.id);
         put.push(Put {
             id: &piece.id,
@@ -612,8 +802,13 @@ fn answer_of(now: &held::Shown, area: Option<Area>, zoom: Option<f64>) -> String
             was: *was,
             after: after.map(|(_, after)| after.as_str()),
         });
-        if area.is_none_or(|area| reaches(piece, &area)) {
-            pieces.push(piece_at(piece, level));
+        let how = far.and_then(|far| Some((far, held_far(kept, drawn, &far)?)));
+        let piece = match how {
+            Some((far, how)) => drawn_so(drawn, &how, &far, level, drawing),
+            None => piece_at(piece, level),
+        };
+        if area.is_none_or(|area| reaches(&piece.room, &area)) {
+            pieces.push(piece);
         }
     }
     let answer = HeldAnswer {
@@ -621,7 +816,7 @@ fn answer_of(now: &held::Shown, area: Option<Area>, zoom: Option<f64>) -> String
         moved: &now.moved,
         gone: &now.gone,
         put,
-        pieces,
+        pieces: pieces.iter().map(|piece| &**piece).collect(),
         arrowheads: &now.arrowheads,
     };
     serde_json::to_string(&answer).expect("what is held is JSON")
@@ -659,6 +854,8 @@ pub fn kept_json(_input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use serde_json::Value;
+
+    use std::rc::Rc;
 
     use super::*;
     use crate::work::tests::{large, work_of};
@@ -725,6 +922,47 @@ mod tests {
                 work > 0 && work < systems / 2,
                 "{work} of {systems} systems"
             );
+            free_json(&json!({ "handle": handle }).to_string());
+        }
+    }
+
+    /// Far out a piece is drawn once for a step of the zoom, a card for each half of it, and only where it is asked for (#119).
+    #[test]
+    fn a_step_of_the_zoom_draws_again_what_is_seen_and_no_more() {
+        let seen = json!({ "x": 0, "y": 0, "width": 600, "height": 300 });
+        for systems in [12, 48] {
+            let request = json!({ "workspace": large(systems), "view": "root", "measure": "core" });
+            let handle = kept(request)["handle"].clone();
+            let place = handle.as_u64().expect("a handle") as usize;
+            // The pieces drawn for the step so far, each by its place in the picture and in memory.
+            let drawn = |area: &Value, zoom: f64| -> HashMap<usize, *const Piece> {
+                let asks = json!({ "handle": handle, "area": area, "zoom": zoom });
+                let answer = asked(pieces_json(&asks.to_string()));
+                assert!(answer["pieces"].is_array(), "{answer}");
+                KEPT.with_borrow(|all| {
+                    let kept = all[place].as_ref().expect("kept");
+                    let far = kept.far.as_ref().expect("far out");
+                    let given = |at| Some((at, std::ptr::from_ref(far.given(at)?)));
+                    (0..kept.picture.pieces.len()).filter_map(given).collect()
+                })
+            };
+            let some = drawn(&seen, 0.53);
+            assert!(
+                (3..=12).contains(&some.len()),
+                "{} of {systems}",
+                some.len()
+            );
+            assert_eq!(drawn(&seen, 0.55), some, "at the same half of a step");
+            let all = drawn(&Value::Null, 0.54);
+            assert_eq!(all.len(), 2 * systems - 1);
+            assert!(some.iter().all(|(at, piece)| all.get(at) == Some(piece)));
+            // At the other half a card is drawn again, whose name may be another size there; a line is not.
+            let half = drawn(&seen, 0.51);
+            let same = some
+                .iter()
+                .filter(|(at, piece)| half.get(at) == Some(piece));
+            assert!((1..some.len()).contains(&same.count()));
+            assert_eq!(drawn(&seen, 0.45).len(), some.len(), "at another step");
             free_json(&json!({ "handle": handle }).to_string());
         }
     }

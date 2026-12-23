@@ -1206,3 +1206,31 @@ fn a_name_of_forty_letters_no_font_of_the_core_draws_is_measured_in_a_few_rounds
         assert_eq!((rounds(false), rounds(true)), (whole, broken), "{script}");
     }
 }
+
+const LONG_NAMES: [&str; 3] = [
+    "発送管理システム",
+    "発送管理システム国際配送追跡通知基盤倉庫在庫連携",
+    "発送 管理システム 国際配送追跡 12 倉庫",
+];
+
+/// A name far out is measured in steps, each on what the one before made of it: its size, its
+/// words broken, its lines, its last one cut.
+#[test]
+fn a_name_far_out_is_measured_in_a_few_rounds() {
+    use super::name::FarName;
+    for name in LONG_NAMES {
+        for (height, tight) in [20.0, 60.0, 200.0]
+            .map(|height| [(height, 24.0), (height, 16.0)])
+            .into_iter()
+            .flatten()
+        {
+            let (far, rounds) = rounds_of(|measure| {
+                FarName::of(name, 120.0, (24.0, 40.0), tight, height, &|text, role| {
+                    measure.width(role, text)
+                })
+            });
+            assert!(rounds <= 3, "{name} at {height}: {rounds} rounds");
+            assert!(far.lines.iter().all(|(_, width)| width.is_finite()));
+        }
+    }
+}

@@ -10,7 +10,10 @@ use serde::Serialize;
 
 use super::Item;
 use super::cards::{drawn_as_object, is_port, sysml_only, sysml_sign, uml_metaclass};
-use super::live_signs::open_box;
+use super::far_card::open_ground;
+use super::far_view::FarView;
+use super::levels::Far;
+use super::live_signs::{open_box, opens};
 use super::notation::constraint_text;
 use super::picture::{Area, Drawn, Piece};
 use crate::js::hypot;
@@ -93,18 +96,23 @@ pub(super) struct Hit<'p> {
     frame: Option<&'p str>,
 }
 
-/// What lies at a point. `connection`: whether a line is a connection of the workspace, which has a
+/// What lies at a point. `far`: the picture as it is drawn at the zoom, where that is another way than
+/// near and it was asked for: a larger name is a larger ground to press. `connection`: whether a line is a connection of the workspace, which has a
 /// form; a flow's step and a line lifted from below have none.
 pub(super) fn hit<'p>(
-    pieces: &'p [Drawn],
+    (pieces, far): (&'p [Drawn], Option<&'p FarView>),
     at: Point,
     hand: Hand,
     locked: bool,
     connection: impl Fn(&str) -> bool,
 ) -> Hit<'p> {
-    let on_ground = |drawn: &'p Drawn| Some((drawn, part_at(drawn, at)?));
+    let on_ground = |(place, drawn): (usize, &'p Drawn)| {
+        let given = far.and_then(|view| Some((view.given(place)?, view.far()?)));
+        Some((drawn, part_at(drawn, given, at)?))
+    };
     let taken = pieces
         .iter()
+        .enumerate()
         .rev()
         .find_map(on_ground)
         .or_else(|| Some((nearest(pieces, at, hand.reach())?, Part::default())));
@@ -159,13 +167,18 @@ fn near(area: &Area, at: Point, more: f64) -> bool {
 }
 
 /// Which part of a piece is pressed at a point by its ground; none where it lets the press through.
-fn part_at(drawn: &Drawn, at: Point) -> Option<Part<'_>> {
-    let piece = &*drawn.piece;
+/// `given`: as it is drawn far out.
+fn part_at<'p>(drawn: &'p Drawn, given: Option<(&'p Piece, &Far)>, at: Point) -> Option<Part<'p>> {
+    let piece = given.map_or(&*drawn.piece, |(piece, _)| piece);
     if !near(&piece.room, at, NEAR) {
         return None;
     }
     if let Some(card) = drawn.card() {
-        return part_of_card(card, &piece.items, at);
+        let opens = match given {
+            Some((_, far)) => open_ground(card, &piece.items, far),
+            None => open_box(card),
+        };
+        return part_of_card(card, &piece.items, opens, at);
     }
     let (ground, part) = match piece.of {
         "line" | "message" | "frameLine" => {
@@ -198,13 +211,18 @@ fn part_at(drawn: &Drawn, at: Point) -> Option<Part<'_>> {
 }
 
 /// What of a card is pressed: its pin, "Open", a link, its name; itself, and what stands out of it.
-fn part_of_card<'p>(card: &SceneCard, items: &'p [Item], at: Point) -> Option<Part<'p>> {
+fn part_of_card<'p>(
+    card: &SceneCard,
+    items: &'p [Item],
+    opens_at: Area,
+    at: Point,
+) -> Option<Part<'p>> {
     let pin = card.data.stuck_on.is_some()
         && hypot(at.x - (card.x + card.width / 2.0), at.y - (card.y + 2.0)) <= PIN;
     if pin {
         return Some(Part::called("pin"));
     }
-    if open_box(card).is_some_and(|area| holds(&area, at)) {
+    if opens(&card.data) && holds(&opens_at, at) {
         return Some(Part::called("open"));
     }
     let rect = Area {
@@ -214,7 +232,8 @@ fn part_of_card<'p>(card: &SceneCard, items: &'p [Item], at: Point) -> Option<Pa
         height: card.height,
     };
     if !holds(&rect, at) {
-        let out = ["figure", "badge"];
+        // Far out its kind stands on its corner.
+        let out = ["figure", "badge", "kind"];
         let on_it = out.iter().any(|part| on_rect(items, part, at));
         return on_it.then(Part::default);
     }
@@ -299,35 +318,41 @@ pub(super) fn text_room(item: &Item) -> Area {
     }
 }
 
-/// The room the texts of these parts take together, in a piece that has them in no group of its own scale.
+/// The room the texts of these parts take together.
 fn said_room(items: &[Item], parts: &[&str]) -> Option<Area> {
-    fn walk(items: &[Item], parts: &[&str], all: &mut Option<Area>) {
-        for item in items {
-            if let Some(inner) = &item.items {
-                walk(inner, parts, all);
-            }
-            if item.kind != "text" || !item.part.is_some_and(|part| parts.contains(&part)) {
-                continue;
-            }
-            let room = text_room(item);
-            *all = Some(match *all {
-                None => room,
-                Some(so_far) => {
-                    let (x, y) = (so_far.x.min(room.x), so_far.y.min(room.y));
-                    let right = (so_far.x + so_far.width).max(room.x + room.width);
-                    let bottom = (so_far.y + so_far.height).max(room.y + room.height);
-                    Area {
-                        x,
-                        y,
-                        width: right - x,
-                        height: bottom - y,
-                    }
+    let mut all: Option<Area> = None;
+    for item in items {
+        let room = match &item.items {
+            Some(inner) => said_room(inner, parts).map(|room| {
+                let (from, scale) = (item.at.unwrap_or_default(), item.scale.unwrap_or(1.0));
+                Area {
+                    x: from.x + room.x * scale,
+                    y: from.y + room.y * scale,
+                    width: room.width * scale,
+                    height: room.height * scale,
                 }
-            });
-        }
+            }),
+            None => item
+                .part
+                .filter(|part| item.kind == "text" && parts.contains(part))
+                .map(|_| text_room(item)),
+        };
+        let Some(room) = room else { continue };
+        all = Some(match all {
+            None => room,
+            Some(so_far) => {
+                let (x, y) = (so_far.x.min(room.x), so_far.y.min(room.y));
+                let right = (so_far.x + so_far.width).max(room.x + room.width);
+                let bottom = (so_far.y + so_far.height).max(room.y + room.height);
+                Area {
+                    x,
+                    y,
+                    width: right - x,
+                    height: bottom - y,
+                }
+            }
+        });
     }
-    let mut all = None;
-    walk(items, parts, &mut all);
     all
 }
 

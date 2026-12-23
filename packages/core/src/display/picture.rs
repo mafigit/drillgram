@@ -9,10 +9,11 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Serialize, Serializer};
 use serde_json::Value;
 
 use crate::event::Applied;
+use crate::frames::Rect;
 use crate::js::{number_string, value_string};
 use crate::model::{Point, Workspace};
 use crate::scene::cards::CardData;
@@ -29,6 +30,7 @@ use crate::scene::{
 use crate::text::roles::{Family, Role};
 
 use super::cards::{card_items, drawn_as_object, is_port};
+use super::frame_names::AS_NEAR;
 use super::hit::text_room;
 use super::notation::sysml_corners;
 use super::parts::{interaction_items, timing_items};
@@ -38,13 +40,7 @@ use super::{
 };
 
 /// A box on the plane.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
-pub struct Area {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
+pub type Area = Rect;
 
 /// What one thing of a view draws (`Piece`).
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -79,6 +75,10 @@ pub struct Piece {
     /// means drawn the same.
     #[serde(rename = "as", skip_serializing_if = "Option::is_none")]
     pub drawn_as: Option<String>,
+    /// It says that in a moment and not all of it yet (`far_places.rs`): who has it painted leaves it
+    /// as it is till then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soon: Option<bool>,
     /// What it paints, from back to front.
     pub items: Vec<Item>,
 }
@@ -111,6 +111,9 @@ pub struct Drawn {
 enum From {
     Card(Box<SceneCard>),
     Connector(Box<(Connector, SceneConnector)>),
+    Group(Box<SceneGroup>),
+    /// The opened box's.
+    Frame(Box<Boundary>),
     /// Few and quickly drawn: always anew.
     Else,
 }
@@ -132,7 +135,23 @@ impl Drawn {
         }
     }
 
-    /// The path of that.
+    /// The frame round cards it draws.
+    pub(super) fn group(&self) -> Option<&SceneGroup> {
+        match &self.from {
+            From::Group(group) => Some(group),
+            _ => None,
+        }
+    }
+
+    /// The opened box's frame, where it draws that.
+    pub(super) fn boundary(&self) -> Option<&Boundary> {
+        match &self.from {
+            From::Frame(frame) => Some(frame),
+            _ => None,
+        }
+    }
+
+    /// The path of the line it draws.
     pub(super) fn path(&self) -> Option<&str> {
         self.connector().map(|of| &*of.1.path)
     }
@@ -339,9 +358,13 @@ impl Made {
 
 impl Pieces<'_, '_> {
     fn add(&mut self, made: Made) {
+        self.add_as(made, From::Else);
+    }
+
+    fn add_as(&mut self, made: Made, from: From) {
         let id = self.own(made.id.clone());
-        let piece = self.measured(id, made);
-        self.put(piece, From::Else);
+        let piece = self.finished(id, made);
+        self.put(piece, from);
     }
 
     /// The piece called `id` drawn from this: the one of the picture before, or made anew.
@@ -352,7 +375,7 @@ impl Pieces<'_, '_> {
             return;
         }
         let made = make(self, &from);
-        let piece = self.measured(id, made);
+        let piece = self.finished(id, made);
         self.put(piece, from);
     }
 
@@ -393,45 +416,62 @@ impl Pieces<'_, '_> {
         id
     }
 
-    fn measured(&self, id: String, made: Made) -> Piece {
+    fn finished(&self, id: String, made: Made) -> Piece {
         let mut items = made.items;
-        self.measure(&mut items);
-        let mut room = made.room;
-        room.reach(&items, Point::default(), 1.0);
+        let room = measured(&mut items, made.room, self.drawing);
         Piece {
             id,
             of: made.of,
             thing: made.thing,
             name: made.name,
-            room: room.area(),
+            room,
             rect: made.rect,
             handles: made.handles,
             faded: made.faded,
             data: made.data,
             drawn_as: None,
+            soon: None,
             items,
         }
     }
+}
 
-    /// `measured`: each run of text with its width, and each on its baseline: where the middle of a
-    /// font's letters is, every browser and platform says for itself.
-    fn measure(&self, items: &mut [Item]) {
-        for item in items {
-            if let (Some(true), Some(y), Some(font)) = (item.middle, item.y, &item.font) {
-                item.y = Some(y + UNDER_MIDDLE * font.size);
-                item.middle = None;
-            } else if let (Some(room), Some("middle"), Some(x)) = (item.room, item.anchor, item.x) {
-                // What was cut starts at the left end of its room, in its middle or not.
-                item.x = Some(x - room / 2.0);
-                item.anchor = Some("start");
-            }
-            if let Some(inner) = item.items.as_mut() {
-                self.measure(inner);
-            } else if let (None, Some(said), Some(font)) = (item.width, &item.text, &item.font) {
-                let width = role_of(font).map(|role| self.drawing.width(said, role));
-                item.width = Some(width.unwrap_or(0.0));
-            }
+/// `sized`: items with their texts measured, and all the room they take, `room` at the least.
+fn measured(items: &mut [Item], mut room: Extent, drawing: &Drawing) -> Area {
+    measure(items, drawing);
+    room.reach(items, Point::default(), 1.0);
+    room.area()
+}
+
+/// `measured`: each run of text with its width, and each on its baseline: where the middle of a font's
+/// letters is, every browser and platform says for itself.
+fn measure(items: &mut [Item], drawing: &Drawing) {
+    for item in items {
+        if let (Some(true), Some(y), Some(font)) = (item.middle, item.y, &item.font) {
+            item.y = Some(y + UNDER_MIDDLE * font.size);
+            item.middle = None;
+        } else if let (Some(room), Some("middle"), Some(x)) = (item.room, item.anchor, item.x) {
+            // What was cut starts at the left end of its room, in its middle or not.
+            item.x = Some(x - room / 2.0);
+            item.anchor = Some("start");
         }
+        if let Some(inner) = item.items.as_mut() {
+            measure(inner, drawing);
+        } else if let (None, Some(said), Some(font)) = (item.width, &item.text, &item.font) {
+            let width = role_of(font).map(|role| drawing.width(said, role));
+            item.width = Some(width.unwrap_or(0.0));
+        }
+    }
+}
+
+/// A piece of a picture as it paints these items instead.
+pub(super) fn redrawn(piece: &Piece, mut items: Vec<Item>, drawing: &Drawing) -> Piece {
+    let least = Extent::of(piece.rect.unwrap_or(piece.room), EDGE);
+    let room = measured(&mut items, least, drawing);
+    Piece {
+        room,
+        items,
+        ..piece.clone()
     }
 }
 
@@ -683,6 +723,7 @@ pub fn picture_of_view(
         icon_title: input.icon_title,
         icon_ratio: input.icon_ratio,
         kindless: false,
+        far: None,
     };
     let drawing = Drawing::live(measure, icons, live);
     Ok(Some((picture_of(laid, &drawing, before), from)))
@@ -752,21 +793,19 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture
         let id = format!("tether:{}", tether.note);
         made.add(Made::new(id, "tether", room, items).thing(tether.note));
     }
-    for (group, id) in scene.groups.iter().zip(&groups) {
-        let rect = room_of(group);
+    for (group, id) in scene.groups.into_iter().zip(&groups) {
         let style = group.style.as_ref().and_then(|style| style.get("id"));
         let colour = group.colour.clone().filter(|colour| !colour.is_empty());
-        let items = vec![lines::group_frame(group, drawing)];
-        made.add(
-            Made::boxed(format!("group:{id}"), "group", rect, items)
-                .thing(id)
-                .name(format!("Group {}", group.name))
-                .data(said_of([
-                    ("name", Some(group.name.clone())),
-                    ("style", style.map(value_string)),
-                    ("colour", colour),
-                ])),
-        );
+        let items = vec![lines::group_frame(&group, drawing, None)];
+        let piece = Made::boxed(format!("group:{id}"), "group", room_of(&group), items)
+            .thing(id)
+            .name(format!("Group {}", group.name))
+            .data(said_of([
+                ("name", Some(group.name.clone())),
+                ("style", style.map(value_string)),
+                ("colour", colour),
+            ]));
+        made.add_as(piece, From::Group(Box::new(group)));
     }
     if let Some(frame) = &scene.enclosing {
         let rect = Area {
@@ -780,17 +819,11 @@ pub fn picture_of(laid: LaidOut, drawing: &Drawing, before: &[Drawn]) -> Picture
         piece.thing = around;
         made.add(piece);
     }
-    if let Some(frame) = &scene.boundary {
-        let rect = Area {
-            x: frame.x,
-            y: frame.y,
-            width: frame.width,
-            height: frame.height,
-        };
-        let items = lines::boundary(frame, drawing);
-        let mut piece = Made::boxed("frame", "frame", rect, items).name(&frame.name);
+    if let Some(frame) = scene.boundary {
+        let items = lines::boundary(&frame, drawing, Some(AS_NEAR));
+        let mut piece = Made::boxed("frame", "frame", frame.rect(), items).name(&frame.name);
         piece.thing = about;
-        made.add(piece);
+        made.add_as(piece, From::Frame(Box::new(frame)));
     }
     let above = match &scene.interaction {
         Some(interaction) => add_fragments(&mut made, interaction),
@@ -1014,7 +1047,7 @@ fn card_made(card: &SceneCard, drawing: &Drawing, locked: bool) -> Made {
 
 /// A line or a message as its connector is drawn, a message with UML's arrowhead.
 fn connector_made(connector: &Connector, drawn: &SceneConnector, drawing: &Drawing) -> Made {
-    let mut items = lines::connector(drawn, drawing);
+    let mut items = lines::connector(drawn, drawing, 1.0);
     if connector.open {
         for end in items.iter_mut().filter_map(|item| item.end.as_mut()) {
             end.head = "open";

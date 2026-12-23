@@ -3,6 +3,9 @@
 use crate::frames::Rect;
 use crate::quick::HashMap;
 
+/// Whose a box is that is nobody's.
+pub(crate) const NOBODY: usize = usize::MAX;
+
 /// Boxes by the squares of the diagram they reach into, each with whose it is, so that a place is held
 /// against what is near it and not against all there is.
 #[derive(Default)]

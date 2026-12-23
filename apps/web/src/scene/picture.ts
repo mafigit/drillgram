@@ -1,12 +1,17 @@
-import { enclosingOf, isPort } from '@drillgram/model'
+import { enclosingOf, isCommunicationView, isControlNode, isPort, vertexSize } from '@drillgram/model'
 import type { BorderSide, Point, Workspace } from '@drillgram/model'
 import { drawnAsClassifier, drawnAsObject } from '../components/canvas/umlForm'
 import { drawnAsSysml, sysmlCorners } from '../components/canvas/sysmlForm'
 import type { Arrowhead, DisplayItem, Measure } from './display'
 import { FRAME_LINE, boundary, cardItems, connector, creditsOf, enclosingFrame, groupFill, groupFrame, lifelineItem, tetherItems } from './drawing'
+import type { FarLabelInput } from '../components/canvas/labelPlaces'
+import { reaches } from './changes'
+import { FarPlaces, UNLIT } from './farPlaces'
+import type { Lit, Sight } from './farPlaces'
 import { framedOf } from './frames'
 import { interactionItems } from './interactionDrawing'
 import { token } from './items'
+import { cardAs, farAt, levelAt, pieceAt } from './levels'
 import type { Drawing, DrawingOptions } from './items'
 import type { SceneCard, SceneConnector, SceneInput, ViewParts } from './scene'
 import { messagePoints, sceneOfParts, tethersOfParts, viewPartsOf } from './scene'
@@ -81,6 +86,8 @@ export interface Piece {
    * drawn the same, so that a zoom has only that painted anew which it draws another way.
    */
   as?: string
+  /** It says that in a moment and not all of it yet: who has it painted leaves it as it is till then. */
+  soon?: true
   /** What it paints, from back to front. */
   items: readonly DisplayItem[]
 }
@@ -184,12 +191,20 @@ class Pieces {
 
   constructor(private readonly measure: Measure) {}
 
-  add({ id, room, items, ...piece }: Omit<Piece, 'box'> & { room: Extent }): void {
-    let own = id
-    for (let i = 2; this.taken.has(own); i++) own = `${id} ${i}`
+  /** Puts it over the others: the id it has. */
+  add(made: Omit<Piece, 'box'> & { room: Extent }): string {
+    let own = made.id
+    for (let i = 2; this.taken.has(own); i++) own = `${made.id} ${i}`
     this.taken.add(own)
+    const { room, items, ...piece } = made
+    this.pieces.push({ ...piece, id: own, ...this.sized(items, room) })
+    return own
+  }
+
+  /** Items with their texts measured, and all the room they take, `room` at the least. */
+  sized(items: readonly DisplayItem[], room: Extent): Pick<Piece, 'box' | 'items'> {
     const drawn = measured(items, this.measure)
-    this.pieces.push({ id: own, ...piece, box: reach(drawn, room).box, items: drawn })
+    return { box: reach(drawn, room).box, items: drawn }
   }
 }
 
@@ -213,8 +228,31 @@ function withHead(items: DisplayItem[], open: boolean): DisplayItem[] {
   return open ? items.map((item) => (item.type === 'path' && item.end ? { ...item, end: { ...item.end, head: 'open' as const } } : item)) : items
 }
 
+/** A view's picture that can be drawn for another zoom too (levels.ts). */
+export interface LiveView extends Picture {
+  /** Goes to a zoom (farPlaces.ts, `goTo`): no label is placed for it yet. */
+  goTo(zoom: number, sight?: Sight, lit?: Lit): void
+  /** Places so many more labels, all without a number: the pieces of their lines as they are drawn now, and whether there are more to place. */
+  place(count?: number): { pieces: Piece[]; more: boolean }
+  /** A piece as it is drawn where the picture went to last: the very same where that is as near. */
+  at(piece: Piece): Piece
+  /** Those in a part of the view. */
+  within(area: Box): Piece[]
+  /** Lights lines at a zoom, and gives the pieces that are drawn another way for that, or for others that were lit before. */
+  light(lit: Lit, zoom: number): Piece[]
+}
+
+/** How far a card's signs and a frame's name reach out of what they have near, px of the diagram: a badge under a long name. */
+const FURTHER = 96
+
 /** The view `viewId` of `ws` as a live canvas paints it, `ws` with that view opened. */
 export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, given: Omit<DrawingOptions, 'live'>): Picture {
+  const { title, credits, arrowheads, pieces } = liveViewOf(ws, viewId, input, given)
+  return { title, credits, arrowheads, pieces }
+}
+
+/** The same, with what it is drawn from for as long as it is shown. */
+export function liveViewOf(ws: Workspace, viewId: string, input: SceneInput, given: Omit<DrawingOptions, 'live'>): LiveView {
   const parts = viewPartsOf(ws, viewId, input)
   const scene = sceneOfParts(ws, viewId, input, parts)
   const drawing: Drawing = { icons: new Set(), ...given, live: { iconTitle: input.iconTitle, iconRatio: input.iconRatio } }
@@ -231,7 +269,9 @@ export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, 
     if (fill) made.add({ id: `groupFill:${id}`, of: 'groupFill', thing: id, room: roomOf(group), items: [fill] })
   })
   const connectors = connectorsOf(parts, scene.connectors, nameOf, drawing)
-  connectors.lines.forEach((one) => made.add(one))
+  /** The lines by their pieces, each with its connector. */
+  const lineOf = new Map<string, SceneConnector>()
+  connectors.lines.forEach((one, i) => lineOf.set(made.add(one), scene.connectors[i]!))
   const cards = scene.cards.map((card, at) => cardPiece(card, parts.cards[at]!.id, input, drawing))
   const isOver = (at: number) => (parts.cards[at]!.zIndex ?? 0) > 1000
   cards.forEach((one, at) => isOver(at) || made.add(one))
@@ -270,10 +310,102 @@ export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, 
         room: new Extent(),
         items: [{ type: 'circle', cx: change.x, cy: change.y, r: 5, fill: token('canvas'), stroke: token('foreground'), strokeWidth: 2 }],
       })
-  connectors.frameLines.forEach((one) => made.add(one))
+  const onFrame = connectors.frameLines.map((one) => made.add(one))
+  onFrame.forEach((id, i) => lineOf.set(id, scene.connectors.at(i - onFrame.length)!))
   cards.forEach((one, at) => isOver(at) && made.add(one))
-  return { title: scene.title, credits: creditsOf(scene, drawing), arrowheads: arrowheadsIn(made.pieces), pieces: made.pieces }
+  const { pieces } = made
+  const cardOf = new Map(scene.cards.map((card, at) => [`card:${parts.cards[at]!.id}`, card]))
+  const groupOf = new Map(parts.groups.map(({ id }, at) => [`group:${id}`, at]))
+  const inPicture = new Map(pieces.map((piece) => [piece.id, piece]))
+  const places = new FarPlaces(scene, parts, labelsOf(lineOf, onFrame, parts), parts.view.flow !== undefined || isCommunicationView(parts.view), measure)
+  let [level, far] = [levelAt(1), farAt(1)]
+  /** The pieces drawn anew for this step of the zoom, as they were last. */
+  let drawn = new Map<Piece, { how: string; now: Piece }>()
+
+  /** A piece drawn anew, `how`, which it says of itself (`as`) where that says no less. */
+  const anew = (piece: Piece, how: string, items: () => DisplayItem[], as = (_: readonly DisplayItem[]) => how): Piece => {
+    const was = drawn.get(piece)
+    if (was?.how === how) return was.now
+    const set = items()
+    const now = pieceAt({ ...piece, ...made.sized(set, roomOf(piece.rect ?? piece.box)) }, level)
+    const it = { ...now, as: now.as === undefined ? as(set) : `${as(set)} ${now.as}` }
+    drawn.set(piece, { how, now: it })
+    return it
+  }
+  const card = (piece: Piece, its: SceneCard): Piece => {
+    if (!far || !growsFar(its)) return pieceAt(piece, level)
+    const live = { ...drawing.live!, far }
+    return anew(piece, `${far.step} ${far.name.tight}`, () => cardItems(its, { ...drawing, live }), (items) => cardAs(live.far, items))
+  }
+  const line = (piece: Piece, its: SceneConnector): Piece => {
+    const label = its.label ? places.labelOf(piece.id) : undefined
+    if (!label) return pieceAt(piece, level)
+    if (typeof label === 'object') return anew(piece, `${label.at.x} ${label.at.y} ${label.scale} ${label.text}`, () => connector({ ...its, label: label.text, labelAt: label.at }, measure, label.scale))
+    const bare = anew(piece, 'waits', () => connector({ ...its, label: undefined }, measure))
+    return label === 'soon' ? { ...bare, soon: true } : bare
+  }
+  const at = (piece: Piece): Piece => {
+    if (!far) return piece
+    const its = cardOf.get(piece.id)
+    if (its) return card(piece, its)
+    const connects = lineOf.get(piece.id)
+    if (connects) return line(piece, connects)
+    const [group, { groups, frame }] = [groupOf.get(piece.id), places.frames]
+    const name = group === undefined ? undefined : groups.get(group)
+    if (name) return anew(piece, `${name.font} ${name.top}`, () => [groupFrame(scene.groups![group!]!, drawing, { scale: name.font / 12, top: name.top })])
+    if (piece.of === 'frame' && frame?.scale !== 1) return anew(piece, frame ? `${frame.scale} ${frame.kind}` : 'waits', () => boundary(scene.boundary!, measure, FRAME_LINE, frame ?? 'waits'))
+    return pieceAt(piece, level)
+  }
+  /** Whether a piece may reach into a part of the view, as it is drawn now. */
+  const near = (piece: Piece, area: Box) => {
+    if (reaches(piece, area)) return true
+    const label = far && lineOf.get(piece.id)?.label ? places.labelOf(piece.id) : undefined
+    return typeof label === 'object' && reaches({ box: places.boxOf(label) }, area)
+  }
+  return {
+    title: scene.title,
+    credits: creditsOf(scene, drawing),
+    arrowheads: arrowheadsIn(pieces),
+    pieces,
+    goTo(zoom, sight, lit = UNLIT) {
+      if (farAt(zoom)?.step !== far?.step) drawn = new Map()
+      ;[level, far] = [levelAt(zoom), farAt(zoom)]
+      places.goTo(zoom, sight, lit)
+    },
+    place(count) {
+      const ids = places.place(count)
+      return { pieces: ids.map((id) => at(inPicture.get(id)!)), more: !places.done }
+    },
+    at,
+    within(area) {
+      if (!far) return pieces.filter((piece) => reaches(piece, area))
+      const wider = { x: area.x - FURTHER, y: area.y - FURTHER, width: area.width + 2 * FURTHER, height: area.height + 2 * FURTHER }
+      return pieces.flatMap((piece) => {
+        const now = near(piece, wider) ? at(piece) : undefined
+        return now && reaches(now, area) ? [now] : []
+      })
+    },
+    light(lit, zoom) {
+      const before = places.touched
+      places.light(lit, zoom)
+      return [...new Set([...before, ...places.touched])].map((id) => at(inPicture.get(id)!))
+    },
+  }
 }
+
+/** The labels of a view's lines as they are placed far out: not one of a line with a slanting piece, which has no side to stand at and waits. */
+function labelsOf(lines: ReadonlyMap<string, SceneConnector>, onFrame: readonly string[], { courses, frameLines, frame }: ViewParts): FarLabelInput[] {
+  const upright = (points: readonly Point[]) => points.length > 1 && points.every((to, i) => i === 0 || to.x === points[i - 1]!.x || to.y === points[i - 1]!.y)
+  return [...lines].flatMap(([id, { label, labelAt }], i) => {
+    const its = i - (lines.size - onFrame.length)
+    const route = its < 0 ? courses[i]!.points : frameLines[its]!.points
+    // A line to the frame says what the opened box does outside: its label stands there.
+    return label && labelAt && upright(route) ? [{ id, text: label, route, at: labelAt, ...(its >= 0 && frame && { keepOff: [frame] }) }] : []
+  })
+}
+
+/** Whether a card is drawn another way far out: not a note, whose words are all it has, nor a sign without a word. */
+const growsFar = (card: SceneCard): boolean => !(card.shape === 'stickyNote' || (card.uml && !card.shape && isControlNode(card.uml.metaclass)) || vertexSize(card.uml))
 
 /** What a sequence and a timing diagram have under their messages, piece by piece in the order of its items. */
 function addDiagram(made: Pieces, { sequence, interaction, timing, events }: ViewParts, sequenceDrawn: ReturnType<typeof interactionItems> | undefined, timingDrawn: DisplayItem[] | undefined, nameOf: (id: string) => string): void {

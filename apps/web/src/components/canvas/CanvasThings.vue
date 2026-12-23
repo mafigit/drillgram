@@ -5,6 +5,7 @@ import { FRAME } from '@drillgram/model'
 import type { GroupStyle } from '@drillgram/model'
 import type { Part } from '../../scene/display'
 import type { Box, Piece } from '../../scene/picture'
+import AsPainted from './AsPainted.vue'
 import BoxFrameMenu from './BoxFrameMenu.vue'
 import CardConvert from './CardConvert.vue'
 import CardMarks from './CardMarks.vue'
@@ -14,7 +15,7 @@ import LineHint from './LineHint.vue'
 import { GROUP_STYLE } from './groupStyles'
 import type { GroupStyleLook } from './groupStyles'
 import type { Handle, HandleOf } from './handles'
-import { hintPlaceOf, openSignOf, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
+import { badgeOf, hasPart, hintPlaceOf, openSignOf, placedAs, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
 import { smallOf } from './smallCards'
 import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
@@ -33,6 +34,8 @@ const props = defineProps<{
   handle: HandleOf
   /** The cards of the editor by their id: which are selected, what their menu offers. */
   nodes: ReadonlyMap<string, ObjectNode>
+  /** What is painted another way far out than near, as it is painted there, by its pieces' ids. */
+  far?: ReadonlyMap<string, Piece>
   /** The lines that are chosen. */
   chosen: ReadonlySet<string>
   /** What the hints about the lines say (J87), by their ids. */
@@ -59,6 +62,8 @@ const actions = inject(CANVAS_ACTIONS, undefined)
 
 const px = (value: number) => `${value}px`
 const boxed = ({ x, y, width, height }: Box, from = { x: 0, y: 0 }) => ({ left: px(x - from.x), top: px(y - from.y), width: px(width), height: px(height) })
+/** Over the middle of a badge, which is painted a little larger than the 24 px it is pressed on, but at the end of a step of the zoom. */
+const overBadge = (badge: Box | undefined, from: Box) => badge && { left: px(badge.x + badge.width / 2 - from.x), top: px(badge.y + badge.height / 2 - from.y), translate: '-50% -50%', borderRadius: '50%' }
 const dataOf = ({ data }: Piece) => Object.fromEntries(Object.entries(data ?? {}).map(([name, value]) => [`data-${name}`, value]))
 
 /** The pieces of some kinds that have a handle. */
@@ -113,7 +118,7 @@ function styleSign(piece: Piece) {
   const [sign, style] = [signsOf(piece)[0], GROUP_STYLE[piece.data?.style as GroupStyle] as GroupStyleLook | undefined]
   return sign && style && { name: style.label, title: `${style.cloud}: ${style.label}`, box: sign.box }
 }
-const groups = computed(() => held('group').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, rect: piece.rect, at: titleOf(piece), sign: styleSign(piece), runs: runsOf(piece) }] : [])))
+const groups = computed(() => held('group').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, rect: piece.rect, sign: styleSign(piece), runs: runsOf(piece) }] : [])))
 const frames = computed(() => held('frame', 'enclosing').flatMap(({ piece, handle }) => (piece.rect ? [{ piece, handle, rect: piece.rect, words: wordsOf(piece).map((block) => ('said' in block ? block.said : '')).join(' ') }] : [])))
 
 /** What of a card's words a journey looks for by itself, as on the other canvas. */
@@ -137,9 +142,17 @@ const unscrolled = ({ target }: Event) => target !== document.activeElement && (
 // The tools of a card are drawn for the one the pointer was on last and those selected; when they show
 // is main.css `.card-tools`. Where they go they are asked as the pointer comes onto the card.
 const pointed = ref<string>()
+/** The card a hand or the keyboard is on: its words stand where they are painted far out too, for its name to say itself whole there and its links to be pressed where they are seen. All other cards' stay where they are near, so that a zoom renders none of them. */
+const reached = ref<string>()
+const reachedFar = (id: string, piece: Piece) => (reached.value === id ? props.far?.get(piece.id) : undefined)
+const reach = (event: Event) => {
+  const card = (event.target as Element).closest<HTMLElement>('.canvas-card')
+  if (card) reached.value = card.dataset.id
+}
 const tools = new Map<string, InstanceType<typeof CardTools>>()
 const toolsMade = (id: string, made: unknown) => void (made ? tools.set(id, made as InstanceType<typeof CardTools>) : tools.delete(id))
 function onOver(event: PointerEvent) {
+  reach(event)
   const card = (event.target as Element).closest<HTMLElement>('.canvas-card')
   if (event.pointerType === 'touch' || !card || card.contains(event.relatedTarget as Node | null)) return
   const { id } = card.dataset
@@ -179,27 +192,29 @@ function onOver(event: PointerEvent) {
     </g>
   </svg>
   <!-- A frame's name and its × lie over the cards and their tools, and are reached before them; the frame lets the pointer through. -->
-  <div v-for="{ id, piece, handle: is, rect, at, sign, runs } in groups" :key="piece.id" :data-for="piece.id" :data-frame="id" class="group/frame absolute" data-testid="card-group" v-bind="dataOf(piece)" :style="boxed(rect)">
+  <div v-for="{ id, piece, handle: is, rect, sign, runs } in groups" :key="piece.id" :data-for="piece.id" :data-frame="id" class="group/frame absolute" data-testid="card-group" v-bind="dataOf(piece)" :style="boxed(rect)">
     <span v-if="sign" class="absolute" role="img" :aria-label="sign.name" :title="sign.title" :style="boxed(sign.box, rect)" />
-    <component
-      :is="is.role === 'button' ? 'button' : 'div'"
-      :type="is.role === 'button' ? 'button' : undefined"
-      class="canvas-frame-name absolute z-40 rounded-md"
-      :class="is.pointer && 'hover:bg-accent/40 pointer-events-auto'"
-      :aria-label="is.label"
-      title="Press to select its cards"
-      :style="boxed(at, rect)"
-      @click.stop="(event: MouseEvent) => emit('group', id, event.shiftKey || event.ctrlKey || event.metaKey)"
-    >
-      <span v-for="(run, i) in runs" :key="i" class="canvas-words whitespace-nowrap" :style="boxed(run.box, at)">{{ run.said }}</span>
-    </component>
+    <AsPainted v-slot="{ now }" :piece="piece" :far="far">
+      <component
+        :is="is.role === 'button' ? 'button' : 'div'"
+        :type="is.role === 'button' ? 'button' : undefined"
+        class="canvas-frame-name absolute z-40 rounded-md"
+        :class="is.pointer && 'hover:bg-accent/40 pointer-events-auto'"
+        :aria-label="is.label"
+        title="Press to select its cards"
+        :style="boxed(titleOf(now), rect)"
+        @click.stop="(event: MouseEvent) => emit('group', id, event.shiftKey || event.ctrlKey || event.metaKey)"
+      >
+        <span v-for="(run, i) in runs" :key="i" class="canvas-words whitespace-nowrap" :style="boxed(runsOf(now)[i]?.box ?? run.box, titleOf(now))">{{ run.said }}</span>
+      </component>
+    </AsPainted>
     <FrameTools v-if="framed && !frozen" class="z-40" :name="String(piece.data?.name ?? '')" :shown="framed.has(id)" @remove="emit('unframe', id)" />
   </div>
-  <div class="canvas-cards absolute top-0 left-0" @pointerover="onOver">
+  <div class="canvas-cards absolute top-0 left-0" @pointerover="onOver" @focusin="reach">
     <div
       v-for="{ id, piece, handle: is, rect, words, signs, opens } in cards"
       :key="piece.id"
-      v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, writing === id]"
+      v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, reachedFar(id, piece), writing === id]"
       :data-for="piece.id"
       class="canvas-card absolute"
       :class="[smallOf(nodes.get(id)?.data), { selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer, 'has-drawn-text': nodes.get(id)?.data.drawnText }]"
@@ -211,13 +226,13 @@ function onOver(event: PointerEvent) {
       <!-- A note stuck on a card: taken off it only where it can be changed. -->
       <button v-if="nodes.get(id)?.data.stuckOn !== undefined" type="button" :disabled="frozen ?? false" class="canvas-pin absolute -top-2.5 left-1/2 size-6 -translate-x-1/2" :aria-label="`Stuck on ${nodes.get(id)!.data.stuckOn}`" :title="`Stuck on ${nodes.get(id)!.data.stuckOn}: it goes where that goes${frozen ? '' : '. Press to take it off'}`" @click="(event: MouseEvent) => emit('part', piece, 'pin', event)" />
       <span v-for="(sign, i) in signs" :key="i" class="absolute z-1" :role="sign.name === undefined ? undefined : 'img'" :data-testid="sign.name !== undefined && sign.name !== sign.title ? 'icon-missing' : undefined" :aria-label="sign.name" :title="sign.title" :style="boxed(sign.box, rect)" />
-      <template v-for="(block, i) in words" :key="i">
+      <template v-for="(block, i) in [reachedFar(id, piece)].flatMap((now) => (now ? placedAs(words, now) : words))" :key="i">
         <ul v-if="'rows' in block" class="canvas-words" :aria-label="block.name" :style="boxed(block.box, rect)">
           <li v-for="(row, at) in block.rows" :key="at">{{ row }}</li>
         </ul>
         <!-- What is written on it, as the page writes it anywhere, in its own place: a link lies over its painted words. -->
         <template v-else-if="'written' in block">
-          <div v-for="one in [writtenOf(id, piece)]" :key="block.written" class="canvas-words canvas-text" :class="one?.look" :style="{ ...boxed(block.seen ?? block.box, rect), ...(piece.data?.fill && { '--ink': 'var(--note-ink)' }) }" @focusout="unscrolled" @scroll.capture="unscrolled">
+          <div v-for="one in [writtenOf(id, piece)]" :key="block.written" class="canvas-words canvas-text" :class="[one?.look, 'waits' in block && 'is-waiting']" :style="{ ...boxed(block.seen ?? block.box, rect), ...(block.scale !== undefined && { transform: `scale(${block.scale})`, transformOrigin: '0 0' }), ...(piece.data?.fill && { '--ink': 'var(--note-ink)' }) }" @focusout="unscrolled" @scroll.capture="unscrolled">
             <p v-if="one?.text && 'constraint' in one.text" data-testid="constraint-text" class="absolute font-mono whitespace-pre-wrap" :style="boxed(block.box, block.seen ?? block.box)">{{ one.text.constraint }}</p>
             <!-- eslint-disable-next-line vue/no-v-html -- made safe by renderMarkdown -->
             <div v-else-if="one?.text && 'html' in one.text" class="card-text absolute" :style="boxed(block.box, block.seen ?? block.box)" v-html="one.text.html" />
@@ -225,7 +240,10 @@ function onOver(event: PointerEvent) {
         </template>
         <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :role="block.part === 'subject' ? 'img' : undefined" :aria-label="block.part === 'subject' ? `Subject ${block.said}` : undefined" :title="block.title ?? (block.whole && block.said)" :style="boxed(block.box, rect)">{{ block.part === 'title' && nodes.has(id) ? titleSaid(block.said, nodes.get(id)!.data) : block.said }}</p>
       </template>
-      <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="actions && 'is-in-bar'" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
+      <!-- Far out where its sign is painted: a badge under the name, however low that reaches. -->
+      <AsPainted v-if="opens !== undefined" v-slot="{ now }" :piece="piece" :far="far">
+        <button type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="{ 'is-in-bar': actions, 'has-parts': (nodes.get(id)?.data.parts ?? 0) > 0, 'has-chip': !nodes.get(id)?.data.parts && hasPart(piece.items, 'kind') }" :style="{ ...overBadge(badgeOf(now), rect) }" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
+      </AsPainted>
       <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
       <span v-if="nodes.has(id) && writing !== id" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
       <!-- A port (J109) keeps its small square. -->

@@ -1,5 +1,5 @@
 import { FRAME } from '@drillgram/model'
-import { FAR_NAME_MOST } from './farLabels'
+import { FAR_NAME_MOST } from './labelPlaces'
 import type { Box } from './geometry'
 
 // "Fit to screen": the diagram on the canvas, clear of what stands over its edges, as large as

@@ -19,7 +19,7 @@
 #                                          typecheck, the licence gate, the licence of every file
 #                            core          the tests of the core in Rust (packages/core)
 #                            chromium, webkit, tablet, phone, browser-only, on-the-model,
-#                            canvas, canvas-webkit, canvas-tablet
+#                            canvas, canvas-webkit, canvas-tablet, canvas-phone
 #                                          the journeys of that Playwright project
 #   bin/ci-check <part> <n>/<of>
 #                          one share of a project's journeys, as Playwright cuts them, or of the
@@ -37,9 +37,9 @@ shard=${2:-}
 base=origin/main
 if [ "$part" = changed ]; then base=${2:-$base} shard=; fi
 case "$part" in
-  changed | all | quick | image | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model | canvas | canvas-webkit | canvas-tablet) ;;
+  changed | all | quick | image | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model | canvas | canvas-webkit | canvas-tablet | canvas-phone) ;;
   *)
-    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model, canvas, canvas-webkit, canvas-tablet." >&2
+    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model, canvas, canvas-webkit, canvas-tablet, canvas-phone." >&2
     exit 2
     ;;
 esac
@@ -74,7 +74,7 @@ inside() {
 
 # What of the check runs: `unit` (1 or nothing), the projects whose journeys all run, and the
 # spec files that run in the other projects.
-every='chromium webkit tablet phone browser-only on-the-model canvas canvas-webkit canvas-tablet'
+every='chromium webkit tablet phone browser-only on-the-model canvas canvas-webkit canvas-tablet canvas-phone'
 unit=1 projects=$every specs=
 if [ "$part" = changed ]; then
   if ! plan=$(node deploy/changed-parts/src/cli.ts "$base"); then
@@ -137,7 +137,7 @@ case "$part" in
           # Not every project has every journey (playwright.config.ts).
           *) [ -n "$specs" ] || continue; only="--pass-with-no-tests $specs" ;;
         esac
-        case $project in *webkit | *tablet | phone) workers=--workers=30% ;; *) workers= ;; esac
+        case $project in *webkit | *tablet | *phone) workers=--workers=30% ;; *) workers= ;; esac
         pnpm test:e2e --project=$project $workers $only || { failed="$failed $project"; mkdir -p kept; cp -r test-results "kept/$project"; }
       done
       if [ -n "$failed" ]; then echo "ci-check: journeys failed in:$failed" >&2; exit 1; fi'

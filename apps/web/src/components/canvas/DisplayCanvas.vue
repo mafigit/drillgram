@@ -10,7 +10,7 @@ import CanvasThings from './CanvasThings.vue'
 import { clickCounter, isDoubleTap } from './doubleTap'
 import type { Tap } from './doubleTap'
 import type { LivePicture } from './livePicture'
-import { ZOOM_STEP, centred, zoomed } from './camera'
+import { ZOOM_STEP, centred, near, zoomed } from './camera'
 import { ALSO_SELECT, CARD_KEYS } from './editorCanvas'
 import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editorCanvas'
 import type { View } from './fit'
@@ -23,7 +23,7 @@ import { Painter, markersIn, pageColour } from './painter'
 import type { Otherwise } from './painter'
 import { wordsOf } from './pieceWords'
 import { pressedTwice } from './pressedTwice'
-import { provideSurface } from './surface'
+import { provideSurface, rectOf } from './surface'
 import { LINE_SELECTOR } from './things'
 import { CANVAS_FADED } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
@@ -119,7 +119,7 @@ let hand: Hand | undefined
 let grip: Grip | undefined
 const A_FRAME = 500
 const FEW = 100
-const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-connect, .canvas-grips, [data-frame], .canvas-line-hit' : '.canvas-open, .canvas-grips, [data-frame]'
+const SIZED = window.matchMedia?.('(pointer: coarse)').matches ? '.canvas-open, .canvas-connect, .canvas-grips, [data-frame], .canvas-line-hit' : '.canvas-open, .canvas-card.selected > .canvas-connect, .canvas-grips, [data-frame]'
 let resting: ReturnType<typeof setTimeout> | undefined
 let sizing = 0
 function write(on: HTMLElement | SVGElement) {
@@ -350,6 +350,10 @@ provideSurface({
   setCenter: (x, y, { zoom, duration }) => go(centred({ x, y }, zoom, dimensions.value), duration),
   zoomIn: () => zoomBy(ZOOM_STEP),
   zoomOut: () => zoomBy(1 / ZOOM_STEP),
+  fitView({ nodes, padding, maxZoom }) {
+    const boxes = nodes.flatMap(({ id: one }) => byId.value.get(one) ?? []).map(rectOf)
+    return boxes.length > 0 ? go(near(boxes, dimensions.value, padding, { min: props.minZoom, max: maxZoom })) : Promise.resolve()
+  },
 })
 
 defineExpose({

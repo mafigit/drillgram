@@ -30,7 +30,7 @@ export const SHOW_ME: Readonly<Record<string, ShowMeAnchor>> = {
   'add-existing': { label: 'Add existing object', target: ['button[aria-label="Add existing object"]'] },
   theme: { label: 'The menu "More"', target: ['button[aria-label="More"]'] },
   // Of the selected card: its magnifier, and zoomed out the bar over it. Shown only with a card that opens selected (J118).
-  open: { label: 'Open', target: ['.vue-flow__node.selected button[aria-label^="Open "]', '[role="toolbar"][aria-label="Selected card"] button[aria-label="Open"]'] },
+  open: { label: 'Open', target: [':is(.vue-flow__node, .canvas-card).selected button[aria-label^="Open "]', '[role="toolbar"][aria-label="Selected card"] button[aria-label="Open"]'] },
 }
 
 /** The names "Show me" may use. */

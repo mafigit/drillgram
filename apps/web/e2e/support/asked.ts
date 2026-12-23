@@ -8,9 +8,9 @@ export const asked = process.argv.flatMap((arg, at, all) => (arg.startsWith('--p
 /**
  * The projects of the editor on the canvas that paints its diagram itself (#119, docs/agents/testing.md),
  * with the core's part for it: off in all that ships, so on a build of their own, and only when asked for.
- * `canvas` in ci-check too, the other two on GitHub alone.
+ * `canvas` in ci-check too, the others on GitHub alone.
  */
-export const ON_THE_CANVAS = ['canvas', 'canvas-webkit', 'canvas-tablet']
+export const ON_THE_CANVAS = ['canvas', 'canvas-webkit', 'canvas-tablet', 'canvas-phone']
 
 // Said to the workers through their environment.
 if (asked.some((name) => ON_THE_CANVAS.includes(name))) process.env.DRILLGRAM_CANVAS = 'painted'

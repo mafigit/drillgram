@@ -370,6 +370,16 @@ function onOver(event: PointerEvent) {
     visibility: hidden;
   }
 
+  /* The tour's step on connecting (J63): the selected card's is as large on the screen however far out the view is. */
+  .tour-handle .canvas-card.selected > & {
+    --across: max(16px, calc(16px / var(--zoom, 1)));
+    right: calc(var(--across) / -2);
+    width: var(--across);
+    height: var(--across);
+    margin-top: calc(var(--across) / -2);
+    border-width: calc(var(--across) / 8);
+  }
+
   @media (hover: none) {
     opacity: 1;
   }

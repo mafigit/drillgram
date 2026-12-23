@@ -43,8 +43,8 @@ export interface CanvasSurface {
   ownZoom?: true
   zoomIn(): Promise<unknown>
   zoomOut(): Promise<unknown>
-  /** Cards shown large (the tour's); a canvas for reading has no tour. */
-  fitView?(how: { nodes: { id: string }[]; padding: { top: number; bottom: number; left: number; right: number }; maxZoom: number }): Promise<unknown>
+  /** Cards shown large (the tour's). */
+  fitView(how: { nodes: { id: string }[]; padding: { top: number; bottom: number; left: number; right: number }; maxZoom: number }): Promise<unknown>
 }
 
 const KEY: InjectionKey<CanvasSurface> = Symbol('canvas surface')

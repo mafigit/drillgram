@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { CARD_SELECTOR } from '../../components/canvas/things'
 import { TOUR_STEPS } from '../steps'
 import type { TourScene } from '../steps'
 
@@ -43,7 +44,7 @@ describe('TOUR_STEPS', () => {
   })
 
   it('lights the box to open and the bar over it together, so that its card stands clear of both (#92)', () => {
-    expect(step('open').target).toEqual(['.vue-flow__node[aria-label="Web Shop"]', '[role="toolbar"][aria-label="Selected card"]'])
+    expect(step('open').target).toEqual([`${CARD_SELECTOR}[aria-label="Web Shop"]`, '[role="toolbar"][aria-label="Selected card"]'])
     expect(step('open').select).toBe('Web Shop')
   })
 

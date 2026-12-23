@@ -1,3 +1,4 @@
+import { CARD_SELECTOR } from '../components/canvas/things'
 import type { Side } from '../spotlight/place'
 
 // The tour (J63): what it says, what each step points at, and how it knows that what a step
@@ -62,7 +63,7 @@ export type TourStep = {
 }
 
 /** A card of the canvas, by the name of its object. */
-const card = (name: string) => `.vue-flow__node[aria-label="${name}"]`
+const card = (name: string) => `${CARD_SELECTOR}[aria-label="${name}"]`
 const TOOLBAR = '[role="toolbar"][aria-label="Diagram tools"]'
 /** The bar over the selected card, zoomed far out, with "Open" in it. */
 const SELECTED_BAR = '[role="toolbar"][aria-label="Selected card"]'

@@ -483,7 +483,7 @@ watch(
   () => props.near,
   (near) => {
     if (!near) return
-    void then(async () => fitView?.({ nodes: near.ids.map((id) => ({ id })), padding: { top: 56, bottom: near.room, left: 24, right: 24 }, maxZoom: near.most ?? 1 }))
+    void then(async () => fitView({ nodes: near.ids.map((id) => ({ id })), padding: { top: 56, bottom: near.room, left: 24, right: 24 }, maxZoom: near.most ?? 1 }))
   },
 )
 

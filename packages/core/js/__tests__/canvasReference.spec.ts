@@ -98,6 +98,7 @@ vi.mock('../../../../apps/web/src/components/canvas/camera', async (original) =>
     underKey: (box: CanvasBox, ...rest: Tail<Parameters<Rules['underKey']>>) => canvas.underKey([box], ...rest)[0],
     partShown: canvas.partShown,
     panelsOver: canvas.panelsOver,
+    near: canvas.near,
     farNameSize: (zoom: number) => sizes(zoom).cardName,
     litFontAt: (zoom: number) => sizes(zoom).lit,
     sameView: canvas.sameView,

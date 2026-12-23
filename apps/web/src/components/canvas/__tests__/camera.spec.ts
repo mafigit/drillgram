@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FAR_LABELS, apart, farNameSize, inSight, labelsWait, litFontAt, minimapOf, onCanvas, panelsOver, partShown, sameView, underKey, viewShowing } from '../camera'
+import { FAR_LABELS, apart, farNameSize, inSight, labelsWait, litFontAt, minimapOf, near, onCanvas, panelsOver, partShown, sameView, underKey, viewShowing } from '../camera'
 
 const CANVAS = { width: 1280, height: 752 }
 const AT = { x: 0, y: 0, zoom: 1 }
@@ -108,5 +108,41 @@ describe('minimapOf (J45)', () => {
   })
   it('has no room without cards, beside a panel, nor on a flow', () => {
     for (const taken of [{ cards: 0 }, { cornerTaken: true }, { ownList: true }]) expect(minimapOf({ ...free, marks: 1, fits: false, ...taken })).toEqual({ room: false, kept: false, shown: false })
+  })
+})
+
+describe('some cards brought near', () => {
+  const PADDING = { top: 56, bottom: 300, left: 24, right: 24 }
+  const PHONE = { width: 393, height: 660 }
+  /** What is left at each side of the canvas, and the zoom. */
+  const shown = (boxes: ReturnType<typeof card>[], canvas = PHONE, most = 1, padding = PADDING) => {
+    const view = near(boxes, canvas, padding, { min: 0.1, max: most })
+    const at = boxes.map((box) => onCanvas(box, view))
+    const [left, top] = [Math.min(...at.map(({ x }) => x)), Math.min(...at.map(({ y }) => y))]
+    return { zoom: view.zoom, left, top, right: canvas.width - Math.max(...at.map(({ x, width }) => x + width)), bottom: canvas.height - Math.max(...at.map(({ y, height }) => y + height)) }
+  }
+  /** To the pixel: what is lacked of a padding is counted in whole ones. */
+  const about = (is: number, asked: number) => expect(Math.abs(is - asked), `${is} px, not ${asked}`).toBeLessThan(1.01)
+
+  it('are as large as the padding lets them be, wherever they are', () => {
+    const wide = shown([card(2000, 500), card(2600, 500)])
+    about(wide.left, 24)
+    about(wide.right, 24)
+    const high = shown([card(-900, 0), card(-900, 700)])
+    about(high.top, 56)
+    about(high.bottom, 300)
+    about(high.left, high.right)
+  })
+
+  it('are no larger than asked, in the middle of the canvas, or moved out of the padding', () => {
+    const middle = shown([card(40, 80)], { width: 1280, height: 752 }, 0.75)
+    expect(middle).toEqual({ zoom: 0.75, left: 557.5, right: 557.5, top: 334.75, bottom: 334.75 })
+    // In the middle of the phone it would reach into the room kept below.
+    expect(shown([card(40, 80)])).toEqual({ zoom: 1, left: 86.5, right: 86.5, top: 250, bottom: 300 })
+    expect(shown([card(40, 80)], PHONE, 1, { ...PADDING, top: 300, bottom: 56 })).toMatchObject({ top: 300, bottom: 250 })
+  })
+
+  it('are no smaller than the canvas goes', () => {
+    expect(shown([card(0, 0), card(90_000, 0)]).zoom).toBe(0.1)
   })
 })

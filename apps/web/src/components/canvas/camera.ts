@@ -34,6 +34,25 @@ export function zoomed(camera: View, zoom: number, at: { x: number; y: number },
 /** A point of the diagram in the middle of the canvas. */
 export const centred = (at: { x: number; y: number }, zoom: number, canvas: Room): View => ({ x: canvas.width / 2 - at.x * zoom, y: canvas.height / 2 - at.y * zoom, zoom })
 
+/**
+ * Some cards brought near (those a step of the tour works on): as large as the room left inside the
+ * `padding`, px of the canvas, and the limits let them be, in the middle of the canvas or, where they
+ * would reach into the padding there, moved out of it as far as that goes. As Vue Flow's `fitView`.
+ */
+export function near(boxes: readonly Box[], canvas: Room, padding: { top: number; bottom: number; left: number; right: number }, { min, max }: Limits): View {
+  const [left, top] = [Math.min(...boxes.map(({ x }) => x)), Math.min(...boxes.map(({ y }) => y))]
+  const [width, height] = [Math.max(...boxes.map((box) => box.x + box.width)) - left, Math.max(...boxes.map((box) => box.y + box.height)) - top]
+  const kept = { top: Math.floor(padding.top), bottom: Math.floor(padding.bottom), left: Math.floor(padding.left), right: Math.floor(padding.right) }
+  const zoom = Math.min(max, Math.max(min, Math.min((canvas.width - kept.left - kept.right) / width, (canvas.height - kept.top - kept.bottom) / height)))
+  /** Where the camera stands along one side of the canvas. */
+  const along = (from: number, long: number, side: number, before: number, after: number) => {
+    const at = side / 2 - (from + long / 2) * zoom
+    const lacks = (is: number, asked: number) => Math.max(0, asked - Math.floor(is))
+    return at + lacks(from * zoom + at, before) - lacks(side - ((from + long) * zoom + at), after)
+  }
+  return { x: along(left, width, canvas.width, kept.left, kept.right), y: along(top, height, canvas.height, kept.top, kept.bottom), zoom }
+}
+
 /** Where a box of the diagram is on the canvas. */
 export function onCanvas(box: Box, { x, y, zoom }: View): Box {
   return { x: box.x * zoom + x, y: box.y * zoom + y, width: box.width * zoom, height: box.height * zoom }

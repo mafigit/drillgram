@@ -86,9 +86,10 @@ Every change is test-driven. No production code without a failing test that dema
 - `pnpm test:e2e --project=canvas` builds the editor on the canvas that paints its diagram itself
   (`VITE_DISPLAY_CANVAS`, with `VITE_CORE_LOG` and `VITE_CORE_CANVAS`, #119; off in all that ships) and
   plays the journeys that canvas can do so far, named in `playwright.config.ts` (`ON_THE_PAINTED`), in
-  Chromium; `canvas-webkit` and `canvas-tablet` play the same, on GitHub alone. The list only grows, and
+  Chromium; `canvas-webkit` and `canvas-tablet` play the same, on GitHub alone, and `canvas-phone` there
+  those journeys of `phone` that are about the canvas. The list only grows, and
   a journey on it is the same one as on Vue Flow, with no expectation less; what of a file waits is
-  named under `WAITS`. The three want a build of their own, so they are asked for by name; which canvas
+  named under `WAITS`. The four want a build of their own, so they are asked for by name; which canvas
   it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`). A test that moves
   something by the mouse itself waits for `editor.takesHands()` first: the core that does it comes
   after the diagram is drawn. How a card or a line looks (its colour, its dashes, how far it has stepped

@@ -6,7 +6,7 @@
 // build draws with it, and the core has it linked in.
 
 /** Every project of the journeys (apps/web/playwright.config.ts), in the order they run. */
-export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet'] as const
+export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet', 'canvas-phone'] as const
 export type Project = (typeof PROJECTS)[number]
 
 /**
@@ -15,7 +15,7 @@ export type Project = (typeof PROJECTS)[number]
  * GitHub runs them on every push, and deploys nothing when one fails. A journey that changed runs
  * in them before a push too.
  */
-export const ON_GITHUB: readonly Project[] = ['webkit', 'tablet', 'canvas-webkit', 'canvas-tablet']
+export const ON_GITHUB: readonly Project[] = ['webkit', 'tablet', 'canvas-webkit', 'canvas-tablet', 'canvas-phone']
 
 export interface Plan {
   /** The unit tests of every package, the types and the licences of the packages, and the server's and the crates' own tests, which run while the image is built. */
@@ -63,12 +63,12 @@ const RULES: readonly Rule[] = [
   // else, and no module of the reducer uses these. `parts.spec.ts` holds both.
   { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
   // The canvas that paints its diagram is in no build but that of its own projects.
-  { files: new RegExp(`^packages/core/src/(${ON_THE_CANVAS.join('|')})/`), unit: true, projects: ['canvas', 'canvas-webkit', 'canvas-tablet'] },
+  { files: new RegExp(`^packages/core/src/(${ON_THE_CANVAS.join('|')})/`), unit: true, projects: ['canvas', 'canvas-webkit', 'canvas-tablet', 'canvas-phone'] },
   // The rest of the core opens the workspaces, in the journeys with the model beside it, which fail on a
   // difference. It is the same WebAssembly in every browser: Chromium says it all.
   { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium', 'canvas'] },
   // The build without a server has none.
-  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet'] },
+  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet', 'canvas-phone'] },
 ]
 
 const EVERYTHING = { unit: true, projects: PROJECTS }

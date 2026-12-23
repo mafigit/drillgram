@@ -249,6 +249,13 @@ export interface KeyAnswered {
 export type KeyOnCard = { do: 'bar' } | { do: 'move'; by: CanvasPoint } | { do: 'go'; direction: CanvasDirection }
 export type KeyOnLine = { do: 'back' | 'leave' } | { do: 'line'; to: number }
 
+/** A tap (`Tap` of apps/web components/canvas/doubleTap.ts): when and where, and which click of the page it was. */
+export interface TapDone extends CanvasPoint {
+  at: number
+  click: number
+  answered?: number
+}
+
 /** The core's canvas rules. What measures text (the labels) takes the client's measure for the runs no font of the core draws. */
 export interface CoreCanvas<Measure> {
   constants(): CanvasConstants
@@ -307,6 +314,8 @@ export interface CoreCanvas<Measure> {
    * of the diagram, both on the grid (Vue Flow's resizer with the props ObjectNode.vue gives it).
    */
   pulledBox(o: { was: CanvasBox; grip: ResizeGrip; from: CanvasPoint; to: CanvasPoint }): CanvasBox
+  /** Whether `now` is the second tap of a double tap (`Tap` of doubleTap.ts): `answered`, when the page was free again after the first. */
+  isDoubleTap(before: TapDone | undefined, now: TapDone): boolean
   minimapOf(o: { cards: number; cornerTaken: boolean; ownList: boolean; marks: number; fits: boolean }): { room: boolean; kept: boolean; shown: boolean }
 
   /** The top left corner of a panel asked for at a point of the window, moved in from its edges where it must be. */
@@ -419,6 +428,7 @@ export function canvasRules<Measure>(ask: <T>(rule: object) => T, measured: <T>(
     edgePan: (at, canvas) => ask({ op: 'edgePan', at, canvas }),
     pulledBox: (o) => ask({ op: 'pulledBox', ...o }),
     minimapOf: (o) => ask({ op: 'minimapOf', ...o }),
+    isDoubleTap: (before, now) => ask({ op: 'isDoubleTap', ...(before && { before }), now }),
     placeFloating: (what, at, window) => ask({ op: 'placeFloating', what, at, window }),
     placeRing: (count, at, window) => ask({ op: 'placeRing', count, at, window }),
     placeForm: (o) => ask({ op: 'placeForm', ...o }),

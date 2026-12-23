@@ -28,6 +28,7 @@ use crate::scene::{
 use crate::text::roles::{Family, Role};
 
 use super::cards::{card_items, drawn_as_object, is_port};
+use super::hit::text_room;
 use super::notation::sysml_corners;
 use super::parts::{interaction_items, timing_items};
 use super::{
@@ -107,6 +108,24 @@ enum From {
     Connector(Box<(Connector, SceneConnector)>),
     /// Few and quickly drawn: always anew.
     Else,
+}
+
+impl Drawn {
+    /// The card it draws, a port or a note too.
+    pub(super) fn card(&self) -> Option<&SceneCard> {
+        match &self.from {
+            From::Card(card) => Some(card),
+            _ => None,
+        }
+    }
+
+    /// The path of the line or the message it draws.
+    pub(super) fn path(&self) -> Option<&str> {
+        match &self.from {
+            From::Connector(of) => Some(&of.1.path),
+            _ => None,
+        }
+    }
 }
 
 fn pieces_alone<S: Serializer>(pieces: &[Drawn], serializer: S) -> Result<S::Ok, S::Error> {
@@ -197,14 +216,8 @@ impl Extent {
                     (at.x, at.y, size, size)
                 }
                 "text" => {
-                    let width = of(item.width);
-                    let left = match item.anchor {
-                        Some("end") => of(item.x) - width,
-                        Some("middle") => of(item.x) - width / 2.0,
-                        _ => of(item.x),
-                    };
-                    let size = item.font.as_ref().map_or(0.0, |font| font.size);
-                    (left, of(item.y) - 1.1 * size, width, 1.5 * size)
+                    let room = text_room(item);
+                    (room.x, room.y, room.width, room.height)
                 }
                 "group" => {
                     let from = item.at.unwrap_or_default();

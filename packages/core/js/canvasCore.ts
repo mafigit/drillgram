@@ -26,6 +26,7 @@ export interface CanvasExports extends SmallExports {
   picture_keep(pointer: number, length: number): bigint
   picture_pieces(pointer: number, length: number): bigint
   picture_free(pointer: number, length: number): bigint
+  picture_hit(pointer: number, length: number): bigint
   picture_kept(pointer: number, length: number): bigint
   session_event(pointer: number, length: number): bigint
   text_layout(pointer: number, length: number): bigint
@@ -121,6 +122,7 @@ export function canvasCore(crossing: Crossing<CanvasExports>): CanvasCore {
     pictures: {
       keep: (request, measure) => measuredRounds(core.picture_keep, request, measure) as ReturnType<CorePictures['keep']>,
       pieces: (handle, which = {}, zoom) => answered(ask(core.picture_pieces, { handle, ...which, zoom })),
+      hit: (handle, at, how = {}) => answered(ask(core.picture_hit, { handle, at, ...how })),
       free: (handle) => void answered<object>(ask(core.picture_free, { handle })),
       kept: () => answered<{ kept: number }>(ask(core.picture_kept, '')).kept,
     },

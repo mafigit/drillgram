@@ -16,11 +16,12 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 
 use super::changes::{Changes, Gone, Put, changes_of, reaches};
+use super::hit::{Hand as Pointing, hit};
 use super::levels::{Level, level_at, piece_at};
 use super::picture::{Area, Drawn, Picture, Piece, picture_of_view};
 use super::{Arrowhead, Measure};
 use crate::from_text::from_text;
-use crate::model::{TagGroup, Workspace};
+use crate::model::{Point, TagGroup, Workspace};
 use crate::session::read::with_scene_input;
 use crate::session::{Opened, Session};
 use crate::text::Role;
@@ -445,6 +446,58 @@ pub fn pieces_json(input: &str) -> String {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct At {
+    handle: usize,
+    at: Point,
+    /// Pixels of the screen to one of the view's; none: 1.
+    zoom: Option<f64>,
+    /// Pointed at by a finger, which is wider than a mouse.
+    #[serde(default)]
+    finger: bool,
+}
+
+impl Source {
+    /// Whether a line is a connection of the workspace it is drawn from, as it is now.
+    fn has_connection(&self, id: &str) -> bool {
+        let of = |ws: &Workspace| ws.model.connections.iter().any(|c| c.id == id);
+        match self {
+            Source::Workspace(ws) => Some(of(ws)),
+            Source::History(handle) => crate::histories::with(*handle, |history| of(history.now())),
+            Source::Log(handle) => {
+                crate::workspace_log::lend(*handle, |history, _| of(history.now()))
+            }
+            Source::Session(handle) => {
+                crate::session::with(*handle, |session| of(session.history.now()))
+            }
+        }
+        .unwrap_or(false)
+    }
+}
+
+/// `{handle, at, zoom?, finger?}` → `{hit?, frame?}`: what lies at a point of a kept picture
+/// (`hit.rs`).
+pub fn hit_json(input: &str) -> String {
+    let asked: At = match from_text(input) {
+        Ok(asked) => asked,
+        Err(why) => return error(format!("no point of a picture: {why}")),
+    };
+    KEPT.with_borrow(|all| {
+        let Some(kept) = all.get(asked.handle).and_then(Option::as_ref) else {
+            return error(format!("no picture {}", asked.handle));
+        };
+        let hand = Pointing {
+            zoom: asked.zoom.unwrap_or(1.0),
+            finger: asked.finger,
+        };
+        let connection = |id: &str| kept.look.source.has_connection(id);
+        let pieces = &kept.picture.pieces;
+        let answer = hit(pieces, asked.at, hand, kept.hand.locked, connection);
+        serde_json::to_string(&answer).expect("what lies there is JSON")
+    })
+}
+
+#[derive(Deserialize)]
 struct Handle {
     handle: usize,
 }
@@ -537,6 +590,22 @@ mod tests {
                 work > 0 && work < systems / 2,
                 "{work} of {systems} systems"
             );
+            free_json(&json!({ "handle": handle }).to_string());
+        }
+    }
+
+    /// A pointer asks at every move: it looks at the lines about its point, not at all there are (#119).
+    #[test]
+    fn a_point_costs_the_lines_about_it() {
+        for systems in [12, 48] {
+            let request = json!({ "workspace": large(systems), "view": "root", "measure": "core" });
+            let handle = kept(request)["handle"].clone();
+            // Beside the first system of the row, on its line, clear of the label.
+            let at = json!({ "handle": handle, "at": { "x": 226, "y": 65 } }).to_string();
+            let mut answer = Value::Null;
+            let work = work_of(|| answer = asked(hit_json(&at)));
+            assert_eq!(answer["hit"]["of"], "line", "{answer}");
+            assert!((1..4).contains(&work), "{work} of {systems} systems");
             free_json(&json!({ "handle": handle }).to_string());
         }
     }

@@ -62,7 +62,7 @@ fn edge_of(drawing: &Drawing) -> f64 {
 /// How many names of what runs inside a node its card shows (`INSIDE_SHOWN`).
 const INSIDE_SHOWN: usize = 4;
 
-fn uml_metaclass(card: &CardData) -> Option<&str> {
+pub(super) fn uml_metaclass(card: &CardData) -> Option<&str> {
     card.uml.as_ref()?.get("metaclass")?.as_str()
 }
 
@@ -211,7 +211,7 @@ pub(crate) fn is_port(card: &CardData) -> bool {
 }
 
 /// A SysML element that is no UML one.
-fn sysml_only(card: &CardData) -> Option<&Value> {
+pub(super) fn sysml_only(card: &CardData) -> Option<&Value> {
     if card.uml.is_some() {
         return None;
     }
@@ -396,7 +396,7 @@ fn metaclass_shape(metaclass: Option<&str>) -> Option<&'static str> {
 
 /// `sysmlSign`: the sign a SysML box is drawn as, alone: a control node UML's sign for it, a
 /// junction a diamond.
-fn sysml_sign(metaclass: Option<&str>) -> Option<&'static str> {
+pub(super) fn sysml_sign(metaclass: Option<&str>) -> Option<&'static str> {
     if is_junction(metaclass) {
         return Some("DecisionNode");
     }

@@ -250,3 +250,28 @@ fn moved(camera: Camera, holds: &[Hold], limits: Limits) -> Camera {
         zoom,
     }
 }
+
+/// A tap (`Tap` of doubleTap.ts): when and where, which click of the page it was, and when the page
+/// was free again after it.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Tapped {
+    at: f64,
+    x: f64,
+    y: f64,
+    click: f64,
+    answered: Option<f64>,
+}
+
+/// So long after the first tap the second makes it a double tap, in ms, and so near it, in px.
+const DOUBLE_TAP: (f64, f64) = (500.0, 24.0);
+
+/// `isDoubleTap`: whether `now` is the second tap of a double tap: the half second counts from when
+/// the page answered the first.
+pub fn is_double_tap(before: Option<Tapped>, now: Tapped) -> bool {
+    let Some(before) = before.filter(|before| now.click == before.click + 1.0) else {
+        return false;
+    };
+    let (within, near) = DOUBLE_TAP;
+    let since = now.at - before.answered.map_or(before.at, |at| at.max(before.at));
+    since <= within && (now.x - before.x).hypot(now.y - before.y) <= near
+}

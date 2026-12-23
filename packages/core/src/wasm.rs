@@ -463,6 +463,15 @@ pub unsafe extern "C" fn picture_pieces(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::display::kept::pieces_json) }
 }
 
+/// `{handle, at, zoom?, finger?}` → what of a kept picture lies at a point (src/display/hit.rs).
+///
+/// # Safety
+/// As [`apply`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn picture_hit(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::display::kept::hit_json) }
+}
+
 /// # Safety
 /// As [`apply`].
 #[unsafe(no_mangle)]

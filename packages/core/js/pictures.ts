@@ -1,7 +1,7 @@
 // Pictures the core keeps for a live canvas (#119, src/display/kept.rs): after a change it says by
 // id what of a picture became another one, and gives the pieces of a tile or of what is seen.
 import type { ClientMeasure, ClientWidthsGiven, SceneRequestInput } from './index'
-import type { CanvasBox } from './canvas'
+import type { CanvasBox, CanvasPoint } from './canvas'
 
 type RouteGiven = NonNullable<SceneRequestInput['routes']>[string]
 
@@ -43,6 +43,30 @@ export interface PictureChanged {
 /** How much is drawn (`Level` of apps/web scene/levels.ts). */
 export type PictureLevel = 'full' | 'names'
 
+/** What of a picture lies at a point (src/display/hit.rs). */
+export interface PictureHit {
+  /**
+   * The piece a press there takes, none on the empty canvas: `id`, `of` and `thing` its own
+   * (`Piece` of apps/web scene/picture.ts).
+   */
+  hit?: {
+    id: string
+    of: 'card' | 'port' | 'note' | 'line' | 'message' | 'frameLine' | 'group' | 'fragment' | 'constraint' | 'stateChange'
+    thing?: string
+    /** Which part of it: a card's or a frame's name, what a card has to press, a line's label, a fragment's operator; else the thing itself. */
+    part?: 'title' | 'open' | 'pin' | 'link' | 'label' | 'operator'
+    /** Where a link leads. */
+    href?: string
+    /**
+     * What a second press there is for (`pressedTwice`): the card's diagram, its name or its text in
+     * place, the form of the card, the line or the frame.
+     */
+    twice?: 'open' | 'rename' | 'write' | 'form'
+  }
+  /** The innermost frame around cards the point is in, or the one whose name it is on. */
+  frame?: string
+}
+
 export interface CorePictures {
   /**
    * Draws a view and keeps its picture, under the `handle` given or a new one, and says what became
@@ -52,6 +76,11 @@ export interface CorePictures {
   keep(request: PictureKeep, measure?: ClientMeasure): PictureChanged | { unported: string } | { needs: unknown }
   /** The pieces of a kept picture that paint in an area, of those ids, from back to front, at the level of detail of the zoom (1 where unsaid). */
   pieces(handle: number, which?: { area?: CanvasBox; ids?: readonly string[] }, zoom?: number): { level: PictureLevel; pieces: unknown[] }
+  /**
+   * What lies at a point of the view: what has a ground there, the topmost first, else the nearest line
+   * no further off than 10 px of the diagram, for a finger 12 px of the screen where that is more.
+   */
+  hit(handle: number, at: CanvasPoint, how?: { zoom?: number; finger?: boolean }): PictureHit
   free(handle: number): void
   /** How many pictures the core keeps. */
   kept(): number

@@ -558,6 +558,7 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
                 None => json!({ "camera": camera }),
             })
         }
+        "isDoubleTap" => said(gesture::is_double_tap(o.maybe("before")?, o.of("now")?)),
         "markAt" => said(marks::mark_at(o.of("camera")?, o.of("canvas")?)),
         "lookAt" => said(marks::look_at(o.of("mark")?, o.of("canvas")?)),
         "markKey" => {

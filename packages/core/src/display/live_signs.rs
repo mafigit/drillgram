@@ -14,6 +14,7 @@ use crate::text::roles::Role;
 
 use super::cards::kind_icon;
 use super::notation::card_type;
+use super::picture::Area;
 use super::{Drawing, Font, Item, MUTED, Paint, kind_token, n, text, text_cut, token};
 
 /// `.kind-chip` in assets/main.css: a square before the type, with the kind's icon in it (`CHIP`).
@@ -62,17 +63,25 @@ const OPEN_ICON: f64 = 0.55;
 const OPEN_DOT: f64 = 6.0;
 const OPEN_DOT_FROM: f64 = 2.0;
 
-/// `openSign`: where a card opens: a magnifier, or a square in a square with a dot where there are
-/// parts inside, its words as its title. None on what has no inside, nor on a state's sign (J105).
-pub(crate) fn open_sign(card: &SceneCard) -> Option<Item> {
-    let data = &card.data;
-    let metaclass = data.uml.as_ref().and_then(|uml| uml.get("metaclass"));
+/// The room to press a card's `openSign` in; none on what has no inside, nor on a state's sign (J105).
+pub(super) fn open_box(card: &SceneCard) -> Option<Area> {
+    let metaclass = card.data.uml.as_ref().and_then(|uml| uml.get("metaclass"));
     let state = metaclass
         .and_then(Value::as_str)
         .is_some_and(|m| matches!(m, "Pseudostate" | "FinalState"));
-    if !data.opens || state {
-        return None;
-    }
+    (card.data.opens && !state).then_some(Area {
+        x: card.x + OPEN_FROM,
+        y: card.y + OPEN_FROM,
+        width: OPEN_SIZE,
+        height: OPEN_SIZE,
+    })
+}
+
+/// `openSign`: where a card opens: a magnifier, or a square in a square with a dot where there are
+/// parts inside, its words as its title (`open_box`).
+pub(crate) fn open_sign(card: &SceneCard) -> Option<Item> {
+    let data = &card.data;
+    let Area { x, y, .. } = open_box(card)?;
     let parts = data.parts;
     let colour = if parts > 0 {
         token("foreground")
@@ -81,7 +90,6 @@ pub(crate) fn open_sign(card: &SceneCard) -> Option<Item> {
     } else {
         MUTED
     };
-    let (x, y) = (card.x + OPEN_FROM, card.y + OPEN_FROM);
     let pad = (OPEN_SIZE * (1.0 - OPEN_ICON)) / 2.0;
     let icon = if parts > 0 {
         vec![

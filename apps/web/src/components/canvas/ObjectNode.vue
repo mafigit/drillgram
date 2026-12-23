@@ -33,6 +33,7 @@ import { drawnAsClassifier, drawnAsObject, taggedValueRows, umlKeywords } from '
 import { drawnAsSysml, drawnInSysmlOutline, sysmlCorners, sysmlKeywordOf } from './sysmlForm'
 import { STICK_FIGURE } from './sysmlCases'
 import { clickCounter, isDoubleTap } from './doubleTap'
+import { pressedTwice } from './pressedTwice'
 import type { Tap } from './doubleTap'
 import { ARTIFACT_SIGN } from './structureShapes'
 import { RAKE, activitySign } from './activityNodes'
@@ -597,16 +598,11 @@ function onDoubleClick(event: MouseEvent) {
   const target = event.target as Element
   // Not on a button of the card, and not on a link in its text: those have their own click.
   if (target.closest('button, a, input, textarea, .vue-flow__handle')) return
-  // A box with parts opens (J123); its name and text are written in its form ("Edit").
-  if (props.data.opens && props.data.parts > 0 && !isVertexSign.value) return actions?.open(props.id)
-  if (locked.value) return
-  // Gathered from another workspace (J99): its name and text are written there; the form says so.
-  if (props.data.linkedFrom !== undefined) edit(event)
-  else if (target.closest('[data-card-name]')) newName.value = props.data.name
-  // A table's columns are written in its form, and so are a UML classifier's compartments.
-  // An OCL constraint's text is written in its form, which says where it does not parse (UML 10/15).
-  else if (isTable.value || uml.value || instance.value || sysml.value || control.value || constraint.value !== undefined) edit(event)
-  else newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
+  const deed = pressedTwice(props.data, { name: target.closest('[data-card-name]') !== null, locked: locked.value })
+  if (deed === 'open') actions?.open(props.id)
+  else if (deed === 'form') edit(event)
+  else if (deed === 'rename') newName.value = props.data.name
+  else if (deed === 'write') newText.value = props.data.description ?? (isNote.value ? props.data.name : '')
 }
 
 // A tap selects the card as the finger touches it (Vue Flow), and the selected card shows its

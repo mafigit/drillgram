@@ -1357,11 +1357,10 @@ Flow's `XYDrag` for where the hand has the cards):
   is there, and moves the cards with the pointer meanwhile. Where nothing near fits, 14,641 places are tried; what no
   place changes is looked up once (`Landing`).
 
-
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
 `farLabels.ts`, `barPlace.ts`, `formPlace.ts`, `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`,
-`cameraMarks.ts`, `keys.ts`, `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
+`cameraMarks.ts`, `keys.ts`, `doubleTap.ts` (`isDoubleTap`), `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
 band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`, the handles of a card: `resize.rs`, the minimap's scale and its drag). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
 counts cards 64 at a time and passes over views that cannot be better (500 cards in 5 to 17 ms);
 it answers for anything a number can say: a place beside a card, a line or on a canvas larger than
@@ -2216,6 +2215,14 @@ history, the open log of one or a session it keeps itself.
   `{needs}`, `{unported}` or an error leaves the picture as it was. Dragging is not in it.
 - **`pieces`** gives the pieces that paint in an `area` (a tile, a view port), or of some `ids`, from
   back to front, at the level of detail of a `zoom`. `free` lets go, `kept` counts.
+- **`hit`** (`hit.rs`) says what a press at a point takes: the piece, which part of it (`title`, `open`, `pin`,
+  `link` with its `href`, `label`, `operator`), what a second press there is for (`twice`: `open`, `rename`,
+  `write`, `form`) and the innermost frame round the point. What has a ground of its own comes
+  first, the topmost of it: a card with what stands out of it, a line's label, a frame or a fragment at its
+  name alone, so that a frame lets its cards through. Else the nearest line no further off than
+  10 px of the diagram, for a finger 12 px of the screen where that is more. This differs from Vue Flow
+  in two things, on purpose: of two lines side by side the nearer one is taken, not the one on top, and a card's edge is
+  the card's, also where the line of a frame has its band over it.
 - **Levels of detail** (`levels.rs`, apps/web `scene/levels.ts`) are a rule of the picture: all of it
   from a zoom of 0.4 on (10 px of small print seen at 4), the `names` below: every run under 15 px is a
   bar as wide as the text, with its part and data, but a name, a label and the keywords over a name, which
@@ -2239,6 +2246,7 @@ Times on 5,000 cards and 6,500 lines (made(5000) of spike D, Node, the best of s
 | `keep`, nothing changed / one box renamed, its event applied too | | 49 / 59 ms |
 | `pieces` of a view port of 1600 × 1000 (88 pieces) | | 1 ms |
 | `pieces`, all of them | | 100 ms |
+| `hit`, anywhere | | 0.1 ms |
 
 Of the 833 ms, some 640 were shaping text; now measuring costs what made-up widths do. The scene
 (cards, frames, lines and their paths) is some 50 ms and what is left of a change; the JSON of a whole
@@ -2250,7 +2258,12 @@ as the states of a workspace, and through `PICTURE_CASES`, with the lens, routes
 the view changed between: painted before and changed as the core says, a picture is the one the
 reference makes anew, order included; what it says is what `changesOf` says; the pieces of a random
 part at a random zoom are the reference's. The Rust tests count: a box renamed draws three pieces
-again of 23 as of 95, and a tile costs what it shows.
+again of 23 as of 95, a tile costs what it shows, and a point the lines about it.
+
+`js/__tests__/hit.spec.ts` asks at 128,000 points of the scene corpus and 15,000 of `PICTURE_CASES`,
+drawn on and about what there is, beside a slow way that asks every piece by the items it paints
+(`hitReference.ts`) and takes what a second press on a card is for from the web's own
+`components/canvas/pressedTwice.ts`, which the card of the live canvas asks too.
 
 ## Porting a family of events
 

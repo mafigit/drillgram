@@ -384,15 +384,18 @@ function letGo() {
   selectCards(() => false)
   for (const id of chosen.value) emit('line', id, false)
 }
-const cardIn = (event: Event) => (event.target as Element).closest<HTMLElement>('.canvas-card')
-const lineIn = (event: Event) => (event.target as Element).closest(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
+/** What a press is on: for a tap what the finger went down on (`tapped`), else what the browser says. */
+let tapped: Element | undefined
+const targetOf = (event: Event) => tapped ?? (event.target as Element)
+const cardIn = (event: Event) => targetOf(event).closest<HTMLElement>('.canvas-card')
+const lineIn = (event: Event) => targetOf(event).closest(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
 
 /** The piece an element is of that is chosen by itself: neither a card nor a line of the view. */
 function pickOn(on: Element): Piece | undefined {
   const id = on.closest('[data-pick]')?.getAttribute('data-pick')
   return id ? things.value.find((piece) => piece.id === id) : undefined
 }
-const pickIn = (event: Event) => pickOn(event.target as Element)
+const pickIn = (event: Event) => pickOn(targetOf(event))
 
 function onClick(event: MouseEvent) {
   const card = cardIn(event)?.dataset.id
@@ -411,7 +414,7 @@ function onClick(event: MouseEvent) {
 const picked = ({ id, of, thing }: Piece, at: MouseEvent, more: Pick<CanvasPick, 'part' | 'twice'> = {}): CanvasPick => ({ id, of, ...(thing !== undefined && { thing }), at: { x: at.clientX, y: at.clientY }, ...more })
 /** The piece of a card, a line or the name of a frame an event is on. */
 const pieceIn = (event: Event) => {
-  const id = (event.target as Element).closest('[data-for]')?.getAttribute('data-for')
+  const id = targetOf(event).closest('[data-for]')?.getAttribute('data-for')
   return id ? things.value.find((piece) => piece.id === id) : undefined
 }
 /** Whether an event is on the name of a card, where it is painted. */
@@ -424,7 +427,7 @@ function onName(event: MouseEvent, piece: Piece): boolean {
 /** A second press on the same (J123), but on a button or a link of a card: to open it, or to write on it. */
 function pressTwice(event: MouseEvent) {
   const piece = pieceIn(event)
-  if (!piece || (event.target as Element).closest('button:not(.canvas-frame-name), a')) return
+  if (!piece || targetOf(event).closest('button:not(.canvas-frame-name), a')) return
   const data = byId.value.get(piece.thing ?? '')?.data
   const name = data !== undefined && onName(event, piece)
   const twice = data ? pressedTwice(data, { name, locked: props.frozen ?? false }) : props.frozen || !['line', 'group'].includes(piece.of) ? undefined : 'form'
@@ -434,7 +437,34 @@ function pressTwice(event: MouseEvent) {
 const clicks = clickCounter()
 let finger: number | undefined
 let lastTap: Tap | undefined
-useEventListener(pane, 'pointerdown', (event: PointerEvent) => (finger = event.pointerType === 'touch' ? performance.now() : undefined))
+/** What the finger went down on, and where. */
+let down: { on: Element; clientX: number; clientY: number } | undefined
+useEventListener(pane, 'pointerdown', (event: PointerEvent) => {
+  finger = event.pointerType === 'touch' ? performance.now() : undefined
+  down = finger === undefined ? undefined : { on: event.target as Element, clientX: event.clientX, clientY: event.clientY }
+})
+// WebKit gives a tap to a button some px beside it: one on the middle of a small card opened it by its
+// magnifier (J120). A finger presses what it went down on; what a button there has for its room is its own.
+const PRESSED = `a, button, .canvas-card, ${LINE_SELECTOR}, [data-pick]`
+useEventListener(
+  pane,
+  'click',
+  (event: MouseEvent) => {
+    // One from the keyboard or from a script (`detail`) is no tap.
+    if (finger === undefined || event.detail === 0 || !down?.on.isConnected) return
+    const { on, clientX, clientY } = down
+    const meant = on.closest<HTMLElement>(PRESSED)
+    if (meant === (event.target as Element).closest(PRESSED)) return
+    event.stopPropagation()
+    event.preventDefault()
+    if (meant?.matches('a, button')) return meant.click()
+    const { shiftKey, ctrlKey, metaKey } = event
+    tapped = on
+    onClick(new MouseEvent('click', { clientX, clientY, shiftKey, ctrlKey, metaKey }))
+    tapped = undefined
+  },
+  { capture: true },
+)
 function secondTap(event: MouseEvent): boolean {
   if (finger === undefined || props.several) return ((lastTap = undefined), false)
   const before = lastTap && { ...lastTap, answered: lastTap.answered ?? finger }

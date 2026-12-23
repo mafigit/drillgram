@@ -142,6 +142,15 @@ describe("the canvas's rules in the core (#119)", () => {
       const placed = rules.farLabels({ labels: [label], ...around }, measure)!
       expect([...placed.places]).toEqual([...farLabels({ labels: [label], ...around })!.places])
     }
+    // Things of any size and in any place are in the way as they are for the reference: larger than a
+    // diagram, thinner than a hair, off to where numbers have no parts, and lines through all of it.
+    const near = (id: string, x: number, y: number) => ({ id, text: 'Uses', route: [{ x, y }, { x: x + 300, y }, { x: x + 300, y: y + 200 }], at: { x: x + 150, y } })
+    const labels = [near('a', 0, 0), near('b', -5000, 700), near('c', 1e7, -1e7), near('d', 0, 260), { ...near('through', 0, 0), route: [{ x: -1e9, y: 40 }, { x: 1e9, y: 40 }], at: { x: 150, y: 40 } }, { ...near('slanted', 0, 0), route: [{ x: -900, y: -900 }, { x: 4000, y: 3000 }], at: { x: 1000, y: 700 } }]
+    for (const thing of [{ x: -1e12, y: -30, width: 2e12, height: 20 }, { x: 140, y: -1e9, width: 1e-9, height: 2e9 }, { x: 1e7, y: -1e7 - 60, width: 400, height: 1 }, { x: 511.9, y: 200, width: 0.2, height: 500 }, { x: -1e300, y: 0, width: 1e300, height: 1e300 }]) {
+      const all = { labels, obstacles: [thing], room: { x: -1e13, y: -1e13, width: 2e13, height: 2e13 }, font: 20 }
+      const [ours, theirs] = [rules.farLabels(all, measure)!, farLabels(all)!]
+      expect([[...ours.places], [...ours.waiting]], JSON.stringify(thing)).toEqual([[...theirs.places], [...theirs.waiting]])
+    }
     // A label of a line without a route has no place beside it: it waits.
     const loose = { labels: [{ id: 'l', text: 'Uses', route: [], at: { x: 0, y: 0 } }], ...around }
     expect(rules.litLabels(loose, measure)).toEqual(litLabels(loose))

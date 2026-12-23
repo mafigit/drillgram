@@ -144,6 +144,7 @@ pub fn box_of_place(measure: &Measure, place: &FarLabel, font: f64) -> Rect {
 }
 
 fn clear(a: &Rect, b: &Rect, gap: f64) -> bool {
+    crate::work::did(1);
     a.x + a.width + gap - HAIR <= b.x
         || b.x + b.width + gap - HAIR <= a.x
         || a.y + a.height + gap - HAIR <= b.y

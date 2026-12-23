@@ -661,6 +661,46 @@ mod tests {
         });
     }
 
+    /// Each place tried for a label was held against every card, every piece of a line and every label
+    /// of the diagram: with 2,000 cards the labels of the whole view took more than half a second.
+    #[test]
+    fn the_labels_far_out_are_placed_by_what_is_near_them() {
+        let point = |x: usize, y: usize| serde_json::json!({ "x": x, "y": y });
+        for font in [16, 30] {
+            crate::work::tests::assert_grows_along(100, |count| {
+                let corner = |i: usize| (i % 10 * 340, i / 10 * 240);
+                let cards: Vec<_> = (0..count)
+                    .map(|i| {
+                        let (x, y) = corner(i);
+                        serde_json::json!({ "x": x, "y": y, "width": 220, "height": 120 })
+                    })
+                    .collect();
+                // To the card on the right, where a label has room at 16 px, and to the one below.
+                let labels: Vec<_> = (0..count)
+                    .flat_map(|i| {
+                        let (x, y) = corner(i);
+                        let across = [point(x + 220, y + 60), point(x + 340, y + 60)];
+                        let down = [point(x + 110, y + 120), point(x + 110, y + 240)];
+                        let right = (i % 10 < 9).then_some((across, point(x + 280, y + 60)));
+                        let below = (i + 10 < count).then_some((down, point(x + 110, y + 180)));
+                        [right, below].into_iter().flatten()
+                    })
+                    .enumerate()
+                    .map(|(i, (route, at))| serde_json::json!({ "id": format!("line{i}"), "text": "Asks", "route": route, "at": at }))
+                    .collect();
+                let request = serde_json::json!({
+                    "op": "farLabels", "labels": labels, "obstacles": cards, "font": font,
+                    "room": { "x": 0, "y": 0, "width": 3400, "height": count / 10 * 240 },
+                })
+                .to_string();
+                let mut placed = String::new();
+                let work = crate::work::tests::work_of(|| placed = rule_json(&request));
+                assert!(placed.contains("line0"), "{placed}");
+                work
+            });
+        }
+    }
+
     /// A diagram too large to be shown whole looks the same with its labels and without: the part of
     /// it that reads was looked for twice at every fit (#105).
     #[test]

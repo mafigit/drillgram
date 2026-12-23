@@ -90,4 +90,23 @@ import Testing
     #expect(Picture.Item(json: dictionary) == item)
     #expect(item.strokeUnder == true && item.tile != nil && item.items?.first?.stroke == .colour("#123456"))
   }
+
+  /// Cards held (`held`): their pieces as far as the hand went, their lines laid anew to where
+  /// they are and painted, what was there before named; the kept picture staying as it was.
+  @Test func aCardHeldIsPaintedWhereTheHandHasItWithItsLines() async throws {
+    let session = try await Session.open(Core.loadExample())
+    _ = try await session.keepPicture(icons: library)
+    let all = try await session.pieces(faces: faces, icons: library).pieces
+    let customer = try #require(all.first { $0.thing == "Customer" && $0.of == "card" })
+    let at = try #require(customer.rect).origin
+    let hand = Session.Held.Card(card: "Customer", at: Session.Point(x: at.x + 300, y: at.y + 120))
+    let held = try await session.heldPicture(cards: [hand], zoom: 1, faces: faces, icons: library)
+    let moved = try #require(held.moved.first { $0.id == customer.id })
+    #expect(moved.by == CGSize(width: 300, height: 120))
+    let line = try #require(all.first { $0.thing == "c1" && $0.of == "line" })
+    #expect(held.put.contains { $0.id == line.id }, "Customer's line to the Support Desk laid anew")
+    #expect(held.pieces.contains { $0.id == line.id && !$0.nodes.isEmpty }, "and painted")
+    let after = try await session.keepPicture(icons: library)
+    #expect(after.put.isEmpty && after.gone.isEmpty, "the kept picture as it was")
+  }
 }

@@ -210,5 +210,58 @@ import XCTest
     XCTAssertTrue(onCustomer.waitForExistence(timeout: 5), "the cards to stick it on")
     onCustomer.tap()
     said(#"Stuck "Ask legal" on "Customer""#)
+    // The pin at the note's top, pressed: the note comes off, as the web's pin (the core's `hit`).
+    uncover(note).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 0.5)).tap()
+    said(#"Took "Ask legal" off "Customer""#)
+  }
+
+  /// J77, J86, J79: a frame drawn in a cloud's style, a colour and how strongly that fills it,
+  /// chosen in the web's form; a press on its name selects the cards in it, a second opens its form
+  /// with what was chosen, and "Delete" there takes the frame away, its cards staying.
+  func testAFramesStyleColourAndOpacityAndItsName() {
+    edit()
+    uncover(card("Customer")).tap()
+    XCTAssertTrue(card("Customer").waitForSelected())
+    pressOrMore("Select several")
+    uncover(card("Support Agent")).tap()
+    XCTAssertTrue(card("Support Agent").waitForSelected(), "Support Agent added")
+    pressOrMore("Select several")
+    shown(app.buttons["Group"]).tap()
+    let title = app.textFields["Title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 5), "the form asks the frame's title")
+    title.typeText("Front")
+    app.buttons["Style"].tap()
+    app.buttons["VPC"].tap()
+    XCTAssertTrue(app.buttons["Style"].label.contains("VPC"), "the style chosen: \(app.buttons["Style"].label)")
+    app.buttons["Frame colour: blue"].tap()
+    XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
+    XCTAssertEqual(app.staticTexts["Opacity value"].label, "Usual", "no opacity of its own until the slider is moved")
+    app.sliders["Opacity"].adjust(toNormalizedSliderPosition: 0.3)
+    XCTAssertEqual(app.staticTexts["Opacity value"].label, "30%")
+    app.buttons["Group these"].tap()
+    said(#"Grouped 2 objects as "Front""#)
+    let front = frame("Front")
+    XCTAssertTrue(front.waitForExistence(timeout: 5), "the frame is on the canvas")
+    // Its name, at its top left, pressed: the cards in it selected.
+    uncover(card("Ad Network")).tap()
+    XCTAssertTrue(card("Ad Network").waitForSelected())
+    let name = front.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 3))
+    name.tap()
+    XCTAssertTrue(card("Customer").waitForSelected() && card("Support Agent").waitForSelected(), "the cards in the frame selected")
+    XCTAssertFalse(card("Ad Network").isSelected)
+    // A second press there: its form, with what was chosen.
+    name.doubleTap()
+    XCTAssertTrue(app.navigationBars["Edit the group"].waitForExistence(timeout: 5), "the frame's own form")
+    XCTAssertEqual(app.textFields["Title"].value as? String, "Front")
+    XCTAssertTrue(app.buttons["Style"].label.contains("VPC"))
+    XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
+    XCTAssertEqual(app.staticTexts["Opacity value"].label, "30%")
+    let delete = app.buttons["Delete the group"]
+    if !delete.isHittable { app.navigationBars["Edit the group"].swipeUp() }
+    for _ in 0..<3 where !delete.isHittable { app.collectionViews.firstMatch.swipeUp() }
+    delete.tap()
+    said(#"Deleted the group "Front""#)
+    XCTAssertTrue(waitUntil { !front.exists }, "the frame is gone")
+    XCTAssertTrue(card("Customer").exists && card("Support Agent").exists, "its cards stay")
   }
 }

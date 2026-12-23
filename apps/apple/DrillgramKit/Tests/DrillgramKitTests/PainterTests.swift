@@ -243,3 +243,22 @@ func hex(_ colour: CGColor) -> String {
     #expect(arc.end == CGPoint(x: 20, y: 0))
   }
 }
+
+/// The styles of a frame are the web's (groupStyles.ts), in its order, with its clouds.
+@Suite struct GroupStyleTests {
+  @Test func theStylesOfAFrameAreTheWebs() throws {
+    let source = try String(contentsOf: repository.appendingPathComponent("apps/web/src/components/canvas/groupStyles.ts"), encoding: .utf8)
+    let rows = source.matches(of: /(?m)^\s+(\w+): \{ label: '([^']*)', cloud: '([^']*)', colour: '(#[0-9a-f]{6})', dashed: (true|false)(, tinted: true)?(?:, icon: '([^']*)')? \},/)
+    let web = rows.map { row in
+      GroupStyles.Look(id: String(row.1), label: String(row.2), cloud: String(row.3), colour: String(row.4), dashed: row.5 == "true", tinted: row.6 != nil, icon: row.7.map(String.init))
+    }
+    #expect(web.count >= 25)
+    #expect(web == GroupStyles.all)
+    let clouds = try #require(source.firstMatch(of: /GROUP_STYLE_CLOUDS = \[([^\]]*)\]/)).1.matches(of: /'([^']*)'/).map { String($0.1) }
+    #expect(clouds == GroupStyles.clouds)
+    // Every style named in the model, and no other.
+    let model = try String(contentsOf: repository.appendingPathComponent("packages/model/src/diagram/model.ts"), encoding: .utf8)
+    let block = try #require(model.firstMatch(of: /GROUP_STYLES = \[([^\]]*)\]/)).1
+    #expect(Set(block.matches(of: /'(\w+)'/).map { String($0.1) }) == Set(GroupStyles.all.map(\.id)))
+  }
+}

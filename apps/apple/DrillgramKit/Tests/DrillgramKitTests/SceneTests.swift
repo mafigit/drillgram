@@ -3,8 +3,18 @@ import Foundation
 import Testing
 @testable import DrillgramKit
 
-@Suite struct SceneTests {
+@Suite(.serialized) struct SceneTests {
   let workspace = try! Core.loadExample()
+
+  /// What a press at a point of the view takes, as the core answers it (`Session.hit`) on its
+  /// live picture of the view, in the scene's terms; a finger at the zoom, else a pointer.
+  func taken(_ point: CGPoint, in view: String = "landscape", zoom: Double = 1, finger: Bool = false) async throws -> Scene.Hit? {
+    let session = try await Session.open(workspace)
+    if view != "landscape" { _ = try await session.open(view: view) }
+    let live = try await session.liveCanvas(faces: faces, icons: library).canvas
+    let scene = Scene(workspace: workspace, view: view, faces: faces, icons: library, live: live)
+    return scene.taken(try await session.hit(at: point, zoom: zoom, finger: finger))
+  }
 
   @Test func aViewShowsACardForEveryBoxPlacedOnIt() throws {
     let view = try #require(workspace.views.first { $0.id == "landscape" })
@@ -36,7 +46,7 @@ import Testing
 
   /// Drawn from the core's display list, a line runs where the core routed it, and its label's box
   /// is the one the core draws on paper: what a tap finds and the selected line's overlay leaves clear.
-  @Test func aLineRunsWhereTheCoreDrawsItItsLabelInTheCoresBox() throws {
+  @Test func aLineRunsWhereTheCoreDrawsItItsLabelInTheCoresBox() async throws {
     let scene = Scene(workspace: workspace, view: "landscape", faces: faces)
     #expect(scene.picture != nil, "\(scene.failure ?? "")")
     let line = try #require(scene.lines.first { $0.id == "c1" })
@@ -44,7 +54,7 @@ import Testing
     let box = try #require(line.labelBox)
     #expect(abs(box.midX - 1085) < 0.01 && abs(box.midY - 100) < 0.01 && box.height == 22)
     #expect(abs(box.width - 132.6298828125) < 0.01, "the label's width by the core and 6 px each side")
-    #expect(scene.hit(CGPoint(x: 900, y: 103)) == .line("c1"))
+    #expect(try await taken(CGPoint(x: 900, y: 103)) == .line("c1"))
     // The picture is the export's: the diagram moved in by its margin and its title.
     #expect(scene.bounds == CGRect(x: 8, y: -52, width: 2664, height: 1592))
   }
@@ -52,14 +62,14 @@ import Testing
   /// A routed line bends and may pass under a card: the middle of its box may be off it, its own
   /// middle under a card. Its element's frame is centred on the point of the route nearest its
   /// middle that no card covers, so that a tap on the element finds the line, and holds it all.
-  @Test func aLineIsFoundWhereNoCardCoversItNearestItsMiddle() throws {
+  @Test func aLineIsFoundWhereNoCardCoversItNearestItsMiddle() async throws {
     let scene = Scene(workspace: workspace, view: "landscape", faces: faces)
     let line = try #require(scene.lines.first { $0.id == "c1" })
     #expect(line.middle == CGPoint(x: 1085, y: 100), "400 along, then 230 down: 315 is on the first leg")
     #expect(scene.cards.contains { $0.frame.contains(line.middle) }, "the example's card over the middle")
     let spot = scene.spot(of: line)
     #expect(Scene.near(spot, line.points, 0.01) && !scene.cards.contains { $0.frame.contains(spot) })
-    #expect(scene.hit(spot) == .line("c1"))
+    #expect(try await taken(spot) == .line("c1"), "a press on the line's element takes the line")
     let frame = scene.frame(of: line, slop: 8)
     #expect(frame.midX == spot.x && frame.midY == spot.y)
     #expect(line.points.allSatisfy { frame.insetBy(dx: 7.99, dy: 7.99).contains($0) }, "the whole line, a tap's slop around it")
@@ -70,27 +80,32 @@ import Testing
     #expect(scene.cards.isEmpty && scene.lines.isEmpty)
   }
 
-  @Test func aTapFindsTheCardUnderItThenALineNearIt() throws {
-    let scene = Scene(workspace: workspace, view: "landscape")
+  /// A press takes the card under it, else the nearest line in reach: 10 px of the diagram for a
+  /// pointer, 12 of the screen for a finger, which far out reaches further; else nothing.
+  @Test func aPressTakesTheCardUnderItThenTheNearestLineInReach() async throws {
+    let scene = Scene(workspace: workspace, view: "landscape", faces: faces)
     let customer = try #require(scene.cards.first { $0.id == "Customer" })
-    #expect(scene.hit(CGPoint(x: customer.frame.midX, y: customer.frame.midY)) == .card("Customer"))
-    let line = try #require(scene.lines.first { $0.id == "c1" })
-    let a = line.points[0], b = line.points[1]
-    let middle = CGPoint(x: (a.x + b.x) / 2 + 3, y: (a.y + b.y) / 2)
-    if scene.hit(middle) != .line("c1") {
-      // Another card may lie over the middle of the line: then that card wins.
-      #expect(scene.cards.contains { $0.frame.contains(middle) })
-    }
-    #expect(scene.hit(CGPoint(x: -10_000, y: -10_000)) == nil)
+    #expect(try await taken(CGPoint(x: customer.frame.midX, y: customer.frame.midY)) == .card("Customer"))
+    // c1 runs from (770, 100) to (1170, 100): 9 px off it a pointer takes it, 11 px not; a
+    // finger at a third of the size takes it 30 px off.
+    #expect(try await taken(CGPoint(x: 820, y: 109)) == .line("c1"))
+    #expect(try await taken(CGPoint(x: 820, y: 111)) == nil)
+    #expect(try await taken(CGPoint(x: 820, y: 130), zoom: 1.0 / 3, finger: true) == .line("c1"))
+    #expect(try await taken(CGPoint(x: -10_000, y: -10_000)) == nil)
   }
 
-  @Test func aTapByTheGridFindsWhatLookingAtEverythingFinds() {
-    let scene = Scene(workspace: workspace, view: "landscape")
-    var generator = SystemRandomNumberGenerator()
-    for _ in 0..<2_000 {
-      let point = CGPoint(x: .random(in: scene.bounds.minX...scene.bounds.maxX, using: &generator), y: .random(in: scene.bounds.minY...scene.bounds.maxY, using: &generator))
-      #expect(scene.hit(point) == scene.hitByLookingAtEverything(point))
-    }
+  /// The core's answer in the scene's terms: a card or a note by its box, a line by its connection;
+  /// a line lifted from below, or drawn for several, has no element to select it by, and is
+  /// nothing, as a frame is.
+  @Test func aPressIsTakenInTheScenesTerms() throws {
+    let overview = Scene(workspace: workspace, view: "landscape", faces: faces)
+    let line = { (thing: String) in Session.Hit(hit: .init(id: "line:\(thing)", of: "line", thing: thing, part: nil, href: nil, twice: "form"), frame: nil) }
+    #expect(overview.taken(line("c1")) == .line("c1"))
+    #expect(overview.taken(line("lifted WebShop CustomerAccounts")) == nil)
+    let pin = Session.Hit(hit: .init(id: "card:Customer", of: "card", thing: "Customer", part: "pin", href: nil, twice: nil), frame: nil)
+    #expect(overview.taken(pin) == .card("Customer"))
+    let name = Session.Hit(hit: .init(id: "group:g1", of: "group", thing: "g1", part: "title", href: nil, twice: "form"), frame: "g1")
+    #expect(overview.taken(name) == nil)
   }
 
   /// Cards and lines are the core's scene's, matched by the ids it gives: a line of the view by

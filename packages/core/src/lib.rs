@@ -6,9 +6,11 @@
 //! is switched off: `js/__tests__/differential.spec.ts` applies the same events to the same
 //! workspaces in both and compares the workspaces they give.
 //!
-//! Two builds of it: the full one, and without the feature `full` the small one the web app loads at
-//! once: what applying events, undo, checking and reading a workspace and its log need. A module
-//! with no `cfg` is in both, so it uses none that has one.
+//! Three builds of it: the full one; without a feature the small one the web app loads at once, what
+//! applying events, undo, checking and reading a workspace and its log need; and with the feature
+//! `canvas` that and what a page needs to draw a diagram and to edit on it. A module with no `cfg` is
+//! in all, so it uses none that has one. What of a module is in the canvas build's file its exported
+//! functions decide (`wasm.rs`).
 
 // What of the shared modules only the full build calls is no dead code: the full build tells of that.
 #![cfg_attr(not(feature = "full"), allow(dead_code))]
@@ -16,24 +18,24 @@
 pub(crate) mod between;
 pub mod boundary;
 pub mod boxes;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod canvas;
 pub mod comments;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod communication;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 mod compose;
 pub mod constraint;
 pub mod decisions;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod deleting;
 pub mod describe;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod display;
 pub mod event;
 pub mod events;
 pub mod examples;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod flow_lines;
 pub mod frames;
 pub mod gather;
@@ -41,7 +43,7 @@ pub mod hints;
 pub mod histories;
 pub mod history;
 pub mod icons;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod import;
 pub mod imported;
 pub mod imported_interactions;
@@ -51,56 +53,56 @@ pub mod js;
 #[cfg(feature = "full")]
 pub mod keeping;
 pub mod key;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod layout;
 pub mod lifted;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod line_labels;
 pub mod loaded;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 mod locale;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 mod markdown;
 pub mod model;
 pub mod navigate;
 pub mod nesting;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod ocl;
 pub mod opened;
 pub mod overview;
 pub mod profile;
 #[cfg(feature = "full")]
 pub mod room;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod scene;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod session;
 pub mod shared;
 #[cfg(feature = "full")]
 pub mod steps;
 pub mod svg_drawing;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 mod svg_icon;
 pub mod sysml;
 pub mod sysml_data;
 pub mod sysml_layout;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod sysml_text;
 pub mod sysml_views;
 pub mod tags;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod text;
 pub mod timing;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod tutorial;
 pub mod uml;
 pub mod uml_data;
 pub mod valid;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub mod wasm;
 pub(crate) mod work;
 pub mod workspace_change;
 pub mod workspace_file;
 pub mod workspace_log;
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 mod yaml;

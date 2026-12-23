@@ -6,13 +6,16 @@
   "type": "module",
   "exports": {
     ".": "./js/index.ts",
+    "./canvas": "./js/canvasCore.ts",
     "./canonical": "./js/canonical.ts",
     "./workspaceLog": "./js/workspaceLog.ts",
+    "./canvas.wasm": "./pkg/drillgram_canvas.wasm",
     "./core.wasm": "./pkg/drillgram_core.wasm",
     "./small.wasm": "./pkg/drillgram_small.wasm"
   },
   "types": "./js/index.ts",
   "scripts": {
+    "build:canvas": "./bin/build canvas",
     "build:core": "./bin/build",
     "build:small": "./bin/build small",
     "corpus:record": "rm -rf corpus/out && DRILLGRAM_CORPUS_OUT=\"$PWD/corpus/out\" vitest run --config corpus/record.config.ts --reporter=dot --silent && DRILLGRAM_CORPUS_OUT=\"$PWD/corpus/out\" vitest run --config corpus/recordWeb.config.ts --reporter=dot --silent",

@@ -11,9 +11,12 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["full"]
-# All of the core: what the Apple apps link and the tests run on. Without it (`--no-default-features`)
-# the small build the web app is to load at once: events, histories, a workspace's log and files.
-full = [
+# Three builds (docs/agents/core.md). Without a feature (`--no-default-features`) the small one, which
+# the web app loads at once: events, histories, a workspace's log and files. `canvas`: that and what a
+# page needs to draw a diagram and to edit on it, loaded once the page has drawn. `full`: all of it,
+# what the Apple apps link and the tests run on. `canvas` compiles what `full` does but its last few
+# modules and its functions (src/wasm/full.rs): the linker leaves out what no function exported reaches.
+canvas = [
   "dep:libm",
   "dep:pulldown-cmark",
   "dep:rustybuzz",
@@ -22,6 +25,7 @@ full = [
   "dep:unicode-properties",
   "dep:unicode-segmentation",
 ]
+full = ["canvas"]
 
 [dependencies]
 indexmap = { version = "2", features = ["serde"] }

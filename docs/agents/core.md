@@ -83,7 +83,7 @@ has loaded, and on it ([below](#the-editors-log-on-the-core-119)). J189 is the j
 - **A build without it holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
   place of `@/lib/coreFile`, the one module that imports the `.wasm` and the core's code; imported by any
   other name it would come along (`core.spec.ts` looks). packages/core need not be built. `build-only` and `build:browser` build the small one (`bin/build small`) when a flag asks for
-  it. The viewer never holds it.
+  it. The viewer never holds the small build.
 - **To ship it**: `VITE_CORE_LOG=1` for `mise run cloudflare`, and `ARG VITE_CORE_LOG=1` in the root
   `Dockerfile` (today `docker build --build-arg VITE_CORE_LOG=1 .`). CI builds the image as it ships,
   so not with the flag until then.
@@ -102,8 +102,37 @@ A later visit costs nothing. What is added is the file's own weight on the line,
 (J72). Because the two share the line, the editor's page comes later as well (on slow 4G at 8.4 s
 instead of 6.7), so `App.vue` says "Opening the workspace" until it does. The server packs with
 Brotli's quick setting, 534 kB in 50 ms for the first who asks then, 489 kB since 2026-12-23
-([Two builds](#two-builds)); the slowest one would make 427 kB of it (0.35 s on slow 4G) and takes
+([Three builds](#three-builds)); the slowest one would make 427 kB of it (0.35 s on slow 4G) and takes
 some 3 s, so it would have to be made with the build.
+
+### What a canvas needs, after the diagram is drawn
+
+Behind `VITE_CORE_CANVAS=1`, beside `VITE_CORE_LOG` and free of it: off in every build that ships and
+in `e2e/serve`, on in `e2e/serve-browser`, for J189. Such a build holds the canvas build too
+([Three builds](#three-builds)), and so does a viewer built with it. Nobody takes it yet: it is for the
+painter's `LivePicture` ([below](#the-picture-of-a-live-canvas-116-119)) and the editor's session.
+
+- **`src/lib/coreCanvas.ts`**: `startCanvas()`, called by `OpenWorkspace.vue` once it is there, waits
+  until the diagram is painted, the page loaded and the browser quiet (`afterDrawn` in
+  `lib/afterFirstLoad.ts`), then for a network, and fetches the file behind whatever else is fetched
+  (`priority: 'low'`), once for the page. `canvasThere()` gives a promise of the core (`CanvasCore`),
+  for who cannot wait for that; `canvasState` says how far it is.
+- **It is in nobody's way.** The page draws by itself as without it. A file that does not come is no
+  card: the page goes on so, and the next diagram opened asks again. Home asks for nothing.
+- **Not in the offline copy**, which takes 2 MiB of a file (`globIgnores` in `vite.config.ts`). A later
+  visit has it from what the browser keeps of the site.
+- Both files load by one code, `lib/coreArriving.ts` (once, what is said, a broken file fetched anew),
+  and `lib/canvasFile.none.ts` stands in for `lib/canvasFile.ts` in a build without the flag. The
+  JavaScript of it (`js/canvasCore.ts`, about 3 kB with gzip) comes with it and not with the page's first.
+
+Measured on 2026-12-23 as the table above (medians of seven rounds in turn): the first card is there
+when it was, and the canvas build after it:
+
+| | first card without | with | the canvas build is asked for | and there |
+|---|---|---|---|---|
+| fast 4G | 1.9 s | 1.9 s | 2.1 s | 3.6 s |
+| slow 4G | 9.2 s | 9.2 s | 9.8 s | 19 s |
+| no throttle | 0.14 s | 0.13 s | 0.18 s | 0.19 s |
 
 ## The editor's log on the core (#119)
 
@@ -183,9 +212,10 @@ ask it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the 
 
 ## The checks (`pnpm --filter @drillgram/core test`)
 
-1. `cargo test`: the Rust tests, in `src/`, of both builds ([below](#two-builds)). Of the specs those of
-   what both builds answer run on each (`BOTH` in `vitest.config.ts`: the projects `full` and
-   `small`; one alone: `vitest run --project small`), the others on the full one.
+1. `cargo test`: the Rust tests, in `src/`, of the full and the small build ([below](#three-builds); the
+   canvas build is the full one's code). Of the specs those of what both answer run on each (`BOTH` in `vitest.config.ts`: the projects `full` and
+   `small`; one alone: `vitest run --project small`), the others on the full one. `canvasBuild.spec.ts`
+   has the canvas build and the full one do the same with every `PICTURE_CASES` and compares the text.
 2. `pnpm corpus:record`: runs the model's own tests with `applyEvent` wrapped and writes every
    (workspace, event) it saw to `corpus/out/` (about 24,000 cases, 170 MB, ten seconds). Not
    committed: it is recorded on every run, so it follows the model's tests. The model's property
@@ -1630,29 +1660,61 @@ What it costs (2026-12-22): the core's WebAssembly grows by 1.04 MB, compressed 
 client that asks the core needs no more. Both take the same time: 15 cards with 18 lines 0.3 s, 25
 with 30 2.6 s, 40 with 48 15 s, the core within 2 % of the engine's own module.
 
-## Two builds
+## Three builds
 
-The core is built twice (`bin/build`), from one source with one Cargo feature, `full`, which is on
-unless left out:
+The core is built three times (`bin/build`), from one source with two Cargo features; `full`, which
+has `canvas` in it, is on unless left out:
 
 | | `cargo build …` | In it | whole, about | gzip, about |
 |---|---|---|---|---|
 | `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, what it gives a landscape, drilling and the breadcrumb | 1.8 MB | 580 kB |
+| `pkg/drillgram_canvas.wasm` (`loadCanvasCore`, `@drillgram/core/canvas.wasm`) | `--no-default-features --features canvas` | that, and pictures of a view kept and changed, sessions looked at and worked on by hand, the canvas's rules, text | 4.4 MB | 1.4 MB |
 | `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 11 MB | 3.3 MB |
 
 The small one is what the web app is to load at once when it runs on the core (stage 3). It has a
 budget (`js/__tests__/small.spec.ts`: 600 kB with gzip, 1,800 whole; the offline copy takes at most 2
-MiB of a file), and the spec names its functions one by one.
+MiB of a file), and the spec names its functions one by one. The canvas build is loaded once a diagram
+is drawn ([Loading it](#what-a-canvas-needs-after-the-diagram-is-drawn)) and has a budget and a list of its own
+(`canvasBuild.spec.ts`: 1,450 kB with gzip, 4,500 whole).
 
-- **What is where.** A module with `#[cfg(feature = "full")]` in `src/lib.rs` is in the full build
-  alone, one without in both, so it may use none that has it: `cargo check --no-default-features`
-  says so. `src/boundary.rs` holds the crossing and the functions of both, `src/wasm.rs` those of the
-  full build; in `js/index.ts` that is `SmallCore`, and `Core`, which extends it. A new function goes
-  into `wasm.rs` and `Core` unless a change of a workspace needs it before anything is shown. The
+- **What is where.** A module with `#[cfg(feature = "canvas")]` in `src/lib.rs` is not in the small
+  build, one with `"full"` in the full one alone; one without is in all, so it may use none that has it:
+  `cargo check --no-default-features` says so. The canvas build compiles nearly all of the full one, for the
+  session's modules use each other; what is in its file its exported functions decide, as the linker
+  leaves out what none of them reaches. `src/boundary.rs` holds the crossing and the functions of all
+  builds, `src/wasm.rs` those of the canvas build, `src/wasm/full.rs` those of the full one alone; in
+  JavaScript that is `SmallCore` (`js/crossing.ts`), `CanvasCore` (`js/canvasCore.ts`) and `Core`
+  (`js/index.ts`), each extending the one before. A new function goes into `full.rs` and `Core` unless
+  a change of a workspace needs it before anything is shown, or a canvas to be painted or edited. The
   words of a change (24 kB of the gzip) are in the small one because the first delete, undo or look
   at the history needs them, with the states only the core has then.
-- **A crate** only the full build uses is `optional`, and named in `full`.
-- Clippy for both: `cargo clippy --all-targets --locked`, and again with `--no-default-features`.
+- **A crate** the small build does not use is `optional`, and named in `canvas`.
+- Clippy for all: `cargo clippy --all-targets --locked`, again with `--no-default-features`, and with
+  `--no-default-features --features canvas`.
+
+**Why a third build.** What a canvas needs beside the small build, measured on 2026-12-23 by building it
+with one group of functions more each time (kB, about):
+
+| | whole | gzip |
+|---|---|---|
+| the small build | 1,790 | 580 |
+| and text (`text_layout`, `text_roles`), its fonts 40 of the gzip | 3,040 | 1,000 |
+| and scenes, display lists, pictures at once | 3,830 | 1,240 |
+| and pictures kept (`picture_keep`, `picture_pieces`) | 3,900 | 1,270 |
+| the small build and sessions with drags and landings (`session_look`), without pictures | 3,900 | 1,260 |
+| the small build, pictures kept and sessions | 4,290 | 1,390 |
+
+The layout engine is about 20 of that gzip: a canvas asks it only where a card lands. The most of the
+code is Rust's own made anew for each type (950 kB whole of std's), serde's readers (320), the display list (220),
+the scene (200), shaping (`rustybuzz` 180, `ttf_parser` 150) and the canvas's rules (170).
+
+- *A larger small build* would hold back every first card by those 800 kB: out, and past the offline
+  copy's limit for a file.
+- *The small build with the client measuring all text* saves 190 of the 1,390 and stays twice the budget;
+  and the client measures in rounds what the core measures as it goes: 200 cards 1.3 s instead of 0.17.
+- *The canvas's functions without the small build's* would save 80, for a second memory: a workspace
+  would have to be sent across whole after each change (156 ms for a rename among 1,000 cards), which
+  a core that has the log itself need not. So the canvas build has the small one in it, and can take the log over.
 
 What the full build is made of, measured on 2026-12-22 by building it with one part left out, its
 functions and what only they reach (kB whole, kB with gzip; of 9,497 and 3,162, for these were built as
@@ -1686,8 +1748,7 @@ And the small build, measured the same way on 2026-12-23 (of 1,752 and 570):
 | files | 5 | 2 | 1 |
 
 A log may hold any event, so the first and the examples cannot go; the rest is asked for at once, or
-too little. None of what is left out is asked for before a workspace is shown. What later loads hold (the full build in a worker, or a
-third one) is to be decided by a measurement when they come.
+too little. None of what is left out is asked for before a workspace is shown.
 
 **What makes a build large without need.** Rust writes generic code anew for each type it is used
 with, and some of it is large. In the small build that was 326 of 2,078 kB (57 of 628 with gzip) on
@@ -2021,11 +2082,12 @@ again of 23 as of 95, and a tile costs what it shows.
 
 ## Build
 
-`bin/build` (`pnpm --filter @drillgram/core build:core`) compiles `pkg/drillgram_small.wasm` and
-`pkg/drillgram_core.wasm` ([Two builds](#two-builds)); `bin/build small` (`build:small`) the first
-alone, which is all a build of the web app needs: cargo names both files the same, so a build of one
-after the other compiles the crate again, and the full one takes minutes. `bin/build test` runs the Rust tests of both
-first. Rust as in `mise.toml`. The crossing is the engine's:
-text in, text out (`src/boundary.rs`, `src/wasm.rs`, `js/index.ts`), no generated glue. In the check's image the
+`bin/build` (`pnpm --filter @drillgram/core build:core`) compiles `pkg/drillgram_small.wasm`,
+`pkg/drillgram_canvas.wasm` and `pkg/drillgram_core.wasm` ([Three builds](#three-builds)); `bin/build small`
+(`build:small`) the first alone and `bin/build canvas` (`build:canvas`) the first two, which is all a
+build of the web app needs: cargo names the files all the same, so one build after another compiles the
+crate again, and the larger two take minutes. `bin/build test` runs the Rust tests of the full and the
+small one first. Rust as in `mise.toml`. The crossing is the engine's:
+text in, text out (`src/boundary.rs`, `src/wasm.rs`, `js/crossing.ts`), no generated glue. In the check's image the
 core is built in a stage of its own and `DRILLGRAM_CORE_PREBUILT=1` only checks it is there;
 the crates' licences come from `DRILLGRAM_CORE_CRATES` ([licences.md](licences.md)). The Apple apps link it in as a static library through `apps/apple/core` ([apple.md](apple.md)).

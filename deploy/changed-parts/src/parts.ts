@@ -36,7 +36,7 @@ const UNIT = { unit: true, projects: [] }
 const NOTHING = { unit: false, projects: [] }
 
 /** The folders of packages/core/src the web app does not call; `parts.spec.ts` holds it. */
-export const UNCALLED = ['canvas', 'display', 'import', 'keeping', 'ocl', 'room', 'scene', 'session', 'sysml_text', 'text', 'tutorial']
+export const UNCALLED = ['canvas', 'display', 'import', 'keeping', 'ocl', 'room', 'scene', 'session', 'sysml_text', 'text', 'tutorial', 'wasm']
 
 /** The first rule that names a file holds. */
 const RULES: readonly Rule[] = [
@@ -56,7 +56,8 @@ const RULES: readonly Rule[] = [
   { files: /^packages\/core\/crates\.txt$/, ...UNIT },
   // The parts of the core the web app does not call: it keeps the log of the open workspace in the
   // core (apps/web/src/lib/coreLog.ts) or histories beside its own (coreBeside.ts), and nothing
-  // else, and no module of the reducer uses these.
+  // else, and no module of the reducer uses these. Where a build holds what a canvas needs of the
+  // core (apps/web/src/lib/coreCanvas.ts) it is loaded, and asked nothing yet.
   // `parts.spec.ts` holds both.
   { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
   // The rest of the core runs beside the model in the journeys, which fail on a difference. It is

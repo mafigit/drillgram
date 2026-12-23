@@ -30,7 +30,7 @@ COPY packages/core/src src
 COPY packages/core/fonts fonts
 # The cases the server's check of icons shares, which the core's must answer alike.
 COPY apps/server/internal/icons/testdata/svg.json /src/apps/server/internal/icons/testdata/
-# Both builds, as packages/core/bin/build makes them: the small one the web app loads, the full one.
+# The builds packages/core/bin/build makes: the small one, a canvas's, the full one.
 RUN cargo test --locked && cargo test --locked --no-default-features
 COPY packages/core/bin/build bin/
 RUN bin/build

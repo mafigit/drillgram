@@ -27,7 +27,7 @@ RUN cargo build --release --locked --target wasm32-unknown-unknown
 FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS core-1
 RUN rustup target add wasm32-unknown-unknown
 WORKDIR /src/packages/core
-# Its manifest names the layout engine beside it, which only the full build links in.
+# Its manifest names the layout engine beside it, which the small build does not link in.
 COPY packages/layout/Cargo.toml /src/packages/layout/
 COPY packages/layout/src /src/packages/layout/src
 COPY packages/core/Cargo.toml packages/core/Cargo.lock ./

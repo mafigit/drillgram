@@ -16,3 +16,9 @@ export function afterFirstLoad(win: Window = window): Promise<void> {
       }),
   )
 }
+
+/** Resolves once what the page has just put in it is painted (the frame after the one it is laid out for) and the browser has a quiet moment. */
+export async function afterDrawn(win: Window = window): Promise<void> {
+  for (let frame = 0; frame < 2; frame++) await new Promise<void>((resolve) => win.requestAnimationFrame(() => resolve()))
+  await afterFirstLoad(win)
+}

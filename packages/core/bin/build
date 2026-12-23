@@ -1,31 +1,36 @@
 #!/bin/sh
-# `bin/build` compiles the core to WebAssembly into pkg/, twice: the small build the web app loads
-# at once (drillgram_small.wasm) and the full one (drillgram_core.wasm); docs/agents/core.md, Build.
-# `bin/build small` makes the small one alone, for a build of the web app. `bin/build test` runs the
-# Rust tests of both first. Where an earlier step has built pkg/ already
-# (a Docker stage), DRILLGRAM_CORE_PREBUILT=1 makes this only check that the files are there. Plain
-# sh, as the engine's.
+# `bin/build` compiles the core to WebAssembly into pkg/, three times: the small build the web app
+# loads at once (drillgram_small.wasm), what a page needs beside it to draw a diagram and to edit on it
+# (drillgram_canvas.wasm, the small one in it) and the full one (drillgram_core.wasm);
+# docs/agents/core.md, Build. `bin/build small` makes the small one alone and `bin/build canvas` the
+# first two, for a build of the web app. `bin/build test` runs the Rust tests first. Where an earlier
+# step has built pkg/ already (a Docker stage), DRILLGRAM_CORE_PREBUILT=1 makes this only check that
+# the files are there. Plain sh, as the engine's.
 set -eu
 cd "$(dirname "$0")/.."
 
-small=pkg/drillgram_small.wasm
-full=pkg/drillgram_core.wasm
+asked=${1:-build}
+case "$asked" in
+  build | test) builds="small canvas core" ;;
+  canvas) builds="small canvas" ;;
+  small) builds=small ;;
+  *) echo "usage: bin/build [build|canvas|small|test]" >&2; exit 2 ;;
+esac
+
 if [ "${DRILLGRAM_CORE_PREBUILT:-}" = 1 ]; then
-  for wasm in "$small" $([ "${1:-}" = small ] || echo "$full"); do
+  for build in $builds; do
+    wasm=pkg/drillgram_$build.wasm
     [ -f "$wasm" ] || { echo "bin/build: DRILLGRAM_CORE_PREBUILT is set but $wasm is missing" >&2; exit 1; }
   done
   exit 0
 fi
 command -v cargo >/dev/null || { echo "bin/build: cargo not found; run 'mise install'" >&2; exit 1; }
 
-case "${1:-build}" in
-  test)
-    cargo test --locked
-    cargo test --locked --no-default-features
-    ;;
-  build | small) ;;
-  *) echo "usage: bin/build [build|small|test]" >&2; exit 2 ;;
-esac
+# The canvas build is the full one's code: its tests are the same.
+if [ "$asked" = test ]; then
+  cargo test --locked
+  cargo test --locked --no-default-features
+fi
 
 # A panic's place names its file: without the folders of the machine it is built on, which are nobody's
 # business in a public file. Not RUSTFLAGS, which breaks at a space in a path.
@@ -34,11 +39,16 @@ registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
 CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s' "--remap-path-prefix=$registry=" "--remap-path-prefix=$root=")
 export CARGO_ENCODED_RUSTFLAGS
 
-# Cargo names both the same: each is copied before the next is built.
+# Cargo names them all the same: each is copied before the next is built.
 built=target/wasm32-unknown-unknown/release/drillgram_core.wasm
 mkdir -p pkg
-cargo build --release --locked --target wasm32-unknown-unknown --no-default-features
-cp "$built" "$small"
-[ "${1:-}" != small ] || exit 0
-cargo build --release --locked --target wasm32-unknown-unknown
-cp "$built" "$full"
+for build in $builds; do
+  case "$build" in
+    small) features=--no-default-features ;;
+    canvas) features="--no-default-features --features canvas" ;;
+    core) features= ;;
+  esac
+  # Unquoted: a build's features are words of their own.
+  cargo build --release --locked --target wasm32-unknown-unknown $features
+  cp "$built" "pkg/drillgram_$build.wasm"
+done

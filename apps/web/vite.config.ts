@@ -25,6 +25,11 @@ const viewer = process.env.VITE_VIEWER === '1'
  * any other, `src/lib/coreFile.none.ts` stands in its place, and packages/core need not be built.
  */
 const core = !viewer && (process.env.VITE_CORE_LOG === '1' || process.env.VITE_CORE_BESIDE === '1' || process.env.VITEST !== undefined)
+/**
+ * It holds the core's canvas build too (VITE_CORE_CANVAS, #119), the viewer as well, and the tests do.
+ * In any other `src/lib/canvasFile.none.ts` stands in its file's place.
+ */
+const canvas = process.env.VITE_CORE_CANVAS === '1' || process.env.VITEST !== undefined
 
 /** `embed.js` as it is, under that name: a page of somebody else's loads it by its address. */
 const embed = (): Plugin => ({
@@ -107,7 +112,8 @@ export default defineConfig({
         directoryIndex: '',
         // The icon library is thousands of files: only the icons a diagram shows are kept for
         // offline use, as they are fetched.
-        globIgnores: ['tech-icons/**'],
+        // The core's canvas build is past the 2 MiB, and a page draws without it (lib/coreCanvas.ts).
+        globIgnores: ['tech-icons/**', 'assets/drillgram_canvas-*.wasm'],
         runtimeCaching: [
           {
             // The server's own addresses are not the app's: single sign-on sends the browser
@@ -168,6 +174,7 @@ export default defineConfig({
   resolve: {
     alias: {
       ...(core ? {} : { '@/lib/coreFile': fileURLToPath(new URL('./src/lib/coreFile.none.ts', import.meta.url)) }),
+      ...(canvas ? {} : { '@/lib/canvasFile': fileURLToPath(new URL('./src/lib/canvasFile.none.ts', import.meta.url)) }),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },

@@ -1,12 +1,18 @@
-// The JavaScript side of the core (src/wasm.rs is the other): requests and answers travel as JSON
-// text through the WebAssembly module's memory, as the layout engine's do.
+// The JavaScript side of the core (src/boundary.rs and src/wasm.rs are the other): requests and
+// answers travel as JSON text through the WebAssembly module's memory, as the layout engine's do.
 import type { GatheredSource, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
-import { canvasRules } from './canvas'
+import { TEXT_ROUNDS, canvasCore, measuredRuns, textRounds, tooMany } from './canvasCore'
+import type { CanvasExports } from './canvasCore'
+import { CoreError, crossingTo } from './crossing'
+import type { CoreSource } from './crossing'
 import type { CanvasBox, CanvasFocus, CardDrag, CardPull, CardResized, CardStep, CardsDropped, CardsHeld, CoreCanvas, KeyAnswered, KeyOpen, KeyWhere, LookStep, PressedKey, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
 import type { CorePictures } from './pictures'
 
+export { loadCanvasCore } from './canvasCore'
+export { CoreError, loadSmallCore } from './crossing'
+export type { CoreSource } from './crossing'
 export type * from './canvas'
 export type * from './pictures'
 
@@ -367,8 +373,23 @@ export interface SmallCore {
   logs: CoreLogs
 }
 
+/**
+ * What the canvas build answers (`loadCanvasCore`): what the small one does, and what a page needs
+ * to draw a diagram and to edit on it, all in one core's memory.
+ */
+export interface CanvasCore extends SmallCore {
+  /** Pictures the core keeps by handle (#119): what became of one after a change, by id, and the pieces of a part of it. */
+  pictures: CorePictures
+  /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
+  text: CoreText
+  /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, the camera and the selection. */
+  sessions: CanvasSessions
+  /** The canvas's pure rules (#119): fits, what a selection lights, labels far out, the bar over a card. */
+  canvas: CoreCanvas<ClientMeasure>
+}
+
 /** What the full build answers. */
-export interface Core extends SmallCore {
+export interface Core extends CanvasCore {
   /** Workspaces kept without a server (`browserServer`, `folderServer`, #120); js/keeping.ts has them on top. */
   keeping: CoreKeeping
   /** Working together: who is told what, and which way (`liveSharing`, `hostSharing`, `joinSharing`, the room; #120); js/room.ts has them on top. */
@@ -398,8 +419,6 @@ export interface Core extends SmallCore {
    * as `displayListOf` is, `input.iconTitles` for the titles of its icons; `{unported}` likewise.
    */
   pictureOf(request: DisplayRequest, measure?: ClientMeasure): unknown
-  /** Pictures the core keeps by handle (#119): what became of one after a change, by id, and the pieces of a part of it. */
-  pictures: CorePictures
   /** A card's Markdown read, as blocks (`textBlocks`, apps/web lib/markdown.ts). */
   textBlocks(text: string): unknown[]
   /** A card's Markdown text as the plain lines a picture draws (`plainLines`, apps/web lib/markdown.ts). */
@@ -413,16 +432,12 @@ export interface Core extends SmallCore {
   deletionImpact(request: { workspace: unknown; view: string; objects: readonly string[] }): { impact: DeletionImpact; text?: string } | { unported: string }
   /** A delete's impact in words, for `cards` cards (`impactText`); null where it takes nothing. */
   impactText(impact: DeletionImpact, cards: number): string | null
-  /** Text measured, broken and cut with the core's fonts, and the room of cards (#116, slice 5). */
-  text: CoreText
   /** Where cards go and lines run (#119): the layout engine, for a client with none of its own. */
   layout: CoreLayout
   /** OCL read, evaluated and checked (`@drillgram/model/ocl`, #119 slice 3d), to be compared on its own. */
   ocl: CoreOcl
   /** Sessions the core keeps by handle (#119): a history, the open view, the reader's lens, and the agent's tools run on them. */
   sessions: CoreSessions
-  /** The canvas's pure rules (#119): fits, what a selection lights, labels far out, the bar over a card. */
-  canvas: CoreCanvas<ClientMeasure>
   /** The steps of the courses, one at a time: what a lesson asks beside the agent's tools (#119). */
   courses: CoreCourses
   /** SysML v2's textual notation, read as the model's `sysml-text` entry reads it (#119). */
@@ -779,8 +794,8 @@ export interface CoreCourses {
 /** The client's day as `dayOf` says it: its own calendar's. */
 const today = (moment: Date) => `${moment.getFullYear()}-${String(moment.getMonth() + 1).padStart(2, '0')}-${String(moment.getDate()).padStart(2, '0')}`
 
-/** Sessions the core keeps in its memory by handle, until freed (src/session/). */
-export interface CoreSessions {
+/** Sessions the core keeps in its memory by handle, until freed (src/session/): looked at, and worked on by hand. */
+export interface CanvasSessions {
   /** A session on a history (the empty workspace's, or one made without the core, its log applied again), the Overview open. */
   open(start?: { base: Workspace } | { history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] } }): number | { unported: string } | { odd: string }
   free(handle: number): void
@@ -843,17 +858,23 @@ export interface CoreSessions {
   /** What a key does: `keyPressed` of the canvas's rules, with what the session knows of the open view, its selection and its lock. */
   key(handle: number, press: PressedKey, where?: Omit<KeyWhere, 'card'> & { card?: string }, open?: KeyOpen): KeyAnswered | { unported: string }
   /**
+   * An event of the editor's own, as DiagramEditor.vue dispatches it on the view open (#105:
+   * `cardsRemoved`), recorded as a tool's change: `{changed}`, `{refused}` or `{unported}`.
+   */
+  event(handle: number, event: unknown, at: string): { changed: boolean } | { refused: string } | { unported: string }
+  /** How many sessions it keeps. */
+  kept(): number
+}
+
+/** Those, and the agent's tools on them. */
+export interface CoreSessions extends CanvasSessions {
+  /**
    * Runs an agent's tool on it, as `runAgentTool` does: `at` the client's clock for a change it
    * makes (now, unsaid), `day` its day there (YYYY-MM-DD, the client's own: today, unsaid), `ids`
    * fresh ids for what a tool makes, a comment thread and its first comment (two of
    * `crypto.randomUUID`, unsaid); `measure` measures the runs no font of the core draws, in rounds.
    */
   tool(handle: number, name: string, args: unknown, options?: ToolOptions, measure?: ClientMeasure): ToolAnswer
-  /**
-   * An event of the editor's own, as DiagramEditor.vue dispatches it on the view open (#105:
-   * `cardsRemoved`), recorded as a tool's change: `{changed}`, `{refused}` or `{unported}`.
-   */
-  event(handle: number, event: unknown, at: string): { changed: boolean } | { refused: string } | { unported: string }
   /**
    * The same for a client that answers later (its server, its storage, a worker): what the tool
    * wants beside its arguments is asked of `client` and given with the next ask, so that a tool
@@ -863,8 +884,6 @@ export interface CoreSessions {
   toolLater(handle: number, name: string, args: unknown, options: ToolOptions, measure: ClientMeasure | ClientMeasureLater, client?: ToolClient): Promise<Exclude<ToolAnswer, { needs: unknown } | { wants: unknown }>>
   /** The tools the core runs. */
   ported(): string[]
-  /** How many sessions it keeps. */
-  kept(): number
 }
 
 /** A box of the model a view can take, and where it stands: "Overview" or "Inside Web Shop › API" (apps/web session/offers.ts). */
@@ -987,20 +1006,8 @@ export interface CoreText {
   forget(): void
 }
 
-/** How many times a layout asks the client for widths before it gives up. */
-const TEXT_ROUNDS = 6
 /** The most rounds a tool wants something of its client in: its lists, then what it chose from them. */
 const WANT_ROUNDS = 4
-
-/** A text without lone surrogates (half of a character, which JSON for the core cannot carry): each one U+FFFD, as a browser draws it. */
-const wellFormed = (text: string) => text.replace(/\p{Cs}/gu, '\ufffd')
-
-/** An ask whose texts are well formed. */
-function wellFormedAsk(ask: TextAsk): TextAsk {
-  if (ask.op !== 'cardRoom' && ask.op !== 'cardFits') return { ...ask, text: wellFormed(ask.text) }
-  const { card } = ask
-  return { ...ask, card: { ...card, name: wellFormed(card.name), ...(card.description !== undefined && { description: wellFormed(card.description) }), ...(card.technology !== undefined && { technology: wellFormed(card.technology) }) } }
-}
 
 /** A line a view shows (`ViewLine` of apps/web scene/lines.ts). */
 export interface ViewLine {
@@ -1082,47 +1089,8 @@ export interface Crumb {
 /** A workspace's file read, refused in the reference's words, or not taken by the core. */
 export type WorkspaceFileAnswer = { name: string; entries: unknown[] } | { refused: string } | { unported: string }
 
-export class CoreError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'CoreError'
-  }
-}
-
-/** The functions of the small build's module (src/boundary.rs). */
-interface SmallExports {
-  memory: WebAssembly.Memory
-  alloc(length: number): number
-  dealloc(pointer: number, length: number): void
-  apply(pointer: number, length: number): bigint
-  roundtrip(pointer: number, length: number): bigint
-  ported(pointer: number, length: number): bigint
-  replay(pointer: number, length: number): bigint
-  landscape_of(pointer: number, length: number): bigint
-  parse_history(pointer: number, length: number): bigint
-  drill_down(pointer: number, length: number): bigint
-  breadcrumb(pointer: number, length: number): bigint
-  read_workspace_file(pointer: number, length: number): bigint
-  history_open(pointer: number, length: number): bigint
-  history_adopt(pointer: number, length: number): bigint
-  history_fork(pointer: number, length: number): bigint
-  history_free(pointer: number, length: number): bigint
-  history_do(pointer: number, length: number): bigint
-  history_view(pointer: number, length: number): bigint
-  history_kept(pointer: number, length: number): bigint
-  log_open(pointer: number, length: number): bigint
-  log_give(pointer: number, length: number): bigint
-  log_state(pointer: number, length: number): bigint
-  log_words(pointer: number, length: number): bigint
-  log_try(pointer: number, length: number): bigint
-  log_opened(pointer: number, length: number): bigint
-  words(pointer: number, length: number): bigint
-  log_free(pointer: number, length: number): bigint
-  log_kept(pointer: number, length: number): bigint
-}
-
-/** The functions of the full build's module: those and src/wasm.rs's. */
-interface CoreExports extends SmallExports {
+/** The functions of the full build's module: those and src/wasm/full.rs's. */
+interface CoreExports extends CanvasExports {
   keep_ask(pointer: number, length: number): bigint
   keep_rule(pointer: number, length: number): bigint
   keep_copy(pointer: number, length: number): bigint
@@ -1142,28 +1110,13 @@ interface CoreExports extends SmallExports {
   lines_of_view(pointer: number, length: number): bigint
   display_list(pointer: number, length: number): bigint
   picture(pointer: number, length: number): bigint
-  picture_keep(pointer: number, length: number): bigint
-  picture_pieces(pointer: number, length: number): bigint
-  picture_free(pointer: number, length: number): bigint
-  picture_kept(pointer: number, length: number): bigint
   text_blocks(pointer: number, length: number): bigint
   plain_lines(pointer: number, length: number): bigint
   kind_details(pointer: number, length: number): bigint
   deletion_impact(pointer: number, length: number): bigint
   impact_text(pointer: number, length: number): bigint
-  session_event(pointer: number, length: number): bigint
-  text_layout(pointer: number, length: number): bigint
-  text_roles(pointer: number, length: number): bigint
-  session_open(pointer: number, length: number): bigint
-  session_free(pointer: number, length: number): bigint
-  session_set(pointer: number, length: number): bigint
-  session_state(pointer: number, length: number): bigint
-  session_shown(pointer: number, length: number): bigint
   session_tool(pointer: number, length: number): bigint
-  session_look(pointer: number, length: number): bigint
-  canvas_rule(pointer: number, length: number): bigint
   session_tools(pointer: number, length: number): bigint
-  session_kept(pointer: number, length: number): bigint
   tutorial_step(pointer: number, length: number): bigint
   ocl(pointer: number, length: number): bigint
   sysml_read(pointer: number, length: number): bigint
@@ -1179,101 +1132,6 @@ interface CoreExports extends SmallExports {
   layout_arrange(pointer: number, length: number): bigint
 }
 
-/** The bytes of a `.wasm` file, a `fetch` of it, or it compiled already: a page hands that to its workers. */
-export type CoreSource = BufferSource | Response | PromiseLike<Response> | WebAssembly.Module
-
-/** The way across to a core: its functions, and a request and its answer as text. */
-interface Crossing<Exports> {
-  core: Exports
-  ask(call: (pointer: number, length: number) => bigint, request: unknown): string
-  answered<T>(text: string): T
-}
-
-// `source` by what it is and not by its type: TypeScript takes everything for a compiled module.
-async function instanceOf(source: unknown): Promise<WebAssembly.Instance> {
-  if (source instanceof WebAssembly.Module) return WebAssembly.instantiate(source)
-  const bytes = source instanceof ArrayBuffer || ArrayBuffer.isView(source) ? (source as BufferSource) : await ((await source) as Response).arrayBuffer()
-  return (await WebAssembly.instantiate(bytes)).instance
-}
-
-async function crossingTo<Exports extends SmallExports>(source: CoreSource): Promise<Crossing<Exports>> {
-  const core = (await instanceOf(source)).exports as unknown as Exports
-  const encoder = new TextEncoder()
-  const decoder = new TextDecoder()
-
-  function ask(call: (pointer: number, length: number) => bigint, request: unknown): string {
-    const input = request instanceof Uint8Array ? request : encoder.encode(typeof request === 'string' ? request : JSON.stringify(request))
-    const pointer = core.alloc(input.length)
-    new Uint8Array(core.memory.buffer, pointer, input.length).set(input)
-    const packed = BigInt.asUintN(64, call(pointer, input.length))
-    core.dealloc(pointer, input.length)
-    const answerPointer = Number(packed >> 32n)
-    const answerLength = Number(packed & 0xffff_ffffn)
-    // The memory may have grown during the call: look at its buffer only now.
-    const text = decoder.decode(new Uint8Array(core.memory.buffer, answerPointer, answerLength))
-    core.dealloc(answerPointer, answerLength)
-    return text
-  }
-
-  function answered<T>(text: string): T {
-    const answer = JSON.parse(text) as T | { error: string }
-    // A text of an error is the core's own; where a text of OCL does not parse is an answer.
-    if (typeof answer === 'object' && answer !== null && 'error' in answer && typeof answer.error === 'string') throw new CoreError(answer.error)
-    return answer as T
-  }
-
-  return { core, ask, answered }
-}
-
-function smallCore({ core, ask, answered }: Crossing<SmallExports>): SmallCore {
-  return {
-    apply: (request) => answered<CoreAnswer>(ask(core.apply, request)),
-    roundtrip: (workspace) => {
-      const text = ask(core.roundtrip, workspace)
-      answered<unknown>(text)
-      return text
-    },
-    ported: () => answered<string[]>(ask(core.ported, '')),
-    replay: (request) => answered<HistoryAnswer>(ask(core.replay, request)),
-    landscapeOf: (request) => answered<{ source: GatheredSource } | { unported: string }>(ask(core.landscape_of, request)),
-    parseHistory: (text) => answered<HistoryAnswer>(ask(core.parse_history, text)),
-    drillDown: (request) => answered<DrillAnswer>(ask(core.drill_down, request)),
-    breadcrumb: (request) => answered<Crumb[]>(ask(core.breadcrumb, request)),
-    readWorkspaceFile: (text) => answered<WorkspaceFileAnswer>(ask(core.read_workspace_file, text)),
-    words: (request) => answered<ChangeWords | { unported: string }>(ask(core.words, request)),
-    histories: {
-      open: (base) => answered<{ handle: number }>(ask(core.history_open, base === undefined ? {} : { base })).handle,
-      adopt: (history) => {
-        const answer = answered<{ handle: number } | { unported: string } | { odd: string }>(ask(core.history_adopt, history))
-        return 'handle' in answer ? answer.handle : answer
-      },
-      fork: (handle) => answered<{ handle: number }>(ask(core.history_fork, { handle })).handle,
-      free: (handle) => void answered<object>(ask(core.history_free, { handle })),
-      apply: (handle, operation) => answered<OperationAnswer>(ask(core.history_do, { handle, ...operation })),
-      view: (handle, from = 0) => answered<HistoryView>(ask(core.history_view, { handle, from })),
-      kept: () => answered<{ kept: number }>(ask(core.history_kept, '')).kept,
-    },
-    logs: {
-      open: (start) => answered(ask(core.log_open, start)),
-      give: (log, input) => answered<LogAnswer>(ask(core.log_give, { log, input })),
-      state: (log, at) => answered<Workspace>(ask(core.log_state, { log, at })),
-      words: (log, from, to) => answered<(ChangeWords | { unported: string })[]>(ask(core.log_words, { log, from, to })),
-      tried: (log, asked) => answered<TriedAnswer>(ask(core.log_try, { log, ...asked })),
-      opened: (log, views) => answered<ReturnType<CoreLogs['opened']>>(ask(core.log_opened, { log, views })),
-      free: (log) => void answered<object>(ask(core.log_free, { log })),
-      kept: () => answered<{ kept: number }>(ask(core.log_kept, '')).kept,
-    },
-  }
-}
-
-/**
- * Start the core from the small build's `.wasm` file (`@drillgram/core/small.wasm`), a fifth of the
- * full one, or from the full one's.
- */
-export async function loadSmallCore(source: CoreSource): Promise<SmallCore> {
-  return smallCore(await crossingTo<SmallExports>(source))
-}
-
 /**
  * Start the core from its `.wasm` file, the full build's (`@drillgram/core/core.wasm`): the bytes,
  * or a `fetch` of it.
@@ -1281,74 +1139,14 @@ export async function loadSmallCore(source: CoreSource): Promise<SmallCore> {
 export async function loadCore(source: CoreSource): Promise<Core> {
   const crossing = await crossingTo<CoreExports>(source)
   const { core, ask, answered } = crossing
-
-  // The rounds of src/text/ask.rs: ask; where the core needs widths of runs, measure them and ask again.
-  type Laid = { answers: unknown[] } | { needs: [TextRole, string][] }
-  const measuredRuns = (needs: [TextRole, string][], measured: readonly number[]) => needs.map(([role, run], i) => [role, run, measured[i]!] as const)
-  const tooMany = () => new CoreError(`the core still needs widths after ${TEXT_ROUNDS} rounds`)
-  function layout(given: readonly TextAsk[], measure: ClientMeasure): unknown[] {
-    const asks = given.map(wellFormedAsk)
-    let widths: (readonly [TextRole, string, number])[] = []
-    for (let round = 0; round < TEXT_ROUNDS; round++) {
-      const answer = answered<Laid>(ask(core.text_layout, { asks, widths }))
-      if ('answers' in answer) return answer.answers
-      widths = measuredRuns(answer.needs, measure(answer.needs))
-    }
-    throw tooMany()
-  }
-  async function layoutLater(given: readonly TextAsk[], measure: ClientMeasureLater): Promise<unknown[]> {
-    const asks = given.map(wellFormedAsk)
-    let widths: (readonly [TextRole, string, number])[] = []
-    for (let round = 0; round < TEXT_ROUNDS; round++) {
-      const answer = answered<Laid>(ask(core.text_layout, { asks, widths }))
-      if ('answers' in answer) return answer.answers
-      widths = measuredRuns(answer.needs, await measure(answer.needs))
-    }
-    throw tooMany()
-  }
-
-  // A scene or a display list the core measures, in the rounds of text_layout: where it needs widths
-  // of runs and the caller gave a client, measure them and ask again; without one, its `{needs}`.
-  function measuredRounds(asked: (pointer: number, length: number) => bigint, request: ClientWidthsGiven, measure?: ClientMeasure): unknown {
-    let widths = request.widths ?? []
-    let forget = request.forget
-    for (let round = 0; round < TEXT_ROUNDS; round++) {
-      const answer = answered<unknown>(ask(asked, { ...request, widths, ...(forget && { forget }) }))
-      const needs = typeof answer === 'object' && answer !== null && 'needs' in answer ? (answer as { needs: [TextRole, string][] }).needs : undefined
-      if (!needs || !measure) return answer
-      widths = measuredRuns(needs, measure(needs))
-      forget = undefined
-    }
-    throw tooMany()
-  }
-
-  // For what is seldom asked a width of the client: a client that measures none says so.
-  const noClient: ClientMeasure = () => {
-    throw new CoreError('a run no font of the core draws needs the width a client measured')
-  }
-
-  const text: CoreText = {
-    roles: () => answered<RoleFont[]>(ask(core.text_roles, '')),
-    layout,
-    layoutLater,
-    width: (role, said, measure) => layout([{ op: 'width', role, text: said }], measure)[0] as number,
-    wrap: (role, said, width, most, measure) => layout([{ op: 'wrap', role, text: said, width, ...(most !== undefined && Number.isFinite(most) && { most }) }], measure)[0] as string[],
-    truncate: (role, said, width, measure) => layout([{ op: 'truncate', role, text: said, width }], measure)[0] as string,
-    cardRoom: (card, measure) => layout([{ op: 'cardRoom', card }], measure)[0] as CardRoomAnswer,
-    cardFits: (card, size, measure) => layout([{ op: 'cardFits', card, size }], measure)[0] as CardFitsAnswer,
-    runs: (role, said) =>
-      layout([{ op: 'runs', role, text: said }], () => {
-        throw new CoreError('runs need no widths')
-      })[0] as TextRun[],
-    forget: () => void answered<object>(ask(core.text_layout, { forget: true })),
-  }
+  const canvas = canvasCore(crossing)
+  const { measuredRounds } = textRounds(crossing)
 
   // What every tool is given: the clock, the day and fresh ids, the client's own where it says none.
   const withClock = (options: ToolOptions) => ({ ...options, at: options.at ?? new Date().toISOString(), day: options.day ?? today(new Date()), ids: options.ids ?? [crypto.randomUUID(), crypto.randomUUID()] })
 
   return {
-    text,
-    ...smallCore(crossing),
+    ...canvas,
     keeping: {
       ask: (request) => answered<WorkStep>(ask(core.keep_ask, request)),
       first: (start) => answered(ask(core.keep_rule, { op: 'first', ...start })),
@@ -1377,12 +1175,6 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     linesOfView: (workspace, view, hidden) => answered<ViewLine[]>(ask(core.lines_of_view, { workspace, view, hidden })),
     displayListOf: (request, measure) => measuredRounds(core.display_list, request, measure),
     pictureOf: (request, measure) => measuredRounds(core.picture, request, measure),
-    pictures: {
-      keep: (request, measure) => measuredRounds(core.picture_keep, request, measure) as ReturnType<CorePictures['keep']>,
-      pieces: (handle, which = {}, zoom) => answered(ask(core.picture_pieces, { handle, ...which, zoom })),
-      free: (handle) => void answered<object>(ask(core.picture_free, { handle })),
-      kept: () => answered<{ kept: number }>(ask(core.picture_kept, '')).kept,
-    },
     ocl: {
       parse: (said) => answered(ask(core.ocl, { op: 'parse', text: said })),
       parseExpression: (said) => answered(ask(core.ocl, { op: 'expression', text: said })),
@@ -1395,53 +1187,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     deletionImpact: (request) => answered<{ impact: DeletionImpact; text?: string } | { unported: string }>(ask(core.deletion_impact, request)),
     impactText: (impact, cards) => answered<string | null>(ask(core.impact_text, { impact, cards })),
     sessions: {
-      open: (start) => {
-        const answer = answered<{ handle: number } | { unported: string } | { odd: string }>(ask(core.session_open, start ?? {}))
-        return 'handle' in answer ? answer.handle : answer
-      },
-      free: (handle) => void answered<object>(ask(core.session_free, { handle })),
-      set: (handle, settings) => void answered<object>(ask(core.session_set, { handle, ...settings })),
-      event: (handle, event, at) => answered<{ changed: boolean } | { refused: string } | { unported: string }>(ask(core.session_event, { handle, event, at })),
-      state: (handle, from = 0) => answered<SessionState>(ask(core.session_state, { handle, from })),
-      shown: (handle) => {
-        const answer = answered<SessionShown | { unported: string }>(ask(core.session_shown, { handle }))
-        if ('unported' in answer) throw new CoreError(answer.unported)
-        return answer
-      },
-      look: (handle, step, measure = noClient) => {
-        const asked = { ...step, handle, widths: [] }
-        return measuredRounds(core.session_look, asked, measure) as SessionLook | { unported: string }
-      },
-      focus: (handle, played) => {
-        const answer = answered<Record<'cards' | 'edges' | 'flowing', string[]> | { unported: string }>(ask(core.session_look, { handle, do: 'focus', played }))
-        return 'unported' in answer ? answer : { cards: new Set(answer.cards), edges: new Set(answer.edges), flowing: new Set(answer.flowing) }
-      },
-      acts: (handle, card) => answered(ask(core.session_look, { handle, do: 'acts', card })),
-      placeable: (handle) => answered(ask(core.session_look, { handle, do: 'placeable' })),
-      deletion: (handle, cards, left) => answered(ask(core.session_look, { handle, do: 'deletion', cards, left })),
-      deletionTitle: (handle) => answered(ask(core.session_look, { handle, do: 'deletionTitle' })),
-      pull: (handle, pull, measure = noClient) => {
-        const asked = { ...pull, handle, do: 'pull', widths: [] }
-        return measuredRounds(core.session_look, asked, measure) as CanvasBox | null | { unported: string }
-      },
-      resize: (handle, card, box, at, measure = noClient) => {
-        const asked = { handle, do: 'resize', card, box, at, widths: [] }
-        return measuredRounds(core.session_look, asked, measure) as CardResized | null | { unported: string }
-      },
-      sameSizes: (handle, card, box, changed) => answered(ask(core.session_look, { handle, do: 'sameSizes', card, box, changed })),
-      drag: (handle, drag, measure = noClient) => {
-        const asked = { ...drag, handle, do: 'drag', widths: [] }
-        return measuredRounds(core.session_look, asked, measure) as CardsHeld | null | { unported: string }
-      },
-      drop: (handle, drop, at, measure = noClient) => {
-        const asked = { ...drop, handle, do: 'drop', at, widths: [] }
-        return measuredRounds(core.session_look, asked, measure) as CardsDropped | null | { unported: string }
-      },
-      placeNew: (handle, event, seen, measure = noClient) => {
-        const asked = { ...seen, handle, do: 'placeNew', event, widths: [] }
-        return measuredRounds(core.session_look, asked, measure) as SeenPlace | { unported: string }
-      },
-      key: (handle, press, where = {}, open = {}) => answered(ask(core.session_look, { handle, do: 'key', press, where, open })),
+      ...canvas.sessions,
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {
         const given = withClock(options)
@@ -1483,9 +1229,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
         throw new CoreError(`the tool ${name} still wants something of its client after ${TEXT_ROUNDS + WANT_ROUNDS} rounds`)
       },
       ported: () => answered<string[]>(ask(core.session_tools, '')),
-      kept: () => answered<{ kept: number }>(ask(core.session_kept, '')).kept,
     },
-    canvas: canvasRules<ClientMeasure>((rule) => answered(ask(core.canvas_rule, rule)), <T,>(rule: object, measure: ClientMeasure) => measuredRounds(core.canvas_rule, rule, measure) as T),
     courses: { step: (request) => answered(ask(core.tutorial_step, request)) },
     layout: {
       snap: (request) => answered(ask(core.layout_snap, request)),

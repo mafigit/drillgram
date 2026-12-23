@@ -283,7 +283,7 @@ fn frames_in_the_way(view: &View, notes: &HashSet<String>) -> HashSet<String> {
 }
 
 /// `groupFramesStayClear` for one card tried at many places: what no place changes is worked out once.
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 pub(crate) struct GroupTrial<'a> {
     view: &'a View,
     id: &'a str,
@@ -297,7 +297,7 @@ pub(crate) struct GroupTrial<'a> {
     held: bool,
 }
 
-#[cfg(feature = "full")]
+#[cfg(feature = "canvas")]
 impl<'a> GroupTrial<'a> {
     pub(crate) fn of(view: &'a View, id: &'a str, notes: &'a HashSet<String>) -> GroupTrial<'a> {
         let mut trial = GroupTrial {

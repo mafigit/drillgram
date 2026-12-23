@@ -8,6 +8,8 @@ interface ImportMetaEnv {
   readonly VITE_CORE_BESIDE?: string
   /** "1" where a workspace opens only once the core in Rust has loaded, on which its log is to run (lib/core.ts, #119). */
   readonly VITE_CORE_LOG?: string
+  /** "1" where what a canvas needs of the core in Rust is loaded once a diagram is drawn (lib/coreCanvas.ts, #119). */
+  readonly VITE_CORE_CANVAS?: string
 }
 
 // The list of the icon library, made by tech-icons.vite.ts.

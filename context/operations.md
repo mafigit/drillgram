@@ -186,6 +186,9 @@ with `index.html`.
   in Brotli. Cloudflare packs
   `application/wasm` by itself and has the browser ask whether a file is still the same before each
   use, one round trip where the offline copy does not answer yet; its local runtime does not pack.
+- With `VITE_CORE_CANVAS=1` (for nothing that ships, #119) it holds `assets/drillgram_canvas-<hash>.wasm`
+  too, about 4.4 MB, 1.2 packed: a page fetches it after it has drawn a diagram, and goes on without where it
+  does not come. It is not in the offline copy. The root `Dockerfile` does not build it.
 - A static host sees requests for files. The Cloudflare build also supports optional agent
   sharing, and shared sessions (J19): the browsers of a session meet at `/signal/<room>` of the
   site and talk to each other directly from there on.

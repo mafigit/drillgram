@@ -7,6 +7,8 @@
     "resolveJsonModule": true,
     "types": ["node"],
     "noEmit": true,
+    // apps/web's Vite plugins name their imports as Node runs them, with `.ts`.
+    "allowImportingTsExtensions": true,
     // The session spec (#119) runs apps/web's agent tools, which import with its alias and Vite's own imports.
     "paths": { "@/*": ["../../apps/web/src/*"] },
     "skipLibCheck": true

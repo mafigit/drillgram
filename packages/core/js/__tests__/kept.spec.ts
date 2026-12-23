@@ -64,9 +64,10 @@ interface Seen {
   frameRoutes: Record<string, RouteGiven>
   icons: string[]
   iconTitles: Record<string, string>
+  iconRatios: Record<string, number>
   locked: boolean
 }
-const plainly = (workspace: Workspace, view: string): Seen => ({ workspace, view, hidden: [], notesHidden: false, routes: {}, frameRoutes: {}, icons: [], iconTitles: {}, locked: false })
+const plainly = (workspace: Workspace, view: string): Seen => ({ workspace, view, hidden: [], notesHidden: false, routes: {}, frameRoutes: {}, icons: [], iconTitles: {}, iconRatios: {}, locked: false })
 const inputOf = (opened: Workspace, seen: Seen): SceneInput => ({
   reader: { hidden: new Set(seen.hidden), notesHidden: seen.notesHidden, perspective: seen.perspective },
   labelSize: (text) => ({ width: 7 * text.length, height: 16 }),
@@ -74,6 +75,7 @@ const inputOf = (opened: Workspace, seen: Seen): SceneInput => ({
   frameRoutes: new Map(Object.entries(seen.frameRoutes)),
   decisions: decisionCounts(opened),
   iconTitle: (name) => (Object.hasOwn(seen.iconTitles, name) ? seen.iconTitles[name]! : name),
+  iconRatio: (name) => seen.iconRatios[name],
   locked: seen.locked,
 })
 function referenceOf(seen: Seen): Picture {
@@ -115,6 +117,7 @@ function walking() {
       const named = [...iconsNamed(sceneOfParts(opened, seen.view, inputOf(opened, seen), parts))]
       told.icons = next.icons = named.filter(() => random() < 0.7)
       input.iconTitles = next.iconTitles = Object.fromEntries(named.map((name) => [name, `${random() < 0.5 ? 'Icon' : 'Picture'} ${name}`]))
+      if (random() < 0.5) input.iconRatios = next.iconRatios = Object.fromEntries(named.filter(() => random() < 0.8).map((name) => [name, 0.4 + 3 * random()]))
       if (named.length > 0) count('icons')
     }
     if (of >= 5) {
@@ -287,6 +290,20 @@ describe('what a kept picture is of', () => {
     core.sessions.event(session, renamed, 't')
     expect(ids(keep({ handle }).put)).toEqual([`card:${shop}`])
     expect(() => keep({ handle, view: ROOT_VIEW_ID })).toThrow(/session says itself/)
+    core.sessions.free(session)
+    core.pictures.free(handle)
+  })
+
+  it('draws a session\'s logos as wide as its platform says they are', () => {
+    const of = workspaceOf([{ id: 'a', kind: 'code', name: 'Shop', icons: ['go'] }, { id: 'b', kind: 'box', name: 'Bank' }])
+    const { base, log, cursor, comments } = startHistory(of)
+    const session = core.sessions.open({ history: { base, log, cursor, comments } } as never) as number
+    core.sessions.set(session, { platform: { icons: { go: 'data:,' } } })
+    const { handle } = keep({ session })
+    core.sessions.set(session, { platform: { iconRatios: { go: 2 } } })
+    expect(ids(keep({ handle }).put)).toEqual(['card:a'])
+    expect(piecesOf(handle).pieces).toEqual((core.pictureOf({ workspace: of, view: ROOT_VIEW_ID, measure: 'core', icons: ['go'], input: { iconRatios: { go: 2 } } }) as Picture).pieces)
+    expect(JSON.stringify(piecesOf(handle).pieces)).toContain('"width":36')
     core.sessions.free(session)
     core.pictures.free(handle)
   })

@@ -235,6 +235,24 @@ describe('the texts of a live picture', () => {
     expect(onlyText(plain, 'title').x - onlyText(plain, 'title').width! / 2 - (two!.x + 18)).toBeCloseTo(6)
   })
 
+  it('have a code element\'s logos as wide as they are, up to 44 px, and its name after them', () => {
+    const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('names longer'))!
+    const ratios: Record<string, number> = { go: 2, rust: 5 }
+    const rowOf = (icons: string[], more: Partial<SceneInput>) => {
+      const card = pieceOf(drawn(workspace, ROOT_VIEW_ID, more, icons), 'card:codeTwo')
+      const title = onlyText(card, 'title')
+      const logos = partIn(card.items, 'icon').filter((item) => item.type === 'image') as Extract<DisplayItem, { type: 'image' }>[]
+      return { logos, name: title.x - title.width! / 2 }
+    }
+    const { logos: [go, rust], name } = rowOf(['go', 'rust'], { iconRatio: (icon) => ratios[icon] })
+    expect([go!.width, go!.height, rust!.width, rust!.height]).toEqual([36, 18, 44, 18])
+    expect(rust!.x - go!.x).toBeCloseTo(36 - 8)
+    expect(name - (rust!.x + 44)).toBeCloseTo(6)
+    // One of which nothing is said is a square, and so is the sign for a picture there is none of.
+    expect(rowOf(['go', 'rust'], {}).logos.map((one) => one.width)).toEqual([18, 18])
+    expect(rowOf(['rust'], { iconRatio: (icon) => ratios[icon] }).logos.map((one) => one.width)).toEqual([44])
+  })
+
   it('start at the left of their room where a line is cut short, as the page has them', () => {
     const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('texts cut short'))!
     const picture = drawn(workspace)

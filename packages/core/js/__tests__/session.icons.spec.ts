@@ -169,7 +169,8 @@ describe('each tool of slice 4c by hand, with its refusals (#119)', () => {
       ['acme:ledger', 'browser', 'Acme symbols', 'Acme Ltd'], ['acme:safe', 'browser', 'Acme symbols', 'Acme Ltd'],
     ])
     expect(found(said[1]).map((icon) => icon.name).slice(0, 2)).toEqual(['zoo:aws-lion', 'zoo:lion'])
-    expect(found(said[2])).toContainEqual({ ...techIcons.find((icon) => icon.name === 'postgresql'), where: 'app' })
+    // Not how wide its picture is, which the library's list says too: an agent has no use for it.
+    expect(found(said[2])).toContainEqual({ name: 'postgresql', title: 'PostgreSQL', set: 'brands', licence: 'CC0-1.0', where: 'app' })
     expect(found(said[3]).map(({ name, where }) => [name, where])).toEqual([['acme:gone', 'browser'], ['team:gone', 'space']])
     expect(found(said[4])).toEqual([])
     // By the sets' names, whatever their case: "10 marks", "Acme symbols" and, by prefix after it, "acme Symbols", "Team & friends".

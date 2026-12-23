@@ -25,7 +25,7 @@ import type { Core } from '../index'
 import { clientCounting, coreMeasured, referenceInput, referenceMeasure } from './coreMeasure'
 import type { CoreMeasured } from './coreMeasure'
 import { drawnFor } from './byName'
-import { iconsNamed, routeOf } from './pictureInput'
+import { iconRatio, iconRatiosOf, iconsNamed, routeOf } from './pictureInput'
 import type { RouteGiven } from './pictureInput'
 
 const SCENES = fileURLToPath(new URL('../../corpus/scenes', import.meta.url))
@@ -94,7 +94,7 @@ describe('a view as a live canvas paints it (#116, #119)', () => {
         // The reader has pictures of most icons.
         const named = iconsNamed(sceneOfParts(workspace, view, plain, parts))
         const icons = [...named].filter(() => random() < 0.8)
-        const reference = plainJson(pictureOfView(workspace, view, { ...plain, routes, frameRoutes }, { measure: CORPUS_MEASURE, icons: new Set(icons) }))
+        const reference = plainJson(pictureOfView(workspace, view, { ...plain, iconRatio, routes, frameRoutes }, { measure: CORPUS_MEASURE, icons: new Set(icons) }))
         const answer = core.pictureOf({
           workspace,
           view,
@@ -106,6 +106,7 @@ describe('a view as a live canvas paints it (#116, #119)', () => {
             routes: Object.fromEntries(routes),
             frameRoutes: Object.fromEntries(frameRoutes),
             iconTitles: Object.fromEntries([...named].map((name) => [name, `Icon ${name}`])),
+            iconRatios: iconRatiosOf(named),
             locked,
           },
           measure: MEASURE,
@@ -159,9 +160,9 @@ describe('a view as a live canvas paints it (#116, #119)', () => {
     const opened = openView(workspace, view)
     const reader = { hidden: new Set<string>(), notesHidden: false, perspective: group }
     const iconTitle = (name: string) => `Icon ${name}`
-    const plain: SceneInput = { reader, labelSize: (text) => ({ width: 7 * text.length, height: 16 }), routes: new Map(), frameRoutes: new Map(), decisions: decisionCounts(opened), iconTitle, locked }
+    const plain: SceneInput = { reader, labelSize: (text) => ({ width: 7 * text.length, height: 16 }), routes: new Map(), frameRoutes: new Map(), decisions: decisionCounts(opened), iconTitle, iconRatio, locked }
     const named = iconsNamed(sceneOfParts(opened, view, plain, viewPartsOf(opened, view, plain)))
-    const input = { ...(group && { perspective: group }), locked, iconTitles: Object.fromEntries([...named].map((name) => [name, iconTitle(name)])) }
+    const input = { ...(group && { perspective: group }), locked, iconTitles: Object.fromEntries([...named].map((name) => [name, iconTitle(name)])), iconRatios: iconRatiosOf(named) }
     const reference = plainJson(pictureOfView(opened, view, plain, { measure: CORPUS_MEASURE, icons: new Set(icons) }))
     const answer = core.pictureOf({ workspace, view, input: { ...input, labelMeasure: LABEL_MEASURE }, measure: MEASURE, icons })
     expect(firstDifference(answer, reference)).toBeUndefined()
@@ -169,7 +170,7 @@ describe('a view as a live canvas paints it (#116, #119)', () => {
     core.text.forget()
     const client = clientCounting(measured).measure
     const measure = referenceMeasure(core, measured, client)
-    const theirs = plainJson(pictureOfView(opened, view, referenceInput(opened, measure, { reader, iconTitle, locked }), { measure, icons: new Set(icons) }))
+    const theirs = plainJson(pictureOfView(opened, view, referenceInput(opened, measure, { reader, iconTitle, iconRatio, locked }), { measure, icons: new Set(icons) }))
     core.text.forget()
     const mine = core.pictureOf({ workspace, view, input, measure: 'core', icons }, client)
     expect(firstDifference(mine, theirs), 'measured by the core').toBeUndefined()

@@ -595,6 +595,33 @@ describe('a core that breaks', () => {
     expect(log.unwritten()).toHaveLength(1)
   })
 
+  it('ends a look at the server that is under way, and a clear it breaks over', async () => {
+    let reads = 0
+    const { log } = await page(CORE, [], {
+      // Opened by the first read; the next one is not answered.
+      server: { read: () => (reads++ ? new Promise(() => {}) : Promise.resolve({ head: 0, entries: [] })), append: () => new Promise(() => {}), clear: () => new Promise(() => {}) },
+      onBroken: () => {},
+    })
+    const pulled = log.pull()
+    await drained()
+    expect(reads).toBe(2)
+    await broken(['give'], () => expect(log.clear()).rejects.toBeInstanceOf(CoreBroken))
+    await pulled
+  })
+
+  // The server clears the log whether the core lives or not: who asked hears what the server says.
+  it('leaves a clear that is on its way to the server its answer', async () => {
+    let answer: (of: { head: number }) => void = () => {}
+    const { log } = await page(CORE, [], {
+      server: { read: async () => ({ head: 0, entries: [] }), append: () => new Promise(() => {}), clear: () => new Promise((resolve) => (answer = resolve)) },
+      onBroken: () => {},
+    })
+    const cleared = log.clear()
+    await broken(['give'], () => log.dispatch(added('Shop'), AT))
+    answer({ head: 1 })
+    await cleared
+  })
+
   it('is told when only a state or words were asked for', async () => {
     for (const [name, ask] of [
       ['state', (log: AnyLog) => log.history.states[1]],

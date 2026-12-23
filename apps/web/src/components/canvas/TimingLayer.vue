@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { storeToRefs, useVueFlowStore } from '@xyflow/vue'
 import { valuePath } from '@/scene/timingDrawing'
+import { timeDropped } from '@/session/itemDrag'
+import type { DraggedItem } from '@/session/itemDrag'
 import type { TimedMessage, TimingLayout } from '@drillgram/model'
 
 // A UML timing diagram on the canvas (J115), in the diagram's own measures (inside Vue Flow's
@@ -23,8 +25,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   select: [item: TimingItem | undefined]
-  moveStateChange: [id: string, at: number]
-  moveMessage: [id: string, at: number]
+  /** Dragged to another time. */
+  move: [item: DraggedItem, at: number]
 }>()
 
 /** The canvas's zoom: a drag moves the screen this many times more than the diagram. */
@@ -82,8 +84,6 @@ const said = (m: TimedMessage) => `${nameOf(m.from)} to ${nameOf(m.to)}: ${m.tex
 // Dragging a state change or a message: how far it has gone, in the diagram's pixels; let go, it
 // lands on the nearest tick (a step of the axis).
 const dragging = ref<{ type: 'stateChange' | 'message'; id: string; at: number; startX: number; by: number }>()
-/** A move of less than this is a press, which selects. */
-const STILL = 4
 function startDrag(type: 'stateChange' | 'message', id: string, at: number, clientX: number) {
   dragging.value = { type, id, at, startX: clientX, by: 0 }
 }
@@ -94,12 +94,10 @@ function endDrag() {
   const drag = dragging.value
   dragging.value = undefined
   if (!drag) return
-  if (Math.abs(drag.by) < STILL) return emit('select', { type: drag.type, id: drag.id })
-  const { unit, step } = props.layout.scale
-  const at = Math.max(0, Math.round((drag.at + drag.by / unit) / step) * step)
-  if (at === drag.at) return
-  if (drag.type === 'stateChange') emit('moveStateChange', drag.id, at)
-  else emit('moveMessage', drag.id, at)
+  const item = { type: drag.type, id: drag.id }
+  const { press, lands } = timeDropped(props.layout.scale, drag.at, drag.by)
+  if (press) emit('select', item)
+  if (lands !== undefined) emit('move', item, lands)
 }
 /** How far a dragged thing is drawn from where it stands. */
 const shift = (type: 'stateChange' | 'message', id: string) => (dragging.value?.type === type && dragging.value.id === id ? dragging.value.by : 0)

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { storeToRefs, useVueFlowStore } from '@xyflow/vue'
+import { messageDropped } from '@/session/itemDrag'
+import type { DraggedItem } from '@/session/itemDrag'
 import { SELF_MESSAGE } from '@drillgram/model'
 import type { InteractionLayout, LaidMessage, SysmlEventMark } from '@drillgram/model'
 
@@ -24,7 +26,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   select: [item: InteractionItem | undefined]
-  moveMessage: [id: string, position: number]
+  /** Dragged to another row. */
+  move: [item: DraggedItem, row: number]
 }>()
 
 /** The canvas's zoom: a drag moves the screen this many times more than the diagram. */
@@ -77,23 +80,14 @@ function startDrag(id: string, clientY: number) {
 function dragTo(clientY: number) {
   if (dragging.value) dragging.value = { ...dragging.value, by: (clientY - dragging.value.startY) / (transform.value[2] || 1) }
 }
-/** A move of less than this is a press, which selects. */
-const STILL = 4
 function endDrag() {
   const drag = dragging.value
   dragging.value = undefined
   if (!drag) return
-  if (Math.abs(drag.by) < STILL) return emit('select', { type: 'message', id: drag.id })
-  const rows = props.layout.messages
-  const from = rows.findIndex((m) => m.id === drag.id)
-  if (from === -1) return
-  const at = rows[from]!.y + drag.by
-  // The row whose arrow is nearest to where it was let go.
-  let to = 0
-  rows.forEach((m, i) => {
-    if (Math.abs(m.y - at) < Math.abs(rows[to]!.y - at)) to = i
-  })
-  if (to !== from) emit('moveMessage', drag.id, to)
+  const item = { type: 'message' as const, id: drag.id }
+  const { press, lands } = messageDropped(props.layout.messages, drag.id, drag.by)
+  if (press) emit('select', item)
+  if (lands !== undefined) emit('move', item, lands)
 }
 
 function onMouseDown(event: MouseEvent, id: string) {

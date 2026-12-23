@@ -274,6 +274,8 @@ import { connectTargets as connectTargetsOf, lineDrawn } from '../session/connec
 import { cardUnderNote, draggedCards, droppedCards, linedUp, notesAlong, resizing, sameSizes } from '../session/drag'
 import type { Held, Placed, Resizing } from '../session/drag'
 import type { Importing } from '../session/imports'
+import { itemMoved } from '../session/itemDrag'
+import type { DraggedItem } from '../session/itemDrag'
 import type { Readers } from '../session/readers'
 import { SNAP_GRID, copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
 import type { Opened } from '../session/places'
@@ -5172,7 +5174,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :locked="frozen"
                 :events="interactionEvents"
                 @select="selectInteractionItem"
-                @move-message="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
+                @move="(item: DraggedItem, row: number) => dispatch(itemMoved(viewId, 'umlSequence', item, row))"
               />
               <!-- A UML timing diagram (J115): its bands, state changes, constraints, messages and time axis. -->
               <TimingLayer
@@ -5182,8 +5184,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 :selected="timingSelected"
                 :locked="frozen"
                 @select="selectTimingItem"
-                @move-state-change="(change: string, at: number) => dispatch({ type: 'stateChangeEdited', view: viewId, change, at })"
-                @move-message="(message: string, at: number) => dispatch({ type: 'messageEdited', view: viewId, message, at })"
+                @move="(item: DraggedItem, at: number) => dispatch(itemMoved(viewId, 'umlTiming', item, at))"
               />
               <!-- A flow as a sequence diagram (J97): a dashed lifeline down from each card, and
                    each step a horizontal arrow from lifeline to lifeline, its label over it. -->

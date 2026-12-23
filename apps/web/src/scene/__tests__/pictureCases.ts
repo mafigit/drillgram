@@ -412,6 +412,28 @@ export const PICTURE_CASES: PictureCase[] = [
     view: ROOT_VIEW_ID,
   },
   {
+    why: 'names beside a sign on a ground of their own: ports on each side of a component and of a part, one standing alone, a junction',
+    workspace: workspaceOf(
+      [
+        box('Shop', { uml: { metaclass: 'Component' }, description: 'Its words go on under the names of its ports, line after line, as far as the card is wide' }),
+        ...['right', 'left', 'top', 'bottom'].map((side) => box(side, { uml: { metaclass: 'Port', type: 'IOrders' }, parent: 'Shop' })),
+        box('pump', { sysml: { metaclass: 'PartUsage', type: 'Pump' } }),
+        ...['east', 'west', 'north', 'south'].map((side) => box(side, { sysml: { metaclass: 'PortUsage', type: 'Water', direction: 'in' }, parent: 'pump' })),
+        box('alone', { uml: { metaclass: 'Port' } }),
+        box('hub', { sysml: { metaclass: 'InterfaceUsage', type: 'Hub' } }),
+      ],
+      [],
+      {
+        view: {
+          attached: { right: 'Shop', left: 'Shop', top: 'Shop', bottom: 'Shop', east: 'pump', west: 'pump', north: 'pump', south: 'pump' },
+          positions: { Shop: at(100, 100), right: at(308, 160), left: at(88, 160), top: at(200, 88), bottom: at(200, 228), pump: at(600, 100), east: at(808, 160), west: at(588, 160), north: at(700, 88), south: at(700, 228), alone: at(100, 400), hub: at(600, 400) },
+          sizes: { ...Object.fromEntries(['right', 'left', 'top', 'bottom', 'east', 'west', 'north', 'south', 'alone', 'hub'].map((id) => [id, { width: 24, height: 24 }])), Shop: { width: 220, height: 140 }, pump: { width: 220, height: 140 } },
+        },
+      },
+    ),
+    view: ROOT_VIEW_ID,
+  },
+  {
     why: 'a perspective: badges and faded cards, a group in a colour and one in a style, lines dashed, lifted and coloured; locked',
     workspace: workspaceOf(
       [box('Tagged', { tags: ['t1'] }), box('Untagged'), box('Third', { tags: ['t2'] })],

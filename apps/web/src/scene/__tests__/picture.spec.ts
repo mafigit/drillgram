@@ -587,6 +587,36 @@ describe('the signs of the canvas in a live picture', () => {
       expect(textsOf(partIn(pieceOf(grounds, 'card:Data').items, 'type')).map((one) => one.text)).toEqual(['External system'])
     })
 
+    it('a light ground under the name of a port and of a junction, 2 px wider on either side, a port\'s 2 px from its square, or 1 over or under it, a junction\'s 2; none in the export', () => {
+      const one = PICTURE_CASES.find(({ why }) => why.startsWith('names beside a sign'))!
+      const from = caseDrawn(one)
+      /** Where the ground is, seen from the card's box, and where its name begins, ends or has its middle in it. */
+      const beside = (id: string) => {
+        const { rect, items } = pieceOf(from, `card:${id}`)
+        const all = [...itemsIn(items)].map(({ item }) => item)
+        const ground = all.find((item) => item.type === 'rect' && item.fillOpacity === 0.85) as Extract<DisplayItem, { type: 'rect' }>
+        const name = all.find((item) => item.type === 'text' && item.part === 'title') as Extract<DisplayItem, { type: 'text' }>
+        expect(ground, id).toMatchObject({ part: 'title', height: 13.97, r: 2, fill: { token: 'card' } })
+        expect(all.indexOf(ground), id).toBeLessThan(all.indexOf(name))
+        expect(ground.width, id).toBeCloseTo(CORPUS_MEASURE(name.text, '11px sans') + 4)
+        const inIt = { start: ground.x + 2, middle: ground.x + ground.width / 2, end: ground.x + ground.width - 2 }
+        expect(name.x, id).toBeCloseTo(inIt[name.anchor ?? 'start'])
+        const { x, y, width, height } = rect!
+        const [right, below] = [ground.x + ground.width, ground.y + ground.height]
+        const middle = Math.abs(ground.y + ground.height / 2 - y - height / 2) < 0.01 ? 'across' : Math.abs(ground.x + ground.width / 2 - x - width / 2) < 0.01 ? 'along' : 'nowhere'
+        const gap = middle === 'across' ? (ground.x > x ? { right: ground.x - x - width } : { left: x - right }) : ground.y > y ? { below: ground.y - y - height } : { above: y - below }
+        return [middle, ...Object.entries(gap).map(([side, px]) => `${side} ${px.toFixed(1)}`)].join(' ')
+      }
+      const names = ['right', 'left', 'top', 'bottom', 'east', 'west', 'north', 'south', 'alone', 'hub']
+      expect(Object.fromEntries(names.map((id) => [id, beside(id)]))).toEqual({
+        right: 'across left 2.0', left: 'across right 2.0', top: 'along below 1.0', bottom: 'along above 1.0',
+        east: 'across right 2.0', west: 'across left 2.0', north: 'along above 1.0', south: 'along below 1.0',
+        alone: 'along above 1.0', hub: 'along below 2.0',
+      })
+      const exported = displayListOf(sceneOfView(one.workspace, one.view, inputOf(one.workspace)), { measure: CORPUS_MEASURE })
+      expect([...itemsIn(exported.items)].filter(({ item }) => item.fillOpacity === 0.85)).toEqual([])
+    })
+
     it('a logo on white in the dark: how much of it is around it, and its corners', () => {
       const tiles = (id: string) => [...itemsIn(pieceOf(grounds, id).items)].flatMap(({ item }) => (item.type === 'image' ? [item.tile] : []))
       expect(tiles('card:Repo')).toEqual([{ pad: 2, r: 6 }])

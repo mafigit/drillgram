@@ -25,7 +25,7 @@ export const START = Date.UTC(2026, 0, 1)
 
 /** What the browsers of one side are made of. `peer`: how one connects directly, told which browser it is. */
 export interface Side {
-  live(deps: { workspace: string; onEntries(after: number, entries: LogEntry[]): void; onKept(head: number, entries: unknown[]): void; onRole(role: string | undefined): void }): LiveBrowser
+  live(deps: { workspace: string; onEntered(): void; onEntries(after: number, entries: LogEntry[]): void; onKept(head: number, entries: unknown[]): void; onRole(role: string | undefined): void }): LiveBrowser
   host(deps: { server: LogServer; workspace: () => string; pull: () => void }): HostBrowser
   join(room: string, key: string, name: string, ended: (why: string) => void): Promise<GuestBrowser>
   onMessage(room: string, seats: readonly Seated[], from: Seated, text: string, ice: () => Promise<IceServer[]>): Promise<Effect[]>
@@ -497,6 +497,7 @@ export class Net {
     this.as(party, () => {
       party.browser = this.side.live({
         workspace: 'w1',
+        onEntered: () => this.told(party, 'entered', null),
         onEntries: (after, entries) => this.told(party, 'entries', [after, entries]),
         onKept: (head, entries) => this.told(party, 'kept', [head, entries]),
         onRole: (role) => this.told(party, 'role', role ?? null),

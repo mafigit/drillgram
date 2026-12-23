@@ -224,6 +224,7 @@ export interface LiveDeps {
   workspace: string
   seen: Seen
   connect: Connect
+  onEntered(): void
   onEntries(after: number, entries: LogEntry[]): void
   onKept(head: number, entries: { seq: number; entry: LogEntry }[]): void
   onRole(role: Role | undefined): void
@@ -236,6 +237,7 @@ export function liveSharing(core: Core, deps: LiveDeps) {
     connect: deps.connect,
     address: () => `${origin()}/api/workspaces/${deps.workspace}/live`,
     told: {
+      entered: () => deps.onEntered(),
       entries: ({ after, entries }) => deps.onEntries(after, entries as LogEntry[]),
       kept: ({ head, entries }) => deps.onKept(head, entries as { seq: number; entry: LogEntry }[]),
       role: ({ role }) => deps.onRole(role as Role | undefined),

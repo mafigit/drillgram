@@ -1117,6 +1117,7 @@ of, not stopped.
 | `connect` `{way, offers, ice, within}`, `signalled` `{way, data}`, `say` `{way, frames}`, `disconnect` `{way}` | Make a direct connection, give it a piece of the handshake, send frames over it as they are, close it |
 | `wait` `{wait, milliseconds}` | One that no longer matters is not taken back: `waited` then does nothing |
 | `state`, `people` `{people, you}`, `pointer` and `selection` `{from, at?}`, `nobody` | What to show |
+| `entered` | A room by account: this client is in, the first time or again. Its log is to be read: what was kept before, nobody says again |
 | `entries`, `kept`, `role` `{role?}` | A room by account: changes of another, what the log kept, this user's role (none: no member any more) |
 | `read`, `append`; each `{request, …}`, `wrote` | A host: ask the log; a guest wrote to it |
 | `joined`, `moved`, `answered`, `refused`, `ended` `{why}` | A guest |

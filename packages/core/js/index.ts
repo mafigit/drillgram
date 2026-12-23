@@ -303,6 +303,7 @@ export type RoomOutput =
   | { do: 'entries'; after: number; entries: unknown[] }
   | { do: 'kept'; head: number; entries: unknown[] }
   | { do: 'role'; role?: string }
+  | { do: 'entered' }
   | { do: 'read'; request: number; after: number }
   | { do: 'append'; request: number; after: number; entries: unknown[] }
   | { do: 'wrote' | 'moved' }

@@ -162,14 +162,15 @@ impl Mesh {
         desk.put(json!({ "do": "people", "people": self.people(), "you": self.you }));
     }
 
-    /// Something the room said.
-    pub fn heard(&mut self, desk: &mut Desk, message: Value) {
+    /// Something the room said. Gives whether it let this client in.
+    pub fn heard(&mut self, desk: &mut Desk, message: Value) -> bool {
         if self.over {
-            return;
+            return false;
         }
         let Ok(message) = serde_json::from_value(message) else {
-            return;
+            return false;
         };
+        let entered = matches!(message, FromLive::Welcome { .. });
         match message {
             FromLive::Welcome { you, ice, seats } => {
                 self.you = you;
@@ -223,7 +224,7 @@ impl Mesh {
             FromLive::Signal { from, data } => self.signalled(desk, &from, data),
             FromLive::Relay { from, data } => {
                 let Some(data) = data.as_str().filter(|_| self.others.contains_key(&from)) else {
-                    return;
+                    return false;
                 };
                 // The other side takes this way: so does this one.
                 self.relay(desk, &from);
@@ -239,6 +240,7 @@ impl Mesh {
             }
             FromLive::Unknown => {}
         }
+        entered
     }
 
     /// Where this client's pointer is; nowhere when it left the canvas.

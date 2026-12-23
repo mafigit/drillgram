@@ -84,11 +84,15 @@ impl Live {
                 return desk.put(json!({ "do": "unported", "why": why }));
             }
         };
-        self.mesh.heard(desk, message);
+        let entered = self.mesh.heard(desk, message);
         // Who is there was said: this client is in.
         if desk.said("people") {
             desk.state("on");
             self.attempt = 0;
+        }
+        // From here on it hears what the log keeps; what was kept before, nobody says again.
+        if entered {
+            desk.put(json!({ "do": "entered" }));
         }
     }
 

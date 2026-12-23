@@ -306,7 +306,8 @@ Opening a workspace is being in it with everybody else who has it open (`collab/
 
 - **The room** is the server's (`api/live.go`, "Server" above): members only (of the workspace
   or of its space, J133), each named by the server. The browser enters it when the workspace opens and again when the connection is lost
-  (a new release), and leaves with the page. "Share" is the members (`MembersPanel.vue`), and for
+  (a new release), and leaves with the page. Each time it is in, it reads what the log has
+  past its own: the room says only what is kept from then on. "Share" is the members (`MembersPanel.vue`), and for
   the owner the view and invite links (`LinksPanel.vue`, J137).
 - **A mesh, 7 at most.** Who comes in offers a direct connection (WebRTC, `collab/peer.ts`) to
   each seat already there; they answer. A browser keeps at most 7 (`MAX_DIRECT`, after

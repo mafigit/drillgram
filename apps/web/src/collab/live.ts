@@ -25,6 +25,11 @@ const GONE = 4404
 
 export interface LiveDeps {
   workspace: string
+  /**
+   * This browser is in the room: from here on it hears what the log keeps. What was kept before
+   * (since the log was read, or while the connection was lost) nobody says again.
+   */
+  onEntered(): void
   /** Changes another browser wrote, from it directly. */
   onEntries(after: number, entries: LogEntry[]): void
   /** What the server's log kept. */
@@ -71,7 +76,9 @@ export function liveSharing(deps: LiveDeps): LiveSharing {
     opened.onmessage = (event) => {
       if (typeof event.data !== 'string' || event.data === 'pong') return
       try {
-        here.heard(JSON.parse(event.data) as FromLive)
+        const message = JSON.parse(event.data) as FromLive
+        here.heard(message)
+        if (message.type === 'welcome') deps.onEntered()
       } catch {
         // Not a message of the room.
       }

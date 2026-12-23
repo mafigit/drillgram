@@ -5584,14 +5584,16 @@ A second test imports a package "Drones": the part def "FlightController" with s
 (port `dataOut`, part `chip`), "FlightControlAndSensing" (the parts `flightController :
 FlightController` and `imu : Imu`, connected), "Radio" (port `c2Out`) and "Drone" (the parts
 `flightControl : FlightControlAndSensing` and `radio : Radio`, `radio.c2Out` connected to
-`flightControl.flightController.rcIn`). It opens "Drones", then "Drone", and zooms out to 0.6 or
-less.
+`flightControl.flightController.rcIn`). It opens "Drones", then "Drone", renames
+`flightControl` in its form to "MAIN COMMAND AND WARNING MODULE OF THE MAIN MAGNETOMETER ROOM"
+and zooms out to 0.6 or less.
 
 Expected: the six ports of `^flightController` stand on its left and right sides below its name,
 where they stand on the card of "FlightController", none on its top or bottom: the card is as
 large as that one. The title `flightControl : FlightControlAndSensing` stands on one line above
-the cards it holds, none of them over it. Zoomed out, its "has parts" badge is clear of the badge
-of `^imu` it holds.
+the cards it holds, none of them over it. In capitals, wider than its card is made for, it still
+stands on one line, cut short with "…" and clear of the cards; pointed at, it says all of it.
+Zoomed out, its "has parts" badge is clear of the badge of `^imu` it holds.
 
 A third test imports a package "Satellites": the part defs "CameraPayload" (ports `control`,
 `videoOut`, `pwr`), "Computer" (ports `camCtl`, `tmIn`, `pwrIn`), "PowerUnit" (port `busOut`),

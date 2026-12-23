@@ -226,6 +226,28 @@ export const PICTURE_CASES: PictureCase[] = [
     view: ROOT_VIEW_ID,
   },
   {
+    why: 'other containers whose name is longer than their card is wide: a class, a code element, a table and one with icons',
+    workspace: workspaceOf(
+      [
+        box('class', { name: 'A class with a name that runs on for longer than its card is wide', uml: { metaclass: 'Class' } }),
+        box('code', { name: 'ACodeElementWithANameThatRunsOnForLongerThanItsCardIsWide', kind: 'code', technology: 'Go struct' }),
+        box('table', { name: 'A table with a name that runs on for longer than its card is wide', shape: 'table' }),
+        box('iconed', { name: 'A box with icons and a name that runs on for longer than its card is wide', icons: ['go', 'rust'] }),
+        ...['class', 'code', 'table', 'iconed'].map((parent) => box(`${parent}Part`, { parent })),
+      ],
+      [],
+      {
+        view: {
+          notation: 'sysmlInterconnection',
+          positions: Object.fromEntries(['class', 'code', 'table', 'iconed'].flatMap((id, i) => [[id, at(i * 500, 0)], [`${id}Part`, at(i * 500 + 30, 60)]])),
+          sizes: Object.fromEntries(['class', 'code', 'table', 'iconed'].map((id) => [id, { width: 300, height: 220 }])),
+        },
+      },
+    ),
+    view: ROOT_VIEW_ID,
+    icons: ['go', 'rust'],
+  },
+  {
     why: 'tables: icons beside the name, no columns yet, a text under the columns and what it is at the bottom',
     workspace: workspaceOf(
       [

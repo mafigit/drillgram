@@ -572,10 +572,25 @@ describe('the signs of the canvas in a live picture', () => {
     expect(cards.filter((card) => card.data?.container === 'true').map((card) => ground(card).fillOpacity)).toEqual([0.4, undefined, 0.4])
     expect(cards.filter((card) => !card.data?.container).map((card) => ground(card).fillOpacity)).toEqual([undefined, undefined, undefined])
     const long = cards.find((card) => card.data?.container && card.name!.startsWith('A plain'))!
+    // On one line, whatever it says: what it holds starts under that.
     const lines = textsOf(partIn(long.items, 'title'))
-    expect(lines.map((one) => one.text).join(' ')).toBe('A plain box with a name that runs on for longer than its card is wide')
-    // At its top: the first line 17 px under it, 14 px to its letters' ground.
+    const [said] = lines
+    expect(lines).toHaveLength(1)
+    expect(said).toMatchObject({ text: expect.stringMatching(/^A plain box with a name.*…$/), full: 'A plain box with a name that runs on for longer than its card is wide', anchor: 'start', x: long.rect!.x + 1 + 12 })
+    expect(said!.width!).toBeLessThanOrEqual(long.rect!.width - 2 * (1 + 12))
+    // At its top: the line 17 px under it, 14 px to its letters' ground.
     expect(lines[0]!.y - long.rect!.y).toBeCloseTo(1 + 16 + 14)
+  })
+
+  it('says the name of every container on one line, whatever its card looks like', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('other containers'))!)
+    const titles = picture.pieces.filter((piece) => piece.data?.container === 'true').map((piece) => textsOf(partIn(piece.items, 'title')))
+    expect(titles.map((lines) => lines.length)).toEqual([1, 1, 1, 1])
+    for (const [line] of titles) {
+      expect(line!.text).toMatch(/…$/)
+      expect(line!.full).toMatch(/onger ?.*ide$/i)
+      expect(line!.anchor).toBe('start')
+    }
   })
 
   it('has the figures of a card kept as drawn', () => {

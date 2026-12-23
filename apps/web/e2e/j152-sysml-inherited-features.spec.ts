@@ -169,6 +169,9 @@ const DRONE = `package Drones {
 }
 `
 
+/** A name for the control part whose letters are wider than most: more than its card is made wide for. */
+const LOUD = 'MAIN COMMAND AND WARNING MODULE OF THE MAIN MAGNETOMETER ROOM'
+
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 test('J152 A part from a definition is as tall as its ports need; a container keeps its title and its badge clear of what it holds', async ({ editor, page, consoleErrors }) => {
@@ -195,10 +198,23 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   const head = await boxOf(control.getByTestId('sysml-title').first())
   for (const name of ['flightController', 'imu']) expect(overlaps(head, await boxOf(editor.element(name))), `${name} over the title`).toBe(false)
 
+  // Given a name in capitals, wider than its card was made for, the control part still says its title
+  // on one line, cut short with "…", clear of what it holds; pointed at, the title says all of it.
+  await editor.openEditForm('flightControl')
+  const form = page.getByRole('form', { name: /^Edit / })
+  await form.getByRole('textbox', { name: 'Title' }).fill(LOUD)
+  await form.getByRole('button', { name: 'Save' }).click()
+  const loud = editor.element(LOUD).getByTestId('sysml-title').first()
+  await expect(loud).toHaveText(`${LOUD} : FlightControlAndSensing`)
+  expect((await boxOf(loud)).height).toBeCloseTo(head.height, 0)
+  for (const name of ['flightController', 'imu']) expect(overlaps(await boxOf(loud), await boxOf(editor.element(name))), `${name} over the title in capitals`).toBe(false)
+  await loud.hover()
+  await expect(loud).toHaveAttribute('title', `${LOUD} : FlightControlAndSensing`)
+
   // Far out, its "has parts" badge is clear of the badges of the cards it holds.
   const zoom = () => editor.zoom()
   while ((await zoom()) > 0.6) await page.getByRole('button', { name: 'Zoom out' }).click()
-  const badge = editor.openButton('flightControl')
+  const badge = editor.openButton(LOUD)
   await expect(badge.getByTestId('has-parts')).toBeVisible()
   const inner = editor.openButton('imu')
   await expect(inner.getByTestId('has-parts')).toBeVisible()

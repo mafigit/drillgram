@@ -10,6 +10,8 @@ test.skip(process.env.VITE_CORE_LOG === '0', 'The app is built without the core'
 test.use({ coreLoads: false })
 
 const CORE = /\/assets\/drillgram_small-[^/]+\.wasm(\?.*)?$/
+/** What a page needs of the core to draw and edit a diagram by it (VITE_CORE_CANVAS): in the build of `e2e/serve-browser`. */
+const CANVAS = /\/assets\/drillgram_canvas-[^/]+\.wasm(\?.*)?$/
 const OPENING = 'Opening the workspace. Drillgram is still loading.'
 
 /** What the browser notes when a file does not come, and what the build beside the model says of it. */
@@ -271,6 +273,72 @@ test('J189 The core goes out packed and is kept, and the notices name what is co
   const notices = await (await request.get('/THIRD-PARTY-NOTICES.txt')).text()
   expect(notices).toContain("What is compiled into Drillgram's core")
   expect(notices).toMatch(/^unicode-segmentation \d+\.\d+\.\d+ \(MIT OR Apache-2\.0\)$/m)
+})
+
+test.describe("the core's part for a canvas", () => {
+  test.skip(({ server }) => server || process.env.VITE_CORE_CANVAS === '0', 'This build does not hold it')
+  // It waits for a network, and the checks run on a machine without one but its own (bin/ci-check),
+  // where a browser says that there is none.
+  test.beforeEach(({ context }) => context.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => true })))
+
+  test('J189 It is asked for once, after the diagram is drawn, and not on Home', async ({ page, context, editor, request, consoleErrors }) => {
+    await editor.open()
+    await editor.addElement('Person', 'Customer')
+    const address = page.url()
+    // What comes first in the page: that the card is seen, or that the file is asked for.
+    await context.addInitScript((file) => {
+      const order: string[] = ((window as unknown as { order: string[] }).order = [])
+      const look = () => {
+        const card = location.pathname.startsWith('/w/') && [...document.querySelectorAll('main *')].find((one) => one.childElementCount === 0 && one.textContent === 'Customer')
+        if (card && card.checkVisibility({ visibilityProperty: true, opacityProperty: true })) order.push('card')
+        else requestAnimationFrame(look)
+      }
+      requestAnimationFrame(look)
+      const { fetch } = window
+      window.fetch = (...asked) => {
+        if (new RegExp(file).test(String(asked[0]))) order.push('file')
+        return fetch(...asked)
+      }
+    }, CANVAS.source)
+    const order = () => page.evaluate(() => (window as unknown as { order: string[] }).order)
+    const asked: string[] = []
+    page.on('request', (sent) => {
+      if (CANVAS.test(sent.url())) asked.push(sent.url())
+    })
+
+    // By its address.
+    await page.goto(address)
+    await expect(editor.element('Customer')).toBeVisible()
+    await expect.poll(order).toEqual(['card', 'file'])
+    expect(asked).toHaveLength(1)
+
+    // From Home, which has no diagram to draw: a quiet moment there asks for nothing.
+    await page.goto('/')
+    const link = new Home(page).recent.getByRole('link').first()
+    await expect(link).toBeVisible()
+    await page.evaluate(() => new Promise<void>((resolve) => requestIdleCallback(() => requestIdleCallback(() => resolve()))))
+    expect(await order()).toEqual([])
+    await link.click()
+    await expect(editor.element('Customer')).toBeVisible()
+    await expect.poll(order).toEqual(['card', 'file'])
+
+    const answer = await request.get(asked[0]!)
+    expect(answer.headers()['content-type']).toBe('application/wasm')
+    // Not in the copy for use without a network: it is past what that takes of one file.
+    expect(await (await request.get('/sw.js')).text()).not.toContain('drillgram_canvas')
+    expect(consoleErrors).toEqual([])
+  })
+
+  test('J189 One that does not come is not missed: the diagram is drawn and changed as before', async ({ page, context, editor, consoleErrors }) => {
+    await context.route(CANVAS, (route) => route.abort('internetdisconnected'))
+    const failed = page.waitForEvent('requestfailed', (request) => CANVAS.test(request.url()))
+    await editor.open()
+    await failed
+    await editor.addElement('Person', 'Customer')
+    await expect(editor.element('Customer')).toBeVisible()
+    await expect(editor.errors).toHaveCount(0)
+    expect(consoleErrors.filter((text) => !onPurpose(text))).toEqual([])
+  })
 })
 
 test.describe('with the copy the browser keeps', () => {

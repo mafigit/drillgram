@@ -1,19 +1,22 @@
 import { describe, expect, it, vi } from 'vitest'
-import { afterFirstLoad } from '../afterFirstLoad'
+import { afterDrawn, afterFirstLoad } from '../afterFirstLoad'
 
 /** A window as far as the wait asks it: how far the page is, its load event, a quiet moment. */
 function page(readyState: DocumentReadyState, idle: boolean) {
   const listeners: (() => void)[] = []
   const quiet: (() => void)[] = []
+  const frames: (() => void)[] = []
   const win = {
     document: { readyState },
     addEventListener: vi.fn((type: string, listener: () => void) => type === 'load' && listeners.push(listener)),
+    requestAnimationFrame: vi.fn((callback: () => void) => frames.push(callback)),
     setTimeout: vi.fn((callback: () => void) => quiet.push(callback)),
     ...(idle && { requestIdleCallback: vi.fn((callback: () => void) => quiet.push(callback)) }),
   }
   return {
     win: win as unknown as Window,
     load: () => listeners.splice(0).forEach((listener) => listener()),
+    frame: () => frames.splice(0).forEach((callback) => callback()),
     quiet: () => quiet.splice(0).forEach((callback) => callback()),
     raw: win,
   }
@@ -53,6 +56,22 @@ describe('afterFirstLoad', () => {
     load()
     expect(await settled(waiting)).toBe(false)
     expect(raw.setTimeout).toHaveBeenCalledWith(expect.any(Function), 1000)
+    quiet()
+    expect(await settled(waiting)).toBe(true)
+  })
+})
+
+describe('afterDrawn', () => {
+  it('waits until what was put in the page is painted, one frame and then the next, before it waits for a quiet moment', async () => {
+    const { win, frame, quiet, raw } = page('complete', true)
+    const waiting = afterDrawn(win)
+    expect(await settled(waiting)).toBe(false)
+    frame()
+    expect(await settled(waiting)).toBe(false)
+    expect(raw.requestIdleCallback).not.toHaveBeenCalled()
+    frame()
+    expect(await settled(waiting)).toBe(false)
+    expect(raw.requestIdleCallback).toHaveBeenCalledOnce()
     quiet()
     expect(await settled(waiting)).toBe(true)
   })

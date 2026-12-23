@@ -6335,6 +6335,8 @@ The builds of the journeys open a workspace on the core in Rust, once that has l
 7. Without a server: add a person and reload without a network. Break the core in the browser's copy
    and reload, then again without a network. Update the site, every file under a new name, and
    reload; then reload without a network.
+8. Without a server (that build holds the core's part for a canvas too, `VITE_CORE_CANVAS`): open a
+   workspace with a card by its address, then from Home. Another time that part does not come.
 
 Expected: the page says at once "Opening the workspace. Drillgram is still loading.", with its
 spinner, and opens the workspace when the core is there. A core that does not load is said on a card,
@@ -6348,7 +6350,9 @@ workspace for the others. A guest without the core joins nobody. The file is fet
 packed, and kept for good by our server; `THIRD-PARTY-NOTICES.txt` names the crates in it. The
 browser's copy holds the core and opens the workspace without a network; broken there, it is fetched
 anew without a word and the copy is whole again. After an update new code asks for its own core, and
-the copy answers whole: old page, old code, old core.
+the copy answers whole: old page, old code, old core. The part for a canvas is asked for once, after
+the card is drawn, and not on Home; it is not in the copy. Where it does not come nothing is said, and
+the diagram is drawn and changed as before.
 
 ## J190 One kind of thing is selected at a time
 

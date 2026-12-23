@@ -62,6 +62,7 @@ describe("the notice of the core's crates (#119)", () => {
   it('is given for a build that holds the core, with every crate in it, its licence and its text', () => {
     expect(isCoreFile('/w/packages/core/pkg/drillgram_small.wasm?url')).toBe(true)
     expect(isCoreFile('../../packages/core/pkg/drillgram_small.wasm')).toBe(true)
+    expect(isCoreFile('/w/packages/core/pkg/drillgram_canvas.wasm?url')).toBe(true)
     // Its JavaScript is ours, like the app's.
     expect(isCoreFile('/w/packages/core/js/index.ts')).toBe(false)
     expect(isCoreFile('/w/packages/layout/pkg/tidy_layout.wasm?url')).toBe(false)

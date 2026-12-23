@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import { techIcons } from '../../apps/web/tech-icons.vite.ts'
 
-/** The specs of what both builds of the core answer (`loadBuild` in js/__tests__/builds.ts). */
+/** The specs of what the full and the small build of the core both answer (`loadBuild` in js/__tests__/builds.ts). */
 const BOTH = ['differential', 'earlierVersions', 'history', 'landscapes', 'navigate', 'property', 'ratchet', 'words', 'workspaceLog', 'workspaceLogReference', 'workspaceLogScenarios', 'workspaceLogShown']
 
 export default defineConfig({

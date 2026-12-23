@@ -2,8 +2,8 @@
 // Opens saved workspaces on the core in Rust and on the model, and says whether they come to the
 // same: `packages/core/bin/check-logs <folder or file> …`, after `packages/core/bin/build small`.
 //
-// It takes workspaces' files ("Save a copy", `*.drillgram.json`, or the folder the app keeps them
-// in), diagrams saved for the viewer, and rows of the server's log, one JSON object a line:
+// It takes workspaces' files ("Export workspace", `*.drillgram.json`, or the folder the app keeps
+// them in), diagrams saved for the viewer, and rows of the server's log, one JSON object a line:
 //
 //   psql -At -c 'SELECT row_to_json(e) FROM workspace_log e' > logs/dump.jsonl
 //

@@ -101,16 +101,29 @@ More commands, and everything the server can be told:
 [context/operations.md](context/operations.md).
 
 To see that the workspaces you have come out the same on the core in Rust as on the model in
-TypeScript, once `mise install`, `pnpm install` and `packages/core/bin/build small` have run (it only reads, sends
-nothing and prints counts; `different` is to be 0):
+TypeScript, in a clone (it only reads, sends nothing and prints counts; `different` is to be 0):
 
 ```sh
-# the server's, out of its database in its container
-docker compose exec -T db psql -U drillgram -At -c 'SELECT row_to_json(e) FROM workspace_log e' > ~/drillgram-log.jsonl
-packages/core/bin/check-logs ~/drillgram-log.jsonl
+mise install && mise run setup && mise exec -- packages/core/bin/build small
+```
 
-# saved files: copies ("Save a copy") or the folder the app keeps workspaces in
-packages/core/bin/check-logs ~/Diagrams
+The server's workspaces go from its database straight into the check, so nothing is left to delete;
+the database itself refuses to write in that session:
+
+```sh
+# docker compose
+docker compose exec -T -e PGOPTIONS='-c default_transaction_read_only=on' db \
+  psql -U drillgram -At -c 'SELECT row_to_json(e) FROM workspace_log e' |
+  mise exec -- packages/core/bin/check-logs /dev/stdin
+
+# the Helm chart with its own PostgreSQL (release and namespace "drillgram")
+kubectl -n drillgram exec statefulset/drillgram-postgres -- \
+  env PGOPTIONS='-c default_transaction_read_only=on' \
+  psql -U drillgram -d drillgram -At -c 'SELECT row_to_json(e) FROM workspace_log e' |
+  mise exec -- packages/core/bin/check-logs /dev/stdin
+
+# saved files: those of "Export workspace", or the folder the app keeps workspaces in
+mise exec -- packages/core/bin/check-logs ~/Diagrams
 ```
 
 ### On Kubernetes

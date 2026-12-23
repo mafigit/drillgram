@@ -304,6 +304,7 @@ import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CA
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { useLaying } from '../composables/useLaying'
+import { useLinesInSight } from '../composables/useLinesInSight'
 import { foundObjects } from '../lib/foundObjects'
 import { laidOnPage, layLines } from '../lib/lineRouter'
 import type { Routes } from 'tidy-layout'
@@ -2277,7 +2278,7 @@ const groupFrames = computed(() => groupFramesOf(view.value, Object.fromEntries(
 
 // Sticky notes (J69): a note dropped on a card sticks there and goes where the card goes. A
 // dashed line runs from it to that card, under the cards, where they are now (a dragged one too).
-const tethers = computed(() => (notesHidden.value ? [] : tethersOf(workspace.value, viewId.value, cardBoxes.value, links.value, routes.value)))
+const tethers = computed(() => (notesHidden.value ? [] : tethersOf(workspace.value, viewId.value, cardBoxes.value, links.value, drawnRoutes.value)))
 
 /** The points a connector runs through, from the outline of one card to the other's (scene/frames.ts). */
 function courseOf(link: { id: string; from: string; to: string }, from: Box, to: Box): Point[] {
@@ -2786,7 +2787,8 @@ const lineWork = computed(() => {
   if (!asking) return undefined
   const { ask: asked, first, ends } = asking
   // A small diagram is laid here, at once, as the cards move: in a few ms.
-  if (laidOnPage(asked(first).request)) {
+  const all = asked(first)
+  if (laidOnPage(all.request)) {
     try {
       return { laid: layLines(asking, ({ request, keepOff }) => routeWithClearLabels(laying, request, (i) => (keepOff ? framesOff(keepOff, i) : []))) }
     } catch (error) {
@@ -2797,7 +2799,7 @@ const lineWork = computed(() => {
   }
   // A big one in the worker: seconds, while the page goes on.
   const lay = (wanted: () => boolean) => layLines(asking, (ask) => routeInBackground('lines', ask), wanted)
-  return { lay, ends }
+  return { lay, ends, ask: all }
 })
 /** The lines as the worker last laid them, and whether they are being laid anew: the canvas says so (`aria-busy`) until it answers. */
 const { laid: laidInBackground, laying: layingLines } = useLaying(() => lineWork.value, NO_LINES, 'the connectors')
@@ -2890,6 +2892,16 @@ const labelFont = ref(12)
  * the canvas's edge or lies under the title or the toolbar. It comes in steps, as the view moves.
  */
 const fitPart = ref<Box>()
+/**
+ * The lines as the canvas draws them: on a large diagram those in sight before all are laid
+ * (composables/useLinesInSight.ts). Only drawn: a fit, the frames and an export go by `routes`.
+ */
+const drawnRoutes = useLinesInSight({
+  work: () => (layingLines.value && lineWork.value?.ask ? lineWork.value : undefined),
+  sight: () => fitPart.value,
+  laid: () => routes.value,
+  route: (ask) => routeInBackground('sight', ask),
+})
 /** The panels floating over the canvas, px of the diagram (CanvasControls.vue): far labels keep clear of them, as of the cards they hide. */
 const canvasPanels = ref<Box[]>([])
 const farPlaces = computed(() => farPlacesAt(labelFont.value))
@@ -3221,7 +3233,7 @@ const edges = computed<ConnectionEdge[]>(() => {
       flowing: faded.value.flowing.has(id),
       // A flow's numbered steps and a communication's messages are the diagram: their labels stay zoomed far out.
       ...((flowView.value || communicationView.value) && { keepLabel: true }),
-      ...routes.value.get(id),
+      ...drawnRoutes.value.get(id),
       ...(hintsHere.value.lines.has(id) && { hints: hintsHere.value.lines.get(id) }),
     },
   }))
@@ -4157,9 +4169,9 @@ const iconLibrary = computed(() => (nodes.value.some((node) => node.data.icons.l
 
 /** The canvas that paints a view's picture (canvas/PaintedCanvas.vue, #105, #119) stands in Vue Flow's place, behind a build flag (lib/displayCanvas.ts). */
 const painted = PaintedCanvas !== undefined
-/** What is seen, and how, for that canvas. */
+/** What is seen, and how, for that canvas: with the lines in sight before all are laid, as the other draws them. */
 const seen = computed(
-  (): CanvasSeen => ({ workspace: workspace.value, view: viewId.value, lens: tagLens.value, notesHidden: notesHidden.value, input: sceneInput, routes: routes.value, frameRoutes: frameRoutes.value, icons: iconLibrary.value }),
+  (): CanvasSeen => ({ workspace: workspace.value, view: viewId.value, lens: tagLens.value, notesHidden: notesHidden.value, input: () => ({ ...sceneInput(), routes: drawnRoutes.value }), routes: drawnRoutes.value, frameRoutes: frameRoutes.value, icons: iconLibrary.value }),
 )
 const iconTold: IconTold = { url: iconPictures.url, title: editorPlatform.iconTitle ?? ((name) => name), ratio: (name) => editorPlatform.iconRatio?.(name) }
 /** What of the picture is chosen beside the cards and the lines, by its piece's id, and what a flow that is played has on and stepping back. */

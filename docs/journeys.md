@@ -6462,6 +6462,7 @@ editor on the latter, but for step 6: the editor leaves the view of a diagram th
    screen drag with one finger and pinch with two.
 3. Press "Zoom out", "Zoom in" and "Fit to screen".
 4. Open a file with 240 cards. Zoom out as far as it goes, then in as far. Search the last card.
+   Open one as large, some joined to the next card but one, and move on while its lines are laid.
 5. Look at the first file in a dark theme.
 6. Open a box whose parts are joined by a line that runs round the part between them, the engine
    that lays it coming late.
@@ -6488,7 +6489,9 @@ editor on the latter, but for step 6: the editor leaves the view of a diagram th
 Expected: the whole diagram is shown, every name on the screen. The view goes with the hand to the
 pixel, whether it starts on the canvas or on a card; the wheel moves it half as far as it turns, and
 with Ctrl it grows about the pointer: what is under it stays there. "Fit to screen" shows it all as
-it opened. A large diagram is read near, and the search brings a card to the middle. The canvas that
+it opened. A large diagram is read near, and the search brings a card to the middle. Its
+lines in sight go round the cards before all the others are laid, those that come in sight too, and
+stay as they are once all are. The canvas that
 paints the diagram has only what is on the screen in the page, and from afar a bar where the
 small print stands, with every name as text; it takes the colours of the theme, but a card of a
 colour of its own stays light with dark ink. The console says nothing. However late the lines are

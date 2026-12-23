@@ -1403,6 +1403,19 @@ Project started 2026-11-03.
   without one runs with one bend (`elbow`). The bar over a selected card takes its first place
   only once they are laid: it keeps clear of the labels of the card's lines, which move when
   they come (the tour's example has 22 cards and 30 lines: its card moved once shown, J63).
+  While the lines of a large diagram are in work, those in sight are laid ahead (2026-12-23,
+  `composables/useLinesInSight.ts`, `lib/linesInSight.ts`): the cards in sight and 400 px around it
+  and the lines between two of them, in a worker of their own ('sight'), so the whole does not wait;
+  one such ask at a time, for what is in sight as it is made. Only where cards times connections
+  are more than 60,000 (`WHOLE_AT_ONCE`: to there all are laid within 0.2 s) and the part is at
+  most half of that. They are only drawn (`drawnRoutes`): a fit, the frames and an export go by
+  `routes`, which has them once all are laid, and `aria-busy` stays until then. A line drawn from
+  an earlier answer, or laid ahead, stays as it is until the whole is there. Then some move, as the
+  lines from out of sight have their say: by more than 25 px of the screen 0 to 2 of 100 on it where
+  most lines join neighbours, 2 to 10 where many cross the diagram, and up to 21 of 100 a little.
+  Before, 9 to 20 of the latter moved, from straight through the cards. A label moves with its line
+  and now and then alone: 0 to 4 of 100 by more than 25 px where most join neighbours, 3 to 16
+  where many cross (measured on 800 to 1,000 cards, 2026-12-23).
   Still on the page: the lines inside a frame that "Arrange" lays once (`linesInsideAt`).
   Measured in Chromium on imported drawings, the longest the page was held: 770 boxes, 230 lines
   in 190 frames 44 s to 2.5 s; 620 boxes 4.7 s to 2.0 s; 1,500 boxes and 1,460 lines 7.5 s to

@@ -122,3 +122,34 @@ it('says on which part of a diagram a press went down, also where that is a butt
   canvas.vm.hold(undefined)
   expect([on('message:m').attributes('transform'), on('stateChange:s').element.style.transform]).toEqual([undefined, ''])
 })
+
+// Kept from the link alone, the browser follows it itself: the page loads, and the diagram is left.
+it.each([
+  ['a pan', undefined],
+  ['a drag', { move: () => {}, drop: () => {}, cancel: () => {} }],
+])('presses nothing where %s ends, a link neither', async (_, grip) => {
+  canvas = mounted([frame], { take: () => grip })
+  await nextTick()
+  const link = document.createElement('a')
+  link.href = '/elsewhere'
+  canvas.get('[data-testid="canvas-pane"]').element.append(link)
+  const said: string[] = []
+  link.addEventListener('click', () => said.push('pressed'))
+  const mouse = (type: string, x: number) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x })
+    link.dispatchEvent(event)
+    return event
+  }
+  mouse('mousedown', 10)
+  mouse('mousemove', 60)
+  mouse('mouseup', 60)
+  expect(mouse('click', 60).defaultPrevented).toBe(true)
+  expect(said).toEqual([])
+  // The next press is one of its own, however soon it comes.
+  mouse('pointerdown', 60)
+  mouse('mousedown', 60)
+  mouse('mouseup', 60)
+  link.addEventListener('click', (event) => event.preventDefault())
+  mouse('click', 60)
+  expect(said).toEqual(['pressed'])
+})

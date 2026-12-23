@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"slices"
 	"sync"
@@ -16,7 +17,7 @@ import (
 
 // Working together by account (J134, #86). Who opens a workspace is in its room here, under
 // /api/workspaces/<id>/live, with everybody else who has it open: a member of the workspace or
-// of its space (store.Role, J133), and nobody else (404). The room says who each one is, as the server knows
+// of its space (store.Role, J133), and nobody else (4404, turnedAway). The room says who each one is, as the server knows
 // them: their user, their name, their role. What a browser says of itself is never asked.
 //
 // The browsers talk to each other directly (WebRTC): the room passes on their handshake, an
@@ -35,7 +36,7 @@ import (
 // characters, a piece passed on four thousand at most (frames.ts in the web app).
 const liveMessageLimit = 64 << 10
 
-// liveGone is how the room closes the socket of somebody who may not be in it any more.
+// liveGone is how the room closes the socket of somebody who may not be in it, or not any more.
 const liveGone = 4404
 
 // liveSeat is somebody in the room, as the server knows them. Colour: the lowest number no
@@ -85,6 +86,9 @@ func (s *server) enterLive(c fiber.Ctx) error {
 		return plain(c, fiber.StatusForbidden, "Origin not allowed.")
 	}
 	workspace, asking, err := s.workspace(c, store.RoleViewer)
+	if errors.Is(err, store.ErrNotFound) {
+		return turnedAway(c)
+	}
 	if err != nil {
 		return err
 	}
@@ -106,6 +110,16 @@ func (s *server) enterLive(c fiber.Ctx) error {
 		},
 		func(conn *socket) { conn.Close(1003, "Text is expected here.") },
 		func() { s.live.leave(r, me) })
+}
+
+// turnedAway lets the connection of somebody signed in come up and closes it at once, with nothing
+// said before: a page never learns why a WebSocket was refused, only why one was closed, and would
+// take the refusal for a network that fails and try again for ever. The store tells a workspace of
+// somebody else and one that is not there apart no more than this does.
+func turnedAway(c fiber.Ctx) error {
+	return upgrade(c, nil, liveMessageLimit,
+		func(conn *socket) { conn.Close(liveGone, "There is no such workspace, or you are no member of it.") },
+		func(*socket, []byte) {}, nil, func() {})
 }
 
 func (l *liveRooms) enter(workspace string, seat liveSeat, conn *socket) (*liveRoom, *liveSeated) {

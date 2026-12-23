@@ -170,8 +170,10 @@ The web app needs it: see "The web app and the server" below.
   session signs in to the server first, as anybody who uses that app; whoever has an agent's
   token reaches that tab and nothing else, for an hour at most.
 - **The room of a workspace** (J134, `api/live.go`, server only: the Worker has no accounts):
-  `/api/workspaces/:id/live` takes a WebSocket of a member (404 for anybody else, 401 signed
-  out, 403 from another site's page). It tells who comes in who they are in the room and who is
+  `/api/workspaces/:id/live` takes a WebSocket of a member (401 signed out, 403 from
+  another site's page). Anybody else who is signed in is let up to its door and told there: the
+  connection comes up and is closed with 4404, nothing before it, the same for a workspace of
+  somebody else and one that is not there. Refused, a page would take it for a network that fails. It tells who comes in who they are in the room and who is
   there (`welcome`: seats with id, user, name, role and a colour number, the lowest free), and
   the others `joined`, `left`, `role` (an owner changed one; taken out, the socket is closed
   with 4404, as for a deleted workspace). It passes on `signal` and `relay` to the seat named,

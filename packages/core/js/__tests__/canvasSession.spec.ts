@@ -15,7 +15,7 @@ import { linesOfView } from '../../../../apps/web/src/scene/lines'
 import { loadLayoutEngine } from '../../../layout/js/index'
 import type { LayoutEngine } from '../../../layout/js/index'
 import { loadCore } from '../index'
-import type { CanvasBox, CardsDropped, CardsHeld, Core, LookStep, SessionLook, SessionRoom } from '../index'
+import type { CanvasBox, CanvasPoint, CardsDropped, CardsHeld, Core, LookStep, SessionLook, SessionRoom } from '../index'
 import { CANVASES, corpusViews, oneOf, seeded, vueFlow } from './canvasWorld'
 import type { Flowing, Random } from './canvasWorld'
 import { clientCounting, coreFitting, coreMeasured } from './coreMeasure'
@@ -79,10 +79,10 @@ function routesOf(random: Random, workspace: Workspace, view: string): Record<st
 
 /** The fewest cases of each kind: a little under half of what ran on 2026-12-23, never lowered. */
 const FITS = { 'a part': 630, 'all of it': 8_000, enclosure: 380, fits: 8_600, frame: 3_000, interaction: 390, sequence: 14, timing: 48, 'with a label to the frame': 360, 'with labels': 1_600 }
-const SESSIONS = { 'a card in a frame selected': 1_500, 'a frameLine let go': 22, 'a frameLine selected': 210, 'a item let go': 83, 'a item selected': 480, 'a line let go': 36, 'a line selected': 440, 'a new card: in sight': 3_400, 'a new card: inside a box': 2_300, 'a new card: out of sight': 3_800, 'a new card: placed by the diagram': 5_500, 'a pull not taken': 4_400, 'a pull on what is not resized': 13_000, 'a pull taken': 14_000, 'a pull: a size as nearby': 930, 'a selection fades': 1_400, 'a step or a selection fades': 380, 'a view opened': 600, 'a view opened again': 520, 'all of the selection gone': 450, 'brought into sight': 570, 'cards selected on both views': 100, 'delete says a card': 6_000, 'delete says a line': 450, 'delete says nothing': 14_000, 'delete says several': 4_300, 'delete: ask': 1_500, 'delete: asks of a flow': 69, 'delete: asks of diagrams': 290, 'delete: asks of parts': 230, 'delete: asks of several': 670, 'delete: asks of steps': 220, 'delete: item': 210, 'delete: leaveOff': 670, 'delete: leaves off some': 190, 'delete: line': 150, 'delete: nothing': 12_000, 'delete: remove': 5_100, 'group of several': 2_300, 'key: addShape': 5_400, 'key: arrange': 870, 'key: closeCard': 150, 'key: closeCorner': 370, 'key: closeIcons': 210, 'key: closeLabel': 130, 'key: comment': 3_400, 'key: commitAhead': 120, 'key: deleteItem': 76, 'key: deleteLine': 490, 'key: deleteSelection': 3_300, 'key: duplicate': 570, 'key: editLine': 240, 'key: goUp': 210, 'key: group': 510, 'key: leaveAhead': 110, 'key: leaveComment': 210, 'key: openCard': 430, 'key: play': 1_400, 'key: redo': 1_900, 'key: search': 2_200, 'key: shortenAhead': 110, 'key: stopAdding': 140, 'key: stopPicking': 210, 'key: typeAhead': 2_500, 'key: undo': 1_200, 'key: whyNoGroup': 59, 'leaveOff of several': 1_300, 'let go: another place too': 4_200, 'let go: as it was': 1_200, 'let go: kept': 2_200, 'let go: not resized': 5_400, 'let go: refused': 610, 'let go: resized': 5_500, 'look add': 1_100, 'look band': 1_100, 'look camera': 1_200, 'look centre': 1_100, 'look clear': 580, 'look fit': 1_100, 'look frameLine': 110, 'look group': 1_100, 'look item': 340, 'look line': 1_100, 'look mark': 1_300, 'look minimap': 5_100, 'look near': 1_100, 'look pan': 1_100, 'look press': 2_300, 'look reveal': 1_100, 'look select': 1_700, 'look touch down': 2_500, 'look touch move': 5_900, 'look touch up': 1_600, 'look wheel': 5_000, 'look zoom': 1_200, 'move of several': 2_100, 'not whole after a fit': 110, 'resize of several': 2_300, 'seen already': 620, 'sessions: a flow in a card': 19, 'sessions: attached': 19, 'sessions: flow': 19, 'sessions: groups': 19, 'sessions: inside a box': 19, 'sessions: interaction': 19, 'sessions: many cards': 19, 'sessions: many views': 19, 'sessions: nested': 17, 'sessions: nested groups': 19, 'sessions: notes': 19, 'sessions: ports': 19, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 19, 'set lens': 1_000, 'set locked': 300, 'set notesHidden': 430, 'set platform': 320, 'set view': 460, 'several cards selected': 3_200, 'some of the selection gone': 190, 'tool add_box': 570, 'tool add_box refused': 29, 'tool delete_boxes': 460, 'tool delete_boxes refused': 110, 'tool delete_fragment': 1, 'tool delete_message': 34, 'tool delete_relationships': 100, 'tool delete_relationships refused': 540, 'tool delete_state_change': 19, 'tool delete_time_constraint': 8, 'tool group_boxes': 100, 'tool group_boxes refused': 110, 'tool leave_off_view': 120, 'tool leave_off_view refused': 170, 'tool move_history': 850, 'tool move_history refused': 350, 'tool open_view': 990, 'tool open_view refused': 97, 'tool tag_box': 240, 'tool tag_box refused': 65, 'whole after a fit': 1_600 }
+const SESSIONS = { 'a card in a frame selected': 1_500, 'a frameLine let go': 22, 'a frameLine selected': 210, 'a item let go': 83, 'a item selected': 480, 'a line let go': 36, 'a line selected': 440, 'a new card: in sight': 3_400, 'a new card: inside a box': 2_300, 'a new card: out of sight': 3_800, 'a new card: placed by the diagram': 5_500, 'a pull not taken': 4_400, 'a pull on what is not resized': 13_000, 'a pull taken': 14_000, 'a pull: a size as nearby': 1_600, 'a selection fades': 1_400, 'a step or a selection fades': 380, 'a view opened': 600, 'a view opened again': 520, 'all of the selection gone': 450, 'brought into sight': 570, 'cards selected on both views': 100, 'delete says a card': 6_000, 'delete says a line': 450, 'delete says nothing': 14_000, 'delete says several': 4_300, 'delete: ask': 1_500, 'delete: asks of a flow': 69, 'delete: asks of diagrams': 290, 'delete: asks of parts': 230, 'delete: asks of several': 670, 'delete: asks of steps': 220, 'delete: item': 210, 'delete: leaveOff': 670, 'delete: leaves off some': 190, 'delete: line': 150, 'delete: nothing': 12_000, 'delete: remove': 5_100, 'group of several': 2_300, 'key: addShape': 5_400, 'key: arrange': 870, 'key: closeCard': 150, 'key: closeCorner': 370, 'key: closeIcons': 210, 'key: closeLabel': 130, 'key: comment': 3_400, 'key: commitAhead': 120, 'key: deleteItem': 76, 'key: deleteLine': 490, 'key: deleteSelection': 3_300, 'key: duplicate': 570, 'key: editLine': 240, 'key: goUp': 210, 'key: group': 510, 'key: leaveAhead': 110, 'key: leaveComment': 210, 'key: openCard': 430, 'key: play': 1_400, 'key: redo': 1_900, 'key: search': 2_200, 'key: shortenAhead': 110, 'key: stopAdding': 140, 'key: stopPicking': 210, 'key: typeAhead': 2_500, 'key: undo': 1_200, 'key: whyNoGroup': 59, 'leaveOff of several': 1_300, 'let go: another place too': 4_200, 'let go: as it was': 1_200, 'let go: kept': 2_200, 'let go: not resized': 5_400, 'let go: refused': 610, 'let go: resized': 5_500, 'look add': 1_100, 'look band': 1_100, 'look camera': 1_200, 'look centre': 1_100, 'look clear': 580, 'look fit': 1_100, 'look frameLine': 110, 'look group': 1_100, 'look item': 340, 'look line': 1_100, 'look mark': 1_300, 'look minimap': 5_100, 'look near': 1_100, 'look pan': 1_100, 'look press': 2_300, 'look reveal': 1_100, 'look select': 1_700, 'look touch down': 2_500, 'look touch move': 5_900, 'look touch up': 1_600, 'look wheel': 5_000, 'look zoom': 1_200, 'move of several': 2_100, 'not whole after a fit': 110, 'resize of several': 2_300, 'seen already': 620, 'sessions: a flow in a card': 19, 'sessions: attached': 19, 'sessions: flow': 19, 'sessions: groups': 19, 'sessions: inside a box': 19, 'sessions: interaction': 19, 'sessions: many cards': 19, 'sessions: many views': 19, 'sessions: nested': 17, 'sessions: nested groups': 19, 'sessions: notes': 19, 'sessions: ports': 19, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 19, 'set lens': 1_000, 'set locked': 300, 'set notesHidden': 430, 'set platform': 320, 'set view': 460, 'several cards selected': 3_200, 'some of the selection gone': 190, 'tool add_box': 570, 'tool add_box refused': 29, 'tool delete_boxes': 460, 'tool delete_boxes refused': 110, 'tool delete_fragment': 1, 'tool delete_message': 34, 'tool delete_relationships': 100, 'tool delete_relationships refused': 540, 'tool delete_state_change': 19, 'tool delete_time_constraint': 8, 'tool group_boxes': 100, 'tool group_boxes refused': 110, 'tool leave_off_view': 120, 'tool leave_off_view refused': 170, 'tool move_history': 850, 'tool move_history refused': 350, 'tool open_view': 990, 'tool open_view refused': 97, 'tool tag_box': 240, 'tool tag_box refused': 65, 'whole after a fit': 1_600 }
 
 /** The same of the sessions that drag cards, on 2026-12-23. */
-const DRAGS = { 'a card in a frame selected': 330, 'a drag of a lifeline': 900, 'a drag of one': 6_200, 'a drag of several': 1_500, 'a drag of what does not move': 3_700, 'a drag: a note over a card': 36, 'a drag: among groups': 1_300, 'a drag: equal gaps': 140, 'a drag: in line': 830, 'a drag: inside a box': 3_200, 'a drag: inside an enclosure': 230, 'a drag: lands elsewhere': 1_200, 'a drag: something along': 660, 'a frameLine let go': 4, 'a frameLine selected': 39, 'a item let go': 27, 'a item selected': 200, 'a line let go': 18, 'a line selected': 190, 'a selection fades': 510, 'a step of cards': 1_300, 'a step of what does not move': 620, 'a step or a selection fades': 140, 'a view opened': 260, 'a view opened again': 110, 'all of the selection gone': 140, 'brought into sight': 180, 'cards selected on both views': 32, 'dropped: a lifeline where it was': 580, 'dropped: as it was': 610, 'dropped: kept': 1_700, 'dropped: lifelineMoved': 92, 'dropped: locked': 940, 'dropped: not moved': 1_500, 'dropped: noteAttached': 10, 'dropped: objectsMoved': 4_200, 'dropped: others glide too': 280, 'dropped: refused': 79, 'dropped: several moved': 780, 'group of several': 750, 'leaveOff of several': 440, 'look add': 370, 'look band': 380, 'look camera': 370, 'look centre': 360, 'look clear': 170, 'look fit': 360, 'look frameLine': 22, 'look group': 390, 'look item': 140, 'look line': 340, 'look near': 390, 'look pan': 350, 'look press': 730, 'look reveal': 360, 'look select': 540, 'look zoom': 380, 'move of several': 720, 'not whole after a fit': 40, 'resize of several': 720, 'seen already': 180, 'sessions: attached': 11, 'sessions: flow': 11, 'sessions: groups': 11, 'sessions: inside a box': 11, 'sessions: interaction': 11, 'sessions: many cards': 11, 'sessions: many views': 11, 'sessions: nested': 11, 'sessions: nested groups': 3, 'sessions: notes': 11, 'sessions: ports': 11, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 11, 'set lens': 350, 'set locked': 90, 'set notesHidden': 140, 'set platform': 94, 'set view': 150, 'several cards selected': 1_000, 'some of the selection gone': 58, 'tool add_box': 180, 'tool add_box refused': 1, 'tool delete_boxes': 160, 'tool delete_boxes refused': 31, 'tool delete_fragment': 1, 'tool delete_message': 6, 'tool delete_relationships': 38, 'tool delete_relationships refused': 170, 'tool delete_state_change': 3, 'tool delete_time_constraint': 1, 'tool group_boxes': 29, 'tool group_boxes refused': 40, 'tool leave_off_view': 35, 'tool leave_off_view refused': 58, 'tool move_history': 270, 'tool move_history refused': 120, 'tool open_view': 320, 'tool open_view refused': 18, 'tool tag_box': 71, 'tool tag_box refused': 12, 'whole after a fit': 500 }
+const DRAGS = { 'a card in a frame selected': 870, 'a drag of a lifeline': 1_400, 'a drag of one': 10_800, 'a drag of several': 2_700, 'a drag of what does not move': 6_500, 'a drag: a note over a card': 110, 'a drag: among groups': 3_100, 'a drag: equal gaps': 230, 'a drag: in line': 1_400, 'a drag: inside a box': 5_000, 'a drag: inside an enclosure': 280, 'a drag: lands elsewhere': 2_200, 'a drag: something along': 1_000, 'a frameLine let go': 6, 'a frameLine selected': 80, 'a item let go': 60, 'a item selected': 350, 'a line let go': 32, 'a line selected': 300, 'a selection fades': 920, 'a step of cards': 2_400, 'a step of what does not move': 1_100, 'a step or a selection fades': 250, 'a view opened': 410, 'a view opened again': 190, 'all of the selection gone': 250, 'brought into sight': 290, 'cards selected on both views': 55, 'dropped: a lifeline where it was': 930, 'dropped: as it was': 1_000, 'dropped: kept': 3_100, 'dropped: lifelineMoved': 150, 'dropped: locked': 1_800, 'dropped: not moved': 2_500, 'dropped: noteAttached': 41, 'dropped: objectsMoved': 7_700, 'dropped: others glide too': 490, 'dropped: refused': 100, 'dropped: several moved': 1_400, 'group of several': 1_400, 'leaveOff of several': 830, 'look add': 670, 'look band': 640, 'look camera': 630, 'look centre': 680, 'look clear': 330, 'look fit': 620, 'look frameLine': 46, 'look group': 670, 'look item': 250, 'look line': 670, 'look near': 650, 'look pan': 660, 'look press': 1_200, 'look reveal': 630, 'look select': 1_000, 'look zoom': 640, 'move of several': 1_300, 'not whole after a fit': 78, 'resize of several': 1_400, 'seen already': 330, 'sessions: a flow in a card': 18, 'sessions: attached': 18, 'sessions: flow': 18, 'sessions: groups': 18, 'sessions: inside a box': 18, 'sessions: interaction': 18, 'sessions: many cards': 18, 'sessions: many views': 18, 'sessions: nested': 16, 'sessions: nested groups': 18, 'sessions: notes': 18, 'sessions: ports': 18, 'sessions: sequence': 7, 'sessions: tags': 1, 'sessions: timing': 18, 'set lens': 610, 'set locked': 170, 'set notesHidden': 260, 'set platform': 170, 'set view': 240, 'several cards selected': 1_900, 'some of the selection gone': 110, 'tool add_box': 330, 'tool add_box refused': 18, 'tool delete_boxes': 290, 'tool delete_boxes refused': 64, 'tool delete_fragment': 3, 'tool delete_message': 19, 'tool delete_relationships': 85, 'tool delete_relationships refused': 300, 'tool delete_state_change': 15, 'tool delete_time_constraint': 4, 'tool group_boxes': 63, 'tool group_boxes refused': 63, 'tool leave_off_view': 72, 'tool leave_off_view refused': 87, 'tool move_history': 510, 'tool move_history refused': 190, 'tool open_view': 540, 'tool open_view refused': 39, 'tool tag_box': 140, 'tool tag_box refused': 34, 'whole after a fit': 830 }
 
 type World = { name: string; workspace: Workspace; view: string }
 
@@ -285,19 +285,19 @@ describe('cards dragged and let go in a session (#119, J23, J26, J27)', () => {
 
   it('go together by one step of the grid, that of the first, and all go back where a frame would run over another card', () => {
     const { sessions } = core
-    const places = { A: { x: 0, y: 0 }, B: { x: 7, y: 300 }, C: { x: 700, y: 0 }, D: { x: 700, y: 1200 } }
+    const places = { A: { x: 0, y: 0 }, B: { x: 7, y: 300 }, C: { x: 700, y: 0 }, D: { x: 700.6, y: 1200 } }
     const handle = sessionOf(places, (ws) => groupCards(ws, ROOT_VIEW_ID, ['A', 'B'], 'Zone'))
     sessions.look(handle, { do: 'select', cards: ['D', 'B'] })
     const drag = { card: 'D', from: { x: 710, y: 1210 }, to: { x: 2110.4, y: 1210 } }
     const held = sessions.drag(handle, drag) as CardsHeld
-    // B at 7 goes to 1400, on the grid; D as far, off it.
-    expect(held).toMatchObject({ cards: [{ card: 'B', at: { x: 1400, y: 300 } }, { card: 'D', at: { x: 2093, y: 1200 } }], frames: { groups: [{ box: { x: -14 } }] } })
+    // B at 7 goes to 1400, on the grid; D as far, off it, to whole pixels.
+    expect(held).toMatchObject({ cards: [{ card: 'B', at: { x: 1400, y: 300 } }, { card: 'D', at: { x: 2094, y: 1200 } }], frames: { groups: [{ box: { x: -14 } }] } })
     expect(held).not.toHaveProperty('lands')
     // Up beside C: the frame of the zone would run over it.
     const over = { ...drag, to: { x: 2110.4, y: 910 } }
     const said = sessions.drop(handle, over, NOON) as CardsDropped
     expect(said).toMatchObject({ moved: false, refused: 'A frame would run over a card that is not in it there, so the cards stay where they were.' })
-    expect(said.glides).toEqual([{ card: 'B', from: { x: 1400, y: 0 }, to: places.B }, { card: 'D', from: { x: 2093, y: 900 }, to: places.D }])
+    expect(said.glides).toEqual([{ card: 'B', from: { x: 1400, y: 0 }, to: places.B }, { card: 'D', from: { x: 2094, y: 900 }, to: places.D }])
     expect(sessions.state(handle).length).toBe(0)
     // Shift and an arrow key: a step, from where the cards are.
     const step = sessions.drop(handle, { card: 'D', by: { x: 0, y: 20 } }, NOON) as CardsDropped
@@ -315,6 +315,73 @@ describe('cards dragged and let go in a session (#119, J23, J26, J27)', () => {
     expect(sessions.state(handle).log).toMatchObject([{ event: { type: 'noteAttached', view: ROOT_VIEW_ID, note: 'Idea', object: 'Shop', to: { x: 0, y: -40 } } }])
     const both = { card: 'Shop', from: { x: 5, y: 5 }, to: { x: 105, y: 45 } }
     expect(sessions.drag(handle, both)).toMatchObject({ cards: [{ card: 'Shop', at: { x: 100, y: 40 } }, { card: 'Idea', at: { x: 100, y: 0 } }] })
+    sessions.free(handle)
+    // Over a card that lies on a larger one it is the smaller's, whichever is drawn first.
+    const over = sessionOf({ Small: { x: 40, y: 40 }, Large: { x: 0, y: 0 }, Idea: { x: 900, y: 0 } }, (ws) => ({ ...ws, views: ws.views.map((view) => ({ ...view, sizes: { Large: { width: 800, height: 600 } } })) }))
+    expect(sessions.drag(over, { card: 'Idea', from: { x: 900, y: 0 }, to: { x: 40, y: 40 } })).toMatchObject({ over: 'Small' })
+    expect(sessions.drag(over, { card: 'Idea', from: { x: 900, y: 0 }, to: { x: 500, y: 400 } })).toMatchObject({ over: 'Large' })
+    sessions.free(over)
+  })
+
+  /** A drag in a session and by the web's rules, which must say the same. */
+  function besideTheWeb(handle: number, card: string, by: CanvasPoint): CardsHeld {
+    const { sessions } = core
+    const model = new LookModel(sessions.shown(handle), labelSize, flow, engine)
+    model.settle(sessions.shown(handle))
+    const from = { x: 0, y: 0 }
+    const held = model.grab(card, from)!
+    const shown = sessions.drag(handle, { card, from, to: by }, client.measure) as CardsHeld
+    expect(shown).toEqual(model.drag(card, held.to(by)))
+    held.letGo(by)
+    return shown
+  }
+
+  it('leave a note on a lifeline behind until it is let go, as the web does', () => {
+    const { sessions } = core
+    const talk = (ws: Workspace) => {
+      let now = applyEvent(ws, { type: 'interactionAdded', view: ROOT_VIEW_ID, name: 'Talk', notation: 'umlSequence' } as WorkspaceEvent)
+      const { id } = now.views.at(-1)!
+      for (const object of ['Shop', 'Bank']) now = applyEvent(now, { type: 'objectPlaced', view: id, object } as WorkspaceEvent)
+      now = addObject(now, id, 'box', 'Reminder', { shape: 'stickyNote' })
+      return applyEvent(now, { type: 'noteAttached', view: id, note: 'Reminder', object: 'Shop', to: { x: 20, y: 20 } } as WorkspaceEvent)
+    }
+    const handle = sessionOf({ Shop: { x: 0, y: 0 }, Bank: { x: 600, y: 0 } }, talk)
+    const view = sessions.state(handle).workspace.views.at(-1)!
+    expect(view.attached).toEqual({ Reminder: 'Shop' })
+    sessions.set(handle, { view: view.id })
+    expect(besideTheWeb(handle, 'Shop', { x: 700, y: 40 }).cards.map(({ card }) => card)).toEqual(['Shop'])
+    sessions.free(handle)
+  })
+
+  it('that hold a part land right beside where they were: the part goes along and is in no way', () => {
+    const { sessions } = core
+    // Two steps right, the frame of the group would run over Other; one is free, where the part stood.
+    const handle = sessionOf({ Car: { x: 0, y: 0 }, Engine: { x: 40, y: 80 }, Other: { x: 460, y: 0 } }, (ws) => ({
+      ...ws,
+      model: { ...ws.model, objects: ws.model.objects.map((object) => (object.id === 'Engine' ? { ...object, parent: 'Car' } : object)) },
+      views: ws.views.map((view) => ({ ...view, notation: 'sysmlInterconnection' as const, sizes: { Car: { width: 400, height: 300 } }, groups: [{ id: 'g', name: 'Zone', members: ['Car'] }] })),
+    }))
+    expect(besideTheWeb(handle, 'Car', { x: 40, y: 0 }).lands).toEqual({ x: 20, y: 0 })
+    sessions.free(handle)
+  })
+
+  it('in the frame of the opened box land where that keeps clear, which no note in it makes larger', () => {
+    const { sessions } = core
+    const shop = (ws: Workspace) => {
+      let now = ensureViewInside(ws, 'Shop')
+      const { id } = now.views.at(-1)!
+      for (const name of ['Cart', 'Prices']) now = addObject(now, id, 'box', name)
+      now = addObject(now, id, 'box', 'Reminder', { shape: 'stickyNote' })
+      // Bank stands under the note, not under the frame.
+      return { ...now, views: now.views.map((view) => (view.id === id ? { ...view, positions: { Cart: { x: 0, y: 0 }, Prices: { x: 400, y: 0 }, Reminder: { x: 0, y: 640 }, Bank: { x: 0, y: 800 } } } : view)) }
+    }
+    const handle = sessionOf({ Shop: { x: 0, y: 0 }, Bank: { x: 600, y: 0 } }, shop)
+    sessions.set(handle, { view: sessions.state(handle).workspace.views.at(-1)!.id })
+    // Free there, but the frame would run over Bank: up to where it does not.
+    const { x, y } = besideTheWeb(handle, 'Prices', { x: 0, y: 760 }).lands!
+    expect(x).toBeGreaterThan(100)
+    expect(y).toBeGreaterThan(300)
+    expect(y).toBeLessThan(700)
     sessions.free(handle)
   })
 

@@ -43,12 +43,12 @@ export CARGO_ENCODED_RUSTFLAGS
 built=target/wasm32-unknown-unknown/release/drillgram_core.wasm
 mkdir -p pkg
 for build in $builds; do
-  # The small one with fewer copies of a function in the places that call it: 5 % less of it for 1 % of its
-  # speed. Not the others, whose drawing and layout live by them. Not among the flags above: cargo
-  # compiles every crate anew when those change, so the builds would do so in turns.
+  # The two a page loads with fewer copies of a function in the places that call it: 5 % less of the small
+  # one for 1 % of its speed, 2 % less of the canvas's, which draws and lays out, at a bound less tight. Not
+  # among the flags above: cargo compiles every crate anew when those change, so the builds would do so in turns.
   case "$build" in
     small) cargo rustc --lib --release --locked --target wasm32-unknown-unknown --no-default-features -- -Cllvm-args=-inline-threshold=10 ;;
-    canvas) cargo build --release --locked --target wasm32-unknown-unknown --no-default-features --features canvas ;;
+    canvas) cargo rustc --lib --release --locked --target wasm32-unknown-unknown --no-default-features --features canvas -- -Cllvm-args=-inline-threshold=25 ;;
     core) cargo build --release --locked --target wasm32-unknown-unknown ;;
   esac
   cp "$built" "pkg/drillgram_$build.wasm"

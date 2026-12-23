@@ -1872,7 +1872,10 @@ with, and some of it is large. In the small build that was 432 of 2,078 kB (90 o
   build's own modules still have some of Rust's, which are as right, only slower.
 - *Copies of a function where it is called.* `bin/build` gives the small build a lower limit for them
   (`-inline-threshold=10`): 92 kB less, 21 with gzip, for 1 % more instructions. At 0 nothing more goes, at 20 it is
-  20 kB more and no faster. The full build keeps the compiler's own limit.
+  20 kB more and no faster. The canvas build has it at 25: 100 kB less, 28 with gzip; a new picture of 1,000
+  cards took 38 to 39 ms instead of 37.5, a fit 8.0 instead of 7.7, a press 0.018 instead of 0.013 (at 10 another
+  80 kB and 21, and the picture 39 to 40). The full build keeps the compiler's own limit. The specs weigh
+  with Node's zlib, which gives up to 1 % more than the `gzip` command: ask them, not the command.
 - *An enum with a tag inside* (`#[serde(tag = …)]`, `flatten`, `untagged`) is kept in a form of
   serde's own first, a third source: 93 kB for the inputs of a log and the operations of a history.
   They are read as one struct of all their fields (`Written` in `workspace_log.rs`, `histories.rs`).

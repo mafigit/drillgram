@@ -38,6 +38,8 @@ export class CoreView {
     const session = place.core.sessions.open({ log: place.log })
     if (typeof session !== 'number') throw new Error(`No session on the log: ${JSON.stringify(session)}`)
     this.session = session
+    // What is done on it is done by who works at the page, not by an agent.
+    place.core.sessions.set(session, { person: true })
     this.measure = pageMeasure(place.core)
   }
 

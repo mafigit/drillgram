@@ -21,7 +21,7 @@ function fakeWorker() {
       answered++
       target.dispatchEvent(new MessageEvent('message', { data }))
     },
-    fail: () => target.dispatchEvent(new Event('error')),
+    fail: (how: 'error' | 'messageerror' = 'error') => target.dispatchEvent(new Event(how)),
   }
   return worker
 }
@@ -235,6 +235,49 @@ describe('routerThrough', () => {
     const again = route(ask(1))
     answerLast()
     expect(await again).toEqual(answerTo(ask(1).request))
+  })
+
+  // Who exports waits for the lines: an ask that nobody answers would hold them for good.
+  it('tells everybody who waits when an answer cannot be read, and starts another worker for the next ask', async () => {
+    const route = routerThrough(start)
+    const sent = route(ask(1))
+    const waiting = route(ask(2))
+    workers[0]!.fail('messageerror')
+    await expect(sent).rejects.toThrow()
+    await expect(waiting).rejects.toThrow()
+    expect(workers[0]!.stopped).toBe(true)
+    const again = route(ask(2))
+    expect(workers).toHaveLength(2)
+    answerLast()
+    expect(await again).toEqual(answerTo(ask(2).request))
+  })
+
+  it('tells who waits when the worker takes no ask, or none starts', async () => {
+    let refuse = false
+    const route = routerThrough(() => {
+      const worker = start()
+      const post = worker.postMessage
+      worker.postMessage = (message) => {
+        if (refuse) throw new Error('cannot be sent')
+        post(message)
+      }
+      return worker
+    })
+    const first = route(ask(1))
+    const waiting = route(ask(2))
+    refuse = true
+    answerLast()
+    expect(await first).toEqual(answerTo(ask(1).request))
+    await expect(waiting).rejects.toThrow('cannot be sent')
+    refuse = false
+    const again = route(ask(2))
+    answerLast()
+    expect(await again).toEqual(answerTo(ask(2).request))
+
+    const none = routerThrough(() => {
+      throw new Error('no worker here')
+    })
+    await expect(none(ask(1))).rejects.toThrow('no worker here')
   })
 
   // Whatever comes when, every ask is settled, no worker has two asks at once, an answer is to

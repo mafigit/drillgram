@@ -93,6 +93,16 @@ describe('useLaying', () => {
     expect(warned).toHaveBeenCalledOnce()
   })
 
+  it('keeps the lines it has and stops saying so where the newest ask is given up', async () => {
+    const { change, shown } = started()
+    await change(() => ['a'])
+    const givenUp = later()
+    await change(givenUp.lay)
+    expect(shown().laying).toBe(true)
+    await givenUp.come(undefined)
+    expect(shown()).toEqual({ laid: ['a'], laying: false })
+  })
+
   it('stops saying so once there is nothing to lay', async () => {
     const { change, shown } = started()
     await change(later().lay)

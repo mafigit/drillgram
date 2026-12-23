@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
+import type { Download } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import { holdLines, largeDiagram } from './support/largeDiagram.ts'
 
 /** Width and height of a PNG, from its header. */
 function pngSize(png: Buffer): { width: number; height: number } {
@@ -88,5 +90,43 @@ test('J5 Export the diagram as PNG, SVG, Mermaid and D2', async ({ editor, conso
   expect(d2Text).toContain('"Customer": "Customer\\n[Person]" {\n  shape: c4-person\n')
   expect(d2Text).toContain('"OnlineShop": "Online Shop\\n[Software System]\\n\\nSells books online" {')
   expect(d2Text).toContain('"Customer" -> "OnlineShop": "Places orders in"\n')
+  expect(consoleErrors).toEqual([])
+})
+
+test('J5 A picture of a large diagram waits until its lines are laid, and shows the diagram as it is then', async ({ page, editor, consoleErrors }) => {
+  const { name, view, workspace } = JSON.parse(largeDiagram(12, 20, { around: true })) as { name: string; view: string; workspace: object }
+  await editor.open()
+  const from = page.url()
+  await editor.importWorkspace(name, [{ id: 'brought', type: 'change', at: '2026-12-23T09:00:00.000Z', event: { type: 'workspaceBrought', workspace } }])
+  await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
+  await editor.cards.first().waitFor()
+  const lines = await holdLines(page)
+  await page.goto(`${page.url()}/view/${view}`)
+  // A browser takes a while over 240 cards.
+  await editor.cards.first().waitFor()
+  await expect.poll(lines.held).toBeGreaterThan(0)
+
+  const saved: string[] = []
+  page.on('download', (download) => saved.push(download.suggestedFilename()))
+  const picture = page.waitForEvent('download', { timeout: 30_000 })
+  await editor.fileMenu(['Export', 'SVG'])
+  // The press shows at once: the button spins, the canvas still says that it lays the lines.
+  await expect(editor.fileButton).toHaveAttribute('aria-busy', 'true')
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+  // A card goes meanwhile, and its lines with it.
+  const { inView } = await editor.cardsShown()
+  const gone = inView[Math.floor(inView.length / 2)]!
+  await editor.delete(gone)
+  await expect(editor.element(gone)).toHaveCount(0)
+  expect(saved).toEqual([])
+  await lines.lay()
+  // The cards and the lines are of one diagram, the one there is once they are laid: an export after that says the same.
+  const text = async (download: Download) => readFile(await download.path(), 'utf8')
+  const first = await text(await picture)
+  expect(first).not.toContain(gone)
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+  await expect(editor.fileButton).toHaveAttribute('aria-busy', 'false')
+  expect(await text(await editor.exportAs('SVG'))).toBe(first)
+  expect(saved).toHaveLength(2)
   expect(consoleErrors).toEqual([])
 })

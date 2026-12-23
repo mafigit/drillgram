@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { loadLayoutEngine } from 'tidy-layout'
 import type { LayoutEngine } from 'tidy-layout'
 import { CARD, ROOT_VIEW_ID, applyEvent, cardSize, emptyWorkspace } from '@drillgram/model'
@@ -156,6 +156,28 @@ describe('a session with no editor (#114)', () => {
     const xmi = await call('export_diagram', { format: 'xmi' })
     // What the view draws goes with the model (#42): each card where it stands.
     expect(xmi['text']).toContain(`modelElement="${shop}"`)
+  })
+
+  it('waits with a picture and with XMI until the lines are laid, not with other text', async () => {
+    const lines: ((here: boolean) => void)[] = []
+    const editor = sessionEditor(openSession(memoryStore(emptyWorkspace())), { ...platform, linesLaid: () => new Promise<boolean>((resolve) => lines.push(resolve)) })
+    const exported: string[] = []
+    const call = async (format: string) => {
+      const answer = await runAgentTool(await parseAgentTool({ name: 'export_diagram', args: { format } }), editor, new AbortController().signal)
+      exported.push(answer['format'] as string)
+    }
+    await call('mermaid')
+    expect([lines.length, exported]).toEqual([0, ['mermaid']])
+    const xmi = call('xmi')
+    await vi.waitFor(() => expect(lines).toHaveLength(1))
+    expect(exported).toEqual(['mermaid'])
+    lines[0]!(true)
+    await xmi
+    expect(exported).toEqual(['mermaid', 'xmi'])
+    const svg = call('svg')
+    await vi.waitFor(() => expect(lines).toHaveLength(2))
+    lines[1]!(false)
+    await expect(svg).rejects.toThrow('Another view was opened while the lines of this one were being laid. Export it again.')
   })
 
   it('refuses to change what a SysML part has from its definition, as the editor does (J152)', async () => {

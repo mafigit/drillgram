@@ -324,6 +324,29 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_says_who_made_the_change_and_by_what() {
+        let first = handle(&open_json("{}"));
+        let event =
+            json!({ "type": "objectAdded", "view": "landscape", "kind": "box", "name": "A" });
+        for said in [
+            json!({ "by": "agent", "who": "Ann" }),
+            json!({ "by": "agent" }),
+            json!({ "who": "Ann" }),
+            json!({}),
+        ] {
+            let mut request =
+                json!({ "handle": first, "op": "change", "id": "e", "at": "t", "event": event });
+            for (key, value) in said.as_object().expect("fields") {
+                request[key] = value.clone();
+            }
+            let answer: Value = serde_json::from_str(&do_json(&request.to_string())).expect("JSON");
+            for key in ["by", "who"] {
+                assert_eq!(answer["entry"].get(key), said.get(key), "{answer}");
+            }
+        }
+    }
+
+    #[test]
     fn a_fork_changes_while_the_one_it_came_from_stays() {
         let first = handle(&open_json("{}"));
         assert!(change(first, "A")["entry"].is_object());

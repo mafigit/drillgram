@@ -544,7 +544,7 @@ fn step(
         "group" => {
             let group: String = o.of("group")?;
             let besides = o.maybe("besides")?.unwrap_or(false);
-            let groups = view.groups.as_deref().unwrap_or_default();
+            let groups = view.groups();
             if groups.iter().any(|one| one.id == group) {
                 selected(cards::group_takes(
                     groups,

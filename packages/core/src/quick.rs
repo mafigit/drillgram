@@ -63,11 +63,87 @@ impl Hasher for Quick {
     }
 }
 
+/// A record asked for ids that mostly come in its own order: each is looked for where the next one
+/// stands, and by its sum only where they part. A pass over the boxes of a workspace asks its largest
+/// view for each of them, with every change.
+pub struct InStep<'a, T> {
+    record: &'a IndexMap<String, T>,
+    next: usize,
+}
+
+impl<'a, T> InStep<'a, T> {
+    pub fn of(record: &'a IndexMap<String, T>) -> InStep<'a, T> {
+        InStep { record, next: 0 }
+    }
+
+    pub fn get(&mut self, id: &str) -> Option<&'a T> {
+        let next = self.record.get_index(self.next);
+        if let Some((_, there)) = next.filter(|(key, _)| *key == id) {
+            self.next += 1;
+            return Some(there);
+        }
+        let (at, _, there) = self.record.get_full(id)?;
+        self.next = at + 1;
+        Some(there)
+    }
+
+    pub fn has(&mut self, id: &str) -> bool {
+        self.get(id).is_some()
+    }
+}
+
+/// Whether two records hold the same, in whatever order, as `==` does it, which takes the sum of
+/// every key: two states of one record mostly have one order.
+pub fn same_record<T: PartialEq>(was: &IndexMap<String, T>, is: &IndexMap<String, T>) -> bool {
+    let mut there = InStep::of(is);
+    was.len() == is.len() && was.iter().all(|(id, one)| there.get(id) == Some(one))
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::hash::BuildHasher;
 
-    use super::HashMap;
+    use super::{HashMap, InStep, IndexMap, same_record};
+
+    /// Every order of every choice of four ids.
+    pub(crate) fn orders() -> Vec<Vec<&'static str>> {
+        let mut all = vec![vec![]];
+        let mut from = 0;
+        while from < all.len() {
+            for id in ["a", "b", "c", "d"] {
+                if !all[from].contains(&id) {
+                    let longer = [&all[from][..], &[id]].concat();
+                    all.push(longer);
+                }
+            }
+            from += 1;
+        }
+        all
+    }
+
+    #[test]
+    fn a_record_asked_in_step_says_what_it_says_asked_by_its_ids() {
+        let record = |ids: &[&str]| -> IndexMap<String, usize> {
+            ids.iter().map(|id| (id.to_string(), id.len())).collect()
+        };
+        let all = orders();
+        assert_eq!(all.len(), 65);
+        for one in &all {
+            let is = record(one);
+            for other in &all {
+                let mut asked = InStep::of(&is);
+                for id in other {
+                    assert_eq!(asked.get(id), is.get(*id), "{id} of {one:?}, {other:?}");
+                }
+                assert_eq!(same_record(&is, &record(other)), is == record(other));
+            }
+            let mut changed = is.clone();
+            if let Some(last) = changed.values_mut().next_back() {
+                *last += 1;
+                assert!(!same_record(&is, &changed));
+            }
+        }
+    }
 
     /// The most keys that share one place of a table twice as large as there are keys, and the most
     /// that share what a table tells the keys of a place apart by (hashbrown: the highest 7 bits).

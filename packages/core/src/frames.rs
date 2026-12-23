@@ -5,6 +5,8 @@
 //! views inside a box, which the gate keeps out (`plain` in events.rs).
 
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use serde_json::Value;
 
@@ -18,7 +20,7 @@ use crate::event::{Applied, NotApplied};
 use crate::js::{self, hypot, round, trim};
 use crate::model::{ModelObject, Point, Size, View, ViewGroup, Workspace};
 use crate::opened;
-use crate::quick::{HashMap, HashSet, IndexMap};
+use crate::quick::{HashMap, HashSet, InStep, IndexMap, same_record};
 use crate::shared::Shared;
 
 /// Room a frame of a group takes around its cards: at the sides, above for its name, under them.
@@ -126,7 +128,7 @@ pub fn sticky_notes(ws: &Workspace) -> HashSet<String> {
 }
 
 fn groups_of(view: &View) -> &[ViewGroup] {
-    view.groups.as_deref().unwrap_or(&[])
+    view.groups()
 }
 
 /// The frame of each group of a view, by its id (`frameBoxes`), around its cards and the frames
@@ -254,25 +256,34 @@ pub fn cards_within(groups: &[ViewGroup], id: &str) -> Vec<String> {
 
 /// The frames each card stands in, at any depth (`framesAround`): `cards_within` asked from the card.
 struct Nesting<'a> {
-    own: HashMap<&'a str, Vec<&'a str>>,
+    own: HashMap<&'a str, &'a str>,
+    /// The frames a card stands in itself beside the first: a saved view may say so.
+    besides: Vec<(&'a str, &'a str)>,
     above: HashMap<&'a str, Vec<&'a str>>,
 }
 
 impl<'a> Nesting<'a> {
     fn of(groups: &'a [ViewGroup]) -> Nesting<'a> {
-        let (mut own, mut above) = (HashMap::default(), HashMap::default());
+        let cards = groups.iter().map(|group| group.members.len()).sum();
+        let mut own = HashMap::with_capacity_and_hasher(cards, Default::default());
+        let (mut besides, mut above) = (Vec::new(), HashMap::default());
         for group in groups {
             crate::work::did(1 + group.members.len());
             for id in &group.members {
-                let frames: &mut Vec<&str> = own.entry(id.as_str()).or_default();
-                frames.push(&group.id);
+                if *own.entry(id.as_str()).or_insert(group.id.as_str()) != group.id {
+                    besides.push((id.as_str(), group.id.as_str()));
+                }
             }
             if let Some(parent) = &group.parent {
                 let frames: &mut Vec<&str> = above.entry(group.id.as_str()).or_default();
                 frames.push(parent);
             }
         }
-        Nesting { own, above }
+        Nesting {
+            own,
+            besides,
+            above,
+        }
     }
 
     /// Whether a card stands in any frame.
@@ -280,9 +291,19 @@ impl<'a> Nesting<'a> {
         self.own.contains_key(id)
     }
 
+    /// The first frame a card stands in itself.
+    fn frame(&self, id: &str) -> Option<&'a str> {
+        self.own.get(id).copied()
+    }
+
     fn around(&self, id: &str) -> Vec<&'a str> {
+        let mut left: Vec<&str> = self.frame(id).into_iter().collect();
+        if left.is_empty() {
+            return left;
+        }
+        let besides = self.besides.iter().filter(|(card, _)| *card == id);
+        left.extend(besides.map(|(_, frame)| frame));
         let mut found: Vec<&str> = Vec::new();
-        let mut left = self.own.get(id).cloned().unwrap_or_default();
         while let Some(frame) = left.pop() {
             crate::work::did(1);
             if !found.contains(&frame) {
@@ -314,31 +335,80 @@ fn cards_in_the_way(view: &View) -> Vec<Card<'_>> {
         .collect()
 }
 
+/// The cards of a view that are not where they stood on it before, of another size, new or stuck on
+/// one or no more (`elsewhere`), in its order; none where every card is as it was. `gone`: those that
+/// went. Both views are gone through side by side: a change leaves the order as it is, and looks a card
+/// up only where they part.
+struct Elsewhere<'a> {
+    cards: Vec<&'a str>,
+    gone: Vec<&'a str>,
+}
+
+impl<'a> Elsewhere<'a> {
+    fn between(was: &'a View, is: &'a View) -> Elsewhere<'a> {
+        let (mut cards, mut gone) = (Vec::new(), Vec::new());
+        let sizes = was.sizes != is.sizes;
+        let attached = was.attached != is.attached;
+        if is.positions.same(&was.positions) && !sizes && !attached {
+            return Elsewhere { cards, gone };
+        }
+        crate::work::did(is.positions.len());
+        let (mut stayed, mut before) = (0, InStep::of(&was.positions));
+        for (id, place) in &is.positions {
+            let stood = before.get(id);
+            stayed += usize::from(stood.is_some());
+            let as_it_was = stood == Some(place)
+                && (!sizes || card_size(was, id) == card_size(is, id))
+                && (!attached || is_attached(was, id) == is_attached(is, id));
+            if !as_it_was {
+                cards.push(id.as_str());
+            }
+        }
+        if stayed < was.positions.len() {
+            let went = was.positions.keys().filter(|id| !is_placed(is, id));
+            gone.extend(went.map(String::as_str));
+        }
+        Elsewhere { cards, gone }
+    }
+
+    /// Whether one of them stands in a frame: no other can make one another.
+    fn any_framed(&self, nesting: &Nesting) -> bool {
+        let mut all = self.cards.iter().chain(&self.gone);
+        all.any(|id| nesting.is_framed(id))
+    }
+}
+
+/// The frames of the groups of a view, shared where cards went elsewhere that stand in none.
+type Boxes<'a> = Rc<IndexMap<&'a str, Rect>>;
+
 /// Where the cards and the frames of a view were before a change.
 struct Before<'a> {
-    cards: HashMap<&'a str, Rect>,
-    frames: IndexMap<&'a str, Rect>,
-    nesting: Nesting<'a>,
-    /// Whether its frames held other cards or frames than after it.
-    regrouped: bool,
+    view: &'a View,
+    frames: Boxes<'a>,
+    /// The frames each card stood in, where they held other cards or frames than after it.
+    regrouped: Option<Nesting<'a>>,
 }
 
 impl<'a> Before<'a> {
-    fn of(view: &'a View, notes: &HashSet<String>, groups_after: &[ViewGroup]) -> Before<'a> {
-        let cards = cards_in_the_way(view);
+    fn of(view: &'a View, notes: &HashSet<String>, after: &View) -> Before<'a> {
+        let as_they_were = view.groups == after.groups || groups_of(view) == groups_of(after);
         Before {
-            cards: cards.iter().map(|card| (card.id, card.at)).collect(),
-            frames: frame_boxes(view, notes),
-            nesting: Nesting::of(groups_of(view)),
-            regrouped: groups_of(view) != groups_after,
+            view,
+            frames: Rc::new(frame_boxes(view, notes)),
+            regrouped: (!as_they_were).then(|| Nesting::of(groups_of(view))),
         }
     }
 
-    /// Whether a card was in the way of a frame it did not stand in.
-    fn stood(&self, group: &str, id: &str) -> bool {
-        let there = self.cards.get(id).zip(self.frames.get(group));
-        there.is_some_and(|(card, frame)| !clear_of(*card, *frame))
-            && !self.nesting.around(id).contains(&group)
+    /// Whether a card was in the way of a frame it did not stand in; `now`: the frames it stands in
+    /// after the change.
+    fn stood(&self, group: &str, id: &str, now: &Nesting) -> bool {
+        let there = is_placed(self.view, id) && !is_attached(self.view, id);
+        there
+            && (self.frames.get(group))
+                .is_some_and(|frame| !clear_of(card_box(self.view, id), *frame))
+            && !(self.regrouped.as_ref().unwrap_or(now))
+                .around(id)
+                .contains(&group)
     }
 }
 
@@ -346,58 +416,92 @@ impl<'a> Before<'a> {
 /// do not stand in that were not in its way before (`comeIntoFrames`). A frame that is where it was
 /// can only have got a card that is elsewhere, or that left the frame: most changes are to one card
 /// and to the frames around it, and every frame against every card made each of them slow (#119).
-struct Framed<'a, 'b> {
-    before: Option<&'b Before<'b>>,
-    nesting: &'b Nesting<'a>,
+struct Framed<'a> {
+    before: Option<&'a Before<'a>>,
+    nesting: &'a Nesting<'a>,
+    /// The view, as it is now.
+    on: View,
     cards: Vec<Card<'a>>,
-    frames: IndexMap<&'a str, Rect>,
+    frames: Boxes<'a>,
     /// The cards that are elsewhere, of another size, new or in fewer frames than before.
     changed: Vec<Card<'a>>,
 }
 
-impl<'a, 'b> Framed<'a, 'b> {
+impl<'a> Framed<'a> {
     fn of(
         view: &'a View,
         notes: &HashSet<String>,
-        nesting: &'b Nesting<'a>,
-        before: Option<&'b Before<'b>>,
-    ) -> Framed<'a, 'b> {
+        nesting: &'a Nesting<'a>,
+        before: Option<&'a Before<'a>>,
+    ) -> Framed<'a> {
         let mut framed = Framed {
             before,
             nesting,
+            on: view.clone(),
             cards: cards_in_the_way(view),
-            frames: frame_boxes(view, notes),
+            frames: Default::default(),
             changed: Vec::new(),
         };
-        framed.changed = framed.compared();
+        let Some(before) = before else {
+            framed.frames = Rc::new(frame_boxes(view, notes));
+            framed.changed = framed.cards.clone();
+            return framed;
+        };
+        let elsewhere = Elsewhere::between(before.view, view);
+        // Where no card that stands in a frame is elsewhere, and the frames hold what they held,
+        // they are where they were.
+        framed.frames = if before.regrouped.is_some() || elsewhere.any_framed(nesting) {
+            Rc::new(frame_boxes(view, notes))
+        } else {
+            before.frames.clone()
+        };
+        framed.changed = framed.compared(before, &elsewhere);
         framed
     }
 
-    fn compared(&self) -> Vec<Card<'a>> {
-        let Some(before) = self.before else {
-            return self.cards.clone();
-        };
-        let left_a_frame = |id: &str| {
-            let now = self.nesting.around(id);
-            let was = before.nesting.around(id);
-            was.iter().any(|group| !now.contains(group))
+    /// Of cards elsewhere than before the change those in the way, and those that left a frame.
+    fn compared(&self, before: &Before, elsewhere: &Elsewhere) -> Vec<Card<'a>> {
+        let changed = self.at_places_of(&elsewhere.cards).map(|at| self.cards[at]);
+        let Some(nesting) = &before.regrouped else {
+            return changed.collect();
         };
         crate::work::did(self.cards.len());
-        let changed = |card: &&Card| {
-            before.cards.get(card.id) != Some(&card.at)
-                || (before.regrouped && left_a_frame(card.id))
+        let left_a_frame = |id: &str| {
+            let (was, now) = (nesting.around(id), self.nesting.around(id));
+            was.iter().any(|group| !now.contains(group))
         };
-        self.cards.iter().filter(changed).copied().collect()
+        let moved: HashSet<&str> = changed.map(|card| card.id).collect();
+        let changed_too = |card: &&Card| moved.contains(card.id) || left_a_frame(card.id);
+        self.cards.iter().filter(changed_too).copied().collect()
+    }
+
+    /// Where among the cards those of some ids stand that are in the way, the ids in the view's order.
+    fn at_places_of(&self, ids: &[&str]) -> impl Iterator<Item = usize> {
+        let mut from = 0;
+        let in_the_way = ids.iter().filter(|id| !is_attached(&self.on, id));
+        in_the_way.filter_map(move |id| {
+            let at = from + self.cards[from..].iter().position(|card| card.id == *id)?;
+            from = at + 1;
+            Some(at)
+        })
     }
 
     /// Cards moved to where they are on a view now, one that is this one else.
     fn moved(&mut self, view: &View, groups: &'a [ViewGroup], notes: &HashSet<String>) {
-        crate::work::did(self.cards.len());
-        for card in &mut self.cards {
-            card.at = rect(view.positions[card.id], card.at.size());
+        let on = std::mem::replace(&mut self.on, view.clone());
+        let elsewhere = Elsewhere::between(&on, view);
+        let places: Vec<usize> = self.at_places_of(&elsewhere.cards).collect();
+        for at in places {
+            let card = &mut self.cards[at];
+            card.at = card_box(view, card.id);
         }
-        self.frames = frame_boxes_in(view, groups, notes);
-        self.changed = self.compared();
+        if elsewhere.any_framed(self.nesting) {
+            self.frames = Rc::new(frame_boxes_in(view, groups, notes));
+        }
+        self.changed = match self.before {
+            Some(before) => self.compared(before, &Elsewhere::between(before.view, view)),
+            None => self.cards.clone(),
+        };
     }
 
     /// What came into the way of the frame of a group, in the view's order.
@@ -427,7 +531,7 @@ impl<'a, 'b> Framed<'a, 'b> {
                 && !self.nesting.around(card.id).contains(&group)
                 && !self
                     .before
-                    .is_some_and(|before| before.stood(group, card.id))
+                    .is_some_and(|before| before.stood(group, card.id, self.nesting))
         })
     }
 }
@@ -444,7 +548,7 @@ pub(crate) fn group_frames_stay_clear(
     if groups.is_empty() {
         return true;
     }
-    let before = Before::of(view, notes, groups);
+    let before = Before::of(view, notes, changed);
     let nesting = Nesting::of(groups);
     let now = Framed::of(changed, notes, &nesting, Some(&before));
     groups.iter().all(|group| now.come(&group.id).is_empty())
@@ -492,7 +596,7 @@ pub(crate) fn groups_kept_clear<'a>(
         })
         .collect();
     let moving: Vec<&ViewGroup> = groups.iter().filter(around).collect();
-    let frames_with = std::rc::Rc::new(move |at: Point| {
+    let frames_with = Rc::new(move |at: Point| {
         frames_of(moving.iter().copied(), |group| {
             let (still, holds) = &held[group.id.as_str()];
             let mut boxes = still.clone();
@@ -542,7 +646,7 @@ pub(crate) fn outermost(boxes: Vec<Rect>) -> Vec<Rect> {
 /// A view with these groups; without the key when there are none (`withGroups`).
 pub(crate) fn with_groups(view: &View, groups: Vec<ViewGroup>) -> View {
     let mut out = view.clone();
-    out.groups = (!groups.is_empty()).then_some(groups);
+    out.groups = (!groups.is_empty()).then(|| groups.into());
     out
 }
 
@@ -748,10 +852,7 @@ pub fn group_cards<'a>(
     let homes_of = wrapped
         .iter()
         .map(|g| g.parent.clone())
-        .chain(loose.iter().map(|id| {
-            let frames = nesting.own.get(id.as_str());
-            frames.map(|frames| frames[0].to_string())
-        }));
+        .chain(loose.iter().map(|id| nesting.frame(id).map(str::to_string)));
     for home in homes_of {
         if !homes.contains(&home) {
             homes.push(home);
@@ -961,9 +1062,17 @@ fn moved_out(
         b.y + b.height / 2.0 - middle
     };
     // Those still to go are in nobody's way.
-    let leaving: HashSet<&str> = ids.iter().copied().collect();
+    let few = ids.len() <= 8;
+    let many: HashSet<&str> = ids.iter().copied().filter(|_| !few).collect();
+    let leaving = |id: &str| {
+        if few {
+            ids.contains(&id)
+        } else {
+            many.contains(id)
+        }
+    };
     let mut others: Vec<Rect> = (cards_in_the_way(view).iter())
-        .filter(|card| !leaving.contains(card.id))
+        .filter(|card| !leaving(card.id))
         .map(|card| card.at)
         .collect();
     let mut order: Vec<&str> = ids.to_vec();
@@ -1018,7 +1127,7 @@ fn gathered_to<'a>(
     view: &View,
     groups: &'a [ViewGroup],
     group: &'a ViewGroup,
-    now: &Framed<'a, '_>,
+    now: &Framed<'a>,
     notes: &HashSet<String>,
     taken: &dyn Fn(&str) -> bool,
 ) -> Option<(&'a str, Point)> {
@@ -1130,6 +1239,11 @@ fn holding_out<'a>(members: &[Card<'a>]) -> Vec<&'a str> {
     found
 }
 
+/// Whether every card of a view is where it is on another that is the same but for that.
+fn in_place(view: &View, other: &View) -> bool {
+    view.positions.same(&other.positions) || same_record(&view.positions, &other.positions)
+}
+
 /// A view (`view`, `was` before the change) with what its frames came over moved out
 /// (`clearedFrames`); `ws` is the workspace with the views cleared before it.
 fn cleared_frames(
@@ -1140,8 +1254,14 @@ fn cleared_frames(
 ) -> Applied<Option<View>> {
     // Of no card but those of the view is asked whether it is a sticky note. One that went from it may
     // be gone altogether, and a box that is not there is looked for in full: all notes are found then.
-    let went = |was: &View| was.positions.keys().any(|id| !is_placed(view, id));
-    let notes: HashSet<String> = if was.is_some_and(went) {
+    // So they are for a view that shows a good part of all boxes: looking at each is less than looking
+    // up those.
+    let went = |was: &View| {
+        let mut left = InStep::of(&view.positions);
+        was.positions.keys().any(|id| !left.has(id))
+    };
+    let many = view.positions.len() > ws.model.objects.len() / 8;
+    let notes: HashSet<String> = if many || was.is_some_and(went) {
         sticky_notes(ws)
     } else {
         let cards = view.positions.keys();
@@ -1171,6 +1291,7 @@ fn cleared_frames(
     let nesting = Nesting::of(groups);
     // The frames a card keeps out of on its way out (`framesBut`): the opened box's, the boundary
     // around it, and each frame of a group it is not in.
+    let known: RefCell<Option<(View, Boxes)>> = RefCell::default();
     let blocked = |on: &View, id: &str| {
         let mut frames = if on.scope.is_some() {
             opened::opened_frames_but(&opened::with_view(ws, on), on, id)
@@ -1178,19 +1299,22 @@ fn cleared_frames(
             Vec::new()
         };
         let around = nesting.around(id);
-        let others = frame_boxes(on, &notes).into_iter();
-        frames.extend(
-            others
-                .filter(|(g, _)| !around.contains(g))
-                .map(|(_, frame)| frame),
-        );
+        // Asked for one card after the other: mostly none of those moved makes a frame another.
+        let mut known = known.borrow_mut();
+        let boxes = match known.take() {
+            Some((was, boxes)) if !Elsewhere::between(&was, on).any_framed(&nesting) => boxes,
+            _ => Rc::new(frame_boxes_in(on, groups, &notes)),
+        };
+        let others = boxes.iter().filter(|(g, _)| !around.contains(*g));
+        frames.extend(others.map(|(_, frame)| *frame));
+        *known = Some((on.clone(), boxes));
         frames
     };
     let mut next = view.clone();
     // The frame of the opened box first, then the boundary around it, which holds the frame.
     for boundary in if opened { &[false, true][..] } else { &[][..] } {
         // The workspace has the view as it is until a card of it went elsewhere.
-        let now = if next == *view {
+        let now = if in_place(&next, view) {
             Cow::Borrowed(ws)
         } else {
             Cow::Owned(opened::with_view(ws, &next))
@@ -1211,9 +1335,9 @@ fn cleared_frames(
     // another frame would take that frame along: a card of this one that stands apart goes to the
     // others first.
     if !groups.is_empty() {
-        let before = was.map(|w| Before::of(w, &notes, groups));
+        let before = was.map(|w| Before::of(w, &notes, view));
         let mut now = Framed::of(view, &notes, &nesting, before.as_ref());
-        if next != *view {
+        if !in_place(&next, view) {
             now.moved(&next, groups, &notes);
         }
         for group in groups {
@@ -1228,12 +1352,13 @@ fn cleared_frames(
             let mut out: Vec<&str> = now.come(&group.id).iter().map(|card| card.id).collect();
             out.retain(|id| !notes.contains(*id) && !taken(id));
             if !out.is_empty() {
+                known.replace(Some((next.clone(), now.frames.clone())));
                 next = moved_out(&next, &out, now.frames[group.id.as_str()], &blocked);
                 now.moved(&next, groups, &notes);
             }
         }
     }
-    Ok((next != *view).then_some(next))
+    Ok((!in_place(&next, view)).then_some(next))
 }
 
 /// Whether an object is the same to the frames of every view (`sameToFrames`): they go around
@@ -1302,7 +1427,7 @@ fn same_frames(was: &View, is: &View) -> bool {
         )
         && flow.is_some() == is.flow.is_some()
         && (attached, sizes, groups) == (&is.attached, &is.sizes, &is.groups)
-        && *positions == is.positions
+        && (positions.same(&is.positions) || same_record(positions, &is.positions))
 }
 
 /// The objects that are other ones to frames after a change, that came with it or went with it.
@@ -1765,6 +1890,60 @@ pub(crate) mod tests {
                 .map(|(part, _)| part)
                 .collect();
             assert_eq!(made, [changed], "{event}");
+        }
+    }
+
+    #[test]
+    fn a_card_is_elsewhere_that_was_moved_made_larger_stuck_on_one_or_is_new() {
+        let view = |cards: Value| -> View {
+            let mut view = json!({ "id": "landscape", "positions": {}, "connections": [], "sizes": {}, "attached": {} });
+            for (id, [x, width, on]) in
+                serde_json::from_value::<IndexMap<String, [i32; 3]>>(cards).expect("cards")
+            {
+                view["positions"][&id] = json!({ "x": x, "y": 0 });
+                if width != 0 {
+                    view["sizes"][&id] = json!({ "width": width, "height": 100 });
+                }
+                if on != 0 {
+                    view["attached"][&id] = json!("a");
+                }
+            }
+            serde_json::from_value(view).expect("a view")
+        };
+        let was = view(json!({ "a": [0, 0, 0], "b": [1, 300, 0], "c": [2, 0, 1], "d": [3, 0, 0] }));
+        for (is, cards, gone) in [
+            (
+                json!({ "a": [0, 0, 0], "b": [1, 300, 0], "c": [2, 0, 1], "d": [3, 0, 0] }),
+                "",
+                "",
+            ),
+            (
+                json!({ "a": [9, 0, 0], "b": [1, 300, 0], "c": [2, 0, 1], "d": [9, 0, 0] }),
+                "ad",
+                "",
+            ),
+            (
+                json!({ "a": [0, 300, 0], "b": [1, 0, 0], "c": [2, 0, 0], "d": [3, 0, 1] }),
+                "abcd",
+                "",
+            ),
+            (
+                json!({ "d": [3, 0, 0], "c": [2, 0, 1], "b": [1, 300, 0], "a": [0, 0, 0] }),
+                "",
+                "",
+            ),
+            (
+                json!({ "a": [0, 0, 0], "e": [1, 0, 0], "d": [3, 0, 0] }),
+                "e",
+                "bc",
+            ),
+        ] {
+            let is = view(is);
+            let elsewhere = Elsewhere::between(&was, &is);
+            assert_eq!(
+                (&*elsewhere.cards.concat(), &*elsewhere.gone.concat()),
+                (cards, gone)
+            );
         }
     }
 

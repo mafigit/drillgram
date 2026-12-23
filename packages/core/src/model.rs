@@ -42,8 +42,8 @@ pub struct Workspace {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Model {
-    pub objects: Vec<Shared<ModelObject>>,
-    pub connections: Vec<Shared<Connection>>,
+    pub objects: Shared<Vec<Shared<ModelObject>>>,
+    pub connections: Shared<Vec<Shared<Connection>>>,
     /// Where the objects stand in the list, by their ids (`Model::object`).
     #[serde(skip)]
     pub places: Places,
@@ -277,18 +277,18 @@ pub struct View {
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
-    pub positions: Record<Point>,
-    pub connections: Vec<String>,
+    pub positions: Shared<Record<Point>>,
+    pub connections: Shared<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sizes: Option<Record<Size>>,
+    pub sizes: Option<Shared<Record<Size>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub groups: Option<Vec<ViewGroup>>,
+    pub groups: Option<Shared<Vec<ViewGroup>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deployed: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub around: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attached: Option<Record<String>>,
+    pub attached: Option<Shared<Record<String>>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<Flow>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -407,14 +407,19 @@ impl Workspace {
 }
 
 impl View {
+    /// The frames on it.
+    pub fn groups(&self) -> &[ViewGroup] {
+        self.groups.as_ref().map_or(&[], |groups| groups)
+    }
+
     /// A view with nothing on it.
     pub fn new(id: &str) -> View {
         View {
             id: id.to_string(),
             name: None,
             scope: None,
-            positions: Record::default(),
-            connections: Vec::new(),
+            positions: Record::default().into(),
+            connections: Vec::new().into(),
             sizes: None,
             groups: None,
             deployed: None,

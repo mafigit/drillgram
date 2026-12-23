@@ -336,7 +336,16 @@ impl History {
         self.cut(kept);
         self.push(entry, state);
         if self.log.len() > MAX_LOG {
-            let base = self.shared(1);
+            let (_, before) = self.kept.remove(0);
+            let base = match self.kept.first() {
+                Some((1, next)) => next.clone(),
+                // Made of the one before, which nobody asks for again, and not of a copy of it.
+                _ => {
+                    let mut next = Arc::unwrap_or_clone(before);
+                    self.on(&mut next, 0);
+                    Arc::new(next)
+                }
+            };
             if self.first_step() == 0 {
                 self.drop_step();
             }

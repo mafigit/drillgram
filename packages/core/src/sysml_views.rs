@@ -697,7 +697,7 @@ pub(crate) fn with_sysml_views(
             name: one.get("name").and_then(Value::as_str).map(str::to_string),
             scope: at,
             positions: Default::default(),
-            connections: Vec::new(),
+            connections: Default::default(),
             sizes: None,
             groups: None,
             deployed: None,

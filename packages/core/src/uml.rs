@@ -476,7 +476,7 @@ pub fn with_ports(
             != Some(owner)
         {
             attached
-                .get_or_insert_with(Record::default)
+                .get_or_insert_default()
                 .insert(port.id.clone(), owner.to_string());
             attached_changed = true;
         }
@@ -669,7 +669,7 @@ pub fn add_port<'a>(
     view.positions.insert(made_id.clone(), place);
     if !framed {
         view.attached
-            .get_or_insert_with(Record::default)
+            .get_or_insert_default()
             .insert(made_id, owner_id.to_string());
     }
     boxes::replace_view(&mut added, view);

@@ -351,7 +351,7 @@ fn iot_owned(ws: &Workspace) -> Option<String> {
 /// `platformFrames`: the frames on Ride Platform's view, as it is drawn.
 fn platform_frames(ws: &Workspace, platform: &str) -> Applied<Vec<ViewGroup>> {
     let view = opened(ws, &inside(platform))?;
-    Ok(view.and_then(|v| v.groups).unwrap_or_default())
+    Ok(view.map_or_else(Vec::new, |v| v.groups().to_vec()))
 }
 
 /// `framed`: the IoT team's parts in a frame.

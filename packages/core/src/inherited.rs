@@ -367,8 +367,8 @@ pub fn kept_inherited_features(before: &Workspace, after: Workspace) -> Applied<
     }
 
     let mut result = after.clone();
-    result.model.objects = kept.clone();
-    result.model.connections = connections;
+    result.model.objects = kept.clone().into();
+    result.model.connections = connections.into();
     // What went goes from every view, and with it the views inside it.
     if !gone.is_empty() {
         let kept_ids: HashSet<&str> = kept.iter().map(|o| o.id.as_str()).collect();
@@ -719,7 +719,7 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
                     && !new_notation)
         };
         let shows_cards = |one: &View| one.flow.is_none() && one.interaction.is_none();
-        let grown = |sizes: &mut Cow<'_, Option<Record<Size>>>, id: &str, size: Size| {
+        let grown = |sizes: &mut Cow<'_, Option<Shared<Record<Size>>>>, id: &str, size: Size| {
             let now = sizes.as_ref().as_ref().and_then(|s| s.get(id)).copied();
             if now.is_some_and(|now| now.width >= size.width && now.height >= size.height) {
                 return;
@@ -730,7 +730,7 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
             };
             sizes
                 .to_mut()
-                .get_or_insert_with(IndexMap::default)
+                .get_or_insert_default()
                 .insert(id.to_string(), wider);
         };
         for object in &after.model.objects {
@@ -806,7 +806,7 @@ fn shown_view(before: &Workspace, after: &Workspace, view: &View) -> Applied<Opt
                     );
                     sizes
                         .to_mut()
-                        .get_or_insert_with(IndexMap::default)
+                        .get_or_insert_default()
                         .insert(port.id.clone(), boxes::card_size(shown_at, &m.id));
                     grown(&mut sizes, parent, boxes::card_size(shown_at, owner));
                     break;

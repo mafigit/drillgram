@@ -12,7 +12,7 @@ use crate::model::{
 };
 use crate::quick::IndexMap;
 use crate::shared::Shared;
-use crate::workspace_change::{Alike, json, stretch};
+use crate::workspace_change::{Alike, json, stretch, stretch_of};
 
 /// Which of the two states is made.
 #[derive(Clone, Copy, PartialEq)]
@@ -70,19 +70,46 @@ impl<T: Alike + Clone> Listed<T> {
 /// How two records differ, their order told too: the entries as a list.
 struct Recorded<T>(Listed<(String, T)>);
 
-fn entries<T: Clone>(record: &IndexMap<String, T>) -> Vec<(String, T)> {
-    record.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
-}
-
 impl<T: Alike + Clone> Recorded<T> {
     fn between(was: &IndexMap<String, T>, now: &IndexMap<String, T>) -> Option<Recorded<T>> {
-        Listed::between(&entries(was), &entries(now)).map(Recorded)
+        let entry = |all: &IndexMap<String, T>, at: usize| {
+            let (id, one) = all.get_index(at).expect("an entry of the record");
+            (id.clone(), one.clone())
+        };
+        let alike = |a: usize, b: usize| {
+            let (was, now) = (was.get_index(a), now.get_index(b));
+            was.zip(now)
+                .is_some_and(|((a, was), (b, now))| a == b && was.alike(now))
+        };
+        let (from, was_to, now_to) = stretch_of(was.len(), now.len(), alike)?;
+        let stretch = Pair {
+            was: (from..was_to).map(|at| entry(was, at)).collect(),
+            now: (from..now_to).map(|at| entry(now, at)).collect(),
+        };
+        Some(Recorded(Listed { from, stretch }))
     }
 
     fn make(&self, record: &mut IndexMap<String, T>, way: Way) {
-        let mut list: Vec<(String, T)> = std::mem::take(record).into_iter().collect();
-        self.0.make(&mut list, way);
-        record.extend(list);
+        let Listed { from, stretch } = &self.0;
+        let (there, put) = match way {
+            Way::Back => (&stretch.now, &stretch.was),
+            Way::On => (&stretch.was, &stretch.now),
+        };
+        // Mostly a card went elsewhere, or one was added at the end or taken from there.
+        let same_ids = (there.iter().zip(put)).take_while(|((a, _), (b, _))| a == b);
+        let same = same_ids.count();
+        for (at, (_, one)) in put[..same].iter().enumerate() {
+            record[from + at] = one.clone();
+        }
+        if from + there.len() == record.len() {
+            record.truncate(from + same);
+            record.extend(put[same..].iter().cloned());
+        } else if same < there.len() || same < put.len() {
+            let after = record.split_off(from + there.len());
+            record.truncate(from + same);
+            record.extend(put[same..].iter().cloned());
+            record.extend(after);
+        }
     }
 }
 
@@ -97,8 +124,8 @@ struct Viewed {
 /// A view without its cards' places and its lines.
 fn rest_of(view: &View) -> View {
     View {
-        positions: IndexMap::default(),
-        connections: Vec::new(),
+        positions: Default::default(),
+        connections: Default::default(),
         id: view.id.clone(),
         name: view.name.clone(),
         scope: view.scope.clone(),
@@ -120,9 +147,16 @@ fn rest_of(view: &View) -> View {
 impl Viewed {
     fn between(was: &View, now: &View) -> Viewed {
         let (before, after) = (rest_of(was), rest_of(now));
+        // Most changes leave the places or the lines the part they are.
+        let places = !was.positions.same(&now.positions);
+        let lines = !was.connections.same(&now.connections);
         Viewed {
-            positions: Recorded::between(&was.positions, &now.positions),
-            connections: Listed::between(&was.connections, &now.connections),
+            positions: places
+                .then(|| Recorded::between(&was.positions, &now.positions))
+                .flatten(),
+            connections: lines
+                .then(|| Listed::between(&was.connections, &now.connections))
+                .flatten(),
             rest: (!before.alike(&after)).then(|| {
                 Box::new(Pair {
                     was: before,
@@ -432,6 +466,36 @@ mod tests {
             let mut other = one.clone();
             other["views"] = views;
             same_both_ways(&one, &other);
+        }
+    }
+
+    /// Whatever cards went, came or stand in another order, and whichever of them went elsewhere.
+    #[test]
+    fn a_record_is_made_of_the_other_in_its_order() {
+        let orders = crate::quick::tests::orders();
+        let record = |ids: &[&str], elsewhere: usize| -> IndexMap<String, Point> {
+            (ids.iter().enumerate())
+                .map(|(i, id)| {
+                    let x = f64::from(id.as_bytes()[0]) + f64::from(u8::from(i == elsewhere));
+                    (id.to_string(), Point { x, y: 0.0 })
+                })
+                .collect()
+        };
+        for was in &orders {
+            for now in &orders {
+                for elsewhere in 0..=now.len() {
+                    let (was, now) = (record(was, 9), record(now, elsewhere));
+                    let same = was == now && was.keys().eq(now.keys());
+                    let between = Recorded::between(&was, &now);
+                    assert_eq!(between.is_none(), same);
+                    let Some(between) = between else { continue };
+                    for (way, from, to) in [(Way::On, &was, &now), (Way::Back, &now, &was)] {
+                        let mut made = from.clone();
+                        between.make(&mut made, way);
+                        assert!(made.iter().eq(to.iter()), "{from:?} to {to:?}: {made:?}");
+                    }
+                }
+            }
         }
     }
 }

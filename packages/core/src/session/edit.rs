@@ -1313,9 +1313,7 @@ fn edit_group(session: &mut Session, args: Option<&Value>, at: &str) -> Answered
     let parent = text(&args, "parent_group_id");
     if let Some(parent) = parent.filter(|p| !p.is_empty()) {
         group_of(view, parent)?;
-        if crate::frames::frames_within(view.groups.as_deref().unwrap_or_default(), group_id)
-            .contains(parent)
-        {
+        if crate::frames::frames_within(view.groups(), group_id).contains(parent) {
             return refused("A frame cannot stand in itself or in a frame inside it.");
         }
     }

@@ -735,7 +735,7 @@ fn arranged_view(
             label: ctx.label(line.label.as_deref()),
         })
         .collect();
-    let groups = view.groups.as_deref().unwrap_or_default();
+    let groups = view.groups();
     // A part inside its owner's card (SysML's interconnection view) is laid out inside it (#103).
     let laid = arrange_nested(
         &laying,

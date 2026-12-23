@@ -110,7 +110,7 @@ fn overview(ws: &Workspace) -> Applied<View> {
 /// `unframed`: why the Overview is not yet in organisation frames.
 fn unframed(ws: &Workspace) -> Verdict {
     let view = overview(ws)?;
-    let groups = view.groups.as_deref().unwrap_or_default();
+    let groups = view.groups();
     if groups.is_empty() {
         return no("The Overview has no frames yet");
     }

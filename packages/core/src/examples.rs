@@ -12,9 +12,7 @@ use crate::event::{Applied, NotApplied};
 use crate::frames;
 use crate::from_text::from_text;
 use crate::loaded;
-use crate::model::{
-    Connection, ModelObject, Point, ROOT_VIEW_ID, Record, View, ViewGroup, Workspace,
-};
+use crate::model::{Connection, ModelObject, Point, ROOT_VIEW_ID, View, ViewGroup, Workspace};
 use crate::opened;
 use crate::quick::{HashMap, HashSet};
 use crate::shared::Shared;
@@ -1857,7 +1855,7 @@ impl Renames {
             attached
                 .iter()
                 .map(|(note, card)| (self.object(note), self.object(card)))
-                .collect::<Record<String>>()
+                .collect()
         });
         renamed.deployed = self.ids(&view.deployed);
         renamed.around = self.ids(&view.around);

@@ -1,8 +1,8 @@
 import type { C4Level } from '../index'
 import { COLUMN_KEYS, DiagramFormatError, sourcesProblem, ELEMENT_ID, ELEMENT_KINDS, canHaveShape, columnsProblem, isBoxShape, isGroupStyle, isLineColour, isLineStyle, isFillColour, tidyInstances, validateDiagram, withPortsFreed } from './model'
 import type { BoxShape, SourceLink, ColumnKey, Diagram, DiagramElement, DiagramLayout, DiagramFrame, ElementKind, GroupStyle, LineColour, LineStyle, FillColour, ReferredInteraction, Relationship, TableColumn } from './model'
-import { allClear, cardSides, sidesOf } from './clearance'
-import type { KeptClear } from './clearance'
+import { allClear, cardSides, clearAcross, sidesOf } from './clearance'
+import type { KeptClear, Sides } from './clearance'
 import { objectById, objectsInOrder, objectsOn } from './objectById'
 import { svgDrawingProblem } from './svgDrawing'
 import { UML_METACLASSES, copyUml, isViewNotation, notationInside, opensOntoInteraction, sameUml, tidyUmlConnection, tidyUmlElement, umlConnectionProblem, umlElementProblem, umlShape } from '../uml/model'
@@ -976,7 +976,7 @@ export function addObject(
   const trimmed = name.trim()
   if (!view || trimmed === '' || !KINDS.includes(kind)) return ws
   const parent = view.scope
-  const id = uniqueId(trimmed, new Set(ws.model.objects.map((o) => o.id)))
+  const id = uniqueId(trimmed, (id) => objectById(ws, id) !== undefined)
   const description = details.description?.trim()
   const technology = hasTechnology(kind) ? details.technology?.trim() : undefined
   const instances = kind === 'deploymentNode' ? tidyInstances(details.instances) : undefined
@@ -1007,8 +1007,8 @@ export function addObject(
   }
   // On the view inside an object, its parts fill the grid by themselves: the neighbours that
   // stand around the frame take no place in it.
-  const own = Object.keys(view.positions).filter((placed) => holds(ws, view, placed)).length
-  const usual = parent !== undefined ? firstFree(view, gridSlot, own, room) : undefined
+  const own = () => Object.keys(view.positions).filter((placed) => holds(ws, view, placed)).length
+  const usual = parent !== undefined ? firstFree(view, gridSlot, own(), room) : undefined
   const model = { ...ws.model, objects: [...ws.model.objects, object] }
   // A SysML parameter's pin (#103) on the frame by its direction, as an imported one: in on the left, out on the right, wherever it was asked for.
   const pin = parent === undefined ? undefined : pinOnFrame({ ...ws, model }, view, object, room ?? PORT_SIZE)
@@ -1039,7 +1039,7 @@ export function copyObject(ws: Workspace, viewId: string, objectId: string, at?:
   const object = objectById(ws, objectId)
   if (!view || !object || !isPlaced(view, objectId)) return ws
   const name = `${object.name} copy`
-  const id = uniqueId(name, new Set(ws.model.objects.map((o) => o.id)))
+  const id = uniqueId(name, (id) => objectById(ws, id) !== undefined)
   const { sources: _sources, ...own } = object
   const copy: ModelObject = {
     ...own,
@@ -1618,10 +1618,9 @@ export function showAgain(ws: Workspace, viewId: string, objectId: string): Work
  */
 export function keptLeftOff(ws: Workspace): Workspace {
   let changed = false
-  const known = new Set(ws.model.objects.map((o) => o.id))
   const views = ws.views.map((view) => {
     if (view.leftOff === undefined || !Array.isArray(view.leftOff)) return view
-    const leftOff = view.leftOff.filter((id) => known.has(id) && !isPlaced(view, id))
+    const leftOff = view.leftOff.filter((id) => objectById(ws, id) !== undefined && !isPlaced(view, id))
     if (leftOff.length === view.leftOff.length && !view.flow) return view
     changed = true
     const { leftOff: _old, ...rest } = view
@@ -1908,7 +1907,8 @@ export const GROUP_FRAME = { side: 14, top: 40, bottom: 14 }
 export function groupFramesStayClear(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>, notes: ReadonlySet<string> = new Set()): boolean {
   if (!view.groups?.length) return true
   const around = framesAround(view.groups)
-  const come = comeIntoFrames(framedOn(view, {}, notes, around), framedOn(view, changed, notes, around))
+  const now = new Framed(view, changed, notes, around)
+  const come = comeIntoFrames(new Framed(view, {}, notes, around), now, () => Object.keys(changed).flatMap((id) => now.card(id) ?? []))
   return view.groups.every((group) => come(group.id).length === 0)
 }
 
@@ -1920,7 +1920,8 @@ export function groupFramesStayClear(view: View, changed: Readonly<Record<string
 export function groupsKeptClear(view: View, objectId: string, notes: ReadonlySet<string> = new Set()): KeptClear[] {
   const groups = view.groups ?? []
   if (groups.length === 0 || !isPlaced(view, objectId)) return []
-  const { cards, frames, around } = framedOn(view, {}, notes, framesAround(groups))
+  const framed = new Framed(view, {}, notes, framesAround(groups))
+  const [cards, { frames, around }] = [framed.cards(), framed]
   const mine = around(objectId)
   const size = cardSize(view, objectId)
   // The frames it may not come into: those it stood clear of. A note stuck on a card may lie in any.
@@ -2042,8 +2043,23 @@ export function cardsWithin(groups: readonly ViewGroup[], id: string): string[] 
   return groups.filter((group) => frames.has(group.id)).flatMap((group) => group.members)
 }
 
-/** The ids of the frames a card stands in, at any depth: `cardsWithin` asked from the card, for the cards that are asked about only. */
-function framesAround(groups: readonly ViewGroup[]): (id: string) => ReadonlySet<string> {
+/** The ids of the frames a card stands in, at any depth. */
+type FramesAround = (id: string) => ReadonlySet<string>
+
+/** `framesAround` of the lists of groups asked for last, the newest first: most changes leave a view the list it has. A history holds many, so not for each (as in objectById.ts). */
+const aroundIn: { groups: readonly ViewGroup[]; around: FramesAround }[] = []
+
+/** `cardsWithin` asked from the card, for the cards that are asked about only. */
+function framesAround(groups: readonly ViewGroup[]): FramesAround {
+  const known = aroundIn.find((one) => one.groups === groups)
+  if (known) return known.around
+  const around = framesAroundIn(groups)
+  aroundIn.unshift({ groups, around })
+  aroundIn.length = Math.min(aroundIn.length, 4)
+  return around
+}
+
+function framesAroundIn(groups: readonly ViewGroup[]): FramesAround {
   const own = new Map<string, string[]>()
   const above = new Map<string, string[]>()
   for (const group of groups) {
@@ -2072,46 +2088,112 @@ function cardsInTheWay(view: View, changed: Readonly<Record<string, Point & Part
     .map((id) => ({ id, ...cardBox(view, id, changed) }))
 }
 
-/** Where the cards and the frames of a view are, each worked out once: `around` its groups' `framesAround`. */
-interface Framed {
-  groups: readonly ViewGroup[]
-  cards: PlacedCard[]
-  frames: Map<string, Point & Size>
-  around: (id: string) => ReadonlySet<string>
-}
+/**
+ * Where the cards and the frames of a view are, with those of `changed` where it puts them: the
+ * cards in the way of others gone through once they are asked for. `around`: its groups'
+ * `framesAround`; `frames`: its frames, where they are known.
+ */
+class Framed {
+  private inTheWay: PlacedCard[] | undefined
+  private at: Map<string, number> | undefined
 
-function framedOn(view: View, changed: Readonly<Record<string, Point & Partial<Size>>>, notes: ReadonlySet<string>, around: Framed['around']): Framed {
-  return { groups: view.groups ?? [], cards: cardsInTheWay(view, changed), frames: frameBoxes(view, changed, notes), around }
+  constructor(
+    public view: View,
+    private readonly changed: Readonly<Record<string, Point & Partial<Size>>>,
+    private readonly notes: ReadonlySet<string>,
+    readonly around: FramesAround,
+    public frames = frameBoxes(view, changed, notes),
+  ) {}
+
+  cards(): readonly PlacedCard[] {
+    return (this.inTheWay ??= cardsInTheWay(this.view, this.changed))
+  }
+
+  /** One of those cards, if this is one. */
+  card(id: string): PlacedCard | undefined {
+    return isPlaced(this.view, id) && stuckTo(this.view, id) === undefined ? { id, ...cardBox(this.view, id, this.changed) } : undefined
+  }
+
+  /** Whether one of some cards stands in a frame: no other can make one another. */
+  isFramed(ids: readonly string[]): boolean {
+    return ids.some((id) => this.around(id).size > 0)
+  }
+
+  /** Said once cards of the view went elsewhere on it, its places changed in place (`movedOut`). */
+  moved(ids: readonly string[]): void {
+    const cards = this.inTheWay
+    if (cards) {
+      this.at ??= new Map(cards.map((card, at) => [card.id, at]))
+      for (const id of ids) {
+        const at = this.at.get(id)
+        if (at !== undefined) cards[at] = this.card(id)!
+      }
+    }
+    if (this.isFramed(ids)) this.frames = frameBoxes(this.view, this.changed, this.notes)
+  }
 }
 
 const sameBox = (a: Point & Size, b: Point & Size): boolean => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+
+/** The cards of a view a change put elsewhere, in the view's order, and those it took off it. */
+interface Elsewhere {
+  cards: readonly string[]
+  gone: readonly string[]
+}
+
+/**
+ * The cards that are not where they stood on a view before, of another size, new or stuck on one or
+ * no more. A place nobody changed is the same object: a look at each card, and nothing made for it.
+ */
+function elsewhere(was: View, is: View): Elsewhere {
+  const [places, stood] = [is.positions, was.positions]
+  const [sizes, attached] = [was.sizes !== is.sizes, was.attached !== is.attached]
+  if (places === stood && !sizes && !attached) return { cards: [], gone: [] }
+  const cards: string[] = []
+  let both = 0
+  for (const id of Object.keys(places)) {
+    const [from, to] = [stood[id], places[id]!]
+    const there = from === to || isPlaced(was, id)
+    if (there) both++
+    if (!there || (from !== to && (from!.x !== to.x || from!.y !== to.y))) cards.push(id)
+    else if (attached && stuckTo(was, id) !== stuckTo(is, id)) cards.push(id)
+    else if (sizes && !sameBox({ ...to, ...cardSize(was, id) }, { ...to, ...cardSize(is, id) })) cards.push(id)
+  }
+  const before = Object.keys(stood)
+  return { cards, gone: both === before.length ? [] : before.filter((id) => !isPlaced(is, id)) }
+}
 
 /** The cards in the way of a frame they do not stand in (at any depth) that were not in its way before, in the view's order. */
 type ComeInto = (group: string, frame?: Point & Size, among?: readonly PlacedCard[]) => PlacedCard[]
 
 /**
  * `ComeInto` for a view as it is `now`, as it `was` before a change, if it was there. A frame that
- * is where it was can only have got a card that is elsewhere, or that left the frame: most changes
- * are to one card and to the frames around it, and every frame against every card made each of them
- * slow (#119). `frame`: were the group's frame that one; `among`: of these cards only.
+ * is where it was can only have got a card that is elsewhere, or that left the frame (`changed`:
+ * these, and others if need be, in the view's order): most changes are to one card and to the frames
+ * around it, and every frame against every card made each of them slow (#119). `frame`: were the
+ * group's frame that one; `among`: of these cards only.
  */
-function comeIntoFrames(was: Framed | undefined, now: Framed): ComeInto {
-  const stood = new Map(was?.cards.map((card) => [card.id, card]))
-  const regrouped = was !== undefined && was.groups !== now.groups
-  const changed = now.cards.filter((card) => {
-    const old = stood.get(card.id)
-    return !old || !sameBox(old, card) || (regrouped && [...was!.around(card.id)].some((group) => !now.around(card.id).has(group)))
-  })
+function comeIntoFrames(was: Framed | undefined, now: Framed, changed: () => readonly PlacedCard[]): ComeInto {
   return (group, tried, among) => {
     const frame = tried ?? now.frames.get(group)
     if (!frame) return []
     const old = was?.frames.get(group)
-    return (among ?? (old && sameBox(old, frame) ? changed : now.cards)).filter((card) => {
+    return (among ?? (old && sameBox(old, frame) ? changed() : now.cards())).filter((card) => {
       if (apart(card, card, frame, frame) || now.around(card.id).has(group)) return false
-      const before = stood.get(card.id)
-      return !(before && old && !apart(before, before, old, old) && !was!.around(card.id).has(group))
+      const before = old && was!.card(card.id)
+      return !(before && !apart(before, before, old, old) && !was!.around(card.id).has(group))
     })
   }
+}
+
+/** The cards of a view that are in fewer frames than they were before. */
+function outOfAFrame(was: Framed, now: Framed): string[] {
+  if (was.around === now.around) return []
+  return Object.keys(now.view.positions).filter((id) => {
+    const around = now.around(id)
+    for (const group of was.around(id)) if (!around.has(group)) return true
+    return false
+  })
 }
 
 /** A view with these groups; without the key when there are none. */
@@ -2919,8 +3001,9 @@ function alikeView(was: View, view: View): boolean {
   const alike = (one: unknown, other: unknown): boolean => {
     if (one === other) return true
     if (typeof one !== 'object' || typeof other !== 'object' || !one || !other || Array.isArray(one) !== Array.isArray(other)) return false
-    const [parts, others] = [Object.entries(one), Object.entries(other)]
-    return parts.length === others.length && parts.every(([key, part], i) => others[i]![0] === key && others[i]![1] === part)
+    const [parts, others] = [one as Record<string, unknown>, other as Record<string, unknown>]
+    const [keys, theirs] = [Object.keys(parts), Object.keys(others)]
+    return keys.length === theirs.length && keys.every((key, i) => theirs[i] === key && others[key] === parts[key])
   }
   return VIEW_FIELDS.every((field) => alike(was[field], view[field]))
 }
@@ -2935,6 +3018,8 @@ function clearedFrames(before: Workspace, ws: Workspace, view: View, was: View |
   const around = framesAround(view.groups ?? [])
   const blocked = framesBut(ws, notes, around)
   let next = view
+  // Copied once, not for each card that goes elsewhere: a group made may send many out, one after the other.
+  const toMoveOn = () => (next === view ? (next = { ...view, positions: { ...view.positions } }) : next)
   // The frame of the opened box first, then the boundary around it, which holds the frame.
   for (const boundary of opened ? [false, true] : []) {
     const now = there(next)
@@ -2942,37 +3027,50 @@ function clearedFrames(before: Workspace, ws: Workspace, view: View, was: View |
     if (boundary && !enclosing) continue
     const out = [...(boundary ? inTheEnclosingsWay(now, next, {}) : inTheFramesWay(now, next))].filter((id) => !stood.has(id) && !taken(id) && !notes.has(id))
     if (out.length === 0) continue
-    next = movedOut(next, out, enclosing ? enclosingFrame(now, next, enclosing.members, {}) : frameOf(now, next), blocked)
+    const frame = enclosing ? enclosingFrame(now, next, enclosing.members, {}) : frameOf(now, next)
+    movedOut(toMoveOn(), out, frame, blocked)
   }
   // Then each frame of a group: what none of its cards and frames is goes out of it. A card of
   // another frame would take that frame along: a card of this one that stands apart goes to the
   // others first.
   if (view.groups?.length) {
-    const before = was && framedOn(was, {}, notes, was.groups === view.groups ? around : framesAround(was.groups ?? []))
-    const look = (): Frames => {
-      const now = framedOn(next, {}, notes, around)
-      return { ...now, come: comeIntoFrames(before, now) }
+    const before = was && new Framed(was, {}, notes, framesAround(was.groups ?? []))
+    const { cards, gone } = before ? elsewhere(before.view, next) : { cards: [], gone: [] }
+    // Where no card that stands in a frame went elsewhere, and none has other cards, they are where they were.
+    const stand = before !== undefined && before.view.groups === view.groups && !before.isFramed(cards) && !before.isFramed(gone)
+    const now = new Framed(next, {}, notes, around, stand ? before.frames : undefined)
+    const changed = new Set([...cards, ...(before ? outOfAFrame(before, now) : [])])
+    let [order, inOrder] = [undefined as Map<string, number> | undefined, undefined as PlacedCard[] | undefined]
+    /** The changed cards, in the view's order. */
+    const changedCards = () => {
+      if (inOrder) return inOrder
+      const at = changed.size > 1 ? (order ??= new Map(Object.keys(next.positions).map((id, i) => [id, i]))) : undefined
+      const ids = at ? [...changed].sort((a, b) => at.get(a)! - at.get(b)!) : [...changed]
+      return (inOrder = ids.flatMap((id) => now.card(id) ?? []))
     }
-    let now = look()
+    const come = comeIntoFrames(before, now, changedCards)
+    /** Cards go elsewhere on the view as `move` puts them there. */
+    const go = (ids: readonly string[], move: (on: View) => void) => {
+      now.view = toMoveOn()
+      move(now.view)
+      now.moved(ids)
+      for (const id of ids) changed.add(id)
+      inOrder = undefined
+    }
     for (const group of view.groups) {
       for (let round = 0; round < 8; round++) {
-        const to = gatheredTo(next, group, now, notes, taken)
+        const to = gatheredTo(next, group, now, come, notes, taken)
         if (!to) break
-        next = { ...next, positions: { ...next.positions, ...to } }
-        now = look()
+        go([to.id], (on) => (on.positions[to.id] = to.place))
       }
-      const out = now.come(group.id).map((card) => card.id).filter((id) => !notes.has(id) && !taken(id))
+      const out = come(group.id).map((card) => card.id).filter((id) => !notes.has(id) && !taken(id))
       if (out.length === 0) continue
-      next = movedOut(next, out, now.frames.get(group.id)!, blocked)
-      now = look()
+      const frame = now.frames.get(group.id)!
+      blocked.frames = now.frames
+      go(out, (on) => movedOut(on, out, frame, blocked, now.cards()))
     }
   }
   return next === view ? ws : there(next)
-}
-
-/** The cards and frames of a view while it is cleared, and what came into those (`clearedFrames`). */
-interface Frames extends Framed {
-  come: ComeInto
 }
 
 /**
@@ -2982,14 +3080,14 @@ interface Frames extends Framed {
  * None where the frame runs over none; a card that stood in its way before, or that the change
  * moved, stays, and so does a card for which no such place is near.
  */
-function gatheredTo(view: View, group: ViewGroup, now: Frames, notes: ReadonlySet<string>, taken: (id: string) => boolean): Record<string, Point> | undefined {
+function gatheredTo(view: View, group: ViewGroup, now: Framed, come: ComeInto, notes: ReadonlySet<string>, taken: (id: string) => boolean): { id: string; place: Point } | undefined {
   const isFramed = (card: PlacedCard) => now.around(card.id).size > 0
-  const over = now.come(group.id).filter((card) => !notes.has(card.id))
+  const over = come(group.id).filter((card) => !notes.has(card.id))
   const covered = over.filter(isFramed)
   if (covered.length === 0 || group.members.length < 2) return undefined
-  const outside = now.cards.filter((card) => !notes.has(card.id) && !now.around(card.id).has(group.id))
+  const outside = now.cards().filter((card) => !notes.has(card.id) && !now.around(card.id).has(group.id))
   const members: PlacedCard[] = group.members.filter((id) => isPlaced(view, id) && !notes.has(id)).map((id) => ({ id, ...cardBox(view, id, {}) }))
-  const frames = now.groups.filter((g) => g.parent === group.id).flatMap((g) => now.frames.get(g.id) ?? [])
+  const frames = (view.groups ?? []).filter((g) => g.parent === group.id).flatMap((g) => now.frames.get(g.id) ?? [])
   const without = (id: string) => [...members.filter((card) => card.id !== id), ...frames]
   // Without any other card the frame stays where it is, over the same cards.
   const outermost = holdingOut(members)
@@ -2997,7 +3095,7 @@ function gatheredTo(view: View, group: ViewGroup, now: Frames, notes: ReadonlySe
   for (const card of members) {
     if (!outermost.has(card.id) || taken(card.id)) continue
     const frame = frameAround(without(card.id))
-    const freed = covered.length - (frame ? now.come(group.id, frame, outside).filter(isFramed).length : 0)
+    const freed = covered.length - (frame ? come(group.id, frame, outside).filter(isFramed).length : 0)
     if (freed > most) [member, most] = [card, freed]
   }
   if (!member) return undefined
@@ -3015,8 +3113,8 @@ function gatheredTo(view: View, group: ViewGroup, now: Frames, notes: ReadonlySe
       { x: o.x, y: o.y - height - FRAME.gap },
     ]) {
       const box = { ...place, width, height }
-      if (!now.cards.every((card) => card.id === id || apart(box, box, card, card))) continue
-      if (now.come(group.id, frameAround([...rest, box]), outside).every((card) => before.has(card.id) && !isFramed(card))) return { [id]: place }
+      if (!now.cards().every((card) => card.id === id || apart(box, box, card, card))) continue
+      if (come(group.id, frameAround([...rest, box]), outside).every((card) => before.has(card.id) && !isFramed(card))) return { id, place }
     }
   }
   return undefined
@@ -3048,60 +3146,80 @@ function inTheFramesWay(ws: Workspace, view: View): Set<string> {
   )
 }
 
+/** What `movedOut` keeps cards out of, which it asks for one card after the other. */
+interface Blocked {
+  by: (view: View, id: string) => (Point & Size)[]
+  /** Where the frames of the view's groups are, until a card that stands in one goes elsewhere. */
+  frames: Map<string, Point & Size> | undefined
+  /** Said of each card that went elsewhere. */
+  moved: (id: string) => void
+}
+
 /**
  * The frames of a view a card must keep out of: the frame of the opened box and the boundary around
  * it unless they hold it, each frame of a group it is not in (`around`: those it is in).
  */
-function framesBut(ws: Workspace, notes: ReadonlySet<string>, around: Framed['around']): (view: View, id: string) => (Point & Size)[] {
-  return (view, id) => {
-    const blocked: (Point & Size)[] = []
+function framesBut(ws: Workspace, notes: ReadonlySet<string>, around: FramesAround): Blocked {
+  const by = (view: View, id: string) => {
+    const found: (Point & Size)[] = []
     if (view.scope !== undefined) {
       const onView = { ...ws, views: replaceView(ws, view) }
       if (!holds(onView, view, id)) {
-        if (Object.keys(view.positions).some((card) => holds(onView, view, card))) blocked.push(frameOf(onView, view))
+        if (Object.keys(view.positions).some((card) => holds(onView, view, card))) found.push(frameOf(onView, view))
         const enclosing = enclosingOf(onView, view.id)
-        if (enclosing && !enclosing.members.includes(id)) blocked.push(enclosingFrame(onView, view, enclosing.members, {}))
+        if (enclosing && !enclosing.members.includes(id)) found.push(enclosingFrame(onView, view, enclosing.members, {}))
       }
     }
-    for (const [group, frame] of frameBoxes(view, {}, notes)) if (!around(id).has(group)) blocked.push(frame)
-    return blocked
+    blocked.frames ??= frameBoxes(view, {}, notes)
+    for (const [group, frame] of blocked.frames) if (!around(id).has(group)) found.push(frame)
+    return found
   }
+  const blocked: Blocked = {
+    frames: undefined,
+    by,
+    moved: (id) => {
+      if (around(id).size > 0) blocked.frames = undefined
+    },
+  }
+  return blocked
 }
 
 /**
  * Cards of a view moved out of a frame, the outermost first: above it or under it, the side each
  * stood on, at the first free place from where it was that is in no frame it must keep out of
- * (`blocked`).
+ * (`blocked`). They go there on the view itself, whose places are a copy of its own
+ * (`clearedFrames`): one of them all for each card made a group slow to make.
  */
-function movedOut(view: View, ids: readonly string[], frame: Point & Size, blocked: (view: View, id: string) => (Point & Size)[]): View {
+function movedOut(view: View, ids: readonly string[], frame: Point & Size, blocked: Blocked, cards: readonly PlacedCard[] = cardsInTheWay(view, {})): void {
   const middle = frame.y + frame.height / 2
   const box = (id: string) => cardBox(view, id, {})
   const side = (id: string) => box(id).y + box(id).height / 2 - middle
   const leaving = new Set(ids)
   // Those still to go are in nobody's way.
-  const others: (Point & Size)[] = cardsInTheWay(view, {}).filter((card) => !leaving.has(card.id))
-  let next = view
+  const others: (Point & Size)[] = cards.filter((card) => !leaving.has(card.id))
   for (const id of [...ids].sort((a, b) => Math.abs(side(b)) - Math.abs(side(a)))) {
-    const was = box(id)
+    const { width, height, ...was } = box(id)
     const above = side(id) < 0
-    const spot = { x: was.x, y: above ? frame.y - FRAME.gap - was.height : frame.y + frame.height + FRAME.gap }
-    const taken = [...others, ...blocked(next, id)]
+    const frames = blocked.by(view, id)
     // What is above or below a row is in the way of no place of it.
-    const inTheRow = () => taken.filter((b) => !(spot.y >= b.y + b.height + CARD_GAP || spot.y + was.height + CARD_GAP <= b.y))
-    let row = inTheRow()
-    // Along the row first; where every place of it is taken, a row further out.
-    for (let tries = 0; tries < 400 && !row.every((b) => apart(spot, was, b, b)); tries++) {
-      spot.x += 320
-      if (tries % 20 === 19) {
-        spot.x = was.x
-        spot.y += above ? -(was.height + FRAME.gap) : was.height + FRAME.gap
-        row = inTheRow()
-      }
+    const inTheRow = ({ top, bottom }: Sides) => {
+      const reaches = (other: Point & Size) => !(top >= other.y + other.height + CARD_GAP || bottom + CARD_GAP <= other.y)
+      return [...others.filter(reaches), ...frames.filter(reaches)].map(sidesOf)
     }
-    next = { ...next, positions: { ...next.positions, [id]: spot } }
-    others.push({ ...spot, width: was.width, height: was.height })
+    let to = { x: was.x, y: above ? frame.y - FRAME.gap - height : frame.y + frame.height + FRAME.gap }
+    let at = sidesOf({ ...to, width, height })
+    let row = inTheRow(at)
+    // Along the row first; where every place of it is taken, a row further out.
+    for (let tries = 0; tries < 400 && !row.every((other) => clearAcross(at, other)); tries++) {
+      const isLast = tries % 20 === 19
+      to = isLast ? { x: was.x, y: to.y + (above ? -(height + FRAME.gap) : height + FRAME.gap) } : { x: to.x + 320, y: to.y }
+      at = sidesOf({ ...to, width, height })
+      if (isLast) row = inTheRow(at)
+    }
+    view.positions[id] = to
+    blocked.moved(id)
+    others.push({ ...to, width, height })
   }
-  return next
 }
 
 // Flows (J13): C4's dynamic diagram (c4model.com/diagrams/dynamic), how elements of the static
@@ -3436,13 +3554,27 @@ export function syncView(ws: Workspace, viewId: string): Workspace {
   // The ports of its boxes come with them, and those of the box it is inside onto its frame (J109).
   synced = withPorts(ws, synced)
   const own = (id: string) => view.scope === undefined || holds(ws, view, id)
-  const shown = new Set(synced.connections)
+  const shown = isListedIn(synced.connections)
   const missing = ws.model.connections.filter(
-    (c) => !shown.has(c.id) && isPlaced(synced, c.from) && isPlaced(synced, c.to) && (own(c.from) || own(c.to)),
+    (c) => !shown(c.id) && isPlaced(synced, c.from) && isPlaced(synced, c.to) && (own(c.from) || own(c.to)),
   )
   if (synced === view && missing.length === 0) return ws
   const connections = [...synced.connections, ...missing.map((c) => c.id)]
   return { ...ws, views: replaceView(ws, { ...synced, connections }) }
+}
+
+/**
+ * Whether an id is in a list, asked for ids that mostly come in its own order, as the lines of the
+ * model do of its largest view: a set of the list is made only once they part.
+ */
+function isListedIn(list: readonly string[]): (id: string) => boolean {
+  let next = 0
+  let all: Set<string> | undefined
+  return (id) => {
+    if (list[next] !== id) return (all ??= new Set(list)).has(id)
+    next++
+    return true
+  }
 }
 
 /** What the Overview is called. */
@@ -3549,6 +3681,15 @@ export function connectable(ws: Workspace, viewId: string, from: string, to: str
   return view.scope === undefined || holds(ws, view, from) || holds(ws, view, to)
 }
 
+/** The id of a new line: `c` and how many there are with it, or the next that none has. */
+function nextLineId(lines: readonly Connection[]): string {
+  let n = lines.length + 1
+  if (!lines.some((line) => line.id === `c${n}`)) return `c${n}`
+  const taken = new Set(lines.map((line) => line.id))
+  while (taken.has(`c${n}`)) n++
+  return `c${n}`
+}
+
 export function connect(
   ws: Workspace,
   viewId: string,
@@ -3562,15 +3703,13 @@ export function connect(
 ): Workspace {
   const view = findView(ws, viewId)
   if (!view || !connectable(ws, viewId, from, to)) return ws
-  const taken = new Set(ws.model.connections.map((c) => c.id))
-  let n = taken.size + 1
-  while (taken.has(`c${n}`)) n++
+  const id = nextLineId(ws.model.connections)
   const typed = tidyUmlConnection(uml)
   // A transition's line says its parts (J105), whatever label was given.
   const system = tidySysmlConnection(sysml)
   // A SysML succession or transition says its parts too (SysML 6/10).
   const said = typed?.metaclass === 'Transition' ? transitionLabel(typed) : isSysmlBehaviourLine(system?.metaclass) ? sysmlLineLabel(system) : label
-  const connection = withLabel({ id: `c${n}`, from, to, ...(typed && { uml: typed }), ...(system && { sysml: system }) }, said)
+  const connection = withLabel({ id, from, to, ...(typed && { uml: typed }), ...(system && { sysml: system }) }, said)
   return {
     model: { ...ws.model, connections: [...ws.model.connections, connection] },
     views: replaceView(ws, { ...view, connections: [...view.connections, connection.id] }),
@@ -4086,7 +4225,7 @@ function deploymentInstance(ws: Workspace, diagram: Diagram, element: DiagramEle
 function importDeployment(ws: Workspace, view: View, diagram: Diagram, places: Readonly<Record<string, Point & Partial<Size>>>): Workspace {
   const taken = new Set(ws.model.objects.map((o) => o.id))
   const fresh = (name: string) => {
-    const id = uniqueId(name, taken)
+    const id = uniqueId(name, (id) => taken.has(id))
     taken.add(id)
     return id
   }
@@ -4217,7 +4356,7 @@ export function importDiagram(
   if (isDeployment(diagram)) return view.flow ? ws : importDeployment(ws, view, diagram, places)
   const taken = new Set(ws.model.objects.map((o) => o.id))
   const fresh = (name: string) => {
-    const id = uniqueId(name, taken)
+    const id = uniqueId(name, (id) => taken.has(id))
     taken.add(id)
     return id
   }
@@ -5021,8 +5160,8 @@ function isFree(view: View, position: Point, except?: string, ofSize?: Size): bo
 /** Whether a card of a size at `position` keeps the gap to every card of the view but those `except`. */
 function isFreeOf(view: View, position: Point, size: Size, except: ReadonlySet<string>): boolean {
   // A note stuck on a card is in nobody's way.
-  return Object.entries(view.positions).every(
-    ([id, other]) => except.has(id) || stuckTo(view, id) !== undefined || apart(position, size, other, cardSize(view, id)),
+  return Object.keys(view.positions).every(
+    (id) => except.has(id) || stuckTo(view, id) !== undefined || apart(position, size, view.positions[id]!, cardSize(view, id)),
   )
 }
 
@@ -5192,12 +5331,12 @@ function isPlaced(view: View, objectId: string): boolean {
 /** The box a port or a sticky note is stuck on in a view, if on any. */
 const stuckTo = (view: View, id: string): string | undefined => ownOf(view.attached, id)
 
-function uniqueId(name: string, taken: Set<string>): string {
+function uniqueId(name: string, isTaken: (id: string) => boolean): string {
   let base = name.replace(/[^A-Za-z0-9_]/g, '') || 'element'
   if (/^[0-9]/.test(base)) base = `_${base}`
   let id = base
   // An id is a key of the views' records, and `__proto__` is no key of a plain object.
-  for (let n = 2; taken.has(id) || id === '__proto__'; n++) id = `${base}${n}`
+  for (let n = 2; isTaken(id) || id === '__proto__'; n++) id = `${base}${n}`
   return id
 }
 

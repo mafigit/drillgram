@@ -278,7 +278,7 @@ fn mended(saved: Workspace) -> Workspace {
             if wrong.is_empty() && outside.is_empty() {
                 return with_known_steps(&ws, (**view).clone());
             }
-            let groups = view.groups.as_deref().unwrap_or_default();
+            let groups = view.groups();
             if wrong.is_empty() {
                 let framed = frames::with_groups(view, frames::without(groups, &outside));
                 return with_known_steps(&ws, framed);

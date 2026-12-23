@@ -1181,7 +1181,7 @@ fn add_region(session: &mut Session, args: Option<&Value>, at: &str) -> Answered
     };
     let name = match text(&args, "name") {
         Some(name) => name.to_string(),
-        None => format!("Region {}", inside.groups.as_ref().map_or(0, Vec::len) + 1),
+        None => format!("Region {}", inside.groups().len() + 1),
     };
     let change =
         json!({ "type": "cardsGrouped", "view": inside.id, "objects": objects, "name": name });

@@ -18,7 +18,7 @@ use crate::model::{
     ViewGroup, Workspace,
 };
 use crate::opened::{self, holds};
-use crate::quick::HashSet;
+use crate::quick::{HashSet, InStep};
 use crate::shared::Shared;
 
 pub const CARD: Size = Size {
@@ -426,7 +426,7 @@ pub(crate) fn all_inside(ws: &Workspace, of: impl IntoIterator<Item = String>) -
 }
 
 /// `uniqueId`: the name without what is no letter, digit or `_`, numbered when taken.
-fn unique_id(name: &str, taken: &HashSet<&str>) -> String {
+fn unique_id(name: &str, taken: impl Fn(&str) -> bool) -> String {
     let mut base: String = name
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
@@ -439,7 +439,7 @@ fn unique_id(name: &str, taken: &HashSet<&str>) -> String {
     }
     let mut id = base.clone();
     let mut n = 2;
-    while taken.contains(id.as_str()) || id == "__proto__" {
+    while taken(&id) || id == "__proto__" {
         id = format!("{base}{n}");
         n += 1;
     }
@@ -601,7 +601,8 @@ fn nearest_free(view: &View, id: &str, wanted: Point) -> Option<Point> {
     None
 }
 
-pub(crate) fn with_attached(mut view: View, attached: Record<String>) -> View {
+pub(crate) fn with_attached(mut view: View, attached: impl Into<Shared<Record<String>>>) -> View {
+    let attached = attached.into();
     view.attached = (!attached.is_empty()).then_some(attached);
     view
 }
@@ -718,7 +719,7 @@ pub(crate) fn without_cards(view: &View, gone: &HashSet<String>, kept: &HashSet<
     out.positions.retain(|id, _| !gone.contains(id));
     out.connections.retain(|id| kept.contains(id));
     out.sizes = view.sizes.as_ref().and_then(|sizes| {
-        let left: Record<Size> = sizes
+        let left: Shared<Record<Size>> = sizes
             .iter()
             .filter(|(id, _)| !gone.contains(*id))
             .map(|(id, s)| (id.clone(), *s))
@@ -743,7 +744,7 @@ pub(crate) fn without_cards(view: &View, gone: &HashSet<String>, kept: &HashSet<
         })
         .collect();
     let groups = frames::pruned(groups);
-    out.groups = (!groups.is_empty()).then_some(groups);
+    out.groups = (!groups.is_empty()).then(|| groups.into());
     out
 }
 
@@ -807,6 +808,37 @@ pub fn kept_left_off(ws: Cow<'_, Workspace>) -> Cow<'_, Workspace> {
 // ---------------------------------------------------------------------------------------------
 // Opening a view.
 
+/// A list asked for ids that mostly come in its own order, as the lines of the model do of the
+/// largest view: written down as a set only once they part.
+struct Listed<'a> {
+    list: &'a [String],
+    next: usize,
+    all: Option<HashSet<&'a str>>,
+}
+
+impl<'a> Listed<'a> {
+    fn of(list: &'a [String]) -> Listed<'a> {
+        Listed {
+            list,
+            next: 0,
+            all: None,
+        }
+    }
+
+    fn has(&mut self, id: &str) -> bool {
+        crate::work::did(1);
+        if self.list.get(self.next).is_some_and(|next| next == id) {
+            self.next += 1;
+            return true;
+        }
+        let list = self.list;
+        let all = self
+            .all
+            .get_or_insert_with(|| list.iter().map(String::as_str).collect());
+        all.contains(id)
+    }
+}
+
 /// A view brought up to date with the model (`syncView`). Only adds; what is there keeps its place.
 pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Workspace>> {
     let Some(view) = find_view(ws, view_id) else {
@@ -824,13 +856,15 @@ pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
     } else if view.name.is_some() {
         // Nothing is put there.
     } else if view.scope.is_none() {
+        crate::work::did(ws.model.objects.len());
+        let mut shown = InStep::of(&view.positions);
         for o in &ws.model.objects {
-            let left_off = synced.left_off.as_ref().is_some_and(|l| l.contains(&o.id));
+            let left_off = || view.left_off.as_ref().is_some_and(|l| l.contains(&o.id));
             if o.parent.is_none()
                 && !is_infrastructure_node(Some(o))
                 && !is_deployment_node(Some(o))
-                && !is_placed(&synced, &o.id)
-                && !left_off
+                && !shown.has(&o.id)
+                && !left_off()
             {
                 synced = Cow::Owned(place(&synced, &o.id, None, None)?);
             }
@@ -846,13 +880,13 @@ pub fn sync_view<'a>(ws: &'a Workspace, view_id: &str) -> Applied<Cow<'a, Worksp
     }
     // On the view inside a box, the connections with an end inside it.
     let own = |id: &str| view.scope.is_none() || holds(ws, view, id);
-    let shown: HashSet<&str> = synced.connections.iter().map(String::as_str).collect();
+    let mut shown = Listed::of(&synced.connections);
     let missing: Vec<String> = ws
         .model
         .connections
         .iter()
         .filter(|c| {
-            !shown.contains(c.id.as_str())
+            !shown.has(&c.id)
                 && is_placed(&synced, &c.from)
                 && is_placed(&synced, &c.to)
                 && (own(&c.from) || own(&c.to))
@@ -1342,7 +1376,7 @@ pub fn remove_objects<'a>(ws: &'a Workspace, ids: &[String]) -> Cow<'a, Workspac
         .collect();
     let mut out = ws.clone();
     out.model.objects.retain(|o| !gone.contains(&o.id));
-    out.model.connections = connections;
+    out.model.connections = connections.into();
     out.views = views;
     let out = kept_steps(kept_attached(Cow::Owned(out))).into_owned();
     Cow::Owned(without_orphaned_constraints(out))
@@ -1385,8 +1419,7 @@ pub fn add_object<'a>(
         None => None,
         given => details_of(given)?,
     };
-    let taken: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
-    let id = unique_id(name, &taken);
+    let id = unique_id(name, |id| object(ws, id).is_some());
     let description = trimmed_maybe(field(details, "description"))?;
     let technology = if has_technology(kind) {
         trimmed_maybe(field(details, "technology"))?
@@ -1517,8 +1550,7 @@ pub fn copy_object<'a>(
         return Ok(Cow::Borrowed(ws));
     }
     let name = format!("{} copy", found.name);
-    let taken: HashSet<&str> = ws.model.objects.iter().map(|o| o.id.as_str()).collect();
-    let copy_id = unique_id(&name, &taken);
+    let copy_id = unique_id(&name, |id| object(ws, id).is_some());
     let mut copy = found.clone();
     copy.id = copy_id.clone();
     copy.name = name;
@@ -2341,6 +2373,21 @@ pub fn remove_flow_step<'a>(
     ))
 }
 
+/// The id of a new line: `c` and how many there are with it, or the next that none has.
+fn next_line_id(lines: &[Shared<Connection>]) -> String {
+    let mut n = lines.len() + 1;
+    let first = format!("c{n}");
+    crate::work::did(lines.len());
+    if !lines.iter().any(|line| line.id == first) {
+        return first;
+    }
+    let taken: HashSet<&str> = lines.iter().map(|line| line.id.as_str()).collect();
+    while taken.contains(format!("c{n}").as_str()) {
+        n += 1;
+    }
+    format!("c{n}")
+}
+
 /// `connect`: a connection between two cards of a view, drawn on it.
 pub fn connect<'a>(
     ws: &'a Workspace,
@@ -2363,11 +2410,7 @@ pub fn connect<'a>(
     {
         return Ok(Cow::Borrowed(ws));
     }
-    let taken: HashSet<&str> = ws.model.connections.iter().map(|c| c.id.as_str()).collect();
-    let mut n = taken.len() + 1;
-    while taken.contains(format!("c{n}").as_str()) {
-        n += 1;
-    }
+    let id = next_line_id(&ws.model.connections);
     let typed = crate::uml_data::tidy_uml_connection(uml);
     let system = crate::sysml_data::tidy_connection(sysml);
     // A transition's line says its parts (J105), whatever label was given; a SysML succession or
@@ -2380,7 +2423,7 @@ pub fn connect<'a>(
         trimmed_maybe(label)?
     };
     let connection = Connection {
-        id: format!("c{n}"),
+        id,
         from: from.to_string(),
         to: to.to_string(),
         label: some_text(said.map(|s| trim(&s).to_string())),
@@ -2438,7 +2481,7 @@ fn after_move(ws: &Workspace, view: &Shared<View>, take_off: Option<&str>) -> Sh
             .collect();
         if !outside.is_empty() {
             let left = frames::without(groups, &outside);
-            after.groups = (!left.is_empty()).then_some(left);
+            after.groups = (!left.is_empty()).then(|| left.into());
         }
     }
     if let Some(deployed) = &after.deployed
@@ -3085,11 +3128,11 @@ mod tests {
     #[test]
     fn makes_ids_as_the_model_does() {
         let taken: HashSet<&str> = ["Shop", "Shop2"].into_iter().collect();
-        assert_eq!(unique_id("Shop", &taken), "Shop3");
-        assert_eq!(unique_id("9 lives", &HashSet::default()), "_9lives");
-        assert_eq!(unique_id("Ärger", &HashSet::default()), "rger");
-        assert_eq!(unique_id("!!", &HashSet::default()), "element");
-        assert_eq!(unique_id("__proto__", &HashSet::default()), "__proto__2");
+        assert_eq!(unique_id("Shop", |id| taken.contains(id)), "Shop3");
+        assert_eq!(unique_id("9 lives", |_| false), "_9lives");
+        assert_eq!(unique_id("Ärger", |_| false), "rger");
+        assert_eq!(unique_id("!!", |_| false), "element");
+        assert_eq!(unique_id("__proto__", |_| false), "__proto__2");
     }
 
     #[test]

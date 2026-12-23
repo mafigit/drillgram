@@ -55,7 +55,8 @@ const inside = (inner: Box, outer: Box) => inner.x >= outer.x && inner.y >= oute
  */
 export function nestedCards(ws: Workspace, view: View): Map<string, string> {
   const nested = new Map<string, string>()
-  if (view.flow || view.interaction) return nested
+  // Most workspaces have no view in that notation: nothing is looked up for them.
+  if (view.flow || view.interaction || !ws.views.some((one) => one.notation === 'sysmlInterconnection')) return nested
   const holds = (object: ModelObject | undefined) => object !== undefined && !isPort(object) && !isStickyNote(object) && object.id !== view.scope
   for (const id of Object.keys(view.positions)) {
     const object = objectById(ws, id)

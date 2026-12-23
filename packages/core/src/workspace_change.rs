@@ -24,11 +24,13 @@ fn alike_json(a: &Option<Value>, b: &Option<Value>) -> bool {
     }
 }
 
-fn same_order<T>(a: &IndexMap<String, T>, b: &IndexMap<String, T>) -> bool {
-    a.keys().eq(b.keys())
+type Ordered<T> = Shared<IndexMap<String, T>>;
+
+fn same_order<T>(a: &Ordered<T>, b: &Ordered<T>) -> bool {
+    a.same(b) || a.keys().eq(b.keys())
 }
 
-fn same_orders<T>(a: &Option<IndexMap<String, T>>, b: &Option<IndexMap<String, T>>) -> bool {
+fn same_orders<T>(a: &Option<Ordered<T>>, b: &Option<Ordered<T>>) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => same_order(a, b),
         _ => true,
@@ -96,15 +98,25 @@ impl<T: Alike> Alike for (String, T) {
 /// The one stretch that differs between two lists: where it begins in both and where it ends in
 /// each; none: they are alike.
 pub(crate) fn stretch<T: Alike>(was: &[T], now: &[T]) -> Option<(usize, usize, usize)> {
-    let most = was.len().min(now.len());
-    let from = (0..most).find(|&i| !was[i].alike(&now[i])).unwrap_or(most);
-    if from == was.len() && from == now.len() {
+    stretch_of(was.len(), now.len(), |i, j| was[i].alike(&now[j]))
+}
+
+/// The same of two lists so long, by whether what stands at a place of the one and at a place of
+/// the other is alike.
+pub(crate) fn stretch_of(
+    was: usize,
+    now: usize,
+    alike: impl Fn(usize, usize) -> bool,
+) -> Option<(usize, usize, usize)> {
+    let most = was.min(now);
+    let from = (0..most).find(|&i| !alike(i, i)).unwrap_or(most);
+    if from == was && from == now {
         return None;
     }
     let after = (0..most - from)
-        .find(|&i| !was[was.len() - 1 - i].alike(&now[now.len() - 1 - i]))
+        .find(|&i| !alike(was - 1 - i, now - 1 - i))
         .unwrap_or(most - from);
-    Some((from, was.len() - after, now.len() - after))
+    Some((from, was - after, now - after))
 }
 
 /// Part of a list replaced: what stood from `from` up to `to` is now `put`.

@@ -80,7 +80,9 @@ pub fn depth_in(nested: &IndexMap<String, String>, id: &str) -> usize {
 /// stands on its box's border, not in it; a sticky note in nothing. Empty for another notation.
 pub fn nested_cards(ws: &Workspace, view: &View) -> IndexMap<String, String> {
     let mut nested = IndexMap::default();
-    if view.flow.is_some() || view.interaction.is_some() {
+    // Most workspaces have no such view: nothing is looked up for them.
+    let interconnected = |v: &Shared<View>| v.notation.as_deref() == Some("sysmlInterconnection");
+    if view.flow.is_some() || view.interaction.is_some() || !ws.views.iter().any(interconnected) {
         return nested;
     }
     let holds = |object: Option<&ModelObject>| {
@@ -487,7 +489,7 @@ fn nested_view(
         };
         work.current
             .sizes
-            .get_or_insert_with(IndexMap::default)
+            .get_or_insert_default()
             .insert(container.clone(), size);
     }
     // What a container grew over goes below it: each card or outermost container that overlaps

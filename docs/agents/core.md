@@ -914,6 +914,16 @@ alike, so that a change to one is made to both:
   a frame looks at what is beside its row. Every frame was worked out for each of them before, and
   held against every card: with 30 frames around 300 boxes one box added took the model some 25 ms,
   now 1, and a history of 689 changes 3.5 s to open, now 0.13 (the core 1.5 s and 0.2).
+- Of such a view each card is looked at a few times for a change, and counted (`a_change_looks_at_each_card_of_its_view_a_few_times`
+  in `src/frames.rs`, `manyGroups.spec.ts`), because opening a workspace plays its whole log: that
+  costs the changes times the cards of the view, about four times as much for twice the boxes, and
+  what each card costs is all there is to save. The view before the change and the one after it are
+  gone through side by side (`Elsewhere`, `elsewhere`; `InStep` in `src/quick.rs`: a record or list
+  asked in its own order hashes nothing), and the frames stay where they were unless a card in one
+  went elsewhere. What moves cards out of frames copies the places once for all of them in the
+  model (`toMoveOn`, `movedOut`): a copy of 2,000 places takes V8 0.35 ms, more than any other look at
+  them. 2,000 boxes in 100 groups with their lines (4,491 changes) opened in 3.9 s on the core and
+  6 s on the model, and open in 1.1 s and 2.4 s.
 - What keeps a dragged card from a place is worked out once for the card (`KeptClear`, the model's
   `clearance.ts`, the core's `src/clearance.rs`): the card and the frames that go with it, and what
   each keeps its gap to. Left and right hang on the place's `x` alone, top and bottom on its `y`, so
@@ -931,6 +941,12 @@ alike, so that a change to one is made to both:
   views above all. Two that are the same `Shared` are alike without a look inside, which is how
   `kept_clear_of_frames` finds what a change touched. Before that a log of 200 changes to 2,000
   boxes took 1.5 s to open in the browser, nearly all of it copies; now 0.3 s.
+- So are the lists of the model and the large parts of a view (its places, lines, sizes, frames and
+  what is stuck on what): a line drawn on a view of 2,000 cards copies its lines and not its
+  cards, and what a change touched of a view is seen the same way
+  (`a_change_copies_only_the_parts_of_a_view_it_changes`). `Between` compares two states in place and
+  keeps copies of what differs alone; past `MAX_LOG` the base is made of the one before it, not of a
+  copy of that.
 
 What is written down takes some 120 kB for 2,000 boxes in the core, 60 kB in the model. In the core
 a workspace shares it with the one it was made from; the states a history keeps for undo let go of

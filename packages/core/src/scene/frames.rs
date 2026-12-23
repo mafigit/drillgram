@@ -621,7 +621,7 @@ pub struct GroupFrame {
 /// `frameBoxes(view, boxes, notes)`: the frame of each group around its cards where they stand
 /// now (a card not among `boxes` where the view places it) and the frames in it.
 fn group_boxes(view: &View, boxes: &CardBoxes, notes: &HashSet<String>) -> IndexMap<String, Rect> {
-    let groups = view.groups.as_deref().unwrap_or(&[]);
+    let groups = view.groups();
     let mut found: IndexMap<String, Rect> = IndexMap::new();
     let mut seen: HashSet<String> = HashSet::default();
     fn frame_of(
@@ -679,7 +679,7 @@ fn group_boxes(view: &View, boxes: &CardBoxes, notes: &HashSet<String>) -> Index
 /// `groupFramesOf`: the frames of a view's groups, each around its cards where they stand now and
 /// the frames in it; an outer frame first, so that it is drawn under those in it.
 pub fn group_frames_of(view: &View, boxes: &CardBoxes, notes: &HashSet<String>) -> Vec<GroupFrame> {
-    let groups = view.groups.as_deref().unwrap_or(&[]);
+    let groups = view.groups();
     let framed = group_boxes(view, boxes, notes);
     let depth = |group: &crate::model::ViewGroup| {
         let mut found = 0;

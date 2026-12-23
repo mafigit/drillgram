@@ -331,7 +331,7 @@ pub(crate) fn diagram_of_view(ws: &Workspace, view: &View) -> Result<Value, Faul
         })
         .collect();
     let groups = match view.notation.as_deref() {
-        Some(notation) if notation != "c4" => view.groups.as_deref().unwrap_or_default(),
+        Some(notation) if notation != "c4" => view.groups(),
         _ => &[],
     };
     let depth = |group: &crate::model::ViewGroup| {

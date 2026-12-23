@@ -14,27 +14,27 @@ test('J22 Clicking an object fades everything it is not directly connected to, i
   const clear = ['Customer', 'Online Shop']
   const faded = ['Mail Server', 'Billing', 'Archive']
   const expectAllClear = async () => {
-    for (const name of [...clear, ...faded]) await expect(editor.element(name)).toHaveCSS('opacity', '1')
-    await expect(editor.relationship('Buys in')).toHaveCSS('opacity', '1')
-    await expect(editor.relationship('Sends invoices for')).toHaveCSS('opacity', '1')
+    for (const name of [...clear, ...faded]) await expect(await editor.drawn(editor.element(name))).toHaveCSS('opacity', '1')
+    await expect(await editor.drawn(editor.relationship('Buys in'))).toHaveCSS('opacity', '1')
+    await expect(await editor.drawn(editor.relationship('Sends invoices for'))).toHaveCSS('opacity', '1')
   }
   await editor.clickCanvas()
   await expectAllClear()
 
   await editor.element('Online Shop').click()
-  for (const name of clear) await expect(editor.element(name)).toHaveCSS('opacity', '1')
+  for (const name of clear) await expect(await editor.drawn(editor.element(name))).toHaveCSS('opacity', '1')
   // Stepped back, still readable.
-  for (const name of faded) await expect(editor.element(name)).toHaveCSS('opacity', '0.55')
-  await expect(editor.relationship('Buys in')).toHaveCSS('opacity', '1')
-  await expect(editor.relationship('Sends invoices for')).not.toHaveCSS('opacity', '1')
+  for (const name of faded) await expect(await editor.drawn(editor.element(name))).toHaveCSS('opacity', '0.55')
+  await expect(await editor.drawn(editor.relationship('Buys in'))).toHaveCSS('opacity', '1')
+  await expect(await editor.drawn(editor.relationship('Sends invoices for'))).not.toHaveCSS('opacity', '1')
 
   // The selected card's connectors show which way they run: dashes along the line, from its
   // source to its target (the path is the connector's own, which ends at the arrowhead).
-  const flow = editor.relationship('Buys in').getByTestId('connection-flow')
+  const flow = (await editor.drawn(editor.relationship('Buys in'))).getByTestId('connection-flow')
   await expect(flow).toHaveCount(1)
-  expect(await flow.getAttribute('d')).toBe(await editor.pathOf(editor.relationship('Buys in')).getAttribute('d'))
+  expect(await flow.getAttribute('d')).toBe(await (await editor.drawnPath(editor.relationship('Buys in'))).getAttribute('d'))
   await expect(flow).not.toHaveCSS('stroke-dasharray', 'none')
-  await expect(editor.relationship('Sends invoices for').getByTestId('connection-flow')).toHaveCount(0)
+  await expect((await editor.drawn(editor.relationship('Sends invoices for'))).getByTestId('connection-flow')).toHaveCount(0)
 
   // Its other end selected, the connector flows the same way.
   await editor.element('Customer').click()

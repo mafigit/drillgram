@@ -91,7 +91,9 @@ Every change is test-driven. No production code without a failing test that dema
   named under `WAITS`. The three want a build of their own, so they are asked for by name; which canvas
   it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`). A test that moves
   something by the mouse itself waits for `editor.takesHands()` first: the core that does it comes
-  after the diagram is drawn.
+  after the diagram is drawn. How a card or a line looks (its colour, its dashes, how far it has stepped
+  back) is asked of `editor.drawn(…)`: on that canvas it is painted, and the element with its name shows
+  none of it.
 - Run `browser-only` with Playwright's default workers. Wrangler's local runtime serves the app
   on about one thread (some 600 requests a second; the Go server of the other projects, 14,000),
   and a test's first visit asks it some 85 files, the service worker's precache among them. At

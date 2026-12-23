@@ -31,7 +31,7 @@ test('J18 Connections of the parts of a box show as one line between the boxes a
   // It is not drawn as a line drawn here is: it has a stroke of its own, which none of the line
   // styles a person picks has (J85), and the key draws its sample so, as does the export.
   await expect(editor.relationships).toHaveAttribute('data-lifted', 'true')
-  const drawn = await dashesOf(editor.pathOf(editor.relationships))
+  const drawn = await dashesOf(await editor.drawnPath(editor.relationships))
   expect(drawn).not.toBe('')
   const sample = editor.keyEntry('Relationship of their parts, one level down').getByTestId('key-sign').locator('path').first()
   expect(await dashesOf(sample)).toBe(drawn)

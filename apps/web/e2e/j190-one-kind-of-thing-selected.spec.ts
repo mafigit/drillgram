@@ -20,6 +20,7 @@ async function bandAround(editor: DiagramEditor, names: string[]): Promise<void>
 /** Draw a rubber band that takes no card: on a piece of empty canvas, clear of the cards and the panels of this screen. */
 async function bandAroundNothing(editor: DiagramEditor): Promise<void> {
   const { page } = editor
+  await editor.takesHands()
   const canvas = (await editor.canvas.boundingBox())!
   const corners = [0.3, 0.4, 0.2, 0.5, 0.6, 0.7].flatMap((v) => [0.3, 0.2, 0.5, 0.7].map((u) => ({ x: canvas.x + canvas.width * u, y: canvas.y + canvas.height * v })))
   const free = await editor.firstEmptyPoint(corners, 30)

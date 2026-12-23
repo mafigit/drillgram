@@ -42,9 +42,9 @@ if (onTheModel) {
   process.env.VITE_CORE_LOG = '0'
 }
 /** What the editor on the canvas that paints its diagram plays so far (support/asked.ts): the list only grows, until it is all of them. */
-const ON_THE_PAINTED = /j(1-open-the-app|4-edit-safely|11-command-palette|23-snap-to-a-free-place|26-cards-snap-and-line-up|27-equal-distances|93-title-says-type-and-scope|192-looking-around-a-diagram|193-moving-cards-on-a-diagram)\.spec\.ts$/
-/** What of these waits, by name, for a card's tools on it: its name written in its place, "More actions" near. */
-const WAITS = /J4 Rename, move and delete can each|J93 A view drawn in C4 is titled/
+const ON_THE_PAINTED = /j(1|2-first|4|11|13|14|16|18|20|22|23|24|25|26|27|28|29|30|31|33|34|35|42|43|45|49|50|51|55|59|60|64|66|78|81|85|93|94|95|117|125|190|192|193|194)-[^/]*\.spec\.ts$/
+/** What of these waits, by name, for a card's tools on it: its name written in its place, "Edit", "More actions" near. */
+const WAITS = /J4 Rename, move and delete can each|J25 On a big diagram the canvas says|J93 A view drawn in C4 is titled|J117 A C4 view and free drawing show no UML/
 if (PAINTED) {
   if (asked.some((name) => !ON_THE_CANVAS.includes(name))) throw new Error(`The projects ${ON_THE_CANVAS.join(', ')} run on a build of their own: ask for them alone.`)
   Object.assign(process.env, { VITE_DISPLAY_CANVAS: '1', VITE_CORE_LOG: '1', VITE_CORE_CANVAS: '1' })

@@ -41,7 +41,7 @@ test('J42 The connectors to the frame are laid by the engine, and Arrange lays o
     const lines = await Promise.all((await editor.boundaryConnectors.all()).map((line) => editor.pointsOfPath(line)))
     const cards = await Promise.all([...neighbours, web, api].map(boxOf))
     for (const [i, label] of LABELS.entries()) {
-      const box = await boxOf(editor.boundaryRelationships.nth(i))
+      const box = await boxOf(editor.boundaryLabels.nth(i))
       if (cards.some((card) => overlap(box, card))) found.push(`"${label}" lies on a card`)
       const hit = lines.some((line) =>
         line.some((p) => p.x > box.x + 1 && p.x < box.x + box.width - 1 && p.y > box.y + 1 && p.y < box.y + box.height - 1),

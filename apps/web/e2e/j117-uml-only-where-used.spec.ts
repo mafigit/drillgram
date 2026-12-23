@@ -158,7 +158,7 @@ test('J117 On a UML view a new line\'s form opens on its UML relationship; on a 
   await expect(page.getByRole('combobox', { name: 'UML relationship' })).toBeVisible()
   await page.getByRole('combobox', { name: 'UML relationship' }).selectOption('Realization')
   await page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
-  await expect(editor.umlRelationship('Realization')).toBeVisible()
+  await expect(await editor.drawn(editor.umlRelationship('Realization'))).toBeVisible()
   // Not remembered as the learner's own choice: the C4 line's form still opens without it.
   await editor.setNotation('C4 diagram')
   await editor.openRelationshipForm('Uses')

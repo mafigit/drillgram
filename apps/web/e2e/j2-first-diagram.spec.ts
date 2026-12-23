@@ -181,6 +181,7 @@ test('J2 A card\'s handle to connect shows on hover, on the selected card and wh
   await editor.clickCanvas()
 
   // While a line is drawn every card shows where lines start and end.
+  await editor.takesHands()
   const from = (await handle('Customer').boundingBox())!
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
   await page.mouse.down()

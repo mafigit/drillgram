@@ -403,6 +403,22 @@ export class DiagramEditor {
     return connector.locator(this.parts.path)
   }
 
+  /**
+   * What shows how a card or a line looks: on Vue Flow itself, on the canvas that paints what is
+   * painted of it. For its colour, its dashes, how far it has stepped back; what it is and what it
+   * says is asked of the card and the line.
+   */
+  async drawn(shown: Locator): Promise<Locator> {
+    if (this.parts.painting === undefined) return shown
+    const piece = await shown.getAttribute('data-for')
+    return this.canvas.locator(this.parts.painting).locator(`[data-piece="${piece}"]`)
+  }
+
+  /** The line of a connector as it is drawn (`drawn`): its colour, its dashes. */
+  async drawnPath(connector: Locator): Promise<Locator> {
+    return this.parts.painting === undefined ? this.pathOf(connector) : (await this.drawn(connector)).locator('> path').first()
+  }
+
   /** What a connector's label says on the canvas: hidden while it waits. */
   labelOf(connector: Locator): Locator {
     return connector.locator(this.parts.label)
@@ -822,6 +838,20 @@ export class DiagramEditor {
     }
   }
 
+  /** The line in the hand, from its card to the pointer. */
+  get handLine(): Locator {
+    return this.canvas.locator(this.parts.handLine)
+  }
+
+  /** Take hold of a card's handle and go by these points of the window with the line, without letting go. */
+  async holdLine(from: string, ...by: Point[]): Promise<void> {
+    await this.takesHands()
+    const handle = this.element(from).getByTestId('connection-handle')
+    await handle.hover()
+    await this.page.mouse.down()
+    for (const { x, y } of by) await this.page.mouse.move(x, y, { steps: 5 })
+  }
+
   async rename(from: string, to: string): Promise<void> {
     // On the name: a double-click elsewhere on the card opens its text.
     await this.element(from).getByText(from, { exact: true }).dblclick()
@@ -1052,7 +1082,7 @@ export class DiagramEditor {
 
   /** The lines of the connectors between a card and the frame, in the order of their labels. */
   get boundaryConnectors(): Locator {
-    return this.canvas.getByTestId('boundary-connector')
+    return this.canvas.locator(this.parts.frameLinePath)
   }
 
   /** The connections of the open diagram's object itself: they run between a card and the frame. */
@@ -1662,6 +1692,11 @@ export class DiagramEditor {
     return this.canvas.getByTestId('boundary-relationship')
   }
 
+  /** Where their labels stand. */
+  get boundaryLabels(): Locator {
+    return this.canvas.locator(this.parts.frameLineLabel)
+  }
+
   /** The name on the frame of the opened box, with its kind. */
   get boundaryName(): Locator {
     return this.canvas.getByTestId('boundary-name')
@@ -1694,7 +1729,7 @@ export class DiagramEditor {
       lines.push({ name, points: await this.pointsAlong(line), label })
     }
     const toFrame = await this.boundaryConnectors.all()
-    const labels = await this.boundaryRelationships.all()
+    const labels = await this.boundaryLabels.all()
     for (const [i, line] of toFrame.entries()) {
       const label = labels[i] ? ((await labels[i].boundingBox()) ?? undefined) : undefined
       lines.push({ name: `the connector to the frame ${i + 1}`, points: await this.pointsOfPath(line), label })

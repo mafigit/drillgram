@@ -6540,7 +6540,7 @@ that paints the diagram itself (#119).
 5. With a second person at the workspace, who has it open in a browser of theirs, move a card up.
 6. Lock the workspace and drag a card.
 7. On the canvas that paints the diagram: press Escape with a card in the hand. Move a card before the
-   core's part for a canvas has come. Double-click a name; press Enter on a line.
+   core's part for a canvas has come. Double-click a name.
 
 Expected: one card is selected, then several; a line lets the cards go and a card the line; the frame
 selects the cards wholly in it and no line. A card goes with the hand on the grid, its lines with it,
@@ -6552,3 +6552,24 @@ history, is saved, and the other person sees the card where it was let go. A loc
 whole. Escape puts the card back and nothing has happened. Before the core's part is there a card
 says so and stays under the hand's place, and as that comes it does not jump. What the canvas that
 paints the diagram does not have yet, it says.
+
+## J194 Drawing a line
+
+Test: `apps/web/e2e/j194-drawing-a-line.spec.ts`
+
+Played on both canvases of the editor, as J193. What the form of a new line asks for is J2's, a line
+that is refused J49's, a line from a state to itself J105's.
+
+1. Open the bookshop example. Take hold of the handle on the right side of "Customer" and move to
+   "Support Agent"; let go; undo, redo, reload.
+2. Let a line go on the empty canvas; take one a little out of "Customer" and back onto it; press the handle and
+   let go.
+3. Take a line to the edge of the canvas and wait.
+4. On the canvas that paints the diagram: press Escape with a line in the hand. Have the core's part for
+   a canvas fail to load, and draw a line.
+
+Expected: a line goes from the card to the hand, and on the canvas that paints the diagram the card that
+would take it has a ring. Let go it joins the two cards, in one change of the history and one step to undo,
+and is there after a reload. Step 2 makes no line and says nothing. At the edge the view goes along until
+the line is let go. Escape calls the line off. The handles show once lines can be drawn; where the core's part
+did not load they show too, and a line says why there is none.

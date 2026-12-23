@@ -247,14 +247,8 @@ test.describe('on the canvas that paints the diagram', () => {
 
   test('J193 What this canvas cannot do yet says so', async ({ page, editor, consoleErrors }) => {
     await openBookshop(page, editor)
-    // A name, a text and the form of a line, by a double-click.
+    // A name and a text, by a double-click.
     await editor.element('Customer').dblclick({ position: { x: 20, y: 20 } })
-    await expect(editor.errors.last()).toContainText('not here yet')
-    await editor.errors.last().getByRole('button', { name: 'Close' }).click()
-    await expect(editor.errors).toHaveCount(0)
-    await editor.chooseLine(HELP)
-    await editor.relationship(HELP).focus()
-    await page.keyboard.press('Enter')
     await expect(editor.errors.last()).toContainText('not here yet')
     expect(consoleErrors).toEqual([])
   })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { joins, routePath } from '../routePath'
+import { joins, pointsOfRoute, routePath } from '../routePath'
 
 const box = (x: number, y: number) => ({ x, y, width: 220, height: 120 })
 
@@ -78,6 +78,19 @@ describe('routePath', () => {
         expect(onAPiece).toBe(true)
       }),
     )
+  })
+})
+
+describe('pointsOfRoute', () => {
+  it('reads the points back from a path, so that its label stands where it stood', () => {
+    for (const route of [[{ x: 1.5, y: -20 }, { x: 300, y: -20 }], [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 60 }, { x: 240, y: 60 }], [{ x: 0, y: 0 }, { x: 1e-7, y: 30 }, { x: 50, y: 30 }]]) {
+      const drawn = routePath(route)
+      const read = pointsOfRoute(drawn.path)
+      for (const point of route) expect(read).toContainEqual(point)
+      const again = routePath(read)
+      expect(again.labelX).toBeCloseTo(drawn.labelX, 1)
+      expect(again.labelY).toBeCloseTo(drawn.labelY, 1)
+    }
   })
 })
 

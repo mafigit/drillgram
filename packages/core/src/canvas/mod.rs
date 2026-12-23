@@ -10,6 +10,7 @@
 //! (`canvas_rule`, one rule by its name, as `room_rule` has the rooms'). The camera and the selection
 //! of a session work by the same functions (`session/look.rs`).
 
+pub mod alignment;
 pub mod bar;
 pub mod camera;
 pub mod cards;
@@ -430,6 +431,7 @@ fn rule(op: &str, o: &mut Said, measure: &Measure) -> Result<String, String> {
                 o.of("map")?,
             ))
         }
+        "edgePan" => said(camera::edge_pan(o.of("at")?, o.of("canvas")?)),
         "minimapDragged" => {
             let (camera, canvas) = (o.of("camera")?, o.of("canvas")?);
             let scale = camera::minimap_scale(&o.list("cards")?, camera, canvas, o.of("map")?);

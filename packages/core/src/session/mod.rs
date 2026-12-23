@@ -22,6 +22,7 @@ mod client;
 mod compose_tool;
 mod constraints;
 pub(crate) mod diagram;
+mod drag;
 mod edit;
 mod icon_tools;
 mod import_diagram;

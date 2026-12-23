@@ -53,7 +53,11 @@ fn fits(measure: &Measure, text: &CardText, size: Size) -> Result<bool, Fault> {
 
 /// The card that is asked for, where it can be resized: not a port, nor a card that is not shown,
 /// nor any on a diagram that is locked.
-fn resizable<'o>(session: &Session, opened: &'o Opened, card: &String) -> Option<&'o ModelObject> {
+pub(super) fn resizable<'o>(
+    session: &Session,
+    opened: &'o Opened,
+    card: &String,
+) -> Option<&'o ModelObject> {
     let (ws, view) = (&opened.workspace, opened.view());
     if session.locked {
         return None;

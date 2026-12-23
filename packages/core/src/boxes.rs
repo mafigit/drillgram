@@ -536,7 +536,7 @@ pub(crate) fn valid_icons(ws: &Workspace, icons: Option<&Value>) -> Option<Vec<S
 // ---------------------------------------------------------------------------------------------
 // What stays true after a change.
 
-fn notes_on(view: &View, id: &str) -> Vec<String> {
+pub(crate) fn notes_on(view: &View, id: &str) -> Vec<String> {
     view.attached
         .iter()
         .flatten()

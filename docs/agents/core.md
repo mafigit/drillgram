@@ -383,7 +383,10 @@ it (0.4 s on slow 4G) and takes 3.4 s, so it would have to be made with the buil
    its reason. `canvasReference.spec.ts` runs the reference's own specs on the core.
    `canvasSession.spec.ts` compares the fit of every corpus view in a session, and seeded sessions
    of selecting, zooming, opening views, tools, undo and the lens with a small model of the web's
-   (`lookModel.ts`), its invariants after every step; cards pulled, let go and kept, new cards placed. `CANVAS_SEEDS=5000` plays more diagrams.
+   (`lookModel.ts`), its invariants after every step; cards pulled, let go and kept, new cards placed. Sessions of their
+   own drag one card or several, let go or not, on Vue Flow's own `XYDrag` (`Dragger` in `inputWorld.ts`), the rules
+   of apps/web's `session/drag.ts` and the layout engine of each side: what is shown at every step, the
+   entry in the history and the glides. `CANVAS_SEEDS=5000` plays more diagrams.
    `canvasInput.spec.ts` (`inputWorld.ts`) does the same for what a person does there: the wheel, the
    mouse and up to four fingers, from down to up, as events on Vue Flow's own `XYPanZoom` and
    `XYMinimap` in a page without a browser, Mac and not; a card pulled at each corner and side, on
@@ -1009,19 +1012,50 @@ history or its log, and no undo brings one back.
   gives back the box it shows as `last`. `null` where a card has no handles.
 - `resize` is letting it go (`CardResized`): the sides that moved land on the grid, a side goes back out until the text
   shows, and a card that would then reach into another, or take a frame or the boundary around over
-  one that is not in it, keeps its size and says so in the web's words. **With `at` it is the one
-  answer of `session_look` that changes the workspace**: size and place in one entry, which no tool does
+  one that is not in it, keeps its size and says so in the web's words. **With `at` it changes the
+  workspace, as `drop` does and no other answer of `session_look`**: size and place in one entry, which no tool does
   (`resize_box` keeps the top left corner, takes the size as given and is no hand's).
+- `sameSizes` (J68) are the marks to show beside a card at each step of a `pull`: its width or height, once
+  changed, that is a nearby card's. The client gives back `changed`.
 - `placeNew` (J124, `newCardPlace`) says where the card of an `objectAdded` goes so that it is seen, or
   `{}` where the diagram places its cards itself. The client gives it as `at` with the tool that adds it.
 - All of them take a card where the view keeps it, without laying the view out, but for a sequence, a
   timing diagram and a view with ports of the opened box: those stand on its frame, which is as large
   as what is shown in it, so the whole view is laid out there (and may ask for widths).
 
+**Cards dragged** (`session/drag.rs`; `core.sessions.drag`, `drop`; the web's `session/drag.ts`, and Vue
+Flow's `XYDrag` for where the hand has the cards):
+- `drag` `{card, from, to}` is one step of the pointer (`CardsHeld`): every card that goes along and where
+  to show it, where the one card would land (`lands`), the card a note would stick on (`over`), the
+  lines and gaps to mark (`guides`, `gaps`), and the frames around the cards where they are held. The
+  card moves alone, or with all that are selected where it is one of them, so a client that selects a
+  pressed card gives the `press` first. `null` where it stays put: a locked session (the client
+  locks one that shows the past), a card a sequence places. **No step leans on the one before**: a client may leave steps
+  out, and ask again after the workspace changed.
+- `drop` `{card, from, to}` is letting go there, `{card, by}` Shift and an arrow key (`CardsDropped`). With
+  `at` (the client's clock) the change is made, one entry however many cards went along
+  (`objectsMoved`, `lifelineMoved` or `noteAttached`); without, it is only said. `moved` whether the workspace changes,
+  `refused` why several go back, `glides` every card that is not shown where it lies then,
+  from where to where: those let go, and others the change moves (lifelines, ports on a frame that grew).
+- **What the client does**: it holds the pointer, and begins a drag once it is more than 1 px of
+  the screen from where it went down; that point, past the pixel, is `from`, as in Vue Flow, in px of the
+  diagram as `to` is. Near the edge of the canvas it moves the camera by `core.canvas.edgePan(at, canvas)` in every frame and
+  asks again with the pointer's new place in the diagram. A drag broken off (Escape, a second finger, the
+  pointer taken away) is a `drop` never sent. It draws, and plays the glides.
+- **What it measures**: texts no font of the core draws, asked for in rounds (`needs`, `widths`) as by a tool. The
+  engine's routes it has (`platform`) make the frames exact: a label of a line lies within them.
+- Where cards land is one rule, `session/landing.rs` (the web's `session/landing.ts`), for a hand here and
+  for the tools `drag_boxes` and `where_box_lands`: the layout engine's place, with the lines of a port taken as its card's.
+  It is nearly all a step costs: 5 to 25 ms with 100 cards, 0.2 s with 1,000, 3 s with 6,000 (the same in
+  the web). So a client asks off its main thread, the newest place of the pointer once the last answer
+  is there, and moves the cards with the pointer meanwhile. Where nothing near fits, 14,641 places are tried; what no
+  place changes is looked up once (`Landing`).
+
+
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
 `farLabels.ts`, `barPlace.ts`, `formPlace.ts`, `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`,
-`cameraMarks.ts`, `keys.ts`, `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
+`cameraMarks.ts`, `keys.ts`, `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
 band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`, the handles of a card: `resize.rs`, the minimap's scale and its drag). A client that has the boxes asks with them. `fit.rs` works in the reference's order, but
 counts cards 64 at a time and passes over views that cannot be better (500 cards in 5 to 17 ms);
 it answers for anything a number can say: a place beside a card, a line or on a canvas larger than
@@ -1029,8 +1063,7 @@ any there is, is looked for in a bounded number of steps, as in the reference (`
 `stepThrough`, `MOST_STEPS`; without them it filled the memory of the page). The bar over a card is placed without the names of the
 other cards first: measuring them costs a page a layout, and only a bar that has to dock needs them.
 Two fingers in one point leave the zoom as it is, and so does d3 as the app has it
-(`patches/d3-zoom@3.0.1.patch`; its own is no number then). Not here: where a dragged
-card lands (`session/landing.ts` of apps/web, `session/landing.rs`: tools) and the guides a drag shows (`session/drag.ts`), where the
+(`patches/d3-zoom@3.0.1.patch`; its own is no number then). Not here: where the
 camera marks are kept, everything of the page (`floatingPanels`), and all that glides. A place for a new
 card is turned down for reasons of the caller's own (`allowed`) only inside the core, by a session.
 

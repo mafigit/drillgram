@@ -3,21 +3,23 @@
 //! `where_box_lands` and `pull_box`, which a native editor asks. The open view, what it draws (the
 //! context of "Arrange", `Arranging`) and the layout engine linked into the core.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 
 use serde_json::{Value, json};
-use tidy_layout::api::{Card, Position, SnapRequest};
+use tidy_layout::api::Card;
 
-use super::arrange::{Arranging, ENCLOSURE_CARD, FRAME_CARD, connection};
+use super::arrange::{Arranging, ENCLOSURE_CARD, FRAME_CARD};
 use super::blocks::{Link, nearest_place};
 use super::edit::{changed, visible};
-use super::places::{SNAP_GRID, attached, engine_card, frame_stays_clear, on_the_grid};
+use super::places::{FrameTrial, attached, engine_card, on_the_grid, snapped, unsigned_zero};
 use super::schema::{Schema, id, moves, object, parse_args};
 use super::{Answered, Fault, Opened, Session, by_hand, refused};
-use crate::boxes::{card_size, is_free_of};
-use crate::frames::{Rect, group_frames_stay_clear, sticky_notes};
-use crate::layout::{self, Failed};
+use crate::boxes::{apart, card_size, is_attached};
+use crate::frames::{GroupTrial, Rect, card_box, group_frames_stay_clear, sticky_notes};
 use crate::model::{Point, Size, View, Workspace};
+use crate::nesting::nested_with;
+use crate::opened::{enclosing_of, in_the_enclosings_way};
 use crate::scene::frames::{frame_ports, framed_of};
 use crate::text::Measure;
 use crate::text::roles::Role;
@@ -70,41 +72,72 @@ pub(super) fn enclosing_stays_clear(ws: &Workspace, view: &View, changed: &View)
         .all(|id| before.contains(id))
 }
 
-/// `fitsOnView`: whether a card at a place keeps its gap to every other card.
-fn fits_on_view(ws: &Workspace, view: &View, id: &str, at: Point) -> bool {
-    if view.attached.as_ref().is_some_and(|a| a.contains_key(id)) {
-        return true;
-    }
-    let nested = crate::nesting::nested_with(ws, view, id);
-    let mut except: Vec<&str> = vec![id];
-    except.extend(nested.iter().map(String::as_str));
-    is_free_of(view, at, card_size(view, id), &except)
+/// One card of the view tried at many places (`clear` and `free` of landing.ts): what no place
+/// changes is worked out once.
+struct Landing<'a> {
+    opened: &'a Opened,
+    id: &'a str,
+    size: Size,
+    /// The cards it may not come near; none where it is stuck on one.
+    near: Vec<Rect>,
+    frame: Option<FrameTrial>,
+    groups: Option<GroupTrial<'a>>,
+    /// The cards in the way of the boundary around already, where there is one, and the view to try it in.
+    around: Option<(Vec<String>, RefCell<View>)>,
 }
 
-fn snapped(
-    cards: Vec<Card>,
-    links: &[Link],
-    moving: &str,
-    wanted: Point,
-) -> Result<Option<Point>, Fault> {
-    let asked = SnapRequest {
-        cards,
-        connections: links.iter().map(connection).collect(),
-        moving: moving.to_string(),
-        wanted: Position {
-            x: wanted.x,
-            y: wanted.y,
-        },
-        cell_size: Some(SNAP_GRID),
-    };
-    match layout::snap(asked) {
-        Ok(place) => Ok(Some(Point {
-            x: place.x,
-            y: place.y,
-        })),
-        // The reference says it on the console and takes the place as it is.
-        Err(Failed::Said(_)) => Ok(None),
-        Err(Failed::Beyond(why)) => Err(Fault::Unported(why)),
+impl<'a> Landing<'a> {
+    /// `inside`: the frame of the opened box goes with it. `together`: it is held with others, and
+    /// the frames of groups are looked at where they all land.
+    fn of(
+        opened: &'a Opened,
+        id: &'a str,
+        notes: &'a HashSet<String>,
+        inside: bool,
+        together: bool,
+    ) -> Landing<'a> {
+        let (ws, view) = (&opened.workspace, opened.view());
+        let near = if is_attached(view, id) {
+            Vec::new()
+        } else {
+            let nested = nested_with(ws, view, id);
+            let others = view.positions.keys();
+            let others = others.filter(|other| {
+                *other != id && !nested.contains(other) && !is_attached(view, other)
+            });
+            others.map(|other| card_box(view, other)).collect()
+        };
+        let around = !together && enclosing_of(ws, view).is_some();
+        Landing {
+            opened,
+            id,
+            size: card_size(view, id),
+            near,
+            frame: inside.then(|| FrameTrial::of(opened, id, None)),
+            groups: (!together).then(|| GroupTrial::of(view, id, notes)),
+            around: around.then(|| (in_the_enclosings_way(ws, view), RefCell::new(view.clone()))),
+        }
+    }
+
+    /// Whether every frame stays clear with it there.
+    fn clear(&self, at: Point) -> bool {
+        self.frame
+            .as_ref()
+            .is_none_or(|frame| frame.stays_clear(at))
+            && (self.groups.as_ref()).is_none_or(|groups| groups.stay_clear(at))
+            && self.around.as_ref().is_none_or(|(before, view)| {
+                let mut view = view.borrow_mut();
+                view.positions.insert(self.id.to_string(), at);
+                in_the_enclosings_way(&self.opened.workspace, &view)
+                    .iter()
+                    .all(|card| before.contains(card))
+            })
+    }
+
+    /// Whether it may lie there.
+    fn fits(&self, at: Point) -> bool {
+        let free = |other: &Rect| apart(at, self.size, other.at(), other.size());
+        self.near.iter().all(free) && self.clear(at)
     }
 }
 
@@ -180,10 +213,10 @@ fn lines_among(opened: &Opened, links: Vec<Link>, among: &dyn Fn(&str) -> bool) 
 /// the opened box where it stands outside it, and around the box around that (J96).
 fn best_place(ctx: &Arranging, opened: &Opened, id: &str, wanted: Point) -> Result<Point, Fault> {
     let (ws, view) = (&opened.workspace, opened.view());
-    let fallback = Point {
+    let fallback = unsigned_zero(Point {
         x: crate::js::round(wanted.x),
         y: crate::js::round(wanted.y),
-    };
+    });
     let cards = cards_around(opened, id);
     let among = |others: Vec<Card>, links: Vec<Link>| -> Result<Point, Fault> {
         let ids: HashSet<String> = others.iter().map(|card| card.id.clone()).collect();
@@ -248,17 +281,42 @@ pub(super) fn landing_place(
     let place = best_place(ctx, opened, id, wanted)?;
     let inside = framed_of(ws, view).is_some() && ctx.is_inside(id);
     let notes = sticky_notes(ws);
-    let clear = |at: &Point| {
-        let moved = changed_view(view, &[(id, *at, None)]);
-        (!inside || frame_stays_clear(opened, id, *at, None))
-            && (!alone || group_frames_stay_clear(view, &moved, &notes))
-            && (!alone || enclosing_stays_clear(ws, view, &moved))
-    };
-    if clear(&place) {
+    let landing = Landing::of(opened, id, &notes, inside, !alone);
+    if landing.clear(place) {
         return Ok(place);
     }
-    let fits = |at: &Point| fits_on_view(ws, view, id, *at) && clear(at);
+    let fits = |at: &Point| landing.fits(*at);
     Ok(nearest_place(wanted, REACH, fits).unwrap_or(view.positions[id]))
+}
+
+/// Where each card lands, or the words why none moves.
+pub(super) type Landed<'a> = Result<Vec<(&'a str, Point)>, &'static str>;
+
+/// `landed`: where cards let go together land, each where it was dropped, or the words why none moves.
+pub(super) fn landed<'a>(
+    ctx: &Arranging,
+    opened: &Opened,
+    dropped: &'a [(String, Point)],
+) -> Result<Landed<'a>, Fault> {
+    let (ws, view) = (&opened.workspace, opened.view());
+    let alone = dropped.len() == 1;
+    let lands = |(id, to): &'a (String, Point)| {
+        Ok((id.as_str(), landing_place(ctx, opened, id, *to, alone)?))
+    };
+    let moves = dropped
+        .iter()
+        .map(lands)
+        .collect::<Result<Vec<_>, Fault>>()?;
+    if !alone {
+        let all: Vec<_> = moves.iter().map(|(id, to)| (*id, *to, None)).collect();
+        let moved = changed_view(view, &all);
+        if !(group_frames_stay_clear(view, &moved, &sticky_notes(ws))
+            && enclosing_stays_clear(ws, view, &moved))
+        {
+            return Ok(Err(FRAME_IN_THE_WAY));
+        }
+    }
+    Ok(Ok(moves))
 }
 
 /// Every label measured first: the tools that ask the engine then ask the client once.
@@ -334,7 +392,7 @@ fn drag_boxes(
 ) -> Answered {
     let args = parse_args("drag_boxes", &object(vec![("moves", moves())]), args)?;
     let opened = session.opened()?;
-    let (ws, view) = (&opened.workspace, opened.view());
+    let view = opened.view();
     let dropped: Vec<(String, Point)> = (args["moves"].as_array().into_iter().flatten())
         .map(|one| {
             (
@@ -346,27 +404,15 @@ fn drag_boxes(
     for (id, _) in &dropped {
         visible(view, id)?;
     }
-    let alone = dropped.len() == 1;
-    let landed = with_landing(session, &opened, measure, |ctx| {
-        (dropped.iter())
-            .map(|(id, to)| Ok((id.as_str(), landing_place(ctx, &opened, id, *to, alone)?)))
-            .collect::<Result<Vec<_>, Fault>>()
+    let moves = with_landing(session, &opened, measure, |ctx| {
+        landed(ctx, &opened, &dropped)
     })?;
-    let Some(landed) = landed else {
-        return Ok(Value::Null);
+    let moves = match moves {
+        None => return Ok(Value::Null),
+        Some(Err(why)) => return refused(why),
+        Some(Ok(moves)) => moves,
     };
-    if !alone {
-        let all: Vec<(&str, Point, Option<Size>)> =
-            landed.iter().map(|(id, to)| (*id, *to, None)).collect();
-        let moved = changed_view(view, &all);
-        let notes = sticky_notes(ws);
-        if !(group_frames_stay_clear(view, &moved, &notes)
-            && enclosing_stays_clear(ws, view, &moved))
-        {
-            return refused(FRAME_IN_THE_WAY);
-        }
-    }
-    let said: Vec<Value> = (landed.iter())
+    let said: Vec<Value> = (moves.iter())
         .map(|(id, to)| json!({ "object": id, "to": { "x": to.x, "y": to.y } }))
         .collect();
     let event = json!({ "type": "objectsMoved", "view": view.id, "moves": said });

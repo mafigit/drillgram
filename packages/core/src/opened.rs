@@ -802,10 +802,11 @@ pub fn in_the_enclosings_way(ws: &Workspace, view: &View) -> Vec<String> {
     view.positions
         .keys()
         .filter(|id| {
-            !members.contains(*id)
+            // The cheap test first: most cards are far away.
+            !clear_of(card_box(view, id), frame)
+                && !members.contains(*id)
                 && !is_attached(view, id)
                 && !holds(ws, view, id)
-                && !clear_of(card_box(view, id), frame)
         })
         .cloned()
         .collect()

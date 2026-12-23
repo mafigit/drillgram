@@ -281,6 +281,76 @@ fn frames_in_the_way(view: &View, notes: &HashSet<String>) -> HashSet<String> {
     found
 }
 
+/// `groupFramesStayClear` for one card tried at many places: what no place changes is worked out once.
+#[cfg(feature = "full")]
+pub(crate) struct GroupTrial<'a> {
+    view: &'a View,
+    id: &'a str,
+    notes: &'a HashSet<String>,
+    /// Each frame where the view has it, with the cards that do not stand in it nor in its way.
+    frames: Vec<(String, Rect, Vec<Rect>)>,
+    /// The card's room and the frames it may not come into; none where it is stuck on another.
+    size: Size,
+    closed: Vec<bool>,
+    /// Whether a frame stands around it: then frames move with it.
+    held: bool,
+}
+
+#[cfg(feature = "full")]
+impl<'a> GroupTrial<'a> {
+    pub(crate) fn of(view: &'a View, id: &'a str, notes: &'a HashSet<String>) -> GroupTrial<'a> {
+        let mut trial = GroupTrial {
+            view,
+            id,
+            notes,
+            frames: Vec::new(),
+            size: card_size(view, id),
+            closed: Vec::new(),
+            held: groups_of(view)
+                .iter()
+                .any(|g| g.members.iter().any(|m| m == id)),
+        };
+        if groups_of(view).is_empty() {
+            return trial;
+        }
+        let cards: Vec<(&String, Rect)> = (view.positions.keys())
+            .filter(|card| !is_attached(view, card))
+            .map(|card| (card, card_box(view, card)))
+            .collect();
+        for (group, frame) in frame_boxes(view, notes) {
+            let within: HashSet<String> =
+                cards_within(groups_of(view), &group).into_iter().collect();
+            // A card that stood in a frame before may stay.
+            let kept_out =
+                |(card, at): &&(&String, Rect)| !within.contains(*card) && clear_of(*at, frame);
+            let out = cards.iter().filter(kept_out);
+            trial.closed.push(out.clone().any(|(card, _)| *card == id));
+            let others = out.filter(|(card, _)| *card != id);
+            let others = others.map(|(_, at)| *at).collect();
+            trial.frames.push((group, frame, others));
+        }
+        trial
+    }
+
+    pub(crate) fn stay_clear(&self, at: Point) -> bool {
+        let card = Rect {
+            x: at.x,
+            y: at.y,
+            width: self.size.width,
+            height: self.size.height,
+        };
+        let groups = groups_of(self.view);
+        let moved =
+            (self.held).then(|| frame_boxes_in(self.view, groups, Some((self.id, at)), self.notes));
+        let mut frames = self.frames.iter().zip(&self.closed);
+        frames.all(|((group, was, others), closed)| {
+            let now = moved.as_ref().map_or(*was, |moved| moved[group]);
+            (!closed || clear_of(card, now))
+                && (now == *was || others.iter().all(|other| clear_of(*other, now)))
+        })
+    }
+}
+
 /// A view with these groups; without the key when there are none (`withGroups`).
 pub(crate) fn with_groups(view: &View, groups: Vec<ViewGroup>) -> View {
     let mut out = view.clone();

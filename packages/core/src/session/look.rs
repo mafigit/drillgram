@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Fault, Opened, ROOT_VIEW_ID, Session, by_hand, error, read};
+use super::{Fault, Opened, ROOT_VIEW_ID, Session, by_hand, drag, error, read};
 use crate::canvas::camera::{self, Limits, Padding};
 use crate::canvas::cards;
 use crate::canvas::deletion::{deletion_of, removal_of};
@@ -737,6 +737,17 @@ fn focus(session: &Session, opened: &Opened, played: Option<usize>) -> Result<Va
     Ok(json!(focus))
 }
 
+/// The cards of a flow drawn as a sequence that stand where the sequence puts them; none of another view.
+pub(super) fn placed_by_sequence(ws: &Workspace, view: &View) -> HashSet<String> {
+    let any = |_: &str| Size {
+        width: 0.0,
+        height: 0.0,
+    };
+    let sequence = crate::scene::sequence::sequence_of_view(ws, view, &any);
+    let cards = sequence.into_iter().flat_map(|sequence| sequence.cards);
+    cards.map(|(card, _)| card).collect()
+}
+
 /// What an action on the selection is applied to; `card`: the card it is asked on, the first
 /// selected unsaid. Nothing on a diagram that is locked.
 fn acts(session: &Session, opened: &Opened, card: Option<String>) -> Result<Value, Fault> {
@@ -751,16 +762,8 @@ fn acts(session: &Session, opened: &Opened, card: Option<String>) -> Result<Valu
             json!({ "group": [], "grouped": grouped, "leaveOff": [], "move": [], "resize": [] }),
         );
     }
-    let any = |_: &str| Size {
-        width: 0.0,
-        height: 0.0,
-    };
-    let sequence = crate::scene::sequence::sequence_of_view(ws, view, &any);
-    // A card of a flow drawn as a sequence stands where the sequence puts it.
-    let stays = |id: &str| {
-        let cards = sequence.iter().flat_map(|sequence| &sequence.cards);
-        cards.into_iter().any(|(card, _)| card == id)
-    };
+    let stay = placed_by_sequence(ws, view);
+    let stays = |id: &str| stay.contains(id);
     let cards: Vec<ActedOn> = cards_seen(session, opened)?
         .into_iter()
         .map(|card| ActedOn {
@@ -883,6 +886,7 @@ fn looked(input: &str) -> Result<String, String> {
             "deletionTitle" => {
                 return Ok(said(by_hand::title_of_deletion(session, &opened)));
             }
+            "sameSizes" => return Ok(said(drag::same_sizes(session, &opened, &mut o)?)),
             "key" => return Ok(key(session, &opened, &mut o)?.unwrap_or_else(faulted)),
             _ => {}
         }
@@ -891,6 +895,8 @@ fn looked(input: &str) -> Result<String, String> {
         match what.as_str() {
             "pull" => return by_hand::pull_json(session, &opened, &mut o, &widths, forget),
             "resize" => return by_hand::resize_json(session, &opened, &mut o, &widths, forget),
+            "drag" => return drag::drag_json(session, &opened, &mut o, &widths, forget),
+            "drop" => return drag::drop_json(session, &opened, &mut o, &widths, forget),
             "placeNew" => {
                 return by_hand::place_new_json(session, &opened, &mut o, &widths, forget);
             }

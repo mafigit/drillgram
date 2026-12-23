@@ -306,6 +306,30 @@ pub fn minimap_dragged(camera: Camera, by: Point, scale: f64) -> Camera {
     }
 }
 
+/// How near to the edge of the canvas the pointer is while the view moves by itself, and how far it
+/// moves in a frame at the most (Vue Flow's `calcAutoPan`, its `autoPanSpeed`).
+const EDGE: f64 = 40.0;
+const EDGE_STEP: f64 = 15.0;
+
+/// How far the view moves in a frame while cards are held with the pointer at a point of the canvas:
+/// the more, the nearer it is to the edge, and past it.
+pub fn edge_pan(at: Point, canvas: Size) -> Point {
+    let along = |at: f64, length: f64| {
+        let far = length - EDGE;
+        if at < EDGE {
+            (at - EDGE).abs().clamp(1.0, EDGE) / EDGE * EDGE_STEP
+        } else if at > far {
+            -((at - far).abs().clamp(1.0, EDGE)) / EDGE * EDGE_STEP
+        } else {
+            0.0
+        }
+    };
+    Point {
+        x: along(at.x, canvas.width),
+        y: along(at.y, canvas.height),
+    }
+}
+
 /// What the minimap is asked by.
 #[derive(Clone, Copy, Debug)]
 pub struct MinimapAsked {

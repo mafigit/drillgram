@@ -46,6 +46,7 @@ import { cardMenu } from './cardMenu'
 import { portArrowPath, portArrows } from './sysmlInterconnection'
 import type { ObjectNode } from './types'
 import { drawnDash, drawnText } from './drawnFigures'
+import { PIECE } from './nameBreaks'
 
 const props = defineProps<NodeProps<ObjectNode>>()
 
@@ -285,7 +286,6 @@ const text = computed(() => {
 // it may break only 3 letters or more from either end, with a hyphen (a soft one, drawn only where
 // the line breaks), into lines as even as they can be (J179).
 const FAR = 0.9
-const PIECE = /(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[-_./])(?=\S)/
 const words = computed(() => shownName.value.split(/\s+/).filter(Boolean).flatMap((word) => word.split(PIECE)))
 const widestWord = computed(() => Math.max(1, ...words.value.map(emWidth)) * 1.04)
 /** The name in the pieces between which it may break, as one string (`NAME_BREAK` between them): a new one only when they change, not at every step of a zoom. */

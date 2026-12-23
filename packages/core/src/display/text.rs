@@ -13,11 +13,17 @@ use super::Drawing;
 pub(crate) struct Cut {
     pub text: String,
     pub full: Option<String>,
+    /// The room it was cut to, where it was: on the canvas the line starts at its left end then,
+    /// in the middle or not.
+    pub room: Option<f64>,
 }
 
 impl From<String> for Cut {
     fn from(text: String) -> Cut {
-        Cut { text, full: None }
+        Cut {
+            text,
+            ..Cut::default()
+        }
     }
 }
 
@@ -48,8 +54,12 @@ impl Drawing<'_> {
     /// `cut`: a text cut to a width, and what it says in full where it was.
     pub(crate) fn cut(&self, text: &str, width: f64, role: Role) -> Cut {
         let drawn = self.truncate(text, width, role);
-        let full = (drawn != text).then(|| text.to_string());
-        Cut { text: drawn, full }
+        let cut = drawn != text;
+        Cut {
+            text: drawn,
+            full: cut.then(|| text.to_string()),
+            room: cut.then_some(width),
+        }
     }
 
     /// `wrapped`: a text broken into lines, all of it said in full by the last one where that is cut.

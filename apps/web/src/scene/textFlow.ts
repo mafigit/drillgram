@@ -2,7 +2,7 @@ import type { Measure } from './display'
 import { mayBreak } from './lineBreaks'
 
 // Lines as the browsers break the text of a card (`white-space: normal`, `overflow-wrap: anywhere`),
-// in runs of their own fonts: a paragraph of Markdown with bold, slanted and code in it. Not where
+// in runs of their own fonts: a paragraph of Markdown with bold, slanted and code in it, a name. Not where
 // text.ts breaks a line of one font for the export: at the blanks CSS collapses, and between
 // characters where the browsers do (lineBreaks.ts); a piece too long for a line is broken between
 // its clusters. The core has the same (packages/core src/text/flow.rs), for a card's height too.
@@ -58,7 +58,7 @@ export const cutLength = (length: number) => Math.floor(length * 64) / 64
 export const upLength = (length: number) => Math.ceil(length * 64) / 64
 
 /** Whether a line fits in a room: up to one unit of the browsers' layout over it. */
-const fits = (width: number, room: number) => width <= room + 1 / 64
+export const fits = (width: number, room: number) => width <= room + 1 / 64
 
 /** A piece of a text between the places a line may break: where the first blank before it is, where it starts and ends. */
 interface Piece {
@@ -163,8 +163,11 @@ class Joined {
   }
 }
 
-/** A paragraph's runs in lines of at most a width, one at least; one of no room at all has a cluster a line. */
-export function flow(runs: readonly Run[], width: number, measure: Measure): Line[] {
+/**
+ * A paragraph's runs in lines of at most a width, one at least; one of no room at all has a cluster
+ * a line. Without `anywhere` a piece too long for a line stays whole, as a card's name has it.
+ */
+export function flow(runs: readonly Run[], width: number, measure: Measure, { anywhere = true } = {}): Line[] {
   const joined = new Joined(runs, measure)
   const lines: Line[] = []
   let ranges: (readonly [number, number])[] = []
@@ -184,7 +187,7 @@ export function flow(runs: readonly Run[], width: number, measure: Measure): Lin
       line = tried
     }
     // A piece too wide alone: as many of its clusters as fit on each line, one at least.
-    while (ranges.length === 1 && !fits(line!.width, width)) {
+    while (anywhere && ranges.length === 1 && !fits(line!.width, width)) {
       const [from] = ranges[0]!
       const ends = Array.from(graphemes.segment(joined.text.slice(from, end)), (part) => from + part.index + part.segment.length)
       if (ends.length <= 1) break

@@ -11,6 +11,7 @@ mod flow;
 pub mod fonts;
 pub mod itemise;
 pub mod measure;
+pub(crate) mod name;
 mod plain;
 pub mod roles;
 pub mod wrap;

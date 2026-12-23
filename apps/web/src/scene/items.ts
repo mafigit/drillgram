@@ -73,6 +73,8 @@ interface Text {
   part?: Part
   /** All it says, where the line is cut short. */
   full?: string
+  /** The room it was cut to (`cut`): on the canvas what was cut starts at the left end of it. */
+  room?: number
   /** On the canvas (`lineOf`): how tall the line of the page is that it stands in, `y` its middle. Its letters stand where a browser sets them in it, which is not its very middle. */
   line?: number
   data?: Record<string, string>
@@ -83,15 +85,16 @@ interface Text {
 export const lineOf = (options: Drawing, height: number): number | undefined => (options.live ? height : undefined)
 
 /** One line of text, its middle at `y`; in a `line` of the page on its baseline. */
-export function text({ x, y, text, size, weight, fill, anchor = 'middle', family = 'sans', italic, underline, part, full, line, data, extra }: Text): DisplayItem {
+export function text({ x, y, text, size, weight, fill, anchor = 'middle', family = 'sans', italic, underline, part, full, room, line, data, extra }: Text): DisplayItem {
+  const atEdge = line !== undefined && room !== undefined && anchor === 'middle'
   return {
     type: 'text',
-    x,
+    x: atEdge ? x - room / 2 : x,
     y: line === undefined ? y : y - line / 2 + baseline(size, line),
     text,
     font: { family, size, weight },
     fill,
-    anchor,
+    anchor: atEdge ? 'start' : anchor,
     ...(line === undefined && { middle: true as const }),
     ...(italic && { italic: true }),
     ...(underline && { underline: true }),

@@ -20,6 +20,7 @@ pub mod levels;
 pub mod lines;
 pub(crate) mod live_signs;
 pub mod markdown;
+pub(crate) mod names;
 pub mod notation;
 pub mod parts;
 pub mod picture;
@@ -260,6 +261,10 @@ pub struct Item {
     /// What a text says in full, where it is cut short.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub full: Option<String>,
+    /// The room a text was cut to (`Cut::room`), for a live picture to start it at its left end
+    /// (`Pieces::measure`): not said.
+    #[serde(skip)]
+    pub room: Option<f64>,
     /// The links of a text's Markdown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub links: Option<Vec<RunLink>>,
@@ -516,7 +521,9 @@ pub(crate) fn text_cut(
     weight: f64,
     fill: Paint,
 ) -> Item {
-    text(x, y, cut.text, size, weight, fill).full(cut.full)
+    let mut item = text(x, y, cut.text, size, weight, fill).full(cut.full);
+    item.room = cut.room;
+    item
 }
 
 /// `n`: a number rounded to hundredths, as JavaScript prints it.

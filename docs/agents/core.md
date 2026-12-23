@@ -2044,6 +2044,15 @@ What only the live picture does (`Drawing.live`):
   (`line` of `text` in apps/web `scene/items.ts`) takes the height of the page's line: 18.75 px for a name,
   12.5 for "from …" and a type, 16 for a member. A text without a line known is put 0.355 of its size
   under its middle.
+- **A card's name** takes all the lines it needs (`text/name.rs`, `display/names.rs`; apps/web `scene/cardName.ts`),
+  where the export has two at most. It breaks where the browsers break a text and where one of its words
+  begins (`PIECE` in canvas/nameBreaks.ts: "PerMinute|Tariff", after a hyphen, a dot, a slash, an underscore), a
+  break that shows nothing. A word too long for a line stays whole, starts at the left and is cut off at the
+  card's edge (a `clip` with `full`); on a code element it breaks anywhere. `leading-tight`: 18.75 px a line.
+- **A line cut short with "…"** starts at the left end of its room (`Cut::room`), as a browser has it, and
+  is not in the middle again.
+- **A code element** has its badge, the place of its icons (its gap also with none in it) and its name in
+  one row; one that is a class too says what it is on top (`CodeRow`, `codeRow`).
 - **Keywords over the name** of a box in the outline of what it is (`«executionEnvironment»` on a cube)
   take room of their own, so the name stands lower. An instance count stands in the corner, an empty
   table's words take the lines they need, a timing diagram's texts start at the left of their room.
@@ -2060,7 +2069,7 @@ What only the live picture does (`Drawing.live`):
   by a dictionary; the letters of a slanted text no face of the core draws, measured upright.
 - **Better than the page, on purpose**: a classifier's, SysML element's or table's text too long for its
   card is cut off at the card's end, where the page lets it run out of it; "from …" stays readable under a long text;
-  an actor's figure stands in the middle also beside a magnifier.
+  keywords too long for a box in the outline of what it is end in "…", where the page lets them run out of it; an actor's figure stands in the middle also beside a magnifier.
 
 `cardText.spec.ts` holds the text to the page: `.card-text` with the page's own HTML in Chromium
 (`cardProbe.ts`, `textProbe.ts`), every piece in its face, place and width, every ground, bar, rule and

@@ -96,12 +96,14 @@ export function wrap(text: string, width: number, most: number, font: string, me
 export interface Cut {
   text: string
   full?: string
+  /** The room it was cut to, where it was: on the canvas the line starts at its left end then, in the middle or not. */
+  room?: number
 }
 
 /** A text cut to a width (`truncate`), and what it says in full where it was. */
 export function cut(text: string, width: number, font: string, measure: Measure): Cut {
   const drawn = truncate(text, width, font, measure)
-  return drawn === text ? { text } : { text: drawn, full: text }
+  return drawn === text ? { text } : { text: drawn, full: text, room: width }
 }
 
 /** A text broken into lines (`wrap`), all of it said in full by the last one where that is cut. */

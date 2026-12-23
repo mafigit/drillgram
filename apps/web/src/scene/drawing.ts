@@ -22,6 +22,8 @@ import type { Drawing, DrawingOptions } from './items'
 import { INSIDE_SHOWN, KIND_LABEL, cardType } from './kinds'
 import { interactionBoxes, interactionItems } from './interactionDrawing'
 import { CROSSING, timingBoxes, timingItems } from './timingDrawing'
+import { cardName } from './cardName'
+import type { NameLook } from './cardName'
 import { CARD_TEXT, CODE_TEXT, NOTE_TEXT, PART_TEXT, cardText, shownText } from './cardText'
 import { SANS, cut, truncate, wrap, wrapped } from './text'
 import type { Cut } from './text'
@@ -107,11 +109,12 @@ const INSIDE_ROW = INSIDE.line + 2 * INSIDE.padY + 2
 type InsideItem = Cut & { width: number; box: boolean }
 
 /** The rows of a node's Inside list: the first few names, each in a box, and how many more there are, wrapped to a width. */
-function insideRows(inside: readonly string[], width: number, measure: Measure): InsideItem[][] {
+function insideRows(inside: readonly string[], width: number, { measure, live }: Drawing): InsideItem[][] {
   const items: InsideItem[] = [
     ...inside.slice(0, INSIDE_SHOWN).map((name) => {
       const drawn = cut(name, width - 2 * INSIDE.padX - 2, FONT.inside, measure)
-      return { ...drawn, width: measure(drawn.text, FONT.inside) + 2 * INSIDE.padX + 2, box: true }
+      // On the canvas a box whose name is cut is as wide as it may be.
+      return { ...drawn, width: ((live && drawn.room) || measure(drawn.text, FONT.inside)) + 2 * INSIDE.padX + 2, box: true }
     }),
     ...(inside.length > INSIDE_SHOWN ? [{ text: `+${inside.length - INSIDE_SHOWN} more`, full: inside.slice(INSIDE_SHOWN).join(', '), width: measure(`+${inside.length - INSIDE_SHOWN} more`, FONT.inside) + 2 * INSIDE.more, box: false }] : []),
   ]
@@ -132,7 +135,7 @@ function insideList(rows: InsideItem[][], middle: number, top: number, options: 
     return row.flatMap((item) => {
       const drawn: DisplayItem[] = [
         ...(item.box ? [{ type: 'rect', x: x + 0.5, y: y + 0.5, width: item.width - 1, height: INSIDE_ROW - 1, r: INSIDE.radius, fill: token('card'), stroke: token('border') } satisfies DisplayItem] : []),
-        text({ x: x + item.width / 2, y: y + INSIDE_ROW / 2, text: item.text, full: item.full, line: lineOf(options, INSIDE.line), font: FONT.inside, size: 10, weight: 400, fill: item.box ? token('foreground') : MUTED }),
+        text({ x: x + item.width / 2, y: y + INSIDE_ROW / 2, text: item.text, full: item.full, room: item.room, line: lineOf(options, INSIDE.line), font: FONT.inside, size: 10, weight: 400, fill: item.box ? token('foreground') : MUTED }),
       ]
       x += item.width + INSIDE.gap
       return drawn
@@ -160,7 +163,7 @@ const typeHeightOf = (card: SceneCard, options: Drawing) => (options.live && kin
 function typeLine(card: SceneCard, said: string, x: number, y: number, room: number, options: Drawing): DisplayItem[] {
   const chip = options.live && kindChip(card)
   const type = cut(said, room - (chip ? chip.room : 0), FONT.type, options.measure)
-  const width = chip ? options.measure(type.text, FONT.type) : 0
+  const width = chip ? (type.room ?? options.measure(type.text, FONT.type)) : 0
   // On the canvas its letters stand in a line at the top of the sign's, which is taller.
   const letters = options.live ? { y: y - typeHeightOf(card, options) / 2 + CARD.typeLine / 2, line: CARD.typeLine } : { y }
   const left = x - (chip ? chip.room + width : 0) / 2
@@ -175,6 +178,19 @@ function typeLine(card: SceneCard, said: string, x: number, y: number, room: num
   ]
 }
 
+/** A card's name around the middle of its room: in two lines at most in the export, as the canvas has it in a live picture (`cardName`), `pad` beside it. */
+function nameOf(name: string, room: number, options: Drawing, pad = 0): { height: number; at: (middle: number, top: number, look?: NameLook) => DisplayItem[] } {
+  if (options.live) {
+    const set = cardName(name, room, options.measure, { pad })
+    return { height: set.height, at: (middle, top, look) => set.at(middle - set.width / 2, top, look) }
+  }
+  const lines = wrapped(name, room, 2, FONT.name, options.measure)
+  return {
+    height: Math.max(lines.length, 1) * CARD.nameLine,
+    at: (middle, top, look) => lines.map((line, i) => text({ x: middle, y: top + CARD.nameLine * (i + 0.5), part: 'title', ...line, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), ...look })),
+  }
+}
+
 /** A card's text as the export has it: its plain lines, wrapped to a width. */
 const textLines = (said: string, width: number, measure: Measure): string[] => plainLines(said).flatMap((line) => wrap(line, width, Infinity, FONT.description, measure))
 
@@ -182,7 +198,7 @@ const textLines = (said: string, width: number, measure: Measure): string[] => p
 const textLine = (x: number, y: number, said: string, anchor?: 'start'): DisplayItem => text({ x, y, text: said, font: FONT.description, size: 11, weight: 400, fill: MUTED, ...(anchor && { anchor }) })
 
 /** Class-box layout of a code element: `.object-card.is-code` in assets/main.css, in pixels. */
-const CODE = { radius: 4, typeTop: 8, typeLine: 12.5, nameTop: 3, nameLine: 18.75, nameBottom: 8, sign: 18, gap: 6, padY: 6, memberLine: 14.4375, rule: 8 }
+const CODE = { radius: 4, typeTop: 8, typeLine: 12.5, nameTop: 3, nameLine: 18.75, nameBottom: 8, sign: 18, gap: 6, lap: 8, lean: 2, padY: 6, memberLine: 14.4375, rule: 8 }
 
 /** What the canvas keeps clear of an instance count, on both sides together (`px-12`). */
 const COUNT_ROOM = 96
@@ -192,6 +208,38 @@ const RULE = /^ {0,3}([-*_])(?: *\1){2,} *$/
 
 /** A line across a card from border to border; on the canvas it lies under `y`, not on it. */
 const ruleAcross = (card: SceneCard, y: number, options: Drawing): DisplayItem => ({ type: 'line', x1: card.x, y1: y + edgeOf(options) / 2, x2: card.x + card.width, y2: y + edgeOf(options) / 2, stroke: token('border') })
+
+/** A code element's badge: its letter in a ring, its left end at x, in the middle of a row. */
+function badgeAt(card: SceneCard, x: number, middle: number, options: Drawing): DisplayItem[] {
+  const kind = token('kind-code')
+  return [
+    { type: 'circle', cx: x + CODE.sign / 2, cy: middle, r: CODE.sign / 2 - 0.5, fill: kind, fillOpacity: 0.14, stroke: kind, strokeOpacity: 0.55, part: 'icon' },
+    text({ x: x + CODE.sign / 2, y: middle, part: 'icon', text: codeBadge(card.technology), line: lineOf(options, 10), font: FONT.badge, size: 10, weight: 600, family: 'mono', fill: token('card-foreground') }),
+  ]
+}
+
+/**
+ * The row of a code element's name on the canvas, in the middle of its room: the badge, the icons,
+ * one over the other's edge, and the name over the lines it takes beside them, `pad` around it, a
+ * slanted one with room for its last letter's lean.
+ */
+function codeRow(card: SceneCard, said: string, look: NameLook, { left, top, width, pad }: { left: number; top: number; width: number; pad: number }, options: Drawing): { items: DisplayItem[]; height: number } {
+  const icons = iconsOf(card, options)
+  // The place of the icons has a gap on both sides, also with none in it.
+  const signs = 2 * (CODE.sign + CODE.gap) - (icons.length === 0 ? CODE.sign : 0) + Math.max(icons.length - 1, 0) * (CODE.sign - CODE.lap)
+  const beside = look.italic ? CODE.lean : pad
+  const name = cardName(said, width - signs - 2 * beside, options.measure, { anywhere: true, pad: beside })
+  const from = left + (width - signs - 2 * beside - name.width) / 2
+  const middle = top + name.height / 2
+  return {
+    height: name.height,
+    items: [
+      ...badgeAt(card, from, middle, options),
+      ...icons.map((icon, i) => iconPicture(icon, from + CODE.sign + CODE.gap + i * (CODE.sign - CODE.lap), middle - CODE.sign / 2, CODE.sign, options)),
+      ...name.at(from + signs + beside, top, look),
+    ],
+  }
+}
 
 /**
  * A code element, drawn as the canvas draws it: a class box. What it is in guillemets, its badge,
@@ -210,24 +258,26 @@ function codeCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const type = cardType(card)
   const typeHeight = typeHeightOf(card, options)
   if (type) items.push(...typeLine(card, `«${type}»`, card.x + card.width / 2, card.y + edge + CODE.typeTop + typeHeight / 2, inner, options))
-  // The badge, the icons and the name stand together in the middle.
-  const icons = iconsOf(card, options)
-  const signs = (1 + icons.length) * (CODE.sign + CODE.gap)
-  const name = cut(card.name, inner - signs, FONT.name, measure)
-  const row = card.y + edge + CODE.typeTop + typeHeight + CODE.nameTop + CODE.nameLine / 2
-  let x = card.x + (card.width - signs - measure(name.text, FONT.name)) / 2
-  const kind = token('kind-code')
-  items.push(
-    { type: 'circle', cx: x + CODE.sign / 2, cy: row, r: CODE.sign / 2 - 0.5, fill: kind, fillOpacity: 0.14, stroke: kind, strokeOpacity: 0.55, part: 'icon' },
-    text({ x: x + CODE.sign / 2, y: row, part: 'icon', text: codeBadge(card.technology), line: lineOf(options, 10), font: FONT.badge, size: 10, weight: 600, family: 'mono', fill: token('card-foreground') }),
-  )
-  x += CODE.sign + CODE.gap
-  for (const icon of icons) {
-    items.push(iconPicture(icon, x, row - CODE.sign / 2, CODE.sign, options))
+  const nameTop = card.y + edge + CODE.typeTop + typeHeight + CODE.nameTop
+  const isAbstract = isAbstractCode(card.technology)
+  const row = options.live ? codeRow(card, card.name, { italic: isAbstract }, { left, top: nameTop, width: inner, pad: 0 }, options) : undefined
+  if (row) items.push(...row.items)
+  else {
+    // The badge, the icons and the name stand together in the middle.
+    const icons = iconsOf(card, options)
+    const signs = (1 + icons.length) * (CODE.sign + CODE.gap)
+    const name = cut(card.name, inner - signs, FONT.name, measure)
+    const at = nameTop + CODE.nameLine / 2
+    let x = card.x + (card.width - signs - measure(name.text, FONT.name)) / 2
+    items.push(...badgeAt(card, x, at, options))
     x += CODE.sign + CODE.gap
+    for (const icon of icons) {
+      items.push(iconPicture(icon, x, at - CODE.sign / 2, CODE.sign, options))
+      x += CODE.sign + CODE.gap
+    }
+    items.push(text({ x, y: at, part: 'title', ...name, font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), anchor: 'start', italic: isAbstract }))
   }
-  items.push(text({ x, y: row, part: 'title', ...name, line: lineOf(options, CODE.nameLine), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), anchor: 'start', italic: isAbstractCode(card.technology) }))
-  let y = row + CODE.nameLine / 2 + CODE.nameBottom
+  let y = nameTop + (row ? row.height : CODE.nameLine) + CODE.nameBottom
   if (options.live && card.linkedFrom) {
     items.push(sourceLine(card.linkedFrom, card.x + card.width / 2, y, inner, options))
     y += CARD.typeLine
@@ -274,7 +324,7 @@ function codeCard(card: SceneCard, options: Drawing): DisplayItem[] {
 }
 
 /** A UML classifier's layout: `.object-card.is-uml` and `.card-compartment` in assets/main.css, in pixels. */
-const UML = { radius: 4, padX: 12, keywordsTop: 7, keywordsLine: 12.6, nameTop: 8, nameAfterKeywords: 1, nameLine: 18.75, nameBottom: 6, rowX: 10, rowPad: 3, row: 16, least: 9, textPad: 6, textLine: 15.125, typeLine: 12.5, typeBottom: 4 }
+const UML = { radius: 4, padX: 12, keywordsTop: 7, keywordsLine: 12.6, nameTop: 8, nameAfterKeywords: 1, nameBottom: 6, rowX: 10, rowPad: 3, row: 16, least: 9, textPad: 6, textLine: 15.125, typeLine: 12.5, typeBottom: 4 }
 /** Where a SysML compartment's rows start, clear of the ports on the card's sides: `.card-compartment.is-sysml` in assets/main.css. */
 const SYSML_ROW_X = 16
 /** The name line of a SysML compartment: `.card-compartment.is-sysml .compartment-name` in assets/main.css. */
@@ -284,8 +334,6 @@ const COMPARTMENT_NAME = { line: 14, font: `italic 400 10px ${SANS}` }
 type Row = { text: string; isStatic?: true; isAbstract?: true; pin?: 'in' | 'out' | 'inout' }
 /** A compartment: what it holds (`data-compartment`), its rows, and the name it says in its first line (SysML's). */
 type Compartment = { what: string; rows: Row[]; titled?: true }
-/** How a name is set: slanted, underlined. */
-type NameLook = { italic?: boolean; underline?: boolean }
 
 /** What stands in a container's card, on the canvas, shows through it, unless it has a colour of its own (main.css, `.is-container`). */
 const seenThrough = (card: SceneCard, options: Drawing) => (options.live && card.holds && !card.fill ? { fillOpacity: 0.4 } : {})
@@ -303,11 +351,18 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
   const middle = card.x + card.width / 2
   const type = cardType(card)
   const typeHeight = typeHeightOf(card, options)
-  const bottom = card.y + card.height - edge - (type ? typeHeight + UML.typeBottom + 2 : 0)
+  const typeRoom = type ? typeHeight + UML.typeBottom + 2 : 0
+  // On the canvas a code element says what it is on top, and has its badge beside its name.
+  const isCode = options.live !== undefined && card.kind === 'code'
+  const bottom = card.y + card.height - edge - (isCode ? 0 : typeRoom)
   const items: DisplayItem[] = [
     { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: look.radius, fill: cardFill(card, card.external ? token('muted') : token('card')), ...seenThrough(card, options), stroke: token('border') },
   ]
   let y = card.y + edge
+  if (isCode && type) {
+    items.push(...typeLine(card, `«${type}»`, middle, y + 2 + typeHeight / 2, inner, options))
+    y += typeRoom
+  }
   // A SysML actor's stick figure over its keyword (SysML 7/10), as the canvas draws it.
   if (look.figure) {
     if (!options.live) y += 4
@@ -328,13 +383,18 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
     y += UML.keywordsLine + UML.nameAfterKeywords
   } else y += UML.nameTop
   // The canvas shows a classifier's icons left of its name, as any card's; the export has none.
-  const icons = options.live ? iconsOf(card, options) : []
-  const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
-  const name = wrapped(look.name, inner - 2 * iconsRoom, options.live && card.holds ? 1 : 2, FONT.name, measure)
-  name.forEach((line, i) => items.push(text({ x: middle, y: y + UML.nameLine * (i + 0.5), part: 'title', ...line, line: lineOf(options, UML.nameLine), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground'), ...look.nameLook })))
-  const nameHeight = Math.max(name.length, 1) * UML.nameLine
-  icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + UML.padX + i * CARD.iconStep, y + nameHeight / 2 - CARD.icon / 2, CARD.icon, options)))
-  y += nameHeight + UML.nameBottom
+  if (isCode) {
+    const row = codeRow(card, look.name, look.nameLook, { left: card.x + edge + UML.padX, top: y, width: inner, pad: UML.padX }, options)
+    items.push(...row.items)
+    y += row.height + UML.nameBottom
+  } else {
+    const icons = options.live ? iconsOf(card, options) : []
+    const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
+    const name = nameOf(look.name, inner - 2 * iconsRoom, options, UML.padX)
+    items.push(...name.at(middle, y, look.nameLook))
+    icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + UML.padX + i * CARD.iconStep, y + name.height / 2 - CARD.icon / 2, CARD.icon, options)))
+    y += name.height + UML.nameBottom
+  }
   if (options.live && card.linkedFrom) {
     items.push(sourceLine(card.linkedFrom, middle, y, inner, options))
     y += CARD.typeLine
@@ -369,7 +429,7 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
   // Its text under the compartments, in the export as plain lines, as many as there is room for.
   if (options.live && card.description && y < bottom) {
     const top = y + EDGE
-    items.push(ruleAcross(card, y, options), cardText(card.description, card.width - 2 * EDGE, PART_TEXT, measure).at(card.x + EDGE, top, bottom - top))
+    items.push(ruleAcross(card, y, options), cardText(card.description, card.width - 2 * EDGE, isCode ? CODE_TEXT : PART_TEXT, measure).at(card.x + EDGE, top, bottom - top))
   } else if (card.description && y < bottom) {
     items.push(ruleAcross(card, y, options))
     y += 1 + UML.textPad
@@ -379,7 +439,7 @@ function classifierParts(card: SceneCard, look: { radius: number; keywords?: str
       y += UML.textLine
     }
   }
-  if (type) items.push(...typeLine(card, type, middle, card.y + card.height - edge - UML.typeBottom - typeHeight / 2, inner, options))
+  if (type && !isCode) items.push(...typeLine(card, type, middle, card.y + card.height - edge - UML.typeBottom - typeHeight / 2, inner, options))
   return items
 }
 
@@ -467,13 +527,19 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const { measure } = options
   const edge = edgeOf(options)
   const its = options.live ? LIVE_TABLE : TABLE
+  const icons = options.live ? iconsOf(card, options) : []
+  const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
+  const middle = card.x + card.width / 2
+  const nameRoom = card.width - 2 * (edge + CARD.padX) - 2 * iconsRoom
+  const name = options.live
+    ? nameOf(card.name, nameRoom, options, CARD.padX)
+    : { height: CARD.nameLine, at: () => [text({ x: middle, y: card.y + TABLE.head / 2, part: 'title', ...cut(card.name, nameRoom, FONT.name, measure), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') })] }
   // Where its name ends, and where its columns start, under the line.
-  const head = card.y + its.head
+  const headHeight = its.head + name.height - CARD.nameLine
+  const head = card.y + headHeight
   const rows = head + edge
   const kind = token(`kind-${card.kind}`)
   const [left, right] = [card.x, card.x + card.width]
-  const icons = options.live ? iconsOf(card, options) : []
-  const iconsRoom = icons.length > 0 ? icons.length * CARD.iconStep + 14 : 0
   const items: DisplayItem[] = [
     { type: 'rect', x: card.x + 0.5, y: card.y + 0.5, width: card.width - 1, height: card.height - 1, r: TABLE.radius, fill: cardFill(card), stroke: token('border') },
     {
@@ -483,10 +549,10 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
       fillOpacity: 0.09,
     },
     ruleAcross(card, head, options),
-    text({ x: card.x + card.width / 2, y: options.live ? card.y + EDGE + LIVE_TABLE.name + CARD.nameLine / 2 : card.y + TABLE.head / 2, part: 'title', ...cut(card.name, card.width - 2 * (edge + CARD.padX) - 2 * iconsRoom, FONT.name, measure), line: lineOf(options, CARD.nameLine), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') }),
+    ...name.at(middle, card.y + EDGE + LIVE_TABLE.name),
   ]
   icons.forEach((icon, i) => items.push(iconPicture(icon, card.x + edge + 8 + i * CARD.iconStep, (card.y + edge + head) / 2 - CARD.icon / 2, CARD.icon, options)))
-  const under = options.live ? tableUnder(card, items, options) : { head: 0, foot: 0 }
+  const under = options.live ? tableUnder(card, headHeight, items, options) : { head: 0, foot: 0 }
   const room = Math.max(0, Math.floor((options.live ? under.foot - rows - under.head : card.height - TABLE.head - 2) / TABLE.row))
   const columns = card.columns ?? []
   for (const [at, column] of columns.slice(0, room).entries()) {
@@ -528,14 +594,14 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
  * gathered from under its name, that it has no columns yet, its text under its columns and what it
  * is at its bottom. Gives how much of its height it takes over the columns, and where they end.
  */
-function tableUnder(card: SceneCard, items: DisplayItem[], options: Drawing): { head: number; foot: number } {
+function tableUnder(card: SceneCard, headHeight: number, items: DisplayItem[], options: Drawing): { head: number; foot: number } {
   const middle = card.x + card.width / 2
   const inner = card.width - 2 * (EDGE + UML.padX)
   const type = cardType(card)
   const typeHeight = typeHeightOf(card, options)
   const bottom = card.y + card.height - EDGE - (type ? typeHeight + UML.typeBottom + 2 : 0)
   if (type) items.push(...typeLine(card, type, middle, card.y + card.height - EDGE - UML.typeBottom - typeHeight / 2, inner, options))
-  const from = card.y + LIVE_TABLE.head + EDGE
+  const from = card.y + headHeight + EDGE
   if (card.linkedFrom) items.push(sourceLine(card.linkedFrom, middle, from, inner, options))
   const head = card.linkedFrom ? CARD.typeLine : 0
   const y = from + head
@@ -766,8 +832,8 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   // On the canvas a note is its text alone, larger, from the top.
   if (options.live && isNote) return [group([...items, ...noteText(card, middle - inner / 2, inner, pad, options)])]
   // A send or an accept in its own outline (SysML 6/10) says its title, `Stop() to driver`.
-  const name = wrapped(drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name, Math.max(inner - 2 * iconsRoom, 20), options.live && card.holds ? 1 : 2, FONT.name, measure)
-  const nameHeight = Math.max(name.length, 1) * CARD.nameLine
+  const name = nameOf(drawnInSysmlOutline(card) ? sysmlTitle(card.name, card.sysml!) : card.name, Math.max(inner - 2 * iconsRoom, 20), options)
+  const nameHeight = name.height
   // A box in the outline its metaclass gives it says its keywords over its name (J110: «executionEnvironment»).
   // So does a send or an accept in SysML's (SysML 6/10): «send», «accept». On the canvas they take room of their own there.
   const keywords = card.uml && card.shape && METACLASS_SHAPE[card.uml.metaclass] === card.shape ? umlKeywords(card.uml) : []
@@ -776,7 +842,7 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   const overHeight = options.live && over !== '' ? UML.keywordsTop + UML.keywordsLine + CARD.descriptionGap : 0
   const sourceHeight = options.live && card.linkedFrom ? CARD.descriptionGap + CARD.typeLine : 0
   // What runs inside a deployment node, under its name, as its card names it (J83, #63).
-  const inside = card.inside && card.inside.length > 0 ? insideRows(card.inside, inner, measure) : []
+  const inside = card.inside && card.inside.length > 0 ? insideRows(card.inside, inner, options) : []
   const insideHeight = inside.length > 0 ? CARD.descriptionGap + inside.length * INSIDE_ROW + (inside.length - 1) * INSIDE.gap : 0
   // The description is Markdown; a picture has nothing but text for it, so it is drawn as plain
   // lines, as many as the card has room for (a card grows with its text), at least two.
@@ -800,7 +866,7 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   const bottom = card.y + card.height - edge - pad.bottom - typeHeight
   // An icon node's name stands right under its icon, a container's on the canvas at its top; other text in the middle of the card.
   const start = (iconNode || (options.live && card.holds) ? top : top + (bottom - top - content) / 2) + overHeight
-  name.forEach((line, i) => items.push(text({ x: middle, y: start + CARD.nameLine * (i + 0.5), part: 'title', ...line, line: lineOf(options, CARD.nameLine), font: FONT.name, size: 15, weight: 600, fill: token('card-foreground') })))
+  items.push(...name.at(middle, start))
   if (keywords.length > 0 || sysmlSaid !== undefined) {
     const said = cut(over, options.live ? inner - 2 * UML.padX : inner, FONT.keywords, measure)
     items.push(text({ x: middle, y: options.live ? start - CARD.descriptionGap - UML.keywordsLine / 2 : start - 7, part: 'keywords', ...said, line: lineOf(options, UML.keywordsLine), font: FONT.keywords, size: 10.5, weight: 400, fill: MUTED }))

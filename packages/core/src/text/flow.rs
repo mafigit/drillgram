@@ -349,9 +349,19 @@ pub(super) fn up(length: f64) -> f64 {
 /// `flow`: a paragraph's runs in lines of at most a width, broken inside a word where it must be,
 /// each run of a line where it stands.
 pub(super) fn flow(runs: &[Run], width: f64, measure: RunWidth) -> Result<Vec<Line>, Why> {
+    lines(runs, width, true, measure)
+}
+
+/// The same; without `anywhere` a piece too long for a line stays whole, as a card's name has it.
+pub(super) fn lines(
+    runs: &[Run],
+    width: f64,
+    anywhere: bool,
+    measure: RunWidth,
+) -> Result<Vec<Line>, Why> {
     let joined = Joined::of(runs, measure);
     let mut lines = Vec::new();
-    for ranges in joined.broken(width, true, usize::MAX)? {
+    for ranges in joined.broken(width, anywhere, usize::MAX)? {
         let mut parts = Vec::new();
         let width = joined.line(&ranges, Some(&mut parts))?;
         lines.push(Line { parts, width });

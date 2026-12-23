@@ -393,6 +393,10 @@ impl Pieces<'_, '_> {
             if let (Some(true), Some(y), Some(font)) = (item.middle, item.y, &item.font) {
                 item.y = Some(y + UNDER_MIDDLE * font.size);
                 item.middle = None;
+            } else if let (Some(room), Some("middle"), Some(x)) = (item.room, item.anchor, item.x) {
+                // What was cut starts at the left end of its room, in its middle or not.
+                item.x = Some(x - room / 2.0);
+                item.anchor = Some("start");
             }
             if let Some(inner) = item.items.as_mut() {
                 self.measure(inner);

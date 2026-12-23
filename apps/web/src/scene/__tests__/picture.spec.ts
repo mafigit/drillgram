@@ -1,0 +1,287 @@
+import { describe, expect, it } from 'vitest'
+import { EXAMPLES, ROOT_VIEW_ID, decisionCounts, openView } from '@drillgram/model'
+import type { Workspace } from '@drillgram/model'
+import type { DisplayItem } from '../display'
+import { displayListOf } from '../drawing'
+import { pictureOfView } from '../picture'
+import type { Picture, Piece } from '../picture'
+import { sceneOfView } from '../scene'
+import type { SceneInput } from '../scene'
+import { CORPUS_MEASURE } from './corpusMeasure'
+import { PICTURE_CASES, itemsIn, pictureFaults, workspaceOf } from './pictureCases'
+import type { PictureCase } from './pictureCases'
+
+// The picture of a view a live canvas is painted from (picture.ts, #116): every item in a piece
+// that says what it belongs to, every text with its width, its links and all it says, and the
+// signs only the canvas has. The core gives the same (packages/core js/__tests__/picture.spec.ts).
+
+const inputOf = (ws: Workspace, more: Partial<SceneInput> = {}): SceneInput => ({
+  reader: { hidden: new Set(), notesHidden: false },
+  labelSize: (text) => ({ width: 7 * text.length, height: 16 }),
+  routes: new Map(),
+  frameRoutes: new Map(),
+  decisions: decisionCounts(ws),
+  iconTitle: (name) => `Icon ${name}`,
+  ...more,
+})
+
+const drawn = (ws: Workspace, view: string = ROOT_VIEW_ID, more: Partial<SceneInput> = {}, icons: string[] = []): Picture =>
+  pictureOfView(openView(ws, view), view, inputOf(ws, more), { measure: CORPUS_MEASURE, icons: new Set(icons) })
+const caseDrawn = ({ workspace, view, perspective, icons, locked }: PictureCase) =>
+  drawn(workspace, view, { locked, reader: { hidden: new Set(), notesHidden: false, perspective: workspace.tags?.find((one) => one.id === perspective) } }, icons)
+
+const box = (id: string, extra: object = {}) => ({ id, kind: 'box', name: id, ...extra })
+const pieceOf = (picture: Picture, id: string): Piece => {
+  const piece = picture.pieces.find((one) => one.id === id)
+  expect(piece, `${id} among ${picture.pieces.map((one) => one.id).join(', ')}`).toBeDefined()
+  return piece!
+}
+/** The items of a piece whose part is this, those in a group of that part once. */
+function partIn(items: readonly DisplayItem[], part: string): DisplayItem[] {
+  return items.flatMap((item) => (item.part === part ? [item] : item.type === 'group' ? partIn(item.items, part) : []))
+}
+const textsOf = (items: readonly DisplayItem[]) => [...itemsIn(items)].flatMap(({ item }) => (item.type === 'text' ? [item] : []))
+const onlyText = (piece: Piece, part: string) => {
+  const texts = textsOf(partIn(piece.items, part))
+  expect(texts, `${piece.id} ${part}`).toHaveLength(1)
+  return texts[0]!
+}
+/** An item without what only a live picture says of it. */
+function bare(item: DisplayItem): unknown {
+  const { part: _part, ...said } = item as DisplayItem & { width?: number; full?: string; links?: unknown }
+  if (item.type === 'text') for (const own of ['width', 'full', 'links'] as const) delete said[own]
+  return item.type === 'group' ? { ...said, items: item.items.map(bare) } : said
+}
+
+describe('the pieces of a live picture', () => {
+  it('say what each belongs to, its name for who does not see it, and which box it is', () => {
+    const ws = workspaceOf(
+      [box('Ann', { kind: 'person' }), box('Shop', { kind: 'softwareSystem', fill: 'blue' }), box('Todo', { shape: 'stickyNote' }), box('p', { uml: { metaclass: 'Port' } })],
+      [{ id: 'buys', from: 'Ann', to: 'Shop', label: 'Buys from', colour: 'red' }],
+      { view: { groups: [{ id: 'g', name: 'Ours', members: ['Shop'] }], attached: { Todo: 'Shop' } } },
+    )
+    const picture = drawn(ws)
+    expect(picture.pieces.map(({ id, of, thing, name }) => ({ id, of, thing, name }))).toEqual([
+      { id: 'group:g', of: 'group', thing: 'g', name: 'Group Ours' },
+      { id: 'line:buys', of: 'line', thing: 'buys', name: 'Ann to Shop: Buys from' },
+      { id: 'tether:Todo', of: 'tether', thing: 'Todo', name: undefined },
+      { id: 'card:Ann', of: 'card', thing: 'Ann', name: 'Ann' },
+      { id: 'card:Shop', of: 'card', thing: 'Shop', name: 'Shop' },
+      // Over the other cards, as on the canvas.
+      { id: 'card:Todo', of: 'note', thing: 'Todo', name: 'Todo' },
+      { id: 'card:p', of: 'port', thing: 'p', name: 'p' },
+    ])
+    expect(pieceOf(picture, 'card:Shop')).toMatchObject({ rect: { x: 360, y: 40 }, handles: ['right'], data: { 'card-name': 'Shop', fill: 'blue' } })
+    expect(pieceOf(picture, 'card:Todo').data).toEqual({ 'card-name': 'Todo', fill: 'yellow', shape: 'stickyNote' })
+    expect(pieceOf(picture, 'line:buys').data).toEqual({ colour: 'red' })
+    expect(partIn(pieceOf(picture, 'line:buys').items, 'label').map((item) => item.type)).toEqual(['rect', 'text'])
+  })
+
+  it('lie over each other as on the canvas: notes and ports over the other cards', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('notes and ports lie'))!)
+    expect(picture.pieces.filter((piece) => piece.id.startsWith('card:')).map((piece) => piece.id)).toEqual(['card:Shop', 'card:Last', 'card:First', 'card:Second', 'card:port'])
+  })
+
+  it('say which cards are faded under a perspective', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('a perspective'))!)
+    expect(picture.pieces.filter((piece) => piece.faded).map((piece) => piece.id)).toEqual(['card:Untagged'])
+  })
+
+  it('have no side to draw a line from while the workspace is locked', () => {
+    const picture = drawn(workspaceOf([box('Shop')]), ROOT_VIEW_ID, { locked: true })
+    expect(pieceOf(picture, 'card:Shop')).not.toHaveProperty('handles')
+  })
+
+  it('of a system opened: its frame, and a line from a neighbour to it by its words', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('inside a system'))!)
+    expect(picture.pieces.map(({ of, name }) => [of, name])).toEqual([
+      ['frame', 'Shop'],
+      ['frameLine', 'Customer to Shop: Buys from'],
+      ['card', 'Customer'],
+      ['card', 'Web'],
+    ])
+    expect(onlyText(picture.pieces[0]!, 'type').text).toBe('[Software System]')
+  })
+
+  it('of a sequence diagram: fragments, lifelines, activations, messages and the cross of a destroyed one', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('a sequence diagram'))!)
+    const names = (of: string) => picture.pieces.filter((piece) => piece.of === of).map((piece) => piece.name)
+    expect(names('fragment')).toEqual(['Fragment alt', 'Fragment ref Refund elsewhere'])
+    expect(names('message')).toEqual(['Shop to Customer: refund()', 'Customer to Shop: thanks', 'Shop to Shop: log', 'Shop to Customer: gone'])
+    expect(picture.pieces.filter((piece) => piece.of === 'lifeline')).toHaveLength(2)
+    expect(picture.pieces.filter((piece) => piece.of === 'activation')).toHaveLength(1)
+    expect(picture.pieces.filter((piece) => piece.of === 'destroyed')).toHaveLength(1)
+    // A call and what destroys have filled heads, an answer an open one, as the canvas draws them.
+    const heads = picture.pieces.filter((piece) => piece.of === 'message').map((piece) => (piece.items[0] as { end?: { head: string } }).end?.head)
+    expect(heads).toEqual(['closed', 'open', 'open', 'closed'])
+    expect(picture.arrowheads.map((end) => end.head)).toEqual(['closed', 'open'])
+    const fragment = picture.pieces.find((piece) => piece.of === 'fragment')!
+    expect(onlyText(fragment, 'operator').text).toBe('alt')
+    expect(textsOf(partIn(fragment.items, 'guard')).map((one) => one.text)).toEqual(['[paid]', '[else]'])
+  })
+
+  it('of a timing diagram: bands, constraints, the axis, messages and the points where a state changes', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('a timing diagram'))!)
+    expect(picture.pieces.filter((piece) => piece.name !== undefined && piece.of !== 'card').map((piece) => piece.name)).toEqual([
+      'Shop',
+      'Customer',
+      'Constraint {d < 4} of Shop',
+      'Constraint {t} of Customer',
+      'Shop to Customer: serve',
+      'State Idle of Shop at 0',
+      'State Busy of Shop at 3',
+      'State Waiting of Customer at 1',
+      'State Served of Customer at 4',
+    ])
+    expect(picture.pieces.filter((piece) => piece.of === 'timeline').map((piece) => piece.data)).toEqual([
+      { style: 'state', name: 'Shop' },
+      { style: 'value', name: 'Customer' },
+    ])
+    expect(picture.pieces.filter((piece) => piece.of === 'axis')).toHaveLength(1)
+  })
+
+  it('are named apart where two would have one id', () => {
+    const twice = [box('a'), box('b')]
+    const picture = drawn(workspaceOf(twice, [{ id: 'x', from: 'a', to: 'b' }, { id: 'x', from: 'b', to: 'a' }]))
+    expect(new Set(picture.pieces.map((piece) => piece.id)).size).toBe(picture.pieces.length)
+  })
+})
+
+describe('the texts of a live picture', () => {
+  it('say how wide each run is', () => {
+    const title = onlyText(pieceOf(drawn(workspaceOf([box('Shop')])), 'card:Shop'), 'title')
+    expect(title).toMatchObject({ text: 'Shop', width: 4 * 15 * 0.6 })
+    expect(title).not.toHaveProperty('full')
+  })
+
+  it('say all of it where the line is cut short', () => {
+    const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('texts cut short'))!
+    const picture = drawn(workspace)
+    const fullIn = (id: string, part: string) => textsOf(partIn(pieceOf(picture, id).items, part)).map((one) => one.full)
+    expect(fullIn('card:n', 'title')).toEqual([undefined, 'A name that goes on for far longer than the two lines there are on a card for it'])
+    expect(fullIn('card:n', 'type')).toEqual(['Container: A technology that is as long as the name is'])
+    expect(fullIn('group:g1', 'title')).toEqual(['A group whose name is longer than its frame is wide, which takes some words to say'])
+    expect(fullIn('group:g1', 'type')).toEqual(['[A type that is as long as that name, near enough, to be cut as well]'])
+    expect(fullIn('card:u', 'keywords')).toEqual(['«aStereotype» «andAnother» «andOneMoreThatIsLong»'])
+    // What there is no room for is said by the last line there is.
+    expect(fullIn('card:c', 'text').at(-1)).toMatch(/^Field\d+ int\n(.|\n)*Field29 int$/)
+    expect(fullIn('card:t', 'compartment').filter((full) => full !== undefined).at(-1)).toMatch(/^c\d int\n(.|\n)*c19 int$/)
+    expect(fullIn('card:d', 'text').at(-1)).toMatch(/^(word ){10}/)
+    expect(fullIn('card:s', 'text').at(-1)).toMatch(/^(note ){10}/)
+  })
+
+  it('say the links of their Markdown and where each stands in its line', () => {
+    const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('links in Markdown'))!
+    const picture = drawn(workspace)
+    const linksOf = (id: string) => textsOf(pieceOf(picture, id).items).flatMap((one) => (one.links ?? []).map((link) => [one.text.slice(link.from, link.to), link.href]))
+    expect(linksOf('card:Links')).toEqual([
+      ['the shop', 'https://shop.example/a?b=c'],
+      ['https://docs.example/start', 'https://docs.example/start'],
+      ['me@example.org', 'mailto:me@example.org'],
+      ['two', '/there'],
+      ['lines', '/there'],
+    ])
+    // Over the lines of the card a link is one in each.
+    expect(linksOf('card:Long').map(([said]) => said).join(' ')).toBe('with a link that goes on and on over the lines of the card')
+    expect(linksOf('card:Order')).toEqual([['order', 'https://order.example']])
+    expect(linksOf('card:Repo')).toEqual([['string', 'https://go.example'], ['error', 'https://err.example']])
+    expect(linksOf('card:Note')).toEqual([['Ann', 'https://ann.example']])
+    // What is no link, or one that could run code, is none.
+    expect(linksOf('card:No')).toEqual([])
+    const [run] = textsOf(pieceOf(picture, 'card:Note').items)
+    expect(run).toMatchObject({ text: 'Ask Ann', font: { size: 13 } })
+    expect(run!.width).toBeCloseTo(7 * 13 * 0.6)
+    expect(run!.links![0]!.x).toBeCloseTo(4 * 13 * 0.6)
+    expect(run!.links![0]!.width).toBeCloseTo(3 * 13 * 0.6)
+  })
+})
+
+describe('the signs of the canvas in a live picture', () => {
+  const { workspace } = PICTURE_CASES[0]!
+  const picture = drawn(workspace)
+  const has = (id: string, part: string) => partIn(pieceOf(picture, `card:${id}`).items, part)
+
+  it('has the kind of a card in its colour before what it is, where the kind says something', () => {
+    expect(has('Shop', 'kind')).toMatchObject([{ items: [{ type: 'rect', fill: { token: 'kind-softwareSystem' }, fillOpacity: 0.14 }, { type: 'shape', name: 'kind:softwareSystem' }] }])
+    for (const id of ['Bank', 'Ann', 'Repo', 'Pump', 'Pack']) expect(has(id, 'kind'), id).toHaveLength(1)
+    for (const id of ['Plain', 'Note', 'Start', 'end', 'Order', 'p']) expect(has(id, 'kind'), id).toEqual([])
+  })
+
+  it('has where a card opens, and how many parts there are', () => {
+    expect(has('Shop', 'open')).toMatchObject([{ title: 'Open Shop, 2 parts' }])
+    expect(has('Bank', 'open')).toMatchObject([{ title: 'Open Bank' }])
+    for (const id of ['Ann', 'Note', 'Start', 'end', 'p']) expect(has(id, 'open'), id).toEqual([])
+  })
+
+  it('has a note as its text alone, and ink on paper', () => {
+    expect(has('Note', 'title')).toEqual([])
+    expect(has('Note', 'text')).toMatchObject([{ text: 'Note', font: { size: 13 }, anchor: 'start', fill: { token: 'note-ink' } }])
+    expect(has('Ann', 'title')).toMatchObject([{ fill: { token: 'note-ink' } }])
+    expect(has('Shop', 'title')).toMatchObject([{ fill: { token: 'card-foreground' } }])
+  })
+
+  it('has a placeholder that says why for an icon there is no picture of, and the title of one there is', () => {
+    const icons = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('icons nobody'))!)
+    const titles = (id: string) => partIn(pieceOf(icons, `card:${id}`).items, 'icon').map((one) => (one as { title?: string }).title)
+    expect(titles('Two')).toEqual(['Icon redis', 'gone: not in this workspace any more'])
+    expect(titles('Bare')).toEqual(['No icon yet: press Icons to give it one'])
+    expect(titles('Lost')).toEqual(['gone: not in this workspace any more'])
+    expect(titles('Order')).toEqual(['Icon redis'])
+  })
+
+  it('has a table\'s text and type, that it has no columns yet, and where a card was gathered from', () => {
+    const tables = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('tables'))!)
+    expect(onlyText(pieceOf(tables, 'card:orders'), 'type').text).toBe('Component: PostgreSQL')
+    expect(textsOf(partIn(pieceOf(tables, 'card:orders').items, 'text')).map((one) => one.text)).toEqual(['Every order ever made.'])
+    expect(onlyText(pieceOf(tables, 'card:empty'), 'compartment').full).toBe('No columns yet: double-click to add them')
+    const gathered = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('what was gathered'))!)
+    for (const id of ['Card', 'Order', 'Repo', 'orders', 'Note']) expect(onlyText(pieceOf(gathered, `card:${id}`), 'origin').text, id).toMatch(/^from Payments team/)
+  })
+
+  it('shows what stands in a container through it, unless it has a colour of its own', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('containers on an'))!)
+    const cards = picture.pieces.filter((piece) => piece.of === 'card')
+    const ground = (piece: Piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'rect' ? [item] : []))[0]!
+    expect(cards.filter((card) => card.data?.container === 'true').map((card) => ground(card).fillOpacity)).toEqual([0.4, undefined, 0.4])
+    expect(cards.filter((card) => !card.data?.container).map((card) => ground(card).fillOpacity)).toEqual([undefined, undefined, undefined])
+    expect(onlyText(cards.find((card) => card.data?.container && card.name!.startsWith('A plain'))!, 'title')).toMatchObject({ full: 'A plain box with a name that runs on for longer than its card is wide' })
+  })
+
+  it('has the figures of a card kept as drawn', () => {
+    const kept = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('cards kept'))!)
+    const sketch = pieceOf(kept, 'card:sketch')
+    expect(sketch.data).toMatchObject({ drawn: 'true' })
+    expect([...itemsIn(sketch.items)].flatMap(({ item }) => (item.type === 'image' ? [item.href] : []))).toEqual(['data:image/png;base64,iVBORw0KGgo='])
+    expect(textsOf(sketch.items).map((one) => one.text)).toEqual(['two', 'lines', 'right', 'left'])
+  })
+})
+
+describe('every live picture', () => {
+  it.each(PICTURE_CASES)('holds what each must: $why', (one) => {
+    const picture = caseDrawn(one)
+    expect(picture.pieces.length).toBeGreaterThan(0)
+    expect(pictureFaults(picture)).toEqual([])
+  })
+
+  it('holds it of every view of every example, and draws its frames and lines as the export does', () => {
+    const faults: string[] = []
+    let views = 0
+    for (const example of EXAMPLES) {
+      const ws = example.build(example.edition)
+      for (const { id } of ws.views) {
+        const opened = openView(ws, id)
+        const picture = pictureOfView(opened, id, inputOf(ws), { measure: CORPUS_MEASURE })
+        faults.push(...pictureFaults(picture).map((fault) => `${example.id} ${id}: ${fault}`))
+        // All but the cards, the points of state changes, which only the canvas has, and the heads of messages.
+        const headless = (item: unknown) => JSON.stringify(item).replace(/"head":"open"/g, '"head":"closed"')
+        const list = displayListOf(sceneOfView(opened, id, inputOf(ws)), { measure: CORPUS_MEASURE })
+        const exported = (list.items[2] as Extract<DisplayItem, { type: 'group' }>).items.map(headless)
+        const live = picture.pieces.filter((piece) => !['card', 'note', 'port', 'stateChange'].includes(piece.of)).flatMap((piece) => piece.items.map((item) => headless(bare(item))))
+        expect(live, `${example.id} ${id}`).toEqual(exported.slice(0, live.length))
+        views++
+      }
+    }
+    expect(faults.slice(0, 10)).toEqual([])
+    expect(views).toBeGreaterThan(EXAMPLES.length)
+  }, 120_000)
+})

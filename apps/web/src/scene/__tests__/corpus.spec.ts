@@ -7,6 +7,7 @@ import type { Workspace } from '@drillgram/model'
 import { sceneOfView } from '../scene'
 import type { SceneInput } from '../scene'
 import { displayListOf } from '../drawing'
+import { CORPUS_MEASURE } from './corpusMeasure'
 
 // The corpus of scenes (#112): every view of every example, recorded from `sceneOfView`, with its
 // display list (`displayListOf`, #113), the reference the core's scene and display list are
@@ -32,9 +33,6 @@ export const CORPUS_INPUT = (ws: Workspace): SceneInput => ({
   decisions: decisionCounts(ws),
   iconTitle: (name) => name,
 })
-
-/** How the corpus measures a text: 0.6 of its font's size a character. */
-export const CORPUS_MEASURE = (text: string, font: string) => text.length * Number(/([\d.]+)px/.exec(font)![1]) * 0.6
 
 /** The views of a workspace: its own, and the view inside every box that has parts. */
 function viewsOf(ws: Workspace): string[] {

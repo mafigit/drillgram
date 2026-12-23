@@ -27,10 +27,10 @@ use crate::quick::{HashMap, HashSet};
 use cards::{CardData, LaidCards, Reader, ViewCard, cards_of_view};
 use frame_lines::{BoundaryLine, boundary_lines_of, frame_lines_of, outside_of};
 use frames::{
-    Boundary, CardBoxes, GroupFrame, Route, Routes, boundary_of, enclosure_of, group_frames_of,
-    tethers_of,
+    Boundary, CardBoxes, GroupFrame, Route, Routes, boundary_of, course_of, enclosure_of,
+    group_frames_of, tethers_of,
 };
-use geometry::{Shaped, elbow, joins, route_path, to_outlines};
+use geometry::{joins, route_path};
 use lines::{ViewLine, lines_of_view};
 
 /// The families of views the core does not draw yet: each answers "not ported" with its name.
@@ -456,7 +456,7 @@ pub fn view_parts_of<'w>(
         }
         None => Vec::new(),
     };
-    // As the canvas draws a line: along its route where it still joins its cards, else with one bend, to their outlines.
+    let shape_of = |id: &str| shapes.get(id).copied().flatten().map(str::to_string);
     let courses = lines
         .iter()
         .filter_map(|line| {
@@ -465,21 +465,9 @@ pub fn view_parts_of<'w>(
                 .routes
                 .get(&line.id)
                 .filter(|d: &&Route| joins(&d.route, from, to));
-            let route = drawn.map_or_else(|| elbow(from, to), |d| d.route.clone());
-            let points = to_outlines(
-                &route,
-                &Shaped {
-                    rect: *from,
-                    shape: shapes.get(line.from.as_str()).copied().flatten(),
-                },
-                &Shaped {
-                    rect: *to,
-                    shape: shapes.get(line.to.as_str()).copied().flatten(),
-                },
-            );
             Some(Course {
                 line: line.clone(),
-                points,
+                points: course_of(line, from, to, &input.routes, &shape_of),
                 corner: drawn.and_then(|d| d.label_at),
             })
         })

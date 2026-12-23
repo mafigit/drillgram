@@ -1,9 +1,7 @@
 import { SELF_MESSAGE, cardSize, diagramTitle, enclosingOf, framePorts, iconSetInWords, isCommunicationView, portPlace, portSide, stickyNotes, viewTitle, ownOf } from '@drillgram/model'
 import type { BorderSide, BoxShape, DiagramLayout, DrawnBox, ElementKind, FillColour, LineColour, LineStyle, Point, SvgDrawing, SysmlConnection, SysmlElement, TableColumn, UmlConnection, UmlElement, Workspace } from '@drillgram/model'
 import type { GroupStyleLook } from '../components/canvas/groupStyles'
-import { elbow } from '../components/canvas/geometry'
 import type { Box } from '../components/canvas/geometry'
-import { toOutlines } from '../components/canvas/outlineEnds'
 import { joins, routePath } from '../components/canvas/routePath'
 import type { DiagramKey } from '../export/key'
 import type { SceneInteraction } from './interactionDrawing'
@@ -11,7 +9,7 @@ import type { SceneTiming } from './timingDrawing'
 import { cardsOfView } from './cards'
 import type { CardsReader, ViewCard } from './cards'
 import { boundaryLinesOf, frameLinesOf, outsideOf } from './frameLines'
-import { boundaryOf, enclosureOf, framedOf, groupFramesOf, tethersOf } from './frames'
+import { boundaryOf, courseOf, enclosureOf, framedOf, groupFramesOf, tethersOf } from './frames'
 import type { CardBoxes, LabelSize, Routes } from './frames'
 import { keyOfView, perspectiveFadedOf } from './key'
 import { interactionEventsOf, interactionLaidOf, sequenceOfView, timingLaidOf } from './layouts'
@@ -243,14 +241,12 @@ export function viewPartsOf(ws: Workspace, viewId: string, input: SceneInput) {
   const enclosure = enclosureOf(ws, viewId, frame, boxes)
   const groups = groupFramesOf(view, Object.fromEntries(boxes), stickyNotes(ws))
   const frameLines = frame ? boundaryLinesOf(frame, outsideOf(ws, viewId, boxes), frameLinesOf(ws, viewId, cards, lines), input.frameRoutes, labelSize) : []
-  // As the canvas draws a line: along its route where it still joins its cards, else with one bend, to their outlines.
   const courses = lines.flatMap((line) => {
     const [from, to] = [boxes.get(line.from), boxes.get(line.to)]
     if (!from || !to) return []
     const drawn = routes.get(line.id)
-    const routed = drawn !== undefined && joins(drawn.route, from, to)
-    const points = toOutlines(routed ? drawn.route : elbow(from, to), { ...from, shape: shapes.get(line.from) }, { ...to, shape: shapes.get(line.to) })
-    return [{ line, points, corner: routed ? drawn.labelAt : undefined }]
+    const points = courseOf(line, from, to, routes, (id) => shapes.get(id))
+    return [{ line, points, corner: drawn && joins(drawn.route, from, to) ? drawn.labelAt : undefined }]
   })
   const key = keyOfView({
     cards,

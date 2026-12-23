@@ -1,6 +1,6 @@
 import { CARD, ENCLOSING_FRAME, FRAME, enclosingOf, frameBoxes, framePorts, holdsCard, isStickyNote, outsideNameBox, plainSysmlKeyword, portNameOutside, sysmlTitle } from '@drillgram/model'
 import type { BoxShape, ElementKind, ModelObject, Point, Size, SysmlElement, View, ViewGroup, Workspace } from '@drillgram/model'
-import { elbow } from '../components/canvas/geometry'
+import { elbow, loopOf } from '../components/canvas/geometry'
 import type { Box } from '../components/canvas/geometry'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { tether, tetherToLine } from '../components/canvas/notes'
@@ -166,11 +166,14 @@ export function groupFramesOf(view: View, boxes: Readonly<Record<string, Box>>, 
 
 /**
  * The points a line runs through, from the outline of one card to the other's: along the route
- * the engine laid when it fits the cards, else with one bend (canvas/ConnectionEdge.vue).
+ * the engine laid when it fits the cards, else with one bend, and back to the card it comes from
+ * in a loop (canvas/ConnectionEdge.vue).
  */
 export function courseOf(line: { id: string; from: string; to: string }, from: Box, to: Box, routes: Routes, shapeOf: (id: string) => BoxShape | undefined): Point[] {
   const drawn = routes.get(line.id)
-  return toOutlines(drawn !== undefined && joins(drawn.route, from, to) ? drawn.route : elbow(from, to), { ...from, shape: shapeOf(line.from) }, { ...to, shape: shapeOf(line.to) })
+  const routed = drawn !== undefined && joins(drawn.route, from, to)
+  if (!routed && line.from === line.to) return loopOf(from)
+  return toOutlines(routed ? drawn.route : elbow(from, to), { ...from, shape: shapeOf(line.from) }, { ...to, shape: shapeOf(line.to) })
 }
 
 /**

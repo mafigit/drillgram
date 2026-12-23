@@ -8,7 +8,9 @@ use indexmap::IndexMap;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::geometry::{Shaped, elbow, joins, route_path, tether, tether_to_line, to_outlines};
+use super::geometry::{
+    Shaped, elbow, joins, loop_of, route_path, tether, tether_to_line, to_outlines,
+};
 use super::lines::ViewLine;
 use crate::boxes::{CARD, is_sticky_note};
 use crate::frames::Rect;
@@ -722,7 +724,8 @@ pub fn group_frames_of(view: &View, boxes: &CardBoxes, notes: &HashSet<String>) 
 }
 
 /// `courseOf`: the points a line runs through, from the outline of one card to the other's: along
-/// the route the engine laid when it fits the cards, else with one bend.
+/// the route the engine laid when it fits the cards, else with one bend, and back to the card it
+/// comes from in a loop.
 pub fn course_of(
     line: &ViewLine,
     from: &Rect,
@@ -732,6 +735,7 @@ pub fn course_of(
 ) -> Vec<Point> {
     let points = match routes.get(&line.id) {
         Some(drawn) if joins(&drawn.route, from, to) => drawn.route.clone(),
+        _ if line.from == line.to => return loop_of(from),
         _ => elbow(from, to),
     };
     let (from_shape, to_shape) = (shape_of(&line.from), shape_of(&line.to));

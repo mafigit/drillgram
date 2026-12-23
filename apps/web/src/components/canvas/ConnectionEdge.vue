@@ -9,7 +9,7 @@ import type { Point } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
-import { CARD, elbow } from './geometry'
+import { CARD, elbow, loopOf } from './geometry'
 import { floatingPanels, placeLineForm } from './formPlace'
 import type { Box } from './geometry'
 import { labelSize } from './labelSize'
@@ -66,13 +66,7 @@ const course = computed<{ points: Point[]; labelAt?: Point } | undefined>(() => 
   const [fromShape, toShape] = [shapeOf(source.value), shapeOf(target.value)]
   const route = props.data?.route
   const cards = [placed(source.value), placed(target.value)] as const
-  // A card connected with itself (J105) loops out of its bottom right corner and back, as the
-  // engine lays it where that is free, until the engine has laid it.
-  if (props.source === props.target && !(route && joins(route, ...cards))) {
-    const { x, y, width, height } = from
-    const [right, bottom] = [x + width, y + height]
-    return { points: [{ x: right, y: bottom - 20 }, { x: right + 24, y: bottom - 20 }, { x: right + 24, y: bottom + 24 }, { x: right - 20, y: bottom + 24 }, { x: right - 20, y: bottom }] }
-  }
+  if (props.source === props.target && !(route && joins(route, ...cards))) return { points: loopOf(from) }
   if (route && joins(route, ...cards)) {
     const points = toOutlines(route, { ...cards[0], shape: fromShape }, { ...cards[1], shape: toShape })
     const corner = props.data?.labelAt

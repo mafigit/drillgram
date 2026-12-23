@@ -93,6 +93,19 @@ pub fn elbow(from: &Rect, to: &Rect) -> Vec<Point> {
     ]
 }
 
+/// `loopOf`: a line from a card to itself, out of its bottom right corner and back.
+pub fn loop_of(card: &Rect) -> Vec<Point> {
+    let (right, bottom) = (card.x + card.width, card.y + card.height);
+    let at = |x, y| Point { x, y };
+    vec![
+        at(right, bottom - 20.0),
+        at(right + 24.0, bottom - 20.0),
+        at(right + 24.0, bottom + 24.0),
+        at(right - 20.0, bottom + 24.0),
+        at(right - 20.0, bottom),
+    ]
+}
+
 /// How long a piece of a curve may be when it is drawn as straight pieces, in px.
 const STEP: f64 = 2.0;
 

@@ -49,3 +49,12 @@ export function elbow(from: Box, to: Box): Point[] {
     { x: b.x, y: end },
   ]
 }
+
+/**
+ * A line from a card to itself (J105): it loops out of the card's bottom right corner and back, as
+ * the engine lays it where that is free, until the engine has laid it.
+ */
+export function loopOf({ x, y, width, height }: Box): Point[] {
+  const [right, bottom] = [x + width, y + height]
+  return [{ x: right, y: bottom - 20 }, { x: right + 24, y: bottom - 20 }, { x: right + 24, y: bottom + 24 }, { x: right - 20, y: bottom + 24 }, { x: right - 20, y: bottom }]
+}

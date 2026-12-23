@@ -87,7 +87,7 @@ const FILES = ['mesh', 'live', 'session', 'sharing', 'relay', 'frames', 'rooms']
 
 /** About half of what the seeds reach (`ROOM_COUNTS=1`); one that is missed wants more schedules, never a lower floor. */
 const FLOORS: Record<Place, Counts> = {
-  live: { broken: 91, delivered: 3000, entries: 430, leave: 150, lies: 470, 'lines compared': 54400, 'passed on: relay': 1400, 'passed on: signal': 3100, point: 680, select: 330, 'told entered': 600, 'told entries': 180, 'told kept': 260, 'told role': 400 },
+  live: { broken: 91, delivered: 3000, entries: 430, leave: 150, lies: 470, 'lines compared': 54400, 'passed on: relay': 1400, 'passed on: signal': 3100, point: 680, select: 330, 'told at the door': 13, 'told entered': 600, 'told entries': 180, 'told kept': 260, 'told role': 400 },
   link: { broken: 89, delivered: 5200, leave: 30, lies: 1000, 'lines compared': 69200, point: 870, 'room close': 1000, 'room seat': 790, 'room send ended': 100, 'room send full': 26, 'room send hosting': 160, 'room send joined': 620, 'room send joining': 620, 'room send left': 330, 'room send nobody': 810, 'room send refused': 16, 'room send relay': 3600, 'room send signal': 1200, 'started again': 11, 'stop while off': 21, 'stop while on': 36, 'stop while starting': 15, 'told append refused': 240, 'told append': 280, 'told clear refused': 34, 'told ended': 160, 'told failed': 25, 'told joined not': 1000, 'told joined': 450, 'told moved': 930, 'told read refused': 100, 'told read': 190, 'told started': 190, 'told wrote': 74 },
 }
 const ROOM_FLOORS: Counts = { close: 3500, full: 22, hosting: 38, joined: 74, joining: 74, nobody: 77, refused: 380, relay: 210, seat: 110, signal: 130 }

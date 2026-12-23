@@ -356,11 +356,10 @@ func TestTheRoomLetsInAMemberOfTheSpaceWithItsRoleAndPutsThemOutWhenTheyLeave(t 
 	checkout := newIn(t, ada, platform.ID, "Checkout")
 	ada.post("/api/spaces/"+platform.ID+"/members", obj{"email": "ben@example.org", "role": "viewer"}).is(http.StatusCreated)
 
-	conn, answer, err := eve.dial(address, livePath(checkout.ID), nil)
-	refusedWith(t, http.StatusNotFound, conn, answer, err)
-
 	adaSocket := ada.enter(t, address, checkout.ID)
 	hears(t, adaSocket, `{"type":"welcome"}`)
+	// Eve is in neither: told at the door, and the next Ada hears of is Ben.
+	closedWith(t, eve.enter(t, address, checkout.ID), 4404, atTheDoor)
 	benSocket := ben.enter(t, address, checkout.ID)
 	benSeat := hears(t, benSocket, `{"type":"welcome","seats":[{"role":"owner"},{"user":"`+benID+`","role":"viewer"}]}`)["you"].(string)
 	hears(t, adaSocket, `{"type":"joined","seat":{"user":"`+benID+`","role":"viewer"}}`)

@@ -4834,7 +4834,7 @@ network fails once as his browser takes it back.
 
 Also (the room lost and found): Ada's connection to the room is closed, as when the server starts
 anew; Ben adds "Billing" before it is open again. The same with Ben's connection, while Ada makes him a
-viewer, and once more while she makes him an editor.
+viewer, and once more while she makes him an editor. And once while she takes him out of the workspace.
 
 Expected: "Share" is the workspace's members, each with their role, and no link of a session
 (its owner may give out a view or invite link, J137). Nobody is asked
@@ -4860,7 +4860,8 @@ Of two changes made at the same moment both stay, once each, in both browsers an
 and nobody is told of a conflict. Ben's change as a viewer goes from his diagram, a card says it
 was taken back, and nothing waits to be written any more. "Billing" shows to Ada as soon as she is
 in the room again, without a reload and without another change of anybody. Ben's editor is the one of his
-new role as soon as he is, with no tools to change anything and then with them.
+new role as soon as he is, with no tools to change anything and then with them. Taken out, he is shown
+out to Home as soon as his browser is at the door of the room, and told that he is no member any more.
 
 ## J135 The workspace as Markdown for an LLM
 

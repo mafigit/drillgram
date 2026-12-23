@@ -199,6 +199,8 @@ export interface Party {
   asked: number
   /** A host that stopped while it had its seat: nothing of its session is under way any more. */
   over?: boolean
+  /** Taken out of the workspace while the way to its room was lost. */
+  out?: boolean
 }
 
 const NAMES = ['Ada', ' Ben  B. ', 'Cleo', '', '🙂'.repeat(50), 'Dana\nE', 'x'.repeat(41)]
@@ -387,6 +389,11 @@ export class Net {
     socket.readyState = 1
     if (!socket.room.startsWith('api/')) return
     const party = this.ownerOf(socket)!
+    // Told at the door, and nobody else hears of it.
+    if (party.out) {
+      this.count('told at the door')
+      return this.cut(socket, 4404)
+    }
     const taken = new Set(this.seats.map(({ seat }) => seat.colour))
     let colour = 0
     while (taken.has(colour)) colour++
@@ -646,8 +653,12 @@ export class Net {
       }
       case 'gone': {
         const socket = there.length > 0 ? pick(there, b) : undefined
-        if (socket && c < 0.4) this.cut(socket, 4404)
-        return
+        if (socket && c < 0.4) return this.cut(socket, 4404)
+        // Or somebody is taken out of the workspace while the way to its room is lost.
+        const out = socket?.room.startsWith('api/') ? this.ownerOf(socket) : undefined
+        if (!out) return
+        out.out = true
+        return this.cut(socket!, 1006)
       }
       case 'restart':
         for (const socket of there) this.cut(socket, 1012)

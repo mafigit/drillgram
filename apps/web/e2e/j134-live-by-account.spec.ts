@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures.ts'
+import { Home } from './pages/home.ts'
 
 // J134 Work together by account: docs/journeys.md#j134-work-together-by-account
 // With a server, working together is by account (#86): who opens a workspace they are a member
@@ -360,5 +361,45 @@ test('J134 A role changed while the way to the room was lost is taken up once it
   }
   await ben.editor.addElement('Software System', 'Mail')
   await expect(editor.element('Mail')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
+test('J134 Somebody taken out of the workspace while the way to the room was lost is shown out once it is found again', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
+  const benAccount = await newAccount('Ben')
+  await editor.open()
+  await expect(editor.canvas).toBeVisible()
+  const workspace = new URL(page.url()).pathname.split('/')[2]!
+  await editor.addElement('Software System', 'Web Shop')
+  await editor.waitUntilSaved()
+  await editor.addMember(benAccount.email, 'Editor')
+  const ben = await browserOf(benAccount)
+  let close = () => {}
+  let open = () => {}
+  let mayEnter = Promise.resolve()
+  let tried = 0
+  await ben.page.routeWebSocket(/\/api\/workspaces\/[^/]+\/live$/, async (socket) => {
+    await mayEnter
+    tried++
+    const room = socket.connectToServer()
+    close = () => {
+      void room.close()
+      void socket.close({ code: 1001 })
+    }
+  })
+  await ben.page.goto(`/w/${workspace}`)
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+  mayEnter = new Promise((resolve) => (open = resolve))
+  close()
+  await expect(editor.people).toHaveCount(1)
+  await editor.shareDialog.getByRole('button', { name: 'Remove Ben', exact: true }).click()
+  await expect(editor.shareDialog.getByRole('button', { name: 'Remove Ben', exact: true })).toHaveCount(0)
+  // Ben does nothing: he is told as his browser is at the door again, once.
+  open()
+  await expect(ben.editor.errors.filter({ hasText: 'You are no member of this workspace any more.' })).toBeVisible()
+  await expect(new Home(ben.page).heading).toHaveText('Home')
+  expect(tried).toBe(2)
+  await expect(editor.people).toHaveCount(1)
   expect(consoleErrors).toEqual([])
 })

@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -18,6 +19,9 @@ import (
 
 // livePath is the room of a workspace.
 func livePath(workspace string) string { return "/api/workspaces/" + workspace + "/live" }
+
+// atTheDoor is what the room tells who may not be in it, whether there is such a workspace or not.
+const atTheDoor = "There is no such workspace, or you are no member of it."
 
 // enter opens the room of a workspace as a browser of the client does.
 func (c *client) enter(t *testing.T, address, workspace string) *websocket.Conn {
@@ -62,14 +66,11 @@ func idOf(t *testing.T, c *client) string {
 func TestTheRoomOfAWorkspaceLetsInItsMembersOnly(t *testing.T) {
 	s := start(t)
 	address := s.listen()
-	ada, ben, eve := s.user("ada@example.org"), s.user("ben@example.org"), s.user("eve@example.org")
+	ada, ben := s.user("ada@example.org"), s.user("ben@example.org")
 	shared := workspaces(ada)[0].ID
 	ada.post("/api/workspaces/"+shared+"/members", obj{"email": "ben@example.org", "role": "viewer"}).is(http.StatusCreated)
 
-	// For somebody who is no member, the workspace and its room are not there.
-	conn, answer, err := eve.dial(address, livePath(shared), nil)
-	refusedWith(t, http.StatusNotFound, conn, answer, err)
-	conn, answer, err = s.client().dial(address, livePath(shared), nil)
+	conn, answer, err := s.client().dial(address, livePath(shared), nil)
 	refusedWith(t, http.StatusUnauthorized, conn, answer, err)
 	conn, answer, err = ada.dial(address, livePath(shared), http.Header{"Origin": {"https://elsewhere.example.org"}})
 	refusedWith(t, http.StatusForbidden, conn, answer, err)
@@ -80,6 +81,50 @@ func TestTheRoomOfAWorkspaceLetsInItsMembersOnly(t *testing.T) {
 	// A viewer is a member: in, and named so.
 	hears(t, ada.enter(t, address, shared), `{"type":"welcome"}`)
 	hears(t, ben.enter(t, address, shared), `{"type":"welcome"}`)
+}
+
+// A browser is told only of a connection that came up why it was closed: one that is refused looks to
+// it like a network that fails, and it would try for ever. So who is signed in and may not be in the
+// room is let up to its door and told there. The words and all before them are the same for a
+// workspace of somebody else, one that is deleted and one that never was: nobody learns from the room
+// that a workspace exists.
+func TestTheRoomTellsWhoMayNotBeInItAtTheDoorAndNothingElse(t *testing.T) {
+	s := start(t)
+	address := s.listen()
+	ada, ben, eve := s.user("ada@example.org"), s.user("ben@example.org"), s.user("eve@example.org")
+	shared := workspaces(ada)[0].ID
+	ada.post("/api/workspaces/"+shared+"/members", obj{"email": "ben@example.org", "role": "viewer"}).is(http.StatusCreated)
+	var empty, deleted workspaceView
+	ada.post("/api/workspaces", obj{"name": "Nobody has it open"}).is(http.StatusCreated).into(&empty)
+	ada.post("/api/workspaces", obj{"name": "Deleted"}).is(http.StatusCreated).into(&deleted)
+	ada.delete("/api/workspaces/" + deleted.ID).is(http.StatusNoContent)
+	adaSocket := ada.enter(t, address, shared)
+	adaSeat := hears(t, adaSocket, `{"type":"welcome"}`)["you"].(string)
+
+	var first http.Header
+	for what, id := range map[string]string{"of somebody else, open": shared, "of somebody else": empty.ID, "deleted": deleted.ID, "never there": "00000000-0000-4000-8000-000000000000", "no id": "shop"} {
+		conn, answer, err := eve.dial(address, livePath(id), nil)
+		if err != nil {
+			t.Fatalf("%s: the connection did not come up: %v", what, err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		// What the server says as the connection comes up is the same but for the time and the answer to the browser's own key.
+		answer.Header.Del("Date")
+		answer.Header.Del("Sec-Websocket-Accept")
+		if first == nil {
+			first = answer.Header
+		} else if !reflect.DeepEqual(first, answer.Header) {
+			t.Fatalf("%s: the headers are %v, those of another %v", what, answer.Header, first)
+		}
+		// Whatever is said at the door is answered by nobody and heard by nobody.
+		_ = conn.WriteMessage(websocket.TextMessage, []byte("ping"))
+		_ = conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"relay","to":"`+adaSeat+`","data":".{}"}`))
+		closedWith(t, conn, 4404, atTheDoor)
+	}
+
+	// Nobody in the room heard of it, and no seat was taken: what Ada hears next is Ben, with the first colour after hers.
+	hears(t, ben.enter(t, address, shared), `{"type":"welcome","seats":[{"name":"ada","colour":0},{"name":"ben","colour":1}]}`)
+	hears(t, adaSocket, `{"type":"joined","seat":{"name":"ben","colour":1}}`)
 }
 
 func TestTheRoomSaysWhoIsThereAsTheServerKnowsThem(t *testing.T) {

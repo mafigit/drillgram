@@ -302,6 +302,45 @@ describe('the texts of a live picture', () => {
     expect(fullIn('card:t', 'compartment').filter((full) => full !== undefined).at(-1)).toMatch(/^c\d int\n(.|\n)*c19 int$/)
   })
 
+  describe('say what their card has no room for', () => {
+    const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('cards without room'))!
+    const picture = drawn(workspace)
+    /** What a card says, top to bottom: each text, in full where it is cut or has what follows it with it. */
+    const saidBy = (items: readonly DisplayItem[]): string[] =>
+      items.flatMap((item) => (item.type === 'group' ? (item.full === undefined ? saidBy(item.items) : [item.full]) : item.type === 'text' ? [item.full ?? item.text] : []))
+    const said = (id: string) => saidBy(pieceOf(picture, `card:${id}`).items)
+    /** What of it is painted. */
+    const painted = (id: string) => textsOf(pieceOf(picture, `card:${id}`).items).map((one) => one.text)
+
+    it('on the last row there is, each one that follows on a line', () => {
+      expect(painted('someClass')).toEqual(['someClass', 'id: String'])
+      expect(said('someClass')).toEqual(['someClass', 'id: String\ntotal: String\npaidAt: String', 'pay()\nrefund()', 'Kept for ten years.'])
+      expect(painted('somePart')).toEqual(['«part def»', 'somePart', 'attributes'])
+      expect(said('somePart')).toEqual(['«part def»', 'somePart', 'attributes', 'mass : Real\nlength : Real', 'Built twice.'])
+      expect(said('someTable')).toEqual(['someTable', 'One row an order.', 'PK', 'id uuid\nFK customer uuid\ntotal', 'uuid'])
+      expect(said('someTalk')).toEqual(['sd', 'someTalk', 'someClass → someTable: find()\nsomeClass → someTable: found\nsomeClass → someTable: keep()'])
+    })
+
+    it('where not one row is, without a mark on the card', () => {
+      expect(painted('noneClass')).toEqual(['noneClass'])
+      expect(said('noneClass')).toEqual(['noneClass', 'id: String\ntotal: String\npaidAt: String', 'pay()\nrefund()', 'Kept for ten years.'])
+      expect(said('nonePart')).toEqual(['«part def»', 'nonePart', 'mass : Real\nlength : Real', 'Built twice.'])
+      expect(painted('noneTable')).toEqual(['noneTable'])
+      expect(said('noneTable')).toEqual(['noneTable', 'One row an order.', 'PK id uuid\nFK customer uuid\ntotal'])
+      expect(said('noneTalk')).toEqual(['sd', 'noneTalk', 'someClass → someTable: find()\nsomeClass → someTable: found\nsomeClass → someTable: keep()'])
+      for (const { item } of picture.pieces.flatMap((piece) => [...itemsIn(piece.items)])) if (item.type === 'group' && item.items.length === 0) expect(item.clip!.height).toBeLessThan(1)
+    })
+
+    it('on the last name of what runs inside', () => {
+      expect(partIn(pieceOf(picture, 'card:host').items, 'inside').flatMap((one) => saidBy([one]))).toEqual(['The first of the services', 'The second of the services\nThe third of the services\nThe fourth of the services\nThe fifth\nThe sixth'])
+    })
+
+    it('and nothing of it in the export', () => {
+      const list = displayListOf(sceneOfView(workspace, ROOT_VIEW_ID, inputOf(workspace)), { measure: CORPUS_MEASURE })
+      expect([...itemsIn(list.items)].filter(({ item }) => 'full' in item || (item.type === 'group' && item.items.length === 0))).toEqual([])
+    })
+  })
+
   it('say the links of their Markdown and where each stands in its line', () => {
     const { workspace } = PICTURE_CASES.find((one) => one.why.startsWith('links in Markdown'))!
     const picture = drawn(workspace)

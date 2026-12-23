@@ -174,6 +174,36 @@ export const PICTURE_CASES: PictureCase[] = [
     view: ROOT_VIEW_ID,
   },
   {
+    why: 'cards without room for all they hold: rows, compartments, columns, a text, messages, what runs inside; some said on the last row, some where no row is',
+    workspace: workspaceOf(
+      [
+        ...['some', 'none'].flatMap((id) => [
+          box(`${id}Class`, {
+            uml: { metaclass: 'Class', attributes: ['id', 'total', 'paidAt'].map((name) => ({ name, type: 'String' })), operations: [{ name: 'pay' }, { name: 'refund' }] },
+            description: 'Kept for ten years.',
+          }),
+          box(`${id}Part`, { sysml: { metaclass: 'PartDefinition', attributes: [{ name: 'mass', type: 'Real' }, { name: 'length', type: 'Real' }] }, description: 'Built twice.' }),
+          box(`${id}Table`, { shape: 'table', columns: [{ name: 'id', type: 'uuid', key: 'primary' }, { name: 'customer', type: 'uuid', key: 'foreign' }, { name: 'total' }], description: 'One row an order.' }),
+          box(`${id}Talk`, { uml: { metaclass: 'Interaction', interaction: 'talk' } }),
+        ]),
+        box('host', { kind: 'deploymentNode' }),
+        ...['The first of the services', 'The second of the services', 'The third of the services', 'The fourth of the services', 'The fifth', 'The sixth'].map((name, i) => box(`run${i}`, { name, kind: 'container', parent: 'host' })),
+      ],
+      [],
+      {
+        view: {
+          sizes: {
+            someClass: { width: 220, height: 62 }, someTable: { width: 220, height: 96 }, someTalk: { width: 220, height: 62 }, somePart: { width: 220, height: 74 },
+            ...Object.fromEntries(['noneClass', 'nonePart', 'noneTable', 'noneTalk'].map((id) => [id, { width: 220, height: 40 }])),
+            host: { width: 200, height: 140 },
+          },
+        },
+        workspace: { interactions: { talk: { lifelines: [{ object: 'someClass' }, { object: 'someTable' }], fragments: ['find()', 'found', 'keep()'].map((text, i) => ({ id: `m${i}`, kind: 'sync', from: 'someClass', to: 'someTable', text })) } } },
+      },
+    ),
+    view: ROOT_VIEW_ID,
+  },
+  {
     why: 'names longer than a line of their card: over all the lines they take, broken where one of their words begins, a word too long cut off, but on a code element',
     workspace: workspaceOf(
       [

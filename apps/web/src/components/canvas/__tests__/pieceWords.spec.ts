@@ -76,6 +76,15 @@ describe('the words of a piece', () => {
     expect(wordsOf({ ...piece(run('title', 'orders', 10), none), data: { shape: 'table' } })[1]).toMatchObject({ said: 'No columns yet: double-click to add them' })
   })
 
+  it('says the rows of which there is room for none', () => {
+    const none = (full: string, more: object = {}): DisplayItem => ({ type: 'group', at: { x: 10, y: 90 }, clip: { x: 0, y: 0, width: 180, height: 0 }, full, items: [], ...more })
+    const compartment = { type: 'group', part: 'compartment', data: { compartment: 'operations' }, items: [none('pay()\nrefund()')] } as const
+    expect(wordsOf(piece(run('title', 'Order', 10), compartment)).at(-1)).toEqual({ part: 'compartment', name: 'Operations', rows: ['pay()', 'refund()'], box: { x: 10, y: 90, width: 180, height: 0 } })
+    expect(wordsOf({ ...piece(run('title', 'Engine', 10), compartment), data: { sysml: 'definition' } }).at(-1)).toMatchObject({ name: 'operations' })
+    expect(wordsOf({ ...piece(run('title', 'orders', 10), none('PK id uuid\ntotal', { part: 'compartment' })), data: { shape: 'table' } })[1]).toMatchObject({ name: 'Columns', rows: ['PK id uuid', 'total'] })
+    expect(said(run('title', 'Talk', 10), none('a → b: find()\nb → a: found', { part: 'compartment' }))).toEqual(['Talk', { Messages: ['a → b: find()', 'b → a: found'] }])
+  })
+
   it('keeps the key of the column from which on there is no room', () => {
     const cell = (text: string, x: number, more: object = {}) => run('compartment', text, 30, { x, anchor: 'start', ...more })
     expect(wordsOf({ ...piece(run('compartment', 'PK', 30, { x: 10, font: { size: 8.5, family: 'mono' } }), cell('id', 40, { full: 'id uuid\ntotal' }), run('compartment', 'uuid', 30, { x: 150, anchor: 'end' })), data: { shape: 'table' } })[0]).toMatchObject({ rows: ['PK id uuid', 'total'] })

@@ -1,8 +1,9 @@
-import { CARD_GAP, FRAME, applyEvent, cardSize, interactionNotation } from '@drillgram/model'
+import { CARD_GAP, FRAME, cardSize, interactionNotation } from '@drillgram/model'
 import type { Point, Size, WorkspaceEvent } from '@drillgram/model'
 import { framedOf } from '../../scene/frames'
 import { SNAP_GRID, attachedOf, frameStaysClear, onTheGrid } from '../../session/places'
 import type { Opened } from '../../session/places'
+import type { TryOut } from '../../lib/tried'
 import { MOST_PLACES } from './formPlace'
 import { stepThrough } from './geometry'
 import type { Box } from './geometry'
@@ -102,13 +103,13 @@ export interface SeenPlace {
  * free place past the edge of the canvas is kept, so a row stays a row. Inside a box the cards beside
  * are its parts, and its frame must be in sight and stay clear of the boxes around it. `unseen` where
  * it is not on the canvas: the canvas is then to go to it. Not on a flow or an interaction, which
- * place their cards themselves.
+ * place their cards themselves. `tried`: the store's; the card's id and size are the log's to say.
  */
-export function newCardPlace(opened: Opened, event: WorkspaceEvent, o: SeenOn): SeenPlace {
+export function newCardPlace(opened: Opened, event: WorkspaceEvent, o: SeenOn, tried: TryOut): SeenPlace {
   const { workspace, view } = opened
   if (event.type !== 'objectAdded' || view.flow || interactionNotation(view) !== undefined || view.context !== undefined) return {}
   const before = new Set(Object.keys(view.positions))
-  const trial = applyEvent(workspace, event).views.find((v) => v.id === view.id)
+  const trial = tried(event, view.id).view
   const id = trial && Object.keys(trial.positions).find((key) => !before.has(key))
   if (!trial || id === undefined) return {}
   const size = cardSize(trial, id)

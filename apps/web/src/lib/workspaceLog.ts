@@ -1,7 +1,9 @@
-import { changeWords, emptyWorkspace, startHistory } from '@drillgram/model'
+import { changeWords, describeEvent, emptyWorkspace, startHistory } from '@drillgram/model'
 import type { ChangeAuthor, ChangeWords, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 // The model's functions of the log, compared with the core's where it runs beside them (#111).
 import { changeEntry, commentEntry, moveEntry, replay, restoreEntry } from './coreBeside'
+import { triedOn } from './tried'
+import type { Tried } from './tried'
 
 /** An entry as the server gives it back, with its number in the log. */
 export interface ServerEntry {
@@ -82,7 +84,7 @@ export interface LogDeps<Told = LogProblem> {
 /** An open log, as the editor's store uses it (useWorkspaceStore.ts): this file's, or the core's (coreLog.ts). */
 export type OpenLog = Pick<
   WorkspaceLog,
-  'dispatch' | 'dispatchSaved' | 'comment' | 'goTo' | 'goToSaved' | 'restore' | 'bring' | 'clear' | 'pull' | 'received' | 'tentative' | 'words' | 'unwritten'
+  'dispatch' | 'dispatchSaved' | 'comment' | 'goTo' | 'goToSaved' | 'restore' | 'bring' | 'clear' | 'pull' | 'received' | 'tentative' | 'words' | 'tried' | 'wouldSay' | 'unwritten'
 > & { readonly history: History }
 
 /** The server takes this many entries in one request. */
@@ -344,6 +346,16 @@ export class WorkspaceLog {
   /** What the changes of the history did, in words, from the one at `from` up to `to`. */
   words(from: number, to: number): ChangeWords[] {
     return changeWords(this.history, from, to)
+  }
+
+  /** What a change would do if it were made now, seen on a view: nothing is made. */
+  tried(event: WorkspaceEvent, view: string): Tried {
+    return triedOn(this.history.states[this.history.cursor]!, event, view)
+  }
+
+  /** What a change would be called if it were made now. */
+  wouldSay(event: WorkspaceEvent): string {
+    return describeEvent(this.history.states[this.history.cursor]!, event)
   }
 
   /** The entries the server does not have yet, in order: shown already, on their way or waiting (J64). */

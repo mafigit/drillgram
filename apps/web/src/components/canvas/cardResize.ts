@@ -1,7 +1,8 @@
-import { applyEvent, cardSize, enclosingStaysClear, groupFramesStayClear, ownOf, stickyNotes } from '@drillgram/model'
+import { cardSize, enclosingStaysClear, groupFramesStayClear, ownOf, stickyNotes } from '@drillgram/model'
 import type { Point, Size, WorkspaceEvent } from '@drillgram/model'
 import { SNAP_GRID, frameStaysClear } from '../../session/places'
 import type { Opened } from '../../session/places'
+import type { TryOut } from '../../lib/tried'
 import type { CardText } from './cardRoom'
 import type { Box } from './geometry'
 
@@ -62,9 +63,9 @@ function textOf({ workspace }: Opened, objectId: string): CardText | undefined {
 /**
  * The change of a card let go pulled to `box`, nothing where it lies as it did. A card that would
  * then reach into another one, or take a frame over one that is not in it, keeps its size:
- * `refused` says so.
+ * `refused` says so. `tried`: the store's; the log may not take the size.
  */
-export function resizedCard(opened: Opened, objectId: string, box: Box, fits: Fits): { event?: WorkspaceEvent; refused?: string } {
+export function resizedCard(opened: Opened, objectId: string, box: Box, fits: Fits, tried: TryOut): { event?: WorkspaceEvent; refused?: string } {
   const { workspace, view } = opened
   const at = ownOf(view.positions, objectId)
   if (!at) return {}
@@ -77,7 +78,7 @@ export function resizedCard(opened: Opened, objectId: string, box: Box, fits: Fi
   const changed = { [objectId]: { ...to, ...size } }
   const event: WorkspaceEvent = { type: 'cardResized', view: view.id, object: objectId, size, ...(placed && { to }) }
   const clear = frameStaysClear(opened, objectId, to, size) && groupFramesStayClear(view, changed, stickyNotes(workspace)) && enclosingStaysClear(workspace, view.id, changed)
-  if (clear && applyEvent(workspace, event) !== workspace) return { event }
+  if (clear && tried(event, view.id).changed) return { event }
   if (!sized) return {}
   const name = workspace.model.objects.find((o) => o.id === objectId)?.name ?? objectId
   return { refused: `"${name}" would reach into another card at that size, so it keeps its size.` }

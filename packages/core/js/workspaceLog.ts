@@ -2,10 +2,10 @@
 // interface, so that the web app can take it in place of its own. What to do and when is the
 // core's (src/workspace_log.rs); this carries it out: it asks the server, keeps the outbox, waits,
 // and makes a `History` of what the core shows. The protocol is in docs/agents/core.md.
-import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, LoggedEvent, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, LoggedEvent, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { CoreError } from './index'
 import { reused } from './reused'
-import type { ChangeWords, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
+import type { ChangeWords, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, TriedAnswer, WorkspaceChange } from './index'
 
 export type { LogProblem } from './index'
 
@@ -79,6 +79,9 @@ const forgotten = new FinalizationRegistry<() => void>((free) => {
  * change after it did, held once they were asked for.
  */
 type Cell = { workspace?: Workspace; words?: ChangeWords }
+
+/** What a change is called that the core has no words for: one that no version of the app writes. */
+const UNSAID = 'Made a change'
 
 const spliced = <T>(list: T[], splice: Splice<T> | undefined): T[] =>
   splice ? [...list.slice(0, splice.from), ...reused(list.slice(splice.from, splice.to), splice.put), ...list.slice(splice.to)] : list
@@ -252,11 +255,38 @@ export class WorkspaceLog {
     if (first >= 0) {
       let end = cells.length
       while (cells[end - 1]!.words) end--
-      // An entry that no version of the app writes has none in the core.
-      const said = this.asked(() => this.logs.words(this.log, from + first, from + end)).map((one) => ('says' in one ? one : { says: 'Made a change' }))
+      const said = this.asked(() => this.logs.words(this.log, from + first, from + end)).map((one) => ('says' in one ? one : { says: UNSAID }))
       for (const [at, words] of said.entries()) cells[first + at]!.words = words
     }
     return cells.map(({ words }) => words!)
+  }
+
+  /**
+   * What a change would do if it were made now: whether it changes anything, and the view as it
+   * would be, where there is one then. Nothing is made. Throws `ChangeRefused` as `dispatch` would.
+   */
+  tried(event: WorkspaceEvent, view: string): { changed: boolean; view?: View } {
+    const answer = this.triedOn({ event, view })
+    if (!answer) return { changed: false }
+    refusedIn(answer)
+    return { changed: answer.changed!, ...(answer.view && { view: answer.view }) }
+  }
+
+  /** What a change would be called if it were made now. */
+  wouldSay(event: WorkspaceEvent): string {
+    const answer = this.triedOn({ event, words: true })
+    return answer ? (answer.says ?? UNSAID) : ''
+  }
+
+  /** Asks the core about a change; nothing once it is asked nothing more. */
+  private triedOn(asked: Parameters<CoreLogs['tried']>[1]): TriedAnswer | undefined {
+    if (this.freed) return undefined
+    try {
+      return this.asked(() => this.logs.tried(this.log, asked))
+    } catch (failure) {
+      if (this.deps.onBroken) return undefined
+      throw failure
+    }
   }
 
   /** The entries the server does not have yet, in order. */
@@ -294,8 +324,7 @@ export class WorkspaceLog {
       throw failure
     }
     this.carryOut(answer)
-    if (answer.odd !== undefined) throw new ChangeRefused(`the change cannot be applied: ${answer.odd}`)
-    if (answer.unported !== undefined) throw new ChangeRefused(`the core does not take the change yet: ${answer.unported}`)
+    refusedIn(answer)
   }
 
   /**
@@ -417,6 +446,12 @@ export class WorkspaceLog {
     }
     return cell.workspace
   }
+}
+
+/** Throws what the core said against a change. */
+function refusedIn({ odd, unported }: { odd?: string; unported?: string }): void {
+  if (odd !== undefined) throw new ChangeRefused(`the change cannot be applied: ${odd}`)
+  if (unported !== undefined) throw new ChangeRefused(`the core does not take the change yet: ${unported}`)
 }
 
 /** What the core is told of a failure: the status the server refused with, and whether a proxy's sign-in ran out. */

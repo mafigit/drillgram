@@ -1,7 +1,9 @@
 import { canonical, firstDifference } from '@drillgram/core/canonical'
-import { applyEvent, changeEntry, commentEntry, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
-import type { ChangeAuthor, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
+import { applyEvent, changeEntry, commentEntry, describeEvent, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
+import type { ChangeAuthor, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { DIFFERS } from './coreBeside'
+import { triedOn } from './tried'
+import type { Tried } from './tried'
 import type { OpenLog, Problem, ServerEntry } from './workspaceLog'
 
 // The model beside the core's log (#119), as the core was beside the model's (coreBeside.ts, #111):
@@ -11,6 +13,7 @@ import type { OpenLog, Problem, ServerEntry } from './workspaceLog'
 // - A log that is opened: all the entries of the server and those that waited, replayed.
 // - A change, a comment, a step in the history and a restore of this browser: made on the history
 //   before, by the model's function of the log.
+// - A change of this browser that is only tried, and its words before it is made.
 // - What comes otherwise, from others above all: each change of the log it shows, applied by the
 //   model to the state before. Whose changes are shown, in which order, is the protocol's: that is
 //   held against the model's log in packages/core's workspaceLog.spec.ts, by seeded schedules.
@@ -81,8 +84,27 @@ export class ModelBeside {
       received: (head, entries) => log.received(head, entries),
       tentative: (after, entries) => log.tentative(after, entries),
       words: (from, to) => log.words(from, to),
+      tried: (event, view) => this.asked(`tried ${event.type}`, log.tried(event, view), (now) => triedOn(now, event, view)),
+      wouldSay: (event) => this.asked(`the words of ${event.type}`, log.wouldSay(event), (now) => describeEvent(now, event)),
       unwritten: () => log.unwritten(),
     }
+  }
+
+  /** What the core says to a question, held against what the model says to it. */
+  private asked<T extends string | Tried>(what: string, said: T, model: (now: Workspace) => T): T {
+    if (this.broke) return said
+    let expected: T
+    try {
+      expected = model(this.model.states[this.model.cursor]!)
+    } catch {
+      // What the model throws on is refused when it is made.
+      return said
+    }
+    if (typeof said === 'string' || typeof expected === 'string') {
+      if (said !== expected) differs(`${what}: ${String(expected)} ≠ ${String(said)}`)
+    } else if (said.changed !== expected.changed) differs(`${what}: ${expected.changed} ≠ ${said.changed}`)
+    else if (canonical(said.view) !== canonical(expected.view)) differs(`${what}: the view: ${firstDifference(expected.view, said.view)}`)
+    return said
   }
 
   private input<T>(by: string, make: (from: History) => { history: History }, act: () => T): T {

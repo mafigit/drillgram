@@ -1559,14 +1559,15 @@ function placeSeen(event: WorkspaceEvent): SeenPlace {
   if (!canvas || !pane || typeof DOMMatrixReadOnly === 'undefined') return {}
   const matrix = new DOMMatrixReadOnly(getComputedStyle(pane).transform)
   const room = canvas.getBoundingClientRect()
-  return newCardPlace(opened(), event, {
+  const seen = {
     selected: selected.value,
     added: added.value?.id,
     camera: { x: matrix.e, y: matrix.f, zoom: matrix.a },
     room,
     panels: () => floatingPanels(canvas, room),
     frames: groupFrames.value,
-  })
+  }
+  return newCardPlace(opened(), event, seen, store.tried)
 }
 
 /** A card the view had to go to: a ring round it for a moment, so the eye finds it. */
@@ -1613,7 +1614,7 @@ function pickIcons(icons: string[]): void {
   const prefix = name?.split(':')[0]
   const svg = name && iconCatalogue.svg(name)
   const details = prefix && iconCatalogue.details(prefix)
-  const change = iconPick(workspace.value, object, icons, svg && details ? { svg, details } : undefined)
+  const change = iconPick(workspace.value, object, icons, store.wouldSay, svg && details ? { svg, details } : undefined)
   if ('problem' in change) showError(change.problem)
   else dispatch(change)
 }
@@ -2538,7 +2539,7 @@ function moveByKey(id: string, by: Point) {
 // A card that would then reach into another one, or take its frame over one outside, keeps its size
 // and says so.
 function resizeCardTo(objectId: string, box: Point & Size) {
-  const { event, refused } = resizedCard(opened(), objectId, box, cardFits)
+  const { event, refused } = resizedCard(opened(), objectId, box, cardFits, store.tried)
   if (event) dispatch(event)
   else if (refused && !frozen.value) showError(refused)
   // Also when nothing changed in the model: the card goes back to its size. After Vue Flow's own

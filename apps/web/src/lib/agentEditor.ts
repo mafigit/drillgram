@@ -9,7 +9,6 @@ import {
   isExcalidrawText,
   whyRefNamesNone,
   cardSize,
-  applyEvent,
   canLeaveOff,
   canMoveInto,
   kindChangeProblem,
@@ -574,9 +573,8 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       visible(id)
       const size = { width, height }
       const event = { type: 'cardResized', view: viewId, object: id, size } as const
-      const planned = applyEvent(workspace, event).views.find((item) => item.id === viewId)!
       const same = cardSize(view, id).width === width && cardSize(view, id).height === height
-      if (!same && (planned === view || !editor.fits(id, size))) {
+      if (!same && (!store.tried(event, viewId).changed || !editor.fits(id, size))) {
         throw new Error('At that size the card would reach into another card or a frame; it keeps its size.')
       }
       return commit(event)
@@ -689,7 +687,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'pull_box': {
       const { box_id: id, x, y, width, height } = tool.args
       visible(id)
-      const { event, refused } = resizedCard({ workspace, view }, id, { x, y, width, height }, editor.cardFits)
+      const { event, refused } = resizedCard({ workspace, view }, id, { x, y, width, height }, editor.cardFits, store.tried)
       if (refused) throw new Error(refused)
       return event ? commit(event) : { changed: false }
     }
@@ -699,8 +697,10 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         return { object: box_id, to: { x, y } }
       })
       const event = { type: 'objectsMoved', view: viewId, moves } as const
-      const planned = applyEvent(workspace, event).views.find(({ id }) => id === viewId)!
-      if (moves.some(({ object, to }) => ownOf(planned.positions, object)?.x !== to.x || ownOf(planned.positions, object)?.y !== to.y)) {
+      const { changed, view: moved } = store.tried(event, viewId)
+      // Without a view of one that changes something, the log does not take it: `commit` says so.
+      const planned = changed ? moved : view
+      if (planned && moves.some(({ object, to }) => ownOf(planned.positions, object)?.x !== to.x || ownOf(planned.positions, object)?.y !== to.y)) {
         throw new Error('The requested positions do not fit on this view.')
       }
       return commit(event)
@@ -746,7 +746,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         from = { svg, details }
       }
       if (editor.workspace() !== workspace) throw new Error('The diagram changed. Try again.')
-      const change = iconPick(workspace, id, icons, from)
+      const change = iconPick(workspace, id, icons, store.wouldSay, from)
       if ('problem' in change) throw new Error(change.problem)
       return commit(change)
     }

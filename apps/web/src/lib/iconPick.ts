@@ -1,4 +1,4 @@
-import { customIcon, describeEvent, iconsImportProblem, splitIconName } from '@drillgram/model'
+import { customIcon, iconsImportProblem, splitIconName } from '@drillgram/model'
 import type { CustomIconSet, IconSetDetails, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { LibraryPlace, LibrarySet } from './iconLibrary'
 
@@ -7,9 +7,9 @@ import type { LibraryPlace, LibrarySet } from './iconLibrary'
 
 /**
  * The change that gives a card these icons; `from`: the set and picture of a custom icon the
- * workspace does not hold yet. A problem, in a sentence for an error card, when it cannot come.
+ * workspace does not hold yet; `says`: the store's words of a change (`wouldSay`). A problem, in a sentence for an error card, when it cannot come.
  */
-export function iconPick(ws: Workspace, object: string, icons: string[], from?: { details: IconSetDetails; svg: string }): WorkspaceEvent | { problem: string } {
+export function iconPick(ws: Workspace, object: string, icons: string[], says: (event: WorkspaceEvent) => string, from?: { details: IconSetDetails; svg: string }): WorkspaceEvent | { problem: string } {
   const set: WorkspaceEvent = { type: 'objectIconsSet', object, icons }
   const name = icons.find((icon) => icon.includes(':') && !customIcon(ws, icon))
   if (name === undefined) return set
@@ -18,7 +18,7 @@ export function iconPick(ws: Workspace, object: string, icons: string[], from?: 
   const brought = { [parts.name]: from.svg }
   const problem = iconsImportProblem(ws, from.details, brought)
   if (problem) return { problem }
-  return { type: 'changesApplied', label: describeEvent(ws, set), events: [{ type: 'iconsImported', set: from.details, icons: brought }, set] }
+  return { type: 'changesApplied', label: says(set), events: [{ type: 'iconsImported', set: from.details, icons: brought }, set] }
 }
 
 export type IconPlace = 'workspace' | LibraryPlace

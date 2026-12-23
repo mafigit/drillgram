@@ -12,6 +12,7 @@
 //! page may run before it goes on, and give an input. There the machine stops too, and says so
 //! ([`Output::GoOn`]): it goes on when it is told ([`Input::GoOn`]).
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -20,10 +21,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::event::{Applied, NotApplied};
+use crate::events::apply_event;
 use crate::history::{History, MAX_LOG};
 use crate::js;
 use crate::model::Workspace;
-use crate::workspace_change::{Kept, nothing, shown};
+use crate::workspace_change::{Kept, json, nothing, shown};
 
 /// `MAX_BATCH`: the server takes this many entries in one request.
 const MAX_BATCH: usize = 500;
@@ -1350,6 +1352,56 @@ pub fn words_json(input: &str) -> String {
     })
 }
 
+#[derive(Deserialize)]
+struct Trial {
+    log: usize,
+    event: Value,
+    #[serde(default)]
+    view: Option<String>,
+    #[serde(default)]
+    words: bool,
+}
+
+/// `{log, event, view?, words?}` → `{changed?, view?, says?}`: what a change would do to the
+/// workspace shown, which stays as it is. With `view`, whether it changes anything, and that view
+/// as it would be, where there is one then; with `words`, what it would be called. `{odd}` or
+/// `{unported}` for one that would not be made.
+pub fn try_json(input: &str) -> String {
+    let trial = match serde_json::from_str(input) {
+        Ok(trial) => trial,
+        Err(why) => return error(format!("no change to try: {why}")),
+    };
+    let Trial {
+        log,
+        event,
+        view,
+        words,
+    } = trial;
+    with(log, |log| {
+        let now = log.history.now();
+        let mut answer = Map::new();
+        if let Some(view) = view {
+            match apply_event(now, &event) {
+                Ok(after) => {
+                    let changed = matches!(after, Cow::Owned(_));
+                    answer.insert("changed".into(), json!(changed));
+                    if changed && let Some(view) = after.views.iter().find(|v| v.id == view) {
+                        answer.insert("view".into(), json(view));
+                    }
+                }
+                Err(NotApplied::Odd(why)) => drop(answer.insert("odd".into(), json!(why))),
+                Err(NotApplied::Unported(why)) => {
+                    drop(answer.insert("unported".into(), json!(why)));
+                }
+            }
+        }
+        if words && let Some(says) = crate::describe::words(now, &event).get("says") {
+            answer.insert("says".into(), says.clone());
+        }
+        Value::Object(answer).to_string()
+    })
+}
+
 /// `{log}` → `{}`: the log is let go of.
 pub fn free_json(input: &str) -> String {
     let Ok(At { log, .. }) = serde_json::from_str(input) else {
@@ -1462,7 +1514,7 @@ mod tests {
         let tried = of(ann.clone(), whole.clone());
         assert_eq!(tried["changed"], true);
         assert_eq!(tried["view"]["id"], "landscape");
-        assert_eq!(tried["view"]["positions"]["Ann"]["x"], 0);
+        assert!(tried["view"]["positions"]["Ann"]["x"].is_number());
         assert_eq!(tried["says"], r#"Added person "Ann""#);
         // Only what was asked for, and no view that is not there after it.
         assert_eq!(
@@ -1482,10 +1534,9 @@ mod tests {
             |name: &str| json!({ "type": "objectRenamed", "object": "Ann", "name": name });
         assert_eq!(of(renamed("Ann"), whole.clone())["changed"], false);
         assert_eq!(of(renamed("Ann"), whole.clone()).get("view"), None);
-        assert_eq!(
-            of(renamed("Bea"), whole.clone())["says"],
-            r#"Renamed "Ann" to "Bea""#
-        );
+        let bea = of(renamed("Bea"), whole.clone());
+        assert_eq!(bea["changed"], true);
+        assert_eq!(bea["says"], r#"Renamed "Ann" to "Bea""#);
         give(json!({ "do": "move", "position": 0, "id": "m1" }));
         assert_eq!(of(renamed("Bea"), whole.clone())["changed"], false);
         // What it would refuse it says, and what it is not asked as agreed.

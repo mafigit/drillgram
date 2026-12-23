@@ -122,25 +122,39 @@ their parts ([below](#what-a-change-costs-119)) opening took 1.1 s where it took
 
 ### What still asks the model's reducer
 
-With the flag on the log no longer applies a change in TypeScript. What does (2026-12-23), and what it
-would need of the core. `log_try {log, event, view}`, a change made on the log's workspace and thrown
-away again, with one view of it as the answer, would do for the first four: the reducer is in the small
-build and the workspace behind the handle, so it is a function on `boundary.rs`'s terms.
+With the flag on the log no longer applies a change in TypeScript, and neither does the editor to see
+what a change would do: it asks the store, `tried(event, view)` ("would it change anything, and what
+would this view be?") and `wouldSay(event)` ("what would it be called?"), which ask the log
+([below](#the-log-of-a-workspace-120-stage-25), `log_try`). A new box's place (`canvas/cardPlace.ts`), a
+card let go (`canvas/cardResize.ts`), an agent's `resize_box`, `pull_box` and `move_boxes`, and the label
+of an icon that comes in with its picture (`lib/iconPick.ts`) do. A pull asks once, when the card is let
+go: the steps on the way ask only for the room of the text. A change that the log would refuse is
+`{changed: true}` with no view: it is made all the same, and refused then, in the words of the table
+above. The model's own answer to `tried` is `lib/tried.ts`, which a page whose log is the core's does not
+load.
+
+What still does (2026-12-23), and what it would need of the core; `lib/__tests__/core.spec.ts` holds the
+files, and the list only gets shorter:
 
 | Where | What it asks | What it needs |
 |---|---|---|
-| `components/canvas/cardPlace.ts` | where the card of a box about to be added lands | `log_try` |
-| `components/canvas/cardResize.ts` | whether a size is taken | `log_try`; asked at every step of a drag, so measure it |
-| `lib/agentEditor.ts` (`resize_box`, `move_boxes`) | whether the change is taken as asked | `log_try`; later the core's session (`session_tool`), in the full build |
-| `lib/iconPick.ts` (`describeEvent`) | the words of a change before it is made | `log_try` with the words (`src/describe.rs`, in the small build) |
-| `openView` in `DiagramEditor.vue`, `session/session.ts`, `agentEditor.ts`, `export/viewKey.ts` | a view opened, which is no change | a function for `boxes::open_view` (in the small build) that answers with one view: the editor asks at each change |
 | `workers/landscape.worker.ts` (`lib/landscapes.ts`) | the log of another workspace replayed, and its people and systems | the small core loaded in the worker, a history opened on the log, and `landscapeOf`, which is not ported |
-| `session/memoryStore.ts` | a history of a session without an editor | `history_open`, `history_do`; one core for the tests that use it |
 | `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | `src/tutorial/` has the courses; only the full build does (1 MB), so it waits for a later load |
-| `lib/localWorkspace.ts` | `parseHistory` of what an old version kept in the browser | `history_open`; read once, and not worth it alone |
-| `viewer/readOnlyStore.ts` | nothing: `startHistory` applies no change | the viewer holds no core and needs none |
-| `lib/workspaceLog.ts`, `lib/coreBeside.ts` | the log without the flag | go with the flag |
+| `lib/localWorkspace.ts` | `parseHistory` of what an old version kept in the browser | `parse_history`; read once, and not worth it alone |
+| `session/memoryStore.ts` | a history of a session without an editor, for tests | nothing: no page loads it |
+| `lib/workspaceLog.ts`, `lib/coreBeside.ts`, `lib/tried.ts` | the log without the flag | go with the flag |
 | `lib/modelBeside.ts` | the check of the journeys' builds | stays as long as the model decides |
+
+What it is worth, in the build with the flag on (2026-12-23): the page loads 958 kB of JavaScript at
+once (311 with gzip), 14 kB less than when the editor tried its changes in TypeScript. The reducer is
+still in it, for the courses, loaded later, and `lib/localWorkspace.ts` take it from there; once neither
+asks it is 891 kB (291). The landscape worker is 338 kB (101) and would be 105 (33) without it, and wait
+for the core's module instead, which the page has by then.
+
+`openView` in `DiagramEditor.vue`, `session/session.ts`, `agentEditor.ts` and `export/viewKey.ts` applies
+no change, but is code of the model beside the reducer: it would need a function for `boxes::open_view`
+(in the small build) that answers with one view, asked at each change. `viewer/readOnlyStore.ts` starts a
+history and applies nothing: the viewer holds no core and needs none.
 
 ## The rule: the reference decides
 
@@ -857,6 +871,14 @@ and only the open history for all, then for each new one. `log_free` lets go of 
 js/workspaceLog.ts does it by itself once nobody holds the log any more (a `FinalizationRegistry`), for
 a page that is left has no last moment of its own.
 
+What a change would do is asked for before it is made (`log_try` `{log, event, view?, words?}`): with
+`view`, `changed` and that view as it would be, left out where there is none then; with `words`, what it
+would be called (`says`); `odd` or `unported` for one that would be refused. The change is applied to the
+state shown and thrown away, so only the event and one view cross, never the workspace: with 4,000 boxes, 300
+of them on the view, 0.4 to 0.7 ms, 1 kB in and 8 out (the reference 0.5 to 2.4; Node, 2026-12-23). In
+js/workspaceLog.ts these are `tried(event, view)`, which throws `ChangeRefused` as `dispatch` would, and
+`wouldSay(event)`.
+
 After a trap the core's memory is as the panic left it. js/workspaceLog.ts then asks nothing more of
 it: it tells `onBroken` once, who waits for a confirmation hears `false`, `clear` is refused, and the
 outbox stays as it was saved last. Outputs not carried out yet are dropped. A client in Swift never
@@ -1553,10 +1575,10 @@ with 30 2.6 s, 40 with 48 15 s, the core within 2 % of the engine's own module.
 The core is built twice (`bin/build`), from one source with one Cargo feature, `full`, which is on
 unless left out:
 
-| | `cargo build …` | In it | whole | gzip | brotli |
-|---|---|---|---|---|---|
-| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 1.77 MB | 573 kB | |
-| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 10.93 MB | 3,324 kB | |
+| | `cargo build …` | In it | whole, about | gzip, about |
+|---|---|---|---|---|
+| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, drilling and the breadcrumb | 1.8 MB | 580 kB |
+| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 11 MB | 3.3 MB |
 
 The small one is what the web app is to load at once when it runs on the core (stage 3). It has a
 budget (`js/__tests__/small.spec.ts`: 600 kB with gzip, 1,800 whole; the offline copy takes at most 2

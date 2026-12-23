@@ -218,7 +218,7 @@ describe('what the core cannot do', () => {
     expect(Object.keys(tried.view!.positions)).toEqual(['Shop', 'Bank'])
     expect(log.tried({ type: 'objectRenamed', object: 'Shop', name: 'Shop' }, ROOT_VIEW_ID)).toEqual({ changed: false })
     expect(log.wouldSay({ type: 'objectRenamed', object: 'Shop', name: 'Mall' })).toBe('Renamed "Shop" to "Mall"')
-    expect(log.tried(STRANGE, ROOT_VIEW_ID)).toEqual({ changed: true })
+    expect(log.tried(add(5 as unknown as string), ROOT_VIEW_ID)).toEqual({ changed: true })
     expect(log.history).toBe(before)
     expect([shown.length, saves.length, problems]).toEqual([told, saved, []])
   })

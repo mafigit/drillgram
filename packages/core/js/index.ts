@@ -1,6 +1,6 @@
 // The JavaScript side of the core (src/wasm.rs is the other): requests and answers travel as JSON
 // text through the WebAssembly module's memory, as the layout engine's do.
-import type { Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { canvasRules } from './canvas'
@@ -181,6 +181,15 @@ export interface LogAnswer {
   unported?: string
 }
 
+/** Nothing of `changed` where the core would not make the change (`odd`, `unported`), nor of `says` where it has no words for it. */
+export interface TriedAnswer {
+  changed?: boolean
+  view?: View
+  says?: string
+  odd?: string
+  unported?: string
+}
+
 /** Logs of workspaces the core keeps by handle (#120): state machines with no input or output of their own. */
 export interface CoreLogs {
   /** A log opened with what the server's holds and what waited in the outbox (`waiting`). */
@@ -190,6 +199,11 @@ export interface CoreLogs {
   state(log: number, at: number): Workspace
   /** What the changes of the history shown did, in words, from the one at `from` up to `to`. */
   words(log: number, from: number, to: number): (ChangeWords | { unported: string })[]
+  /**
+   * What a change would do to the workspace shown, which stays as it is: with `view`, whether it
+   * changes anything, and that view as it would be; with `words`, what it would be called.
+   */
+  tried(log: number, asked: { event: WorkspaceEvent; view?: string; words?: true }): TriedAnswer
   free(log: number): void
   /** How many logs the core keeps. */
   kept(): number
@@ -1075,6 +1089,7 @@ interface SmallExports {
   log_give(pointer: number, length: number): bigint
   log_state(pointer: number, length: number): bigint
   log_words(pointer: number, length: number): bigint
+  log_try(pointer: number, length: number): bigint
   words(pointer: number, length: number): bigint
   log_free(pointer: number, length: number): bigint
   log_kept(pointer: number, length: number): bigint
@@ -1210,6 +1225,7 @@ function smallCore({ core, ask, answered }: Crossing<SmallExports>): SmallCore {
       give: (log, input) => answered<LogAnswer>(ask(core.log_give, { log, input })),
       state: (log, at) => answered<Workspace>(ask(core.log_state, { log, at })),
       words: (log, from, to) => answered<(ChangeWords | { unported: string })[]>(ask(core.log_words, { log, from, to })),
+      tried: (log, asked) => answered<TriedAnswer>(ask(core.log_try, { log, ...asked })),
       free: (log) => void answered<object>(ask(core.log_free, { log })),
       kept: () => answered<{ kept: number }>(ask(core.log_kept, '')).kept,
     },

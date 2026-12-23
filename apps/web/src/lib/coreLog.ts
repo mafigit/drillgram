@@ -123,6 +123,16 @@ function forTheEditor(log: OpenLog, { onProblem }: LogDeps<Problem>): OpenLog {
     received: (head, entries) => log.received(head, entries),
     tentative: (after, entries) => log.tentative(after, entries),
     words: (from, to) => log.words(from, to),
+    // One the core would refuse: it is refused, and said so, when it is made.
+    tried: (event, view) => {
+      try {
+        return log.tried(event, view)
+      } catch (failure) {
+        if (failure instanceof ChangeRefused) return { changed: true }
+        throw failure
+      }
+    },
+    wouldSay: (event) => log.wouldSay(event),
     unwritten: () => log.unwritten(),
   }
 }

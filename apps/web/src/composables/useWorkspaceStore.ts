@@ -12,6 +12,7 @@ import type { SpaceRef, WorkspaceInfo } from '../lib/api'
 import { CORE_LOG, coreThere } from '../lib/core'
 import { openCoreLog } from '../lib/coreLog'
 import { storedOutbox } from '../lib/outbox'
+import type { TryOut } from '../lib/tried'
 import { WorkspaceLog, vouched } from '../lib/workspaceLog'
 import type { LogDeps, LogServer, OpenLog, Outbox, Problem, SentEntry } from '../lib/workspaceLog'
 import { useWorkspaces } from './useWorkspaces'
@@ -27,6 +28,10 @@ export interface WorkspaceStore {
    * changes that are shown or said, as a log may keep a thousand and be read by nobody.
    */
   words: (from: number, to: number) => ChangeWords[]
+  /** What a change would do if it were made now, seen on a view: for where a card is to go, or whether a size is taken. Nothing is made. */
+  tried: TryOut
+  /** What a change would be called if it were made now: for the label of several made as one. */
+  wouldSay: (event: WorkspaceEvent) => string
   /** The one way to change the workspace: the change is applied and logged with its time; `by`: an agent's (J7). */
   dispatch: (event: WorkspaceEvent, by?: ChangeAuthor) => void
   dispatchSaved: (event: WorkspaceEvent, by?: ChangeAuthor) => Promise<boolean>
@@ -219,6 +224,8 @@ function storeOf({ log, history: now }: Opened, sharing?: Sharing): WorkspaceSto
     workspace: computed(() => now.value.states[now.value.cursor]!),
     history: now,
     words: (from, to) => log.words(from, to),
+    tried: (event, view) => log.tried(event, view),
+    wouldSay: (event) => log.wouldSay(event),
     dispatch: (event, by) => log.dispatch(event, new Date().toISOString(), by),
     dispatchSaved: (event, by) => log.dispatchSaved(event, new Date().toISOString(), by),
     comments: computed(() => now.value.comments),

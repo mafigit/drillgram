@@ -198,15 +198,17 @@ describe("the model's reducer", () => {
         const imports = [...readFileSync(join(src, path), 'utf8').matchAll(/import \{([^}]*)\} from '@drillgram\/model'/g)].flatMap((found) => found[1]!.split(','))
         return imports.some((name) => REDUCER.includes(name.trim().split(' as ')[0]!))
       })
-    expect(asking.sort()).toEqual([
-      // The log where the build says no `VITE_CORE_LOG`, and the check of one by the other.
-      ...['lib/coreBeside.ts', 'lib/modelBeside.ts'],
+    // The courses as one: what is in them is theirs.
+    const parts = new Set(asking.map((path) => path.replace(/^tutorials\/.*/, 'tutorials')))
+    expect([...parts].sort()).toEqual([
+      'lib/coreBeside.ts',
       'lib/landscapes.ts',
       'lib/localWorkspace.ts',
+      'lib/modelBeside.ts',
       'lib/tried.ts',
       'lib/workspaceLog.ts',
       'session/memoryStore.ts',
-      ...['tutorials/c4/lesson.ts', 'tutorials/c4/parts.ts', 'tutorials/c4/seeds.ts'],
+      'tutorials',
     ])
   })
 })

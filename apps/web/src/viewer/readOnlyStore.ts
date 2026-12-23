@@ -10,6 +10,8 @@ export function readOnlyStore({ name, workspace }: DiagramFile): WorkspaceStore 
     workspace: computed(() => workspace),
     history: shallowRef(startHistory(workspace)),
     words: () => [],
+    tried: () => ({ changed: false }),
+    wouldSay: () => '',
     dispatch: () => {},
     dispatchSaved: nothing,
     comments: computed(() => []),

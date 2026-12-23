@@ -262,7 +262,8 @@ The web app needs it: see "The web app and the server" below.
   the editor works on is `replay` of the server's entries (`@drillgram/model`, `log.ts`). With
   `VITE_CORE_LOG=1` (the journeys' builds, #119) the core in Rust does all this bullet says instead
   (`src/lib/coreLog.ts`), by the same rules; in the journeys' builds and in development each checks
-  the other ([core.md](../docs/agents/core.md)). A
+  the other ([core.md](../docs/agents/core.md)). What a change would do is the log's to say too
+  (`tried`, `wouldSay` of the store): the editor and an agent's tools apply none themselves to see it. A
   change is applied at once and its entry (`change`, `comment` for a comment, `wentTo` for
   undo, redo and the timeline, or `restored` for "Restore this version", J149: the changes after
   its `position` are dropped) joins those that wait; they go to the server in order, one request at a time, up to

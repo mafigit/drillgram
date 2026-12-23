@@ -44,7 +44,7 @@ const RULES: readonly Rule[] = [
   { files: /^(docs|context)\//, ...NOTHING },
   { files: /^(README|AGENTS|CLAUDE)\.md$|^NOTICE$|^REUSE\.toml$/, ...NOTHING },
   // What a unit test reads of the Apple apps: their colours and their wrapper's lock file.
-  { files: /^apps\/apple\/(core\/Cargo\.lock|DrillgramKit\/Sources\/DrillgramKit\/(Palette|Theme)\.swift)$/, ...UNIT },
+  { files: /^apps\/apple\/(core\/Cargo\.lock|DrillgramKit\/(Sources\/DrillgramKit\/(Palette|Theme)|Tests\/DrillgramKitTests\/PainterTests)\.swift)$/, ...UNIT },
   // Checked elsewhere: on a Mac (apps/apple/bin/check), and by GitHub's own jobs.
   { files: /^apps\/apple\//, ...NOTHING },
   { files: /^deploy\/helm\/|^\.github\/|^Dockerfile$/, ...NOTHING },

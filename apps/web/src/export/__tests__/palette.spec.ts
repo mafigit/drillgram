@@ -43,4 +43,17 @@ describe('LIGHT', () => {
     const notes = Object.keys(LIGHT).filter((name) => name.startsWith('note'))
     expect([...Object.keys(named(dark)), ...notes].filter((name, at, all) => all.indexOf(name) === at).sort()).toEqual(Object.keys(LIGHT).sort())
   })
+
+  // So does a sign that is moved or drawn anew: the app has a copy of each, and its own check reads
+  // them from the file named here (PainterTests.swift).
+  it('has the signs of the kinds the Apple apps draw, sign by sign', () => {
+    const file = 'apps/web/src/export/itemElement.ts'
+    const read = (path: string) => readFileSync(resolve(__dirname, '../../../../..', path), 'utf8')
+    const web = /const KIND_SHAPES[^{]*\{\n([\s\S]*?)\n\}/.exec(read(file))![1]!
+    const signs = Object.fromEntries([...web.matchAll(/(\w+):\s*'([^']*)'/g)].map((m) => [m[1], m[2]]))
+    expect(Object.keys(signs)).toHaveLength(8)
+    const swift = /let kinds: \[String: String\] = \[\n([\s\S]*?)\n {2}\]/.exec(read('apps/apple/DrillgramKit/Sources/DrillgramKit/Palette.swift'))![1]!
+    expect(Object.fromEntries([...swift.matchAll(/"(\w+)": #"(.*)"#,/g)].map((m) => [m[1], m[2]]))).toEqual(signs)
+    expect(read('apps/apple/DrillgramKit/Tests/DrillgramKitTests/PainterTests.swift')).toContain(`source("${file}")`)
+  })
 })

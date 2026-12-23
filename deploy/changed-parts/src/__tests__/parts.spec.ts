@@ -24,7 +24,7 @@ describe('what a change can turn red', () => {
     // The licence texts of the core's crates: for the Apple app, the web app has its own list.
     expect(planFor(['packages/core/crates.txt'])).toEqual(unit)
     // What can be told of the Apple apps without a Mac.
-    for (const file of ['apps/apple/core/Cargo.lock', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Palette.swift', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Theme.swift']) expect(planFor([file]), file).toEqual(unit)
+    for (const file of ['apps/apple/core/Cargo.lock', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Palette.swift', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Theme.swift', 'apps/apple/DrillgramKit/Tests/DrillgramKitTests/PainterTests.swift']) expect(planFor([file]), file).toEqual(unit)
   })
 
   it('is Chromium too for the core that runs beside the model in the journeys', () => {

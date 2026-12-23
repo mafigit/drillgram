@@ -4828,6 +4828,9 @@ she reads the log.
 Also (no longer an editor): Ada makes Ben a viewer; before he hears of it he adds "Mail", and the
 network fails once as his browser takes it back.
 
+Also (the room lost and found): Ada's connection to the room is closed, as when the server starts
+anew; Ben adds "Billing" before it is open again.
+
 Expected: "Share" is the workspace's members, each with their role, and no link of a session
 (its owner may give out a view or invite link, J137). Nobody is asked
 a name and nobody starts anything: who has the workspace open is in it with the others, at once,
@@ -4850,7 +4853,8 @@ is no change of the workspace: no entry in the log, nothing to undo, no tool of 
 
 Of two changes made at the same moment both stay, once each, in both browsers and on the server,
 and nobody is told of a conflict. Ben's change as a viewer goes from his diagram, a card says it
-was taken back, and nothing waits to be written any more.
+was taken back, and nothing waits to be written any more. "Billing" shows to Ada as soon as she is
+in the room again, without a reload and without another change of anybody.
 
 ## J135 The workspace as Markdown for an LLM
 

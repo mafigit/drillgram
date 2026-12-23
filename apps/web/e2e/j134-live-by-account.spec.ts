@@ -276,3 +276,47 @@ test('J134 A change of somebody who may only look by now is taken back and said 
   await expect(ben.editor.toolbar).toContainText('View only')
   await expect(ben.editor.element('Mail')).toHaveCount(0)
 })
+
+test('J134 What the others did while the way to the room was lost shows once it is found again', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+  test.skip(!server, 'Without a server there are no accounts: the app shares by a link (J19).')
+  // The server starts anew, as with a new version of it: Ada's way into the room is closed, and
+  // the next is let through only when the journey says so.
+  let close = () => {}
+  let entered = 0
+  let open = () => {}
+  let mayEnter = Promise.resolve()
+  await page.routeWebSocket(/\/api\/workspaces\/[^/]+\/live$/, async (socket) => {
+    await mayEnter
+    entered++
+    const room = socket.connectToServer()
+    close = () => {
+      void room.close()
+      void socket.close({ code: 1001 })
+    }
+  })
+  const benAccount = await newAccount('Ben')
+  await editor.open()
+  await expect(editor.canvas).toBeVisible()
+  const workspace = new URL(page.url()).pathname.split('/')[2]!
+  await editor.addMember(benAccount.email, 'Editor')
+  await page.keyboard.press('Escape')
+  await editor.addElement('Software System', 'Web Shop')
+  await editor.waitUntilSaved()
+  const ben = await browserOf(benAccount)
+  await ben.page.goto(`/w/${workspace}`)
+  await expect(ben.editor.element('Web Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+
+  mayEnter = new Promise((resolve) => (open = resolve))
+  close()
+  await expect(ben.editor.people).toHaveCount(1)
+  await ben.editor.addElement('Software System', 'Billing')
+  await ben.editor.waitUntilSaved()
+  await expect(editor.element('Billing')).toHaveCount(0)
+  open()
+  // Nobody does anything more: being in the room again is enough.
+  await expect(editor.element('Billing')).toBeVisible()
+  await expect(ben.editor.people).toHaveCount(2)
+  expect(entered).toBe(2)
+  expect(consoleErrors).toEqual([])
+})

@@ -16,7 +16,8 @@ export interface Found {
   where?: string
 }
 
-const props = defineProps<{ objects: Found[] }>()
+/** `objects`: what is looked through, asked for only while the search is open: it is every box of the workspace, and closed, a change of one would have it all worked out for nobody. */
+const props = defineProps<{ objects: () => Found[] }>()
 const emit = defineEmits<{ pick: [objectId: string] }>()
 
 const open = defineModel<boolean>('open', { default: false })
@@ -27,7 +28,7 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
 
 const results = computed(() => {
   const wanted = text.value.trim().toLowerCase()
-  return props.objects.filter((object) => object.name.toLowerCase().includes(wanted)).slice(0, 50)
+  return props.objects().filter((object) => object.name.toLowerCase().includes(wanted)).slice(0, 50)
 })
 watch([text, open], () => (active.value = 0))
 watch(open, (now) => now && (text.value = ''))

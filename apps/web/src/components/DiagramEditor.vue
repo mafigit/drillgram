@@ -226,7 +226,6 @@ import type { ShownConstraint, ShownStateChange } from './TimingPanel.vue'
 import type { InteractionNotation } from '@drillgram/model'
 import type { ShownStep } from './FlowSteps.vue'
 import GroupForm from './GroupForm.vue'
-import type { Found } from './ObjectSearch.vue'
 import CanvasControls from './canvas/CanvasControls.vue'
 import CanvasKey from './canvas/CanvasKey.vue'
 import CanvasPointers from './canvas/CanvasPointers.vue'
@@ -300,6 +299,7 @@ import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, ty
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
+import { foundObjects } from '../lib/foundObjects'
 import { laidOnPage } from '../lib/lineRouter'
 import type { Routes } from 'tidy-layout'
 import { readXmiInBackground } from '../lib/xmiImport'
@@ -1093,14 +1093,9 @@ function viewShowing(objectId: string): string | undefined {
   if (Object.hasOwn(view.value.positions, objectId)) return viewId.value
   return workspace.value.views.find((v) => Object.hasOwn(v.positions, objectId))?.id
 }
-const searchable = computed<Found[]>(() =>
-  workspace.value.model.objects.flatMap((object) => {
-    const on = viewShowing(object.id)
-    if (on === undefined) return []
-    const where = on === viewId.value ? undefined : viewTitle(workspace.value, on)
-    return [{ id: object.id, name: object.name, kind: object.kind, where }]
-  }),
-)
+const searchable = computed(() => foundObjects(workspace.value, view.value))
+/** One function for as long as the editor is there, which the search calls while it is open. */
+const searchedThrough = () => searchable.value
 
 /** The card the search went to: the canvas brings it to its middle. */
 const found = ref<{ id: string }>()
@@ -4546,7 +4541,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           <GraduationCapIcon aria-hidden="true" />
           <span class="max-xl:hidden">Resume lesson</span>
         </Button>
-        <ObjectSearch v-model:open="searching" :objects="searchable" @pick="goTo" />
+        <ObjectSearch v-model:open="searching" :objects="searchedThrough" @pick="goTo" />
         <template v-if="!readOnly">
         <!-- Its name beside its sign where the bar has room (J129). -->
         <Button

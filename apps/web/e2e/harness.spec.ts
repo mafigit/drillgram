@@ -43,11 +43,17 @@ test.describe('Harness', () => {
       await route.continue({ url: route.request().url().replace('/slowly', '/') })
     })
     await page.evaluate(() =>
-      addEventListener('beforeunload', () => setTimeout(() => void fetch('/api/workspaces').catch(() => {}), 50)),
+      addEventListener('beforeunload', () =>
+        setTimeout(() => {
+          void fetch('/api/workspaces').catch(() => {})
+          // The file of a worker as well: the one of the hints, started as the page was left (J191 on CI).
+          new Worker('/assets/hints.worker.js', { type: 'module' })
+        }, 50),
+      ),
     )
     await page.goto('/slowly')
     await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
-    if (browserName === 'webkit') expect(refused.length).toBeGreaterThan(0)
+    if (browserName === 'webkit') expect(refused.length).toBeGreaterThan(1)
     expect(consoleErrors).toEqual([])
 
     // Another origin answers no read of this one: refused while the page stays.
@@ -55,6 +61,9 @@ test.describe('Harness', () => {
     other.hostname = other.hostname === 'localhost' ? '127.0.0.1' : 'localhost'
     await page.evaluate((address) => fetch(address).catch(() => {}), new URL('/api/workspaces', other).href)
     await expect.poll(() => consoleErrors.length).toBeGreaterThan(0)
+    const before = consoleErrors.length
+    await page.evaluate((address) => import(address).catch(() => {}), new URL('/api/workspaces', other).href)
+    await expect.poll(() => consoleErrors.length).toBeGreaterThan(before)
   })
 
   // A dialog the app fetches ahead of time (AgentConnectionDialog.vue) is cut off as the page is left:

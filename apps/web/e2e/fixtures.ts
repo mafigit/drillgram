@@ -28,9 +28,10 @@ const LEAVING = 'drillgram-tests: the page is being left'
  * WebKit's words for a read it refused. Refused while the page is being left, before the next one
  * is there, it is none of the page's errors: WebKit refuses every read a page starts then, and
  * reports it however the app takes the failure (J133 on CI, the workspace list read again as the
- * test went to another address). Refused at any other time, or of another origin, it is one.
+ * test went to another address; the file of a worker, J191). Refused at any other time, or of
+ * another origin, it is one.
  */
-const REFUSED = /^Fetch API cannot load (\S+) due to access control checks\.$/
+const REFUSED = /^(?:Fetch API cannot|Cannot) load (\S+) due to access control checks\.$/
 
 /**
  * The app's loader on a style sheet that did not come, of a dialog fetched ahead of time. Cut off as

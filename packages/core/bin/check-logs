@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// Opens saved workspaces on the core in Rust and on the model, and says whether they come to the
+// same: `packages/core/bin/check-logs <folder or file> …`, after `packages/core/bin/build small`.
+//
+// It takes workspaces' files ("Save a copy", `*.drillgram.json`, or the folder the app keeps them
+// in), diagrams saved for the viewer, and rows of the server's log, one JSON object a line:
+//
+//   psql -At -c 'SELECT row_to_json(e) FROM workspace_log e' > logs/dump.jsonl
+//
+// It only reads, asks nothing of the network and writes nothing. What it prints is counts, and of
+// a file that differs its name, which log in it, and the kind of thing that differs; nothing of
+// what is in it. It ends with 1 when anything differs or when no file was one it reads.
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+
+// The model and the core's client are TypeScript, whose imports name no ending.
+registerHooks({
+  resolve: (name, context, next) => next(/^\.\.?\/.*\/?[^.]*$/.test(name) && !/\.[a-z]+$/.test(name) ? `${name}.ts` : name, context),
+  load: (url, context, next) =>
+    url.endsWith('.ts')
+      ? { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, verbatimModuleSyntax: true } }).outputText }
+      : next(url, context),
+})
+const { checked, savedIn } = await import('../js/logCheck.ts')
+const { loadSmallCore } = await import('../js/index.ts')
+
+const given = process.argv.slice(2)
+if (given.length === 0) {
+  console.error('usage: packages/core/bin/check-logs <folder or file> …')
+  process.exit(2)
+}
+const files = given.flatMap((path) =>
+  statSync(path).isDirectory() ? readdirSync(path, { recursive: true, withFileTypes: true }).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)) : [path],
+)
+
+const built = new URL('../pkg/drillgram_small.wasm', import.meta.url)
+if (!existsSync(built)) {
+  console.error('check-logs: the core is not built; run packages/core/bin/build small')
+  process.exit(2)
+}
+const wasm = new WebAssembly.Module(readFileSync(built))
+let core = await loadSmallCore(wasm)
+const counts = { files: files.length, 'not read by this check': 0, logs: 0, 'saved workspaces': 0, changes: 0, alike: 0, 'refused by both': 0, different: 0 }
+for (const file of files.sort()) {
+  const found = savedIn(readFileSync(file, 'utf8'))
+  if (found.length === 0) counts['not read by this check']++
+  for (const [at, saved] of found.entries()) {
+    counts['log' in saved ? 'logs' : 'saved workspaces']++
+    if ('log' in saved) counts.changes += saved.log.length
+    let came
+    try {
+      came = checked(core, saved)
+    } catch (failure) {
+      // What a core that trapped holds is not to be relied on.
+      came = { differs: failure instanceof WebAssembly.RuntimeError ? 'the core breaks over it' : 'the check itself fails over it' }
+      core = await loadSmallCore(wasm)
+    }
+    if (came === 'alike') counts.alike++
+    else if (came === 'refused') counts['refused by both']++
+    else {
+      counts.different++
+      console.log(`${file}${found.length > 1 ? ` (${at + 1} of ${found.length})` : ''}: ${came.differs}`)
+    }
+  }
+}
+for (const [what, count] of Object.entries(counts)) console.log(`${String(count).padStart(8)} ${what}`)
+process.exitCode = counts.different > 0 || counts.logs + counts['saved workspaces'] === 0 ? 1 : 0

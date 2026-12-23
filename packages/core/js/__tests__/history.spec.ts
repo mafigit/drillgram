@@ -3,7 +3,8 @@
 // read in both. The changes come from chains of the corpus: the cases of a test file where each
 // starts from the workspace the one before left. Between them, seeded: moves along the timeline,
 // restores, comments with awkward text, clears, a label typed right after a line was drawn, and
-// entries no version wrote. Every state of the history is compared, not only the last.
+// entries no version wrote. Every state of the history is compared, not only the last: `replay` and
+// `parseHistory` answer the one at the cursor, the others are asked of a history the core keeps.
 import { applyEvent, emptyWorkspace, parseHistory, replay, serializeHistory, startHistory, undoFloor } from '@drillgram/model'
 import type { History, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -127,20 +128,55 @@ function logOf(chain: Chain, seed: number): { entries: unknown[]; reference: His
   return { entries, reference, joined }
 }
 
-/** The first place the core's history differs from the reference's; none: alike. */
-function differs(reference: History, ours: CoreHistory): string | undefined {
+/**
+ * The first place the core's history differs from the reference's; none: alike. `kept`: the same
+ * history kept in the core, which is let go of here.
+ */
+function differs(reference: History, ours: CoreHistory, kept: number): string | undefined {
+  try {
+    return differsAlone(reference, ours) ?? differsBetween(reference, kept)
+  } finally {
+    core.histories.free(kept)
+  }
+}
+
+/** Where one of its states is another one, each asked for by going there. */
+function differsBetween(reference: History, kept: number): string | undefined {
+  const { length, cursor } = core.histories.view(kept)
+  if (reference.states.length !== length + 1) return `states: ${reference.states.length} ≠ ${length + 1}`
+  if (reference.cursor !== cursor) return `cursor of the one kept: ${reference.cursor} ≠ ${cursor}`
+  for (const [i, state] of reference.states.entries()) {
+    core.histories.apply(kept, { op: 'move', position: i, id: 'w' })
+    const { workspace } = core.histories.view(kept, length)
+    if (canonical(state) !== canonical(workspace)) return `states[${i}]: ${firstDifference(state, workspace)}`
+  }
+  return undefined
+}
+
+/** A history kept in the core that the entries were replayed on. */
+function replayed(entries: readonly unknown[], base?: Workspace): number {
+  const it = core.histories.open(base)
+  expect(core.histories.apply(it, { op: 'replay', entries })).toEqual({})
+  return it
+}
+
+/** One kept in the core with the log of another. */
+function adopted(history: CoreHistory): number {
+  const it = core.histories.adopt(history)
+  if (typeof it !== 'number') throw new Error(JSON.stringify(it))
+  return it
+}
+
+function differsAlone(reference: History, ours: CoreHistory): string | undefined {
   if (reference.cursor !== ours.cursor) return `cursor: ${reference.cursor} ≠ ${ours.cursor}`
   if (undoFloor(reference) !== ours.undoFloor) return `undoFloor: ${undoFloor(reference)} ≠ ${ours.undoFloor}`
   for (const [key, a, b] of [
     ['base', reference.base, ours.base],
     ['log', reference.log, ours.log],
     ['comments', reference.comments, ours.comments],
+    ['workspace', reference.states[reference.cursor], ours.workspace],
   ] as const) {
     if (canonical(a) !== canonical(b)) return `${key}: ${firstDifference(a, b)}`
-  }
-  if (reference.states.length !== ours.states.length) return `states: ${reference.states.length} ≠ ${ours.states.length}`
-  for (let i = 0; i < reference.states.length; i++) {
-    if (canonical(reference.states[i]) !== canonical(ours.states[i])) return `states[${i}]: ${firstDifference(reference.states[i], ours.states[i])}`
   }
   return undefined
 }
@@ -168,7 +204,7 @@ describe('the history in the core against the reference', () => {
       counts.comments += reference.comments.length
       counts.joined += joined
       counts.cleared += entries.some((e) => (e as { type?: string })?.type === 'cleared') ? 1 : 0
-      const found = differs(reference, answer.history)
+      const found = differs(reference, answer.history, replayed(entries, chain.base))
       if (found && wrong.length < 5) wrong.push(`${chain.file} (log ${i}): ${found}`)
     })
     console.info(`history: ${JSON.stringify(counts)}`)
@@ -197,10 +233,30 @@ describe('the history in the core against the reference', () => {
       const reference = replay(entries)
       const answer = core.replay({ entries })
       if (!('history' in answer)) throw new Error(JSON.stringify(answer))
-      expect(differs(reference, answer.history)).toBeUndefined()
+      expect(differs(reference, answer.history, replayed(entries))).toBeUndefined()
       return reference.log.length
     })
     expect(lengths).toEqual([1000, 1000, 401, 1])
+  })
+
+  it('says what a long log of a large workspace adds up to', () => {
+    // Every state of it, a gigabyte and more of JSON, once ran the module out of its memory.
+    const ids = Array.from({ length: 3000 }, (_, i) => `b${i}`)
+    const empty = emptyWorkspace()
+    const base: Workspace = {
+      ...empty,
+      model: { ...empty.model, objects: ids.map((id, i) => ({ id, kind: 'box', name: `Box ${i}`, description: `What box ${i} is there for, in some words.` })) },
+      views: empty.views.map((view, i) => (i === 0 ? { ...view, positions: Object.fromEntries(ids.map((id, at) => [id, { x: 240 * (at % 60), y: 160 * Math.floor(at / 60) }])) } : view)),
+    }
+    const entries = Array.from({ length: 4000 }, (_, i) => ({ id: `r${i}`, type: 'change', at: `t${i}`, event: { type: 'objectRenamed', object: ids[(i * 7) % ids.length]!, name: `Renamed ${i}` } }))
+    const answer = core.replay({ base, entries })
+    if (!('history' in answer)) throw new Error(JSON.stringify(answer))
+    const last = entries.reduce((ws, { event }) => applyEvent(ws, event as WorkspaceEvent), base)
+    expect(answer.history.cursor).toBe(1000)
+    expect(firstDifference(answer.history.workspace, last)).toBeUndefined()
+    const saved = core.parseHistory(JSON.stringify(answer.history))
+    if (!('history' in saved)) throw new Error(JSON.stringify(saved))
+    expect(firstDifference(saved.history, answer.history)).toBeUndefined()
   })
 
   it('leaves the first change applied where the workspace was made from an example, and only there', () => {
@@ -210,7 +266,7 @@ describe('the history in the core against the reference', () => {
       const reference = replay(entries)
       const answer = core.replay({ entries })
       if (!('history' in answer)) throw new Error(JSON.stringify(answer))
-      expect(differs(reference, answer.history)).toBeUndefined()
+      expect(differs(reference, answer.history, replayed(entries))).toBeUndefined()
       return answer.history.undoFloor
     })
     expect(floors).toEqual([1, 0, 0, 0, 0])
@@ -273,7 +329,7 @@ describe('the history in the core against the reference', () => {
         if (wrong.length < 5) wrong.push(`text ${i}: the core read it, the reference refused it`)
         return
       }
-      const found = differs(reference, answer.history)
+      const found = differs(reference, answer.history, adopted(answer.history))
       if (found && wrong.length < 5) wrong.push(`text ${i}: ${found}`)
     })
     console.info(`saved histories: ${JSON.stringify(counts)}`)

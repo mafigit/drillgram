@@ -206,13 +206,20 @@ fn bar(item: &Item, size: f64) -> Item {
     bar
 }
 
+/// `ofDrawing`: what was drawn elsewhere, a card kept as drawn and the text of a drawing: it shows as
+/// it was drawn, small as that is (J180).
+fn of_drawing(item: &Item) -> bool {
+    let data = item.data.as_ref();
+    data.is_some_and(|data| data.contains_key("drawn") || data.contains_key("drawn-text"))
+}
+
 /// `itemsAt`, far out: items as they are drawn at the level of the names; none where that is as they
 /// are. What is in a group of a name, one cut off at its card, is of the name. `scale`: of the group
 /// they are in.
 fn without_small_print(items: &[Item], scale: f64) -> Option<Vec<Item>> {
     let mut drawn: Option<Vec<Item>> = None;
     for (at, item) in items.iter().enumerate() {
-        if item.part.is_some_and(|part| READABLE.contains(&part)) {
+        if item.part.is_some_and(|part| READABLE.contains(&part)) || of_drawing(item) {
             continue;
         }
         let another = match (&item.items, &item.font) {

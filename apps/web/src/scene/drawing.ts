@@ -410,9 +410,8 @@ function codeCard(card: SceneCard, options: Drawing): DisplayItem[] {
 
 /** A card's text under its rows, from `top` to `bottom`: cut off there; far out whole, clear of the card's badge, or none. */
 function textUnder(card: SceneCard, top: number, bottom: number, look: TextLook, options: Drawing): DisplayItem[] {
-  const text = card.description ? readText(card.description, card.width - 2 * EDGE, look, options) : undefined
-  const far = options.live?.far
-  return !text || (far && text.height > bottom - top - badgeRoom(card, far)) ? [] : [text.at(card.x + EDGE, top, bottom - top)]
+  const text = readText(card, card.width - 2 * EDGE, look, options)
+  return !text || (text.whole && text.height > bottom - top - badgeRoom(card, options.live?.far)) ? [] : [text.at(card.x + EDGE, top, bottom - top)]
 }
 
 /** A UML classifier's layout: `.object-card.is-uml` and `.card-compartment` in assets/main.css, in pixels. */
@@ -746,12 +745,11 @@ function tableUnder(card: SceneCard, headHeight: number, items: DisplayItem[], o
   const columns = card.columns?.length ?? 0
   const empty = columns === 0 ? emptyTable(middle, y, inner, options) : undefined
   if (empty) items.push(...empty.items)
-  const text = card.description ? readText(card.description, card.width - 2 * EDGE, PART_TEXT, options) : undefined
+  const text = readText(card, card.width - 2 * EDGE, PART_TEXT, options)
   if (!text) return { head, foot: bottom }
   // The text keeps its room, the columns take what is left; both stand from the top.
   const top = empty ? y + empty.height : Math.max(y, Math.min(y + columns * TABLE.row, bottom - EDGE - text.height))
-  const far = options.live?.far
-  if (far && top + EDGE + text.height > bottom - badgeRoom(card, far)) return { head, foot: bottom }
+  if (text.whole && top + EDGE + text.height > bottom - badgeRoom(card, options.live?.far)) return { head, foot: bottom }
   if (top < bottom) items.push(ruleAcross(card, top, options))
   items.push(text.at(card.x + EDGE, Math.min(top + EDGE, bottom), bottom - top - EDGE))
   return { head, foot: Math.min(top, bottom) }
@@ -1083,8 +1081,8 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   // Under an Inside list, only the lines there is room for: the canvas cuts the text there (#63).
   const most = Math.max(runs.length > 0 ? 0 : 2, Math.floor(room / CARD.descriptionLine))
   // On the canvas it is as it is written, and cut off where the card ends; far out whole or not there.
-  const read = options.live && card.description ? readText(card.description, inner, CARD_TEXT, options) : undefined
-  const written = read && far && read.height > free - insideHeight ? undefined : read
+  const read = options.live ? readText(card, inner, CARD_TEXT, options) : undefined
+  const written = read?.whole && read.height > free - insideHeight ? undefined : read
   const lines = card.description && !options.live ? textLines(card.description, inner, measure) : []
   const description =
     lines.length <= most

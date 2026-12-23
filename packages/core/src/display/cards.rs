@@ -643,7 +643,7 @@ fn text_line(x: f64, y: f64, said: String) -> Item {
 }
 
 /// What a card says in Markdown: none where that is nothing.
-fn written(data: &CardData) -> Option<&str> {
+pub(super) fn written(data: &CardData) -> Option<&str> {
     data.description.as_deref().filter(|said| !said.is_empty())
 }
 
@@ -879,9 +879,9 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     );
     // On the canvas it is as it is written, and cut off where the card ends; far out whole or not
     // there.
-    let live = drawing.live.and_then(|_| written(data));
-    let live = live.and_then(|said| read_text(said, inner, &CARD_TEXT, drawing));
-    let live = live.filter(|text| far.is_none() || text.height <= free - inside_height);
+    let live = drawing.live;
+    let live = live.and_then(|_| read_text(data, inner, &CARD_TEXT, drawing));
+    let live = live.filter(|text| !text.whole || text.height <= free - inside_height);
     let mut description = match written(data) {
         Some(said) if drawing.live.is_none() => text_lines(said, inner, drawing),
         _ => Vec::new(),
@@ -1620,9 +1620,9 @@ fn text_under(
     look: &TextLook,
     drawing: &Drawing,
 ) -> Option<Item> {
-    let text = read_text(written(&card.data)?, card.width - 2.0 * EDGE, look, drawing)?;
+    let text = read_text(&card.data, card.width - 2.0 * EDGE, look, drawing)?;
     let clear = badge_room(&card.data, drawing);
-    let fits = drawing.far().is_none() || text.height <= bottom - top - clear;
+    let fits = !text.whole || text.height <= bottom - top - clear;
     fits.then(|| text.at(card.x + EDGE, top, bottom - top))
 }
 
@@ -2399,7 +2399,7 @@ fn table_under(
         none = height;
     }
     let width = card.width - 2.0 * EDGE;
-    let text = written(data).and_then(|said| read_text(said, width, &PART_TEXT, drawing));
+    let text = read_text(data, width, &PART_TEXT, drawing);
     // The text keeps its room, the columns take what is left; both stand from the top.
     let Some(text) = text else {
         return (over, bottom);
@@ -2411,7 +2411,7 @@ fn table_under(
         js_max(y, js_min(ends, bottom - EDGE - text.height))
     };
     let clear = badge_room(data, drawing);
-    if drawing.far().is_some() && top + EDGE + text.height > bottom - clear {
+    if text.whole && top + EDGE + text.height > bottom - clear {
         return (over, bottom);
     }
     if top < bottom {

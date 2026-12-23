@@ -73,6 +73,8 @@ export interface SceneCard {
   linkedFrom?: string
   /** Kept as drawn (J181): its figures. */
   svg?: SvgDrawing
+  /** Its text is a drawing's (J180). */
+  drawnText?: true
 }
 
 /** A connector, as the canvas draws it. */

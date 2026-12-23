@@ -7,7 +7,7 @@ use crate::scene::cards::CardData;
 use crate::scene::geometry::{js_max, js_min};
 use crate::text::blocks::{CardText, TextLook, card_text};
 
-use super::cards::kind_icon;
+use super::cards::{kind_icon, written};
 use super::levels::Far;
 use super::live_signs::{kind_chip, open_said, open_sign, opens};
 use super::picture::Area;
@@ -74,21 +74,28 @@ fn badge_left(card: &SceneCard, far: &Far) -> f64 {
     }
 }
 
-/// `readText`: a card's Markdown in a room so wide; far out as large as it is read, or none: past what
-/// is read (`Far::small`), and where a word or a table of it is wider than that.
+/// `ReadText`: what a card says in Markdown, set for its room.
 pub(super) struct ReadText<'t> {
     text: CardText<'t>,
     scale: Option<f64>,
+    drawn: bool,
     pub height: f64,
+    /// It is there with all of it or not at all, as far out.
+    pub whole: bool,
 }
 
+/// `readText`: a card's Markdown in a room so wide; far out as large as it is read, or none: past what
+/// is read (`Far::small`), and where a word or a table of it is wider than that. The text of a drawing
+/// is as it was drawn, however small that is (J180).
 pub(super) fn read_text<'t>(
-    said: &'t str,
+    data: &'t CardData,
     width: f64,
     look: &TextLook,
     drawing: &Drawing,
 ) -> Option<ReadText<'t>> {
-    let scale = match drawing.far() {
+    let said = written(data)?;
+    let drawn = data.drawn_text == Some(true);
+    let scale = match drawing.far().filter(|_| !drawn) {
         Some(far) => Some(far.small? / look.size),
         None => None,
     };
@@ -101,14 +108,20 @@ pub(super) fn read_text<'t>(
     Some(ReadText {
         text,
         scale,
+        drawn,
         height,
+        whole: scale.is_some(),
     })
 }
 
 impl ReadText<'_> {
     pub(super) fn at(self, x: f64, y: f64, room: f64) -> Item {
         let Some(scale) = self.scale else {
-            return self.text.at(x, y, room);
+            let item = self.text.at(x, y, room);
+            return match self.drawn {
+                true => item.data("drawn-text", ""),
+                false => item,
+            };
         };
         // A hair more, for the sums: what fits is not cut.
         let drawn = self.text.at(0.0, 0.0, room / scale + 1e-6);

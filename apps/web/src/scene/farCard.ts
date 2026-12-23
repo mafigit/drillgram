@@ -34,16 +34,30 @@ const badgeSize = (far: Far) => Math.min(BADGE.size * far.px, BADGE.most)
 /** How much of a card's foot its badge takes. */
 export const badgeRoom = (card: SceneCard, far: Far | undefined): number => (far && opens(card) && (card.parts ?? 0) > 0 ? badgeSize(far) / 2 + BADGE.under : 0)
 
-/** A card's Markdown in a room so wide: far out as large as it is read, or none: past what is read (`Far.small`), and where a word or a table of it is wider than that. */
-export function readText(said: string, width: number, look: TextLook, { measure, live }: Drawing): CardText | undefined {
+/** What a card says in Markdown, set for its room. */
+export interface ReadText extends Pick<CardText, 'height' | 'at'> {
+  /** It is there with all of it or not at all, as far out. */
+  whole: boolean
+}
+
+/**
+ * A card's Markdown in a room so wide: far out as large as it is read, or none: past what is read
+ * (`Far.small`), and where a word or a table of it is wider than that. The text of a drawing is as
+ * it was drawn, however small that is (J180).
+ */
+export function readText({ description, drawnText }: SceneCard, width: number, look: TextLook, { measure, live }: Drawing): ReadText | undefined {
+  if (!description) return undefined
   const far = live?.far
-  if (!far) return cardText(said, width, look, measure)
+  if (!far || drawnText) {
+    const { height, at } = cardText(description, width, look, measure)
+    return { height, whole: false, at: drawnText ? (x, y, room) => ({ ...at(x, y, room), data: { 'drawn-text': '' } }) as DisplayItem : at }
+  }
   if (far.small === undefined) return undefined
   const scale = far.small / look.size
-  const text = cardText(said, width / scale, look, measure)
+  const text = cardText(description, width / scale, look, measure)
   if (text.wide) return undefined
   return {
-    wide: false,
+    whole: true,
     height: text.height * scale,
     at: (x, y, room) => {
       // A hair more, for the sums: what fits is not cut.

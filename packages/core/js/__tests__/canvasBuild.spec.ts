@@ -86,6 +86,9 @@ function played(core: CanvasCore): unknown[] {
     const line = { card, to: { x: 900, y: 80 } }
     const drawn = core.sessions.connect(session, line, measure)
     heard.push(drawn, core.sessions.connected(session, { ...line, left: true }, at, measure))
+    for (const item of [{ type: 'message' as const, id: 'm1' }, { type: 'stateChange' as const, id: 's1' }]) {
+      heard.push(core.sessions.dragItem(session, { item, from, to }, measure), core.sessions.dropItem(session, { item, from, to }, at, measure))
+    }
     const pulled = core.sessions.pull(session, { card, grip: 'bottom-right', from, to }, measure)
     heard.push(pulled)
     if (pulled && !('unported' in pulled)) heard.push(core.sessions.resize(session, card, pulled, at, measure), core.sessions.sameSizes(session, card, pulled))

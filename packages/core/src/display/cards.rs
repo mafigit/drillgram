@@ -116,13 +116,19 @@ fn plain_ground(card: &CardData, drawing: &Drawing) -> Paint {
     })
 }
 
-/// The ground of a code element and of a table: only the canvas shows that one is not ours.
-fn own_ground(card: &CardData, drawing: &Drawing) -> Paint {
+/// The box of a code element or a table: only the canvas shows that one is not ours, and what a
+/// container of them holds.
+fn own_box(card: &SceneCard, r: f64, drawing: &Drawing) -> Vec<Item> {
     let plain = match drawing.live {
-        Some(_) => plain_ground(card, drawing),
+        Some(_) => plain_ground(&card.data, drawing),
         None => token("card"),
     };
-    card_fill(card, plain)
+    let ground = card_fill(&card.data, plain);
+    seen_through(
+        bordered(room_of(card), r, ground, drawing),
+        &card.data,
+        drawing,
+    )
 }
 
 /// `bordered`: a box of the page with its border: its ground and the line half a pixel in. On the
@@ -1323,12 +1329,7 @@ fn code_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let left = card.x + edge + PAD_X;
     let inner = card.width - 2.0 * (edge + PAD_X);
     let bottom = card.y + card.height - edge;
-    let mut items = bordered(
-        room_of(card),
-        CODE_RADIUS,
-        own_ground(data, drawing),
-        drawing,
-    );
+    let mut items = own_box(card, CODE_RADIUS, drawing);
     let kind = card_type(data);
     let type_height = type_height_of(data, drawing);
     if !kind.is_empty() {
@@ -1959,12 +1960,7 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     } else {
         EDGE / 2.0
     };
-    let mut items = bordered(
-        room_of(card),
-        TABLE_RADIUS,
-        own_ground(data, drawing),
-        drawing,
-    );
+    let mut items = own_box(card, TABLE_RADIUS, drawing);
     items.extend([
         Item::path(format!(
             "M{} {}V{}Q{} {} {} {}H{}Q{} {} {} {}V{}Z",

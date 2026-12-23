@@ -281,7 +281,7 @@ function codeCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const inner = card.width - 2 * (edge + CARD.padX)
   const bottom = card.y + card.height - edge
   const items: DisplayItem[] = [
-    ...bordered(card, CODE.radius, cardFill(card, options.live ? plainGround(card, options) : token('card')), options),
+    ...bordered(card, CODE.radius, cardFill(card, options.live ? plainGround(card, options) : token('card')), options, seenThrough(card, options)),
   ]
   const type = cardType(card)
   const typeHeight = typeHeightOf(card, options)
@@ -582,7 +582,7 @@ function tableCard(card: SceneCard, options: Drawing): DisplayItem[] {
   const tint = options.live ? EDGE : EDGE / 2
   const [left, right] = [card.x, card.x + card.width]
   const items: DisplayItem[] = [
-    ...bordered(card, TABLE.radius, cardFill(card, options.live ? plainGround(card, options) : token('card')), options),
+    ...bordered(card, TABLE.radius, cardFill(card, options.live ? plainGround(card, options) : token('card')), options, seenThrough(card, options)),
     {
       type: 'path',
       d: `M${n(left + tint)} ${n(head)}V${n(card.y + TABLE.radius)}Q${n(left + tint)} ${n(card.y + tint)} ${n(left + TABLE.radius)} ${n(card.y + tint)}H${n(right - TABLE.radius)}Q${n(right - tint)} ${n(card.y + tint)} ${n(right - tint)} ${n(card.y + TABLE.radius)}V${n(head)}Z`,

@@ -1,5 +1,6 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import type { Ref } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import { alongToolbar, cardsOnScreen, nearestThatWay, rovingCards, toolbarButtons } from './cardFocus'
 import { keyInBar, keyOnCard, pressOf } from './keys'
 import { intoLines, keyOnLine, rememberLine } from './lineFocus'
@@ -16,6 +17,8 @@ export interface CanvasKeyOptions {
   enabled: () => boolean
   /** Move a card (and those selected with it) by this much, as a drag does. */
   move: (id: string, by: { x: number; y: number }) => void
+  /** Shift is let go, or the page is left: the card has come to where the keys took it. */
+  rest: () => void
 }
 
 /**
@@ -101,6 +104,14 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
     if (line && canvas) rememberLine(canvas, line)
   }
 
+  /** A card was moved since Shift went down. */
+  let moving = false
+  useEventListener(window, ['keyup', 'blur'], (event: Event) => {
+    if (!moving || (event instanceof KeyboardEvent && event.key !== 'Shift')) return
+    moving = false
+    options.rest()
+  })
+
   /** The keys on the canvas, before Vue Flow's own (which moved a selected card with the arrow keys, and kept it nowhere). */
   function onKeyDown(event: KeyboardEvent) {
     const canvas = flow()
@@ -124,6 +135,7 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
       return
     }
     if (deed.do === 'move') {
+      moving = true
       options.move(id, deed.by)
       return
     }

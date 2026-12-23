@@ -1,4 +1,4 @@
-import type { Workspace } from '@drillgram/model'
+import type { Point, Workspace } from '@drillgram/model'
 import type { Held, Placed } from '../../session/drag'
 import type { TagLens } from '../../scene/reader'
 import type { Piece } from '../../scene/picture'
@@ -115,6 +115,8 @@ export interface CanvasTold {
   pick: [on: CanvasPick]
   /** Where the one card in the hand would land; none: none is held any more, or several. The lines are laid for there. */
   lands: [card: Placed | undefined]
+  /** The canvas moved cards that were in a hand, or they stayed: where they stood before. The editor says it (movedWords.ts). */
+  moved: [before: ReadonlyMap<string, Point>]
   /** Why nothing came of what a hand did, in words. */
   refused: [why: string]
   /**

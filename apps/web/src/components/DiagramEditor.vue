@@ -268,6 +268,8 @@ import type { CanvasMoves, CanvasPick, CanvasSeen, CanvasTold, IconTold } from '
 import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LABEL_SELECTOR, LINE_SELECTOR, LIT_LABEL_SELECTOR, cardOf } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
 import { LINE_DASHES } from './canvas/lineStyles'
+import { movedWords } from './canvas/movedWords'
+import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
 import { bringDiagram as bringDiagramOf, bringDrawio as bringDrawioOf, bringExcalidraw as bringExcalidrawOf, bringPlantUml as bringPlantUmlOf, bringSysml as bringSysmlOf, bringXmi as bringXmiOf } from '../session/imports'
@@ -2187,6 +2189,8 @@ const narrow = useNarrow()
 const peopleShown = computed(() => nodes.value.filter((n) => n.data.kind === 'person' && !n.data.uml).map((n) => n.id))
 const selectSeveral = ref(false)
 
+/** The cards where they are drawn: on Vue Flow a hand has them elsewhere in `nodes`. */
+let standing: readonly Standing[] = []
 function rebuildNodes() {
   const selected = new Set(selectNext ?? nodes.value.filter((n) => n.selected).map((n) => n.id))
   selectNext = undefined
@@ -2198,6 +2202,7 @@ function rebuildNodes() {
     { sequence: sequence.value?.cards, interaction: interactionLaid.value?.cards, timing: timingLaid.value?.cards },
     frozen.value,
   )
+  standing = cards.map(({ id, position: { x, y }, width, height, data: { name } }) => ({ id, name, x, y, width, height }))
   nodes.value = cards.map(({ id, position, width, height, draggable, zIndex, drawn, data }) => ({
     id,
     type: 'object' as const,
@@ -2490,7 +2495,21 @@ function onHeld(card: string, held: Held[]) {
   if (before?.id !== now?.id || before?.place.x !== now?.place.x || before?.place.y !== now?.place.y) drag.value = now
 }
 
+/** Says where cards went that stood at `before`, once they are drawn there; `told`: an error card says why one stayed. */
+function sayMoved(before: ReadonlyMap<string, Point>, told = false) {
+  void nextTick(() => {
+    const words = movedWords(before, standing, told)
+    if (words !== undefined) say(words)
+  })
+}
+const standingOf = (ids: ReadonlySet<string>) => new Map(standing.filter(({ id }) => ids.has(id)).map(({ id, x, y }) => [id, { x, y }]))
+
 function onDropped(held: Held[]) {
+  const before = standingOf(new Set(held.map(({ id }) => id)))
+  sayMoved(before, letGo(held))
+}
+/** Cards are let go: whether an error card says why they stay. */
+function letGo(held: Held[]): boolean {
   drag.value = undefined
   groupDrag.value = undefined
   noteOver.value = undefined
@@ -2499,6 +2518,15 @@ function onDropped(held: Held[]) {
   else if (refused) showError(refused)
   // Also when nothing moved in the model (a refused place): the card goes back to where it is.
   rebuildNodes()
+  return event === undefined && refused !== undefined
+}
+
+/** What the keys moved since Shift went down, where it stood then, and whether an error card said why the last step was none. */
+let byKeys: { before: Map<string, Point>; told: boolean } | undefined
+/** The keys are let go: one sentence for all the steps. */
+function restKeys() {
+  if (byKeys) sayMoved(byKeys.before, byKeys.told)
+  byKeys = undefined
 }
 
 /**
@@ -2513,7 +2541,8 @@ function moveByKey(id: string, by: Point) {
   // Shown there first, as a drag has them: the frames around them are where the hand takes them.
   const places = new Map([...held.map(({ id, at }) => [id, at] as const), ...notesAlong(view.value, held)])
   nodes.value = nodes.value.map((node) => (places.has(node.id) ? { ...node, position: places.get(node.id)! } : node))
-  onDropped(held)
+  const before = new Map([...standingOf(moving), ...(byKeys?.before ?? [])])
+  byKeys = { before, told: letGo(held) }
 }
 
 // Resizing (J68): a corner or side of the selected card was pulled and let go (canvas/cardResize.ts).
@@ -3420,6 +3449,7 @@ const canvasKeys = useCanvasKeys({
   barFor: () => (soleCard.value && selectionBarShown.value ? soleCard.value.id : undefined),
   enabled: () => playing.value === undefined,
   move: moveByKey,
+  rest: restKeys,
 })
 const selectionBarStyle = ref<Record<string, string>>({ visibility: 'hidden' })
 /** Whether the bar stands further off than beside its card: then its first line names the card (#73). */
@@ -4679,6 +4709,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :max-zoom="MAX_ZOOM"
           @connect="onConnect"
           @drawn="onDrawn"
+          @moved="sayMoved"
           @line="onLine"
           @frame="selectGroup"
           @unframe="deleteGroupFrame"

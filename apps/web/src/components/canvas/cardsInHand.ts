@@ -46,6 +46,8 @@ export interface HandCanvas {
   show(now: InHand | undefined): void
   /** Why nothing is moved. */
   refuse(why: string): void
+  /** The cards were let go, and what that changes is made; not told where `refuse` was. */
+  letGo(): void
   /** Before the browser draws next; gives how to call it off. */
   nextFrame(step: () => void): () => void
   /** The clock, for the change that is made. */
@@ -105,8 +107,9 @@ export class CardsInHand {
     if (state !== 'moving' || !from || !there) return
     const dropped = there.core.sessions.drop(there.session, { card: this.card, from, to: this.inDiagram() }, on.now(), there.measure)
     if (!dropped || 'unported' in dropped) return
-    if (dropped.refused !== undefined) on.refuse(dropped.refused)
     if (dropped.moved) there.take()
+    if (dropped.refused !== undefined) on.refuse(dropped.refused)
+    else on.letGo()
   }
 
   /** It is called off: the cards are where they were. */

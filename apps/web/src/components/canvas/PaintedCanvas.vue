@@ -168,23 +168,28 @@ const hands = {
   },
   now: () => new Date().toISOString(),
 }
-const onHand = (adds: boolean): HandCanvas => ({
-  ...hands,
-  select: (card) => {
-    const selected = props.nodes.flatMap(({ id, selected }) => (selected ? [id] : []))
-    if (selected.includes(card)) return selected
-    // One that was not selected goes alone, as a press selects it.
-    const now = new Set([...(adds ? selected : []), card])
-    select(now)
-    return props.nodes.flatMap(({ id }) => (now.has(id) ? [id] : []))
-  },
-  show: (now) => {
-    canvas.value?.hold(now?.picture as Otherwise | undefined)
-    const [was, at] = [shown.value?.lands, now?.held.lands]
-    shown.value = now?.held
-    if (was?.x !== at?.x || was?.y !== at?.y) emit('lands', now && at && { id: now.held.cards[0]!.card, place: at })
-  },
-})
+const onHand = (adds: boolean): HandCanvas => {
+  let before: ReadonlyMap<string, Point> = new Map()
+  return {
+    ...hands,
+    select: (card) => {
+      const selected = props.nodes.flatMap(({ id, selected }) => (selected ? [id] : []))
+      // One that was not selected goes alone, as a press selects it.
+      const now = new Set(selected.includes(card) ? selected : [...(adds ? selected : []), card])
+      select(now)
+      const held = props.nodes.filter(({ id }) => now.has(id))
+      before = new Map(held.map(({ id, position: { x, y } }) => [id, { x, y }]))
+      return held.map(({ id }) => id)
+    },
+    letGo: () => emit('moved', before),
+    show: (now) => {
+      canvas.value?.hold(now?.picture as Otherwise | undefined)
+      const [was, at] = [shown.value?.lands, now?.held.lands]
+      shown.value = now?.held
+      if (was?.x !== at?.x || was?.y !== at?.y) emit('lands', now && at && { id: now.held.cards[0]!.card, place: at })
+    },
+  }
+}
 
 const onSize: SizeCanvas = {
   ...hands,

@@ -327,6 +327,23 @@ describe('what a kept picture is of', () => {
     core.text.forget()
   })
 
+  it('is measured in two rounds, a name of forty letters that no font of the core draws too: Chinese gave up after six', () => {
+    const of = (letters: string) => Array.from({ length: 40 }, (_, i) => [...letters][i % [...letters].length]).join('')
+    for (const [script, name] of [['Chinese', of('发货管理系统国际配送追踪')], ['Thai', of('ระบบจัดการคำสั่งซื้อ')], ['Arabic', of('نظامإدارةالطلبات')]] as const) {
+      const objects = [{ id: 'a', kind: 'box', name, description: name }, { id: 'b', kind: 'box', name, shape: 'stickyNote', description: name }]
+      const workspace = workspaceOf(objects, [{ id: 'c', from: 'a', to: 'b', label: name }])
+      core.text.forget()
+      let rounds = 0
+      const { handle } = keep({ workspace, view: ROOT_VIEW_ID, measure: 'core' }, (runs) => {
+        rounds++
+        return runs.map(([, run]) => [...run].length * 12)
+      })
+      core.pictures.free(handle)
+      expect(rounds, script).toBeLessThanOrEqual(2)
+    }
+    core.text.forget()
+  })
+
   it('is refused in words, and kept as it was, where a request makes no sense or the view is none', () => {
     expect(() => keep({ view: ROOT_VIEW_ID } as never)).toThrow(/of a workspace, a history, a log or a session/)
     expect(() => keep({ workspace: ws } as never)).toThrow(/of a view/)

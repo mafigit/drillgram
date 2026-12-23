@@ -1153,3 +1153,56 @@ fn a_text_too_long_for_its_card_is_cut_off_and_said() {
     assert_eq!(cut.full.as_deref(), Some("one\ntwo\nthree"));
     assert_eq!(cut.items.map(|items| items.len()), Some(1));
 }
+
+/// The rounds a client that measures every character 12 px wide is asked in.
+fn rounds_of<T>(layout: impl Fn(&Measure) -> T) -> (T, usize) {
+    let mut client = ClientWidths::new();
+    let mut rounds = 0;
+    loop {
+        let measure = Measure::new(&client);
+        let laid = layout(&measure);
+        let needs = measure.needs();
+        if needs.is_empty() {
+            return (laid, rounds);
+        }
+        rounds += 1;
+        for (role, run) in needs {
+            client.give(role, &run, 12.0 * run.chars().count() as f64);
+        }
+    }
+}
+
+/// A name of 40 letters with no blank in it, in scripts no font of the core draws.
+fn of_forty(letters: &str) -> String {
+    letters.chars().cycle().take(40).collect()
+}
+
+/// A line takes one ideograph after another until it is full: a client is asked for all of them at
+/// once. One more in each round it gave up after six, over a name of seven (#119).
+#[test]
+fn a_name_of_forty_letters_no_font_of_the_core_draws_is_measured_in_a_few_rounds() {
+    use super::name::name_lines;
+    let words = |letters: &str| {
+        let all: Vec<char> = of_forty(letters).chars().collect();
+        let words = all.chunks(5).map(|word| word.iter().collect::<String>());
+        words.collect::<Vec<String>>().join(" ")
+    };
+    for (script, name) in [
+        ("Chinese", of_forty("发货管理系统国际配送追踪")),
+        ("Thai", of_forty("ระบบจัดการคำสั่งซื้อ")),
+        ("Arabic", of_forty("نظامإدارةالطلبات")),
+        ("Arabic, in words", words("نظامإدارةالطلبات")),
+    ] {
+        let rounds = |anywhere: bool| {
+            let laid = rounds_of(|m| {
+                name_lines(&name, 190.0, anywhere, &|text, role| m.width(role, text))
+            });
+            laid.1
+        };
+        // Whole where it has no place to break: Chinese took 28 rounds either way, Thai 5 and Arabic 4
+        // where it breaks anywhere.
+        let whole = if script == "Chinese" { 2 } else { 1 };
+        let broken = if script == "Arabic, in words" { 1 } else { 2 };
+        assert_eq!((rounds(false), rounds(true)), (whole, broken), "{script}");
+    }
+}

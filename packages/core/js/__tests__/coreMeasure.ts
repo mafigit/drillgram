@@ -41,11 +41,11 @@ export function clientCounting(measured: CoreMeasured, perEm = 0.95): { measure:
   return counted
 }
 
-/** The reference's measure: the width of a text in a CSS font of drawing.ts, the core's, by the role of that font. */
+/** The reference's measure: the width of a text in a CSS font of drawing.ts, the core's, by the role of that font, a slanted face being as wide as the upright one. */
 export function referenceMeasure(core: Core, measured: CoreMeasured, client: ClientMeasure): (text: string, font: string) => number {
   const known = new Map<string, number>()
   return (text, font) => {
-    const role = measured.roleOfFont.get(font)
+    const role = measured.roleOfFont.get(font.replace(/^italic /, ''))
     if (!role) throw new Error(`no role is the font ${font}`)
     const key = `${role}\u{0}${text}`
     let width = known.get(key)

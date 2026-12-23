@@ -364,11 +364,11 @@ describe.each([
     among = texts.filter(compares)
   }, 60_000)
 
-  it("measures within 0.15 px of the fonts the page serves, in every role, at 400, 500 and 600 alike", async () => {
+  it("measures within 0.15 px of the fonts the page serves, in every role, at every weight alike", async () => {
     const reports = await compareWidths(page, 'page', among)
     console.log(`${name}, the page's fonts, ${texts.length - among.length} texts measured otherwise on purpose:\n${table(reports)}`)
-    expect(roles).toHaveLength(19)
-    expect(new Set(roles.map((role) => `${role.family} ${role.weight}`))).toEqual(new Set(['sans 400', 'sans 500', 'sans 600', 'mono 400', 'mono 600']))
+    expect(roles).toHaveLength(35)
+    expect(new Set(roles.map((role) => `${role.family} ${role.weight}`))).toEqual(new Set(['sans 400', 'sans 500', 'sans 600', 'sans 700', 'mono 400', 'mono 600', 'mono 700']))
     for (const report of reports) {
       expect(report.compared, `${report.role}: texts compared`).toBeGreaterThan(300)
       expect(report.max, `${report.role}: worst ${JSON.stringify(report.worst)}`).toBeLessThanOrEqual(BOUND)

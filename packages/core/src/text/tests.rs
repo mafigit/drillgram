@@ -76,9 +76,11 @@ fn every_instance_of_faces_json_is_embedded_and_nothing_else() {
 #[test]
 fn every_role_has_a_name_of_its_own_and_its_font() {
     let names: std::collections::HashSet<&str> = Role::all().map(Role::name).collect();
-    assert_eq!(names.len(), 19);
+    assert_eq!(names.len(), 35);
     for role in Role::all() {
         assert_eq!(Role::named(role.name()), Some(role));
+        // No two roles share a font.
+        assert_eq!(Role::of(role.font()), Some(role));
     }
     assert_eq!(Role::named("Name"), None);
     assert_eq!(
@@ -604,12 +606,24 @@ fn signs_and_notes_keep_their_size_and_what_the_core_does_not_lay_out_says_so() 
         room(&card("Shop", "box", Some("a <b>"))),
         room(&card("Shop", "box", Some("a &lt;b>")))
     );
-    // A picture, a table, a text bold in a font no face of the core draws, code in a code element's
-    // text: the core says what it does not lay out.
+    // Bold in a font no face of the core draws is measured by the client, bold.
+    let client = ClientWidths::new();
+    let measure = Measure::new(&client);
+    let bold = card::card_room(&measure, &card("Shop", "box", Some("to **Αθήνα**")));
+    assert!(bold.is_ok());
+    assert_eq!(measure.needs()[0], (Role::Strong, "Αθήνα".to_string()));
+    assert!(
+        measure
+            .needs()
+            .iter()
+            .all(|(role, _)| *role == Role::Strong)
+    );
+    // A picture, a table, a text slanted in a font no face of the core draws, code in a code
+    // element's text: the core says what it does not lay out.
     for (what, kind, text) in [
         ("a picture", "box", "See ![the plan](/plan.png)"),
         ("a table", "box", "a | b\n--|--"),
-        ("slanted or bold", "box", "to **Αθήνα**"),
+        ("slanted", "box", "to _Αθήνα_"),
         ("code in a code element", "code", "calls `pay()` once"),
     ] {
         let said = room(&card("Shop", kind, Some(text)));
@@ -1046,4 +1060,96 @@ fn plain_letters_are_all_of_the_latin_face() {
         );
         assert_eq!(runs(family, ""), vec![]);
     }
+}
+
+/// Everything a card's Markdown can have, at every size it is written in.
+const EVERYTHING: &str =
+    "A **bold** _slanted_ ~~struck~~ `code` [link](https://example.org) ![plan](p.png)
+
+# One **bold** `code`
+## Two **bold** **`code`**
+### Three **bold**
+#### Four **bold** `code`
+
+- a dot
+  1. a number
+- [x] done
+- [ ] to **do**
+
+> a quote with `code`
+> and _more_
+
+```
+let\ttabbed = wide(\"enough to scroll out of any card there is, and further than that\")
+```
+
+---
+
+| a **head** | `code` |
+|:--|--:|
+| a cell with **bold** | b |
+
+An end";
+
+/// The text of a picture asks for no font that is none of the roles, and is as tall as the room a
+/// card is made with where both say it (#119).
+#[test]
+fn a_text_is_drawn_in_every_look_and_as_tall_as_its_room() {
+    use super::blocks::{
+        CARD_TEXT, CODE_TEXT, NOTE_TEXT, PART_TEXT, Reach, Room, card_text, height,
+    };
+    let client = ClientWidths::new();
+    let measure = Measure::new(&client);
+    let width = |text: &str, role: Role| measure.width(role, text);
+    for look in [&CARD_TEXT, &PART_TEXT, &NOTE_TEXT, &CODE_TEXT] {
+        for wide in [240.0, 194.0, 90.0, 24.0, 0.0] {
+            let drawn = card_text(EVERYTHING, wide, look, &width);
+            assert!(drawn.pictures, "{look:?} at {wide}");
+            assert!(drawn.height > 250.0, "{look:?} at {wide}: {}", drawn.height);
+        }
+        let plain: String = EVERYTHING
+            .replace("![plan](p.png)", "")
+            .split("| a **head**")
+            .next()
+            .expect("what is before the table")
+            .lines()
+            .filter(|line| look != &CODE_TEXT || !line.contains('`') && !line.contains("let"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        for wide in [240.0, 194.0, 90.0] {
+            let drawn = card_text(&plain, wide, look, &width);
+            let reach = Reach::default();
+            let room = Room {
+                left: 0.0,
+                width: wide - 2.0 * drawn.pad.x,
+                most: f64::INFINITY,
+                reach: Some(&reach),
+            };
+            let said = height(&measure, &plain, look, room).map(|tall| tall + 2.0 * drawn.pad.y);
+            assert_eq!(said, Ok(drawn.height), "{look:?} at {wide}");
+        }
+    }
+    assert!(measure.needs().is_empty());
+}
+
+/// Of a text its card is too low for only what is seen is drawn, and the rest is said.
+#[test]
+fn a_text_too_long_for_its_card_is_cut_off_and_said() {
+    use super::blocks::{CARD_TEXT, card_text};
+    let width = |text: &str, _: Role| 5.0 * text.len() as f64;
+    let text = "one\n\ntwo\n\nthree";
+    let whole = card_text(text, 100.0, &CARD_TEXT, &width);
+    let tall = whole.height;
+    let whole = whole.at(10.0, 20.0, tall);
+    assert_eq!(
+        (whole.clip, whole.full, whole.items.map(|items| items.len())),
+        (None, None, Some(3))
+    );
+    let cut = card_text(text, 100.0, &CARD_TEXT, &width).at(10.0, 20.0, 18.0);
+    assert_eq!(
+        cut.clip.map(|clip| (clip.width, clip.height)),
+        Some((100.0, 18.0))
+    );
+    assert_eq!(cut.full.as_deref(), Some("one\ntwo\nthree"));
+    assert_eq!(cut.items.map(|items| items.len()), Some(1));
 }

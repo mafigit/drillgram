@@ -88,10 +88,8 @@ const CARD_STARTS: Partial<Record<Cards, Prepare>> = {
 /**
  * The fewest calls compared per family of slice 3c, well below 2026-12-22's (cards 1790, cardsMixed
  * 2335, of 3200 each), as each new test of the model moves the draws: never lowered. A sequence stops where a
- * card's text is one the core does not lay out (textBrowser.spec.ts lists what): mostly Markdown
- * that markdown-it reads otherwise than the core's reader (a link found in plain text next to
- * marks, ~~ between marks), a text slanted or bold in a font the core does not draw, code in a
- * code element's text.
+ * card's text is one the core does not lay out (textBrowser.spec.ts lists what): a text slanted in
+ * a font the core does not draw, code in a code element's text.
  */
 const CARD_FLOORS: Record<Cards, number> = { cards: 1530, cardsMixed: 1980 }
 
@@ -248,6 +246,6 @@ describe('each kind of card by hand, placed, resized and added (#119, slice 3c)'
   it('says it does not size a card whose text the core does not lay out, the session left as it was', () => {
     expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', description: 'See ![the plan](/plan.png)' })).toContain('a picture')
     expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', kind: 'code', description: 'calls `pay()` once' })).toContain('code in a code element')
-    expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', description: 'to **Αθήνα**' })).toContain('slanted or bold')
+    expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', description: 'to _Αθήνα_' })).toContain('slanted')
   })
 })

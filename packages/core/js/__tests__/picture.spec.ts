@@ -122,7 +122,7 @@ describe('a view as a live canvas paints it (#116, #119)', () => {
           of.set(piece.of, (of.get(piece.of) ?? 0) + 1)
           if (piece.faded) faded++
           for (const { item } of itemsIn(piece.items)) {
-            if (item.type === 'text' && item.full !== undefined) cut++
+            if ((item.type === 'text' || item.type === 'group') && item.full !== undefined) cut++
           }
         }
         if (faults.length < 5) faults.push(...pictureFaults(answer as Picture).map((fault) => `${file} ${view}: ${fault}`))
@@ -204,34 +204,60 @@ describe('a picture measured by the core with text its fonts do not draw (#116, 
   })
 })
 
-describe('the links of a card\'s Markdown (#116, #119)', () => {
-  /** Pieces of Markdown generated texts are made of: what is a link, what looks like one, and what stands beside it. */
+describe('a card\'s Markdown (#116, #119)', () => {
+  /** Pieces of Markdown generated texts are made of: what is a link, what looks like one, and what stands beside it; blocks, and what else breaks a line. */
   const PIECES = [
     'word', 'Two words', 'émoji 😀', ' ', ' ', ' ', '\n', '\n\n', '  \n', '\\\n', '*', '**', '_', '`', '\\', '(', ')', '[', ']', '<', '&', '"', "'", ',', '.', ':', '/', '!', '?',
     '\\ ', '\\w', '\\/', '- ', '1. ', '> ', '# ', '- [ ] ', '&amp;', '&lt;', '&copy;', '**bold**', '*slanted*', '`code`', '`http://in.code`',
     '[a](http://x.io)', '[two words](https://x.io/a?b=c#d)', '[**b** c](/local "title")', '[mail](mailto:a@b.co)', '[none]()', '[anchor](#there)', '[run](javascript:alert(1))', '![run](javascript:1)', '![pic](p.png)', '[![pic](p.png)](http://x.io)', '[a [b] c](u)', '[a](<b c>)', '[a](b(c)d)',
     'http://example.com/path', 'HTTP://Example.COM/Path', 'https://x.io/a?b=c#d', 'http://x.io/(a)', 'http://x.io/a_b_c', 'http://x.io:8080/', 'http://localhost/a', 'http://192.0.2.1/x', 'http://a.b/%20c', 'ftp://f.org/file', '//x.io/a',
     'www.example.org', 'example.com', 'a@b.co', 'first.last+tag@mail.example.org', 'mailto:a@b.co', 'a@b', '@', '://', 'http://', 'http:', 'x.io', 'http://x', 'http://x.io.', 'http://x.io/a...b', 'http://x.io/a--b', 'http://x.io/a,b', "http://x.io/'q'", 'http://x.io/"q"', 'http://x.io/a!', 'http://x.io/a?',
+    '\n- ', '\n  - ', '\n1. ', '\n12) ', '\n> ', '\n> - ', '\n## ', '\n### ', '\n#### ', '\n- [x] ', '\n---\n', '\n```\n', '\t', '\n    ', '~~', '***', '\n\n| a | **b** |\n|---|:-:|\n| ', ' | ', '|\n|', '\n\n|a|b|c|\n|:--|---|--:|\n',
+    'a-hyphen', 'unbreakablyLongWordThatIsWiderThanACard', '東京', '。', '「京」', '서울', '👨‍👩‍👧', '\u{1f6d2}', 'soft\u00adhyphen', '\u2003', '\u200b', '\u00a0', '—', '…', '(', '“q”', '$5', '50%', 'ภาษาไทย', 'العربية', 'e\u0301',
   ]
-  const SIZES = [{ width: 1600, height: 1600 }, { width: 320, height: 700 }, { width: 200, height: 160 }]
+  /** The looks a card's text is written in. */
+  const LOOKS: object[] = [{}, {}, { shape: 'stickyNote' }, { shape: 'table', columns: [{ name: 'id' }] }, { uml: { metaclass: 'Class' } }, { kind: 'code', technology: 'Go struct' }, { fill: 'blue', kind: 'person' }, { shape: 'cylinder' }]
+  const SIZES = [{ width: 1600, height: 1600 }, { width: 320, height: 700 }, { width: 140, height: 120 }]
 
-  it('are the reference\'s: where each is in its line, how wide, where it leads, in lines whole and cut', () => {
-    let links = 0
+  it('is drawn as the reference draws it: each run where it stands, how wide, where it leads, whole and cut off', () => {
+    const met = { links: 0, cut: 0, wide: 0, pictures: 0, bold: 0, rounds: 0, circles: 0 }
     const said: string[] = []
-    for (let i = 0; i < 20_000; i++) {
+    for (let i = 0; i < 24_000; i++) {
       const random = drawsOf(`links ${i}`)
       const glue = random() < 0.4 ? '' : random() < 0.8 ? ' ' : '\n'
-      const text = Array.from({ length: 1 + Math.floor(random() * 10) }, () => PIECES[Math.floor(random() * PIECES.length)]!).join(glue)
+      const text = Array.from({ length: 1 + Math.floor(random() * 12) }, () => PIECES[Math.floor(random() * PIECES.length)]!).join(glue)
       const size = SIZES[Math.floor(random() * SIZES.length)]!
-      const ws = workspaceOf([{ id: 'c', kind: 'box', name: 'c', description: text }], [], { view: { sizes: { c: size } } })
-      const answer = core.pictureOf({ workspace: ws, view: ROOT_VIEW_ID, input: { labelMeasure: LABEL_MEASURE }, measure: MEASURE })
+      const look = LOOKS[Math.floor(random() * LOOKS.length)]!
+      const ws = workspaceOf([{ id: 'c', kind: 'box', name: 'c', description: text, ...look }], [], { view: { sizes: { c: size } } })
       const opened = openView(ws, ROOT_VIEW_ID)
-      const reference = plainJson(pictureOfView(opened, ROOT_VIEW_ID, { reader: { hidden: new Set(), notesHidden: false }, labelSize: (label) => ({ width: 7 * label.length, height: 16 }), routes: new Map(), frameRoutes: new Map(), decisions: decisionCounts(opened), iconTitle: (name) => name }, { measure: CORPUS_MEASURE, icons: new Set() }))
-      for (const piece of reference.pieces) for (const { item } of itemsIn(piece.items)) if (item.type === 'text') links += item.links?.length ?? 0
-      const differs = firstDifference(answer, reference)
+      // One in four measured by the core, the client asked for what its fonts do not draw.
+      const byCore = random() < 0.25
+      if (byCore) core.text.forget()
+      const client = clientCounting(measured)
+      const measure = byCore ? referenceMeasure(core, measured, client.measure) : CORPUS_MEASURE
+      const input = byCore ? referenceInput(opened, measure) : referenceInput(opened, measure, { labelSize: (label) => ({ width: 7 * label.length, height: 16 }) })
+      const reference = plainJson(pictureOfView(opened, ROOT_VIEW_ID, input, { measure, icons: new Set() }))
+      const answer = byCore ? core.pictureOf({ workspace: ws, view: ROOT_VIEW_ID, measure: 'core' }, client.measure) : core.pictureOf({ workspace: ws, view: ROOT_VIEW_ID, input: { labelMeasure: LABEL_MEASURE }, measure: MEASURE })
+      if (client.asked > 0) met.rounds++
+      for (const piece of reference.pieces)
+        for (const { item } of itemsIn(piece.items)) {
+          if (item.type === 'text') {
+            met.links += item.links?.length ?? 0
+            if (item.font.weight === 700) met.bold++
+          } else if (item.type === 'circle') met.circles++
+          else if (item.type === 'group') {
+            if (item.unported) met.pictures++
+            if (item.full !== undefined) met.cut++
+            else if (item.clip) met.wide++
+          }
+        }
+      const differs = firstDifference(answer, reference) ?? pictureFaults(reference as Picture)[0]
       if (differs && said.length < 25) said.push(`${JSON.stringify(text)}: ${differs}`)
     }
     expect(said).toEqual([])
-    expect(links).toBeGreaterThan(10_000)
+    // About half of what ran on 2026-12-23.
+    const FLOORS: typeof met = { links: 18_000, cut: 1_800, wide: 160, pictures: 1_000, bold: 1_500, rounds: 1_100, circles: 12_000 }
+    const few = Object.entries(FLOORS).filter(([what, floor]) => met[what as keyof typeof met] < floor)
+    expect(few, `met too seldom, of ${JSON.stringify(met)}`).toEqual([])
   }, 300_000)
 })

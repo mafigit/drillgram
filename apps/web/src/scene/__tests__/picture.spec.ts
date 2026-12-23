@@ -62,11 +62,11 @@ describe('the pieces of a live picture', () => {
     )
     const picture = drawn(ws)
     expect(picture.pieces.map(({ id, of, thing, name }) => ({ id, of, thing, name }))).toEqual([
-      { id: 'group:g', of: 'group', thing: 'g', name: 'Group Ours' },
       { id: 'line:buys', of: 'line', thing: 'buys', name: 'Ann to Shop: Buys from' },
-      { id: 'tether:Todo', of: 'tether', thing: 'Todo', name: undefined },
       { id: 'card:Ann', of: 'card', thing: 'Ann', name: 'Ann' },
       { id: 'card:Shop', of: 'card', thing: 'Shop', name: 'Shop' },
+      { id: 'tether:Todo', of: 'tether', thing: 'Todo', name: undefined },
+      { id: 'group:g', of: 'group', thing: 'g', name: 'Group Ours' },
       // Over the other cards, as on the canvas.
       { id: 'card:Todo', of: 'note', thing: 'Todo', name: 'Todo' },
       { id: 'card:p', of: 'port', thing: 'p', name: 'p' },
@@ -82,6 +82,19 @@ describe('the pieces of a live picture', () => {
     expect(picture.pieces.filter((piece) => piece.id.startsWith('card:')).map((piece) => piece.id)).toEqual(['card:Shop', 'card:Last', 'card:First', 'card:Second', 'card:port'])
   })
 
+  it('lie over each other as on the canvas: a group\'s fill under the lines and the cards, its frame and name over them', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('groups in a colour'))!)
+    expect(picture.pieces.map((piece) => piece.id)).toEqual(['groupFill:pale', 'groupFill:strong', 'groupFill:grey', 'groupFill:cloud', 'card:a', 'card:b', 'card:c', 'card:d', 'card:e', 'group:plain', 'group:pale', 'group:strong', 'group:grey', 'group:cloud'])
+    expect(pieceOf(picture, 'groupFill:pale')).toMatchObject({ thing: 'pale', items: [{ type: 'rect', fill: { line: 'green' }, fillOpacity: 0.3 }] })
+    expect(pieceOf(picture, 'groupFill:grey').items).toMatchObject([{ fill: { token: 'muted-foreground' }, fillOpacity: 0.5 }])
+    const frame = (id: string) => [...itemsIn(pieceOf(picture, `group:${id}`).items)].flatMap(({ item }) => (item.type === 'rect' ? [item] : []))
+    expect(frame('pale')).toMatchObject([{ fill: 'none', stroke: { line: 'green' } }])
+    // On a strong fill the name has the canvas's colour behind it, wide enough for its type.
+    expect(frame('strong')).toMatchObject([{ fill: 'none' }, { part: 'title', fill: { token: 'canvas' } }])
+    expect(frame('strong')[1]!.width).toBeCloseTo(12 + onlyText(pieceOf(picture, 'group:strong'), 'type').width!)
+    expect(onlyText(pieceOf(picture, 'group:strong'), 'title').fill).toEqual({ line: 'red' })
+  })
+
   it('say which cards are faded under a perspective', () => {
     const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('a perspective'))!)
     expect(picture.pieces.filter((piece) => piece.faded).map((piece) => piece.id)).toEqual(['card:Untagged'])
@@ -95,12 +108,12 @@ describe('the pieces of a live picture', () => {
   it('of a system opened: its frame, and a line from a neighbour to it by its words', () => {
     const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('inside a system'))!)
     expect(picture.pieces.map(({ of, name }) => [of, name])).toEqual([
-      ['frame', 'Shop'],
-      ['frameLine', 'Customer to Shop: Buys from'],
       ['card', 'Customer'],
       ['card', 'Web'],
+      ['frame', 'Shop'],
+      ['frameLine', 'Customer to Shop: Buys from'],
     ])
-    expect(onlyText(picture.pieces[0]!, 'type').text).toBe('[Software System]')
+    expect(onlyText(pieceOf(picture, 'frame'), 'type').text).toBe('[Software System]')
   })
 
   it('of a sequence diagram: fragments, lifelines, activations, messages and the cross of a destroyed one', () => {
@@ -163,11 +176,13 @@ describe('the texts of a live picture', () => {
     expect(fullIn('group:g1', 'title')).toEqual(['A group whose name is longer than its frame is wide, which takes some words to say'])
     expect(fullIn('group:g1', 'type')).toEqual(['[A type that is as long as that name, near enough, to be cut as well]'])
     expect(fullIn('card:u', 'keywords')).toEqual(['«aStereotype» «andAnother» «andOneMoreThatIsLong»'])
-    // What there is no room for is said by the last line there is.
-    expect(fullIn('card:c', 'text').at(-1)).toMatch(/^Field\d+ int\n(.|\n)*Field29 int$/)
+    // A card's text is cut off where there is no room for more, and says all of it.
+    const cutOff = (id: string) => (partIn(pieceOf(picture, id).items, 'text') as Extract<DisplayItem, { type: 'group' }>[]).map(({ clip, full }) => [clip !== undefined, full])
+    expect(cutOff('card:c')).toEqual([[true, expect.stringMatching(/^Field0 int\n(.|\n)*Field29 int$/)]])
+    expect(cutOff('card:d')).toEqual([[true, expect.stringMatching(/^(word ){199}word$/)]])
+    expect(cutOff('card:s')).toEqual([[true, expect.stringMatching(/^(note ){199}note$/)]])
+    expect(cutOff('card:o')).toEqual([[true, expect.stringMatching(/^\{context Order/)]])
     expect(fullIn('card:t', 'compartment').filter((full) => full !== undefined).at(-1)).toMatch(/^c\d int\n(.|\n)*c19 int$/)
-    expect(fullIn('card:d', 'text').at(-1)).toMatch(/^(word ){10}/)
-    expect(fullIn('card:s', 'text').at(-1)).toMatch(/^(note ){10}/)
   })
 
   it('say the links of their Markdown and where each stands in its line', () => {
@@ -188,11 +203,46 @@ describe('the texts of a live picture', () => {
     expect(linksOf('card:Note')).toEqual([['Ann', 'https://ann.example']])
     // What is no link, or one that could run code, is none.
     expect(linksOf('card:No')).toEqual([])
-    const [run] = textsOf(pieceOf(picture, 'card:Note').items)
-    expect(run).toMatchObject({ text: 'Ask Ann', font: { size: 13 } })
-    expect(run!.width).toBeCloseTo(7 * 13 * 0.6)
-    expect(run!.links![0]!.x).toBeCloseTo(4 * 13 * 0.6)
-    expect(run!.links![0]!.width).toBeCloseTo(3 * 13 * 0.6)
+    const [before, run] = textsOf(pieceOf(picture, 'card:Note').items)
+    expect(before).toMatchObject({ text: 'Ask', font: { size: 13 } })
+    expect(run).toMatchObject({ text: 'Ann', font: { size: 13 }, underline: true, fill: { token: 'primary' }, links: [{ from: 0, to: 3, x: 0 }] })
+    expect(run!.x - before!.x).toBeCloseTo(4 * 13 * 0.6)
+    expect(run!.width).toBeCloseTo(3 * 13 * 0.6)
+  })
+
+  it('are a card\'s Markdown as the canvas has it: weights, slants, code, bullets, numbers, tasks, quotes, tables', () => {
+    const picture = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('Markdown as it is written'))!)
+    const text = partIn(pieceOf(picture, 'card:Card').items, 'text')[0] as Extract<DisplayItem, { type: 'group' }>
+    expect(text).not.toHaveProperty('clip')
+    expect(text).toMatchObject({ unported: 'pictures' })
+    const runs = textsOf([text])
+    const looks = (said: string) => runs.filter((one) => one.text === said).map(({ font, italic, struck, underline }) => [font.family, font.size, font.weight, ...(italic ? ['italic'] : []), ...(struck ? ['struck'] : []), ...(underline ? ['underline'] : [])])
+    expect(looks('bold')).toEqual([['sans', 11, 700]])
+    expect(looks('slanted')).toEqual([['sans', 11, 400, 'italic']])
+    expect(looks('struck')).toEqual([['sans', 11, 400, 'struck']])
+    expect(looks('both')).toEqual([['sans', 11, 700, 'italic']])
+    expect(looks('code')).toEqual([['mono', 10, 400]])
+    expect(looks('bold link')).toEqual([['sans', 11, 700, 'underline']])
+    expect(looks('First')).toEqual([['sans', 14, 600]])
+    expect(looks('Second')).toEqual([['sans', 13, 600]])
+    expect(looks('Third')).toEqual([['sans', 12, 700]])
+    expect(looks('Fourth')).toEqual([['sans', 11, 600]])
+    expect(looks('else')).toEqual([['mono', 10, 400, 'italic']])
+    expect(looks('Name')).toEqual([['sans', 10, 600]])
+    const xOf = (said: string) => runs.find((one) => one.text === said)!.x
+    // A bullet for each of the first list's own two items, numbers for what is counted, the box of a task where its bullet would be.
+    expect(text.items.filter((item) => item.type === 'circle')).toHaveLength(3)
+    expect(['1.', '2.', '9.', '10.'].map((number) => runs.filter((one) => one.text === number).length)).toEqual([1, 1, 1, 1])
+    expect(xOf('inner')).toBeGreaterThan(xOf('two'))
+    expect(xOf('done')).toBeCloseTo(xOf('one') - Math.floor(1.3 * 11 * 64) / 64 + 12 + 11 * 0.6)
+    // Code wider than its block is cut off there.
+    expect(text.items.filter((item) => item.type === 'group')).toMatchObject([{ clip: { width: 254 } }])
+    // Paper is light in every theme: its dots are in its ink too.
+    const paper = partIn(pieceOf(picture, 'card:Paper').items, 'text')[0] as Extract<DisplayItem, { type: 'group' }>
+    expect(paper.items.filter((item) => item.type === 'circle').map((item) => item.fill)).toEqual(Array(3).fill({ token: 'note-ink' }))
+    // A table with more columns than its card has room for reaches out of it, and is cut off.
+    const narrow = partIn(pieceOf(picture, 'card:Narrow').items, 'text')[0]
+    expect(narrow).toMatchObject({ clip: { width: 74 }, full: `${Array(12).fill('head').join(' | ')}\n${Array(12).fill('cell').join(' | ')}` })
   })
 })
 
@@ -215,7 +265,7 @@ describe('the signs of the canvas in a live picture', () => {
 
   it('has a note as its text alone, and ink on paper', () => {
     expect(has('Note', 'title')).toEqual([])
-    expect(has('Note', 'text')).toMatchObject([{ text: 'Note', font: { size: 13 }, anchor: 'start', fill: { token: 'note-ink' } }])
+    expect(has('Note', 'text')).toMatchObject([{ type: 'group', items: [{ text: 'Note', font: { size: 13 }, fill: { token: 'note-ink' } }] }])
     expect(has('Ann', 'title')).toMatchObject([{ fill: { token: 'note-ink' } }])
     expect(has('Shop', 'title')).toMatchObject([{ fill: { token: 'card-foreground' } }])
   })
@@ -232,7 +282,7 @@ describe('the signs of the canvas in a live picture', () => {
   it('has a table\'s text and type, that it has no columns yet, and where a card was gathered from', () => {
     const tables = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('tables'))!)
     expect(onlyText(pieceOf(tables, 'card:orders'), 'type').text).toBe('Component: PostgreSQL')
-    expect(textsOf(partIn(pieceOf(tables, 'card:orders').items, 'text')).map((one) => one.text)).toEqual(['Every order ever made.'])
+    expect(textsOf(partIn(pieceOf(tables, 'card:orders').items, 'text')).map((one) => one.text)).toEqual(['Every', 'order', 'ever made.'])
     expect(onlyText(pieceOf(tables, 'card:empty'), 'compartment').full).toBe('No columns yet: double-click to add them')
     const gathered = caseDrawn(PICTURE_CASES.find((one) => one.why.startsWith('what was gathered'))!)
     for (const id of ['Card', 'Order', 'Repo', 'orders', 'Note']) expect(onlyText(pieceOf(gathered, `card:${id}`), 'origin').text, id).toMatch(/^from Payments team/)
@@ -263,25 +313,29 @@ describe('every live picture', () => {
     expect(pictureFaults(picture)).toEqual([])
   })
 
-  it('holds it of every view of every example, and draws its frames and lines as the export does', () => {
+  it('holds it of every view of every example, and draws its lines and diagrams as the export does', () => {
     const faults: string[] = []
     let views = 0
+    let lines = 0
     for (const example of EXAMPLES) {
       const ws = example.build(example.edition)
       for (const { id } of ws.views) {
         const opened = openView(ws, id)
         const picture = pictureOfView(opened, id, inputOf(ws), { measure: CORPUS_MEASURE })
         faults.push(...pictureFaults(picture).map((fault) => `${example.id} ${id}: ${fault}`))
-        // All but the cards, the points of state changes, which only the canvas has, and the heads of messages.
+        // All but the cards, the frames, whose names stand within their borders on the canvas, the points of state changes, which only that has, and the heads of messages.
+        const own = ['card', 'note', 'port', 'stateChange', 'frame', 'enclosing', 'group', 'groupFill']
         const headless = (item: unknown) => JSON.stringify(item).replace(/"head":"open"/g, '"head":"closed"')
         const list = displayListOf(sceneOfView(opened, id, inputOf(ws)), { measure: CORPUS_MEASURE })
-        const exported = (list.items[2] as Extract<DisplayItem, { type: 'group' }>).items.map(headless)
-        const live = picture.pieces.filter((piece) => !['card', 'note', 'port', 'stateChange'].includes(piece.of)).flatMap((piece) => piece.items.map((item) => headless(bare(item))))
-        expect(live, `${example.id} ${id}`).toEqual(exported.slice(0, live.length))
+        const exported = new Set((list.items[2] as Extract<DisplayItem, { type: 'group' }>).items.map(headless))
+        const live = picture.pieces.filter((piece) => !own.includes(piece.of)).flatMap((piece) => piece.items.map((item) => headless(bare(item))))
+        expect(live.filter((item) => !exported.has(item)), `${example.id} ${id}`).toEqual([])
+        lines += live.length
         views++
       }
     }
     expect(faults.slice(0, 10)).toEqual([])
     expect(views).toBeGreaterThan(EXAMPLES.length)
+    expect(lines).toBeGreaterThan(20 * views)
   }, 120_000)
 })

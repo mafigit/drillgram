@@ -51,6 +51,18 @@ function diagramOf(notation: 'umlTiming' | undefined, changes: (view: string, sh
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo='
 
+/** Something of everything a card's Markdown can have. */
+const MARKDOWN = [
+  'Some **bold**, _slanted_, ~~struck~~ and **_both_** with `code` and a **[bold link](https://bold.example)**.',
+  '# First `x`\n## Second\n### **Third**\n#### Fourth',
+  '- one\n- two\n  1. inner\n  2. more\n- [x] done\n- [ ] to do, over a line or more than that\n\n9. nine\n10. ten',
+  '> said by _someone_ `else`\n> - in a list',
+  '```\nfunc main() {\n\treturn aCallThatIsMuchTooLongForAnyCardThereIs(1, 2, 3)\n}\n```',
+  '---',
+  '| Name | **Count** | |\n|:--|:-:|--:|\n| apples `x` | 3 | a |\n| pears that go on | 12 | |',
+  '![a plan](https://plan.example/a.png)',
+].join('\n\n')
+
 export const PICTURE_CASES: PictureCase[] = [
   {
     why: 'the kind of each card in its colour, where it opens and how many parts it has, and none of it on a plain box, a note, a port, a control node',
@@ -91,6 +103,57 @@ export const PICTURE_CASES: PictureCase[] = [
       { view: { sizes: { Links: { width: 420, height: 260 } } } },
     ),
     view: ROOT_VIEW_ID,
+  },
+  {
+    why: 'Markdown as it is written, on every look a card has: bold, slanted, struck, code, headings, lists in lists, tasks, quotes, code that scrolls, rules, tables, a picture',
+    workspace: workspaceOf(
+      [
+        box('Card', { description: MARKDOWN }),
+        box('Class', { uml: { metaclass: 'Class', attributes: [{ name: 'id' }] }, description: MARKDOWN, kind: 'component' }),
+        box('Table', { shape: 'table', columns: [{ name: 'id' }], description: MARKDOWN }),
+        box('Note', { shape: 'stickyNote', description: MARKDOWN }),
+        box('Code', { kind: 'code', technology: 'Go struct', description: MARKDOWN }),
+        box('Paper', { fill: 'yellow', description: MARKDOWN }),
+        // Too low for what is on them, and too narrow for so many columns.
+        box('Low', { description: MARKDOWN }),
+        box('LowClass', { uml: { metaclass: 'Class' }, description: MARKDOWN }),
+        box('LowCode', { kind: 'code', technology: 'Go struct', description: MARKDOWN }),
+        box('LowTable', { shape: 'table', columns: [{ name: 'id' }, { name: 'total' }], description: MARKDOWN }),
+        box('Narrow', { description: `${'|head'.repeat(12)}|\n${'|:-:'.repeat(12)}|\n${'|cell'.repeat(12)}|` }),
+        box('Other', { description: '東京 と 大阪, \u{1f6d2}\u{1f600} **서울** soft\u00adhyphenated\u00adwords and a\u2003space, Ελληνικά' }),
+      ],
+      [],
+      {
+        view: {
+          sizes: {
+            ...Object.fromEntries(['Card', 'Class', 'Table', 'Note', 'Code', 'Paper'].map((id) => [id, { width: 280, height: 900 }])),
+            ...Object.fromEntries(['Low', 'LowClass', 'LowCode', 'LowTable'].map((id) => [id, { width: 220, height: 140 }])),
+            Narrow: { width: 100, height: 200 },
+          },
+        },
+      },
+    ),
+    view: ROOT_VIEW_ID,
+  },
+  {
+    why: 'groups in a colour, a style and neither, with a fill of their own and without, pale and strong, with a type and an icon',
+    workspace: workspaceOf(
+      ['a', 'b', 'c', 'd', 'e'].map((id) => box(id)),
+      [],
+      {
+        view: {
+          groups: [
+            { id: 'plain', name: 'Plain', members: ['a'] },
+            { id: 'pale', name: 'Pale', members: ['b'], colour: 'green', opacity: 30, type: 'Zone' },
+            { id: 'strong', name: 'Strong', members: ['c'], colour: 'red', opacity: 80, type: 'A zone with a longer type than its name' },
+            { id: 'grey', name: 'Grey', members: ['d'], opacity: 50 },
+            { id: 'cloud', name: 'Cloud', members: ['e'], style: 'awsCloud', opacity: 20 },
+          ],
+        },
+      },
+    ),
+    view: ROOT_VIEW_ID,
+    icons: ['aws-cloud'],
   },
   {
     why: 'texts cut short, each with all it says: names, types, keywords, members, rows, columns, frames',
@@ -277,11 +340,19 @@ export const PICTURE_CASES: PictureCase[] = [
   inside.view = view
 }
 
-/** Every item of a piece with where it stands, groups gone through. */
-export function* itemsIn(items: readonly DisplayItem[], origin = at(0, 0), scale = 1): Generator<{ item: DisplayItem; x: (x: number) => number; y: (y: number) => number }> {
+type Seen = Pick<Box, 'x' | 'y'> & { right: number; bottom: number }
+const EVERYWHERE: Seen = { x: -Infinity, y: -Infinity, right: Infinity, bottom: Infinity }
+
+/** Every item of a piece with where on the plane it is seen, groups gone through: what a group cuts off, at its edge. */
+export function* itemsIn(items: readonly DisplayItem[], origin = at(0, 0), scale = 1, seen = EVERYWHERE): Generator<{ item: DisplayItem; x: (x: number) => number; y: (y: number) => number }> {
   for (const item of items) {
-    yield { item, x: (x) => origin.x + x * scale, y: (y) => origin.y + y * scale }
-    if (item.type === 'group') yield* itemsIn(item.items, at(origin.x + (item.at?.x ?? 0) * scale, origin.y + (item.at?.y ?? 0) * scale), scale * (item.scale ?? 1))
+    yield { item, x: (x) => Math.min(Math.max(origin.x + x * scale, seen.x), seen.right), y: (y) => Math.min(Math.max(origin.y + y * scale, seen.y), seen.bottom) }
+    if (item.type !== 'group') continue
+    const from = at(origin.x + (item.at?.x ?? 0) * scale, origin.y + (item.at?.y ?? 0) * scale)
+    const its = scale * (item.scale ?? 1)
+    const { clip } = item
+    const left = clip && { x: from.x + clip.x * its, y: from.y + clip.y * its, right: from.x + (clip.x + clip.width) * its, bottom: from.y + (clip.y + clip.height) * its }
+    yield* itemsIn(item.items, from, its, left ? { x: Math.max(seen.x, left.x), y: Math.max(seen.y, left.y), right: Math.min(seen.right, left.right), bottom: Math.min(seen.bottom, left.bottom) } : seen)
   }
 }
 
@@ -337,7 +408,7 @@ function faultsOf(piece: Piece): string[] {
     } else if (item.type === 'circle') {
       reach('a circle', x(item.cx - item.r), y(item.cy - item.r))
       reach('a circle', x(item.cx + item.r), y(item.cy + item.r))
-    }
+    } else if (item.type === 'group' && item.full !== undefined && !item.clip) faults.push(`${piece.id}: a text says it is cut off and is not`)
   }
   if (piece.rect && (!within(piece.box, piece.rect.x, piece.rect.y) || !within(piece.box, piece.rect.x + piece.rect.width, piece.rect.y + piece.rect.height))) faults.push(`${piece.id}: its rectangle is out of its room`)
   return faults

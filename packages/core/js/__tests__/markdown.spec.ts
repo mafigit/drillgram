@@ -5,7 +5,7 @@
 // where it matters which one it is. Nothing is left out: a text the two read differently is a fault.
 import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { saidLines, textBlocks } from '../../../../apps/web/src/lib/markdown'
+import { plainLines, textBlocks } from '../../../../apps/web/src/lib/markdown'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
@@ -19,7 +19,7 @@ beforeAll(async () => {
 
 /** Where the core reads a text otherwise than the web, if it does. */
 function otherwise(text: string): string | undefined {
-  const differs = firstDifference(core.textBlocks(text), textBlocks(text)) ?? firstDifference(core.plainLines(text), saidLines(text).map((line) => line.text))
+  const differs = firstDifference(core.textBlocks(text), textBlocks(text)) ?? firstDifference(core.plainLines(text), plainLines(text))
   return differs && `${JSON.stringify(text)}: ${differs}`
 }
 

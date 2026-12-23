@@ -39,7 +39,17 @@ function build(): Promise<{ script: string; style: string }> {
           enforce: 'pre',
           resolveId: (id: string) => (id === ENTRY ? `\0${ENTRY}` : undefined),
           load: (id: string) =>
-            id === `\0${ENTRY}` ? `import '@/assets/main.css'\nimport { cardFits, cardRoom } from '@/components/canvas/cardRoom'\nObject.assign(window, { cardFits, cardRoom })\n` : undefined,
+            id === `\0${ENTRY}`
+              ? [
+                  `import '@/assets/main.css'`,
+                  `import { cardFits, cardRoom } from '@/components/canvas/cardRoom'`,
+                  `import { renderMarkdown } from '@/lib/markdown'`,
+                  `import * as looks from '@/scene/cardText'`,
+                  `import { flow } from '@/scene/textFlow'`,
+                  `import { mayBreak } from '@/scene/lineBreaks'`,
+                  `Object.assign(window, { cardFits, cardRoom, renderMarkdown, looks, flow, mayBreak })`,
+                ].join('\n')
+              : undefined,
         },
       ],
       build: { write: false, assetsInlineLimit: () => true, cssCodeSplit: false, minify: false, rollupOptions: { input: ENTRY, output: { format: 'iife' } } },
@@ -79,6 +89,17 @@ export async function probePage(type: BrowserType): Promise<{ browser: Browser; 
         context.textRendering = 'geometricPrecision'
         context.font = role.weight + ' ' + role.size + 'px ' + FAMILY[role.family]
         return (text) => context.measureText(text).width
+      }
+      const inFont = document.createElement('canvas').getContext('2d')
+      inFont.textRendering = 'geometricPrecision'
+      const widths = new Map()
+      window.widthIn = (text, font) => {
+        const key = font + '|' + text
+        if (!widths.has(key)) {
+          inFont.font = font
+          widths.set(key, inFont.measureText(text).width)
+        }
+        return widths.get(key)
       }`,
   })
   return { browser, page }

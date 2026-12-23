@@ -412,7 +412,14 @@ test.describe('J123 a fit that reads', () => {
         await expect.poll(async () => (await editor.cardsShown(strip)).cut).toEqual([])
         const { inView, band, below } = await editor.cardsShown(strip)
         for (const name of shown) expect(inView, name).toContain(name)
-        if (inView.length < (await editor.cards.count())) await expect(notAll).toBeVisible()
+        if (inView.length < (await editor.cards.count())) {
+          await expect(notAll).toBeVisible()
+          // It takes the room the fit left it before it was there (canvas/fit.ts `SAID`): else the
+          // next fit, with it there, showed another part.
+          const [status, canvas] = [(await notAll.boundingBox())!, (await editor.canvas.boundingBox())!]
+          expect(Math.round(canvas.x + canvas.width - status.x)).toBe(239)
+          expect(Math.round(status.height) + 6).toBe(48)
+        }
         if (phone && below.length > 0) expect(band, `the band over the first card, with ${below.join(', ')} below`).toBeLessThanOrEqual(40)
       }
       // As it comes in, and fitted: on a phone the people and the box with parts they use first.

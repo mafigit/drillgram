@@ -10,6 +10,7 @@ import { newCardPlace } from '../../../../apps/web/src/components/canvas/cardPla
 import { resizedCard, takesSize } from '../../../../apps/web/src/components/canvas/cardResize'
 import type { Fits } from '../../../../apps/web/src/components/canvas/cardResize'
 import { deletionOf, deletionTitle, removalOf } from '../../../../apps/web/src/components/canvas/deletion'
+import { SAID } from '../../../../apps/web/src/components/canvas/fit'
 import type { FitRoom } from '../../../../apps/web/src/components/canvas/fit'
 import { keyPressed } from '../../../../apps/web/src/components/canvas/keys'
 import { labelBoxesOf } from '../../../../apps/web/src/components/canvas/labelBoxes'
@@ -59,7 +60,7 @@ const drawnAtOwnSize = ({ view, interaction, timing, sequence }: Parts) => Boole
 /** `fit` of CanvasControls.vue. */
 export function fitOf(parts: Parts, canvas: CanvasSize, room: SessionRoom) {
   const first = parts.cards.map(({ data }) => (data.kind === 'person' && !data.uml) || (data.opens === true && (data.parts ?? 0) > 0))
-  const all: FitRoom = { said: 48, ...room, framed: false, top: interactionNotation(parts.view) === 'umlSequence', focus: parts.boxes.filter((_, at) => first[at]), frames: parts.frames }
+  const all: FitRoom = { said: SAID, ...room, framed: false, top: interactionNotation(parts.view) === 'umlSequence', focus: parts.boxes.filter((_, at) => first[at]), frames: parts.frames }
   return viewShowing({ cards: parts.boxes, canvas, room: all, frames: parts.frames, labels: parts.labels, drawnAt: () => drawnAtOwnSize(parts) })
 }
 

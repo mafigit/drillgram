@@ -169,7 +169,7 @@ export class Rules {
       key: some({ width: near(200, 120), height: near(160, 240) }, 0.5),
       controls: some({ width: near(180, 60), height: near(100, 40) }, 0.5),
       above: some({ width: near(200, 80), height: near(150, 60) }, canvas.width < 640 ? 0.8 : 0.2),
-      said: oneOf(random, [undefined, 0, 48]),
+      said: oneOf(random, [undefined, { width: 0, height: 0 }, { width: 239, height: 48 }]),
       least: some(oneOf(random, [0.1, 0.2, 0.5, 1.2]), 0.15),
       maxZoom: some(oneOf(random, [0.4, 1, 2]), 0.2),
       top: random() < 0.3,

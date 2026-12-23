@@ -56,7 +56,7 @@ export function roomOf(random: Random): SessionRoom {
       key: some({ width: 210, height: 180 }, 0.5),
       controls: some({ width: 170, height: 96 }, 0.4),
       above: some({ width: 200, height: 150 }, 0.3),
-      said: some(0, 0.3),
+      said: some({ width: 0, height: 0 }, 0.3),
       least: some(0.1, 0.1),
     }),
   ) as SessionRoom

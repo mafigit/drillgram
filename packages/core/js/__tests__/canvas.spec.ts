@@ -10,7 +10,7 @@ import { placeBeside, placeDocked } from '../../../../apps/web/src/components/ca
 import { farLabels, litLabels } from '../../../../apps/web/src/components/canvas/farLabels'
 import { SMALLEST } from '../../../../apps/web/src/components/canvas/cardResize'
 import { SNAP_GRID } from '../../../../apps/web/src/session/places'
-import { MIN_ZOOM, MIN_ZOOM_NARROW, READABLE_ZOOM, TITLE_ROOM, TOOLBAR_HEIGHT } from '../../../../apps/web/src/components/canvas/fit'
+import { MIN_ZOOM, MIN_ZOOM_NARROW, READABLE_ZOOM, SAID, TITLE_ROOM, TOOLBAR_HEIGHT } from '../../../../apps/web/src/components/canvas/fit'
 import { loadCore } from '../index'
 import type { CanvasBox, Core } from '../index'
 import { CANVASES, Rules, bottomOf, labelBetween, randomSituation, seeded, vueFlow } from './canvasWorld'
@@ -62,7 +62,7 @@ const SEEDED = { 'a band over all': 160, 'a band over nothing': 2_100, 'a band o
 
 describe("the canvas's rules in the core (#119)", () => {
   it('has the reference\'s numbers', () => {
-    expect(core.canvas.constants()).toEqual({ titleRoom: TITLE_ROOM, toolbarHeight: TOOLBAR_HEIGHT, minZoom: MIN_ZOOM, minZoomNarrow: MIN_ZOOM_NARROW, maxZoom: 2, readableZoom: READABLE_ZOOM, zoomStep: 1.2, said: 48, grid: SNAP_GRID, smallest: SMALLEST })
+    expect(core.canvas.constants()).toEqual({ titleRoom: TITLE_ROOM, toolbarHeight: TOOLBAR_HEIGHT, minZoom: MIN_ZOOM, minZoomNarrow: MIN_ZOOM_NARROW, maxZoom: 2, readableZoom: READABLE_ZOOM, zoomStep: 1.2, said: SAID, grid: SNAP_GRID, smallest: SMALLEST })
     for (const width of [0, 320, 639, 639.5, 640, 1440]) expect(core.canvas.bottom(width), `${width}`).toEqual(bottomOf(width))
   })
 

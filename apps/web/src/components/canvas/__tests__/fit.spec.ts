@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import { FRAME } from '@drillgram/model'
-import { READABLE_ZOOM, placeFit } from '../fit'
+import { READABLE_ZOOM, SAID, placeFit } from '../fit'
 import type { Fit, FitRoom } from '../fit'
 import type { Box } from '../geometry'
 
@@ -248,7 +248,7 @@ describe('placeFit on a phone uses the free height (#82)', () => {
   const named = (name: string) => cards[example.findIndex(([n]) => n === name)]!
   const focus = ['Customer', 'Support Agent', 'Finance Analyst', 'Marketing Manager', 'Warehouse Worker', 'Web Shop', 'Order Management'].map(named)
   // The controls on a phone, above the toolbar ("Model views" over the zoom), and the status that says the rest is a drag away.
-  const room: FitRoom = { above: { width: 125, height: 169 }, said: 48, focus }
+  const room: FitRoom = { above: { width: 125, height: 169 }, said: SAID, focus }
   const STRIP = 130
 
   it('shows the people and the box with parts they use, the first of them right under the title', () => {
@@ -282,7 +282,7 @@ describe('placeFit on a phone uses the free height (#82)', () => {
     const at = [[550, 40], [1060, 40], [1400, 40], [1910, 40], [2420, 40], [40, 330], [550, 330], [1060, 330], [1740, 330], [2420, 330], [210, 620], [890, 620], [1570, 660], [550, 910], [890, 910], [1910, 620], [40, 910], [1230, 910], [1570, 950], [2080, 910], [720, 1200], [1060, 1200]] as const
     const laid = at.map(([x, y]) => ({ x, y, width: 220, height: 120 }))
     const people = laid.slice(0, 5)
-    const view = placeFit(laid, TALL, { above: { width: 125, height: 170 }, said: 48, focus: [...people, laid[6]!, laid[11]!] })
+    const view = placeFit(laid, TALL, { above: { width: 125, height: 170 }, said: SAID, focus: [...people, laid[6]!, laid[11]!] })
     const after = shown(laid, view)
     const onCanvas = after.filter((box) => rightOf(box) > 0 && box.x < TALL.width && bottomOf(box) > 0 && box.y < TALL.height)
     // Some room under the title, as the view stands in the middle of where it is as good: an eighth
@@ -299,11 +299,33 @@ describe('placeFit on a phone uses the free height (#82)', () => {
     const at = [[550, 40], [210, 1130], [-110, 620], [1220, 620], [1400, 910], [530, 1130], [210, 330], [890, 330], [550, 620], [210, 910], [550, 910], [890, 910]] as const
     const laid = at.map(([x, y]) => ({ x, y, width: 220, height: 120 }))
     const frame = { x: 170, y: 258, width: 980, height: 812 }
-    const view = placeFit(laid, PHONE, { above: { width: 260, height: 134 }, said: 48, focus: [laid[0]!, laid[3]!, laid[8]!], frames: [frame] }, [frame])
+    const view = placeFit(laid, PHONE, { above: { width: 260, height: 134 }, said: SAID, focus: [laid[0]!, laid[3]!, laid[8]!], frames: [frame] }, [frame])
     const [shownFrame] = shown([frame], view)
     expect(shownFrame!.width).toBeLessThanOrEqual(PHONE.width)
     expect(shownFrame!.x).toBeGreaterThanOrEqual(0)
     expect(rightOf(shownFrame!)).toBeLessThanOrEqual(PHONE.width)
+  })
+})
+
+// The status that says the rest is a drag away stands over the zoom buttons once a fit has shown a
+// part, and is wider than they are: the controls take another room then. The next fit by itself (the
+// lines are laid) knew that room only, and the view jumped a card's width a moment after it opened.
+describe('a fit of a part, before and after its status shows', () => {
+  const size = (width: number, height: number) => ({ width, height })
+  it.each([
+    ['a wide canvas', CANVAS, { controls: size(190, 60), minimap: MINIMAP, key: size(165, 100) }],
+    ['a phone', { width: 390, height: 760 }, { above: size(125, 169) }],
+  ])('shows the same part on %s', (_, canvas, room) => {
+    // Every other row begins a little further right: cards in columns stand as well in either room.
+    const cards = Array.from({ length: 400 }, (_, i) => card((i % 20) * 320 + (Math.floor(i / 20) % 2) * 60, Math.floor(i / 20) * 220))
+    const before = placeFit(cards, canvas, { ...room, said: SAID })
+    expect(before.whole).toBe(false)
+    // As they stand once it shows: as wide as the status, and that much higher.
+    const [name, controls] = Object.entries(room).find(([key]) => key === 'controls' || key === 'above')!
+    const grown = size(Math.max(controls.width, SAID.width), controls.height + SAID.height)
+    expect(placeFit(cards, canvas, { ...room, [name]: grown })).toEqual(before)
+    // The narrower room they have without it is another view: or this would say nothing.
+    expect(placeFit(cards, canvas, { ...room, said: size(0, SAID.height) })).not.toEqual(before)
   })
 })
 
@@ -313,7 +335,7 @@ describe('placeFit on a phone uses the free height (#82)', () => {
 // timed: how often a card is asked where it stands, and how many views are measured to the end.
 describe('a fit of a large diagram', () => {
   const PHONE = { width: 390, height: 760 }
-  const room: FitRoom = { minimap: MINIMAP, key: { width: 205, height: 200 }, controls: { width: 190, height: 220 }, said: 48 }
+  const room: FitRoom = { minimap: MINIMAP, key: { width: 205, height: 200 }, controls: { width: 190, height: 220 }, said: SAID }
   /** Cards in rows, no two in line, that count how often they are asked where they stand. */
   const counting = (count: number) => {
     const asked = { times: 0 }

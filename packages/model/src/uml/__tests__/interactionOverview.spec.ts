@@ -28,6 +28,7 @@ import {
   validateWorkspace,
   xmiFormat,
   viewOfInteraction,
+  viewToOpen,
 } from '../../index'
 import { xmiProblems } from '../testing/xmiSchema'
 import type { Diagram, DiagramElement, Interaction, Relationship, UmlConnection, Workspace, WorkspaceEvent } from '../../index'
@@ -97,6 +98,7 @@ describe('opening a node of an interaction overview (J116)', () => {
     const use = boxNamed(ws, 'Refunding').id
     expect(interactionViewOf(ws, use)).toBe(refundView)
     expect(drillDown(ws, process, use)).toEqual({ workspace: ws, viewId: refundView })
+    expect(viewToOpen(ws, process, use)).toBe(refundView)
     expect(applyEvent(ws, { type: 'interactionOpened', view: process, object: use, name: 'Refunding' })).toBe(ws)
   })
 
@@ -118,6 +120,7 @@ describe('opening a node of an interaction overview (J116)', () => {
     expect(interactionViewOf(ws, use)).toBeUndefined()
     // Nothing to open until it has its interaction: not the view inside the box.
     expect(drillDown(ws, process, use)).toBeUndefined()
+    expect(viewToOpen(ws, process, use)).toBeUndefined()
     const event: WorkspaceEvent = { type: 'interactionOpened', view: process, object: use, name: 'Checkout' }
     const opened = applyEvent(ws, event)
     const made = opened.views.at(-1)!

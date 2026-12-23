@@ -57,6 +57,7 @@ import {
   setObjectIcons,
   validateWorkspace,
   viewTitle,
+  viewToOpen,
   viewsOf,
   viewToDiagram,
 } from '../workspace'
@@ -246,6 +247,8 @@ describe('addObject on a view inside an object', () => {
 function open(ws: Workspace, fromViewId: string, objectId: string) {
   const opened = drillDown(ws, fromViewId, objectId)
   if (!opened) throw new Error(`${objectId} cannot be opened from ${fromViewId}`)
+  // Which view it is is said without making it.
+  expect(viewToOpen(ws, fromViewId, objectId)).toBe(opened.viewId)
   return opened
 }
 
@@ -312,6 +315,8 @@ describe('drillDown', () => {
     const ws = overview()
     expect(drillDown(ws, ROOT_VIEW_ID, 'Nope')).toBeUndefined()
     expect(drillDown(ws, 'nope', 'OnlineShop')).toBeUndefined()
+    expect(viewToOpen(ws, ROOT_VIEW_ID, 'Nope')).toBeUndefined()
+    expect(viewToOpen(ws, 'nope', 'OnlineShop')).toBeUndefined()
   })
 })
 

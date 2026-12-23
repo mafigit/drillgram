@@ -186,8 +186,8 @@ describe("the core's file", () => {
 })
 
 describe("the model's reducer", () => {
-  // What applies or says a change in TypeScript (packages/model's events.ts and history.ts).
-  const REDUCER = ['applyEvent', 'describeEvent', 'changeWords', 'record', 'replay', 'replayFrom', 'parseHistory', 'changeEntry', 'commentEntry', 'moveEntry', 'restoreEntry', 'solution', 'openView']
+  // What applies or says a change in TypeScript (packages/model's events.ts and history.ts), and what makes or fills a view.
+  const REDUCER = ['applyEvent', 'describeEvent', 'changeWords', 'record', 'replay', 'replayFrom', 'parseHistory', 'changeEntry', 'commentEntry', 'moveEntry', 'restoreEntry', 'solution', 'openView', 'syncView', 'ensureViewInside', 'drillDown']
 
   // docs/agents/core.md, "What still asks the model's reducer": this list only gets shorter.
   it('is asked by these alone: with the log on the core, a page is to need none of it', () => {

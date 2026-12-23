@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { getNodesBounds, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import { markList } from './cameraMarks'
 import type { CameraMarks } from './cameraMarks'
+import { minimapScale } from './gesture'
+import { useCanvasSurface, viewOf } from './surface'
 
 // The camera marks (J73) on the minimap: a number where each one looks, big while M is pressed.
 // Drawn inside the minimap's picture, which is in the diagram's own measures: sizes are scaled
@@ -15,22 +16,11 @@ const props = defineProps<{
   height: number
 }>()
 
-const { viewport, getNodes } = useVueFlow()
-const store = useVueFlowStore()
-const { nodeLookup } = store
-const { dimensions } = storeToRefs(store)
-
-/** Diagram units per px of the minimap, as Vue Flow's MiniMap works it out. */
-const scale = computed(() => {
-  const { x, y, zoom } = viewport.value
-  const seen = { x: -x / zoom, y: -y / zoom, width: dimensions.value.width / zoom, height: dimensions.value.height / zoom }
-  const cards = getNodesBounds(getNodes.value.filter((node) => !node.hidden), { nodeLookup })
-  const left = Math.min(seen.x, cards.x)
-  const top = Math.min(seen.y, cards.y)
-  const right = Math.max(seen.x + seen.width, cards.x + cards.width)
-  const bottom = Math.max(seen.y + seen.height, cards.y + cards.height)
-  return Math.max((right - left) / props.width, (bottom - top) / props.height)
-})
+const surface = useCanvasSurface()
+const camera = viewOf(surface)
+const cards = computed(() => surface.getNodes.value.filter((node) => !node.hidden).map(({ position, width, height }) => ({ ...position, width: Number(width ?? 0), height: Number(height ?? 0) })))
+/** Diagram units per px of the minimap. */
+const scale = computed(() => minimapScale(cards.value, camera.value, surface.dimensions.value, { width: props.width, height: props.height }))
 
 const shown = computed(() => markList(props.marks))
 </script>

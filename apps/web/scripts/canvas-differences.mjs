@@ -72,7 +72,6 @@ export const KNOWN = [
 
   // In the canvas that paints it.
   ['painter', 'The line under a link stands 1 px nearer to it: Chromium takes no offset for it in an SVG', (one) => ground(one) && one.pixels <= 130 && inView(one, 'links in Markdown')],
-  ['painter', '"Nothing inside … yet" and "Convert to Drillgram shape" are the page\'s own, which it does not have yet', (one) => (painted(one) && one.of === 'nothing' && ['cards kept as drawn', 'inside-Box4'].some((name) => inView(one, name))) || (one.what === 'only today' && (one.by === '14 px' || (inView(one, 'cards kept as drawn') && one.by === '11 px')))],
 
   // Not a difference: a corner of HTML's border and one of an SVG's stroke are the same arc, but not
   // the same shade at each pixel.
@@ -88,7 +87,6 @@ export const KNOWN = [
   ['picture', 'A note does not say its kind', (one) => heard(one, 'says') && one.was === `${one.is}Softwaresystem`],
   ['picture', 'A control node says its name in words too, not as its label alone', (one) => heard(one, 'says') && one.was === '' && one.thing === `card ${one.is}: says`],
   ['picture', 'Rows a card has no room for at all are not in its picture', (one) => (heard(one, 'list Columns') || heard(one, 'list Operations')) && one.is === ''],
-  ['painter', '"Convert to Drillgram shape" is the page\'s own, which it does not have yet', (one) => heard(one, 'button') && one.was === `Convert to Drillgram shape / ${one.is}`],
 ]
 
 /** The differences no name is for, and the names nothing differs by; each difference counts for the first name it fits. */

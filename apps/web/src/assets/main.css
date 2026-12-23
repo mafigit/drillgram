@@ -857,7 +857,7 @@
 }
 
 /* So does a line (J37): the same ring around it, and the line itself drawn thicker. */
-:is(.vue-flow__edge, .canvas-line):focus-visible {
+:is(.vue-flow__edge, .canvas-line, .canvas-message, .canvas-part):focus-visible {
   outline: calc(2px / var(--zoom, 1)) solid var(--foreground);
   outline-offset: calc(2px / var(--zoom, 1));
 }
@@ -888,9 +888,19 @@
     opacity: 0.35;
   }
 
+  /* A flow drawn as a sequence that is played: the step that is on stays, the others step back. */
+  &:is([data-of='message'], [data-of='lifeline']).is-faded {
+    opacity: 0.2;
+  }
+
   &.is-chosen:not([data-colour]) > path:first-of-type {
     stroke: var(--foreground);
   }
+}
+
+/* Chromium rings what of an SVG was pressed as well: only the keyboard's focus is seen. */
+:is(.canvas-line, .canvas-message):focus:not(:focus-visible) {
+  outline: none;
 }
 
 /* What stands over that painting (canvas/CanvasThings.vue): the cards and lines a press, the keyboard
@@ -948,11 +958,16 @@
   }
 
   .card-text,
-  .card-text * {
+  .card-text :not(pre:focus, pre:focus *) {
     color: transparent;
     background: none;
     border-color: transparent;
     text-decoration-color: transparent;
+  }
+
+  /* A block of code wider than the card scrolls with the keyboard: then it is seen itself, over its picture. */
+  .card-text pre:focus {
+    color: var(--ink, var(--muted-foreground));
   }
 
   .card-text input {
@@ -983,7 +998,7 @@
   }
 }
 
-.canvas-line {
+:is(.canvas-line, .canvas-message) {
   pointer-events: none;
 
   &:not(.is-held) * {
@@ -995,6 +1010,8 @@
   fill: none;
   stroke: transparent;
   stroke-width: 20;
+  /* A corner in a point would reach far, and the ring of the focus with it. */
+  stroke-linejoin: round;
   pointer-events: stroke;
 }
 
@@ -1006,6 +1023,51 @@
 
 .canvas-label-words {
   font-size: 12px;
+}
+
+/* What of a sequence and a timing diagram is pressed: a message by its line and its words, a fragment
+   by its operator, a constraint and a state change where they are painted. Seen is what is chosen. */
+.canvas-message {
+  cursor: pointer;
+
+  &[aria-pressed='true'] .canvas-label-hit {
+    stroke: var(--ring);
+    stroke-width: 2;
+  }
+}
+
+/* Drawn over a message that is chosen, or the step that is on, in the colour of the words. */
+.canvas-message-on {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+
+  [data-current] > & {
+    stroke-width: 2.5;
+  }
+}
+
+.canvas-part {
+  position: absolute;
+  pointer-events: auto;
+
+  &.is-stateChange {
+    border-radius: 50%;
+  }
+
+  &.is-stateChange[aria-pressed='true'] {
+    background: var(--ring);
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 40%, transparent);
+  }
+
+  &.is-constraint[aria-pressed='true'] {
+    outline: 2px solid var(--ring);
+    border-radius: 2px;
+  }
+}
+
+.is-picked:has(> .is-fragment) {
+  box-shadow: 0 0 0 1.5px var(--ring);
 }
 
 /* The connectors of a selected card flow (canvas/ConnectionEdge.vue): dots run along the line

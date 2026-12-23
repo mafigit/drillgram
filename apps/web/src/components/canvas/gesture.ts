@@ -9,6 +9,7 @@ import type { View } from './fit'
 // checked beside Vue Flow's own on seeded turns and hands (js/__tests__/canvasInput.spec.ts).
 
 type Room = { width: number; height: number }
+type Box = Point & Room
 
 /** How far the view moves for a px of the wheel (`pan-on-scroll-speed`). */
 const PAN_SPEED = 0.5
@@ -112,4 +113,33 @@ export function touched(camera: View, before: Hand | undefined, what: 'down' | '
   if (alone && !moved(from!.at, alone)) return kept(now, from)
   const to = held(camera, now, limits)
   return { camera: to, hand: { fingers: now, camera: to } }
+}
+
+/**
+ * How many px of the diagram a px of the minimap is, as Vue Flow's has it: it shows the cards and the
+ * part of the diagram on the canvas, whichever reaches further.
+ */
+export function minimapScale(cards: readonly Box[], camera: View, canvas: Room, map: Room): number {
+  const shown = onMinimap(cards, camera, canvas)
+  return Math.max(shown.width / map.width, shown.height / map.height)
+}
+
+/** What the minimap shows of the diagram: the cards, and the part on the canvas. */
+export function onMinimap(cards: readonly Box[], camera: View, canvas: Room): Box {
+  const seen = { x: -camera.x / camera.zoom, y: -camera.y / camera.zoom, width: canvas.width / camera.zoom, height: canvas.height / camera.zoom }
+  if (cards.length === 0) return seen
+  let [left, top, right, bottom] = [seen.x, seen.y, seen.x + seen.width, seen.y + seen.height]
+  for (const { x, y, width, height } of cards) {
+    left = Math.min(left, x)
+    top = Math.min(top, y)
+    right = Math.max(right, x + width)
+    bottom = Math.max(bottom, y + height)
+  }
+  return { x: left, y: top, width: right - left, height: bottom - top }
+}
+
+/** The camera after a drag of `by` px of the minimap, one step of the pointer: the part on the canvas goes with it. */
+export function minimapDragged(camera: View, by: Point, scale: number): View {
+  const far = scale * camera.zoom
+  return { x: camera.x - by.x * far, y: camera.y - by.y * far, zoom: camera.zoom }
 }

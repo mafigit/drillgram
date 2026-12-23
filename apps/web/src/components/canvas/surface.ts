@@ -15,6 +15,7 @@ export interface Placed {
   width?: unknown
   height?: unknown
   hidden?: boolean
+  selected?: boolean
   data?: unknown
 }
 
@@ -25,6 +26,7 @@ export interface CanvasSurface {
   transform: Readonly<Ref<readonly [number, number, number]>>
   dimensions: Readonly<Ref<{ width: number; height: number }>>
   minZoom: Readonly<Ref<number>>
+  maxZoom: Readonly<Ref<number>>
   getNodes: Readonly<Ref<readonly Placed[]>>
   getNode(id: string): Placed | undefined
   setViewport(view: View): Promise<unknown>
@@ -54,8 +56,8 @@ export function useCanvasSurface(): CanvasSurface {
   const own = ownSurface()
   if (own) return own
   const { zoomIn, zoomOut, fitView, setViewport, getNode, getNodes, setCenter } = useVueFlow()
-  const { transform, dimensions, vueFlowRef, minZoom } = storeToRefs(useVueFlowStore())
-  return { root: vueFlowRef, transform, dimensions, minZoom, getNodes, getNode, setViewport, setCenter, zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), fitView }
+  const { transform, dimensions, vueFlowRef, minZoom, maxZoom } = storeToRefs(useVueFlowStore())
+  return { root: vueFlowRef, transform, dimensions, minZoom, maxZoom, getNodes, getNode, setViewport, setCenter, zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), fitView }
 }
 
 /** The camera of a canvas as a view. */

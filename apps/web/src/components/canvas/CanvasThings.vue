@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue'
-import { EllipsisIcon, LightbulbIcon, ScrollTextIcon } from '@lucide/vue'
+import { computed, inject, ref, useId } from 'vue'
+import { EllipsisIcon, LightbulbIcon, ScrollTextIcon, ShapesIcon } from '@lucide/vue'
 import { FRAME } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import type { Box, Piece } from '../../scene/picture'
 import CardMenu from './CardMenu.vue'
 import { cardMenu } from './cardMenu'
 import type { Handle, HandleOf } from './handles'
-import { openSignOf, signsOf, wordsOf } from './pieceWords'
+import { openSignOf, runsOf, signsOf, wordsOf } from './pieceWords'
 import { CANVAS_ACTIONS, CANVAS_DECISIONS, CANVAS_HINTS, hintsLabel } from './types'
 import type { ObjectNode } from './types'
 import { writtenLook, writtenOn } from './writtenText'
@@ -27,6 +27,10 @@ const props = defineProps<{
   nodes: ReadonlyMap<string, ObjectNode>
   /** The lines that are chosen. */
   chosen: ReadonlySet<string>
+  /** What else is chosen, by its piece's id: a line to the frame, a part of a sequence or a timing diagram. */
+  picked?: string
+  /** The step of a flow that is on, by its piece's id. */
+  current?: string
   /** The id of what a screen reader is told of the keys on a card. */
   keys: string
   /** What the frame of an opened box says while nothing is inside. */
@@ -61,6 +65,34 @@ const lines = computed(() =>
     return [{ id: id!, piece, handle, d: course.d, ...(label && 'said' in label && { label }) }]
   }),
 )
+// What a sequence and a timing diagram are made of: under their messages, the messages, over them.
+const TEST_IDS: Partial<Record<Piece['of'], string>> = { fragment: 'interaction-fragment', constraint: 'time-constraint', timeline: 'timeline', axis: 'time-axis', stateChange: 'state-change', event: 'event-occurrence' }
+const parts = (...of: Piece['of'][]) =>
+  held(...of).map(({ piece, handle }) => {
+    const [rect, runs] = [piece.rect ?? piece.box, runsOf(piece)]
+    // Pressed is a fragment by its operator, in its corner, another all over; its words are the button's.
+    const operator = piece.of === 'fragment' ? runs.filter(({ part }) => part === 'operator') : runs
+    const button = handle.role !== 'button' ? undefined : piece.of !== 'fragment' ? rect : { ...rect, width: operator[0]!.box.x + operator[0]!.box.width + 12 - rect.x, height: 20 }
+    return { piece, handle, rect, button, runs: button ? runs.filter((run) => !operator.includes(run)) : runs, own: operator }
+  })
+const under = computed(() => parts('fragment', 'timeline', 'constraint', 'axis'))
+const after = computed(() => parts('stateChange', 'event'))
+const messages = computed(() =>
+  held('message').flatMap(({ piece, handle }) => {
+    const course = piece.items.find((item) => item.type === 'path')
+    // A flow's, a timing diagram's (which has no direction), a sequence diagram's.
+    const testId = piece.data?.kind === undefined ? 'sequence-message' : piece.data.direction === undefined ? 'timing-message' : 'interaction-message'
+    const words = runsOf(piece)[0]?.box
+    // Around its words, for the ring of one that is chosen.
+    const label = words && { said: runsOf(piece)[0]!.said, box: words, around: { x: words.x - 6, y: words.y - 2, width: words.width + 12, height: words.height + 4 } }
+    return course ? [{ piece, handle, testId, d: course.d, dash: course.dash, head: course.end?.head, label }] : []
+  }),
+)
+/** The arrowheads of a message that is chosen, or on: closed or open, in ids of this canvas. */
+const marks = `${useId()}-on`
+const HEADS = { closed: '-5,-4 0,0 -5,4 -5,-4', open: '-5,-4 0,0 -5,4' }
+/** What a button that is no card and no line is: a stop of Tab of its own, which says whether it is chosen. */
+const pressed = (piece: Piece, { role, label, pointer }: Handle) => ({ role, 'aria-label': label, ...(role === 'button' && { tabindex: 0, 'aria-pressed': props.picked === piece.id }), ...(pointer && { 'data-pick': piece.id }) })
 const groups = computed(() => held('group').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, at: titleOf(piece) }] : [])))
 const frames = computed(() => held('frame', 'enclosing').flatMap(({ piece, handle }) => (piece.rect ? [{ piece, handle, rect: piece.rect, words: wordsOf(piece).map((block) => ('said' in block ? block.said : '')).join(' ') }] : [])))
 
@@ -72,6 +104,9 @@ function writtenOf(id: string, { of }: Piece) {
   if (!written.has(data)) written.set(data, { look: writtenLook(data, of === 'note'), text: writtenOn(data, of === 'note') })
   return written.get(data)
 }
+
+/** A block of code the focus has left stands as it is painted, also where it was still on its way. */
+const unscrolled = ({ target }: Event) => target !== document.activeElement && (target as Element).scrollTo(0, 0)
 
 /** Where a frame's name is painted, with its kind under it. */
 function titleOf(piece: Piece): Box {
@@ -98,7 +133,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
   <!-- The frames say their names; the opened box's takes the focus while nothing is inside. -->
   <div v-for="{ piece, handle: is, rect, words } in frames" :key="piece.id" class="absolute" :class="piece.of === 'frame' && 'canvas-frame'" :data-testid="piece.of === 'frame' ? 'boundary' : 'enclosing'" :tabindex="piece.of === 'frame' ? -1 : undefined" v-bind="said(is, '')" :style="boxed(rect)">
     <p class="canvas-words" :data-testid="piece.of === 'frame' ? 'boundary-name' : 'enclosing-name'">{{ words }}</p>
-    <p v-if="piece.of === 'frame' && empty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: px(FRAME.top), left: px(FRAME.side), right: px(FRAME.side) }">{{ empty }}</p>
+    <p v-if="piece.of === 'frame' && empty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: px(FRAME.top + 2), left: px(FRAME.side), right: px(FRAME.side) }">{{ empty }}</p>
   </div>
   <!-- The lines before the cards, as Vue Flow has them: a card lies over a line. -->
   <svg class="absolute top-0 left-0 overflow-visible" width="1" height="1">
@@ -110,6 +145,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
       :class="{ selected: chosen.has(id), 'is-held': is.pointer }"
       v-bind="{ ...said(is, 'line-keys'), ...dataOf(piece) }"
       :data-id="piece.of === 'line' ? id : undefined"
+      :data-pick="piece.of === 'frameLine' && is.pointer ? piece.id : undefined"
       :data-testid="piece.of === 'line' ? 'relationship' : 'boundary-relationship'"
     >
       <path class="canvas-line-hit" :d="d" />
@@ -153,7 +189,7 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
         </ul>
         <!-- What is written on it, as the page writes it anywhere, in its own place: a link lies over its painted words. -->
         <template v-else-if="'written' in block">
-          <div v-for="one in [writtenOf(id, piece)]" :key="block.written" class="canvas-words canvas-text" :class="one?.look" :style="boxed(block.seen ?? block.box, rect)">
+          <div v-for="one in [writtenOf(id, piece)]" :key="block.written" class="canvas-words canvas-text" :class="one?.look" :style="{ ...boxed(block.seen ?? block.box, rect), ...(piece.data?.fill && { '--ink': 'var(--note-ink)' }) }" @focusout="unscrolled" @scroll.capture="unscrolled">
             <p v-if="one?.text && 'constraint' in one.text" data-testid="constraint-text" class="absolute font-mono whitespace-pre-wrap" :style="boxed(block.box, block.seen ?? block.box)">{{ one.text.constraint }}</p>
             <!-- eslint-disable-next-line vue/no-v-html -- made safe by renderMarkdown -->
             <div v-else-if="one?.text && 'html' in one.text" class="card-text absolute" :style="boxed(block.box, block.seen ?? block.box)" v-html="one.text.html" />
@@ -162,6 +198,10 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
         <p v-else class="canvas-words" :title="block.whole && block.said" :style="boxed(block.box, rect)">{{ block.said }}</p>
       </template>
       <button v-if="opens !== undefined" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :aria-label="opens" :title="opens" @click="actions?.open(id)" />
+      <Button v-if="nodes.get(id)?.data.svg" variant="outline" size="xs" class="card-convert absolute top-full left-1/2 z-10 mt-[5px] -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm" :title="actions?.frozenWhy?.value ?? (actions?.locked.value ? 'Unlock the diagram to convert it' : 'Make it a shape of ours: pick which')" :disabled="actions?.locked.value" @click.stop="actions?.changeKind(id)" @dblclick.stop>
+        <ShapesIcon aria-hidden="true" />
+        Convert to Drillgram shape
+      </Button>
       <button v-if="decisions?.get(id)" type="button" class="decision-badge absolute -top-5.5 left-1 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium whitespace-nowrap shadow-xs" :title="`Decisions about ${piece.name}: why it is so`" @click.stop="actions?.showDecisions(id)">
         <ScrollTextIcon class="size-3" aria-hidden="true" />{{ decisions.get(id) }} {{ decisions.get(id) === 1 ? 'decision' : 'decisions' }}
       </button>
@@ -177,4 +217,48 @@ const cornerOf = (id: string) => document.querySelector(`.canvas-card[data-id="$
       </div>
     </div>
   </div>
+  <!-- A sequence and a timing diagram, over the cards. Of a fragment its operator is pressed: what it stands around is not under it. -->
+  <div v-for="{ piece, handle: is, rect, button, runs, own } in under" :key="piece.id" class="absolute" :class="picked === piece.id && 'is-picked'" :data-testid="TEST_IDS[piece.of]" v-bind="dataOf(piece)" :style="boxed(rect)">
+    <button v-if="button" type="button" class="canvas-part" :class="`is-${piece.of}`" v-bind="pressed(piece, is)" :style="boxed(button, rect)">
+      <span v-for="(run, i) in own" :key="i" class="canvas-words whitespace-nowrap" :style="boxed(run.box, button)">{{ run.said }}</span>
+    </button>
+    <p v-for="(run, i) in runs" :key="i" class="canvas-words whitespace-nowrap" :style="boxed(run.box, rect)">{{ run.said }}</p>
+  </div>
+  <svg v-if="messages.length > 0" class="absolute top-0 left-0 overflow-visible" width="1" height="1">
+    <defs>
+      <!-- The arrowheads of the painting (export/itemElement.ts), as large on a line drawn thicker. -->
+      <marker v-for="(points, head) in HEADS" :id="`${marks}-${head}`" :key="head" viewBox="-10 -10 20 20" markerWidth="24" markerHeight="24" markerUnits="userSpaceOnUse" orient="auto" refX="0" refY="0">
+        <polyline :points="points" stroke="var(--foreground)" :fill="head === 'closed' ? 'var(--foreground)' : 'none'" stroke-linecap="round" stroke-linejoin="round" />
+      </marker>
+    </defs>
+    <g
+      v-for="{ piece, handle: is, testId, d, dash, head, label } in messages"
+      :key="piece.id"
+      v-memo="[piece, is.role, picked === piece.id, current === piece.id]"
+      class="canvas-message"
+      :class="{ 'is-held': is.pointer }"
+      v-bind="{ ...pressed(piece, is), ...dataOf(piece) }"
+      :data-testid="testId"
+      :data-current="current === piece.id || undefined"
+    >
+      <path class="canvas-line-hit" :d="d" />
+      <path v-if="picked === piece.id || current === piece.id" class="canvas-message-on" :d="d" :stroke-dasharray="dash" :marker-end="head && `url(#${marks}-${head})`" />
+      <template v-if="label">
+        <rect class="canvas-label-hit" v-bind="label.around" rx="4" />
+        <text class="canvas-label-words" :x="label.box.x" :y="label.box.y + label.box.height * 0.75" :textLength="label.box.width" lengthAdjust="spacingAndGlyphs">{{ label.said }}</text>
+      </template>
+    </g>
+  </svg>
+  <component
+    :is="is.role === 'button' ? 'button' : 'div'"
+    v-for="{ piece, handle: is, rect } in after"
+    :key="piece.id"
+    :type="is.role === 'button' ? 'button' : undefined"
+    class="absolute"
+    :class="is.role === 'button' && `canvas-part is-${piece.of}`"
+    v-bind="{ ...pressed(piece, is), ...dataOf(piece) }"
+    :role="is.role === 'button' ? undefined : is.role"
+    :data-testid="TEST_IDS[piece.of]"
+    :style="boxed(rect)"
+  />
 </template>

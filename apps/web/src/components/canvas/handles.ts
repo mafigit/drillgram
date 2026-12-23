@@ -23,7 +23,7 @@ export interface Handle {
 /** Which pieces have one, and what. */
 export type HandleOf = (piece: Piece) => Handle | undefined
 
-/** For reading a diagram, as Vue Flow's canvas has them: a card, a line, the frames and the names of groups. */
+/** For reading a diagram, as Vue Flow's canvas has them: a card, a line, the frames, the names of groups, and what a sequence and a timing diagram are made of. */
 export const handleToRead: HandleOf = ({ of, name, data }) => {
   switch (of) {
     case 'card':
@@ -34,11 +34,21 @@ export const handleToRead: HandleOf = ({ of, name, data }) => {
       // One lifted from inside its cards is changed there: read, and no button.
       return data?.lifted === undefined ? { role: 'button', label: name, tab: true, pointer: true } : { role: 'img', label: name, pointer: true }
     case 'frameLine':
-      return { role: 'img', label: name, pointer: true }
+    case 'event':
+      return { role: 'img', label: name, ...(of === 'frameLine' && { pointer: true }) }
+    case 'message':
+      // A step of a flow drawn as a sequence is a line of the flow: its words in the list beside it are what is pressed.
+      return data?.kind === undefined ? { role: 'img', label: name } : { role: 'button', label: name, tab: true, pointer: true }
+    case 'fragment':
+    case 'constraint':
+    case 'stateChange':
+      return { role: 'button', label: name, tab: true, pointer: true }
     case 'group':
       return { role: 'button', label: name, tab: true, pointer: true }
     case 'frame':
     case 'enclosing':
+    case 'timeline':
+    case 'axis':
       return {}
     default:
       return undefined

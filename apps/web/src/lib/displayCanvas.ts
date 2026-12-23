@@ -7,3 +7,5 @@ import { defineAsyncComponent } from 'vue'
  * elsewhere, the bundler sees too late that nothing wants the file, and ships it.
  */
 export const DisplayCanvas = import.meta.env.VITE_DISPLAY_CANVAS === '1' ? defineAsyncComponent(() => import('../components/canvas/DisplayCanvas.vue')) : undefined
+/** The minimap that stands on it. */
+export const CanvasMinimap = import.meta.env.VITE_DISPLAY_CANVAS === '1' ? defineAsyncComponent(() => import('../components/canvas/CanvasMinimap.vue')) : undefined

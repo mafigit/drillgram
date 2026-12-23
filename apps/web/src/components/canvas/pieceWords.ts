@@ -144,6 +144,10 @@ export function wordsOf(piece: Piece): SaidBlock[] {
   return unnamed ? [{ box: rect, part: 'title', said: name }, ...said] : said
 }
 
+/** The words of a piece as they are painted, each run on its own: the guards of a fragment, the states of a timeline, the times of an axis. */
+export const runsOf = ({ items }: Piece): { box: Box; part?: Part; said: string }[] =>
+  linesOf(items, undefined).flatMap((line) => (isWritten(line) ? [] : [{ box: line.box, ...(line.part && { part: line.part }), said: line.item.full ?? line.item.text }]))
+
 /** A picture on a card: an icon by its name, or what a tooltip says of it alone. */
 export interface SaidSign {
   name?: string

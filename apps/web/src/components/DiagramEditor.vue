@@ -145,7 +145,7 @@ import { MAX_ZOOM } from './canvas/camera'
 import CanvasPanel from './canvas/CanvasPanel.vue'
 import { MIN_ZOOM, MIN_ZOOM_NARROW } from './canvas/fit'
 import { PagePicture, pageDraws } from './canvas/livePicture'
-import { DisplayCanvas } from '../lib/displayCanvas'
+import { CanvasMinimap, DisplayCanvas } from '../lib/displayCanvas'
 import { namedInteractions } from './canvas/interactionNodes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -183,6 +183,7 @@ import TagForm from './TagForm.vue'
 import { useTagLens } from '../composables/useTagLens'
 import { hiddenOf, tagColour } from '../scene/reader'
 import { linesOfView } from '../scene/lines'
+import type { Piece } from '../scene/picture'
 import { cardsOfView } from '../scene/cards'
 import { boundaryLinesOf, frameLinesOf, frameRouteRequestOf, outsideOf } from '../scene/frameLines'
 import { boundaryOf, courseOf as courseAlong, enclosureOf, framedOf, groupFramesOf, linesInside as linesInsideOf, tethersOf } from '../scene/frames'
@@ -4249,6 +4250,26 @@ if (painting) {
   )
 }
 
+/** What of the picture is chosen beside the cards and the lines, by its piece's id, and what a flow that is played has on and stepping back. */
+const paintedMarks = computed(() => {
+  const item = interactionSelected.value ?? timingSelected.value
+  const frameLine = boundaryLinks.value.find((link) => frameLabelId(link.key) === chosenLine.value)
+  const chosen = item ? `${item.type}:${item.id}` : frameLine && `frameLine:${frameLine.key}`
+  const played = sequence.value ? playedLine.value : undefined
+  const [steps, on] = [view.value.flow?.steps ?? [], playing.value]
+  return {
+    chosen,
+    current: played && `message:${steps[on!]!.id}`,
+    faded: new Set(played ? [...steps.filter((_, at) => at !== on).map(({ id }) => `message:${id}`), ...sequence.value!.lifelines.filter(({ id }) => id !== played.from && id !== played.to).map(({ id }) => `lifeline:${id}`)] : []),
+  }
+})
+/** A piece of the picture is pressed that is no card and no line of the view. */
+function pickPiece({ id, of, thing }: Piece) {
+  if (of === 'frameLine') chooseFrameLine(id.slice('frameLine:'.length))
+  else if (thing !== undefined && (of === 'stateChange' || of === 'constraint' || (of === 'message' && timingLaid.value))) selectTimingItem({ type: of, id: thing })
+  else if (thing !== undefined && (of === 'fragment' || of === 'message')) selectInteractionItem({ type: of, id: thing })
+}
+
 /**
  * What the key lists (J92, scene/key.ts): every colour, shape, icon and line on the diagram, each
  * once. The canvas and the export draw the same list (export/key.ts); an agent reads it (`read_diagram`).
@@ -4697,7 +4718,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <!-- Vue Flow, or the canvas that paints the view's picture, which takes of all this the cards and the zoom. -->
         <component
           :is="painted ? DisplayCanvas : VueFlow"
-          v-bind="painting ? { picture: painting, handle: handleToRead, icon: iconPictures.url, empty: frameEmpty && boundary ? nothingInside : undefined, onGroupPress: selectGroup } : {}"
+          v-bind="painting ? { picture: painting, handle: handleToRead, icon: iconPictures.url, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, onGroupPress: selectGroup, onPick: pickPiece } : {}"
           v-model:nodes="nodes"
           :edges="edges"
           :node-types="nodeTypes"
@@ -4733,8 +4754,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                moves the view, the wheel over it zooms. Not on an empty diagram, not on a phone
                (no room) nor under 500 px high (a phone held sideways: a quarter of the canvas, J158), and
                it makes room for the history, which opens in the same corner. -->
-          <MiniMap
-            v-if="minimapShown && !painted"
+          <component
+            :is="painted ? CanvasMinimap : MiniMap"
+            v-if="minimapShown"
             position="top-right"
             aria-label="Minimap"
             class="canvas-minimap max-sm:hidden [@media(max-height:499px)]:hidden"
@@ -4770,7 +4792,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               />
               <MinimapMarks v-if="card.id === nodes.at(-1)?.id" :marks="cameraMarks" :lit="marksLit" :width="180" :height="120" />
             </template>
-          </MiniMap>
+          </component>
           <!-- The title and, beside it, the views of this box: in one row, so that the panel
                stays as low as the title and covers no card. The title shows the box only (the
                tab says which view, as the heading does to a screen reader): it is as wide on

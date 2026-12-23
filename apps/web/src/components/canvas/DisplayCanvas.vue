@@ -44,6 +44,8 @@ const props = defineProps<{
   empty?: string
   minZoom: number
   maxZoom: number
+  /** What of the pieces that are no card and no line of the view is chosen (a message, a line to the frame), and of a flow that is played: the step that is on, what steps back. By the pieces' ids. */
+  marks?: { chosen?: string; current?: string; faded: ReadonlySet<string> }
   /** The URL of an icon's picture. */
   icon: (name: string) => string | undefined
 }>()
@@ -55,6 +57,8 @@ const emit = defineEmits<{
   nodeContextMenu: [on: { event: MouseEvent; node: ObjectNode }]
   /** The name of a frame around cards was pressed. */
   groupPress: [id: string, also: boolean]
+  /** What is chosen by a press or a key and is no card and no line of the view. */
+  pick: [piece: Piece]
 }>()
 defineOptions({ inheritAttrs: false })
 
@@ -162,16 +166,17 @@ const fadedCards = inject(CANVAS_FADED)
 const focusedLine = ref<string>()
 const linesThat = (is: (edge: ConnectionEdge) => unknown) => new Set(props.edges.filter(is).map(({ id }) => id))
 const chosen = computed(() => linesThat((edge) => edge.selected))
+const given = (id?: string) => (id === undefined ? [] : [id])
 function mark() {
   const lines = (ids: Iterable<string>) => [...ids].map((id) => `line:${id}`)
   // Under a perspective the picture has them faded already.
   const drawnFaded = new Set(things.value.flatMap(({ id, faded }) => (faded ? [id] : [])))
-  painter?.mark('is-faded', new Set([...[...(fadedCards?.value ?? [])].map((id) => `card:${id}`).filter((id) => !drawnFaded.has(id)), ...lines(linesThat((edge) => String(edge.class).split(' ').includes('faded')))]))
-  painter?.mark('is-chosen', new Set(lines(chosen.value)))
+  painter?.mark('is-faded', new Set([...[...(fadedCards?.value ?? [])].map((id) => `card:${id}`).filter((id) => !drawnFaded.has(id)), ...lines(linesThat((edge) => String(edge.class).split(' ').includes('faded'))), ...(props.marks?.faded ?? [])]))
+  painter?.mark('is-chosen', new Set([...lines(chosen.value), ...given(props.marks?.chosen)]))
   painter?.mark('is-flowing', new Set(lines(linesThat((edge) => edge.data?.flowing))))
   painter?.mark('is-focused', new Set(focusedLine.value === undefined ? [] : lines([focusedLine.value])))
 }
-watch([() => props.edges, () => fadedCards?.value, focusedLine, things], mark, { flush: 'post' })
+watch([() => props.edges, () => props.marks, () => fadedCards?.value, focusedLine, things], mark, { flush: 'post' })
 useResizeObserver(root, measured)
 watch(() => props.picture.edition.value, paint, { flush: 'post' })
 watch([camera, dimensions], look, { flush: 'post' })
@@ -227,6 +232,7 @@ provideSurface({
   transform: computed(() => [camera.value.x, camera.value.y, camera.value.zoom] as const),
   dimensions,
   minZoom: computed(() => props.minZoom),
+  maxZoom: computed(() => props.maxZoom),
   ownZoom: true,
   getNodes: computed(() => props.nodes),
   getNode: (one) => byId.value.get(one),
@@ -256,13 +262,21 @@ function letGo() {
 const cardIn = (event: Event) => (event.target as Element).closest<HTMLElement>('.canvas-card')
 const lineIn = (event: Event) => (event.target as Element).closest(LINE_SELECTOR)?.getAttribute('data-id') ?? undefined
 
+/** The piece an event is on that is chosen by itself: neither a card nor a line of the view. */
+function pickIn(event: Event): Piece | undefined {
+  const id = (event.target as Element).closest('[data-pick]')?.getAttribute('data-pick')
+  return id ? things.value.find((piece) => piece.id === id) : undefined
+}
+
 function onClick(event: MouseEvent) {
   const card = cardIn(event)?.dataset.id
   const line = lineIn(event)
+  const pick = pickIn(event)
   if (card !== undefined) {
     selectCard(card, adds(event))
     if (secondTap(event)) openByPress(event)
   } else if (line !== undefined) emit('edgesChange', [{ type: 'select', id: line, selected: true }])
+  else if (pick) emit('pick', pick)
   else {
     letGo()
     emit('paneClick', event)
@@ -292,12 +306,16 @@ function secondTap(event: MouseEvent): boolean {
 function onContextMenu(event: MouseEvent) {
   const node = byId.value.get(cardIn(event)?.dataset.id ?? '')
   if (node) emit('nodeContextMenu', { event, node })
-  else if (lineIn(event) === undefined) emit('paneContextMenu', event)
+  else if (lineIn(event) === undefined && !pickIn(event)) emit('paneContextMenu', event)
 }
 /** Enter and Space select what has the focus, Escape lets it go; the editor's own keys come before (useCanvasKeys.ts) and after. */
 function onKey(event: KeyboardEvent) {
   const on = event.target as HTMLElement
-  const [card, line] = [cardIn(event), lineIn(event)]
+  const [card, line, pick] = [cardIn(event), lineIn(event), pickIn(event)]
+  if (pick && ['Enter', ' '].includes(event.key)) {
+    event.preventDefault()
+    emit('pick', pick)
+  }
   if (!['Enter', ' ', 'Escape'].includes(event.key) || (card !== on && !on.matches(LINE_SELECTOR))) return
   const wanted = event.key !== 'Escape'
   if (card) {
@@ -306,19 +324,20 @@ function onKey(event: KeyboardEvent) {
   } else if (line !== undefined) emit('edgesChange', [{ type: 'select', id: line, selected: wanted }])
   if (!wanted) on.blur()
 }
-/** A card out of sight comes to the middle as the keyboard comes to it. */
+/** A card or a part of a diagram out of sight comes to the middle as the keyboard comes to it. */
 function onFocusIn(event: FocusEvent) {
   const card = cardIn(event)
   focusedLine.value = lineIn(event)
   sizeFocus()
-  if (!card || card !== event.target || !card.matches(':focus-visible')) return
-  const node = byId.value.get(card.dataset.id!)
-  if (!node) return
-  const [width, height] = [Number(node.width ?? 0), Number(node.height ?? 0)]
+  const on = event.target as Element
+  if ((card && card !== on) || !on.matches(':focus-visible')) return
+  const node = byId.value.get(card?.dataset.id ?? '')
+  const box = node ? { ...node.position, width: Number(node.width ?? 0), height: Number(node.height ?? 0) } : pickIn(event)?.box
+  if (!box) return
   const { x, y, zoom } = camera.value
-  const [left, top] = [node.position.x * zoom + x, node.position.y * zoom + y]
-  if (left < dimensions.value.width && left + width * zoom > 0 && top < dimensions.value.height && top + height * zoom > 0) return
-  void go(centred({ x: node.position.x + width / 2, y: node.position.y + height / 2 }, zoom, dimensions.value))
+  const [left, top] = [box.x * zoom + x, box.y * zoom + y]
+  if (left < dimensions.value.width && left + box.width * zoom > 0 && top < dimensions.value.height && top + box.height * zoom > 0) return
+  void go(centred({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, zoom, dimensions.value))
 }
 
 // The wheel, the mouse and fingers. What is painted takes no pointer: it comes and goes as the view
@@ -404,7 +423,7 @@ useEventListener(pane, ['touchend', 'touchcancel'], (event: TouchEvent) => hands
           <g ref="host" />
         </svg>
         <div ref="over">
-          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :keys="`${id}-keys`" :empty="empty" @group="(id, also) => emit('groupPress', id, also)" />
+          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :chosen="chosen" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" @group="(id, also) => emit('groupPress', id, also)" />
         </div>
       </div>
     </div>

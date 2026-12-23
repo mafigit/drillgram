@@ -77,7 +77,8 @@ console.log(`${chosen.length} views with ${known.size} kinds of things and the $
  */
 const textsOf = () => {
   const painting = document.querySelector('[data-testid=painting]')
-  const root = painting ?? document.querySelector('.vue-flow__viewport')
+  // Over the painting lie what is the page's own, and what a screen reader reads, which is not seen.
+  const root = document.querySelector('.canvas-camera') ?? document.querySelector('.vue-flow__viewport')
   const origin = document.querySelector('[role=application]').getBoundingClientRect()
   const found = []
   // As it is painted: the same colour is said in more than one way.
@@ -94,7 +95,7 @@ const textsOf = () => {
     if (!element || element === root) return { left: -1e6, top: -1e6, right: 1e6, bottom: 1e6 }
     if (rooms.has(element)) return rooms.get(element)
     let room = roomOf(element.parentElement)
-    if ((painting && element.tagName === 'svg') || (!painting && getComputedStyle(element).overflowX !== 'visible')) {
+    if (getComputedStyle(element).overflowX !== 'visible') {
       const { left, top, right, bottom } = element.getBoundingClientRect()
       room = { left: Math.max(room.left, left), top: Math.max(room.top, top), right: Math.min(room.right, right), bottom: Math.min(room.bottom, bottom) }
     }
@@ -107,7 +108,7 @@ const textsOf = () => {
     const element = node.parentElement
     if (node.data.trim() === '' || element.closest('title, style, .sr-only, [hidden]') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
     const { fontSize, fontWeight, fontStyle, color, fill } = getComputedStyle(element)
-    const look = { size: parseFloat(fontSize), weight: fontWeight, slant: fontStyle, colour: rgb(painting ? fill : color) }
+    const look = { size: parseFloat(fontSize), weight: fontWeight, slant: fontStyle, colour: rgb(element instanceof SVGElement ? fill : color) }
     const room = roomOf(element)
     const piece = painting && element.closest('[data-piece]')
     const whose = piece ? { of: piece.dataset.of, part: element.closest('[data-part]')?.dataset.part ?? '' } : {}

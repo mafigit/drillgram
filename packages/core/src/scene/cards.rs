@@ -250,7 +250,9 @@ pub(crate) fn code_of(technology: Option<&str>) -> (&'static str, Option<&'stati
     let text = crate::js::trim(technology.unwrap_or(""));
     let mut by_length: Vec<_> = CODE_LANGUAGES.iter().collect();
     // A stable sort, as JavaScript's: languages of one length keep their order.
-    by_length.sort_by_key(|l| std::cmp::Reverse(crate::js::length(l.0)));
+    crate::js::sort_by(&mut by_length, |a, b| {
+        crate::js::length(b.0).cmp(&crate::js::length(a.0))
+    });
     let found = by_length
         .into_iter()
         .find(|(name, _, _)| text == *name || text.starts_with(&format!("{name} ")));
@@ -407,7 +409,7 @@ pub fn cards_of_view(
                 })
         };
         if !held.is_empty() {
-            held.sort_by(|a, b| {
+            crate::js::sort_by(&mut held, |a, b| {
                 let (pa, pb) = (at(&a.id), at(&b.id));
                 compare(pa.y - pb.y).then_with(|| compare(pa.x - pb.x))
             });
@@ -544,7 +546,8 @@ pub fn cards_of_view(
     }
     // The containers first, so the picture draws what is in them over them.
     if !nesting.is_empty() {
-        cards.sort_by_key(|card| crate::nesting::depth_in(&nesting, &card.id));
+        let depth = |card: &ViewCard| crate::nesting::depth_in(&nesting, &card.id);
+        crate::js::sort_by(&mut cards, |a, b| depth(a).cmp(&depth(b)));
     }
     Ok(cards)
 }

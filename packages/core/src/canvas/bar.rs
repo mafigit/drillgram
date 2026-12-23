@@ -63,7 +63,7 @@ fn steps_on_canvas(middle: f64, low: f64, high: f64, most: f64) -> Vec<(f64, f64
 
 /// `stepsOf`: the steps of these ranges, each once, the smallest first.
 fn steps_of(mut ranges: Vec<(f64, f64)>) -> impl Iterator<Item = f64> {
-    ranges.sort_by(|a, b| a.0.total_cmp(&b.0));
+    crate::js::sort_by(&mut ranges, |a, b| a.0.total_cmp(&b.0));
     let mut next = 0.0;
     ranges.into_iter().flat_map(move |(from, to)| {
         let first = js_max(from, next);
@@ -148,7 +148,7 @@ pub fn place_beside(o: &Beside) -> Option<Point> {
         }
     }
     // A stable sort, as the browser's: of two as dear, the one tried first.
-    places.sort_by(|a, b| a.1.total_cmp(&b.1));
+    crate::js::sort_by(&mut places, |a, b| a.1.total_cmp(&b.1));
     let mut over_labels = None;
     for (at, _) in places {
         let bar = around(at, size);

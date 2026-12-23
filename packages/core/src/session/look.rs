@@ -214,7 +214,8 @@ pub(super) fn shown_of(
     if shown.len() > 1 {
         let nesting = crate::nesting::nested_cards(ws, view);
         if !nesting.is_empty() {
-            shown.sort_by_key(|id| crate::nesting::depth_in(&nesting, id));
+            let depth = |id: &str| crate::nesting::depth_in(&nesting, id);
+            crate::js::sort_by(&mut shown, |a, b| depth(a).cmp(&depth(b)));
         }
     }
     shown.into_iter().map(str::to_string).collect()

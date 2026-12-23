@@ -647,7 +647,7 @@ fn credits_of(scene: &Scene, drawing: &Drawing) -> Vec<String> {
         .iter()
         .filter_map(|name| Some((name, &custom.get(name)?.credit)))
         .collect();
-    named.sort_by(|(a, _), (b, _)| crate::js::utf16_cmp(a, b));
+    crate::js::sort_by(&mut named, |(a, _), (b, _)| crate::js::utf16_cmp(a, b));
     named
         .into_iter()
         .map(|(name, credit)| format!("{name}: {credit}"))

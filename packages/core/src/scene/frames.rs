@@ -719,7 +719,7 @@ pub fn group_frames_of(view: &View, boxes: &CardBoxes, notes: &HashSet<String>) 
             })
         })
         .collect();
-    frames.sort_by_key(|f| f.depth);
+    crate::js::sort_by(&mut frames, |a, b| a.depth.cmp(&b.depth));
     frames
 }
 

@@ -91,7 +91,8 @@ fn ring_steps(ring: i64) -> Vec<(i64, i64)> {
             steps.extend([(-ring, i), (ring, i)]);
         }
     }
-    steps.sort_by_key(|(x, y)| (x * x + y * y, *y, *x));
+    let far = |(x, y): &(i64, i64)| (x * x + y * y, *y, *x);
+    js::sort_by(&mut steps, |a, b| far(a).cmp(&far(b)));
     steps
 }
 
@@ -309,7 +310,7 @@ pub(crate) fn beside_their_cards(
                 )
             })
             .collect();
-        row.sort_by(|(a, a_at), (b, b_at)| {
+        js::sort_by(&mut row, |(a, a_at), (b, b_at)| {
             let first = a_at.partial_cmp(b_at).expect("no place is NaN");
             first.then_with(|| js::utf16_cmp(&a.id, &b.id))
         });

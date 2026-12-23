@@ -532,7 +532,7 @@ pub fn interaction_layout(
         }
     }
     // `sort` with `a.depth - b.depth || a.top - b.top`: stable, NaN as equal.
-    bars.sort_by(|a, b| {
+    crate::js::sort_by(&mut bars, |a, b| {
         a.depth.cmp(&b.depth).then_with(|| {
             (a.top - b.top)
                 .partial_cmp(&0.0)

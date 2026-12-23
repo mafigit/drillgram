@@ -286,7 +286,7 @@ fn beside_line(pieces: &[Rect], size: Size, tie: f64, at: Point, clear: f64) -> 
         }
     }
     // A stable sort, as the browser's: of two as near, the one tried first.
-    places.sort_by(|a, b| a.0.total_cmp(&b.0));
+    crate::js::sort_by(&mut places, |a, b| a.0.total_cmp(&b.0));
     places.into_iter().map(|(_, place)| place).collect()
 }
 

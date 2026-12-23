@@ -350,7 +350,7 @@ pub(crate) fn diagram_of_view(ws: &Workspace, view: &View) -> Result<Value, Faul
         found
     };
     let mut sorted: Vec<&crate::model::ViewGroup> = groups.iter().collect();
-    sorted.sort_by_key(|g| depth(g));
+    crate::js::sort_by(&mut sorted, |a, b| depth(a).cmp(&depth(b)));
     let frames: Vec<Value> = sorted
         .into_iter()
         .map(|group| {

@@ -206,7 +206,7 @@ pub fn place_form(o: &Form) -> Point {
         }
         y += step;
     }
-    places.sort_by(|a, b| a.0.total_cmp(&b.0));
+    crate::js::sort_by(&mut places, |a, b| a.0.total_cmp(&b.0));
     let nearest = places.iter().map(|(_, p)| *p);
     nearest
         .clone()

@@ -90,7 +90,9 @@ pub fn gaps_for(card: &Rect, others: &[Rect]) -> Vec<Guide> {
         let mut run: Vec<(bool, (f64, f64))> = std::iter::once((true, way.along(card)))
             .chain(others.iter().filter(in_band).map(|b| (false, way.along(b))))
             .collect();
-        run.sort_by(|(_, a), (_, b)| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
+        crate::js::sort_by(&mut run, |(_, a), (_, b)| {
+            a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal)
+        });
         let gap = |i: usize| run[i + 1].1.0 - run[i].1.1;
         let at = run.iter().position(|(own, _)| *own).unwrap_or(0);
         let left = at.checked_sub(1);

@@ -57,6 +57,23 @@ test.describe('Harness', () => {
     await expect.poll(() => consoleErrors.length).toBeGreaterThan(0)
   })
 
+  // A dialog the app fetches ahead of time (AgentConnectionDialog.vue) is cut off as the page is left:
+  // WebKit then says that its style sheet did not load, and the app's loader reports that (J191).
+  test('a style sheet cut off as the page is left is no error of it, one that fails while it stays is', async ({ page, consoleErrors }) => {
+    await page.route((url) => url.pathname === '/plain', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Plain</p>' }))
+    const failed = (address: string) => `Unable to preload CSS for ${address}`
+    await page.goto('/plain')
+    const here = failed(new URL('/assets/Dialog.css', page.url()).href)
+    const others = failed('https://example.com/Dialog.css')
+    await page.evaluate((words) => addEventListener('beforeunload', () => words.forEach((said) => console.error(new Error(said)))), [here, others])
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
+    expect(consoleErrors).toEqual([expect.stringContaining(others)])
+
+    await page.evaluate((said) => console.error(new Error(said)), here)
+    await expect.poll(() => consoleErrors.length).toBe(2)
+  })
+
   test('animations and transitions are off', async ({ page, editor }) => {
     await editor.open()
 

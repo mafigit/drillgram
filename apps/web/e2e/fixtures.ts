@@ -32,6 +32,13 @@ const LEAVING = 'drillgram-tests: the page is being left'
  */
 const REFUSED = /^Fetch API cannot load (\S+) due to access control checks\.$/
 
+/**
+ * The app's loader on a style sheet that did not come, of a dialog fetched ahead of time. Cut off as
+ * the page is left, WebKit says so while it is still there (J191): none of its errors then, as a
+ * read refused is none.
+ */
+const NO_STYLES = /^(?:Error: )?Unable to preload CSS for (\S+)$/
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /**
@@ -222,9 +229,9 @@ export const test = base.extend<Fixtures>({
     const collect = (text: string) => {
       if (!NOT_AN_ERROR.some((notice) => text.includes(notice))) errors.push(text)
     }
-    const leftBehind = (error: Error) => {
-      // Playwright cuts WebKit's words at the colon of the address: the stack holds them whole.
-      const read = REFUSED.exec(error.stack?.split('\n')[0] ?? '')?.[1]
+    /** Whether the words, their first line, are of something of our own cut off as the page was left. */
+    const leftBehind = (words: RegExp, said = '') => {
+      const read = words.exec(said.split('\n')[0]!)?.[1]
       return leaving && read !== undefined && URL.canParse(read) && new URL(read).origin === new URL(page.url()).origin
     }
     await page.addInitScript((leavingNow) => addEventListener('beforeunload', () => console.debug(leavingNow)), LEAVING)
@@ -232,10 +239,11 @@ export const test = base.extend<Fixtures>({
     page.on('domcontentloaded', () => (leaving = false))
     page.on('console', (message) => {
       if (message.type() === 'debug' && message.text() === LEAVING) leaving = true
-      if (message.type() === 'error') collect(message.text())
+      if (message.type() === 'error' && !leftBehind(NO_STYLES, message.text())) collect(message.text())
     })
     page.on('pageerror', (error) => {
-      if (!leftBehind(error)) collect(error.message)
+      // Playwright cuts WebKit's words at the colon of the address: the stack holds them whole.
+      if (!leftBehind(REFUSED, error.stack)) collect(error.message)
     })
     await use(errors)
   },

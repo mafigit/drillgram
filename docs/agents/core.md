@@ -268,7 +268,9 @@ ask it is 891 kB (291). The landscape worker is 103 kB without it, 338 with the 
    deployments, SysML views and sequences, a few each. Where the corpus has too few
    starts of a kind, the test makes them with the model's own events (`framedBy`: frames, one
    inside another). Workspaces of more than 300 boxes are no start: a frame over hundreds of
-   cards takes the reference a tenth of a second per step.
+   cards took the reference a tenth of a second per step ([no longer](#what-a-change-costs-119)).
+   `js/__tests__/groups.spec.ts` plays drawn views full of frames (`groupWorld.ts`), where many
+   changes make a frame come over a card, and counts that they do.
    `js/__tests__/words.spec.ts` compares what each change of the corpus did in words
    (`src/describe.rs`: `describeEvent`, `deletedText`), and any stretch of the logs its chains make.
 5. `js/__tests__/ratchet.spec.ts`: `notPorted.json` is exactly the kinds of `EVENT_KINDS` the
@@ -860,6 +862,13 @@ alike, so that a change to one is made to both:
   one that is another now, or that shows a box, is inside a box, or has a box around one of these
   that is another now. What makes frames depend on something else has to be added to
   `framed_as_before` and to the model's `framedAsBefore`.
+- On such a view a frame of a group that is where it was has only the cards asked after it that are
+  elsewhere, new or no longer in it (`Framed`, the model's `comeIntoFrames`), and the frames are
+  worked out once for each place the cards have. Whether a card stands in a frame is asked from the
+  card (`Nesting`, `framesAround`), after the look at where it is. A card looking for a place out of
+  a frame looks at what is beside its row. Every frame was worked out for each of them before, and
+  held against every card: with 30 frames around 300 boxes one box added took the model some 25 ms,
+  now 1, and a history of 689 changes 3.5 s to open, now 0.13 (the core 1.5 s and 0.2).
 - What a pass needs of the whole workspace (the ports by their boxes, the views before) is made once
   for all views.
 - A copy of a workspace copies no box, line or view: `Workspace` holds each as a `Shared<T>`
@@ -881,8 +890,9 @@ plain change on a workspace and on one four times as large, and fail where that 
 four times the work. A new search or pass through all boxes, lines or views calls `did`. So do the
 fit of a view (`canvas/fit.rs`), the places of the cards an import brings (`place_each`, which finds
 the cards near a place by cells of the plane, as the model does) and the questions of the reader of
-XMI (`Tree::step`), each with a test of its own beside it (`assert_grows_along`). For the model and
-the web app V8 counts ([verification](verification.md)).
+XMI (`Tree::step`), each with a test of its own beside it (`assert_grows_along`), and so
+does a view full of frames (`frames.rs`, the model's `manyGroups.spec.ts`). For the model and the
+web app V8 counts ([verification](verification.md)).
 `a_change_copies_only_what_it_changes` there makes the same changes and counts the parts that are
 other ones in memory afterwards: 12 at most.
 

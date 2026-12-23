@@ -63,7 +63,6 @@ import {
   boxesAround,
   moveTargets,
   kindChangeProblem,
-  connectable,
   exampleNamed,
   groupable,
   breadcrumb,
@@ -271,6 +270,7 @@ import { LINE_DASHES } from './canvas/lineStyles'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
 import { bringDiagram as bringDiagramOf, bringDrawio as bringDrawioOf, bringExcalidraw as bringExcalidrawOf, bringPlantUml as bringPlantUmlOf, bringSysml as bringSysmlOf, bringXmi as bringXmiOf } from '../session/imports'
+import { connectTargets as connectTargetsOf, lineDrawn } from '../session/connect'
 import { cardUnderNote, draggedCards, droppedCards, linedUp, notesAlong, resizing, sameSizes } from '../session/drag'
 import type { Held, Placed, Resizing } from '../session/drag'
 import type { Importing } from '../session/imports'
@@ -744,23 +744,6 @@ function addStep(connection: string, text: string, technology: string, reverse: 
   // The ends that came onto the flow with it are brought into sight.
   const came = Object.keys(view.value.positions).filter((id) => !before.has(id))
   if (came.length > 0) added.value = { id: came.at(-1)!, whole: true }
-}
-
-/**
- * A connection drawn on a flow from one card to another: the connection of the model between
- * them is picked for the next step (back, as a reply, when it runs the other way). Connections
- * are made on the diagrams of the model.
- */
-function pickStep(from: string, to: string) {
-  const along = flowSteppable(workspace.value, viewId.value)
-  const forward = along.find((c) => c.from === from && c.to === to)
-  const back = forward ? undefined : along.find((c) => c.from === to && c.to === from)
-  const found = forward ?? back
-  if (!found) {
-    showError(`"${objectName(from)}" and "${objectName(to)}" are not connected. A step goes along a connection: connect them on a diagram of the model first.`)
-    return
-  }
-  void flowSteps.value?.pick(found.id, back !== undefined)
 }
 
 /** The step being played, by its place in the order; none while the flow is not played. */
@@ -1648,26 +1631,15 @@ watch(labelling, (id) => {
   newSysmlLine.value = sysmlLineFormOf(id === null ? undefined : workspace.value.model.connections.find((c) => c.id === id)?.sysml)
 })
 
-function onConnect(connection: Connection) {
-  // On a flow a drawn line picks the connection for the next step (J13).
-  if (flowView.value) {
-    if (connection.source !== connection.target) pickStep(connection.source, connection.target)
-    return
-  }
-  // On a sequence diagram (J107), a communication diagram (J112) and a timing diagram (J115) a drawn line picks the lifelines of the next message.
-  if (interactionView.value || communicationView.value || timingView.value) {
-    void interactionPanel.value?.pick(connection.source, connection.target)
-    return
-  }
-  // Refused: say why at once, a drag that ends in nothing looks like a fault.
-  if (!connectable(workspace.value, viewId.value, connection.source, connection.target)) {
-    if (framed.value && connection.source !== connection.target) {
-      showError('Cards outside the frame are connected on a diagram they are on, not here.')
-    }
-    return
-  }
+/** A line drawn from one card to another, or to itself: what it makes is session/connect.ts's. */
+function onConnect({ source, target }: Pick<Connection, 'source' | 'target'>) {
+  const { event, step, message, refused } = lineDrawn(opened(), source, target)
+  if (refused) showError(refused)
+  if (step) void flowSteps.value?.pick(step.connection, step.back)
+  if (message) void interactionPanel.value?.pick(message.from, message.to)
+  if (!event) return
   const before = view.value.connections.length
-  dispatch({ type: 'connected', view: viewId.value, from: connection.source, to: connection.target })
+  dispatch(event)
   if (view.value.connections.length === before) return
   labelling.value = view.value.connections.at(-1) ?? null
   newLabel.value = ''
@@ -1683,15 +1655,11 @@ const connectFrom = computed(() => {
   const id = connectingFrom.value
   return id === undefined ? undefined : { id, name: objectName(id) }
 })
-const connectTargets = computed(() =>
-  nodes.value
-    .filter((node) => node.type === 'object' && node.id !== connectingFrom.value && !isStickyNote(node.data))
-    .map((node) => ({ id: node.id, name: (node.data as { name: string }).name, kind: (node.data as { kind: ElementKind }).kind })),
-)
+const connectTargets = computed(() => connectTargetsOf(nodes.value, connectingFrom.value))
 function connectTo(to: string) {
   const from = connectingFrom.value
   connectingFrom.value = undefined
-  if (from !== undefined) onConnect({ source: from, target: to, sourceHandle: null, targetHandle: null })
+  if (from !== undefined) onConnect({ source: from, target: to })
   if (labelling.value !== null) void typeAheadIntoLabel()
 }
 

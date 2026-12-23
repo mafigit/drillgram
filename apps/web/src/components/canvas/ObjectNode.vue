@@ -25,6 +25,7 @@ import { useIconPictures } from '../../composables/useIconPictures'
 import { codeBadge, isAbstractCode } from './codeLanguages'
 import { KEY_SIGN } from './columns'
 import { leastSize, takesSize } from './cardResize'
+import { isOutOf, mayEndOn } from './connect'
 import { cardFits } from './cardRoom'
 import { floatingPanels, toolsBelow } from './formPlace'
 import { KIND_ICON, cardType } from './kinds'
@@ -99,15 +100,14 @@ watch(connection, (now) => {
     leftOwn.value = false
     return
   }
-  const { x, y } = now.fromNode.internals.positionAbsolute
-  const [width, height] = [now.fromNode.measured.width ?? CARD.width, now.fromNode.measured.height ?? CARD.height]
-  const out = now.to.x < x - 8 || now.to.x > x + width + 8 || now.to.y < y - 8 || now.to.y > y + height + 8
-  if (out) leftOwn.value = true
+  const { internals, measured } = now.fromNode
+  const card = { ...internals.positionAbsolute, width: measured.width ?? CARD.width, height: measured.height ?? CARD.height }
+  if (isOutOf(card, now.to)) leftOwn.value = true
 })
 /** Whether a connection may end where it is: on this card itself only once it has left it. */
-const mayEnd = (made: { source: string; target: string }) => made.source !== made.target || leftOwn.value
+const mayEnd = (made: { source: string; target: string }) => mayEndOn(made.source, made.target, leftOwn.value)
 /** While a connection is being drawn, the whole card of every other object takes the drop, and of its own once it has left it. */
-const takesDrop = computed(() => connection.value.inProgress && (connection.value.fromNode.id !== props.id || leftOwn.value))
+const takesDrop = computed(() => connection.value.inProgress && mayEndOn(connection.value.fromNode.id, props.id, leftOwn.value))
 
 // How a card is laid out: the name in the middle, the object's icons
 // left of it, the description under it and, on the last line, what kind of thing it is. Nothing

@@ -1110,9 +1110,20 @@ export function fitsOnView(
   objectId: string,
   position: Point,
 ): boolean {
+  return fittingOnView(ws, viewId, objectId)(position)
+}
+
+/** `fitsOnView` for many places of one card: what no place changes is looked up once. */
+export function fittingOnView(ws: Workspace, viewId: string, objectId: string): (position: Point) => boolean {
   const view = findView(ws, viewId)
+  if (!view) return () => false
+  if (stuckTo(view, objectId) !== undefined) return () => true
   // A part in its owner's card on an interconnection view (SysML 4/10) is in neither's way.
-  return view !== undefined && (stuckTo(view, objectId) !== undefined || isFreeOf(view, position, cardSize(view, objectId), new Set([objectId, ...nestedWith(ws, view, objectId)])))
+  const except = new Set([objectId, ...nestedWith(ws, view, objectId)])
+  const size = cardSize(view, objectId)
+  // A note stuck on a card is in nobody's way.
+  const others = Object.entries(view.positions).flatMap(([id, at]) => (except.has(id) || stuckTo(view, id) !== undefined ? [] : [{ at, size: cardSize(view, id) }]))
+  return (position) => others.every((other) => apart(position, size, other.at, other.size))
 }
 
 /** The size of an object's card on a view: what the view stores for it, else `CARD`. */

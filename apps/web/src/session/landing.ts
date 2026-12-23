@@ -1,4 +1,4 @@
-import { enclosingStaysClear, fitsOnView, groupFramesStayClear, stickyNotes } from '@drillgram/model'
+import { enclosingStaysClear, fittingOnView, groupFramesStayClear, stickyNotes } from '@drillgram/model'
 import type { Point, Size, WorkspaceEvent } from '@drillgram/model'
 import { nearestPlace } from '../components/canvas/blockPlace'
 import type { Box } from '../components/canvas/geometry'
@@ -6,7 +6,7 @@ import { FRAME_CARD } from '../scene/frameLines'
 import { framedOf } from '../scene/frames'
 import { ENCLOSURE_CARD, aroundTheFrame } from './arrange'
 import type { ArrangeContext } from './arrange'
-import { SNAP_GRID, attachedOf, cardsAround, frameStaysClear, linesAmong, onTheGrid } from './places'
+import { SNAP_GRID, attachedOf, cardsAround, frameClearWith, linesAmong, onTheGrid } from './places'
 
 // Where a card a person drags lands (#105): plain functions of the open view, what it draws and the
 // platform's engine, as the editor drags (J174), so that a session with no page, a native app among
@@ -68,13 +68,15 @@ export function landingPlace(ctx: LandingContext, objectId: string, wanted: Poin
   const place = bestPlace(ctx, objectId, wanted)
   const inside = framedOf(workspace, view.id)?.isInside(objectId) ?? false
   const notes = stickyNotes(workspace)
+  // Asked of many places where the first is none: what no place changes is worked out once.
+  const frameClear = inside ? frameClearWith(opened, objectId) : () => true
   const clear = (at: Point) =>
-    (!inside || frameStaysClear(opened, objectId, at)) &&
+    frameClear(at) &&
     (!alone || groupFramesStayClear(view, { [objectId]: at }, notes)) &&
     (!alone || enclosingStaysClear(workspace, view.id, { [objectId]: at }))
   if (clear(place)) return place
-  const fits = (at: Point) => fitsOnView(workspace, view.id, objectId, at) && clear(at)
-  return nearestPlace(wanted, SNAP_GRID, fits) ?? { ...view.positions[objectId]! }
+  const free = fittingOnView(workspace, view.id, objectId)
+  return nearestPlace(wanted, SNAP_GRID, (at) => free(at) && clear(at)) ?? { ...view.positions[objectId]! }
 }
 
 /**

@@ -126,35 +126,44 @@ export function droppedPlace(opened: Opened, engine: LayoutEngine | undefined, m
  * outside while the frame around it is not.
  */
 export function frameStaysClear(opened: Opened, objectId: string, place: Point, size?: Size): boolean {
+  return frameClearWith(opened, objectId, size)(place)
+}
+
+/** `frameStaysClear` for many places of one card: what no place changes is worked out once. */
+export function frameClearWith(opened: Opened, objectId: string, size?: Size): (place: Point) => boolean {
   const { workspace, view } = opened
   const framed = framedOf(workspace, view.id)
-  if (!framed) return true
+  if (!framed) return () => true
   const { isInside, sizes } = framed
   const onFrame = new Set(framePorts(workspace, view.id))
   const attached = attachedOf(opened)
-  const all = Object.entries(view.positions).map(([id, p]) => ({
-    id,
-    ...(id === objectId ? place : p),
-    ...(id === objectId && size ? size : cardSize(view, id)),
-  }))
+  const all = Object.entries(view.positions).map(([id, p]) => ({ id, ...p, ...(id === objectId && size ? size : cardSize(view, id)) }))
   // A card not here yet is a new part (`placeSeen`).
-  const fresh = Object.hasOwn(view.positions, objectId) ? [] : [{ id: objectId, ...place, ...(size ?? CARD) }]
+  const fresh = Object.hasOwn(view.positions, objectId) ? [] : [{ id: objectId, x: 0, y: 0, ...(size ?? CARD) }]
   // The ports on the frame stand on it, not in it (J109).
   const own = [...all.filter((card) => sizes(card.id) && !onFrame.has(card.id)), ...fresh]
-  if (own.length === 0) return true
-  const left = Math.min(...own.map((card) => card.x)) - FRAME.side
-  const top = Math.min(...own.map((card) => card.y)) - FRAME.top
-  const right = Math.max(...own.map((card) => card.x + card.width)) + FRAME.side
-  const bottom = Math.max(...own.map((card) => card.y + card.height)) + FRAME.bottom
-  return all
-    .filter((card) => !isInside(card.id) && !attached(card.id))
-    .every(
-      (card) =>
-        card.x >= right + CARD_GAP ||
-        card.x + card.width + CARD_GAP <= left ||
-        card.y >= bottom + CARD_GAP ||
-        card.y + card.height + CARD_GAP <= top,
-    )
+  if (own.length === 0) return () => true
+  const others = all.filter((card) => !isInside(card.id) && !attached(card.id))
+  // The one card tried is where it is tried, the rest where they are.
+  const rest = (cards: typeof all) => cards.filter((card) => card.id !== objectId)
+  const mineOf = (cards: typeof all) => cards.filter((card) => card.id === objectId)
+  const [still, inTheWay, moved, movedOutside] = [rest(own), rest(others), mineOf(own), mineOf(others)]
+  const least = { x: Math.min(...still.map((card) => card.x)), y: Math.min(...still.map((card) => card.y)) }
+  const most = { x: Math.max(...still.map((card) => card.x + card.width)), y: Math.max(...still.map((card) => card.y + card.height)) }
+  return (place) => {
+    const at = (card: Box) => ({ ...card, x: place.x, y: place.y })
+    const mine = moved.map(at)
+    const left = Math.min(least.x, ...mine.map((card) => card.x)) - FRAME.side
+    const top = Math.min(least.y, ...mine.map((card) => card.y)) - FRAME.top
+    const right = Math.max(most.x, ...mine.map((card) => card.x + card.width)) + FRAME.side
+    const bottom = Math.max(most.y, ...mine.map((card) => card.y + card.height)) + FRAME.bottom
+    const clear = (card: Box) =>
+      card.x >= right + CARD_GAP ||
+      card.x + card.width + CARD_GAP <= left ||
+      card.y >= bottom + CARD_GAP ||
+      card.y + card.height + CARD_GAP <= top
+    return inTheWay.every(clear) && movedOutside.map(at).every(clear)
+  }
 }
 
 /** Whether a card may have this size at its place: clear of the opened box's frame and of frames it does not stand in. */

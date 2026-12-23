@@ -785,6 +785,31 @@ function shadowUnder(card: SceneCard, drawn: readonly DisplayItem[]): DisplayIte
   return [{ type: 'rect', x: card.x - 0.5, y: card.y, width: card.width + 1, height: card.height + 1.5, r: (box.r ?? 0) + 1, fill: { colour: '#000000' }, fillOpacity: 0.035 }]
 }
 
+/**
+ * How far out of a note each sheet of its shadow reaches: where the page's
+ * (`drop-shadow(0 2px 3px rgb(0 0 0 / 0.18))`) has got one sheet stronger.
+ */
+const NOTE_SHADOW = [4.78, 2.92, 1.81, 0.92, 0.13, -0.64, -1.43]
+
+/**
+ * The shadow of a note, as large as its outline (`stickyNote` in canvas/shapes.ts): sheets of 2 %
+ * of black one on the other, 2 px down, as strong together as the page's but for a hundredth. A
+ * blur rounds a corner the more the further out; at the lifted one it goes along the paper's curve.
+ */
+function noteShadow(width: number, height: number): DisplayItem {
+  const lifted = 1.42 * Math.min(18, width / 6, height / 6)
+  const items = NOTE_SHADOW.map((out): DisplayItem => {
+    const r = 5.6 + 0.7 * out
+    const low = Math.max(r, lifted + out)
+    const [right, bottom] = [width + out, height + out]
+    return {
+      type: 'path',
+      d: `M${n(r - out)} ${n(-out)}H${n(right - r)}A${n(r)} ${n(r)} 0 0 1 ${n(right)} ${n(r - out)}V${n(bottom - low)}A${n(low)} ${n(low)} 0 0 1 ${n(right - low)} ${n(bottom)}H${n(r - out)}A${n(r)} ${n(r)} 0 0 1 ${n(-out)} ${n(bottom - r)}V${n(r - out)}A${n(r)} ${n(r)} 0 0 1 ${n(r - out)} ${n(-out)}Z`,
+    }
+  })
+  return group(items, { at: { x: 0, y: 2 }, fill: { colour: '#000000' }, fillOpacity: 0.02, stroke: 'none' })
+}
+
 function card(shown: SceneCard, options: Drawing): DisplayItem[] {
   // A port (J109) is its small square; a part says its type and multiplicity; a component has its
   // icon; each with the lollipops and sockets of its interfaces.
@@ -846,6 +871,7 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
     outline
       ? group(
           [
+            ...(options.live && isNote ? [noteShadow(card.width - 1, card.height - 1)] : []),
             ...(outline.look === 'none' ? [] : [{ type: 'path', d: outline.outline, fill: outline.look === 'solid' ? solid : fill, ...(outline.look === 'ground' || isNote ? { stroke: 'none' as const } : stroke) } satisfies DisplayItem]),
             ...outline.lines.map((line): DisplayItem => ({ type: 'path', d: line, fill: 'none', ...stroke })),
             ...(outline.filled ?? []).map((dot): DisplayItem => ({ type: 'path', d: dot, fill: MUTED, stroke: 'none' })),

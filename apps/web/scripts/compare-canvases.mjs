@@ -129,7 +129,7 @@ const textsOf = () => {
 }
 const shapesOf = () => {
   const origin = document.querySelector('[role=application]').getBoundingClientRect()
-  return [...document.querySelectorAll('[data-testid=painting] [data-piece] :is(rect, path, circle, line, image):not([data-shadow])')].map((element) => {
+  return [...document.querySelectorAll('[data-testid=painting] [data-piece] :is(rect, path, circle, line, image)')].map((element) => {
     const { x, y, width, height } = element.getBoundingClientRect()
     const piece = element.closest('[data-piece]')
     return { x: x - origin.x, y: y - origin.y, width, height, of: piece.dataset.of, piece: piece.dataset.piece, part: element.closest('[data-part]')?.dataset.part ?? '', tag: element.tagName, look: piece.dataset.shape ?? '', container: piece.dataset.container !== undefined }

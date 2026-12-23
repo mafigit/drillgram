@@ -64,35 +64,6 @@ export function elementIn(document: Document, { tag, attributes, title, text, ma
   return element
 }
 
-/**
- * The shadow under a note (`.is-note` in assets/main.css): how far down it lies, how dark and how
- * wide its edge is. In strokes, paler outwards: a blur would be worked out anew for every note at
- * every step of a zoom. A card's is in the picture (scene/drawing.ts, `shadowUnder`).
- */
-const SHADOW = { down: 2, dark: 0.18, soft: 3 }
-/** How far out a stroke reaches, in `soft`, and its part of the darkness: together a blur's edge. */
-const EDGES = [
-  { reach: 2, part: 0.07 },
-  { reach: 1.33, part: 0.16 },
-  { reach: 0.67, part: 0.25 },
-]
-
-/** The shadow of a note, by its outline: the first thing it paints. */
-function shadowOf({ of, rect, items }: Piece): SvgElement[] {
-  let outline = items[0]
-  let [x, y] = [0, 0]
-  for (; outline?.type === 'group'; outline = outline.items[0]) [x, y] = [x + (outline.at?.x ?? 0), y + (outline.at?.y ?? 0)]
-  if (of !== 'note' || !rect || (outline?.type !== 'rect' && outline?.type !== 'path')) return []
-  const { down, dark, soft } = SHADOW
-  if (outline.type === 'path') [x, y] = [x + (outline.at?.x ?? 0), y + (outline.at?.y ?? 0)]
-  const place: [string, string][] =
-    outline.type === 'path' ? [['d', outline.d]] : [['x', outline.x], ['y', outline.y], ['width', outline.width], ['height', outline.height], ['rx', outline.r ?? 0]].map(([name, value]) => [String(name), String(value)])
-  return EDGES.map(({ reach, part }) => ({
-    tag: outline.type,
-    attributes: [['data-shadow', ''], ...place, ['transform', `translate(${x} ${y + down})`], ['fill', '#000'], ['stroke', '#000'], ['stroke-width', String(2 * reach * soft)], ['opacity', String(part * dark)]],
-  }))
-}
-
 export class Painter {
   private camera?: View
   private canvas = { width: 0, height: 0 }
@@ -159,12 +130,11 @@ export class Painter {
     }
   }
 
-  private elementOf(piece: Piece): SVGElement {
-    const { id, of, data, items } = piece
+  private elementOf({ id, of, data, items }: Piece): SVGElement {
     const element = elementIn(this.host.ownerDocument, {
       tag: 'g',
       attributes: [['data-piece', id], ['data-of', of], ...Object.entries(data ?? {}).map(([name, value]) => [`data-${name}`, value] as const)],
-      children: [...shadowOf(piece), ...items.flatMap((item) => elementOf(item, this.pen) ?? [])],
+      children: items.flatMap((item) => elementOf(item, this.pen) ?? []),
     })
     const own = of === 'group' ? ownColour(items) : undefined
     if (own !== undefined) element.style.setProperty('--group-colour', own)

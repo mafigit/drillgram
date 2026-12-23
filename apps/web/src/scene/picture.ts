@@ -95,6 +95,8 @@ export interface Picture {
 const ENDS = 20
 /** Half a line's width, and a hair for what is rounded. */
 const EDGE = 2
+/** How far a note's shadow reaches out of it, at its foot. */
+const NOTE_SHADE = 7
 
 class Extent {
   left = Infinity
@@ -316,7 +318,7 @@ const cardPiece = (card: SceneCard, id: string, input: SceneInput, drawing: Draw
   of: isPort(card) ? 'port' : card.shape === 'stickyNote' ? 'note' : 'card',
   thing: id,
   name: card.name,
-  room: roomOf(card),
+  room: roomOf(card, card.shape === 'stickyNote' ? EDGE + NOTE_SHADE : EDGE),
   rect: boxOf(card),
   ...(!input.locked && { handles: ['right'] }),
   ...(card.faded && { faded: true as const }),

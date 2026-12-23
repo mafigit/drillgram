@@ -120,6 +120,8 @@ const ENDS: f64 = 20.0;
 const UNDER_MIDDLE: f64 = 0.355;
 /// Half a line's width, and a hair for what is rounded (`EDGE`).
 const EDGE: f64 = 2.0;
+/// How far a note's shadow reaches out of it, at its foot (`NOTE_SHADE`).
+const NOTE_SHADE: f64 = 7.0;
 
 /// What is taken of the plane (`Extent`).
 #[derive(Clone, Copy)]
@@ -919,7 +921,9 @@ fn card_made(card: &SceneCard, drawing: &Drawing, locked: bool) -> Made {
         height: card.height,
     };
     let items = card_items(card, drawing);
+    let shade = if is_note(data) { NOTE_SHADE } else { 0.0 };
     Made {
+        room: Extent::of(rect, EDGE + shade),
         handles: (!locked).then_some(["right"]),
         faded: card.faded.filter(|&faded| faded),
         ..Made::boxed(format!("card:{}", card.id), of, rect, items)

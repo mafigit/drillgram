@@ -2140,7 +2140,10 @@ What only the live picture does (`Drawing.live`):
   take room of their own, so the name stands lower. An instance count stands in the corner, an empty
   table's words take the lines they need, a timing diagram's texts start at the left of their room.
 - **A shadow** under a card that is a box (`shadow_under`): one rectangle of black at 3.5 %, as strong on each
-  row of pixels as the page's `shadow-xs` but for a hundredth. **A faded card** is at 0.55, the export's at 0.25.
+  row of pixels as the page's `shadow-xs` but for a hundredth. Under a sticky note (`note_shadow`): seven
+  sheets of 2 % in its own outline, each larger than the next, the page's `drop-shadow` likewise; the piece's
+  `box` has room for it. **No client draws a shadow of its own**, but for the one under the pointer.
+- **A faded card** is at 0.55, the export's at 0.25.
 - **A box with a border** is two rectangles (`bordered`): its ground as large as the box, and the line half
   a pixel in. CSS has the ground under the border, which is seen through in the dark; the export has one
   rectangle, whose fill ends in the middle of its line. The outline of a card with a shape is drawn a pixel

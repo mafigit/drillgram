@@ -305,6 +305,41 @@ fn shadow_under(card: &SceneCard, drawn: &[Item]) -> Option<Item> {
     )
 }
 
+/// `NOTE_SHADOW`: how far out of a note each sheet of its shadow reaches: where the page's
+/// (`drop-shadow(0 2px 3px rgb(0 0 0 / 0.18))`) has got one sheet stronger.
+const NOTE_SHADOW: [f64; 7] = [4.78, 2.92, 1.81, 0.92, 0.13, -0.64, -1.43];
+
+/// `noteShadow`: the shadow of a note, as large as its outline (`stickyNote` in canvas/shapes.ts):
+/// sheets of 2 % of black one on the other, 2 px down, as strong together as the page's but for a
+/// hundredth. A blur rounds a corner the more the further out; at the lifted one it goes along the
+/// paper's curve.
+fn note_shadow(width: f64, height: f64) -> Item {
+    let lifted = 1.42 * js_min(js_min(18.0, width / 6.0), height / 6.0);
+    let sheets = NOTE_SHADOW.map(|out| {
+        let round = 5.6 + 0.7 * out;
+        let low = js_max(round, lifted + out);
+        let (right, bottom) = (width + out, height + out);
+        let (r, l, start) = (n(round), n(low), n(round - out));
+        Item::path(format!(
+            "M{start} {}H{}A{r} {r} 0 0 1 {} {start}V{}A{l} {l} 0 0 1 {} {}H{start}A{r} {r} 0 0 1 {} {}V{start}A{r} {r} 0 0 1 {start} {}Z",
+            n(-out),
+            n(right - round),
+            n(right),
+            n(bottom - low),
+            n(right - low),
+            n(bottom),
+            n(-out),
+            n(bottom - round),
+            n(-out),
+        ))
+    });
+    Item::group(sheets.into())
+        .at(0.0, 2.0)
+        .fill(Paint::Colour("#000000".into()))
+        .fill_opacity(0.02)
+        .stroke(Paint::None)
+}
+
 /// `card`: a card as it is drawn. A port is its small square; a part says its type and
 /// multiplicity; a component has its icon; each with the lollipops and sockets of its interfaces.
 pub(crate) fn card(shown: &SceneCard, drawing: &Drawing) -> Vec<Item> {
@@ -604,6 +639,9 @@ fn plain_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
     let mut items = match &outline {
         Some(outline) => {
             let mut parts = Vec::new();
+            if drawing.live.is_some() && is_note {
+                parts.push(note_shadow(card.width - 1.0, card.height - 1.0));
+            }
             if outline.look != Some(Look::None) {
                 let ground = Item::path(outline.outline.clone()).fill(
                     match outline.look == Some(Look::Solid) {

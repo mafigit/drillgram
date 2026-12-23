@@ -9,7 +9,7 @@ import { agentTools } from '../../../../apps/web/src/lib/agentTools'
 import { fileName } from '../../../../apps/web/src/export/download'
 import { canonical } from '../canonical'
 import { core, AT, bothOf, historyOf, pick, runFamilies, inBoth, shop, ids, handMade } from './sessionWorld'
-import type { Call, Prepare, Answered } from './sessionWorld'
+import type { Answered, Call, FamilyOf, Prepare } from './sessionWorld'
 import { FAMILIES, EDITS, EDIT_TOOLS } from './sessionFamilies'
 
 type Family = keyof typeof FAMILIES
@@ -32,6 +32,22 @@ const tagged: Prepare = (random, ws) =>
       const [group, tag] = pick(random, [['Team', 'Red'], ['Team', 'Blue'], ['Stage', 'Now']] as const)
       return { type: 'objectTagged', object: object.id, group, tag } as WorkspaceEvent
     })
+
+/** A system with a container in it, whatever else there is. */
+const nestedOnce: Prepare = (_random, ws) => {
+  const system = { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name: 'Shop' } as WorkspaceEvent
+  const id = applyEvent(ws, system).model.objects.at(-1)!.id
+  return [system, { type: 'objectAdded', view: `inside-${id}`, kind: 'container', name: 'Web app' } as WorkspaceEvent]
+}
+/** The view inside that container, whose boundary (J96) hardly a sequence on the corpus's workspaces comes to: opened, its boundary taken off and drawn, among the tools of views. */
+const boundary: FamilyOf = (random, ws, open, length, reference) => {
+  const inner = ws.model.objects.filter((one) => one.kind === 'container' && one.name === 'Web app').at(-1)
+  if (inner === undefined || random() < 0.4) return EDITS.views(random, ws, open, length, reference)
+  if (open !== `inside-${inner.id}`) return { name: 'open_view', args: { inside_box_id: inner.id } }
+  return { name: 'set_enclosing_boundary', args: { shown: random() < 0.4 } }
+}
+/** The fewest boundaries taken off and drawn, about half of what was measured on 2026-12-23. */
+const BOUNDARIES = 50
 
 describe('the session in the core against sessionEditor (#119)', () => {
   it('runs seeded sequences of tool calls on the corpus\'s histories as the reference does', async () => {
@@ -59,8 +75,12 @@ describe('the session in the core against sessionEditor (#119)', () => {
     const families = Object.keys(EDITS) as Edit[]
     expect(Object.fromEntries(compared), 'calls compared per family').toEqual(Object.fromEntries(families.map((family) => [family, expect.any(Number)])))
     for (const [family, floor] of Object.entries(EDIT_FLOORS)) expect(compared.get(family as Edit), family).toBeGreaterThan(floor)
-    // Each tool of the slice did its work at least once, not only refused.
-    expect(EDIT_TOOLS.filter((tool) => !answered.has(tool)), 'tools never answered').toEqual([])
+    const inside = await runFamilies({ boundary }, 11_920, 30, { boundary: nestedOnce })
+    console.log(`session boundaries: ${JSON.stringify(Object.fromEntries([...inside.answered].sort()))}`)
+    expect(inside.report, 'calls whose answer or session differs (core ≠ reference)').toBe('')
+    expect(inside.answered.get('set_enclosing_boundary')).toBeGreaterThan(BOUNDARIES)
+    // Each other tool of the slice did its work at least once too, not only refused.
+    expect(EDIT_TOOLS.filter((tool) => !answered.has(tool) && !inside.answered.has(tool)), 'tools never answered').toEqual([])
     expect(core.sessions.kept(), 'every session freed').toBe(0)
   }, 600_000)
 })

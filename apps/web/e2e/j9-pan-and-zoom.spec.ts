@@ -27,24 +27,23 @@ test('J9 Zoom, pan and fit the diagram to the screen', async ({ editor, hasTouch
   // Zoomed far out a card says its name larger, and its kind by its chip; its description, drawn
   // at 10 px of the screen or more, where it fits whole.
   await editor.clickCanvas()
-  const name = shop.getByText('Online Shop', { exact: true })
-  const size = () => name.evaluate((element) => element.getBoundingClientRect().height)
-  await expect(shop.getByText('Sells books')).toBeVisible()
+  const size = async () => (await editor.nameLook(shop)).box.height
+  await editor.expectText(shop, 'Sells books')
   const near = await size()
   for (let out = 0; out < 3; out++) await editor.page.getByRole('button', { name: 'Zoom out' }).click()
-  await expect(shop.getByText('Sells books')).toBeVisible()
+  await editor.expectText(shop, 'Sells books')
   await expect.poll(() => editor.descriptionFaults()).toEqual([])
   // Its kind is its chip alone.
-  await expect(shop.getByTestId('card-kind')).toBeVisible()
+  await expect(await editor.kindSignOf(shop)).toBeVisible()
   await expect.poll(size).toBeGreaterThan(near * 0.8)
   for (let back = 0; back < 3; back++) await editor.page.getByRole('button', { name: 'Zoom in' }).click()
-  await expect(shop.getByText('Sells books')).toBeVisible()
+  await editor.expectText(shop, 'Sells books')
   // One step out, below 0.9, the description grows to 10 px of the screen and still fits.
   const zoom = () => editor.zoom()
   await editor.page.getByRole('button', { name: 'Zoom out' }).click()
   await expect.poll(zoom).toBeLessThan(0.9)
   expect(await zoom()).toBeGreaterThan(0.7)
-  await expect(shop.getByText('Sells books')).toBeVisible()
+  await editor.expectText(shop, 'Sells books')
   await expect.poll(() => editor.descriptionFaults()).toEqual([])
 })
 
@@ -71,22 +70,22 @@ test('J9 Far out a description that does not fit its card waits; one that fits s
   await editor.fitToScreen()
   await editor.clickCanvas()
   const warehouse = editor.element('Warehouse')
-  await expect(warehouse.getByText(long)).toBeVisible()
+  await editor.expectText(warehouse, long)
   const zoom = () => editor.zoom()
   for (let out = 0; out < 3; out++) await page.getByRole('button', { name: 'Zoom out' }).click()
   await expect.poll(zoom).toBeLessThan(0.7)
   // Drawn large enough to read it would not fit its card whole: it waits, never cut short.
-  await expect(warehouse.getByText(long)).toBeHidden()
-  await expect(editor.element('Online Shop').getByText('Sells books')).toBeVisible()
+  await editor.expectText(warehouse, long, false)
+  await editor.expectText(editor.element('Online Shop'), 'Sells books')
   await expect.poll(() => editor.descriptionFaults()).toEqual([])
   // Selected, the bar over the card says it (J98).
   await warehouse.click()
   await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
-  await expect(warehouse.getByText(long)).toBeHidden()
+  await editor.expectText(warehouse, long, false)
   // Back near, it is there again.
   await editor.clickCanvas()
   for (let back = 0; back < 3; back++) await page.getByRole('button', { name: 'Zoom in' }).click()
-  await expect(warehouse.getByText(long)).toBeVisible()
+  await editor.expectText(warehouse, long)
 })
 
 test('J9 Fit keeps the cards clear of the key and of the title', async ({ editor, page }) => {
@@ -122,11 +121,11 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
   await expect(editor.element('Web Shop')).toBeVisible()
   // A name at least 12 px of the screen (a hair less for rounding), down to the zoom where 34 px of
   // the diagram, three lines in a card, is the most it takes.
-  const onScreen = async () => (await editor.lettersOnScreen(editor.nameOf(editor.element('Order Management')))) - Math.min(12, 34 * (await editor.zoom()))
+  const onScreen = async () => (await editor.nameLook(editor.element('Order Management'))).size - Math.min(12, 34 * (await editor.zoom()))
   await expect.poll(onScreen).toBeGreaterThanOrEqual(-0.5)
   // A line's label says its words without the technology where it has room, else it waits for a
   // pointer (#77); the lines of the selected card say all of theirs where they have room.
-  const label = editor.labelOf(editor.relationship('Places orders in'))
+  const label = await editor.shownLabelOf(editor.relationship('Places orders in'))
   if (await label.isVisible()) await expect(label).toHaveText('Places orders in')
   await editor.element('Web Shop').click()
   // Each of its lines says what it is for: on the screen, or, with no room beside its line (a
@@ -134,7 +133,7 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
   await expect.poll(() => editor.linesUnsaid('Web Shop')).toEqual([])
   // Shown whole, it can be read: at least 11 px of the screen (its box a little higher than its letters).
   if (!hasTouch) await expect(label).toHaveText('Places orders in [HTTPS/JSON]')
-  if ((await label.textContent())?.includes('[') && (await label.isVisible())) await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
+  if ((await label.isVisible()) && (await label.textContent())?.includes('[')) await expect.poll(async () => (await label.boundingBox())!.height).toBeGreaterThanOrEqual(13)
 })
 
 test('J9 Far out a card says its whole name and its kind, and keeps saying it when selected', async ({ editor, page, hasTouch }) => {
@@ -144,8 +143,7 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
   const long = 'Customer Relationship Management Integration Platform'
   await editor.addElement('Software System', long)
   await editor.fitToScreen()
-  const names = editor.cardNames
-  const nameOnScreen = (card: string) => editor.lettersOnScreen(editor.nameOf(editor.element(card)))
+  const nameOnScreen = async (card: string) => (await editor.nameLook(editor.element(card))).size
   // 12 px of the screen, or 34 px of the diagram where that is less (a tablet's fit), a hair less for rounding.
   const zoom = await editor.zoom()
   const least = Math.min(12, 34 * zoom) - 0.5
@@ -153,8 +151,7 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
 
   // No name is cut mid-letter: a long word goes on in the next line ("Recommendations"), never
   // leaving fewer than 3 of its letters on a line ("Mon" / "ey", #62).
-  const cut = () => names.evaluateAll((all) => all.length === 0 ? ['no name to look at'] : all.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent))
-  await expect.poll(cut).toEqual([])
+  await expect.poll(() => editor.namesCut()).toEqual([])
   await expect.poll(() => editor.namesWithStrandedLetters()).toEqual([])
   // A name longer than the card has room for says itself whole where it is pointed at.
   if (!hasTouch) {
@@ -164,15 +161,15 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
   }
 
   // The kind: its chip at 12 px of the screen or more, in its own colour; a person's is not a system's.
-  const chip = (card: string) => editor.element(card).getByTestId('card-kind')
+  const chip = (card: string) => editor.kindSignOf(editor.element(card))
   for (const card of ['Customer', 'Web Shop', 'Ad Network']) {
-    await expect(chip(card), card).toBeVisible()
-    expect((await chip(card).boundingBox())!.height, card).toBeGreaterThanOrEqual(least)
+    await expect(await chip(card), card).toBeVisible()
+    expect((await (await chip(card)).boundingBox())!.height, card).toBeGreaterThanOrEqual(least)
   }
-  const colour = (card: string) => chip(card).evaluate((element) => getComputedStyle(element).color)
+  const colour = async (card: string) => (await editor.kindSignLook(editor.element(card))).ink
   expect(await colour('Customer')).not.toEqual(await colour('Web Shop'))
   // Its top edge in the kind's colour; an external system's in grey, not in a system's.
-  const edge = (card: string) => editor.shapeOf(editor.element(card)).evaluate((shape) => getComputedStyle(shape).borderTopColor)
+  const edge = (card: string) => editor.topEdgeOf(editor.element(card))
   expect(await edge('Web Shop')).not.toEqual(await edge('Ad Network'))
   expect(await edge('Web Shop')).not.toEqual(await edge('Customer'))
 
@@ -184,7 +181,7 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
   await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
   await expect.poll(() => editor.descriptionFaults()).toEqual([])
   expect(await nameOnScreen('Web Shop')).toBeGreaterThanOrEqual(least)
-  await expect(editor.element('Web Shop').getByTestId('card-kind')).toBeVisible()
+  await expect(await chip('Web Shop')).toBeVisible()
 })
 
 test('J9 Far out on a laptop a long word stays whole on its line, and the kind is where the card opens', async ({ editor, page }) => {
@@ -195,14 +192,14 @@ test('J9 Far out on a laptop a long word stays whole on its line, and the kind i
   await editor.fitToScreen()
   await editor.expectFarOut()
   // Its name is all the card says: it takes the card's width, "Recommendations" on one line.
-  const name = editor.nameOf(editor.element('Recommendations'))
+  const nameBox = async () => (await editor.nameLook(editor.element('Recommendations'))).box
   await expect
-    .poll(() => name.evaluate((element) => Math.round(element.getBoundingClientRect().height / element.getBoundingClientRect().width * 10)))
+    .poll(async () => { const { width, height } = await nameBox(); return Math.round((height / width) * 10) })
     .toBeLessThan(3)
   // The magnifier does not peek out from under the kind's chip: the chip is where a box without
   // parts opens; one with parts has its badge (J123), clear of the chip.
-  await expect(editor.element('Inventory').getByRole('button', { name: /^Open Inventory/ }).locator('svg')).toBeHidden()
-  await expect(editor.element('Web Shop').getByTestId('has-parts')).toBeVisible()
+  await editor.expectNoMagnifier('Inventory')
+  await expect(await editor.hasParts('Web Shop')).toBeVisible()
 })
 
 test('J9 Far out, a view with room for its line labels draws them, at 10 px of the screen or more', async ({ editor, page, hasTouch }) => {
@@ -216,7 +213,7 @@ test('J9 Far out, a view with room for its line labels draws them, at 10 px of t
   // Both in sight, to draw the line between them.
   await editor.fitToScreen()
   await editor.connect('Online Shop', 'Warehouse', 'Sends orders to')
-  const label = editor.labelOf(editor.relationship('Sends orders to'))
+  const label = await editor.shownLabelOf(editor.relationship('Sends orders to'))
   await expect(label).toBeVisible()
   const zoom = () => editor.zoom()
   // Out below 0.4, where today's label waits on a touch screen too.
@@ -225,7 +222,7 @@ test('J9 Far out, a view with room for its line labels draws them, at 10 px of t
   await expect.poll(zoom).toBeLessThan(0.4)
   await expect(label).toBeVisible()
   // Its letters on the screen: the size of its font, as large as the diagram is drawn there.
-  const onScreen = () => label.evaluate((text) => parseFloat(getComputedStyle(text).fontSize) * (text as SVGGraphicsElement).getScreenCTM()!.a)
+  const onScreen = () => editor.labelSizeOf(editor.relationship('Sends orders to'))
   await expect.poll(onScreen).toBeGreaterThanOrEqual(10 - 0.01)
   // It lies on neither card.
   const [shop, warehouse, box] = [await editor.element('Online Shop').boundingBox(), await editor.element('Warehouse').boundingBox(), await label.boundingBox()]
@@ -249,27 +246,8 @@ for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }
     await expect(editor.element('Web Shop')).toBeVisible()
     await editor.fitToScreen()
     await editor.expectFarOut()
-    // The letters of each line of each name, as the browser broke it.
-    const lines = await editor.cardNames.evaluateAll((names) =>
-      names.map((name) => {
-        const rows = new Map<number, string>()
-        const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const text = node.textContent ?? ''
-          for (let at = 0; at < text.length; at++) {
-            if (/\s/.test(text[at]!)) continue
-            const range = document.createRange()
-            range.setStart(node, at)
-            range.setEnd(node, at + 1)
-            const box = range.getBoundingClientRect()
-            if (box.height === 0) continue
-            const row = Math.round(box.top)
-            rows.set(row, (rows.get(row) ?? '') + text[at])
-          }
-        }
-        return [...rows.values()]
-      }),
-    )
+    // The letters of each line of each name, as they are drawn.
+    const lines = await Promise.all((await editor.cards.all()).map(async (card) => (await editor.nameLook(card)).lines))
     expect(lines.length).toBeGreaterThan(0)
     const short = lines.filter((rows) => rows.length > 1 && rows.some((row) => row.length < 3))
     expect(short).toEqual([])

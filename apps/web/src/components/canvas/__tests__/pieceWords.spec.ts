@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DisplayItem, Part } from '../../../scene/display'
 import type { Piece } from '../../../scene/picture'
-import { openSignOf, runsOf, signsOf, wordsOf } from '../pieceWords'
+import { openSignOf, placedAs, runsOf, signsOf, wordsOf } from '../pieceWords'
 
 // What a piece of a picture says, for who does not see it (pieceWords.ts): each text once, whole
 // where the painting cuts it, lists as lists, and where the text it is written in stands.
@@ -125,6 +125,24 @@ describe('the words of a piece', () => {
   it('knows where a card opens and what its sign says', () => {
     expect(openSignOf(piece(run('title', 'Shop', 10)))).toBeUndefined()
     expect(openSignOf(piece({ type: 'group', part: 'open', title: 'Open Shop, 2 parts', items: [] }))).toBe('Open Shop, 2 parts')
+  })
+})
+
+describe('the words of a card where they are painted far out', () => {
+  const near = piece(run('title', 'Online', 20), run('title', 'Shop', 34), run('type', 'Container', 50), { type: 'group', part: 'text', at: { x: 13, y: 60 }, items: [] })
+  const blocks = wordsOf(near)
+
+  it('are the same words, each where it is, a name all of itself where it is cut there', () => {
+    const now = placedAs(blocks, piece(run('title', 'Onli…', 30, { full: 'Online Shop', font: { size: 20 }, width: 60 })))
+    expect(now.map((block) => 'said' in block && block.said)).toEqual(['Online Shop', 'Container', false])
+    expect(now[0]).toMatchObject({ whole: true, box: { x: 70, y: 8, width: 60, height: 30 } })
+    // What is not painted there stands where it is near, and says that it waits.
+    expect(now.slice(1)).toEqual(blocks.slice(1).map((block) => ({ ...block, waits: true })))
+  })
+
+  it('have the room of a text as many times as large as it is painted', () => {
+    const [text] = placedAs(blocks.slice(2), piece({ type: 'group', part: 'text', at: { x: 20, y: 40 }, scale: 2, items: [] }))
+    expect(text).toEqual({ part: 'text', written: 'text', scale: 2, box: { x: 20, y: 40, width: 80, height: 30 } })
   })
 })
 

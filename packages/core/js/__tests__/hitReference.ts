@@ -46,12 +46,28 @@ const texts = (piece: Piece) =>
     return [{ part: item.part, box: box(left, left + width), links: (item.links ?? []).map((link) => ({ href: link.href, box: box(left + link.x, left + link.x + link.width) })) }]
   })
 
+/** Where a card is pressed to open: as large as its sign is there far out, a badge, its chip or a magnifier with the room round it. */
+function openOf(piece: Piece): Box {
+  const [x, y] = [piece.rect!.x + 5, piece.rect!.y + 5]
+  if (!/^\d/.test(piece.as ?? '')) return { x, y, width: 24, height: 24 }
+  // A card that steps back has all of it in one group.
+  const [all] = piece.items
+  const sign = (piece.faded && all?.type === 'group' ? all.items : piece.items).find((item) => item.part === 'open')
+  const first = sign?.type === 'group' ? sign.items[0] : undefined
+  if (first?.type === 'circle') return { x: first.cx - first.r, y: first.cy - first.r, width: 2 * first.r, height: 2 * first.r }
+  if (first?.type !== 'group') throw new Error(`${piece.id} opens nowhere`)
+  const chip = first.items[1]
+  if (first.part === 'kind' && chip?.type === 'rect') return chip
+  const size = (first.scale! * 24) / 0.55
+  return { x, y, width: size, height: size }
+}
+
 function partOfCard(piece: Piece, at: Point): Part | undefined {
   const rect = piece.rect!
   const has = (part: string) => items(piece).some(({ item }) => item.part === part)
   if (has('pin') && Math.hypot(at.x - (rect.x + rect.width / 2), at.y - (rect.y + 2)) <= 12) return { part: 'pin' }
-  if (has('open') && inside({ x: rect.x + 5, y: rect.y + 5, width: 24, height: 24 }, at)) return { part: 'open' }
-  if (!inside(rect, at)) return rects(piece, 'figure', 'badge').some((box) => inside(box, at)) ? {} : undefined
+  if (has('open') && inside(openOf(piece), at)) return { part: 'open' }
+  if (!inside(rect, at)) return rects(piece, 'figure', 'badge', 'kind').some((box) => inside(box, at)) ? {} : undefined
   const said = texts(piece)
   const link = said.flatMap(({ links }) => links).filter(({ box }) => inside(box, at)).at(-1)
   if (link) return { part: 'link', href: link.href }
@@ -102,7 +118,7 @@ export function fromLine(piece: Piece, at: Point): number {
 
 export const isLine = (piece: Piece) => piece.of === 'line' || piece.of === 'message' || piece.of === 'frameLine'
 
-/** `hit` of the core's kept pictures; beside it, whether a line further up lay in reach too. */
+/** `hit` of the core's kept pictures, of these pieces as they are drawn at the zoom; beside it, whether a line further up lay in reach too. */
 export function hitOf(pieces: readonly Piece[], at: Point, known: Known, { zoom = 1, finger = false } = {}): PictureHit & { over: boolean } {
   const down = [...pieces].reverse()
   let found: { piece: Piece; part: Part } | undefined

@@ -15,16 +15,17 @@ import { ROOT_VIEW_ID, applyEvent, decisionCounts, emptyWorkspace, openView, sta
 import type { TagGroup, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { sceneOfParts, viewPartsOf } from '../../../../apps/web/src/scene/scene'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
-import { pictureOfView } from '../../../../apps/web/src/scene/picture'
-import type { Picture, Piece } from '../../../../apps/web/src/scene/picture'
+import { liveViewOf } from '../../../../apps/web/src/scene/picture'
+import type { Box, LiveView, Picture, Piece } from '../../../../apps/web/src/scene/picture'
 import { changed, changesOf, piecesIn } from '../../../../apps/web/src/scene/changes'
 import type { Changes } from '../../../../apps/web/src/scene/changes'
-import { holdsAt, levelAt, pieceAt } from '../../../../apps/web/src/scene/levels'
+import { farAt, holdsAt, levelAt, pieceAt } from '../../../../apps/web/src/scene/levels'
 import { CORPUS_MEASURE } from '../../../../apps/web/src/scene/__tests__/corpusMeasure'
+import { laidField } from '../../../../apps/web/src/scene/__tests__/labelField'
 import { PICTURE_CASES, itemsIn, workspaceOf } from '../../../../apps/web/src/scene/__tests__/pictureCases'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
-import type { Core, PictureChanged, PictureKeep, PictureLook } from '../index'
+import type { Core, PictureChanged, PictureKeep, PictureLit, PictureLook, PictureSight } from '../index'
 import { among, drawnFor } from './byName'
 import { sceneName } from './corpus'
 import { iconsNamed, routeOf } from './pictureInput'
@@ -78,9 +79,17 @@ const inputOf = (opened: Workspace, seen: Seen): SceneInput => ({
   iconRatio: (name) => seen.iconRatios[name],
   locked: seen.locked,
 })
-function referenceOf(seen: Seen): Picture {
+function referenceOf(seen: Seen): { picture: Picture; live: LiveView } {
   const opened = openView(seen.workspace, seen.view)
-  return plainJson(pictureOfView(opened, seen.view, inputOf(opened, seen), { measure: CORPUS_MEASURE, icons: new Set(seen.icons) }))
+  const live = liveViewOf(opened, seen.view, inputOf(opened, seen), { measure: CORPUS_MEASURE, icons: new Set(seen.icons) })
+  const { title, credits, arrowheads, pieces } = live
+  return { live, picture: plainJson({ title, credits, arrowheads, pieces }) }
+}
+
+/** What a reader has far out besides the zoom: what the canvas has put in sight, and lines that are lit. */
+interface Out {
+  sight?: PictureSight
+  lit: PictureLit
 }
 
 /** A kept picture, and the same painted by its changes alone. */
@@ -89,6 +98,7 @@ interface Kept {
   seen: Seen
   reference: Picture
   painted: readonly Piece[]
+  out: Out
 }
 
 /** Pictures walked from step to step, with what was met on the way and where the core said something else than the reference. */
@@ -146,9 +156,51 @@ function walking() {
     return { seen: next, told }
   }
 
+  /** The picture far out, at two zooms after each other, as a reader goes in and out, points at lines and brings a card into sight. */
+  function farOut(handle: number, live: LiveView, area: Box, out: Out, random: () => number): string | undefined {
+    for (let i = 0; i < 2; i++) {
+      const zoom = 0.1 + 0.85 * random()
+      const where = `${i ? 'then ' : ''}at ${zoom}`
+      const put = random() < 0.4
+      if (put) {
+        const panels = [{ x: area.x, y: area.y, width: area.width / 3, height: 60 / zoom }]
+        out.sight = { zoom: random() < 0.7 ? zoom : 0.5, part: { ...area, y: area.y + 20 }, panels }
+        count('sights')
+      }
+      const tile = piecesOf(handle, { area, ...(put && { sight: out.sight }) }, zoom)
+      let theirs: { pieces: Piece[]; more?: boolean } = { pieces: piecesIn(live, area).map((piece) => pieceAt(piece, levelAt(zoom))) }
+      if (farAt(zoom)) {
+        live.goTo(zoom, out.sight, out.lit)
+        const { more } = live.place(200)
+        theirs = { pieces: live.within(area), ...(more && { more }) }
+      }
+      const other = firstDifference(tile, plainJson({ level: levelAt(zoom), holds: holdsAt(zoom), ...theirs }))
+      if (other) return `${where}: ${other}`
+      count(levelAt(zoom))
+      count('in tiles', tile.pieces.length)
+      for (const { as = 'near', of } of tile.pieces) count(`${of} ${/^[\d]+( names)?$/.test(as) ? 'larger' : /^(near|names|waits)$/.test(as) ? as : /^waits/.test(as) ? 'waits' : 'placed'}`)
+      const lines = live.pieces.filter(({ of }) => of === 'line' || of === 'frameLine' || of === 'message').map(({ id }) => id)
+      const some = () => lines.filter(() => random() < 0.3)
+      if (random() < 0.5) {
+        out.lit = { lines: some(), pointed: random() < 0.5 ? some().slice(0, 2) : [] }
+        const [lit, reference] = [core.pictures.light(handle, out.lit, zoom), farAt(zoom) ? live.light(out.lit, zoom) : []]
+        const unlike = firstDifference(lit, plainJson(reference))
+        if (unlike) return `${where}, lit ${JSON.stringify(out.lit)}: ${unlike}`
+        count('lit', reference.length)
+      }
+      if (random() < 0.3) {
+        const reference = live.place(200)
+        const unlike = firstDifference(core.pictures.rest(handle), plainJson(reference))
+        count('placed later', reference.pieces.length)
+        if (unlike) return `${where}, the rest: ${unlike}`
+      }
+    }
+    return undefined
+  }
+
   /** One step of a picture: the core keeps it, and all it says is held against the reference. */
   function step(before: Kept | undefined, seen: Seen, told: PictureLook & { workspace?: Workspace }, random: () => number, where: string): Kept | undefined {
-    const reference = referenceOf(seen)
+    const { picture: reference, live } = referenceOf(seen)
     const first = { workspace: seen.workspace, view: seen.view, input: { labelMeasure: LABEL_MEASURE }, measure: MEASURE }
     const answer = before ? keep({ handle: before.handle, ...told }) : keep(first)
     const { handle } = answer
@@ -156,17 +208,18 @@ function walking() {
     const painted = changed(before?.painted ?? [], answer as unknown as Changes, putOf(handle, answer))
     const { width, height } = { width: 200 + random() * 1200, height: 200 + random() * 900 }
     const area = { x: random() * 1500 - 300, y: random() * 1200 - 300, width, height }
-    // The one level as often as the other.
-    const zoom = 0.1 + 0.6 * random()
+    const out: Out = { lit: { lines: [], pointed: [] }, ...before?.out }
+    const far = random() < 0.9 ? farOut(handle, live, area, out, random) : undefined
+    const zoom = 1 + random()
     const tile = piecesOf(handle, { area }, zoom)
     const level = levelAt(zoom)
     const found =
       firstDifference({ gone: answer.gone, put: answer.put }, theirs) ??
       firstDifference(painted, reference.pieces) ??
       firstDifference([answer.title, answer.credits, answer.arrowheads], [reference.title, reference.credits, reference.arrowheads]) ??
-      firstDifference(tile, plainJson({ level, holds: holdsAt(zoom), pieces: piecesIn(reference, area).map((piece) => pieceAt(piece, level)) }))
+      firstDifference(tile, plainJson({ level, holds: holdsAt(zoom), pieces: piecesIn(reference, area).map((piece) => pieceAt(piece, level)) })) ??
+      far
     count('steps')
-    count(level)
     count('in tiles', tile.pieces.length)
     if (before) {
       count('gone', answer.gone.length)
@@ -174,7 +227,7 @@ function walking() {
       count('left alone', reference.pieces.length - answer.put.length)
       if (answer.put.length === 0 && answer.gone.length === 0) count('nothing')
     }
-    if (found === undefined) return { handle, seen, reference, painted }
+    if (found === undefined) return { handle, seen, reference, painted, out }
     differing.push(`${where}: ${found}`)
     core.pictures.free(handle)
     return undefined
@@ -182,6 +235,7 @@ function walking() {
 
   /** Nothing differed, and enough of each was met: about half of what ran when this was written. */
   function held(floors: Record<string, number>): void {
+    if (process.env.KEPT_COUNTS) console.info(JSON.stringify(Object.fromEntries(Object.entries(met).sort())))
     expect(differing.slice(0, 5).join('\n'), `${differing.length} steps that differ (core ≠ reference), of ${JSON.stringify(met)}`).toBe('')
     const few = Object.entries(floors).filter(([what, floor]) => (met[what] ?? 0) < floor)
     expect(few, `met too seldom, of ${JSON.stringify(met)}`).toEqual([])
@@ -235,7 +289,7 @@ describe('a picture kept by the core (#119)', () => {
       }
       done()
     }
-    held({ steps: 4_500, put: 20_000, gone: 4_000, 'left alone': 200_000, nothing: 2_500, routed: 120, rerouted: 200, 'views changed': 200, 'in tiles': 6_000, full: 2_200, names: 2_200 })
+    held({ steps: 4_500, put: 20_000, gone: 4_000, 'left alone': 200_000, nothing: 2_500, routed: 120, rerouted: 200, 'views changed': 200, 'in tiles': 6_000, full: 5_400, names: 2_900, sights: 3_300, lit: 290, 'card larger': 10_000, 'port larger': 95, 'frame placed': 350, 'frame waits': 290, 'group placed': 45, 'line placed': 95, 'line waits': 250, 'frameLine placed': 7, 'frameLine waits': 23 })
   }, 900_000)
 
   it('is that too where a view has all a live picture says: tags, icons, routes, diagrams of messages and time', () => {
@@ -249,7 +303,26 @@ describe('a picture kept by the core (#119)', () => {
       }
       if (now) core.pictures.free(now.handle)
     }
-    held({ steps: 1_900, put: 1_200, 'left alone': 10_000, routed: 30, rerouted: 60, icons: 110, perspectives: 10 })
+    held({ steps: 1_900, put: 1_200, 'left alone': 10_000, routed: 30, rerouted: 60, icons: 110, perspectives: 10, sights: 2_100, lit: 110, 'card larger': 6_000, 'port larger': 150, 'frame placed': 25, 'frame waits': 24, 'group placed': 330, 'line placed': 16, 'line waits': 89, 'frameLine placed': 2, 'frameLine waits': 9 })
+  }, 120_000)
+
+  it('is that far out where every line has a label and most have the room for it, and where not all are placed at once', () => {
+    const { step, count, held } = walking()
+    const fields = [...Array.from({ length: 24 }, (_, seed) => laidField(seed, 5, 4, { groups: seed % 2 === 0 })), laidField(24, 14, 12, { groups: true })]
+    for (const [seed, { workspace, routes }] of fields.entries()) {
+      const why = `field ${seed}`
+      const random = drawnFor(why)
+      // One in nine runs a little aslant: its label has no side to stand at.
+      const laid = Object.fromEntries([...routes].map(([id, [from, to]], i) => [id, { route: [from!, i % 9 > 0 ? to! : from!.x === to!.x ? { x: to!.x + 9, y: to!.y } : { x: to!.x, y: to!.y + 9 }] }]))
+      const plain = plainly(workspace, ROOT_VIEW_ID)
+      let now = step(step(undefined, plain, {}, random, why), { ...plain, routes: laid }, { input: { routes: laid } }, random, why)
+      for (let i = 0; now && i < 30; i++) {
+        now = step(now, now.seen, {}, random, `${why}, ${i}`)
+        count('looks')
+      }
+      if (now) core.pictures.free(now.handle)
+    }
+    held({ looks: 750, 'in tiles': 12_000, sights: 280, lit: 2_700, 'placed later': 300, 'card larger': 2_500, 'group placed': 330, 'line placed': 1_700, 'line waits': 1_700 })
   }, 120_000)
 })
 
@@ -341,6 +414,44 @@ describe('what a kept picture is of', () => {
       core.pictures.free(handle)
       expect(rounds, script).toBeLessThanOrEqual(2)
     }
+    core.text.forget()
+  })
+
+  it('asks for the widths larger names and shorter labels need too, some labels at a time, and says the same in the end as where it had them', () => {
+    const many = [...Array(230).keys()]
+    const objects = [...many, 230].map((i) => ({ id: `n${i}`, kind: 'box', name: `発送管理システム${i}` }))
+    const lines = many.map((i) => ({ id: `c${i}`, from: `n${i}`, to: `n${i + 1}`, label: `${i} 送る [発送]` }))
+    const request = { workspace: workspaceOf(objects, lines), view: ROOT_VIEW_ID, measure: 'core' } as const
+    const asked: string[] = []
+    const measure = (runs: readonly (readonly [string, string])[]) => {
+      asked.push(...runs.map((run) => run.join()))
+      return runs.map(([, run]) => [...run].length * 12)
+    }
+    const all = (): unknown[] => {
+      const { handle } = keep(request, measure)
+      asked.length = 0
+      expect(() => core.pictures.pieces(handle, {}, 0.4)).toThrow(/width a client measured/)
+      const first = core.pictures.pieces(handle, {}, 0.4, measure)
+      expect(first.more).toBe(true)
+      const lit = core.pictures.light(handle, { lines: [], pointed: ['line:c1'] }, 0.4, measure)
+      const pieces = new Map([...(first.pieces as Piece[]), ...(lit as Piece[])].map((piece) => [piece.id, piece]))
+      for (let more = true, i = 0; more; i++) {
+        const rest = core.pictures.rest(handle, measure)
+        for (const piece of rest.pieces as Piece[]) pieces.set(piece.id, piece)
+        more = rest.more
+        expect(i).toBeLessThan(5)
+      }
+      expect([...pieces.values()].filter(({ soon }) => soon)).toEqual([])
+      expect(pieces).toEqual(new Map((piecesOf(handle, {}, 0.4).pieces).map((piece) => [piece.id, piece])))
+      core.pictures.free(handle)
+      return [...pieces]
+    }
+    core.text.forget()
+    const waited = all()
+    expect(asked.length).toBeGreaterThan(0)
+    core.text.forget()
+    core.text.width('label', '送る', measure)
+    expect(all()).toEqual(waited)
     core.text.forget()
   })
 

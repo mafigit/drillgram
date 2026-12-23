@@ -33,11 +33,11 @@ describe('the picture a page keeps', () => {
     const it = new PagePicture()
     const area = { x: 0, y: 0, width: 200, height: 200 }
     it.show(picture(piece('far', 900), piece('b', 50), piece('a')))
-    expect(it.pieces(area, 1)).toEqual({ level: 'full', holds: { from: 0.4 }, pieces: [] })
+    expect(it.pieces(area, 1)).toEqual({ level: 'full', holds: { from: 0.9 }, pieces: [] })
     it.keep()
     const { level, pieces } = it.pieces(area, 1)
     expect([level, ids(pieces)]).toEqual(['full', ['b', 'a']])
-    expect(it.pieces(area, 0.3)).toMatchObject({ level: 'names', holds: { from: 0 }, pieces: [{ as: 'names', items: [{ type: 'rect' }] }, { items: [{ type: 'rect' }] }] })
+    expect(it.pieces(area, 0.2)).toMatchObject({ level: 'names', holds: { from: 0 }, pieces: [{ as: 'names', items: [{ type: 'rect' }] }, { items: [{ type: 'rect' }] }] })
     it.show(picture(piece('a')))
     expect(ids(it.pieces(area, 1).pieces)).toEqual(['b', 'a'])
   })
@@ -67,7 +67,8 @@ describe('the picture a page keeps', () => {
       fonts.load = load
       const later = drawn()
       expect(later).toBeInstanceOf(Promise)
-      expect(await later).toEqual(ready)
+      // All it holds; what it gives when asked is a function of its own.
+      expect(JSON.parse(JSON.stringify(await later))).toEqual(JSON.parse(JSON.stringify(await ready)))
     }
     fonts.ready = true
   })

@@ -28,7 +28,7 @@ test('J126 Arrange puts each person next to a box it uses', async ({ editor, pag
   type Box = { x: number; y: number; right: number; bottom: number }
   const gap = (a: Box, b: Box) => Math.max(b.x - a.right, a.x - b.right, b.y - a.bottom, a.y - b.bottom)
   // How wide a line's label is drawn: side by side, two boxes keep that much room for it.
-  const labelWidth = async (label?: string) => (label ? ((await editor.relationship(label).getByText(label, { exact: true }).boundingBox())?.width ?? 0) : 0)
+  const labelWidth = async (label?: string) => (label ? editor.labelWidth(label) : 0)
   // Per person: whether it stands next to a box it uses, no further from it than a card is
   // high (the gap of two connected boxes, or a label above the other) or than the label of
   // their line is wide with its padding (a label between them side by side).

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, decisionCounts } from '@drillgram/model'
 import type { DisplayItem } from '../display'
-import { holdsAt, itemsAt, levelAt, pieceAt } from '../levels'
+import { farAt, holdsAt, itemsAt, levelAt, pieceAt } from '../levels'
 import { pictureOfView } from '../picture'
 import { CORPUS_MEASURE } from './corpusMeasure'
 import { itemsIn, workspaceOf } from './pictureCases'
@@ -20,12 +20,16 @@ describe('the level of detail of a zoom', () => {
 
 describe('what a level holds for', () => {
   it('is the zooms it is drawn at, and going in a little more, so that a hand going back and forth over a border changes nothing', () => {
-    expect([1, 0.4].map(holdsAt)).toEqual([{ from: 0.4 }, { from: 0.4 }])
-    expect([0.39, 0.1, 0].map(holdsAt)).toEqual([0.39, 0.1, 0].map(() => ({ from: 0, to: expect.closeTo(0.424, 9) })))
+    expect([1, 0.9].map(holdsAt)).toEqual([{ from: 0.9 }, { from: 0.9 }])
+    expect(holdsAt(0.39)).toEqual({ from: (0.4 + 5 / 14) / 2, to: expect.closeTo(0.424, 9) })
+    expect(holdsAt(0.37)).toEqual({ from: 5 / 14, to: expect.closeTo(((0.4 + 5 / 14) / 2) * 1.06, 9) })
+    expect([0.1, 0].map(holdsAt)).toEqual([0.1, 0].map(() => ({ from: 0, to: expect.closeTo((5 / 17) * 1.06, 9) })))
     for (let zoom = 0.01; zoom < 2; zoom *= 1.01) {
       const { from, to = Infinity } = holdsAt(zoom)
       expect(zoom >= from && zoom < to, String(zoom)).toBe(true)
-      if (to < Infinity) expect(levelAt(to)).not.toBe(levelAt(zoom))
+      // All that is drawn by the zoom is the same down to where it ends, and another further in.
+      expect([levelAt(from), farAt(from)], String(zoom)).toEqual([levelAt(zoom), farAt(zoom)])
+      if (to < Infinity) expect(farAt(to)).not.toEqual(farAt(zoom))
     }
   })
 })

@@ -1,10 +1,11 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor as Editor } from './pages/editor.ts'
+import { device } from './support/device.ts'
 
 // J123 Far out, a box with parts says so and opens: docs/journeys.md#j123-far-out-a-box-with-parts-says-so-and-opens
 test('J123 Far out, a box with parts has a badge to press, and a double-click opens it', async ({ editor, page, consoleErrors }) => {
-  test.skip(test.info().project.name === 'phone', 'The phone runs only the line labels\' test of J123')
+  test.skip(device() === 'phone', 'The phone runs only the line labels\' test of J123')
   await page.setViewportSize({ width: 1440, height: 900 })
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).click()
@@ -21,8 +22,8 @@ test('J123 Far out, a box with parts has a badge to press, and a double-click op
   expect(size.width).toBeGreaterThanOrEqual(23.9)
   expect(size.height).toBeGreaterThanOrEqual(23.9)
   // It covers neither the kind's chip nor the name.
-  const chip = (await editor.element('Web Shop').getByTestId('card-kind').boundingBox())!
-  const name = (await editor.nameOf(editor.element('Web Shop')).boundingBox())!
+  const chip = (await (await editor.kindSignOf(editor.element('Web Shop'))).boundingBox())!
+  const name = (await editor.nameLook(editor.element('Web Shop'))).box
   for (const other of [chip, name]) {
     const apart = size.x >= other.x + other.width || other.x >= size.x + size.width || size.y >= other.y + other.height || other.y >= size.y + size.height
     expect(apart).toBe(true)
@@ -63,7 +64,7 @@ test('J123 Far out, a box with parts has a badge to press, and a double-click op
 })
 
 test('J123 Nearer, a card\'s tools float over its top edge on a paper chip, 24 px of the screen each', async ({ editor, page, consoleErrors }) => {
-  test.skip(test.info().project.name === 'phone', 'The phone runs only the line labels\' test of J123')
+  test.skip(device() === 'phone', 'The phone runs only the line labels\' test of J123')
   await editor.open()
   await page.getByRole('button', { name: 'Add shape' }).click()
   await page.getByRole('searchbox', { name: 'Search shapes' }).fill('database')
@@ -94,7 +95,7 @@ test('J123 Nearer, a card\'s tools float over its top edge on a paper chip, 24 p
 })
 
 test('J123 A card\'s tools go under it where the title lies over the place above it', async ({ editor, page, consoleErrors, hasTouch }) => {
-  test.skip(test.info().project.name === 'phone', 'The phone runs only the line labels\' test of J123')
+  test.skip(device() === 'phone', 'The phone runs only the line labels\' test of J123')
   test.skip(hasTouch, 'A finger does not point at a card')
   await editor.open()
   const notes = await editor.addElement('Box', 'Notes')
@@ -120,7 +121,7 @@ test('J123 A card\'s tools go under it where the title lies over the place above
 async function selectFar(editor: Editor, page: Page, hasTouch: boolean, card: string) {
   // On a phone the example and an opened box come in as "Fit to screen" shows them: the part
   // that reads, the people and the boxes with parts (#78).
-  if (test.info().project.name !== 'phone') await editor.fitToScreen()
+  if (device() !== 'phone') await editor.fitToScreen()
   await editor.expectFarLabels()
   // The part that reads may leave the card beside it (#78).
   await editor.dragIntoSight(card)
@@ -172,7 +173,7 @@ test.describe('J123 badges', () => {
       await (hasTouch ? example.tap() : example.click())
       await expect(editor.element('Web Shop')).toBeVisible()
       // On a phone the example comes in as "Fit to screen" shows it (#78).
-      if (test.info().project.name !== 'phone') await editor.fitToScreen()
+      if (device() !== 'phone') await editor.fitToScreen()
       await editor.expectFarOut()
       await expect(await editor.hasParts('Order Management')).toBeVisible()
       await expect.poll(() => editor.badgesOnNames()).toEqual([])
@@ -193,7 +194,7 @@ test.describe('J123 badges', () => {
 // (#75). On a phone, where the whole Web Shop leaves it little room, it takes the toolbar's row and
 // names the card there (#83).
 async function barBeside(editor: Editor, card: string) {
-  if (test.info().project.name === 'phone') {
+  if (device() === 'phone') {
     // The toolbar as it stands, given way to the bar.
     const row = await editor.toolbarPlace.evaluate((tools) => {
       const { x, y, width, height } = tools.getBoundingClientRect()
@@ -223,7 +224,7 @@ test.describe('J123 the bar over a selected card', () => {
       const example = page.getByRole('button', { name: 'Open the bookshop example' })
       await (hasTouch ? example.tap() : example.click())
       await expect(editor.element('Web Shop')).toBeVisible()
-      if (test.info().project.name !== 'phone') await editor.fitToScreen()
+      if (device() !== 'phone') await editor.fitToScreen()
       await editor.expectFarOut()
       await (hasTouch ? editor.element('Web Shop').tap() : editor.element('Web Shop').click())
       await barBeside(editor, 'Web Shop')
@@ -232,10 +233,10 @@ test.describe('J123 the bar over a selected card', () => {
       await (hasTouch ? bar.getByRole('button', { name: 'Open' }).tap() : bar.getByRole('button', { name: 'Open' }).click())
       await expect(editor.title).toHaveText('Web Shop')
       await expect(editor.element('Shop API')).toBeVisible()
-      if (test.info().project.name !== 'phone') await editor.fitToScreen()
+      if (device() !== 'phone') await editor.fitToScreen()
       // On a phone the whole Web Shop, which leaves the bar little room: zoomed out past where a fit
       // stops, as it came in before #78.
-      if (test.info().project.name === 'phone') {
+      if (device() === 'phone') {
         const zoom = () => editor.zoom()
         while ((await zoom()) > 0.2) await page.getByRole('button', { name: 'Zoom out' }).tap()
       }
@@ -289,7 +290,7 @@ test.describe('J123 the bar over a selected card', () => {
   // in sight. The toolbar gives way to it, and comes back where it was when the card is let go,
   // by Escape or by a tap on the empty canvas (#83). Docked, it lay over the key and the status.
   test('J123 Far out on a phone, the bar over a selected card takes the toolbar\'s row', async ({ editor, page, consoleErrors }) => {
-    test.skip(test.info().project.name !== 'phone', 'A phone\'s own row')
+    test.skip(device() !== 'phone', 'A phone\'s own row')
     const tools = page.getByRole('toolbar', { name: 'Diagram tools' })
     const bar = page.getByRole('toolbar', { name: 'Selected card' })
     // The bottom row of the canvas: the toolbar's 80 px (fit.ts TOOLBAR_HEIGHT).
@@ -336,7 +337,7 @@ test.describe('J123 the bar over a selected card', () => {
   // In the toolbar's row the bar holds what the toolbar held for the card: Delete, as the quick
   // menu's (J34), and a way to let the card go, which brings the toolbar back at once (#83).
   test('J123 Far out on a phone, the bar in the toolbar\'s row deletes the card and lets it go', async ({ editor, page, consoleErrors }) => {
-    test.skip(test.info().project.name !== 'phone', 'A phone\'s own row')
+    test.skip(device() !== 'phone', 'A phone\'s own row')
     const tools = page.getByRole('toolbar', { name: 'Diagram tools' })
     const bar = page.getByRole('toolbar', { name: 'Selected card' })
     await editor.open()
@@ -404,7 +405,7 @@ test.describe('J123 a fit that reads', () => {
       // On a phone a card wholly in the room of the toolbar and the row over it (the bottom 130 px)
       // is covered there, not cut; the part that reads uses the free height: where cards lie below,
       // the first stands within 40 px under the title, not low with an empty band above (#82).
-      const phone = test.info().project.name === 'phone'
+      const phone = device() === 'phone'
       const strip = phone ? 130 : 0
       const reads = async (shown: string[]) => {
         // 12 px of the screen, as 12 px / zoom * zoom comes out of the browser (11.9999997).

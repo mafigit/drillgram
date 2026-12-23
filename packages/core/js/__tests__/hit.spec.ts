@@ -63,8 +63,7 @@ const LABEL_MEASURE = { perCharacter: 7, height: 16 }
 
 /** Asks both at points of a view; what differs, and what was met. */
 function comparing() {
-  const met: Record<string, number> = {}
-  const count = (what: string) => (met[what] = (met[what] ?? 0) + 1)
+  const [met, far]: Record<string, number>[] = [{}, {}]
   const differing: string[] = []
   function view(name: string, workspace: Workspace, viewId: string, points: number, lens?: string): void {
     const random = drawnFor(`hit ${name}`)
@@ -79,18 +78,31 @@ function comparing() {
       const route = from && to ? routeOf(random, from, to) : undefined
       return route && random() < 0.5 ? [[line.id, route]] : []
     }))
-    const { handle, pieces } = kept({ workspace, view: viewId, input: { labelMeasure: LABEL_MEASURE, routes, locked, ...(perspective && { perspective }) }, measure: { perEm: 0.6 } })
-    if (pieces.length === 0) return core.pictures.free(handle)
+    const { handle, pieces: near } = kept({ workspace, view: viewId, input: { labelMeasure: LABEL_MEASURE, routes, locked, ...(perspective && { perspective }) }, measure: { perEm: 0.6 } })
+    if (near.length === 0) return core.pictures.free(handle)
     const cards = new Map(parts.cards.map((card) => [card.id, card.data as CardData]))
     const known: Known = { card: (id) => cards.get(id)!, connections: new Set(workspace.model.connections.map(({ id }) => id)), locked }
-    for (let i = 0; i < points; i++) {
+    // As they were given last for the zoom: far out names, labels and signs are larger.
+    // What is a bar there is still what it stands for.
+    const larger = ({ as }: Piece) => as !== undefined && as !== 'names'
+    const drawn = (zoom: number) => (core.pictures.pieces(handle, {}, zoom).pieces as Piece[]).map((piece, at) => (larger(piece) ? piece : near[at]!))
+    // Before anything was given for a step far out all is as it is near, at whatever zoom; then as
+    // many points again on what is given there, with floors of their own.
+    let [zoom, pieces] = [1, near]
+    for (let i = 0; i < 2 * points; i++) {
+      const [out, counts] = i < points ? [false, met] : [true, far]
+      const count = (what: string) => (counts[what] = (counts[what] ?? 0) + 1)
+      if (out && (i - points) % 4 === 0) pieces = drawn((zoom = pick(random, [0.1, 0.33, 0.5, 0.75])))
       const at = aimed(random, pieces)
-      const how = { zoom: pick(random, [0.1, 0.3, 0.5, 1, 1.7]), finger: random() < 0.4 }
+      if (!out) zoom = pick(random, [0.1, 0.3, 0.5, 1, 1.7])
+      const how = { zoom, finger: random() < 0.4 }
       const answer = core.pictures.hit(handle, at, how)
       const { over, ...reference } = hitOf(pieces, at, known, how)
       count('points')
       count(reference.hit ? reference.hit.of : 'nothing')
       if (reference.hit?.part) count(`${reference.hit.of}, ${reference.hit.part}`)
+      const hitting = pieces.find(({ id }) => id === reference.hit?.id)
+      if (reference.hit?.part && hitting?.as && !/^(names|waits)/.test(hitting.as)) count(`larger, ${reference.hit.of}, ${reference.hit.part}`)
       if (reference.hit) count(`twice: ${reference.hit.twice ?? 'nothing'}`)
       if (reference.frame !== undefined) count('in a frame')
       if (reference.hit && !reference.hit.part && ['card', 'port', 'note'].includes(reference.hit.of)) {
@@ -103,7 +115,7 @@ function comparing() {
     }
     core.pictures.free(handle)
   }
-  return { met, differing, view }
+  return { met, far, differing, view }
 }
 
 /** About half of what was met when this was written (2026-12-23); HIT_COUNTS=1 prints it. */
@@ -121,22 +133,43 @@ const BY_HAND: Record<string, number> = {
   ...{ group: 110, fragment: 7, constraint: 39, stateChange: 70 },
   ...{ 'twice: form': 1_100, 'twice: nothing': 1_900, 'twice: open': 220, 'twice: rename': 430, 'twice: write': 1_900 },
 }
+/** The same of what is given far out, where names, labels and signs are larger. */
+const FAR_CORPUS: Record<string, number> = {
+  points: 61_000,
+  ...{ 'a card by what stands out of it': 560, 'a line by a finger': 6_400, 'a line by a mouse': 5_800, 'a line under one further off': 260, 'in a frame': 1_200, nothing: 17_000 },
+  ...{ card: 29_000, 'card, open': 4_100, 'card, title': 6_800, note: 1_000, 'note, pin': 40, port: 670, 'port, title': 460 },
+  ...{ frameLine: 1_300, 'frameLine, label': 75, line: 10_000, 'line, label': 780, message: 1_100, 'message, label': 120 },
+  ...{ 'larger, card, open': 4_100, 'larger, card, title': 6_800, 'larger, frameLine, label': 7, 'larger, group, title': 74, 'larger, line, label': 39, 'larger, port, title': 460 },
+  ...{ constraint: 14, fragment: 11, 'fragment, operator': 11, group: 79, 'group, title': 79, stateChange: 24 },
+  ...{ 'twice: form': 9_200, 'twice: nothing': 14_000, 'twice: open': 4_500, 'twice: rename': 4_900, 'twice: write': 11_000 },
+}
+const FAR_BY_HAND: Record<string, number> = {
+  points: 10_000,
+  ...{ 'a card by what stands out of it': 31, 'a line by a finger': 510, 'a line by a mouse': 470, 'a line under one further off': 37, 'in a frame': 1_100, nothing: 2_500 },
+  ...{ card: 5_600, 'card, link': 11, 'card, open': 1_000, 'card, title': 1_400, note: 400, 'note, pin': 2, port: 58 },
+  ...{ frameLine: 120, 'frameLine, label': 14, line: 610, 'line, label': 35, message: 330, 'message, label': 37 },
+  ...{ 'larger, card, link': 11, 'larger, card, open': 1_000, 'larger, card, title': 1_400, 'larger, group, title': 96 },
+  ...{ constraint: 38, fragment: 6, 'fragment, operator': 6, group: 150, 'group, title': 150, stateChange: 71 },
+  ...{ 'twice: form': 1_200, 'twice: nothing': 2_800, 'twice: open': 250, 'twice: rename': 940, 'twice: write': 2_100 },
+}
 
 describe('what lies at a point of a picture (#119)', () => {
   it('is what every piece asked from the top down says, on the views of the scene corpus', async () => {
-    const { met, differing, view } = comparing()
+    const { met, far, differing, view } = comparing()
     for await (const { scene, workspace, view: id } of corpusViews()) if (workspace.views.some((one) => one.id === id)) view(scene, workspace, id, 12)
-    if (process.env.HIT_COUNTS) console.info(JSON.stringify(Object.fromEntries(Object.entries(met).sort())))
+    if (process.env.HIT_COUNTS) for (const counts of [met, far]) console.info(JSON.stringify(Object.fromEntries(Object.entries(counts).sort())))
     expect(differing.slice(0, 5).join('\n'), `${differing.length} differ`).toBe('')
     expect(below(met, CORPUS)).toEqual([])
+    expect(below(far, FAR_CORPUS)).toEqual([])
   }, 900_000)
 
   it('is that too where a view has all a live picture says', () => {
-    const { met, differing, view } = comparing()
+    const { met, far, differing, view } = comparing()
     for (const { why, workspace, view: id, perspective } of PICTURE_CASES) for (let i = 0; i < 4; i++) view(`${why} ${i}`, workspace, id, 250, perspective)
-    if (process.env.HIT_COUNTS) console.info(JSON.stringify(Object.fromEntries(Object.entries(met).sort())))
+    if (process.env.HIT_COUNTS) for (const counts of [met, far]) console.info(JSON.stringify(Object.fromEntries(Object.entries(counts).sort())))
     expect(differing.slice(0, 5).join('\n'), `${differing.length} differ`).toBe('')
     expect(below(met, BY_HAND)).toEqual([])
+    expect(below(far, FAR_BY_HAND)).toEqual([])
   }, 300_000)
 })
 
@@ -259,6 +292,26 @@ describe('a press on a diagram', () => {
         expect(rect!.y + rect!.height - cut).toBeGreaterThan(4)
         for (let y = cut + 0.5; y < rect!.y + rect!.height; y += 0.5) expect(hit(at(y)).hit, `at ${y} of ${height}`).toEqual({ id: 'card:Shop', of: 'card', thing: 'Shop', twice: 'write' })
       })
+  })
+
+  it('takes a name, a label and what opens a card as large as they were given last for that step of the zoom', () => {
+    const [positions, size] = [{ Shop: { x: 0, y: 0 }, Bank: { x: 700, y: 0 } }, { width: 220, height: 120 }]
+    const ws = workspaceOf([box('Shop'), box('Bank'), { ...box('Web'), kind: 'container', parent: 'Shop' }], [connection('pays', 'Shop', 'Bank', { label: 'Pays' })], { view: { positions, sizes: { Shop: size, Bank: size } } })
+    const { handle } = kept({ workspace: ws, view: ROOT_VIEW_ID, measure: { perEm: 0.6 } })
+    const badge = { x: 40, y: 124 }
+    const under = (zoom: number) => core.pictures.hit(handle, badge, { zoom }).hit
+    expect(under(0.4)).toBeUndefined()
+    const pieces = new Map((core.pictures.pieces(handle, {}, 0.4).pieces as Piece[]).map((piece) => [piece.id, piece]))
+    expect(under(0.4)).toMatchObject({ thing: 'Shop', part: 'open' })
+    // Of another step of the zoom nothing was given.
+    expect(under(0.8)).toBeUndefined()
+    const label = pieces.get('line:pays')!.items.find((item) => item.type === 'rect')
+    if (label?.type !== 'rect') throw new Error('no label')
+    expect(label.height).toBeGreaterThan(40)
+    const corner = { x: label.x + 1, y: label.y + 1 }
+    expect(core.pictures.hit(handle, corner, { zoom: 0.4 }).hit).toMatchObject({ thing: 'pays', part: 'label' })
+    expect(core.pictures.hit(handle, corner, { zoom: 1 }).hit?.part).toBeUndefined()
+    core.pictures.free(handle)
   })
 
   it('says the form is what a second press on a card is for whose text a notation has its place for', () => {

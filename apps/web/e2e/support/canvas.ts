@@ -68,11 +68,26 @@ export type CanvasParts = {
 
   /** The picture that shows how cards and lines look, where it is not they themselves: each of them says in `data-for` what of it is its own (`data-piece`). */
   painting?: string
+  /** A card as it is painted there. */
+  drawnCard?: string
 
   /** The line a hand draws from a card, while it has it. */
   handLine: string
   /** The surface once a hand can move what is on it. */
   movable: string
+  /** What is seen of a line's label, by the parts of a line as it is drawn; a painted one is elsewhere than the line a press finds. */
+  drawnLine: string
+  drawnLabel: string
+  /** A label of a line to the frame of the opened box. */
+  drawnFrameLabel: string
+  drawnGround: string
+  drawnPath: string
+  /** The letters of a card's name as they are drawn, and of a frame's. */
+  drawnName: string
+  drawnFrameName: string
+  /** The badge of a box with parts, a button. */
+  badge: string
+
   /** The class of a card or a line that is selected. */
   selected: string
 }
@@ -112,6 +127,15 @@ export const VUE_FLOW: CanvasParts = {
 
   handLine: '.vue-flow__connection',
   movable: '.vue-flow',
+  drawnLine: '[data-testid="relationship"]',
+  drawnLabel: '.vue-flow__edge-text',
+  drawnFrameLabel: '[data-testid="boundary-relationship"]',
+  drawnGround: '.vue-flow__edge-textbg',
+  drawnPath: 'path.vue-flow__edge-path',
+  drawnName: '[data-card-name]',
+  drawnFrameName: '.card-group-name',
+  badge: 'button:has([data-testid="has-parts"])',
+
   selected: 'selected',
 }
 
@@ -136,7 +160,7 @@ export const DISPLAY_LIST: CanvasParts = {
   panel: '.vue-flow__panel:not(.pointer-events-none)',
   titleRow: '.view-title-panel',
   far: '.display-canvas.is-far',
-  farLabels: none(NOT_YET),
+  farLabels: '.display-canvas.is-far-labels',
 
   card: '.canvas-card',
   cardName: '[data-card-name]:not([data-piece])',
@@ -157,7 +181,7 @@ export const DISPLAY_LIST: CanvasParts = {
   frameLineLabel: '[data-testid=boundary-relationship] .canvas-label-hit',
   label: '.canvas-label-words',
   labelGround: '.canvas-label-hit',
-  litLabel: none(NOT_YET),
+  litLabel: '.is-far-labels .canvas-painting .is-flowing rect[data-part=label]',
   pointedLabel: none(NOT_YET),
   waitingLabel: none(NOT_YET),
   boundaryArrow: none(AS_PAINTED),
@@ -166,6 +190,16 @@ export const DISPLAY_LIST: CanvasParts = {
   handLine: '[data-testid=hand-line]',
   // The core that does it comes once the diagram is drawn.
   movable: '.display-canvas[data-movable]',
+  drawnCard: '.canvas-painting [data-of=card]',
+  drawnLine: '.canvas-painting [data-of=line]',
+  drawnLabel: 'text[data-part=label]',
+  drawnFrameLabel: '.canvas-painting [data-of=frameLine] text[data-part=label]',
+  drawnGround: 'rect[data-part=label]',
+  drawnPath: ':scope > path',
+  drawnName: '.canvas-painting [data-of=card] [data-part=title]',
+  drawnFrameName: '.canvas-painting [data-of=group] text[data-part=title]',
+  badge: '.canvas-open.has-parts',
+
   selected: 'selected',
 }
 

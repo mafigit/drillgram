@@ -143,7 +143,7 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   // the rest is a drag away.
   await page.getByRole('button', { name: 'Fit to screen' }).tap()
   const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen' })
-  const nameOnScreen = () => editor.lettersOnScreen(editor.nameOf(editor.element('Order Management')))
+  const nameOnScreen = async () => (await editor.nameLook(editor.element('Order Management'))).size
   await expect.poll(nameOnScreen).toBeGreaterThanOrEqual(11.5)
   await expect.poll(() => editor.onScreen(editor.element('Web Shop'))).toBe(true)
   await expect(notAll).toBeVisible()
@@ -220,7 +220,7 @@ test('J65 Far out a line keeps its label for its selected card, in the bar over 
   const zoom = () => editor.zoom()
   while ((await zoom()) > 0.14) await page.getByRole('button', { name: 'Zoom out' }).tap()
   // A few pixels high at this zoom: no more than noise.
-  const label = editor.labelOf(editor.relationship('Places orders in'))
+  const label = await editor.shownLabelOf(editor.relationship('Places orders in'))
   await expect(label).toBeHidden()
   await editor.element('Web Shop').tap()
   // Its card selected, a label at 11 px of the screen has no room this far out clear of the names
@@ -243,7 +243,7 @@ test('J65 Far out a line keeps its label for its selected card, in the bar over 
 test('J65 Far out a tap on a line shows its label', async ({ page, editor }) => {
   await editor.open()
   await loadExample(page)
-  const label = editor.labelOf(editor.relationship('Places orders in'))
+  const label = await editor.shownLabelOf(editor.relationship('Places orders in'))
   // Far out it says its words where it has room, else it waits (#77): not all it says.
   expect((await label.isVisible()) ? await label.textContent() : 'nothing').not.toBe('Places orders in [HTTPS/JSON]')
   // The line, tapped where no card and no other line is: a finger's width from any card.

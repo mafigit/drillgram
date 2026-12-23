@@ -45,19 +45,14 @@ if (onTheModel) {
 const ON_A_PHONE = /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|132-home|156-phone-room|158-small-screens-keep-their-room|159-a-course-keeps-your-place|160-home-shows-diagrams|163-home-and-a-lesson-on-a-phone|164-home-for-coming-back|167-a-lesson-on-a-phone-shows-what-it-names|171-a-phone-opens-on-the-people|173-a-phones-controls-in-one-row|177-words-that-say-what-they-do|179-a-map-that-reads)\.spec\.ts$/
 /**
  * What the editor on the canvas that paints its diagram does not play (support/asked.ts); all else it does,
- * a new journey too. The names of cards, frames and lines drawn larger far out are not there yet (J9,
- * J123, J130, J136); the viewer has a canvas of its own, both of which `chromium` plays (J80, J135).
+ * a new journey too: the viewer has a canvas of its own, both of which `chromium` plays (J80, J135).
  */
-const NOT_ON_THE_PAINTED = [WITHOUT_A_SERVER, /j(9|123|130|136|80|135)-[^/]*\.spec\.ts$/]
+const NOT_ON_THE_PAINTED = [WITHOUT_A_SERVER, /j(80|135)-[^/]*\.spec\.ts$/]
 /**
- * What waits of the journeys it plays, by name, and for what: the names of frames and the labels of lines drawn larger
- * far out (J39, J40, J120, J169; J126 allows a person as much room as a label is wide on the screen), the
- * keywords of SysML and the names of ports drawn larger as the view is zoomed out (J153, J176), the
- * names of cards and the labels of lines on a phone, which shows a diagram far out (J65, J179), a
- * drawing's text far out, a bar there so far (J180); and three look at the viewer, which is not the
- * editor's canvas (J92, J98, J101).
+ * What waits of the journeys it plays, by name, and for what: a drawing's text far out, a bar there so far
+ * (J180); and four look at the viewer, which is not the editor's canvas (J92, J98, J101, J130).
  */
-const WAITS = /J39 Far out|J40 Far out|J120 Shown whole (on|beside)|J169 Far out a selected card has one set|J126 Arrange puts each person|J153 A slip in pasted SysML|J176 A SysML keyword reads on the screen|J180 Far out, a drawing|J65 The diagram is in sight when the app opens|J65 Far out|J179 On a phone a long name|J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions/
+const WAITS = /J180 Far out, a drawing|J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions|J130 .* on (Vue Flow|the display list)$/
 if (PAINTED) {
   if (asked.some((name) => !ON_THE_CANVAS.includes(name))) throw new Error(`The projects ${ON_THE_CANVAS.join(', ')} run on a build of their own: ask for them alone.`)
   Object.assign(process.env, { VITE_DISPLAY_CANVAS: '1', VITE_CORE_LOG: '1', VITE_CORE_CANVAS: '1' })

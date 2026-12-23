@@ -65,16 +65,8 @@ test.describe('J39 far out', () => {
       await expect(editor.title).toHaveText('Web Shop')
       await editor.fitToScreen()
       await editor.expectFarOut()
-      // Its size on the screen, px: the font's size times what it is drawn at.
-      const sizeOf = (part: Locator) =>
-        part.evaluate((el: HTMLElement) => {
-          const box = el.getBoundingClientRect()
-          return box.width > 0 && box.height > 0 ? (box.height / el.offsetHeight) * parseFloat(getComputedStyle(el).fontSize) : undefined
-        })
-      const name = editor.boundaryName.getByText('Web Shop', { exact: true })
-      const kind = editor.boundaryName.getByText('[Software System]')
       await expect.poll(async () => {
-        const [named, kinded] = [await sizeOf(name), await sizeOf(kind)]
+        const { name: named, kind: kinded } = await editor.boundaryNameSizes('Web Shop', '[Software System]')
         return { name: named === undefined || named >= 12, kind: kinded === undefined || (named !== undefined && kinded >= 10) }
       }).toEqual({ name: true, kind: true })
       expect(consoleErrors).toEqual([])

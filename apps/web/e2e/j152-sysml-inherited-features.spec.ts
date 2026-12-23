@@ -95,9 +95,16 @@ test('J152 A part shows the parts and ports of its definition, its connections e
   // to keep to that room (J179), as the fit takes in the supply's lines, routed around the cards.
   const zoom = () => editor.zoom()
   expect(await zoom()).toBeLessThan(0.9)
-  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(await editor.portNameOf(editor.element(port)), sensing), `${port} far out`).toBe(true)
+  /** Whether all of the name beside a port, each line of it, stands in the sensing part's card. */
+  const namedIn = async (port: string) => {
+    // All at once: a step of the zoom paints another one in its place.
+    const lines = await (await editor.portNameOf(editor.element(port))).evaluateAll((all) => all.map((line) => line.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x, y, width, height })))
+    const room = await boxOf(sensing)
+    return lines.length > 0 && lines.every((line) => line.x >= room.x - 1 && line.y >= room.y - 1 && line.x + line.width <= room.x + room.width + 1 && line.y + line.height <= room.y + room.height + 1)
+  }
+  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) await expect.poll(() => namedIn(port), `${port} far out`).toBe(true)
   while ((await zoom()) < 1) await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
-  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) expect(await liesIn(await editor.portNameOf(editor.element(port)), sensing), port).toBe(true)
+  for (const port of ['pwrIn', 'sensorIn', 'dataOut', 'pwr']) await expect.poll(() => namedIn(port), port).toBe(true)
   await editor.fitToScreen()
 
   // What the part has from its definition is changed there: its form here says where, and takes
@@ -185,7 +192,7 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
 
   // Its six ports stand on its left and right sides, below its name: none on its top or bottom.
   const card = await boxOf(controller)
-  const title = await boxOf(editor.nameOf(controller))
+  const title = (await editor.nameLook(controller)).box
   for (const port of ['rcIn', 'motorOut', 'gimbalOut', 'telemetryOut', 'sensorIn', 'pwr']) {
     const at = await boxOf(editor.element(port))
     const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 }
@@ -195,7 +202,7 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   }
 
   // The control part's whole title stands above the cards it holds, none of them over it.
-  const head = await boxOf(editor.nameOf(control))
+  const head = (await editor.nameLook(control)).box
   for (const name of ['flightController', 'imu']) expect(overlaps(head, await boxOf(editor.element(name))), `${name} over the title`).toBe(false)
 
   // Given a name in capitals, wider than its card was made for, the control part still says its title
@@ -206,8 +213,10 @@ test('J152 A part from a definition is as tall as its ports need; a container ke
   await form.getByRole('button', { name: 'Save' }).click()
   const loud = editor.nameOf(editor.element(LOUD))
   await expect(loud).toHaveText(`${LOUD} : FlightControlAndSensing`)
-  expect((await boxOf(loud)).height).toBeCloseTo(head.height, 0)
-  for (const name of ['flightController', 'imu']) expect(overlaps(await boxOf(loud), await boxOf(editor.element(name))), `${name} over the title in capitals`).toBe(false)
+  const cut = await editor.nameLook(editor.element(LOUD))
+  expect(cut.lines, 'its lines').toHaveLength(1)
+  expect(cut.box.height).toBeLessThanOrEqual(head.height + 0.5)
+  for (const name of ['flightController', 'imu']) expect(overlaps(cut.box, await boxOf(editor.element(name))), `${name} over the title in capitals`).toBe(false)
   await loud.hover()
   await expect(loud).toHaveAttribute('title', `${LOUD} : FlightControlAndSensing`)
 

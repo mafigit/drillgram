@@ -53,8 +53,14 @@ const NEVER = [
   'fit.ts emptyTop: ? 0',
   // What stands on a card of the page: of the DOM, not of the rule.
   'cardFocus.ts rovingCards: { if (on) { const before = inner.getAttribute(TAKEN); if (before === null) cont',
+  // The lines of frames are given by a kept picture alone, whose own specs compare it (kept.spec.ts): the page gives each label those it keeps off.
+  'labelPlaces.ts groundOf: for (const edge of (0,__vite_ssr_import_2__.frameEdges)(frame)) solid.put(edge, frame);',
   // Every label placed is among those the ground was made of.
-  'farLabels.ts placeLabel: ?? piecesOf(label.route)',
+  'labelPlaces.ts placeLabel: ?? piecesOf(label.route)',
+  // The lines of frames, again.
+  'labelPlaces.ts left: || !holdsPoint(frame, start)',
+  'labelPlaces.ts left: || !holdsPoint(frame, end)',
+  'labelPlaces.ts : : []',
 ]
 
 /** The fewest cases of each kind: a little under half of what ran on 2026-12-22. */
@@ -69,7 +75,7 @@ describe("the canvas's rules in the core (#119)", () => {
   // First: V8 counts the blocks only of functions it had not compiled before.
   it('answers as the reference on seeded diagrams, and all of the reference ran', async () => {
     const rules = rulesOf()
-    const files = ['canvas/fit.ts', 'canvas/camera.ts', 'canvas/cardFocus.ts', 'canvas/selectionFocus.ts', 'canvas/farLabels.ts', 'canvas/barPlace.ts']
+    const files = ['canvas/fit.ts', 'canvas/camera.ts', 'canvas/cardFocus.ts', 'canvas/selectionFocus.ts', 'canvas/farLabels.ts', 'canvas/labelPlaces.ts', 'canvas/byPlace.ts', 'canvas/barPlace.ts']
     const blocks = await blocksOf(files, async () => {
       const random = seeded(78)
       for (let i = 0; i < DIAGRAMS; i++) {

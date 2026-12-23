@@ -4749,6 +4749,10 @@ Test: `apps/web/e2e/j130-far-lines-say.spec.ts`
 2. On the laptop of 1440×900, fitted (at about 0.53), delete "Ad Network"; move the pointer off the
    canvas.
 3. In a fresh app on that laptop, fitted, point at the line "Gets tax amounts from".
+4. Export the example as a viewer's file and open it in the viewer at 1440×900, at 1024×768 and on a tablet, in
+   the viewer as it ships and in one whose canvas paints the diagram itself (`VITE_DISPLAY_CANVAS`,
+   #105); "Fit to screen", there drag the view a little, press the label "Picks and packs orders with", then
+   Escape; choose a line whose label waits with the keyboard; open "Web Shop" from its badge and fit again.
 
 Expected: far out (between about 0.3 and 0.7) the lines say what they mean without being pointed
 at one by one (#77): each label says its words without the technology, at 10 px of the screen or
@@ -4775,6 +4779,12 @@ Pointed at with a mouse, a line says its whole label, technology too ("Gets tax 
 (it lay under "Order Management", F11), on the other labels only where it has no other room.
 Chosen, a line does the same. A selected card's labels come first (#69, J123): a label of another
 line in their way waits while the card is selected; the others stay where they are.
+
+In step 4 both viewers say of it what the editor does: every card's name 12 px of the screen or more, the labels
+by the same rules. The canvas that paints the diagram places its labels once for each step of the zoom, for
+all of the diagram: dragging moves none of them, and one at the edge is cut there as a card is, until the
+next fit. A label is pressed where it is painted and selects its line; a line whose label waits says it, all of
+it, once it is chosen.
 
 ## J131 Arrange can put short lines first
 

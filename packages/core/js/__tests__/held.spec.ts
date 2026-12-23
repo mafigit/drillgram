@@ -7,9 +7,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID, decisionCounts, openView } from '@drillgram/model'
 import type { Point, Workspace } from '@drillgram/model'
 import { reaches } from '../../../../apps/web/src/scene/changes'
-import { levelAt, pieceAt } from '../../../../apps/web/src/scene/levels'
-import type { Piece } from '../../../../apps/web/src/scene/picture'
-import { pictureOfView } from '../../../../apps/web/src/scene/picture'
+import { FarPlaces } from '../../../../apps/web/src/scene/farPlaces'
+import type { Names } from '../../../../apps/web/src/scene/farPlaces'
+import { farAt, levelAt } from '../../../../apps/web/src/scene/levels'
+import type { LiveView, Piece } from '../../../../apps/web/src/scene/picture'
+import { liveViewOf } from '../../../../apps/web/src/scene/picture'
 import type { SceneInput, ViewParts } from '../../../../apps/web/src/scene/scene'
 import { CORPUS_MEASURE } from '../../../../apps/web/src/scene/__tests__/corpusMeasure'
 import { PICTURE_CASES, workspaceOf } from '../../../../apps/web/src/scene/__tests__/pictureCases'
@@ -57,9 +59,10 @@ interface Scenery {
   view: string
   input: SceneInput
   parts: ViewParts
+  live: LiveView
   pieces: readonly Piece[]
 }
-const drawnFrom = (workspace: Workspace, view: string, input: SceneInput) => plainJson(pictureOfView(workspace, view, input, { measure: CORPUS_MEASURE, icons: new Set() })).pieces
+const drawnFrom = (workspace: Workspace, view: string, input: SceneInput) => liveViewOf(workspace, view, input, { measure: CORPUS_MEASURE, icons: new Set() })
 
 function sceneryOf(workspace: Workspace, view: string, more: { routes?: Record<string, RouteGiven>; frameRoutes?: Record<string, RouteGiven>; locked?: boolean; lens?: string } = {}): Scenery {
   const { routes = {}, frameRoutes = {}, locked = false } = more
@@ -77,17 +80,42 @@ function sceneryOf(workspace: Workspace, view: string, more: { routes?: Record<s
   const request: PictureKeep = { workspace, view, input: { labelMeasure: LABEL_MEASURE, routes, frameRoutes, locked, ...(perspective && { perspective }) }, measure: MEASURE }
   const answer = core.pictures.keep(request)
   if (!('handle' in answer)) throw new Error(`not kept: ${JSON.stringify(answer).slice(0, 300)}`)
-  return { handle: answer.handle, workspace: opened, view, input, parts: viewPartsOf(opened, view, input), pieces: drawnFrom(opened, view, input) }
+  const live = drawnFrom(opened, view, input)
+  return { handle: answer.handle, workspace: opened, view, input, parts: viewPartsOf(opened, view, input), live, pieces: plainJson(live.pieces) }
 }
 
-/** The pieces of the view with the cards held, all drawn again. */
-function heldPieces({ workspace, view, input, parts }: Scenery, asked: Asked): readonly Piece[] {
+/** The view with the cards held, all drawn again. */
+function heldView({ workspace, view, input, parts }: Scenery, asked: Asked): LiveView {
   const held = heldPartsOf(workspace, view, input, parts, asked)
   Object.assign(instead, held)
   try {
     return drawnFrom(workspace, view, held.input)
   } finally {
     Object.assign(instead, { parts: undefined, tethers: undefined })
+  }
+}
+
+const NEAR: Names = { groups: new Map(), frame: { scale: 1, kind: true } }
+/**
+ * These pieces of the view with the cards held as they are drawn far out: the names of frames as large
+ * as the kept picture has them there, `asked` for at that zoom, and where they stand on their frame;
+ * a label waits on every line that is laid anew.
+ */
+function farOf(kept: LiveView, now: LiveView, ids: readonly string[], zoom: number, asked: boolean): Piece[] {
+  const frames = vi.spyOn(FarPlaces.prototype, 'frames', 'get')
+  try {
+    kept.goTo(zoom)
+    for (const piece of kept.pieces) if (piece.of === 'group' || piece.of === 'frame') kept.at(piece)
+    const names = frames.mock.results.at(-1)?.value as Names | undefined
+    frames.mockReturnValue(asked && names ? names : NEAR)
+    now.goTo(zoom)
+    const pieces = new Map(now.pieces.map((piece) => [piece.id, piece]))
+    return ids.map((id) => {
+      const { soon: _, ...piece } = now.at(pieces.get(id)!)
+      return piece
+    })
+  } finally {
+    frames.mockRestore()
   }
 }
 
@@ -216,19 +244,28 @@ function walking() {
       return route ? [[key, route]] : []
     }))
     const scenery = sceneryOf(workspace, viewId, { routes, frameRoutes, locked: random() < 0.1, lens })
+    /** The step of the zoom the picture was asked for last far out. */
+    let went: string | undefined
     for (let hand = 0; hand < hands; hand++) {
       const ids = handOn(scenery, random)
       for (let step = 0; step < 2; step++) {
         const asked = askOf(scenery, ids, random)
-        const now = heldPieces(scenery, asked)
+        const view = heldView(scenery, asked)
+        const now = plainJson(view.pieces)
         const shown = held(scenery.handle, asked)
         const fault = faultOf(scenery, asked, shown, now)
         if (fault) differing.push(`${name}, holding ${JSON.stringify(asked.cards)}: ${fault}`)
-        const zoom = 0.1 + random()
+        const zoom = random() < 0.35 ? 0.1 + 0.8 * random() : 1
         const area = { x: random() * 1200 - 300, y: random() * 900 - 300, width: 200 + random() * 900, height: 200 + random() * 700 }
+        const far = farAt(zoom) !== undefined
+        if (far && random() < 0.8) {
+          core.pictures.pieces(scenery.handle, { ids: [] }, zoom)
+          went = farAt(zoom)!.step
+        }
         const tile = held(scenery.handle, asked, { area, zoom })
-        const level = levelAt(zoom)
-        const wanted = { ...shown, level, pieces: plainJson(shown.pieces.filter((piece) => reaches(piece, area)).map((piece) => pieceAt(piece, level))) }
+        const all = far ? farOf(scenery.live, view, shown.pieces.map(({ id }) => id), zoom, went === farAt(zoom)!.step) : shown.pieces
+        const wanted = { ...shown, level: levelAt(zoom), pieces: plainJson(all.filter((piece) => reaches(piece, area))) }
+        if (far) for (const { of, as } of tile.pieces) count(`far: ${of} ${as === undefined ? 'near' : /^waits/.test(as) ? 'waits' : as === 'names' ? as : 'larger'}`)
         const other = apart(tile, wanted)
         if (other) differing.push(`${name}, a part of it at ${zoom}: ${other}`)
         count('steps')
@@ -253,8 +290,8 @@ function walking() {
 }
 
 /** About half of what was met when this was written (2026-12-23); HELD_COUNTS=1 prints it. */
-const CORPUS: Counts = { all: 1000, 'gone: frameLine': 140, 'gone: tether': 9, 'in a part of it': 3000, 'left alone': 93000, 'moved: card': 29000, 'moved: enclosing': 120, 'moved: frame': 870, 'moved: group': 170, 'moved: line': 1000, 'moved: tether': 180, 'new: frameLine': 2, 'new: tether': 16, 'one that lands': 4000, one: 2000, 'put: card': 2000, 'put: enclosing': 130, 'put: frame': 920, 'put: frameLine': 850, 'put: group': 160, 'put: groupFill': 1, 'put: line': 5000, 'put: tether': 220, resized: 2000, several: 2000, steps: 11000 }
-const BY_HAND: Counts = { all: 120, 'gone: frameLine': 8, 'gone: tether': 1, 'in a part of it': 120, 'left alone': 7000, 'moved: card': 2000, 'moved: frame': 31, 'moved: group': 140, 'moved: groupFill': 88, 'moved: line': 14, 'moved: tether': 35, 'one that lands': 350, one: 210, 'put: card': 130, 'put: frame': 3, 'put: frameLine': 50, 'put: group': 17, 'put: groupFill': 10, 'put: line': 120, 'put: tether': 36, resized: 130, several: 210, steps: 1000 }
+const CORPUS: Counts = { all: 1000, 'gone: frameLine': 140, 'gone: tether': 9, 'in a part of it': 3000, 'left alone': 93000, 'moved: card': 29000, 'moved: enclosing': 120, 'moved: frame': 870, 'moved: group': 170, 'moved: line': 1000, 'moved: tether': 180, 'new: frameLine': 2, 'new: tether': 16, 'one that lands': 4000, one: 2000, 'put: card': 2000, 'put: enclosing': 130, 'put: frame': 920, 'put: frameLine': 850, 'put: group': 160, 'put: groupFill': 1, 'put: line': 5000, 'put: tether': 220, resized: 2000, several: 2000, steps: 11000, 'far: card larger': 110, 'far: port larger': 7, 'far: frame larger': 75, 'far: frame waits': 60, 'far: group larger': 26, 'far: line waits': 190, 'far: frameLine waits': 26 }
+const BY_HAND: Counts = { all: 120, 'gone: frameLine': 8, 'gone: tether': 1, 'in a part of it': 120, 'left alone': 7000, 'moved: card': 2000, 'moved: frame': 31, 'moved: group': 140, 'moved: groupFill': 88, 'moved: line': 14, 'moved: tether': 35, 'one that lands': 350, one: 210, 'put: card': 130, 'put: frame': 3, 'put: frameLine': 50, 'put: group': 17, 'put: groupFill': 10, 'put: line': 120, 'put: tether': 36, resized: 130, several: 210, steps: 1000, 'far: card larger': 16, 'far: group larger': 1, 'far: line waits': 16 }
 
 describe('a picture while cards of it are held (#119)', () => {
   it('is the view laid out again with the cards there, on the views of the scene corpus', async () => {
@@ -345,7 +382,7 @@ describe('what a person sees while they hold a card', () => {
       const { x, y, width, height } = scenery.parts.boxes.get('Shop')!
       const loop = (asked: Asked) => {
         const shown = held(scenery.handle, asked)
-        expect(faultOf(scenery, asked, shown, heldPieces(scenery, asked))).toBeUndefined()
+        expect(faultOf(scenery, asked, shown, plainJson(heldView(scenery, asked).pieces))).toBeUndefined()
         return shown
       }
       // Dragged it goes along as it is, pulled to another size it is at the new corner.
@@ -370,7 +407,7 @@ describe('what a person sees while they hold a card', () => {
       const asked = { cards: [{ card: 'Desk', at: { x: x + 400, y: y + 700 } }] }
       const shown = held(scenery.handle, asked)
       expect(ids(shown.moved)).toEqual(['card:Desk'])
-      expect(faultOf(scenery, asked, shown, heldPieces(scenery, asked))).toBeUndefined()
+      expect(faultOf(scenery, asked, shown, plainJson(heldView(scenery, asked).pieces))).toBeUndefined()
     })
   })
 

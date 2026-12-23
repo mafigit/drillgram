@@ -439,15 +439,7 @@ test('J120 Shown whole on a laptop beside the lesson, the views with room for th
     }
   }
   const labels = editor.labelOf(editor.relationships)
-  /** The labels shown and their letters' size on the screen: the font's size as large as the diagram is drawn there. */
-  const shown = () =>
-    labels.evaluateAll((all) =>
-      all.map((text) => {
-        const box = text.getBoundingClientRect()
-        const size = parseFloat(getComputedStyle(text).fontSize) * ((text as SVGGraphicsElement).getScreenCTM()?.a ?? 0)
-        return { text: text.textContent, size: box.width > 0 ? Math.round(size * 10) / 10 : 0 }
-      }),
-    )
+  const shown = () => editor.labelsAndTheirSizes()
   // The System Context view with its people and neighbours (about 0.6), the landscape with the
   // systems of the other teams (about 0.35), and the Live environment (just under 0.7).
   for (const [module, title, view] of [

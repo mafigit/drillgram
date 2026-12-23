@@ -18,7 +18,16 @@ const run = (text: string, size: number, more: object = {}): DisplayItem => ({ t
 const pictureOf = (pieces: readonly Piece[], arrowheads: Arrowhead[] = []): Picture => ({ title: '', credits: [], arrowheads, pieces })
 const idsIn = (host: Element) => [...host.children].map((child) => child.getAttribute('data-piece'))
 
+/** A picture that has said all there is, with no lines to light. */
+const quiet = { things: [], only: () => [], rest: () => ({ pieces: [], more: false }), see: () => {}, light: () => [] }
+
 function painter() {
+  const { host, it, shown } = painted()
+  return { host, it, shown }
+}
+
+/** The painter itself beside what is shown with it. */
+function painted() {
   const host = document.createElementNS(NS, 'svg')
   const picture = new PagePicture()
   const painter = new Painter(host, pen, picture)
@@ -31,7 +40,7 @@ function painter() {
     stop: () => painter.stop(),
     mark: painter.mark.bind(painter),
   }
-  return { host, it, shown: () => idsIn(host) }
+  return { host, it, painter, shown: () => idsIn(host) }
 }
 
 /** Numbers from 0 to `below`, the same for a seed. */
@@ -332,14 +341,13 @@ describe('the painter', () => {
     const asked: { area: Box; zoom: number }[] = []
     const arrowheads: Arrowhead[] = [{ head: 'open', paint: 'none' }]
     const elsewhere: LivePicture = {
+      ...quiet,
       edition: { value: undefined } as LivePicture['edition'],
       keep: () => ({ gone: [], put: [], arrowheads }),
       pieces: (area, zoom) => {
         asked.push({ area, zoom })
         return { level: 'full', holds: { from: 0 }, pieces: [] }
       },
-      things: [],
-      only: () => [],
     }
     const it = new Painter(document.createElementNS(NS, 'svg'), pen, elsewhere)
     expect(it.show()).toBe(arrowheads)
@@ -358,6 +366,7 @@ describe('the painter', () => {
   it('asks again where the zoom leaves what the answer holds for, and says the zoom it is drawn at', () => {
     const asked: number[] = []
     const steps: LivePicture = {
+      ...quiet,
       edition: { value: undefined } as LivePicture['edition'],
       keep: () => ({ gone: [], put: [], arrowheads: [] }),
       pieces: (_, zoom) => (asked.push(zoom), { level: 'full', holds: zoom >= 0.5 ? { from: 0.5 } : { from: 0, to: 0.55 }, pieces: [] }),
@@ -371,6 +380,114 @@ describe('the painter', () => {
     it.look({ x: 0, y: 0, zoom: 0.4 }, { width: 10, height: 10 })
     it.look({ x: -9000, y: 0, zoom: 0.52 }, { width: 10, height: 10 })
     expect([asked.slice(3), it.drawnAt]).toEqual([[0.4, 0.4], 0.4])
+  })
+
+  describe('with a picture that has more to say', () => {
+    beforeEach(() => void vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] }))
+    afterEach(() => void vi.useRealTimers())
+    /** Lines in a row; the picture says of three a frame which way they are drawn far out. */
+    function later(count: number) {
+      const host = document.createElementNS(NS, 'svg')
+      const ways = new Map<string, string>()
+      const line = (id: string, more: Partial<Piece> = {}): Piece => ({ ...near(id, run(`${id} ${ways.get(id) ?? 'near'}`, 15)), ...more })
+      let next = count
+      const said = () => (next < count ? { as: 'waits', soon: true as const } : {})
+      const all = () => Array.from({ length: count }, (_, i) => line(`l${i}`, ways.has(`l${i}`) ? { as: ways.get(`l${i}`) } : said()))
+      const asked: string[] = []
+      const picture: LivePicture = {
+        ...quiet,
+        edition: { value: undefined } as LivePicture['edition'],
+        keep: () => ({ gone: [], put: all().map(({ id, box }) => ({ id, box })), arrowheads: [] }),
+        pieces: (_, zoom) => {
+          asked.push(`pieces at ${zoom}`)
+          ways.clear()
+          next = zoom < 1 ? 0 : count
+          return { level: 'full', holds: zoom < 1 ? { from: 0, to: 1 } : { from: 1 }, pieces: all(), more: next < count }
+        },
+        rest: () => {
+          asked.push('rest')
+          const pieces = Array.from({ length: Math.min(3, count - next) }, () => (ways.set(`l${next}`, `placed ${next}`), line(`l${next}`, { as: `placed ${next++}` })))
+          return { pieces: [...pieces, line('elsewhere')], more: next < count }
+        },
+        see: ({ zoom }) => void asked.push(`see ${zoom}`),
+        light: ({ lines, pointed }, zoom) => {
+          asked.push(`light ${[...lines, ...pointed]} at ${zoom}`)
+          return lines.map((id) => (ways.set(id, 'lit'), line(id, { as: 'lit' })))
+        },
+      }
+      const told: string[] = []
+      const it = new Painter(host, pen, picture, { painted: ({ id, as }) => void told.push(as === undefined ? id : `${id} ${as}`), settled: () => void told.push('settled'), lit: (pieces) => void told.push(`lit ${pieces.map(({ id }) => id)}`) })
+      it.show()
+      it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+      const texts = () => [...host.children].map((child) => child.textContent)
+      return { it, host, asked, texts, told }
+    }
+
+    it('tells of each piece as it is painted, and once when all is as it is drawn there', () => {
+      const { it, told } = later(8)
+      const near = Array.from({ length: 8 }, (_, i) => `l${i}`)
+      expect([...told].sort()).toEqual(near)
+      told.length = 0
+      it.look({ x: 0, y: 0, zoom: 0.5 }, canvas)
+      expect(told).toEqual([])
+      for (let i = 0; i < 6; i++) vi.advanceTimersToNextFrame()
+      expect([[...told.slice(0, -1)].sort(), told.at(-1)]).toEqual([near.map((id, i) => `${id} placed ${i}`), 'settled'])
+      // A pan within what is drawn paints nothing, and tells nothing.
+      it.look({ x: -5, y: 0, zoom: 0.5 }, canvas)
+      expect(told).toHaveLength(9)
+    })
+
+    it('tells what the picture says of lit lines as they are lit, and again once the labels of another step are placed', () => {
+      const { it, told } = later(4)
+      const of = () => told.filter((one) => one === 'settled' || one.startsWith('lit'))
+      it.look({ x: 0, y: 0, zoom: 0.5 }, canvas)
+      for (let i = 0; i < 6; i++) vi.advanceTimersToNextFrame()
+      expect(of()).toEqual(['settled'])
+      it.light({ lines: ['l1', 'l9'], pointed: [] })
+      expect(of()).toEqual(['settled', 'lit l1,l9'])
+      it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+      told.length = 0
+      it.look({ x: 0, y: 0, zoom: 0.5 }, canvas)
+      for (let i = 0; i < 6; i++) vi.advanceTimersToNextFrame()
+      expect(of().slice(-2)).toEqual(['lit l1,l9', 'settled'])
+      it.stop()
+    })
+
+    it('leaves what is not said yet as it is painted, and has each painted once it is, until all is', () => {
+      const { it, asked, texts } = later(8)
+      const near = Array.from({ length: 8 }, (_, i) => `l${i} near`)
+      expect(texts()).toEqual(near)
+      it.look({ x: 0, y: 0, zoom: 0.5 }, canvas)
+      expect(texts()).toEqual(near)
+      vi.advanceTimersToNextFrame()
+      expect(texts()).toEqual([...near.map((_, i) => `l${i} placed ${i}`).slice(0, 3), ...near.slice(3)])
+      for (let i = 0; i < 5; i++) vi.advanceTimersToNextFrame()
+      expect(texts()).toEqual(near.map((_, i) => `l${i} placed ${i}`))
+      expect(asked).toEqual(['pieces at 1', 'pieces at 0.5', 'rest', 'rest', 'rest'])
+      expect(vi.getTimerCount()).toBe(0)
+      it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+      it.stop()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('paints lit lines at once, again as the zoom has their labels larger, and asks anew once it is said what is in sight', () => {
+      const small = { width: 400, height: 300 }
+      const { it, asked, texts } = later(2)
+      it.look({ x: 0, y: 0, zoom: 0.5 }, small)
+      for (let i = 0; i < 3; i++) vi.advanceTimersToNextFrame()
+      asked.length = 0
+      it.light({ lines: ['l1'], pointed: [] })
+      expect(texts()).toEqual(['l0 placed 0', 'l1 lit'])
+      // As large as before, then not.
+      it.look({ x: 0, y: 0, zoom: 0.51 }, small)
+      it.look({ x: 0, y: 0, zoom: 0.4 }, small)
+      it.look({ x: 0, y: 0, zoom: 0.4 }, small)
+      expect(asked).toEqual(['light l1 at 0.5', 'light l1 at 0.4'])
+      const sight = { zoom: 0.4, part: { x: 0, y: 0, width: 1, height: 1 }, panels: [] }
+      it.look({ x: 0, y: 0, zoom: 0.4 }, small, sight)
+      expect(asked.slice(2)).toEqual(['see 0.4', 'pieces at 0.5', 'light l1 at 0.4'])
+      it.stop()
+    })
   })
 
   it('says of each piece which it is and what more it is, and of an item which part of it', () => {
@@ -451,6 +568,29 @@ describe('the painter', () => {
     expect([room!.tagName, more]).toEqual(['svg', []])
     expect(['x', 'y', 'width', 'height', 'viewBox'].map((name) => room!.getAttribute(name))).toEqual(['0', '2', '90', '14', '0 2 90 14'])
     expect([...room!.children].map((one) => [one.textContent, one.getAttribute('text-decoration')])).toEqual([['one', 'underline line-through'], ['two', 'line-through']])
+  })
+})
+
+describe('a press far out', () => {
+  it('finds the line whose label is painted there and the frame whose name is, as large as they are drawn, and near nothing', () => {
+    const { it, painter } = painted()
+    const larger = (id: string, of: Piece['of'], ...items: DisplayItem[]): Piece => ({ ...near(id, { type: 'group', at: { x: 100, y: 50 }, scale: 2, items }), of, box: { x: 0, y: 0, width: 400, height: 200 } })
+    it.show([
+      larger('line', 'line', { type: 'rect', part: 'label', x: 0, y: 0, width: 40, height: 10 }, { ...run('Words', 12), x: 60 } as DisplayItem),
+      larger('under', 'line', { type: 'rect', part: 'label', x: 30, y: 0, width: 40, height: 10 }),
+      larger('frame', 'group', { type: 'rect', x: 0, y: 40, width: 90, height: 30 }, { ...run('Cloud', 12), part: 'title', x: 10, y: 60 } as DisplayItem),
+      larger('card', 'card', { type: 'rect', part: 'label', x: 0, y: 0, width: 5, height: 10 }),
+    ])
+    const at = (x: number, y: number) => painter.signAt({ x, y })?.id
+    it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+    expect(at(110, 60)).toBeUndefined()
+    it.look({ x: 0, y: 0, zoom: 0.5 }, canvas)
+    // The label's ground, from its first corner to its last; what lies above it goes before it.
+    expect([at(100, 50), at(110, 60), at(159, 70), at(160, 70), at(240, 70)]).toEqual(['line', 'line', 'line', 'under', 'under'])
+    expect([at(99, 60), at(110, 49), at(110, 71), at(241, 60)]).toEqual([undefined, undefined, undefined, undefined])
+    // The name's words, 30 units of 6 wide and 12 high at twice their size: not the frame around them.
+    expect([at(120, 146), at(180, 170), at(150, 177)]).toEqual(['frame', 'frame', 'frame'])
+    expect([at(119, 160), at(181, 160), at(150, 145), at(150, 178), at(105, 135)]).toEqual([undefined, undefined, undefined, undefined, undefined])
   })
 })
 

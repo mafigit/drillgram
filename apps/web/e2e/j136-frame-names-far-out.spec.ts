@@ -23,11 +23,9 @@ test('J136 Zoomed out, a frame\'s name grows to stay legible, on nothing else', 
 
   const zoom = () => editor.zoom()
   // The name's letters on the screen: its font, as large as the canvas and the name itself are drawn.
-  const nameOf = (frame: Locator) => editor.frameNameOf(frame)
-  const onScreen = (frame: Locator) =>
-    nameOf(frame).evaluate((name) => (parseFloat(getComputedStyle(name).fontSize) * name.getBoundingClientRect().height) / (name as HTMLElement).offsetHeight)
+  const onScreen = (frame: Locator) => editor.frameNameSize(frame)
   const boxOf = async (locator: Locator) => (await locator.boundingBox())!
-  const label = editor.labelOf(editor.relationship('Sends orders to'))
+  const label = await editor.shownLabelOf(editor.relationship('Sends orders to'))
 
   // Out step by step, below 0.4: at each step below 0.9 each name is 12 px of the screen at the
   // least, down to where 34 px of the diagram (a card's name far out) is the most it takes, and
@@ -45,7 +43,7 @@ test('J136 Zoomed out, a frame\'s name grows to stay legible, on nothing else', 
       if (await label.isVisible()) expect(apart(name, await boxOf(label)), `the label at zoom ${now}`).toBe(true)
     }
     // What it is stays, grown with the name.
-    await expect(web.getByText('[VM]')).toBeVisible()
+    await expect(await editor.frameKindOf(web, '[VM]')).toBeVisible()
   }
   expect(await zoom()).toBeLessThan(0.4)
   // The grown name is pressed as ever: its cards are selected.
@@ -56,7 +54,7 @@ test('J136 Zoomed out, a frame\'s name grows to stay legible, on nothing else', 
   await editor.clickCanvas()
   for (let step = 0; step < 12 && (await zoom()) < 1; step++) await page.getByRole('button', { name: 'Zoom in' }).click()
   await expect(web).toContainText('[VM]')
-  await expect(web.getByText('[VM]')).toBeVisible()
-  await expect.poll(() => nameOf(web).evaluate((name) => parseFloat(getComputedStyle(name).fontSize) * name.getBoundingClientRect().height / (name as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(12 - 0.1)
+  await expect(await editor.frameKindOf(web, '[VM]')).toBeVisible()
+  await expect.poll(() => onScreen(web)).toBeGreaterThanOrEqual(12 - 0.1)
   expect(consoleErrors).toEqual([])
 })

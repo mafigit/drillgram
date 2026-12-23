@@ -13,7 +13,7 @@ import { SMALL_FUNCTIONS, functionsOf, moduleOf, pathsIn } from './builds'
 /** What it answers beside the small build: `CanvasCore` of js/index.ts, function for function. */
 const CANVAS_FUNCTIONS = [
   'log_fill',
-  ...['picture_keep', 'picture_pieces', 'picture_hit', 'picture_held', 'picture_free', 'picture_kept'],
+  ...['picture_keep', 'picture_pieces', 'picture_more', 'picture_hit', 'picture_held', 'picture_free', 'picture_kept'],
   ...['session_open', 'session_free', 'session_set', 'session_state', 'session_shown', 'session_event', 'session_look', 'session_noted', 'session_kept'],
   ...['canvas_rule', 'text_layout', 'text_roles'],
 ]
@@ -66,7 +66,8 @@ function played(core: CanvasCore): unknown[] {
     const picture = core.pictures.keep({ workspace, ...look }, measure)
     heard.push(picture)
     if ('handle' in picture) {
-      for (const zoom of [1, 0.6, 0.2]) heard.push(core.pictures.pieces(picture.handle, {}, zoom))
+      for (const zoom of [1, 0.6, 0.2]) heard.push(core.pictures.pieces(picture.handle, {}, zoom, measure))
+      heard.push(core.pictures.rest(picture.handle, measure), core.pictures.light(picture.handle, { lines: [], pointed: ['line:c1'] }, 0.6, measure))
       core.pictures.free(picture.handle)
     }
     const session = core.sessions.open({ base: workspace })

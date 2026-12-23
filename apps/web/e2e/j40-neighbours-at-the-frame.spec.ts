@@ -98,7 +98,8 @@ test.describe('J40 far out', () => {
 
       // A line to the frame, pointed at (tapped on a touch screen) clear of the cards, shows its
       // label. Where it is once the view stands still: the fit may glide.
-      const label = editor.boundaryRelationships.first()
+      const line = editor.boundaryRelationships.first()
+      const label = await editor.shownLabelOf(line)
       await expect(async () => {
         // The middle of what is free of the cards: at its very ends a line meets the frame and the card.
         const points = await editor.clearOfCards(await editor.pointsOfPath(editor.boundaryConnectors.first()), hasTouch ? 12 : 4)
@@ -116,7 +117,7 @@ test.describe('J40 far out', () => {
 
       // The card outside at its other end, selected, says it: on the canvas at 10 px or more, clear
       // of the names and the other labels, or in the bar over the card.
-      const [, from, to, words] = /^(.*) to (.*): (.*)$/.exec((await label.getAttribute('aria-label'))!)!
+      const [, from, to, words] = /^(.*) to (.*): (.*)$/.exec((await line.getAttribute('aria-label'))!)!
       const outside = from === 'Web Shop' ? to! : from!
       await press(editor.element(outside))
       const bar = page.getByRole('toolbar', { name: 'Selected card' })

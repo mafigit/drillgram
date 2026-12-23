@@ -31,19 +31,13 @@ test('J179 On a phone a long name breaks in even halves with a hyphen, not with 
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(editor.cards).toHaveCount(22)
-  const name = editor.nameOf(editor.element('Recommendations'))
-  await expect(name).toBeVisible()
+  const card = editor.element('Recommendations')
+  await expect(editor.nameOf(card)).toBeVisible()
   // Its lines, as wide as each is drawn: two, of about the same width, and the first ends in a hyphen.
-  const lines = await name.evaluate((element) => {
-    const range = document.createRange()
-    range.selectNodeContents(element)
-    const rows = new Map<number, number>()
-    for (const rect of range.getClientRects()) if (rect.width > 0) rows.set(Math.round(rect.top), (rows.get(Math.round(rect.top)) ?? 0) + rect.width)
-    return [...rows.values()]
-  })
+  const { lines, hyphen } = await editor.brokenName(card)
   expect(lines.length, 'Recommendations on two lines').toBe(2)
   expect(Math.min(...lines) / Math.max(...lines), `the widths of its lines: ${lines.map(Math.round).join(', ')}`).toBeGreaterThanOrEqual(0.5)
-  expect(await name.textContent()).toContain('­')
+  expect(hyphen, 'a hyphen where it breaks').toBe(true)
   expect(await editor.namesWithStrandedLetters()).toEqual([])
   expect(consoleErrors).toEqual([])
 })

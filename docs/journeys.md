@@ -6094,23 +6094,25 @@ Test: `apps/web/e2e/j181-excalidraw-drawings.spec.ts`
 3. Undo, redo, reload.
 4. Import the drawing again; press "Convert to Drillgram shape" on the scribble ("Drawing") and
    pick "Box (Basic)".
+5. Import a drawing of a tube of grouped figures round the text "Orders", "Kept", "Nightly", with
+   one blank line after "Orders" and two after "Kept".
 
 Expected: what a drawing has no shape of ours for comes in as it was drawn, rather than being left
 out: the figures Excalidraw groups as one (a database of ellipses and lines, a load balancer, a
 stick figure) are one box, named by the text among them; a free drawing ("Drawing"), an image
 ("Image") and a line or arrow that joins no two shapes ("Line", "Arrow", or its label) are a box
 each. Such a box is a card that shows the figures as pure SVG (paths, ellipses, texts, the image),
-where and as large as the drawing has them, outlined red and dashed, with the button "Convert to
-Drillgram shape". The report says so: "6 boxes and 1 connection came in, each where the drawing
-has it. 4 boxes are kept as drawn, marked red until they are converted to Drillgram shapes.
-Nothing was left out." An arrow bound to one figure of a group joins its box ("API to Orders DB").
-The line under "Notes" stays under it; a drawn card is no reason to spread the cards. "Convert to
-Drillgram shape" opens the list of "Change kind…" (J122), titled "Convert "Orders DB" to a
-Drillgram shape", where nothing is marked as what it is now (a plain box can be picked too).
-Picked, the card is that shape, with its name, place and lines, and red no more; the history says
-"Changed "Orders DB" from a drawing to a cylinder". One undo takes it back to the drawing. Kept
-over a reload. An agent reads the drawing of such a box (`svg`) and converts it with
-`change_box_kind` (J7).
+where and as large as the drawing has them (a blank line in a text takes a line's room, as there),
+outlined red and dashed, with the button "Convert to Drillgram shape". The report says so: "6 boxes
+and 1 connection came in, each where the drawing has it. 4 boxes are kept as drawn, marked red until
+they are converted to Drillgram shapes. Nothing was left out." An arrow bound to one figure of a
+group joins its box ("API to Orders DB"). The line under "Notes" stays under it; a drawn card is no
+reason to spread the cards. "Convert to Drillgram shape" opens the list of "Change kind…" (J122),
+titled "Convert "Orders DB" to a Drillgram shape", where nothing is marked as what it is now (a
+plain box can be picked too). Picked, the card is that shape, with its name, place and lines, and
+red no more; the history says "Changed "Orders DB" from a drawing to a cylinder". One undo takes it
+back to the drawing. Kept over a reload. An agent reads the drawing of such a box (`svg`) and
+converts it with `change_box_kind` (J7).
 
 ## J182 Import a draw.io diagram
 

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 
 // J181 Figures of a drawing that are no shape of ours come in drawn, to convert:
@@ -76,15 +76,15 @@ const SCENE = {
   files: { 'dot-file': { mimeType: 'image/svg+xml', id: 'dot-file', dataURL: DOT, created: 1 } },
 }
 
-async function importScene(page: Page, editor: { openImport(format: 'Excalidraw'): Promise<unknown> }) {
+const ALL_CAME = '6 boxes and 1 connection came in, each where the drawing has it. 4 boxes are kept as drawn, marked red until they are converted to Drillgram shapes. Nothing was left out.'
+
+async function importScene(page: Page, editor: { openImport(format: 'Excalidraw'): Promise<unknown> }, scene: unknown = SCENE, came = ALL_CAME) {
   await editor.openImport('Excalidraw')
   const dialog = page.getByRole('dialog', { name: 'Import Excalidraw' })
-  await dialog.getByLabel('Open a file').setInputFiles({ name: 'orders.excalidraw', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(SCENE)) })
+  await dialog.getByLabel('Open a file').setInputFiles({ name: 'orders.excalidraw', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(scene)) })
   await dialog.getByRole('button', { name: 'Import diagram' }).click()
   const report = page.getByRole('dialog', { name: 'Imported from Excalidraw' })
-  await expect(report).toContainText(
-    '6 boxes and 1 connection came in, each where the drawing has it. 4 boxes are kept as drawn, marked red until they are converted to Drillgram shapes. Nothing was left out.',
-  )
+  await expect(report).toContainText(came)
   await report.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 }
@@ -158,5 +158,46 @@ test('J181 Every kind is offered to convert a drawing to, and none of them is ma
   await expect(dialog).toHaveCount(0)
   await expect(editor.element('Drawing').getByTestId('card-drawing')).toHaveCount(0)
   await expect(editor.element('Drawing')).not.toHaveAttribute('data-drawn', 'true')
+  expect(consoleErrors).toEqual([])
+})
+
+test('J181 A text with blank lines in it lies as in the drawing, inside the card', async ({ editor, page, consoleErrors }) => {
+  // A tube of two ellipses and two lines round a text of six lines, one blank after the first and
+  // two after the third; Excalidraw's lines are 1.25 of the font's 20 px.
+  const said = ['Orders', '', 'Kept', '', '', 'Nightly']
+  const row = 25
+  const [top, bottom] = [0, 36 + said.length * row]
+  const tube = { groupIds: ['tube'] }
+  await editor.open()
+  await importScene(
+    page,
+    editor,
+    {
+      ...SCENE,
+      elements: [
+        base('top', 'ellipse', 0, top, 160, 36, tube),
+        base('bottom', 'ellipse', 0, bottom, 160, 36, tube),
+        line('left', 0, 18, [[0, 0], [0, bottom]], tube),
+        line('right', 160, 18, [[0, 0], [0, bottom]], tube),
+        text('said', said.join('\n'), 30, 36, null, { ...tube, width: 100, height: said.length * row }),
+      ],
+      files: {},
+    },
+    'Nothing was left out.',
+  )
+  const card = editor.element('Orders Kept Nightly')
+  const drawn = card.getByTestId('card-drawing')
+  await expect(drawn.locator('ellipse')).toHaveCount(2)
+  const boxOf = async (part: Locator) => (await part.boundingBox())!
+  const lineOf = (words: string) => boxOf(drawn.locator('tspan').filter({ hasText: words }))
+  const [upper, lower, orders, kept, nightly, all] = await Promise.all([boxOf(drawn.locator('ellipse').first()), boxOf(drawn.locator('ellipse').last()), lineOf('Orders'), lineOf('Kept'), lineOf('Nightly'), boxOf(card)])
+  // As far apart as in the drawing, whose ellipses say how large it is shown.
+  const scale = (lower.y - upper.y) / (bottom - top)
+  expect((kept.y - orders.y) / scale).toBeCloseTo(2 * row, 0)
+  expect((nightly.y - kept.y) / scale).toBeCloseTo(3 * row, 0)
+  // The first line under the upper ellipse, the last over the lower one, in the card.
+  expect(orders.y).toBeGreaterThan(upper.y + upper.height / 2)
+  expect(nightly.y + nightly.height).toBeLessThan(lower.y + lower.height / 2)
+  expect(nightly.y + nightly.height).toBeLessThan(all.y + all.height)
   expect(consoleErrors).toEqual([])
 })

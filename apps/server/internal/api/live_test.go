@@ -2,13 +2,18 @@ package api_test
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/fasthttp/websocket"
 
+	"github.com/mafigit/drillgram/apps/server/internal/api"
 	"github.com/mafigit/drillgram/apps/server/internal/config"
 )
 
@@ -125,6 +130,169 @@ func TestTheRoomTellsWhoMayNotBeInItAtTheDoorAndNothingElse(t *testing.T) {
 	// Nobody in the room heard of it, and no seat was taken: what Ada hears next is Ben, with the first colour after hers.
 	hears(t, ben.enter(t, address, shared), `{"type":"welcome","seats":[{"name":"ada","colour":0},{"name":"ben","colour":1}]}`)
 	hears(t, adaSocket, `{"type":"joined","seat":{"name":"ben","colour":1}}`)
+}
+
+// onTheWay holds users on their way into a room at a moment of it (api.LiveMoment).
+type onTheWay struct {
+	mu   sync.Mutex
+	held map[[2]string]*heldThere
+}
+
+type heldThere struct{ reached, on chan struct{} }
+
+// holdOnTheWay is asked for before the server starts, which tells it of every moment.
+func holdOnTheWay(t *testing.T) *onTheWay {
+	t.Helper()
+	way := &onTheWay{held: map[[2]string]*heldThere{}}
+	was := *api.LiveMoment
+	t.Cleanup(func() { *api.LiveMoment = was })
+	*api.LiveMoment = func(moment, user string) {
+		way.mu.Lock()
+		at := way.held[[2]string{moment, user}]
+		delete(way.held, [2]string{moment, user})
+		way.mu.Unlock()
+		if at != nil {
+			close(at.reached)
+			<-at.on
+		}
+	}
+	return way
+}
+
+// hold holds the next way of a user at a moment. meanwhile waits until they are there, does what
+// happens then, and lets them go on.
+func (w *onTheWay) hold(t *testing.T, moment, user string) (meanwhile func(func())) {
+	t.Helper()
+	at := &heldThere{reached: make(chan struct{}), on: make(chan struct{})}
+	w.mu.Lock()
+	w.held[[2]string{moment, user}] = at
+	w.mu.Unlock()
+	var once sync.Once
+	goOn := func() { once.Do(func() { close(at.on) }) }
+	t.Cleanup(goOn)
+	return func(happens func()) {
+		t.Helper()
+		select {
+		case <-at.reached:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("nobody came to the moment %q", moment)
+		}
+		happens()
+		goOn()
+	}
+}
+
+// Between the server's look at somebody's role and their seat in the room they may be taken out, be
+// given another role, or the workspace be deleted: nobody in the room is asked again for them then,
+// as they are not in it. The same just before they are let in. They are not in the room then, or in
+// it with the role they have now, and the others hear no more of it than that.
+func TestTheRoomKnowsWhatChangedWhileSomebodyWasOnTheirWayIn(t *testing.T) {
+	for _, moment := range []string{api.LiveChecked, api.LiveSeatedAndAsked} {
+		t.Run(moment, func(t *testing.T) {
+			way := holdOnTheWay(t)
+			s := start(t)
+			address := s.listen()
+			ada, ben, cleo := s.user("ada@example.org"), s.user("ben@example.org"), s.user("cleo@example.org")
+			benID := idOf(t, ben)
+			shared := workspaces(ada)[0].ID
+			members := "/api/workspaces/" + shared + "/members"
+			ada.post(members, obj{"email": "ben@example.org", "role": "editor"}).is(http.StatusCreated)
+			ada.post(members, obj{"email": "cleo@example.org", "role": "viewer"}).is(http.StatusCreated)
+			adaSocket := ada.enter(t, address, shared)
+			adaSeat := hears(t, adaSocket, `{"type":"welcome"}`)["you"].(string)
+
+			// Taken out: told so as at the door, and what he says is heard by nobody.
+			meanwhile := way.hold(t, moment, benID)
+			benSocket := ben.enter(t, address, shared)
+			meanwhile(func() {
+				say(t, benSocket, "ping")
+				say(t, benSocket, `{"type":"relay","to":"`+adaSeat+`","data":".{}"}`)
+				ada.delete(members + "/" + benID).is(http.StatusNoContent)
+			})
+			closedWith(t, benSocket, 4404, atTheDoor)
+
+			// Given another role: in the room with that one, for him and for the others. What Ada
+			// hears first is this: of the way before she heard nothing, and the colour is free.
+			ada.post(members, obj{"email": "ben@example.org", "role": "editor"}).is(http.StatusCreated)
+			meanwhile = way.hold(t, moment, benID)
+			benSocket = ben.enter(t, address, shared)
+			meanwhile(func() { ada.put(members+"/"+benID, obj{"role": "viewer"}).is(http.StatusOK) })
+			benSeat := hears(t, benSocket, `{"type":"welcome","seats":[{"name":"ada","colour":0},{"name":"ben","role":"viewer","colour":1}]}`)["you"].(string)
+			hears(t, adaSocket, `{"type":"joined","seat":{"id":"`+benSeat+`","role":"viewer","colour":1}}`)
+
+			// Somebody else who comes in while he is on his way back meets only who is in the room.
+			benSocket.Close()
+			hears(t, adaSocket, `{"type":"left","seat":"`+benSeat+`"}`)
+			meanwhile = way.hold(t, moment, benID)
+			benSocket = ben.enter(t, address, shared)
+			var cleoSocket *websocket.Conn
+			meanwhile(func() {
+				cleoSocket = cleo.enter(t, address, shared)
+				hears(t, cleoSocket, `{"type":"welcome","seats":[{"name":"ada","colour":0},{"name":"cleo","colour":1}]}`)
+			})
+			hears(t, adaSocket, `{"type":"joined","seat":{"name":"cleo"}}`)
+			hears(t, benSocket, `{"type":"welcome","seats":[{"name":"ada"},{"name":"cleo"},{"name":"ben","role":"viewer","colour":2}]}`)
+			for _, socket := range []*websocket.Conn{adaSocket, cleoSocket} {
+				hears(t, socket, `{"type":"joined","seat":{"name":"ben","role":"viewer","colour":2}}`)
+			}
+
+			// The workspace is deleted while he is on his way: it is not there, for him too.
+			benSocket.Close()
+			for _, socket := range []*websocket.Conn{adaSocket, cleoSocket} {
+				hears(t, socket, `{"type":"left"}`)
+			}
+			meanwhile = way.hold(t, moment, benID)
+			benSocket = ben.enter(t, address, shared)
+			meanwhile(func() { ada.delete("/api/workspaces/" + shared).is(http.StatusNoContent) })
+			closedWith(t, benSocket, 4404, atTheDoor)
+			closedWith(t, adaSocket, 4404, "This workspace is not there any more.")
+		})
+	}
+}
+
+// Where the role of somebody on their way cannot be read, they are not let in on the one of before.
+// The end of their connection says that it is not for good: their browser tries again.
+func TestTheRoomLetsNobodyInWhoseRoleItCannotRead(t *testing.T) {
+	way := holdOnTheWay(t)
+	s := start(t)
+	address := s.listen()
+	ada := s.user("ada@example.org")
+	shared := workspaces(ada)[0].ID
+	meanwhile := way.hold(t, api.LiveChecked, idOf(t, ada))
+	socket := ada.enter(t, address, shared)
+	meanwhile(s.store.Close)
+	closedWith(t, socket, 1011, "The server could not look up your role.")
+}
+
+// Who was taken out of the room says nothing into it any more, though their socket is there until
+// their browser has answered.
+func TestNobodyHearsWhoIsOutOfTheRoom(t *testing.T) {
+	s := start(t)
+	address := s.listen()
+	ada, ben := s.user("ada@example.org"), s.user("ben@example.org")
+	benID := idOf(t, ben)
+	shared := workspaces(ada)[0].ID
+	members := "/api/workspaces/" + shared + "/members"
+	ada.post(members, obj{"email": "ben@example.org", "role": "editor"}).is(http.StatusCreated)
+	adaSocket := ada.enter(t, address, shared)
+	adaSeat := hears(t, adaSocket, `{"type":"welcome"}`)["you"].(string)
+	benSocket := ben.enter(t, address, shared)
+	hears(t, benSocket, `{"type":"welcome"}`)
+	hears(t, adaSocket, `{"type":"joined"}`)
+	ada.delete(members + "/" + benID).is(http.StatusNoContent)
+	hears(t, adaSocket, `{"type":"left"}`)
+
+	// His browser has not read that it is out, and speaks on: once the server has read all of it,
+	// and only then, it lets go of the socket.
+	say(t, benSocket, `{"type":"relay","to":"`+adaSeat+`","data":".{}"}`)
+	closedWith(t, benSocket, 4404, "You are no member of this workspace any more.")
+	_ = benSocket.NetConn().SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := benSocket.NetConn().Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Fatalf("the server did not let go of the socket: %v", err)
+	}
+	ada.post(members, obj{"email": "ben@example.org", "role": "viewer"}).is(http.StatusCreated)
+	hears(t, ben.enter(t, address, shared), `{"type":"welcome"}`)
+	hears(t, adaSocket, `{"type":"joined"}`)
 }
 
 func TestTheRoomSaysWhoIsThereAsTheServerKnowsThem(t *testing.T) {

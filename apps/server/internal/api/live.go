@@ -39,6 +39,18 @@ const liveMessageLimit = 64 << 10
 // liveGone is how the room closes the socket of somebody who may not be in it, or not any more.
 const liveGone = 4404
 
+// The moments on somebody's way into a room at which who may be in it can change unseen.
+const (
+	// liveChecked: their role was read, and they have no seat yet.
+	liveChecked = "checked"
+	// liveSeatedAndAsked: they have a seat, and their role was read again.
+	liveSeatedAndAsked = "seated and asked"
+)
+
+// liveMoment is told of each of these moments, by the id of the user on their way: a test holds the
+// way there (export_test.go). It does nothing else.
+var liveMoment = func(moment, user string) {}
+
 // liveSeat is somebody in the room, as the server knows them. Colour: the lowest number no
 // other seat has, so that everybody draws everybody in the same colour.
 type liveSeat struct {
@@ -100,7 +112,10 @@ func (s *server) enterLive(c fiber.Ctx) error {
 	var r *liveRoom
 	var me *liveSeated
 	return upgrade(c, nil, liveMessageLimit,
-		func(conn *socket) { r, me = s.live.enter(workspace.ID, seat, conn) },
+		func(conn *socket) {
+			liveMoment(liveChecked, seat.User)
+			r, me = s.live.enter(workspace.ID, seat, conn)
+		},
 		func(conn *socket, text []byte) {
 			if string(text) == "ping" {
 				_ = conn.Send([]byte("pong"))

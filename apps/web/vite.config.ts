@@ -20,9 +20,17 @@ const browserOnly = process.env.VITE_BROWSER_ONLY === '1'
  */
 const viewer = process.env.VITE_VIEWER === '1'
 /**
- * The build holds the core in Rust (packages/core, its small build): where workspaces open on it
- * (VITE_CORE_LOG, #119) or it runs beside the model (VITE_CORE_BESIDE, #111), and for the tests. In
- * any other, `src/lib/coreFile.none.ts` stands in its place, and packages/core need not be built.
+ * Whether the app opens workspaces on the core in Rust (#119): every build does, and this is the one
+ * place that says so. `VITE_CORE_LOG=0` in the environment of a build goes back to the model in
+ * TypeScript, which reads and writes the same logs. Not the viewer, which changes nothing; and a unit test
+ * asks for the core itself. Vite hands it to the app (`src/lib/coreFlag.ts`).
+ */
+if (viewer) process.env.VITE_CORE_LOG = '0'
+else process.env.VITE_CORE_LOG ||= process.env.VITEST === undefined ? '1' : '0'
+/**
+ * The build holds the core (packages/core, its small build): where workspaces open on it, or it runs
+ * beside the model (VITE_CORE_BESIDE, #111), and for the tests. In any other,
+ * `src/lib/coreFile.none.ts` stands in its place, and packages/core need not be built.
  */
 const core = !viewer && (process.env.VITE_CORE_LOG === '1' || process.env.VITE_CORE_BESIDE === '1' || process.env.VITEST !== undefined)
 /**

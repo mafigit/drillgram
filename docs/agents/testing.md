@@ -33,7 +33,7 @@ Every change is test-driven. No production code without a failing test that dema
   localhost and collect console errors (`consoleErrors`). Each test gets fresh browser storage.
   Every test also fails when the core in Rust and the model, one beside the other in the
   journeys' builds, made two histories of the same (`coreAgrees`, [core.md](core.md)): the model
-  checks what the core shows, or with `VITE_CORE_LOG=0` the core what the model shows.
+  checks what the core shows, or in a build with `VITE_CORE_LOG=0` the core what the model shows.
 - The journeys run against the real server with a real PostgreSQL (`e2e/serve`), one server
   for the whole run. So that tests do not see each other, every test is a user of its own
   (`account`), made by the admin and signed in before the test begins, with an empty workspace.

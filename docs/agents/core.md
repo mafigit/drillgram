@@ -8,8 +8,8 @@ shows, routes, the size of text and cards, the session and its commands. A clien
 text, takes input and talks to its platform.
 
 Until a layer is switched over, `packages/model` (TypeScript) is the reference and the core
-follows it. The app that ships does not hold the core yet. The journeys' builds run the open
-workspace's log on it, with the model beside it (both below).
+follows it. The open workspace's log is switched over: every build of the app runs it on the core
+([Loading it](#loading-it-in-the-web-app-119)), the journeys' and `pnpm dev` with the model beside it.
 
 ## Beside the model in the web app (#111, #119)
 
@@ -19,7 +19,7 @@ it. A difference, or a core that does not load, is an error on the console, and 
 on one (`coreAgrees` in `e2e/fixtures.ts`). So every journey checks the core in a real browser on
 every change it makes. Which is which, `VITE_CORE_LOG` says:
 
-- **The log runs on the core** (`VITE_CORE_LOG=1`, the journeys' default): `src/lib/modelBeside.ts`
+- **The log runs on the core** (the default): `src/lib/modelBeside.ts`
   has the model check what the core shows. A log that is opened is replayed whole, with what waited in
   the outbox. Each change, comment, step in the history and restore of this browser is made by the
   model's function of the log, on what it made before. Compared are where the editor is, the log,
@@ -29,23 +29,39 @@ every change it makes. Which is which, `VITE_CORE_LOG` says:
   before, and the workspaces are compared. Whose changes are shown in which order is the protocol's,
   which it does not check: packages/core's `workspaceLog.spec.ts` does, by seeded schedules. So does
   `lib/__tests__/modelBeside.spec.ts` for this check: the same schedules, and it has to find nothing.
-- **The log runs on the model** (`VITE_CORE_LOG` not set: `pnpm dev`, and the journeys with
-  `VITE_CORE_LOG=0`): `lib/workspaceLog.ts` takes its functions of the log from
+- **The log runs on the model** (`VITE_CORE_LOG=0`, for `pnpm dev` as for the journeys): `lib/workspaceLog.ts` takes its functions of the log from
   `src/lib/coreBeside.ts`: each `changeEntry`, `commentEntry`, `moveEntry`, `restoreEntry` and `replay`
   runs in the model and on the core's copy of the same history (`histories` in `js/index.ts`: histories
   the core keeps by handle, `src/histories.rs`; a history the model made without it is adopted, its log
   applied again; loaded by `src/lib/coreLoad.ts`), and the two are compared, the floor of undo too.
 
-The build that is shipped leaves both out: the branches that load them are dead there, and
-`coreBeside.ts` takes even its comparison (`canonical`) in with the core, so nothing there needs
-`packages/core` to be built. `e2e/serve`, `e2e/serve-browser`, `dev` and the unit tests build the core
+The build that is shipped leaves both checks out: the branches that load them are dead there, and
+`coreBeside.ts` takes even its comparison (`canonical`) in with the core it checks. `e2e/serve`, `e2e/serve-browser`, `dev` and the unit tests build the core
 first.
 
 ## Loading it in the web app (#119)
 
-Behind the build flag `VITE_CORE_LOG=1`, off in every build that ships, on in the journeys'
-(`VITE_CORE_LOG=0 pnpm test:e2e` runs them without). With it a workspace opens only once the core
-has loaded, and on it ([below](#the-editors-log-on-the-core-119)). J189 is the journey.
+A workspace opens only once the core has loaded, and on it ([below](#the-editors-log-on-the-core-119)).
+J189 is the journey. The build flag `VITE_CORE_LOG` says so, "1" where nobody gives it: **that default
+is in `vite.config.ts` and nowhere else** (`core.spec.ts` looks).
+
+**Going back** is `VITE_CORE_LOG=0` in the environment of a build, and no other change:
+`VITE_CORE_LOG=0 mise run cloudflare`, `docker build --build-arg VITE_CORE_LOG=0 .`. The Cloudflare build is
+then, byte for byte, the one from before the switch. The log is the same text either way, so what was
+written on one opens on the other, with its undo: `js/__tests__/goingBack.spec.ts` holds the two over
+every kind of change, and pages of both on one workspace; and an earlier image put back reaches
+the browsers ([architecture](../../context/architecture.md), "The web app from the same server"). `pnpm test:e2e --project=on-the-model`
+plays the journeys that reach the log on such a build, in GitHub's checks at every push
+([testing](testing.md)); `VITE_CORE_LOG=0 pnpm test:e2e` plays all of them so.
+
+| Build | The log on the core | |
+|---|---|---|
+| The server's image: root `Dockerfile`, `compose.yaml`, the Helm chart's release | yes | |
+| The site on Cloudflare: `mise run cloudflare`, `build:cloudflare` | yes | |
+| The app without a server, a folder of files too (J71): `build:browser` | yes | what Cloudflare gets, without the relay |
+| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. The flag does not reach it |
+| The journeys', `pnpm dev` | yes | with the model beside it |
+| The app for iPad and iPhone | | links the whole core in ([apple.md](apple.md)), no flag |
 
 - **`src/lib/core.ts`** loads the small build, once for the page. `startCore()` in `main.ts` starts
   it. `coreThere()` gives a promise of it: at once when it is there. It throws `CoreNotLoaded`, whose
@@ -80,13 +96,10 @@ has loaded, and on it ([below](#the-editors-log-on-the-core-119)). J189 is the j
   workspace. The core asks less of an entry than `parseHistory`, so its form is looked at before.
 - **Old and new never meet**: the file's name carries its content's hash and stands in the code, so
   new code asks for its own core and the offline copy holds the pair it was built with.
-- **A build without it holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
+- **A build without it** (`VITE_CORE_LOG=0`, the viewer) **holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
   place of `@/lib/coreFile`, the one module that imports the `.wasm` and the core's code; imported by any
-  other name it would come along (`core.spec.ts` looks). packages/core need not be built. `build-only` and `build:browser` build the small one (`bin/build small`) when a flag asks for
-  it. The viewer never holds the small build.
-- **To ship it**: `VITE_CORE_LOG=1` for `mise run cloudflare`, and `ARG VITE_CORE_LOG=1` in the root
-  `Dockerfile` (today `docker build --build-arg VITE_CORE_LOG=1 .`). CI builds the image as it ships,
-  so not with the flag until then.
+  other name it would come along (`core.spec.ts` looks). packages/core need not be built. `build-only` and `build:browser` build the small one first
+  (`core:asked`, `bin/build small`) for every other build.
 
 **When it starts.** Measured on 2026-12-22 in Chromium, first visit to a small workspace, median, from
 the navigation to its first card; the lines throttled as Chromium's tools do, our server, Brotli:
@@ -101,7 +114,7 @@ A later visit costs nothing. What is added is the file's own weight on the line,
 0.02 to 0.04 s, within the noise, and a hint that fails makes `index.html` load the whole page anew
 (J72). Because the two share the line, the editor's page comes later as well (on slow 4G at 8.4 s
 instead of 6.7), so `App.vue` says "Opening the workspace" until it does. The server packs with
-Brotli's quick setting, 534 kB in 50 ms for the first who asks then, 489 kB since 2026-12-23
+Brotli's quick setting, 534 kB in 50 ms for the first who asks then, 470 kB since 2026-12-23
 ([Three builds](#three-builds)); the slowest one would make 427 kB of it (0.35 s on slow 4G) and takes
 some 3 s, so it would have to be made with the build.
 
@@ -1973,8 +1986,7 @@ file is served to everybody, and held the home folder of who built it.
 **Size and speed** (2026-12-22). `opt-level = "s"`, in the iPad's build too. `"z"` made the module
 7.96 MB instead of 9.37 (2.33 compressed with gzip) and slower, the least of seven runs each: 4,000
 events applied 170 ms instead of 132, a flowchart of 4,000 lines read 67 instead of 36, 1,500 SysML
-definitions read 298 instead of 169. The app that ships holds none of the core yet; the builds of the
-journeys and of development hold the small one, offline too ([Loading it](#loading-it-in-the-web-app-119)).
+definitions read 298 instead of 169. The app holds the small build, offline too ([Loading it](#loading-it-in-the-web-app-119)).
 
 ## What the apps ask besides the log (#115)
 

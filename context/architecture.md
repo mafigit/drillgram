@@ -271,10 +271,10 @@ The web app needs it: see "The web app and the server" below.
   store to the editor (`OpenWorkspace.vue` provides it; `useWorkspaceStore()` in the editor is
   as before). Another workspace is another page: `App.vue` keys the page by the workspace.
 - **The log** (`src/lib/workspaceLog.ts`, no Vue, no fetch: both are given to it): the history
-  the editor works on is `replay` of the server's entries (`@drillgram/model`, `log.ts`). With
-  `VITE_CORE_LOG=1` (the journeys' builds, #119) the core in Rust does all this bullet says instead
-  (`src/lib/coreLog.ts`), by the same rules; in the journeys' builds and in development each checks
-  the other ([core.md](../docs/agents/core.md)). What a change would do, and what a view
+  the editor works on is `replay` of the server's entries (`@drillgram/model`, `log.ts`). That is
+  how a build with `VITE_CORE_LOG=0` works. In every other the core in Rust does all this bullet says
+  (`src/lib/coreLog.ts`, #119), by the same rules and in the same log; in the journeys' builds and in
+  development each checks the other ([core.md](../docs/agents/core.md)). What a change would do, and what a view
   looks like once it is opened, is the log's to say too (`tried`, `wouldSay`, `opened` of the store): the
   editor and an agent's tools apply no change and open no view themselves. A
   change is applied at once and its entry (`change`, `comment` for a comment, `wentTo` for
@@ -425,8 +425,7 @@ Apps for other platforms are planned native to each, on one core in Rust (`packa
 - The server is deployed nowhere: it and the app are built and run locally
   (`context/operations.md`). CI is `bin/ci-check`, called by `.github/workflows/ci.yml`, which then
   deploys the app without a server from `main`.
-- **As one image** (`Dockerfile`): stages build the layout engine (Rust to WebAssembly), the
+- **As one image** (`Dockerfile`): stages build the layout engine and the core (Rust to WebAssembly), the
   web app (Node) and the server (Go, no C); what runs is the program and the built app in a
   distroless image, as a user who owns nothing. `compose.yaml` runs it with a PostgreSQL. No
-  image is published yet. With `--build-arg VITE_CORE_LOG=1` a further stage builds the core's small
-  build and the web app opens workspaces on it (#119).
+  image is published yet. `--build-arg VITE_CORE_LOG=0` builds the web app without the core (#119).

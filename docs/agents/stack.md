@@ -40,7 +40,7 @@
   "Arrange" runs in a web worker (`apps/web/src/workers/arrange.worker.ts`), so the page stays
   live; the quick calls (`snap`, `route`) stay on the main thread.
 - **Core:** `packages/core` (`@drillgram/core`), the workspace and its change log in Rust,
-  compiled to WebAssembly, checked against `packages/model`; not in the app that ships yet. Rules:
+  compiled to WebAssembly, checked against `packages/model`; the app opens workspaces on it. Rules:
   [core.md](core.md).
 - **Layout:** `apps/web` (`@drillgram/web`, the Vue app), `packages/model` (`@drillgram/model`, shared domain
   types; `src/issues/` holds the provider-neutral issue model and `IssueProvider` interface;

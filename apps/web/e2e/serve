@@ -10,9 +10,9 @@ cd "$(dirname "$0")/.."
 port=${1:?give the port}
 
 # The core in Rust runs beside the model in what the journeys run against (#111): any difference
-# is an error they fail on (e2e/fixtures.ts). A workspace opens once the core is there, as it will
-# where the app runs on it (#119, J189); VITE_CORE_LOG=0 is the app without that, as it ships today.
-VITE_CORE_BESIDE=1 VITE_CORE_LOG=${VITE_CORE_LOG:-1} pnpm run build-only
+# is an error they fail on (e2e/fixtures.ts). Workspaces open on the core, as in what ships (#119,
+# J189); with VITE_CORE_LOG=0 in the environment they open on the model.
+VITE_CORE_BESIDE=1 pnpm run build-only
 
 server=${DRILLGRAM_SERVER_BIN:-}
 if [ -z "$server" ]; then

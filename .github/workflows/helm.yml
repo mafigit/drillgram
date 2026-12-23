@@ -17,6 +17,7 @@ on:
       # What the image is made of: the chart's tests ask the server and the app (WebSockets, MCP).
       - apps/server/**
       - apps/web/**
+      - packages/core/**
   push:
     branches: [main]
     paths:

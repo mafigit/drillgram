@@ -10,10 +10,8 @@
 # target ($TARGETARCH). Only the last stage, which builds nothing, is the target's. Emulated, the
 # arm64 half of a release took 15 minutes on a runner (2026-11-27).
 #
-# With `--build-arg VITE_CORE_LOG=1` the web app opens workspaces on the core in Rust (#119,
-# docs/agents/core.md): its small build is then compiled here and goes along. Without, as today,
-# the stage `core` is an empty folder and nothing of the core is built.
-ARG VITE_CORE_LOG=0
+# The web app opens workspaces on the core in Rust (#119, docs/agents/core.md), whose small build is
+# compiled here and goes along. `--build-arg VITE_CORE_LOG=0` builds it without.
 
 # The layout engine, compiled to WebAssembly.
 FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS engine
@@ -24,7 +22,7 @@ COPY packages/layout/src src
 RUN cargo build --release --locked --target wasm32-unknown-unknown
 
 # The core, compiled to WebAssembly: the small build the web app loads.
-FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS core-1
+FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS core
 RUN rustup target add wasm32-unknown-unknown
 WORKDIR /src/packages/core
 # Its manifest names the layout engine beside it, which the small build does not link in.
@@ -35,9 +33,6 @@ COPY packages/core/bin/build bin/
 COPY packages/core/fonts fonts
 COPY packages/core/src src
 RUN bin/build small && mv pkg /pkg
-FROM scratch AS core-0
-WORKDIR /pkg
-FROM core-${VITE_CORE_LOG} AS core
 
 # The web app.
 FROM --platform=$BUILDPLATFORM node:26.13.0-bookworm-slim AS web
@@ -62,13 +57,13 @@ COPY LICENSES LICENSES
 COPY packages/layout/LICENSE packages/layout/LICENSE-GO packages/layout/NOTICE.md packages/layout/
 # The fonts' notice names the packages the page's fonts were made from (#118).
 COPY packages/core/fonts/faces.json packages/core/fonts/
-# The core, where the app opens workspaces on it: its JavaScript, the texts of its crates, and the
-# file built above.
+# The core: its JavaScript, the texts of its crates, and the file built above.
 COPY packages/core/package.json packages/core/crates.txt packages/core/
 COPY packages/core/bin packages/core/bin
 COPY packages/core/js packages/core/js
 COPY --from=core /pkg packages/core/pkg/
 COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/tidy_layout.wasm packages/layout/pkg/
+# Not given, it is as apps/web/vite.config.ts has it.
 ARG VITE_CORE_LOG
 RUN pnpm --filter @drillgram/web run build-only
 

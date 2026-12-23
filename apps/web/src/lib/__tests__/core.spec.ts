@@ -183,6 +183,18 @@ describe("the core's file", () => {
     expect(names.length).toBeGreaterThan(1)
     expect(new Set(names)).toEqual(new Set(['@/lib/coreFile']))
   })
+
+  it('is in a build unless that is told otherwise, which vite.config.ts alone decides: no other way to build the app says it too', () => {
+    const root = join(process.cwd(), '../..')
+    const workflows = readdirSync(join(root, '.github/workflows')).map((name) => `.github/workflows/${name}`)
+    for (const file of ['Dockerfile', 'compose.yaml', 'mise.toml', 'apps/web/e2e/serve', 'apps/web/e2e/serve-browser', ...workflows]) {
+      const said = readFileSync(join(root, file), 'utf8').split('\n').filter((line) => !line.trimStart().startsWith('#') && /VITE_CORE_LOG\S*[=:]/.test(line))
+      expect(said, file).toEqual([])
+    }
+    // The viewer has no log, whatever is asked for: its script says so to what builds the core.
+    const scripts = Object.entries((JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }).scripts)
+    expect(scripts.filter(([, script]) => /VITE_CORE_LOG\S*=/.test(script)).map(([name]) => name)).toEqual(['build:viewer'])
+  })
 })
 
 describe("the model's reducer", () => {

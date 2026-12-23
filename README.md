@@ -155,6 +155,7 @@ with both, MCP sharing and shared sessions, on Cloudflare Workers Free. See
 | `apps/web` | The app: Vue 3, Vite, TypeScript, the canvas on Vue Flow. Journey tests in `e2e/`. |
 | `apps/server` | The server: Go with Fiber, PostgreSQL. Users, sign-in, workspaces and their change logs. |
 | `packages/model` | Boxes, connections, views and the file formats. No Vue. |
+| `packages/core` | The core: the workspace and its change log in Rust, compiled to WebAssembly. The app opens workspaces on it. |
 | `packages/layout` | The layout engine: Rust, compiled to WebAssembly. A git submodule. |
 | `docs/journeys.md` | What a user can do, each with an end-to-end test. |
 | `context/` | What the app does now and how it is built. |

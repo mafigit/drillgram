@@ -64,8 +64,8 @@ const RULES: readonly Rule[] = [
   { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
   // The canvas that paints its diagram is in no build but that of its own projects.
   { files: new RegExp(`^packages/core/src/(${ON_THE_CANVAS.join('|')})/`), unit: true, projects: ['canvas', 'canvas-webkit', 'canvas-tablet'] },
-  // The rest of the core runs beside the model in the journeys, which fail on a difference. It is
-  // the same WebAssembly in every browser, and in no build that is shipped: Chromium says it all.
+  // The rest of the core opens the workspaces, in the journeys with the model beside it, which fail on a
+  // difference. It is the same WebAssembly in every browser: Chromium says it all.
   { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium', 'canvas'] },
   // The build without a server has none.
   { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet'] },

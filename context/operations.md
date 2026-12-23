@@ -73,8 +73,9 @@ throws it away.
 - The image runs as a user who owns nothing and has no shell. Its health check is the program
   itself: `drillgram health`. The licence texts of what is in it are under `/licences`.
 - Nothing in the repository sets a content security policy. A proxy in front that does must allow
-  `script-src 'wasm-unsafe-eval'`, for the layout engine and for the core: without it a build that
-  opens workspaces on the core says "This browser does not run a part of Drillgram (WebAssembly)".
+  `script-src 'wasm-unsafe-eval'`, for the core and for the layout engine: without it no workspace
+  opens, and a card says "This browser does not run a part of Drillgram (WebAssembly)". Before the core it
+  was needed for "Arrange" alone (#119).
 - `bin/ci-check` does not build this image: after a change to the build of the app or the
   server, run `docker compose up --build` once.
 
@@ -192,12 +193,14 @@ with `index.html`.
   address of the app: another browser, another device or another address starts empty, and
   clearing the site's data deletes them. The app asks the browser once to keep its storage
   when the disk runs full (`navigator.storage.persist`); a browser may say no.
-- With `VITE_CORE_LOG=1` in the environment (not yet for what ships, #119) the build holds the core,
-  `assets/drillgram_small-<hash>.wasm`, 1.75 MB as it is, and needs cargo. A host answers 404
-  for one of an earlier build (the app's page in its place is understood too) and should pack it: 489 kB
-  in Brotli. Cloudflare packs
+- The build holds the core in Rust, on which workspaces open (#119):
+  `assets/drillgram_small-<hash>.wasm`, 1.65 MB as it is, and needs cargo. A host answers 404
+  for one of an earlier build (the app's page in its place is understood too) and should pack it: 470 kB
+  in Brotli, 543 in gzip. Cloudflare packs
   `application/wasm` by itself and has the browser ask whether a file is still the same before each
-  use, one round trip where the offline copy does not answer yet; its local runtime does not pack.
+  use, one round trip where the offline copy does not answer yet. `VITE_CORE_LOG=0` in the environment of the
+  build goes back to the model in TypeScript, on the same logs
+  ([core.md](../docs/agents/core.md#loading-it-in-the-web-app-119)).
 - With `VITE_CORE_CANVAS=1` (for nothing that ships, #119) it holds `assets/drillgram_canvas-<hash>.wasm`
   too, about 4.4 MB, 1.2 packed: a page fetches it after it has drawn a diagram, and goes on without where it
   does not come. With `VITE_CORE_LOG` beside it, the open workspace's log goes on in it from then on. It is in the offline copy only with `VITE_DISPLAY_CANVAS` beside it, where a diagram is edited by it. The root `Dockerfile` does not build it.
@@ -437,7 +440,7 @@ that cannot work stops the start with the reason.
 | `DATABASE_URL` | none, needed | The PostgreSQL. |
 | `LISTEN` | `:8080` | The address it listens on. |
 | `PUBLIC_URL` | none | Where people reach it, behind whatever proxies it. With an `https` address the session cookie is for HTTPS only. Single sign-on needs it. |
-| `WEB_DIR` | none | The folder of the built web app (`apps/web/dist`); without it the server is the API alone. Its files go out in gzip, Brotli or zstd to a browser that reads them, compressed in memory: the folder may be read-only (`web.go`; the layout engine is 1 MB as it is, 326 kB in gzip; the core, where the app holds it, 1.75 MB and 489 kB in Brotli). |
+| `WEB_DIR` | none | The folder of the built web app (`apps/web/dist`); without it the server is the API alone. Its files go out in gzip, Brotli or zstd to a browser that reads them, compressed in memory: the folder may be read-only (`web.go`; the layout engine is 1 MB as it is, 326 kB in gzip; the core 1.65 MB and 470 kB in Brotli). |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first user, an admin, made when there is no user yet. Of no effect later. |
 | `SESSION_LIFE` | `720h` | How long a sign-in holds. |
 | `LOGIN_TRIES_PER_MINUTE` | `10` | Wrong passwords for one address within a minute before sign-in is refused; `0` for no limit. |

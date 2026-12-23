@@ -6,7 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_BROWSER_ONLY?: string
   /** "1" where the core in Rust runs beside the model and any difference is an error (lib/coreBeside.ts). */
   readonly VITE_CORE_BESIDE?: string
-  /** "1" where a workspace opens only once the core in Rust has loaded, on which its log is to run (lib/core.ts, #119). */
+  /** "1" where a workspace opens on the core in Rust, once that has loaded: every build but the viewer's, unless told "0" (vite.config.ts, lib/core.ts, #119). */
   readonly VITE_CORE_LOG?: string
   /** "1" where the viewer paints the display list itself, without Vue Flow (lib/displayCanvas.ts, #105). */
   readonly VITE_DISPLAY_CANVAS?: string

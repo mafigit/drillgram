@@ -101,6 +101,7 @@ test('J176 A SysML keyword reads on the screen, and the mark of a box with parts
   }
   expect(await zoom()).toBeLessThanOrEqual(0.85)
   expect(await zoom()).toBeGreaterThanOrEqual(0.7)
+  await expect(editor.canvas.getByTestId('sysml-keyword')).not.toHaveCount(0)
   for (const keyword of await editor.canvas.getByTestId('sysml-keyword').all()) expect(await screenFont(keyword), (await keyword.textContent()) ?? '').toBeGreaterThanOrEqual(10)
 
   // "Has parts" has a mark of its own, in the key too; the magnifier stays "Open".

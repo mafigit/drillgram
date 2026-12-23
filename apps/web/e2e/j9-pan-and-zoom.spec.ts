@@ -122,7 +122,7 @@ test('J9 Fitted far out, names stay readable and lines keep their labels for the
   await expect(editor.element('Web Shop')).toBeVisible()
   // A name at least 12 px of the screen (a hair less for rounding), down to the zoom where 34 px of
   // the diagram, three lines in a card, is the most it takes.
-  const onScreen = async () => (await editor.lettersOnScreen(editor.element('Order Management').locator('[data-card-name]'))) - Math.min(12, 34 * (await editor.zoom()))
+  const onScreen = async () => (await editor.lettersOnScreen(editor.nameOf(editor.element('Order Management')))) - Math.min(12, 34 * (await editor.zoom()))
   await expect.poll(onScreen).toBeGreaterThanOrEqual(-0.5)
   // A line's label says its words without the technology where it has room, else it waits for a
   // pointer (#77); the lines of the selected card say all of theirs where they have room.
@@ -144,8 +144,8 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
   const long = 'Customer Relationship Management Integration Platform'
   await editor.addElement('Software System', long)
   await editor.fitToScreen()
-  const names = editor.canvas.locator('[data-card-name]')
-  const nameOnScreen = (card: string) => editor.lettersOnScreen(editor.element(card).locator('[data-card-name]'))
+  const names = editor.cardNames
+  const nameOnScreen = (card: string) => editor.lettersOnScreen(editor.nameOf(editor.element(card)))
   // 12 px of the screen, or 34 px of the diagram where that is less (a tablet's fit), a hair less for rounding.
   const zoom = await editor.zoom()
   const least = Math.min(12, 34 * zoom) - 0.5
@@ -153,12 +153,12 @@ test('J9 Far out a card says its whole name and its kind, and keeps saying it wh
 
   // No name is cut mid-letter: a long word goes on in the next line ("Recommendations"), never
   // leaving fewer than 3 of its letters on a line ("Mon" / "ey", #62).
-  const cut = () => names.evaluateAll((all) => all.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent))
+  const cut = () => names.evaluateAll((all) => all.length === 0 ? ['no name to look at'] : all.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent))
   await expect.poll(cut).toEqual([])
   await expect.poll(() => editor.namesWithStrandedLetters()).toEqual([])
   // A name longer than the card has room for says itself whole where it is pointed at.
   if (!hasTouch) {
-    const longName = editor.element(long).locator('[data-card-name]')
+    const longName = editor.nameOf(editor.element(long))
     await longName.hover()
     await expect(longName).toHaveAttribute('title', long)
   }
@@ -195,7 +195,7 @@ test('J9 Far out on a laptop a long word stays whole on its line, and the kind i
   await editor.fitToScreen()
   await editor.expectFarOut()
   // Its name is all the card says: it takes the card's width, "Recommendations" on one line.
-  const name = editor.element('Recommendations').locator('[data-card-name]')
+  const name = editor.nameOf(editor.element('Recommendations'))
   await expect
     .poll(() => name.evaluate((element) => Math.round(element.getBoundingClientRect().height / element.getBoundingClientRect().width * 10)))
     .toBeLessThan(3)
@@ -250,7 +250,7 @@ for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }
     await editor.fitToScreen()
     await editor.expectFarOut()
     // The letters of each line of each name, as the browser broke it.
-    const lines = await editor.canvas.locator('[data-card-name]').evaluateAll((names) =>
+    const lines = await editor.cardNames.evaluateAll((names) =>
       names.map((name) => {
         const rows = new Map<number, string>()
         const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
@@ -270,6 +270,7 @@ for (const screen of [{ width: 1280, height: 720 }, { width: 1024, height: 768 }
         return [...rows.values()]
       }),
     )
+    expect(lines.length).toBeGreaterThan(0)
     const short = lines.filter((rows) => rows.length > 1 && rows.some((row) => row.length < 3))
     expect(short).toEqual([])
   })

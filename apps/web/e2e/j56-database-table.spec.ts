@@ -30,9 +30,9 @@ test('J56 A table shows its columns, which are written in its form row by row', 
   const orders = editor.element('orders')
   const rows = orders.getByRole('list', { name: 'Columns' }).getByRole('listitem')
   await expect(rows).toHaveText([/PK\s*id\s*uuid/, /FK\s*customer_id\s*uuid/, /^\s*total\s*$/])
-  const look = await editor.shapeOf(orders).evaluate((node) => {
+  const look = await editor.shapeOf(orders).evaluate((node, words) => {
     const card = node.getBoundingClientRect()
-    const name = node.querySelector('[data-card-name]')!.getBoundingClientRect()
+    const name = words!.getBoundingClientRect()
     const all = [...node.querySelectorAll('[aria-label="Columns"] li')].map((row) => row.getBoundingClientRect())
     return {
       // The name stands over the columns, the columns under each other, all inside the card.
@@ -40,7 +40,7 @@ test('J56 A table shows its columns, which are written in its form row by row', 
       stacked: all.every((row, at) => at === 0 || row.top >= all[at - 1]!.bottom - 1),
       inside: all.every((row) => row.left >= card.left - 1 && row.right <= card.right + 1 && row.bottom <= card.bottom + 1),
     }
-  })
+  }, await editor.nameOf(orders).elementHandle())
   expect(look).toEqual({ nameFirst: true, stacked: true, inside: true })
   // Every field of a row is inside the form, the button that removes it too.
   const fits = async (form: import('@playwright/test').Locator) =>

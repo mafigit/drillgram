@@ -143,7 +143,7 @@ test('J65 The diagram is in sight when the app opens, and a card that is added c
   // the rest is a drag away.
   await page.getByRole('button', { name: 'Fit to screen' }).tap()
   const notAll = page.getByRole('status').filter({ hasText: 'The whole diagram does not fit this screen' })
-  const nameOnScreen = () => editor.lettersOnScreen(editor.element('Order Management').locator('[data-card-name]'))
+  const nameOnScreen = () => editor.lettersOnScreen(editor.nameOf(editor.element('Order Management')))
   await expect.poll(nameOnScreen).toBeGreaterThanOrEqual(11.5)
   await expect.poll(() => editor.onScreen(editor.element('Web Shop'))).toBe(true)
   await expect(notAll).toBeVisible()

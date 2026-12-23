@@ -22,6 +22,8 @@ export type CanvasParts = {
 
   /** A card, with all that belongs to it. */
   card: string
+  /** The name on a card. */
+  cardName: string
   /** The shape a card is drawn as: its border and its ground. */
   shape: string
   /** The outline of a shape that is no rectangle: a cylinder, a diamond. */
@@ -73,6 +75,7 @@ export const VUE_FLOW: CanvasParts = {
   farLabels: '.vue-flow.is-far-labels',
 
   card: '.vue-flow__node',
+  cardName: '[data-card-name]',
   shape: '.object-card',
   outline: '.card-shape-outline',
   text: '.card-text',
@@ -119,6 +122,7 @@ export const DISPLAY_LIST: CanvasParts = {
   farLabels: none(NOT_YET),
 
   card: '.canvas-card',
+  cardName: none('its words are not told apart from the card\'s other words'),
   shape: none(PAINTED),
   outline: none(PAINTED),
   text: '.canvas-text',

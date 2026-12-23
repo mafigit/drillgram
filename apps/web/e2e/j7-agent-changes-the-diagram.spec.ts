@@ -2070,7 +2070,7 @@ test('J7 An agent draws UML deployment, package and object diagrams: a node with
       uml: { metaclass: 'InstanceSpecification', classifier: 'Order', slots: [{ feature: 'total', value: '42' }, { feature: 'paid', value: 'true' }] },
     })
     const ann = await call('add_box', { name: 'ann', uml: { metaclass: 'InstanceSpecification', classifier: 'Customer', slots: [{ feature: 'name', value: '"Ann"' }] } })
-    await expect(editor.element('order1').locator('[data-card-name]')).toHaveText('order1 : Order')
+    await expect(editor.nameOf(editor.element('order1'))).toHaveText('order1 : Order')
     await expect(editor.element('order1').getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = 42', 'paid = true'])
     const link = await call('add_relationship', { from: ann.id, to: order1.id, uml: { metaclass: 'Link', association: 'places', target: { role: 'orders' } } })
     expect(link).toMatchObject({ uml: { metaclass: 'Link', association: 'places', target: { role: 'orders' } } })

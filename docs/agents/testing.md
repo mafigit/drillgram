@@ -157,6 +157,10 @@ know which one that is: it names no class of it and asks the page object for wha
   `labelOf(line)`, `shapeOf(card)`, `textOf(card)` and what stands beside them in `editor.ts` answer
   the usual questions. What a canvas cannot answer by a selector is a method there too, with the
   measure in it (`labelsUnderBadgesAndPanels`).
+- A measure that answers with what is wrong ("none is all well": `namesUnder`, `lineLabelClashes`,
+  `outOfSight`, `cardsShown`) says so too where it found nothing to look at. A list of nothing is no
+  proof: on another canvas, or after a change of a selector, it would pass without a check. The same
+  goes for a loop over `locator.all()`: say first that there are some.
 - `src/lib/__tests__/journeysByMeaning.spec.ts` finds a file of `e2e` that names a part of the canvas
   by its class. Its exceptions are listed there, each with the reason; today one, of J192, which asks
   which canvas of the viewer it is on.

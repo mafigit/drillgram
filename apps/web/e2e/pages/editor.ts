@@ -413,6 +413,16 @@ export class DiagramEditor {
     return card.locator(this.parts.shape)
   }
 
+  /** The name on a card, as it is drawn. */
+  nameOf(card: Locator): Locator {
+    return card.locator(this.parts.cardName)
+  }
+
+  /** The names of all cards. */
+  get cardNames(): Locator {
+    return this.canvas.locator(this.parts.cardName)
+  }
+
   /** The outline of a card whose shape is no rectangle. */
   outlineOf(card: Locator): Locator {
     return card.locator(this.parts.outline)
@@ -475,6 +485,7 @@ export class DiagramEditor {
   /** Those of some points of the screen that keep `room` px clear of every card. */
   async clearOfCards(points: Point[], room: number): Promise<Point[]> {
     const cards = await this.cardBoxes()
+    if (cards.length === 0) throw new Error('There is no card to keep clear of')
     return points.filter((p) => cards.every((card) => p.x < card.x - room || p.x > card.x + card.width + room || p.y < card.y - room || p.y > card.y + card.height + room))
   }
 
@@ -525,6 +536,7 @@ export class DiagramEditor {
 
   /** No line answers a pointer that lies over it but did not come to it: none says its whole label, and one that waits goes on waiting. */
   async expectNoLinePointedAt(): Promise<void> {
+    await expect(this.lines).not.toHaveCount(0)
     await expect(this.canvas.locator(`${this.parts.line}:hover ${this.parts.pointedLabel}`)).toHaveCount(0)
     await expect(this.canvas.locator(`${this.parts.line}:hover ${this.parts.waitingLabel}`)).toBeHidden()
   }
@@ -548,7 +560,9 @@ export class DiagramEditor {
       const panels = [...canvas.querySelectorAll(parts.panel), ...document.querySelectorAll('[role="toolbar"][aria-label="Diagram tools"]')]
         .map((panel) => ({ box: panel.getBoundingClientRect(), of: panel.getAttribute('aria-label') ?? panel.textContent?.trim().slice(0, 20) ?? '' }))
         .filter(({ box }) => box.width > 0)
-      return [...canvas.querySelectorAll(`[data-testid="relationship"] ${parts.labelGround}`)].flatMap((ground) => {
+      const grounds = [...canvas.querySelectorAll(`[data-testid="relationship"] ${parts.labelGround}`)]
+      if (grounds.length === 0 || badges.length + panels.length === 0) return [`nothing to look at: ${grounds.length} labels, ${badges.length} badges, ${panels.length} panels`]
+      return grounds.flatMap((ground) => {
         const a = ground.getBoundingClientRect()
         if (a.width === 0) return []
         const says = ground.parentElement?.querySelector(parts.label)?.textContent?.trim() ?? ''
@@ -563,8 +577,8 @@ export class DiagramEditor {
 
   /** The names of cards whose letters are under `least` px of the screen, with their size: none is all well. */
   async namesUnder(least: number): Promise<string[]> {
-    return this.canvas.locator('[data-card-name]').evaluateAll((names, { least, parts }) =>
-      names.flatMap((name) => {
+    return this.cardNames.evaluateAll((names, { least, parts }) =>
+      names.length === 0 ? ['no name to look at'] : names.flatMap((name) => {
         const zoom = new DOMMatrixReadOnly(name.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
         const size = Math.round(parseFloat(getComputedStyle(name).fontSize) * zoom * 10) / 10
         return size < least - 0.05 ? [`${name.textContent} ${size} px`] : []
@@ -579,9 +593,9 @@ export class DiagramEditor {
    */
   async insideListFaults(): Promise<string[]> {
     return this.canvas.getByRole('list', { name: 'Inside' }).evaluateAll((all, parts) =>
-      all.flatMap((list) => {
+      all.length === 0 ? ['no list to look at'] : all.flatMap((list) => {
         const card = list.closest(parts.card)!
-        const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
+        const name = card.querySelector(parts.cardName)?.textContent ?? '?'
         const zoom = new DOMMatrixReadOnly(list.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
         const edge = card.getBoundingClientRect()
         return [...list.querySelectorAll('li')].flatMap((item) => {
@@ -605,7 +619,7 @@ export class DiagramEditor {
     return this.shapeOf(card).evaluate((card, parts) => {
       const top = (el: Element | null) => el!.getBoundingClientRect().top
       const type = card.querySelector('[data-testid="card-type"]')!
-      const name = card.querySelector('[data-card-name]')!
+      const name = card.querySelector(parts.cardName)!
       const badge = card.querySelector('[data-testid="code-badge"]')!
       const head = name.closest(parts.nameRow)!
       return {
@@ -640,6 +654,7 @@ export class DiagramEditor {
   async outOfSight(things: Locator[], over: Record<string, Locator>): Promise<string[]> {
     const screen = this.page.viewportSize()
     if (!screen) throw new Error('The page has no size')
+    if (things.length === 0) return ['nothing to look at']
     // What is not there covers nothing (the minimap of a diagram in sight, J45): `boundingBox` would wait for it.
     const covers = await Promise.all(Object.entries(over).map(async ([name, locator]) => ({ name, box: (await locator.count()) > 0 ? await locator.boundingBox() : null })))
     // All of them asked at once, each for its box and its name together: one after the other, the 22
@@ -1154,11 +1169,11 @@ export class DiagramEditor {
    */
   async descriptionFaults(): Promise<string[]> {
     return this.canvas.locator(this.parts.description).evaluateAll((texts, parts) =>
-      texts.flatMap((text) => {
+      texts.length === 0 ? ['no text to look at'] : texts.flatMap((text) => {
         const element = text as HTMLElement
         if (!element.checkVisibility({ visibilityProperty: true })) return []
         const card = element.closest(parts.shape) as HTMLElement
-        const name = card.querySelector('[data-card-name]')?.textContent ?? '?'
+        const name = card.querySelector(parts.cardName)?.textContent ?? '?'
         const zoom = new DOMMatrixReadOnly(element.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
         const faults: string[] = []
         if (element.scrollHeight > element.clientHeight + 1) faults.push(`${name}: cut`)
@@ -1171,8 +1186,8 @@ export class DiagramEditor {
   }
 
   async namesWithStrandedLetters(): Promise<string[]> {
-    return this.canvas.locator('[data-card-name]').evaluateAll((names) =>
-      names.flatMap((name) => {
+    return this.cardNames.evaluateAll((names) =>
+      names.length === 0 ? ['no name to look at'] : names.flatMap((name) => {
         const text = name.textContent ?? ''
         const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
         // Each letter drawn, with its place in the name: a space at the end of a line is drawn as nothing.
@@ -1668,6 +1683,7 @@ export class DiagramEditor {
       const label = labels[i] ? ((await labels[i].boundingBox()) ?? undefined) : undefined
       lines.push({ name: `the connector to the frame ${i + 1}`, points: await this.pointsOfPath(line), label })
     }
+    if (names.length === 0 || lines.length === 0) return [`nothing to look at: ${names.length} names, ${lines.length} lines`]
     const found: string[] = []
     for (const { name, box } of names) {
       for (const line of lines) {
@@ -3051,7 +3067,7 @@ export class DiagramEditor {
       const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')?.getBoundingClientRect()
       const bottom = toolbar && toolbar.height > 0 ? toolbar.top : room.bottom
       const cards = [...surface.querySelectorAll<HTMLElement>(parts.card)].map((card) => {
-        const name = card.querySelector('[data-card-name]')
+        const name = card.querySelector(parts.cardName)
         return { label: card.getAttribute('aria-label') ?? '', box: card.getBoundingClientRect(), font: name ? parseFloat(getComputedStyle(name).fontSize) * zoom : Infinity }
       })
       const beyond = (box: DOMRect) => box.right <= room.left || box.left >= room.right || box.bottom <= room.top || box.top >= room.bottom
@@ -3059,8 +3075,9 @@ export class DiagramEditor {
       const shown = cards.filter((card) => !beyond(card.box))
       const title = surface.querySelector(parts.titleRow)?.getBoundingClientRect()
       return {
-        smallestName: Math.min(...shown.map((card) => card.font)),
-        cut: shown.filter((card) => !within(card.box) && card.box.top < room.bottom - strip).map((card) => card.label),
+        // None has a name to measure: as small as can be, not "large enough".
+        smallestName: shown.some((card) => card.font < Infinity) ? Math.min(...shown.map((card) => card.font)) : 0,
+        cut: shown.length === 0 ? ['no card on the canvas'] : shown.filter((card) => !within(card.box) && card.box.top < room.bottom - strip).map((card) => card.label),
         inView: cards.filter((card) => within(card.box, bottom)).map((card) => card.label),
         onCanvas: shown.map((card) => card.label),
         band: Math.min(...shown.map((card) => card.box.top)) - (title ? title.bottom : room.top),
@@ -3305,14 +3322,16 @@ export class DiagramEditor {
       type Rect = { left: number; top: number; right: number; bottom: number }
       const area = (a: Rect, b: Rect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
       // Those of the lines to the opened box's frame too (#72).
-      const labels = [...canvas.querySelectorAll<Element>(`[data-testid="relationship"] ${parts.label}, [data-testid="boundary-relationship"]`)]
+      const all = [...canvas.querySelectorAll<Element>(`[data-testid="relationship"] ${parts.label}, [data-testid="boundary-relationship"]`)]
+      const labels = all
         .map((text) => ({ text: text.textContent?.trim() ?? '', box: text.getBoundingClientRect() }))
         .filter((label) => label.box.width > 0 && label.box.height > 0)
-      const names = [...canvas.querySelectorAll('[data-card-name]')].flatMap((name) => {
+      const names = [...canvas.querySelectorAll(parts.cardName)].flatMap((name) => {
         const range = document.createRange()
         range.selectNodeContents(name)
         return [...range.getClientRects()].filter((rect) => rect.width > 0).map((box) => ({ text: name.textContent?.trim() ?? '', box }))
       })
+      if (all.length === 0 || names.length === 0) return [`nothing to look at: ${all.length} labels, ${names.length} lines of names`]
       const edge = canvas.querySelector(parts.surface)!.getBoundingClientRect()
       const found: string[] = []
       for (const [i, label] of labels.entries()) {
@@ -3340,6 +3359,7 @@ export class DiagramEditor {
         const said = /^([^:]*?) to ([^:]*): (.*)$/.exec(name)
         return said && (said[1] === card || said[2] === card) ? [{ line, label: said[3]! }] : []
       })
+      if (lines.length === 0) return [`no line of "${card}" to look at`]
       return lines
         .filter(({ line, label }) => {
           const text = line.querySelector(labelPart)
@@ -3413,13 +3433,15 @@ export class DiagramEditor {
       type Rect = { left: number; top: number; right: number; bottom: number }
       const meet = (a: Rect, b: Rect) => Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
       const found: string[] = []
+      let looked = 0
       const surface = canvas.querySelector<HTMLElement>(parts.surface)
       const far = surface?.matches(parts.far) ?? false
       const least = Math.min(24, 80 * (surface ? new DOMMatrixReadOnly(surface.querySelector<HTMLElement>(parts.camera)!.style.transform).a : 1))
       for (const dot of canvas.querySelectorAll('[data-testid="has-parts"]')) {
         const badge = dot.closest('button')?.getBoundingClientRect()
-        const name = dot.closest(parts.card)?.querySelector('[data-card-name]')
+        const name = dot.closest(parts.card)?.querySelector(parts.cardName)
         if (!badge || !name || badge.width === 0) continue
+        looked++
         const said = name.textContent?.trim() ?? ''
         // A hair less for rounding at a fractional zoom.
         if (far && Math.min(badge.width, badge.height) < least - 0.1) found.push(`"${said}": its badge is ${Math.round(Math.min(badge.width, badge.height))} px`)
@@ -3440,7 +3462,7 @@ export class DiagramEditor {
         }
         if (covered > 0) found.push(`"${said}": ${covered} of ${letters} letters`)
       }
-      return found
+      return looked === 0 ? ['no badge beside a name to look at'] : found
     }, this.parts)
   }
 
@@ -3454,22 +3476,22 @@ export class DiagramEditor {
     if (!(await toolbar.isVisible())) return undefined
     const first = (await toolbar.innerText()).split('\n')[0]!.trim()
     const own = await this.element(card).elementHandle()
-    return toolbar.evaluate((bar, { own, first }) => {
+    return toolbar.evaluate((bar, { own, first, parts }) => {
       if (getComputedStyle(bar).visibility !== 'visible' || !own) return undefined
       const [a, b] = [bar.getBoundingClientRect(), own.getBoundingClientRect()]
       const dx = Math.max(0, a.left - b.right, b.left - a.right)
       const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom)
       const area = (r: DOMRect) => Math.max(0, Math.min(a.right, r.right) - Math.max(a.left, r.left)) * Math.max(0, Math.min(a.bottom, r.bottom) - Math.max(a.top, r.top))
-      const onNames = [...document.querySelectorAll('[data-card-name]')]
-        .filter((name) => !own.contains(name))
+      const others = [...document.querySelectorAll(parts.cardName)].filter((name) => !own.contains(name))
+      const onNames = others
         .filter((name) => {
           const range = document.createRange()
           range.selectNodeContents(name)
           return [...range.getClientRects()].some((rect) => area(rect) > 4)
         })
         .map((name) => name.textContent?.trim() ?? '')
-      return { gap: Math.round(Math.hypot(dx, dy)), first, onNames }
-    }, { own, first })
+      return { gap: Math.round(Math.hypot(dx, dy)), first, onNames: others.length === 0 ? ['no other name to look at'] : onNames }
+    }, { own, first, parts: this.parts })
   }
 
   /**
@@ -3498,7 +3520,9 @@ export class DiagramEditor {
         .filter((control) => !bar.contains(control) && !control.closest(parts.camera) && control.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
         .filter((control) => area(at, control.getBoundingClientRect()) > 1)
       faults.push(...controls.map((control) => `on "${control.getAttribute('aria-label') ?? control.textContent?.trim()}"`))
-      const names = [...document.querySelectorAll('[data-card-name]')].filter((name) => {
+      const all = [...document.querySelectorAll(parts.cardName)]
+      if (all.length === 0) faults.push('no name to look at')
+      const names = all.filter((name) => {
         const range = document.createRange()
         range.selectNodeContents(name)
         // What of a line of its words the bar covers and the toolbar did not.

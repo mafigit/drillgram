@@ -19,14 +19,15 @@ const EXCEPTIONS = [
   },
 ]
 
-/** The classes and ids the canvases are made of. */
+/** The classes and ids the canvases are made of; and the attributes that are parts of their own, by which nothing else asks. */
+const ATTRIBUTES = [...new Set(CANVASES.flatMap((parts) => Object.values(parts)).flatMap((part) => [...part.matchAll(/^\[(data-[\w-]+)\]$/g)].map(([, name]) => name!)))]
 const NAMES = [...new Set(CANVASES.flatMap((parts) => Object.values(parts)).flatMap((part) => [...part.matchAll(/[.#]([a-z][\w-]*)/g)].map(([, name]) => name!)))]
 
 type File = { name: string; text: string }
 
-/** The lines that name a part of the canvas by its class: one of Vue Flow, one of the list, or the class of what is selected. */
+/** The lines that name a part of the canvas by its class: one of Vue Flow, one of the list, or the class of what is selected; or by an attribute that is a part. */
 function byClass(files: File[], names = NAMES): { file: string; at: number; line: string }[] {
-  const part = new RegExp(`vue-flow|[.#](${names.join('|')})(?![\\w-])|toHaveClass\\(.*(?:\\\\b|\\b)${TODAYS_CANVAS.selected}(?![\\w-])|contains\\(['"](${names.join('|')}|${TODAYS_CANVAS.selected})['"]\\)`)
+  const part = new RegExp(`vue-flow|${ATTRIBUTES.map((name) => `\\[${name}\\]|`).join('')}[.#](${names.join('|')})(?![\\w-])|toHaveClass\\(.*(?:\\\\b|\\b)${TODAYS_CANVAS.selected}(?![\\w-])|contains\\(['"](${names.join('|')}|${TODAYS_CANVAS.selected})['"]\\)`)
   return files.flatMap(({ name, text }) => text.split('\n').flatMap((line, at) => (part.test(line) ? [{ file: name, at: at + 1, line: line.trim() }] : [])))
 }
 
@@ -44,6 +45,7 @@ describe('the journeys ask by meaning', () => {
       "await expect(card).toHaveClass(/selected/)",
       "await expect(card).not.toHaveClass(/\\bselected\\b/)",
       "el.classList.contains('selected')",
+      "card.locator('[data-card-name]')",
     ]
     const fine = ["editor.shapeOf(card)", "await expect(page.locator('html')).toHaveClass(/dark/)", "entry('Group').locator('.card-group')", "editor.selectedCard('Shop')", 'select.selectedOptions[0]!.text']
     expect(byClass([{ name: 'a.spec.ts', text: [...asks, ...fine].join('\n') }]).map(({ line }) => line)).toEqual(asks)
@@ -54,6 +56,7 @@ describe('the journeys ask by meaning', () => {
     expect(names).toContain('pages/editor.ts')
     expect(names.filter((name) => name.endsWith('.spec.ts')).length).toBeGreaterThan(150)
     expect(NAMES).toContain('object-card')
+    expect(ATTRIBUTES).toEqual(['data-card-name'])
   })
 
   it('names a part of the canvas in one place, but for the exceptions', () => {

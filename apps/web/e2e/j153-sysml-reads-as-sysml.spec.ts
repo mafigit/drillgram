@@ -88,6 +88,7 @@ test('J153 A slip in pasted SysML is mended in the dialog; the model comes in cl
   // The caret of what a part has from its definition is in the key.
   await expect(editor.keyPanel).toContainText('^')
   // Port names are read on the screen as it opens: 10 px or more.
+  await expect(editor.canvas.getByTestId('port-name')).not.toHaveCount(0)
   for (const name of await editor.canvas.getByTestId('port-name').all()) expect(await screenFont(name), (await name.textContent()) ?? '').toBeGreaterThanOrEqual(10)
   expect(consoleErrors).toEqual([])
 })

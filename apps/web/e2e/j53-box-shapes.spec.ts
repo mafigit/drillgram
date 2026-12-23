@@ -21,10 +21,10 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
   const db = editor.element('Orders DB')
   const shape = db.getByTestId('card-shape')
   await expect(shape).toHaveAttribute('data-shape', 'cylinder')
-  const look = await editor.shapeOf(db).evaluate((card) => {
+  const look = await editor.shapeOf(db).evaluate((card, words) => {
     const drawn = card.querySelector('[data-testid="card-shape"]')!.getBoundingClientRect()
     const box = card.getBoundingClientRect()
-    const name = card.querySelector('[data-card-name]')!.getBoundingClientRect()
+    const name = words!.getBoundingClientRect()
     const style = getComputedStyle(card)
     return {
       // The outline is the card's size; the card has no border or ground of its own.
@@ -35,7 +35,7 @@ test('J53 A box takes a shape that says what it is: a database is a cylinder', a
       // The name keeps clear of the cylinder's top.
       clear: name.top - box.top,
     }
-  })
+  }, await editor.nameOf(db).elementHandle())
   expect(look.fits).toBe(true)
   expect(look.border).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
   expect(look.ground).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)

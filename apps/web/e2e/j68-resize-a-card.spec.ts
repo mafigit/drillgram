@@ -129,12 +129,12 @@ test('J68 A card cannot be made smaller than its text', async ({ editor }) => {
   await editor.resize('Notes', 'bottom-right', { x: -160, y: 0 }, scale)
   await expect.poll(async () => Math.round((await boxOf(notes)).width / scale)).toBeLessThan(220)
   expect(await showsAll(editor.textOf(notes))).toBe(true)
-  expect(await showsAll(notes.locator('[data-card-name]'))).toBe(true)
+  expect(await showsAll(editor.nameOf(notes))).toBe(true)
 
   // Smaller both ways: the name still shows whole.
   await editor.resize('Customer Accounts Service', 'bottom-right', { x: -160, y: -100 }, scale)
   await expect.poll(async () => Math.round((await boxOf(service)).height / scale)).toBeLessThan(120)
-  expect(await showsAll(service.locator('[data-card-name]'))).toBe(true)
+  expect(await showsAll(editor.nameOf(service))).toBe(true)
 })
 
 test('J68 A size the same as a card nearby shows while resizing', async ({ editor, page }) => {

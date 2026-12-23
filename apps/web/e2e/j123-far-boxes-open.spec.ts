@@ -22,7 +22,7 @@ test('J123 Far out, a box with parts has a badge to press, and a double-click op
   expect(size.height).toBeGreaterThanOrEqual(23.9)
   // It covers neither the kind's chip nor the name.
   const chip = (await editor.element('Web Shop').getByTestId('card-kind').boundingBox())!
-  const name = (await editor.element('Web Shop').locator('[data-card-name]').boundingBox())!
+  const name = (await editor.nameOf(editor.element('Web Shop')).boundingBox())!
   for (const other of [chip, name]) {
     const apart = size.x >= other.x + other.width || other.x >= size.x + size.width || size.y >= other.y + other.height || other.y >= size.y + size.height
     expect(apart).toBe(true)
@@ -44,13 +44,13 @@ test('J123 Far out, a box with parts has a badge to press, and a double-click op
   await expect(tools).toBeHidden()
 
   // A double-click on a box with parts opens it, on its name too.
-  await editor.element('Web Shop').locator('[data-card-name]').dblclick()
+  await editor.nameOf(editor.element('Web Shop')).dblclick()
   await expect(editor.title).toHaveText('Web Shop')
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveCount(0)
   await editor.backTo('Overview')
 
   // On a box without parts a double-click writes as before: its name, on the name.
-  await editor.element('Recommendations').locator('[data-card-name]').dblclick()
+  await editor.nameOf(editor.element('Recommendations')).dblclick()
   await expect(page.getByRole('textbox', { name: 'Title' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(editor.title).toHaveText('Overview')

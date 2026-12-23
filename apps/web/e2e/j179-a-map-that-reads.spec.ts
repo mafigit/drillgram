@@ -31,7 +31,7 @@ test('J179 On a phone a long name breaks in even halves with a hyphen, not with 
   await editor.open()
   await page.getByRole('button', { name: 'Open the bookshop example' }).tap()
   await expect(editor.cards).toHaveCount(22)
-  const name = editor.element('Recommendations').locator('[data-card-name]')
+  const name = editor.nameOf(editor.element('Recommendations'))
   await expect(name).toBeVisible()
   // Its lines, as wide as each is drawn: two, of about the same width, and the first ends in a hyphen.
   const lines = await name.evaluate((element) => {

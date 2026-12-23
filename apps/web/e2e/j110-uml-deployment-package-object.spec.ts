@@ -83,15 +83,15 @@ test('J110 A node with an artifact that manifests a component, a package that im
   await editor.setNotation('UML object diagram')
   await editor.addObjectOf('order1', 'Order', { total: '42', paid: 'true' })
   const order1 = editor.element('order1')
-  await expect(order1.locator('[data-card-name]')).toHaveText('order1 : Order')
-  expect(await order1.locator('[data-card-name]').evaluate((name) => getComputedStyle(name).textDecorationLine)).toContain('underline')
+  await expect(editor.nameOf(order1)).toHaveText('order1 : Order')
+  expect(await editor.nameOf(order1).evaluate((name) => getComputedStyle(name).textDecorationLine)).toContain('underline')
   await expect(order1.getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = 42', 'paid = true'])
   await expect(editor.key).toContainText('Object: name : Class, its slots')
 
   // Kept over a reload.
   await page.reload()
   await expect(editor.notation).toHaveAccessibleName('Notation: UML object diagram')
-  await expect(editor.element('order1').locator('[data-card-name]')).toHaveText('order1 : Order')
+  await expect(editor.nameOf(editor.element('order1'))).toHaveText('order1 : Order')
   await expect(editor.element('order1').getByRole('list', { name: 'Slots' }).getByRole('listitem')).toHaveText(['total = 42', 'paid = true'])
 
   // PlantUML writes each in its dialect: the object with its slots.

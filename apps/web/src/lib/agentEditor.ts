@@ -149,6 +149,16 @@ export interface AgentEditor {
   icons?: Pick<IconCatalogue, 'sets' | 'refresh' | 'picture' | 'details'>
 }
 
+/** What is waited for, or the end of the waiting once the call is given up: the agent's next call waits for this one. */
+function orGivenUp<T>(waited: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const giveUp = () => reject(signal.reason as Error)
+    if (signal.aborted) return giveUp()
+    signal.addEventListener('abort', giveUp, { once: true })
+    waited.then(resolve, reject).finally(() => signal.removeEventListener('abort', giveUp))
+  })
+}
+
 export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal: AbortSignal): Promise<Record<string, unknown>> {
   signal.throwIfAborted()
   const { store } = editor
@@ -1215,7 +1225,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         return { file_name, format, text: await writeSysmlInBackground(sysmlDiagramOfView(workspace, viewId)) }
       }
       // A picture and XMI's layout show how the lines run, which takes seconds to work out on a large diagram.
-      if ((!isTextFormat(format) || format === 'xmi') && editor.linesLaid && !(await editor.linesLaid())) {
+      if ((!isTextFormat(format) || format === 'xmi') && editor.linesLaid && !(await orGivenUp(editor.linesLaid(), signal))) {
         throw new Error('Another view was opened while the lines of this one were being laid. Export it again.')
       }
       const now = editor.workspace()

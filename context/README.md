@@ -1076,6 +1076,7 @@ Project started 2026-11-03.
   (`linesLaid`; an agent's export too): made before that, they had lines straight through cards.
   They show the diagram as it is then, cards and lines of one state. An ask for lines that fails or
   is given up ends the waiting (`useLaying`, `routerThrough`): the picture has the lines there are.
+  An agent's export stops waiting once its call is given up, as its next calls wait for this one.
   `src/scene/drawing.ts` draws it again from the editor's data with plain shapes and text, as a
   display list (#113), and `src/export/svg.ts` writes that as SVG (no HTML inside), with the faces of Geist and Geist Mono its texts use (the static instances the page draws with, #118) and the card icons put inside the file as `data:` URLs; the PNG is
   that SVG painted on a canvas at twice its size (less for very large diagrams, so every browser

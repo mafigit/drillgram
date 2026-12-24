@@ -470,6 +470,14 @@
   overflow: clip;
 }
 
+/* What is said on the canvas for its panels, and the hand it shows while it is held, ends here: each is
+   handed down, and every card, line and piece of the painting would be styled anew for it. */
+.canvas-camera {
+  cursor: grab;
+  --controls-room: initial;
+  --key-room: initial;
+}
+
 /* The line under a word of it is 1 px, as in the page, where an SVG has it a tenth of the letters'
    size. A link's stands 2 px lower in the page (`.card-text a`): Chromium takes no
    `text-underline-offset` in an SVG. Its letters are as wide as they were measured

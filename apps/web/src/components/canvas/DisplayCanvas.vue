@@ -662,6 +662,13 @@ useEventListener(
 )
 
 const held = ref(false)
+/** What the mouse went down on shows the hand that holds it, as the pane does: it goes with the hand. The rest keeps its own (main.css `.canvas-camera`). */
+let holds: HTMLElement | SVGElement | undefined
+watch(held, (now) => {
+  if (now && holds && getComputedStyle(holds).cursor === 'grab') return holds.style.setProperty('cursor', 'grabbing')
+  holds?.style.removeProperty('cursor')
+  holds = undefined
+}, { flush: 'sync' })
 function hands(what: 'down' | 'move' | 'up', fingers: { id: number; x: number; y: number }[]) {
   if (what === 'down') stop()
   const now = touched(camera.value, hand, what, fingers, limits.value)
@@ -719,6 +726,7 @@ useEventListener(pane, 'mousedown', (event: MouseEvent) => {
   // The wheel's would start to scroll by itself where there is anything to scroll.
   if (event.button === 1) event.preventDefault()
   pressed = onCanvas(event)
+  holds = event.target === pane.value ? undefined : (event.target as HTMLElement | SVGElement)
   held.value = true
   grip = event.button === 0 ? taken(event, pressed) : undefined
   if (grip) stop()

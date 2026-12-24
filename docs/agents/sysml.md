@@ -223,6 +223,11 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   that names a box; `SysmlTree.generals`): an inherited member hides a box of the same name further
   out, which is then qualified (`part e : P::Engine;`). A supertype of the standard library is
   unknown and hides nothing.
+  A name found among what an owner inherits is written only where that can be told without the name
+  itself (#119): in a ring of headers (`wheel :> Power`, and Power inside it `:> Engine::'Front Wheel'`
+  with Engine one of the members Power would give wheel) the name waits for its own answer, and a
+  name pending resolution is not resolved again (KerML 8.2.3.5), so a reader finds nothing by it. The
+  box is then named with its owners (`inheritsInARing`).
 - **An imported text is written from itself** (`SysmlTextEditor`), changed only where the
   workspace differs from what the text says; unedited, byte for byte. What changed is found by
   comparing, not by replaying the history: each box names its element by `origin` (else, a box
@@ -297,6 +302,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
 - **Properties** (`text/__tests__/exportProperties.spec.ts`): an imported text written back without
   an edit is the same text, on generated texts; a drawn model written and read again is the same
   model, the same boxes, data, nesting, lines and places, on generated models.
+  `exportRings.spec.ts` does it for models whose headers run in rings, drawn and edited in an
+  imported text (#119).
 - **The official examples check** (SysML 10/10, below) has the pilot implementation read what the
   export writes: a drawn diagram fresh and the round trips edited; all accepted (2026-12-12).
 - **Measured** on 2026-12-12 over the Release repository's 310 `.sysml` files of tag `2026-10`

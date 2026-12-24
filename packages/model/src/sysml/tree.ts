@@ -147,6 +147,23 @@ function memberNamed(tree: SysmlTree, at: SysmlTreeNode, name: string, from: Sys
   return undefined
 }
 
+/** The first name of a name written in `scope`, outward among the members of each owner, owned and inherited: the box it finds, and the owner it is found in (undefined: the top of the text). */
+function findFirst(tree: SysmlTree, scope: SysmlTreeNode | undefined, name: string, from: SysmlTreeNode | undefined, inherit: boolean): { found: SysmlTreeNode; at: SysmlTreeNode | undefined } | undefined {
+  for (let at = scope; ; at = at?.parent) {
+    const found = at === undefined ? tree.roots.find((node) => node !== from && named(node, name)) : memberNamed(tree, at, name, from, inherit)
+    if (found === 'row') return undefined
+    if (found !== undefined) return { found, at }
+    if (at === undefined) return undefined
+  }
+}
+
+/** The rest of a name, among the members of what its first name found. */
+function findRest(first: SysmlTreeNode | undefined, rest: string[]): SysmlTreeNode | undefined {
+  let found = first
+  for (const name of rest) found = found?.children.find((node) => named(node, name))
+  return found
+}
+
 /**
  * A name from where an element is written (a member of `scope`; undefined: the top of the text),
  * found as SysML finds it in the tree: the first name outward among the members of each owner,
@@ -155,18 +172,31 @@ function memberNamed(tree: SysmlTree, at: SysmlTreeNode, name: string, from: Sys
  */
 function find(tree: SysmlTree, scope: SysmlTreeNode | undefined, names: string[], from?: SysmlTreeNode, inherit = true): SysmlTreeNode | undefined {
   const [first, ...rest] = names
-  let found: SysmlTreeNode | undefined
-  for (let at = scope; ; at = at?.parent) {
-    const member = at === undefined ? tree.roots.find((node) => node !== from && named(node, first!)) : memberNamed(tree, at, first!, from, inherit)
-    if (member === 'row') return undefined
-    found = member
-    if (found !== undefined || at === undefined) break
+  return findRest(findFirst(tree, scope, first!, from, inherit)?.found, rest)
+}
+
+/**
+ * Whether what a box inherits can only be told by a name that is itself looked for there. To know
+ * the members a box inherits, a reader finds the names in its header, from the owners around it: it
+ * asks what those inherit, and what the boxes found inherit in turn. Where that comes round to a box
+ * asked already, the answer to a name waits for itself, and such a name finds nothing (KerML 8.2.3.5:
+ * a name pending resolution is not resolved again).
+ */
+function inheritsInARing(tree: SysmlTree, box: SysmlTreeNode): boolean {
+  const open = new Set<SysmlTreeNode>()
+  const done = new Set<SysmlTreeNode>()
+  const comesRound = (at: SysmlTreeNode): boolean => {
+    if (open.has(at)) return true
+    if (done.has(at)) return false
+    open.add(at)
+    const generals = generalsOf(tree, at)
+    if (generals.some(comesRound)) return true
+    if (generals.length > 0 || at.element.sysml?.type !== undefined) for (let owner = at.parent; owner !== undefined; owner = owner.parent) if (comesRound(owner)) return true
+    open.delete(at)
+    done.add(at)
+    return false
   }
-  for (const name of rest) {
-    if (found === undefined) return undefined
-    found = found.children.find((node) => named(node, name))
-  }
-  return found
+  return comesRound(box)
 }
 
 /** Whether a name finds a box from inside `scope` (undefined: the top of the text), as SysML finds it: owned, inherited or further out; not `except`. A name given anew must find nothing (SysML 6/10). */
@@ -174,13 +204,22 @@ export function sysmlNameFinds(tree: SysmlTree, scope: SysmlTreeNode | undefined
   return find(tree, scope, [name], except) !== undefined || (scope !== undefined && rowNames(scope).includes(name))
 }
 
-/** How the text names a box from where an element is written: its name alone where that finds it, else as many owners before it as it takes, else from the top (`$::`). */
+/**
+ * How the text names a box from where an element is written: its name alone where that finds it, else
+ * as many owners before it as it takes, else from the top (`$::`). A name that finds it among what an
+ * owner inherits counts only where that is told without the name itself (#119): in a ring of headers,
+ * `wheel :> Power` with `Power :> Engine` inside it and `Engine` one of the members Power would give
+ * wheel, a reader finds nothing by it, and the box is named with its owners.
+ */
 export function sysmlReferenceName(tree: SysmlTree, from: SysmlTreeNode | undefined, target: SysmlTreeNode): string {
   const path = sysmlPath(target)
   const scope = from?.parent
   for (let take = 1; take <= path.length; take++) {
     const names = path.slice(path.length - take)
-    if (find(tree, scope, names, from) === target) return sysmlQualifiedName(names)
+    const first = findFirst(tree, scope, names[0]!, from, true)
+    if (first === undefined || findRest(first.found, names.slice(1)) !== target) continue
+    const isOwned = first.at === undefined || first.found.parent === first.at
+    if (isOwned || !inheritsInARing(tree, first.at!)) return sysmlQualifiedName(names)
   }
   // From the top of the text: what a box's own header names inside it, say.
   return `$::${sysmlQualifiedName(path)}`

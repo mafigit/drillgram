@@ -233,7 +233,8 @@ function onOver(event: PointerEvent) {
         <span v-for="grip in GRIPS" :key="grip" :data-size-grip="grip" :data-testid="grip.includes('-') ? `resize-${grip}` : undefined" :title="grip.includes('-') ? 'Drag to resize' : undefined" />
       </span>
       <template v-for="node in [nodes.get(id)]" :key="id">
-        <CardConvert v-if="node?.data.svg" :id="id" />
+        <!-- A pixel nearer than under a card with a border of its own, from within which it is placed there. -->
+        <CardConvert v-if="node?.data.svg" :id="id" class="mt-[5px]" />
         <CardMarks v-if="node" :id="id" :name="node.data.name" />
         <CardTools v-if="node && (pointed === id || node.selected)" :id="id" :ref="(made) => toolsMade(id, made)" :data="node.data" :selected="node.selected ?? false" :fill="node.data.fill ?? (piece.of === 'note' ? 'yellow' : undefined)" :is-note="piece.of === 'note'" />
       </template>

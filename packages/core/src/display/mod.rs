@@ -17,6 +17,8 @@ pub mod cards;
 pub mod changes;
 pub(crate) mod far_card;
 pub(crate) mod far_places;
+#[cfg(feature = "full")]
+mod far_rooms;
 pub(crate) mod far_view;
 pub(crate) mod frame_names;
 pub mod held;

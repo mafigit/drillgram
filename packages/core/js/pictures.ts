@@ -25,8 +25,12 @@ export interface PictureLook extends ClientWidthsGiven {
  * What to keep. A session says itself which view is seen, how, and with which icons, and is measured
  * by the core: with one, only `widths` and `forget` are taken. A history, a log or a session is looked
  * at as it is when `keep` is called.
+ *
+ * `rooms`, which the full build alone answers: each of `put` says its `room` too, and one whose room is another than was said last is put as well.
+ * It costs a drawing of each card at each step far out, once, and a place for each label at each, for a client that has
+ * to know all of a canvas; the page does not ask it.
  */
-export type PictureKeep = ({ handle?: undefined } & PictureSource & PictureLook) | ({ handle: number } & (PictureSource | object) & PictureLook)
+export type PictureKeep = { rooms?: boolean } & (({ handle?: undefined } & PictureSource & PictureLook) | ({ handle: number } & (PictureSource | object) & PictureLook))
 
 /** What became of a picture (`Changes` of apps/web scene/changes.ts): what is in neither list is painted as it was, where it was. */
 export interface PictureChanged {
@@ -36,8 +40,12 @@ export interface PictureChanged {
   arrowheads: unknown[]
   /** The pieces that are no more, with the room they took. */
   gone: { id: string; was: CanvasBox }[]
-  /** The pieces to be painted anew, from back to front: `was`, the room taken before, where it was there; `after`, the piece right under it. */
-  put: { id: string; box: CanvasBox; was?: CanvasBox; after?: string }[]
+  /**
+   * The pieces to be painted anew, from back to front: `was`, the room taken before, where it was there; `after`,
+   * the piece right under it; `room`, the box round all it paints at any zoom, where that is more than `box` and
+   * was asked for (`rooms`).
+   */
+  put: { id: string; box: CanvasBox; room?: CanvasBox; was?: CanvasBox; after?: string }[]
 }
 
 /** How much is drawn (`Level` of apps/web scene/levels.ts). */

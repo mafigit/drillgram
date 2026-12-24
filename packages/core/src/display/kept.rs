@@ -16,6 +16,8 @@ use serde_json::json;
 use super::answer::answer_text;
 use super::changes::{Changes, Gone, Put, changes_of, reaches};
 use super::far_places::{LabelAt, Lit, On, Sight, labels_differ, labels_fixed};
+#[cfg(feature = "full")]
+use super::far_rooms::{rooms_of, with_rooms};
 use super::far_view::{FarView, How, card_far, drawn_so};
 use super::held::{self, Grab};
 use super::hit::{Hand as Pointing, hit};
@@ -69,6 +71,9 @@ struct Kept {
     /// The zoom far out pieces were asked for at last, and what was worked out for its step.
     far_zoom: Option<f64>,
     far: Option<FarView>,
+    /// The room of each piece at any zoom, where the client asked for it.
+    #[cfg(feature = "full")]
+    rooms: Option<Vec<Area>>,
 }
 
 /// What every piece of a picture is drawn with beside what it is drawn from: with another hand all
@@ -172,6 +177,10 @@ struct Asked {
     widths: crate::text::ask::GivenWidths,
     #[serde(default)]
     forget: bool,
+    /// Each piece's room at any zoom is to be said too (`far_rooms.rs`).
+    #[cfg(feature = "full")]
+    #[serde(default)]
+    rooms: bool,
 }
 
 /// What became of a picture (`Changes`), and what of it is no piece's.
@@ -189,8 +198,8 @@ fn error(text: impl std::fmt::Display) -> String {
     json!({ "error": text.to_string() }).to_string()
 }
 
-/// `{handle?, workspace | history | log | session, view?, input?, measure?, icons?, widths?, forget?}` →
-/// `{handle, title, credits, arrowheads, gone, put}`: a view drawn and kept, and what became of the
+/// `{handle?, workspace | history | log | session, view?, input?, measure?, icons?, widths?, forget?, rooms?}`
+/// → `{handle, title, credits, arrowheads, gone, put}`: a view drawn and kept, and what became of the
 /// picture since it was kept last, all of it where it is new. `{needs}`, `{unported}` and `{error}`
 /// leave it as it was.
 pub fn keep_json(input: &str) -> String {
@@ -199,29 +208,37 @@ pub fn keep_json(input: &str) -> String {
         Err(why) => return error(format!("no picture to keep: {why}")),
     };
     let (handle, widths, forget) = (asked.handle, asked.widths.clone(), asked.forget);
+    #[cfg(feature = "full")]
+    let rooms = asked.rooms;
     let look = match look_of(asked) {
         Ok(look) => look,
         Err(why) => return error(why),
     };
     let drawn = KEPT.with_borrow(|all| {
         let before = handle.and_then(|handle| all.get(handle)?.as_ref());
-        drawn_as(&look, &widths, forget, before)
+        let (hand, (picture, from)) = drawn_as(&look, &widths, forget, before)?;
+        let now = Kept {
+            look,
+            hand,
+            picture,
+            from,
+            grab: None,
+            sight: None,
+            lit: Lit::default(),
+            far_zoom: None,
+            far: None,
+            #[cfg(feature = "full")]
+            rooms: None,
+        };
+        #[cfg(feature = "full")]
+        let now = Kept {
+            rooms: rooms.then(|| now.rooms_far_out(before)).transpose()?,
+            ..now
+        };
+        Ok(now)
     });
     match drawn {
-        Ok((hand, (picture, from))) => keep(
-            handle,
-            Kept {
-                look,
-                hand,
-                picture,
-                from,
-                grab: None,
-                sight: None,
-                lit: Lit::default(),
-                far_zoom: None,
-                far: None,
-            },
-        ),
+        Ok(now) => keep(handle, now),
         Err(answer) => answer,
     }
 }
@@ -411,6 +428,14 @@ fn keep(handle: Option<usize>, now: Kept) -> String {
         let picture = &now.picture;
         let before = was.as_ref().map_or(&[][..], |was| &was.picture.pieces);
         let Changes { gone, put } = changes_of(before, &picture.pieces);
+        #[cfg(feature = "full")]
+        let put = match &now.rooms {
+            Some(rooms) => {
+                let was = was.as_ref().map(|was| (before, was.rooms.as_deref()));
+                with_rooms(put, (&picture.pieces, rooms), was)
+            }
+            None => put,
+        };
         let answer = Answer {
             handle,
             title: &picture.title,
@@ -497,6 +522,21 @@ impl Kept {
         })?;
         self.far = far;
         Ok(())
+    }
+
+    /// The room of each piece at any zoom.
+    #[cfg(feature = "full")]
+    fn rooms_far_out(&self, before: Option<&Kept>) -> Result<Vec<Area>, String> {
+        let before = before.filter(|before| before.hand == self.hand);
+        let before = before.and_then(|it| Some((&*it.picture.pieces, it.rooms.as_deref()?)));
+        let pieces = &self.picture.pieces;
+        let mut rooms = Vec::new();
+        // The widths this picture was asked for with are kept already.
+        let widths = (&Vec::new(), false);
+        drawing_as(&self.look, &self.hand, widths, &mut |_, _, drawing| {
+            rooms = rooms_of(On { pieces, drawing }, &self.from, before);
+        })?;
+        Ok(rooms)
     }
 
     /// What was worked out for a step of the zoom, where the picture went to that last.
@@ -800,6 +840,7 @@ fn answer_of(
         put.push(Put {
             id: &piece.id,
             room: piece.room,
+            far: None,
             was: *was,
             after: after.map(|(_, after)| after.as_str()),
         });

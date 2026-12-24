@@ -348,6 +348,8 @@ build for something else, which brings the courses with it.
    generated links.
 10. `js/__tests__/kept.spec.ts`: such a picture kept by the core and changed step by step (#119,
    "Kept up by its changes" below) against the same made anew.
+10. `js/__tests__/rooms.spec.ts`: the `room` of each piece of it is the box round what `pieces` gives at
+   every zoom, no more and no less, and a part of the view far out has all the pieces that paint there.
 10. `js/__tests__/session.spec.ts` and `session.*.spec.ts`, a file for the tools of a kind, so that
    Vitest runs them side by side and shares them out between CI's jobs; what they share is in
    `sessionWorld.ts` (both sessions, a call made in both, a run of families) and
@@ -2311,7 +2313,14 @@ writes them, `40` and not serde_json's `40.0` (`src/display/answer.rs`): most ar
 - **`keep`** draws the view and says what became of the picture since the last time: `gone`, the
   pieces that are no more with the room they took, and `put`, those to be painted anew from back to
   front, each with its room now (`box`), its room before (`was`) and the piece right under it
-  (`after`). What is in neither list is painted as it was, where it was. Ids and rooms only. What a
+  (`after`). What is in neither list is painted as it was, where it was. Ids and rooms only. With
+  `rooms: true` each of `put` also has its `room` where that is larger than `box`: the box round all it
+  paints at any zoom, near and in all twelve steps far out, the halves of a step too, for a client that
+  has to know how far a canvas goes before it is drawn there (`far_rooms.rs`; the full build alone, the
+  page does not ask it). A piece whose room is another than was said last is put as well, though near it
+  is the same: a frame's name grows less once a card stands over it. So who begins to ask of a picture
+  kept already is told of all there is with a room. A label counts where it is placed with no `sight` said
+  and no line lit; one lit may reach out of the room. What a
   request leaves out stays as given last, `input.rerouted` names only the routes that changed, and a
   history, a log or a session is looked at as it is then. A new handle says everything. An answer
   `{needs}`, `{unported}` or an error leaves the picture as it was.
@@ -2406,6 +2415,11 @@ Times on 5,000 cards and 6,500 lines (made(5000) of spike D, Node, the best of s
 | `held`, one card / ten of them | | 0.1 to 0.3 ms / 0.5 ms |
 | `held`, a hundred cards / all 5,000 | | 5 to 12 ms / 35 to 80 ms |
 | `held`, the first step of a hand | | 4 to 30 ms more |
+
+`keep` with `rooms` draws each card eighteen times, once, and places the labels of eight steps each time
+(2026-12-24, in WebAssembly, busy machine): of 48 cards 20 to 25 ms the first time and 1 to 6 more with a
+change, of 1,024 cards 500 to 700 ms and 2 to 30, 200 where each of 1,984 lines has a label. A client that
+opens a large diagram asks for them once it has painted it.
 
 The two rows of far out are of the viewer's large diagram, 5,005 cards and 4,940 lines of which every
 tenth has a label.

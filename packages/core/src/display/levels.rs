@@ -162,6 +162,13 @@ pub fn holds_at(zoom: f64) -> Holds {
     }
 }
 
+/// A zoom of each half of each step, from the nearest out: all the ways a picture is drawn far out.
+#[cfg(feature = "full")]
+pub(super) fn zooms_far_out() -> impl Iterator<Item = f64> {
+    let past = HALVES[HALVES.len() - 1] / 2.0;
+    HALVES[1..].iter().copied().chain([past])
+}
+
 /// `cardAs`: how a card says it is drawn at a step (`Piece::drawn_as`): another way at one half of it
 /// where its name is as small as it is read there alone.
 pub(crate) fn card_as(far: &Far, items: &[Item]) -> String {

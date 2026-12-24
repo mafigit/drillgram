@@ -16,6 +16,9 @@ pub struct Put<'p> {
     /// The room it takes.
     #[serde(rename = "box")]
     pub room: Area,
+    /// The room it takes at any zoom, where that is more and was asked for (`far_rooms.rs`).
+    #[serde(rename = "room", skip_serializing_if = "Option::is_none")]
+    pub far: Option<Area>,
     /// The room it took, where it was there before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub was: Option<Area>,
@@ -92,6 +95,7 @@ pub fn changes_of<'p>(before: &'p [Drawn], after: &'p [Drawn]) -> Changes<'p> {
         put.push(Put {
             id: &piece.id,
             room: piece.room,
+            far: None,
             was: old.map(|(old, _)| old.room),
             after: at
                 .checked_sub(1)

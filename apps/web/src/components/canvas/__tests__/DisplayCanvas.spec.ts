@@ -270,6 +270,58 @@ it('has what keeps its size on the screen as large on a card that is selected la
   expect([zoomOf('.canvas-connect'), zoomOf('.canvas-grips')]).toEqual(['0.5', '0.5'])
 })
 
+it('says that places are to come until the last element of a large diagram stands, and nothing of it for a small one it is left for', async () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  try {
+    const names = Array.from({ length: 200 }, (_, at) => `c${at}`)
+    canvas = mounted([card('a')])
+    await nextTick()
+    const picture = canvas.props('picture') as PagePicture
+    const show = (pieces: Piece[]) => (picture.show({ title: '', credits: [], arrowheads: [], pieces }), nextTick())
+    const told = () => (canvas!.emitted('waits') ?? []).flat()
+    const stood = () => canvas!.findAll('[data-for^="card:"], .canvas-card').length
+    await show(names.map(card))
+    const each: [unknown, boolean][] = [[told().at(-1), stood() < 200]]
+    while (vi.getTimerCount() > 0) {
+      vi.advanceTimersToNextFrame()
+      await nextTick()
+      each.push([told().at(-1), stood() < 200])
+    }
+    expect(each.length).toBeGreaterThan(3)
+    for (const [what, some] of each) expect(what).toBe(some ? 'places' : 'nothing')
+    const since = told().length
+    await show([card('b')])
+    expect(told().slice(since)).not.toContain('places')
+    expect(told().at(-1)).toBe('nothing')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('writes how large the view is shown on what keeps its size on the screen once the view rests, 500 of them at the most until the page is drawn', async () => {
+  vi.useFakeTimers()
+  try {
+    const names = Array.from({ length: 600 }, (_, at) => `c${at}`)
+    canvas = mounted(names.map(card), { nodes: names.map(node) })
+    await nextTick()
+    vi.runAllTimers()
+    await nextTick()
+    const all = [...(canvas.element as HTMLElement).querySelectorAll<HTMLElement>('.canvas-open')]
+    const written = () => all.filter(({ style }) => style.getPropertyValue('--zoom') === '0.5').length
+    canvas.vm.camera = { x: 0, y: 0, zoom: 0.5 }
+    await nextTick()
+    expect([all.length, written()]).toEqual([600, 0])
+    // The view rests: a timer says so, and the frame that is drawn after it is the next.
+    vi.advanceTimersByTime(150)
+    vi.advanceTimersToNextFrame()
+    expect(written()).toBe(500)
+    vi.advanceTimersToNextFrame()
+    expect(written()).toBe(600)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('looks where its panels are before it moves the view, and once more when the frame is drawn: asked in between, the browser lays the whole diagram out for each answer', async () => {
   let surface: CanvasSurface | undefined
   const Inside = defineComponent({ setup: () => ((surface = useCanvasSurface()), () => undefined) })

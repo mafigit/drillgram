@@ -15,6 +15,12 @@ const CARDS = ROWS * COLUMNS
 test.skip(!PAINTED, 'What is counted is the work of the canvas that paints.')
 test.skip(({ browserName }) => browserName !== 'chromium', "Counted by Chromium's own trace.")
 
+/** All cards stand: they come in pieces, one with each frame, and so many frames take a busy machine a while; what is waited for is each next piece. */
+async function allStand(editor: DiagramEditor) {
+  for (let stood = await editor.cards.count(); stood < CARDS; stood = await editor.cards.count()) await expect.poll(() => editor.cards.count()).toBeGreaterThan(stood)
+  await expect(editor.cards).toHaveCount(CARDS)
+}
+
 /** The large diagram in a workspace of its own, near a card in the middle of the screen; its name, and how many elements the page has. */
 async function openLarge(page: Page, editor: DiagramEditor) {
   const { name, workspace } = JSON.parse(largeDiagram(ROWS, COLUMNS)) as { name: string; workspace: object }
@@ -22,7 +28,7 @@ async function openLarge(page: Page, editor: DiagramEditor) {
   const from = page.url()
   await editor.importWorkspace(name, [{ id: 'brought', type: 'change', at: '2026-11-27T09:00:00.000Z', event: { type: 'workspaceBrought', workspace } }])
   await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
-  await expect(editor.cards).toHaveCount(CARDS)
+  await allStand(editor)
   await editor.takesHands()
   await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
   return page.evaluate(() => document.querySelectorAll('*').length)
@@ -116,16 +122,20 @@ test('J193 On a large diagram the words that come over the zoom are work for the
   await openLarge(page, editor)
   const canvas = (await editor.canvas.boundingBox())!
   const settled = () => expect(editor.canvas).toHaveAttribute('aria-busy', 'false').then(() => frames(page, 30))
-  // They say that not all is in sight, and go with the first move of the view.
+  // They say that not all is in sight, and go with the first move of the view. Twice, so that the fit that is looked at finds the view as large as it leaves it: whether the words stood already as the diagram was opened, a fit keeps another room for them.
   const fit = page.getByRole('button', { name: 'Fit to screen' })
   const words = editor.canvas.getByRole('status').filter({ hasText: 'fit' })
-  await fit.click()
-  await expect(words).toBeVisible()
-  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
-  await page.mouse.wheel(0, 20)
-  await expect(words).toBeHidden()
-  await settled()
+  for (let times = 0; times < 2; times++) {
+    await fit.click()
+    await expect(words).toBeVisible()
+    await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2)
+    await page.mouse.wheel(0, 20)
+    await expect(words).toBeHidden()
+    await settled()
+  }
+  const zoom = await editor.zoom()
   const said = await workOf(page, () => fit.click(), () => expect(words).toBeVisible().then(settled))
+  expect(await editor.zoom()).toBe(zoom)
   expect(said.atOnce).toBeLessThan(CARDS / 2)
   expect(consoleErrors).toEqual([])
 })
@@ -161,7 +171,7 @@ test('J193 On a large diagram the cards of a view that is left go in one go, and
   await page.mouse.click(x, y)
   const open = await workOf(page, () => page.getByRole('button', { name: `Open ${name}` }).first().click(), () => expect.poll(() => editor.cards.count()).toBeLessThan(10))
   expect(open.removed).toBeLessThan(100)
-  const back = await workOf(page, () => page.goBack(), () => expect(editor.cards).toHaveCount(CARDS))
+  const back = await workOf(page, () => page.goBack(), () => allStand(editor))
   expect(back.together).toBeLessThanOrEqual(100)
   await expect(editor.element(name)).toBeInViewport()
   expect(consoleErrors).toEqual([])

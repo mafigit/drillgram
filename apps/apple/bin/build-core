@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the core for the Apple apps: build/DrillgramCore.xcframework (iPad, its simulator, the Mac).
-# One target at a time, 4 jobs, none under 40% free memory (docs/agents/apple.md).
+# One target at a time, 4 jobs, none under 40% free memory on the owner's Mac (docs/agents/apple.md).
 set -eu
 cd "$(dirname "$0")/../core"
 export CARGO_BUILD_JOBS=4
@@ -8,8 +8,9 @@ targets="aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin"
 rustup target add $targets >/dev/null
 args=""
 for target in $targets; do
-  free=$(memory_pressure | sed -n 's/^System-wide memory free percentage: \([0-9]*\)%$/\1/p')
-  [ "${free:-0}" -gt 40 ] || {
+  # The rule of the owner's Mac; GitHub's (CI) run nothing else beside.
+  [ -n "${CI:-}" ] || free=$(memory_pressure | sed -n 's/^System-wide memory free percentage: \([0-9]*\)%$/\1/p')
+  [ -n "${CI:-}" ] || [ "${free:-0}" -gt 40 ] || {
     echo "build-core: only ${free:-?}% of memory free, 40% needed before building $target; stopped" >&2
     exit 1
   }

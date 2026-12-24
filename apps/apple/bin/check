@@ -6,12 +6,17 @@
 #   bin/check                       all of it, the journeys all: once per patch
 #   bin/check MoveJourney ...       all but the journeys, of those the ones named (a class, or
 #                                   `Class/testName`): while working on what they touch
+#   bin/check build                 GitHub's Macs: all but the journeys, the app built for them
+#   bin/check share K/N             GitHub's Macs: share K of N of the journeys (bin/shares), on what
+#                                   `build` built
 #
-# One heavy step at a time, each with 4 jobs, and none under 40% free memory (docs/agents/apple.md).
+# One heavy step at a time, each with 4 jobs, and none under 40% free memory (docs/agents/apple.md):
+# the rule of the owner's Mac. GitHub's (CI) have a few gigabytes and run nothing else beside.
 set -eu
 cd "$(dirname "$0")/.."
 export CARGO_BUILD_JOBS=4
 enough_memory() {
+  [ -z "${CI:-}" ] || return 0
   free=$(memory_pressure | sed -n 's/^System-wide memory free percentage: \([0-9]*\)%$/\1/p')
   [ "${free:-0}" -gt 40 ] || {
     echo "apps/apple: only ${free:-?}% of memory free, 40% needed before $1; stopped" >&2
@@ -37,6 +42,20 @@ only() {
   for name in "$@"; do printf ' -only-testing:DrillgramUITests/%s' "$name"; done
 }
 
+if [ "${1:-}" = share ]; then
+  [ -n "${2:-}" ] || { echo "usage: bin/check share K/N" >&2; exit 2; }
+  run=$(find build/DerivedData/Build/Products -maxdepth 1 -name '*.xctestrun' | head -n 1)
+  [ -n "$run" ] || { echo "apps/apple: nothing built for the journeys: bin/check build first" >&2; exit 1; }
+  trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
+  ipad
+  # shellcheck disable=SC2046 # one argument a class
+  xcodebuild test-without-building -quiet -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
+    -xctestrun "$run" -destination "platform=iOS Simulator,id=$ipad" \
+    -resultBundlePath "build/journeys-$(echo "$2" | tr / -).xcresult" $(only $(bin/shares "$2"))
+  echo "apps/apple: share $2 of the journeys passed"
+  exit 0
+fi
+
 trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
 enough_memory "the wrapper's tests"
 (cd core && cargo test --quiet -- --test-threads=4)
@@ -48,6 +67,13 @@ bin/build-core
 bin/icons
 enough_memory "swift test"
 (cd DrillgramKit && swift build --build-tests -j 4 --quiet && swift test -j 4 --no-parallel --skip-build --quiet)
+
+if [ "${1:-}" = build ]; then
+  xcodebuild build-for-testing -quiet -jobs 4 -project Drillgram.xcodeproj -scheme Drillgram \
+    -destination "generic/platform=iOS Simulator" -derivedDataPath build/DerivedData
+  echo "apps/apple: all but the journeys passed, the app built for them"
+  exit 0
+fi
 
 ipad
 # shellcheck disable=SC2046 # one argument a class or test named; none, all

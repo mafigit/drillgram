@@ -476,11 +476,20 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
 - `bin/ci-check` runs on Linux and has no Xcode. It reads what a change elsewhere breaks here
   unseen: that the wrapper's lock file has the core's crates in their versions
   (`deploy/licences/src/__tests__/apple.spec.ts`), and that `Palette` and the dark theme have each
-  colour of the web's picture (`palette.spec.ts`). Before a push that touches `apps/apple`, run
-  `apps/apple/bin/check` on a Mac (about 3 minutes with a built core): the wrapper's tests, that
-  its crates are those `packages/core/crates.txt` names, in those versions (the app shows that file,
-  and the licence check reads the core's), `swift test`, the journeys on an
-  iPad simulator.
+  colour of the web's picture (`palette.spec.ts`). Before a patch that touches `apps/apple`, run
+  `apps/apple/bin/check` on a Mac: the wrapper's tests, that its crates are those
+  `packages/core/crates.txt` names, in those versions (the app shows that file, and the licence
+  check reads the core's), `swift test`, the journeys on an iPad simulator. The whole takes about
+  36 minutes (2026-12-24): 32 of them the journeys, 4 a core changed, seconds the rest. While
+  working, name the journeys a change touches (`bin/check MoveJourney FramesJourney`, or
+  `Class/testName`): the wrapper's and the Kit's tests whole, of the journeys those, under a minute
+  for one. The whole once per patch.
+- GitHub's Macs run the whole on a push to main that touches `apps/apple`, `packages/core`,
+  `packages/layout` or the workflow, and by hand (`.github/workflows/apple.yml`): `bin/check build`
+  once (all but the journeys, the app built for them), then the journeys in four shares side by side
+  (`bin/check share K/N`), the classes split by `bin/shares` by the seconds each took here;
+  `ShareTests` holds that none is left out. There the 40 % rule of memory is off (`CI`): such a
+  machine runs nothing else beside. No release waits for it.
 - Arranging on the iPad can give places that differ from the web's in the last bit: the layout
   engine (`packages/layout`) calls Rust's `sin`, `cos`, `powf`, `atan2` and `hypot`, which are
   Apple's libm natively and Rust's own libm in WebAssembly, and those differ for about one angle

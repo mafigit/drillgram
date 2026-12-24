@@ -1,0 +1,79 @@
+name: Apple
+
+# The Apple apps' whole check (apps/apple/bin/check) on GitHub's Macs, as on the owner's Mac before a
+# patch: built once (`bin/check build`: the wrapper's and the Kit's tests, the app for the journeys),
+# the journeys in four shares side by side (`bin/check share K/N`, the classes of bin/shares), each
+# under 30 minutes. A workflow of its own: no release waits for it (docs/agents/apple.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/apple/**
+      - packages/core/**
+      - packages/layout
+      - .github/workflows/apple.yml
+  # By hand, on main or a branch: the check once more, without a new commit.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # A build from nothing each time but what the cache keeps: no incremental files, which only fill it.
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true # packages/layout is the engine's own repository
+      # The tools of mise.toml the check needs: node and pnpm for the icons and the licence check.
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node pnpm rust
+      - run: pnpm install --frozen-lockfile
+      # The crates and what the wrapper built of the core, for the next push; a core changed is
+      # built anew from what the last one left.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            apps/apple/core/target
+          key: apple-cargo-${{ hashFiles('apps/apple/core/Cargo.lock', 'mise.toml') }}-${{ hashFiles('packages/core/src/**', 'packages/core/Cargo.toml', 'packages/layout/src/**') }}
+          restore-keys: apple-cargo-${{ hashFiles('apps/apple/core/Cargo.lock', 'mise.toml') }}-
+      - run: apps/apple/bin/check build
+      # Packed: an artifact keeps no file's right to be run, which the app and the test runner need.
+      - run: tar -C apps/apple/build -czf products.tgz DerivedData/Build/Products
+      - uses: actions/upload-artifact@v7
+        with:
+          name: products
+          path: products.tgz
+          retention-days: 1
+
+  journeys:
+    name: journeys ${{ matrix.share }}
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      # Every share says how it went: one that fails does not stop the others.
+      fail-fast: false
+      matrix:
+        share: [1/4, 2/4, 3/4, 4/4]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: products
+      - run: mkdir -p apps/apple/build && tar -C apps/apple/build -xzf products.tgz
+      - run: apps/apple/bin/check share ${{ matrix.share }}
+      # What a red share saw: its result bundle, with the screens of the journeys that failed.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: journeys-${{ strategy.job-index }}
+          path: apps/apple/build/journeys-*.xcresult
+          retention-days: 7

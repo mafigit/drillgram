@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+# The journeys' classes in share K of N (`bin/shares 2/4`), a line each, for GitHub's Macs
+# (.github/workflows/apple.yml, `bin/check share K/N`): every class of DrillgramUITests in one share,
+# the longest first into the share that has least so far, by the seconds each took on the owner's Mac
+# (2026-12-24); one not yet timed counts as a minute. ShareTests holds that none is left out.
+import pathlib, re, sys
+
+SECONDS = {
+    'EditJourney': 285, 'IconJourney': 215, 'AddJourney': 169, 'BarJourney': 142, 'FramesJourney': 125,
+    'CanvasJourney': 116, 'ChangesJourney': 109, 'LensJourney': 107, 'ReadThroughJourney': 82,
+    'SaveJourney': 78, 'FlowJourney': 75, 'DragJourney': 59, 'DrillJourney': 57, 'MoveJourney': 56,
+    'SearchJourney': 41, 'MinimapJourney': 41, 'ShareJourney': 36, 'FileJourney': 34, 'KeyJourney': 25,
+    'ItemJourney': 22, 'ThemeJourney': 9, 'PixelsTests': 1,
+}
+
+try:
+    k, n = (int(part) for part in sys.argv[1].split('/'))
+    assert 1 <= k <= n
+except (IndexError, ValueError, AssertionError):
+    sys.exit('usage: bin/shares K/N, 1 <= K <= N')
+
+folder = pathlib.Path(__file__).resolve().parent.parent / 'DrillgramUITests'
+classes = sorted({name for file in folder.glob('*.swift') for name in re.findall(r'final class (\w+): XCTestCase', file.read_text())})
+shares = [[0, []] for _ in range(n)]
+for name in sorted(classes, key=lambda name: (-SECONDS.get(name, 60), name)):
+    least = min(shares, key=lambda share: share[0])
+    least[0] += SECONDS.get(name, 60)
+    least[1].append(name)
+print('\n'.join(shares[k - 1][1]))

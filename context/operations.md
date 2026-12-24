@@ -140,8 +140,14 @@ cache (scope `image`), and the release takes them from there.
 - On a Mac with Xcode and the repo's Rust (`mise install`): `apps/apple/bin/build-core` builds the
   core for iPad, its simulator and the Mac (about a minute the first time), then open
   `apps/apple/Drillgram.xcodeproj` and run the scheme `Drillgram`.
-- `apps/apple/bin/check` is the check before a push that touches `apps/apple`: `bin/ci-check`
-  runs on Linux and does not build it.
+- `apps/apple/bin/check` is the check before a patch that touches `apps/apple`: `bin/ci-check`
+  runs on Linux and does not build it. About 36 minutes whole; `bin/check <Journey> …` runs the
+  journeys named alone, for while working.
+- `.github/workflows/apple.yml` runs it on GitHub's Macs (`macos-26`) on a push to main that
+  touches `apps/apple`, `packages/core`, `packages/layout` or the workflow, and by hand
+  (`workflow_dispatch`): a job builds (`bin/check build`, the crates and the wrapper's builds in
+  GitHub's cache), four run the journeys in shares (`bin/check share K/N`, `bin/shares`). A red
+  share keeps its result bundle as an artifact for a week. Nothing is released from it.
 - On a device: set your team under Signing in Xcode; none is committed.
 
 ## The viewer

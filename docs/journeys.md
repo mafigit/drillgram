@@ -6744,3 +6744,27 @@ all that the diagram needs. While an import waits for it its button says so at o
 it does not come, a card says so and has "Try again"; an import says it in its dialog, at the text, which stays.
 "Try again" does what was asked, on the same page. After an update it says that, and loads the page anew. Without
 a network all of it works as with one.
+
+## J196 Writing Markdown with the pad (iPad and iPhone)
+
+Test: `apps/apple/DrillgramUITests/MarkdownPadJourney.swift`
+
+The app for iPad and iPhone (#105, #122). A card's text is Markdown; the fields that take it (a box's
+"Description", a sticky note's "Text") have a pad in the keyboard's place.
+
+1. Open the example, press Edit and select "Ad Network". In "Description", press "+ lines" over the
+   keyboard; select all with the pad and delete it. Swipe to the first page; press "Aa" to have the
+   keyboard back.
+2. Type "Prices"; on the pad press H2. Type a new line and "Fast", press Bold; Undo and Redo in the bar.
+3. Type " delivery", a new line and "one"; press the bulleted list. With the keyboard, Return, "two",
+   Return twice and "Our site"; press Link and type an address. Press the round button that ends the
+   typing.
+4. Add a sticky note and press Bold on its text, selected as it comes.
+5. At the largest text in the dark, and lying on its side, look at both pages.
+
+Expected: each key writes the Markdown its name says around the selection or the word (`## Prices`,
+`**Fast**`, `- one`, `[site](https://example.org)`); the key of the cursor's line kind and the marks
+it stands in are shown as on; Return in a list item starts the next one, twice it ends the list with
+a blank line; an undo takes back one press. The card reads "Prices, Fast delivery, one, two, Our site",
+its marks gone. The note reads "**Sticky note**". Every key is at least 44 points and in the window,
+at any text size and turned; the table is dimmed (the core here does not size a card with a table).

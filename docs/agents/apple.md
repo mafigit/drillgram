@@ -268,7 +268,7 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   selected; an empty field says "None". A box: Name, Technology where its kind takes one (the
   core's `kind_details`, the web's `kindDetails` that its form shows: not a person, not a software
   system; code's language is its Technology here, picked from a list on the web), Description
-  (lines of their own), Kind (the web's `KIND_LABEL`, `Kinds`), its colour (the web's swatches, "No colour"
+  (lines of Markdown, with the pad below), Kind (the web's `KIND_LABEL`, `Kinds`), its colour (the web's swatches, "No colour"
   first) and its tags ("Team: Shop", "Untag …", a group and a tag to add, `tag_box`). A line: its
   Label and Technology, and its direction, "From Customer to Support Desk" (neither the model
   nor the core has a change that turns a line round). A field is sent when it is left or Return
@@ -290,6 +290,23 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   its field has let go of them: both at once laid the keyboard's window out on a thread of the
   tiles, which stopped the app); "Cancel" leaves it. Two cards from outside the box a view is of are
   refused in the core's words. The web asks the label at once; here it is the inspector's field.
+- The fields of Markdown (a box's Description, a sticky note's Text; a decision's later) are one
+  view, `MarkdownField` (#122): a `UITextView`, every edit through `UITextInput` so that undo and
+  autocorrect see it, one undo step a press. Over the keyboard a bar: Undo, Redo, Link, "Aa",
+  "+ lines" and, apart, the round button that ends the typing ("Done typing"). "Aa" and "+ lines"
+  put the pad in the keyboard's place, two pages (headings, marks, lists, indent, link, return;
+  the line moved, blocks, the cursor, the line deleted or selected), the same key again brings the
+  keyboard back. What a key does is `MarkdownPad` in DrillgramKit, pure functions of text and
+  selection, never inside a letter; `MarkdownPadTests` read each key's result back from the core's
+  picture. Return in a list item, the keyboard's too, starts the next item, in an empty one ends the
+  list with a blank line (else Markdown reads the next line into the item). Cmd+B, Cmd+I, Cmd+K. The
+  table is dimmed: the core here does not size a card with a table (`unported: the room of a
+  table`). Keys at least 44 points, as large as the text asks while their row still fits the window;
+  signs at most 28 points. Turned or switched light or dark with the pad up at the accessibility
+  text sizes, the app crashed while the canvas was a tiled layer (its commit from its own thread
+  laid the keyboard's window out there); it draws its own tiles now (`TileKeeper`).
+- A card's accessibility value is its text as the canvas reads it (`plain_lines`), or "In step n"
+  while a flow plays it.
 - On the phone the inspector's sheet lies over the bar: it has Undo and Redo of its own at its top
   ("Undo in the sheet"), as it has its own Delete. The journeys pull it down by a finger held on
   its bar to the window's foot, once it and the menu before it stand still: XCUITest's flick

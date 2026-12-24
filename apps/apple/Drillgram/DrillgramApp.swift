@@ -2038,7 +2038,10 @@ struct Field: View {
   @State private var selection: TextSelection?
   @State private var selectAll = false
   @State private var sent: String?
-  @FocusState private var focused: Bool
+  @FocusState private var focusedLine: Bool
+  /// A field of lines has the keys: its text view says so (#122).
+  @State private var focusedLines = false
+  private var focused: Bool { lines ? focusedLines : focusedLine }
 
   var body: some View {
     Group {
@@ -2058,7 +2061,7 @@ struct Field: View {
     .onChange(of: focused) { _, now in
       if !now { commit() }
       // Its words selected once it has the keys: set before, the field dropped the selection.
-      else if selectAll {
+      else if selectAll, !lines {
         selectAll = false
         selection = TextSelection(range: text.startIndex..<text.endIndex)
       }
@@ -2067,29 +2070,29 @@ struct Field: View {
       guard let focus else { return }
       text = value
       selectAll = true
-      focused = true
+      if lines { focusedLines = true } else { focusedLine = true }
       focus()
     }
   }
 
-  private var field: some View {
-    TextField(title, text: $text, selection: $selection, prompt: Text("None"), axis: lines ? .vertical : .horizontal)
-      .lineLimit(lines ? 1...8 : 1...1)
+  @ViewBuilder private var field: some View {
+    if lines {
+      // Markdown, written with its pad (#122): the bar over the keyboard ends the typing.
+      MarkdownField(title: title, text: $text, focused: $focusedLines, selectAll: $selectAll, fixed: fixed)
+    } else {
+      line
+    }
+  }
+
+  private var line: some View {
+    TextField(title, text: $text, selection: $selection, prompt: Text("None"))
+      .lineLimit(1...1)
       .multilineTextAlignment(.leading)
-      .focused($focused)
+      .focused($focusedLine)
       .submitLabel(.done)
       .onSubmit(commit)
       .disabled(fixed)
       .accessibilityIdentifier(title)
-      // Lines of their own take Return as a new line: "Done" over the keyboard ends the typing.
-      .toolbar {
-        if lines && focused {
-          ToolbarItemGroup(placement: .keyboard) {
-            Spacer()
-            Button("Done") { focused = false }.accessibilityIdentifier("Done typing")
-          }
-        }
-      }
   }
 
   private func commit() {

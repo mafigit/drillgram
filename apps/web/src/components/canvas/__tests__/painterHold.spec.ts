@@ -68,6 +68,23 @@ describe('the painter, while cards are held', () => {
     expect(seen(host)).toEqual(['a  a as it is', 'z  z as it is'])
   })
 
+  it('brings what paints in sight only as it is drawn far out, larger than near: a name over its frame, a long one beside its port', () => {
+    // A tile ends 1,536 px down at this zoom, and one 1,536 px to the right.
+    const zoom = 0.35
+    const larger = (one: Piece): Piece => ({ ...one, box: { x: one.box.x - one.box.width, y: one.box.y - 60, width: 2 * one.box.width, height: one.box.height + 60 } })
+    const [under, beside, off] = [piece('under', 0, 5000), piece('beside', 5000, 0, 'as it is', 300), piece('off', 5000, 5000)]
+    const pieces = [piece('a', 0, 0), under, beside, off]
+    const host = document.createElementNS(NS, 'svg')
+    const picture = new PagePicture()
+    picture.show({ title: '', credits: [], arrowheads: [] as Arrowhead[], pieces })
+    vi.spyOn(picture, 'only').mockImplementation((ids) => pieces.filter(({ id }) => ids.includes(id)).map(larger))
+    const it = new Painter(host, pen, picture)
+    it.show()
+    it.look({ x: 0, y: 0, zoom }, { width: 500, height: 500 })
+    it.hold({ ...nothing, moved: [moved(under, 0, -3450), moved(beside, -3250, 0), moved(off, -3000, -3000)] })
+    expect(seen(host)).toEqual(['a  a as it is', 'under translate(0 -3450) under as it is', 'beside translate(-3250 0) beside as it is'])
+  })
+
   it('has what is painted only some frames later where it is held, too', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
     try {

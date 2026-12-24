@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, decisionCounts, openView } from '@drillgram/model'
 import type { Point } from '@drillgram/model'
 import type { DisplayItem, Measure } from '../display'
+import { reaches } from '../changes'
 import { farAt, holdsAt } from '../levels'
 import { liveViewOf } from '../picture'
 import type { Box, LiveView, Piece } from '../picture'
@@ -636,5 +637,39 @@ describe('the names of frames far out', () => {
     // Down to the zoom at which it is 12 px of the screen in the room above its cards.
     expect(ZOOMS.filter((zoom) => zoom > 3 / 7 && !said(short, zoom)[0])).toEqual([])
     expect(said(short, 0.43)[0]! * 0.43).toBeGreaterThanOrEqual(12)
+  })
+})
+
+describe('a part of the view far out', () => {
+  it('has all that paints in it: a frame by its name, a card by its badge or its chip, a port by its name, a line by its label alone', () => {
+    const word = 'Donaudampfschifffahrtsgesellschaft'
+    const alone = [
+      { id: 'port', name: word, uml: { metaclass: 'Port' } },
+      { id: 'wraps', name: `${word} ${word} of all of them`, uml: { metaclass: 'Port' } },
+      { id: 'low', name: word, uml: { metaclass: 'Class', stereotypes: ['one', 'two'], attributes: ['a', 'b', 'c', 'd', 'e'].map((name) => ({ name })) } },
+      ...[1, 2, 3].map((i) => ({ id: `in ${i}`, name: `Part ${i}`, parent: 'low' })),
+    ].map((one) => ({ kind: 'box', ...one }))
+    const views = [boxes(alone, { width: 130, height: 40 }), ...[0, 1, 2, 3].map((seed) => field(seed, 4, 4, { groups: true }).view)]
+    let byThat = 0
+    for (const [i, view] of views.entries())
+      for (const zoom of ZOOMS) {
+        view.goTo(zoom)
+        view.place()
+        const drawn = view.pieces.map((piece) => view.at(piece))
+        for (const { id, box: { x, y, width, height } } of drawn) {
+          // What is a pixel in from each of its edges, as a tile that ends or begins there has it.
+          const strips = [{ x: x - 99, y, width: 100, height }, { x: x + width - 1, y, width: 100, height }, { x, y: y - 99, width, height: 100 }, { x, y: y + height - 1, width, height: 100 }]
+          for (const [side, area] of strips.entries()) {
+            // The box round a line and its label has corners where neither is: it may be there or not.
+            const [paints, may] = [(piece: Piece) => reaches({ box: labelOf(piece)?.box ?? piece.box }, area), (piece: Piece) => reaches(piece, area)]
+            const found = view.within(area)
+            expect(found.filter(paints).map((piece) => piece.id), `beside ${id} at ${zoom} of ${i}, ${side}`).toEqual(drawn.filter(paints).map((piece) => piece.id))
+            expect(found.every(may)).toBe(true)
+            if (!reaches(view.pieces.find((piece) => piece.id === id)!, area)) byThat++
+          }
+        }
+      }
+    // Many are there by what is drawn larger alone.
+    expect(byThat).toBeGreaterThan(500)
   })
 })

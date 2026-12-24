@@ -10,11 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ROOT_VIEW_ID, startHistory } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
-import { changed } from '../../../../apps/web/src/scene/changes'
+import { changed, reaches } from '../../../../apps/web/src/scene/changes'
 import type { Changes } from '../../../../apps/web/src/scene/changes'
 import type { Box, Piece } from '../../../../apps/web/src/scene/picture'
 import { laidField } from '../../../../apps/web/src/scene/__tests__/labelField'
-import { PICTURE_CASES } from '../../../../apps/web/src/scene/__tests__/pictureCases'
+import { PICTURE_CASES, workspaceOf } from '../../../../apps/web/src/scene/__tests__/pictureCases'
 import { loadCore } from '../index'
 import type { Core, PictureChanged, PictureKeep } from '../index'
 import { among, drawnFor } from './byName'
@@ -172,5 +172,37 @@ describe('the room of a piece of a kept picture at any zoom (#105)', () => {
     expect(keep({ handle }).put.find(({ id }) => id === `card:${workspace.model.objects[0]!.id}`)).toHaveProperty('room')
     core.pictures.free(handle)
     core.text.forget()
+  })
+})
+
+describe('the pieces of a part of a kept picture far out (#119)', () => {
+  it('are all that paint in it, those too whose box near lies further out: a port by its long name, a low card by its badge', () => {
+    const word = 'Donaudampfschifffahrtsgesellschaft'
+    const members = ['a', 'b', 'c', 'd', 'e'].map((name) => ({ name }))
+    const workspace = workspaceOf(
+      [
+        { id: 'port', kind: 'box', name: word, uml: { metaclass: 'Port' } },
+        { id: 'wraps', kind: 'box', name: `${word} ${word} of all of them`, uml: { metaclass: 'Port' } },
+        { id: 'low', kind: 'box', name: word, uml: { metaclass: 'Class', stereotypes: ['one', 'two'], attributes: members } },
+        ...[1, 2, 3].map((i) => ({ id: `in ${i}`, kind: 'box', name: `Part ${i}`, parent: 'low' })),
+      ],
+      [],
+      { view: { sizes: Object.fromEntries(['port', 'wraps', 'low'].map((id) => [id, { width: 130, height: 40 }])) } },
+    )
+    const { handle, put } = keep({ workspace, view: ROOT_VIEW_ID, measure: { perEm: 0.6 } })
+    let further = 0
+    for (let zoom = 1; zoom > 0; ) {
+      const { holds, pieces } = piecesAt(handle, zoom)
+      for (const { id, box: { x, y, width, height } } of pieces) {
+        const near = put.find((one) => one.id === id)!.box
+        for (const area of [{ x: x - 99, y, width: 100, height }, { x: x + width - 1, y, width: 100, height }, { x, y: y - 99, width, height: 100 }, { x, y: y + height - 1, width, height: 100 }]) {
+          expect(piecesAt(handle, zoom, { area }).pieces, `beside ${id} at ${zoom}`).toEqual(pieces.filter((piece) => reaches(piece, area)))
+          if (!reaches({ box: near }, area)) further++
+        }
+      }
+      zoom = holds.from * (1 - 1e-9)
+    }
+    expect(further).toBeGreaterThan(50)
+    core.pictures.free(handle)
   })
 })

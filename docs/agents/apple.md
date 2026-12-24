@@ -333,7 +333,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   reads it, and it is changed inside, as on the web. A message or a state change (J107, J115) has
   an element by the words the live picture gives it, and while editing a hand drags it: where it
   is shown is the core's (`Session.dragItem`), its pieces moved over a veil; let go it is one change
-  (`dropItem`), a refusal on the error card in the core's words, a short move a press. The form of "Group" has the web's style
+  (`dropItem`), a refusal on the error card in the core's words, a short move a press. Where
+  "Group" takes none of the selection its form says why, the core's `noGroup`. The form of "Group" has the web's style
   (`GroupStyles`, kept equal to groupStyles.ts), colour and opacity.
 - Arrange (J32, J33): `arrange_diagram` on the session's thread, the view or, with two or more
   cards selected ("Select several", Shift or Command), those only; one step of the history, said

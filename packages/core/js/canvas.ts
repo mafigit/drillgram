@@ -553,6 +553,8 @@ export interface SelectionActs {
   move: string[]
   /** The cards that show handles to resize: each is resized alone. */
   resize: string[]
+  /** Why "Group" takes none of them, in the web's words (`groupTitle`, without its keys). */
+  noGroup?: string
 }
 
 /** A card pulled at a corner or a side (J68): `from` where the pointer took hold, `to` where it is, px of the diagram. */

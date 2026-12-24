@@ -643,7 +643,7 @@ struct WorkspaceScreen: View {
     let chosen = chosenCards
     guard let acts = try? await session.acts(on: first, selected: chosen) else { return nil }
     let groups = shown.flatMap { now in now.workspace.views.first { $0.id == now.view }?.groups } ?? []
-    return GroupAsk(cards: acts.group, selected: chosen, grouped: acts.grouped, existing: groups)
+    return GroupAsk(cards: acts.group, selected: chosen, grouped: acts.grouped, existing: groups, why: acts.noGroup)
   }
 
   /// The form of "Group" let go: the cards in a frame (`group_boxes`; a name the view has joins
@@ -2019,6 +2019,8 @@ struct GroupAsk: Identifiable {
   let selected: [String]
   let grouped: Bool
   let existing: [Workspace.View.Group]
+  /// Why there is nothing to group, in the core's words: said in place of the form's fields.
+  var why: String? = nil
 }
 
 /// What the form of "Group" comes to.
@@ -2079,6 +2081,9 @@ struct GroupForm: View {
   var body: some View {
     NavigationStack {
       Form {
+        if let ask, ask.cards.isEmpty, let why = ask.why {
+          Section { Text(why) }
+        } else {
         if let ask, !ask.existing.isEmpty {
           Picker("Group", selection: $into) {
             Text("New group").tag("")
@@ -2105,6 +2110,7 @@ struct GroupForm: View {
             .accessibilityHint("The frame it stands in.")
             .accessibilityIdentifier("Inside")
           }
+        }
         }
         if ask?.grouped == true {
           Section {

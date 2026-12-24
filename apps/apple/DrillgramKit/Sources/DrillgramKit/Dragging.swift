@@ -149,6 +149,8 @@ extension Session {
   public struct Acts: Decodable, Sendable, Equatable {
     public let group: [String]
     public let grouped: Bool
+    /// Why "Group" takes none of them, in the web's words (`noGroup`).
+    public let noGroup: String?
   }
 
   public func acts(on card: String, selected: [String]) throws -> Acts {

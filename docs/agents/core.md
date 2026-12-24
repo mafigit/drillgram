@@ -1345,6 +1345,8 @@ history or its log, and no undo brings one back.
   selection, and does not come back selected with an undo.
 - `focus` is what a selection fades and lights, the perspective's fading with it; `acts` whom "Group",
   "Leave off this view", a move and the handles to resize are for: nobody where the view is locked.
+  Where "Group" takes none, `noGroup` says why in the web's words (`groupTitle`, without its keys):
+  nothing selected, sticky notes alone, or cards from outside the box the view looks into.
 - `deletion` says what Delete does (`SelectionDelete`): an item, a line, cards at once, cards after a
   question with its words (`deletionImpact`, `impactText`), or cards to leave off the view and the rest
   to ask about after. `key` says what a key does (`KeyAnswered`): the client says where the keyboard is

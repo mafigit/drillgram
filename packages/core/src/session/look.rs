@@ -783,13 +783,32 @@ fn acts(session: &Session, opened: &Opened, card: Option<String>) -> Result<Valu
         .filter(|o| crate::uml::is_port(Some(o)))
         .map(|o| o.id.as_str())
         .collect();
-    Ok(json!({
-        "group": crate::frames::groupable(ws, view, selected)?,
+    let group = crate::frames::groupable(ws, view, selected)?;
+    let mut answer = json!({
+        "group": group,
         "grouped": grouped,
         "leaveOff": on.filter(|card| card.leavable).map_or_else(Vec::new, |card| leaving_with(&cards, &card.id)),
         "move": on.map_or_else(Vec::new, |card| moving_with(&cards, &card.id)),
         "resize": selected.iter().filter(|id| !ports.contains(&id.as_str())).collect::<Vec<_>>(),
-    }))
+    });
+    if group.is_empty() {
+        answer["noGroup"] = json!(no_group(ws, selected));
+    }
+    Ok(answer)
+}
+
+/// Why "Group" takes none of the selection, in the web's words (`groupTitle` of DiagramEditor.vue,
+/// without its keys): nothing selected, sticky notes only, or cards from outside the box the view
+/// looks into.
+fn no_group(ws: &Workspace, selected: &[String]) -> &'static str {
+    let notes = crate::frames::sticky_notes(ws);
+    if selected.is_empty() {
+        "Select the cards to put in a frame first"
+    } else if selected.iter().all(|id| notes.contains(id)) {
+        "A sticky note stands in no frame."
+    } else {
+        "Cards outside the frame are grouped on a diagram they are on, not here."
+    }
 }
 
 /// What Delete does with the selection, or with these `cards` of the view, in the order they are
@@ -857,7 +876,7 @@ fn key(session: &Session, opened: &Opened, o: &mut Said) -> Result<Result<String
 /// `{handle, do, …, widths?, forget?}` → how the open view is looked at after the step:
 /// `{camera, left, selection}`, and of a step that fitted `whole`; `{needs}` as `session_tool`, the
 /// session as it was. `do: "focus"` → `{cards, edges, flowing}`, `do: "acts"` → `{group, grouped,
-/// leaveOff, move, resize}`, `do: "deletion"` and `do: "key"` → what Delete and what a key does
+/// leaveOff, move, resize, noGroup?}`, `do: "deletion"` and `do: "key"` → what Delete and what a key does
 /// (`SelectionDelete`, `KeyAnswered` of js/canvas.ts), nothing changed. `{unported}` where the core does not open the view.
 pub fn look_json(input: &str) -> String {
     looked(input).unwrap_or_else(|why| error(format!("no look at a session: {why}")))

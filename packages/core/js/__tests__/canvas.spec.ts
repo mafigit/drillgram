@@ -51,7 +51,10 @@ const NEVER = [
   'fit.ts placeAt: : best.x',
   // Beside a view with the band empty and no card seen there is one with every card off at the side, which is better.
   'fit.ts emptyTop: ? 0',
-  // What stands on a card of the page: of the DOM, not of the rule.
+  // What stands on a card of the page, and which cards are looked into for it: of the DOM, not of the rule (cardFocus.spec.ts).
+  'cardFocus.ts rovingCards: && touched',
+  'cardFocus.ts rovingCards: && !touched.has(card)',
+  'cardFocus.ts rovingCards: continue;',
   'cardFocus.ts rovingCards: { if (on) { const before = inner.getAttribute(TAKEN); if (before === null) cont',
   // The lines of frames are given by a kept picture alone, whose own specs compare it (kept.spec.ts): the page gives each label those it keeps off.
   'labelPlaces.ts groundOf: for (const edge of (0,__vite_ssr_import_2__.frameEdges)(frame)) solid.put(edge, frame);',

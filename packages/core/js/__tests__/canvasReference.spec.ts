@@ -22,7 +22,7 @@ vi.mock('../../../../apps/web/src/components/canvas/labelSize', async (original)
 })
 vi.mock('../../../../apps/web/src/components/canvas/fit', async (original) => ({ ...(await original<object>()), placeFit: (await loaded()).canvas.placeFit }))
 vi.mock('../../../../apps/web/src/components/canvas/cardFocus', async (original) => {
-  const web = await original<{ rovingCards: (page: Element, current?: string) => string | undefined }>()
+  const web = await original<{ rovingCards: (page: Element, current?: string, touched?: ReadonlySet<Element>) => string | undefined }>()
   const { canvas } = await loaded()
   const boxOf = (element: Element) => {
     const { x, y, width, height } = element.getBoundingClientRect()
@@ -31,7 +31,7 @@ vi.mock('../../../../apps/web/src/components/canvas/cardFocus', async (original)
   return {
     ...web,
     nearestThatWay: canvas.nearestThatWay,
-    rovingCards: (page: Element, current?: string) => web.rovingCards(page, canvas.rovingCard([...page.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]')].map((card) => ({ id: card.dataset.id!, box: boxOf(card) })), current)),
+    rovingCards: (page: Element, current?: string, touched?: ReadonlySet<Element>) => web.rovingCards(page, canvas.rovingCard([...page.querySelectorAll<HTMLElement>('.vue-flow__node[data-id]')].map((card) => ({ id: card.dataset.id!, box: boxOf(card) })), current), touched),
     alongToolbar: (bar: Element, from: Element | null, key: string) => {
       const buttons = [...bar.querySelectorAll('button:not(:disabled)')].filter((button) => button.getClientRects().length > 0)
       const { to } = canvas.alongToolbar(buttons.map(boxOf), buttons.findIndex((button) => button === from), key)

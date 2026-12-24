@@ -89,6 +89,37 @@ describe('rovingCards', () => {
     expect(tabs(root)).toEqual(['-1', '-1', '-1', '0', null, '-1'])
   })
 
+  it('looks into the cards something came or went on alone, and into those that take Tab over, as if into all of them', () => {
+    const button = fc.record({ on: fc.nat(5), stop: fc.constantFrom('', ' tabindex="0"', ' tabindex="-1"') })
+    const step = fc.record({ current: fc.nat(6), came: fc.array(button, { maxLength: 3 }), anew: fc.option(fc.nat(5), { nil: undefined }) })
+    fc.assert(
+      fc.property(fc.array(step, { minLength: 1, maxLength: 6 }), (steps) => {
+        const card = (at: number) => `<div class="vue-flow__node" data-id="${at}" tabindex="-1"><button>Open</button></div>`
+        const [some, all] = [document.createElement('div'), document.createElement('div')]
+        for (const root of [some, all]) root.innerHTML = [0, 1, 2, 3, 4, 5].map(card).join('')
+        rovingCards(some, '0')
+        rovingCards(all, '0')
+        for (const { current, came, anew } of steps) {
+          const touched = [some, all].map((root) => {
+            if (anew !== undefined) root.children[anew]!.outerHTML = card(anew)
+            for (const { on, stop } of came) root.children[on]!.insertAdjacentHTML('beforeend', `<button${stop}>x</button>`)
+            return new Set([...(anew === undefined ? [] : [root.children[anew]!]), ...came.map(({ on }) => root.children[on]!)])
+          })
+          const before = [...some.children].findIndex((one) => one.getAttribute('tabindex') === '0')
+          const looked = new Set<number>()
+          for (const [at, one] of [...some.children].entries()) {
+            const ask = one.querySelectorAll
+            one.querySelectorAll = (what: string) => (looked.add(at), ask.call(one, what))
+          }
+          expect(rovingCards(some, String(current), touched[0])).toBe(rovingCards(all, String(current)))
+          expect(some.innerHTML).toBe(all.innerHTML)
+          const now = [...some.children].findIndex((one) => one.getAttribute('tabindex') === '0')
+          for (const at of looked) expect(new Set([before, now, anew, ...came.map(({ on }) => on)])).toContain(at)
+        }
+      }),
+    )
+  })
+
   it('takes the first card where the current one is gone', () => {
     const root = canvas()
     expect(rovingCards(root, 'gone')).toBe('a')

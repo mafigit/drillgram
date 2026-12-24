@@ -198,12 +198,15 @@ function size() {
   // Not under a press: what it went down on is what it is let go of.
   if (hand || grip) return sizeSoon()
   sizeFocus()
-  const waiting = [...sized()]
+  const zoom = String(camera.value.zoom)
+  const waiting = [...sized()].filter(({ style }) => style.getPropertyValue('--zoom') !== zoom)
   const some = () => {
-    for (let written = 0; written < A_FRAME && waiting.length > 0; ) if (write(waiting.pop()!)) written++
+    for (const on of waiting.splice(-A_FRAME)) write(on)
     if (waiting.length > 0) sizing = requestAnimationFrame(some)
   }
-  some()
+  // Many from the first in a frame: some now and some as the page is drawn were twice as many in one.
+  if (waiting.length > A_FRAME) sizing = requestAnimationFrame(some)
+  else some()
 }
 function sizeStop() {
   clearTimeout(resting)

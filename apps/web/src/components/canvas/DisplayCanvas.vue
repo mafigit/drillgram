@@ -169,25 +169,36 @@ function sizeSoon() {
 onBeforeUnmount(sizeStop)
 function look() {
   const { x, y, zoom } = camera.value
+  // Looked for before anything is written: after it the browser would lay the whole diagram out for the answer.
+  const sight = put ? sightOf(camera.value) : undefined
   for (const layer of [world.value, standing.value]) layer?.style.setProperty('transform', `translate(${x}px, ${y}px) scale(${zoom})`)
   const gap = GROUND.gap * zoom
   for (const [name, value] of Object.entries({ x: x % gap, y: y % gap, width: gap, height: gap, patternTransform: `translate(-${gap / 2},-${gap / 2})` })) dots.value?.setAttribute(name, String(value))
   for (const name of ['cx', 'cy', 'r']) dot.value?.setAttribute(name, String((GROUND.dot * zoom) / 2))
-  painter?.look(camera.value, dimensions.value, put ? sightOf(camera.value) : undefined)
-  if (!put) return
+  painter?.look(camera.value, dimensions.value, sight)
+  if (put) settle(camera.value, JSON.stringify(sight))
   put = false
-  // What stands over the canvas may have come or gone with that: the minimap.
-  cancelAnimationFrame(settling)
-  const [view, before] = [camera.value, JSON.stringify(sightOf(camera.value))]
-  settling = requestAnimationFrame(() => {
-    const now = sightOf(view)
-    if (camera.value === view && JSON.stringify(now) !== before) painter?.look(view, dimensions.value, now)
-  })
 }
 /** The canvas itself has put the view where it is (a fit, a card brought to the middle), no hand: labels far out keep clear of its edge and of the panels over it (J130), and stay there while the view moves. */
 let put = false
 let settling = 0
-onBeforeUnmount(() => cancelAnimationFrame(settling))
+let settled: ReturnType<typeof setTimeout> | undefined
+/** What stands over the canvas may have come or gone with that: the minimap. Looked for again once the frame is drawn, where all is laid out already. */
+function settle(view: View, before?: string) {
+  settleStop()
+  settling = requestAnimationFrame(() => {
+    settled = setTimeout(() => {
+      if (camera.value !== view) return
+      const now = sightOf(view)
+      if (JSON.stringify(now) !== before) painter?.look(view, dimensions.value, now)
+    })
+  })
+}
+function settleStop() {
+  cancelAnimationFrame(settling)
+  clearTimeout(settled)
+}
+onBeforeUnmount(settleStop)
 function sightOf(view: View): Sight | undefined {
   if (view.zoom >= FAR || !root.value) return undefined
   // A label beside what is clear of the title and the toolbar is not cut by the canvas's own edge either.

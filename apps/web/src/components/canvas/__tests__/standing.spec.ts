@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 import type { Piece } from '../../../scene/picture'
-import { IN_ONE_GO, Standing } from '../standing'
+import { AS_IT_OPENS, IN_ONE_GO, Standing } from '../standing'
 
 // What stands over the painting of a large diagram comes in pieces, what is nearest to the reader first.
 const piece = (id: string, x = 0, of: Piece['of'] = 'card') => ({ id, of, box: { x, y: 0, width: 10, height: 10 }, items: [] }) as Piece
@@ -19,6 +19,8 @@ describe('what stands over the painting', () => {
     frames = []
     focused = undefined
     standing = new Standing(() => ({ x: 0, y: 0 }), () => focused)
+    // The canvas was opened with a small diagram.
+    standing.show(cards(1, 'opened'))
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -45,6 +47,25 @@ describe('what stands over the painting', () => {
     expect(new Set(seen[0])).toEqual(new Set(ids(cards(IN_ONE_GO))))
     expect(standing.now.value).toBe(many)
     expect(frames).toEqual([])
+  })
+
+  it('comes in larger pieces as the canvas is opened, when no hand is at it yet, and in small ones from then on', () => {
+    const opened = new Standing(() => ({ x: 0, y: 0 }))
+    // Nothing is there while the fonts are on their way: that is no opening yet.
+    opened.show([])
+    const many = cards(2 * AS_IT_OPENS + 5)
+    opened.show(many)
+    const seen = [opened.now.value.length]
+    // What is given anew meanwhile is the same opening.
+    opened.show(many.map((one) => ({ ...one })))
+    while (frames.length > 0) {
+      frame()
+      seen.push(opened.now.value.length)
+    }
+    expect(seen).toEqual([AS_IT_OPENS, 2 * AS_IT_OPENS, many.length])
+    opened.leave([])
+    opened.show(cards(3 * IN_ONE_GO, 'other'))
+    expect(opened.now.value).toHaveLength(IN_ONE_GO)
   })
 
   it('says that it is busy while some come with the frames to come, until the last stands, and nothing of what stands at once', () => {

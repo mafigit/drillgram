@@ -110,6 +110,18 @@ test('J69 A sticky note is its Markdown alone, without a title', async ({ editor
   await expect(editor.element('Ask legal today').getByText('today', { exact: true })).toHaveCSS('font-weight', '700')
 })
 
+test('J69 Far out a sticky note shows its words, small as they are there', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Box', 'Checkout')
+  await addNote(page, 'Ask legal')
+  const note = editor.element('Ask legal')
+  const near = await editor.textSizeOf(note)
+  while ((await editor.zoom()) > 0.35) await page.getByRole('button', { name: 'Zoom out', exact: true }).click()
+  await editor.expectText(note, 'Ask legal')
+  expect(await editor.textSizeOf(note)).toBe(near)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J69 A sticky note on a shape changes no connector', async ({ editor, page }) => {
   await editor.open()
   // "Stock" stands between the two: the connector runs around it.

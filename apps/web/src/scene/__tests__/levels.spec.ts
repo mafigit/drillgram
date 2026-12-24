@@ -61,6 +61,10 @@ describe('a run of text far out', () => {
     for (const key of ['drawn', 'drawn-text']) expect(itemsAt([drawn(key)], 'names')).toEqual([drawn(key)])
     expect(itemsAt([drawn('open')], 'names')).not.toEqual([drawn('open')])
   })
+  it('is none of a note, which is nothing but its words, a constraint\'s neither: they show as small as they are (J69)', () => {
+    const note = (key: string): DisplayItem => ({ type: 'group', data: { [key]: '' }, items: [text({}), { type: 'group', items: [text({ font: { size: 8 } })] }] })
+    for (const key of ['note-text', 'constraint']) expect(itemsAt([note(key)], 'names')).toEqual([note(key)])
+  })
   it('is one in a group too, and what is no text stays as it is', () => {
     const line: DisplayItem = { type: 'line', x1: 0, y1: 0, x2: 1, y2: 1 }
     const group = (items: DisplayItem[]): DisplayItem => ({ type: 'group', at: { x: 1, y: 2 }, items })

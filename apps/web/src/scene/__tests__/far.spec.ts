@@ -328,6 +328,26 @@ describe('a card far out', () => {
     for (const zoom of ZOOMS) expect(runsOf(atZoom(view, pieceOf('inner'), zoom).items, 'title')).toHaveLength(1)
   })
 
+  it('says a note as it is near, however small, a constraint too; where it was gathered from is our small print (J69)', () => {
+    const [text, rule] = ['Ask **legal**\n\n- call them', 'context Order inv: self.total > 0']
+    const view = boxes([
+      { id: 'note', name: 'Ask legal', shape: 'stickyNote', description: text },
+      { id: 'brought', name: 'Ask legal', shape: 'stickyNote', description: text, sources: [{ workspace: 'w1', workspaceName: 'Bank', id: 'o1' }] },
+      { id: 'rule', name: '', shape: 'stickyNote', uml: { metaclass: 'Constraint', specification: rule } },
+    ])
+    const words = (piece: Piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.type === 'text' && item.part !== 'origin' ? [[item.text, item.font.size]] : []))
+    const origin = (piece: Piece) => [...itemsIn(piece.items)].flatMap(({ item }) => (item.part === 'origin' ? [item.type] : []))
+    for (const id of ['note', 'brought', 'rule']) {
+      const near = view.pieces.find((one) => one.id === `card:${id}`)!
+      expect(words(near).length, id).toBeGreaterThan(1)
+      for (const zoom of ZOOMS) {
+        const piece = cardAt(view, id, zoom)
+        expect(words(piece), `${id} at ${zoom}`).toEqual(words(near))
+        expect(origin(piece), `${id} at ${zoom}`).toEqual(id === 'brought' ? [zoom < 0.4 ? 'rect' : 'text'] : [])
+      }
+    }
+  })
+
   it('names what runs inside a node, as many as it has room for whole, then how many more, else how many there are, else nothing', () => {
     const inside = ['Web Shop', 'Order Service', 'Payment Gateway', 'Mail', 'Search', 'Stock']
     const node = (height: number) =>
@@ -355,7 +375,7 @@ describe('a card far out', () => {
     const [shop, note, start] = ['shop', 'note', 'start'].map((id) => view.pieces.find((one) => one.id === `card:${id}`)!)
     expect(new Set(ZOOMS.map((zoom) => atZoom(view, shop!, zoom).as)).size).toBe(12)
     for (const zoom of ZOOMS) expect(atZoom(view, start!, zoom)).toBe(start)
-    expect(atZoom(view, note!, 0.5)).toBe(note)
+    for (const zoom of ZOOMS) expect(atZoom(view, note!, zoom)).toBe(note)
     for (const zoom of [1, 0.9]) expect(atZoom(view, shop!, zoom)).toBe(shop)
   })
 })

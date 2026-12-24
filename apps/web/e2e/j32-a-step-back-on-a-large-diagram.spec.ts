@@ -18,8 +18,8 @@ const { name, view, workspace } = JSON.parse(largeDiagram(ROWS, COLUMNS)) as { n
 const CARDS = ROWS * COLUMNS
 /** What is counted at least where every card changes: painted is only what is about in sight. */
 const ALL = 150
-/** The first of so many cards that are moved: from the middle of the diagram on, which is in sight. */
-const firstOf = (cards: number) => (cards === CARDS ? 0 : COLUMNS * (ROWS / 2) + COLUMNS / 2)
+/** The first of so many cards that are moved. One alone stands where every screen has it in sight once the diagram, too large for one, is fitted to it. */
+const firstOf = (cards: number) => (cards === CARDS ? 0 : COLUMNS * 14 + 14)
 const places = Object.entries(workspace.views[0]!.positions)
 /** The diagram as it was brought, and `cards` of it moved a little, all in one change. */
 const moved = (cards: number) => [
@@ -115,16 +115,19 @@ for (const { cards, counts, what, by } of [
   test(`J32 On a large diagram a step back ${what}`, async ({ page, editor, consoleErrors }) => {
     await openMoved(page, editor, cards, by)
     const card = firstOf(cards)
-    const place = () => editor.element(cardAt(Math.floor(card / COLUMNS), card % COLUMNS)).evaluate((card) => (card as HTMLElement).style.cssText)
+    const element = editor.element(cardAt(Math.floor(card / COLUMNS), card % COLUMNS))
+    // What is out of sight may not be painted at all: of the lines of a card there, one was, on a tablet.
+    if (cards === 1) await expect(element).toBeInViewport({ ratio: 0.99 })
+    const place = () => element.evaluate((card) => (card as HTMLElement).style.cssText)
     const before = await place()
     for (const step of [() => editor.undo(), () => editor.redo()]) {
       const was = await place()
       const counted = await countedOf(page, step, counts)
       await expect.poll(place).not.toBe(was)
       if (cards > 1) continue
-      // Its lines go with it, one from the card on either side.
+      // Its lines go with it, one from the card on either side: all three in one go, and once, so none is gone for a frame.
       const line = Math.floor(card / COLUMNS) * (COLUMNS - 1) + (card % COLUMNS)
-      expect(counted.painted.flat().sort()).toEqual([`card:s${card}`, `line:c${line - 1}`, `line:c${line}`])
+      expect(counted.painted.map((pieces) => pieces.sort())).toEqual([[`card:s${card}`, `line:c${line - 1}`, `line:c${line}`]])
       expect(counted.elements.flat()).toEqual([`s${card}`])
     }
     await expect.poll(place).toBe(before)

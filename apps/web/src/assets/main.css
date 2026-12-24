@@ -1180,6 +1180,50 @@ ul.canvas-words {
   }
 }
 
+/* On the canvas that paints they stand in the painting, and strips over it have them run
+   (canvas/runningDots.ts): each a row of dots, a tile for each, moved by one tile without end. */
+.canvas-painting .connection-flow {
+  animation: none;
+}
+
+.canvas-running {
+  display: none;
+
+  & > * > * {
+    position: absolute;
+    height: 4px;
+    overflow: clip;
+    transform-origin: 0 50%;
+  }
+}
+
+.canvas-dots {
+  position: absolute;
+  inset: 0 0 0 -12.1px;
+  background: radial-gradient(circle, var(--dots, var(--foreground)) 1.25px, transparent 1.75px) 0 0 / 12.1px 4px repeat-x;
+}
+
+@keyframes canvas-dots {
+  to {
+    transform: translateX(12.1px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* While the cards are on their way the lines step back. */
+  .display-canvas:not([data-moves]) .canvas-running {
+    display: block;
+  }
+
+  .display-canvas:not([data-moves]) .is-running > .connection-flow {
+    visibility: hidden;
+  }
+
+  .canvas-dots {
+    animation: canvas-dots 700ms linear infinite;
+  }
+}
+
 /* What an agent just changed (J7): a ring in ink around the card, a line drawn in ink, fading
    out. Without motion the ring stays its moment and goes at once. */
 .agent-ring {

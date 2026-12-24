@@ -26,6 +26,7 @@ import { InFrames } from './inFrames'
 import type { Waits } from './inPieces'
 import { Painter, markersIn, pageColour } from './painter'
 import type { Otherwise } from './painter'
+import { RunningDots } from './runningDots'
 import { hasPart, wordsOf } from './pieceWords'
 import { pressedTwice } from './pressedTwice'
 import { frameEdges } from './routeLabels'
@@ -72,6 +73,7 @@ const pane = useTemplateRef<HTMLElement>('pane')
 const world = useTemplateRef<HTMLElement>('world')
 const standing = useTemplateRef<HTMLElement>('standing')
 const host = useTemplateRef<SVGGElement>('host')
+const running = useTemplateRef<HTMLElement>('running')
 const over = useTemplateRef<HTMLElement>('over')
 const markers = useTemplateRef<SVGDefsElement>('markers')
 const dots = useTemplateRef<SVGPatternElement>('dots')
@@ -250,7 +252,7 @@ function measured() {
 }
 onMounted(() => {
   measured()
-  painter = new Painter(host.value!, pen, props.picture, { painted, settled: () => emit('settled'), done: () => (painting.value = 'nothing'), lit: litSaid })
+  painter = new Painter(host.value!, pen, props.picture, { painted, settled: () => emit('settled'), done: () => (painting.value = 'nothing'), lit: litSaid }, new RunningDots(running.value!))
   size()
   paint()
   look()
@@ -812,6 +814,7 @@ useEventListener(
           <defs ref="markers" />
           <g ref="host" />
         </svg>
+        <div ref="running" class="canvas-running" aria-hidden="true" />
         <div ref="over">
           <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :far="far" :chosen="chosen" :hints="hints" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" :framed="framed" :writing="writing" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @unframe="(id) => emit('unframe', id)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
         </div>

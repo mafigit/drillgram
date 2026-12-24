@@ -11,6 +11,7 @@ import { FAR } from './camera'
 import { litLabelFont } from './labelPlaces'
 import type { View } from './fit'
 import type { LivePicture } from './livePicture'
+import type { RunningDots } from './runningDots'
 
 // Paints a live picture (livePicture.ts) into an SVG of the page, for DisplayCanvas.vue: only the
 // pieces that a tile in sight shows are in the page, each once and whole, in the picture's order. It
@@ -136,12 +137,14 @@ export class Painter {
   private readonly pen: Pen
   private readonly picture: LivePicture
   private readonly told: Told
+  private readonly dots?: RunningDots
 
-  constructor(host: SVGElement, pen: Pen, picture: LivePicture, told: Told = {}) {
+  constructor(host: SVGElement, pen: Pen, picture: LivePicture, told: Told = {}, dots?: RunningDots) {
     this.host = host
     this.pen = pen
     this.picture = picture
     this.told = told
+    this.dots = dots
   }
 
   /** Whether something of it is painted only in a frame to come: `done` is told then. */
@@ -203,6 +206,7 @@ export class Painter {
       if (element) this.place(id, element)
     }
     this.add()
+    this.run()
   }
 
   /** Where a piece of the picture is for now, and whether it is seen. */
@@ -269,6 +273,7 @@ export class Painter {
       this.paint(at)
     }
     this.told.lit?.(pieces)
+    this.run()
   }
 
   /** Pieces of those in sight as they are drawn now: which of them are to be painted for it. */
@@ -300,12 +305,35 @@ export class Painter {
   mark(name: Mark, ids: ReadonlySet<string>): void {
     this.marks.set(name, ids)
     for (const [id, { element }] of this.shown) this.dress(element, name, ids.has(id))
+    if (name === 'is-flowing') this.run()
+  }
+
+  /** The dots run along the lines that show which way they go, as those are painted now: but along none that is elsewhere, or another, in a hand. */
+  private run(): void {
+    const ids = this.marks.get('is-flowing')
+    if (!this.dots || !ids) return
+    const { by, hidden } = this.otherwise
+    this.dots.run(
+      [...ids].flatMap((id) => {
+        const element = by.has(id) || hidden.has(id) ? undefined : this.shown.get(id)?.element
+        return element ? [{ id, element, over: () => this.liesOver(id) }] : []
+      }),
+    )
+  }
+
+  /** What lies over a line where it is painted: its own label, and the cards the picture has over it. */
+  private liesOver(id: string): Box[] {
+    const at = this.pieces.findIndex((piece) => piece.id === id)
+    const line = this.pieces[at]
+    if (!line) return []
+    const cards = this.pieces.slice(at + 1).filter((piece) => piece.of === 'card' && reaches(piece, line.box))
+    return [...line.items.filter((item) => item.type === 'rect' && item.part === 'label').map((item) => item as Box & DisplayItem), ...cards.map(({ rect, box }) => rect ?? box)]
   }
 
   private dress(element: SVGElement, name: Mark, on: boolean): void {
     element.classList.toggle(name, on)
     if (name !== 'is-flowing') return
-    // Dots run along the line, under its label.
+    // Dots along the line, under its label: those that stand (`run`).
     const flow = element.querySelector(':scope > .connection-flow')
     if (!on) return flow?.remove()
     const line = element.querySelector(':scope > path')
@@ -340,6 +368,7 @@ export class Painter {
 
   private draw(): void {
     this.drawSight()
+    this.run()
     // The labels of lit lines are as large on the screen at any zoom, in steps of their own.
     if (this.camera && this.lit !== UNLIT && litLabelFont(this.camera.zoom) !== litLabelFont(this.litFor)) this.light(this.lit)
   }
@@ -410,6 +439,7 @@ export class Painter {
     const some = this.waiting.splice(-A_FRAME).reverse()
     for (const at of some) this.paint(at)
     this.unsettled ||= some.length > 0
+    if (some.length > 0) this.run()
     if (this.waiting.length > 0 || this.unsaid) this.frame = requestAnimationFrame(() => (this.unsaid && this.ask(), this.more()))
     else {
       if (this.unsettled) {

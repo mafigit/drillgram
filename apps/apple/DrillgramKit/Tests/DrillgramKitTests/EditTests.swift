@@ -48,6 +48,41 @@ import Testing
     #expect(try await session.shown().place.length == 0)
   }
 
+  /// A tag needs its group: the inspector sends what its two fields hold, and the core refuses.
+  @Test func aTagWithoutAGroupIsRefusedInTheCoresWords() async throws {
+    let session = try await Session.open(Core.loadExample())
+    await #expect(throws: CoreError.refused("Input validation error: Invalid arguments for tool tag_box: group: Too small: expected string to have >=1 characters")) {
+      try await session.change("tag_box", Arguments(["box_id": "Customer", "group": "", "tag": "Shop"]))
+    }
+    #expect(try await session.shown().place.length == 0)
+  }
+
+  /// A box just added as "+" adds it, named as its kind: an empty name is refused, and it keeps it.
+  @Test func anEmptyNameForANewBoxIsRefusedInTheCoresWords() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let added = try await session.change("add_box", Arguments(["name": "Person", "kind": "person"]))
+    let id = try #require((try JSONSerialization.jsonObject(with: added.answer) as? [String: Any])?["id"] as? String)
+    await #expect(throws: CoreError.refused("Input validation error: Invalid arguments for tool edit_box: name: Too small: expected string to have >=1 characters")) {
+      try await session.change("edit_box", Arguments(["box_id": id, "name": ""]))
+    }
+    let shown = try await session.shown()
+    #expect(shown.workspace.model.objects.first { $0.id == id }?.name == "Person")
+    #expect(shown.place.length == 1, "the box added; the refusal is no step")
+  }
+
+  /// On the view inside Web Shop, Customer and Customer Accounts stand outside it: no line between.
+  @Test func twoCardsFromOutsideTheBoxAreRefusedInTheCoresWords() async throws {
+    let session = try await Session.open(Core.loadExample())
+    _ = try await session.open(inside: "WebShop")
+    await #expect(throws: CoreError.refused("These boxes cannot be connected on this view. Check the diagram and their IDs.")) {
+      try await session.change("add_relationship", Arguments(["from": "Customer", "to": "CustomerAccounts"]))
+    }
+    #expect(try await session.shown().place.length == 0)
+    _ = try await session.open(view: "landscape")
+    _ = try await session.change("add_relationship", Arguments(["from": "Customer", "to": "CustomerAccounts"]))
+    #expect(try await session.shown().place.length == 1, "on the Overview, where both are cards, the same line is drawn")
+  }
+
   /// `null` is a value: a colour taken off.
   @Test func argumentsCarryNull() async throws {
     let session = try await Session.open(Core.loadExample())
@@ -86,6 +121,8 @@ import Testing
     #expect(customer.asks)
     #expect(customer.title == #"Delete "Customer"?"#)
     let shop = try await session.deleting(["WebShop"])
+    #expect(shop.asks)
+    #expect(shop.title == #"Delete "Web Shop"?"#)
     #expect(shop.text == #"Deletes Web Shop, its 6 containers and 4 components, 2 diagrams, the flow "Checkout" (5 steps) and 14 connections, and takes them off 1 view."#)
     let desk = try await session.deleting(["SupportDesk"])
     #expect(desk.text == "Deletes 4 connections.")

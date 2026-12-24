@@ -77,6 +77,12 @@ import Testing
     #expect(throws: CoreError.refused("This file is not a workspace of Drillgram.")) { try Core.readWorkspaceFile(Data("[]".utf8)) }
   }
 
+  @Test func aFileOfANewerVersionIsRefusedInTheReferencesWords() {
+    #expect(throws: CoreError.refused("This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.")) {
+      try Core.readWorkspaceFile(Data(#"{"format":"drillgram-workspace","version":2,"entries":[]}"#.utf8))
+    }
+  }
+
   @Test func aFileWithANumberBeyondADoubleIsNotPortedYet() {
     #expect {
       try Core.readWorkspaceFile(Data(#"{"format":"drillgram-workspace","version":1,"entries":[],"n":1e400}"#.utf8))

@@ -81,6 +81,16 @@ import Testing
     #expect(String(decoding: try Data(contentsOf: url), as: UTF8.self) == theirs, "theirs stays")
   }
 
+  /// What the app says of changes a file does not take, and the way to keep them.
+  @Test func whatIsNotWrittenIsSaidWithTheWayToKeepIt() {
+    #expect(Keeper.said(Keeper.Failure.changedBehind, file: "Shop.drillgram.json")
+      == "Shop.drillgram.json was changed elsewhere since it was opened, so your changes are not written into it. Save a copy to keep them.")
+    #expect(Keeper.said(Keeper.Failure.unwritable("The file is read only."), file: "Shop.drillgram.json")
+      == "Shop.drillgram.json cannot be written, so your changes are not in it: The file is read only. Save a copy to keep them.")
+    #expect(Keeper.said(Keeper.Failure.refused("This workspace was saved by a newer version of Drillgram."), file: "Shop.drillgram.json")
+      == "This workspace was saved by a newer version of Drillgram. Your changes are not written into Shop.drillgram.json. Save a copy to keep them.")
+  }
+
   @Test func aFileOfANewerVersionIsNotWritten() async throws {
     let newer = Self.shop.replacingOccurrences(of: #""version":1"#, with: #""version":2"#)
     let url = try file(newer)

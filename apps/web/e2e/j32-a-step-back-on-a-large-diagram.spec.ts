@@ -2,16 +2,16 @@ import { test, expect } from './fixtures.ts'
 import type { Page } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
 import { PAINTED } from './support/asked.ts'
-import { VUE_FLOW } from './support/canvas.ts'
+import { TODAYS_CANVAS } from './support/canvas.ts'
 import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 
 // J32 Arrange lays the diagram out: docs/journeys.md#j32-arrange-lays-the-diagram-out
 // What a step of the history has the browser do on a large diagram, counted and not timed: the undo
 // of Arrange held the page for two seconds at 1,000 cards (#105). Counted is what stands in the page for
-// each card and line: Vue Flow's, or what is painted of them.
+// each card and line: what is painted of them, and the elements a press and a reader find over it.
 
-/** So many cards at most are given their places in one go: of Vue Flow's (canvas/inPieces.ts), or cards and lines painted (canvas/painter.ts). */
-const IN_ONE_GO = PAINTED ? 60 : 30
+/** So many at most in one go: cards and lines `painted` (canvas/painter.ts), and elements of cards given their places (DisplayCanvas.vue `SOME`, or canvas/inPieces.ts). */
+const IN_ONE_GO = PAINTED ? { painted: 60, elements: 250 } : { painted: 0, elements: 30 }
 
 /** The canvas that paints has up to 300 cards glide, all from the start. */
 const [ROWS, COLUMNS] = PAINTED ? [18, 18] : [10, 12]
@@ -33,13 +33,13 @@ const moved = (cards: number) => [
   },
 ]
 
-type Counted = { labels: number; tabs: number; cards: number; lines: number; together: number[] }
+type Counted = { labels: number; tabs: number; cards: number; lines: number; painted: string[][]; elements: string[][] }
 type Counting = Window & { counted: Counted }
 
 /** Counts from now on what the canvas has the browser do. */
 const count = (editor: DiagramEditor) =>
-  editor.canvas.evaluate((canvas, { card, path }) => {
-    const counted: Counted = { labels: 0, tabs: 0, cards: 0, lines: 0, together: [] }
+  editor.canvas.evaluate((canvas, { card, line }) => {
+    const counted: Counted = { labels: 0, tabs: 0, cards: 0, lines: 0, painted: [], elements: [] }
     ;(window as unknown as Counting).counted = counted
     const { getBBox } = SVGGraphicsElement.prototype
     SVGGraphicsElement.prototype.getBBox = function (...how) {
@@ -62,10 +62,13 @@ const count = (editor: DiagramEditor) =>
       // Painted anew where it was there before: what comes into sight as the view moves is no step's.
       const pieces = (which: 'addedNodes' | 'removedNodes') => new Set(changes.flatMap((change) => [...change[which]]).flatMap((one) => (one instanceof Element ? (one.getAttribute('data-piece') ?? []) : [])))
       const painted = pieces('addedNodes').intersection(pieces('removedNodes'))
-      if (cards.size + painted.size > 0) counted.together.push(cards.size + painted.size)
-      counted.lines += changes.flatMap(({ removedNodes }) => [...removedNodes]).filter((gone) => gone instanceof Element && (gone.matches(path) || gone.querySelector(path))).length
+      if (painted.size > 0) counted.painted.push([...painted])
+      if (cards.size > 0) counted.elements.push([...cards].map((one) => (one as HTMLElement).dataset.id!))
+      const all = (which: 'addedNodes' | 'removedNodes', part: string) => changes.flatMap((change) => [...change[which]]).filter((one) => one instanceof Element && (one.matches(part) || one.querySelector(part))).length
+      counted.cards += all('addedNodes', card)
+      counted.lines += all('removedNodes', line)
     }).observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] })
-  }, VUE_FLOW)
+  }, TODAYS_CANVAS)
 
 /** Who makes the picture, on the canvas that paints: the core for a canvas, or the page itself, until that core is there. */
 type By = 'core' | 'page'
@@ -90,11 +93,19 @@ async function openMoved(page: Page, editor: DiagramEditor, cards: number, by: B
 
 /** What was counted once so many were drawn anew, of a step that changes as many at least; the count starts again. */
 async function countedOf(page: Page, step: () => Promise<void>, many: number): Promise<Counted> {
-  await page.evaluate(() => Object.assign((window as unknown as Counting).counted, { labels: 0, tabs: 0, cards: 0, lines: 0, together: [] }))
+  await page.evaluate(() => Object.assign((window as unknown as Counting).counted, { labels: 0, tabs: 0, cards: 0, lines: 0, painted: [], elements: [] }))
   await step()
   const counted = () => page.evaluate(() => (window as unknown as Counting).counted)
-  await expect.poll(async () => (await counted()).together.reduce((sum, some) => sum + some, 0)).toBeGreaterThanOrEqual(many)
-  return counted()
+  await expect.poll(async () => {
+    const { painted, elements } = await counted()
+    return Math.min(elements.flat().length, PAINTED ? painted.flat().length : Infinity)
+  }).toBeGreaterThanOrEqual(many)
+  const now = await counted()
+  expect(Math.max(0, ...now.painted.map(({ length }) => length)), 'Painted in one go').toBeLessThanOrEqual(IN_ONE_GO.painted)
+  expect(Math.max(...now.elements.map(({ length }) => length)), 'Elements in one go').toBeLessThanOrEqual(IN_ONE_GO.elements)
+  // No label and no tab of a view is measured on the page, no card taken for a new one, no line taken away and put back.
+  expect(now).toMatchObject({ labels: 0, tabs: 0, cards: 0, lines: 0 })
+  return now
 }
 
 for (const { cards, counts, what, by } of [
@@ -111,9 +122,11 @@ for (const { cards, counts, what, by } of [
       const was = await place()
       const counted = await countedOf(page, step, counts)
       await expect.poll(place).not.toBe(was)
-      expect(Math.max(...counted.together)).toBeLessThanOrEqual(IN_ONE_GO)
-      // No label and no tab of a view is measured on the page, no card taken for a new one, no line taken away and put back.
-      expect(counted).toMatchObject({ labels: 0, tabs: 0, cards: 0, lines: 0 })
+      if (cards > 1) continue
+      // Its lines go with it, one from the card on either side.
+      const line = Math.floor(card / COLUMNS) * (COLUMNS - 1) + (card % COLUMNS)
+      expect(counted.painted.flat().sort()).toEqual(PAINTED ? [`card:s${card}`, `line:c${line - 1}`, `line:c${line}`] : [])
+      expect(counted.elements.flat()).toEqual([`s${card}`])
     }
     await expect.poll(place).toBe(before)
     expect(consoleErrors).toEqual([])
@@ -124,11 +137,9 @@ test('J32 On a large diagram the past is shown, and left, in pieces', async ({ p
   await openMoved(page, editor, CARDS)
   await editor.openHistory()
   // Each card stands elsewhere then, and none can be changed.
-  const back = await countedOf(page, () => editor.pickChange(1), ALL)
-  expect(Math.max(...back.together)).toBeLessThanOrEqual(IN_ONE_GO)
+  await countedOf(page, () => editor.pickChange(1), ALL)
   await page.keyboard.press('Escape')
   await expect(editor.pastBar).toContainText('Viewing change 1 of 2')
-  const now = await countedOf(page, () => editor.pastBar.getByRole('button', { name: 'Back to now' }).click(), ALL)
-  expect(Math.max(...now.together)).toBeLessThanOrEqual(IN_ONE_GO)
+  await countedOf(page, () => editor.pastBar.getByRole('button', { name: 'Back to now' }).click(), ALL)
   expect(consoleErrors).toEqual([])
 })

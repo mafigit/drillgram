@@ -78,7 +78,8 @@ async function openMoved(page: Page, editor: DiagramEditor, cards: number, by: B
   const from = page.url()
   await editor.importWorkspace(name, moved(cards))
   await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
-  await expect(editor.element('System 0.0')).toBeAttached()
+  // How long opening takes is not asked here: on a slow machine Vue Flow holds WebKit for more than five seconds, in one piece, while it draws and measures the cards.
+  await expect(editor.element('System 0.0')).toBeAttached({ timeout: 20_000 })
   await expect(editor.relationships).toHaveCount(ROWS * (COLUMNS - 1))
   await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
   await editor.fitToScreen()

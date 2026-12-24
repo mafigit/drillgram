@@ -80,6 +80,23 @@ it('has what opens a box with parts where its badge is painted, however low a lo
   expect(place()).toEqual(['', '', '', '', '0.4'])
 })
 
+it('has what opens a box without parts on the chip of its kind far out, and on its card from its corner on', async () => {
+  const chip = { type: 'group', part: 'open', title: 'Open Online Shop', items: [{ type: 'group', part: 'kind', items: [{ type: 'rect', x: -6, y: -7, width: 22, height: 22 }] }] } as unknown as DisplayItem
+  const { wrapper, far } = (things = mounted())
+  await wrapper.setProps({ pieces: [{ ...near('a'), items: [...near('a').items, chip] }] })
+  const { style, classList } = wrapper.get<HTMLElement>('.canvas-open').element
+  const place = () => [style.left, style.top, style.width, style.height, style.getPropertyValue('--card-x'), style.getPropertyValue('--card-y')]
+  far.set('card:a', { ...near('a'), items: [chip], as: '3' })
+  await nextTick()
+  // With half the line around it.
+  expect(place()).toEqual(['-6.5px', '-7.5px', '23px', '23px', '6.5px', '7.5px'])
+  expect(classList).toContain('on-chip')
+  far.clear()
+  await wrapper.setProps({ pieces: [near('a'), { ...near('b'), items: [...near('b').items, { type: 'group', part: 'open', title: 'Open Online Shop', items: [{ type: 'group', items: [] }] } as unknown as DisplayItem] }] })
+  const open = wrapper.get<HTMLElement>('.canvas-open').element
+  expect([open.style.left, open.className.includes('on-')]).toEqual(['', false])
+})
+
 it("has a frame's name to press where it is painted far out, and renders nothing else for it", async () => {
   things = mounted()
   const { wrapper, far } = things

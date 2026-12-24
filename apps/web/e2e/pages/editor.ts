@@ -697,6 +697,30 @@ export class DiagramEditor {
     await expect(drawn.locator('[data-part=open] > g > circle + path'), 'A magnifier').toHaveCount(0)
   }
 
+  /**
+   * How far a press opens a box, by its name, in px of the screen: `beside`, at the most beside its card
+   * and what is painted of the sign there; `size`, all of it.
+   */
+  async openReach(name: string): Promise<{ beside: number; size: { width: number; height: number } }> {
+    const card = this.element(name)
+    const sign = this.paints ? (await this.drawn(card)).locator('[data-part=open]') : this.openButton(name).locator('svg')
+    const boxes = await Promise.all([card, sign].map(async (one) => ((await one.count()) > 0 && (await one.isVisible()) ? one.boundingBox() : null)))
+    return this.openButton(name).evaluate((button, boxes) => {
+      const seen = boxes.filter((box) => box !== null)
+      const { left, top, right, bottom } = button.getBoundingClientRect()
+      const own = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+      let beside = 0
+      for (let x = Math.floor(left) - 40.5; x < right + 40; x++) {
+        for (let y = Math.floor(top) - 40.5; y < bottom + 40; y++) {
+          if (!document.elementsFromPoint(x, y).some((on) => on === button || button.contains(on))) continue
+          Object.assign(own, { left: Math.min(own.left, x), top: Math.min(own.top, y), right: Math.max(own.right, x), bottom: Math.max(own.bottom, y) })
+          beside = Math.max(beside, Math.min(...seen.map((box) => Math.max(box.x - x, x - box.x - box.width, box.y - y, y - box.y - box.height))))
+        }
+      }
+      return { beside, size: { width: own.right - own.left + 1, height: own.bottom - own.top + 1 } }
+    }, boxes)
+  }
+
   /** The colour of the sign that opens a box, by its name. */
   async openSignInk(name: string): Promise<string> {
     if (!this.paints) return this.openButton(name).evaluate((sign) => getComputedStyle(sign).color)

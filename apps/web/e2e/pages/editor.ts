@@ -2720,8 +2720,9 @@ export class DiagramEditor {
     await this.page.keyboard.up('Shift')
   }
 
+  /** "Arrange", which is "Stop arranging" while the layout engine works: at rest once `aria-busy` is false. */
   get arrangeButton(): Locator {
-    return this.page.getByRole('button', { name: 'Arrange' })
+    return this.page.getByRole('button', { name: /^(Arrange|Stop arranging)$/ })
   }
 
   /**

@@ -476,6 +476,78 @@ describe('a session with no editor (#114)', () => {
       expect(store.history.value.log.some((entry) => entry.event.type === 'viewArranged')).toBe(false)
     })
 
+    // The cards inside, the frame among its siblings, the box around among the rest: a stage each.
+    it('ends in whichever stage of the engine an Arrange is given up, and changes nothing', async () => {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const store = memoryStore(emptyWorkspace())
+      const session = openSession(store)
+      let given = new AbortController()
+      let [asked, giveUpAt] = [0, 0]
+      const editor = sessionEditor(session, {
+        ...platform,
+        engine: () => engine,
+        arrange: async (request, signal) => {
+          if (++asked !== giveUpAt) return engine.arrange(request)
+          given.abort(new Error('Given up'))
+          signal!.throwIfAborted()
+          return engine.arrange(request)
+        },
+      })
+      const call = async (name: string, args: Record<string, unknown> = {}) => runAgentTool(await parseAgentTool({ name, args }), editor, given.signal)
+      const box = async (name: string, kind: string) => (await call('add_box', { name, kind }))['id'] as string
+      const uses = (from: string, to: string) => call('add_relationship', { from, to, label: 'Uses' })
+      const [buyer, shop] = [await box('Buyer', 'person'), await box('Shop', 'softwareSystem')]
+      await uses(buyer, shop)
+      await call('open_view', { inside_box_id: shop })
+      const [web, api] = [await box('Web', 'container'), await box('API', 'container')]
+      await uses(web, api)
+      await uses(buyer, web)
+      await call('open_view', { inside_box_id: web })
+      await uses(await box('List', 'component'), await box('Cart', 'component'))
+      const was = store.workspace.value
+      for (giveUpAt of [1, 2, 3]) {
+        asked = 0
+        given = new AbortController()
+        await expect(call('arrange_diagram')).rejects.toThrow('Given up')
+        expect(asked).toBe(giveUpAt)
+        expect(store.workspace.value).toBe(was)
+      }
+      // Not told as a failure of the engine, after which the cards outside would stay.
+      expect(warned).not.toHaveBeenCalled()
+      ;[asked, giveUpAt, given] = [0, 0, new AbortController()]
+      await call('arrange_diagram')
+      expect(asked).toBe(3)
+      expect(store.workspace.value).not.toBe(was)
+      warned.mockRestore()
+    })
+
+    it('ends an import that is given up while the engine lays it out: nothing comes in', async () => {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      for (const [name, args] of [
+        ['import_diagram', { format: 'mermaid', text: 'flowchart LR\n  A --> B\n' }],
+        ['import_sysml', { text: 'part car { part engine; part gearbox; connect engine to gearbox; }' }],
+      ] as const) {
+        const store = memoryStore(emptyWorkspace())
+        const given = new AbortController()
+        const asked = vi.fn()
+        const editor = sessionEditor(openSession(store), {
+          ...platform,
+          engine: () => engine,
+          arrange: async (request, signal) => {
+            asked()
+            given.abort(new Error('Given up'))
+            signal!.throwIfAborted()
+            return engine.arrange(request)
+          },
+        })
+        await expect(runAgentTool(await parseAgentTool({ name, args }), editor, given.signal)).rejects.toThrow('Given up')
+        expect(asked).toHaveBeenCalledTimes(1)
+        expect(store.history.value.log).toHaveLength(0)
+      }
+      expect(warned).not.toHaveBeenCalled()
+      warned.mockRestore()
+    })
+
     it('lays out a flowchart it imports with the engine, right of what is there and clear of it', async () => {
       const { store, call } = withEngine()
       const shop = (await call('add_box', { name: 'Shop', at: { x: 0, y: 0 } }))['id'] as string

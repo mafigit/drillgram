@@ -242,7 +242,7 @@ test('J69 Arrange lays the shapes out as if there were no notes, then only keeps
   const payment = await editor.addElement('Box', 'Payment')
   await editor.connect('Checkout', 'Payment', 'Pays with')
   await editor.arrange()
-  await expect(editor.arrangeButton).toBeEnabled()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false')
   const arranged = await diagramOffset(payment, checkout)
 
   await addNote(page, 'Ask legal')
@@ -255,7 +255,7 @@ test('J69 Arrange lays the shapes out as if there were no notes, then only keeps
   await editor.arrange()
   // The shapes lie as they did without the notes.
   await expect.poll(async () => diagramOffset(payment, checkout)).toEqual(arranged)
-  await expect(editor.arrangeButton).toBeEnabled()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false')
   // The notes are still there, the one still stuck; the loose one lies on nothing.
   await expect(editor.pinOf('Ask legal')).toHaveAccessibleName('Stuck on Checkout')
   const cards = await Promise.all(['Checkout', 'Payment', 'Ask legal', 'Loose idea'].map((name) => boxOf(editor.element(name))))

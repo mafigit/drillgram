@@ -18,6 +18,15 @@ describe('Escape', () => {
     expect(does('Escape')).toEqual({ taken: false })
   })
 
+  // What was opened last goes first; a panel in the corner may stand open all the while.
+  it('stops an Arrange under way after a form is closed and before the panel in the corner is, on a locked workspace too', () => {
+    expect(does('Escape', { arranging: true, form: 'card', corner: true }).deed).toEqual({ do: 'closeCard' })
+    expect(does('Escape', { arranging: true, corner: true })).toEqual({ deed: { do: 'stopArranging' }, taken: true })
+    expect(does('Escape', { arranging: true, locked: true })).toEqual({ deed: { do: 'stopArranging' }, taken: true })
+    expect(does('Escape', { arranging: true }, { dialog: true })).toEqual({ taken: false })
+    expect(does('Escape', { arranging: true }, { field: true })).toEqual({ taken: false })
+  })
+
   it('lets go of the comment being placed or read before it stops or closes anything else, wherever the cursor is', () => {
     const open: KeyScene = { commenting: true, playing: 2, form: 'label', corner: true }
     expect(does('Escape', open)).toEqual({ deed: { do: 'leaveComment' }, taken: false })

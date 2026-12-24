@@ -64,7 +64,7 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
 
   // Arrange keeps each frame whole, and the frames in it.
   await editor.arrange()
-  await expect(editor.arrangeButton).toBeEnabled()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false')
   await expect.poll(async () => holds(await boxOf(vpc), await boxOf(pub)) && holds(await boxOf(vpc), await boxOf(priv))).toBe(true)
   expect(holds(await boxOf(region), await boxOf(vpc))).toBe(true)
   expect(holds(await boxOf(pub), await boxOf(editor.element('Web')))).toBe(true)

@@ -374,6 +374,8 @@ in the Cloudflare build: the relay is the server, or the Worker.
 37. Through MCP, add "Shop" and "Billing". In the app, open the history and pick change 1 (J149).
     Through MCP, add "Bank"; read the history; go to position 2, then to 1 and to 2 again; add
     "Bank".
+38. With a layout engine that works without an end (J32), arrange the diagram through MCP and press
+    "Stop arranging" in the app; arrange it through MCP again and stop sharing.
 
 Expected: changes appear in the editor as the calls succeed and the current diagram survives
 reload. In step 37, while the person views the past, `add_box` is refused in words that say so and
@@ -638,6 +640,10 @@ tab. It still says that the agent can delete boxes and move through the undo his
 sharing starts it still gives the MCP URL and the bearer token. Without them it shows its own
 steps, also when nobody answers as asked (within 3 s). The app asks only when somebody goes for
 "Connect agent": a page nobody shares from asks nothing (J62).
+
+In step 38 the agent hears "Arranging was stopped at the diagram. Nothing was changed." and its next
+call is answered. A call that is given up, as with the end of sharing or after the 30 s an agent's
+call is waited for, ends the engine's work too, and "Arrange" is free again.
 
 ## J8 Tablet
 
@@ -1279,6 +1285,10 @@ Test: `apps/web/e2e/j32-arrange.spec.ts`
 4. Undo, then redo.
 5. Have the system ask for less motion, and undo.
 6. On the canvas that paints the diagram: press a card while it is on its way to its place.
+7. With a layout engine that works without an end: press "Arrange", then "Stop arranging"; press
+   Shift+A, then Escape; press "Arrange" twice as a double click, then "Stop arranging". Have the
+   engine answer and press "Arrange".
+8. With such an engine again, press "Arrange" and make another workspace.
 
 Expected: the press in step 3 shows at once: the button and the diagram are busy while the
 engine works, and at rest again when the cards are in place. While the engine works the cards
@@ -1291,6 +1301,12 @@ redo arranges it again; both times the cards glide and the diagram is busy meanw
 For who asked for less motion no card shuffles or glides: it is in its place at once. A press in
 step 6 is for the card that was under the pointer: it is selected, and every card is in its place
 at once.
+While the engine works, "Arrange" is "Stop arranging": a square in the spinner, "Stop" where the bar
+has room for the word, and the buttons beside it stay where they are. In step 7 each stop frees the
+button at once, ends the engine's work, leaves every card where it was and says "Arranging stopped.
+The diagram is as it was.", which a screen reader reads out, as it does "Arranging the diagram.
+Escape stops it." before. The second click of a double click stops nothing. The next Arrange is done
+as ever. In step 8 the work ends with the workspace that is left.
 Arranging is one change in the history. Cards stand no further apart than they need: two
 cards with four labelled connections are as far apart as their widest label is wide, or 60
 px, though TALA leaves 440 px where that label is a little wider than a card.
@@ -5119,6 +5135,12 @@ ports, beside a part def "Desk" with one port, and open "Office". Expected: Lapt
 on its left and right sides, below its name; each port's name stands outside the card, clear of
 the other names and of the other cards; every row of "attributes" is whole in the card, under
 neither the open button nor a port.
+
+In a fresh app on a line so slow that the layout engine's file is still on its way, import six part
+defs, four of them specializing one another, before it is there; let the file come, then press
+"Arrange". Expected: "Import model" spins until the engine is there, and nothing comes in before;
+the cards are then laid out by the engine, in no grid, and "Arrange" says that every card is in
+place already. Where the file does not come at all the cards come in as a grid.
 
 In a fresh app, import a package "Hubs" with a part def "Hub" alone in it: six attributes, two
 ports of long names and a part, and open "Hubs"; zoom out past 0.6 (a test of its own). Expected:

@@ -2,6 +2,7 @@ import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
 import { PAINTED } from './support/asked.ts'
+import { holdArrange } from './support/heldArrange.ts'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -57,7 +58,7 @@ test('J32 Arrange lays the diagram out, and only cards with many connections gro
   // engine works, and both come to rest when the cards are in place.
   const buttonBusy = await editor.recordAttribute(editor.arrangeButton, 'aria-busy')
   const canvasBusy = await editor.recordAttribute(editor.canvas, 'aria-busy')
-  // One press at a time: the button takes no second press until the cards are in place.
+  // One Arrange at a time: the button takes no press while the cards go to their places.
   const buttonOff = await editor.recordAttribute(editor.arrangeButton, 'disabled')
   await editor.arrange()
   await expect.poll(buttonOff).toEqual(['', null])
@@ -225,5 +226,96 @@ test('J32 A press on a card that is on its way is for that card, and has it in i
   await editor.expectSelected(shop)
   await expect.poll(async () => (await editor.motionAt(1000), editor.seenOf(line))).toBe(1)
   await editor.motionGoesOn()
+  expect(consoleErrors).toEqual([])
+})
+
+// The engine takes minutes for a large diagram: whoever does not want to wait gets out of it
+// (docs/agents/design.md). Here it works without an end.
+test('J32 An Arrange that takes long is stopped by a second press or by Escape, and the diagram is as it was', async ({ editor, page, consoleErrors }) => {
+  const engine = await holdArrange(page)
+  // The engine's file is fetched once, by the page: a worker started in place of a stopped one waits for no network.
+  const files: string[] = []
+  page.on('request', (request) => {
+    if (/tidy_layout[^/]*\.wasm$/.test(new URL(request.url()).pathname)) files.push(request.url())
+  })
+  await editor.open()
+  const cards: Locator[] = []
+  for (const name of NAMES) cards.push(await editor.addElement('Software System', name))
+  await editor.connect('Online Shop', 'Billing', 'Pays')
+  await editor.connect('Warehouse', 'Mail Service', 'Notifies through')
+  await editor.clickCanvas()
+  const places = () => Promise.all(cards.map(boxOf))
+  const before = await places()
+  const arrange = page.getByRole('button', { name: 'Arrange', exact: true })
+  const stop = page.getByRole('button', { name: 'Stop arranging', exact: true })
+  const working = async (asked: number) => {
+    await expect.poll(engine.asked).toBe(asked)
+    await expect(stop).toBeEnabled()
+    await expect(stop).toHaveAttribute('aria-busy', 'true')
+    await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+    // Said to who does not see the button turn.
+    await expect(page.getByRole('status').filter({ hasText: 'Arranging the diagram. Escape stops it.' })).toHaveCount(1)
+    expect(await engine.ended()).toBe(asked - 1)
+  }
+  const stopped = async (times: number) => {
+    await expect(arrange).toBeEnabled()
+    await expect(arrange).toHaveAttribute('aria-busy', 'false')
+    await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+    await expect(editor.changeNote).toHaveText('Arranging stopped. The diagram is as it was.')
+    // Nothing to take back.
+    await expect(editor.changeNoteUndo).toHaveCount(0)
+    expect(await engine.ended()).toBe(times)
+    expect(await places()).toEqual(before)
+  }
+
+  await arrange.click()
+  await working(1)
+  await stop.click()
+  await stopped(1)
+
+  await page.keyboard.press('Shift+A')
+  await working(2)
+  await page.keyboard.press('Escape')
+  await stopped(2)
+
+  // A double click is one press: it does not stop what it started.
+  await editor.arrangeButton.dblclick()
+  await working(3)
+  await stop.click()
+  await stopped(3)
+
+  // The next one has a worker of its own, and is done.
+  await engine.answers()
+  await arrange.click()
+  await expect(editor.changeNote).toHaveText('Arranged 4 cards')
+  await expect(arrange).toBeEnabled()
+  expect(await engine.ended()).toBe(3)
+  expect(files).toHaveLength(1)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J32 The buttons beside "Arrange" stay where they are while it can be stopped', async ({ editor, page }) => {
+  const engine = await holdArrange(page)
+  await editor.open()
+  for (const name of NAMES) await editor.addElement('Software System', name)
+  const bar = async () => [await boxOf(editor.arrangeButton), await boxOf(page.getByRole('button', { name: 'Undo', exact: true }))]
+  const before = await bar()
+  await editor.arrange()
+  await expect.poll(engine.asked).toBe(1)
+  await expect(page.getByRole('button', { name: 'Stop arranging', exact: true })).toBeVisible()
+  expect(await bar()).toEqual(before)
+})
+
+// Else the diagram opened next would wait for an answer nobody wants.
+test('J32 Leaving a workspace that is being arranged ends the work', async ({ editor, page, consoleErrors }) => {
+  const engine = await holdArrange(page)
+  await editor.open()
+  for (const name of NAMES) await editor.addElement('Software System', name)
+  await editor.arrange()
+  await expect.poll(engine.asked).toBe(1)
+  await editor.newWorkspace('Second')
+  await expect.poll(engine.ended).toBe(1)
+  await expect(page.getByRole('button', { name: 'Arrange', exact: true })).toHaveAttribute('aria-busy', 'false')
   expect(consoleErrors).toEqual([])
 })

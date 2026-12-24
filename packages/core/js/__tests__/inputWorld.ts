@@ -459,6 +459,7 @@ export function openOf(random: Random) {
       ...(some(0.8) && { comments: some(0.9) }),
       ...(some(0.1) && { past: true }),
       ...(some(0.05) && { commenting: true }),
+      ...(some(0.15) && { arranging: true }),
     },
   }
 }

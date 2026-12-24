@@ -202,7 +202,7 @@ test('J52 Arrange keeps the cards of a frame together and the frames apart from 
 
   await editor.arrange()
   await expect.poll(check, { timeout: 10_000 }).toEqual([])
-  await expect(editor.arrangeButton).toBeEnabled()
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false')
 
   // One change: one undo puts every card back.
   await editor.undo()

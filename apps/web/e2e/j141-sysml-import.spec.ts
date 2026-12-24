@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
+import { ENGINE, holdEngine } from './support/lateEngine.ts'
 
 /** Two packages of our own: part defs with attributes, a port and a part inside, a specialization, and a calc def the general view does not draw. */
 const VEHICLES = `package Vehicles {
@@ -171,6 +172,41 @@ const PORTED = `package Office {
 type Box = { x: number; y: number; width: number; height: number }
 const overlap = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 const boxOf = async (locator: Locator): Promise<Box> => (await locator.boundingBox())!
+
+// On a slow line the layout engine's file comes after the page, and an import can be asked for before it.
+test('J141 A file imported while the layout engine is still on its way waits for it and is laid out by it, and Arrange works after it', async ({ editor, page, consoleErrors }) => {
+  const letGo = await holdEngine(page)
+  await editor.open()
+  const names = ['Vehicle', 'Car', 'Truck', 'SportsCar', 'Racer', 'Charger']
+  const file = 'part def Vehicle;\npart def Car :> Vehicle;\npart def Truck :> Vehicle;\npart def SportsCar :> Car;\npart def Racer :> SportsCar;\npart def Charger;\n'
+  await editor.importSysml(file)
+  // The dialog says that it is at work, and nothing is there yet.
+  await expect(page.getByRole('dialog', { name: 'Import SysML v2' }).getByRole('button', { name: /^Import model$/ })).toHaveAttribute('aria-busy', 'true')
+  await expect(editor.element('Vehicle')).toHaveCount(0)
+  letGo()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  for (const name of names) await expect(editor.element(name)).toBeVisible()
+  // No grid, whose first four stand in a row.
+  const tops = await Promise.all(names.slice(0, 4).map(async (name) => Math.round((await editor.element(name).boundingBox())!.y)))
+  expect.soft(new Set(tops).size).toBeGreaterThan(1)
+
+  // An Arrange after it has the engine too, and finds the cards where the engine puts them.
+  await editor.arrange()
+  await expect(editor.changeNote).toHaveText('Already arranged: every card is in place')
+  await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J141 A file comes in as a grid where the layout engine does not load', async ({ editor, page }) => {
+  await page.route(ENGINE, (route) => route.abort())
+  await editor.open()
+  await editor.importSysml('part def Vehicle;\npart def Car :> Vehicle;\npart def Truck :> Vehicle;\n')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  for (const name of ['Vehicle', 'Car', 'Truck']) await expect(editor.element(name)).toBeVisible()
+  expect(await apart(editor, ['Vehicle', 'Car', 'Truck'])).toBe(true)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
 
 test('J141 A part def\'s ports come in on its sides below its name, each name outside the card, the card as large as its rows', async ({ editor, consoleErrors }) => {
   await editor.open()

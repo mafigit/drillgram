@@ -1,5 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { test, expect } from './fixtures.ts'
+import { holdArrange } from './support/heldArrange.ts'
 import { UMLDI_NS, readXmi, xmiProblems } from '../../../packages/model/src/uml/testing/xmiSchema.ts'
 import { CAMEO_GATE_XMI, CAMEO_OVERVIEW_XMI, EA_XMI, PAPYRUS_TIMING_XMI } from '../../../packages/model/src/uml/testing/xmiFlavours.ts'
 
@@ -241,6 +242,44 @@ test('J7 When sharing ends after its hour, a card says so; let in always, sharin
   await page.getByRole('button', { name: 'Agent sharing active' }).click()
   await dialog.getByLabel('Let agents in whenever Drillgram is open here').uncheck()
   await dialog.getByRole('button', { name: 'Stop sharing' }).click()
+  expect(consoleErrors).toEqual([])
+})
+
+// A call is given up when the agent waited half a minute for it, or as here when sharing ends.
+test('J7 An Arrange the agent gave up ends, and one of the agent’s is stopped at the diagram too', async ({ editor, page, consoleErrors }) => {
+  const engine = await holdArrange(page)
+  await editor.open()
+  for (const name of ['Online Shop', 'Billing']) await editor.addElement('Software System', name)
+  await editor.connect('Online Shop', 'Billing', 'Pays')
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'drillgram-arrange', version: '1.0.0' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  const arrange = page.getByRole('button', { name: 'Arrange', exact: true })
+  const stop = page.getByRole('button', { name: 'Stop arranging', exact: true })
+  try {
+    // Stopped by the person: the agent hears so, and its next call is not kept waiting.
+    const first = client.callTool({ name: 'arrange_diagram', arguments: {} })
+    await expect.poll(engine.asked).toBe(1)
+    await stop.click()
+    expect(await first).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('Arranging was stopped at the diagram. Nothing was changed.') }] })
+    await expect(arrange).toBeEnabled()
+    expect(await engine.ended()).toBe(1)
+    expect((await client.callTool({ name: 'read_diagram', arguments: {} })).isError).toBeFalsy()
+
+    // Given up: the engine's work ends, and the button is the person's again.
+    const second = client.callTool({ name: 'arrange_diagram', arguments: {} }).catch(() => undefined)
+    await expect.poll(engine.asked).toBe(2)
+    await expect(stop).toBeEnabled()
+    await page.getByRole('button', { name: 'Agent sharing active' }).click()
+    await page.getByRole('dialog', { name: 'Connect agent' }).getByRole('button', { name: 'Stop sharing' }).click()
+    await expect.poll(engine.ended).toBe(2)
+    await expect(editor.changeNote).toHaveText('Arranging stopped. The diagram is as it was.')
+    await page.keyboard.press('Escape')
+    await expect(arrange).toBeEnabled()
+    await second
+  } finally {
+    await client.close()
+  }
   expect(consoleErrors).toEqual([])
 })
 

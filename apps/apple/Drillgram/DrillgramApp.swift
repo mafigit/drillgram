@@ -767,6 +767,18 @@ struct WorkspaceScreen: View {
       })
     // While cards are held, the live picture with them where the core holds them (`held`).
     editing.picture = { cards, zoom in try? await session.heldPicture(cards: cards, zoom: zoom) }
+    // A message or a state change dragged (J107, J115): where the core shows it, and let go one
+    // change said in the history's words, a refusal on the error card in the core's.
+    editing.itemHeld = { item, from, to in try? await session.dragItem(item, from: from, to: to) }
+    editing.itemDropped = { item, from, to in
+      ask(failing: { said($0) }, keep: true) {
+        let made = try await session.dropItem(item, from: from, to: to)
+        if let why = made?.refused { failed = why }
+        let now = try await session.shown()
+        if made?.moved == true, let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+        return (session, now, nil)
+      }
+    }
     return editing
   }
 

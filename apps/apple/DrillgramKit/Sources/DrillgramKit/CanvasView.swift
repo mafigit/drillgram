@@ -116,6 +116,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     /// The live picture with the cards where the core holds them (`held`): what is painted while
     /// they are held; none without a live picture, and the outlines stand in.
     public var picture: ((_ cards: [Session.Held.Card], _ zoom: Double) async -> Session.HeldPicture?)?
+    /// A message or a state change in the hand (`dragItem`, J107, J115): how far it is shown from
+    /// where it stands; and let go (`dropItem`): one change, or the core's refusal.
+    public var itemHeld: ((_ item: Session.Item, _ from: CGPoint, _ to: CGPoint) async -> Session.ItemHeld?)?
+    public var itemDropped: ((_ item: Session.Item, _ from: CGPoint, _ to: CGPoint) -> Void)?
     public init(held: @escaping (String, [String], CGPoint, CGPoint) async -> Session.Held?, drop: @escaping (String, [String], CGPoint, CGPoint) -> Void,
                 step: @escaping (String, [String], CGSize) -> Void, pull: @escaping (String, CGRect) -> Void) {
       (self.held, self.drop, self.step, self.pull) = (held, drop, step, pull)
@@ -134,7 +138,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public var severalHeld = false
   /// What a drag does while it lasts: the card under the hand and the cards it moves, or the
   /// corner of a card it pulls.
-  private enum Drag { case move(String, [String]), pull(String, Moving.Corner) }
+  private enum Drag { case move(String, [String]), pull(String, Moving.Corner), item(Session.Item) }
   private var dragging: Drag?
   private weak var movingRecognizer: UIPanGestureRecognizer?
   /// Where the finger of a drag went down, in the canvas's units.
@@ -155,6 +159,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// The held picture painted over the tiles while cards are held, and what is asked of it next.
   private var heldView: HeldView?
   private var painting = false
+  /// The item in the hand asked of the core, one at a time.
+  private var itemAsking = false
+  private var itemNext: (Session.Item, CGPoint, CGPoint)?
   private var paintNext: [Session.Held.Card]?
   /// The live picture's pieces by id, for the one it is of.
   private var piecesById: (of: ObjectIdentifier, near: Bool, pieces: [String: Session.Piece])?
@@ -909,7 +916,18 @@ final class Tiles: UIView {
       elements[.line(line.id)] = element
       return element
     }
-    accessibilityElements = frames + cards + lines
+    // The messages and state changes of a sequence or a timing diagram, by the words the live
+    // picture gives them ("Customer to Web Shop: placeOrder()"), as the web's are read; a hand drags
+    // them while the workspace may be changed (J107, J115).
+    let items = (scene.live?.pieces ?? []).filter { $0.of == "message" || $0.of == "stateChange" }.compactMap { piece -> UIAccessibilityElement? in
+      guard let name = piece.name else { return nil }
+      let element = UIAccessibilityElement(accessibilityContainer: self)
+      element.accessibilityIdentifier = "\(piece.of == "message" ? "message" : "state change"): \(name)"
+      element.accessibilityLabel = name
+      element.accessibilityFrameInContainerSpace = local(piece.rect ?? piece.box)
+      return element
+    }
+    accessibilityElements = frames + cards + lines + items
     sizeLines()
     updateElements()
   }
@@ -1098,6 +1116,12 @@ extension CanvasView {
       dragging = .pull(one.id, corner)
       return true
     }
+    // A message or a state change the core says the finger went down on: dragged along its rows or
+    // its time, while the workspace may be changed.
+    if case .answered(let answer) = down, let taken = answer?.hit, let thing = taken.thing, ["message", "stateChange"].contains(taken.of), editing?.itemHeld != nil {
+      dragging = .item(Session.Item(type: taken.of, id: thing))
+      return true
+    }
     // The card the core says the finger went down on; until it has answered, the card on top there.
     let under: String? = switch down {
     case .answered(let answer): if case .card(let id)? = answer.flatMap(scene.taken) { id } else { nil }
@@ -1165,7 +1189,38 @@ extension CanvasView {
     case .pull(let id, let corner):
       if let one = card(id) { outline.path = CGPath(roundedRect: Moving.pulled(one.frame, corner: corner, by: by).applying(local), cornerWidth: 8, cornerHeight: 8, transform: nil) }
       handles?.isHidden = true
+    case .item(let item):
+      if let down = downAt { askItem(item, from: inScene(down), to: inScene(CGPoint(x: down.x + by.width, y: down.y + by.height))) }
     }
+  }
+
+  /// Where the core shows the item in the hand, one ask at a time, the newest next: its pieces as
+  /// far as it says, over a veil where it stands.
+  private func askItem(_ item: Session.Item, from: CGPoint, to: CGPoint) {
+    guard let held = editing?.itemHeld else { return }
+    if itemAsking { itemNext = (item, from, to); return }
+    itemAsking = true
+    Task { @MainActor in
+      let answer = await held(item, from, to)
+      itemAsking = false
+      if case .item(let now)? = dragging, now == item, let answer { paint(item, by: CGSize(width: answer.by.x, height: answer.by.y)) }
+      if let next = itemNext { itemNext = nil; askItem(next.0, from: next.1, to: next.2) }
+    }
+  }
+
+  /// The pieces of an item as far as the core shows it from where it stands.
+  private func paint(_ item: Session.Item, by: CGSize) {
+    guard let live = scene.live else { return }
+    let own = live.pieces(in: .infinite, zoom: Double(scroll.zoomScale)).filter { $0.thing == item.id && $0.of == item.type }
+    guard !own.isEmpty else { return }
+    let was = own.reduce(CGRect.null) { $0.union($1.box) }
+    let room = was.union(was.offsetBy(dx: by.width, dy: by.height)).insetBy(dx: -4, dy: -4)
+    let view = heldView ?? HeldView()
+    heldView = view
+    if view.superview !== content { content.addSubview(view) }
+    view.frame = room.offsetBy(dx: -scene.bounds.minX, dy: -scene.bounds.minY)
+    view.contentScaleFactor = min(max(traitCollection.displayScale * scroll.zoomScale, 1), 3)
+    view.show(HeldView.Drawn(veils: own.map(\.box), moved: own.map { ($0.nodes, by) }, put: []), from: room.origin, theme: theme)
   }
 
   /// The lines of the moved cards following them, `by` as far as the cards went.
@@ -1304,6 +1359,9 @@ extension CanvasView {
       editing.drop(lead, selectedCards, inScene(down), inScene(CGPoint(x: down.x + by.width, y: down.y + by.height)))
     case .pull(let id, let corner):
       if let one = card(id) { editing.pull(id, Moving.pulled(one.frame, corner: corner, by: by)) }
+    case .item(let item):
+      guard let down = downAt else { return }
+      editing.itemDropped?(item, inScene(down), inScene(CGPoint(x: down.x + by.width, y: down.y + by.height)))
     }
   }
 
@@ -1313,6 +1371,7 @@ extension CanvasView {
     heldView?.removeFromSuperview()
     heldView = nil
     paintNext = nil
+    itemNext = nil
     following = nil
     askNext = nil
     showHandles()

@@ -108,6 +108,42 @@ extension Session {
     return Dropped(moved: said.moved, refused: said.refused, glides: said.glides, shown: try shown())
   }
 
+  /// A message or a state change, which a hand drags along its rows or its time (J107, J115).
+  public struct Item: Sendable, Equatable {
+    /// "message" or "stateChange".
+    public let type: String
+    public let id: String
+    public init(type: String, id: String) { (self.type, self.id) = (type, id) }
+    var json: Data { (try? JSONSerialization.data(withJSONObject: ["type": type, "id": id], options: .sortedKeys)) ?? Data() }
+  }
+
+  /// What a message or a state change in the hand shows (`ItemHeld`): how far it is drawn from where
+  /// it stands, up or down over the rows or along the time; `press`, it moved so little that
+  /// letting go is a press; `lands`, the row or the time letting go takes it to.
+  public struct ItemHeld: Decodable, Sendable, Equatable {
+    public let by: Point
+    public let press: Bool?
+    public let lands: Double?
+  }
+
+  /// What letting it go came to (`ItemDropped`): a press, the change made, or why none is made.
+  public struct ItemDropped: Decodable, Sendable, Equatable {
+    public let press: Bool?
+    public let moved: Bool?
+    public let refused: String?
+  }
+
+  /// The item taken at `from`, the hand now at `to` (the view's pixels); none where it cannot be
+  /// dragged: not on the view open, or the diagram locked.
+  public func dragItem(_ item: Item, from: CGPoint, to: CGPoint) throws -> ItemHeld? {
+    try JSONDecoder().decode(ItemHeld?.self, from: try look("dragItem", [("item", item.json), ("from", Self.point(from)), ("to", Self.point(to))]))
+  }
+
+  /// The item let go at `to`: one step of the history, with the clock.
+  public func dropItem(_ item: Item, from: CGPoint, to: CGPoint) throws -> ItemDropped? {
+    try JSONDecoder().decode(ItemDropped?.self, from: try look("dropItem", [("item", item.json), ("from", Self.point(from)), ("to", Self.point(to)), clock]))
+  }
+
   /// What an action on the cards selected is applied to (`session_look`'s `acts`, the web's
   /// `selectedGroupable`): those that can stand in a frame, and whether one of them stands in one.
   public struct Acts: Decodable, Sendable, Equatable {

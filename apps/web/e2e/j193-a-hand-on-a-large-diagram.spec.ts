@@ -74,6 +74,8 @@ for (const near of [true, false]) {
     const press = await workOf(page, () => page.mouse.click(x, y), () => settled(page))
     await editor.expectSelected(editor.element(name))
     expect(press.styled).toBeLessThan(all / 3)
+    // Done it is once the bar over the card takes a press, which it does not for as long as a double-click may take. Near it is hidden, and the same goes for it.
+    await expect(page.getByRole('toolbar', { name: 'Selected card', includeHidden: true })).toHaveCSS('pointer-events', 'auto')
     const rest = await workOf(page, () => frames(page, 30))
     expect(rest).toMatchObject({ styled: 0, painted: 0, measured: 0 })
     expect(consoleErrors).toEqual([])

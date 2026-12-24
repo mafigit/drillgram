@@ -4112,6 +4112,36 @@ export class DiagramEditor {
   }
 
   /**
+   * From now on, for each frame of the screen that shows a frame around cards and the bar over a
+   * selected card: the buttons on that frame the bar lies over, by their names; '' for none.
+   */
+  async barOverFrames(): Promise<() => Promise<string[]>> {
+    const frames = await this.canvas.evaluateHandle((canvas) => {
+      const seen: string[] = []
+      const visible = (element: Element) => element.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+      const painted = new MessageChannel()
+      painted.port1.onmessage = () => {
+        const bar = document.querySelector('[role="toolbar"][aria-label="Selected card"]')
+        const buttons = [...canvas.querySelectorAll('[data-testid="card-group"] button')].filter(visible)
+        if (!bar || !visible(bar) || buttons.length === 0) return
+        const lies = bar.getBoundingClientRect()
+        const under = buttons.filter((button) => {
+          const { left, right, top, bottom } = button.getBoundingClientRect()
+          return Math.min(right, lies.right) > Math.max(left, lies.left) && Math.min(bottom, lies.bottom) > Math.max(top, lies.top)
+        })
+        seen.push(under.map((button) => button.getAttribute('aria-label')).join(', '))
+      }
+      const each = () => {
+        painted.port2.postMessage(undefined)
+        requestAnimationFrame(each)
+      }
+      requestAnimationFrame(each)
+      return seen
+    })
+    return () => frames.jsonValue()
+  }
+
+  /**
    * Where the line labels on the screen lie wrong, in words; empty when all is well (#69), those
    * of the lines to the opened box's frame too (#72). A label shown lies on no other label shown and on no letter of a card's name (its text, a
    * Range over each name, line by line), by more than 4 px², and is not cut by the canvas's edge.

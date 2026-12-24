@@ -100,3 +100,21 @@ test('J77 The bar over a card in a frame lies over none of the frame\'s buttons:
   await expect(page.getByRole('form', { name: 'Edit the group' })).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
+
+test('J77 A frame that comes around a card under the bar over it: the bar is off the frame\'s buttons before they are seen', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Box', 'Mail')
+  await editor.move('Mail', { x: 0, y: 200 })
+  for (let press = 0; press < 3; press++) await page.getByRole('button', { name: 'Zoom out' }).click()
+  await editor.element('Mail').click()
+  await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
+  // The bar stood over the frame's new name until it was next looked after: the second press of a
+  // double click there went to its "Open". What a frame shows is read once that is painted.
+  const seen = await editor.barOverFrames()
+  await editor.groupCards(['Mail'], 'jobs')
+  await expect.poll(async () => (await seen()).length).toBeGreaterThan(30)
+  expect((await seen()).filter((under) => under !== '')).toEqual([])
+  await editor.group('jobs').getByRole('button', { name: 'Group jobs', exact: true }).dblclick()
+  await expect(page.getByRole('form', { name: 'Edit the group' })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

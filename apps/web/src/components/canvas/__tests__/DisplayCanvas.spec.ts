@@ -36,7 +36,7 @@ const card = (id: string): Piece => ({ id: `card:${id}`, of: 'card', thing: id, 
 /** There is no editor around it, and that is said: else Vue warns for each card, with all of them written out each time, and for 600 that was half of the five seconds a test has here. */
 const global = { provide: { [CANVAS_ACTIONS as symbol]: undefined, [CANVAS_FADED as symbol]: undefined } }
 let canvas: ReturnType<typeof mounted> | undefined
-function mounted(pieces: Piece[] = [frame], more: { nodes?: ObjectNode[]; take?: (press: Taking) => Grip | undefined } = {}, slots: { default?: () => VNode } = {}) {
+function mounted(pieces: Piece[] = [frame], more: { nodes?: ObjectNode[]; take?: (press: Taking) => Grip | undefined; onStands?: () => void } = {}, slots: { default?: () => VNode } = {}) {
   const picture = new PagePicture()
   picture.show({ title: '', credits: [], arrowheads: [], pieces })
   return mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2, ...more }, slots, global, attachTo: document.body })
@@ -271,6 +271,20 @@ it('has what keeps its size on the screen as large on a card that is selected la
   await nextTick()
   const zoomOf = (on: string) => canvas!.get<HTMLElement>(on).element.style.getPropertyValue('--zoom')
   expect([zoomOf('.canvas-connect'), zoomOf('.canvas-grips')]).toEqual(['0.5', '0.5'])
+})
+
+it('tells that other things stand on it once they do, in the same turn of the page: what goes beside them is placed before they are seen (J77)', async () => {
+  canvas = mounted([card('a')], { nodes: [node('a'), node('b')], onStands: () => told.push(canvas!.findAll('.canvas-card').length) })
+  const told: number[] = []
+  await nextTick()
+  told.length = 0
+  ;(canvas.props('picture') as PagePicture).show({ title: '', credits: [], arrowheads: [], pieces: [card('a'), card('b')] })
+  await nextTick()
+  expect(told).toEqual([2])
+  // Not with the view: what stands there is the same.
+  canvas.vm.camera = { x: 9, y: 9, zoom: 0.5 }
+  await nextTick()
+  expect(told).toEqual([2])
 })
 
 it('says that places are to come until the last element of a large diagram stands, and nothing of it for a small one it is left for', async () => {

@@ -39,6 +39,8 @@ describe('the bar over a card', () => {
     follow(frame())
     expect(follow(frame(card(), { others: 'bar 90 40' }))).toBe('look')
     expect(follow(frame(card(), { others: 'bar 90 40' }))).toBe('wait')
+    // In a hand that has moved nothing too: a frame may come around it while the button is down.
+    expect(follow(frame(card(), { others: 'bar 90 40 1', held: true }))).toBe('look')
     expect(follow(frame(card(5), { placed: false }))).toBe('wait')
     expect(follow(frame(card(5), { placed: false }))).toBe('look')
     expect(follow(frame(card(5), { placed: false }))).toBe('look')

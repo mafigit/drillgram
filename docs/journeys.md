@@ -2126,7 +2126,8 @@ it, never on it. A step's card stands still from the frame it shows in: it waits
 points at to be in its place (a "Next" pressed at once was missed as the card moved, #92), and
 the bar over "Web Shop" waits for the lines, whose labels it keeps clear of. Where the layout
 engine comes late, on a slow line, the box is lit and the canvas says that it is at work
-(`aria-busy`) until the lines are laid; then the bar and the card show, once and in their places.
+(`aria-busy`) until the lines are laid; then the bar and the card show, once and in their places,
+also where a frame falls between the lines being known and being drawn.
 Where the engine does not load they show at once, and nobody waits longer than 5 s for it. The
 first step selects "Web Shop" and lights it and the bar over it together
 (the magnifier on the card is too small to see with the whole diagram on the screen). Inside,
@@ -5663,6 +5664,8 @@ Test: `apps/web/e2e/j154-one-bar-and-a-labelled-record.spec.ts`
    tool bar; open the quick menu on the canvas.
 2. Fit the view and select "Analytics" with the mouse away from it. Open "More actions" on the bar
    over it and choose "Colour…". Open "Keyboard shortcuts".
+3. On a diagram of 54 cards and 66 lines, far out, select a card while the layout engine's file is
+   still on its way. Then, on such a diagram whose lines are laid, select a card.
 
 Expected: History, Comments and Decisions are one group "Record", each with its word beside its
 icon at this width. The Arrange button's word keeps 4 px from its icon. The hints pill shows in
@@ -5672,7 +5675,10 @@ system": a sentence, not Title Case. The "has parts" badge is in the ink of the 
 A selected card has one bar of tools, the one over it: its own chip hides while the mouse is away.
 That bar's More menu holds "Duplicate" and "Colour…" and three labelled groups, "This card", "The
 model" and "The record" (with "Record decision"); "Colour…" opens the swatches, each 16 px or more.
-The list of shortcuts says "Duplicate the selection" for Ctrl+D.
+The list of shortcuts says "Duplicate the selection" for Ctrl+D. Where the lines are still to come the
+bar waits for them, and the canvas is busy (`aria-busy`), until every line is drawn as it was laid,
+however many: it shows once and in its place. The lines of a selected card light up in the frame it is
+selected in, however many others fade; the bar does not wait for those.
 
 ## J155 The keyboard reaches the tools
 

@@ -4,7 +4,7 @@ import { effectScope, nextTick, shallowRef } from 'vue'
 import type { EffectScope } from 'vue'
 import { PIECE, useInPieces } from '../inPieces'
 
-type Card = { id: string; at: number; selected?: boolean }
+type Card = { id: string; at: number; selected?: boolean; faded?: boolean }
 const cards = (many: number, at: number): Card[] => Array.from({ length: many }, (_, i) => ({ id: `c${i}`, at }))
 
 describe('a list given to the canvas in pieces', () => {
@@ -29,7 +29,7 @@ describe('a list given to the canvas in pieces', () => {
   }
   const given = (first: Card[], inSight: (card: Card, was: Card) => boolean = () => false) => {
     const list = shallowRef(first)
-    const pieces = scope.run(() => useInPieces(() => list.value, inSight))!
+    const pieces = scope.run(() => useInPieces(() => list.value, { inSight, moved: (card, was) => card.at !== was.at, pressed: (card, was) => card.selected !== was.selected }))!
     /** The cards drawn as they are now. */
     const done = () => pieces.drawn.value.filter((card) => list.value.includes(card)).map(({ id }) => id)
     return { list, ...pieces, done }
@@ -79,6 +79,50 @@ describe('a list given to the canvas in pieces', () => {
     expect(waiting().size).toBe(69)
   })
 
+  it('says what waits: where things in sight stand, or no more than how they look or what is out of sight', async () => {
+    const { list, waits, waiting } = given(cards(100, 0), () => true)
+    expect(waits.value).toBe('nothing')
+    // 40 stand elsewhere and all fade.
+    list.value = list.value.map((card, i) => ({ ...card, faded: true, ...(i < 40 && { at: 1 }) }))
+    await nextTick()
+    for (const [left, what] of [[100, 'places'], [70, 'places'], [40, 'some'], [10, 'some'], [0, 'nothing']] as const) {
+      expect([waiting().size, waits.value]).toEqual([left, what])
+      frame()
+    }
+    // Little that changes waits not at all.
+    list.value = list.value.map((card, i) => (i < PIECE ? { ...card, at: 2 } : card))
+    await nextTick()
+    expect(waits.value).toBe('nothing')
+  })
+
+  it('says so of what waits already and stands elsewhere only then, and no longer where it is back', async () => {
+    const { list, waits } = given(cards(100, 0), ({ id }) => id === 'c50')
+    list.value = list.value.map((card) => ({ ...card, faded: true }))
+    await nextTick()
+    expect(waits.value).toBe('some')
+    const at = (at: number) => list.value.map((card) => (card.id === 'c50' ? { ...card, at } : card))
+    list.value = at(1)
+    await nextTick()
+    expect(waits.value).toBe('places')
+    list.value = at(0)
+    await nextTick()
+    expect(waits.value).toBe('some')
+    list.value = list.value.map((card) => (card.id === 'c99' ? { ...card, at: 1 } : card))
+    await nextTick()
+    expect(waits.value).toBe('some')
+  })
+
+  it('has what answers a press not wait for the rest, unless that is much itself', async () => {
+    const { list, done } = given(cards(100, 0))
+    list.value = list.value.map((card, i) => ({ ...card, faded: true, ...(i >= 97 && { selected: true }) }))
+    await nextTick()
+    expect(done()).toEqual(['c97', 'c98', 'c99'])
+    const all = given(cards(100, 0))
+    all.list.value = all.list.value.map((card) => ({ ...card, selected: true }))
+    await nextTick()
+    expect(all.done()).toEqual([])
+  })
+
   it('has nothing wait that the canvas said itself, however much', async () => {
     const { list, drawn, said } = given(cards(100, 0))
     const now = cards(100, 1)
@@ -111,7 +155,7 @@ describe('a list given to the canvas in pieces', () => {
     const change = fc.record({ from: fc.nat(150), many: fc.nat(150), gone: fc.nat(20), frames: fc.nat(3) })
     await fc.assert(
       fc.asyncProperty(fc.array(change, { maxLength: 6 }), async (changes) => {
-        const { list, drawn } = given(cards(150, 0))
+        const { list, drawn, waiting, waits } = given(cards(150, 0), ({ id }) => Number(id.slice(1)) % 3 === 0)
         for (const [turn, { from, many, gone, frames: some }] of changes.entries()) {
           list.value = list.value.slice(gone).map((card, i) => (i >= from && i < from + many ? { ...card, at: turn + 1 } : card))
           await nextTick()
@@ -120,9 +164,11 @@ describe('a list given to the canvas in pieces', () => {
         }
         for (let i = 0; frames.size > 0; i++) {
           expect(i).toBeLessThan(10)
+          expect(waiting().size > 0).toBe(waits.value !== 'nothing')
           frame()
         }
         expect(drawn.value.every((card, i) => card === list.value[i])).toBe(true)
+        expect(waits.value).toBe('nothing')
       }),
     )
   })

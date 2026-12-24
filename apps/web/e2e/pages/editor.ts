@@ -100,6 +100,29 @@ export class DiagramEditor {
     return this.page.evaluate(() => (window as unknown as { tourCardPlaces: string[] }).tourCardPlaces)
   }
 
+  /** Notes from now on each place the bar over the selected card stands at, frame by frame: read them with `cardBarPlaces`. */
+  async watchCardBar(): Promise<void> {
+    await this.page.evaluate(() => {
+      const places: string[] = []
+      ;(window as unknown as { cardBarPlaces: string[] }).cardBarPlaces = places
+      const note = () => {
+        const bar = document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Selected card"]')
+        if (bar?.checkVisibility({ visibilityProperty: true })) {
+          const { x, y } = bar.getBoundingClientRect()
+          const place = `${Math.round(x)},${Math.round(y)}`
+          if (places.at(-1) !== place) places.push(place)
+        }
+        requestAnimationFrame(note)
+      }
+      requestAnimationFrame(note)
+    })
+  }
+
+  /** The places the bar over the selected card stood at since `watchCardBar`, in their order. */
+  async cardBarPlaces(): Promise<string[]> {
+    return this.page.evaluate(() => (window as unknown as { cardBarPlaces: string[] }).cardBarPlaces)
+  }
+
   /** Press a button of the tour's card: "Next", "Back", "Start the tour". */
   async tourPress(name: string): Promise<void> {
     await this.tour.getByRole('button', { name, exact: true }).click()

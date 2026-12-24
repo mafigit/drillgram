@@ -1,5 +1,10 @@
-import type { Locator } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
+import { PAINTED } from './support/asked.ts'
+import { TODAYS_CANVAS } from './support/canvas.ts'
+import { cardAt, largeDiagram } from './support/largeDiagram.ts'
+import { holdEngine } from './support/lateEngine.ts'
 
 /** What a control shows on the screen in words: text hidden from sight (kept for its width) is not said. */
 const shownWords = (control: Locator) => control.evaluate((element: HTMLElement) => element.innerText.replace(/\s+/g, ' ').trim())
@@ -81,5 +86,71 @@ test('J154 The header says History, Comments and Decisions as one record; a card
   // The keys say what Ctrl+D does: it duplicates.
   await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
   await expect(page.getByRole('list', { name: 'Keyboard shortcuts' })).toContainText('Duplicate the selection')
+  expect(consoleErrors).toEqual([])
+})
+
+/** 54 cards in rows, on a workspace of their own, far out: more lines than a canvas draws in one go (canvas/inPieces.ts). */
+async function openManyLines(page: Page, editor: DiagramEditor): Promise<void> {
+  const { name, workspace } = JSON.parse(largeDiagram(6, 9, { around: true })) as { name: string; workspace: { views: { connections: string[] }[] } }
+  await editor.open()
+  const from = page.url()
+  await editor.importWorkspace(name, [{ id: 'brought', type: 'change', at: '2026-11-27T09:00:00.000Z', event: { type: 'workspaceBrought', workspace } }])
+  await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
+  await expect(editor.relationships).toHaveCount(workspace.views[0]!.connections.length)
+  await editor.fitToScreen()
+  await editor.expectFarOut()
+}
+/** One in the middle, in sight on any screen: a line to each side, and one around its neighbour. */
+const MIDDLE = cardAt(3, 5)
+
+test('J154 The bar over a card comes once all lines are drawn where they were laid, however many, and the canvas is busy until then', async ({ editor, page, consoleErrors }) => {
+  const letGo = await holdEngine(page)
+  await openManyLines(page, editor)
+  /** How every line runs, as the canvas has it. */
+  const lines = () => editor.canvas.evaluate((canvas, path) => [...canvas.querySelectorAll(path)].map((line) => line.getAttribute('d')).join(), TODAYS_CANVAS.path)
+  // How they run at the moment the canvas is no longer busy, and in the first frame with the bar.
+  await editor.canvas.evaluate((canvas, path) => {
+    const seen: { done?: string; bar?: string } = {}
+    ;(window as unknown as { seen: typeof seen }).seen = seen
+    const lines = () => [...canvas.querySelectorAll(path)].map((line) => line.getAttribute('d')).join()
+    new MutationObserver(() => canvas.getAttribute('aria-busy') === 'false' && (seen.done ??= lines())).observe(canvas, { attributes: true, attributeFilter: ['aria-busy'] })
+    const note = () => {
+      if (document.querySelector('[role="toolbar"][aria-label="Selected card"]')?.checkVisibility({ visibilityProperty: true })) seen.bar ??= lines()
+      else requestAnimationFrame(note)
+    }
+    requestAnimationFrame(note)
+  }, TODAYS_CANVAS.path)
+
+  const straight = await lines()
+  await editor.element(MIDDLE).click()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'true')
+  await expect(editor.selectedCardToolbar).toBeHidden()
+  letGo()
+  await expect(editor.selectedCardToolbar).toBeVisible()
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  const [laid, seen] = [await lines(), await page.evaluate(() => (window as unknown as { seen: { done?: string; bar?: string } }).seen)]
+  expect(laid).not.toBe(straight)
+  // The canvas that paints says so a moment before it has painted them (#105): the bar there is right all the same.
+  if (!PAINTED) expect.soft(seen.done === laid, 'As the canvas is no longer busy every line runs as it was laid').toBe(true)
+  expect.soft(seen.bar === laid, 'As the bar shows every line runs as it was laid').toBe(true)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J154 The lines of a card light up with it, however many others fade', async ({ editor, page, consoleErrors }) => {
+  await openManyLines(page, editor)
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+  // How many are lit in the first frame in which the card is selected.
+  await editor.canvas.evaluate((canvas, selected) => {
+    const note = () => {
+      if (canvas.querySelector(selected)) (window as unknown as { lit: number }).lit = canvas.querySelectorAll('[data-testid=connection-flow]').length
+      else requestAnimationFrame(note)
+    }
+    requestAnimationFrame(note)
+  }, `${TODAYS_CANVAS.card}.${TODAYS_CANVAS.selected}`)
+  await editor.element(MIDDLE).click()
+  await expect(editor.selectedCardToolbar).toBeVisible()
+  await expect(editor.canvas.getByTestId('connection-flow')).toHaveCount(3)
+  expect(await page.evaluate(() => (window as unknown as { lit: number }).lit)).toBe(3)
   expect(consoleErrors).toEqual([])
 })

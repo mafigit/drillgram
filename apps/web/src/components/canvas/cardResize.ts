@@ -6,8 +6,8 @@ import type { TryOut } from '../../lib/tried'
 import type { CardText } from './cardRoom'
 import type { Box } from './geometry'
 
-// Resizing a card by hand (J68): what size a pull on a corner or a side may take (ObjectNode.vue),
-// and where the card comes to lie when it is let go (DiagramEditor.vue, and the tool pull_box).
+// Resizing a card by hand (J68): what size a pull on a corner or a side may take, and where
+// the card comes to lie when it is let go (DiagramEditor.vue, and the tool pull_box).
 
 /** The least a card is made by hand: room for a short name and its kind. */
 export const SMALLEST: Size = { width: 100, height: 60 }

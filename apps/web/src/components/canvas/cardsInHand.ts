@@ -3,7 +3,7 @@ import type { CanvasCore, CardsHeld, ClientMeasure, PictureHeld, PictureWhileHel
 import type { View } from './fit'
 import { moved } from './gesture'
 
-// Cards in a hand on the canvas that paints a picture (PaintedCanvas.vue, #119): from a press on a card
+// Cards in a hand (PaintedCanvas.vue, #119): from a press on a card
 // to where it is let go. The core works out where the cards are shown and where they land
 // (`core.sessions.drag`, `drop`) and what of the picture is otherwise meanwhile (`core.pictures.held`);
 // here is when it is asked: once a frame, for where the hand is then. Points come in px of the canvas,

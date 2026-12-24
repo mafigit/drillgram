@@ -3,7 +3,7 @@ import fc from 'fast-check'
 import { cardFormRoom, placeForm, placeLineForm, runsAcross, seenAt, toolsBelow } from '../formPlace'
 import type { Box } from '../geometry'
 
-// The form for a line's label (ConnectionEdge.vue): beside the line, past the cards at its ends,
+// The form for a line's label (LineForm.vue): beside the line, past the cards at its ends,
 // on the canvas, and under none of the panels that float over it (F10).
 
 const ROOM = { width: 1280, height: 672 }

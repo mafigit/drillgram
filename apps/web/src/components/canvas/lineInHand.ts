@@ -4,7 +4,7 @@ import type { HandCanvas, HandCore } from './cardsInHand'
 import { moved } from './gesture'
 import type { Grip } from './grip'
 
-// A line in a hand on the canvas that paints a picture (PaintedCanvas.vue, #119): from a press on a
+// A line in a hand (PaintedCanvas.vue, #119): from a press on a
 // card's handle to where it is let go. Which card takes its end, and what it makes there, the core says
 // (`core.sessions.connect`, `connected`); here is when it is asked: with every move, as a step costs what
 // is near the hand, and with every frame while the view goes along at the edge. Points come in px of the

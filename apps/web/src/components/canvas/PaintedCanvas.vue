@@ -12,11 +12,10 @@ import { CoreView, iconsNamed } from './coreView'
 import type { IconsKnown } from './coreView'
 import DisplayCanvas from './DisplayCanvas.vue'
 import DragMarks from './DragMarks.vue'
-import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editorCanvas'
+import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven, Waits } from './editorCanvas'
 import type { Grip, Taking } from './grip'
 import { handleToRead } from './handles'
 import { InFrames } from './inFrames'
-import type { Waits } from './inPieces'
 import { ItemInHand } from './itemInHand'
 import LineForm from './LineForm.vue'
 import { LineInHand, handLine } from './lineInHand'
@@ -29,7 +28,7 @@ import { SizeInHand } from './sizeInHand'
 import type { SizeCanvas, SizeHeld } from './sizeInHand'
 import { ViewPicture } from './viewPicture'
 
-// The canvas that paints its picture itself, as the editor has it (editorCanvas.ts, #119):
+// The canvas, as the editor has it (editorCanvas.ts, #119): it paints its picture itself.
 // DisplayCanvas.vue shows the picture and moves the view; here is who makes the picture and what a
 // hand does to it. The page draws until the core for a canvas is there (lib/onCanvas.ts); then the
 // core keeps the picture of what is seen (coreView.ts), works out what is shown while cards are held
@@ -356,13 +355,13 @@ const written = computed((): InstanceType<typeof CardInPlace>['$props'] | undefi
 watch(written, (now) => now ?? (writing.value = undefined))
 function onPick(on: CanvasPick) {
   if (on.thing !== undefined && (on.twice === 'rename' || on.twice === 'write')) writing.value = { id: on.thing, what: on.twice === 'rename' ? 'name' : 'text' }
-  // The form of a line the editor opens by itself, on either canvas.
+  // The form of a line the editor opens by itself.
   else if (on.of !== 'line') emit('pick', on)
 }
 
 /** The line whose form is open, along what is painted of it. */
 const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefined => {
-  const edge = props.edges.find(({ data }) => data?.labelling)
+  const edge = props.edges.find(({ labelling }) => labelling)
   const piece = edge && canvas.value?.things.find(({ of, thing }) => of === 'line' && thing === edge.id)
   const course = piece?.items.find((item) => item.type === 'path')
   if (!edge || !course) return undefined

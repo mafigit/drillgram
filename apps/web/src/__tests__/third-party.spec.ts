@@ -9,9 +9,9 @@ const require = createRequire(import.meta.url)
 describe('the package a file of the build comes from', () => {
   it('is the one pnpm keeps it in, scoped or not, whatever Vite adds to the address', () => {
     expect(packageOf('/w/node_modules/.pnpm/vue@3.5.44/node_modules/vue/dist/vue.runtime.esm-bundler.js')).toEqual({ name: 'vue', dir: '/w/node_modules/.pnpm/vue@3.5.44/node_modules/vue' })
-    expect(packageOf('\0/w/node_modules/.pnpm/@xyflow+vue@2.0.3/node_modules/@xyflow/vue/dist/index.mjs?commonjs-proxy')).toEqual({
-      name: '@xyflow/vue',
-      dir: '/w/node_modules/.pnpm/@xyflow+vue@2.0.3/node_modules/@xyflow/vue',
+    expect(packageOf('\0/w/node_modules/.pnpm/@vueuse+core@14.0.0/node_modules/@vueuse/core/dist/index.js?commonjs-proxy')).toEqual({
+      name: '@vueuse/core',
+      dir: '/w/node_modules/.pnpm/@vueuse+core@14.0.0/node_modules/@vueuse/core',
     })
   })
 

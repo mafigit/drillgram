@@ -1,13 +1,11 @@
 import { computed, inject, provide } from 'vue'
-import type { Component, InjectionKey, Ref } from 'vue'
+import type { InjectionKey, Ref } from 'vue'
 import type { View } from './fit'
 import { CARD } from './geometry'
 import type { Box } from './geometry'
 
 // The canvas as what stands on it needs it (the zoom buttons, the camera marks): where the camera
-// is, how large the canvas, which cards there are, and how to move the view. That of the canvas that
-// paints its diagram (DisplayCanvas.vue), or Vue Flow's (FlowCanvas.vue), so that neither the controls
-// nor their rules care which one is under them.
+// is, how large the canvas, which cards there are, and how to move the view (DisplayCanvas.vue).
 
 /** A card as the canvas has it. */
 export interface Placed {
@@ -15,8 +13,6 @@ export interface Placed {
   position: { x: number; y: number }
   width?: unknown
   height?: unknown
-  /** As large as it came out on the page. */
-  measured?: { width?: number; height?: number }
   hidden?: boolean
   selected?: boolean
   data?: unknown
@@ -35,13 +31,6 @@ export interface CanvasSurface {
   setViewport(view: View): Promise<unknown>
   /** A point of the diagram in the middle, gliding there for so many ms. */
   setCenter(x: number, y: number, how: { zoom: number; duration: number }): Promise<unknown>
-  /**
-   * The canvas gives the zoom to its styles itself (`--zoom`), only where it is asked for: written on
-   * the canvas at each step of a zoom, it has the browser style all that is in it anew.
-   */
-  ownZoom?: true
-  /** The canvas's own panel at its edge, where it has one (CanvasPanel.vue). */
-  panel?: Component
   zoomIn(): Promise<unknown>
   zoomOut(): Promise<unknown>
   /** Cards shown large (the tour's). */

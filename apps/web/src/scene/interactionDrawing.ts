@@ -2,8 +2,7 @@ import type { InteractionLayout } from '@drillgram/model'
 import type { DisplayItem, Look, Measure } from './display'
 import { MONO } from './text'
 
-// What a UML sequence diagram (J107) adds to the picture (drawing.ts), as the canvas draws it
-// (canvas/InteractionLayer.vue): the combined fragments with their operators and guards, the
+// What a UML sequence diagram (J107) adds to the picture (drawing.ts): the combined fragments with their operators and guards, the
 // activations, the cross of a destroyed lifeline, SysML v2's event occurrences on their lifelines. The lifelines and the messages are drawn as
 // a flow's sequence is (J97): the scene's lifelines and connectors.
 

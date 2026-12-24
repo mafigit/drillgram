@@ -6,11 +6,10 @@ import { moved } from './gesture'
 import type { Grip } from './grip'
 
 // A message of a sequence diagram dragged to another row (J107), or a message or a state change of a
-// timing diagram to another time (J115), on the canvas that paints a picture (PaintedCanvas.vue): from
+// timing diagram to another time (J115) (PaintedCanvas.vue): from
 // the press on it to where it is let go. Which way it goes and where it lands the core says
 // (`core.sessions.dragItem`, `dropItem`); here is when it is asked: once a frame, for where the hand is
-// then. Points come in px of the canvas, and are the core's in px of the diagram. On Vue Flow's canvas
-// its layers do this (InteractionLayer.vue, TimingLayer.vue).
+// then. Points come in px of the canvas, and are the core's in px of the diagram.
 
 /** The canvas it is dragged on. */
 export interface ItemCanvas extends Pick<HandCanvas, 'core' | 'gone' | 'camera' | 'refuse' | 'nextFrame' | 'now'> {

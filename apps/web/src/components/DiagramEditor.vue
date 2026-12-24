@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeMount, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onScopeDispose, provide, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { until, useElementSize, useEventListener, useMediaQuery, useRafFn, useResizeObserver, watchDebounced } from '@vueuse/core'
 import {
@@ -41,11 +41,9 @@ import {
   CheckIcon,
   ShapesIcon,
 } from '@lucide/vue'
-import type { MarkerType } from '@xyflow/vue'
-import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
+import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuSeparator } from 'reka-ui'
 import {
   ELEMENT_KINDS,
-  FRAME,
   ROOT_VIEW_ID,
   NOTATION_LABEL,
   VIEW_NOTATIONS,
@@ -75,7 +73,6 @@ import {
   opensOntoInteraction,
   viewOfInteraction,
   cardsWithin,
-  frameBoxes,
   stickyNotes,
   framesWithin,
   flowSequence,
@@ -143,9 +140,9 @@ import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
 import CanvasPanel from './canvas/CanvasPanel.vue'
 import { MIN_ZOOM, MIN_ZOOM_NARROW } from './canvas/fit'
-import { Canvas, layers, Minimap, painted } from '@/components/canvas/whichCanvas'
+import CanvasMinimap from '@/components/canvas/CanvasMinimap.vue'
+import PaintedCanvas from '@/components/canvas/PaintedCanvas.vue'
 import { namedInteractions } from './canvas/interactionNodes'
-import { iconUrl } from '../composables/useTechIcons'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -181,10 +178,9 @@ import TagForm from './TagForm.vue'
 import { useTagLens } from '../composables/useTagLens'
 import { hiddenOf, tagColour } from '../scene/reader'
 import { linesOfView } from '../scene/lines'
-import type { Piece } from '../scene/picture'
 import { cardsOfView } from '../scene/cards'
 import { boundaryLinesOf, frameLinesOf, frameRouteRequestOf, outsideOf } from '../scene/frameLines'
-import { boundaryOf, courseOf as courseAlong, enclosureOf, framedOf, groupFramesOf, linesInside as linesInsideOf, tethersOf } from '../scene/frames'
+import { boundaryOf, enclosureOf, framedOf, groupFramesOf } from '../scene/frames'
 import { useHints } from '../composables/useHints'
 import { useBreadcrumbRoom } from '../composables/useBreadcrumbRoom'
 import { elementKey, holdHints } from '../lib/holdHints'
@@ -215,8 +211,6 @@ import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import InteractionPanel from './InteractionPanel.vue'
 import type { ShownFragment, ShownMessage } from './InteractionPanel.vue'
-import type { InteractionItem } from './canvas/InteractionLayer.vue'
-import type { TimingItem } from './canvas/TimingLayer.vue'
 import TimingPanel from './TimingPanel.vue'
 import type { ShownConstraint, ShownStateChange } from './TimingPanel.vue'
 import type { InteractionNotation } from '@drillgram/model'
@@ -247,39 +241,33 @@ import { resizedCard } from './canvas/cardResize'
 import { keyPressed, pressOf } from './canvas/keys'
 import type { KeyDeed } from './canvas/keys'
 import { deletionOf, deletionTitle, itemRemoval, removalOf } from './canvas/deletion'
+import type { InteractionItem, TimingItem } from './canvas/deletion'
 import { FLOATS, placeFloating } from './canvas/floating'
 import type { Floating } from './canvas/floating'
 import { cardFormRoom, floatingPanels } from './canvas/formPlace'
 import { follower } from './canvas/barFollow'
 import { barTakesRow, placeBar, placeInRow, toolbarLeft } from './canvas/barPlace'
 import { minimapOf } from './canvas/camera'
-import type { Waits } from './canvas/inPieces'
 import { labelBoxesOf } from './canvas/labelBoxes'
 import { focusOf, leavingWith as leavingWithOf, movingWith } from './canvas/selectionFocus'
 import type { Box } from './canvas/geometry'
-import { joins, routePath } from './canvas/routePath'
-import { frameEdges, framesOff, routeWithClearLabels } from './canvas/routeLabels'
+import { joins } from './canvas/routePath'
+import { framesOff, routeWithClearLabels } from './canvas/routeLabels'
 import { LINES_STOP, enterLines } from './canvas/lineFocus'
-import BoxFrameMenu from './canvas/BoxFrameMenu.vue'
-import DragMarks from './canvas/DragMarks.vue'
-import FrameTools from './canvas/FrameTools.vue'
-import type { CanvasMoves, CanvasPick, CanvasSeen, CanvasTold, IconTold } from './canvas/editorCanvas'
+import type { CanvasMoves, CanvasPick, CanvasSeen, CanvasTold, IconTold, Waits } from './canvas/editorCanvas'
 import { CAMERA_SELECTOR, CANVAS_SELECTOR, CARD_SELECTOR, LABEL_SELECTOR, LINE_SELECTOR, LIT_LABEL_SELECTOR, cardOf, otherNames } from './canvas/things'
 import { useCanvasKeys } from './canvas/useCanvasKeys'
-import { LINE_DASHES } from './canvas/lineStyles'
 import { movedWords } from './canvas/movedWords'
 import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
 import { bringDiagram as bringDiagramOf, bringDrawio as bringDrawioOf, bringExcalidraw as bringExcalidrawOf, bringPlantUml as bringPlantUmlOf, bringSysml as bringSysmlOf, bringXmi as bringXmiOf } from '../session/imports'
 import { connectTargets as connectTargetsOf, lineDrawn } from '../session/connect'
-import { cardUnderNote, draggedCards, droppedCards, linedUp, notesAlong, resizing, sameSizes } from '../session/drag'
-import type { Held, Placed, Resizing } from '../session/drag'
+import { cardUnderNote, droppedCards, notesAlong } from '../session/drag'
+import type { Held, Placed } from '../session/drag'
 import type { Importing } from '../session/imports'
-import { itemMoved } from '../session/itemDrag'
-import type { DraggedItem } from '../session/itemDrag'
 import type { Readers } from '../session/readers'
-import { SNAP_GRID, copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
+import { copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
 import type { Opened } from '../session/places'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
@@ -299,10 +287,7 @@ import type { Shape } from './canvas/kinds'
 import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
 import { labelSize, textWidth } from './canvas/labelSize'
-import { LEGIBLE_LABEL, LIT_LABEL, boxOfPlace, farLabels, litLabels, outOfTheWay, pointedLabel } from './canvas/farLabels'
-import type { FarLabel, FarLabelInput } from './canvas/farLabels'
-import { boundaryNameAt, boundaryNameBox, clearOf, groupNameAt, groupNameBox, type GrownGroupName } from './canvas/frameNames'
-import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_DRAG, CANVAS_FADED, CANVAS_FAR_LABELS, CANVAS_FRAME_ACTIONS, CANVAS_LIT_LABELS, CANVAS_POINTED_LABELS, CANVAS_HINTS, CANVAS_NOTE_TARGET, CANVAS_STEREOTYPES } from './canvas/types'
+import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_FRAME_ACTIONS, CANVAS_HINTS, CANVAS_STEREOTYPES } from './canvas/types'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
 import { useLaying } from '../composables/useLaying'
@@ -634,14 +619,7 @@ function removeInteractionItem() {
   interactionSelected.value = undefined
   dispatch(itemRemoval(viewId.value, item))
 }
-/** A message dragged to another row, a state change or a message to another time. */
-function moveItem(item: DraggedItem, lands: number) {
-  const moved = itemMoved(opened(), item, lands)
-  if ('refused' in moved) showError(moved.refused)
-  else dispatch(moved.event)
-}
 const interactionPanel = ref<InstanceType<typeof InteractionPanel>>()
-const lifelineNames = computed(() => Object.fromEntries(workspace.value.model.objects.map((o) => [o.id, o.name])))
 const shownLifelines = computed(() => (viewInteraction.value?.lifelines ?? []).map((l) => ({ id: l.object, name: objectName(l.object) })))
 const shownMessages = computed<ShownMessage[]>(() => {
   const interaction = viewInteraction.value
@@ -919,8 +897,6 @@ async function focusCard(id: string) {
 // Opening a box and going back up (WCAG 2.4.3): the keyboard goes on from the box's first part (its
 // frame while it is empty), or from the box it came out of; a screen reader hears where it is.
 const whereYouAre = ref('')
-/** The frame of the opened box, which takes the focus while nothing is inside. */
-const openedFrame = ref<HTMLElement>()
 /** Set just before the view changes by opening a box or going up; `at`: the view it leaves. */
 let arriving: { at: string; opened?: { name: string; parts: number }; from?: string } | undefined
 
@@ -935,7 +911,7 @@ function say(words: string) {
   void nextTick(() => (whereYouAre.value = words))
 }
 
-/** Focus what `find` gives once it is drawn and can take it (Vue Flow shows a card once measured), within some frames. */
+/** Focus what `find` gives once it is drawn and can take it, within some frames. */
 async function focusWhenDrawn(find: () => HTMLElement | undefined, frames = 30) {
   for (let turn = 0; turn < frames; turn++) {
     await nextTick()
@@ -956,7 +932,7 @@ watch(viewId, (_now, before) => {
     // Its own parts: the boxes from outside that stand around it are not where the keyboard goes on.
     const isPart = (id: string) => Object.hasOwn(view.value.positions, id) && (framed.value?.isInside(id) ?? true)
     const empty = !Object.keys(view.value.positions).some(isPart)
-    void focusWhenDrawn(() => (empty ? (openedFrame.value ?? document.querySelector<HTMLElement>('.canvas-frame') ?? undefined) : [...document.querySelectorAll<HTMLElement>(CARD_SELECTOR)].find((el) => isPart(el.dataset.id ?? ''))))
+    void focusWhenDrawn(() => (empty ? (document.querySelector<HTMLElement>('.canvas-frame') ?? undefined) : [...document.querySelectorAll<HTMLElement>(CARD_SELECTOR)].find((el) => isPart(el.dataset.id ?? ''))))
     return
   }
   say(`Back on ${title.value}`)
@@ -1766,22 +1742,19 @@ async function typeAheadIntoLabel() {
 }
 
 // A double-click on a connector opens its label as it is, to change it or to delete the
-// connector. The first click makes Vue Flow draw the label again, so the second one can land
+// connector. The first click has the label drawn again, so the second one can land
 // on the canvas behind it: the double-click counts for the connector the first click was on.
 let clickedEdge: { id: string; x: number; y: number; at: number } | undefined
 
 // A line pressed or tapped is chosen: far out its label shows, at
 // 11 px of the screen or more, as one pointed at does (main.css), where nothing can point (#72).
-// A line to the opened box's frame is no line of Vue Flow's: it is chosen here when pressed, and
-// pointed at while the pointer is over it. A card selected, or the canvas pressed, lets it go.
+// So is a line to the opened box's frame. A card selected, or the canvas pressed, lets it go.
 // And a line chosen lets the cards go and an item, with Ctrl or Shift held too: one kind of thing is
 // selected at a time, the one Delete deletes (J190).
 const chosenLine = ref<string>()
-const pointedFrameLine = ref<string>()
 function onLine(id: string, chosen: boolean) {
   if (chosen) {
-    // A rubber band is drawn around cards: the lines between them, which Vue Flow selects with
-    // them, are not chosen.
+    // A rubber band is drawn around cards: the lines between them are not chosen.
     if (!banding) chooseLine(id)
   } else if (chosenLine.value === id) chosenLine.value = undefined
 }
@@ -1803,7 +1776,7 @@ function onBand(drawn: boolean) {
 // the names as a selected card's are. Not a finger, whose tap leaves no pointer behind: a tapped
 // line is chosen. The line under the pointer, or none, as the pointer moves over the canvas.
 const pointedLine = ref<string>()
-/** A line to the frame, on the canvas that paints a picture: by its piece there. */
+/** A line to the frame: by its piece on the canvas. */
 const pointedPick = ref<string>()
 // Nor the line under a pointer that rests where it was as the view moved (CanvasControls.vue
 // `resting`, #78): the browser says the pointer is over a line the view brought under it.
@@ -1814,7 +1787,7 @@ function onCanvasPointerOver(event: PointerEvent) {
   pointedLine.value = line?.getAttribute('data-id') ?? undefined
   pointedPick.value = line?.getAttribute('data-pick') ?? undefined
 }
-watch(viewId, () => (chosenLine.value = pointedFrameLine.value = pointedLine.value = undefined))
+watch(viewId, () => (chosenLine.value = pointedLine.value = undefined))
 
 function onCanvasPointerDown(event: PointerEvent) {
   // A band the browser took away (a cancelled pointer) was never let go: a new press ends it.
@@ -2109,7 +2082,7 @@ function setNotation(value: string) {
 /** The cards that stand where the view puts them (a sequence): none of them is moved, locked or not. */
 let placedCards: ReadonlySet<string> = new Set()
 /** The cards as an action on one of them asks after them (canvas/selectionFocus.ts). */
-const actedOn = () => nodes.value.map((n) => ({ id: n.id, selected: n.selected, draggable: !placedCards.has(n.id), leavable: n.type === 'object' && (n.data as ObjectNode['data']).leavable }))
+const actedOn = () => nodes.value.map((n) => ({ id: n.id, selected: n.selected, draggable: !placedCards.has(n.id), leavable: n.data.leavable }))
 /** The cards "Leave off this view" on this one takes off (J94). */
 const leavingWith = (objectId: string) => leavingWithOf(actedOn(), objectId)
 
@@ -2139,7 +2112,6 @@ const canvasActions: CanvasActions = {
   addConstraint: startAddingConstraint,
   fillObject: (objectId, colour) => frozen.value || dispatch({ type: 'objectFilled', object: objectId, ...(colour && { colour }) }),
   resize: (objectId, box) => resizeCardTo(objectId, box),
-  resizing: resizingCard,
   describe: (objectId, text) => {
     const object = workspace.value.model.objects.find((o) => o.id === objectId)
     if (object) saveEdit(objectId, object.name, { description: text })
@@ -2205,7 +2177,7 @@ const narrow = useNarrow()
 const peopleShown = computed(() => nodes.value.filter((n) => n.data.kind === 'person' && !n.data.uml).map((n) => n.id))
 const selectSeveral = ref(false)
 
-/** The cards where they are drawn: on Vue Flow a hand has them elsewhere in `nodes`. */
+/** The cards where they are drawn: the keys have them elsewhere in `nodes` first. */
 let standing: readonly Standing[] = []
 function rebuildNodes() {
   const selected = new Set(selectNext ?? nodes.value.filter((n) => n.selected).map((n) => n.id))
@@ -2219,37 +2191,23 @@ function rebuildNodes() {
     frozen.value,
   )
   standing = cards.map(({ id, position: { x, y }, width, height, data: { name } }) => ({ id, name, x, y, width, height }))
-  // A card that is what it was stays the very object it was: the canvas draws one anew where it is given
-  // another. One that only stands elsewhere keeps what the canvas measured of it: without it Vue Flow takes
-  // the card for one that has just come, takes its lines away, measures it and draws them all once more.
+  // A card that is what it was stays the very object it was: the canvas goes by it.
   const was = new Map(nodes.value.map((node) => [node.id, node]))
   placedCards = new Set(cards.filter(({ draggable }) => draggable === false).map(({ id }) => id))
-  // Locked with the card, not for all of them at once (FlowCard.vue); the canvas that paints asks for it where it matters.
-  const locked = frozen.value && !painted ? { locked: { why: canvasActions.frozenWhy?.value } } : undefined
-  nodes.value = cards.map(({ id, position, width, height, draggable, zIndex, drawn, data: said }) => {
-    const data: ObjectNode['data'] = { ...said, ...locked }
+  nodes.value = cards.map(({ id, position, width, height, draggable, data }) => {
     const node: ObjectNode = {
       id,
-      type: 'object' as const,
       position,
       ...((draggable === false || frozen.value) && { draggable: false }),
-      // A known size: Vue Flow need not measure the card before it shows it.
       width,
       height,
       selected: selected.has(id),
-      // Vue Flow lifts a selected card by 1000: a sticky note or a port still lies over it.
-      ...(zIndex !== undefined && { zIndex }),
-      ariaLabel: data.name,
-      // Kept as drawn (J181): so marked for what reads the page.
-      ...(drawn && { domAttributes: { 'data-drawn': 'true' } as ObjectNode['domAttributes'] }),
       data,
     }
     const old = was.get(id)
     if (!old) return node
     if (sameData(old.data, data)) node.data = old.data
-    if (sameData({ ...old, measured: undefined, dragging: undefined, resizing: undefined }, node)) return old
-    if (old.width === width && old.height === height) node.measured = old.measured
-    return node
+    return sameData(old, node) ? old : node
   })
 }
 watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, frozen, sequence, interactionLaid, timingLaid], rebuildNodes, { immediate: true })
@@ -2258,14 +2216,8 @@ watch([workspace, viewId, notesHidden, hiddenByTags, perspectiveGroup, frozen, s
 // the object itself is not a card but a frame around its parts, with its name on it, as C4 draws
 // a boundary. It goes around the cards that belong to the object, where they are now, a dragged
 // one included; a card from elsewhere that was added to the diagram stands outside or on it.
-const BOUNDARY_ROOM = FRAME
 /** The object the open diagram is about, when it is drawn as a frame, and what is inside it (scene/frames.ts). */
 const framed = computed(() => framedOf(workspace.value, viewId.value))
-/** What runs between two cards inside the frame, which it goes around too (scene/frames.ts). */
-function linesInside(isInside: (id: string) => boolean, routeOf: (link: (typeof links.value)[number]) => { route: readonly Point[]; labelAt?: Point } | undefined): Box[] {
-  return linesInsideOf(links.value, isInside, routeOf, labelSize)
-}
-
 /** The opened box has no part here yet, whatever stands around it: its frame says so (J3). */
 const frameEmpty = computed(() => {
   const inside = framed.value?.isInside
@@ -2322,15 +2274,6 @@ function showEnclosing(shown: boolean) {
 // and the frames that stand in it (J79, `frameBoxes`). An outer frame first, so that it is drawn
 // under those in it.
 const groupFrames = computed(() => groupFramesOf(view.value, Object.fromEntries(cardBoxes.value), noteIds.value))
-
-// Sticky notes (J69): a note dropped on a card sticks there and goes where the card goes. A
-// dashed line runs from it to that card, under the cards, where they are now (a dragged one too).
-const tethers = computed(() => (notesHidden.value ? [] : tethersOf(workspace.value, viewId.value, cardBoxes.value, links.value, drawnRoutes.value)))
-
-/** The points a connector runs through, from the outline of one card to the other's (scene/frames.ts). */
-function courseOf(link: { id: string; from: string; to: string }, from: Box, to: Box): Point[] {
-  return courseAlong(link, from, to, routes.value, (id) => nodes.value.find((node) => node.id === id)?.data.shape)
-}
 
 /** The form that puts the selected cards in a frame is open (the toolbar's "Group"). */
 const grouping = ref(false)
@@ -2478,54 +2421,15 @@ function arrangeContext(): ArrangeContext {
 const engine = useLayoutEngine()
 /** The card being dragged and the place it would land on now. */
 const drag = ref<Placed>()
-provide(CANVAS_DRAG, drag)
 
-// Lining up: a dragged card moves on the grid (Vue Flow snaps it), so it comes to lie exactly in
-// the column or row of another card without aiming. A guide through the cards shows when it does.
-// Equal distances are marked the same way: the gaps beside the card that are as wide as the next
-// gap along its row or column.
-// Several cards dragged together show them as well, each card of the group against the cards
-// that stay.
-/** The cards dragged together, where the hand has them now; one card alone is `drag`. */
-const groupDrag = ref<Placed[]>()
-const hints = computed(() => {
-  if (resize.value) return { guides: [], gaps: [], sizes: sameSizes(opened(), resize.value) }
-  return { ...linedUp(view.value, drag.value ? [drag.value] : (groupDrag.value ?? [])), sizes: [] }
-})
-
-// Resizing (J68): while a card is resized, a size that is the same as that of a card nearby is
-// marked across both, as a gap is while dragging. Only a size being changed counts: one that
-// has changed since the card was taken hold of.
-const resize = ref<Resizing>()
-function resizingCard(objectId: string, box: (Point & Size) | undefined) {
-  resize.value = box && resizing(view.value, objectId, box, resize.value)
-}
 /** The free place on the grid nearest to a wanted one, for a card that is not on the diagram yet. */
 function freePlaceNear(wanted: Point, size: Size = CARD, alsoTaken: readonly Box[] = []): Point {
   return freePlaceNearOf(opened(), engine.value, wanted, size, alsoTaken)
 }
 
-/** The card a dragged sticky note is over: let go, the note sticks on it. */
-const noteOver = ref<string>()
-provide(CANVAS_NOTE_TARGET, noteOver)
-
 const isNoteCard = (id: string) => noteIds.value.has(id)
 /** The sticky notes of the workspace: they make no frame of a group larger (J69). */
 const noteIds = computed(() => stickyNotes(workspace.value))
-
-function onHeld(card: string, held: Held[]) {
-  const shown = draggedCards(arrangeContext(), card, held)
-  // A lifeline's head (J107) goes to a column when it is let go: no place on the grid to show.
-  if (!shown) return
-  // A new list, where only the notes are new: Vue Flow takes a list, not a change inside one.
-  const along = notesAlong(view.value, held)
-  if (along.size > 0) nodes.value = nodes.value.map((other) => (along.has(other.id) ? { ...other, position: along.get(other.id)! } : other))
-  noteOver.value = shown.over
-  groupDrag.value = shown.several
-  // The same place as before changes nothing: the connectors need no new routes.
-  const [before, now] = [drag.value, shown.one]
-  if (before?.id !== now?.id || before?.place.x !== now?.place.x || before?.place.y !== now?.place.y) drag.value = now
-}
 
 /** Says where cards went that stood at `before`, once they are drawn there; `told`: an error card says why one stayed. */
 function sayMoved(before: ReadonlyMap<string, Point>, told = false) {
@@ -2536,15 +2440,9 @@ function sayMoved(before: ReadonlyMap<string, Point>, told = false) {
 }
 const standingOf = (ids: ReadonlySet<string>) => new Map(standing.filter(({ id }) => ids.has(id)).map(({ id, x, y }) => [id, { x, y }]))
 
-function onDropped(held: Held[]) {
-  const before = standingOf(new Set(held.map(({ id }) => id)))
-  sayMoved(before, letGo(held))
-}
 /** Cards are let go: whether an error card says why they stay. */
 function letGo(held: Held[]): boolean {
   drag.value = undefined
-  groupDrag.value = undefined
-  noteOver.value = undefined
   const { event, refused } = droppedCards(arrangeContext(), held, { interaction: interactionLaid.value, timing: timingLaid.value })
   if (event) dispatch(event)
   else if (refused) showError(refused)
@@ -2584,8 +2482,7 @@ function resizeCardTo(objectId: string, box: Point & Size) {
   const { event, refused } = resizedCard(opened(), objectId, box, cardFits, store.tried)
   if (event) dispatch(event)
   else if (refused && !frozen.value) showError(refused)
-  // Also when nothing changed in the model: the card goes back to its size. After Vue Flow's own
-  // last change of the resize, which comes after this one.
+  // Also when nothing changed in the model: the card goes back to its size.
   void nextTick(rebuildNodes)
 }
 
@@ -2923,7 +2820,7 @@ const { laid: frameLaidInBackground, laying: layingFrameLines } = useLaying(() =
  */
 const linesToCome = computed(() => layingLines.value || layingFrameLines.value || (layoutEngineOnItsWay.value && links.value.length + frameLinks.value.length > 0))
 
-/** What the canvas has still to draw of what it was given (canvas/inPieces.ts). */
+/** What the canvas has still to draw of what it was given (`CanvasTold.waits`). */
 const canvasWaits = ref<Waits>('nothing')
 /**
  * Whether lines that were to come are still to be drawn, for who measures them in the page; the canvas is
@@ -2979,28 +2876,18 @@ watch(framePortPlaces, (places) => {
     changed = true
     return { ...node, position: { ...place.at }, data: { ...node.data, portSide: place.side } }
   })
-  // A new list, where only the ports are new: Vue Flow takes a list, not a change inside one.
+  // A new list, where only the ports are new.
   if (changed) nodes.value = next
 }, { immediate: true })
-
-
 
 /** Where the labels of the lines are drawn, the lines to the frame's too: a fit shows them whole (J13). */
 const labelBoxes = computed<Box[]>(() =>
   labelBoxesOf({ interaction: interactionLaid.value, timing: timingLaid.value, sequence: sequence.value, lines: links.value, routes: routes.value, frameLines: boundaryLinks.value, labelSize }),
 )
 
-// Zoomed out, the lines' labels drawn larger, at 10 px of the screen or more, saying their words
-// without the technology, each where it has room (farLabels.ts, #77); one without room waits as
-// ever. The size comes in steps from the zoom (CanvasControls.vue), so this is worked out again
-// only at a step, or when the diagram changes.
-// Not on a flow or a communication: their labels are the diagram and always show, at their own
-// size, which Arrange leaves room for beside the steps and the frame (J13, J42).
-const labelFont = ref(12)
 /**
- * The part of the diagram on the canvas while not all of it is (CanvasControls.vue, #78): far
- * labels are placed in it, the view's, a selected card's and one pointed at, so that none is cut by
- * the canvas's edge or lies under the title or the toolbar. It comes in steps, as the view moves.
+ * The part of the diagram on the canvas while not all of it is (CanvasControls.vue, #78): what the
+ * lines in sight are laid for first. It comes in steps, as the view moves.
  */
 const fitPart = ref<Box>()
 /**
@@ -3013,268 +2900,14 @@ const drawnRoutes = useLinesInSight({
   laid: () => routes.value,
   route: (ask) => routeInBackground('sight', ask),
 })
-/** The panels floating over the canvas, px of the diagram (CanvasControls.vue): far labels keep clear of them, as of the cards they hide. */
-const canvasPanels = ref<Box[]>([])
-const farPlaces = computed(() => farPlacesAt(labelFont.value))
-/** What farLabels.ts places for these lines: each one's words, its line and the engine's place for it; none where one has no route yet. */
-function farInputs(labelled: readonly (typeof links.value)[number][]): FarLabelInput[] | undefined {
-  const { found, around } = routing.value
-  const labels: FarLabelInput[] = []
-  for (const link of labelled) {
-    const drawn = found.get(link.id)
-    if (!drawn || drawn.route.length < 2) return undefined
-    const size = labelSize(link.label!)
-    const middle = routePath(drawn.route)
-    const at = drawn.labelAt ? { x: drawn.labelAt.x + size.width / 2, y: drawn.labelAt.y + size.height / 2 } : { x: middle.labelX, y: middle.labelY }
-    labels.push({ id: link.id, text: link.label!, route: drawn.route, at, keepOff: around.keepOff(link.id) })
-  }
-  return labels
-}
-/**
- * Where far labels may go: what any fit shows, every card and every frame. Not the labels at their
- * own size, which a fit leaves out where some wait (#66): a label placed out there was cut by the
- * canvas's edge (#79).
- */
-const labelRoom = computed<Box>(() => {
-  const shown = [
-    ...Object.entries(view.value.positions).map(([id, at]) => ({ ...at, ...cardSize(view.value, id) })),
-    ...(enclosure.value ? [...groupFrames.value, enclosure.value] : groupFrames.value),
-    ...(boundary.value ? [boundary.value] : []),
-  ]
-  const left = Math.min(...shown.map((box) => box.x))
-  const top = Math.min(...shown.map((box) => box.y))
-  return { x: left, y: top, width: Math.max(...shown.map((box) => box.x + box.width)) - left, height: Math.max(...shown.map((box) => box.y + box.height)) - top }
-})
-// Far out, the opened box's name on its frame is 12 px of the screen or more, as a card's name
-// (#76): grown about its top left, in steps (CanvasControls.vue `nameFont`), with its kind where
-// the frame is wide enough, else the name alone; else it waits, and the view's title says it.
-const nameFont = ref(14)
-const frameName = computed(() => {
-  const frame = boundary.value
-  if (!frame) return undefined
-  const name = { name: frame.name, kind: frame.tag, instances: frame.instances }
-  const at = boundaryNameAt(frame, name, nameFont.value, textWidth)
-  // What labels drawn larger keep off, where it is larger than the layout engine knew it.
-  const box = at && at.scale > 1 ? boundaryNameBox(frame, at.kind ? name : { name: name.name }, textWidth, at.scale) : undefined
-  return { at, box }
-})
-
-// Far out, the names of the frames around cards grow too, as a card's name does (J136), what each
-// frame is with it: each to the largest step up to `groupFont` that lies on nothing, up past its
-// frame's line where the room above its cards is too small (frameNames.ts `groupNameAt`); outer
-// frames first. None near in.
-const groupFont = ref(12)
-// The map from before where nothing changed: a card measured or moved needs no new places for
-// the labels drawn larger (`farObstacles`), which would be worked out again for each new map.
-const grownGroupNames = computed<ReadonlyMap<string, GrownGroupName>>((before) => {
-  const grown = growGroupNames()
-  return before && sameGrown(before, grown) ? before : grown
-})
-function sameGrown(a: ReadonlyMap<string, GrownGroupName>, b: ReadonlyMap<string, GrownGroupName>): boolean {
-  if (a.size !== b.size) return false
-  for (const [id, one] of a) {
-    const other = b.get(id)
-    if (!other || other.font !== one.font || other.top !== one.top) return false
-    if (other.box.x !== one.box.x || other.box.y !== one.box.y || other.box.width !== one.box.width || other.box.height !== one.box.height) return false
-  }
-  return true
-}
-function growGroupNames(): Map<string, GrownGroupName> {
-  const grown = new Map<string, GrownGroupName>()
-  const font = groupFont.value
-  const frames = groupFrames.value
-  if (font <= 12 || frames.length === 0) return grown
-  // The cards where they are now, a dragged one too, as the frames are drawn around them.
-  const cards = nodes.value.map((node) => ({
-    ...node.position,
-    width: typeof node.width === 'number' ? node.width : CARD.width,
-    height: typeof node.height === 'number' ? node.height : CARD.height,
-  }))
-  const names = frames.map((frame) => groupNameBox(frame, { name: frame.name, type: frame.type, icon: frame.style?.icon !== undefined }, textWidth))
-  const opened = boundary.value
-  const otherFrames = [...(opened ? [opened] : []), ...(enclosure.value ? [enclosure.value] : [])]
-  const openedName = opened && (frameName.value?.box ?? boundaryNameBox(opened, { name: opened.name, kind: opened.tag, instances: opened.instances }, textWidth))
-  const lines = [
-    ...links.value.flatMap((link) => {
-      const route = routes.value.get(link.id)?.route
-      return route && route.length > 1 ? [route] : []
-    }),
-    ...boundaryLinks.value.map((link) => link.points),
-  ]
-  // The lines' labels where they stand at their own size: near in, and on a flow or a
-  // communication. Further out they are placed anew, and keep off these names (`farObstacles`).
-  const ownLabels = labelFont.value <= 12 || flowView.value || communicationView.value
-  const labels = ownLabels
-    ? [
-        ...links.value.flatMap((link) => {
-          const at = routes.value.get(link.id)?.labelAt
-          return at && link.label ? [{ ...at, ...labelSize(link.label) }] : []
-        }),
-        ...boundaryLinks.value.flatMap((link) => {
-          if (!link.label) return []
-          const size = labelSize(link.label)
-          return [{ x: link.labelX - size.width / 2, y: link.labelY - size.height / 2, ...size }]
-        }),
-      ]
-    : []
-  frames.forEach((frame, i) => {
-    const boxes = [
-      ...cards,
-      ...labels,
-      ...(openedName ? [openedName] : []),
-      // The names of the frames before it as they are drawn, and of those after it at their own size.
-      ...frames.flatMap((other, j) => (j === i ? [] : [grown.get(other.id)?.box ?? names[j]!])),
-      // Its own line it may cross: its name stands on it then. No other frame's.
-      ...frames.flatMap((other) => (other.id === frame.id ? [] : frameEdges(other))),
-      ...otherFrames.flatMap((other) => frameEdges(other)),
-    ]
-    const at = groupNameAt(frame, { name: frame.name, type: frame.type, icon: frame.style?.icon !== undefined }, font, (box) => clearOf(box, boxes, lines), textWidth)
-    if (at) grown.set(frame.id, at)
-  })
-  return grown
-}
-/** How a frame's name and a cloud's icon are drawn grown (`grownGroupNames`): moved and scaled about their top left, as `groupNameAt` has them. */
-function grownLook(id: string, part: 'name' | 'icon', icon: boolean): Record<string, string> | undefined {
-  const at = grownGroupNames.value.get(id)
-  if (!at) return undefined
-  const scale = at.font / 12
-  const grown = { scale: String(scale), transformOrigin: '0 0' }
-  return part === 'icon' ? { ...grown, top: `${at.top + 2 * scale}px` } : { ...grown, top: `${at.top}px`, left: `${6 + (icon ? 26 : 0) * scale}px` }
-}
-
-/** The id farLabels.ts knows a line to the opened box's frame by: none of a line between cards. */
+/** The id a line to the opened box's frame is known by: none of a line between cards. */
 const frameLabelId = (key: string) => `\u0000frame ${key}`
-/**
- * What farLabels.ts places for the lines to the opened box's frame (#72): as for the others, and
- * each kept off the frame, as the layout engine kept it, where it says what a line outside does.
- */
-function frameInputs(labelled: readonly (typeof boundaryLinks.value)[number][]): FarLabelInput[] {
-  const frame = boundary.value
-  return labelled.map((link) => ({ id: frameLabelId(link.key), text: link.label!, route: link.points, at: { x: link.labelX, y: link.labelY }, keepOff: frame ? [frame] : [] }))
-}
-/**
- * What a label drawn larger keeps off: the cards and the frames' names, as the engine had them,
- * and the opened box's name as it is drawn far out (#76), larger than the engine knew it.
- */
-const farObstacles = computed(() => {
-  const grown = frameName.value?.box
-  const groups = [...grownGroupNames.value.values()].map((name) => name.box)
-  return grown || groups.length > 0 ? [...routing.value.around.obstacles, ...(grown ? [grown] : []), ...groups] : routing.value.around.obstacles
-})
-/**
- * What a label drawn at `font` px of the diagram keeps off: `farObstacles`, and the badges of the
- * boxes with parts, which stand on a card's bottom edge or under its name, half out of the card
- * (main.css `.card-open.has-parts`): 24 px of the screen at the zoom the font is for, `least` px
- * of the screen (#77: "Reserves stock in" lay under the badge of "Order Management").
- */
-function obstaclesFor(font: number, least: number): Box[] {
-  const zoom = least / font
-  const size = Math.min(24 / zoom, 80)
-  const badges = nodes.value.flatMap((node) => {
-    if (!((node.data as { parts?: number } | undefined)?.parts ?? 0) || !Object.hasOwn(view.value.positions, node.id)) return []
-    const card = { ...view.value.positions[node.id]!, ...cardSize(view.value, node.id) }
-    return [{ x: card.x + Math.min(14 / zoom, 46), y: card.y + card.height - size / 2, width: size, height: 1.5 * size }]
-  })
-  // The panels over the canvas hide what lies under them.
-  return [...farObstacles.value, ...badges, ...canvasPanels.value]
-}
 // A chosen line that is drawn no more (undone, deleted, hidden, inside a box opened) is let go, as a
 // card is: brought back it is not selected again, and Delete does not take it (J190).
 watch([links, boundaryLinks], ([lines, frameLines]) => {
   const id = chosenLine.value
   if (id !== undefined && !lines.some((line) => line.id === id) && !frameLines.some((line) => frameLabelId(line.key) === id)) chosenLine.value = undefined
 })
-/** What farLabels.ts places for all the lines, those to the opened box's frame too; none where one has no route yet. */
-const allInputs = computed(() => {
-  const labels = farInputs(links.value.filter((link) => link.label))
-  return labels && [...labels, ...frameInputs(boundaryLinks.value.filter((link) => link.label))]
-})
-/** Where the lines' labels go drawn at `font` px of the diagram, those to the opened box's frame too, and which wait; none near in. */
-function farPlacesAt(font: number) {
-  const labels = allInputs.value
-  if (font <= 12 || !labels?.length || flowView.value || communicationView.value) return undefined
-  const placed = farLabels({ labels, obstacles: obstaclesFor(font, LEGIBLE_LABEL), room: labelRoom.value, font, within: fitPart.value })
-  return placed && { font, ...placed }
-}
-/** The boxes the labels shown far out take, the view's and the selected card's, but those of these lines. */
-function shownBoxesBut(lines: ReadonlySet<string>): Box[] {
-  const [far, lit] = [farShown.value, litPlaced.value]
-  return [
-    ...(far ? [...far.places].flatMap(([id, place]) => (lines.has(id) ? [] : [boxOfPlace(place, far.font)])) : []),
-    ...(lit ? [...lit.places].flatMap(([id, place]) => (lines.has(id) ? [] : [boxOfPlace(place, lit.font)])) : []),
-  ]
-}
-// Far out (below 0.7), the labels of a selected card's lines show at 11 px of the screen or more,
-// with their technology: each where it lies on no card, no name and no other of them, whole or
-// without its technology (#69). They come first: a label of another line in their way waits
-// while the card is selected (`farShown`). One without such room keeps its words where the
-// view's labels have them, where that is clear of them; else it waits, and the bar over the card
-// says it. Not on a flow or a communication, whose labels always show at their own size.
-const litFont = ref(12)
-const litPlaced = computed(() => {
-  const font = litFont.value
-  if (font <= 12 || flowView.value || communicationView.value) return undefined
-  const lit = links.value.filter((link) => link.label && faded.value.flowing.has(link.id))
-  // A line to the opened box's frame, of a selected card outside it (#72).
-  const chosen = new Set(nodes.value.filter((node) => node.selected).map((node) => node.id))
-  const toFrame = boundaryLinks.value.filter((link) => link.label && chosen.has(link.other))
-  const labels = farInputs(lit)
-  if (!labels || labels.length + toFrame.length === 0) return undefined
-  return { font, ...litLabels({ labels: [...labels, ...frameInputs(toFrame)], obstacles: obstaclesFor(font, LIT_LABEL), room: labelRoom.value, font, within: fitPart.value }) }
-})
-/** The labels of the whole view drawn larger far out, but those in the way of a selected card's (`litPlaced`) and those it shows itself. */
-const farShown = computed(() => {
-  const [far, lit] = [farPlaces.value, litPlaced.value]
-  return far && lit ? { ...far, places: outOfTheWay(far, lit) } : far
-})
-/** The selected card's labels far out, and those that wait: with no room of their own, nor their words shown with the view's. */
-const litPlaces = computed(() => {
-  const lit = litPlaced.value
-  const shown = farShown.value?.places
-  return lit && { ...lit, waiting: new Set([...lit.waiting].filter((id) => !shown?.has(id))) }
-})
-/**
- * Far out, the labels of the lines pointed at or chosen (#79): whole, at 11 px of the screen or
- * more as a selected card's, each where it lies on no card and no name, beside its line, on no
- * other label shown where it can. One with no such room says its words where they stand
- * (`farPlaces`), else it is grown where it is (main.css), as before.
- */
-const pointedPlaces = computed(() => {
-  const font = litFont.value
-  const ids = new Set([pointerResting.value ? undefined : pointedLine.value, pointedFrameLine.value, chosenLine.value].filter((id) => id !== undefined))
-  const lines = allInputs.value
-  if (font <= 12 || flowView.value || communicationView.value) return undefined
-  const places = new Map<string, FarLabel>()
-  const obstacles = obstaclesFor(font, LIT_LABEL)
-  for (const label of lines?.filter((line) => ids.has(line.id)) ?? []) {
-    const place = pointedLabel({ label, lines, obstacles, room: labelRoom.value, font, taken: shownBoxesBut(new Set([label.id])), within: fitPart.value })
-    if (place) places.set(label.id, place)
-  }
-  return { font, places, pointed: ids }
-})
-/**
- * The labels of the lines to the opened box's frame, as the canvas draws them (#72): far out,
- * drawn larger where the view has room for all labels (`is-legible`), or, of a selected card
- * outside the frame, where it has room for them (`is-placed`); else they wait (main.css), shown
- * at 11 px of the screen or more while the line is pointed at or chosen.
- */
-const frameLabels = computed(() =>
-  boundaryLinks.value.map((link) => {
-    const id = frameLabelId(link.key)
-    const pointed = chosenLine.value === id || pointedFrameLine.value === id
-    // Pointed at or chosen: all it says, where it has room (#79); else as a selected card's, else as the view's.
-    const near = pointed ? pointedPlaces.value?.places.get(id) : undefined
-    const lit = near ? undefined : litPlaces.value?.places.get(id)
-    const legible = near || lit ? undefined : farShown.value?.places.get(id)
-    const place = near ?? lit ?? legible
-    // Drawn larger, the size it was placed at; else its own, which main.css grows while it is pointed at.
-    const scale = legible ? farShown.value!.font / 12 : near || lit ? litFont.value / 12 : undefined
-    return { key: link.key, says: link.says, text: place?.text ?? link.label ?? '', at: place?.at ?? { x: link.labelX, y: link.labelY }, scale, legible: legible !== undefined, placed: (near ?? lit) !== undefined, pointed }
-  }),
-)
-provide(CANVAS_LIT_LABELS, litPlaces)
-provide(CANVAS_FAR_LABELS, farShown)
-provide(CANVAS_POINTED_LABELS, pointedPlaces)
 /**
  * Whether the lines' labels are drawn at their own size, where the engine put them, at this size
  * of a label zoomed out (CanvasControls.vue): always on the diagrams whose labels are the diagram
@@ -3302,58 +2935,22 @@ provide(CANVAS_FADED, computed(() => (perspectiveFaded.value.size === 0 ? faded.
  */
 const edges = computed<ConnectionEdge[]>((before) => {
   const was = new Map(before?.map((edge) => [edge.id, edge]))
-  const name = new Map(workspace.value.model.objects.map((o) => [o.id, o.name]))
-  return links.value.map(({ id, from, to, label, colour, line, uml, sysml, lifted }) => {
+  return links.value.map(({ id, from, to, lifted }) => {
+    const hints = hintsHere.value.lines.get(id)
     const edge: ConnectionEdge = {
       id,
       source: from,
       target: to,
-      type: 'connection',
-      label,
-      class: [faded.value.edges.has(id) && 'faded', agentTouched.value.has(id) && 'agent-touched'].filter(Boolean).join(' '),
-      // The line and its arrowhead in the connection's colour, the usual grey without one. A UML
-      // relationship draws its own ends (J89): a triangle, a diamond, an open arrow or none.
-      ...(!uml && !sysml && {
-        markerEnd: {
-          type: 'arrowclosed' as MarkerType.ArrowClosed,
-          width: 16,
-          height: 16,
-          color: colour ? `var(--line-${colour})` : 'var(--muted-foreground)',
-        },
-      }),
-      // A line of this diagram is reached by the keyboard (WCAG 2.1.1, J37): a button named after its
-      // ends and its label, not Vue Flow's `group` (the cards are those) nor its "edge". A lifted
-      // line is changed on the diagram its connections are on.
+      // A line of this diagram is reached by the keyboard (WCAG 2.1.1, J37); a lifted one is changed on
+      // the diagram its connections are on.
       focusable: !lifted,
-      // Pressed or tapped (#72): Vue Flow's selection, kept here, as the lines are worked out anew.
+      // Pressed or tapped (#72).
       selected: chosenLine.value === id,
-      ariaLabel: `${name.get(from)} to ${name.get(to)}${label ? `: ${label}` : ''}`,
-      domAttributes: {
-        // `tabindex` in lower case: Vue Flow writes `tabIndex`, which an SVG element does not know.
-        // -1: the lines come after the cards, through the stop after them (canvas/lineFocus.ts).
-        ...(!lifted && { tabindex: '-1', role: 'button', 'aria-roledescription': undefined, 'aria-describedby': 'line-keys' }),
-        'data-testid': 'relationship',
-        ...(colour && { 'data-colour': colour }),
-        ...(line && { 'data-line': line }),
-        ...(lifted && { 'data-lifted': 'true' }),
-        ...(uml && { 'data-uml': uml.metaclass }),
-        ...(sysml && { 'data-sysml': sysml.metaclass }),
-        // The line of the flow's step that is being played (J13).
-        ...(playedLine.value?.id === id && { 'data-current': 'true' }),
-      } as ConnectionEdge['domAttributes'],
-      data: {
-        labelling: labelling.value === id,
-        colour,
-        line,
-        ...(lifted && { lifted }),
-        ...(uml && { uml }),
-        ...(sysml && { sysml }),
-        flowing: faded.value.flowing.has(id),
-        // A flow's numbered steps and a communication's messages are the diagram: their labels stay zoomed far out.
-        ...((flowView.value || communicationView.value) && { keepLabel: true }),
-        ...drawnRoutes.value.get(id),
-        ...(hintsHere.value.lines.has(id) && { hints: hintsHere.value.lines.get(id) }),
-      },
+      faded: faded.value.edges.has(id),
+      touched: agentTouched.value.has(id),
+      flowing: faded.value.flowing.has(id),
+      labelling: labelling.value === id,
+      ...(hints && { hints }),
     }
     const old = was.get(id)
     return old && sameData(old, edge) ? old : edge
@@ -3437,10 +3034,10 @@ const selectedGrouped = computed(() => selected.value.some((id) => view.value.gr
 const soleCard = computed(() => {
   if (frozen.value || selected.value.length !== 1) return undefined
   const node = nodes.value.find((n) => n.id === selected.value[0])
-  if (!node || node.type !== 'object' || isStickyNote(node.data)) return undefined
+  if (!node || isStickyNote(node.data)) return undefined
   const data = node.data as { opens?: boolean; kind: ElementKind; external?: boolean; technology?: string; description?: string; inside?: string[] }
   // What the card says under its name, which zoomed far out it does not: its kind, what runs inside
-  // a node (its card shows what it has room for, insideList.ts) and its description.
+  // a node (its card shows what it has room for) and its description.
   const kind = cardType({ kind: data.kind, external: data.external === true, technology: data.technology })
   const inside = data.inside?.length ? `Inside: ${data.inside.join(', ')}` : undefined
   const about = [kind, inside, data.description?.replace(/\s+/g, ' ').trim()].filter(Boolean).join(' · ')
@@ -3451,8 +3048,8 @@ const soleCard = computed(() => {
  * over it says of each, the card at its other end first ("To Recommendations: Gets suggestions from [gRPC]").
  */
 function linesWaiting(card: string): string[] {
-  const waiting = painted ? paintedWaiting.value : litPlaces.value?.waiting
-  if (!waiting?.size || flowView.value || communicationView.value) return []
+  const waiting = paintedWaiting.value
+  if (waiting.size === 0 || flowView.value || communicationView.value) return []
   const name = (id: string) => workspace.value.model.objects.find((object) => object.id === id)?.name ?? ''
   // Its lines to the opened box's frame too (#72): the box is at their other end.
   const box = boundary.value?.name ?? ''
@@ -4178,7 +3775,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       modal: !!on?.closest('[aria-modal=true]'),
       dialog: !!on?.closest('[role=dialog], [role=menu]'),
       line: (on?.matches(LINE_SELECTOR) && on.getAttribute('data-id')) || undefined,
-      card: card?.type === 'object' ? { id: card.id, opens: (card.data as { opens?: boolean }).opens === true } : undefined,
+      card: card ? { id: card.id, opens: (card.data as { opens?: boolean }).opens === true } : undefined,
     },
     {
       picking: lesson.picking.value,
@@ -4294,7 +3891,7 @@ function doKey(deed: KeyDeed) {
 }
 
 // Export: the diagram as the canvas shows it, every card, connector and frame, wherever the view is
-// panned to. A connector runs along its route to the cards' outlines, as canvas/ConnectionEdge.vue draws it.
+// panned to. A connector runs along its route to the cards' outlines, as the canvas draws it.
 /** The diagrams as they are now, for the viewer (J80), opening on the one on screen. */
 const workspaceList = useWorkspaces()
 const { workspaces, load: loadWorkspaces } = workspaceList
@@ -4320,8 +3917,8 @@ function drawnView(): DiagramLayout {
 /** The icon library, for the names of the icons in the key; asked for only when a card has icons. */
 const iconLibrary = computed(() => (nodes.value.some((node) => node.data.icons.length > 0) ? useTechIcons().value : undefined))
 
-// What the canvas that paints a view's picture is given beside (canvas/whichCanvas.ts, #105, #119).
-/** What is seen, and how, for that canvas: with the lines in sight before all are laid, as the other draws them. */
+// What the canvas is given for its picture (`PictureGiven`, #105, #119).
+/** What is seen, and how: with the lines in sight before all are laid. */
 const seen = computed(
   (): CanvasSeen => ({ workspace: workspace.value, view: viewId.value, lens: tagLens.value, notesHidden: notesHidden.value, input: () => ({ ...sceneInput(), routes: drawnRoutes.value }), routes: drawnRoutes.value, frameRoutes: frameRoutes.value, icons: iconLibrary.value }),
 )
@@ -4354,7 +3951,7 @@ function onPaintedWaiting(pieces: ReadonlySet<string>) {
   const ids = [...links.value.filter(({ id }) => pieces.has(`line:${id}`)).map(({ id }) => id), ...boundaryLinks.value.filter(({ key }) => pieces.has(`frameLine:${key}`)).map(({ key }) => frameLabelId(key))]
   if (ids.length !== paintedWaiting.value.size || !ids.every((id) => paintedWaiting.value.has(id))) paintedWaiting.value = new Set(ids)
 }
-/** A press on the painted canvas that does more than select (`CanvasPick`). */
+/** A press on the canvas that does more than select (`CanvasPick`). */
 function onPick({ id, of, thing, part, twice, at }: CanvasPick) {
   if (thing !== undefined && (part === 'open' || twice === 'open')) canvasActions.open(thing)
   else if (thing !== undefined && part === 'pin') canvasActions.detach(thing)
@@ -4820,18 +4417,24 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @focusin="canvasKeys.onFocusIn"
         @keydown.capture="canvasKeys.onKeyDown"
       >
-        <!-- Vue Flow, or the canvas that paints the view's picture (canvas/editorCanvas.ts). -->
-        <component
-          :is="Canvas"
-          v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, isDrawn: store.canvas?.isDrawn, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, moves: paintedMoves, framed: framesShown } : {}"
+        <!-- It paints the view's picture (canvas/editorCanvas.ts). -->
+        <PaintedCanvas
           v-model:nodes="nodes"
+          :seen="seen"
+          :place="store.canvas?.place.value"
+          :gone="store.canvas?.gone.value"
+          :is-drawn="store.canvas?.isDrawn"
+          :icon="iconTold"
+          :empty="frameEmpty && boundary ? nothingInside : undefined"
+          :marks="paintedMarks"
+          :moves="paintedMoves"
+          :framed="framesShown"
           :edges="edges"
           :frozen="frozen"
           :still="comments.placing.value"
           :several="selectSeveral"
           :min-zoom="narrow ? MIN_ZOOM_NARROW : MIN_ZOOM"
           :max-zoom="MAX_ZOOM"
-          @connect="onConnect"
           @drawn="onDrawn"
           @waits="(what: Waits) => (canvasWaits = what)"
           @moved="sayMoved"
@@ -4846,8 +4449,6 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @settled="selectionBarFor = ''"
           @waiting="onPaintedWaiting"
           @refused="showError"
-          @held="onHeld"
-          @dropped="onDropped"
         >
           <!-- After the cards: the way on to the lines (J37). It never keeps the focus. -->
           <span v-if="edges.some((edge) => edge.focusable)" :[LINES_STOP]="''" tabindex="0" class="sr-only" aria-label="Lines" @focus="enterLines" />
@@ -4855,20 +4456,16 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                moves the view, the wheel over it zooms. Not on an empty diagram, not on a phone
                (no room) nor under 500 px high (a phone held sideways: a quarter of the canvas, J158), and
                it makes room for the history, which opens in the same corner. -->
-          <component
-            :is="Minimap"
+          <CanvasMinimap
             v-if="minimapShown"
             position="top-right"
-            aria-label="Minimap"
-            class="canvas-panel canvas-minimap max-sm:hidden [@media(max-height:499px)]:hidden"
+            ariaLabel="Minimap"
+            class="canvas-minimap max-sm:hidden [@media(max-height:499px)]:hidden"
             :width="180"
             :height="120"
             :offset-scale="20"
-            pannable
-            zoomable
           >
-            <!-- Every card, drawn here and not by Vue Flow, so that the frame of an opened box
-                 can be drawn with them: under the cards, in the slot of the first one. The
+            <!-- Every card, drawn here, so that the frame of an opened box can be drawn with them: under the cards, in the slot of the first one. The
                  minimap's picture is in the diagram's own measures, so the frame fits as it is. -->
             <template #node-object="card">
               <rect
@@ -4893,7 +4490,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               />
               <MinimapMarks v-if="card.id === lastCard" :marks="cameraMarks" :lit="marksLit" :width="180" :height="120" />
             </template>
-          </component>
+          </CanvasMinimap>
           <!-- The title and, beside it, the views of this box: in one row, so that the panel
                stays as low as the title and covers no card. The title shows the box only (the
                tab says which view, as the heading does to a screen reader): it is as wide on
@@ -5050,14 +4647,14 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :meanings="keyMeanings"
             :editable="!frozen"
             :hints="hintsHere.cards.size > 0 || hintsHere.lines.size > 0"
-            :parts="nodes.some((node) => node.type === 'object' && (node.data as { opens?: boolean; parts?: number }).opens && ((node.data as { parts?: number }).parts ?? 0) > 0)"
+            :parts="nodes.some((node) => (node.data as { opens?: boolean; parts?: number }).opens && ((node.data as { parts?: number }).parts ?? 0) > 0)"
             @mean="mean"
             @resize="keyResized = {}"
             :left-off="leftOff"
             :locked="frozen"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @label-font="(font: number) => (labelFont = font)" @name-font="(font: number) => (nameFont = font)" @group-font="(font: number) => (groupFont = font)" @lit-font="(font: number) => (litFont = font)" @part="(part?: Box) => (fitPart = part)" @panels="(boxes: Box[]) => (canvasPanels = boxes)" @resting="(on: boolean) => (pointerResting = on)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover" :settling="readOnly && linesToCome">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @part="(part?: Box) => (fitPart = part)" @resting="(on: boolean) => (pointerResting = on)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover" :settling="readOnly && linesToCome">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence
@@ -5110,252 +4707,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             @pick="onQuickMenuPick"
             @close="closeQuickMenu"
           />
-          <!-- The fills of frames (J86), under the connectors and the cards: the frames themselves
-               are in the label layer, over the cards, where a strong fill would hide them. -->
-          <template #under>
-            <div class="pointer-events-none absolute top-0 left-0 -z-1">
-              <div
-                v-for="frame in groupFrames.filter((each) => each.opacity !== undefined)"
-                :key="frame.id"
-                data-testid="group-fill"
-                :data-group="frame.name"
-                class="card-group-fill absolute top-0 left-0 rounded-2xl"
-                :style="{
-                  transform: `translate(${frame.x}px, ${frame.y}px)`,
-                  width: `${frame.width}px`,
-                  height: `${frame.height}px`,
-                  opacity: frame.opacity! / 100,
-                  ...((frame.colour || frame.style) && { '--group-colour': frame.colour ? `var(--line-${frame.colour})` : frame.style!.colour }),
-                }"
-              />
-            </div>
-          </template>
-          <!-- What lies over the cards and lines, and moves and zooms with them. -->
-          <template #over>
-              <!-- From each sticky note stuck on a card to that card (J69): dashed, a dot at the card. -->
-              <svg v-if="tethers.length > 0" class="pointer-events-none absolute top-0 left-0 size-px overflow-visible" aria-hidden="true">
-                <g v-for="line in tethers" :key="line.note" data-testid="note-tether">
-                  <path class="note-tether" :d="`M${line.from.x} ${line.from.y}L${line.to.x} ${line.to.y}`" />
-                  <circle class="note-tether-end" :cx="line.to.x" :cy="line.to.y" r="3.5" />
-                </g>
-              </svg>
-              <!-- The frames around cards (groups): under the cards, their names over the frame's top. -->
-              <div
-                v-for="frame in groupFrames"
-                :key="frame.id"
-                data-testid="card-group"
-                :data-frame="frame.id"
-                class="card-group group/frame pointer-events-none absolute top-0 left-0 rounded-2xl border"
-                :class="[
-                  frame.style || frame.colour ? 'is-styled' : '',
-                  frame.style && !frame.style.dashed ? 'border-solid' : 'border-dashed',
-                  frame.style?.tinted && 'is-tinted',
-                  frame.opacity !== undefined && 'is-filled',
-                ]"
-                :data-style="frame.style?.id"
-                :data-colour="frame.colour"
-                :style="{
-                  transform: `translate(${frame.x}px, ${frame.y}px)`,
-                  width: `${frame.width}px`,
-                  height: `${frame.height}px`,
-                  ...((frame.colour || frame.style) && { '--group-colour': frame.colour ? `var(--line-${frame.colour})` : frame.style!.colour }),
-                }"
-              >
-                <!-- A cloud's frame (J77): its icon as it is, before the name. -->
-                <img
-                  v-if="frame.style?.icon"
-                  :src="iconUrl(frame.style.icon)"
-                  :alt="frame.style.label"
-                  :title="`${frame.style.cloud}: ${frame.style.label}`"
-                  class="card-group-icon absolute top-1.5 left-1.5 size-6"
-                  :class="(grownGroupNames.get(frame.id)?.top ?? 0) < 0 && 'card-group-out'"
-                  :style="grownLook(frame.id, 'icon', true)"
-                  draggable="false"
-                />
-                <button
-                  type="button"
-                  :aria-label="`Group ${frame.name}`"
-                  title="Press to select its cards, double-click to change it"
-                  class="nodrag nopan hover:bg-accent/60 pointer-events-auto absolute top-1 flex flex-col items-start rounded-md px-1.5 py-0.5 text-left"
-                  :class="[frame.style?.icon ? 'left-8 max-w-[calc(100%-62px)]' : 'left-1.5 max-w-[calc(100%-36px)]', (frame.opacity ?? 0) >= 50 && 'card-group-label-on-fill', (grownGroupNames.get(frame.id)?.top ?? 0) < 0 && 'card-group-out']"
-                  :style="grownLook(frame.id, 'name', frame.style?.icon !== undefined)"
-                  @click.stop="(event: MouseEvent) => selectGroup(frame.id, event.shiftKey || event.ctrlKey || event.metaKey)"
-                  @dblclick.stop="(event: MouseEvent) => frozen || (groupEditing = { id: frame.id, at: { x: event.clientX, y: event.clientY } })"
-                >
-                  <strong class="card-group-name max-w-full truncate text-xs leading-tight font-semibold">{{ frame.name }}</strong>
-                  <span v-if="frame.type" class="text-muted-foreground max-w-full truncate text-[10px] leading-tight">[{{ frame.type }}]</span>
-                </button>
-                <!-- On the frame itself while it is pointed at, focused or chosen (#90): the cards stay, the
-                     chip's Undo brings the frame back. -->
-                <FrameTools v-if="!frozen" :name="frame.name" :shown="framesShown.has(frame.id)" @remove="deleteGroupFrame(frame.id)" />
-              </div>
-              <!-- The box around the opened one (J96): its boundary, dashed, around the frame and the
-                   cards of its other parts, its name and kind at its top. -->
-              <div
-                v-if="enclosure"
-                data-testid="enclosing"
-                class="enclosing pointer-events-none absolute top-0 left-0 rounded-[28px] border-2 border-dashed"
-                :style="{
-                  transform: `translate(${enclosure.x}px, ${enclosure.y}px)`,
-                  width: `${enclosure.width}px`,
-                  height: `${enclosure.height}px`,
-                }"
-              >
-                <p data-testid="enclosing-name" class="flex w-fit items-center gap-2 px-4 pt-3 text-sm">
-                  <component :is="KIND_ICON[enclosure.kind]" class="text-muted-foreground size-3.5" aria-hidden="true" />
-                  <strong class="font-semibold">{{ enclosure.name }}</strong>
-                  <span class="text-muted-foreground text-xs">{{ enclosure.tag }}</span>
-                </p>
-              </div>
-              <div
-                v-if="boundary"
-                ref="openedFrame"
-                data-testid="boundary"
-                tabindex="-1"
-                class="boundary pointer-events-none absolute top-0 left-0 rounded-3xl border-2 border-dashed"
-                :style="{
-                  '--kind': `var(--kind-${boundary.kind})`,
-                  transform: `translate(${boundary.x}px, ${boundary.y}px)`,
-                  width: `${boundary.width}px`,
-                  height: `${boundary.height}px`,
-                }"
-              >
-                <!-- The name as wide as it is written: lines and labels go around it. Far out it grows,
-                     about the top left of its chip, to 12 px of the screen or more, without its kind
-                     where the frame is too narrow for both, or waits (#76, `frameName`). -->
-                <p
-                  v-show="frameName?.at"
-                  data-testid="boundary-name"
-                  class="flex w-fit origin-[20px_16px] items-center gap-2 px-5 pt-4 text-sm"
-                  :style="frameName?.at && frameName.at.scale > 1 ? { scale: String(frameName.at.scale) } : undefined"
-                >
-                  <span class="kind-chip grid size-6 place-items-center rounded-md">
-                    <component :is="KIND_ICON[boundary.kind]" class="size-3.5" aria-hidden="true" />
-                  </span>
-                  <strong class="font-semibold">{{ boundary.name }}</strong>
-                  <template v-if="frameName?.at?.kind !== false">
-                    <span class="text-muted-foreground text-xs">{{ boundary.tag }}</span>
-                    <span v-if="boundary.instances" class="text-muted-foreground font-mono text-xs font-semibold">x{{ boundary.instances }}</span>
-                  </template>
-                </p>
-                <!-- Empty: where the first part will stand. -->
-                <p v-if="frameEmpty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: `${BOUNDARY_ROOM.top}px`, left: `${BOUNDARY_ROOM.side}px`, right: `${BOUNDARY_ROOM.side}px` }">{{ nothingInside }}</p>
-                <BoxFrameMenu :name="boundary.name" />
-              </div>
-              <!-- A UML sequence diagram (J107): its fragments, lifelines, activations and messages. -->
-              <component
-                :is="layers.Interaction"
-                v-if="layers && interactionLaid"
-                :layout="interactionLaid"
-                :names="lifelineNames"
-                :selected="interactionSelected"
-                :locked="frozen"
-                :events="interactionEvents"
-                @select="selectInteractionItem"
-                @move="moveItem"
-              />
-              <!-- A UML timing diagram (J115): its bands, state changes, constraints, messages and time axis. -->
-              <component
-                :is="layers.Timing"
-                v-if="layers && timingLaid"
-                :layout="timingLaid"
-                :names="lifelineNames"
-                :selected="timingSelected"
-                :locked="frozen"
-                @select="selectTimingItem"
-                @move="moveItem"
-              />
-              <!-- A flow as a sequence diagram (J97): a dashed lifeline down from each card, and
-                   each step a horizontal arrow from lifeline to lifeline, its label over it. -->
-              <template v-if="sequence">
-                <div
-                  v-for="line in sequence.lifelines"
-                  :key="line.id"
-                  data-testid="lifeline"
-                  class="sequence-lifeline pointer-events-none absolute top-0 left-0"
-                  :class="{ faded: playing !== undefined && !(playedLine?.from === line.id || playedLine?.to === line.id) }"
-                  :style="{ transform: `translate(${line.x}px, ${line.top}px)`, height: `${line.bottom - line.top}px` }"
-                />
-                <div
-                  v-for="(message, i) in sequence.messages"
-                  :key="message.id"
-                  data-testid="sequence-message"
-                  class="sequence-message pointer-events-none absolute top-0 left-0 flex flex-col items-center"
-                  :class="{ faded: playing !== undefined && playing + 1 !== Number(message.id) }"
-                  :aria-label="`${objectName(message.from)} to ${objectName(message.to)}: ${message.label}`"
-                  :data-reply="message.reply ? 'true' : undefined"
-                  :data-direction="message.direction"
-                  :data-current="playing !== undefined && playing + 1 === Number(message.id) ? 'true' : undefined"
-                  :data-index="i"
-                  :style="{
-                    transform: `translate(${Math.min(message.x1, message.x2)}px, ${message.labelBox.y}px)`,
-                    width: `${Math.abs(message.x2 - message.x1)}px`,
-                  }"
-                >
-                  <p data-testid="sequence-label" class="vue-flow__edge-text sequence-label rounded px-1.5 py-0.5 whitespace-nowrap" :style="{ height: `${message.labelBox.height}px` }">{{ message.label }}</p>
-                  <svg data-testid="sequence-line" class="sequence-line block overflow-visible" :width="Math.abs(message.x2 - message.x1)" height="10" aria-hidden="true">
-                    <path
-                      :d="message.direction === 'right' ? `M0 5H${Math.abs(message.x2 - message.x1) - 2}` : `M${Math.abs(message.x2 - message.x1)} 5H2`"
-                      stroke="currentColor"
-                      stroke-width="1.5"
-                      fill="none"
-                      :stroke-dasharray="message.reply ? '6 4' : undefined"
-                    />
-                    <path
-                      :d="message.direction === 'right' ? `M${Math.abs(message.x2 - message.x1) - 9} 1L${Math.abs(message.x2 - message.x1)} 5L${Math.abs(message.x2 - message.x1) - 9} 9z` : 'M9 1L0 5L9 9z'"
-                      fill="currentColor"
-                    />
-                  </svg>
-                </div>
-              </template>
-              <!-- The framed object's own connections: lines of our own between a card and the
-                   frame, as the frame is no card for Vue Flow to connect. No part of the object
-                   has them yet: not done, nothing wrong, so dashed ink with an open head, not red. -->
-              <svg v-if="boundaryLinks.length > 0" class="pointer-events-none absolute top-0 left-0 size-px overflow-visible">
-                <defs>
-                  <marker id="boundary-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
-                    <path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="var(--foreground)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                  </marker>
-                </defs>
-                <path
-                  v-for="link in boundaryLinks"
-                  :key="link.key"
-                  data-testid="boundary-connector"
-                  :d="link.path"
-                  fill="none"
-                  stroke="var(--foreground)"
-                  stroke-width="1.5"
-                  :stroke-dasharray="LINE_DASHES.dashed"
-                  marker-end="url(#boundary-arrow)"
-                />
-                <!-- Where a pointer or a finger finds the line, wider than it is drawn (main.css
-                     `.boundary-hit`): far out, pointed at or pressed, its label shows (#72). -->
-                <path
-                  v-for="link in boundaryLinks"
-                  :key="`hit ${link.key}`"
-                  class="boundary-hit"
-                  :d="link.path"
-                  @pointerenter="(event: PointerEvent) => event.pointerType !== 'touch' && (pointedFrameLine = frameLabelId(link.key))"
-                  @pointerleave="pointedFrameLine === frameLabelId(link.key) && (pointedFrameLine = undefined)"
-                  @click="chooseFrameLine(link.key)"
-                />
-              </svg>
-              <!-- Its label, far out drawn larger, or waiting till its line is pointed at (#72, `frameLabels`). -->
-              <div
-                v-for="label in frameLabels"
-                :key="label.key"
-                data-testid="boundary-relationship"
-                role="img"
-                :aria-label="label.says"
-                class="boundary-label text-foreground pointer-events-none absolute top-0 left-0 origin-top-left rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
-                :class="{ 'is-legible': label.legible, 'is-placed': label.placed, 'is-pointed': label.pointed }"
-                :style="{ '--label-scale': label.scale, transform: `translate(${label.at.x}px, ${label.at.y}px) scale(var(--label-scale, 1)) translate(-50%, -50%)` }"
-              >
-                {{ label.text }}
-              </div>
-              <DragMarks :lands="drag && { ...drag.place, ...cardSize(view, drag.id) }" :guides="hints.guides" :gaps="hints.gaps" :sizes="hints.sizes" />
-          </template>
-        </component>
+        </PaintedCanvas>
       </div>
 
       <CommentsPanel v-if="showComments" class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[30vh]" :comments="comments" />

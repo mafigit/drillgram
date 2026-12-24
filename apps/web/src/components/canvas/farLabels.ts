@@ -3,13 +3,14 @@ import { Placing, LIT_LABEL, airOf, boxOfPlace as boxOf, groundOf, outOfTheWay a
 import type { FarLabel, FarLabelInput, Ground, Placed } from './labelPlaces'
 import { exactLabelSize } from './labelSize'
 
-// The labels of lines far out as Vue Flow's canvas has them (DiagramEditor.vue), measured by the
-// page: where each goes labelPlaces.ts says, for every canvas.
+// The labels of lines far out, measured by the page: where each goes labelPlaces.ts says. The canvas
+// has them placed for the whole diagram (scene/farPlaces.ts); these are what the core's rules for the
+// labels in sight are checked beside (packages/core js/__tests__/canvas.spec.ts).
 
 export { FAR_NAME_MOST, LEGIBLE_LABEL, LIT_LABEL, airOf, farLabelFont, litLabelFont, shortLabel, wordsOf } from './labelPlaces'
 export type { FarLabel, FarLabelInput, Placed } from './labelPlaces'
 
-/** A label's own size, px of the diagram: `.vue-flow__edge-text` in main.css. */
+/** A label's own size, px of the diagram (labelSize.ts). */
 const LABEL_FONT = 12
 
 /** The box a label placed at `font` px of the diagram takes. */

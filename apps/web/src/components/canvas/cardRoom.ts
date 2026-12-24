@@ -40,7 +40,7 @@ const signSize = (card: CardText): Size | undefined => vertexSize(card.uml) ?? (
 /**
  * The size a card needs to show all of its text: `CARD` for a card without a description or with
  * a short one, taller for more Markdown, never wider. It is measured in the page, with the
- * classes of the card itself (ObjectNode.vue): keep the two in step. Where nothing can be
+ * classes of a card (main.css), in step with how it is drawn (scene/drawing.ts). Where nothing can be
  * measured (no page, as in unit tests) it is `CARD`.
  */
 export function cardRoom(card: CardText): Size {
@@ -109,7 +109,7 @@ function probeFor(card: CardText, size: Size): Probe {
   const probe = document.createElement('div')
   probe.setAttribute('aria-hidden', 'true')
   // The card's own box: its width, its padding (px-3 pt-4 pb-2; more where a shape's outline
-  // comes in, as ObjectNode.vue keeps it) and its border.
+  // comes in) and its border.
   const inset = card.shape ? boxShape(card.shape, size.width, size.height).inset : undefined
   const padding = inset
     ? `${Math.max(16, inset.top + 6)}px ${Math.max(12, inset.right + 8)}px ${Math.max(8, inset.bottom + 4)}px ${Math.max(12, inset.left + 8)}px`

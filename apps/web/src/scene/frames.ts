@@ -167,7 +167,7 @@ export function groupFramesOf(view: View, boxes: Readonly<Record<string, Box>>, 
 /**
  * The points a line runs through, from the outline of one card to the other's: along the route
  * the engine laid when it fits the cards, else with one bend, and back to the card it comes from
- * in a loop (canvas/ConnectionEdge.vue).
+ * in a loop.
  */
 export function courseOf(line: { id: string; from: string; to: string }, from: Box, to: Box, routes: Routes, shapeOf: (id: string) => BoxShape | undefined): Point[] {
   const drawn = routes.get(line.id)

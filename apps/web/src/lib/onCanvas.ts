@@ -28,7 +28,7 @@ export interface OnCanvas {
   readonly place: Readonly<ShallowRef<CanvasPlace | undefined>>
   /** No place comes for this log, or no other: that core did not load, did not take it, or broke. */
   readonly gone: Readonly<Ref<boolean>>
-  /** The canvas that paints has its picture: only then that core is asked for (coreCanvas.ts), as it is large and the diagram's own parts and fonts go first. */
+  /** The canvas has its picture: only then that core is asked for (coreCanvas.ts), as it is large and the diagram's own parts and fonts go first. */
   readonly drawn: Promise<void>
   isDrawn(): void
   /** Has the log go on in that core, a stretch at a time. One that does not take it leaves the log where it is. */

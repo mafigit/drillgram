@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { minimapDragged, minimapScale, moved, onMinimap, touched, wheeled } from '../gesture'
 import type { Hand } from '../gesture'
 
-// The wheel and the fingers on a canvas that is not Vue Flow's. That these rules are Vue Flow's own
-// zoom to the last bit is checked on seeded turns and hands beside it and beside the core
+// The wheel and the fingers on the canvas. That these rules are Vue Flow's own zoom to the last bit
+// is checked on seeded turns and hands beside it and beside the core
 // (packages/core js/__tests__/canvasInput.spec.ts); here, what a person sees of them.
 const canvas = { width: 1000, height: 800 }
 const limits = { min: 0.2, max: 2 }

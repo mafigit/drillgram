@@ -10,7 +10,7 @@ import { PagePicture } from '../livePicture'
 import { CANVAS_ACTIONS, CANVAS_FADED } from '../types'
 import type { ObjectNode } from '../types'
 
-// The cards move by themselves on the canvas that paints (cardMotion.ts): on the spot while they are
+// The cards move by themselves on the canvas (cardMotion.ts): on the spot while they are
 // arranged, and to their new places from where they were seen. What the browser would play is written
 // down here, and stands at the moment a test says.
 interface Played {

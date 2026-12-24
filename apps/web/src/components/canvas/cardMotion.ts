@@ -1,8 +1,8 @@
 import type { Box, Piece } from '../../scene/picture'
 
-// How cards move by themselves on the canvas that paints (DisplayCanvas.vue, #105): on the spot while
+// How cards move by themselves on the canvas (DisplayCanvas.vue, #105): on the spot while
 // the layout engine works ("Arrange"), and from where they were to where they are after it, and after a
-// step in the history. As on Vue Flow's canvas, where main.css has it (`.is-thinking`, `.is-gliding`).
+// step in the history.
 //
 // A card is two things here, what is painted of it and the element that stands over that: both are
 // played the same, by the browser, which needs no script for a step of it. The picture is the new one

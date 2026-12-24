@@ -1,7 +1,7 @@
 import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
 
-// What a screen reader is told once cards were moved, by keys or by a hand, on either canvas (J174,
+// What a screen reader is told once cards were moved, by keys or by a hand (J174,
 // J193): which way, and beside which card it stands now, or that it stayed. Who moves a card by eye sees
 // it; nobody else was told.
 

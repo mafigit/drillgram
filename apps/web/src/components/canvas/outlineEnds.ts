@@ -133,7 +133,7 @@ function onOutline(end: Point, before: Point, card: Shaped): Point {
   const length = Math.hypot(end.x - before.x, end.y - before.y)
   if (length === 0) return end
   const way = { x: (end.x - before.x) / length, y: (end.y - before.y) / length }
-  // As the canvas draws it: half a pixel inside the card, for a box one pixel smaller (ObjectNode.vue).
+  // As the canvas draws it: half a pixel inside the card, for a box one pixel smaller (scene/drawing.ts).
   const outline = flatten(boxShape(card.shape, Math.max(card.width - 1, 1), Math.max(card.height - 1, 1)).outline).map((p) => ({
     x: p.x + card.x + 0.5,
     y: p.y + card.y + 0.5,

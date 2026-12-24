@@ -4,7 +4,7 @@ import { FONT, text, token } from './items'
 import { cut, truncate } from './text'
 import { fits, flow, upLength } from './textFlow'
 
-// The name of a card as the canvas has it (`.card-name`, canvas/ObjectNode.vue): in as many lines
+// The name of a card as the canvas has it: in as many lines
 // as it takes, broken where the browsers break a text and where one of its words begins; a word too
 // long for a line stays whole and is cut off at the card's edge, but for a code element's, which
 // breaks anywhere. A container's is on one line, cut short with "…": what it holds starts under

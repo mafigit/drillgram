@@ -1,7 +1,7 @@
 import { shallowRef } from 'vue'
 
 // Work that would hold the page in one go, done a piece with each frame, in its order: of a large
-// picture that is another one all over, the canvas that paints has the core keep it, then paints it,
+// picture that is another one all over, the canvas has the core keep it, then paints it,
 // then has what stands over it (PaintedCanvas.vue, DisplayCanvas.vue, #105).
 
 export class InFrames {

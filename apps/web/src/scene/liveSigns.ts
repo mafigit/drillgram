@@ -7,7 +7,7 @@ import { cardType } from './kinds'
 import { cut, wrap } from './text'
 import type { SceneCard } from './scene'
 
-// The signs a card has on the canvas (canvas/ObjectNode.vue, assets/main.css) and not in the
+// The signs a card has on the canvas and not in the
 // export: a live picture's (picture.ts). The coloured sign of its kind before its type, the
 // magnifier where it opens, where it was gathered from, a placeholder for an icon nobody has a
 // picture of, a table without columns, a card kept as drawn, and ink on paper. What a card shows

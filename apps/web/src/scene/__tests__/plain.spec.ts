@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 // that the core in Rust can be checked against them and do the same. That holds for every module of
 // the app a file of the scene reaches, wherever it lives; packages (`@drillgram/model`) are plain.
 const HERE = join(process.cwd(), 'src/scene')
-const VUE = (from: string) => from === 'vue' || from.startsWith('@vue') || from.startsWith('@vueuse') || from.startsWith('@xyflow') || from.endsWith('.vue')
+const VUE = (from: string) => from === 'vue' || from.startsWith('@vue') || from.startsWith('@vueuse') || from.endsWith('.vue')
 
 /** The file a relative import names. */
 function fileOf(from: string, importer: string): string {

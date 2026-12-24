@@ -35,10 +35,8 @@ import type { Scene, SceneCard, SceneConnector, SceneGroup } from './scene'
 import { emptyTable, inkOnPaper, keptAsDrawn, kindChip, missingIcon, openSign, sourceLine } from './liveSigns'
 
 // How a scene is drawn (#113): the display list of the picture of a view, what the SVG export
-// writes (export/svg.ts) and the core in Rust is to give. What the canvas shows, drawn again with
-// plain shapes and text: the cards follow canvas/ObjectNode.vue, the connectors
-// canvas/ConnectionEdge.vue and the key canvas/CanvasKey.vue. Only the diagram: no buttons, no
-// selection, no grid. Text is measured with the measure passed in; only the icons given are drawn.
+// writes (export/svg.ts) and the core in Rust gives: plain shapes and text. The key follows
+// canvas/CanvasKey.vue. Only the diagram: no buttons, no selection, no grid. Text is measured with the measure passed in; only the icons given are drawn.
 // The same painters draw a live picture (picture.ts), with the signs only the canvas has
 // (liveSigns.ts); what only that says of an item is left out of the export's list (`asExported`).
 
@@ -78,7 +76,7 @@ function grow(bounds: Bounds, x: number, y: number, width = 0, height = 0): void
   bounds.bottom = Math.max(bounds.bottom, y + height)
 }
 
-/** Card layout: canvas/ObjectNode.vue in pixels. */
+/** Card layout, in pixels. */
 const CARD = {
   radius: 14,
   padX: 12,
@@ -616,7 +614,7 @@ function umlCard(card: SceneCard & { uml: UmlElement }, options: Drawing): Displ
 const SYSML_RADIUS = { definition: 0, usage: 14, other: UML.radius }
 
 /**
- * A SysML v2 element (J140), drawn as the canvas draws it (ObjectNode.vue): laid out as a UML
+ * A SysML v2 element (J140), laid out as a UML
  * classifier is, but a definition with square corners and a usage with rounded ones, its keyword in
  * guillemets over its name («part def»), a usage titled with its type (`engine : Engine`), its name
  * slanted when it is abstract; then the compartments "attributes" and "ports" it has features in,
@@ -789,7 +787,7 @@ const INLINE = { top: 38.4, side: 9.6, bottom: 6.4, size: 10, line: 13.5, nameLe
 
 /**
  * A node of an interaction overview (J116): a frame of square corners with UML's pentagon in its
- * top left corner, "ref" or "sd" in it, as the canvas draws it (ObjectNode.vue). An inline
+ * top left corner, "ref" or "sd" in it. An inline
  * interaction has its name at the top beside "sd" and a line per message under it (#42), as many
  * as the frame has room for, each cut with "…" where it is too long, as the canvas cuts them.
  */
@@ -871,7 +869,7 @@ function besideSign(name: string, at: { x: number; y: number; anchor: 'start' | 
 
 /**
  * A UML port (J109) or a SysML port usage (J140): a small square on its box's border, its name
- * beside it away from the box, as the canvas draws it (ObjectNode.vue).
+ * beside it away from the box.
  */
 function portCard(card: SceneCard, options: Drawing): DisplayItem {
   const ink = token('foreground')
@@ -1010,8 +1008,7 @@ function cardItself(card: SceneCard, options: Drawing): DisplayItem[] {
   const outlined = card.shape ? boxShape(card.shape, card.width - 1, card.height - 1) : undefined
   const isNote = outlined?.look === 'note'
   const fill = cardFill(card, isNote ? token('note') : plainGround(card, options))
-  // A box with a shape is drawn as its outline, and its text keeps clear of where that comes in,
-  // as on the canvas (ObjectNode.vue).
+  // A box with a shape is drawn as its outline, and its text keeps clear of where that comes in.
   const outline = outlined
   // A device of a network is drawn darker: its sign says what it is (shapes.ts, `strong`).
   const stroke: Look = { stroke: outline?.strong ? MUTED : token('border'), ...(options.live && outline?.strong && { strokeOpacity: 0.75 }) }
@@ -1180,7 +1177,7 @@ function noteText(card: SceneCard, left: number, width: number, pad: { top: numb
   return [...items, { ...words, data: { 'note-text': '' } } as DisplayItem]
 }
 
-/** The label of a connector: on the canvas colour, as Vue Flow draws it. */
+/** The label of a connector: on the canvas colour. */
 const LABEL = { padX: 6, height: 22, radius: 4 }
 
 /** How large a label is drawn at its own size. */
@@ -1240,7 +1237,7 @@ export function connector(connector: SceneConnector, measure: Measure, scale = 1
   const { uml } = connector
   // A line that is UML too is drawn with UML's ends (J140), as on the canvas.
   const sysml = uml ? undefined : connector.sysml
-  // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, and SysML's dependency, as on the canvas (ConnectionEdge.vue).
+  // A realization, a dependency, an include, an extend and an object flow (J106) are dashed, and SysML's dependency.
   const style = connector.line ?? (umlDashed(uml) || sysmlDashed(sysml) || connector.toFrame ? 'dashed' : undefined)
   const dash = connector.lifted ? LIFTED_DASHES : style ? LINE_DASHES[style] : undefined
   // A UML or SysML relationship has its ends instead of the arrow.
@@ -1574,7 +1571,7 @@ function badgeSign(x: number, y: number, colour: LineColour): DisplayItem {
 }
 
 /**
- * A card's badge under a perspective (J12), as ObjectNode.vue draws it: its tag in a pill in the
+ * A card's badge under a perspective (J12): its tag in a pill in the
  * tag's colour, across the middle of its bottom edge, with what it means as its tooltip.
  */
 function perspectiveBadge(card: SceneCard, options: Drawing): DisplayItem[] {

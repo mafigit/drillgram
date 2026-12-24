@@ -51,7 +51,7 @@ export function pageColour(paint: Paint): string {
   if (paint === 'none') return 'none'
   if ('token' in paint) return `var(--${paint.token})`
   if ('line' in paint) return lifted(`var(--line-${paint.line})`)
-  // Light in every theme, as the cards have them (ObjectNode.vue).
+  // Light in every theme, as the cards have them (main.css).
   if ('fill' in paint) return FILL_COLOUR_HEX[paint.fill]
   return lifted(paint.colour)
 }

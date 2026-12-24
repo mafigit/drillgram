@@ -210,7 +210,7 @@ function cancel() {
           <ChevronUpIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': unfolded }" aria-hidden="true" />
         </span>
       </button>
-      <!-- The mark of a box with parts (ObjectNode.vue), a square in a square: the editor's too, so a line under the key's name. -->
+      <!-- The mark of a box with parts, a square in a square: the editor's too, so a line under the key's name. -->
       <p v-if="parts && unfolded" class="mb-1.5 grid grid-cols-[var(--key-sign)_minmax(0,1fr)] items-center gap-2" :style="{ '--key-sign': signRoom }" title="Has parts: open it to see what is inside">
         <span class="key-parts-sign relative grid h-5 w-5 shrink-0 place-items-center justify-self-center" aria-hidden="true">
           <SquareSquareIcon class="size-3.5" />

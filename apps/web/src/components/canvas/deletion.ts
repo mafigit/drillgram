@@ -42,8 +42,12 @@ export function deletionTitle(ws: Workspace, cards: readonly string[], line?: { 
   return line ? `Delete the line "${nameOf(ws, line.from)}" to "${nameOf(ws, line.to)}"` : 'Select the cards to delete first, or a line'
 }
 
+/** What is selected on a sequence or a communication diagram, and on a timing diagram. */
+export type InteractionItem = { type: 'message' | 'fragment'; id: string }
+export type TimingItem = { type: 'stateChange' | 'message' | 'constraint'; id: string }
+
 /** An item of a sequence or a timing diagram taken away. */
-export function itemRemoval(view: string, item: { type: 'message' | 'fragment' | 'constraint' | 'stateChange'; id: string }): WorkspaceEvent {
+export function itemRemoval(view: string, item: InteractionItem | TimingItem): WorkspaceEvent {
   switch (item.type) {
     case 'message':
       return { type: 'messageRemoved', view, message: item.id }

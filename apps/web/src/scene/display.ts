@@ -123,7 +123,7 @@ export interface Tile {
   r: number
 }
 
-/** An arrowhead at the end of a path, in its stroke's units: Vue Flow's closed one, or two strokes. */
+/** An arrowhead at the end of a path, in its stroke's units: a closed one, or two strokes. */
 export interface Arrowhead {
   head: 'closed' | 'open'
   paint: Paint

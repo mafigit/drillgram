@@ -67,7 +67,7 @@ it('renders none of what stands over the painting as the lines are laid anew and
   const { canvas, style } = await shown()
   // Written by hand: a render would write over it.
   style.left = '77px'
-  await canvas.setProps({ edges: [edge({ animated: true })] })
+  await canvas.setProps({ edges: [edge({ focusable: true })] })
   expect(style.left).toBe('77px')
   await canvas.setProps({ edges: [edge({ selected: false })] })
   expect(style.left).toBe('1px')
@@ -86,7 +86,7 @@ async function withLine(edges: ConnectionEdge[]) {
 }
 
 it('has a marker on a line the hints are about, where its label would be, and it goes along as the line is laid otherwise', async () => {
-  const canvas = await withLine([edge({ selected: false, data: { labelling: false, hints: [hint] } })])
+  const canvas = await withLine([edge({ selected: false, hints: [hint] })])
   const mark = canvas.get('.hint-mark-line')
   expect([mark.attributes('role'), mark.attributes('aria-label'), mark.attributes('transform')]).toEqual(['button', `Hint: ${hint}`, 'translate(100 100) scale(1)'])
   canvas.vm.hold({ ...held, put: [{ id: 'line:l' }], pieces: [{ ...line, items: [{ type: 'path', d: 'M 0 300 L 400 300' }] }] })
@@ -116,7 +116,7 @@ it('has that marker beside the label as it is painted far out, as large as that,
     }
     canvas = mounted()
     canvas.unmount()
-    canvas = mount(DisplayCanvas, { props: { ...canvas.props(), picture, edges: [edge({ selected: false, data: { labelling: false, hints: [hint] } })] }, global, attachTo: document.body })
+    canvas = mount(DisplayCanvas, { props: { ...canvas.props(), picture, edges: [edge({ selected: false, hints: [hint] })] }, global, attachTo: document.body })
     await nextTick()
     const place = async (zoom: number) => {
       canvas!.vm.camera = { x: 0, y: 0, zoom }
@@ -143,7 +143,7 @@ it('has that marker beside the label as it is painted far out, as large as that,
 it('draws a line an agent just changed as one, for as long as the editor says so', async () => {
   Object.defineProperties(HTMLElement.prototype, { clientWidth: { configurable: true, get: () => 1000 }, clientHeight: { configurable: true, get: () => 800 } })
   try {
-    const canvas = await withLine([edge({ selected: false, class: 'faded agent-touched' })])
+    const canvas = await withLine([edge({ selected: false, faded: true, touched: true })])
     const classes = () => [...canvas.get('[data-piece="line:l"]').element.classList].sort()
     expect(classes()).toEqual(['is-faded', 'is-touched'])
     await canvas.setProps({ edges: [edge({ selected: false })] })

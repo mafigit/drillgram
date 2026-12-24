@@ -11,11 +11,11 @@ import { frameEdges } from './routeLabels'
 // A label without such room waits for a pointer (main.css `.is-far-labels`). Pointed at, chosen
 // or on a selected card's line, a label says its technology too, at LIT_LABEL px (#69, #79).
 
-/** The least a label drawn larger is on the screen, in px; far out a card's description is drawn so too (ObjectNode.vue). */
+/** The least a label drawn larger is on the screen, in px; far out a card's description is drawn so too (scene/farCard.ts). */
 export const LEGIBLE_LABEL = 10
 // The most a card's name takes zoomed far out: frameNames.ts, which needs no text measure.
 export { FAR_NAME_MOST }
-/** A label's own size, px of the diagram: `.vue-flow__edge-text` in main.css. */
+/** A label's own size, px of the diagram (labelSize.ts). */
 const LABEL_FONT = 12
 /** Room kept between a label and what it must not lie on, px of a label at its own size (routeLabels.ts): it grows with the label. */
 const CLEARANCE = 4

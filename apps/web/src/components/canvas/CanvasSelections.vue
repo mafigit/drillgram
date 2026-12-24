@@ -24,8 +24,8 @@ const shown = computed(() => {
   const marks = selectionsShown(props.sharing.people.value, props.sharing.selections.value, props.sharing.you.value, props.view, (card) => nodes.has(card))
   return marks.map(({ person, card }) => {
     const node = nodes.get(card)!
-    const width = typeof node.width === 'number' ? node.width : (node.measured?.width ?? CARD.width)
-    const height = typeof node.height === 'number' ? node.height : (node.measured?.height ?? CARD.height)
+    const width = typeof node.width === 'number' ? node.width : CARD.width
+    const height = typeof node.height === 'number' ? node.height : CARD.height
     const { name: written } = (node.data ?? {}) as { name?: unknown }
     const name = typeof written === 'string' ? written : card
     return { key: `${person.id}:${card}`, person, name, left: node.position.x * zoom + x, top: node.position.y * zoom + y, width: width * zoom, height: height * zoom }

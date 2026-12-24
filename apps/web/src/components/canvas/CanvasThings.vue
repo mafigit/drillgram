@@ -21,7 +21,7 @@ import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
 import { titleSaid, writtenLook, writtenOn } from './writtenText'
 
-// What stands on the canvas that paints a picture (DisplayCanvas.vue), over the painting, which
+// What stands on the canvas (DisplayCanvas.vue), over the painting, which
 // says nothing and takes no press: an element for each piece `handle` gives one, with its role and its
 // name, the words of a card for a screen reader, its links and its buttons where they are painted.
 // All of them, in sight or not: a screen reader reads on, and the keyboard goes on to what is out of
@@ -131,7 +131,7 @@ function styleSign(piece: Piece) {
 const groups = computed(() => held('group').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, rect: piece.rect, sign: styleSign(piece), runs: runsOf(piece) }] : [])))
 const frames = computed(() => held('frame', 'enclosing').flatMap(({ piece, handle }) => (piece.rect ? [{ piece, handle, rect: piece.rect, words: wordsOf(piece).map((block) => ('said' in block ? block.said : '')).join(' ') }] : [])))
 
-/** What of a card's words a journey looks for by itself, as on the other canvas. */
+/** What of a card's words a journey looks for by itself. */
 const wordsId = ({ data }: Piece, part: Part | undefined) => (part === 'keywords' ? (data?.sysml === undefined ? 'uml-keywords' : 'sysml-keyword') : part && { type: 'card-type', origin: 'card-source', instances: 'card-instances', badge: 'perspective-badge' }[part as string])
 
 /** Where a selected card is pulled larger or smaller (J68): the sides, and over their ends the corners. */
@@ -181,7 +181,7 @@ function onOver(event: PointerEvent) {
     <p v-if="piece.of === 'frame' && empty" class="text-muted-foreground absolute text-center text-sm" :style="{ top: px(FRAME.top + 2), left: px(FRAME.side), right: px(FRAME.side) }">{{ empty }}</p>
     <BoxFrameMenu v-if="piece.of === 'frame'" class="z-10" :name="piece.name ?? ''" />
   </div>
-  <!-- The lines before the cards, as Vue Flow has them: a card lies over a line. -->
+  <!-- The lines before the cards: a card lies over a line. -->
   <svg class="absolute top-0 left-0 overflow-visible" width="1" height="1">
     <g
       v-for="{ id, piece, handle: is, d, label } in lines"
@@ -330,7 +330,7 @@ function onOver(event: PointerEvent) {
   }
 }
 
-/* As large on the screen however far the diagram is zoomed out, never larger than on Vue Flow's canvas zoomed in. Seen where the handles of lines are: where something may be changed. */
+/* As large on the screen however far the diagram is zoomed out; zoomed in they grow with the card. Seen where the handles of lines are: where something may be changed. */
 .display-canvas:not([data-draws]) .canvas-grips {
   visibility: hidden;
 }

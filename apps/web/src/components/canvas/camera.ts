@@ -37,7 +37,7 @@ export const centred = (at: { x: number; y: number }, zoom: number, canvas: Room
 /**
  * Some cards brought near (those a step of the tour works on): as large as the room left inside the
  * `padding`, px of the canvas, and the limits let them be, in the middle of the canvas or, where they
- * would reach into the padding there, moved out of it as far as that goes. As Vue Flow's `fitView`.
+ * would reach into the padding there, moved out of it as far as that goes.
  */
 export function near(boxes: readonly Box[], canvas: Room, padding: { top: number; bottom: number; left: number; right: number }, { min, max }: Limits): View {
   const [left, top] = [Math.min(...boxes.map(({ x }) => x)), Math.min(...boxes.map(({ y }) => y))]

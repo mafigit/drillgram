@@ -4,7 +4,7 @@ import type { Interaction } from '@drillgram/model'
 import { diagramSvg } from '../svg'
 import type { Scene } from '../svg'
 
-// A UML timing diagram (J115) in the picture, as the canvas draws it (canvas/TimingLayer.vue): the
+// A UML timing diagram (J115) in the picture, as the canvas draws it: the
 // bands with their state lines and value lifelines, the names of the states, the constraints and
 // the time axis; its messages are the scene's connectors.
 

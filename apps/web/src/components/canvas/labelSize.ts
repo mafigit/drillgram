@@ -1,10 +1,10 @@
 import { shallowRef } from 'vue'
 import { SANS } from '../../scene/text'
 
-/** The font of connection labels: `.vue-flow__edge-text` in assets/main.css. */
+/** The font of connection labels, as they are drawn (scene/drawing.ts). */
 export const LABEL_FONT = `500 12px ${SANS}`
 const LINE_HEIGHT = 16
-/** The background drawn around the text: LineLabel.vue. */
+/** The background drawn around the text. */
 const PADDING = { x: 6, y: 3 }
 
 const widths = new Map<string, number>()

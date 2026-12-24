@@ -2,8 +2,9 @@ import type { Point } from '@drillgram/model'
 import type { Box } from './geometry'
 
 // A line being drawn from a card (#119, J2): where it may end while the hand has it. What letting go
-// makes of it is session/connect.ts's. The core has the same rules (packages/core/src/canvas/connect.rs),
-// with those the page leaves to Vue Flow: which card is under the hand.
+// makes of it is session/connect.ts's. The page asks the core, whose rules these are
+// (packages/core/src/canvas/connect.rs): here they are what it is checked beside (its
+// js/__tests__/canvasSession.connects.spec.ts).
 
 /** How far out of its card a line has to be for it to have left the card, px of the diagram. */
 const LEFT_BY = 8

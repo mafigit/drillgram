@@ -6,9 +6,8 @@ import CardTextField from './CardTextField.vue'
 import { wordsOf } from './pieceWords'
 import type { ObjectNode } from './types'
 
-// What is being written on a card in its place, on the canvas that paints its diagram
-// (PaintedCanvas.vue): over its name where that is painted, or under it for its text. On Vue Flow's
-// canvas the same two fields stand in the card itself (ObjectNode.vue).
+// What is being written on a card in its place (PaintedCanvas.vue): over its name where that is
+// painted, or under it for its text.
 const props = defineProps<{ id: string; data: ObjectNode['data']; piece: Piece; what: 'name' | 'text' }>()
 const emit = defineEmits<{ done: [] }>()
 

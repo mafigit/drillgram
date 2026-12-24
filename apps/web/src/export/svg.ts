@@ -112,7 +112,7 @@ function kindIcon(kind: ElementKind, x: number, y: number, size: number, colour:
   return itemSvg({ type: 'shape', name: `kind:${kind}`, at: { x, y }, scale: size / 24, fill: 'none', stroke: { colour }, strokeWidth: 2, cap: 'round', join: 'round' }, undefined)
 }
 
-/** Vue Flow's closed arrow as a marker of this id. */
+/** The closed arrow as a marker of this id. */
 function arrow(id: string, colour: string): string {
   return marker({ head: 'closed', paint: { colour } }, id)
 }

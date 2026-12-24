@@ -3,10 +3,10 @@ import { zoomed } from './camera'
 import type { Limits } from './camera'
 import type { View } from './fit'
 
-// What the wheel, a trackpad and fingers do to the camera on the canvas that paints the display
-// list (DisplayCanvas.vue): Vue Flow's zoom (d3-zoom) with the props DiagramEditor.vue gives it,
-// as a rule of its own. The core has the same (packages/core src/canvas/gesture.rs, #119); both are
-// checked beside Vue Flow's own on seeded turns and hands (js/__tests__/canvasInput.spec.ts).
+// What the wheel, a trackpad and fingers do to the camera (DisplayCanvas.vue): the rules of d3-zoom as
+// Vue Flow had it, which was the canvas before this one. The core has the same (packages/core
+// src/canvas/gesture.rs, #119); both are checked beside Vue Flow's own zoom (`@xyflow/system`) on
+// seeded turns and hands (js/__tests__/canvasInput.spec.ts).
 
 type Room = { width: number; height: number }
 type Box = Point & Room
@@ -116,7 +116,7 @@ export function touched(camera: View, before: Hand | undefined, what: 'down' | '
 }
 
 /**
- * How many px of the diagram a px of the minimap is, as Vue Flow's has it: it shows the cards and the
+ * How many px of the diagram a px of the minimap is: it shows the cards and the
  * part of the diagram on the canvas, whichever reaches further.
  */
 export function minimapScale(cards: readonly Box[], camera: View, canvas: Room, map: Room): number {

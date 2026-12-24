@@ -1,6 +1,6 @@
 import type { SvgPaint, SvgText } from '@drillgram/model'
 
-// How a card kept as drawn (J181) draws its figures (ObjectNode.vue): the dashes of a line and
+// How a card kept as drawn (J181) draws its figures (scene/liveSigns.ts): the dashes of a line and
 // where the lines of a text stand.
 
 /** The dashes of a dashed or dotted line, in its own width. */

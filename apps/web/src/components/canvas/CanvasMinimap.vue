@@ -6,9 +6,8 @@ import { minimapDragged, minimapScale, onMinimap, wheeled } from './gesture'
 import MinimapCards from './MinimapCards.vue'
 import { useCanvasSurface, viewOf } from './surface'
 
-// The minimap of a canvas without Vue Flow (surface.ts), in the place, the look and with the slot of
-// Vue Flow's MiniMap: the whole diagram small, what is not on the screen under a veil. A drag in it
-// moves the view, the wheel over it zooms (gesture.ts).
+// The minimap: the whole diagram small, what is not on the screen under a veil. A drag in it moves
+// the view, the wheel over it zooms (gesture.ts).
 const props = defineProps<{ position: 'top-right'; ariaLabel: string; width: number; height: number; /** Px of the minimap left clear around what it shows, at the size without them. */ offsetScale: number }>()
 defineSlots<{ 'node-object'(card: { id: string; selected: boolean; position: { x: number; y: number }; dimensions: { width: number; height: number } }): unknown }>()
 

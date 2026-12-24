@@ -19,7 +19,7 @@ vi.mock('../composables/useLayoutEngine', async () => {
   return { useLayoutEngine: () => shallowRef(undefined), layoutEngineOnItsWay: shallowRef(false) }
 })
 
-// jsdom has no ResizeObserver; the canvas (Vue Flow) asks for one.
+// jsdom has no ResizeObserver; the canvas asks for one.
 vi.stubGlobal(
   'ResizeObserver',
   class {

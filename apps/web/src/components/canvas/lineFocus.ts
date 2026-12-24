@@ -1,5 +1,5 @@
-// The keyboard reaches the cards first, then the lines (J37, WCAG 2.4.3). Vue Flow draws the
-// lines before the cards, so a line is no stop of Tab of its own (`tabindex="-1"`): a stop after
+// The keyboard reaches the cards first, then the lines (J37, WCAG 2.4.3). The lines
+// stand before the cards, so a line is no stop of Tab of its own (`tabindex="-1"`): a stop after
 // the cards (`LINES_STOP`) hands Tab on to them. The lines are one stop (J174): the arrow keys go
 // from line to line, Tab leaves the canvas, Shift+Tab goes back to the card (or the bar over it),
 // and coming back the line that was left has the focus again. What each key does is keys.ts's.

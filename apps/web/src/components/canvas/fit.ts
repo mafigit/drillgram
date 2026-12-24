@@ -3,8 +3,8 @@ import { FAR_NAME_MOST } from './labelPlaces'
 import type { Box } from './geometry'
 
 // "Fit to screen": the diagram on the canvas, clear of what stands over its edges, as large as
-// that leaves it, and never so small that a card's name cannot be read. Vue Flow fits the cards
-// alone and to the very edge; here the room the canvas has is said in pixels of the screen, what
+// that leaves it, and never so small that a card's name cannot be read.
+// The room the canvas has is said in pixels of the screen, what
 // stands over it (the minimap, the key, the controls) is kept clear of only where a card would
 // land under it, and the free height is used (#78).
 
@@ -15,7 +15,7 @@ export const TOOLBAR_HEIGHT = 80
 /** Narrower than this (a phone), the zoom buttons and the key stand in a row above the toolbar. */
 const NARROW = 640
 /**
- * The smallest zoom (Vue Flow's `min-zoom`), where a pinch or the zoom buttons can take the view. A
+ * The smallest zoom, where a pinch or the zoom buttons can take the view. A
  * phone goes further. Far out a card says its name alone (CanvasControls.vue).
  */
 export const MIN_ZOOM = 0.2

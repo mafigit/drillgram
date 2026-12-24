@@ -5,12 +5,12 @@ import type { HandCanvas } from './cardsInHand'
 import { moved } from './gesture'
 import type { Grip } from './grip'
 
-// A card pulled at a corner or a side on the canvas that paints a picture (PaintedCanvas.vue, J68):
+// A card pulled at a corner or a side (PaintedCanvas.vue, J68):
 // from the press on it to where it is let go. How large the card may be the core says, never smaller
 // than its text (`core.sessions.pull`), and where it lands (`resize`); here is when it is asked: once a
 // frame, for where the hand is then and on its way there: pulled in fast, a card is as small as it goes,
 // and does not stay as it was because its text has no room where the hand ends. Points come in px of the canvas, and are the core's in px of the
-// diagram. On Vue Flow's canvas its own resizer does this (ObjectNode.vue).
+// diagram.
 
 /** What is shown of a card while it is pulled. */
 export interface SizeHeld {

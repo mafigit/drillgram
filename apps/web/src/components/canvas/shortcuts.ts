@@ -3,7 +3,7 @@ export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(na
 
 /**
  * What the keyboard and the mouse do on the canvas, for the legend. The keys themselves are
- * handled in DiagramEditor.vue, useCanvasKeys.ts (the arrow keys), CanvasMarks.vue (camera marks) and by Vue Flow for the selection:
+ * handled in DiagramEditor.vue, useCanvasKeys.ts (the arrow keys), CanvasMarks.vue (camera marks) and DisplayCanvas.vue (the selection):
  * keep them in step. `changes`: it changes the workspace (or comments), so the viewer (J80) has
  * no such key.
  */

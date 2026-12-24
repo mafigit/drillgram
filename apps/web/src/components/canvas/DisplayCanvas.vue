@@ -14,7 +14,7 @@ import type { Tap } from './doubleTap'
 import type { LivePicture } from './livePicture'
 import { FAR, FAR_LABELS, ZOOM_STEP, centred, near, panelsOver, partShown, zoomed } from './camera'
 import { ALSO_SELECT, CARD_KEYS } from './editorCanvas'
-import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editorCanvas'
+import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven, Waits } from './editorCanvas'
 import type { View } from './fit'
 import { floatingPanels } from './formPlace'
 import { moved, touched, wheeled } from './gesture'
@@ -23,7 +23,6 @@ import type { Grip, Taking } from './grip'
 import type { HandleOf } from './handles'
 import { HeldThings } from './heldThings'
 import { InFrames } from './inFrames'
-import type { Waits } from './inPieces'
 import { Painter, markersIn, pageColour } from './painter'
 import type { Otherwise } from './painter'
 import { RunningDots } from './runningDots'
@@ -36,11 +35,11 @@ import { LINE_SELECTOR } from './things'
 import { CANVAS_FADED } from './types'
 import type { ConnectionEdge, ObjectNode } from './types'
 
-// A canvas that paints the picture of a view (livePicture.ts, #105), for reading a diagram: no Vue
-// Flow in it. One SVG under one CSS transform, in it what the tiles in sight show (painter.ts); the
-// wheel, the mouse and fingers by the rules in gesture.ts, which are Vue Flow's. Over the painting an
-// element for each card and line, for a press, the keyboard and a screen reader (CanvasThings.vue);
-// what a press or a key selects is as on Vue Flow's canvas, and said to the editor by its events.
+// It paints the picture of a view (livePicture.ts, #105), for reading a diagram. One SVG under one CSS
+// transform, in it what the tiles in sight show (painter.ts); the wheel, the mouse and fingers by the
+// rules in gesture.ts. Over the painting an element for each card and line, for a press, the keyboard
+// and a screen reader (CanvasThings.vue); what a press or a key selects is said to the editor by its
+// events.
 // It moves nothing: who can take a press before the view does (`take`), and says what is otherwise
 // while something is in a hand (`hold`; PaintedCanvas.vue). What is marked then comes in `moving`, what
 // is to press or to write in over a card or a line in `standing`: both go with the view.
@@ -280,7 +279,7 @@ const chosen = computed((before?: Set<string>) => {
 })
 /** So with what the hints about the lines say. */
 const hints = computed((before?: Map<string, readonly string[]>) => {
-  const now = new Map(props.edges.flatMap(({ id, data }) => (data?.hints ? [[id, data.hints] as const] : [])))
+  const now = new Map(props.edges.flatMap(({ id, hints }) => (hints ? [[id, hints] as const] : [])))
   return before?.size === now.size && [...now].every(([id, said]) => before.get(id) === said) ? before : now
 })
 /** What is painted another way far out than near, as it is painted there, by its pieces' ids: what stands over the painting goes by it where a hand is, and with the names of frames (AsPainted.vue). */
@@ -303,12 +302,12 @@ function mark() {
   const lines = (ids: Iterable<string>) => [...ids].map((id) => `line:${id}`)
   // Under a perspective the picture has them faded already.
   const drawnFaded = new Set(things.value.flatMap(({ id, faded }) => (faded ? [id] : [])))
-  painter?.mark('is-faded', new Set([...[...(fadedCards?.value ?? [])].map((id) => `card:${id}`).filter((id) => !drawnFaded.has(id)), ...lines(linesThat((edge) => String(edge.class).split(' ').includes('faded'))), ...(props.marks?.faded ?? [])]))
-  painter?.mark('is-touched', new Set(lines(linesThat((edge) => String(edge.class).split(' ').includes('agent-touched')))))
+  painter?.mark('is-faded', new Set([...[...(fadedCards?.value ?? [])].map((id) => `card:${id}`).filter((id) => !drawnFaded.has(id)), ...lines(linesThat((edge) => edge.faded)), ...(props.marks?.faded ?? [])]))
+  painter?.mark('is-touched', new Set(lines(linesThat((edge) => edge.touched))))
   painter?.mark('is-chosen', new Set([...lines(chosen.value), ...given(props.marks?.chosen)]))
-  painter?.mark('is-flowing', new Set(lines(linesThat((edge) => edge.data?.flowing))))
+  painter?.mark('is-flowing', new Set(lines(linesThat((edge) => edge.flowing))))
   // Far out their labels say all they can (J123, J130): a selected card's lines', and one's pointed at or chosen.
-  const lit = { lines: [...lines(linesThat((edge) => edge.data?.flowing)), ...things.value.flatMap(({ id, of, thing }) => (of === 'frameLine' && byId.value.get(thing!)?.selected ? [id] : []))], pointed: [...lines(chosen.value), ...(props.marks?.pointed ?? [])] }
+  const lit = { lines: [...lines(linesThat((edge) => edge.flowing)), ...things.value.flatMap(({ id, of, thing }) => (of === 'frameLine' && byId.value.get(thing!)?.selected ? [id] : []))], pointed: [...lines(chosen.value), ...(props.marks?.pointed ?? [])] }
   if (JSON.stringify(lit) !== JSON.stringify(shining)) painter?.light((shining = lit))
   painter?.mark('is-focused', new Set(focusedLine.value === undefined ? [] : lines([focusedLine.value])))
 }
@@ -462,7 +461,6 @@ provideSurface({
   dimensions,
   minZoom: computed(() => props.minZoom),
   maxZoom: computed(() => props.maxZoom),
-  ownZoom: true,
   getNodes: computed(() => props.nodes),
   getNode: (one) => byId.value.get(one),
   setViewport: (view) => go(view),
@@ -487,7 +485,7 @@ defineExpose({
   pan: ({ x, y }: { x: number; y: number }) => void (camera.value = { ...camera.value, x: camera.value.x + x, y: camera.value.y + y }),
 })
 
-// Selecting, as Vue Flow does it: a press on a card selects it alone, with a key held it adds it or
+// Selecting: a press on a card selects it alone, with a key held it adds it or
 // takes it out; one on a line chooses it; one on neither lets all go.
 const KEYS: Record<string, 'ctrlKey' | 'metaKey' | 'shiftKey'> = { Control: 'ctrlKey', Meta: 'metaKey', Shift: 'shiftKey' }
 const adds = (event: MouseEvent | KeyboardEvent) => props.several || ALSO_SELECT.some((key) => event[KEYS[key]!])
@@ -807,7 +805,7 @@ useEventListener(
 <template>
   <!-- Clipped, not hidden: a hidden overflow scrolls to what takes the focus, beside the camera. -->
   <div ref="root" :data-movable="movable || undefined" :data-draws="draws || undefined" :data-moves="moving && (moving.by === 'history' ? 'travelling' : moving.how)" class="display-canvas relative size-full overflow-clip">
-    <span :id="`${id}-keys`" hidden>{{ CARD_KEYS['node.a11yDescription.default'] }}</span>
+    <span :id="`${id}-keys`" hidden>{{ CARD_KEYS }}</span>
     <div
       ref="pane"
       class="absolute inset-0 touch-none select-none"

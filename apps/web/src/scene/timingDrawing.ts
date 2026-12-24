@@ -2,8 +2,7 @@ import type { TimingLayout } from '@drillgram/model'
 import type { DisplayItem, Paint, Part } from './display'
 import { baseline } from './text'
 
-// What a UML timing diagram (J115) adds to the picture (drawing.ts), as the canvas draws it
-// (canvas/TimingLayer.vue): each band with its state line and the names of its states, or its
+// What a UML timing diagram (J115) adds to the picture (drawing.ts): each band with its state line and the names of its states, or its
 // values between crossings; the constraints over the bands; the time axis under them. The cards
 // and the messages are the scene's cards and connectors. A live picture (picture.ts) has the texts
 // where the page sets them, each from the left of its room; the export in the middle or at the end.

@@ -169,7 +169,7 @@ function shapeOf(name: string): string {
   return KIND_SHAPES[which]
 }
 
-/** Vue Flow's closed arrow, or an open one of two strokes (a line to the frame, J40), in the units of the line's stroke. */
+/** A closed arrow, or an open one of two strokes (a line to the frame, J40), in the units of the line's stroke. */
 export function markerOf(end: Arrowhead, pen: Pen, id = pen.marker(end)): SvgElement {
   const colour = pen.colour(end.paint)
   const closed = end.head === 'closed'

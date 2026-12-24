@@ -3,8 +3,8 @@ import type { BoxShape } from '@drillgram/model'
 // The outlines a box can have instead of a plain rectangle, as paths for a box of any size.
 // Drawn here from scratch, from what the shapes are in flowcharts and architecture drawings (a
 // cylinder for a database, a lying one for a queue, a diamond for a decision): no file of anybody
-// else was traced. The canvas (ObjectNode.vue) and the SVG export
-// (export/svg.ts) draw the same paths.
+// else was traced. The canvas and the SVG export draw the same paths
+// (scene/drawing.ts).
 
 export interface ShapeDrawing {
   /** The outline: one closed path, filled and stroked. */
@@ -191,8 +191,8 @@ const dot = (x: number, y: number, r = 2) => `M${n(x - r)} ${n(y)}A${r} ${r} 0 1
 
 /**
  * How large the icon of a box with the shape `icon` is drawn, square, above its name: as large
- * as the box allows, up to 56 px. The canvas (ObjectNode.vue) and the export (export/svg.ts) both
- * take it from here.
+ * as the box allows, up to 56 px. The canvas and the export both take it from here
+ * (scene/drawing.ts).
  */
 export const iconNodeSize = (w: number, h: number) => Math.round(Math.min(56, h * 0.34, w * 0.5))
 
@@ -853,7 +853,7 @@ function outlineOf(shape: BoxShape, w: number, h: number): ShapeDrawing {
     }
     case 'table': {
       // For a list of shapes only: on the canvas a table is a card of its own make, with its
-      // columns as rows (ObjectNode.vue).
+      // columns as rows (scene/drawing.ts).
       const head = Math.min(34, h * 0.3)
       const row = (h - head) / 3
       return { outline: box, lines: [`M0 ${n(head)}H${n(w)}`, `M0 ${n(head + row)}H${n(w)}`, `M0 ${n(head + 2 * row)}H${n(w)}`], inset: none }

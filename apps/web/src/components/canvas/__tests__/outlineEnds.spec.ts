@@ -21,7 +21,7 @@ function gap(point: Point, line: readonly Point[]): number {
 }
 
 describe('a connector at a card with a shape', () => {
-  // The outline is drawn half a pixel inside the card, for a box one pixel smaller (ObjectNode.vue).
+  // The outline is drawn half a pixel inside the card, for a box one pixel smaller (scene/drawing.ts).
   const diamond = { x: 100, y: 100, width: 201, height: 101, shape: 'diamond' as const }
   const box = { x: 500, y: 100, width: 200, height: 100 }
 

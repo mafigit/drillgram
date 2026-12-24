@@ -1,45 +1,44 @@
 import type { ComputedRef, InjectionKey, Ref } from 'vue'
 import type { CardMenuItem } from './cardMenu'
-import type { Edge, Node } from '@xyflow/vue'
-import type { BorderSide, BoxShape, ElementKind, LineColour, LineStyle, FillColour, SvgDrawing, SysmlConnection, SysmlConnectionMetaclass, SysmlElement, TableColumn, UmlConnection, UmlElement, UmlStereotype } from '@drillgram/model'
+import type { LineColour, LineStyle, FillColour, SysmlConnectionMetaclass, UmlStereotype } from '@drillgram/model'
 import type { EndsForm, RelationshipKind } from './umlForm'
 import type { SysmlLineForm } from './sysmlLineForm'
-import type { FarLabel } from './farLabels'
 import type { CardData } from '../../scene/cards'
 
 import { INSIDE_SHOWN } from '../../scene/kinds'
 export { INSIDE_SHOWN }
 
-/** A model object as Vue Flow draws it: a card of the scene (scene/cards.ts). */
-export type ObjectNode = Node<CardData & { /** Nothing on it is changed now (J66), and why where that needs a word (J149). */ locked?: { why?: string } }, 'object'>
+/** A model object as the editor gives it to the canvas: a card of the scene (scene/cards.ts), where it stands. */
+export interface ObjectNode {
+  id: string
+  position: { x: number; y: number }
+  width?: number
+  height?: number
+  /** False where no hand moves it. */
+  draggable?: boolean
+  selected?: boolean
+  data: CardData
+}
 
-/** A connection as Vue Flow draws it. */
-export type ConnectionEdge = Edge<
-  {
-    labelling: boolean
-    /** A card at one of its ends is selected: dashes flow along it, from source to target. */
-    flowing?: boolean
-    /** Its label stays zoomed far out: a flow's step, a communication's message. */
-    keepLabel?: boolean
-    /** The colour of the line; the usual grey without. */
-    colour?: LineColour
-    /** Dashed or dotted; solid without (J85). */
-    line?: LineStyle
-    /** It stands for the relationships of the parts of its ends, one level down (J18): a stroke of its own. */
-    lifted?: boolean
-    /** What it is in UML (J89): its ends are drawn as UML draws them. */
-    uml?: UmlConnection
-    /** What it is in SysML v2 (J140): its ends are drawn as SysML's graphical notation draws them. */
-    sysml?: SysmlConnection
-    /** The points the connector runs through, from the layout engine. */
-    route?: readonly { x: number; y: number }[]
-    /** The top-left corner of the label's box on that route, from the layout engine. */
-    labelAt?: { x: number; y: number }
-    /** What the hints about it say (J87), one each; none: no marker. */
-    hints?: readonly string[]
-  },
-  'connection'
->
+/** A connection as the editor gives it to the canvas: what is on with it. How it runs and what it says is the picture's (scene/picture.ts). */
+export interface ConnectionEdge {
+  id: string
+  source: string
+  target: string
+  /** The keyboard reaches it. */
+  focusable?: boolean
+  selected?: boolean
+  /** Stepped back: another card has the focus. */
+  faded?: boolean
+  /** An agent just changed it (J7). */
+  touched?: boolean
+  /** A card at one of its ends is selected: dashes flow along it, from source to target. */
+  flowing?: boolean
+  /** Its form is open. */
+  labelling?: boolean
+  /** What the hints about it say (J87), one each; none: no marker. */
+  hints?: readonly string[]
+}
 
 /** What the canvas parts need from the editor around them. */
 export interface CanvasActions {
@@ -61,8 +60,6 @@ export interface CanvasActions {
   edit: (objectId: string, at: { x: number; y: number }) => void
   /** Give an object's card another size, and with it its top-left corner: where a corner or side was pulled to. */
   resize: (objectId: string, box: { x: number; y: number; width: number; height: number }) => void
-  /** Where a card being resized is now, while a corner or side is pulled; none: let go. */
-  resizing: (objectId: string, box: { x: number; y: number; width: number; height: number } | undefined) => void
   /** Make a copy of an object, beside it. */
   copy: (objectId: string) => void
   /** Delete an object's card, as the toolbar's Delete does (or leave it off where that is asked, J94). */
@@ -135,24 +132,11 @@ export const CANVAS_ACTIONS: InjectionKey<CanvasActions> = Symbol('canvas action
 /** What the frame of the opened box offers in its menu (BoxFrameMenu.vue). */
 export const CANVAS_FRAME_ACTIONS: InjectionKey<ComputedRef<readonly Pick<CardMenuItem, 'id' | 'label' | 'icon' | 'run'>[]>> = Symbol('canvas frame actions')
 
-/** The card being dragged and the place it would land on now, while one card is dragged. */
-export const CANVAS_DRAG: InjectionKey<Ref<{ id: string; place: { x: number; y: number } } | undefined>> =
-  Symbol('canvas drag')
-
-/** The card a sticky note being dragged would be stuck on, were it let go now. */
-export const CANVAS_NOTE_TARGET: InjectionKey<Ref<string | undefined>> = Symbol('canvas note target')
-
 /** Ids of the cards an agent just changed (J7): ringed a moment. */
 export const CANVAS_AGENT_TOUCHED: InjectionKey<Readonly<Ref<ReadonlySet<string>>>> = Symbol('canvas agent touched')
 
 /** Ids of the cards that are faded because another card has the focus. */
 export const CANVAS_FADED: InjectionKey<ComputedRef<ReadonlySet<string>>> = Symbol('canvas faded')
-/** Zoomed out, the lines' labels drawn larger, their words where each has room (farLabels.ts, #77): their size, px of the diagram, where each goes and those that wait. */
-export const CANVAS_FAR_LABELS: InjectionKey<ComputedRef<{ font: number; places: ReadonlyMap<string, FarLabel>; waiting: ReadonlySet<string> } | undefined>> = Symbol('canvas far labels')
-/** Far out, the labels of a selected card's lines (farLabels.ts `litLabels`, #69): their size, where each goes, and those that wait. */
-export const CANVAS_LIT_LABELS: InjectionKey<ComputedRef<{ font: number; places: ReadonlyMap<string, FarLabel>; waiting: ReadonlySet<string> } | undefined>> = Symbol('canvas lit labels')
-/** Far out, the lines pointed at or chosen, and their labels whole where each has room (farLabels.ts `pointedLabel`, #79): their size and where each goes. */
-export const CANVAS_POINTED_LABELS: InjectionKey<ComputedRef<{ font: number; places: ReadonlyMap<string, FarLabel>; pointed: ReadonlySet<string> } | undefined>> = Symbol('canvas pointed labels')
 
 /** What the hints say about each card of the open view (J87), by object id; none: no marker. */
 export const CANVAS_HINTS: InjectionKey<ComputedRef<ReadonlyMap<string, readonly string[]>>> = Symbol('canvas hints')

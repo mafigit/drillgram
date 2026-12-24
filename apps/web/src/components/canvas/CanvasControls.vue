@@ -11,11 +11,9 @@ import { CARD } from './geometry'
 import type { Box } from './geometry'
 import { SAID, TITLE_ROOM, TOOLBAR_HEIGHT } from './fit'
 import type { View } from './fit'
-import { FAR, FAR_LABELS, apart, farNameSize, inSight as boxInSight, litFontAt, onCanvas, panelsOver, partShown, sameView, underKey as boxUnderKey, viewShowing } from './camera'
+import { FAR, FAR_LABELS, apart, inSight as boxInSight, onCanvas, partShown, sameView, underKey as boxUnderKey, viewShowing } from './camera'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
-import { farLabelFont } from './farLabels'
-import { farBoundaryFont, farGroupFont } from './frameNames'
 import { liftClearOf } from './clearOfForm'
 
 const props = defineProps<{
@@ -98,18 +96,8 @@ type Room = { width: number; height: number }
 const emit = defineEmits<{
   /** Whether every card and every frame is in sight, the minimap aside: it shows only while not (J45). */
   fits: [boolean]
-  /** The size a line's label is drawn at where the view has room for it, px of the diagram (farLabels.ts): it changes only in steps. */
-  labelFont: [number]
-  /** The size the opened box's name is drawn at on its frame, px of the diagram (frameNames.ts `farBoundaryFont`, #76): in steps. */
-  nameFont: [number]
-  /** The size the names of the frames around cards are drawn at, px of the diagram (frameNames.ts `farGroupFont`, J136): in steps. */
-  groupFont: [number]
-  /** The size a selected card's line labels are drawn at far out, px of the diagram (farLabels.ts `litLabelFont`, #69); 12 nearer, where they are not grown. */
-  litFont: [number]
   /** The part of the diagram on the canvas, px of the diagram, while not all of it is (#78); none else. */
   part: [Box | undefined]
-  /** The panels floating over the canvas, px of the diagram, in steps as the view moves: far labels keep clear of them (#77, #78). */
-  panels: [Box[]]
   /** Whether the pointer rests where it was as the view moved: the line it is over is not pointed at (#78). */
   resting: [boolean]
 }>()
@@ -328,43 +316,19 @@ function allInSight(corner: Room | null = cornerRoom.value ?? null, canvas: Room
 const fits = computed(() => allInSight(null))
 watch(fits, (now) => emit('fits', now), { immediate: true })
 // What of the diagram is on the canvas while not all of it is, px of the diagram, clear of the
-// title and the toolbar, in steps of 40 px of the screen: a selected card's labels are placed in it
-// (#78), and not again at every step of a drag.
+// title and the toolbar, in steps of 40 px of the screen (#78): the lines in it are laid first, and
+// not asked for again at every step of a drag.
 const part = computed(() => {
   if (fits.value) return undefined
   return JSON.stringify(partShown(viewNow(), dimensions.value))
 })
 watch(part, (now) => emit('part', now === undefined ? undefined : (JSON.parse(now) as Box)), { immediate: true })
-// The panels floating over the canvas (the key, the zoom buttons, the status, the toolbar), px of
-// the diagram, as they stand a frame after the view moved by a step of 40 px of the screen or
-// zoomed: far labels are placed clear of them (#77, #78), as a fit keeps the cards clear of them.
-const viewStep = computed(() => {
-  const [x, y, zoom] = transform.value
-  return JSON.stringify([Math.round(x / 40), Math.round(y / 40), zoom, dimensions.value.width, dimensions.value.height, fits.value])
-})
-watch(
-  viewStep,
-  (now) =>
-    requestAnimationFrame(() => {
-      const canvas = canvasElement.value
-      if (viewStep.value !== now || !canvas) return
-      emit('panels', panelsOver(floatingPanels(canvas), viewNow()))
-    }),
-  { immediate: true },
-)
 /** What stands in the top right corner now: a panel, else the minimap while it shows. */
 const cornerRoom = computed(() => props.corner ?? (props.minimap && !fits.value ? props.minimap : undefined))
 
-// The zoom, for what keeps its size on the screen however the diagram is shown (ObjectNode.vue).
-if (!surface.ownZoom) watch(
-  () => [canvasElement.value, transform.value[2]] as const,
-  ([root, zoom]) => root?.style.setProperty('--zoom', String(zoom)),
-  { immediate: true },
-)
 // Zoomed far out a card says its name larger, and its kind by a chip (main.css `.is-far`): below 0.9
 // its description (11 px of the diagram) would be under 10 px of the screen, its kind (10 px)
-// under 9. The description is drawn larger then, and shown only where it fits (ObjectNode.vue
-// `textFits`). A class that changes only at the threshold, not on every step of the zoom.
+// under 9 (the picture has it so: scene/farCard.ts). A class that changes only at the threshold, not on every step of the zoom.
 watch(
   () => [canvasElement.value, transform.value[2] < FAR] as const,
   ([root, far]) => root?.classList.toggle('is-far', far),
@@ -375,30 +339,6 @@ watch(
 watch(
   () => [canvasElement.value, transform.value[2] < FAR_LABELS] as const,
   ([root, far]) => root?.classList.toggle('is-far-labels', far),
-  { immediate: true },
-)
-// Where the view has room for them, its lines' labels are drawn larger instead, at 10 px of the
-// screen or more (farLabels.ts, DiagramEditor.vue): the size for this zoom, in steps.
-const labelFont = computed(() => farLabelFont(transform.value[2]))
-watch(labelFont, (font) => emit('labelFont', font), { immediate: true })
-// Below FAR_LABELS the labels of a selected card's lines are drawn at 11 px of the screen or more,
-// each where it has room (farLabels.ts `litLabels`, DiagramEditor.vue): the size for this zoom, in steps.
-const litFont = computed(() => litFontAt(transform.value[2]))
-watch(litFont, (font) => emit('litFont', font), { immediate: true })
-// The opened box's name on its frame is 12 px of the screen or more far out, as a card's is
-// (frameNames.ts `farBoundaryFont`, DiagramEditor.vue): the size for this zoom, in steps (#76).
-const nameFont = computed(() => farBoundaryFont(transform.value[2]))
-watch(nameFont, (font) => emit('nameFont', font), { immediate: true })
-// So are the names of the frames around cards, below FAR, up to a card's name's largest
-// (frameNames.ts `farGroupFont`, DiagramEditor.vue `grownGroupNames`, J136).
-const groupFont = computed(() => farGroupFont(transform.value[2]))
-watch(groupFont, (font) => emit('groupFont', font), { immediate: true })
-// Its name is 12 px of the screen at the least, up to 34 px of the diagram (three lines in a
-// card), in steps of 2: a style that changes only in steps leaves the cards alone while the zoom glides.
-const farName = computed(() => farNameSize(transform.value[2]))
-if (!surface.ownZoom) watch(
-  () => [canvasElement.value, farName.value] as const,
-  ([root, size]) => root?.style.setProperty('--far-name', `${size}px`),
   { immediate: true },
 )
 

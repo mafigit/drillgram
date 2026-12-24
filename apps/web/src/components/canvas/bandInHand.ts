@@ -4,7 +4,7 @@ import type { Box } from './geometry'
 import { moved } from './gesture'
 import type { Grip } from './grip'
 
-// A rubber band drawn with Shift around cards, on the canvas that paints a picture (PaintedCanvas.vue):
+// A rubber band drawn with Shift around cards (PaintedCanvas.vue):
 // it selects those wholly in it as it is drawn. The page does that by itself, as it does a press on a
 // card: to select changes nothing, and needs not wait for the core.
 
@@ -18,7 +18,7 @@ export interface BandCanvas {
   select(cards: ReadonlySet<string>): void
 }
 
-/** The cards wholly in a band, to a px² of the diagram: the core's rule (`bandTakes` of `core.canvas`), and Vue Flow's. */
+/** The cards wholly in a band, to a px² of the diagram: the core's rule (`bandTakes` of `core.canvas`). */
 export function bandTakes(cards: readonly Card[], band: Box, { x, y, zoom }: View): string[] {
   const [left, top, right, bottom] = [(band.x - x) / zoom, (band.y - y) / zoom, (band.x - x) / zoom + band.width / zoom, (band.y - y) / zoom + band.height / zoom]
   return cards.flatMap((card) => {

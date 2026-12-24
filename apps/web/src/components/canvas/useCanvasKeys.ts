@@ -7,7 +7,7 @@ import { intoLines, keyOnLine, rememberLine } from './lineFocus'
 import { CANVAS_SELECTOR, CARD_SELECTOR, LINE_SELECTOR, PAINTING_SELECTOR, cardOf } from './things'
 
 export interface CanvasKeyOptions {
-  /** The canvas: what holds Vue Flow (`role="application"`). */
+  /** What holds the canvas (`role="application"`). */
   canvas: Ref<HTMLElement | undefined>
   /** The bar over the selected card, while it is drawn. */
   bar: Ref<HTMLElement | undefined>
@@ -127,7 +127,7 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
     options.rest()
   })
 
-  /** The keys on the canvas, before Vue Flow's own (which moved a selected card with the arrow keys, and kept it nowhere). */
+  /** The keys on the canvas, before what stands on it has them. */
   function onKeyDown(event: KeyboardEvent) {
     const canvas = flow()
     if (!canvas || !(event.target instanceof Element) || event.ctrlKey || event.metaKey || event.altKey) return

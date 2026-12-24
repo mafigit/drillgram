@@ -1,23 +1,27 @@
 import type { Point, Workspace } from '@drillgram/model'
-import type { Held, Placed } from '../../session/drag'
+import type { Placed } from '../../session/drag'
 import type { TagLens } from '../../scene/reader'
 import type { Piece } from '../../scene/picture'
 import type { SceneInput } from '../../scene/scene'
 import type { LineDropped, PictureHit } from '@drillgram/core'
 import type { CanvasPlace } from '../../lib/onCanvas'
-import type { Waits } from './inPieces'
 import type { ConnectionEdge, ObjectNode } from './types'
 
-// How the editor (DiagramEditor.vue) and the canvas it stands on speak to each other (#119): one way
-// for every canvas. There are two, a component each, picked in one place (whichCanvas.ts): the one that
-// paints a picture (PaintedCanvas.vue), and Vue Flow's (FlowCanvas.vue), behind a build flag for one release more.
-// What only one of them needs is made in that one.
+// How the editor (DiagramEditor.vue) and the canvas it stands on (PaintedCanvas.vue) speak to each
+// other (#119).
 //
-// A canvas owns what a hand does on it: the camera, which card is under a press, what is held. The
+// The canvas owns what a hand does on it: the camera, which card is under a press, what is held. The
 // editor owns the workspace, what is selected and all that stands beside the diagram. What stands on
 // the canvas, in its slot, finds the camera by `useCanvasSurface` (surface.ts).
 
-/** What a canvas is given. */
+/**
+ * What of the picture waits to be drawn: nothing, something, or where something in sight stands. `flush`: no
+ * more than the page still draws in this same go. Who measures what is drawn waits for that too; to say of it
+ * that the canvas is busy would be on and off within a frame, which a screen reader reads out (J25).
+ */
+export type Waits = 'nothing' | 'flush' | 'some' | 'places'
+
+/** What the canvas is given of the cards and lines, and of how they may be handled. */
 export interface CanvasGiven {
   /** The cards where they stand, and which of them are selected. */
   nodes: ObjectNode[]
@@ -33,7 +37,7 @@ export interface CanvasGiven {
   maxZoom: number
 }
 
-/** The view as it is seen, for a canvas that makes its picture itself. Vue Flow's is given it drawn, as cards and lines. */
+/** The view as it is seen: the canvas makes its picture itself. */
 export interface CanvasSeen {
   /** With the view opened in it. */
   workspace: Workspace
@@ -49,7 +53,7 @@ export interface CanvasSeen {
   icons: unknown
 }
 
-/** What a canvas that paints a picture is given beside. */
+/** What it is given for its picture. */
 export interface PictureGiven {
   seen: CanvasSeen
   /** The core with the open log in it (lib/onCanvas.ts), once it is there. Without, nothing on the canvas can be moved. */
@@ -96,7 +100,7 @@ export interface IconTold {
  */
 export type CanvasPick = Pick<NonNullable<PictureHit['hit']>, 'thing' | 'part'> & { id: string; of: Piece['of']; twice?: NonNullable<PictureHit['hit']>['twice'] | true; at: { x: number; y: number } }
 
-/** What a canvas tells. */
+/** What the canvas tells. */
 export interface CanvasTold {
   /** The cards with others selected or, while a hand has them, elsewhere. */
   'update:nodes': [nodes: ObjectNode[]]
@@ -104,7 +108,7 @@ export interface CanvasTold {
   line: [id: string, chosen: boolean]
   /** The name of a frame around cards was pressed; `also`: beside what is selected. */
   frame: [id: string, also: boolean]
-  /** A frame around cards is to be deleted, its cards stay: pressed on what stands on it (FrameTools.vue). Vue Flow's frames are the editor's own. */
+  /** A frame around cards is to be deleted, its cards stay: pressed on what stands on it (FrameTools.vue). */
   unframe: [id: string]
   /** The empty canvas was pressed. */
   ground: []
@@ -112,36 +116,26 @@ export interface CanvasTold {
   band: [drawn: boolean]
   /** A menu is asked for at a point of the window, on a card or on the empty canvas. */
   menu: [at: { x: number; y: number }, card?: string]
-  /** A line was drawn from one card to another, or to itself: what it makes is the editor's to make. Vue Flow alone tells this. */
-  connect: [ends: { source: string; target: string }]
-  /** The same where the canvas had it made: what it made, or why nothing. */
+  /** A line was drawn from one card to another, or to itself: what it made, or why nothing. */
   drawn: [made: LineDropped]
   /** A press that does more than select (`CanvasPick`). Where each leads is the editor's to say. */
   pick: [on: CanvasPick]
-  /** What of all the editor gave it is still to be drawn: Vue Flow's canvas in pieces (inPieces.ts), the one that paints while its picture is made and painted. */
+  /** What is still to be drawn, while its picture is made and painted. */
   waits: [what: Waits]
   /** Where the one card in the hand would land; none: none is held any more, or several. The lines are laid for there. */
   lands: [card: Placed | undefined]
   /** The canvas moved cards that were in a hand, or they stayed: where they stood before. The editor says it (movedWords.ts). */
   moved: [before: ReadonlyMap<string, Point>]
-  /** What is in sight is painted as it is at this zoom, after a step of it: names and labels may stand elsewhere. Vue Flow has them there at once. */
+  /** What is in sight is painted as it is at this zoom, after a step of it: names and labels may stand elsewhere. */
   settled: []
-  /** The lit lines whose labels have no room far out, by the ids of their pieces: they wait. Vue Flow's canvas has them placed by the editor. */
+  /** The lit lines whose labels have no room far out, by the ids of their pieces: they wait. */
   waiting: [lines: ReadonlySet<string>]
   /** Why nothing came of what a hand did, in words. */
   refused: [why: string]
-  /**
-   * Vue Flow alone tells this and `dropped`, and both go with it: nothing else is to be built on them.
-   * Cards are in the hand, `card` the one under it, and the editor works out where they land.
-   */
-  held: [card: string, cards: Held[]]
-  dropped: [cards: Held[]]
 }
 
 /** The keys that add a card to the selection: any of them, on any system; a learner tried Shift first (#57). */
 export const ALSO_SELECT = ['Meta', 'Control', 'Shift']
 
-// What a screen reader is told of the keys on a card (Vue Flow's description, which said the arrow
-// keys move it); both of its texts, as it shows one or the other.
-const CARD_KEY_TEXT = 'The arrow keys go to the next card that way; Shift and an arrow key move this one. Enter opens it, Space selects it, Tab goes on.'
-export const CARD_KEYS = { 'node.a11yDescription.default': CARD_KEY_TEXT, 'node.a11yDescription.keyboardDisabled': CARD_KEY_TEXT }
+/** What a screen reader is told of the keys on a card. */
+export const CARD_KEYS = 'The arrow keys go to the next card that way; Shift and an arrow key move this one. Enter opens it, Space selects it, Tab goes on.'

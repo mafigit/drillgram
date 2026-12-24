@@ -23,7 +23,7 @@ export interface Handle {
 /** Which pieces have one, and what. */
 export type HandleOf = (piece: Piece) => Handle | undefined
 
-/** For reading a diagram, as Vue Flow's canvas has them: a card, a line, the frames, the names of groups, and what a sequence and a timing diagram are made of. */
+/** For reading a diagram: a card, a line, the frames, the names of groups, and what a sequence and a timing diagram are made of. */
 export const handleToRead: HandleOf = ({ of, name, data }) => {
   switch (of) {
     case 'card':

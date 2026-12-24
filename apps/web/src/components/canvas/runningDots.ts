@@ -1,7 +1,7 @@
 import type { Point } from '@drillgram/model'
 import type { Box } from '../../scene/picture'
 
-// The dots that run along the lines of what is selected, on the canvas that paints (painter.ts). In the
+// The dots that run along the lines of what is selected (painter.ts). In the
 // painting they would be painted with each frame, and the whole painting looked through for it: 5 ms
 // of each for two lines at 1,000 cards, 13 far out. So they are strips over it, one for each straight
 // piece of a line, with a row of dots in it that is moved by one dot and begins again: the browser

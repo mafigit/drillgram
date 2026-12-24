@@ -108,7 +108,7 @@ function saidOf(lines: readonly Line[]): string {
   return said
 }
 
-/** What a card keeps clear on either side of its text (`px-3` in ObjectNode.vue, inside its border), more where its outline comes in. */
+/** What a card keeps clear on either side of its text (inside its border), more where its outline comes in. */
 const SIDE = { border: 1, pad: 12, outline: 8 }
 
 /** The room a card's own text is written in: as far from the right side as from the left, but for an outline that comes in more on one. */

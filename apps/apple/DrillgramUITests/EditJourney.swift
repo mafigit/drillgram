@@ -143,7 +143,8 @@ import XCTest
     edit()
     card("Shop API").tap()
     XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-    let technology = app.textFields["Technology"], about = app.textFields["Description"]
+    // The description is a field of lines, a text view (#122).
+    let technology = app.textFields["Technology"], about = app.textViews["Description"]
     let had = (technology.value as? String, about.value as? String)
     retype(technology, "Go")
     XCTAssertTrue(waitFor(technology, value: "Go"))
@@ -176,7 +177,7 @@ import XCTest
     edit()
     card("Customer").tap()
     XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-    XCTAssertTrue(app.textFields["Description"].exists)
+    XCTAssertTrue(app.textViews["Description"].exists)
     XCTAssertFalse(app.textFields["Technology"].exists, "a person takes no technology")
     app.buttons["Kind"].tap()
     app.buttons["Container"].tap()

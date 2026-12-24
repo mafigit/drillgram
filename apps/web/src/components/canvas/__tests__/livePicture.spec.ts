@@ -1,5 +1,6 @@
 import { ROOT_VIEW_ID, openView } from '@drillgram/model'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { watch } from 'vue'
 import { PageDrawing, PagePicture, pageDraws, same } from '../livePicture'
 import { CORPUS_MEASURE } from '../../../scene/__tests__/corpusMeasure'
 import { itemsIn, workspaceOf } from '../../../scene/__tests__/pictureCases'
@@ -119,6 +120,19 @@ describe('what the page draws of a view', () => {
     expect(Math.max(...each)).toBeLessThanOrEqual(all / 3)
     expect(each.reduce((sum, some) => sum + some, 0)).toBe(all)
     expect([shown[1], ended(), vi.getTimerCount()]).toEqual([['Later', true], 2, 0])
+  })
+
+  it('is busy once where it takes frames, and not at all where it is made in one go', async () => {
+    const { it, draw, frame } = drawing()
+    const said: boolean[] = []
+    const stop = watch(it.busy, (now) => void said.push(now), { flush: 'sync' })
+    await draw('Whole', false)
+    expect(said).toEqual([])
+    const done = draw('Later', true)
+    while (it.busy.value) await frame()
+    await done
+    expect(said).toEqual([true, false])
+    stop()
   })
 
   it('comes to its end whatever changes meanwhile, and the last of that is next', async () => {

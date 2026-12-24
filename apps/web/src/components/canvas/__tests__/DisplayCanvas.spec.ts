@@ -350,6 +350,14 @@ it('has a picture that is another one all over painted with the next frame, and 
       expect(shown()).toEqual(seen)
     }
     expect(told().slice(before)).toEqual(['places', 'nothing'])
+    // Of what is painted in the same go it does not say that it takes time: that would be on and off within a frame.
+    Object.assign(picture, { mayWait: false, much: false })
+    const since = told().length
+    await at(68)
+    expect(shown()).toEqual(['68', '68px'])
+    expect(told().slice(since)).not.toContain('places')
+    expect(told().at(-1)).toBe('nothing')
+    Object.assign(picture, { mayWait: true, much: true })
     // Something is held meanwhile: on the picture as it is.
     await at(70)
     canvas.vm.hold({ ...held, put: [], pieces: [] })

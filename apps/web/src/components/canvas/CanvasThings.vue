@@ -62,11 +62,11 @@ const actions = inject(CANVAS_ACTIONS, undefined)
 
 const px = (value: number) => `${value}px`
 const boxed = ({ x, y, width, height }: Box, from = { x: 0, y: 0 }) => ({ left: px(x - from.x), top: px(y - from.y), width: px(width), height: px(height) })
-/** What opens a card far out: over the middle of its badge, which is painted a little larger than the 24 px it is pressed on, but at the end of a step of the zoom; or on its chip, and from the corner of the card on (main.css). */
+/** What opens a card far out: over the middle of its badge, which is painted a little larger than the 24 px it is pressed on, but at the end of a step of the zoom; or from the corner of its card on, as large as ever, and on the chip painted there (main.css). */
 function overSign(sign: ReturnType<typeof openPlaceOf>, from: Box) {
   if (!sign) return undefined
   const { x, y, width, height } = sign.box
-  if (sign.on === 'chip') return { ...boxed(sign.box, from), '--card-x': px(from.x - x), '--card-y': px(from.y - y) }
+  if (sign.on === 'chip') return { left: 0, top: 0, '--chip-x': px(x - from.x), '--chip-y': px(y - from.y), '--chip-width': px(width), '--chip-height': px(height) }
   return { left: px(x + width / 2 - from.x), top: px(y + height / 2 - from.y), translate: '-50% -50%', borderRadius: '50%' }
 }
 const dataOf = ({ data }: Piece) => Object.fromEntries(Object.entries(data ?? {}).map(([name, value]) => [`data-${name}`, value]))

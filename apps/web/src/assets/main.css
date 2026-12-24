@@ -1042,14 +1042,23 @@ ul.canvas-words {
     background: color-mix(in oklab, var(--foreground) 8%, transparent);
   }
 
-  /* Far out on the chip on a card's corner (scene/farCard.ts), and as much of the card from its corner on as is pressed near. */
-  &.on-chip::after {
-    content: '';
-    position: absolute;
-    top: var(--card-y);
-    left: var(--card-x);
-    width: min(calc(24px / var(--zoom, 1)), 80px);
-    height: min(calc(24px / var(--zoom, 1)), 80px);
+  /* Far out as large from the card's corner on, and on the chip painted there (scene/farCard.ts), which it is seen by. */
+  &.on-chip {
+    background: none;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: var(--chip-y);
+      left: var(--chip-x);
+      width: var(--chip-width);
+      height: var(--chip-height);
+      border-radius: inherit;
+    }
+
+    &:hover::after {
+      background: color-mix(in oklab, var(--foreground) 8%, transparent);
+    }
   }
 
   @media (pointer: coarse) {

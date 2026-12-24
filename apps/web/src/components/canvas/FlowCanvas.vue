@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, markRaw, toRef, watch } from 'vue'
-import { Background, EdgeLabelRenderer, VueFlow, setupVueFlow, storeToRefs, useVueFlowStore } from '@xyflow/vue'
+import { Background, EdgeLabelRenderer, Panel, VueFlow, setupVueFlow, storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
 import type { Connection, EdgeChange, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
 import { sameData } from '../../lib/sameData'
 import { SNAP_GRID } from '../../session/places'
@@ -9,7 +9,7 @@ import FlowCard from './FlowCard.vue'
 import { ALSO_SELECT, CARD_KEYS } from './editorCanvas'
 import type { CanvasGiven, CanvasTold } from './editorCanvas'
 import { useInPieces } from './inPieces'
-import { provideCards } from './surface'
+import { provideSurface } from './surface'
 import type { ConnectionEdge as Line, ObjectNode as Card } from './types'
 
 // Vue Flow as a canvas of the editor's (editorCanvas.ts, #119): it owns pan, zoom, selection and
@@ -23,7 +23,25 @@ const nodeTypes = { object: markRaw(FlowCard) }
 const edgeTypes = { connection: markRaw(ConnectionEdge) }
 
 setupVueFlow()
-const { transform, dimensions } = storeToRefs(useVueFlowStore())
+const flow = useVueFlow()
+const { transform, dimensions, vueFlowRef: root, ...store } = storeToRefs(useVueFlowStore())
+/** The cards where they are to be: Vue Flow itself is given them in pieces, and a camera that asked it would show where some were. */
+const byId = computed(() => new Map(props.nodes.map((card) => [card.id, card])))
+provideSurface({
+  root,
+  transform,
+  dimensions,
+  minZoom: store.minZoom,
+  maxZoom: store.maxZoom,
+  getNodes: toRef(props, 'nodes'),
+  getNode: (id) => byId.value.get(id),
+  setViewport: flow.setViewport,
+  setCenter: flow.setCenter,
+  zoomIn: () => flow.zoomIn(),
+  zoomOut: () => flow.zoomOut(),
+  fitView: flow.fitView,
+  panel: Panel,
+})
 /** Whether some of the room all these cards take together is in sight. */
 function inSight(...cards: Card[]) {
   const [x, y, zoom] = transform.value
@@ -32,8 +50,6 @@ function inSight(...cards: Card[]) {
   const [right, bottom] = [Math.max(...cards.map(({ position, width }) => position.x + Number(width))), Math.max(...cards.map(({ position, height }) => position.y + Number(height)))]
   return cards.length > 0 && left * zoom + x < wide && top * zoom + y < high && right * zoom + x > 0 && bottom * zoom + y > 0
 }
-const byId = computed(() => new Map(props.nodes.map((card) => [card.id, card])))
-provideCards(toRef(props, 'nodes'))
 const cards = useInPieces(() => props.nodes, {
   inSight: (card, was) => inSight(card) || inSight(was),
   moved: ({ position: { x, y }, width, height }: Card, was) => x !== was.position.x || y !== was.position.y || width !== was.width || height !== was.height,

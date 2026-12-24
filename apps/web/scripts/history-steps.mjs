@@ -1,7 +1,7 @@
 // How long a step of the history holds the page, on Vue Flow's canvas and on the one that paints (#105):
 //   node scripts/history-steps.mjs [cards,…] [vue-flow|painted]
 // Undo, redo, a look at the past and a restore of an arranged diagram, and with ARRANGE=<seconds> to wait at
-// most what Arrange answers. FLOW= and PAINTED= say in which folders the builds without a server are. Said are
+// most what Arrange answers. FLOW= and PAINTED= say in which folders the builds without a server are (scripts/editors.mjs says how to build both). Said are
 // the pieces of work of 50 ms and more after the press, the longest first, of the round in the middle of
 // ROUNDS; "yardstick" is how long the same sums took just before, by which two runs compare. STEPS=undo: no
 // more than undo and redo; CORE=held: the core for a canvas never comes, the page draws the picture itself;
@@ -16,8 +16,8 @@ import { served } from './canvases.mjs'
 
 const web = fileURLToPath(new URL('..', import.meta.url))
 const EDITORS = [
-  { name: 'vue-flow', folder: process.env.FLOW ?? join(web, 'dist-browser') },
-  { name: 'painted', folder: process.env.PAINTED ?? join(web, 'node_modules/.cache/editor-display') },
+  { name: 'vue-flow', folder: process.env.FLOW ?? join(web, 'node_modules/.cache/editor-vue-flow') },
+  { name: 'painted', folder: process.env.PAINTED ?? join(web, 'dist-browser') },
 ]
 const [sizes = '96,300,600,1000', only] = process.argv.slice(2)
 const ROUNDS = Number(process.env.ROUNDS ?? 5)

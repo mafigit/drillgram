@@ -23,6 +23,12 @@ there, the Cloudflare Worker (an agent, J7; working together, J19), and a worksp
 (J64), how the core arrives, offline too (J189), and what becomes of one that breaks (J191). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
 
+The editor is on the canvas that paints its diagram itself (#119). For one release more a build can have
+Vue Flow instead (`VITE_DISPLAY_CANVAS=0`): the project `vue-flow` plays on it what a hand does with cards, lines,
+frames, notes and ports, in Chromium. There Escape does not put back what a hand holds, nothing waits for a part
+of the core, and a press on a card that glides does nothing: the steps about these are not played on it. What
+else differs an entry says.
+
 ## J1 Open the app
 
 Test: `apps/web/e2e/j1-open-the-app.spec.ts`
@@ -1286,7 +1292,7 @@ Test: `apps/web/e2e/j32-arrange.spec.ts`
 3. Press "Arrange".
 4. Undo, then redo.
 5. Have the system ask for less motion, and undo.
-6. On the canvas that paints the diagram: press a card while it is on its way to its place.
+6. Press a card while it is on its way to its place.
 7. With a layout engine that works without an end: press "Arrange", then "Stop arranging"; press
    Shift+A, then Escape; press "Arrange" twice as a double click, then "Stop arranging". Have the
    engine answer and press "Arrange".
@@ -2115,8 +2121,9 @@ as between two browsers of a server (J60); the next change works as ever. The im
 ("Imprint / Impressum") names who runs the site, the privacy policy says in English and in
 German what happens to data; each leads to the other and back to the app, Home (J132), from
 where the diagram still is, and both are there offline. "About this site" also credits the libraries the app is
-built on: Vue Flow, which draws the canvas, by name, and all of them in "Third-party notices"
-(`THIRD-PARTY-NOTICES.txt`); the canvas itself carries no link to Vue Flow (J92).
+built on, in "Third-party notices" (`THIRD-PARTY-NOTICES.txt`). Vue Flow is named there, and in
+"About this site" by name, in a build that has it as its canvas and in no other; the canvas itself
+carries no link to it (J92).
 
 ## J63 A tour on the first visit
 
@@ -2350,7 +2357,7 @@ Test: `apps/web/e2e/j68-resize-a-card.spec.ts`
 7. Add "Notes" and "Neighbour"; pull the corner of "Notes" out and back, still holding, first
    sideways, then down.
 8. Add the initial state "Start" of a state machine and pull its corner out a little, then in.
-9. On the canvas that paints the diagram: pull "Notes" larger and press Escape, still holding. Pull before the
+9. Pull "Notes" larger and press Escape, still holding. Pull before the
    core's part for a canvas has come, and once more where that has failed to load.
 
 Expected: a selected card has a handle on each corner and can be pulled at each side; an
@@ -2363,8 +2370,8 @@ where its text would no longer show whole: no line of the text, no part of the n
 (a sticky note's text scrolls, so it has no such limit). A sign smaller than any card grows with
 the first step, and is pulled no smaller than it was. While a card is resized, a width or
 height being changed that is the same as that of a card nearby is marked in green across both,
-as equal gaps are while dragging; letting go takes the marks away. On the canvas that paints the
-diagram Escape puts the card back as it was, without a change; the handles are there from the start, and
+as equal gaps are while dragging; letting go takes the marks away.
+Escape puts the card back as it was, without a change; the handles are there from the start, and
 without the core's part a pull says why nothing is resized.
 
 ## J69 Stick a note on a shape
@@ -3653,7 +3660,7 @@ Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
    the Overview and "Checkout" again; open the Overview, move it, and open "Checkout" again.
 11. Fifth test: build "Checkout" as in steps 1 to 4; open the Overview, reload, open "Checkout";
    reload.
-12. Sixth test, on the canvas that paints its diagram: drag "placeOrder()" to the row of "new" and to
+12. Sixth test: drag "placeOrder()" to the row of "new" and to
    the right and press Escape; drag it there again and let go; undo; lock the diagram and drag it.
 
 Expected: a sequence diagram is an added view (`View.interaction`) in UML's notation, its tab
@@ -4132,7 +4139,7 @@ Test: `apps/web/e2e/j115-uml-timing-diagram.spec.ts`
    (`xmiFlavours.ts`, #42: state invariants, a time constraint fixing when "order()" is sent, a
    duration and a time constraint); close the report; export it as XMI; make the workspace "From
    XMI" and import that file.
-8. On the canvas that paints its diagram: drag "Waiting" one unit to the right and down and press
+8. Drag "Waiting" one unit to the right and down and press
    Escape; drag it there again and let go.
 
 Expected: the timing diagram is a view of its own beside the sequence diagram, its tab marked with
@@ -6471,8 +6478,7 @@ A workspace opens on the core in Rust, once that has loaded
 7. Without a server: add a person and reload without a network. Break the core in the browser's copy
    and reload, then again without a network. Update the site, every file under a new name, and
    reload; then reload without a network.
-8. In a build that holds the core's part for a canvas too (`VITE_CORE_CANVAS`: that without a server, and
-   those of the canvas that paints): open a
+8. A diagram is edited by a part of the core of its own, which comes once it is drawn: open a
    workspace with a card by its address, then from Home. Another time that part does not come. And
    once more: add a card while that part is on its way, another as it comes, a third after it, undo
    and redo; then break it, add a fourth, undo, redo, and reload.
@@ -6558,8 +6564,8 @@ card says instead that something in Drillgram broke over it.
 Test: `apps/web/e2e/j192-looking-around-a-diagram.spec.ts`
 
 Played on both canvases of the viewer (J80): Vue Flow's, which ships, and the one that paints the
-diagram itself (`VITE_DISPLAY_CANVAS`, #105). And in the project `canvas` in a locked workspace of the
-editor on the latter, but for step 6: the editor leaves the view of a diagram that is in sight where it is.
+diagram itself (`VITE_DISPLAY_CANVAS`, #105). And in a locked workspace of the
+editor, which is on the latter, but for step 6: the editor leaves the view of a diagram that is in sight where it is.
 
 1. Open a file with a person, a system, a system with a colour and an icon of its own in a frame,
    and two lines, one with a label.
@@ -6631,8 +6637,8 @@ brings the keyboard to what scrolls); left, it begins at its start again.
 Test: `apps/web/e2e/j193-moving-cards-on-a-diagram.spec.ts`, and
 `apps/web/e2e/j193-a-hand-on-a-large-diagram.spec.ts` for step 10
 
-Played on both canvases of the editor: Vue Flow's, which ships, and, in the project `canvas`, the one
-that paints the diagram itself (#119).
+Played on both canvases of the editor: the one that paints the diagram itself (#119), which ships, and, in
+the project `vue-flow`, Vue Flow's.
 
 1. Open the bookshop example. Press a card, another one, one more with Ctrl; a line; a card; the empty
    canvas. Hold Shift and draw a frame around two cards.
@@ -6642,7 +6648,7 @@ that paints the diagram itself (#119).
 4. Open "Web Shop", hold the part furthest to the left and move it further left; let it go.
 5. With a second person at the workspace, who has it open in a browser of theirs, move a card up.
 6. Lock the workspace and drag a card.
-7. On the canvas that paints the diagram: press Escape with a card in the hand. Before the core's part for a
+7. Press Escape with a card in the hand. Before the core's part for a
    canvas has come, look at the diagram, near and far out, draw a frame around two cards and move a card.
 8. In a workspace of three cards, two of them joined, move the third down and let it go with the hand on the
    toolbar; move it up again. Move the view with the hand over the toolbar.
@@ -6684,11 +6690,11 @@ that is refused J49's, a line from a state to itself J105's.
 2. Let a line go on the empty canvas; take one a little out of "Customer" and back onto it; press the handle and
    let go.
 3. Take a line to the edge of the canvas and wait.
-4. On the canvas that paints the diagram: press Escape with a line in the hand. Draw a line before the
+4. Press Escape with a line in the hand. Draw a line before the
    core's part for a canvas has come, and one after it failed to load.
 
-Expected: a line goes from the card to the hand, and on the canvas that paints the diagram the card that
-would take it has a ring. Let go it joins the two cards, in one change of the history and one step to undo,
+Expected: a line goes from the card to the hand, and the card that
+would take it has a ring (on Vue Flow nothing marks it). Let go it joins the two cards, in one change of the history and one step to undo,
 and is there after a reload. Step 2 makes no line and says nothing. At the edge the view goes along until
 the line is let go. Escape calls the line off. The handles are there from the start, so that none comes under a
 finger on its way to a line; while the core's part is loading, and where it did not load, a line says why

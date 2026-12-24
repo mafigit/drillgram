@@ -871,7 +871,8 @@ Project started 2026-11-03.
   `focus-visible:ring-*`; menu items and view tabs have it inside their edge. `--input` strokes
   fields, outline buttons and selects at 3:1 in every theme; `--border` stays the quiet hairline.
   `src/__tests__/focus-contrast.spec.ts` reads the six themes' tokens and checks both.
-- Canvas on Vue Flow (J9): pan, zoom, fit to screen, drag a card to move it (saved). A fit
+- Canvas (J9; the editor's own, #119, on Vue Flow in the viewer and with `VITE_DISPLAY_CANVAS=0`; what is said
+  of Vue Flow in this file is so there): pan, zoom, fit to screen, drag a card to move it (saved). A fit
   (the button, a diagram that opens with a card out of sight, a new card out of sight) leaves
   room around the cards for what stands over the canvas: the title, the toolbar, air at the
   sides, the frame of an opened box, and the minimap when a card would lie under it and the
@@ -1953,7 +1954,7 @@ Project started 2026-11-03.
   in the editor's top bar stays while a course's lesson is closed; "Courses" is in More. On a phone
   a clue shows with the sheet at rest, the handle says "Show less" when pulled up, the card "Do it
   for me" adds is brought into sight (`reveal`), and the touch targets of Home are 44 px. The key
-  stands above the toolbar on any canvas under 1280 px wide. Vue Flow stays credited in "About this
+  stands above the toolbar on any canvas under 1280 px wide. A build with Vue Flow credits it in "About this
   site" and the notices, not on the canvas (J92; `stack.md` said otherwise until now).
 
 ## Main parts

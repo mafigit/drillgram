@@ -46,20 +46,21 @@ J189 is the journey. The build flag `VITE_CORE_LOG` says so, "1" where nobody gi
 is in `vite.config.ts` and nowhere else** (`core.spec.ts` looks).
 
 **Going back** is `VITE_CORE_LOG=0` in the environment of a build, and no other change:
-`VITE_CORE_LOG=0 mise run cloudflare`, `docker build --build-arg VITE_CORE_LOG=0 .`. The Cloudflare build is
-then, byte for byte, the one from before the switch. The log is the same text either way, so what was
+`VITE_CORE_LOG=0 mise run cloudflare`, `docker build --build-arg VITE_CORE_LOG=0 .`. The editor is on Vue Flow
+then: on the canvas that paints, what is moved is moved in the core's log. So this way back is there for as long as
+Vue Flow is, one release more, and goes with it. The log is the same text either way, so what was
 written on one opens on the other, with its undo: `js/__tests__/goingBack.spec.ts` holds the two over
 every kind of change, and pages of both on one workspace; and an earlier image put back reaches
 the browsers ([architecture](../../context/architecture.md), "The web app from the same server"). `pnpm test:e2e --project=on-the-model`
 plays the journeys that reach the log on such a build, in GitHub's checks at every push
 ([testing](testing.md)); `VITE_CORE_LOG=0 pnpm test:e2e` plays all of them so.
 
-| Build | The log on the core | |
+| Build | The log on the core, and the canvas that paints with the core for it | |
 |---|---|---|
 | The server's image: root `Dockerfile`, `compose.yaml`, the Helm chart's release | yes | |
 | The site on Cloudflare: `mise run cloudflare`, `build:cloudflare` | yes | |
 | The app without a server, a folder of files too (J71): `build:browser` | yes | what Cloudflare gets, without the relay |
-| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. The flag does not reach it |
+| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. The flag does not reach it. It is on Vue Flow; with `VITE_DISPLAY_CANVAS=1` it paints its diagrams by the page's own code, without the core |
 | The journeys', `pnpm dev` | yes | with the model beside it |
 | The app for iPad and iPhone | | links the whole core in ([apple.md](apple.md)), no flag |
 
@@ -98,8 +99,8 @@ plays the journeys that reach the log on such a build, in GitHub's checks at eve
   new code asks for its own core and the offline copy holds the pair it was built with.
 - **A build without it** (`VITE_CORE_LOG=0`, the viewer) **holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
   place of `@/lib/coreFile`, the one module that imports the `.wasm` and the core's code; imported by any
-  other name it would come along (`core.spec.ts` looks). packages/core need not be built. `build-only` and `build:browser` build the small one first
-  (`core:asked`, `bin/build small`) for every other build.
+  other name it would come along (`core.spec.ts` looks). packages/core need not be built. `build-only` and `build:browser` build first what the
+  build holds (`core:asked`): the small one and the canvas's (`bin/build canvas`), or the small one alone on Vue Flow (`bin/build small`).
 
 **When it starts.** Measured on 2026-12-22 in Chromium, first visit to a small workspace, median, from
 the navigation to its first card; the lines throttled as Chromium's tools do, our server, Brotli:
@@ -120,12 +121,13 @@ some 3 s, so it would have to be made with the build.
 
 ### What a canvas needs, after the diagram is drawn
 
-Behind `VITE_CORE_CANVAS=1`, beside `VITE_CORE_LOG` and free of it: off in every build that ships and
-in `e2e/serve`, on in `e2e/serve-browser`, and in the projects of the canvas that paints, for J189. Such a build holds the canvas build too
-([Three builds](#three-builds)), and so does a viewer built with it. With `VITE_CORE_LOG` the open log
-goes on in it once it is there. With `VITE_DISPLAY_CANVAS=1` as well, the canvas that paints takes its
-picture ([below](#the-picture-of-a-live-canvas-116-119)) and a session from it: the editor is on it, and
-cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas.vue`).
+In every build of the app with the canvas that paints, so in all but the viewer: `vite.config.ts` sets
+`VITE_CORE_CANVAS=1` where `VITE_DISPLAY_CANVAS` is, which is so where nobody says otherwise. Such a build holds the canvas build too
+([Three builds](#three-builds)). The open log
+goes on in it once it is there, and the canvas that paints takes its
+picture ([below](#the-picture-of-a-live-canvas-116-119)) and a session from it:
+cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas.vue`). On Vue Flow
+(`VITE_DISPLAY_CANVAS=0`) it is there only where `VITE_CORE_CANVAS=1` asks for it; nothing draws with it then.
 
 - **`src/lib/coreCanvas.ts`**: `startCanvas(log)`, called by `OpenWorkspace.vue` once it is there, waits
   until the diagram is painted, the page loaded and the browser quiet (`afterDrawn` in
@@ -146,9 +148,8 @@ cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas
   [below](#from-one-core-to-another).
 - **It is in nobody's way.** The page draws by itself as without it. A file that does not come is no
   card: the page goes on so, and the next diagram opened asks again. Home asks for nothing.
-- **Not in the offline copy**, which takes 2 MiB of a file (`globIgnores` in `vite.config.ts`). A later
-  visit has it from what the browser keeps of the site. Where diagrams are edited by it, in a build with
-  `VITE_DISPLAY_CANVAS`, it is: files up to 5 MiB are then.
+- **In the offline copy**, as diagrams are edited by it: files up to 5 MiB are. On Vue Flow it is not
+  (`globIgnores` in `vite.config.ts`), and the copy takes 2 MiB of a file.
 - Both files load by one code, `lib/coreArriving.ts` (once, what is said, a broken file fetched anew),
   and `lib/canvasFile.none.ts` stands in for `lib/canvasFile.ts` in a build without the flag. The
   JavaScript of it (`js/canvasCore.ts`, about 3 kB with gzip) comes with it and not with the page's first;
@@ -2179,7 +2180,7 @@ nothing is left out of the comparison.
 What the web's canvas is painted from where it leaves Vue Flow: the display list's items, but
 in pieces that say what they belong to, and with what only a canvas shows. The reference is
 `pictureOfView` (apps/web `scene/picture.ts`), the core's `src/display/picture.rs`. It is
-painted by apps/web `components/canvas/painter.ts` behind `VITE_DISPLAY_CANVAS`, as the
+painted by apps/web `components/canvas/painter.ts`, as the
 web makes it, and by the core where the editor is on it: the painter asks a `LivePicture`
 (`livePicture.ts`), whose two calls are `keep` and `pieces` below, so the core takes the page's place there. Through the boundary as `picture` (`js/index.ts`: `pictureOf`), asked as
 `display_list` is, both measures alike. The export's list is made by the same painters

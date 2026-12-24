@@ -10,8 +10,9 @@
 # target ($TARGETARCH). Only the last stage, which builds nothing, is the target's. Emulated, the
 # arm64 half of a release took 15 minutes on a runner (2026-11-27).
 #
-# The web app opens workspaces on the core in Rust (#119, docs/agents/core.md), whose small build is
-# compiled here and goes along. `--build-arg VITE_CORE_LOG=0` builds it without.
+# The web app opens workspaces on the core in Rust and has its canvas edit on it (#119, docs/agents/core.md):
+# the two builds of it that takes are compiled here and go along. `--build-arg VITE_DISPLAY_CANVAS=0` builds the
+# app with Vue Flow as its canvas, `--build-arg VITE_CORE_LOG=0` with that and without the core.
 
 # The layout engine, compiled to WebAssembly.
 FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS engine
@@ -21,18 +22,18 @@ COPY packages/layout/Cargo.toml packages/layout/Cargo.lock ./
 COPY packages/layout/src src
 RUN cargo build --release --locked --target wasm32-unknown-unknown
 
-# The core, compiled to WebAssembly: the small build the web app loads.
+# The core, compiled to WebAssembly: the small build the web app loads, and that its canvas loads after.
 FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS core
 RUN rustup target add wasm32-unknown-unknown
 WORKDIR /src/packages/core
-# Its manifest names the layout engine beside it, which the small build does not link in.
+# The layout engine beside it: its manifest names it, and the canvas's build links it in.
 COPY packages/layout/Cargo.toml /src/packages/layout/
 COPY packages/layout/src /src/packages/layout/src
 COPY packages/core/Cargo.toml packages/core/Cargo.lock ./
 COPY packages/core/bin/build bin/
 COPY packages/core/fonts fonts
 COPY packages/core/src src
-RUN bin/build small && mv pkg /pkg
+RUN bin/build canvas && mv pkg /pkg
 
 # The web app.
 FROM --platform=$BUILDPLATFORM node:26.13.0-bookworm-slim AS web
@@ -63,8 +64,9 @@ COPY packages/core/bin packages/core/bin
 COPY packages/core/js packages/core/js
 COPY --from=core /pkg packages/core/pkg/
 COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/tidy_layout.wasm packages/layout/pkg/
-# Not given, it is as apps/web/vite.config.ts has it.
+# Not given, they are as apps/web/vite.config.ts has them.
 ARG VITE_CORE_LOG
+ARG VITE_DISPLAY_CANVAS
 RUN pnpm --filter @drillgram/web run build-only
 
 # The server, and the licence texts of the modules that are in it: they go where the program goes.

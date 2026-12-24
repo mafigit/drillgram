@@ -14,7 +14,7 @@
     "scene:record": "rm -rf ../../packages/core/corpus/scenes && DRILLGRAM_SCENE_CORPUS_OUT=\"$PWD/../../packages/core/corpus/scenes\" vitest run src/scene/__tests__/corpus.spec.ts --reporter=dot",
     "test:e2e:ui": "playwright test --ui",
     "build-only": "pnpm --filter tidy-layout build:engine && pnpm run core:asked && vite build",
-    "core:asked": "case \"$VITE_CORE_CANVAS/$VITE_CORE_LOG$VITE_CORE_BESIDE\" in 1*) pnpm --filter @drillgram/core build:canvas ;; */0) ;; *) pnpm --filter @drillgram/core build:small ;; esac",
+    "core:asked": "case \"$VITE_CORE_CANVAS/$VITE_CORE_LOG$VITE_CORE_BESIDE/$VITE_DISPLAY_CANVAS\" in 1/*) pnpm --filter @drillgram/core build:canvas ;; */0/*) ;; */0* | */0) pnpm --filter @drillgram/core build:small ;; *) pnpm --filter @drillgram/core build:canvas ;; esac",
     "dev:browser": "pnpm --filter tidy-layout build:engine && pnpm --filter @drillgram/core build:core && VITE_CORE_BESIDE=1 VITE_BROWSER_ONLY=1 vite",
     "build:browser": "pnpm --filter tidy-layout build:engine && pnpm run core:asked && VITE_BROWSER_ONLY=1 vite build --outDir dist-browser",
     "build:cloudflare": "VITE_AGENT_RELAY=1 pnpm run build:browser",

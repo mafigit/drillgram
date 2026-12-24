@@ -28,18 +28,28 @@ const viewer = process.env.VITE_VIEWER === '1'
 if (viewer) process.env.VITE_CORE_LOG = '0'
 else process.env.VITE_CORE_LOG ||= process.env.VITEST === undefined ? '1' : '0'
 /**
+ * Which canvas a diagram is on: the one that paints it (components/canvas/whichCanvas.ts, #119), in every build
+ * of the app, and this is the one place that says so. `VITE_DISPLAY_CANVAS=0` goes back to Vue Flow, for one
+ * release more: `whichCanvas.flow.ts` stands in that file's place, and neither build holds anything of the other.
+ * On the one that paints the core moves what is in a hand, in the workspace's log: so without the log on the
+ * core it is Vue Flow. The viewer, which moves nothing, has it only where it is asked for (#105).
+ */
+const painted = viewer ? process.env.VITE_DISPLAY_CANVAS === '1' : process.env.VITE_DISPLAY_CANVAS !== '0' && process.env.VITE_CORE_LOG === '1'
+/** What a canvas needs of the core (VITE_CORE_CANVAS): with the one that is edited by it, unless told otherwise. */
+const edits = painted && !viewer
+if (process.env.VITEST === undefined) {
+  process.env.VITE_DISPLAY_CANVAS = painted ? '1' : '0'
+  if (edits) process.env.VITE_CORE_CANVAS = '1'
+  else process.env.VITE_CORE_CANVAS ||= '0'
+}
+/**
  * The build holds the core (packages/core, its small build): where workspaces open on it, or it runs
  * beside the model (VITE_CORE_BESIDE, #111), and for the tests. In any other,
  * `src/lib/coreFile.none.ts` stands in its place, and packages/core need not be built.
  */
 const core = !viewer && (process.env.VITE_CORE_LOG === '1' || process.env.VITE_CORE_BESIDE === '1' || process.env.VITEST !== undefined)
-/**
- * It holds the core's canvas build too (VITE_CORE_CANVAS, #119), the viewer as well, and the tests do.
- * In any other `src/lib/canvasFile.none.ts` stands in its file's place.
- */
+/** It holds the core's canvas build too, and the tests do. In any other `src/lib/canvasFile.none.ts` stands in its file's place. */
 const canvas = process.env.VITE_CORE_CANVAS === '1' || process.env.VITEST !== undefined
-/** A diagram is edited by it (lib/displayCanvas.ts): without a network too, then. */
-const edits = process.env.VITE_CORE_CANVAS === '1' && process.env.VITE_DISPLAY_CANVAS === '1'
 
 /** `embed.js` as it is, under that name: a page of somebody else's loads it by its address. */
 const embed = (): Plugin => ({
@@ -186,6 +196,7 @@ export default defineConfig({
     alias: {
       ...(core ? {} : { '@/lib/coreFile': fileURLToPath(new URL('./src/lib/coreFile.none.ts', import.meta.url)) }),
       ...(canvas ? {} : { '@/lib/canvasFile': fileURLToPath(new URL('./src/lib/canvasFile.none.ts', import.meta.url)) }),
+      ...(painted || process.env.VITEST !== undefined ? {} : { '@/components/canvas/whichCanvas': fileURLToPath(new URL('./src/components/canvas/whichCanvas.flow.ts', import.meta.url)) }),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },

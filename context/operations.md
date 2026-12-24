@@ -21,12 +21,12 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `pnpm --filter @drillgram/web dev:viewer` | The viewer (J80) in the dev server: `/viewer.html?src=<file>` with a file exported for the viewer in `apps/web/public/`. |
 | `pnpm test` | All unit tests, headless, one run. |
 | `pnpm typecheck` | vue-tsc for `apps/web`, tsc for `packages/*`. |
-| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). J80 and J192 ask the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175; for J192 a second one with `VITE_DISPLAY_CANVAS`, port 4176). Needs Docker and Go. |
+| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). The projects `on-the-model` and `vue-flow` have builds of their own and are asked for by name. J80, J192 and some more ask the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175; a second one with `VITE_DISPLAY_CANVAS=1`, port 4176). Needs Docker and Go. |
 | `pnpm test:e2e:ui` | Playwright UI for local debugging. |
 | `pnpm build` | Build every package. |
 | `pnpm --filter @drillgram/web generate-pwa-assets` | Regenerate icons after changing `apps/web/public/logo.svg`; commit the PNGs. |
 | `bin/with-postgres go test ./...` (in `apps/server`) | The server's tests, on a PostgreSQL that goes with the command (a container; needs Docker). |
-| `bin/ci-check` | The check before a push: of the full check the parts that what changed since `origin/main` can turn red, WebKit's and the tablet's journeys only where one changed (`deploy/changed-parts`; `bin/ci-check changed <base>` for another commit). CI runs every part on every push. `bin/ci-check all` is the full check: the server's format, `go vet` and tests, unit tests, typecheck, the licence gate (`pnpm licences`) and journeys in the pinned Playwright image without network, then the licence of every file (`deploy/licences/reuse`). Needs Docker, and Node and git to tell what changed. `bin/ci-check <part>` runs one part alone (`image`, `unit`, `core`, `chromium`, `webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`: nine journeys on the app without the core, `canvas`: all but a few, on the canvas that paints the editor's diagram, with `canvas-webkit`, `canvas-tablet` and `canvas-phone`; `unit` is without the tests of the core, which are `core`; a share of a project's journeys or of the core's tests with `bin/ci-check tablet 1/2`), as CI runs them side by side; with `DRILLGRAM_CI_IMAGE` set the parts share the image that `image` built. |
+| `bin/ci-check` | The check before a push: of the full check the parts that what changed since `origin/main` can turn red, WebKit's and the tablet's journeys only where one changed (`deploy/changed-parts`; `bin/ci-check changed <base>` for another commit). CI runs every part on every push. `bin/ci-check all` is the full check: the server's format, `go vet` and tests, unit tests, typecheck, the licence gate (`pnpm licences`) and journeys in the pinned Playwright image without network, then the licence of every file (`deploy/licences/reuse`). Needs Docker, and Node and git to tell what changed. `bin/ci-check <part>` runs one part alone (`image`, `unit`, `core`, `chromium`, `webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`: nine journeys on the app without the core, `vue-flow`: what a hand does on a canvas, on the app with Vue Flow; `unit` is without the tests of the core, which are `core`; a share of a project's journeys or of the core's tests with `bin/ci-check tablet 1/2`), as CI runs them side by side; with `DRILLGRAM_CI_IMAGE` set the parts share the image that `image` built. |
 | `bin/public-check` | Fails when a file names an address of a private network, a local host or a Docker daemon's open port. First step of `bin/ci-check`. |
 | `bin/pre-push` | The check before a push to GitHub, as git's pre-push hook: only the public history, only the address of the repository, nothing `bin/public-check` refuses. Link it once in a clone; see `docs/agents/publishing.md`. |
 | `bin/docker-build` | `docker build` that says nothing unless it fails; then the whole build log, and a hint when the Docker host's disk is full. The checks build with it. |
@@ -158,7 +158,7 @@ cache (scope `image`), and the release takes them from there.
   so the folder works anywhere on a static host; nothing answers for a missing file.
 - `VITE_VIEWER=1 VITE_DISPLAY_CANVAS=1 pnpm exec vite build --outDir node_modules/.cache/viewer-display`
   in `apps/web` builds it with the canvas that paints a view's picture itself, without Vue Flow
-  (#105). Nothing that ships sets that flag. With both builds there, `node
+  (#105). The viewer that ships is on Vue Flow. With both builds there, `node
   scripts/compare-canvases.mjs <folder> [views] [light | dark] [views by name: a RegExp]` takes a
   picture of some 100 views of the scene corpus (`pnpm scene:record`) and of the picture spec's
   cases on both and writes them side by side with what differs, word by word and pixel by pixel, and in
@@ -218,9 +218,15 @@ with `index.html`.
   use, one round trip where the offline copy does not answer yet. `VITE_CORE_LOG=0` in the environment of the
   build goes back to the model in TypeScript, on the same logs
   ([core.md](../docs/agents/core.md#loading-it-in-the-web-app-119)).
-- With `VITE_CORE_CANVAS=1` (for nothing that ships, #119) it holds `assets/drillgram_canvas-<hash>.wasm`
-  too, about 4.4 MB, 1.2 packed: a page fetches it after it has drawn a diagram, and goes on without where it
-  does not come. With `VITE_CORE_LOG` beside it, the open workspace's log goes on in it from then on. It is in the offline copy only with `VITE_DISPLAY_CANVAS` beside it, where a diagram is edited by it. The root `Dockerfile` does not build it.
+- It holds `assets/drillgram_canvas-<hash>.wasm`
+  too (#119), about 4.4 MB, 1.4 with gzip: a page fetches it after it has drawn a diagram, the open workspace's
+  log goes on in it, and it moves what a hand has on the canvas. Until it is there, and where it does not come, a
+  diagram is looked at, and a press that would move something says why it does not. It is in the offline copy
+  (13.5 MB in all, 4.3 with gzip; 9.3 and 2.9 on Vue Flow).
+- **Back to Vue Flow** is `VITE_DISPLAY_CANVAS=0` in the environment of a build and no other change, for one
+  release more, as is `VITE_CORE_LOG=0`, which is on Vue Flow too: `VITE_DISPLAY_CANVAS=0 mise run cloudflare`, `docker build --build-arg VITE_DISPLAY_CANVAS=0 .`.
+  The logs are the same.
+- What a first visit fetches, and when: `node apps/web/scripts/first-visit.mjs <folder of a build>…`.
 - A static host sees requests for files. The Cloudflare build also supports optional agent
   sharing, and shared sessions (J19): the browsers of a session meet at `/signal/<room>` of the
   site and talk to each other directly from there on.
@@ -505,7 +511,7 @@ the bearer token of a tab that shares, and nothing else. See `architecture.md` (
 `.github/workflows/ci.yml` only checks out and calls `bin/ci-check`, on every push to `main` and
 every pull request. It runs on GitHub Actions and on any server that runs the same workflows.
 Every part of the check runs, whatever changed, side by side, a job each (`unit`, `core`, `chromium`,
-`webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`, `canvas`, `canvas-webkit`, `canvas-tablet`, `canvas-phone`), the slow ones as several jobs with a share in each
+`webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`, `vue-flow`), the slow ones as several jobs with a share in each
 (`bin/ci-check webkit 1/5`, `bin/ci-check core 1/4`): Chromium's journeys two on each of the editor's canvases,
 the core's tests four, WebKit's and the tablet's journeys five on each. On 2026-12-22 the core's tests, in `unit` with the others then,
 were cut off, and Chromium's journeys in one job took 30 minutes. When a job takes more than some

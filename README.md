@@ -152,7 +152,7 @@ with both, MCP sharing and shared sessions, on Cloudflare Workers Free. See
 
 | Folder | What |
 | --- | --- |
-| `apps/web` | The app: Vue 3, Vite, TypeScript, the canvas on Vue Flow. Journey tests in `e2e/`. |
+| `apps/web` | The app: Vue 3, Vite, TypeScript, a canvas of its own that paints a diagram as one SVG. Journey tests in `e2e/`. |
 | `apps/server` | The server: Go with Fiber, PostgreSQL. Users, sign-in, workspaces and their change logs. |
 | `packages/model` | Boxes, connections, views and the file formats. No Vue. |
 | `packages/core` | The core: the workspace and its change log in Rust, compiled to WebAssembly. The app opens workspaces on it. |

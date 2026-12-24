@@ -20,10 +20,15 @@
   OpenCode (`.opencode/`) and the agents that read `.agents/` (Codex, Cursor, Gemini CLI and
   others); `apps/web/.impeccable/` is its project state. Update with
   `npx impeccable update --project --no-hooks`, then check `REUSE.toml` still covers what it wrote.
-- **Canvas:** Vue Flow (`@xyflow/vue` 2, MIT) draws the diagram: pan, zoom, selection, dragging
-  and connecting. Our parts are in `apps/web/src/components/canvas/`: `ObjectNode.vue` (the card),
-  `ConnectionEdge.vue` (a connector along the engine's route, label typed on the line),
-  `CanvasControls.vue`, `CanvasQuickMenu.vue` (the round menu of a right-click), `geometry.ts`. The workspace stays the truth: nodes are rebuilt from it and
+- **Canvas:** the editor's paints the picture of a view itself, as one SVG, and the core in Rust moves what a
+  hand has (`apps/web/src/components/canvas/PaintedCanvas.vue`, #119; [core.md](core.md)). The viewer has Vue
+  Flow, and so has the editor in a build with `VITE_DISPLAY_CANVAS=0`, for one release more.
+  `canvas/whichCanvas.ts` is the canvas of a build, and `whichCanvas.flow.ts` stands in its place in one on Vue
+  Flow: imported by any other name, the other canvas would come along (`src/lib/__tests__/whichCanvas.spec.ts` looks).
+- **Vue Flow** (`@xyflow/vue` 2, MIT) there: pan, zoom, selection, dragging
+  and connecting. Its parts of ours: `ObjectNode.vue` (the card),
+  `ConnectionEdge.vue` (a connector along the engine's route, label typed on the line).
+  On both: `CanvasControls.vue`, `CanvasQuickMenu.vue` (the round menu of a right-click), `geometry.ts`. The workspace stays the truth: nodes are rebuilt from it and
   a finished drag is written back as an `objectsMoved` event.
   d3-zoom, which moves and zooms its canvas, is installed with one line changed
   (`patches/d3-zoom@3.0.1.patch`, `patchedDependencies` in `pnpm-workspace.yaml`): two fingers in
@@ -108,7 +113,7 @@
   function that the Worker (`worker/signalRoom.ts`) and the dev server (`signal.vite.ts`) both
   call: change the rules there, with tests. A new class of Durable Objects is a new entry in
   the `migrations` of `wrangler.jsonc`, never a change to one that was deployed.
-- Vue Flow is credited by name in "About this site" and in the third-party notices, not by a link
+- In a build that has it, Vue Flow is credited by name in "About this site" and in the third-party notices, not by a link
   on the canvas (J92, 2026-12-04): `hideAttribution` stays. Its warning about it shows only in
   development.
 - When an issue sets or changes the stack, the commands or the repo layout, record it here.

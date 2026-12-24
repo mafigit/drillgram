@@ -9,8 +9,8 @@ import type { Waits } from './inPieces'
 import type { ConnectionEdge, ObjectNode } from './types'
 
 // How the editor (DiagramEditor.vue) and the canvas it stands on speak to each other (#119): one way
-// for every canvas. There are two, a component each, picked in one place: Vue Flow's (FlowCanvas.vue)
-// and the one that paints a picture (PaintedCanvas.vue, behind a build flag, lib/displayCanvas.ts).
+// for every canvas. There are two, a component each, picked in one place (whichCanvas.ts): the one that
+// paints a picture (PaintedCanvas.vue), and Vue Flow's (FlowCanvas.vue), behind a build flag for one release more.
 // What only one of them needs is made in that one.
 //
 // A canvas owns what a hand does on it: the camera, which card is under a press, what is held. The

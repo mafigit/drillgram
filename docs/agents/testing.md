@@ -81,21 +81,21 @@ Every change is test-driven. No production code without a failing test that dema
   that reach a workspace's log (named in `playwright.config.ts`; 40 s with the build). There the
   log is the model's in TypeScript, everywhere else the core's ([core.md](core.md)). It needs a
   build of its own, so it is asked for by name and alone; a run of all projects leaves it out, and
-  `bin/ci-check` runs it as a part. It goes when the flag goes. A journey about something new that
+  `bin/ci-check` runs it as a part. It is on Vue Flow, and goes with it. A journey about something new that
   the log keeps belongs on its list.
-- `pnpm test:e2e --project=canvas` builds the editor on the canvas that paints its diagram itself
-  (`VITE_DISPLAY_CANVAS`, with `VITE_CORE_LOG` and `VITE_CORE_CANVAS`, #119; off in all that ships) and
-  plays all journeys but those named in `playwright.config.ts` with the reason (`NOT_ON_THE_PAINTED`), in
-  Chromium; `canvas-webkit` and `canvas-tablet` play the same, on GitHub alone, and `canvas-phone` there
-  what `phone` plays. A new journey is played there too, without a word in the configuration. That list only shrinks, and
-  a journey is the same one as on Vue Flow, with no expectation less; the tests that
-  look at the viewer are named under `IN_THE_VIEWER`: `chromium` plays them on both of the viewer's
-  canvases (`VIEWERS`, `e2e/support/viewer.ts`). The four want a build of their own, so they are asked for by name; which canvas
-  it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`), and which device a run is
-  on `device()` says (`support/device.ts`): never ask for a project by its name, `phone` is not `canvas-phone`. A test that moves
+- **The canvas.** Every project plays what ships, the editor on the canvas that paints its diagram itself (#119),
+  but `on-the-model`, whose log is not the core's: nothing could be moved there, so it is on Vue Flow.
+  `pnpm test:e2e --project=vue-flow` plays on the app built with `VITE_DISPLAY_CANVAS=0`, in Chromium, what a
+  hand does with cards, lines, frames, notes and ports (named in `playwright.config.ts`), for the one release
+  Vue Flow is still in the source; it wants a build of its own too, so by name and alone.
+  `VITE_DISPLAY_CANVAS=0 pnpm test:e2e --project=webkit` plays any other project's journeys on it.
+  Which canvas it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`): a journey is the same
+  one on both; a test of what only one of them does skips itself with the reason (`PAINTED`).
+  Every project plays what looks at the viewer on both of the viewer's canvases (`VIEWERS`, `e2e/support/viewer.ts`).
+- Which device a run is on `device()` says (`support/device.ts`): never ask for a project by its name. A test that moves
   something by the mouse itself waits for `editor.takesHands()` first: the core that does it comes
   after the diagram is drawn. How a card or a line looks (its colour, its font, its dashes, how far it has stepped
-  back) is asked of `editor.drawn(…)`: on that canvas it is painted, and the element with its name shows
+  back) is asked of `editor.drawn(…)`: it is painted, and the element with its name shows
   none of it.
 - Every page of a journey has its CSS motion switched off (`e2e/fixtures.ts`). A test about motion
   itself (J32) allows it with `editor.holdMotion()`, does the change, and steps to a moment with
@@ -249,9 +249,10 @@ know which one that is: it names no class of it and asks the page object for wha
 - The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
   `page.route`, as a static host would.
-- A journey about looking at a diagram is played on both canvases (`LOOKED_AT` in
-  `e2e/support/viewer.ts`): Vue Flow's, and the one that paints a view's picture itself
-  (`VITE_DISPLAY_CANVAS`, a second viewer on port 4176, #105). J192 is; what only the painted one
+- What is seen in the viewer is played on both of its canvases (`VIEWERS` in `e2e/support/viewer.ts`: J80, and what
+  J92, J98, J101, J130 and J135 say of it): Vue Flow's, which ships, and the one that paints a view's picture itself
+  (`VITE_DISPLAY_CANVAS`, a second viewer on port 4176, #105). Looking at a diagram (J192) is played there and
+  in the editor (`LOOKED_AT`); what only the painted one
   has, a test asks for under `painted`. There a text is an SVG `<text>` in its
   `[data-piece="card:<id>"]`, and in WebKit `toBeInViewport` is not true of it (it cuts what an SVG
   paints at the SVG's own box): compare its box with the screen, as J192 does.

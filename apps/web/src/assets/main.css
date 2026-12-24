@@ -1814,18 +1814,28 @@ ul.canvas-words {
 /* The minimap, in our tokens: a small panel like the controls, cards as grey boxes (the selected
    ones in the primary colour), the part on screen left clear. */
 .vue-flow__minimap.canvas-minimap {
-  --xy-minimap-background-color: var(--popover);
-  --xy-minimap-mask-background-color: color-mix(in oklch, var(--foreground) 9%, transparent);
-  --xy-minimap-mask-stroke-color: color-mix(in oklch, var(--foreground) 30%, transparent);
-  --xy-minimap-node-background-color: color-mix(in oklch, var(--muted-foreground) 40%, var(--popover));
+  background: var(--popover);
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   @apply shadow-lg;
 }
 
-.canvas-minimap .vue-flow__minimap-node.is-selected {
-  fill: var(--primary);
+.canvas-minimap .vue-flow__minimap-svg {
+  display: block;
+}
+
+.canvas-minimap .vue-flow__minimap-mask {
+  fill: color-mix(in oklch, var(--foreground) 9%, transparent);
+  stroke: color-mix(in oklch, var(--foreground) 30%, transparent);
+}
+
+.canvas-minimap .vue-flow__minimap-node {
+  fill: color-mix(in oklch, var(--muted-foreground) 40%, var(--popover));
+
+  &.is-selected {
+    fill: var(--primary);
+  }
 }
 
 /* Camera marks in the minimap (J73): small numbers, big and in the primary colour while M is pressed. */

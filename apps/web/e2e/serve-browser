@@ -5,9 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 port=${1:?give the port}
 
-# The core beside the model and awaited here too (#111, #119, e2e/serve). This build holds its part for
-# a canvas as well (lib/coreCanvas.ts, J189): off in what ships, and in e2e/serve.
-VITE_CORE_BESIDE=1 VITE_CORE_CANVAS=${VITE_CORE_CANVAS:-1} pnpm run build:cloudflare
+# The core beside the model and awaited here too (#111, #119, e2e/serve).
+VITE_CORE_BESIDE=1 pnpm run build:cloudflare
 export WRANGLER_SEND_METRICS=false
 # What the relay and the meeting point keep is in memory and goes with this. On a disk the runtime
 # answers nobody while a write is on its way there, not even for a file of the app: seconds, where the

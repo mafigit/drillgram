@@ -1,14 +1,13 @@
 import { computed, inject, provide } from 'vue'
-import type { InjectionKey, Ref } from 'vue'
-import { storeToRefs, useVueFlow, useVueFlowStore } from '@xyflow/vue'
+import type { Component, InjectionKey, Ref } from 'vue'
 import type { View } from './fit'
 import { CARD } from './geometry'
 import type { Box } from './geometry'
 
 // The canvas as what stands on it needs it (the zoom buttons, the camera marks): where the camera
-// is, how large the canvas, which cards there are, and how to move the view. Vue Flow's, or that
-// of the canvas that paints the display list (DisplayCanvas.vue), so that neither the controls nor
-// their rules care which one is under them.
+// is, how large the canvas, which cards there are, and how to move the view. That of the canvas that
+// paints its diagram (DisplayCanvas.vue), or Vue Flow's (FlowCanvas.vue), so that neither the controls
+// nor their rules care which one is under them.
 
 /** A card as the canvas has it. */
 export interface Placed {
@@ -41,6 +40,8 @@ export interface CanvasSurface {
    * the canvas at each step of a zoom, it has the browser style all that is in it anew.
    */
   ownZoom?: true
+  /** The canvas's own panel at its edge, where it has one (CanvasPanel.vue). */
+  panel?: Component
   zoomIn(): Promise<unknown>
   zoomOut(): Promise<unknown>
   /** Cards shown large (the tour's). */
@@ -49,30 +50,14 @@ export interface CanvasSurface {
 
 const KEY: InjectionKey<CanvasSurface> = Symbol('canvas surface')
 
-/** Whether the canvas around is not Vue Flow's. */
-export const ownSurface = () => inject(KEY, undefined)
-
 /** Makes this component the canvas of what it holds. */
 export const provideSurface = (surface: CanvasSurface) => provide(KEY, surface)
 
-const CARDS: InjectionKey<Readonly<Ref<readonly Placed[]>>> = Symbol('cards of the canvas')
-
-/**
- * Makes these the cards of Vue Flow's canvas for what stands on it: where they are to be. Vue Flow
- * itself is given them in pieces (inPieces.ts), and a camera that asked it would show where some were.
- */
-export const provideCards = (cards: Readonly<Ref<readonly Placed[]>>) => provide(CARDS, cards)
-
 /** The canvas this component stands on. */
 export function useCanvasSurface(): CanvasSurface {
-  const own = ownSurface()
-  if (own) return own
-  const { zoomIn, zoomOut, fitView, setViewport, setCenter, ...flow } = useVueFlow()
-  const getNodes = inject(CARDS, flow.getNodes)
-  const byId = computed(() => new Map(getNodes.value.map((card) => [card.id, card])))
-  const getNode = (id: string) => byId.value.get(id)
-  const { transform, dimensions, vueFlowRef, minZoom, maxZoom } = storeToRefs(useVueFlowStore())
-  return { root: vueFlowRef, transform, dimensions, minZoom, maxZoom, getNodes, getNode, setViewport, setCenter, zoomIn: () => zoomIn(), zoomOut: () => zoomOut(), fitView }
+  const surface = inject(KEY, undefined)
+  if (!surface) throw new Error('What stands on a canvas asked for it where there is none.')
+  return surface
 }
 
 /** A point of the window as one of the diagram. */

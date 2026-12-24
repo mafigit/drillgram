@@ -41,9 +41,8 @@ import {
   CheckIcon,
   ShapesIcon,
 } from '@lucide/vue'
-import { MarkerType, MiniMap } from '@xyflow/vue'
+import type { MarkerType } from '@xyflow/vue'
 import { DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
-import '@xyflow/vue/style.css'
 import {
   ELEMENT_KINDS,
   FRAME,
@@ -144,7 +143,7 @@ import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
 import CanvasPanel from './canvas/CanvasPanel.vue'
 import { MIN_ZOOM, MIN_ZOOM_NARROW } from './canvas/fit'
-import { CanvasMinimap, PaintedCanvas } from '../lib/displayCanvas'
+import { Canvas, layers, Minimap, painted } from '@/components/canvas/whichCanvas'
 import { namedInteractions } from './canvas/interactionNodes'
 import { iconUrl } from '../composables/useTechIcons'
 import {
@@ -216,9 +215,7 @@ import type { MatrixCellShown } from './DependencyMatrix.vue'
 import FlowSteps from './FlowSteps.vue'
 import InteractionPanel from './InteractionPanel.vue'
 import type { ShownFragment, ShownMessage } from './InteractionPanel.vue'
-import InteractionLayer from './canvas/InteractionLayer.vue'
 import type { InteractionItem } from './canvas/InteractionLayer.vue'
-import TimingLayer from './canvas/TimingLayer.vue'
 import type { TimingItem } from './canvas/TimingLayer.vue'
 import TimingPanel from './TimingPanel.vue'
 import type { ShownConstraint, ShownStateChange } from './TimingPanel.vue'
@@ -242,7 +239,6 @@ import CommentsPanel from './comments/CommentsPanel.vue'
 import DecisionsPanel from './decisions/DecisionsPanel.vue'
 import { useComments } from './comments/useComments'
 import type { QuickMenuItem } from './canvas/CanvasQuickMenu.vue'
-import FlowCanvas from './canvas/FlowCanvas.vue'
 import type { ColumnRow } from './canvas/columns'
 import { CARD } from './canvas/geometry'
 import { newCardPlace } from './canvas/cardPlace'
@@ -2229,7 +2225,7 @@ function rebuildNodes() {
   const was = new Map(nodes.value.map((node) => [node.id, node]))
   placedCards = new Set(cards.filter(({ draggable }) => draggable === false).map(({ id }) => id))
   // Locked with the card, not for all of them at once (FlowCard.vue); the canvas that paints asks for it where it matters.
-  const locked = frozen.value && PaintedCanvas === undefined ? { locked: { why: canvasActions.frozenWhy?.value } } : undefined
+  const locked = frozen.value && !painted ? { locked: { why: canvasActions.frozenWhy?.value } } : undefined
   nodes.value = cards.map(({ id, position, width, height, draggable, zIndex, drawn, data: said }) => {
     const data: ObjectNode['data'] = { ...said, ...locked }
     const node: ObjectNode = {
@@ -3317,7 +3313,7 @@ const edges = computed<ConnectionEdge[]>((before) => {
       // relationship draws its own ends (J89): a triangle, a diamond, an open arrow or none.
       ...(!uml && !sysml && {
         markerEnd: {
-          type: MarkerType.ArrowClosed,
+          type: 'arrowclosed' as MarkerType.ArrowClosed,
           width: 16,
           height: 16,
           color: colour ? `var(--line-${colour})` : 'var(--muted-foreground)',
@@ -3899,7 +3895,7 @@ const cornerPanelShown = computed(() => (flowView.value || interactionView.value
  * list of messages were not there, and on a tablet the list covered half of it (#43). Unset until
  * then on a reload onto such a diagram, which the canvas had decided about as soon as its cards
  * were there, with the list unmeasured: the list covered "Shop" and "Order" (#44). Nor before the canvas is there to be
- * told, which comes after the list where its part of the app is loaded on its own (PaintedCanvas.vue).
+ * told.
  */
 const cameraView = ref<string>()
 watch(
@@ -4322,8 +4318,7 @@ function drawnView(): DiagramLayout {
 /** The icon library, for the names of the icons in the key; asked for only when a card has icons. */
 const iconLibrary = computed(() => (nodes.value.some((node) => node.data.icons.length > 0) ? useTechIcons().value : undefined))
 
-/** The canvas that paints a view's picture (canvas/PaintedCanvas.vue, #105, #119) stands in Vue Flow's place, behind a build flag (lib/displayCanvas.ts). */
-const painted = PaintedCanvas !== undefined
+// What the canvas that paints a view's picture is given beside (canvas/whichCanvas.ts, #105, #119).
 /** What is seen, and how, for that canvas: with the lines in sight before all are laid, as the other draws them. */
 const seen = computed(
   (): CanvasSeen => ({ workspace: workspace.value, view: viewId.value, lens: tagLens.value, notesHidden: notesHidden.value, input: () => ({ ...sceneInput(), routes: drawnRoutes.value }), routes: drawnRoutes.value, frameRoutes: frameRoutes.value, icons: iconLibrary.value }),
@@ -4825,7 +4820,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       >
         <!-- Vue Flow, or the canvas that paints the view's picture (canvas/editorCanvas.ts). -->
         <component
-          :is="PaintedCanvas ?? FlowCanvas"
+          :is="Canvas"
           v-bind="painted ? { seen, place: store.canvas?.place.value, gone: store.canvas?.gone.value, isDrawn: store.canvas?.isDrawn, icon: iconTold, empty: frameEmpty && boundary ? nothingInside : undefined, marks: paintedMarks, moves: paintedMoves, framed: framesShown } : {}"
           v-model:nodes="nodes"
           :edges="edges"
@@ -4859,7 +4854,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                (no room) nor under 500 px high (a phone held sideways: a quarter of the canvas, J158), and
                it makes room for the history, which opens in the same corner. -->
           <component
-            :is="painted ? CanvasMinimap : MiniMap"
+            :is="Minimap"
             v-if="minimapShown"
             position="top-right"
             aria-label="Minimap"
@@ -5246,8 +5241,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 <BoxFrameMenu :name="boundary.name" />
               </div>
               <!-- A UML sequence diagram (J107): its fragments, lifelines, activations and messages. -->
-              <InteractionLayer
-                v-if="interactionLaid"
+              <component
+                :is="layers.Interaction"
+                v-if="layers && interactionLaid"
                 :layout="interactionLaid"
                 :names="lifelineNames"
                 :selected="interactionSelected"
@@ -5257,8 +5253,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 @move="moveItem"
               />
               <!-- A UML timing diagram (J115): its bands, state changes, constraints, messages and time axis. -->
-              <TimingLayer
-                v-if="timingLaid"
+              <component
+                :is="layers.Timing"
+                v-if="layers && timingLaid"
                 :layout="timingLaid"
                 :names="lifelineNames"
                 :selected="timingSelected"

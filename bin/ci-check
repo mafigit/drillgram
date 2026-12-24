@@ -19,12 +19,12 @@
 #                                          typecheck, the licence gate, the licence of every file
 #                            core          the tests of the core in Rust (packages/core)
 #                            chromium, webkit, tablet, phone, browser-only, on-the-model,
-#                            canvas, canvas-webkit, canvas-tablet, canvas-phone
+#                            vue-flow
 #                                          the journeys of that Playwright project
 #   bin/ci-check <part> <n>/<of>
 #                          one share of a project's journeys, as Playwright cuts them, or of the
 #                          core's test files, as Vitest does (`--shard`): CI runs the slow parts
-#                          as several jobs
+#                          as several jobs. CI's shares of journeys take about as long each (`weights`)
 #
 # The image is built for the run and removed after it. With DRILLGRAM_CI_IMAGE set, the image
 # of that name is used and kept instead: `image` builds it, the other parts expect it there.
@@ -37,19 +37,30 @@ shard=${2:-}
 base=origin/main
 if [ "$part" = changed ]; then base=${2:-$base} shard=; fi
 case "$part" in
-  changed | all | quick | image | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model | canvas | canvas-webkit | canvas-tablet | canvas-phone) ;;
+  changed | all | quick | image | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model | vue-flow) ;;
   *)
-    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model, canvas, canvas-webkit, canvas-tablet, canvas-phone." >&2
+    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model, vue-flow." >&2
     exit 2
     ;;
 esac
 case "$part $shard" in
   *' ') ;;
-  core\ [1-9]/[1-9] | chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9] | canvas\ [1-9]/[1-9] | canvas-webkit\ [1-9]/[1-9] | canvas-tablet\ [1-9]/[1-9]) ;;
+  core\ [1-9]/[1-9] | chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9] | vue-flow\ [1-9]/[1-9]) ;;
   *)
     echo "ci-check: \"$shard\" is no share of \"$part\". A share is <n>/<of>, as in: bin/ci-check tablet 1/2" >&2
     exit 2
     ;;
+esac
+
+# Playwright cuts a project into shares of as many journeys each, in the order of their files, and the
+# first ones have the longest: a fifth of the tablet's took 15 minutes and another 7 (2026-12-24). So
+# CI's shares have a weight each, how many journeys it gets beside the others. They are here, once for all
+# shares of a part, as shares cut by different weights would leave journeys out. Playwright does not
+# describe the variable: without it the shares are of as many journeys each again, and none is left out.
+case "$part ${shard#*/}" in
+  'chromium 3') weights=2:3:3 ;;
+  'webkit 6' | 'tablet 6') weights=9:12:18:17:18:13 ;;
+  *) weights= ;;
 esac
 
 build() { bin/docker-build --network host -f apps/web/e2e/Dockerfile -t "$img" .; }
@@ -74,7 +85,7 @@ inside() {
 
 # What of the check runs: `unit` (1 or nothing), the projects whose journeys all run, and the
 # spec files that run in the other projects.
-every='chromium webkit tablet phone browser-only on-the-model canvas canvas-webkit canvas-tablet canvas-phone'
+every='chromium webkit tablet phone browser-only on-the-model vue-flow'
 unit=1 projects=$every specs=
 if [ "$part" = changed ]; then
   if ! plan=$(node deploy/changed-parts/src/cli.ts "$base"); then
@@ -137,7 +148,7 @@ case "$part" in
           # Not every project has every journey (playwright.config.ts).
           *) [ -n "$specs" ] || continue; only="--pass-with-no-tests $specs" ;;
         esac
-        case $project in *webkit | *tablet | *phone) workers=--workers=30% ;; *) workers= ;; esac
+        case $project in webkit | tablet | phone) workers=--workers=30% ;; *) workers= ;; esac
         pnpm test:e2e --project=$project $workers $only || { failed="$failed $project"; mkdir -p kept; cp -r test-results "kept/$project"; }
       done
       if [ -n "$failed" ]; then echo "ci-check: journeys failed in:$failed" >&2; exit 1; fi'
@@ -154,6 +165,6 @@ case "$part" in
     inside "pnpm test:core${shard:+ --shard=$shard}"
     ;;
   *)
-    inside "pnpm test:e2e --project=$part${shard:+ --shard=$shard}"
+    inside "PWTEST_SHARD_WEIGHTS=$weights pnpm test:e2e --project=$part${shard:+ --shard=$shard}"
     ;;
 esac

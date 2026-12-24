@@ -512,10 +512,16 @@ the bearer token of a tab that shares, and nothing else. See `architecture.md` (
 every pull request. It runs on GitHub Actions and on any server that runs the same workflows.
 Every part of the check runs, whatever changed, side by side, a job each (`unit`, `core`, `chromium`,
 `webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`, `vue-flow`), the slow ones as several jobs with a share in each
-(`bin/ci-check webkit 1/5`, `bin/ci-check core 1/4`): Chromium's journeys two on each of the editor's canvases,
-the core's tests four, WebKit's and the tablet's journeys five on each. On 2026-12-22 the core's tests, in `unit` with the others then,
+(`bin/ci-check webkit 1/6`, `bin/ci-check core 1/4`): Chromium's journeys three,
+the core's tests four, WebKit's and the tablet's journeys six on each. On 2026-12-22 the core's tests, in `unit` with the others then,
 were cut off, and Chromium's journeys in one job took 30 minutes. When a job takes more than some
-22 minutes, give its part a share more in the workflow. One after the other the parts took 17 to 20
+22 minutes, give its part a share more in the workflow. The shares of journeys are cut by weights
+(`weights` in `bin/ci-check`), so that each takes about as long: Playwright alone gives each as many journeys, and
+the first ones have the longest. The weights are for one number of shares: with another, or when a share takes much
+longer than the others, set them anew (a share's weight, times the mean of the minutes, by its own minutes). The
+core's files are dealt by Vitest, and more shares help little there: with five the longest was 1 minute less
+(2026-12-24). GitHub starts 20 jobs at a time: after a change of the core these compile the image each, 8 to 11
+minutes, and those that come later have it from the cache in 1 to 2. One after the other the parts took 17 to 20
 minutes on a runner of GitHub (2026-11-26). Each job builds the check's image in one step
 (`bin/ci-check image`) and runs its part in the next (`bin/ci-check <part>`), so a run says
 how long each took and which failed. A journeys' job starts only the server its browser

@@ -6,7 +6,7 @@
 // build draws with it, and the core has it linked in.
 
 /** Every project of the journeys (apps/web/playwright.config.ts), in the order they run. */
-export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet', 'canvas-phone'] as const
+export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model', 'vue-flow'] as const
 export type Project = (typeof PROJECTS)[number]
 
 /**
@@ -15,7 +15,7 @@ export type Project = (typeof PROJECTS)[number]
  * GitHub runs them on every push, and deploys nothing when one fails. A journey that changed runs
  * in them before a push too.
  */
-export const ON_GITHUB: readonly Project[] = ['webkit', 'tablet', 'canvas-webkit', 'canvas-tablet', 'canvas-phone']
+export const ON_GITHUB: readonly Project[] = ['webkit', 'tablet']
 
 export interface Plan {
   /** The unit tests of every package, the types and the licences of the packages, and the server's and the crates' own tests, which run while the image is built. */
@@ -37,8 +37,6 @@ const NOTHING = { unit: false, projects: [] }
 
 /** The folders of packages/core/src the web app does not call; `parts.spec.ts` holds it. */
 export const UNCALLED = ['import', 'keeping', 'ocl', 'room', 'sysml_text', 'tutorial']
-/** Those only the canvas that paints its diagram asks for something (apps/web/src/components/canvas/PaintedCanvas.vue): its picture and what a hand does. */
-export const ON_THE_CANVAS = ['canvas', 'display', 'scene', 'session', 'text', 'wasm']
 
 /** The first rule that names a file holds. */
 const RULES: readonly Rule[] = [
@@ -59,16 +57,16 @@ const RULES: readonly Rule[] = [
   // the web app's notices carry them as they are (`coreNotices` in apps/web/licences.vite.ts).
   { files: /^packages\/core\/crates\.txt$/, ...UNIT },
   // The parts of the core the web app does not call: it keeps the log of the open workspace in the
-  // core (apps/web/src/lib/coreLog.ts) or histories beside its own (coreBeside.ts), and nothing
-  // else, and no module of the reducer uses these. `parts.spec.ts` holds both.
+  // core (apps/web/src/lib/coreLog.ts), histories beside its own (coreBeside.ts), and a picture and
+  // what a hand does on it (components/canvas), and nothing else, and none of that uses these.
+  // `parts.spec.ts` holds both.
   { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
-  // The canvas that paints its diagram is in no build but that of its own projects.
-  { files: new RegExp(`^packages/core/src/(${ON_THE_CANVAS.join('|')})/`), unit: true, projects: ['canvas', 'canvas-webkit', 'canvas-tablet', 'canvas-phone'] },
   // The rest of the core opens the workspaces, in the journeys with the model beside it, which fail on a
-  // difference. It is the same WebAssembly in every browser: Chromium says it all.
-  { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium', 'canvas'] },
+  // difference, and draws the picture of the open view and moves what a hand has there. It is the same
+  // WebAssembly in every browser: Chromium says it all.
+  { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium'] },
   // The build without a server has none.
-  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model', 'canvas', 'canvas-webkit', 'canvas-tablet', 'canvas-phone'] },
+  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model', 'vue-flow'] },
 ]
 
 const EVERYTHING = { unit: true, projects: PROJECTS }

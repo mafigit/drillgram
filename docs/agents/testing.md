@@ -88,8 +88,9 @@ Every change is test-driven. No production code without a failing test that dema
   plays all journeys but those named in `playwright.config.ts` with the reason (`NOT_ON_THE_PAINTED`), in
   Chromium; `canvas-webkit` and `canvas-tablet` play the same, on GitHub alone, and `canvas-phone` there
   what `phone` plays. A new journey is played there too, without a word in the configuration. That list only shrinks, and
-  a journey is the same one as on Vue Flow, with no expectation less; what of a file waits is
-  named under `WAITS`. The four want a build of their own, so they are asked for by name; which canvas
+  a journey is the same one as on Vue Flow, with no expectation less; the tests that
+  look at the viewer are named under `IN_THE_VIEWER`: `chromium` plays them on both of the viewer's
+  canvases (`VIEWERS`, `e2e/support/viewer.ts`). The four want a build of their own, so they are asked for by name; which canvas
   it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`), and which device a run is
   on `device()` says (`support/device.ts`): never ask for a project by its name, `phone` is not `canvas-phone`. A test that moves
   something by the mouse itself waits for `editor.takesHands()` first: the core that does it comes

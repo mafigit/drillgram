@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 import { DiagramEditor } from './pages/editor.ts'
-import { viewerURL } from './support/viewer.ts'
+import { VIEWERS } from './support/viewer.ts'
 
 // J92 The key explains every colour, shape, icon and line:
 // docs/journeys.md#j92-the-key-explains-every-colour-shape-icon-and-line
@@ -123,25 +123,27 @@ test('J92 The key lists every colour, shape, icon and line on the diagram, and s
   expect(consoleErrors).toEqual([])
 })
 
-test('J92 The viewer shows the meanings and changes none', async ({ editor, page, consoleErrors }, testInfo) => {
-  await editor.open()
-  const shop = await editor.addElement('Software System', 'Online Shop')
-  await shop.click()
-  await shop.getByRole('button', { name: 'Colour' }).click()
-  await shop.getByRole('button', { name: 'Blue' }).click()
-  await page.keyboard.press('Escape')
-  await editor.mean('Card, blue', 'Changes in this release')
-  const download = await editor.exportAs('Viewer')
-  const file = testInfo.outputPath('online-shop.json')
-  await download.saveAs(file)
-  const text = await readFile(file, 'utf8')
-  await page.route(`${viewerURL}/diagrams/online-shop.json`, (route) => route.fulfill({ contentType: 'application/json', body: text }))
-  const viewer = new DiagramEditor(page)
-  await page.goto(`${viewerURL}/viewer.html?src=diagrams/online-shop.json`)
-  await expect(viewer.keyEntry('Card, blue')).toContainText('Changes in this release')
-  await expect(viewer.key.getByRole('button')).toHaveCount(0)
-  expect(consoleErrors).toEqual([])
-})
+for (const { canvas, url: viewerURL, parts } of VIEWERS) {
+  test(`J92 The viewer shows the meanings and changes none, on ${canvas}`, async ({ editor, page, consoleErrors }, testInfo) => {
+    await editor.open()
+    const shop = await editor.addElement('Software System', 'Online Shop')
+    await shop.click()
+    await shop.getByRole('button', { name: 'Colour' }).click()
+    await shop.getByRole('button', { name: 'Blue' }).click()
+    await page.keyboard.press('Escape')
+    await editor.mean('Card, blue', 'Changes in this release')
+    const download = await editor.exportAs('Viewer')
+    const file = testInfo.outputPath('online-shop.json')
+    await download.saveAs(file)
+    const text = await readFile(file, 'utf8')
+    await page.route(`${viewerURL}/diagrams/online-shop.json`, (route) => route.fulfill({ contentType: 'application/json', body: text }))
+    const viewer = new DiagramEditor(page, parts)
+    await page.goto(`${viewerURL}/viewer.html?src=diagrams/online-shop.json`)
+    await expect(viewer.keyEntry('Card, blue')).toContainText('Changes in this release')
+    await expect(viewer.key.getByRole('button')).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  })
+}
 
 test('J92 A deployment node\'s count is in the key; a locked workspace shows the meanings and changes none', async ({ editor, page, consoleErrors }) => {
   await editor.open()

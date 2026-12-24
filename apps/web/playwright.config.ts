@@ -48,10 +48,8 @@ const ON_A_PHONE = /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes
  * a new journey too: the viewer has a canvas of its own, both of which `chromium` plays (J80, J135).
  */
 const NOT_ON_THE_PAINTED = [WITHOUT_A_SERVER, /j(80|135)-[^/]*\.spec\.ts$/]
-/**
- * What waits of the journeys it plays, by name: four look at the viewer, which is not the editor's canvas.
- */
-const WAITS = /J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions|J130 .* on (Vue Flow|the display list)$/
+/** Nor these tests of the journeys it plays, which look at the viewer too: `chromium` plays them on both of its canvases. */
+const IN_THE_VIEWER = /J92 The viewer shows|J98 The graph and the tree in the viewer|J101 The viewer shows the decisions|J130 .* on (Vue Flow|the display list)$/
 if (PAINTED) {
   if (asked.some((name) => !ON_THE_CANVAS.includes(name))) throw new Error(`The projects ${ON_THE_CANVAS.join(', ')} run on a build of their own: ask for them alone.`)
   Object.assign(process.env, { VITE_DISPLAY_CANVAS: '1', VITE_CORE_LOG: '1', VITE_CORE_CANVAS: '1' })
@@ -123,10 +121,10 @@ export default defineConfig<Options>({
       : []),
     ...(PAINTED || inWorker
       ? [
-          { name: 'canvas', testIgnore: NOT_ON_THE_PAINTED, grepInvert: WAITS, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
-          { name: 'canvas-webkit', testIgnore: NOT_ON_THE_PAINTED, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['Desktop Safari'] } },
-          { name: 'canvas-tablet', testIgnore: NOT_ON_THE_PAINTED, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
-          { name: 'canvas-phone', testMatch: ON_A_PHONE, testIgnore: NOT_ON_THE_PAINTED, grepInvert: WAITS, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
+          { name: 'canvas', testIgnore: NOT_ON_THE_PAINTED, grepInvert: IN_THE_VIEWER, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
+          { name: 'canvas-webkit', testIgnore: NOT_ON_THE_PAINTED, grepInvert: IN_THE_VIEWER, timeout: WEBKIT_TIMEOUT, use: { ...devices['Desktop Safari'] } },
+          { name: 'canvas-tablet', testIgnore: NOT_ON_THE_PAINTED, grepInvert: IN_THE_VIEWER, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
+          { name: 'canvas-phone', testMatch: ON_A_PHONE, testIgnore: NOT_ON_THE_PAINTED, grepInvert: IN_THE_VIEWER, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPhone 15'] } },
         ]
       : []),
   ],

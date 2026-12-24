@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 import { DiagramEditor, MODEL_VIEWS } from './pages/editor.ts'
-import { viewerURL } from './support/viewer.ts'
+import { VIEWERS } from './support/viewer.ts'
 
 // J98 See the model as a graph and as a tree: docs/journeys.md#j98-see-the-model-as-a-graph-and-as-a-tree
 
@@ -160,29 +160,31 @@ test('J98 The model as a tree: boxes nested, deployment nodes with what runs in 
   expect(consoleErrors).toEqual([])
 })
 
-test('J98 The graph and the tree in the viewer, read-only', async ({ page, editor, consoleErrors }, testInfo) => {
-  await editor.open()
-  await drawShop(editor)
-  await editor.views.nth(0).click()
-  const download = await editor.exportAs('Viewer')
-  const file = testInfo.outputPath('shop.json')
-  await download.saveAs(file)
-  const text = await readFile(file, 'utf8')
-  await page.route(`${viewerURL}/diagrams/shop.json`, (route) => route.fulfill({ contentType: 'application/json', body: text }))
-  const viewer = new DiagramEditor(page)
-  await page.goto(`${viewerURL}/viewer.html?src=diagrams/shop.json`)
-  await expect(viewer.element('Customer')).toBeVisible()
+for (const { canvas, url: viewerURL, parts } of VIEWERS) {
+  test(`J98 The graph and the tree in the viewer, read-only, on ${canvas}`, async ({ page, editor, consoleErrors }, testInfo) => {
+    await editor.open()
+    await drawShop(editor)
+    await editor.views.nth(0).click()
+    const download = await editor.exportAs('Viewer')
+    const file = testInfo.outputPath('shop.json')
+    await download.saveAs(file)
+    const text = await readFile(file, 'utf8')
+    await page.route(`${viewerURL}/diagrams/shop.json`, (route) => route.fulfill({ contentType: 'application/json', body: text }))
+    const viewer = new DiagramEditor(page, parts)
+    await page.goto(`${viewerURL}/viewer.html?src=diagrams/shop.json`)
+    await expect(viewer.element('Customer')).toBeVisible()
 
-  await viewer.openModelGraph()
-  await expect(viewer.graphNodes).toHaveCount(7)
-  await viewer.graphNode('API [Container: Go]').dblclick()
-  await expect(viewer.title).toHaveText('Online Shop')
-  await viewer.expectSelected(viewer.element('API'))
-  await viewer.openModelTree()
-  await viewer.treeLine('Customer [Person]').click()
-  await expect(viewer.title).toHaveText('Overview')
-  expect(consoleErrors).toEqual([])
-})
+    await viewer.openModelGraph()
+    await expect(viewer.graphNodes).toHaveCount(7)
+    await viewer.graphNode('API [Container: Go]').dblclick()
+    await expect(viewer.title).toHaveText('Online Shop')
+    await viewer.expectSelected(viewer.element('API'))
+    await viewer.openModelTree()
+    await viewer.treeLine('Customer [Person]').click()
+    await expect(viewer.title).toHaveText('Overview')
+    expect(consoleErrors).toEqual([])
+  })
+}
 
 // The other views of the model are one menu beside the zoom, each entry named in words: a row of
 // icons named only in their tooltips said nothing to a finger, which never sees a tooltip.

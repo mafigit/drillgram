@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
 import { DiagramEditor } from './pages/editor.ts'
-import { viewerURL } from './support/viewer.ts'
+import { VIEWERS } from './support/viewer.ts'
 
 // J101 Record an architecture decision next to the boxes it is about:
 // docs/journeys.md#j101-record-an-architecture-decision-next-to-the-boxes-it-is-about
@@ -231,31 +231,33 @@ test('J101 The decisions export as one Markdown document, and locked they show a
   expect(consoleErrors).toEqual([])
 })
 
-test('J101 The viewer shows the decisions and their badges, read-only', async ({ page, editor, consoleErrors }, testInfo) => {
-  await shop(editor)
-  await editor.element('Database').click()
-  await editor.openDecisions()
-  await editor.newDecision('Use PostgreSQL for orders', { decision: 'We use PostgreSQL.' })
+for (const { canvas, url: viewerURL, parts } of VIEWERS) {
+  test(`J101 The viewer shows the decisions and their badges, read-only, on ${canvas}`, async ({ page, editor, consoleErrors }, testInfo) => {
+    await shop(editor)
+    await editor.element('Database').click()
+    await editor.openDecisions()
+    await editor.newDecision('Use PostgreSQL for orders', { decision: 'We use PostgreSQL.' })
 
-  const download = await editor.exportAs('Viewer')
-  const file = testInfo.outputPath('online-shop.json')
-  await download.saveAs(file)
-  const text = await readFile(file, 'utf8')
-  await page.route(`${viewerURL}/diagrams/online-shop.json`, (route) => route.fulfill({ contentType: 'application/json', body: text }))
-  const viewer = new DiagramEditor(page)
-  await page.goto(`${viewerURL}/viewer.html?src=diagrams/online-shop.json`)
-  await expect(viewer.element('Database')).toBeVisible()
+    const download = await editor.exportAs('Viewer')
+    const file = testInfo.outputPath('online-shop.json')
+    await download.saveAs(file)
+    const text = await readFile(file, 'utf8')
+    await page.route(`${viewerURL}/diagrams/online-shop.json`, (route) => route.fulfill({ contentType: 'application/json', body: text }))
+    const viewer = new DiagramEditor(page, parts)
+    await page.goto(`${viewerURL}/viewer.html?src=diagrams/online-shop.json`)
+    await expect(viewer.element('Database')).toBeVisible()
 
-  await expect(viewer.decisionBadge('Database')).toHaveText('1 decision')
-  await viewer.decisionBadge('Database').click()
-  await expect(viewer.decisions).toHaveText([/ADR-001.*Use PostgreSQL for orders.*Proposed/])
-  await expect(viewer.decisionsPanel.getByRole('button', { name: 'New decision' })).toHaveCount(0)
-  await viewer.openDecision('ADR-001')
-  await expect(viewer.decision).toContainText('We use PostgreSQL.')
-  for (const name of ['Edit', 'Delete']) await expect(viewer.decision.getByRole('button', { name })).toHaveCount(0)
-  await expect(viewer.decision.getByRole('combobox')).toHaveCount(0)
-  expect(consoleErrors).toEqual([])
-})
+    await expect(viewer.decisionBadge('Database')).toHaveText('1 decision')
+    await viewer.decisionBadge('Database').click()
+    await expect(viewer.decisions).toHaveText([/ADR-001.*Use PostgreSQL for orders.*Proposed/])
+    await expect(viewer.decisionsPanel.getByRole('button', { name: 'New decision' })).toHaveCount(0)
+    await viewer.openDecision('ADR-001')
+    await expect(viewer.decision).toContainText('We use PostgreSQL.')
+    for (const name of ['Edit', 'Delete']) await expect(viewer.decision.getByRole('button', { name })).toHaveCount(0)
+    await expect(viewer.decision.getByRole('combobox')).toHaveCount(0)
+    expect(consoleErrors).toEqual([])
+  })
+}
 
 test('J101 A decision is recorded from its card, and "Decisions" stands beside History and Comments', async ({ page, editor, consoleErrors }) => {
   await shop(editor)

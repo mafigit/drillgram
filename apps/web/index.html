@@ -68,7 +68,12 @@
         }, true)
         // A part the app loads later (a page) is gone: Vite says so with this event. Its error
         // still goes to the console; the page is replaced a moment later.
-        addEventListener('vite:preloadError', function (event) { failed(event.payload) })
+        // Of this page alone: WebKit fails the parts still on their way as a page is left, and what the
+        // app of that page then sends to `window` can reach the page that came after it (J133 and
+        // J191 on CI), as an event that is none of this page's making.
+        addEventListener('vite:preloadError', function (event) {
+          if (event instanceof Event) failed(event.payload)
+        })
       })()
     </script>
   </head>

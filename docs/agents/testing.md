@@ -124,11 +124,17 @@ Every change is test-driven. No production code without a failing test that dema
   gone with a deploy and loaded the editor again, which stopped the journey's navigation away from
   it: "page.goto … is interrupted by another navigation to" the page's own address (J133 on CI,
   2026-12-20). It now waits while the page is being left; J72 checks both ways.
-- J133 on GitHub (WebKit, 2026-12-24) loaded a space's page twice: the second request came from
-  the page itself, 0.27 s after the first, and nothing said why. Only that script loads a page
-  without a press. It is not a late report of the page before: that came before `pagehide` in all
-  of 120 runs with a file held back. The script now says "The page is loaded anew, as a file of
-  the app did not come: …" as a warning: look for it in the trace's console before anything else.
+- A page can hear of a file that failed the page before it. J133 on GitHub (WebKit, 2026-12-24)
+  loaded a space's page twice, 0.27 s apart; J191 did the same on the tablet that day, and said
+  why: "Importing a module script failed", before the new page had asked for a script at all. The
+  page before had been reloaded with a part of the app on its way, and what its code sends to
+  `window` goes to the page that has the window by then. The script now leaves alone an event
+  that is not of its own page (J72). It says "The page is loaded anew, as a file of the app did not
+  come: …" as a warning: look for it in the trace's console before anything else.
+- WebKit also says on the console that a connection still being made as the page is left failed:
+  the room of the workspace, entered as the page opens (J191 on CI). `consoleErrors`
+  (`e2e/fixtures.ts`) takes none of what is cut off in leaving for an error, and all of it while the
+  page stays; a new kind of it goes there with a test in `harness.spec.ts`.
 - Arrange runs in a worker and may take longer than the 5 s an `expect` waits: the tour's example
   took 5.4 to 6.1 s on a busy machine (J63 on CI, 2026-12-11), J126's 22 boxes 2.5 s in the engine
   alone. After `editor.arrange()`, wait for its end first,

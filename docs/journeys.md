@@ -6645,8 +6645,9 @@ that paints the diagram itself (#119).
    toolbar; move it up again. Move the view with the hand over the toolbar.
 9. In a workspace of two cards, move the second under the first and let go. Take it, move it out and back, and
    let go.
-10. On the canvas that paints the diagram, with 480 cards, near and far out: press a card, drag it, let it
-    go, press the empty canvas, turn the wheel; zoom from far out to near and back; open a card and go back.
+10. On the canvas that paints the diagram, with 140 cards, near and far out: press a card; drag it and let it
+    go; press the empty canvas and turn the wheel. With 288 cards: zoom from far out to near, and from near
+    to far out. With 480 cards: fit the diagram to the screen; open a card and go back.
 
 Expected: one card is selected, then several; a line lets the cards go and a card the line; the frame
 selects the cards wholly in it and no line. A card goes with the hand on the grid, its lines with it,

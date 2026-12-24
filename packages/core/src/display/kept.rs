@@ -824,6 +824,7 @@ fn answer_of(
 
 /// So wide each UTF-16 unit of a text, for its font's size.
 fn per_em_width(per_em: f64, text: &str, role: Role) -> f64 {
+    did(1);
     crate::js::length(text) as f64 * role.font().size * per_em
 }
 
@@ -964,6 +965,64 @@ mod tests {
             assert!((1..some.len()).contains(&same.count()));
             assert_eq!(drawn(&seen, 0.45).len(), some.len(), "at another step");
             free_json(&json!({ "handle": handle }).to_string());
+        }
+    }
+
+    /// Near, nothing is placed nor measured for far out, whatever is done there; and a picture that was
+    /// far out costs near what one costs that never was: a change lets go of what was placed (#119).
+    #[test]
+    fn near_nothing_is_worked_out_for_far_out() {
+        let measure = json!({ "perEm": 0.6 });
+        for systems in [12, 48] {
+            let request =
+                json!({ "workspace": large(systems), "view": "root", "measure": measure });
+            let near = |was_far: bool| {
+                let handle = kept(request.clone())["handle"].clone();
+                let place = handle.as_u64().expect("a handle") as usize;
+                let is_far = || {
+                    KEPT.with_borrow(|all| {
+                        let kept = all[place].as_ref().expect("kept");
+                        kept.far.is_some() || kept.far_zoom.is_some()
+                    })
+                };
+                let ask = |of: fn(&str) -> String, more: Value| {
+                    let mut asks = json!({ "handle": handle });
+                    let more = more.as_object().expect("what is asked").clone();
+                    asks.as_object_mut().expect("a request").extend(more);
+                    let mut answer = Value::Null;
+                    let work = work_of(|| answer = asked(of(&asks.to_string())));
+                    assert!(answer.get("error").is_none(), "{answer}");
+                    work
+                };
+                if was_far {
+                    let work = ask(pieces_json, json!({ "zoom": 0.4 }));
+                    // Each card's name and each line's label are measured and placed there.
+                    assert!(
+                        is_far() && work > 3 * systems,
+                        "{work} of {systems} far out"
+                    );
+                }
+                let costs = [
+                    ask(keep_json, json!({ "workspace": renamed(systems) })),
+                    ask(pieces_json, json!({ "zoom": 1 })),
+                    ask(pieces_json, json!({ "zoom": 0.95 })),
+                    ask(
+                        more_json,
+                        json!({ "light": { "lines": ["to-system3"], "pointed": [] }, "zoom": 1 }),
+                    ),
+                    ask(more_json, json!({})),
+                    ask(hit_json, json!({ "at": { "x": 226, "y": 65 }, "zoom": 1 })),
+                    ask(
+                        held_json,
+                        json!({ "cards": [{ "card": "system3", "at": { "x": 980, "y": 40 } }], "zoom": 1 }),
+                    ),
+                ];
+                assert!(!is_far(), "of {systems}, far out before: {was_far}");
+                free_json(&json!({ "handle": handle }).to_string());
+                costs
+            };
+            let costs = near(false);
+            assert_eq!(near(true), costs, "of {systems} systems");
         }
     }
 

@@ -2801,3 +2801,30 @@ fn perspective_badge(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
         .title(format!("Perspective: {} - {}", badge.group, badge.tag)),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::collections::HashSet;
+
+    use super::*;
+
+    /// Near, the keywords over a name are measured once, to see whether they fit: how wide they are is
+    /// said only where they are another size (#119).
+    #[test]
+    fn keywords_are_measured_once_near() {
+        let measured = Cell::new(0);
+        let measure = |text: &str, _: Role| {
+            measured.set(measured.get() + 1);
+            text.len() as f64
+        };
+        let icons = HashSet::new();
+        let drawing = Drawing::new(&measure, &icons);
+        for (size, wide) in [(UML_KEYWORDS, None), (2.0 * UML_KEYWORDS, Some(26.0))] {
+            measured.set(0);
+            let item = keywords_item("«interface»", (0.0, 0.0), 100.0, size, &drawing);
+            assert_eq!(item.width, wide);
+            assert_eq!(measured.get(), if wide.is_some() { 2 } else { 1 });
+        }
+    }
+}

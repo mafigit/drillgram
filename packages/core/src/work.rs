@@ -1,11 +1,11 @@
-//! How much a change goes through, counted for the tests below: boxes, lines and views looked at,
-//! not time, which a busy machine makes as long as it likes. Outside of tests nothing is counted
-//! and the calls compile to nothing.
+//! How much a change goes through, counted for the tests below: boxes, lines and views looked at and
+//! texts measured, not time, which a busy machine makes as long as it likes. Outside of tests nothing
+//! is counted and the calls compile to nothing.
 
 #[cfg(test)]
 thread_local!(static DONE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
 
-/// So many boxes, lines or views were looked at.
+/// So many boxes, lines or views were looked at, or texts measured.
 #[inline(always)]
 #[cfg_attr(not(test), expect(unused_variables))]
 pub fn did(count: usize) {

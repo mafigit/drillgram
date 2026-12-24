@@ -1299,6 +1299,8 @@ Test: `apps/web/e2e/j32-arrange.spec.ts`
 8. With such an engine again, press "Arrange" and make another workspace.
 9. Import a draw.io file with three boxes whose widths and heights are parts of a pixel, and press
    "Arrange".
+10. On a diagram of 25 cards, in a browser with four processor cores: press "Arrange", then "Stop
+    arranging"; have the engine answer and press "Arrange". Undo, and arrange it with two cores.
 
 Expected: the press in step 3 shows at once: the button and the diagram are busy while the
 engine works, and at rest again when the cards are in place. While the engine works the cards
@@ -1317,7 +1319,9 @@ button at once, ends the engine's work, leaves every card where it was and says 
 The diagram is as it was.", which a screen reader reads out, as it does "Arranging the diagram.
 Escape stops it." before. The second click of a double click stops nothing. The next Arrange is done
 as ever. In step 8 the work ends with the workspace that is left. In step 9 the three cards are
-arranged as any other, none on another and each as large as the drawing has it.
+arranged as any other, none on another and each as large as the drawing has it. In step 10 the
+engine's three drawings are made side by side and the stop ends all three; the cards then stand where
+they do with two cores, where the drawings are made one after the other.
 Arranging is one change in the history. Cards stand no further apart than they need: two
 cards with four labelled connections are as far apart as their widest label is wide, or 60
 px, though TALA leaves 440 px where that label is a little wider than a card.

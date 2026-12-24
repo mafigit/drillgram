@@ -3,6 +3,7 @@ import type { Locator } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
 import { PAINTED } from './support/asked.ts'
 import { holdArrange } from './support/heldArrange.ts'
+import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 
 type Box = { x: number; y: number; width: number; height: number }
 
@@ -326,6 +327,54 @@ test('J32 An Arrange that takes long is stopped by a second press or by Escape, 
   expect(await engine.ended()).toBe(3)
   expect(files).toHaveLength(1)
   await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+// The engine makes three drawings and picks the best. A large diagram's are made side by side, each in a worker of its own.
+test('J32 A large diagram is arranged by several workers to the places one finds, and a stop ends them all', async ({ editor, page, consoleErrors }) => {
+  const engine = await holdArrange(page)
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => Number(sessionStorage.getItem('cores') ?? 4) }))
+  const [ROWS, COLUMNS] = [5, 5]
+  const { name, workspace } = JSON.parse(largeDiagram(ROWS, COLUMNS)) as { name: string; workspace: { views: { groups?: unknown }[] } }
+  // A frame would be arranged first, by itself.
+  delete workspace.views[0]!.groups
+  await editor.open()
+  const from = page.url()
+  await editor.importWorkspace(name, [{ id: 'brought', type: 'change', at: '2026-11-27T09:00:00.000Z', event: { type: 'workspaceBrought', workspace } }])
+  await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
+  const places = async () => {
+    await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+    await editor.fitToScreen()
+    const cards = Array.from({ length: ROWS * COLUMNS }, (_, card) => editor.element(cardAt(Math.floor(card / COLUMNS), card % COLUMNS)))
+    return Promise.all(cards.map((card) => card.evaluate((element) => (element as HTMLElement).style.cssText)))
+  }
+  const before = await places()
+
+  await editor.arrange()
+  await expect.poll(engine.asked).toBe(3)
+  await page.getByRole('button', { name: 'Stop arranging', exact: true }).click()
+  await expect(editor.changeNote).toHaveText('Arranging stopped. The diagram is as it was.')
+  expect(await engine.ended()).toBe(3)
+  expect(await places()).toEqual(before)
+
+  await engine.answers()
+  await editor.arrange()
+  await expect(editor.changeNote).toHaveText('Arranged 25 cards')
+  // Three drawings and the pick; two of the workers are not needed any more.
+  expect([await engine.asked(), await engine.ended()]).toEqual([7, 5])
+  const bySeveral = await places()
+  expect(bySeveral).not.toEqual(before)
+
+  await editor.undo()
+  expect(await places()).toEqual(before)
+  await page.evaluate(() => sessionStorage.setItem('cores', '2'))
+  await page.reload()
+  expect(await places()).toEqual(before)
+  await engine.answers()
+  await editor.arrange()
+  await expect(editor.changeNote).toHaveText('Arranged 25 cards')
+  expect([await engine.asked(), await engine.ended()]).toEqual([1, 0])
+  expect(await places()).toEqual(bySeveral)
   expect(consoleErrors).toEqual([])
 })
 

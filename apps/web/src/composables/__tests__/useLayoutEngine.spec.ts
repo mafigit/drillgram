@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ArrangeRequest } from 'tidy-layout'
-import { arrangeThrough } from '../useLayoutEngine'
+import { arrangeThrough, arrangersOn } from '../useLayoutEngine'
 import type { arrangeInBackground } from '../useLayoutEngine'
+
+type Asked = { id: number; request: ArrangeRequest; which?: number; drawings?: string[] }
 
 /** A worker that answers when the test says so. */
 function fakeWorker() {
   const target = new EventTarget()
-  const asked: { id: number; request: ArrangeRequest }[] = []
+  const asked: Asked[] = []
   return {
     asked,
     terminate: vi.fn(),
-    postMessage: (message: { id: number; request: ArrangeRequest }) => void asked.push(message),
+    postMessage: (message: Asked) => void asked.push(message),
     addEventListener: target.addEventListener.bind(target),
     answer: (data: unknown) => target.dispatchEvent(new MessageEvent('message', { data })),
     fail: () => target.dispatchEvent(new Event('error')),
@@ -24,19 +26,24 @@ function fakeWorkers() {
 }
 
 const request: ArrangeRequest = { cards: [], connections: [] }
+/** One that takes long enough to be worth several workers. */
+const large: ArrangeRequest = { cards: Array.from({ length: 25 }, (_, card) => ({ id: `c${card}`, x: 0, y: 0, width: 160, height: 80 })), connections: [] }
+const settled = () => new Promise((resolve) => setTimeout(resolve))
 
 describe('arrangeThrough', () => {
-  it('gives each request its own answer, in whatever order they come', async () => {
-    const worker = fakeWorker()
-    const arrange = arrangeThrough(() => worker)
+  it('gives each request its own answer, one after the other in one worker', async () => {
+    const { started, start } = fakeWorkers()
+    const arrange = arrangeThrough(start, 3)
     const first = arrange(request)
-    const second = arrange(request)
-    expect(worker.asked.map((message) => message.request)).toEqual([request, request])
-    const [a, b] = worker.asked
-    worker.answer({ id: b!.id, answer: { cards: [], seed: 2 } })
-    worker.answer({ id: a!.id, answer: { cards: [], seed: 1 } })
+    const second = arrange({ ...request, shortPaths: true })
+    const [worker] = started
+    expect(worker!.asked).toEqual([{ id: expect.any(Number), request }])
+    worker!.answer({ id: worker!.asked[0]!.id, answer: { cards: [], seed: 1 } })
+    expect(worker!.asked[1]).toEqual({ id: expect.any(Number), request: { ...request, shortPaths: true } })
+    worker!.answer({ id: worker!.asked[1]!.id, answer: { cards: [], seed: 2 } })
     expect(await first).toEqual({ cards: [], seed: 1 })
     expect(await second).toEqual({ cards: [], seed: 2 })
+    expect(started).toHaveLength(1)
   })
 
   it('rejects with the engine’s reason', async () => {
@@ -122,6 +129,73 @@ describe('arrangeThrough', () => {
     given.abort()
     expect(started[0]!.terminate).not.toHaveBeenCalled()
   })
+
+  it('has the drawings of a large diagram made side by side, and picks from all of them in their order', async () => {
+    const { started, start } = fakeWorkers()
+    const answer = arrangeThrough(start, 3)(large)
+    expect(started.map((worker) => worker.asked)).toEqual([0, 1, 2].map((which) => [{ id: expect.any(Number), request: large, which }]))
+    for (const which of [2, 0, 1]) started[which]!.answer({ id: started[which]!.asked[0]!.id, answer: `drawing ${which}` })
+    await settled()
+    // The additional workers are let go, the one that stays picks.
+    expect(started.map((worker) => worker.terminate.mock.calls.length)).toEqual([0, 1, 1])
+    expect(started[0]!.asked[1]).toEqual({ id: expect.any(Number), request: large, drawings: ['drawing 0', 'drawing 1', 'drawing 2'] })
+    started[0]!.answer({ id: started[0]!.asked[1]!.id, answer: { cards: [], seed: 2 } })
+    expect(await answer).toEqual({ cards: [], seed: 2 })
+    expect(started).toHaveLength(3)
+  })
+
+  it('gives the next drawing to the first worker that is through with one', async () => {
+    const { started, start } = fakeWorkers()
+    void arrangeThrough(start, 2)({ ...large, shortPaths: true })
+    const drawn = () => started.map((worker) => worker.asked.map((message) => message.which))
+    expect(drawn()).toEqual([[0], [1]])
+    started[1]!.answer({ id: started[1]!.asked[0]!.id, answer: 'drawing 1' })
+    started[1]!.answer({ id: started[1]!.asked[1]!.id, answer: 'drawing 2' })
+    started[0]!.answer({ id: started[0]!.asked[0]!.id, answer: 'drawing 0' })
+    expect(drawn()).toEqual([[0, 4], [1, 2, 3]])
+  })
+
+  it('asks for a large diagram in one go where there is one worker only', () => {
+    const worker = fakeWorker()
+    void arrangeThrough(() => worker, 1)(large)
+    expect(worker.asked).toEqual([{ id: expect.any(Number), request: large }])
+  })
+
+  it('ends every worker of an Arrange that is given up, and none that works on something else', async () => {
+    const { started, start } = fakeWorkers()
+    const arrange = arrangeThrough(start, 3)
+    const kept = arrange(request)
+    const given = new AbortController()
+    const stopped = arrange(large, given.signal)
+    expect(started.map((worker) => worker.asked[0]!.which)).toEqual([undefined, 0, 1])
+    given.abort(new Error('stopped'))
+    await expect(stopped).rejects.toThrow('stopped')
+    expect(started.map((worker) => worker.terminate.mock.calls.length)).toEqual([0, 1, 1])
+    started[0]!.answer({ id: started[0]!.asked[0]!.id, answer: { cards: [], seed: 1 } })
+    expect(await kept).toEqual({ cards: [], seed: 1 })
+    // The drawing that waited went with the rest.
+    expect(started[0]!.asked).toHaveLength(1)
+    expect(started).toHaveLength(3)
+  })
+
+  it('ends all workers when one breaks, and starts anew with the next request', async () => {
+    const { started, start } = fakeWorkers()
+    const arrange = arrangeThrough(start, 3)
+    const broken = arrange(large)
+    started[1]!.fail()
+    await expect(broken).rejects.toThrow('The layout worker failed')
+    expect(started.map((worker) => worker.terminate.mock.calls.length)).toEqual([1, 1, 1])
+    void arrange(large)
+    expect(started.slice(3).map((worker) => worker.asked[0]!.which)).toEqual([0, 1, 2])
+  })
+})
+
+describe('arrangersOn', () => {
+  it('leaves the page a core of its own, takes three workers at most, and one where there is little memory', () => {
+    const cores = (hardwareConcurrency: number, deviceMemory?: number) => arrangersOn({ hardwareConcurrency, deviceMemory })
+    expect([1, 2, 3, 4, 16].map((count) => cores(count))).toEqual([1, 1, 2, 3, 3])
+    expect([0.5, 2, 4, 8].map((memory) => cores(8, memory))).toEqual([1, 1, 3, 3])
+  })
 })
 
 // An import may ask before the page has the engine's file (J141); "Arrange" waits for it itself.
@@ -130,7 +204,6 @@ describe('arrangeInBackground', () => {
   let answer: (response: Response) => void
   let refuse: (error: Error) => void
   let arrange: typeof arrangeInBackground
-  const settled = () => new Promise((resolve) => setTimeout(resolve))
   const file = new Uint8Array([1, 2, 3])
 
   beforeEach(async () => {

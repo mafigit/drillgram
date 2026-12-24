@@ -116,7 +116,7 @@ function apartFrom({ cards, connections }: { cards: Card[]; connections: Connect
 describe('the layout engine in the core (#119)', () => {
   it('has the names of its functions to itself: the engine brings none into the core', async () => {
     const names = (bytes: Uint8Array) => WebAssembly.Module.exports(new WebAssembly.Module(bytes as BufferSource)).map((one) => one.name)
-    expect(names(readFileSync(new URL('pkg/tidy_layout.wasm', ENGINE))).sort()).toEqual(['alloc', 'arrange', 'dealloc', 'memory', 'route', 'snap'])
+    expect(names(readFileSync(new URL('pkg/tidy_layout.wasm', ENGINE))).sort()).toEqual(['alloc', 'arrange', 'dealloc', 'draw', 'memory', 'pick', 'route', 'snap'])
     const own = names(readFileSync(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
     for (const name of OPERATIONS) expect([own.includes(`layout_${name}`), own.includes(name)], name).toEqual([true, false])
   })

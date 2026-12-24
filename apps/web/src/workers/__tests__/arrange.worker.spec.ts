@@ -31,6 +31,17 @@ describe('the worker that arranges', () => {
     expect(said).toEqual([1, 2].map((id) => ({ id, answer: { cards: [], seed: 1 } })))
   })
 
+  it('makes one drawing, or picks from all, where it is asked for that', async () => {
+    const draw = vi.fn(() => 'a drawing')
+    const pick = vi.fn(() => ({ cards: [], seed: 2 }))
+    loadLayoutEngine.mockResolvedValue({ draw, pick })
+    await tell({ engine: file })
+    await tell({ id: 1, request, which: 0 })
+    await tell({ id: 2, request, drawings: ['a drawing', 'another'] })
+    expect(said).toEqual([{ id: 1, answer: 'a drawing' }, { id: 2, answer: { cards: [], seed: 2 } }])
+    expect([draw.mock.calls, pick.mock.calls]).toEqual([[[request, 0]], [[request, ['a drawing', 'another']]]])
+  })
+
   it('tries again with the next request where the engine did not start', async () => {
     loadLayoutEngine.mockRejectedValueOnce(new Error('no memory')).mockRejectedValueOnce(new Error('no memory')).mockResolvedValue({ arrange: () => ({ cards: [], seed: 1 }) })
     await tell({ engine: file })

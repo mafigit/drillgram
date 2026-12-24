@@ -1,4 +1,4 @@
-// In the place of `coreFile.ts` in a build that holds no core (vite.config.ts): nothing asks for it.
+// In the place of `coreFile.ts` in the viewer, which holds no core (vite.config.ts): nothing asks for it.
 export const coreUrl = ''
 export const loadSmallCore = (): Promise<never> => Promise.reject(new Error('This build holds no core.'))
 export class ChangeRefused extends Error {}

@@ -8,61 +8,55 @@ shows, routes, the size of text and cards, the session and its commands. A clien
 text, takes input and talks to its platform.
 
 Until a layer is switched over, `packages/model` (TypeScript) is the reference and the core
-follows it. The open workspace's log is switched over: every build of the app runs it on the core
-([Loading it](#loading-it-in-the-web-app-119)), the journeys' and `pnpm dev` with the model beside it.
+follows it. The open workspace's log is switched over: the app runs it on the core
+([Loading it](#loading-it-in-the-web-app-119)), the journeys' builds and `pnpm dev` with the model beside it.
 
 ## Beside the model in the web app (#111, #119)
 
 Where the build says `VITE_CORE_BESIDE=1` (the builds the journeys run against, `e2e/serve` and
-`e2e/serve-browser`, and `pnpm dev`), one of the two makes the editor's history and the other checks
-it. A difference, or a core that does not load, is an error on the console, and every journey fails
+`e2e/serve-browser`, and `pnpm dev`), the model checks the history that the core makes for the editor. A
+difference, or a core that does not load, is an error on the console, and every journey fails
 on one (`coreAgrees` in `e2e/fixtures.ts`). So every journey checks the core in a real browser on
-every change it makes. Which is which, `VITE_CORE_LOG` says:
+every change it makes.
 
-- **The log runs on the core** (the default): `src/lib/modelBeside.ts`
-  has the model check what the core shows. A log that is opened is replayed whole, with what waited in
-  the outbox. Each change, comment, step in the history and restore of this browser is made by the
-  model's function of the log, on what it made before. Compared are where the editor is, the log,
-  the comments and the workspace shown; and that the core shows something when the model changed
-  something, and only then. What comes otherwise (others' changes, one taken back, a history brought, a
-  clear) is checked along the log that is shown: the model applies each change of it to the state
-  before, and the workspaces are compared. Whose changes are shown in which order is the protocol's,
-  which it does not check: packages/core's `workspaceLog.spec.ts` does, by seeded schedules. So does
-  `lib/__tests__/modelBeside.spec.ts` for this check: the same schedules, and it has to find nothing.
-- **The log runs on the model** (`VITE_CORE_LOG=0`, for `pnpm dev` as for the journeys): `lib/workspaceLog.ts` takes its functions of the log from
-  `src/lib/coreBeside.ts`: each `changeEntry`, `commentEntry`, `moveEntry`, `restoreEntry` and `replay`
-  runs in the model and on the core's copy of the same history (`histories` in `js/index.ts`: histories
-  the core keeps by handle, `src/histories.rs`; a history the model made without it is adopted, its log
-  applied again; loaded by `src/lib/coreLoad.ts`), and the two are compared, the floor of undo too.
+`src/lib/modelBeside.ts` does it. A log that is opened is replayed whole, with what waited in
+the outbox. Each change, comment, step in the history and restore of this browser is made by the
+model's function of the log, on what it made before. Compared are where the editor is, the log,
+the comments and the workspace shown; and that the core shows something when the model changed
+something, and only then. What comes otherwise (others' changes, one taken back, a history brought, a
+clear) is checked along the log that is shown: the model applies each change of it to the state
+before, and the workspaces are compared. Whose changes are shown in which order is the protocol's,
+which it does not check: packages/core's `workspaceLog.spec.ts` does, by seeded schedules. So does
+`lib/__tests__/modelBeside.spec.ts` for this check: the same schedules, and it has to find nothing.
 
-The build that is shipped leaves both checks out: the branches that load them are dead there, and
-`coreBeside.ts` takes even its comparison (`canonical`) in with the core it checks. `e2e/serve`, `e2e/serve-browser`, `dev` and the unit tests build the core
-first.
+The build that is shipped leaves it out: the branch that loads it is dead there. `e2e/serve`,
+`e2e/serve-browser`, `dev` and the unit tests build the core first.
+
+**The log in TypeScript** (`src/lib/workspaceLog.ts`, with `tried.ts`) is in no build any more. It stays as
+the reference that the core's log is held against: packages/core's `workspaceLog*.spec.ts`,
+`logHandover.spec.ts` and `goingBack.spec.ts`. Its own spec in apps/web is played there once more on the
+core's log (`workspaceLogReference.spec.ts`), and with the histories the core keeps by handle beside the
+model's, each operation on both (`logBeside.spec.ts`, `historiesBeside.ts`).
 
 ## Loading it in the web app (#119)
 
 A workspace opens only once the core has loaded, and on it ([below](#the-editors-log-on-the-core-119)).
-J189 is the journey. The build flag `VITE_CORE_LOG` says so, "1" where nobody gives it: **that default
-is in `vite.config.ts` and nowhere else** (`core.spec.ts` looks).
+J189 is the journey. No build can be told otherwise (`core.spec.ts`, `builds.spec.ts`).
 
-**Going back** is `VITE_CORE_LOG=0` in the environment of a build, and no other change:
-`VITE_CORE_LOG=0 mise run cloudflare`, `docker build --build-arg VITE_CORE_LOG=0 .`. The editor is on Vue Flow
-then: on the canvas that paints, what is moved is moved in the core's log. So this way back is there for as long as
-Vue Flow is, one release more, and goes with it. The log is the same text either way, so what was
-written on one opens on the other, with its undo: `js/__tests__/goingBack.spec.ts` holds the two over
-every kind of change, and pages of both on one workspace; and an earlier image put back reaches
-the browsers ([architecture](../../context/architecture.md), "The web app from the same server"). `pnpm test:e2e --project=on-the-model`
-plays the journeys that reach the log on such a build, in GitHub's checks at every push
-([testing](testing.md)); `VITE_CORE_LOG=0 pnpm test:e2e` plays all of them so.
+**Going back** is the release before, put back
+([operations](../../context/operations.md#back-to-the-release-before)): the log of a workspace is the same
+text whichever version wrote it. `js/__tests__/goingBack.spec.ts` holds that between the log in TypeScript, which
+the releases up to 0.136.0 can be built with, and the core's, over every kind of change: what was written on one
+opens on the other, with its undo. `workspaceLog.spec.ts` has pages of both on one workspace.
 
 | Build | The log on the core, and the canvas that paints with the core for it | |
 |---|---|---|
 | The server's image: root `Dockerfile`, `compose.yaml`, the Helm chart's release | yes | |
 | The site on Cloudflare: `mise run cloudflare`, `build:cloudflare` | yes | |
 | The app without a server, a folder of files too (J71): `build:browser` | yes | what Cloudflare gets, without the relay |
-| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. `VITE_CORE_LOG` does not reach it. It paints its diagrams by the page's own code, on the editor's canvas |
+| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. It paints its diagrams by the page's own code, on the editor's canvas |
 | The journeys', `pnpm dev` | yes | with the model beside it |
-| The app for iPad and iPhone | | links the whole core in ([apple.md](apple.md)), no flag |
+| The app for iPad and iPhone | | links the whole core in ([apple.md](apple.md)) |
 
 - **`src/lib/core.ts`** loads the small build, once for the page. `startCore()` in `main.ts` starts
   it. `coreThere()` gives a promise of it: at once when it is there. It throws `CoreNotLoaded`, whose
@@ -89,18 +83,17 @@ plays the journeys that reach the log on such a build, in GitHub's checks at eve
   that the core does not take is not read by the model instead: `readLandscapes` names that workspace in
   `later`, and the card says that it holds a change of a later version. One that the core breaks over is
   in `broken`: the card says that something in Drillgram broke over it, for that is no fault of the
-  workspace, and the console says why. `lib/coreFlag.ts` has
-  `CORE_LOG` alone, for a worker.
-- **What a browser kept from before the server** (`localHistoryOnCore` in `lib/localWorkspace.ts`, J61) is
+  workspace, and the console says why.
+- **What a browser kept from before the server** (`localHistory` in `lib/localWorkspace.ts`, J61) is
   read on another core of its own too, so what breaks it there breaks no workspace that is open: the
   workspace as `parse_history` gives it, and the log where `history_adopt` takes it and it leads to that
   workspace. The core asks less of an entry than `parseHistory`, so its form is looked at before.
 - **Old and new never meet**: the file's name carries its content's hash and stands in the code, so
   new code asks for its own core and the offline copy holds the pair it was built with.
-- **A build without it** (`VITE_CORE_LOG=0`, the viewer) **holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
+- **The viewer holds nothing of it**: `vite.config.ts` puts `lib/coreFile.none.ts` in the
   place of `@/lib/coreFile`, the one module that imports the `.wasm` and the core's code; imported by any
-  other name it would come along (`core.spec.ts` looks). packages/core need not be built. `build-only` and `build:browser` build first what the
-  build holds (`core:asked`): the small one and the canvas's (`bin/build canvas`), or the small one alone on Vue Flow (`bin/build small`).
+  other name it would come along (`core.spec.ts` looks). packages/core need not be built for it. `build-only` and
+  `build:browser` build the small one and the canvas's first (`bin/build canvas`).
 
 **When it starts.** Measured on 2026-12-22 in Chromium, first visit to a small workspace, median, from
 the navigation to its first card; the lines throttled as Chromium's tools do, our server, Brotli:
@@ -121,13 +114,10 @@ some 3 s, so it would have to be made with the build.
 
 ### What a canvas needs, after the diagram is drawn
 
-In every build of the app with the canvas that paints, but the viewer, which moves nothing: `vite.config.ts` sets
-`VITE_CORE_CANVAS=1` where `VITE_DISPLAY_CANVAS` is, which is so where nobody says otherwise. Such a build holds the canvas build too
-([Three builds](#three-builds)). The open log
-goes on in it once it is there, and the canvas that paints takes its
+In every build of the app, but the viewer, which moves nothing, is the canvas build too
+([Three builds](#three-builds)). The open log goes on in it once it is there, and the canvas takes its
 picture ([below](#the-picture-of-a-live-canvas-116-119)) and a session from it:
-cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas.vue`). On Vue Flow
-(`VITE_DISPLAY_CANVAS=0`) it is there only where `VITE_CORE_CANVAS=1` asks for it; nothing draws with it then.
+cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas.vue`).
 
 - **`src/lib/coreCanvas.ts`**: `startCanvas(log)`, called by `OpenWorkspace.vue` once it is there, waits
   until the diagram is painted, the page loaded and the browser quiet (`afterDrawn` in
@@ -137,7 +127,7 @@ cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas
   `onCanvas.ts`). `canvasThere()` gives a promise of the core (`CanvasCore`),
   for who cannot wait for that; `canvasState` says how far it is.
 - **`src/lib/onCanvas.ts`: the open log in it**, so that one core has the log, a session and the
-  pictures. `store.canvas` (in a build with both flags) has `place`, a ref: `{ core, log, take }` once the
+  pictures. `store.canvas` has `place`, a ref: `{ core, log, take }` once the
   log has moved. A canvas then keeps `core.pictures.keep({ log, view, input, measure: 'core' }, client)`, or
   opens `core.sessions.open({ log })` and keeps `{ session }`, and asks again with `{ handle }` alone whenever
   `store.history` is another one: nothing of the workspace crosses. What is done on that session (a card
@@ -148,10 +138,9 @@ cards are moved and lines drawn by it (apps/web `components/canvas/PaintedCanvas
   [below](#from-one-core-to-another).
 - **It is in nobody's way.** The page draws by itself as without it. A file that does not come is no
   card: the page goes on so, and the next diagram opened asks again. Home asks for nothing.
-- **In the offline copy**, as diagrams are edited by it: files up to 5 MiB are. On Vue Flow it is not
-  (`globIgnores` in `vite.config.ts`), and the copy takes 2 MiB of a file.
+- **In the offline copy**, as diagrams are edited by it: files up to 5 MiB are (`vite.config.ts`).
 - Both files load by one code, `lib/coreArriving.ts` (once, what is said, a broken file fetched anew),
-  and `lib/canvasFile.none.ts` stands in for `lib/canvasFile.ts` in a build without the flag. The
+  and `lib/canvasFile.none.ts` stands in for `lib/canvasFile.ts` in the viewer. The
   JavaScript of it (`js/canvasCore.ts`, about 3 kB with gzip) comes with it and not with the page's first;
   what moves the log is in `js/workspaceLog.ts` with the rest of it, 1 kB more.
 
@@ -166,10 +155,9 @@ when it was, and the canvas build after it:
 
 ## The editor's log on the core (#119)
 
-`openLog` in `composables/useWorkspaceStore.ts` opens a log with `openCoreLog` (`src/lib/coreLog.ts`)
-where the build says `VITE_CORE_LOG=1`, else with `WorkspaceLog.open` (`src/lib/workspaceLog.ts`).
-Both take the same `LogDeps` and give the same `OpenLog`, so every way a workspace opens (with a
-server, in the browser, in a folder, as a guest) and all that asks the store works on either.
+`openLog` in `composables/useWorkspaceStore.ts` opens a log with `openCoreLog` (`src/lib/coreLog.ts`),
+every way a workspace opens: with a server, in the browser, in a folder, as a guest. It takes the `LogDeps`
+and gives the `OpenLog` of `src/lib/workspaceLog.ts`, the reference.
 `coreLog.ts` is `js/workspaceLog.ts` ([below](#the-log-of-a-workspace-120-stage-25)) with what the app
 says when the core cannot go on:
 
@@ -195,7 +183,7 @@ their parts ([below](#what-a-change-costs-119)) opening took 1.1 s where it took
 
 ### What still asks the model's reducer
 
-With the flag on the log no longer applies a change in TypeScript, and neither does the editor to see
+The log applies no change in TypeScript, and neither does the editor to see
 what a change would do: it asks the store, `tried(event, view)` ("would it change anything, and what
 would this view be?") and `wouldSay(event)` ("what would it be called?"), which ask the log
 ([below](#the-log-of-a-workspace-120-stage-25), `log_try`). A new box's place (`canvas/cardPlace.ts`), a
@@ -206,8 +194,7 @@ session and an agent's `open_view` and `check_diagram` show and look at. Which v
 (`viewToOpen` of the model) is read from the workspace shown, and makes none. A pull asks once, when the card is let
 go: the steps on the way ask only for the room of the text. A change that the log would refuse is
 `{changed: true}` with no view: it is made all the same, and refused then, in the words of the
-table above. The model's own answers to `tried` and `opened` are in `lib/tried.ts`, which a page whose log is
-the core's does not load.
+table above. The model's own answers to `tried` and `opened` are in `lib/tried.ts`, which no page loads.
 
 What still does (2026-12-23), and what it would need of the core; `lib/__tests__/core.spec.ts` holds the
 files, and the list only gets shorter:
@@ -217,13 +204,13 @@ files, and the list only gets shorter:
 | `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | stays in TypeScript for now ([why](#why-the-courses-stay-in-typescript-for-now-119)) |
 | `export/viewKey.ts` | `openView`, for the key of a view in a course's checks, where there is no editor | goes with the courses |
 | `session/memoryStore.ts` | a history of a session without an editor, for tests | stays on the model: no page loads it, so it costs nobody anything, and the core's session is compared with it, which only says something while it is not the core itself |
-| `lib/workspaceLog.ts`, `lib/coreBeside.ts`, `lib/tried.ts`, `lib/landscapes.ts`, `lib/localWorkspace.ts` | the log without the flag, the logs of others for a landscape, and what an old version kept in the browser | go with the flag |
+| `lib/workspaceLog.ts`, `lib/tried.ts` | the log in TypeScript | stay as the reference of the core's ([above](#beside-the-model-in-the-web-app-111-119)): no page loads them |
 | `lib/modelBeside.ts` | the check of the journeys' builds | stays as long as the model decides |
 
-What it is worth, in the build with the flag on (2026-12-23): the page loads 958 kB of JavaScript at
+What it is worth (2026-12-23): the page loads 958 kB of JavaScript at
 once (311 with gzip), 14 kB less than when the editor tried its changes in TypeScript. The reducer is
 still in it, for the courses, loaded later, take it from there; without them asking
-it would be 891 kB (291). The landscape worker is 103 kB without it, 338 with the flag off.
+it would be 891 kB (291). The landscape worker is 103 kB without it, and was 338 with it.
 
 #### Why the courses stay in TypeScript, for now (#119)
 
@@ -999,7 +986,7 @@ other ones in memory afterwards: 12 at most.
 `src/workspace_log.rs` is `WorkspaceLog` (apps/web `lib/workspaceLog.ts`) as a state machine behind
 a handle: what to ask the server, when to wait, what to show. It asks nothing itself and has no
 clock and no ids. `js/workspaceLog.ts` is the client for the web, with the class's own interface;
-the web app opens workspaces on it behind a flag ([above](#the-editors-log-on-the-core-119)). A client
+the web app opens workspaces on it ([above](#the-editors-log-on-the-core-119)). A client
 in Swift is the same loop:
 
 1. Ask the server for the log from 0, then load the outbox. `log_open` `{who?, head, entries,
@@ -1080,7 +1067,7 @@ where nothing was added, else one with every part that is as it was. It is asked
 ### From one core to another
 
 A page opens its workspace on the small build and draws; the canvas build comes later and takes the
-log over (`moveTo` of js/workspaceLog.ts, in the web app behind both flags), with nothing lost and nothing
+log over (`moveTo` of js/workspaceLog.ts), with nothing lost and nothing
 done twice, whatever comes meanwhile. The log is a machine: the same inputs in the same order give the same
 state and the same outputs, down to the numbers of its requests and waits. So:
 

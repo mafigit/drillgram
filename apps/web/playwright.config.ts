@@ -1,6 +1,5 @@
 import { defineConfig, devices } from '@playwright/test'
 import type { Options } from './e2e/fixtures.ts'
-import { asked, ON_THE_MODEL } from './e2e/support/asked.ts'
 import { viewerPort, viewerURL } from './e2e/support/viewer.ts'
 
 const port = 4173
@@ -24,22 +23,15 @@ const PEER_TO_PEER = {
   permissions: ['microphone'],
 }
 
+/** The projects asked for on the command line (`--project=webkit`); none means all of them. */
+const asked = process.argv.flatMap((arg, at, all) => (arg.startsWith('--project=') ? [arg.slice('--project='.length)] : arg === '--project' ? [all[at + 1] ?? ''] : []))
 /**
  * A run of one project starts only the server that project is tested against: CI runs the
  * projects side by side (bin/ci-check), and each would else build and start both.
  */
 const runs = (withoutServer: boolean) => asked.length === 0 || asked.some((name) => (name === 'browser-only') === withoutServer)
-/**
- * One project wants another build than the rest, so it is there only when it is asked for, and alone
- * (support/asked.ts, which tells the build): `on-the-model`, the journeys about what a workspace's log keeps, on
- * the app built with VITE_CORE_LOG=0, whose log is the model's in TypeScript and not the core's (#119,
- * docs/agents/core.md). It is small, and in Chromium.
- */
-if (asked.length > 1 && asked.includes(ON_THE_MODEL)) throw new Error(`The project ${ON_THE_MODEL} runs on a build of its own: ask for it alone.`)
 /** The journeys a phone plays (`phone` below says why each). */
 const ON_A_PHONE = /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|132-home|156-phone-room|158-small-screens-keep-their-room|159-a-course-keeps-your-place|160-home-shows-diagrams|163-home-and-a-lesson-on-a-phone|164-home-for-coming-back|167-a-lesson-on-a-phone-shows-what-it-names|171-a-phone-opens-on-the-people|173-a-phones-controls-in-one-row|177-words-that-say-what-they-do|179-a-map-that-reads)\.spec\.ts$/
-/** A worker reads this file too, without the command line, and looks for the project it was started for. */
-const inWorker = process.env.TEST_WORKER_INDEX !== undefined
 
 // Journey tests: see docs/journeys.md and docs/agents/testing.md.
 // Deterministic defaults (fixed clock, no animations, no network outside localhost) live in
@@ -92,17 +84,6 @@ export default defineConfig<Options>({
         ...PEER_TO_PEER,
       },
     },
-    // Undo and the history, comments, the timeline, clearing, two browsers, what an old browser kept,
-    // files, landscapes and working together: all that reaches the log (lib/workspaceLog.ts).
-    ...(asked.includes(ON_THE_MODEL) || inWorker
-      ? [
-          {
-            name: ON_THE_MODEL,
-            testMatch: /j(4-edit-safely|17-comments|31-timeline|43-clear-the-workspace|60-two-browsers|61-bring-the-browsers-diagrams|64-workspace-file|99-gathered-landscape|134-live-by-account)\.spec\.ts$/,
-            use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER },
-          },
-        ]
-      : []),
   ],
   // Build once; the server gives out the production bundle and answers the API, on a database
   // of its own, so the tests see what users get. Asked to stop, not killed: its database goes
@@ -117,17 +98,13 @@ export default defineConfig<Options>({
             timeout: 180_000,
             gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 10_000 },
           },
-          // The viewer (J80): files for a static host, after the build above. It has no log.
-          ...(asked.includes(ON_THE_MODEL)
-            ? []
-            : [
-                {
-                  command: `e2e/serve-viewer ${viewerPort}`,
-                  url: `${viewerURL}/viewer.html`,
-                  reuseExistingServer: !process.env.CI,
-                  timeout: 180_000,
-                },
-              ]),
+          // The viewer (J80): files for a static host, after the build above.
+          {
+            command: `e2e/serve-viewer ${viewerPort}`,
+            url: `${viewerURL}/viewer.html`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 180_000,
+          },
         ]
       : []),
     // The Cloudflare build keeps workspaces in the browser and also serves the optional MCP relay.

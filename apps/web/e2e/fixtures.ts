@@ -56,9 +56,8 @@ const CONNECTION_CUT = /^WebSocket connection to '(\S+)' failed: WebSocket is cl
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /**
- * How the app says that the core in Rust and the model made two histories of the same (one beside
- * the other: src/lib/modelBeside.ts, #119, or coreBeside.ts, #111, where the app is built without
- * `VITE_CORE_LOG`), or that the core did not load. Every journey fails on one (`coreAgrees`).
+ * How the app says that the core in Rust and the model beside it made two histories of the same
+ * (src/lib/modelBeside.ts, #119), or that the core did not load. Every journey fails on one (`coreAgrees`).
  */
 const DID_NOT_LOAD = 'The core did not load'
 /** The end of what the model beside the core's log says when the core did not make a change (src/lib/modelBeside.ts). */

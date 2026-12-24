@@ -5,17 +5,19 @@
 // libraries), whose browser storage and server are stood in for here; the core is handed the same
 // by a client of the shape js/index.ts asks for.
 import { afterAll, beforeAll, vi } from 'vitest'
+import { landscapeOf, replay } from '@drillgram/model'
 import type { CustomIconSet, IconSetDetails } from '@drillgram/model'
 import library from 'virtual:tech-icons'
 import { api } from '../../../../apps/web/src/lib/api'
 import { readIconFiles } from '../../../../apps/web/src/lib/iconFiles'
 import type { IconFile } from '../../../../apps/web/src/lib/iconFiles'
 import type { LibrarySet } from '../../../../apps/web/src/lib/iconLibrary'
-import { landscapeFromLog, readLandscapes } from '../../../../apps/web/src/lib/landscapes'
+import { readLandscapes } from '../../../../apps/web/src/lib/landscapes'
 import { useIconCatalogue } from '../../../../apps/web/src/composables/useIconCatalogue'
 import type { WorkspaceStore } from '../../../../apps/web/src/composables/useWorkspaceStore'
 import type { Platform } from '../../../../apps/web/src/session/session'
 import type { ToolClient } from '../index'
+import { moduleOf } from './builds'
 
 // apps/web's api.ts listens for the page being left as it loads: here there is no page.
 vi.hoisted(() => void ((globalThis as { addEventListener?: unknown }).addEventListener ??= () => {}))
@@ -80,7 +82,11 @@ class InPlaceWorker {
   private hear: ((event: { data: unknown }) => void) | undefined
   private readonly answer!: (asked: never) => object
   constructor(url: URL) {
-    const landscape = ({ workspace, name, entries }: { workspace: string; name: string; entries: unknown[] }) => ({ source: landscapeFromLog(workspace, name, entries) })
+    // What a log gives a landscape is the reference's here, not the core's that the app's worker is handed.
+    const landscape = ({ workspace, name, entries }: { workspace: string; name: string; entries: unknown[] }) => {
+      const history = replay(entries)
+      return { source: landscapeOf(history.states[history.cursor] ?? history.base, workspace, name) }
+    }
     // As the icons' worker answers: what it throws is a refusal in its words.
     const icons = ({ files }: { files: IconFile[] }) => {
       try {
@@ -106,7 +112,10 @@ class InPlaceWorker {
 
 /** The stand-ins, for a whole test file. */
 export function standInForTheOutside() {
-  beforeAll(() => {
+  beforeAll(async () => {
+    // The core that the app hands its workers (lib/core.ts).
+    const small = await moduleOf('small')
+    vi.stubGlobal('fetch', async () => new Response(small, { headers: { 'Content-Type': 'application/wasm' } }))
     vi.stubGlobal('indexedDB', storage())
     others = (globalThis as { Worker?: typeof others }).Worker
     vi.stubGlobal('Worker', InPlaceWorker)

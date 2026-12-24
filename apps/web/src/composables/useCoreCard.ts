@@ -1,5 +1,5 @@
 import { onBeforeUnmount, shallowRef } from 'vue'
-import { CORE_LOG, CoreFailed } from '../lib/core'
+import { CoreFailed } from '../lib/core'
 import { CHANGE_REFUSED, CannotRead, CoreBroke } from '../lib/coreLog'
 import type { Problem } from '../lib/workspaceLog'
 import { showError } from './useErrors'
@@ -29,7 +29,7 @@ export function useCoreCard(open: () => void, leave: () => void) {
   }
   /** Says so, where that is why the workspace did not open. */
   function isMissing(failure: unknown): boolean {
-    if (!CORE_LOG || !(failure instanceof CoreFailed)) return false
+    if (!(failure instanceof CoreFailed)) return false
     needsNewPage = failure.needsNewPage
     missing.value = failure
     close = showError(failure.message, { label: 'Try again', press: tryAgain })
@@ -42,7 +42,6 @@ export function useCoreCard(open: () => void, leave: () => void) {
     isMissing,
     /** Says what the open log told, where that is the core's: a change it did not make, or that the log goes on no more. */
     isOfCore(problem: Problem): boolean {
-      if (!CORE_LOG) return false
       if (problem === 'refused') showError(CHANGE_REFUSED)
       else if (problem === 'unreadable' || problem === 'broken') {
         leave()

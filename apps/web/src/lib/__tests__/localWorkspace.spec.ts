@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, goTo, record, serializeHistory, serializeWorkspace, startHistory } from '@drillgram/model'
+import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace, goTo, parseHistory, parseWorkspace, record, serializeHistory, serializeWorkspace, startHistory } from '@drillgram/model'
 import type { History, Workspace, WorkspaceEvent } from '@drillgram/model'
-import { HISTORY_KEY, STORAGE_KEY, localHistory, localHistoryOnCore } from '../localWorkspace'
+import { HISTORY_KEY, STORAGE_KEY, localHistory } from '../localWorkspace'
 import type { Brought } from '../localWorkspace'
 import { canonical } from '@drillgram/core/canonical'
 
@@ -19,6 +19,33 @@ function keep(history: History) {
   window.localStorage.setItem(HISTORY_KEY, serializeHistory(history))
 }
 
+/** The reference: how the app found it with the model in TypeScript, until the core did (#119). */
+function byTheModel(storage: Storage = window.localStorage): History | undefined {
+  const saved = storage.getItem(STORAGE_KEY)
+  if (saved === null) return undefined
+  let history: History
+  try {
+    const workspace = parseWorkspace(saved)
+    history = startHistory(workspace)
+    const log = storage.getItem(HISTORY_KEY)
+    if (log !== null) {
+      try {
+        const logged = parseHistory(log)
+        // Another version of the app, or another tab, may have written a different workspace.
+        if (serializeWorkspace(logged.states[logged.cursor]!) === serializeWorkspace(workspace)) history = logged
+      } catch {
+        // A broken log: the workspace alone.
+      }
+    }
+  } catch {
+    return undefined
+  }
+  const { model } = history.states[history.cursor]!
+  // Nothing in it, and nothing was ever done in it: not worth bringing.
+  return model.objects.length === 0 && model.connections.length === 0 && history.log.length === 0 ? undefined : history
+}
+
+
 beforeAll(async () => {
   const file = await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_small.wasm'))
   vi.stubGlobal('fetch', async () => new Response(file))
@@ -27,8 +54,8 @@ afterAll(() => vi.unstubAllGlobals())
 beforeEach(() => window.localStorage.clear())
 
 describe.each([
-  ['the model', async () => localHistory()],
-  ['the core', () => localHistoryOnCore()],
+  ['the model', async () => byTheModel()],
+  ['the core', () => localHistory()],
 ])('what this browser kept, read by %s', (_, read) => {
   it('finds nothing in a browser that kept nothing', async () => {
     expect(await read()).toBeUndefined()
@@ -121,7 +148,7 @@ describe('what the core finds', () => {
         ])()
         window.localStorage.setItem(HISTORY_KEY, JSON.stringify(broken))
       }
-      const [ours, theirs] = [await localHistoryOnCore(), localHistory()]
+      const [ours, theirs] = [await localHistory(), byTheModel()]
       const brought = theirs && { base: theirs.base, log: theirs.log, cursor: theirs.cursor }
       expect(canonical(ours ?? null), `round ${round}`).toBe(canonical(brought ?? null))
       if (!theirs) found.none++

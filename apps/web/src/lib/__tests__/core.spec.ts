@@ -175,7 +175,7 @@ it('a load the browser cuts off because the page is being left is no failure, an
 })
 
 describe("the core's file", () => {
-  it('is imported by the one name that a build without the core puts another file under (vite.config.ts)', () => {
+  it('is imported by the one name that the viewer puts another file under (vite.config.ts)', () => {
     const src = join(process.cwd(), 'src')
     const names = readdirSync(src, { recursive: true, encoding: 'utf8' })
       .filter((path) => /\.(ts|vue)$/.test(path) && !path.includes('__tests__'))
@@ -184,20 +184,15 @@ describe("the core's file", () => {
     expect(new Set(names)).toEqual(new Set(['@/lib/coreFile']))
   })
 
-  it('is in a build unless that is told otherwise, which vite.config.ts alone decides: no other way to build the app says it too', () => {
+  it('is in every build of the app: none can be told to be without it (#119)', () => {
     const root = join(process.cwd(), '../..')
     const workflows = readdirSync(join(root, '.github/workflows')).map((name) => `.github/workflows/${name}`)
-    for (const file of ['Dockerfile', 'compose.yaml', 'mise.toml', 'apps/web/e2e/serve', 'apps/web/e2e/serve-browser', ...workflows]) {
-      const said = readFileSync(join(root, file), 'utf8').split('\n').filter((line) => !line.trimStart().startsWith('#') && /VITE_(CORE_LOG|CORE_CANVAS)\S*[=:]/.test(line))
-      expect(said, file).toEqual([])
+    for (const file of ['Dockerfile', 'compose.yaml', 'mise.toml', 'bin/ci-check', 'apps/web/package.json', 'apps/web/vite.config.ts', 'apps/web/env.d.ts', 'apps/web/e2e/serve', 'apps/web/e2e/serve-browser', ...workflows]) {
+      expect(readFileSync(join(root, file), 'utf8'), file).not.toMatch(/VITE_CORE_(LOG|CANVAS)/)
     }
-    // The viewer has no log, whatever is asked for: its script says so to what builds the core.
-    const scripts = Object.entries((JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }).scripts)
-    expect(scripts.filter(([, script]) => /VITE_CORE_LOG\S*=/.test(script)).map(([name]) => name)).toEqual(['build:viewer'])
-    // The image compiles both it is to give out, and a build made with this named gets it.
+    // The image compiles both it is to give out.
     const image = readFileSync(join(root, 'Dockerfile'), 'utf8')
     expect(image).toMatch(/^RUN bin\/build canvas && mv pkg \/pkg$/m)
-    expect(image).toMatch(/^ARG VITE_CORE_LOG$/m)
   })
 })
 
@@ -219,9 +214,6 @@ describe("the model's reducer", () => {
     expect([...parts].sort()).toEqual([
       // The key of a view for the courses' checks, where there is no editor.
       'export/viewKey.ts',
-      'lib/coreBeside.ts',
-      'lib/landscapes.ts',
-      'lib/localWorkspace.ts',
       'lib/modelBeside.ts',
       'lib/tried.ts',
       'lib/workspaceLog.ts',

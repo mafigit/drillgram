@@ -1,4 +1,3 @@
-import { parseHistory, parseWorkspace, serializeWorkspace, startHistory } from '@drillgram/model'
 import type { History, Workspace } from '@drillgram/model'
 import { coreModule } from './core'
 import { loadSmallCore } from '@/lib/coreFile'
@@ -20,36 +19,10 @@ const untouched = ({ model }: Workspace, log: History['log']) => model.objects.l
 /**
  * The workspace this browser kept, with its change log where the log leads to it; none when
  * there is nothing worth bringing (nothing kept, nothing readable, or an empty workspace that
- * was never changed).
+ * was never changed). Read by the core in Rust (#119), on one of its own: what breaks it there
+ * breaks no workspace that is open. A log that it does not take is as good as a broken one.
  */
-export function localHistory(storage: Storage = window.localStorage): History | undefined {
-  const saved = storage.getItem(STORAGE_KEY)
-  if (saved === null) return undefined
-  let history: History
-  try {
-    const workspace = parseWorkspace(saved)
-    history = startHistory(workspace)
-    const log = storage.getItem(HISTORY_KEY)
-    if (log !== null) {
-      try {
-        const logged = parseHistory(log)
-        // Another version of the app, or another tab, may have written a different workspace.
-        if (serializeWorkspace(logged.states[logged.cursor]!) === serializeWorkspace(workspace)) history = logged
-      } catch {
-        // A broken log: the workspace alone.
-      }
-    }
-  } catch {
-    return undefined
-  }
-  return untouched(history.states[history.cursor]!, history.log) ? undefined : history
-}
-
-/**
- * The same read by the core in Rust (#119), on one of its own: what breaks it there breaks no
- * workspace that is open. A log that it does not take is as good as a broken one.
- */
-export async function localHistoryOnCore(storage: Storage = window.localStorage): Promise<Brought | undefined> {
+export async function localHistory(storage: Storage = window.localStorage): Promise<Brought | undefined> {
   const saved = storage.getItem(STORAGE_KEY)
   if (saved === null) return undefined
   const core = await loadSmallCore(await coreModule())

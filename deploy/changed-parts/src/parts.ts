@@ -6,7 +6,7 @@
 // build draws with it, and the core has it linked in.
 
 /** Every project of the journeys (apps/web/playwright.config.ts), in the order they run. */
-export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model'] as const
+export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only'] as const
 export type Project = (typeof PROJECTS)[number]
 
 /**
@@ -57,8 +57,9 @@ const RULES: readonly Rule[] = [
   // the web app's notices carry them as they are (`coreNotices` in apps/web/licences.vite.ts).
   { files: /^packages\/core\/crates\.txt$/, ...UNIT },
   // The parts of the core the web app does not call: it keeps the log of the open workspace in the
-  // core (apps/web/src/lib/coreLog.ts), histories beside its own (coreBeside.ts), and a picture and
-  // what a hand does on it (components/canvas), and nothing else, and none of that uses these.
+  // core (apps/web/src/lib/coreLog.ts), reads in it the logs of other workspaces and what an old version
+  // kept (landscapes.ts, localWorkspace.ts), and has a picture and what a hand does on it
+  // (components/canvas), and nothing else, and none of that uses these.
   // `parts.spec.ts` holds both.
   { files: new RegExp(`^packages/core/src/(${UNCALLED.join('|')})/`), ...UNIT },
   // The rest of the core opens the workspaces, in the journeys with the model beside it, which fail on a
@@ -66,7 +67,7 @@ const RULES: readonly Rule[] = [
   // WebAssembly in every browser: Chromium says it all.
   { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium'] },
   // The build without a server has none.
-  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model'] },
+  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone'] },
 ]
 
 const EVERYTHING = { unit: true, projects: PROJECTS }

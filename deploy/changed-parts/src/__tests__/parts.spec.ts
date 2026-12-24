@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const nothing = { unit: false, projects: [], specs: [] }
 const unit = { unit: true, projects: [], specs: [] }
 /** All that runs before a push: WebKit's and the tablet's journeys, the slowest, run whole on GitHub alone. */
-const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only', 'on-the-model'], specs: [] }
+const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only'], specs: [] }
 
 describe('what a change can turn red', () => {
   it('is nothing for no change, documents, the Apple apps, the chart and what only GitHub builds', () => {
@@ -18,7 +18,7 @@ describe('what a change can turn red', () => {
 
   it('is the unit tests for a part of the core the web app does not call, and for a test', () => {
     expect(planFor(['packages/core/src/keeping/files.rs', 'packages/core/src/ocl/parse.rs', 'packages/core/src/sysml_text/parser.rs', 'packages/core/js/__tests__/session.spec.ts', 'docs/agents/core.md'])).toEqual(unit)
-    expect(planFor(['apps/web/src/lib/__tests__/coreBeside.spec.ts'])).toEqual(unit)
+    expect(planFor(['apps/web/src/lib/__tests__/coreLog.spec.ts'])).toEqual(unit)
     expect(planFor(['packages/model/src/__tests__/a.spec.ts'])).toEqual(unit)
     expect(planFor(['deploy/licences/src/cli.ts'])).toEqual(unit)
     // The licence texts of the core's crates: for the Apple app, the web app has its own list.
@@ -56,7 +56,7 @@ describe('what a change can turn red', () => {
   })
 
   it('is every project with a server for the server', () => {
-    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone', 'on-the-model'], specs: [] })
+    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone'], specs: [] })
   })
 
   it('is everything for the app, the model, the engine, the check itself and a file no rule names', () => {
@@ -96,12 +96,14 @@ describe('the parts of the core the journeys cannot see', () => {
     expect(uses).toEqual([])
   })
 
-  it('are not called by the web app: it keeps histories and logs in the core, and on the canvas that paints its diagram a picture and a session', () => {
+  it('are not called by the web app: it keeps logs in the core, reads others there, and on the canvas that paints its diagram has a picture and a session', () => {
     const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core/.test(read(path)))
     const canvas = ['CanvasThings.vue', 'cardsInHand.ts', 'coreView.ts', 'DisplayCanvas.vue', 'editorCanvas.ts', 'grip.ts', 'itemInHand.ts', 'lineInHand.ts', 'PaintedCanvas.vue', 'sizeInHand.ts', 'viewPicture.ts'].map((name) => `apps/web/src/components/canvas/${name}`)
-    expect(users.sort()).toEqual([...canvas, 'apps/web/src/lib/canvasFile.ts', 'apps/web/src/lib/core.ts', 'apps/web/src/lib/coreBeside.ts', 'apps/web/src/lib/coreCanvas.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/coreLoad.ts', 'apps/web/src/lib/modelBeside.ts', 'apps/web/src/lib/onCanvas.ts'].sort())
-    const called = new Set([...read('apps/web/src/lib/coreBeside.ts').matchAll(/\bcore!?\??\.(\w+)/g)].map((found) => found[1]))
-    expect([...called].sort()).toEqual(['canonical', 'firstDifference', 'histories'])
+    expect(users.sort()).toEqual([...canvas, 'apps/web/src/lib/canvasFile.ts', 'apps/web/src/lib/core.ts', 'apps/web/src/lib/coreCanvas.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/modelBeside.ts', 'apps/web/src/lib/onCanvas.ts'].sort())
+    // Those that start one of their own: for a landscape, and for what a browser kept from before the server.
+    expect(code('apps/web/src', /\.(ts|vue)$/).filter((path) => /\bloadSmallCore\(/.test(read(path))).sort()).toEqual(['apps/web/src/lib/landscapes.ts', 'apps/web/src/lib/localWorkspace.ts'])
+    const called = new Set(['landscapes', 'localWorkspace'].flatMap((name) => [...read(`apps/web/src/lib/${name}.ts`).matchAll(/(?:\bcore|loadSmallCore\(core\)\))\.(\w+)/g)].map((found) => found[1])))
+    expect([...called].sort()).toEqual(['histories', 'landscapeOf', 'parseHistory'])
     // The client of the log it opens workspaces on (apps/web/src/lib/coreLog.ts); `onBroken` tells it that a core broke.
     const asked = new Set([...read('packages/core/js/workspaceLog.ts').matchAll(/\bcore\.(?!md)(\w+)/g)].map((found) => found[1]))
     expect([...asked].sort()).toEqual(['logs', 'onBroken'])

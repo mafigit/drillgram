@@ -101,8 +101,8 @@ describe('the log in the core against the reference, side by side', () => {
   })
 })
 
-// While the app goes over to the core, and if it goes back (`VITE_CORE_LOG=0`), pages of both builds have
-// one workspace open, and a page finds the outbox a page of the other build left.
+// While the app goes over to the core, and if it goes back to a release before that, pages of both have
+// one workspace open, and a page finds the outbox a page of the other left.
 describe('pages on the core and pages on the reference, on one workspace', () => {
   it('do what pages on the reference alone do, in the same order', { timeout: LONGEST }, async () => {
     const counts: Record<string, number> = {}

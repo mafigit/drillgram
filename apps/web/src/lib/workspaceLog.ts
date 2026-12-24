@@ -1,7 +1,5 @@
-import { changeWords, describeEvent, emptyWorkspace, startHistory } from '@drillgram/model'
+import { changeEntry, changeWords, commentEntry, describeEvent, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
 import type { ChangeAuthor, ChangeWords, CommentEvent, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
-// The model's functions of the log, compared with the core's where it runs beside them (#111).
-import { changeEntry, commentEntry, moveEntry, replay, restoreEntry } from './coreBeside'
 import { openedOn, triedOn } from './tried'
 import type { Brought } from './localWorkspace'
 import type { OnCanvas } from './onCanvas'

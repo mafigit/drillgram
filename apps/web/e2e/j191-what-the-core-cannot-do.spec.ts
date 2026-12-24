@@ -3,8 +3,6 @@ import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
 
 // J191 What the core cannot do: docs/journeys.md#j191-what-the-core-cannot-do
-// Of the builds whose workspaces are open on the core (VITE_CORE_LOG, e2e/serve) alone.
-test.skip(process.env.VITE_CORE_LOG === '0', 'The app is built without the core')
 
 /** What the page notes of it itself, and the browser of an answer that a test held back or refused. */
 const onPurpose = (text: string) => /^(The core (broke|cannot read the log|did not make a change):|Failed to load resource)/.test(text)

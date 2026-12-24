@@ -11,8 +11,7 @@
 # arm64 half of a release took 15 minutes on a runner (2026-11-27).
 #
 # The web app opens workspaces on the core in Rust and has its canvas edit on it (#119, docs/agents/core.md):
-# the two builds of it that takes are compiled here and go along. `--build-arg VITE_CORE_LOG=0` builds the
-# app without the core.
+# the two builds of it that takes are compiled here and go along.
 
 # The layout engine, compiled to WebAssembly.
 FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS engine
@@ -64,8 +63,6 @@ COPY packages/core/bin packages/core/bin
 COPY packages/core/js packages/core/js
 COPY --from=core /pkg packages/core/pkg/
 COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/tidy_layout.wasm packages/layout/pkg/
-# Not given, it is as apps/web/vite.config.ts has it.
-ARG VITE_CORE_LOG
 RUN pnpm --filter @drillgram/web run build-only
 
 # The server, and the licence texts of the modules that are in it: they go where the program goes.

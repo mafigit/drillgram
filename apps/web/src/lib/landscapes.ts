@@ -1,27 +1,19 @@
-import { landscapeOf, replay } from '@drillgram/model'
 import type { GatheredSource } from '@drillgram/model'
 import { api } from './api'
 import { coreModule } from './core'
-import { CORE_LOG } from './coreFlag'
 import { loadSmallCore } from '@/lib/coreFile'
 
 // Gathering a landscape (J99): the other workspaces are read as any workspace is, through the
 // API (the server's, or the browser's own in the app without one): their change log, replayed
 // to the workspace it adds up to now. Nothing new is asked of the server.
 
-/** What a workspace's change log gives a landscape: its people and software systems now. */
-export function landscapeFromLog(workspace: string, name: string, entries: readonly unknown[]): GatheredSource {
-  const history = replay(entries)
-  return landscapeOf(history.states[history.cursor] ?? history.base, workspace, name)
-}
-
 /** The log holds what the core does not take: a change of a later version. Anything else thrown is a fault of ours. */
 export class LaterChange extends Error {}
 
 /**
- * The same by the core in Rust (#119), on one of its own: what breaks it there breaks nothing else.
- * Throws where the core does not take the log (`LaterChange`) or breaks over it; the model is not
- * asked in its place.
+ * What a workspace's change log gives a landscape: its people and software systems now, by the core
+ * in Rust (#119), on one of its own: what breaks it there breaks nothing else. Throws where the core
+ * does not take the log (`LaterChange`) or breaks over it; the model is not asked in its place.
  */
 export async function landscapeOnCore(core: WebAssembly.Module, workspace: string, name: string, entries: readonly unknown[]): Promise<GatheredSource> {
   const answer = (await loadSmallCore(core)).landscapeOf({ entries, workspace, name })
@@ -35,22 +27,22 @@ type Answer = { id: number; source: GatheredSource } | { id: number; error: stri
 class Broke extends Error {}
 
 /**
- * `landscapeFromLog` in a worker of its own (`workers/landscape.worker.ts`), or `landscapeOnCore`
- * with the page's `core`; on the page where there is no worker.
+ * `landscapeOnCore` with the page's `core` in a worker of its own (`workers/landscape.worker.ts`); on
+ * the page where there is no worker.
  */
-async function inBackground(core: WebAssembly.Module | undefined, workspace: string, name: string, entries: unknown[]): Promise<GatheredSource> {
-  const onPage = () => (CORE_LOG ? landscapeOnCore(core!, workspace, name, entries) : landscapeFromLog(workspace, name, entries))
+async function inBackground(core: WebAssembly.Module, workspace: string, name: string, entries: unknown[]): Promise<GatheredSource> {
+  const onPage = () => landscapeOnCore(core, workspace, name, entries)
   if (typeof Worker === 'undefined') return onPage()
   const worker = new Worker(new URL('../workers/landscape.worker.ts', import.meta.url), { type: 'module' })
   try {
     return await new Promise<GatheredSource>((resolve, reject) => {
       worker.addEventListener('message', ({ data }: MessageEvent<Answer>) => ('error' in data ? reject(new (data.later ? LaterChange : Broke)(data.error)) : resolve(data.source)))
       worker.addEventListener('error', () => reject(new Error('The worker could not read the workspace')))
-      worker.postMessage({ id: 0, workspace, name, entries, ...(CORE_LOG && { core }) })
+      worker.postMessage({ id: 0, workspace, name, entries, core })
     })
   } catch (failure) {
     // The core does with a log on the page what it did in the worker.
-    if (CORE_LOG && (failure instanceof LaterChange || failure instanceof Broke)) throw failure
+    if (failure instanceof LaterChange || failure instanceof Broke) throw failure
     // Without its worker: the replay is pure, the page does it itself.
     return onPage()
   } finally {
@@ -78,7 +70,7 @@ export async function readLandscapes(
   read: (workspace: string) => Promise<unknown[]> = async (workspace) =>
     (await api.get<{ entries: { entry: unknown }[] }>(`/workspaces/${workspace}/log?after=0`)).entries.map((kept) => kept.entry),
 ): Promise<Landscapes> {
-  const core = CORE_LOG ? await coreModule() : undefined
+  const core = await coreModule()
   const said: Landscapes = { sources: [], unread: [] }
   for (const { workspace, name } of chosen) {
     let entries: unknown[] | undefined
@@ -86,7 +78,7 @@ export async function readLandscapes(
       entries = await read(workspace)
       said.sources.push(await inBackground(core, workspace, name, entries))
     } catch (failure) {
-      if (!CORE_LOG || !entries) said.unread.push(name)
+      if (!entries) said.unread.push(name)
       else if (failure instanceof LaterChange) (said.later ??= []).push(name)
       else {
         console.error('The core broke over the log of another workspace:', failure)

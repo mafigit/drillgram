@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ROOT_VIEW_ID } from '@drillgram/model'
+import { ROOT_VIEW_ID, replay } from '@drillgram/model'
 import type { LogEntry, WorkspaceEvent } from '@drillgram/model'
 import type * as Core from '../core'
 import type * as Landscapes from '../landscapes'
 
-// What other workspaces give a landscape (J99), read from their logs in a worker: by the model, and
-// with the flag (VITE_CORE_LOG, #119) by the core in Rust. The worker here is the app's own
+// What other workspaces give a landscape (J99), read from their logs in a worker, by the core
+// in Rust (#119). The worker here is the app's own
 // (workers/landscape.worker.ts), on this thread: only the constructor and the two ports are stand-ins,
 // and what goes across is cloned, but for a compiled module, which Node does not clone.
 
@@ -43,7 +43,7 @@ const read = async (workspace: string): Promise<unknown[]> => {
   return log
 }
 
-type Asked = { workspace: string; core?: WebAssembly.Module }
+type Asked = { workspace: string; core: WebAssembly.Module }
 /** What the workers were asked, and how many of them are still there. */
 let asked: Asked[]
 let there = 0
@@ -69,11 +69,11 @@ function standIn({ breaks = false } = {}) {
         this.listeners[type] = listener
       }
       postMessage({ core, ...rest }: Asked) {
-        asked.push({ ...rest, ...(core && { core }) })
+        asked.push({ ...rest, core })
         if (breaks) return
         void import('../../workers/landscape.worker').then(() => {
           tell = this.listeners.message
-          hear!({ data: { ...structuredClone(rest), ...(core && { core }) } })
+          hear!({ data: { ...structuredClone(rest), core } })
         })
       }
       terminate() {
@@ -85,29 +85,23 @@ function standIn({ breaks = false } = {}) {
 
 let landscapes: typeof Landscapes
 let core: typeof Core
-async function open(flag: '0' | '1') {
-  vi.stubEnv('VITE_CORE_LOG', flag)
-  vi.resetModules()
-  core = await import('../core')
-  landscapes = await import('../landscapes')
-}
 
-beforeEach(() => {
+beforeEach(async () => {
   asked = []
   there = 0
   site = vi.fn(async () => new Response(file, { headers: { 'Content-Type': 'application/wasm' } }))
   vi.stubGlobal('fetch', site)
+  vi.resetModules()
+  core = await import('../core')
+  landscapes = await import('../landscapes')
 })
 afterEach(() => {
   expect(there, 'workers left behind').toBe(0)
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
   vi.restoreAllMocks()
 })
 
-describe.each(['0', '1'] as const)('what other workspaces say now (VITE_CORE_LOG=%s)', (flag) => {
-  beforeEach(() => open(flag))
-
+describe('what other workspaces say now', () => {
   it('is read from their logs, each in a worker', async () => {
     standIn()
     expect(await landscapes.readLandscapes(BOTH, read)).toEqual({ sources: SOURCES, unread: [] })
@@ -128,20 +122,7 @@ describe.each(['0', '1'] as const)('what other workspaces say now (VITE_CORE_LOG
   })
 })
 
-describe('without the flag', () => {
-  beforeEach(() => open('0'))
-
-  it('no core is loaded, nor handed to a worker', async () => {
-    standIn()
-    await landscapes.readLandscapes(BOTH, read)
-    expect(site).not.toHaveBeenCalled()
-    expect(asked.some((one) => 'core' in one)).toBe(false)
-  })
-})
-
 describe('on the core', () => {
-  beforeEach(() => open('1'))
-
   it("the workers get the page's, fetched and compiled once", async () => {
     standIn()
     await core.coreThere()
@@ -163,10 +144,7 @@ describe('on the core', () => {
     expect(started, 'a core each, and none on the page for the one refused').toHaveBeenCalledTimes(3)
     vi.stubGlobal('Worker', undefined)
     expect(await landscapes.readLandscapes(chosen, odd)).toEqual({ sources: SOURCES, unread: [], later: ['Odd'] })
-    // The model would have read it.
-    await open('0')
-    const { sources, ...none } = await landscapes.readLandscapes(chosen, odd)
-    expect([sources.length, none]).toEqual([3, { unread: [] }])
+    expect(replay([STRANGE]).log, 'the model would have read it').toHaveLength(1)
   })
 
   it('that breaks over a log, in the worker or on the page, is no fault of the workspace: it is named apart, and why is on the console', async () => {

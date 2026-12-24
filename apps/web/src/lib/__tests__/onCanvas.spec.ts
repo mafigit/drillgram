@@ -7,8 +7,8 @@ import type { CanvasCore } from '@drillgram/core'
 import { loadCanvasCore } from '@drillgram/core/canvas'
 import type { Pace } from '@drillgram/core/workspaceLog'
 import { coreThere } from '../core'
-import { DIFFERS } from '../coreBeside'
 import { openCoreLog } from '../coreLog'
+import { DIFFERS } from '../modelBeside'
 import type { LogDeps, OpenLog, Problem, ServerEntry } from '../workspaceLog'
 
 // The log of the open workspace in the core's canvas build (lib/onCanvas.ts), as a canvas meets it:
@@ -23,11 +23,9 @@ beforeAll(async () => {
   await coreThere()
   vi.unstubAllGlobals()
   core = await loadCanvasCore(new Uint8Array(await readFile(join(pkg, 'drillgram_canvas.wasm'))))
-  await import('../modelBeside')
 })
 let errors: unknown[][] = []
 beforeEach(() => {
-  vi.stubEnv('VITE_CORE_CANVAS', '1')
   // The model checks all that is shown, before the log has moved and after.
   vi.stubEnv('VITE_CORE_BESIDE', '1')
   errors = []
@@ -199,10 +197,5 @@ describe('the log on the core for a canvas', () => {
     canvas!.isDrawn()
     await canvas!.drawn
     expect(heard).toHaveBeenCalledOnce()
-  })
-
-  it('has no such place in a build without that core', async () => {
-    vi.stubEnv('VITE_CORE_CANVAS', '')
-    expect((await opened()).log.canvas).toBeUndefined()
   })
 })

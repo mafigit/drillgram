@@ -6,7 +6,6 @@ import { coreUrl, loadSmallCore } from '@/lib/coreFile'
 // with the app (main.ts) and awaited by what cannot go on without it (`coreThere`). There is no way
 // round a core that does not load: the page says so and offers to try again (useCoreCard.ts).
 
-export { CORE_LOG } from './coreFlag'
 export { CoreFailed, CoreNotLoaded } from './coreArriving'
 export type { CoreState } from './coreArriving'
 

@@ -6,8 +6,10 @@ import type { WorkspaceEvent } from '@drillgram/model'
 import type { SmallCore } from '@drillgram/core'
 import { World, drained, scheduleOf } from '../../../../../packages/core/js/__tests__/logWorld'
 import { coreThere } from '../core'
-import { DIFFERS } from '../coreBeside'
 import { openCoreLog } from '../coreLog'
+// A log loads it when it opens. On a busy machine that took longer than all the schedules below,
+// which wait for no file: they were over before a log was open, and nothing was compared (#119).
+import { DIFFERS } from '../modelBeside'
 import type { LogDeps, OpenLog, Problem, ServerEntry } from '../workspaceLog'
 
 // The model beside the core's log (lib/modelBeside.ts), as the journeys' build has it: it finds
@@ -22,9 +24,6 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', async () => new Response(file, { headers: { 'Content-Type': 'application/wasm' } }))
   core = await coreThere()
   vi.unstubAllGlobals()
-  // A log loads it when it opens. On a busy machine that took longer than all the schedules below,
-  // which wait for no file: they were over before a log was open, and nothing was compared (#119).
-  await import('../modelBeside')
 })
 beforeEach(() => {
   vi.stubEnv('VITE_CORE_BESIDE', '1')

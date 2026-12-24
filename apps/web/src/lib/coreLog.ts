@@ -3,8 +3,8 @@ import { ChangeRefused, CoreBroken, CoreLog, LogUnreadable } from '@/lib/coreFil
 import { onCanvas } from './onCanvas'
 import type { LogDeps, LogServer, OpenLog, Problem } from './workspaceLog'
 
-// The change log of the open workspace on the core in Rust (#119), where the build says so
-// (`CORE_LOG`): packages/core/js/workspaceLog.ts does what `WorkspaceLog` of workspaceLog.ts does,
+// The change log of the open workspace on the core in Rust (#119):
+// packages/core/js/workspaceLog.ts does what `WorkspaceLog` of workspaceLog.ts does,
 // with the core's log for the model's. Here is what the app adds: the core is waited for, and what
 // becomes of a log the core cannot read, a change it refuses, and a core that breaks.
 
@@ -59,7 +59,8 @@ export async function openCoreLog(deps: LogDeps<Problem>): Promise<OpenLog> {
   try {
     log = await CoreLog.open(core, {
       ...deps,
-      mayMove: import.meta.env.VITE_CORE_CANVAS === '1',
+      // To the core of the canvas, once that is there (onCanvas.ts).
+      mayMove: true,
       server: { ...deps.server, read },
       onHistory: (history) => {
         beside?.shown(history)
@@ -89,7 +90,7 @@ export async function openCoreLog(deps: LogDeps<Problem>): Promise<OpenLog> {
   // What somebody else wrote since the log was asked for, however long the core took to come.
   if (waited) void log.pull()
   const editors = forTheEditor(beside ? beside.checked(log) : log, deps)
-  return import.meta.env.VITE_CORE_CANVAS === '1' ? Object.assign(editors, { canvas: onCanvas(log, editors) }) : editors
+  return Object.assign(editors, { canvas: onCanvas(log, editors) })
 }
 
 /** The log as the editor has it: a change the core refuses is said, and nothing breaks over it. */

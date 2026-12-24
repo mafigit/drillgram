@@ -10,12 +10,12 @@ import type { HostSharing, Sharing } from '../collab/sharing'
 import { api, ApiError, browserOnly } from '../lib/api'
 import type { SpaceRef, WorkspaceInfo } from '../lib/api'
 import type { Brought } from '../lib/localWorkspace'
-import { CORE_LOG, coreThere } from '../lib/core'
+import { coreThere } from '../lib/core'
 import { openCoreLog } from '../lib/coreLog'
 import type { OnCanvas } from '../lib/onCanvas'
 import { storedOutbox } from '../lib/outbox'
 import type { TryOut } from '../lib/tried'
-import { WorkspaceLog, vouched } from '../lib/workspaceLog'
+import { vouched } from '../lib/workspaceLog'
 import type { LogDeps, LogServer, OpenLog, Outbox, Problem, SentEntry } from '../lib/workspaceLog'
 import { useWorkspaces } from './useWorkspaces'
 import { useSession } from './useSession'
@@ -92,7 +92,7 @@ export interface WorkspaceStore {
 
 const STORE: InjectionKey<WorkspaceStore> = Symbol('workspace store')
 
-/** The log of a workspace on the server, as `WorkspaceLog` talks to it. */
+/** The log of a workspace on the server, as the client of it talks to it (`LogServer`). */
 export function serverLog(workspaceId: string): LogServer {
   const path = `/workspaces/${workspaceId}/log`
   return {
@@ -195,7 +195,7 @@ export async function openSharedStore(
   onProblem: (problem: Problem) => void,
   ended: (why: 'bye' | 'lost') => void,
 ): Promise<WorkspaceStore & { sharing: Sharing; workspaceName: string }> {
-  if (CORE_LOG) await coreThere()
+  await coreThere()
   const sharing = await joinSharing(room, key, name, ended)
   try {
     // What is not written yet waits nowhere: a guest who reloads joins again, and reads again.
@@ -216,7 +216,7 @@ function signedInName(): string | undefined {
   return user ? user.name || user.email : undefined
 }
 
-/** Reads a log and keeps the editor's history of it up to date; on the core where the build opens workspaces on it (#119). */
+/** Reads a log and keeps the editor's history of it up to date; on the core (#119). */
 async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: Problem) => void, who?: string): Promise<Opened> {
   // Made before the log calls back, filled when it is open.
   const history = shallowRef<History>()
@@ -229,7 +229,7 @@ async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: P
     newId: () => crypto.randomUUID(),
     wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
   }
-  const log = CORE_LOG ? await openCoreLog(deps) : await WorkspaceLog.open(deps)
+  const log = await openCoreLog(deps)
   history.value = log.history
   return { log, history: history as ShallowRef<History> }
 }

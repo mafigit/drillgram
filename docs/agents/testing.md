@@ -31,9 +31,8 @@ Every change is test-driven. No production code without a failing test that dema
 - Import `test` and `expect` from `e2e/fixtures.ts`, never from `@playwright/test` directly. The
   fixtures start the clock at a fixed time, turn off animations and transitions, block all network outside
   localhost and collect console errors (`consoleErrors`). Each test gets fresh browser storage.
-  Every test also fails when the core in Rust and the model, one beside the other in the
-  journeys' builds, made two histories of the same (`coreAgrees`, [core.md](core.md)): the model
-  checks what the core shows, or in a build with `VITE_CORE_LOG=0` the core what the model shows.
+  Every test also fails when the core in Rust and the model beside it in the journeys' builds made
+  two histories of the same (`coreAgrees`, [core.md](core.md)).
 - The journeys run against the real server with a real PostgreSQL (`e2e/serve`), one server
   for the whole run. So that tests do not see each other, every test is a user of its own
   (`account`), made by the admin and signed in before the test begins, with an empty workspace.
@@ -77,12 +76,6 @@ Every change is test-driven. No production code without a failing test that dema
   `.wrangler`: it answers nobody while a write is on its way to the disk, not even for a file of the app.
   With another process writing to the disk 22 of J7's 49 journeys failed, the server silent for up to
   8 s; in memory none, 1.4 s at most (2026-12-23).
-- `pnpm test:e2e --project=on-the-model` builds the app with `VITE_CORE_LOG=0` and plays in Chromium the nine journeys
-  that reach a workspace's log (named in `playwright.config.ts`; 40 s with the build). There the
-  log is the model's in TypeScript, everywhere else the core's ([core.md](core.md)). It needs a
-  build of its own, so it is asked for by name and alone; a run of all projects leaves it out, and
-  `bin/ci-check` runs it as a part. It is on Vue Flow, and goes with it. A journey about something new that
-  the log keeps belongs on its list.
 - Which device a run is on `device()` says (`support/device.ts`): never ask for a project by its name. A test that moves
   something by the mouse itself waits for `editor.takesHands()` first: the core that does it comes
   after the diagram is drawn. How a card or a line looks (its colour, its font, its dashes, how far it has stepped

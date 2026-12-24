@@ -19,29 +19,6 @@ const browserOnly = process.env.VITE_BROWSER_ONLY === '1'
  * static host, under any path: every address is relative, the views are after "#".
  */
 const viewer = process.env.VITE_VIEWER === '1'
-/**
- * Whether the app opens workspaces on the core in Rust (#119): every build does, and this is the one
- * place that says so. `VITE_CORE_LOG=0` in the environment of a build goes back to the model in
- * TypeScript, which reads and writes the same logs. Not the viewer, which changes nothing; and a unit test
- * asks for the core itself. Vite hands it to the app (`src/lib/coreFlag.ts`).
- */
-if (viewer) process.env.VITE_CORE_LOG = '0'
-else process.env.VITE_CORE_LOG ||= process.env.VITEST === undefined ? '1' : '0'
-/**
- * Whether the build has what a canvas needs of the core (VITE_CORE_CANVAS, #119): the core moves what is in a
- * hand, in the workspace's log. So with the log on the core. The viewer moves nothing and paints without it.
- */
-const edits = process.env.VITE_CORE_LOG === '1'
-if (process.env.VITEST === undefined) process.env.VITE_CORE_CANVAS = edits ? '1' : '0'
-/**
- * The build holds the core (packages/core, its small build): where workspaces open on it, or it runs
- * beside the model (VITE_CORE_BESIDE, #111), and for the tests. In any other,
- * `src/lib/coreFile.none.ts` stands in its place, and packages/core need not be built.
- */
-const core = !viewer && (process.env.VITE_CORE_LOG === '1' || process.env.VITE_CORE_BESIDE === '1' || process.env.VITEST !== undefined)
-/** It holds the core's canvas build too, and the tests do. In any other `src/lib/canvasFile.none.ts` stands in its file's place. */
-const canvas = edits || process.env.VITEST !== undefined
-
 /** `embed.js` as it is, under that name: a page of somebody else's loads it by its address. */
 const embed = (): Plugin => ({
   name: 'drillgram-viewer-embed',
@@ -123,9 +100,9 @@ export default defineConfig({
         directoryIndex: '',
         // The icon library is thousands of files: only the icons a diagram shows are kept for
         // offline use, as they are fetched.
-        // The core's canvas build is past the 2 MiB: in the copy only where a diagram is edited by it.
-        globIgnores: ['tech-icons/**', ...(edits ? [] : ['assets/drillgram_canvas-*.wasm'])],
-        ...(edits && { maximumFileSizeToCacheInBytes: 5 * 2 ** 20 }),
+        globIgnores: ['tech-icons/**'],
+        // The core's canvas build is past the 2 MiB a file may have by itself: a diagram is edited by it.
+        maximumFileSizeToCacheInBytes: 5 * 2 ** 20,
         runtimeCaching: [
           {
             // The server's own addresses are not the app's: single sign-on sends the browser
@@ -185,8 +162,12 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      ...(core ? {} : { '@/lib/coreFile': fileURLToPath(new URL('./src/lib/coreFile.none.ts', import.meta.url)) }),
-      ...(canvas ? {} : { '@/lib/canvasFile': fileURLToPath(new URL('./src/lib/canvasFile.none.ts', import.meta.url)) }),
+      // The viewer changes nothing and paints by itself: the core in Rust is not in it (packages/core, #119), nor
+      // need that be built for it. These stand in the place of the two files that would bring it along.
+      ...(viewer && {
+        '@/lib/coreFile': fileURLToPath(new URL('./src/lib/coreFile.none.ts', import.meta.url)),
+        '@/lib/canvasFile': fileURLToPath(new URL('./src/lib/canvasFile.none.ts', import.meta.url)),
+      }),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },

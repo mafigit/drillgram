@@ -1,15 +1,14 @@
 import { canonical, firstDifference } from '@drillgram/core/canonical'
 import { applyEvent, changeEntry, commentEntry, describeEvent, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
 import type { ChangeAuthor, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
-import { DIFFERS } from './coreBeside'
 import { openedOn, triedOn } from './tried'
 import type { Tried } from './tried'
 import type { OpenLog, Problem, ServerEntry } from './workspaceLog'
 
-// The model beside the core's log (#119), as the core was beside the model's (coreBeside.ts, #111):
-// where the log runs on the core, the TypeScript code makes the same of it and every history the
-// core shows is held against that. A difference is an error on the console that starts with
-// `DIFFERS`; the journeys fail on one (e2e/fixtures.ts).
+// The model beside the core's log (#119), where the build says so (`VITE_CORE_BESIDE`: the journeys' and
+// development's): the TypeScript code makes the same of it, and every history the core shows is held
+// against that. A difference is an error on the console that starts with `DIFFERS`; the journeys fail
+// on one (e2e/fixtures.ts).
 // - A log that is opened: all the entries of the server and those that waited, replayed.
 // - A change, a comment, a step in the history and a restore of this browser: made on the history
 //   before, by the model's function of the log.
@@ -17,6 +16,9 @@ import type { OpenLog, Problem, ServerEntry } from './workspaceLog'
 // - What comes otherwise, from others above all: each change of the log it shows, applied by the
 //   model to the state before. Whose changes are shown, in which order, is the protocol's: that is
 //   held against the model's log in packages/core's workspaceLog.spec.ts, by seeded schedules.
+
+/** How an error of the comparison begins. */
+export const DIFFERS = 'drillgram core differs:'
 
 export class ModelBeside {
   /** What the model made of the log that is shown. */

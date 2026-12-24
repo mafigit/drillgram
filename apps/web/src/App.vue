@@ -8,7 +8,6 @@ import OpeningWorkspace from './components/OpeningWorkspace.vue'
 import ReloadPrompt from './components/ReloadPrompt.vue'
 import { afterFirstLoad } from './lib/afterFirstLoad'
 import { browserOnly } from './lib/api'
-import { CORE_LOG } from './lib/core'
 import { goingToWorkspace } from './router'
 
 // The service worker (registered by the prompt for its updates) starts once the page is there.
@@ -25,7 +24,7 @@ void afterFirstLoad().then(() => (loaded.value = true))
   </RouterView>
   <!-- The core and the editor's page load side by side (lib/core.ts), and on a slow line the page
        takes seconds to come: until then this stands where it will say the same. -->
-  <div v-if="CORE_LOG && goingToWorkspace" aria-busy="true" class="bg-background fixed inset-0 z-40 flex items-start justify-center p-6 pt-[calc(12vh+3rem)]">
+  <div v-if="goingToWorkspace" aria-busy="true" class="bg-background fixed inset-0 z-40 flex items-start justify-center p-6 pt-[calc(12vh+3rem)]">
     <OpeningWorkspace />
   </div>
   <!-- An agent is connected to the open workspace: a chip under the top bar says so, and leaving asks first. -->

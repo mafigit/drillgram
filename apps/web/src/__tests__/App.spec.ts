@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { beforeAll, beforeEach, describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import App from '../App.vue'
@@ -41,7 +43,9 @@ const answers: Record<string, () => unknown> = {
   // What the user may do in it (J134): an opened workspace asks.
   '/api/workspaces/w1': () => ({ id: 'w1', name: 'My workspace', role: 'owner', head: 0, createdAt: '2026-01-01T09:00:00.000Z', openedAt: null, starred: false, owner: 'Ada' }),
 }
+// And the core's file, on which a workspace opens.
 vi.stubGlobal('fetch', async (address: string) => {
+  if (/drillgram_small.*\.wasm/.test(address)) return new Response(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_small.wasm')), { headers: { 'Content-Type': 'application/wasm' } })
   const answer = answers[address]
   return new Response(JSON.stringify(answer ? answer() : { error: 'There is no such thing.' }), { status: answer ? 200 : 404 })
 })

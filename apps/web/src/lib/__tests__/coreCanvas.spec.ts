@@ -255,9 +255,8 @@ describe('its file', () => {
     expect([...crossing.matchAll(/^import (type )?/gm)].every(([, type]) => type)).toBe(true)
   })
 
-  // Asked for behind the flag right where it is imported, a build without it holds nothing of it.
-  it('comes with a part of the app that a build without the flag leaves out', () => {
+  it('comes with the open workspace alone, once that is drawn', () => {
     expect(importers(/\/coreCanvas'/)).toEqual(['pages/OpenWorkspace.vue'])
-    expect(readFileSync(join(src, 'pages/OpenWorkspace.vue'), 'utf8')).toMatch(/if \(import\.meta\.env\.VITE_CORE_CANVAS === '1'\).*import\('@\/lib\/coreCanvas'\)/)
+    expect(readFileSync(join(src, 'pages/OpenWorkspace.vue'), 'utf8')).toMatch(/^onMounted\(\(\) => .*import\('@\/lib\/coreCanvas'\)/m)
   })
 })

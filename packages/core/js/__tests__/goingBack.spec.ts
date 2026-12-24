@@ -1,5 +1,5 @@
-// The way back from the core (#119): the app built with `VITE_CORE_LOG=0` opens the logs that it wrote
-// built with the core, and the other way about. The same person does the same things on both: what
+// The way back from the core (#119): the release before the one that is out opens the logs that this one
+// wrote, and the other way about, also a release whose log is still the one in TypeScript (the reference here). The same person does the same things on both: what
 // comes of it on the server is the same text, entry for entry, each opens the other's, shows the
 // same history, every state of it, and goes on. What they do is every change of the corpus, undone
 // and redone in between, and comments. Pages of both on one workspace at the same time, with

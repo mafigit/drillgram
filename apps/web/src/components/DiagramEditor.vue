@@ -318,9 +318,8 @@ import type { AgentTool } from '../lib/agentProtocol'
 import { isUmlNotation, usesUml } from '../lib/umlInUse'
 import { svgRatio } from '../lib/svgRatio'
 import { isSysmlNotation, usesSysml } from '../lib/sysmlInUse'
-import { BROUGHT_KEY, localHistory, localHistoryOnCore } from '../lib/localWorkspace'
+import { BROUGHT_KEY, localHistory } from '../lib/localWorkspace'
 import type { Brought } from '../lib/localWorkspace'
-import { CORE_LOG } from '../lib/coreFlag'
 import { viewPathOf } from '../lib/viewPath'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { TOUR_BOX, TOUR_WORKSPACE } from '../tour/steps'
@@ -1452,11 +1451,9 @@ async function addExample(id: string) {
 // What this browser kept from before the app had a server (lib/localWorkspace.ts): offered on a
 // workspace nothing was done in yet, until it was brought once.
 const kept = shallowRef<Brought>()
-if (window.localStorage.getItem(BROUGHT_KEY) === null) {
-  // One that cannot be read is not offered.
-  if (CORE_LOG) void localHistoryOnCore().then((found) => (kept.value = found), (why) => console.error('The core broke over what this browser kept:', why))
-  else kept.value = localHistory()
-}
+// One that cannot be read is not offered. The viewer takes none, and has no core to read it with.
+if (!viewer && window.localStorage.getItem(BROUGHT_KEY) === null)
+  void localHistory().then((found) => (kept.value = found), (why) => console.error('The core broke over what this browser kept:', why))
 function bringKept() {
   if (!kept.value) return
   const before = store.history.value

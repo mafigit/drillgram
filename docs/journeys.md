@@ -6467,7 +6467,7 @@ Test: `apps/web/e2e/j189-the-core-arrives.spec.ts`. The copy the browser keeps i
 in the app without a server, whose workspaces open without a network.
 
 A workspace opens on the core in Rust, once that has loaded
-([core.md](agents/core.md#loading-it-in-the-web-app-119)); in a build with `VITE_CORE_LOG=0` this journey is not played.
+([core.md](agents/core.md#loading-it-in-the-web-app-119)).
 
 1. Open a workspace while the core is still on its way; then it comes. The same while the page of
    the editor is on its way too, from Home and by its address.
@@ -6544,7 +6544,7 @@ little as a card, and "Delete" is grey.
 Test: `apps/web/e2e/j191-what-the-core-cannot-do.spec.ts`. What reads or writes the log through the
 API only with a server, the guest only without one.
 
-Workspaces are open on the core in Rust (J189; not in a build with `VITE_CORE_LOG=0`). The test makes
+Workspaces are open on the core in Rust (J189). The test makes
 the core break, as a mistake in it would, and refuse a change; and it writes a change to the log that
 only a later version knows.
 

@@ -139,7 +139,6 @@ jobs:
             shard: 6/6
           - part: phone
           - part: browser-only
-          - part: on-the-model
     env:
       # The image a job builds in one step and checks with in the next: one of its own, also
       # where the jobs of a run share a machine.

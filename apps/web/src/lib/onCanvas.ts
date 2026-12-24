@@ -4,7 +4,7 @@ import type { CanvasCore } from '@drillgram/core'
 import type { Pace, WorkspaceLog as CoreLog } from '@drillgram/core/workspaceLog'
 import type { OpenLog } from './workspaceLog'
 
-// The log of the open workspace in the core's canvas build (VITE_CORE_CANVAS, #119): one core of the
+// The log of the open workspace in the core's canvas build (#119): one core of the
 // page then has the log, and draws and edits what it shows, so that nothing of the workspace crosses
 // after a change. How a log moves is packages/core/js/workspaceLog.ts's, and when is coreCanvas.ts's.
 

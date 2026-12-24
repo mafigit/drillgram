@@ -1,42 +1,41 @@
-import { changeEntry as modelChange, commentEntry as modelComment, moveEntry as modelMove, replay as modelReplay, restoreEntry as modelRestore, startHistory, emptyWorkspace, undoFloor } from '@drillgram/model'
+import { vi } from 'vitest'
 import type { ChangeAuthor, CommentEvent, History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 import type { HistoryOperation, HistoryView, SmallCore } from '@drillgram/core'
-import type { canonical as Canonical, firstDifference as FirstDifference } from '@drillgram/core/canonical'
+import { canonical, firstDifference } from '../canonical'
 
-// The core in Rust beside the TypeScript code (#111, stage 3 of #105): every history the editor's
-// log makes is made in the core too, by the same operation, and the two are compared. A
-// difference is an error on the console that starts with `DIFFERS`; the journeys fail on one
-// (e2e/fixtures.ts). On where the build says so (`VITE_CORE_BESIDE`): the journeys' and
-// development's. Until the core is loaded, and without it, these are the model's functions alone.
+// The core in Rust beside the TypeScript code (#111, stage 3 of #105): every history the log in
+// TypeScript (apps/web/src/lib/workspaceLog.ts) makes is made in the core too, by the same operation, and
+// the two are compared. A difference is an error on the console that starts with `DIFFERS`. The app did so
+// until its log was the core's; the tests of that log do it since (logBeside.spec.ts). Until a core is
+// given, these are the model's functions alone.
+
+// The model's own, where a test puts the functions below in their place.
+const model = await vi.importActual<typeof import('@drillgram/model')>('@drillgram/model')
+const { changeEntry: modelChange, commentEntry: modelComment, moveEntry: modelMove, replay: modelReplay, restoreEntry: modelRestore, startHistory, emptyWorkspace, undoFloor } = model
 
 /** How an error of the comparison begins. */
 export const DIFFERS = 'drillgram core differs:'
 
-/**
- * The core, with how its answers are compared. Both come in with it (`lib/coreLoad.ts`), so that
- * a build without the core, the one that is shipped, holds nothing of it.
- */
-export type CoreToCompare = SmallCore & { canonical: typeof Canonical; firstDifference: typeof FirstDifference }
-
-let core: CoreToCompare | undefined
-/** Only while a core is beside the model. */
-const canonical = (value: unknown) => core!.canonical(value)
-const firstDifference = (a: unknown, b: unknown) => core!.firstDifference(a, b)
+let core: SmallCore | undefined
 
 /** The core's history of each history it was compared on, the newest last: a few are kept, the rest freed. */
 const handles = new Map<History, number>()
 /** How many histories keep their copy in the core. One let go of and needed again is adopted anew. */
 const KEPT = 16
 
+let times = 0
+/** How many operations were made on the core too. */
+export const compared = () => times
+
 /** Compares from now on, with this core. */
-export function besideCore(loaded: CoreToCompare | undefined): void {
+export function besideCore(loaded: SmallCore | undefined): void {
   if (core) for (const handle of handles.values()) core.histories.free(handle)
   handles.clear()
   core = loaded
 }
 
 /** Whether a core is beside the model. */
-export function coreBeside(): boolean {
+export function isBeside(): boolean {
   return core !== undefined
 }
 
@@ -75,6 +74,7 @@ function handleOf(history: History): number | undefined {
 /** The same operation on the core's copy of `from`, and what it made compared with what the model made. */
 function beside<T extends { history: History; entry?: LogEntry }>(from: History, made: T, operation: HistoryOperation): T {
   if (!core) return made
+  times++
   const handle = handleOf(from)
   if (handle === undefined) return made
   const copy = core.histories.fork(handle)

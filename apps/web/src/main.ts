@@ -2,7 +2,7 @@ import './assets/main.css'
 import { createApp } from 'vue'
 import App from './App.vue'
 import { applyTheme } from './composables/useTheme'
-import { CORE_LOG, startCore } from './lib/core'
+import { startCore } from './lib/core'
 import { adoptFormerKeys } from './lib/formerKeys'
 import router from './router'
 
@@ -10,12 +10,8 @@ import router from './router'
 adoptFormerKeys()
 // The chosen theme, on every page from the first (useTheme.ts).
 applyTheme()
-// The core in Rust, where workspaces open on it (lib/core.ts): on its way beside the rest of the app.
-if (CORE_LOG) startCore()
-// The core in Rust beside the model, where the build says so (lib/coreBeside.ts). Not in a build
-// without it: this branch and the core's file are left out of that. Where workspaces open on the
-// core, the model is beside it instead (lib/modelBeside.ts).
-if (import.meta.env.VITE_CORE_BESIDE === '1' && !CORE_LOG) void import('./lib/coreLoad').then(({ loadCoreBeside }) => loadCoreBeside())
+// The core in Rust, which workspaces open on (lib/core.ts): on its way beside the rest of the app.
+startCore()
 
 const app = createApp(App)
 

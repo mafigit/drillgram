@@ -6,12 +6,11 @@ import { arriving } from './coreArriving'
 import { handsOff } from './handsOff'
 import type { OnCanvas } from './onCanvas'
 
-// The core's canvas build as the app loads it (VITE_CORE_CANVAS, #119): what a page needs of the core
+// The core's canvas build as the app loads it (#119): what a page needs of the core
 // to draw a diagram and to edit on it. It is more than twice the small build (core.ts), so nothing
 // waits for it: the page draws as it does without, and then this comes, for a canvas to take its
-// picture and its session from (`core.pictures`, `core.sessions`). Where the log of the open
-// workspace is a core's (VITE_CORE_LOG), it goes on in this one then, and both are of the log itself
-// (onCanvas.ts). The canvas takes both (components/canvas/PaintedCanvas.vue).
+// picture and its session from (`core.pictures`, `core.sessions`). The log of the open
+// workspace goes on in this one then, and both are of the log itself (onCanvas.ts). The canvas takes both (components/canvas/PaintedCanvas.vue).
 
 // Behind whatever else the page still fetches. One that breaks is asked nothing more: the next
 // diagram opened gets a new one.

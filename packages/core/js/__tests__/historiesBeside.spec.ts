@@ -1,19 +1,17 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+// The comparison itself (historiesBeside.ts): it says nothing where both are alike, and says what is not.
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID, emptyWorkspace, record, startHistory } from '@drillgram/model'
 import type { History, WorkspaceEvent } from '@drillgram/model'
-import { loadSmallCore } from '@drillgram/core'
-import { canonical, firstDifference } from '@drillgram/core/canonical'
-import { DIFFERS, besideCore, type CoreToCompare, changeEntry, commentEntry, coreBeside, moveEntry, replay, restoreEntry } from '../coreBeside'
+import type { SmallCore } from '../index'
+import { loadBuild } from './builds'
+import { DIFFERS, besideCore, changeEntry, commentEntry, isBeside, moveEntry, replay, restoreEntry } from './historiesBeside'
 
 const AT = '2026-01-01T09:00:00.000Z'
 const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
 
-let core: CoreToCompare
+let core: SmallCore
 beforeAll(async () => {
-  // The tests run in apps/web.
-  core = { ...(await loadSmallCore(await readFile(join(process.cwd(), '../../packages/core/pkg/drillgram_small.wasm')))), canonical, firstDifference }
+  core = await loadBuild()
 })
 
 afterEach(() => {
@@ -53,7 +51,7 @@ function worked(): History {
 
 describe('the core beside the model', () => {
   it('passes the model through alone until a core is beside it', () => {
-    expect(coreBeside()).toBe(false)
+    expect(isBeside()).toBe(false)
     expect(said(worked)).toEqual([])
   })
 

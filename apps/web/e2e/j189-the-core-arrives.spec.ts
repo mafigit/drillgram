@@ -4,14 +4,11 @@ import type { DiagramEditor } from './pages/editor.ts'
 import { Home } from './pages/home.ts'
 
 // J189 The core arrives with the app: docs/journeys.md#j189-the-core-arrives-with-the-app
-// The builds of the journeys await the core before a workspace opens (VITE_CORE_LOG, e2e/serve).
-// Run against builds without it (`VITE_CORE_LOG=0`), there is nothing to see here.
-test.skip(process.env.VITE_CORE_LOG === '0', 'The app is built without the core')
 // The core does not load here, on purpose: the page says so on a card, the console says so too.
 test.use({ coreLoads: false })
 
 const CORE = /\/assets\/drillgram_small-[^/]+\.wasm(\?.*)?$/
-/** What a page needs of the core to draw and edit a diagram by it (VITE_CORE_CANVAS). */
+/** What a page needs of the core to draw and edit a diagram by it. */
 const CANVAS = /\/assets\/drillgram_canvas-[^/]+\.wasm(\?.*)?$/
 const OPENING = 'Opening the workspace. Drillgram is still loading.'
 

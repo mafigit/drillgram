@@ -979,11 +979,13 @@ final class Tiles: UIView {
 
   func updateElements() {
     let selected = state.selected
+    let texts = Dictionary(state.scene.cards.compactMap { card in card.text.map { (card.id, $0) } }, uniquingKeysWith: { a, _ in a })
     for (id, element) in elements {
       let chosen = id == selected || { if case .card(let card) = id { besides.contains(card) } else { false } }()
       element.accessibilityTraits = chosen ? [.button, .selected] : .button
       if case .card(let card) = id {
-        element.accessibilityValue = played.flatMap { $0.cards.contains(card) ? "In step \($0.step)" : nil }
+        // Where it is in a flow played, else its text as the canvas reads it.
+        element.accessibilityValue = played.flatMap { $0.cards.contains(card) ? "In step \($0.step)" : nil } ?? texts[card]
         element.accessibilityCustomActions = actions?(card) ?? []
       }
     }

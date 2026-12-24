@@ -60,6 +60,11 @@ public enum Core {
   }
 
   /// The trail from the Overview down to `view` (`breadcrumb`).
+  /// A card's Markdown as plain lines, without its marks (`plain_lines`, the web's `plainLines`).
+  public static func plainLines(_ markdown: String) -> [String] {
+    (try? JSONDecoder().decode([String].self, from: ask("plain_lines", object([("text", text(markdown))])))) ?? [markdown]
+  }
+
   public static func breadcrumb(of view: String, in workspace: Workspace) throws -> [Crumb] {
     let answer = ask("breadcrumb", object([("workspace", workspace.json), ("view", text(view))]))
     if let crumbs = try? JSONDecoder().decode([Crumb].self, from: answer) { return crumbs }

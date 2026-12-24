@@ -35,7 +35,7 @@ else process.env.VITE_CORE_LOG ||= process.env.VITEST === undefined ? '1' : '0'
  * core it is Vue Flow. The viewer, which moves nothing, has it only where it is asked for (#105).
  */
 const painted = viewer ? process.env.VITE_DISPLAY_CANVAS === '1' : process.env.VITE_DISPLAY_CANVAS !== '0' && process.env.VITE_CORE_LOG === '1'
-/** What a canvas needs of the core (VITE_CORE_CANVAS): with the one that is edited by it, unless told otherwise. */
+/** What a canvas needs of the core (VITE_CORE_CANVAS): always with the one that is edited by it; with Vue Flow only where it is asked for. */
 const edits = painted && !viewer
 if (process.env.VITEST === undefined) {
   process.env.VITE_DISPLAY_CANVAS = painted ? '1' : '0'

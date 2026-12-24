@@ -31,10 +31,11 @@ const tileAt = (zoom: number): number => (zoom >= 0.4 ? 1024 : zoom >= 0.27 ? 15
 export const A_FRAME = 60
 /**
  * And of how many elements: with the piece that reaches so many the frame has enough. A card is made of
- * some twenty, and sixty of them, in some frames twice, held the page for 100 ms as a zoom crossed a step
- * (#105). So of cards alone some twenty come with a frame, and of lines sixty.
+ * some twenty, so sixty of them are about a frame's work, and fewer of those that are made of more. A
+ * third of it held a zoom far out 78 ms instead of 97 in Chromium and as long in WebKit, but WebKit 0.4 s
+ * instead of 0.16 at an undo of Arrange, on 1,000 cards (#105).
  */
-const ELEMENTS = 400
+const ELEMENTS = 1200
 /** So few pieces are no turn: one card that changes, with its lines, is painted as it does. */
 const FEW = 10
 

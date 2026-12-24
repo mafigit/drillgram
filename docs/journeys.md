@@ -6649,7 +6649,7 @@ that paints the diagram itself (#119).
 9. In a workspace of two cards, move the second under the first and let go. Take it, move it out and back, and
    let go.
 10. On the canvas that paints the diagram, with 140 cards, near and far out: press a card; drag it and let it
-    go; press the empty canvas and turn the wheel. With 288 cards: zoom from far out to near, and from near
+    go; press the empty canvas and turn the wheel. With 600 cards: zoom from far out to near, and from near
     to far out. With 480 cards: fit the diagram to the screen; open a card and go back.
 
 Expected: one card is selected, then several; a line lets the cards go and a card the line; the frame
@@ -6668,7 +6668,7 @@ A screen reader is told where a card was let go ('"Bank" moved down and left, be
 stayed where it was; not where an error card says why it stayed (J23).
 On the large diagram each of these is work for a few cards, not for all: what the browser styles, paints,
 measures and takes away is counted, not timed. At rest it does nothing. A zoom has the browser style some
-400 elements with each frame, what is nearest to the middle first, and at one of its steps the button of
+1,200 elements with each frame, what is nearest to the middle first, and at one of its steps the button of
 each card with them. The cards that are left go in one go, those that come back come in pieces, what is in
 sight first.
 

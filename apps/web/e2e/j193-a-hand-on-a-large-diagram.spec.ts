@@ -11,11 +11,11 @@ import { frames, workOf } from './support/work.ts'
 
 // Each test asks one thing, on as many cards as it takes: what comes in pieces does so from 60 on.
 const LARGE = { rows: 10, columns: 14 }
-/** A zoom paints some with each frame, up to 1,500 elements on a busy machine: a third of all is well over that. */
-const LARGER = { rows: 16, columns: 18 }
 /** Where the cards are the count: as they go and come, and by the boxes they have in the minimap. */
-const LARGEST = { rows: 20, columns: 24 }
-const CARDS = LARGEST.rows * LARGEST.columns
+const LARGER = { rows: 20, columns: 24 }
+/** Over a zoom 1,200 elements come with a frame, and what comes into sight in it: a third of all is to be well over both. */
+const LARGEST = { rows: 20, columns: 30 }
+const CARDS = LARGER.rows * LARGER.columns
 
 test.skip(!PAINTED, 'What is counted is the work of the canvas that paints.')
 test.skip(({ browserName }) => browserName !== 'chromium', "Counted by Chromium's own trace.")
@@ -119,7 +119,7 @@ for (const near of [true, false]) {
 
 for (const way of ['in', 'out'] as const) {
   test(`J193 On a large diagram a zoom ${way} through all its steps never has the browser style all there is`, async ({ page, editor, consoleErrors }) => {
-    const all = await openLarge(page, editor, LARGER)
+    const all = await openLarge(page, editor, LARGEST)
     const canvas = (await editor.canvas.boundingBox())!
     // The minimap, with a box for each card, is there once the diagram reaches out of the window.
     if (way === 'out') await zoomIn(page)
@@ -147,7 +147,7 @@ for (const way of ['in', 'out'] as const) {
 }
 
 test('J193 On a large diagram the words that come over the zoom are work for the panels, not for each box of the minimap', async ({ page, editor, consoleErrors }) => {
-  await openLarge(page, editor, LARGEST)
+  await openLarge(page, editor, LARGER)
   const canvas = (await editor.canvas.boundingBox())!
   // They say that not all is in sight, and go with the first move of the view. Twice, so that the fit that is looked at finds the view as large as it leaves it: whether the words stood already as the diagram was opened, a fit keeps another room for them.
   const fit = page.getByRole('button', { name: 'Fit to screen' })
@@ -192,7 +192,7 @@ test('J193 On a large diagram the bar over a card waits until the hand that draw
 })
 
 test('J193 On a large diagram the cards of a view that is left go in one go, and those of the next come in pieces, what is in sight first', async ({ page, editor, consoleErrors }) => {
-  await openLarge(page, editor, LARGEST)
+  await openLarge(page, editor, LARGER)
   await zoomIn(page)
   const { name, x, y } = await middleCard(editor)
   await page.mouse.click(x, y)

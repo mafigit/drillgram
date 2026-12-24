@@ -326,9 +326,9 @@ describe('the painter', () => {
       expect([frames[0]! > 100, frames[0]! < 300]).toEqual([true, true])
       const [first, second, ...later] = frames
       for (const [at, some] of [first! + second!, ...later].entries()) {
-        expect(some).toBeLessThan(400 + largest)
+        expect(some).toBeLessThan(1200 + largest)
         // And no fewer than there is room for, to the last.
-        if (at < later.length) expect(some).toBeGreaterThanOrEqual(400)
+        if (at < later.length) expect(some).toBeGreaterThanOrEqual(1200)
       }
       expect(later.length).toBeGreaterThan(10)
       expect(frames.reduce((all, some) => all + some, 0)).toBeGreaterThan(old * 18)
@@ -361,11 +361,11 @@ describe('the painter', () => {
 
     it('goes on with what waits also where more comes into sight than a frame has room for', () => {
       const { it, host } = painter()
-      it.show(field(80, 20))
+      it.show(field(80, 20).map((one) => ({ ...one, items: [...one.items, ...Array.from({ length: 6 }, (): DisplayItem => ({ type: 'rect', x: one.box.x, y: one.box.y, width: 9, height: 9 }))] })))
       it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
       while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
       const before = near(host).length
-      // Ten columns of twenty, 600 elements.
+      // Seven columns of twenty at the least, more than 1,200 elements.
       it.look({ x: -390, y: 0, zoom: 0.39 }, canvas)
       expect(near(host)).toHaveLength(before)
       expect(host.children.length).toBeGreaterThan(before + 134)

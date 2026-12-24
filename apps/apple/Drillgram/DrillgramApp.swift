@@ -13,13 +13,25 @@ import UniformTypeIdentifiers
     #endif
   }()
 
+  /// Dark by the app's own style, for the journeys (`journey(dark: true)` gives
+  /// `-DrillgramAppearance dark`), the system's appearance left as it is. Read by a debug build alone.
+  static let appearance: ColorScheme? = {
+    #if DEBUG
+    UserDefaults.standard.string(forKey: "DrillgramAppearance") == "dark" ? .dark : nil
+    #else
+    nil
+    #endif
+  }()
+
   init() {
     if Self.still { UIView.setAnimationsEnabled(false) }
   }
 
   var body: some SwiftUI.Scene {
     WindowGroup {
-      WorkspaceScreen().transaction { if Self.still { $0.disablesAnimations = true } }
+      WorkspaceScreen()
+        .transaction { if Self.still { $0.disablesAnimations = true } }
+        .preferredColorScheme(Self.appearance)
     }
   }
 }

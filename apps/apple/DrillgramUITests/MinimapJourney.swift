@@ -4,7 +4,8 @@ import XCTest
 /// top right corner with the whole diagram small and the part on screen marked; a tap or a drag in
 /// it moves the view; "Fit" shows the whole diagram, and it goes. Not on a flow.
 @MainActor final class MinimapJourney: XCTestCase {
-  let app = XCUIApplication.journey()
+  /// Its journey in the dark starts the app dark by its own style: the simulator's appearance stays.
+  lazy var app = XCUIApplication.journey(dark: name.contains("testTheMinimapInTheDark"))
 
   override func setUp() async throws {
     continueAfterFailure = false
@@ -58,7 +59,6 @@ import XCTest
 
   func testTheMinimapInTheDark() {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
-    XCUIDevice.shared.appearance = .dark
     zoomIn()
     XCTAssertTrue(minimap.waitForExistence(timeout: 5))
     keep("minimap, dark")

@@ -55,6 +55,13 @@ import XCTest
     XCTAssertTrue(darkCard.lightest.near(0xfa, 0xfa, 0xfa, by: 14), "the dark ink: \(darkCard.lightest)")
     XCTAssertTrue(card("Customer").exists)
     keep("dark")
+    // Started anew while the system itself is dark (no further switch of it): dark from the first.
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    let started = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { self.look(of: "Customer")?.paper.near(0x17, 0x17, 0x17) ?? false } }, evaluatedWith: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [started], timeout: 10), .completed, "started dark: \(said(look(of: "Customer")) { $0.paper })")
+    keep("started dark")
   }
 
   func keep(_ name: String) {

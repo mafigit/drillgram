@@ -3,7 +3,8 @@ import XCTest
 /// The key of the view open (#105, stage 4.2), as the core gives it: each entry's words and its
 /// sign, read again for another view, in the light and in the dark.
 @MainActor final class KeyJourney: XCTestCase {
-  let app = XCUIApplication.journey()
+  /// Its journey in the dark starts the app dark by its own style: the simulator's appearance stays.
+  lazy var app = XCUIApplication.journey(dark: name.contains("testTheKeyIsDrawnInTheDark"))
 
   override func setUp() async throws {
     continueAfterFailure = false
@@ -36,7 +37,6 @@ import XCTest
 
   func testTheKeyIsDrawnInTheDark() {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
-    XCUIDevice.shared.appearance = .dark
     app.buttons["Key"].tap()
     XCTAssertTrue(entry("Person").waitForExistence(timeout: 5))
     keep("key, dark")

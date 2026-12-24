@@ -6,7 +6,8 @@ import XCTest
 /// keys; Stop ends it, and so does another view. Escape is Stop's key too, but XCUITest's Escape
 /// does not reach the app on the simulator (its arrow keys do; 2026-12-22): not tried here.
 @MainActor final class FlowJourney: XCTestCase {
-  let app = XCUIApplication.journey()
+  /// Its journey in the dark starts the app dark by its own style: the simulator's appearance stays.
+  lazy var app = XCUIApplication.journey(dark: name.contains("testAFlowPlayedInTheDark"))
 
   override func setUp() async throws {
     continueAfterFailure = false
@@ -90,7 +91,6 @@ import XCTest
   }
 
   func testAFlowPlayedInTheDark() {
-    XCUIDevice.shared.appearance = .dark
     openTheFlow()
     app.buttons["Play flow"].tap()
     app.buttons["Next step"].tap()

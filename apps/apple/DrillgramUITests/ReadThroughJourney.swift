@@ -105,8 +105,8 @@ import XCTest
   /// The inspector reads at the largest text in the dark (#105, stage 4.4): its words whole, dark
   /// enough, every control large enough to press.
   func testTheInspectorReadsAtTheLargestTextInTheDark() throws {
-    XCUIDevice.shared.appearance = .dark
-    defer { XCUIDevice.shared.appearance = .light }
+    // Dark by the app's own style: the simulator's appearance stays.
+    app.launchArguments += ["-DrillgramAppearance", "dark"]
     app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))

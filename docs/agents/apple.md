@@ -499,6 +499,18 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   with `journey(moving: true)`. The canvas's own glides follow Reduce Motion, as before.
   XCUITest's drag of a slider lets go a step this side or that: FramesJourney holds the frame to
   the opacity the slider then says, in its form, its store and its paint.
+- Each switch of the simulator's appearance (simctl, `XCUIDevice.shared.appearance`) writes some
+  250 MB of its posters' snapshots (`PRBPosterExtensionDataStore`, about 280 pictures of 0.88 MB),
+  and nothing takes them away: on the owner's Mac they came to 46 GB in a few days (2026-12-24).
+  So a journey that only has to be dark starts the app dark by its own style, `journey(dark:
+  true)` (`-DrillgramAppearance dark`, a debug build alone reads it): MinimapJourney, FlowJourney,
+  KeyJourney, ReadThroughJourney. Only two switch the system: ThemeJourney (the switch reaching
+  the app live, and the app started anew while the system is dark) and MarkdownPadJourney's
+  largest text (turned and switched with the pad up, where the keyboard's window has to go through
+  the system's change). Not tested so any more in the four: the system's switch reaching the app,
+  and the keyboard and the system's bars in the dark. `bin/check` sets the appearance at boot only
+  where it was never set, says at its end how much the posters take, and plainly past 10 GB; an
+  erase of the simulator (`xcrun simctl erase`) is the owner's to do.
 - GitHub's Macs run the whole on a push to main that touches `apps/apple`, `packages/core`,
   `packages/layout` or the workflow, and by hand (`.github/workflows/apple.yml`): `bin/check build`
   once (all but the journeys, the app built for them), then the journeys in four shares side by side

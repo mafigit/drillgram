@@ -24,17 +24,34 @@ enough_memory() {
   }
 }
 
-# An iPad simulator, booted alone, in the light appearance once set (ThemeJourney): a simulator
-# whose appearance was never set (new or erased) ignores XCUIDevice's changes of it until a boot
-# after it was set; simctl's change applies at once and sets it.
+# An iPad simulator, booted alone. A simulator whose appearance was never set (new or erased)
+# ignores XCUIDevice's changes of it until a boot after it was set; simctl's change applies at
+# once and sets it. Set only there: each switch writes some 250 MB of the simulator's posters,
+# which stay (PRBPosterExtensionDataStore).
 ipad() {
   ipad=$(xcrun simctl list devices available -j | python3 -c 'import json, sys; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPad")))')
   enough_memory "the journeys"
   xcrun simctl shutdown all >/dev/null 2>&1 || true
   xcrun simctl boot "$ipad"
   xcrun simctl bootstatus "$ipad" >/dev/null
-  xcrun simctl ui "$ipad" appearance dark
-  xcrun simctl ui "$ipad" appearance light
+  case $(xcrun simctl ui "$ipad" appearance 2>/dev/null) in
+    light | dark) ;;
+    *)
+      xcrun simctl ui "$ipad" appearance dark
+      xcrun simctl ui "$ipad" appearance light
+      ;;
+  esac
+}
+
+# How much of the disk the simulator's posters take, said at the end; past 10 GB, plainly.
+posters() {
+  store="$HOME/Library/Developer/CoreSimulator/Devices/$ipad/data/Library/Application Support/PRBPosterExtensionDataStore"
+  [ -d "$store" ] || return 0
+  kb=$(du -sk "$store" | cut -f1)
+  echo "apps/apple: the iPad simulator's posters take $((kb / 1024)) MB"
+  if [ "$kb" -gt 10485760 ]; then
+    echo "apps/apple: the simulator's posters are past 10 GB: the owner may erase it (xcrun simctl erase $ipad)" >&2
+  fi
 }
 
 # `-only-testing` for each class or test named.
@@ -53,6 +70,7 @@ if [ "${1:-}" = share ]; then
     -xctestrun "$run" -destination "platform=iOS Simulator,id=$ipad" \
     -resultBundlePath "build/journeys-$(echo "$2" | tr / -).xcresult" $(only $(bin/shares "$2"))
   echo "apps/apple: share $2 of the journeys passed"
+  posters
   exit 0
 fi
 
@@ -82,3 +100,4 @@ xcodebuild test -quiet -jobs 4 -parallel-testing-enabled NO -maximum-concurrent-
   -derivedDataPath build/DerivedData $(only "$@")
 xcrun simctl shutdown all >/dev/null 2>&1 || true
 if [ $# -gt 0 ]; then echo "apps/apple: all checks passed, of the journeys $*"; else echo "apps/apple: all checks passed"; fi
+posters

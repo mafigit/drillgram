@@ -40,8 +40,8 @@ import XCTest
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
   }
 
-  /// The licence texts of the crates compiled into the core are in the app too, beside the icons',
-  /// with the four crates Rust's standard library takes on Apple's systems.
+  /// The licence texts of the crates compiled into the core are in the app too, beside the icons'.
+  /// That the whole text is there, down to Rust's standard library, NoticeTests holds.
   func testTheCoresCratesNoticeIsInTheApp() {
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
@@ -52,11 +52,6 @@ import XCTest
     XCTAssertTrue(line("The crates compiled into Drillgram").waitForExistence(timeout: 5))
     XCTAssertTrue(line("bitflags ").exists, "the first crate; the rest further down")
     keep("notices of the crates")
-    // Down the sheet's own text, dragged from under its bar: some 2,000 lines.
-    let bar = app.navigationBars["Notices"]
-    let from = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 12)), to = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 2))
-    for _ in 0..<80 where !line("addr2line-").exists { from.press(forDuration: 0.01, thenDragTo: to, withVelocity: .fast, thenHoldForDuration: 0) }
-    XCTAssertTrue(line("addr2line-").exists, "Rust's standard library on Apple's systems")
     app.buttons["Done"].tap()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
   }

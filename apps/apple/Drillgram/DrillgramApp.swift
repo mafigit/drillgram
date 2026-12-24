@@ -1052,11 +1052,8 @@ struct Notices: View {
     var id: String { rawValue }
   }
   @State private var part = Part.icons
-  private static let icons = lines(Icons.notice(), missing: "The notice of the icons is missing: reinstall the app.")
-  private static let crates = lines(Bundle.main.url(forResource: "crates", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) },
-                                    missing: "The notice of the core's crates is missing: reinstall the app.")
-
-  private static func lines(_ text: String?, missing: String) -> [String] { (text ?? missing).components(separatedBy: "\n") }
+  private static let icons = Notice.icons()
+  private static let crates = Notice.crates()
 
   var body: some View {
     NavigationStack {

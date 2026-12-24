@@ -53,13 +53,10 @@ import XCTest
     XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 10), .completed, "the screen came to rest")
   }
 
-  func testEveryControlIsThereUpright() {
+  /// Upright first, then turned once onto its side.
+  func testEveryControlIsThereUprightAndOnItsSide() {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
     expectEveryControl("upright")
-  }
-
-  func testEveryControlIsThereOnItsSide() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
     XCUIDevice.shared.orientation = .landscapeLeft
     let across = NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }
     XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: across, evaluatedWith: nil)], timeout: 10), .completed, "the app lies on its side")

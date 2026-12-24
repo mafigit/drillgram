@@ -47,7 +47,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   ("Crates of the core") the licence texts of the crates compiled into the core,
   `packages/core/crates.txt`, a file reference of the Resources phase to its place, no copy
   ([licences.md](licences.md): the four crates Rust's standard library adds on Apple's systems
-  are in it). `bin/check` holds the wrapper's crates to that file (`deploy/licences/src/apple.ts`). A workspace's own
+  are in it; `Notice` gives both line by line, `NoticeTests` holds them whole, `IconJourney` opens
+  each once). `bin/check` holds the wrapper's crates to that file (`deploy/licences/src/apple.ts`). A workspace's own
   sets (#104) come with the workspace. `Icons.offered` gives the core (`display_list`'s `icons`)
   only the names the workspace uses that `Icon` reads; an icon it does not read is not offered,
   so the list has no image for it and nothing is drawn, as the web leaves out an icon it has no

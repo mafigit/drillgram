@@ -345,6 +345,13 @@ test.describe("the core's part for a canvas", () => {
             name,
             (...given: number[]) => {
               watched.asked.push(`${of} ${name}`)
+              // The first change it is given takes as long as a stretch may, as it does where that core has just been
+              // made ready, and then a hand is at the page: the others wait until that has let go (coreCanvas.ts).
+              if (of === 'canvas' && name === 'log_give' && !watched.asked.slice(0, -1).includes('canvas log_give')) {
+                const now = performance.now.bind(performance)
+                performance.now = () => now() + 10
+                dispatchEvent(new PointerEvent('pointermove', { buttons: 1 }))
+              }
               if (of === 'canvas' && name === 'log_give' && watched.breaks) throw new WebAssembly.RuntimeError('unreachable')
               return call(...given)
             },
@@ -354,11 +361,18 @@ test.describe("the core's part for a canvas", () => {
       }) as typeof WebAssembly.instantiate
     })
     const asked = () => page.evaluate(() => (window as unknown as { asked: string[] }).asked)
-    /** Whether the part for a canvas is given a change as it is made. Once it has the log, the first one follows it. */
+    /** How many changes the part for a canvas has more than the first one, after each it was given: none while it is still handed what the first one had, some once it has the log and the first one follows. */
+    const ahead = (all: string[]) => {
+      let by = 0
+      return all.map((one) => (by += one === 'canvas log_give' ? 1 : one === 'first log_give' ? -1 : 0))
+    }
+    /** Whether the part for a canvas is given a change as it is made, before the first one has it. */
     const takesIt = async (change: () => Promise<unknown>) => {
       const before = (await asked()).length
       await change()
-      return (await asked()).slice(before).includes('canvas log_give')
+      const all = await asked()
+      const by = ahead(all)
+      return all.some((one, at) => at >= before && one === 'canvas log_give' && by[at]! > 0)
     }
 
     // One change while it is still on its way.
@@ -371,7 +385,9 @@ test.describe("the core's part for a canvas", () => {
     // As it takes over, the page draws and is changed as ever.
     await expect.poll(asked).toContain('canvas log_fill')
     await editor.addElement('Software System', 'Shop')
-    await expect.poll(async () => (await asked()).filter((one) => one === 'canvas log_give').length).toBeGreaterThan(0)
+    // It has the log once it was given all that the first one was, not with the first of it.
+    await expect.poll(async () => ahead(await asked()).at(-1)).toBeGreaterThanOrEqual(0)
+    expect(await asked()).toContain('canvas log_give')
     expect(await takesIt(() => editor.addElement('Software System', 'Bank'))).toBe(true)
     expect(await takesIt(() => editor.undo())).toBe(true)
     await expect(editor.element('Bank')).toHaveCount(0)

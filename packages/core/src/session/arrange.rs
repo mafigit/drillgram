@@ -909,6 +909,38 @@ mod tests {
     }
 
     #[test]
+    fn cards_whose_sizes_are_parts_of_a_pixel_are_arranged_each_as_large_as_it_was() {
+        let sizes = [(222.4287, 138.7948), (221.1071, 158.2251), (230.5, 149.0)];
+        let asked: Vec<Card> = (sizes.iter().enumerate())
+            .map(|(at, (width, height))| Card {
+                id: format!("card{at}"),
+                at: Rect {
+                    x: at as f64 * 90.0,
+                    y: at as f64 * 170.0,
+                    width: *width,
+                    height: *height,
+                },
+            })
+            .collect();
+        let laid = engine_arrange(&asked, &[], false).expect("arranged");
+        let are: Vec<(f64, f64)> = laid.iter().map(|c| (c.at.width, c.at.height)).collect();
+        assert_eq!(are, sizes);
+    }
+
+    #[test]
+    fn what_the_engine_refuses_around_a_frame_leaves_the_cards_there_and_what_it_is_not_asked_does_not()
+     {
+        let said = Failed::Said("no seed keeps every two cards 20 apart".into());
+        assert!(matches!(caught::<Card>(Err(said)), Ok(None)));
+        let beyond = Failed::Beyond("101 cards".into());
+        assert!(matches!(
+            caught::<Card>(Err(beyond)),
+            Err(Failed::Beyond(_))
+        ));
+        assert!(matches!(caught(Ok(Some(1))), Ok(Some(1))));
+    }
+
+    #[test]
     fn labels_the_engine_puts_on_cards_are_moved_one_after_the_other() {
         for case in recorded("routes") {
             let routes = route_with_clear_labels(&cards(&case, "cards"), &links(&case));

@@ -229,6 +229,40 @@ test('J32 A press on a card that is on its way is for that card, and has it in i
   expect(consoleErrors).toEqual([])
 })
 
+// A drawing of another tool keeps the sizes it has there, parts of a pixel too (J180, J182). The engine
+// moves cards by whole pixels: two of such sizes came to stand a little nearer than it allows, and it
+// found no layout at all.
+test('J32 Cards as large as a drawing has them, to a part of a pixel, are arranged as any other', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('draw.io')
+  const dialog = page.getByRole('dialog', { name: 'Import draw.io' })
+  const sizes = [[236.4341, 131.517], [211.4287, 129.7948], [210.1071, 149.2251]] as const
+  const boxes = sizes.map(([width, height], at) => `<mxCell id="b${at}" value="${NAMES[at]}" style="rounded=0;html=1;" vertex="1" parent="1"><mxGeometry x="${40 + at * 90}" y="${40 + at * 170}" width="${width}" height="${height}" as="geometry"/></mxCell>`)
+  const file = `<mxfile host="app.diagrams.net"><diagram id="p" name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${boxes.join('')}</root></mxGraphModel></diagram></mxfile>`
+  await dialog.getByLabel('Open a file').setInputFiles({ name: 'sizes.drawio', mimeType: 'application/xml', buffer: Buffer.from(file) })
+  await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  await page.getByRole('dialog', { name: 'Imported from draw.io' }).getByRole('button', { name: 'Close' }).click()
+  const cards = NAMES.slice(0, 3).map((name) => editor.element(name))
+  const look = async () => {
+    await editor.fitToScreen()
+    return Promise.all(cards.map(boxOf))
+  }
+  const before = await look()
+
+  await editor.arrange()
+  await expect(editor.changeNote).toHaveText('Arranged 3 cards')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+  const after = await look()
+  // Each is as large as it was, and none lies on another.
+  const shape = ({ width, height }: Box) => width / height
+  for (const [at, box] of after.entries()) {
+    expect(shape(box)).toBeCloseTo(shape(before[at]!), 2)
+    for (const other of after.slice(at + 1)) expect(box.x + box.width < other.x || other.x + other.width < box.x || box.y + box.height < other.y || other.y + other.height < box.y).toBe(true)
+  }
+  expect(consoleErrors).toEqual([])
+})
+
 // The engine takes minutes for a large diagram: whoever does not want to wait gets out of it
 // (docs/agents/design.md). Here it works without an end.
 test('J32 An Arrange that takes long is stopped by a second press or by Escape, and the diagram is as it was', async ({ editor, page, consoleErrors }) => {

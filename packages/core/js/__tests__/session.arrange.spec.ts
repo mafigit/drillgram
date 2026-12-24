@@ -198,13 +198,20 @@ describe('arrange_diagram, with the layout engine linked into the core (#119)', 
     expect(seen.still, 'moved by a third press').toBe(0)
   }, 120_000)
 
-  it('says the engine\'s own words where it refuses, and leaves the cards around a frame or a boundary where they stand', async () => {
-    const words = 'no seed keeps every two cards 20 apart'
-    const refusals = async (base: Workspace, view: string) => {
-      const before = arranged.refused
+  // The engine moves cards by whole pixels, and found no layout for any of these as large as they are (a
+  // drawing's cards keep such sizes): it is given each up to the next half pixel.
+  it('arranges cards whose sizes are parts of a pixel, alone, in a frame and around one, each as large as it was', async () => {
+    const arranging = async (base: Workspace, view: string) => {
+      const before = { ...arranged }
       const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
       try {
-        return { said: await inBoth(base, [], [...(view === ROOT_VIEW_ID ? [] : [open(view)]), arrange({ short_paths: false }), { name: 'read_diagram', args: {} }]), refused: arranged.refused - before, warned: warned.mock.calls.map((call) => String(call[0])) }
+        const read = { name: 'read_diagram', args: {} }
+        const said = await inBoth(base, [], [open(view), read, arrange({ short_paths: false }), read])
+        expect(said[2]).toHaveProperty('answer')
+        expect([arranged.refused - before.refused, warned.mock.calls]).toEqual([0, []])
+        const [was, is] = [said[1], said[3]].map((one) => answerOf(one) as { positions: Record<string, { x: number; y: number }>; sizes: Record<string, Size> })
+        expect(is!.sizes).toEqual(was!.sizes)
+        return { asked: arranged.asked - before.asked, moved: Object.keys(is!.positions).filter((id) => canonical(is!.positions[id]) !== canonical(was!.positions[id])) }
       } finally {
         warned.mockRestore()
       }
@@ -215,13 +222,15 @@ describe('arrange_diagram, with the layout engine linked into the core (#119)', 
       const base = handMade(ids.map((id) => ({ id, kind: 'box', name: id })))
       return { ...base, model: { ...base.model, connections: [{ id: 'c1', from: 'a', to: 'c' }] }, views: [{ ...base.views[0]!, sizes: three, connections: ['c1'], ...rest }] }
     }
-    const alone = await refusals(flat(['a', 'b', 'c']), ROOT_VIEW_ID)
-    expect(alone).toMatchObject({ said: [{ refused: words }, {}], refused: 1 })
-    // The same three in a frame, with a card beside it.
-    const framed = await refusals(flat(['a', 'b', 'c', 'd'], { groups: [{ id: 'g1', name: 'Three', members: ['a', 'b', 'c'] }] }), ROOT_VIEW_ID)
-    expect(framed).toMatchObject({ said: [{ refused: words }, {}], refused: 1 })
+    const alone = await arranging(flat(['a', 'b', 'c']), ROOT_VIEW_ID)
+    expect(alone.asked).toBe(1)
+    expect(alone.moved).not.toEqual([])
+    // The same three in a frame, with a card beside it: the frame is a block as large as its cards need.
+    const framed = await arranging(flat(['a', 'b', 'c', 'd'], { groups: [{ id: 'g1', name: 'Three', members: ['a', 'b', 'c'] }] }), ROOT_VIEW_ID)
+    expect(framed.asked).toBe(2)
+    expect(framed.moved).not.toEqual([])
 
-    /** A box opened with one card in it and two around it, which the engine refuses to put around the frame, the frame's siblings or its boundary. */
+    /** A box opened with one card in it and two around it: around the frame, the frame's siblings or its boundary. */
     const opened = (deep: boolean, siblings: boolean, [a, x, y]: readonly [number, number][]) => {
       const other = { kind: siblings ? 'container' : 'person', ...(siblings && { parent: 'S' }) }
       const objects = [
@@ -232,10 +241,12 @@ describe('arrange_diagram, with the layout engine linked into the core (#119)', 
       const view = { id: deep ? 'inside-C' : 'inside-S', scope: deep ? 'C' : 'S', positions: { a: { x: 0, y: 0 }, x: { x: 800, y: 0 }, y: { x: 1400, y: 0 } }, sizes: { a: size(a!), x: size(x!), y: size(y!) }, connections: ['c1'] }
       return { ...emptyWorkspace(), model: { objects, connections: [{ id: 'c1', from: 'a', to: 'y' }] }, views: [emptyWorkspace().views[0]!, view] }
     }
-    const frame = 'The layout engine could not lay out the cards around the frame:'
-    expect(await refusals(opened(false, false, [[160, 76.6], [220, 126.1], [280, 158.3]]), 'inside-S')).toMatchObject({ said: [{}, { answer: {} }, {}], refused: 1, warned: [frame] })
-    expect(await refusals(opened(true, true, [[120, 70.6], [200, 120.1], [220, 177.8]]), 'inside-C')).toMatchObject({ said: [{}, { answer: {} }, {}], refused: 1, warned: [frame] })
-    expect(await refusals(opened(true, false, [[180, 71.8], [240, 98.4], [260, 119.6]]), 'inside-C')).toMatchObject({ said: [{}, { answer: {} }, {}], refused: 1, warned: ['The layout engine could not lay out the cards around the boundary:'] })
+    // The cards around stayed where they stood, and only the console said why.
+    for (const [base, view] of [
+      [opened(false, false, [[160, 76.6], [220, 126.1], [280, 158.3]]), 'inside-S'],
+      [opened(true, true, [[120, 70.6], [200, 120.1], [220, 177.8]]), 'inside-C'],
+      [opened(true, false, [[180, 71.8], [240, 98.4], [260, 119.6]]), 'inside-C'],
+    ] as const) expect((await arranging(base, view)).moved).toEqual(expect.arrayContaining(['x', 'y']))
   })
 
   it('wants the user\'s own choice of short lines where the argument is missing, after every refusal, and before it changes anything', () => {

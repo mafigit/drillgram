@@ -3,8 +3,8 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { loadLayoutEngine } from 'tidy-layout'
-import type { LayoutEngine } from 'tidy-layout'
-import { CARD, ROOT_VIEW_ID, applyEvent, cardSize, emptyWorkspace } from '@drillgram/model'
+import type { ArrangeRequest, LayoutEngine } from 'tidy-layout'
+import { CARD, CARD_GAP, ROOT_VIEW_ID, applyEvent, cardSize, emptyWorkspace } from '@drillgram/model'
 import { readSysmlDiagram } from '@drillgram/model/sysml-text'
 import type { WorkspaceEvent } from '@drillgram/model'
 import { answerPlantUml } from '../../lib/reading/plantuml'
@@ -419,6 +419,40 @@ describe('a session with no editor (#114)', () => {
       // The engine gives the same answer for the same diagram: a second time changes nothing.
       await call('arrange_diagram')
       expect(store.history.value.log).toHaveLength(before + 1)
+    })
+
+    // A drawing's cards keep the sizes they have there (J180, J182). The engine moves cards by whole
+    // pixels, and takes two for too near each other that stand off by less for it.
+    it('arranges cards whose sizes are parts of a pixel, each as large as it was', async () => {
+      const store = memoryStore(emptyWorkspace())
+      const asked: number[][] = []
+      const arrange = async (request: ArrangeRequest) => {
+        asked.push(request.cards.flatMap(({ width, height }) => [width, height]))
+        return engine.arrange(request)
+      }
+      const editor = sessionEditor(openSession(store), { ...platform, engine: () => engine, arrange })
+      const call = async (name: string, args: Record<string, unknown> = {}) => runAgentTool(await parseAgentTool({ name, args }), editor, new AbortController().signal)
+      const sizes = [[222.4287, 138.7948], [221.1071, 158.2251], [230.5, 149]] as const
+      const boxes = sizes.map(([width, height], at) => `<mxCell id="b${at}" value="Box ${at}" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="${at * 90}" y="${at * 170}" width="${width}" height="${height}" as="geometry"/></mxCell>`)
+      const text = `<mxfile><diagram id="p" name="Page"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${boxes.join('')}</root></mxGraphModel></diagram></mxfile>`
+      await call('import_diagram', { format: 'drawio', text })
+      const cards = () => {
+        const view = store.workspace.value.views[0]!
+        return ['Box 0', 'Box 1', 'Box 2'].map((name) => store.workspace.value.model.objects.find((object) => object.name === name)!.id).map((id) => ({ ...view.positions[id]!, ...cardSize(view, id) }))
+      }
+      expect(await call('arrange_diagram')).toEqual({ view_id: ROOT_VIEW_ID })
+      expect(store.history.value.log.at(-1)).toMatchObject({ event: { type: 'viewArranged' } })
+      expect(cards().map(({ width, height }) => [width, height])).toEqual(sizes)
+      for (const [i, a] of cards().entries()) {
+        for (const b of cards().slice(i + 1)) expect(Math.max(a.x - b.x - b.width, b.x - a.x - a.width, a.y - b.y - b.height, b.y - a.y - a.height)).toBeGreaterThanOrEqual(CARD_GAP)
+      }
+      // A second time changes nothing.
+      const changes = store.history.value.log.length
+      await call('arrange_diagram')
+      expect(store.history.value.log).toHaveLength(changes)
+      asked.pop()
+      // Given the engine as large as the next half pixel; what is on one is asked as it is.
+      expect(asked).toEqual([[222.5, 139, 221.5, 158.5, 230.5, 149]])
     })
 
     it('arranges a part and what stands in it, each part staying in its owner', async () => {

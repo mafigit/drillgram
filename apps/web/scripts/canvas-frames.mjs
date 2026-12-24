@@ -1,12 +1,13 @@
-// How long a frame takes while a diagram is panned and zoomed, on both canvases of the viewer
-// (#105): node scripts/canvas-frames.mjs [cards,…] [chromium|webkit|firefox]
+// How long a frame takes while a diagram is panned and zoomed in the viewer (#105):
+//   node scripts/canvas-frames.mjs [cards,…] [chromium|webkit|firefox]
+// How to build it, and hold it against another build: scripts/canvases.mjs.
 // A turn of the wheel each frame, for 150 frames; the times are between frames, so 17 ms is every
 // frame of a 60 Hz screen. No test: a time depends on the machine and what else runs on it.
 import { largeDiagram } from '../e2e/support/largeDiagram.ts'
-import { fileOf, openCanvases } from './canvases.mjs'
+import { fileOf, openViewers } from './canvases.mjs'
 
 const [sizes = '100,1000,5000', browser = 'chromium'] = process.argv.slice(2)
-const { pages, close } = await openCanvases({ browser, viewport: { width: 1400, height: 900 } })
+const { pages, close } = await openViewers({ browser, viewport: { width: 1400, height: 900 } })
 
 /** The times between frames, sorted, while a wheel turns: a `pan`, a `zoom` in and out by turns, or slowly from full size to a fifth of it and back, `through` every step at which names and labels get another size; `placing`: a pan at once after a turn further out, over a step, while the labels are placed there. */
 const turning = (page, what) =>
@@ -37,7 +38,7 @@ const labelled = (file) => {
 }
 const said = (times) => [0.5, 0.95, 1].map((part) => String(Math.round(times[Math.min(times.length - 1, Math.floor(times.length * part))])).padStart(5)).join('')
 
-console.log(`${browser}: ms a frame, median, 95 of 100, longest\n${'canvas'.padEnd(10)}${'cards'.padStart(6)}${'opens'.padStart(8)}  ${['pan far', 'zoom far', 'pan near', 'zoom near', 'through', 'placing', 'placed'].map((what) => what.padStart(15)).join(' ')}  elements`)
+console.log(`${browser}: ms a frame, median, 95 of 100, longest\n${'build'.padEnd(10)}${'cards'.padStart(6)}${'opens'.padStart(8)}  ${['pan far', 'zoom far', 'pan near', 'zoom near', 'through', 'placing', 'placed'].map((what) => what.padStart(15)).join(' ')}  elements`)
 for (const cards of sizes.split(',').map(Number)) {
   const columns = Math.round(Math.sqrt(cards * 1.2))
   const file = largeDiagram(Math.round(cards / columns), columns)

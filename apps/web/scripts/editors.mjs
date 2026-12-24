@@ -1,20 +1,12 @@
-// What the scripts that measure the editor on its two canvases share (#119). Build both first, for
-// the browser alone (no server):
-//   pnpm run build:browser
-//   VITE_BROWSER_ONLY=1 VITE_DISPLAY_CANVAS=0 pnpm exec vite build --outDir node_modules/.cache/editor-vue-flow
-// To hold two builds of the painted one against each other, build the other to a folder of its own and
-// say it: PAINTED=node_modules/.cache/editor-after node scripts/canvas-steps.mjs …
+// What the scripts that measure the editor share (#119). `pnpm run build:browser` first, which needs no
+// server. To hold it against another build, build that one to a folder of its own and say it, from apps/web:
+//   BEFORE=node_modules/.cache/editor-before node scripts/canvas-steps.mjs …
 import { readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { largeDiagram } from '../e2e/support/largeDiagram.ts'
-import { served } from './canvases.mjs'
+import { buildsOf, served } from './canvases.mjs'
 
-const web = fileURLToPath(new URL('..', import.meta.url))
-export const EDITORS = [
-  { name: 'vue-flow', folder: join(web, 'node_modules/.cache/editor-vue-flow'), movable: '.vue-flow', pane: '.vue-flow__pane' },
-  { name: 'painted', folder: resolve(web, process.env.PAINTED ?? 'dist-browser'), movable: '.display-canvas[data-movable]', pane: '[data-testid=canvas-pane]' },
-]
+export const EDITORS = buildsOf('dist-browser')
 
 /** A large diagram as the file of a workspace. */
 export function largeWorkspace(cards) {

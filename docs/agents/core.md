@@ -2291,11 +2291,6 @@ cell, on texts by hand and 1,200 seeded ones. `textFlow.spec.ts` holds the lines
 starts a class beside one of every class (80,000 pairs and more), 4,000 paragraphs in several fonts, and
 the two tables to each other.
 
-Where it does not look so yet, apps/web `scripts/canvas-differences.mjs` has each difference by
-name, and `scripts/compare-canvases.mjs` fails on one it does not name and on a name nothing differs
-by any longer: whoever mends one takes its name out. It compares them near; what is larger far out is
-"Far out" below.
-
 `js/__tests__/picture.spec.ts`: every view of the scene corpus, two in three with boxes hidden, a
 perspective, a lock, routes and icons varied, each drawn from a stream seeded by the view itself, so
 that a new test case of the model moves no other's draws; floors at about half of what ran for each

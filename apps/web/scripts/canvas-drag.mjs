@@ -1,13 +1,13 @@
-// How long a frame takes while a card is dragged and the view is panned in the editor, on Vue Flow's
-// canvas and on the one that paints (#119): node scripts/canvas-drag.mjs [cards,…] [chromium|webkit|firefox]
-// How to build both: scripts/editors.mjs.
+// How long a frame takes while a card is dragged and the view is panned in the editor (#119):
+//   node scripts/canvas-drag.mjs [cards,…] [chromium|webkit|firefox]
+// How to build it, and hold it against another build: scripts/editors.mjs.
 // The times of a drag and a pan are between frames, so 17 ms is every frame of a 60 Hz screen; below
 // them, what the core was asked meanwhile. No test: a time depends on the machine and what else runs on it.
 import * as browsers from '@playwright/test'
 import { cardAt } from '../e2e/support/largeDiagram.ts'
 import { EDITORS, editorWith, largeWorkspace } from './editors.mjs'
 
-const [sizes = '100,1000,5000', browserName = 'chromium', only] = process.argv.slice(2)
+const [sizes = '100,1000,5000', browserName = 'chromium'] = process.argv.slice(2)
 /** Steps of a drag and turns of the wheel: fewer where each takes seconds. */
 const STEPS = Number(process.env.STEPS ?? 120)
 const browser = await browsers[browserName].launch()
@@ -59,12 +59,11 @@ const framesSeen = () => {
 const at = (times, part) => times[Math.min(times.length - 1, Math.floor(times.length * part))] ?? 0
 const said = (times) => [0.5, 0.95, 1].map((part) => String(Math.round(at(times, part))).padStart(5)).join('')
 
-console.log(`${browserName}: ms a frame, median, 95 of 100, longest\n${'canvas'.padEnd(10)}${'cards'.padStart(6)}${'opens'.padStart(8)}${'movable'.padStart(9)}  ${['drag near', 'drag far', 'pan near', 'pan far'].map((what) => what.padStart(15)).join(' ')}${'taken up'.padStart(10)}${'let go'.padStart(8)}`)
+console.log(`${browserName}: ms a frame, median, 95 of 100, longest\n${'build'.padEnd(10)}${'cards'.padStart(6)}${'opens'.padStart(8)}${'movable'.padStart(9)}  ${['drag near', 'drag far', 'pan near', 'pan far'].map((what) => what.padStart(15)).join(' ')}${'taken up'.padStart(10)}${'let go'.padStart(8)}`)
 for (const cards of sizes.split(',').map(Number)) {
   const { rows, columns, file } = largeWorkspace(cards)
   for (const editor of EDITORS) {
-    const { name, movable } = editor
-    if (only && only !== name) continue
+    const { name } = editor
     const { page, close, bring } = await editorWith(browser, editor, file, { reducedMotion: 'reduce' })
     await page.addInitScript(timeCores)
     try {
@@ -75,7 +74,7 @@ for (const cards of sizes.split(',').map(Number)) {
       const card = page.getByRole('group', { name: cardAt(Math.floor(rows / 2), Math.floor(columns / 2)), exact: true })
       await card.waitFor({ state: 'attached' })
       const opened = Date.now() - began
-      await page.locator(movable).waitFor({ state: 'attached' })
+      await page.locator('.display-canvas[data-movable]').waitFor({ state: 'attached' })
       const taken = Date.now() - began
       const press = (what, times) => Array.from({ length: times }).reduce((before) => before.then(() => page.getByRole('button', { name: what, exact: true }).click()), Promise.resolve())
       const cells = { drag: [], pan: [] }

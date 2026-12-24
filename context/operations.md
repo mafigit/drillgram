@@ -156,26 +156,19 @@ cache (scope `image`), and the release takes them from there.
 - `pnpm --filter @drillgram/web build:viewer` writes `apps/web/dist-viewer`: `viewer.html`,
   `embed.js` and their files (about 6,100, most of them card icons). Every address is relative,
   so the folder works anywhere on a static host; nothing answers for a missing file.
-- It is on the canvas that paints a view's picture itself, by the page's own code, without the core and without
-  Vue Flow (#119). `VITE_VIEWER=1 VITE_DISPLAY_CANVAS=0 pnpm exec vite build --outDir
-  node_modules/.cache/viewer-vue-flow` in `apps/web` builds it on Vue Flow, for one release more. With both
-  builds there, `node
-  scripts/compare-canvases.mjs <folder> [views] [light | dark] [views by name: a RegExp]` takes a
-  picture of some 100 views of the scene corpus (`pnpm scene:record`) and of the picture spec's
-  cases on both and writes them side by side with what differs, word by word and pixel by pixel, and in
-  what a screen reader finds (the cards with their words, lists, icons, buttons and links, the lines
-  and the frames);
-  what is known to differ has a name in `scripts/canvas-differences.mjs`, with whose it is to mend
-  (the picture's or the painter's), and it fails on anything else and on a name nothing differs by
-  any longer. `node scripts/canvas-frames.mjs [cards,…] [browser]`
-  measures the frames of a pan and a zoom on both. So does `node scripts/canvas-drag.mjs [cards,…]
-  [browser] [vue-flow | painted]` in the editor, of a drag and a pan, with what the core was asked
-  meanwhile; `scripts/editors.mjs`, which both share, says how to build the two editors.
-  `node scripts/canvas-steps.mjs [cards,…] [browser] [vue-flow | painted]` goes through what a
-  person does with a large diagram (open it, pan, zoom, select one card, twenty, all, drag, drop, open
-  a box and come back, "Arrange") and prints a table: the longest piece the page is held in each
-  step, the usual frame of a move, how long until all is quiet, and the tab's memory after opening.
-  Run it alone: anything beside it changes the figures.
+- It is on the same canvas as the editor (#119), which paints a view's picture by the page's own code there,
+  without the core.
+- The scripts that measure the canvas, all in `apps/web/scripts`; run one alone, as anything beside it
+  changes the figures. Each measures the build that is there and, with `BEFORE=<folder>`, another one beside
+  it; `canvases.mjs` (the viewer) and `editors.mjs` (the editor) say how to build them.
+  - `canvas-frames.mjs [cards,…] [browser]`: the frames of a pan and a zoom in the viewer.
+  - `canvas-drag.mjs [cards,…] [browser]`: those of a drag and a pan in the editor, with what the core was
+    asked meanwhile.
+  - `canvas-steps.mjs [cards,…] [browser]` goes through what a person does with a large diagram (open it,
+    pan, zoom, select one card, twenty, all, drag, drop, open a box and come back, "Arrange") and prints a
+    table: the longest piece the page is held in each step, the usual frame of a move, how long until all is
+    quiet, and the tab's memory after opening.
+  - `history-steps.mjs [cards,…]`: how long undo, redo, a look at the past and a restore hold the page.
 - `pnpm --filter drillgram-viewer build:package` (or `npm pack` in `packages/viewer`) puts that
   into the npm package. Use in a site: `packages/viewer/README.md`.
 - A release goes to npm by itself from `.github/workflows/viewer.yml`, after every green run of
@@ -504,29 +497,6 @@ and for browsers that find no direct way (a firewall), what they say to each oth
 through the server's socket: plain over its TLS, a few kilobytes for each change and five
 pointer places a second at most for each pair. Who opens a socket must be signed in; `/mcp` takes
 the bearer token of a tab that shares, and nothing else. See `architecture.md` ("Server").
-
-## Back to Vue Flow
-
-The editor and the viewer are on the canvas that paints its diagram itself since #119. Vue Flow, the canvas before it, stays in the
-source **for one release**; then it is removed, and this section, the project `vue-flow` and the word go with it.
-The word is `VITE_DISPLAY_CANVAS=0` in the environment of a build. No code changes, and the logs of the workspaces
-are the same on both, so one can go there and return.
-
-1. Play it first, on the state that is to go out: `VITE_DISPLAY_CANVAS=0 pnpm test:e2e --project=chromium`, whole. The
-   word plays any other project on Vue Flow as well (`webkit`, `tablet`, `phone`, `browser-only`), and so does
-   `VITE_DISPLAY_CANVAS=0 bin/ci-check <part>` in the check's container. On every push only `vue-flow` is played, in
-   Chromium, what a hand does with cards, lines, frames, notes and ports.
-2. Build with it: `VITE_DISPLAY_CANVAS=0 mise run cloudflare` for the site without a server,
-   `docker build --build-arg VITE_DISPLAY_CANVAS=0 .` for the image.
-3. Or have GitHub do both: set the variable `VITE_DISPLAY_CANVAS` of the repository to `0` (Settings, Secrets and
-   variables, Actions, Variables). From the next run on every part of CI is played on Vue Flow, and what it puts
-   on Cloudflare and releases for Kubernetes and to npm is built with it. Take the variable away to return.
-
-`VITE_CORE_LOG=0`, the log in TypeScript, is on Vue Flow too, as nothing could be moved on the other canvas without
-the core, and goes with it. The viewer moves nothing and has no core: it goes back by the same word, with
-`VITE_DISPLAY_CANVAS=0 pnpm --filter drillgram-viewer build:package` by hand, and with the variable of the repository
-in its next release to npm (`viewer.yml`). A release is made for a commit that changes the viewer: without one, push a
-tag `viewer-v<version>`.
 
 ## CI
 

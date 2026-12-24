@@ -1,25 +1,18 @@
-// How long a step of the history holds the page, on Vue Flow's canvas and on the one that paints (#105):
-//   node scripts/history-steps.mjs [cards,…] [vue-flow|painted]
+// How long a step of the history holds the page (#105): node scripts/history-steps.mjs [cards,…]
+// How to build it, and hold it against another build: scripts/editors.mjs.
 // Undo, redo, a look at the past and a restore of an arranged diagram, and with ARRANGE=<seconds> to wait at
-// most what Arrange answers. FLOW= and PAINTED= say in which folders the builds without a server are (scripts/editors.mjs says how to build both). Said are
-// the pieces of work of 50 ms and more after the press, the longest first, of the round in the middle of
-// ROUNDS; "yardstick" is how long the same sums took just before, by which two runs compare. STEPS=undo: no
+// most what Arrange answers. Said are the pieces of work of 50 ms and more after the press, the longest
+// first, of the round in the middle of ROUNDS; "yardstick" is how long the same sums took just before, by which two runs compare. STEPS=undo: no
 // more than undo and redo; CORE=held: the core for a canvas never comes, the page draws the picture itself;
 // MOVED=<n>: so many cards moved, not all. PROFILE=<folder>: a CPU profile of each step; TRACE=<folder>: a trace of it, which has styles, layout and paint as well; COUNT=<folder>:
 // how often each function was called in it (of a build with --minify false it has their names).
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { largeDiagram } from '../e2e/support/largeDiagram.ts'
-import { served } from './canvases.mjs'
+import { buildsOf, served } from './canvases.mjs'
 
-const web = fileURLToPath(new URL('..', import.meta.url))
-const EDITORS = [
-  { name: 'vue-flow', folder: process.env.FLOW ?? join(web, 'node_modules/.cache/editor-vue-flow') },
-  { name: 'painted', folder: process.env.PAINTED ?? join(web, 'dist-browser') },
-]
-const [sizes = '96,300,600,1000', only] = process.argv.slice(2)
+const [sizes = '96,300,600,1000'] = process.argv.slice(2)
 const ROUNDS = Number(process.env.ROUNDS ?? 5)
 const { PROFILE, TRACE, COUNT } = process.env
 const browser = await chromium.launch()
@@ -38,8 +31,7 @@ for (const cards of sizes.split(',').map(Number)) {
     { id: 'arranged', type: 'change', at: at(1), event: { type: 'viewArranged', view, cards: arranged } },
   ]
   const file = Buffer.from(JSON.stringify({ format: 'drillgram-workspace', version: 1, name: title, entries }))
-  for (const { name, folder } of EDITORS) {
-    if (only && only !== name) continue
+  for (const { name, folder } of buildsOf('dist-browser')) {
     const { url, close } = await served(folder, async (path) => (/\.\w+$/.test(path) ? undefined : ['index.html', await readFile(join(folder, 'index.html'))]))
     const page = await (await browser.newContext({ deviceScaleFactor: 1, reducedMotion: process.env.MOTION ? 'no-preference' : 'reduce', viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' })).newPage()
     page.setDefaultTimeout(120_000)
@@ -61,7 +53,7 @@ for (const cards of sizes.split(',').map(Number)) {
       await (await choosing).setFiles({ name: 'workspace.drillgram.json', mimeType: 'application/json', buffer: file })
       await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
       await page.goto(`${page.url()}/view/${view}`)
-      const place = () => page.evaluate(() => (document.querySelector('.canvas-card[data-id=s0]') ?? document.querySelector('.vue-flow__node[data-id=s0]'))?.getAttribute('style'))
+      const place = () => page.evaluate(() => document.querySelector('.canvas-card[data-id=s0]')?.getAttribute('style'))
       await page.getByRole('group', { name: 'System 0.0', exact: true }).waitFor({ state: 'attached' })
       await page.getByRole('button', { name: 'Fit to screen', exact: true }).click()
       await page.waitForTimeout(4000)
@@ -70,7 +62,7 @@ for (const cards of sizes.split(',').map(Number)) {
       /** Presses, and says what held the page until it was quiet for a second. */
       const step = async (what, on, press = (it) => it.click()) => {
         const was = await place()
-        const count = () => page.locator(':is(.canvas-card, .vue-flow__node)').count()
+        const count = () => page.locator('.canvas-card').count()
         const there = await count()
         // Looked up before: the search for it takes the page as well.
         const pressed = await on.elementHandle()

@@ -1,18 +1,15 @@
-// What the scripts that compare the two canvases share (#105, #119): builds served as a static host
-// would. Here the viewer's, in a browser, showing a diagram given as text. Build both first:
-//   pnpm run build:viewer
-//   VITE_VIEWER=1 VITE_DISPLAY_CANVAS=0 pnpm exec vite build --outDir node_modules/.cache/viewer-vue-flow
+// What the scripts that measure the canvas share (#105, #119): builds served as a static host would.
+// Here the viewer's, in a browser, showing a diagram given as text: `pnpm run build:viewer` first. To
+// hold it against another build, say the folder of that one, from apps/web: BEFORE=<folder>.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
-import { extname, join, normalize } from 'node:path'
+import { extname, join, normalize, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as browsers from '@playwright/test'
 
 const web = fileURLToPath(new URL('..', import.meta.url))
-export const CANVASES = [
-  { name: 'vue-flow', folder: join(web, 'node_modules/.cache/viewer-vue-flow') },
-  { name: 'display', folder: join(web, 'dist-viewer') },
-]
+/** The builds to measure: the one in `folder`, and the one it is held against where that is said. */
+export const buildsOf = (folder) => [...(process.env.BEFORE ? [{ name: 'before', folder: resolve(web, process.env.BEFORE) }] : []), { name: 'now', folder: join(web, folder) }]
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.wasm': 'application/wasm' }
 
 /** A folder on a port of its own; `other` says what is there where it has no file. */
@@ -30,12 +27,12 @@ export async function served(folder, other = () => undefined) {
   return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() }
 }
 
-/** A page on each canvas, with `show(file)` to open a diagram on it. */
-export async function openCanvases({ browser: named = 'chromium', ...how } = {}) {
+/** A page on the viewer of each build, with `show(file)` to open a diagram on it. */
+export async function openViewers({ browser: named = 'chromium', ...how } = {}) {
   const browser = await browsers[named].launch()
   const servers = []
   const pages = []
-  for (const { name, folder } of CANVASES) {
+  for (const { name, folder } of buildsOf('dist-viewer')) {
     let diagram = ''
     const server = await served(folder, (path) => (path === '/diagram.json' ? [path, diagram] : undefined))
     servers.push(server)
@@ -50,7 +47,7 @@ export async function openCanvases({ browser: named = 'chromium', ...how } = {})
       const refused = page.getByText('This file holds no diagrams')
       await page.locator('[role=application][aria-busy=false]').or(refused).first().waitFor({ timeout: 120_000 })
       if (await refused.isVisible()) throw new Error((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 200))
-      await page.locator(name === 'display' ? '[data-testid=painting] > g > *' : '.vue-flow__node').first().waitFor({ state: 'attached', timeout: 120_000 })
+      await page.locator('[data-testid=painting] > g > *').first().waitFor({ state: 'attached', timeout: 120_000 })
       await page.evaluate(() => document.fonts.ready)
     }
     pages.push({ name, page, show, errors })
@@ -64,4 +61,4 @@ export async function openCanvases({ browser: named = 'chromium', ...how } = {})
   }
 }
 
-export const fileOf = (workspace, view, name = 'Compared') => JSON.stringify({ format: 'drillgram-diagram', version: 1, name, view, workspace })
+export const fileOf = (workspace, view, name = 'Measured') => JSON.stringify({ format: 'drillgram-diagram', version: 1, name, view, workspace })

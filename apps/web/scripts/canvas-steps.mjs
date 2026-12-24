@@ -1,13 +1,13 @@
-// What each thing done in the editor costs, on Vue Flow's canvas and on the one that paints (#119):
-//   node scripts/canvas-steps.mjs [cards,…] [chromium|webkit|firefox] [vue-flow|painted]
-// How to build both: scripts/editors.mjs. For each step the longest piece the page is held (from one
+// What each thing done in the editor costs (#119):
+//   node scripts/canvas-steps.mjs [cards,…] [chromium|webkit|firefox]
+// How to build it, and hold it against another build: scripts/editors.mjs. For each step the longest piece the page is held (from one
 // beat of a timer to the next, painting included), from the hand's first move until the page is quiet
 // again; where something moves, the usual frame of the move too; and how long until it is quiet
 // ("never": something goes on holding it in each frame, as the lines of a selection that move). A
 // browser of its own each time, RUNS times (3), the middle one of each figure. JSON=<file> keeps all.
 // A move goes on for MOVES turns (90), or for 6 s where each takes long. "Arrange" is the page's part
 // of it alone: the engine's answer is made up, the cards set anew in rows, as the engine itself works
-// aside in a worker, the same for both, and takes minutes from some 200 cards on.
+// aside in a worker, the same for every build, and takes minutes from some 200 cards on.
 // ONLY=open leaves the rest away: the opening alone, more often in the same time (RUNS=9).
 // No test: a time depends on the machine and what else runs on it. Run it alone.
 import { appendFile, readFile, readdir } from 'node:fs/promises'
@@ -15,7 +15,7 @@ import * as browsers from '@playwright/test'
 import { cardAt } from '../e2e/support/largeDiagram.ts'
 import { EDITORS, editorWith, largeWorkspace } from './editors.mjs'
 
-const [sizes = '1000,5000', browserName = 'chromium', only] = process.argv.slice(2)
+const [sizes = '1000,5000', browserName = 'chromium'] = process.argv.slice(2)
 const RUNS = Number(process.env.RUNS ?? 3)
 /** A step that takes longer is given up, and with it the rest: ms. */
 const MOST = Number(process.env.MOST ?? 240_000)
@@ -148,7 +148,7 @@ async function run(editor, cards) {
     await page.addInitScript(watchPage)
     await page.goto(address)
     await page.waitForFunction(() => window.seen.card !== undefined, undefined, { polling: 50 })
-    await page.locator(editor.movable).waitFor({ state: 'attached' })
+    await page.locator('.display-canvas[data-movable]').waitFor({ state: 'attached' })
     await quiet(page)
     const opened = await page.evaluate(() => ({ ...window.beat, frames: undefined, worst: Math.max(...window.beat.frames), first: window.seen.card, last: window.seen.last, cards: window.seen.cards, opening: (window.seen.opening = false), elements: document.querySelectorAll('*').length }))
     found.open = { held: opened.held, over: opened.over, tasks: opened.tasks, worst: opened.worst, first: opened.first, last: opened.last, cards: opened.cards, took: opened.quietSince }
@@ -174,7 +174,7 @@ async function run(editor, cards) {
         return free.map(({ name, box: { x, y, width, height } }) => ({ name, x, y, width, height })).sort((a, b) => far(a) - far(b))
       }, middle)
     const centre = ({ x, y, width, height }) => ({ x: x + width / 2, y: y + height / 2 })
-    const chosen = () => page.evaluate(() => document.querySelectorAll('[role=application] [role=group].selected, [role=application] .selected > [role=group]').length)
+    const chosen = () => page.evaluate(() => document.querySelectorAll('[role=application] [role=group].selected').length)
     /** Taken up and moved about, then let go: two steps. */
     const dragged = async (name, from) => {
       await step(
@@ -259,11 +259,11 @@ async function run(editor, cards) {
     for (let i = 0; i < 14; i++) await page.getByRole('button', { name: 'Zoom out', exact: true }).click()
     await quiet(page)
     const { from, to } = await page.evaluate(
-      ({ canvas, pane }) => {
+      (canvas) => {
         const cards = [...document.querySelectorAll('[role=application] [role=group][aria-label^="System "]')].map((card) => card.getBoundingClientRect())
         const [left, top] = [Math.min(...cards.map((box) => box.left)), Math.min(...cards.map((box) => box.top))]
         const [right, bottom] = [Math.max(...cards.map((box) => box.right)), Math.max(...cards.map((box) => box.bottom))]
-        const free = (x, y) => document.elementFromPoint(x, y)?.matches(pane)
+        const free = (x, y) => document.elementFromPoint(x, y)?.matches('[data-testid=canvas-pane]')
         const [x1, x2] = [Math.max(canvas.x + 2, left - 6), Math.min(canvas.x + canvas.width - 2, right + 6)]
         const [y1, y2] = [Math.max(canvas.y + 2, top - 6), Math.min(canvas.y + canvas.height - 2, bottom + 6)]
         for (const [from, to] of [[[x1, y1], [x2, y2]], [[x2, y1], [x1, y2]], [[x1, y2], [x2, y1]], [[x2, y2], [x1, y1]]]) {
@@ -271,7 +271,7 @@ async function run(editor, cards) {
         }
         return { from: { x: canvas.x + canvas.width - 30, y: canvas.y + canvas.height / 3 }, to: { x: x1, y: y2 } }
       },
-      { canvas, pane: editor.pane },
+      canvas,
     )
     await step('select all in sight', () => band(from, to))
     found['select all in sight'].cards = await chosen()
@@ -290,7 +290,7 @@ async function run(editor, cards) {
   await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 5000).unref())])
   await server.kill()
   close()
-  if (process.env.JSON) await appendFile(process.env.JSON, `${JSON.stringify({ browser: browserName, canvas: editor.name, cards, columns, rows, found })}\n`)
+  if (process.env.JSON) await appendFile(process.env.JSON, `${JSON.stringify({ browser: browserName, build: editor.name, cards, columns, rows, found })}\n`)
   return found
 }
 
@@ -299,7 +299,6 @@ const ms = (value) => (value === undefined ? '–' : value === 0 || value === In
 for (const cards of sizes.split(',').map(Number)) {
   const all = {}
   for (const editor of EDITORS) {
-    if (only && only !== editor.name) continue
     all[editor.name] = []
     for (let i = 0; i < RUNS; i++) all[editor.name].push(await run(editor, cards))
   }

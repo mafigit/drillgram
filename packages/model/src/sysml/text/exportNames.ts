@@ -1,4 +1,6 @@
 import { firstTokenOffsets } from './editor'
+import { nameFor } from './exportBehaviour'
+import { SYSML_KEYWORD_NAMED } from '../tree'
 import type { SysmlNode } from './cst'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReference } from './document'
 import type { SysmlEditTarget, SysmlTextEditor } from './editor'
@@ -21,6 +23,9 @@ import type { SysmlEditTarget, SysmlTextEditor } from './editor'
 // connection's end and in an expression alike. `sysml.connection-chain` says so on the line in the
 // workspace. The names a header the export rewrote gives (`writtenNames`) are read
 // again too, each against the element it was written for.
+// Where no name finds the element, as a `perform steer;` it goes by is called the same as one beside
+// it, that one is given a name of its own (`perform action perform1 ::> steer;`), and the names are
+// read again.
 
 /** A name the export wrote into a header, and the element it was written for (one of the text before, or one the export added); undefined: no element of the text. */
 export interface SysmlWrittenName {
@@ -28,8 +33,12 @@ export interface SysmlWrittenName {
   target: () => { readonly node: SysmlNode } | undefined
 }
 
+/** How often the names are read again after some were written anew: one written anew changes what a box inherits, and so what others find. The last ones name from the top of the text, where nothing inherited is asked for. */
+const ROUNDS = 6
+const ROUNDS_FROM_TOP = 3
+
 /** Writes anew, in an editor's text, each name that no longer finds what it found in the text the editor was made from, and each name written that does not find what it was written for. */
-export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEditor, writtenNames: readonly SysmlWrittenName[] = []): void {
+export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEditor, writtenNames: readonly SysmlWrittenName[] = [], rounds = ROUNDS): void {
   let after: SysmlTextDocument
   try {
     after = editor.document()
@@ -37,6 +46,7 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
     // An edit left the text unreadable: nothing is found in it, and the export says so elsewhere.
     return
   }
+  const fromTop = rounds <= ROUNDS_FROM_TOP
   const where = editor.locator()
   const firsts = firstTokenOffsets(after.root)
   const elementsAt = new Map<number, SysmlTextElement[]>()
@@ -62,12 +72,27 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
     return at === undefined ? undefined : referencesAt.get(at)?.find((one) => one.node.kind === node.kind && (role === undefined || one.role === role))
   }
   const edits: (() => void)[] = []
+  const nameless = new Map<SysmlNode, SysmlTextElement>()
+  /** Has the element of no name of its own named that keeps `wanted` from being found by any name from where `asking` is written: it or an owner, or one found in its place. */
+  const nameOneOf = (wanted: SysmlTextElement, asking: SysmlTextElement) => {
+    for (let at: SysmlTextElement | undefined = wanted; at !== undefined; at = at.owner) {
+      const name: string | undefined = at.calledName
+      const found: SysmlTextElement | undefined = name === undefined ? undefined : (at.owner?.members ?? after.elements).find((one) => one.calledName === name || one.shortName === name)
+      if (found === at && (at !== asking || at.name !== undefined)) continue
+      const unnamed = [at, found].find((one) => one !== undefined && one.name === undefined && one.shortName === undefined && SYSML_KEYWORD_NAMED.has(one.metaclass))
+      if (unnamed !== undefined) nameless.set(unnamed.node, unnamed)
+      return
+    }
+  }
+  // A name the export wrote is read against what it was written for alone, though it reads as the one before it did.
+  const written = new Set(writtenNames.map(({ name }) => referenceAt(name.node)))
   for (const element of before.all()) {
     for (const reference of element.references) {
       const steps = before.resolveSteps(reference)
       if (steps[0] === undefined) continue
       const moved = referenceAt(reference.node, reference.role)
-      if (moved === undefined) continue
+      // A chain written anew with other steps leads where it was meant to.
+      if (moved === undefined || written.has(moved) || moved.path.length !== reference.path.length) continue
       // The first step that no longer finds what it found.
       const found = after.resolveSteps(moved)
       let step = -1
@@ -97,14 +122,17 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
         edits.push(() => editor.setReferenceLength(reference, step))
         continue
       }
-      const written = reference.path[step] ?? []
-      const last = written[written.length - 1]
+      const names = reference.path[step] ?? []
+      const last = names[names.length - 1]
       const short = last !== undefined && last === target.shortName && last !== target.calledName
       const name =
         step === 0 && reference.global
           ? { names: nameOf(after, wanted), global: true }
-          : after.nameFrom(moved, wanted, { qualified: written.length > 1, short })
-      if (name === undefined || name.names.length === 0) continue
+          : after.nameFrom(moved, wanted, { qualified: names.length > 1, short, fromTop })
+      if (name === undefined || name.names.length === 0) {
+        nameOneOf(wanted, moved.owner)
+        continue
+      }
       edits.push(() => editor.setReferenceSteps(reference, step, name.names, name.global))
     }
   }
@@ -112,13 +140,26 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
     const moved = referenceAt(name.node)
     const element = target()
     const wanted = element === undefined ? undefined : now(element)
-    if (moved === undefined || wanted === undefined || finds(after.resolveSteps(moved)[0], wanted)) continue
+    // In a ring of headers what it finds may depend on what was asked before: it is to find it asked first, too.
+    if (moved === undefined || wanted === undefined || (finds(after.resolveSteps(moved)[0], wanted) && finds(after.apart().steps(moved)[0], wanted))) continue
     const first = moved.path[0] ?? []
-    const found = after.nameFrom(moved, wanted, { qualified: first.length > 1 })
-    if (found === undefined || found.names.length === 0) continue
+    const found = after.nameFrom(moved, wanted, { qualified: first.length > 1, fromTop })
+    if (found === undefined || found.names.length === 0) {
+      nameOneOf(wanted, moved.owner)
+      continue
+    }
     edits.push(() => editor.setReferenceStart(name, found.names, found.global))
   }
+  const taken = new Set(after.all().flatMap((one) => [one.calledName, one.shortName]))
+  for (const element of before.all()) {
+    const unnamed = nameless.get(now(element)?.node as SysmlNode)
+    if (unnamed === undefined) continue
+    const name = nameFor(unnamed.metaclass, (one) => taken.has(one))
+    taken.add(name)
+    edits.push(() => editor.rename(element, name))
+  }
   for (const edit of edits) edit()
+  if (edits.length > 0 && rounds > 1) keepNamesFound(before, editor, writtenNames, rounds - 1)
 }
 
 /** The names of an element's owners and its own, from the top of the text. */

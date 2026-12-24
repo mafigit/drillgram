@@ -561,7 +561,7 @@ function edited(drawn: Diagram): string {
     for (const [element, name] of renamed) guarded(`"${name}"`, () => editor.rename(element, name))
   }
   // 6b. Each name of the text still finds what it found: one that no longer does (its element moved or got another short name, or a rename made another hide it) is written anew.
-  if (editor.print() !== source.text) keepNamesFound(document, editor, writtenNames)
+  if (writtenNames.length > 0 || editor.print() !== source.text) keepNamesFound(document, editor, writtenNames)
 
   // 7. The package at the end: anew where boxes moved, or where it names a box that was renamed or moved.
   const drawing = sysmlDrawingOf(diagram)

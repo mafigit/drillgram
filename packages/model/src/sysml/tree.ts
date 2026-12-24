@@ -1,6 +1,6 @@
 import { SYSML_NO_SHAPE, sysmlDrawingText } from './text/layout'
 import { sysmlQualifiedName } from './text/writer'
-import { sysmlShape } from './model'
+import { SYSML_KEYWORD, sysmlShape } from './model'
 import { sysmlViewLayouts } from './viewLayout'
 import { sysmlMessagesByOwner, sysmlSequences } from './sequence'
 import type { SysmlBoxData, SysmlDrawing, SysmlLineData, SysmlMessageData, SysmlRowData, SysmlViewLayout } from './text/layout'
@@ -35,6 +35,8 @@ export interface SysmlTree {
    * subsetting, redefinition and feature typing run to. A name is found among those members too.
    */
   readonly generals?: ReadonlyMap<string, SysmlTreeNode[]>
+  /** What a box redefines first, by its id: one of no name of its own is called so. */
+  readonly redefined?: ReadonlyMap<string, SysmlTreeNode>
 }
 
 /** The lines along which a box inherits members, as SysML's name resolution follows them. */
@@ -90,12 +92,44 @@ export function sysmlTree(diagram: Diagram): SysmlTree {
   }
   walk(roots)
   const generals = new Map<string, SysmlTreeNode[]>()
+  const redefined = new Map<string, SysmlTreeNode>()
   for (const line of diagram.relationships) {
     const to = nodes.get(line.to)
     if (!INHERITING.has(line.sysml?.metaclass ?? '') || to === undefined || !nodes.has(line.from)) continue
     generals.set(line.from, [...(generals.get(line.from) ?? []), to])
+    if (line.sysml!.metaclass === 'Redefinition' && !redefined.has(line.from)) redefined.set(line.from, to)
   }
-  return { roots, nodes, order, generals }
+  return { roots, nodes, order, generals, redefined }
+}
+
+/** The metaclasses the text writes without a name when the box is named by its keyword (`send x;`, `decide;`). */
+export const SYSML_KEYWORD_NAMED: ReadonlySet<string> = new Set(['PerformActionUsage', 'SendActionUsage', 'AcceptActionUsage', 'ForkNode', 'JoinNode', 'DecisionNode', 'MergeNode'])
+
+/** Whether a box has no name of its own but the keyword it is named by. */
+export const isKeywordNamed = ({ name, sysml }: DiagramElement): boolean => sysml !== undefined && SYSML_KEYWORD_NAMED.has(sysml.metaclass) && name === SYSML_KEYWORD[sysml.metaclass]
+
+/**
+ * The name SysML finds a box by in the text: its own, or, for one named by its keyword alone, that
+ * of what it performs (`perform Tasks::steer;` is called `steer`), a chain's last step, else that of
+ * what it redefines first (`perform action :>> steer;`). Undefined for one called by nothing.
+ */
+function calledName(tree: SysmlTree, node: SysmlTreeNode): string | undefined {
+  const seen = new Set<SysmlTreeNode>()
+  for (let at: SysmlTreeNode | undefined = node; at !== undefined && !seen.has(at); at = tree.redefined?.get(at.element.id)) {
+    seen.add(at)
+    const { name, sysml } = at.element
+    if (!isKeywordNamed(at.element)) return name
+    if (sysml?.shortName !== undefined) return at === node ? undefined : sysml.shortName
+    const performed = sysml?.performs === undefined ? undefined : lastName(sysml.performs)
+    if (performed !== undefined) return performed
+  }
+  return undefined
+}
+
+/** The last name of one written, `Tasks::steer` or `tasks.'Front Wheel'`, unquoted. */
+function lastName(written: string): string | undefined {
+  const last = /(?:'(?:[^'\\]|\\.)*'|[A-Za-z_]\w*)\s*$/.exec(written)
+  return last === null ? undefined : unquoted(last[0].trim())
 }
 
 /** The names from the top of the text down to a box: its owners' and its own. */
@@ -113,10 +147,17 @@ export function sysmlTreeName(node: SysmlTreeNode): string {
 /** The rows of a box's compartments: features of it with names, which a name can find too. */
 const rowNames = (node: SysmlTreeNode | undefined): string[] => [...(node?.element.sysml?.attributes ?? []), ...(node?.element.sysml?.ports ?? [])].map((row) => row.name)
 
-const named = (node: SysmlTreeNode, name: string) => node.element.name === name || node.element.sysml?.shortName === name
+const named = (tree: SysmlTree, node: SysmlTreeNode, name: string) => calledName(tree, node) === name || node.element.sysml?.shortName === name
 
-/** A name written as SysML writes a type, `Vehicles::Engine`, as its names; undefined for one this does not read (quoted, conjugated, a chain). */
-const plainNames = (written: string): string[] | undefined => (/^[A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*$/.test(written) ? written.split('::') : undefined)
+/** A name written as SysML writes a type, `Vehicles::'Front Wheel'` or `$::Engine`, as its names; undefined for one this does not read (conjugated, a chain). */
+function plainNames(written: string): { names: string[]; isGlobal: boolean } | undefined {
+  const isGlobal = written.startsWith('$::')
+  const names = isGlobal ? written.slice(3) : written
+  if (!/^(?:'(?:[^'\\]|\\.)*'|[A-Za-z_]\w*)(?:::(?:'(?:[^'\\]|\\.)*'|[A-Za-z_]\w*))*$/.test(names)) return undefined
+  return { names: [...names.matchAll(/'(?:[^'\\]|\\.)*'|[A-Za-z_]\w*/g)].map(([one]) => unquoted(one)), isGlobal }
+}
+
+const unquoted = (name: string) => (name.startsWith("'") ? name.slice(1, -1).replace(/\\(.)/g, '$1') : name)
 
 /**
  * What a box inherits its members from, as far as the diagram knows it: the boxes its lines of
@@ -125,42 +166,72 @@ const plainNames = (written: string): string[] | undefined => (/^[A-Za-z_][A-Za-
  */
 function generalsOf(tree: SysmlTree, node: SysmlTreeNode): SysmlTreeNode[] {
   const lines = tree.generals?.get(node.element.id) ?? []
-  const names = node.element.sysml?.type === undefined ? undefined : plainNames(node.element.sysml.type)
-  const typed = names === undefined ? undefined : find(tree, node.parent, names, node, false)
-  return typed === undefined || lines.includes(typed) ? lines : [...lines, typed]
+  const written = writtenGenerals(node).flatMap((read) => find(tree, read.isGlobal ? undefined : node.parent, read.names, node, false) ?? [])
+  return written.length === 0 ? lines : [...new Set([...lines, ...written])]
 }
+
+/** The names on a box that it inherits from: its type's, and that of what it performs (`perform steer;` has the members of steer). */
+const writtenGenerals = ({ element: { sysml } }: SysmlTreeNode) => [sysml?.type, sysml?.performs].flatMap((one) => (one === undefined ? [] : (plainNames(one) ?? [])))
+
+/** Whether a box inherits anything a name could find. */
+const inherits = (tree: SysmlTree, node: SysmlTreeNode) => (tree.generals?.get(node.element.id) ?? []).length > 0 || writtenGenerals(node).length > 0
+
+/**
+ * Whether the names on a box may find another than `generalsOf` tells, which looks among owned
+ * members alone: past an owner that inherits, or among the members of a box that does, where one
+ * more box of the drawing has the name.
+ */
+function mayInheritOther(tree: SysmlTree, node: SysmlTreeNode): boolean {
+  return writtenGenerals(node).some(({ names, isGlobal }) => {
+    const first = findFirst(tree, isGlobal ? undefined : node.parent, names[0]!, exceptFor(names, node), false)
+    if (!isGlobal && hasOther(tree, names[0]!, first?.found)) for (let at = node.parent; at !== undefined && at !== first?.at; at = at.parent) if (inherits(tree, at)) return true
+    let found = first?.found
+    for (const name of names.slice(1)) {
+      const next = findRest(tree, found, [name])
+      if (found !== undefined && next === undefined && inherits(tree, found) && hasOther(tree, name, undefined)) return true
+      found = next
+    }
+    return false
+  })
+}
+
+/** Whether a box of the drawing beside this one has the name. */
+const hasOther = (tree: SysmlTree, name: string, than: SysmlTreeNode | undefined) => tree.order.some((node) => node !== than && named(tree, node, name))
 
 /**
  * A member of a box by name, as SysML finds it (KerML 8.2.3.5): an owned one, else one it
- * inherits, however far up. `row`: a row of a compartment has the name, which is no box.
+ * inherits, however far up. `row`: a row of a compartment has the name, which is no box, or two
+ * boxes have it, from two that it inherits from.
  */
 function memberNamed(tree: SysmlTree, at: SysmlTreeNode, name: string, from: SysmlTreeNode | undefined, inherit: boolean, seen = new Set<SysmlTreeNode>()): SysmlTreeNode | 'row' | undefined {
   if (seen.has(at)) return undefined
   seen.add(at)
   if (rowNames(at).includes(name)) return 'row'
-  const own = at.children.find((node) => node !== from && named(node, name))
+  const own = at.children.find((node) => node !== from && named(tree, node, name))
   if (own !== undefined || !inherit) return own
-  for (const general of generalsOf(tree, at)) {
-    const found = memberNamed(tree, general, name, undefined, inherit, seen)
-    if (found !== undefined) return found
-  }
-  return undefined
+  // Two of the name from two it inherits from: which one the text gives depends on the order of its header.
+  const inherited = new Set(generalsOf(tree, at).map((general) => memberNamed(tree, general, name, from, inherit, seen)))
+  inherited.delete(undefined)
+  return inherited.size > 1 ? 'row' : [...inherited][0]
 }
 
 /** The first name of a name written in `scope`, outward among the members of each owner, owned and inherited: the box it finds, and the owner it is found in (undefined: the top of the text). */
 function findFirst(tree: SysmlTree, scope: SysmlTreeNode | undefined, name: string, from: SysmlTreeNode | undefined, inherit: boolean): { found: SysmlTreeNode; at: SysmlTreeNode | undefined } | undefined {
   for (let at = scope; ; at = at?.parent) {
-    const found = at === undefined ? tree.roots.find((node) => node !== from && named(node, name)) : memberNamed(tree, at, name, from, inherit)
+    const found = at === undefined ? tree.roots.find((node) => node !== from && named(tree, node, name)) : memberNamed(tree, at, name, from, inherit)
     if (found === 'row') return undefined
     if (found !== undefined) return { found, at }
     if (at === undefined) return undefined
   }
 }
 
+/** Whom a name written on an element does not find: itself; one that has a name may be gone through (`part engine :> engine::spare`). */
+const exceptFor = (names: string[], from: SysmlTreeNode | undefined) => (names.length > 1 && from !== undefined && !isKeywordNamed(from.element) ? undefined : from)
+
 /** The rest of a name, among the members of what its first name found. */
-function findRest(first: SysmlTreeNode | undefined, rest: string[]): SysmlTreeNode | undefined {
+function findRest(tree: SysmlTree, first: SysmlTreeNode | undefined, rest: string[]): SysmlTreeNode | undefined {
   let found = first
-  for (const name of rest) found = found?.children.find((node) => named(node, name))
+  for (const name of rest) found = found?.children.find((node) => named(tree, node, name))
   return found
 }
 
@@ -172,7 +243,7 @@ function findRest(first: SysmlTreeNode | undefined, rest: string[]): SysmlTreeNo
  */
 function find(tree: SysmlTree, scope: SysmlTreeNode | undefined, names: string[], from?: SysmlTreeNode, inherit = true): SysmlTreeNode | undefined {
   const [first, ...rest] = names
-  return findRest(findFirst(tree, scope, first!, from, inherit)?.found, rest)
+  return findRest(tree, findFirst(tree, scope, first!, exceptFor(names, from), inherit)?.found, rest)
 }
 
 /**
@@ -180,9 +251,10 @@ function find(tree: SysmlTree, scope: SysmlTreeNode | undefined, names: string[]
  * the members a box inherits, a reader finds the names in its header, from the owners around it: it
  * asks what those inherit, and what the boxes found inherit in turn. Where that comes round to a box
  * asked already, the answer to a name waits for itself, and such a name finds nothing (KerML 8.2.3.5:
- * a name pending resolution is not resolved again).
+ * a name pending resolution is not resolved again). Nor can it be told where a name on one of them
+ * may find another box than the drawing says.
  */
-function inheritsInARing(tree: SysmlTree, box: SysmlTreeNode): boolean {
+function inheritsUntold(tree: SysmlTree, box: SysmlTreeNode): boolean {
   const open = new Set<SysmlTreeNode>()
   const done = new Set<SysmlTreeNode>()
   const comesRound = (at: SysmlTreeNode): boolean => {
@@ -190,13 +262,21 @@ function inheritsInARing(tree: SysmlTree, box: SysmlTreeNode): boolean {
     if (done.has(at)) return false
     open.add(at)
     const generals = generalsOf(tree, at)
-    if (generals.some(comesRound)) return true
-    if (generals.length > 0 || at.element.sysml?.type !== undefined) for (let owner = at.parent; owner !== undefined; owner = owner.parent) if (comesRound(owner)) return true
+    if (mayInheritOther(tree, at) || generals.some(comesRound)) return true
+    if (generals.length > 0 || at.element.sysml?.type !== undefined || at.element.sysml?.performs !== undefined) for (let owner = at.parent; owner !== undefined; owner = owner.parent) if (comesRound(owner)) return true
     open.delete(at)
     done.add(at)
     return false
   }
   return comesRound(box)
+}
+
+/** The box found by the name of a box where it stands: itself, or one called the same before it; undefined for none, as one of no name is called by nothing, and for a row. */
+export function sysmlFoundFor(tree: SysmlTree, node: SysmlTreeNode): SysmlTreeNode | undefined {
+  const name = calledName(tree, node) ?? node.element.sysml?.shortName
+  if (name === undefined) return undefined
+  const found = node.parent === undefined ? tree.roots.find((one) => named(tree, one, name)) : memberNamed(tree, node.parent, name, undefined, false)
+  return found === 'row' ? undefined : found
 }
 
 /** Whether a name finds a box from inside `scope` (undefined: the top of the text), as SysML finds it: owned, inherited or further out; not `except`. A name given anew must find nothing (SysML 6/10). */
@@ -212,14 +292,19 @@ export function sysmlNameFinds(tree: SysmlTree, scope: SysmlTreeNode | undefined
  * wheel, a reader finds nothing by it, and the box is named with its owners.
  */
 export function sysmlReferenceName(tree: SysmlTree, from: SysmlTreeNode | undefined, target: SysmlTreeNode): string {
-  const path = sysmlPath(target)
+  const path: string[] = []
+  for (let at: SysmlTreeNode | undefined = target; at !== undefined; at = at.parent) path.unshift(calledName(tree, at) ?? at.element.sysml?.shortName ?? at.element.name)
   const scope = from?.parent
   for (let take = 1; take <= path.length; take++) {
     const names = path.slice(path.length - take)
-    const first = findFirst(tree, scope, names[0]!, from, true)
-    if (first === undefined || findRest(first.found, names.slice(1)) !== target) continue
+    const first = findFirst(tree, scope, names[0]!, exceptFor(names, from), true)
+    if (first === undefined || findRest(tree, first.found, names.slice(1)) !== target) continue
     const isOwned = first.at === undefined || first.found.parent === first.at
-    if (isOwned || !inheritsInARing(tree, first.at!)) return sysmlQualifiedName(names)
+    if (!isOwned && inheritsUntold(tree, first.at!)) continue
+    // Nor past an owner whose members cannot be told, where another box has the name: it may be one of them.
+    let isTold = true
+    if (hasOther(tree, names[0]!, first.found)) for (let at = scope; isTold && at !== first.at; at = at?.parent) isTold = !inheritsUntold(tree, at!)
+    if (isTold) return sysmlQualifiedName(names)
   }
   // From the top of the text: what a box's own header names inside it, say.
   return `$::${sysmlQualifiedName(path)}`

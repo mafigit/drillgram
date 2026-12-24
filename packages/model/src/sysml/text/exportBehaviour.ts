@@ -3,7 +3,7 @@ import { isBareEntry, isParameterText, stateAction, sysmlBehaviourStatement } fr
 import { sysmlName, writeSysmlMember } from './writer'
 import { isSysmlBehaviourLine, isSysmlElse, isSysmlPin, isSysmlState, SYSML_BEHAVIOUR_KEYWORD } from '../behaviour'
 import { sameSysml, SYSML_KEYWORD } from '../model'
-import { sysmlNameFinds, sysmlReferenceName, sysmlTree } from '../tree'
+import { isKeywordNamed, sysmlFoundFor, sysmlNameFinds, sysmlReferenceName, sysmlTree } from '../tree'
 import { DiagramFormatError } from '../../diagram/model'
 import type { SysmlEditTarget, SysmlPlace, SysmlTextEditor } from './editor'
 import type { SysmlTextElement } from './document'
@@ -113,12 +113,9 @@ function elseGuard(line: Relationship, lines: readonly Relationship[]): string |
 /** How a statement in `owner` names an end of its line. */
 type Naming = (owner: SysmlTreeNode | undefined, node: SysmlTreeNode, end: 'from' | 'to', line: Relationship) => string
 
-/** The metaclasses the text writes without a name when the box is named by its keyword (`send x;`, `decide;`). */
-const KEYWORD_NAMED = new Set(['PerformActionUsage', 'SendActionUsage', 'AcceptActionUsage', 'ForkNode', 'JoinNode', 'DecisionNode', 'MergeNode'])
-
 /** A name for a box of no name of its own: its keyword's first word and a number, `accept1`, that none of `taken` has. */
-function nameFor(node: SysmlTreeNode, taken: (name: string) => boolean): string {
-  const base = SYSML_BEHAVIOUR_KEYWORD[metaclassOf(node) as keyof typeof SYSML_BEHAVIOUR_KEYWORD]?.split(' ')[0] ?? 'action'
+export function nameFor(metaclass: string | undefined, taken: (name: string) => boolean): string {
+  const base = SYSML_BEHAVIOUR_KEYWORD[metaclass as keyof typeof SYSML_BEHAVIOUR_KEYWORD]?.split(' ')[0] ?? 'action'
   let at = 1
   while (taken(`${base}${at}`)) at++
   return `${base}${at}`
@@ -130,26 +127,49 @@ function nameFor(node: SysmlTreeNode, taken: (name: string) => boolean): string 
  * box has it from then on, so that `sysmlReferenceName` names the box by it.
  */
 function giveName(tree: SysmlTree, node: SysmlTreeNode, alsoTaken: (name: string) => boolean = () => false): string {
-  const name = nameFor(node, (one) => alsoTaken(one) || sysmlNameFinds(tree, node.parent, one, node))
+  const name = nameFor(metaclassOf(node), (one) => alsoTaken(one) || sysmlNameFinds(tree, node.parent, one, node))
   ;(node as { element: SysmlTreeNode['element'] }).element = { ...node.element, name }
   return name
 }
 
+/** The lines the header of the box they come from says: it names the other end alone. */
+const HEADER_LINES = new Set(['Specialization', 'Subsetting', 'Redefinition', 'FeatureTyping'])
+
 /**
  * A diagram whose new boxes of behaviour named by their keyword alone (`accept`, written `accept go;`
- * with no name) get a name of their own where a succession or a transition names them: the text
- * could not name them else. A box of an imported text keeps its name (`editBehaviourLines` names it
- * in the text when a new line needs it).
+ * with no name) get a name of their own where the text could not name a box else: one a succession or
+ * a transition names, one whose own header names a box inside it, and one any other line names or
+ * goes through that nothing finds; but a `perform steer;` is called steer (#119). So does one that
+ * is found in place of another, by what it performs or redefines. A box of an imported text keeps its
+ * name (`editBehaviourLines` and `keepNamesFound` name it in the text when a new line needs it).
  */
 export function withBehaviourNames(diagram: Diagram): Diagram {
   const named = new Set(diagram.relationships.filter((line) => isSysmlBehaviourLine(line.sysml?.metaclass)).flatMap((line) => [line.from, line.to]))
   const tree = sysmlTree(diagram)
+  // The boxes the other lines name, and all those they stand in: a name goes through its owners.
+  const passed = new Set<SysmlTreeNode>()
+  for (const line of diagram.relationships) {
+    const isHeader = HEADER_LINES.has(line.sysml?.metaclass ?? '')
+    for (const id of isHeader ? [line.to] : [line.from, line.to]) {
+      for (let at = tree.nodes.get(id); at !== undefined; at = at.parent) {
+        passed.add(at)
+        if (isHeader && at.element.id === line.from) named.add(line.from)
+      }
+    }
+  }
   const given = new Map<string, string>()
-  for (const node of tree.order) {
-    const sysml = node.element.sysml
-    if (sysml === undefined || !KEYWORD_NAMED.has(sysml.metaclass) || sysml.origin !== undefined || !named.has(node.element.id)) continue
-    if (node.element.name !== SYSML_BEHAVIOUR_KEYWORD[sysml.metaclass as keyof typeof SYSML_BEHAVIOUR_KEYWORD]) continue
-    given.set(node.element.id, giveName(tree, node))
+  const isNew = (node: SysmlTreeNode | undefined): node is SysmlTreeNode => node !== undefined && isKeywordNamed(node.element) && node.element.sysml?.origin === undefined
+  const name = (node: SysmlTreeNode) => given.set(node.element.id, giveName(tree, node))
+  for (const node of tree.order) if (named.has(node.element.id) && isNew(node)) name(node)
+  // Until each is found by its name: one that gets a name may be found in place of another in turn.
+  for (let before = -1; before !== given.size; ) {
+    before = given.size
+    for (const node of passed) {
+      const found = sysmlFoundFor(tree, node)
+      if (found === node) continue
+      if (isNew(node)) name(node)
+      else if (isNew(found)) name(found)
+    }
   }
   if (given.size === 0) return diagram
   return { ...diagram, elements: diagram.elements.map((element) => (given.has(element.id) ? { ...element, name: given.get(element.id)! } : element)) }

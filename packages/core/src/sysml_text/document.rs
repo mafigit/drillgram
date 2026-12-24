@@ -810,7 +810,7 @@ impl Document {
         is_wanted: &dyn Fn(ElementId) -> bool,
     ) -> Vec<Option<ElementId>> {
         let mut steps = self.steps(reference);
-        if let Some(first) = steps[0] {
+        if let Some(first) = steps.first().copied().flatten() {
             steps[0] = self.standing_for(first, is_wanted).or(steps[0]);
         }
         steps
@@ -834,79 +834,71 @@ impl Document {
             &reference.path,
             reference.global,
             Some(owner),
+            reference.role,
         )
     }
 
     fn path(&self, scope: Option<ElementId>, reference: &Reference) -> Option<ElementId> {
-        self.path_steps(scope, &reference.path, reference.global, None)
-            .last()
-            .copied()
-            .flatten()
+        self.path_steps(
+            scope,
+            &reference.path,
+            reference.global,
+            None,
+            reference.role,
+        )
+        .last()
+        .copied()
+        .flatten()
     }
 
+    /// Each step of a chain. A name never ends at `exclude`, the element it is written on, though an
+    /// import or a header leads back to it (`part engine :> engine` is another engine); it may go
+    /// through it (`part engine :> engine::spare`), and a chain may end at it, as the feature of
+    /// another (`total = sum(parts.total)`). One of no name of its own is called as what it
+    /// refers to (`require mass;`): no name of the chain finds it, but in an expression, which names
+    /// nothing (`:>> total = sum(parts.total)`).
     fn path_steps(
         &self,
         scope: Option<ElementId>,
         path: &[Vec<String>],
         global: bool,
         exclude: Option<ElementId>,
+        role: &str,
     ) -> Vec<Option<ElementId>> {
-        // One of no name of its own is called as what it refers to, so it is not found by its own
-        // names anywhere: `require mass;` not where an import or a header leads back to it.
-        let except = exclude.filter(|id| self.all[*id].name.is_none());
-        let first = path.first().map_or(&[][..], Vec::as_slice);
-        let mut current = first.split_first().and_then(|(first, rest)| {
-            let found = if global {
-                self.found(None, first, except)
-            } else {
-                self.outward(scope, first, exclude, except)
-            };
-            self.inside(found, rest, except)
-        });
-        let mut steps = vec![current];
-        for names in path.iter().skip(1) {
-            current = current.and_then(|at| self.inside(Some(at), names, except));
-            steps.push(current);
+        let nameless = exclude.filter(|id| self.all[*id].name.is_none() && role != "expression");
+        let mut steps: Vec<Option<ElementId>> = Vec::with_capacity(path.len());
+        for (step, names) in path.iter().enumerate() {
+            let mut current = steps.last().copied().flatten();
+            for (at, name) in names.iter().enumerate() {
+                let is_last = path.len() == 1 && at + 1 == names.len();
+                let except = if is_last { exclude } else { nameless };
+                current = if step > 0 || at > 0 {
+                    current.and_then(|from| self.found(Some(from), name, except))
+                } else if global {
+                    self.found(None, name, except)
+                } else {
+                    self.outward(scope, name, except)
+                };
+            }
+            steps.push(current.filter(|_| !names.is_empty()));
         }
         steps
-    }
-
-    /// The rest of a qualified name, each a member of the one before.
-    fn inside(
-        &self,
-        from: Option<ElementId>,
-        names: &[String],
-        except: Option<ElementId>,
-    ) -> Option<ElementId> {
-        let mut current = from?;
-        for name in names {
-            current = self.found(Some(current), name, except)?;
-        }
-        Some(current)
     }
 
     fn outward(
         &self,
         scope: Option<ElementId>,
         name: &str,
-        exclude: Option<ElementId>,
         except: Option<ElementId>,
     ) -> Option<ElementId> {
-        // The namespace that owns `exclude` is searched without it, and without what is kept.
-        let in_scope = |namespace: Option<ElementId>| match exclude {
-            Some(one) if self.all[one].owner == namespace => {
-                self.find_member(namespace, name, exclude, except)
-            }
-            _ => self.found(namespace, name, except),
-        };
         let mut current = scope;
         while let Some(at) = current {
-            if let Some(found) = in_scope(current) {
+            if let Some(found) = self.found(current, name, except) {
                 return Some(found);
             }
             current = self.all[at].owner;
         }
-        in_scope(None)
+        self.found(None, name, except)
     }
 
     /// `member`: a member of a namespace (the top of the text for none) by name.
@@ -944,7 +936,7 @@ impl Document {
         self.by_name
             .borrow_mut()
             .insert(key.clone(), Found::Pending);
-        let found = self.find_member(namespace, name, except, except);
+        let found = self.find_member(namespace, name, except);
         self.by_name.borrow_mut().insert(key, Found::Answer(found));
         found
     }
@@ -954,7 +946,6 @@ impl Document {
         &self,
         namespace: Option<ElementId>,
         name: &str,
-        exclude: Option<ElementId>,
         except: Option<ElementId>,
     ) -> Option<ElementId> {
         let standing = self.standing.get();
@@ -963,22 +954,20 @@ impl Document {
             return None;
         }
         self.standing.set(standing + 1);
-        let found = self.look_for(namespace, name, exclude, except);
+        let found = self.look_for(namespace, name, except);
         self.standing.set(standing);
         found
     }
 
-    /// A member by name: owned, aliased, inherited or imported. `exclude`: not among the
-    /// namespace's own; `except`: by no way at all.
+    /// A member by name: owned, aliased, inherited or imported; not `except`.
     fn look_for(
         &self,
         namespace: Option<ElementId>,
         name: &str,
-        exclude: Option<ElementId>,
         except: Option<ElementId>,
     ) -> Option<ElementId> {
         let members = self.members(namespace);
-        for id in members.iter().copied().filter(|id| Some(*id) != exclude) {
+        for id in members.iter().copied().filter(|id| Some(*id) != except) {
             let member = &self.all[id];
             if member.metaclass == "Alias" {
                 if member.name.as_deref() == Some(name)

@@ -563,6 +563,8 @@ function readImport(target: SysmlNode, element: SysmlNode): SysmlTextImport {
 /** What the names of a text find, asked for (`SysmlTextDocument.apart`). */
 export interface SysmlResolution {
   resolve(reference: SysmlTextReference): SysmlTextElement | undefined
+  /** What each step of a reference resolves to. */
+  steps(reference: SysmlTextReference): (SysmlTextElement | undefined)[]
   /** A member of an element (the top of the text for undefined) by name: owned, aliased, inherited or imported. */
   member(namespace: SysmlTextElement | undefined, name: string): SysmlTextElement | undefined
 }
@@ -612,7 +614,7 @@ export class SysmlTextDocument {
   /** The element of a qualified name, `P::Vehicle::engine`, as resolution reads it from the top of the file. */
   find(qualifiedName: string | string[]): SysmlTextElement | undefined {
     const names = typeof qualifiedName === 'string' ? qualifiedName.split('::') : qualifiedName
-    return this.resolver.qualified(undefined, names, true)
+    return this.resolver.path(undefined, [names], true)
   }
 
   /** The element a reference names, or undefined when nothing in the file has that name. */
@@ -650,7 +652,7 @@ export class SysmlTextDocument {
   /** Its names asked for apart: what a name in a ring finds may depend on what was asked before, and what is asked here changes no answer of the document. */
   apart(): SysmlResolution {
     const resolver = new Resolver(this.elements as Element[])
-    return { resolve: (reference) => resolver.resolve(reference), member: (namespace, name) => resolver.member(namespace as Element | undefined, name) }
+    return { resolve: (reference) => resolver.resolve(reference), steps: (reference) => resolver.steps(reference), member: (namespace, name) => resolver.member(namespace as Element | undefined, name) }
   }
 
   /**
@@ -665,23 +667,30 @@ export class SysmlTextDocument {
   /**
    * The shortest name by which a name written where a reference is finds an element: its own name,
    * else with as many of its owners before it as it takes, at least one of them when `qualified`,
-   * else from the top of the text (`global`, `$::`). With `short`, its short name where it has one.
+   * else, or always with `fromTop`, from the top of the text (`global`, `$::`). With `short`, its short name where it has one.
    * Found as `resolve` finds a name: an inherited member of the same name hides one further out.
-   * Undefined when the element or an owner of it has no name, or nothing finds it.
+   * An owner of no name ends the names before it. Undefined when nothing finds the element.
    */
-  nameFrom(reference: SysmlTextReference, target: SysmlTextElement, options: { qualified?: boolean; short?: boolean } = {}): { names: string[]; global: boolean } | undefined {
+  nameFrom(reference: SysmlTextReference, target: SysmlTextElement, options: { qualified?: boolean; short?: boolean; fromTop?: boolean } = {}): { names: string[]; global: boolean } | undefined {
     const names: string[] = []
+    let isWhole = true
     for (let at: SysmlTextElement | undefined = target; at !== undefined; at = at.owner) {
       const name = at === target && options.short && at.shortName !== undefined ? at.shortName : (at.calledName ?? at.shortName)
-      if (name === undefined) return undefined
+      if (name === undefined) {
+        isWhole = false
+        break
+      }
       names.unshift(name)
     }
     const owner = reference.owner as Element
-    for (let take = options.qualified ? Math.min(2, names.length) : 1; take <= names.length; take++) {
+    // Whatever was asked before, as the names of a ring of headers may find another then.
+    const finds = (scope: Element | undefined, tail: string[], global: boolean) =>
+      [this.resolver, new Resolver(this.elements as Element[])].every((resolver) => resolver.path(scope, [tail], global, owner, reference.role) === target)
+    for (let take = options.fromTop ? names.length + 1 : options.qualified ? Math.min(2, names.length) : 1; take <= names.length; take++) {
       const tail = names.slice(names.length - take)
-      if (this.resolver.path(owner.owner, [tail], false, owner) === target) return { names: tail, global: false }
+      if (finds(owner.owner, tail, false)) return { names: tail, global: false }
     }
-    return this.resolver.path(undefined, [names], true) === target ? { names, global: true } : undefined
+    return isWhole && names.length > 0 && finds(undefined, names, true) ? { names, global: true } : undefined
   }
 
   /**
@@ -757,67 +766,58 @@ class Resolver {
     const owner = reference.owner as Element
     // Any name of an element is found from the namespace around it, where its siblings are and
     // what that namespace inherits; never the element itself (`:>> mass` redefines another mass).
-    return this.path(owner.owner, reference.path, reference.global, owner)
+    return this.path(owner.owner, reference.path, reference.global, owner, reference.role)
   }
 
   steps(reference: SysmlTextReference): (Element | undefined)[] {
     const owner = reference.owner as Element
-    return this.pathSteps(owner.owner, reference.path, reference.global, owner)
+    return this.pathSteps(owner.owner, reference.path, reference.global, owner, reference.role)
   }
 
-  path(scope: Element | undefined, path: string[][], global: boolean, exclude?: Element): Element | undefined {
-    const steps = this.pathSteps(scope, path, global, exclude)
+  path(scope: Element | undefined, path: string[][], global: boolean, exclude?: Element, role?: SysmlTextReferenceRole): Element | undefined {
+    const steps = this.pathSteps(scope, path, global, exclude, role)
     return steps[steps.length - 1]
   }
 
-  /** Each step of a chain: the first from the scope, each next one among the members of the one before, inherited ones too. */
-  private pathSteps(scope: Element | undefined, path: string[][], global: boolean, exclude?: Element): (Element | undefined)[] {
-    // One of no name of its own is called as what it refers to, so it is not found by its own names
-    // anywhere: `require mass;` not where an import or a header leads back to where it stands.
-    const except = exclude?.name === undefined ? exclude : undefined
-    let current = this.qualified(scope, path[0] ?? [], global, false, exclude)
-    const steps = [current]
-    for (let i = 1; i < path.length; i++) {
-      const [first, ...rest] = path[i]!
-      if (current !== undefined && first !== undefined) {
-        current = this.member(current, first, except)
-        if (current !== undefined && rest.length > 0) current = this.qualified(current, rest, false, true, exclude)
-      } else current = undefined
-      steps.push(current)
-    }
+  /**
+   * Each step of a chain: the first from the scope, each next one among the members of the one
+   * before, inherited ones too. A name never ends at `exclude`, the element it is written on, though
+   * an import or a header leads back to it (`part engine :> engine` is another engine); it may go
+   * through it (`part engine :> engine::spare`), and a chain may end at it, as the feature of
+   * another (`total = sum(parts.total)`). One of no name of its own is called as what it
+   * refers to (`require mass;`): no name of the chain finds it, but in an expression, which names
+   * nothing (`:>> total = sum(parts.total)`).
+   */
+  private pathSteps(scope: Element | undefined, path: string[][], global: boolean, exclude?: Element, role?: SysmlTextReferenceRole): (Element | undefined)[] {
+    const isCalledByIt = exclude?.name === undefined && role !== 'expression'
+    const steps: (Element | undefined)[] = []
+    path.forEach((names, step) => {
+      let current = steps[step - 1]
+      names.forEach((name, at) => {
+        const isFirst = step === 0 && at === 0
+        const isExcluded = isCalledByIt || (path.length === 1 && at === names.length - 1)
+        const except = isExcluded ? exclude : undefined
+        if (isFirst) current = global ? this.member(undefined, name, except) : this.outward(scope, name, except)
+        else if (current !== undefined) current = this.member(current, name, except)
+      })
+      steps.push(names.length === 0 ? undefined : current)
+    })
     return steps
   }
 
-  /** `A::B::C` from a scope: A outward from it, the rest as members. */
-  qualified(scope: Element | undefined, names: string[], global: boolean, inside = false, exclude?: Element): Element | undefined {
-    const [first, ...rest] = names
-    if (first === undefined) return undefined
-    const except = exclude?.name === undefined ? exclude : undefined
-    let current = inside ? this.member(scope, first, except) : global ? this.member(undefined, first, except) : this.outward(scope, first, exclude)
-    for (const name of rest) {
-      if (current === undefined) return undefined
-      current = this.member(current, name, except)
-    }
-    return current
-  }
-
-  private outward(scope: Element | undefined, name: string, exclude?: Element): Element | undefined {
-    const except = exclude?.name === undefined ? exclude : undefined
-    // The namespace that owns `exclude` is searched without it, and without the cache.
-    const inScope = (namespace: Element | undefined) =>
-      exclude !== undefined && exclude.owner === namespace ? this.findMember(namespace, name, exclude, except) : this.member(namespace, name, except)
+  private outward(scope: Element | undefined, name: string, except?: Element): Element | undefined {
     for (let current = scope; current !== undefined; current = current.owner) {
-      const found = inScope(current)
+      const found = this.member(current, name, except)
       if (found !== undefined) return found
     }
-    return inScope(undefined)
+    return this.member(undefined, name, except)
   }
 
   /** A member of a namespace (the top of the file for undefined) by name: owned, aliased, inherited or imported; `except`: the next one where it is that. */
   member(namespace: Element | undefined, name: string, except?: Element): Element | undefined {
     const found = this.kept(`${namespace?.index ?? -1}\u0000${name}`, () => this.findMember(namespace, name))
     if (found === undefined || found !== except) return found
-    return this.kept(`${namespace?.index ?? -1}\u0000${name}\u0000${except.index}`, () => this.findMember(namespace, name, except, except))
+    return this.kept(`${namespace?.index ?? -1}\u0000${name}\u0000${except.index}`, () => this.findMember(namespace, name, except))
   }
 
   /** The answer to a name, looked for once; none while it is looked for. */
@@ -831,11 +831,10 @@ class Resolver {
     return found
   }
 
-  /** `exclude`: not among the namespace's own members; `except`: by no way at all. */
-  private findMember(namespace: Element | undefined, name: string, exclude?: Element, except?: Element): Element | undefined {
+  private findMember(namespace: Element | undefined, name: string, except?: Element): Element | undefined {
     const members = namespace === undefined ? this.top : namespace.members
     for (const member of members) {
-      if (member === exclude) continue
+      if (member === except) continue
       if (member.metaclass === 'Alias') {
         if (member.name === name || member.shortName === name) {
           const target = member.references.find((reference) => reference.role === 'alias')

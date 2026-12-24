@@ -154,17 +154,20 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   requirement's `require`, `assume`, `frame` and `verify`, a view's `render`; not an `event`, an
   `assert` or a `satisfy`, and none with a name or a short name of its own. What it stands for goes
   before what it redefines. Its name is the last one written, as `effectiveName` has it for `:>>`:
-  through an alias SysML would say the name behind it. Such a usage is never found by a name of its
-  own header, else `require mass;` would find itself where an import or a header leads back to its
-  owner: the search goes on to the next one of that name (`Resolver.member` with `except`, an answer
-  kept apart). A search that passed over all usages whose own names are being looked for, as a reader
-  that knows no name before it has found one, would have answers that hold for a moment only, and
-  looked for them again without end in a ring of headers. A box keeps the name it had on its card. A line whose
-  name finds one that is no box goes on to the box it stands for (`resolveTo`: `:> mass` beside
-  `require mass;` runs to the requirement), and an edit writes a name anew only where it finds neither
-  (`exportNames.ts`). Read with it, 22 names of the 310 files find what they did not, none finds
-  nothing that found something, 3 lines came and 5 run to the perform nearby and not to the action or
-  the part around it (2026-12-24).
+  through an alias SysML would say the name behind it. No name ends at the element it is written on,
+  else `require mass;` would find itself where an import or a header leads back to its owner: the
+  search goes on to the next one of that name (`Resolver.member` with `except`, an answer kept apart).
+  An element with a name may be gone through (`part engine :> engine::spare`), and a chain may end at
+  it as the feature of another (`total = sum(parts.total)`); one called by what it stands for is not,
+  as it has that name only once the name is found, but in an expression, which gives it no name (`:>>
+  total = sum(parts.total)`). A search that passed over all usages whose own names are being looked
+  for, as a reader that knows no name before it has found one, would have answers that hold for a
+  moment only, and looked for them again without end in a ring of headers. A box keeps the name it had
+  on its card. A line whose name finds one that is no box goes on to the box it stands for
+  (`resolveTo`: `:> mass` beside `require mass;` runs to the requirement), and an edit writes a name
+  anew only where it finds neither (`exportNames.ts`). Read with it, 29 names of the 310 files find
+  what they did not, none finds nothing that found something, 3 lines came and 5 run to the perform
+  nearby and not to the action or the part around it (2026-12-24).
 - **Everything else is kept as its text, untouched** (`SysmlTextElement.text`, from its first token to
   its last): on its owner's `sysml.unmapped`, in the order of the text (an action, an import, a
   comment, a second doc, a dependency to a name not in the file), or at the top of the file on the
@@ -253,7 +256,18 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   itself (#119): in a ring of headers (`wheel :> Power`, and Power inside it `:> Engine::'Front Wheel'`
   with Engine one of the members Power would give wheel) the name waits for its own answer, and a
   name pending resolution is not resolved again (KerML 8.2.3.5), so a reader finds nothing by it. The
-  box is then named with its owners (`inheritsInARing`).
+  box is then named with its owners (`inheritsUntold`). The same where two that a box inherits from
+  each have one of the name, and where the way outward to the box found goes past an owner in such a
+  ring and another box has the name, which that owner may give.
+  A `perform steer;` is a member called steer to all this (`calledName` in `tree.ts`): it hides an
+  action of that name further out, which is then `$::steer`, gives its owner's heirs a steer, and has
+  the members of what it performs. A new one gets a name of its own (`withBehaviourNames`) where a
+  line names it, or goes through it, and it is not the one found by that name; one of an imported
+  text (`keepNamesFound`) where a name written there finds it by no way. There the names are read
+  again after each round of mending, as one written anew changes what a box inherits, the last rounds
+  naming from the top of the text (`$::`), where nothing inherited is asked for; and each written name
+  is asked for in a reading of its own too, as in a ring what a name finds may depend on what was
+  asked before it.
 - **An imported text is written from itself** (`SysmlTextEditor`), changed only where the
   workspace differs from what the text says; unedited, byte for byte. What changed is found by
   comparing, not by replaying the history: each box names its element by `origin` (else, a box

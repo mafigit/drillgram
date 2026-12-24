@@ -117,3 +117,48 @@ it("has a frame's name to press where it is painted far out, and renders nothing
   await nextTick()
   expect(button.style.top).toBe(top)
 })
+
+it('renders of cards, lines and messages those that come or are others, also where they come between the ones there, and none of the rest', async () => {
+  const course: DisplayItem = { type: 'path', d: 'M 0 0 L 9 9' } as DisplayItem
+  const ofKind = (of: 'card' | 'line' | 'message', id: string) => (of === 'card' ? near(id) : { id: `${of}:${id}`, of, thing: id, name: id, box: rect, items: [course] }) as Piece
+  const names = ['a', 'b', 'c', 'd', 'e', 'f']
+  const of = (...ids: string[]) => (['line', 'card', 'message'] as const).flatMap((kind) => ids.map((id) => ofKindOnce(kind, id)))
+  const made = new Map<string, Piece>()
+  const ofKindOnce = (kind: 'card' | 'line' | 'message', id: string) => {
+    const key = `${kind}:${id}`
+    if (!made.has(key)) made.set(key, ofKind(kind, id))
+    return made.get(key)!
+  }
+  let rendered: string[] = []
+  // What an element is called is read as it is rendered, and only then.
+  const handle = (piece: Piece) => ({ role: piece.of === 'message' ? 'img' : 'group', get label() { return (rendered.push(piece.id), piece.id) } }) as unknown as ReturnType<typeof handleToRead>
+  const wrapper = mount(CanvasThings, {
+    props: { pieces: of('c', 'd'), handle, nodes: new Map(names.map((id) => [id, node(id)])), chosen: new Set<string>(), keys: 'keys' },
+    global: { stubs: { CardTools: true } },
+    attachTo: document.body,
+  })
+  things = { wrapper, far: new Map() } as unknown as typeof things
+  const there = () => wrapper.findAll('[data-for]').map((one) => one.attributes('data-for'))
+  const show = async (...ids: string[]) => {
+    rendered = []
+    const before = new Map(wrapper.findAll('[data-for]').map((one) => [one.attributes('data-for'), one.element]))
+    await wrapper.setProps({ pieces: of(...ids) })
+    // In the order they are read in, and what stays is the element it was.
+    expect(there()).toEqual(of(...ids).map(({ id }) => id))
+    for (const one of wrapper.findAll('[data-for]')) if (before.has(one.attributes('data-for'))) expect(one.element).toBe(before.get(one.attributes('data-for')))
+    return rendered
+  }
+  const each = (...ids: string[]) => ['line', 'card', 'message'].flatMap((kind) => ids.map((id) => `${kind}:${id}`))
+  expect(rendered).toEqual(each('c', 'd'))
+  expect(await show('a', 'c', 'd')).toEqual(each('a'))
+  expect(await show('a', 'b', 'c', 'e', 'd', 'f')).toEqual(each('b', 'e', 'f'))
+  expect(await show('b', 'c', 'f')).toEqual([])
+  expect(await show('f', 'c', 'b')).toEqual([])
+  // One that is another one, and one that is chosen, in their places.
+  made.set('card:c', { ...made.get('card:c')! })
+  expect(await show('f', 'c', 'b')).toEqual(['card:c'])
+  rendered = []
+  await wrapper.setProps({ chosen: new Set(['b']) })
+  expect(rendered).toEqual(['line:b'])
+  expect(wrapper.get('[data-for="line:b"]').classes()).toContain('selected')
+})

@@ -1476,17 +1476,25 @@ export class DiagramEditor {
     await this.page.mouse.move(grab.x + by.x * scale, grab.y + by.y * scale, { steps: 8 })
   }
 
-  /** Drag a card by its middle and let it go over the middle of another one: a sticky note is stuck on it so. */
+  /**
+   * Drag a card by its middle and let it go over the middle of another one: a sticky note is stuck on it so.
+   * Not at the edge of the canvas: there the view runs on under a held card, further the slower the machine is,
+   * and the other card is gone from under the hand as it lets go.
+   */
   async dropOnto(name: string, target: string): Promise<void> {
     await this.takesHands()
     const from = await this.element(name).boundingBox()
     const to = await this.element(target).boundingBox()
-    if (!from || !to) throw new Error(`"${name}" or "${target}" is not visible`)
+    const canvas = await this.canvas.boundingBox()
+    if (!from || !to || !canvas) throw new Error(`"${name}" or "${target}" is not visible`)
     const grab = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+    const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 }
+    const inside = Math.min(end.x - canvas.x, canvas.x + canvas.width - end.x, end.y - canvas.y, canvas.y + canvas.height - end.y)
+    expect(inside, `The middle of "${target}" is where the view stands still, 40 px or more from the edge of the canvas`).toBeGreaterThanOrEqual(40)
     await this.page.mouse.move(grab.x, grab.y)
     await this.page.mouse.down()
     await this.page.mouse.move(grab.x + 3, grab.y)
-    await this.page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 })
+    await this.page.mouse.move(end.x, end.y, { steps: 10 })
     await this.page.mouse.up()
   }
 

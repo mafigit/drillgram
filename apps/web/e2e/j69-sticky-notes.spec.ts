@@ -327,8 +327,8 @@ test('J69 A sticky note makes no frame larger: not the opened box\'s, not a grou
 
   // Stuck on a card and moved off it, and loose: the frame of the opened box stays as it was.
   await addNote(page, 'Ask legal')
-  // Clear of the title above and the toolbars below.
-  await editor.pan({ x: -150, y: 60 })
+  // Clear of the title above and the toolbars below; not to the side, where "Checkout" stands at a tablet's edge.
+  await editor.pan({ x: 0, y: 60 })
   await editor.dropOnto('Ask legal', 'Checkout')
   await expect(editor.pinOf('Ask legal')).toBeVisible()
   await editor.move('Ask legal', { x: 0, y: 300 })

@@ -4,7 +4,7 @@
 // that is not that one (the magnifier, the marker of its hints, its tools) is no stop either.
 
 import type { Box } from './geometry'
-import { CARD_SELECTOR } from './things'
+import { CARD_SELECTOR, cardOf } from './things'
 
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
@@ -49,10 +49,12 @@ const TAKEN = 'data-roving-tabindex'
  * are new; no other is looked into but those that give Tab away and take it. Unsaid, all are.
  */
 export function rovingCards(canvas: Element, current: string | undefined, touched?: ReadonlySet<Element>): string | undefined {
-  const cards = [...canvas.querySelectorAll<HTMLElement>(`${CARD_SELECTOR}[data-id]`)]
-  if (cards.length === 0) return undefined
-  const ids = new Set(cards.map((card) => card.dataset.id!))
-  let chosen = current !== undefined && ids.has(current) ? current : undefined
+  const isCard = `${CARD_SELECTOR}[data-id]`
+  // While the one that takes Tab stays, the others are as they were: of thousands that come some with each frame all were looked through in each.
+  const stays = touched && current !== undefined && cardOf(current, canvas)?.getAttribute('tabindex') === '0'
+  const cards = stays ? [...touched].filter((card): card is HTMLElement => card.matches(isCard) && canvas.contains(card)) : [...canvas.querySelectorAll<HTMLElement>(isCard)]
+  if (!stays && cards.length === 0) return undefined
+  let chosen = stays || cards.some((card) => card.dataset.id === current) ? current : undefined
   if (chosen === undefined) {
     const box = (card: HTMLElement) => {
       const rect = card.getBoundingClientRect()

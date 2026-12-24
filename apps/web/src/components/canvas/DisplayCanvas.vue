@@ -159,7 +159,7 @@ function hold(now: Otherwise | undefined) {
 /** A render writes where the frames are in the picture: while something is held they are as wide as it reaches. And a card may have its tools now. */
 function rendered() {
   if (otherwise) heldThings?.hold(otherwise)
-  for (const card of over.value?.querySelectorAll<HTMLElement>(TOOLED) ?? []) write(card)
+  sizeCame()
 }
 /** Between the dots of the ground, and how wide one is, px of the diagram. */
 const GROUND = { gap: 24, dot: 1.5 }
@@ -191,6 +191,19 @@ function sizeFocus() {
   if (focusedLine.value === undefined) host.value?.style.removeProperty('--zoom')
   else write(host.value!)
 }
+/** What came since this was asked last, alone: of thousands that come some with each frame all that stand were looked through in each. */
+const coming = new MutationObserver(sizeCame)
+function sizeCame(changes: MutationRecord[] = coming.takeRecords()): void {
+  for (const { addedNodes } of changes) {
+    for (const came of addedNodes) {
+      if (!(came instanceof Element)) continue
+      // Its tools make a card one of these.
+      const card = came.matches('.card-tools') ? came.parentElement : came
+      for (const on of [card, ...came.querySelectorAll<HTMLElement | SVGElement>(SIZED)]) if (on?.matches(SIZED)) write(on as HTMLElement | SVGElement)
+    }
+  }
+}
+onBeforeUnmount(() => coming.disconnect())
 const sized = () => over.value?.querySelectorAll<HTMLElement | SVGElement>(SIZED) ?? []
 function size() {
   sizeStop()
@@ -263,6 +276,7 @@ onMounted(() => {
   measured()
   painter = new Painter(host.value!, pen, props.picture, { painted, settled: () => emit('settled'), done: () => (painting.value = 'nothing'), lit: litSaid }, new RunningDots(running.value!))
   size()
+  coming.observe(over.value!, { childList: true, subtree: true })
   paint()
   look()
   mark()
@@ -321,7 +335,7 @@ watch(() => props.picture.edition.value, () => {
 watch(() => props.picture.edition.value, paint, { flush: 'post' })
 watch([camera, dimensions], look, { flush: 'post' })
 watch(() => camera.value.zoom, sizeSoon, { flush: 'post' })
-watch(stood, size, { flush: 'post' })
+watch(stood, () => sizeCame(), { flush: 'post' })
 // Of what comes in pieces it is told with the first and the last: the bar over a card is placed anew each time.
 watch([things, stood], ([all], [before]) => {
   if (all !== before || !standingThings.busy.value) emit('stands')

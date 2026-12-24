@@ -28,10 +28,12 @@ vi.mock('../../../../apps/web/src/components/canvas/cardFocus', async (original)
     const { x, y, width, height } = element.getBoundingClientRect()
     return { x, y, width, height }
   }
+  // Which cards the web asks the page for is its own (a spec counts it): what the core is given is asked past that.
+  const cardsOf = (page: Element) => [...Object.getPrototypeOf(page).querySelectorAll.call(page, '.canvas-card[data-id]')] as HTMLElement[]
   return {
     ...web,
     nearestThatWay: canvas.nearestThatWay,
-    rovingCards: (page: Element, current?: string, touched?: ReadonlySet<Element>) => web.rovingCards(page, canvas.rovingCard([...page.querySelectorAll<HTMLElement>('.canvas-card[data-id]')].map((card) => ({ id: card.dataset.id!, box: boxOf(card) })), current), touched),
+    rovingCards: (page: Element, current?: string, touched?: ReadonlySet<Element>) => web.rovingCards(page, canvas.rovingCard(cardsOf(page).map((card) => ({ id: card.dataset.id!, box: boxOf(card) })), current), touched),
     alongToolbar: (bar: Element, from: Element | null, key: string) => {
       const buttons = [...bar.querySelectorAll('button:not(:disabled)')].filter((button) => button.getClientRects().length > 0)
       const { to } = canvas.alongToolbar(buttons.map(boxOf), buttons.findIndex((button) => button === from), key)
@@ -109,8 +111,10 @@ vi.mock('../../../../apps/web/src/components/canvas/camera', async (original) =>
 type Tail<T extends readonly unknown[]> = T extends readonly [unknown, ...infer Rest] ? Rest : never
 
 // A page without a browser, as apps/web's own tests have it.
-const { JSDOM } = createRequire(new URL('../../../../apps/web/package.json', import.meta.url))('jsdom') as { JSDOM: new (html: string) => { window: { document: Document } } }
-vi.stubGlobal('document', new JSDOM('<body></body>').window.document)
+const { JSDOM } = createRequire(new URL('../../../../apps/web/package.json', import.meta.url))('jsdom') as { JSDOM: new (html: string) => { window: { document: Document; CSS: typeof CSS } } }
+const page = new JSDOM('<body></body>').window
+vi.stubGlobal('document', page.document)
+vi.stubGlobal('CSS', page.CSS)
 vi.stubGlobal('window', { localStorage: new Stored() })
 
 describe('fit.spec.ts', async () => void (await import('../../../../apps/web/src/components/canvas/__tests__/fit.spec')))

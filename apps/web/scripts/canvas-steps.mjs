@@ -268,12 +268,12 @@ async function run(editor, cards) {
     await step('arrange', () => page.getByRole('button', { name: 'Arrange', exact: true }).click())
   }
   try {
-    await Promise.race([steps(), crashed, new Promise((_, stop) => setTimeout(() => stop(new Error(`given up after ${(MOST * 4) / 60_000} min`)), MOST * 4))])
+    await Promise.race([steps(), crashed, new Promise((_, stop) => setTimeout(() => stop(new Error(`given up after ${(MOST * 4) / 60_000} min`)), MOST * 4).unref())])
   } catch (error) {
     found.stopped = { at, why: error.message.split('\n')[0] }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, timeout: 5000 }).catch(() => undefined)
   }
-  await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 5000))])
+  await Promise.race([browser.close(), new Promise((done) => setTimeout(done, 5000).unref())])
   await server.kill()
   close()
   if (process.env.JSON) await appendFile(process.env.JSON, `${JSON.stringify({ browser: browserName, canvas: editor.name, cards, columns, rows, found })}\n`)
@@ -298,3 +298,5 @@ for (const cards of sizes.split(',').map(Number)) {
   console.log(`| memory after opening | ${names.map((name) => `${Math.round(of(name, 'memory', 'mb') ?? NaN)} MB | | ${of(name, 'memory', 'elements') ?? '–'} elements`).join(' | ')} |`)
   for (const name of names) for (const { stopped } of all[name]) if (stopped) console.log(`${name} stopped at "${stopped.at}": ${stopped.why}`)
 }
+// Whatever a browser given up left open keeps nobody waiting for the machine.
+process.exit(0)

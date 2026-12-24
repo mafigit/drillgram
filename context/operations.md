@@ -147,7 +147,8 @@ cache (scope `image`), and the release takes them from there.
   touches `apps/apple`, `packages/core`, `packages/layout` or the workflow, and by hand
   (`workflow_dispatch`): a job builds (`bin/check build`, the crates and the wrapper's builds in
   GitHub's cache), four run the journeys in shares (`bin/check share K/N`, `bin/shares`). A red
-  share keeps its result bundle as an artifact for a week. Nothing is released from it.
+  share keeps its result bundle as an artifact for a week. One run at a time; of several that
+  wait, the newest. Nothing is released from it.
 - On a device: set your team under Signing in Xcode; none is committed.
 
 ## The viewer

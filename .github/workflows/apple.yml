@@ -18,6 +18,12 @@ on:
 permissions:
   contents: read
 
+# Five Macs a run, and GitHub gives five at a time: one run after the other, none stopped half-way. Of
+# several that wait, the newest is run, which has the others' commits in it.
+concurrency:
+  group: apple
+  cancel-in-progress: false
+
 env:
   # A build from nothing each time but what the cache keeps: no incremental files, which only fill it.
   CARGO_INCREMENTAL: 0

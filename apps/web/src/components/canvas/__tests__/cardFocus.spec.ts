@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import fc from 'fast-check'
 import { alongToolbar, nearestThatWay, rovingCards } from '../cardFocus'
 import type { Direction } from '../cardFocus'
@@ -118,6 +118,20 @@ describe('rovingCards', () => {
         }
       }),
     )
+  })
+
+  it('asks for no list of all cards while the current one stays: of 5,000 that come some with each frame, all were looked through in each', () => {
+    const root = canvas()
+    rovingCards(root, 'b')
+    root.insertAdjacentHTML('beforeend', '<div class="canvas-card" data-id="c" tabindex="-1"><button>Open</button></div>')
+    const gone = document.createElement('div')
+    gone.innerHTML = '<div class="canvas-card" data-id="d" tabindex="0"></div>'
+    const lists = vi.spyOn(root, 'querySelectorAll')
+    expect(rovingCards(root, 'b', new Set([root.lastElementChild!, gone.firstElementChild!]))).toBe('b')
+    expect(lists).not.toHaveBeenCalled()
+    expect(tabs(root)).toEqual(['-1', '-1', '-1', '0', null, '-1', '-1', '-1'])
+    // One that is off the canvas again is none of its cards.
+    expect(gone.firstElementChild!.getAttribute('tabindex')).toBe('0')
   })
 
   it('takes the first card where the current one is gone', () => {

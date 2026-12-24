@@ -315,6 +315,32 @@ it('tells of what comes in pieces with the first and with the last, not with eac
   }
 })
 
+it('has what comes in pieces as large on the screen as the rest before it tells of it, and looks for it among what came alone', async () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  try {
+    const cards = (many: number) => Array.from({ length: many }, (_, at) => card(`c${at}`))
+    const opens = () => canvas!.findAll<HTMLElement>('.canvas-open').map(({ element }) => element.style.getPropertyValue('--zoom'))
+    const told: string[][] = []
+    canvas = mounted([card('c0')], { nodes: cards(200).map(({ thing }) => node(thing!)), onStands: () => told.push(opens()) })
+    canvas.vm.camera = { x: 0, y: 0, zoom: 0.5 }
+    await nextTick()
+    told.length = 0
+    ;(canvas.props('picture') as PagePicture).show({ title: '', credits: [], arrowheads: [], pieces: cards(200) })
+    await nextTick()
+    const lists = vi.spyOn(canvas.get('.canvas-running').element.nextElementSibling!, 'querySelectorAll')
+    while (opens().length < 200) {
+      vi.advanceTimersToNextFrame()
+      await nextTick()
+      expect(new Set(opens())).toEqual(new Set(['0.5']))
+    }
+    expect(lists).not.toHaveBeenCalled()
+    expect(told.length).toBeGreaterThan(1)
+    for (const each of told) expect(new Set(each)).toEqual(new Set(['0.5']))
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('says that places are to come until the last element of a large diagram stands, and nothing of it for a small one it is left for', async () => {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
   try {

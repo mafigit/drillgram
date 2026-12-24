@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import type { Download, Locator, Page } from '@playwright/test'
+import type { Download, ElementHandle, Locator, Page } from '@playwright/test'
 import { TODAYS_CANVAS, type CanvasParts } from '../support/canvas.ts'
 
 // Page object for the diagram editor, so journey tests read like the steps a user takes.
@@ -452,7 +452,21 @@ export class DiagramEditor {
 
   /** How much of a card is there to see, 0 to 1: one that steps back is pale, by a mark on it or, under a perspective, as it is painted. */
   async opacityOf(card: Locator): Promise<number> {
-    return (await this.drawn(card)).evaluate((element) => [element, ...element.querySelectorAll(':scope > [data-faded]')].reduce((seen, one) => seen * Number(getComputedStyle(one).opacity), 1))
+    return this.lookOf(await this.drawn(card), (drawn) => drawn.evaluate((element) => [element, ...element.querySelectorAll(':scope > [data-faded]')].reduce((seen, one) => seen * Number(getComputedStyle(one).opacity), 1)))
+  }
+
+  /**
+   * How a painted piece looks, asked in one go and of one that is in the page. The picture is the
+   * page's own until the core's has come, some 300 ms after the last touch; a card the two do not
+   * draw alike to the last bit is another element from then on. One taken out before it was asked
+   * has no look any more, and the one in its place is asked.
+   */
+  private async lookOf<T>(piece: Locator, ask: (piece: ElementHandle<Element>) => Promise<T>): Promise<T> {
+    for (;;) {
+      const element = (await piece.elementHandle())!
+      const look = await ask(element)
+      if (await element.evaluate((one) => one.isConnected)) return look
+    }
   }
 
   /** The line of a connector as it is drawn (`drawn`): its colour, its dashes. */
@@ -490,10 +504,11 @@ export class DiagramEditor {
     const lines = this.paints ? (await this.drawn(card)).locator('path:not([data-part], [data-part] *)') : card.getByTestId('card-shape').locator('path')
     // All at one moment: the view may still be on its way to a card just made. The outline's drawing
     // is as large as the card, the outline in it 98% of that; painted, there is the outline alone.
-    const look = await outline.evaluate((outline, { card, name, drawnAt }) => {
+    const from = { card: await card.elementHandle(), name: await this.nameOf(card).elementHandle(), drawnAt: this.paints ? 0.98 : 1 }
+    const look = await this.lookOf(outline, (drawn) => drawn.evaluate((outline, { card, name, drawnAt }) => {
       const [drawn, box] = [outline.getBoundingClientRect(), card!.getBoundingClientRect()]
       return { fits: Math.abs(drawn.width / drawnAt - box.width) <= 2 && Math.abs(drawn.height / drawnAt - box.height) <= 2, clear: name!.getBoundingClientRect().top - box.top }
-    }, { card: await card.elementHandle(), name: await this.nameOf(card).elementHandle(), drawnAt: this.paints ? 0.98 : 1 })
+    }, from))
     return { ...look, lines: await lines.count() }
   }
 
@@ -529,7 +544,7 @@ export class DiagramEditor {
 
   /** The colour of the ground a card's words stand on, as the page has it: of its rectangle, or of its outline. */
   async groundOf(card: Locator): Promise<string> {
-    if (this.paints) return (await this.drawn(card)).locator(OUTLINE).first().evaluate((ground) => getComputedStyle(ground).fill)
+    if (this.paints) return this.lookOf((await this.drawn(card)).locator(OUTLINE).first(), (ground) => ground.evaluate((element) => getComputedStyle(element).fill))
     const outline = card.getByTestId('card-shape').locator('path').first()
     if ((await outline.count()) > 0) return outline.evaluate((ground) => getComputedStyle(ground).fill)
     return this.shapeOf(card).evaluate((ground) => getComputedStyle(ground).backgroundColor)
@@ -543,12 +558,12 @@ export class DiagramEditor {
 
   /** The colour the words of a card are drawn in, by the words. */
   async inkOf(card: Locator, words: string): Promise<string> {
-    return (await this.wordsDrawn(card, words)).evaluate((text) => getComputedStyle(text)[text instanceof SVGElement ? 'fill' : 'color'])
+    return this.lookOf(await this.wordsDrawn(card, words), (drawn) => drawn.evaluate((text) => getComputedStyle(text)[text instanceof SVGElement ? 'fill' : 'color']))
   }
 
   /** The font family the words of a card are drawn in, by the words: the first of those named, without quotes. */
   async familyOf(card: Locator, words: string): Promise<string> {
-    const families = await (await this.wordsDrawn(card, words)).evaluate((text) => getComputedStyle(text).fontFamily)
+    const families = await this.lookOf(await this.wordsDrawn(card, words), (drawn) => drawn.evaluate((text) => getComputedStyle(text).fontFamily))
     return families.split(',')[0]!.replace(/["']/g, '').trim()
   }
 
@@ -617,13 +632,16 @@ export class DiagramEditor {
   /** The colour of the sign that opens a box, by its name. */
   async openSignInk(name: string): Promise<string> {
     if (!this.paints) return this.openButton(name).evaluate((sign) => getComputedStyle(sign).color)
-    return (await this.drawn(this.element(name))).locator('[data-part=open] g').first().evaluate((sign) => getComputedStyle(sign).stroke)
+    return this.lookOf((await this.drawn(this.element(name))).locator('[data-part=open] g').first(), (sign) => sign.evaluate((element) => getComputedStyle(element).stroke))
   }
 
   /** Where the sign that opens a box stands on the screen, by the box's name. */
   async openSignBox(name: string): Promise<{ x: number; y: number; width: number; height: number }> {
     const sign = this.paints ? (await this.drawn(this.element(name))).locator('[data-part=open] g').first() : this.openButton(name).locator('svg')
-    return (await sign.boundingBox())!
+    return this.lookOf(sign, (drawn) => drawn.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return { x, y, width, height }
+    }))
   }
 
   /** The round badge of a code element, with its letter. */
@@ -869,7 +887,7 @@ export class DiagramEditor {
    * what it is, the tops of its parts from above, the line under its name, its badge and its icon.
    */
   async codeCardLook(card: Locator) {
-    if (this.paints) return (await this.drawn(card)).evaluate((piece, outline) => {
+    if (this.paints) return this.lookOf(await this.drawn(card), (drawn) => drawn.evaluate((piece, outline) => {
       const at = (of: string) => piece.querySelector<SVGGraphicsElement>(of)!
       const box = (of: string) => at(of).getBoundingClientRect()
       const [ground, line, type] = [at(outline), at(':scope line'), [...piece.querySelectorAll('[data-part=type]')].map((one) => one.textContent).join('')]
@@ -885,7 +903,7 @@ export class DiagramEditor {
         icon: { underType: icon.top >= box('[data-part=type]').bottom - 1, inRow: Math.abs((icon.top + icon.bottom) / 2 - (round.top + round.bottom) / 2) <= 1, afterBadge: icon.left >= round.right },
         slanted: getComputedStyle(at('[data-part=title]')).fontStyle,
       }
-    }, OUTLINE)
+    }, OUTLINE))
     return this.shapeOf(card).evaluate((card, parts) => {
       const top = (el: Element | null) => el!.getBoundingClientRect().top
       const type = card.querySelector('[data-testid="card-type"]')!
@@ -1397,10 +1415,10 @@ export class DiagramEditor {
         return { line: line.borderTopColor, dashed: line.borderTopStyle === 'dashed', name: getComputedStyle(label.querySelector('strong')!).color, onGround: getComputedStyle(label).backgroundColor !== 'rgba(0, 0, 0, 0)' }
       })
     }
-    return (await this.drawn(frame)).evaluate((piece) => {
+    return this.lookOf(await this.drawn(frame), (drawn) => drawn.evaluate((piece) => {
       const [line, name] = [piece.querySelector('rect:not([data-part])')!, piece.querySelector('text[data-part=title]')!].map((one) => getComputedStyle(one))
       return { line: line!.stroke, dashed: line!.strokeDasharray !== 'none', name: name!.fill, onGround: piece.querySelector('rect[data-part=title]') !== null }
-    })
+    }))
   }
 
   /** The signs of UML on a card or a line, as they are drawn: a component's icon, an artifact's sheet, the ball and socket of an assembly. */
@@ -1545,11 +1563,11 @@ export class DiagramEditor {
     if (!this.paints) {
       return card.getByTestId('card-kind').evaluate((sign) => ({ ink: getComputedStyle(sign).color, ground: Number(/\/ ([\d.]+)\)$/.exec(getComputedStyle(sign).backgroundColor)?.[1]) }))
     }
-    return (await this.drawn(card)).locator('g[data-part=kind]').evaluate((sign) => {
+    return this.lookOf((await this.drawn(card)).locator('g[data-part=kind]'), (drawn) => drawn.evaluate((sign) => {
       const tile = getComputedStyle(sign.querySelector('rect')!)
       const ink = [...sign.querySelectorAll(':scope > :not(rect), :scope > :not(rect) *')].map((line) => getComputedStyle(line).stroke).find((stroke) => stroke !== 'none')!
       return { ink, ground: tile.fill === ink ? Number(tile.fillOpacity) : NaN }
-    })
+    }))
   }
 
   /** Words of a card that are too long for it end in "…" where they are cut. */
@@ -2447,11 +2465,11 @@ export class DiagramEditor {
 
   /** How much of a connector is seen as it is drawn: 1 all, 0 nothing, with what it stands in. */
   async seenOf(connector: Locator): Promise<number> {
-    return (await this.drawn(connector)).evaluate((element) => {
+    return this.lookOf(await this.drawn(connector), (drawn) => drawn.evaluate((element) => {
       let seen = 1
       for (let on: Element | null = element; on; on = on.parentElement) seen *= Number(getComputedStyle(on).opacity)
       return seen
-    })
+    }))
   }
 
   /** What undo, redo or Arrange just changed, in words (J125). */

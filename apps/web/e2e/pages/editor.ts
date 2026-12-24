@@ -469,6 +469,24 @@ export class DiagramEditor {
     }
   }
 
+  /**
+   * Every run of words on the canvas that paints its diagram, from back to front: what it says, where it
+   * starts or has its middle, px of the diagram, and how far off its width is as it is drawn from
+   * what the letters of its font add up to.
+   */
+  async writtenOnIt(): Promise<{ says: string; x: number; y: number; off: number }[]> {
+    return this.canvas.locator(this.parts.painting!).evaluate((painting) => {
+      const pen = document.createElement('canvas').getContext('2d')!
+      pen.textRendering = 'geometricPrecision'
+      return [...painting.querySelectorAll('text')].map((run) => {
+        const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(run)
+        pen.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`
+        const says = run.textContent
+        return { says, x: Number(run.getAttribute('x')), y: Number(run.getAttribute('y')), off: Math.round(Math.abs(run.getComputedTextLength() - pen.measureText(says).width) * 100) / 100 }
+      })
+    })
+  }
+
   /** The line of a connector as it is drawn (`drawn`): its colour, its dashes. */
   async drawnPath(connector: Locator): Promise<Locator> {
     return this.parts.painting === undefined ? this.pathOf(connector) : (await this.drawn(connector)).locator('> path').first()

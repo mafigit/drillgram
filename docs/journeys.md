@@ -6591,7 +6591,7 @@ that paints the diagram itself (#119).
 5. With a second person at the workspace, who has it open in a browser of theirs, move a card up.
 6. Lock the workspace and drag a card.
 7. On the canvas that paints the diagram: press Escape with a card in the hand. Before the core's part for a
-   canvas has come, draw a frame around two cards and move a card.
+   canvas has come, look at the diagram, draw a frame around two cards and move a card.
 8. In a workspace of three cards, two of them joined, move the third down and let it go with the hand on the
    toolbar; move it up again. Move the view with the hand over the toolbar.
 9. In a workspace of two cards, move the second under the first and let go. Take it, move it out and back, and
@@ -6607,7 +6607,8 @@ frame of the opened box reaches as far as the card in the hand. The move is one 
 history, is saved, and the other person sees the card where it was let go. A locked diagram moves as a
 whole. Escape puts the card back and nothing has happened. Before the core's part is there a frame selects its
 cards as always; a card says that it cannot be moved yet and stays under the hand's place, and as that
-part comes it does not jump. No words of the panels are selected by a hand that goes over them.
+part comes it does not jump, nor does any word on the diagram, each drawn as wide as it was measured. No
+words of the panels are selected by a hand that goes over them.
 A screen reader is told where a card was let go ('"Bank" moved down and left, below "Shop".'), or that it
 stayed where it was; not where an error card says why it stayed (J23).
 

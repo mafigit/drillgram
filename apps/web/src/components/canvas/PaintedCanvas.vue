@@ -122,6 +122,13 @@ function keepSoon(sameView: boolean) {
   else if (!kept.waits) kept.start(() => undefined, () => keep(true))
 }
 
+/** What the core's picture was kept of last. A drop has another workspace and other routes in one go, and each says so. */
+let keptOf: readonly unknown[] | undefined
+const seenNow = () => {
+  const { workspace, view, lens, notesHidden, routes, frameRoutes } = props.seen
+  return [inCore.value, workspace, view, lens, notesHidden, routes, frameRoutes, props.frozen ?? false, icons.value]
+}
+
 /** What the core has of a large diagram the page still draws. `news`: of the picture it keeps, while that is what is seen now. */
 let coming: { view?: CoreView; news?: PictureChanged } | undefined
 const keptIn = (view: CoreView) => view.keep(props.seen, props.frozen ?? false, icons.value)
@@ -141,7 +148,8 @@ function takeOver(place: CanvasPlace) {
 /** The core keeps the picture of what is seen now; one it could not keep before is tried again. */
 function keep(mayWait = false) {
   const { place } = props
-  if (!place) return kept.stop()
+  if (!place || (inCore.value && seenNow().every((one, at) => one === keptOf?.[at]))) return kept.stop()
+  keptOf = undefined
   asked(() => {
     const was = coming
     const view = inCore.value ?? was?.view ?? new CoreView(place)
@@ -150,6 +158,7 @@ function keep(mayWait = false) {
     coming = undefined
     picture.keptBy(place.core, was?.news ?? keptIn(view), mayWait)
     movable.value = true
+    keptOf = seenNow()
   })
   // Not before the canvas knows of the picture: in between it would say that nothing is to come.
   kept.stop()

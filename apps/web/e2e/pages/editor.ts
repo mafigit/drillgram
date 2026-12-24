@@ -597,6 +597,12 @@ export class DiagramEditor {
     return (await this.drawn(this.element(name))).locator('[data-part=open] g').first().evaluate((sign) => getComputedStyle(sign).stroke)
   }
 
+  /** Where the sign that opens a box stands on the screen, by the box's name. */
+  async openSignBox(name: string): Promise<{ x: number; y: number; width: number; height: number }> {
+    const sign = this.paints ? (await this.drawn(this.element(name))).locator('[data-part=open] g').first() : this.openButton(name).locator('svg')
+    return (await sign.boundingBox())!
+  }
+
   /** The round badge of a code element, with its letter. */
   async codeBadgeOf(card: Locator): Promise<Locator> {
     return this.paints ? (await this.drawn(card)).locator('text[data-part=icon]') : card.getByTestId('code-badge')

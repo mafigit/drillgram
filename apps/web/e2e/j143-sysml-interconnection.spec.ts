@@ -411,7 +411,7 @@ test('J143 A box that is no SysML element says its name above what it holds, bes
   await form.getByRole('textbox', { name: 'Title' }).fill(LONG)
   await form.getByRole('button', { name: 'Save' }).click()
   const long = (await editor.element(LONG).getByText(LONG, { exact: true }).boundingBox())!
-  const sign = (await editor.openButton(LONG).locator('svg').boundingBox())!
+  const sign = await editor.openSignBox(LONG)
   expect(sign.y + sign.height, 'on the line of the name').toBeGreaterThan(long.y)
   expect(long.x, 'the name beside the sign').toBeGreaterThanOrEqual(sign.x + sign.width)
   expect(consoleErrors).toEqual([])

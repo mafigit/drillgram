@@ -273,6 +273,9 @@ async function run(editor, cards) {
     found['select all in sight'].cards = await chosen()
     await step('select none', () => page.mouse.click(from.x, from.y))
     await step('arrange', () => page.getByRole('button', { name: 'Arrange', exact: true }).click())
+    // Each card back where it was: all that is painted is painted anew.
+    await step('undo arrange', () => page.keyboard.press('Control+z'), true)
+    await step('redo arrange', () => page.keyboard.press('Control+Shift+z'), true)
   }
   try {
     await Promise.race([steps(), crashed, new Promise((_, stop) => setTimeout(() => stop(new Error(`given up after ${(MOST * 4) / 60_000} min`)), MOST * 4).unref())])

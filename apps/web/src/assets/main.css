@@ -937,6 +937,20 @@
   &.is-port {
     z-index: 22;
   }
+
+  /* What both canvases put on a card stands from within its border, 1 px on Vue Flow's (ObjectNode.vue).
+     Here a card has none: it is painted. */
+  > :is(.decision-badge, .hint-mark, .agent-ring, .note-colours) {
+    margin: 1px;
+  }
+
+  > .card-tools {
+    margin-block: -1px;
+  }
+
+  &.is-sign > .card-tools {
+    margin: 1px 0 0 -1px;
+  }
 }
 
 /* The words are painted: these are said, and stand where they are painted. Not transparent alone: the

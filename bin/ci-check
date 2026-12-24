@@ -29,6 +29,9 @@
 # The image is built for the run and removed after it. With DRILLGRAM_CI_IMAGE set, the image
 # of that name is used and kept instead: `image` builds it, the other parts expect it there.
 # So several parts share one build (CI: a step builds, the next one checks).
+#
+# VITE_DISPLAY_CANVAS=0 in the environment plays every part on Vue Flow, for one release more
+# (context/operations.md, "Back to Vue Flow").
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -71,7 +74,7 @@ build() { bin/docker-build --network host -f apps/web/e2e/Dockerfile -t "$img" .
 results=test-results/ci-check
 inside() {
   local run="drillgram-ci-run-$$-$RANDOM" status=0
-  docker run --name "$run" --init --ipc=host --network none "$img" sh -ec "$1" || status=$?
+  docker run --name "$run" --init --ipc=host --network none -e VITE_DISPLAY_CANVAS "$img" sh -ec "$1" || status=$?
   if [ "$status" -ne 0 ]; then
     rm -rf "$results" && mkdir -p "$(dirname "$results")"
     # A run of all the projects keeps each failed one's results (Playwright empties them for the next).

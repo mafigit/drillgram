@@ -22,6 +22,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The way back to Vue Flow for one release: 0 as a variable of the repository, for all that is checked and shipped
+  # (context/operations.md, "Back to Vue Flow"). Not there, it is empty and says nothing.
+  VITE_DISPLAY_CANVAS: ${{ vars.VITE_DISPLAY_CANVAS }}
+
 jobs:
   ci-check:
     name: ${{ matrix.part }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}

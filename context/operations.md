@@ -223,9 +223,7 @@ with `index.html`.
   log goes on in it, and it moves what a hand has on the canvas. Until it is there, and where it does not come, a
   diagram is looked at, and a press that would move something says why it does not. It is in the offline copy
   (13.5 MB in all, 4.3 with gzip; 9.3 and 2.9 on Vue Flow).
-- **Back to Vue Flow** is `VITE_DISPLAY_CANVAS=0` in the environment of a build and no other change, for one
-  release more, as is `VITE_CORE_LOG=0`, which is on Vue Flow too: `VITE_DISPLAY_CANVAS=0 mise run cloudflare`, `docker build --build-arg VITE_DISPLAY_CANVAS=0 .`.
-  The logs are the same.
+- The canvas before this one is still there, for one release: "Back to Vue Flow" below.
 - What a first visit fetches, and when: `node apps/web/scripts/first-visit.mjs <folder of a build>…`.
 - A static host sees requests for files. The Cloudflare build also supports optional agent
   sharing, and shared sessions (J19): the browsers of a session meet at `/signal/<room>` of the
@@ -505,6 +503,26 @@ and for browsers that find no direct way (a firewall), what they say to each oth
 through the server's socket: plain over its TLS, a few kilobytes for each change and five
 pointer places a second at most for each pair. Who opens a socket must be signed in; `/mcp` takes
 the bearer token of a tab that shares, and nothing else. See `architecture.md` ("Server").
+
+## Back to Vue Flow
+
+The editor is on the canvas that paints its diagram itself since #119. Vue Flow, the canvas before it, stays in the
+source **for one release**; then it is removed, and this section, the project `vue-flow` and the word go with it.
+The word is `VITE_DISPLAY_CANVAS=0` in the environment of a build. No code changes, and the logs of the workspaces
+are the same on both, so one can go there and return.
+
+1. Play it first, on the state that is to go out: `VITE_DISPLAY_CANVAS=0 pnpm test:e2e --project=chromium`, whole. The
+   word plays any other project on Vue Flow as well (`webkit`, `tablet`, `phone`, `browser-only`), and so does
+   `VITE_DISPLAY_CANVAS=0 bin/ci-check <part>` in the check's container. On every push only `vue-flow` is played, in
+   Chromium, what a hand does with cards, lines, frames, notes and ports.
+2. Build with it: `VITE_DISPLAY_CANVAS=0 mise run cloudflare` for the site without a server,
+   `docker build --build-arg VITE_DISPLAY_CANVAS=0 .` for the image.
+3. Or have GitHub do both: set the variable `VITE_DISPLAY_CANVAS` of the repository to `0` (Settings, Secrets and
+   variables, Actions, Variables). From the next run on every part of CI is played on Vue Flow, and what it puts
+   on Cloudflare and releases for Kubernetes is built with it. Take the variable away to return.
+
+`VITE_CORE_LOG=0`, the log in TypeScript, is on Vue Flow too, as nothing could be moved on the other canvas without
+the core, and goes with it. The viewer is on Vue Flow whatever is said here.
 
 ## CI
 

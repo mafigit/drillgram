@@ -1065,6 +1065,33 @@ mod tests {
         }
     }
 
+    /// Who asks for the rooms far out has each card drawn at each step once, however often they
+    /// are asked for, and who does not ask pays nothing (#105).
+    #[test]
+    fn rooms_cost_a_card_once_and_who_does_not_ask_nothing() {
+        for systems in [12, 48] {
+            let of = json!({ "workspace": large(systems), "view": "root", "measure": "core" });
+            let handle = kept(of)["handle"].clone();
+            let work = |more: Value| {
+                let mut asks = json!({ "handle": handle });
+                let more = more.as_object().expect("what is asked").clone();
+                asks.as_object_mut().expect("a request").extend(more);
+                let mut answer = Value::Null;
+                let work = work_of(|| answer = asked(keep_json(&asks.to_string())));
+                assert!(answer["handle"].is_u64(), "{answer}");
+                work
+            };
+            let plain = work(json!({}));
+            let first = work(json!({ "rooms": true }));
+            let same = work(json!({ "rooms": true }));
+            // Eighteen ways: twelve steps, and six of them in halves. The labels are placed each time.
+            assert_eq!(first - same, 18 * systems, "of {systems} systems");
+            assert!(same > plain, "of {systems} systems");
+            assert_eq!(work(json!({})), plain);
+            free_json(&json!({ "handle": handle }).to_string());
+        }
+    }
+
     /// A pointer asks at every move: it looks at the lines about its point, not at all there are (#119).
     #[test]
     fn a_point_costs_the_lines_about_it() {

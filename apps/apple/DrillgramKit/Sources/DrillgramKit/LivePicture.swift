@@ -9,16 +9,24 @@ import Foundation
 extension Session {
   /// What became of the picture: the pieces that are no more, with the room they took, and those
   /// to be painted anew, from back to front (`was` the room taken before; `after` the piece right
-  /// under it). What is in neither is painted as it was, where it was.
+  /// under it; `room` all it paints at any zoom, where rooms were asked and that is more than
+  /// `box`). What is in neither is painted as it was, where it was. Asked with rooms, a piece whose
+  /// room alone is another is put too, its `box` its `was`.
   public struct PictureChange: Decodable, Sendable {
     public struct Gone: Decodable, Sendable { public let id: String; public let was: Box }
-    public struct Put: Decodable, Sendable { public let id: String; public let box: Box; public let was: Box?; public let after: String? }
+    public struct Put: Decodable, Sendable {
+      public let id: String; public let box: Box; public let room: Box?; public let was: Box?; public let after: String?
+      /// The room it takes at any zoom.
+      public var reach: CGRect { (room ?? box).cg }
+    }
     public let handle: Int
     public let title: String
     public let gone: [Gone]
     public let put: [Put]
     /// The view was another or none was kept: every piece is new.
     public var anew = false
+    /// Each piece's room was asked for (`rooms`): every piece put says it.
+    public var rooms = false
     enum CodingKeys: String, CodingKey { case handle, title, gone, put }
   }
 
@@ -68,7 +76,9 @@ extension Session {
   /// `icons`: the pictures the workspace's boxes may show; the core draws an icon only where it is
   /// told there is one, else a sign that it is gone (as the web's page tells it, `IconsKnown`).
   /// `workspace`: the session's as read already, else it is read here.
-  public func keepPicture(icons: Icons? = nil, in workspace: Workspace? = nil) throws -> PictureChange {
+  /// `rooms`: each piece's room at any zoom is asked for too, though never of a view kept anew: that
+  /// costs half a second on a thousand cards, so a view is painted first.
+  public func keepPicture(icons: Icons? = nil, in workspace: Workspace? = nil, rooms: Bool = false) throws -> PictureChange {
     let (view, json) = try state()
     if let icons { try give(icons.offered(for: try workspace ?? Workspace(json: json))) }
     var anew = false
@@ -78,10 +88,13 @@ extension Session {
     }
     var asked: [(String, Data)] = [("session", it.1)]
     if let kept = picture { asked.append(("handle", Data("\(kept.handle)".utf8))) }
+    let rooms = rooms && picture != nil
+    if rooms { asked.append(("rooms", Data("true".utf8))) }
     let answer = try Core.measured("picture_keep", asked, measure: Core.measuredWith(Faces.bundled))
     var change: PictureChange
     do { change = try JSONDecoder().decode(PictureChange.self, from: answer) } catch { throw CoreError(try Core.said(answer)) }
     change.anew = anew || picture == nil
+    change.rooms = rooms
     picture = (change.handle, view)
     return change
   }

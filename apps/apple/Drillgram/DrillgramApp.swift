@@ -888,8 +888,9 @@ struct WorkspaceScreen: View {
 
   /// The view as the core draws it through the reader's lens, laid out off the main thread; what
   /// was shown stays until then.
-  /// `zoom`: the canvas is at a level of detail its live picture lacks.
-  private func draw(_ id: String, of workspace: Workspace, through lens: Lens, hidden: Set<String>, inPlace: Bool = false, zoom: Double? = nil) {
+  /// `zoom`: the canvas is at a level of detail its live picture lacks. `rooms`: asked for again for
+  /// the rooms far out, once.
+  private func draw(_ id: String, of workspace: Workspace, through lens: Lens, hidden: Set<String>, inPlace: Bool = false, zoom: Double? = nil, rooms: Bool = false) {
     drawing += 1
     let asked = drawing
     // The canvas paints the picture the core keeps of the session's view (`LiveCanvas`), kept up on
@@ -914,6 +915,8 @@ struct WorkspaceScreen: View {
       }
       if Faces.bundled == nil { failed = "The app has lost its fonts: reinstall it to draw the diagram." }
       else if let why = drawn.failure { failed = "This view is not drawn yet: \(why)" }
+      // Painted, the view is asked for again with the room each piece takes far out; nothing moves.
+      else if live?.roomsSaid == false, !rooms { draw(id, of: workspace, through: lens, hidden: hidden, inPlace: true, rooms: true) }
     }
   }
 

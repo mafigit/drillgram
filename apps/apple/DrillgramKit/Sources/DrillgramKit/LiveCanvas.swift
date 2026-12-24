@@ -14,8 +14,18 @@ public final class LiveCanvas: @unchecked Sendable {
   public let near: [Session.Piece]?
   /// The same far out, as the core draws them there (its level `names`): the small print a bar.
   public let far: [Session.Piece]?
+  /// The room each piece takes, by its id: at any zoom where the core said it (`roomsSaid`), else
+  /// its box near. The same at either level, so that the canvas is one room from opening on.
+  public let rooms: [String: CGRect]
+  /// The core said each piece's room at any zoom: far out nothing paints past `bounds`.
+  public let roomsSaid: Bool
+  /// Each piece's box near, by its id, as the core puts it.
+  public let boxes: [String: CGRect]
   /// All the room the pieces paint, with a margin round it, in the view's pixels.
   public let bounds: CGRect
+  /// The boxes with the margin round them: what a fit shows, the same before the rooms and after,
+  /// inside `bounds`.
+  public let whole: CGRect
 
   /// The room left round the pieces, as the display list leaves it round a diagram.
   static let margin: CGFloat = 40
@@ -27,11 +37,37 @@ public final class LiveCanvas: @unchecked Sendable {
 
   public static func level(at zoom: Double) -> Level { zoom >= near ? .near : .far }
 
-  public init(near: [Session.Piece]?, far: [Session.Piece]?) {
+  /// `boxes` and `rooms`: each piece's box and room by its id; none, the box of each piece of the
+  /// level there is, all of it first.
+  public init(near: [Session.Piece]?, far: [Session.Piece]?, boxes: [String: CGRect]? = nil, rooms: [String: CGRect]? = nil, roomsSaid: Bool = false) {
     self.near = near
     self.far = far
-    let all = (near ?? far ?? []).reduce(CGRect.null) { $0.union($1.box) }
-    bounds = all.isNull ? .zero : all.insetBy(dx: -LiveCanvas.margin, dy: -LiveCanvas.margin)
+    let boxes = boxes ?? Dictionary((near ?? far ?? []).map { ($0.id, $0.box) }, uniquingKeysWith: { a, b in a.union(b) })
+    let rooms = rooms ?? boxes
+    self.boxes = boxes
+    self.rooms = rooms
+    self.roomsSaid = roomsSaid
+    func margined(_ all: [String: CGRect]) -> CGRect {
+      let all = all.values.reduce(CGRect.null) { $0.union($1) }
+      return all.isNull ? .zero : all.insetBy(dx: -LiveCanvas.margin, dy: -LiveCanvas.margin)
+    }
+    bounds = margined(rooms)
+    whole = margined(boxes)
+  }
+
+  /// Each piece's box or room after a change (`of`): those of the pieces gone go, those put are as
+  /// it says.
+  static func kept(_ was: [String: CGRect], after change: Session.PictureChange, of: (Session.PictureChange.Put) -> CGRect) -> [String: CGRect] {
+    var now = change.anew ? [:] : was
+    if !change.anew { for one in change.gone { now[one.id] = nil } }
+    for one in change.put { now[one.id] = of(one) }
+    return now
+  }
+
+  /// The scroll offset at `zoom` that keeps every point of the view where it is on the screen when
+  /// the canvas's room goes from `old` to `new`: the offset goes with the room's top left corner.
+  public static func offset(_ offset: CGPoint, zoom: CGFloat, from old: CGRect, to new: CGRect) -> CGPoint {
+    CGPoint(x: offset.x + (old.minX - new.minX) * zoom, y: offset.y + (old.minY - new.minY) * zoom)
   }
 
   public func has(_ level: Level) -> Bool { (level == .near ? near : far) != nil }
@@ -42,7 +78,9 @@ public final class LiveCanvas: @unchecked Sendable {
   /// The canvas after a change: `near` and `far` the pieces the core gave for `change.put` at each
   /// level this canvas has.
   public func applying(_ change: Session.PictureChange, near put: [Session.Piece], far farPut: [Session.Piece]) -> LiveCanvas {
-    LiveCanvas(near: near.map { LiveCanvas.applying(change, put, to: $0) }, far: far.map { LiveCanvas.applying(change, farPut, to: $0) })
+    LiveCanvas(near: near.map { LiveCanvas.applying(change, put, to: $0) }, far: far.map { LiveCanvas.applying(change, farPut, to: $0) },
+               boxes: LiveCanvas.kept(boxes, after: change) { $0.box.cg }, rooms: LiveCanvas.kept(rooms, after: change) { $0.reach },
+               roomsSaid: change.rooms || (roomsSaid && !change.anew))
   }
 
   static func applying(_ change: Session.PictureChange, _ put: [Session.Piece], to pieces: [Session.Piece]) -> [Session.Piece] {
@@ -88,8 +126,11 @@ extension Session {
   /// fitted in `fitting` (as `CanvasView.fit`: whole, at no more than 1×); `zoom` asks for the one
   /// of that zoom besides those kept. `workspace`: the session's as read already, for the icons its
   /// boxes show.
+  ///
+  /// Each piece's room at any zoom (`rooms`) is asked for each time but when the view is kept anew:
+  /// a view opened is painted first and then asked for again (`roomsSaid`).
   public func liveCanvas(in workspace: Workspace? = nil, fitting room: CGSize? = nil, zoom: Double? = nil, faces: Faces? = Faces.bundled, icons: Icons? = Icons.bundled) throws -> (view: String, canvas: LiveCanvas) {
-    let change = try keepPicture(icons: icons, in: workspace)
+    let change = try keepPicture(icons: icons, in: workspace, rooms: true)
     let view = picture?.view ?? ""
     let before = change.anew ? nil : canvas
     var levels = Set<LiveCanvas.Level>()
@@ -118,7 +159,10 @@ extension Session {
       }
       if level == .near { near = made } else { far = made }
     }
-    canvas = LiveCanvas(near: near, far: far)
+    // A picture kept without a canvas: the boxes and rooms of the pieces as decoded, then as put.
+    let was = before ?? LiveCanvas(near: near, far: far)
+    let boxes = LiveCanvas.kept(was.boxes, after: change) { $0.box.cg }, rooms = LiveCanvas.kept(was.rooms, after: change) { $0.reach }
+    canvas = LiveCanvas(near: near, far: far, boxes: boxes, rooms: rooms, roomsSaid: change.rooms || before?.roomsSaid == true)
     return (view, canvas!)
   }
 }

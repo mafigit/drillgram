@@ -65,6 +65,12 @@ public struct Scene: Sendable {
   public let cards: [Card]
   public let lines: [Line]
   public let bounds: CGRect
+  /// What a fit shows: the cards and lines with the margin round them, though far out a name may
+  /// stand past them (`LiveCanvas.whole`); inside `bounds`.
+  public var whole: CGRect {
+    guard let live, !live.whole.isEmpty, bounds.contains(live.whole) else { return bounds }
+    return live.whole
+  }
   /// The box the view looks into, for a view inside one.
   public let scope: String?
   /// The frame round the parts of the box a view looks into, as the core's scene draws it.

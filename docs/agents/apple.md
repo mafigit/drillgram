@@ -315,7 +315,14 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   stands on the white `tile {pad, r}` the core gives it in the dark. Borders, shadows (a card's, a
   note's sheets) and their opacities are the picture's; the app draws none of its own. The canvas's
   room is the pieces' with 40 px round it: no view title and no key, which stand outside the
-  picture (the bar names the view, the Key panel holds the key). The display list stays for Share
+  picture (the bar names the view, the Key panel holds the key). Each piece's room is the box the
+  core puts it in, the same at either level; far out a name stands past its frame and a chip past
+  its card, so a view painted once is kept again with `rooms` (`picture_keep`), and every keep
+  after: each piece then takes the room it needs at any zoom (`LiveCanvas.rooms`, `roomsSaid`). The
+  canvas grows by that answer without a move on the screen (`LiveCanvas.offset`, `CanvasView.update`
+  fits nothing again then). A fit shows the boxes alone (`LiveCanvas.whole`, `Scene.whole`), so it is
+  the same before the rooms come and after: fitted to the rooms the Overview was smaller, its lines
+  too thin to press (ReadThroughJourney). The display list stays for Share
   (PNG, PDF), the key's signs, and the canvas where the live picture fails. `LiveCanvasTests`
   check a canvas kept up change by change against one drawn anew.
 - Presses and holds on the live picture (#105, part 3): what a tap, a double tap or the start of a

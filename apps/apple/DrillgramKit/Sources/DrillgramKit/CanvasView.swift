@@ -233,20 +233,23 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     askLevel()
   }
 
-  /// The whole view in sight, as the web's fit does: from its top left, at no more than 1×.
+  /// The whole view in sight, as the web's fit does: from its top left, at no more than 1×. Its
+  /// cards and lines, that is (`Scene.whole`): the room a name takes far out is the canvas's, not
+  /// the fit's, so that a fit is the same before the rooms come and after.
   public func fit(animated: Bool) {
     guard bounds.width > 0, scene.bounds.width > 0 else { return }
     fittedAt = bounds.size
-    let free = room
-    let fit = min(free.width / scene.bounds.width, free.height / scene.bounds.height, 1)
+    let free = room, whole = scene.whole
+    let fit = min(free.width / whole.width, free.height / whole.height, 1)
     scroll.minimumZoomScale = min(fit, 0.05)
     let place = {
       self.scroll.zoomScale = fit
       // In the middle of the room it has; from its top left, for the offset of the view before
       // would push this one aside.
-      let size = self.content.frame.size
-      self.scroll.contentInset = UIEdgeInsets(top: free.minY + max(0, (free.height - size.height) / 2), left: free.minX + max(0, (free.width - size.width) / 2), bottom: 0, right: 0)
-      self.scroll.contentOffset = CGPoint(x: -self.scroll.contentInset.left, y: -self.scroll.contentInset.top)
+      let size = CGSize(width: whole.width * fit, height: whole.height * fit)
+      let inset = UIEdgeInsets(top: free.minY + max(0, (free.height - size.height) / 2), left: free.minX + max(0, (free.width - size.width) / 2), bottom: 0, right: 0)
+      self.scroll.contentInset = inset
+      self.scroll.contentOffset = CGPoint(x: (whole.minX - self.scene.bounds.minX) * fit - inset.left, y: (whole.minY - self.scene.bounds.minY) * fit - inset.top)
     }
     defer { askLevel() }
     guard animated else { place(); thicken(); return }
@@ -302,7 +305,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     let w = bounds.width, h = bounds.height
     let sides = [CGRect(x: 0, y: 0, width: panel.minX, height: h), CGRect(x: panel.maxX, y: 0, width: w - panel.maxX, height: h),
                  CGRect(x: 0, y: 0, width: w, height: panel.minY), CGRect(x: 0, y: panel.maxY, width: w, height: h - panel.maxY)]
-    let zoom = { (r: CGRect) in min(r.width / self.scene.bounds.width, r.height / self.scene.bounds.height) }
+    let zoom = { (r: CGRect) in min(r.width / self.scene.whole.width, r.height / self.scene.whole.height) }
     return sides.filter { $0.width > 40 && $0.height > 40 }.max { zoom($0) < zoom($1) } ?? bounds
   }
 
@@ -527,14 +530,17 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   /// The same view after a change (#105, stage 4.4): drawn anew where it stood, at the same zoom,
   /// what is selected kept where the new scene still has it. A view fitted and untouched since is
-  /// fitted again. The picture of the old one fades over the new while its tiles come.
+  /// fitted again, but for the answer that first says the rooms far out: then nothing moves. The
+  /// picture of the old one fades over the new while its tiles come.
   public func update(_ new: Scene) {
-    guard window != nil, bounds.width > 0, scene.bounds.width > 0 else { scene = new; return }
+    // Not fitted yet: the layout fits the new one.
+    guard window != nil, bounds.width > 0, scene.bounds.width > 0, fitted else { scene = new; return }
     finishDrill()
     let kept = selected.flatMap { new.has($0) ? $0 : nil }
     let zoom = scroll.zoomScale, offset = scroll.contentOffset, least = scroll.minimumZoomScale
-    let shift = CGPoint(x: (new.bounds.minX - scene.bounds.minX) * zoom, y: (new.bounds.minY - scene.bounds.minY) * zoom)
-    let refit = fittedAt != nil
+    let held = LiveCanvas.offset(offset, zoom: zoom, from: scene.bounds, to: new.bounds)
+    let rooms = new.live?.roomsSaid == true && scene.live?.roomsSaid != true
+    let refit = fittedAt != nil && !rooms
     let old = stage.snapshotView(afterScreenUpdates: false)
     scene = new
     if !refit {
@@ -542,7 +548,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       scroll.minimumZoomScale = min(least, zoom)
       scroll.zoomScale = zoom
       centre()
-      scroll.contentOffset = CGPoint(x: offset.x + shift.x, y: offset.y + shift.y)
+      scroll.contentOffset = held
+      // The new tiles at the zoom kept: a line's element 44 points on the screen, not at 1×.
+      thicken()
     }
     layoutIfNeeded()
     // Said after this pass: SwiftUI asks for this update, and a state is not to change inside it.

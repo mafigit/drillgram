@@ -209,7 +209,8 @@ test('J9 Far out, a view with room for its line labels draws them, at 10 px of t
   // Far apart: a label two or three times its size has room between them. On a tablet, where
   // the cards come in at the top and the minimap stands to the right, below.
   if (hasTouch) await editor.fingerDrag('Warehouse', { x: 0, y: 400 })
-  else await editor.move('Warehouse', { x: 360, y: 0 })
+  // Let go of inside the page: held by its edge the view goes along with the card, the further the longer that takes.
+  else await editor.move('Warehouse', { x: 340, y: 0 }, { x: 0.1, y: 0.5 })
   // Both in sight, to draw the line between them.
   await editor.fitToScreen()
   await editor.connect('Online Shop', 'Warehouse', 'Sends orders to')
@@ -218,8 +219,12 @@ test('J9 Far out, a view with room for its line labels draws them, at 10 px of t
   const zoom = () => editor.zoom()
   // Out below 0.4, where today's label waits on a touch screen too.
   await editor.clickCanvas()
-  for (let out = 0; out < 6; out++) await page.getByRole('button', { name: 'Zoom out' }).click()
-  await expect.poll(zoom).toBeLessThan(0.4)
+  // Step by step, as how large both are shown at first is the screen's; below 0.294 the labels wait (J130).
+  while ((await zoom()) >= 0.4) {
+    const before = await zoom()
+    await page.getByRole('button', { name: 'Zoom out' }).click()
+    await expect.poll(zoom).toBeLessThan(before)
+  }
   await expect(label).toBeVisible()
   // Its letters on the screen: the size of its font, as large as the diagram is drawn there.
   const onScreen = () => editor.labelSizeOf(editor.relationship('Sends orders to'))

@@ -699,8 +699,8 @@ Test: `apps/web/e2e/j9-pan-and-zoom.spec.ts`
    Integration Platform", "Fit to screen", point at its name; then select "Web Shop".
 9. On a 1440×900 screen: load the example and "Fit to screen".
 10. In a fresh app: add the software systems "Online Shop" and "Warehouse", move "Warehouse" well
-    away (to the right; on a tablet, down), connect them ("Sends orders to") and zoom out six
-    steps, below 0.4.
+    away (to the right; on a tablet, down), connect them ("Sends orders to") and zoom out step by
+    step until below 0.4.
 11. On a touch screen: put two fingers on exactly one point and move them together, then pinch.
 
 Expected: zooming makes the element larger, panning moves it (two fingers in one point too, which

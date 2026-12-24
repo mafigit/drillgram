@@ -5,6 +5,7 @@ import type { Piece } from '../../scene/picture'
 import type { SceneInput } from '../../scene/scene'
 import type { LineDropped, PictureHit } from '@drillgram/core'
 import type { CanvasPlace } from '../../lib/onCanvas'
+import type { Waits } from './inPieces'
 import type { ConnectionEdge, ObjectNode } from './types'
 
 // How the editor (DiagramEditor.vue) and the canvas it stands on speak to each other (#119): one way
@@ -115,6 +116,8 @@ export interface CanvasTold {
   drawn: [made: LineDropped]
   /** A press that does more than select (`CanvasPick`). Where each leads is the editor's to say. */
   pick: [on: CanvasPick]
+  /** What of all the editor gave it is still to be drawn (inPieces.ts). Vue Flow alone tells this. */
+  waits: [what: Waits]
   /** Where the one card in the hand would land; none: none is held any more, or several. The lines are laid for there. */
   lands: [card: Placed | undefined]
   /** The canvas moved cards that were in a hand, or they stayed: where they stood before. The editor says it (movedWords.ts). */

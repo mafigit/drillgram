@@ -255,6 +255,7 @@ import type { Floating } from './canvas/floating'
 import { cardFormRoom, floatingPanels } from './canvas/formPlace'
 import { barTakesRow, placeBar, placeInRow, toolbarLeft } from './canvas/barPlace'
 import { minimapOf } from './canvas/camera'
+import type { Waits } from './canvas/inPieces'
 import { labelBoxesOf } from './canvas/labelBoxes'
 import { focusOf, leavingWith as leavingWithOf, movingWith } from './canvas/selectionFocus'
 import type { Box } from './canvas/geometry'
@@ -2893,6 +2894,23 @@ const { laid: frameLaidInBackground, laying: layingFrameLines } = useLaying(() =
  */
 const linesToCome = computed(() => layingLines.value || layingFrameLines.value || (layoutEngineOnItsWay.value && links.value.length + frameLinks.value.length > 0))
 
+/** What the canvas has still to draw of what it was given (canvas/inPieces.ts). */
+const canvasWaits = ref<Waits>('nothing')
+/**
+ * Whether lines that were to come are still to be drawn, for who measures them in the page: that they are
+ * laid is known before the page is drawn anew, and many are drawn in pieces. Cards and lines that a step of
+ * the history moves are no such: a press then is answered at once.
+ */
+const linesToBeDrawn = ref(true)
+watch(
+  [linesToCome, canvasWaits],
+  ([toCome, waits]) => {
+    if (toCome) linesToBeDrawn.value = true
+    else if (waits !== 'places') linesToBeDrawn.value = false
+  },
+  { immediate: true, flush: 'post' },
+)
+
 /** Once they are, for what shows how they run (an export); false where another view was opened before. */
 async function linesLaid(): Promise<boolean> {
   const on = viewId.value
@@ -3550,8 +3568,9 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     }
     // Its first place beside the card waits for the lines (laid in the worker on a big diagram, or by
     // an engine still loading): the labels of the card's lines, which it keeps clear of, move when
-    // they come, and the bar with them, and the tour's card beside it (J63). Once placed, it follows the card.
-    if (selectionBarStyle.value.visibility === 'hidden' && linesToCome.value) return
+    // they come, and the bar with them, and the tour's card beside it (J63). They are measured in the page: it
+    // waits until they are drawn there, all of them (J154). Once placed, it follows the card.
+    if (selectionBarStyle.value.visibility === 'hidden' && (linesToCome.value || linesToBeDrawn.value)) return
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
     const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }
@@ -4721,7 +4740,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         ]"
         role="application"
         aria-label="Diagram canvas"
-        :aria-busy="arranging !== undefined || travelling || linesToCome"
+        :aria-busy="arranging !== undefined || travelling || linesToCome || canvasWaits !== 'nothing'"
         @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
         @pointerdown.capture="onCanvasPointerDown"
         @pointerover="onCanvasPointerOver"
@@ -4744,6 +4763,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :max-zoom="MAX_ZOOM"
           @connect="onConnect"
           @drawn="onDrawn"
+          @waits="(what: Waits) => (canvasWaits = what)"
           @moved="sayMoved"
           @line="onLine"
           @frame="selectGroup"

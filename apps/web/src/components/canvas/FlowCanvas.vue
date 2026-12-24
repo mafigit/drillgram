@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { markRaw, toRef } from 'vue'
+import { computed, markRaw, toRef, watch } from 'vue'
 import { Background, EdgeLabelRenderer, VueFlow, setupVueFlow, storeToRefs, useVueFlowStore } from '@xyflow/vue'
 import type { Connection, EdgeChange, NodeDragEvent, NodeMouseEvent } from '@xyflow/vue'
+import { sameData } from '../../lib/sameData'
 import { SNAP_GRID } from '../../session/places'
 import ConnectionEdge from './ConnectionEdge.vue'
 import FlowCard from './FlowCard.vue'
@@ -9,7 +10,7 @@ import { ALSO_SELECT, CARD_KEYS } from './editorCanvas'
 import type { CanvasGiven, CanvasTold } from './editorCanvas'
 import { useInPieces } from './inPieces'
 import { provideCards } from './surface'
-import type { ObjectNode as Card } from './types'
+import type { ConnectionEdge as Line, ObjectNode as Card } from './types'
 
 // Vue Flow as a canvas of the editor's (editorCanvas.ts, #119): it owns pan, zoom, selection and
 // dragging, and draws cards and lines as components of ours. What it does not know of a diagram,
@@ -23,18 +24,29 @@ const edgeTypes = { connection: markRaw(ConnectionEdge) }
 
 setupVueFlow()
 const { transform, dimensions } = storeToRefs(useVueFlowStore())
-/** Whether one of these places of a card is in sight. */
+/** Whether some of the room all these cards take together is in sight. */
 function inSight(...cards: Card[]) {
   const [x, y, zoom] = transform.value
   const { width: wide, height: high } = dimensions.value
-  return cards.some(({ position, width, height }) => {
-    const [left, top] = [position.x * zoom + x, position.y * zoom + y]
-    return left < wide && top < high && left + Number(width) * zoom > 0 && top + Number(height) * zoom > 0
-  })
+  const [left, top] = [Math.min(...cards.map(({ position }) => position.x)), Math.min(...cards.map(({ position }) => position.y))]
+  const [right, bottom] = [Math.max(...cards.map(({ position, width }) => position.x + Number(width))), Math.max(...cards.map(({ position, height }) => position.y + Number(height)))]
+  return cards.length > 0 && left * zoom + x < wide && top * zoom + y < high && right * zoom + x > 0 && bottom * zoom + y > 0
 }
+const byId = computed(() => new Map(props.nodes.map((card) => [card.id, card])))
 provideCards(toRef(props, 'nodes'))
-const cards = useInPieces(() => props.nodes, inSight)
-const lines = useInPieces(() => props.edges, () => true)
+const cards = useInPieces(() => props.nodes, {
+  inSight: (card, was) => inSight(card) || inSight(was),
+  moved: ({ position: { x, y }, width, height }: Card, was) => x !== was.position.x || y !== was.position.y || width !== was.width || height !== was.height,
+})
+const lines = useInPieces(() => props.edges, {
+  // Between its two cards: one that is led around others is a little outside at most.
+  inSight: ({ source, target }: Line) => inSight(...[source, target].flatMap((id) => byId.value.get(id) ?? [])),
+  // By what they say: lines that are laid anew where they were are other objects.
+  moved: ({ data }: Line, was) => !sameData([data?.route, data?.labelAt], [was.data?.route, was.data?.labelAt]),
+  // Those of a card that is selected or let go light up, or no longer, and all others fade.
+  pressed: ({ data, selected }, was) => data?.flowing !== was.data?.flowing || selected !== was.selected,
+})
+watch([cards.waits, lines.waits], (all) => emit('waits', all.includes('places') ? 'places' : all.includes('some') ? 'some' : 'nothing'), { flush: 'sync' })
 
 /** What the canvas says of its cards, a selection or a drag: a card that waits to be drawn keeps the state it is to have. */
 function onCards(now: Card[]) {

@@ -5,7 +5,7 @@ import { facesUsed, nearestWeight, parseFaces } from '../fonts'
 import type { PageFace } from '../fonts'
 import { MONO, SANS } from '../../scene/text'
 import type { DisplayItem, DisplayList } from '../../scene/display'
-import { EXACT_FONT, LABEL_FONT } from '../../components/canvas/labelSize'
+import { LABEL_FONT } from '../../components/canvas/labelSize'
 import { boundaryNameBox, groupNameBox } from '../../components/canvas/frameNames'
 
 // The page draws with the fonts the core measures with (#118): its stylesheet declares the core's
@@ -55,7 +55,6 @@ describe("the page's fonts", () => {
 describe('what the canvas measures', () => {
   it("is measured in the families the page draws with: a line's label, and the names on frames", () => {
     expect(LABEL_FONT.endsWith(` ${SANS}`)).toBe(true)
-    expect(EXACT_FONT.endsWith(` ${SANS}`)).toBe(true)
     const fonts: string[] = []
     const measure = (text: string, font: string) => {
       fonts.push(font)

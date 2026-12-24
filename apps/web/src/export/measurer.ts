@@ -20,10 +20,15 @@ export function facesReady(texts: string): boolean {
   return FONTS.every((font) => document.fonts.check(font, sample))
 }
 
-/** Measures in the page's fonts as they are now: only where the faces are ready is it what is drawn. */
+/**
+ * Measures in the page's fonts as they are now: only where the faces are ready is it what is drawn.
+ * To a part of a pixel, as the core does: Chromium on Linux by default fits every letter to whole
+ * ones, 7 px off on a line of a card's text, and the canvas's painting (main.css) does not either.
+ */
 export function measureNow(): Measure {
   const context = document.createElement('canvas').getContext('2d')
   if (!context) return (text, font) => text.length * (Number(/(\d+)px/.exec(font)?.[1] ?? 12) * 0.6)
+  context.textRendering = 'geometricPrecision'
   return (text, font) => {
     context.font = font
     return context.measureText(text).width

@@ -472,8 +472,10 @@
 
 /* The line under a word of it is 1 px, as in the page, where an SVG has it a tenth of the letters'
    size. A link's stands 2 px lower in the page (`.card-text a`): Chromium takes no
-   `text-underline-offset` in an SVG. */
+   `text-underline-offset` in an SVG. Its letters are as wide as they were measured
+   (export/measurer.ts), not fitted to whole pixels. */
 .display-canvas text {
+  text-rendering: geometricPrecision;
   text-decoration-thickness: 1px;
 }
 
@@ -1260,11 +1262,12 @@ ul.canvas-words {
   z-index: 1001;
 }
 
-/* Far out, a label's glyphs as wide at any zoom as labelSize.ts measures them: the browser
-   fitted them to the pixels of the size they were drawn at, and a label grown far out was up to
+/* A label's glyphs as wide at any zoom as labelSize.ts measures them: Chromium
+   on Linux fits them to the pixels of the size they are drawn at, and a label grown far out was up to
    3% wider or narrower than the place found for it, a few px further off its line than it was
    put (#79). So are the labels of the lines to the opened box's frame. */
-.is-far-labels :is(.vue-flow__edge-text, .boundary-label) {
+.vue-flow__edge-text,
+.boundary-label {
   text-rendering: geometricPrecision;
 }
 

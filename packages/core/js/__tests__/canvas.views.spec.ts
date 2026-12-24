@@ -14,7 +14,7 @@ import type { Flowing, Situation } from './canvasWorld'
 import { clientCounting, coreMeasured, referenceInput, referenceMeasure } from './coreMeasure'
 import { below, printed } from './sideBySide'
 
-// A label drawn larger is as wide as its text at ten times its size (`exactLabelSize`): here the
+// A label drawn larger is as wide as its text (`exactLabelSize`): here the
 // core's own width, which is not rounded either.
 const widths = vi.hoisted(() => ({ of: (_: string): number => 0 }))
 vi.mock('../../../../apps/web/src/components/canvas/labelSize', async (original) => ({ ...(await original<object>()), exactLabelSize: (text: string) => ({ width: widths.of(text) + 12, height: 22 }) }))

@@ -32,7 +32,11 @@ if (typeof document !== 'undefined' && document.fonts) {
 }
 
 function measure(text: string, font: string): number {
-  context ??= document.createElement('canvas').getContext('2d')
+  if (context === undefined) {
+    context = document.createElement('canvas').getContext('2d')
+    // To a part of a pixel, as the core does (export/measurer.ts).
+    if (context) context.textRendering = 'geometricPrecision'
+  }
   // Without a canvas: a little more than the average letter of the app's font at 12 px.
   if (!context) return (text.length * 7 * Number(/(\d+(?:\.\d+)?)px/.exec(font)?.[1] ?? 12)) / 12
   context.font = font
@@ -67,14 +71,11 @@ export function labelSize(text: string): { width: number; height: number } {
   return labelBox(textWidth(text, LABEL_FONT))
 }
 
-/** The font of connection labels ten times as large: measured so, a text's width is not rounded to the pixels of 12 px. */
-export const EXACT_FONT = `500 120px ${SANS}`
-
 /**
  * The box a connection label takes drawn larger far out (farLabels.ts), its glyphs as wide as at
- * any size (main.css `text-rendering: geometricPrecision`): its text measured at ten times its
- * size. At 12 px Chromium rounds each glyph, 5 px too wide on a label of 35 letters (#79).
+ * any size (main.css `text-rendering: geometricPrecision`): its text's own width, not rounded up to
+ * a whole pixel, which would grow with it (#79).
  */
 export function exactLabelSize(text: string): { width: number; height: number } {
-  return { width: textWidth(text, EXACT_FONT) / 10 + 2 * PADDING.x, height: LINE_HEIGHT + 2 * PADDING.y }
+  return { width: textWidth(text, LABEL_FONT) + 2 * PADDING.x, height: LINE_HEIGHT + 2 * PADDING.y }
 }

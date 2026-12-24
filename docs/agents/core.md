@@ -856,7 +856,11 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   the families `SANS` and `MONO` name, at each role's size), every role at every weight alike
   (within 0.006 px, 2026-12-21), and in the core's own instances at ten times the size. Canvas
   and the probe use `geometricPrecision`: by default Chromium on Linux fits glyph advances to
-  whole pixels. Before #118 the page drew with the variable woff2, which both browsers on Linux
+  whole pixels. So do the app's own measures (`measureNow` of export/measurer.ts, `textWidth` of
+  labelSize.ts) and the letters the canvas paints (main.css `.display-canvas text`): the page's picture
+  of a view is then the core's to the last bit, and nothing moves as the core's takes its place (over
+  the examples' 18 views no piece of 405 is another in Chromium or WebKit; before, on Linux, all 405
+  were in Chromium, by up to 3.4 px). Before #118 the page drew with the variable woff2, which both browsers on Linux
   take at 500 and 600 with advances rounded to whole font units (up to 1.16 px over 80 letters):
   it was held at 400 and in Geist Mono only. Since slice 3c of #119 also every kind of card
   against apps/web's cardRoom.ts itself (`cardProbe.ts`: cardRoom.ts and main.css built by

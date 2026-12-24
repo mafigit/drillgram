@@ -10,6 +10,12 @@ import type { Piece } from '../../scene/picture'
 
 /** So many are made in one piece; where no more are new, nothing waits. */
 export const IN_ONE_GO = 60
+/**
+ * So many as the canvas is opened: no hand is at it yet. Each piece has the page look through all that
+ * stands, and with 1,000 cards and their lines 60 a piece had the last card there a second later than all
+ * in one go; so many do not hold the page longer than that did.
+ */
+export const AS_IT_OPENS = 360
 
 /** Whether what stood is best thrown away together, with what it stands in: there was much of it, and most of it goes. */
 export function mostGo(stood: ReadonlySet<string>, now: readonly { id: string }[]): boolean {
@@ -25,6 +31,8 @@ export class Standing {
   /** Another number is another sheet: what stood on the one before is thrown away with it. */
   readonly sheet = shallowRef(0)
   private all: readonly Piece[] = []
+  /** Until all of the first picture stands. */
+  private opening = true
   /** What waits, the nearest first. */
   private waiting: string[] = []
   private frame?: number
@@ -73,7 +81,7 @@ export class Standing {
   }
 
   private next(): void {
-    this.waiting.splice(0, IN_ONE_GO)
+    this.waiting.splice(0, this.opening ? AS_IT_OPENS : IN_ONE_GO)
     this.stand()
   }
 
@@ -85,6 +93,7 @@ export class Standing {
     else {
       this.stop()
       this.busy.value = false
+      if (this.all.length > 0) this.opening = false
     }
   }
 }

@@ -1003,17 +1003,35 @@ mod tests {
                 { "id": "inside", "scope": "shop", "connections": [], "positions": { "web": at, "pay": { "x": 400, "y": 0 } } },
             ],
         });
-        let answer = |ask: fn(&str) -> String, input: Value| -> Value { serde_json::from_str(&ask(&input.to_string())).expect("JSON") };
+        let answer = |ask: fn(&str) -> String, input: Value| -> Value {
+            serde_json::from_str(&ask(&input.to_string())).expect("JSON")
+        };
         let handle = answer(open_json, json!({ "base": base }))["handle"].clone();
         let why = |view: &str, cards: Value| -> Value {
             answer(set_json, json!({ "handle": handle, "view": view }));
-            answer(look_json, json!({ "handle": handle, "do": "select", "cards": cards }));
+            answer(
+                look_json,
+                json!({ "handle": handle, "do": "select", "cards": cards }),
+            );
             answer(look_json, json!({ "handle": handle, "do": "acts" }))["noGroup"].clone()
         };
-        assert_eq!(why("root", json!([])), "Select the cards to put in a frame first");
-        assert_eq!(why("root", json!(["note"])), "A sticky note stands in no frame.");
-        assert_eq!(why("root", json!(["note", "shop"])), Value::Null, "Shop can be grouped");
-        assert_eq!(why("inside", json!(["pay"])), "Cards outside the frame are grouped on a diagram they are on, not here.");
+        assert_eq!(
+            why("root", json!([])),
+            "Select the cards to put in a frame first"
+        );
+        assert_eq!(
+            why("root", json!(["note"])),
+            "A sticky note stands in no frame."
+        );
+        assert_eq!(
+            why("root", json!(["note", "shop"])),
+            Value::Null,
+            "Shop can be grouped"
+        );
+        assert_eq!(
+            why("inside", json!(["pay"])),
+            "Cards outside the frame are grouped on a diagram they are on, not here."
+        );
         assert_eq!(why("inside", json!(["web"])), Value::Null);
         free_json(&json!({ "handle": handle }).to_string());
     }

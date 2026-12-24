@@ -99,15 +99,87 @@ import Testing
     let wall = try await Session.open(Core.loadExample())
     let large = try await wall.liveCanvas(fitting: CGSize(width: 6000, height: 4000), faces: faces, icons: library).canvas
     #expect(large.has(.near) && !large.has(.far))
+    #expect(!small.roomsSaid && !large.roomsSaid, "a view opened is painted before its rooms are asked")
     #expect(small.bounds == large.bounds, "the same room at either level")
+    // Asked again, each says the room its pieces take at any zoom: still the same at either level,
+    // and far out every piece in it.
+    let smallRooms = try await phone.liveCanvas(faces: faces, icons: library).canvas
+    let largeRooms = try await wall.liveCanvas(faces: faces, icons: library).canvas
+    #expect(smallRooms.roomsSaid && largeRooms.roomsSaid)
+    #expect(smallRooms.bounds == largeRooms.bounds, "the same room at either level")
+    #expect(smallRooms.whole == small.whole && largeRooms.whole == large.whole && small.whole == large.whole, "a fit the same")
+    let room = smallRooms.bounds.insetBy(dx: LiveCanvas.margin, dy: LiveCanvas.margin)
+    for piece in smallRooms.far ?? [] { #expect(room.contains(piece.box), "far out \(piece.id) at \(piece.box) lies in the room \(room)") }
     let both = try await phone.liveCanvas(zoom: 1, faces: faces, icons: library).canvas
     #expect(both.has(.near) && both.has(.far))
+    #expect(both.bounds == smallRooms.bounds)
+    for piece in both.near ?? [] { #expect(room.contains(piece.box), "near \(piece.id) lies in the room") }
     _ = try await phone.change("edit_box", Arguments(["box_id": "Customer", "name": "Shopper"]))
     let kept = try await phone.liveCanvas(faces: faces, icons: library).canvas
     let anew = try await fresh(phone)
     #expect(kept.near?.map(\.id) == anew.near?.map(\.id))
     #expect(kept.far?.map(\.id) == anew.far?.map(\.id))
     #expect(kept.near?.contains { $0.name == "Shopper" } == true && kept.far?.contains { $0.name == "Shopper" } == true)
+  }
+
+  /// The room each piece takes at any zoom, kept up change by change, is the room a picture kept
+  /// anew says of it: where only a piece's room is another (a frame's name where a card comes over
+  /// it), the core puts it too.
+  @Test func keptUpTheRoomsAreThoseSaidAnew() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let other = try await Session.open(Core.loadExample())
+    _ = try await session.liveCanvas(faces: faces, icons: library)
+    var kept = try await session.liveCanvas(faces: faces, icons: library).canvas
+    #expect(kept.roomsSaid)
+    let changes: [(String, [String: Any])] = [
+      ("edit_box", ["box_id": "Customer", "name": "Shopper with a much longer name than before"]),
+      ("move_boxes", ["moves": [["box_id": "AdNetwork", "x": 40, "y": 40]]]),
+      ("group_boxes", ["box_ids": ["Customer", "SupportAgent"], "name": "Front"]),
+      ("add_box", ["name": "Gift Cards", "kind": "softwareSystem"]),
+      ("delete_boxes", ["box_ids": ["TaxService"]]),
+    ]
+    for (tool, arguments) in changes {
+      _ = try await session.change(tool, Arguments(arguments))
+      _ = try await other.change(tool, Arguments(arguments))
+      kept = try await session.liveCanvas(faces: faces, icons: library).canvas
+      await other.freePicture()
+      _ = try await other.liveCanvas(faces: faces, icons: library)
+      let anew = try await other.liveCanvas(faces: faces, icons: library).canvas
+      #expect(kept.rooms == anew.rooms, "after \(tool): each piece's room")
+      #expect(kept.boxes == anew.boxes && kept.whole == anew.whole, "after \(tool): each piece's box")
+      #expect(kept.bounds == anew.bounds, "after \(tool)")
+      #expect(kept.roomsSaid && anew.roomsSaid)
+    }
+  }
+
+  /// When the rooms far out come and the canvas grows, nothing on the screen moves: the scroll
+  /// offset goes with the room's corner, at any zoom.
+  @Test func nothingMovesWhenTheRoomGrows() async throws {
+    let session = try await Session.open(Core.loadExample())
+    let first = try await session.liveCanvas(fitting: CGSize(width: 390, height: 600), faces: faces, icons: library).canvas
+    let second = try await session.liveCanvas(faces: faces, icons: library).canvas
+    #expect(second.bounds.contains(first.bounds))
+    #expect(second.bounds != first.bounds, "far out a name stands past its frame")
+    // A fit shows the cards and lines, the same before the rooms and after; the room is more.
+    #expect(second.whole == first.whole)
+    #expect(first.whole == first.bounds && second.bounds.contains(second.whole))
+    func onScreen(_ point: CGPoint, in room: CGRect, zoom: CGFloat, offset: CGPoint) -> CGPoint {
+      CGPoint(x: (point.x - room.minX) * zoom - offset.x, y: (point.y - room.minY) * zoom - offset.y)
+    }
+    for zoom in [0.07, 0.25, 0.4, 1, 3] as [CGFloat] {
+      for offset in [CGPoint(x: -20, y: -60), .zero, CGPoint(x: 333, y: 41.5)] {
+        // The room the core says, and one grown up and left besides, where the corner moves.
+        for grown in [second.bounds, first.bounds.insetBy(dx: -100, dy: -50)] {
+          let held = LiveCanvas.offset(offset, zoom: zoom, from: first.bounds, to: grown)
+          for piece in first.pieces {
+            let at = CGPoint(x: piece.box.midX, y: piece.box.midY)
+            let before = onScreen(at, in: first.bounds, zoom: zoom, offset: offset)
+            let after = onScreen(at, in: grown, zoom: zoom, offset: held)
+            #expect(abs(before.x - after.x) < 0.001 && abs(before.y - after.y) < 0.001, "\(piece.id) at \(zoom)×: \(before) then \(after)")
+          }
+        }
+      }
+    }
   }
 
   /// The pieces that paint in a part of the view, from back to front: a tile paints only those.

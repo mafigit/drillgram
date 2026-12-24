@@ -26,6 +26,20 @@ import Testing
     #expect(customer.type == "Person")
   }
 
+  /// A card's text as the canvas reads it, for VoiceOver: its Markdown's lines without their marks
+  /// (the core's `plain_lines`), none where it has no description.
+  @Test func aCardsTextIsItsDescriptionReadWithoutItsMarks() throws {
+    let marked = try Workspace(json: Data(#"""
+    {"model":{"objects":[
+      {"id":"Shop","kind":"softwareSystem","name":"Shop","description":"## Prices\n\n**Fast** and [cheap](https://example.org)\n\n- one\n- [ ] two"},
+      {"id":"Bank","kind":"softwareSystem","name":"Bank"}],"connections":[]},
+     "views":[{"id":"landscape","positions":{"Shop":{"x":40,"y":40},"Bank":{"x":400,"y":40}},"connections":[]}]}
+    """#.utf8))
+    let scene = Scene(workspace: marked, view: "landscape", faces: nil)
+    #expect(scene.cards.first { $0.id == "Shop" }?.text == "Prices\nFast and cheap\none\n☐ two")
+    #expect(scene.cards.first { $0.id == "Bank" }?.text == nil)
+  }
+
   @Test func aViewShowsItsLinesBetweenTheCardsTheyJoin() throws {
     let scene = Scene(workspace: workspace, view: "landscape")
     let line = try #require(scene.lines.first { $0.id == "c1" })

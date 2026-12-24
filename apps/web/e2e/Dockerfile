@@ -31,9 +31,11 @@ COPY packages/core/fonts fonts
 # The cases the server's check of icons shares, which the core's must answer alike.
 COPY apps/server/internal/icons/testdata/svg.json /src/apps/server/internal/icons/testdata/
 # The builds packages/core/bin/build makes: the small one, a canvas's, the full one.
-RUN cargo test --locked && cargo test --locked --no-default-features
+# What the tests compiled is 3 GB, and the builds below use none of it: it stays out of the layer, which a
+# cache keeps for every change of the core (GitHub's: 0.8 GB each of its 10).
+RUN cargo test --locked && cargo test --locked --no-default-features && rm -rf target
 COPY packages/core/bin/build bin/
-RUN bin/build
+RUN bin/build && rm -rf target
 RUN cargo metadata --format-version 1 --locked --offline > /core-crates.json
 
 # The server: its format, `go vet` and its tests against a PostgreSQL of its own, then the

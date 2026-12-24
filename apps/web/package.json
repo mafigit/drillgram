@@ -31,7 +31,6 @@
     "@modelcontextprotocol/server": "2.4.0",
     "@tailwindcss/vite": "^4.3.5",
     "@vueuse/core": "^15.0.0",
-    "@xyflow/vue": "^2.0.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "markdown-it": "^15.0.3",

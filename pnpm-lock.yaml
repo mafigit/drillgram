@@ -45,9 +45,6 @@ importers:
       '@vueuse/core':
         specifier: ^15.0.0
         version: 15.0.0(vue@3.5.44(typescript@6.0.3))
-      '@xyflow/vue':
-        specifier: ^2.0.3
-        version: 2.0.3(@vue/reactivity@3.5.44)(vue@3.5.44(typescript@6.0.3))
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -241,6 +238,9 @@ importers:
       '@types/node':
         specifier: ^24.13.4
         version: 24.19.2
+      '@xyflow/system':
+        specifier: 1.0.1
+        version: 1.0.1
       fast-check:
         specifier: ^4.10.3
         version: 4.10.3
@@ -2165,12 +2165,6 @@ packages:
   '@xyflow/system@1.0.1':
     resolution: {integrity: sha512-0vMyv9EbnV9lNe15USaIbBxJVuLF2awbzZNT+foIOd59Mpc2rw04oaozoms1TaSetTa376aHl7mJ/YNKqIoqJA==}
     engines: {node: '>=20'}
-
-  '@xyflow/vue@2.0.3':
-    resolution: {integrity: sha512-kkIgLB+ihI2UTibtbPhhnjP1Bai6bcGk+a055cX9u+2wREnqnOrdx2pvLHXPojdC4p8QqL1R7gKmFJiI6QHy6g==}
-    peerDependencies:
-      '@vue/reactivity': ^3.5.27
-      vue: ^3.5.27
 
   abbrev@5.0.0:
     resolution: {integrity: sha512-/XrFJgzQQQHpti1raDJC6m4ws6aNktmjBlhk8Fdlk7LwCEuDoieEJJY9OFHjfiFJFFRM2tK+Ky/IsfbbmlMu1w==}
@@ -5890,13 +5884,6 @@ snapshots:
       d3-interpolate: 3.0.2
       d3-selection: 3.0.1
       d3-zoom: 3.0.1(patch_hash=c5879162a9818a8c7691f4b099a7dce644f1e3eda2038a0fc0b40ec9dfd16ede)
-
-  '@xyflow/vue@2.0.3(@vue/reactivity@3.5.44)(vue@3.5.44(typescript@6.0.3))':
-    dependencies:
-      '@vue/reactivity': 3.5.44
-      '@vueuse/core': 14.4.0(vue@3.5.44(typescript@6.0.3))
-      '@xyflow/system': 1.0.1
-      vue: 3.5.44(typescript@6.0.3)
 
   abbrev@5.0.0: {}
 

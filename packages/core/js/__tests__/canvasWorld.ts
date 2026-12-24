@@ -85,8 +85,7 @@ export interface Flowing {
   zoomed(camera: Camera, canvas: CanvasSize, limits: { min: number; max: number }, o: { to?: number; by?: number; at?: CanvasPoint }): Camera
 }
 export async function vueFlow(): Promise<Flowing> {
-  const ofVue = createRequire(createRequire(new URL('../../../../apps/web/package.json', import.meta.url)).resolve('@xyflow/vue'))
-  const system = ofVue.resolve('@xyflow/system')
+  const system = createRequire(import.meta.url).resolve('@xyflow/system')
   const ofSystem = createRequire(system)
   const { zoom, ZoomTransform } = (await import(ofSystem.resolve('d3-zoom'))) as { zoom: () => Zoomer; ZoomTransform: new (k: number, x: number, y: number) => { k: number; x: number; y: number } }
   const { select } = (await import(ofSystem.resolve('d3-selection'))) as { select: (on: unknown) => unknown }

@@ -7,6 +7,7 @@ import type { Workspace } from '@drillgram/model'
 import type { SceneInput } from '../../../../apps/web/src/scene/scene'
 import { MONO, SANS } from '../../../../apps/web/src/scene/text'
 import { LABEL_FONT, labelBox } from '../../../../apps/web/src/components/canvas/labelSize'
+import type { Measure } from '../../../../apps/web/src/components/canvas/frameNames'
 import type { CardText } from '../../../../apps/web/src/components/canvas/cardRoom'
 import type { ClientMeasure, Core, TextRole } from '../index'
 
@@ -56,6 +57,9 @@ export function referenceMeasure(core: Core, measured: CoreMeasured, client: Cli
     return width
   }
 }
+
+/** How wide the name of a frame around cards is, and what it is under it (frameNames.ts), by the core. */
+export const nameWidthOf = (core: Core, client: ClientMeasure): Measure => (text, font) => core.text.width(font.startsWith('600') ? 'groupName' : 'inside', text, client)
 
 /** The reference's scene input with the core's widths: a label boxed as labelSize.ts boxes it. */
 export function referenceInput(ws: Workspace, measure: (text: string, font: string) => number, more: Partial<SceneInput> = {}, routes: Record<string, RouteGiven> = {}): SceneInput {

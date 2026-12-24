@@ -458,6 +458,22 @@ for (const on of LOOKED_AT) {
       expect(seen.length).toBeLessThan(8)
     })
 
+    test('J192 The name of a frame at the top is clear of the title, drawn larger far out', async ({ page, consoleErrors }) => {
+      // A phone, held in the hand: there the title and its tabs stand over most of the width.
+      await page.setViewportSize({ width: 393, height: 750 })
+      // All of it is shown, and a part.
+      for (const [rows, columns] of [[5, 2], [9, 2]] as const) {
+        const file = JSON.parse(largeDiagram(rows, columns)) as { workspace: { views: { groups: object[] }[] } }
+        Object.assign(file.workspace.views[0]!.groups[0]!, { type: 'Availability zone' })
+        const viewer = await open(page, on, JSON.stringify(file))
+        const words = page.getByTestId('painting').locator('text').filter({ hasText: /^First row$|^\[Availability zone\]$/ })
+        await expect(words).toHaveCount(2)
+        await expect.poll(async () => viewer.outOfSight(await words.all(), { title: viewer.titleRow }), { message: `${rows} times ${columns} cards` }).toEqual([])
+        await expect(viewer.titleRow).toBeVisible()
+      }
+      expect(consoleErrors).toEqual([])
+    })
+
     test('J192 A large diagram is read near and seen as a whole from afar', async ({ page, consoleErrors, hasTouch }) => {
       const viewer = await open(page, on, largeDiagram(12, 20))
       const name = (row: number, column: number) => viewer.canvas.getByText(cardAt(row, column), { exact: true }).first()

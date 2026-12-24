@@ -161,6 +161,11 @@ export class Rules {
     const some = <T>(value: T, chance: number) => (random() < chance ? value : undefined)
     const boxes = s.cards.map((card) => card.box)
     const near = (px: number, by: number) => Math.round((px + (random() - 0.5) * by) * 4) / 4
+    // Of a stream of their own: what the others draw stays as it was before the fit knew of names.
+    const named = drawnFor(`names on frames ${canvas.width} ${s.scene ?? s.name}`)
+    // Around the topmost card, its line 40 px over it, as the frame of a group is.
+    const first = boxes.length > 0 && named() < 0.7 ? boxes.reduce((top, box) => (box.y < top.y ? box : top)) : undefined
+    const onTop = first ? [{ x: first.x - 14, y: first.y - 40, width: first.width + 28, height: first.height + 54 }] : []
     return {
       framed: random() < 0.3,
       corner: some({ width: near(260, 200), height: near(180, 160) }, 0.4),
@@ -174,6 +179,7 @@ export class Rules {
       top: random() < 0.3,
       focus: random() < 0.7 ? s.cards.filter((card) => card.first).map((card) => card.box) : some(boxes.filter(() => random() < 0.2), 0.5),
       frames: some(s.frames, 0.7),
+      names: named() < 0.8 ? [...s.frames, ...onTop].map((frame) => ({ frame, wide: 20 + named() * 180, high: oneOf(named, [19, 26, 31.5]) })) : undefined,
     }
   }
 

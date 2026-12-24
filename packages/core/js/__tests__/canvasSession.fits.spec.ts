@@ -3,7 +3,7 @@
 import { expect, it } from 'vitest'
 import { CANVASES, corpusViews, seeded } from './canvasWorld'
 import { fitOf, partsOf } from './lookModel'
-import { client, core, labelSize, looked, roomOf, routesOf, text } from './lookWorld'
+import { client, core, labelSize, looked, nameWidth, roomOf, routesOf, text } from './lookWorld'
 import { below, counted, printed } from './sideBySide'
 import type { Counts } from './sideBySide'
 
@@ -26,7 +26,7 @@ it('fits every view of the scene corpus as the web shows it when it opens', asyn
       const from = performance.now()
       const answer = looked(core.sessions.look(handle, { do: 'fit', canvas, room }, client.measure))
       slowest = Math.max(slowest, performance.now() - from)
-      const { x, y, zoom, whole } = fitOf(parts, canvas, room)
+      const { x, y, zoom, whole } = fitOf(parts, canvas, room, nameWidth)
       counted(counts, 'fits')
       counted(counts, whole ? 'all of it' : 'a part')
       for (const what of ['sequence', 'interaction', 'timing', 'frame', 'enclosure'] as const) if (parts[what]) counted(counts, what)

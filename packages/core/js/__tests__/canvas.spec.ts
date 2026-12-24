@@ -45,7 +45,7 @@ const DIAGRAMS = Number(process.env.CANVAS_SEEDS ?? 1_500)
 /** What of the reference no diagram reaches, and why. */
 const NEVER = [
   // Placed again at the zoom a place was found at, it has the same candidates: there is one.
-  'fit.ts placeWhole: ?? at',
+  'fit.ts placeAll: ?? at',
   // `placeAt` asks for the stretch about a place no range blocks, and about the middle of that stretch.
   'fit.ts stretch: return undefined;',
   'fit.ts placeAt: : best.x',

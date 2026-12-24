@@ -8,6 +8,7 @@ import { beforeAll, expect } from 'vitest'
 import { isPort, isStickyNote } from '@drillgram/model'
 import type { Workspace } from '@drillgram/model'
 import { labelBox } from '../../../../apps/web/src/components/canvas/labelSize'
+import type { Measure } from '../../../../apps/web/src/components/canvas/frameNames'
 import { linesOfView } from '../../../../apps/web/src/scene/lines'
 import { loadLayoutEngine } from '../../../layout/js/index'
 import type { LayoutEngine } from '../../../layout/js/index'
@@ -16,7 +17,7 @@ import type { Core, LookStep, SessionLook, SessionRoom } from '../index'
 import { numberOf } from './byName'
 import { CANVASES, corpusViews, oneOf, seeded, vueFlow } from './canvasWorld'
 import type { Flowing, Random } from './canvasWorld'
-import { clientCounting, coreMeasured } from './coreMeasure'
+import { clientCounting, coreMeasured, nameWidthOf } from './coreMeasure'
 import type { RouteGiven } from './coreMeasure'
 import { LookModel, textOf } from './lookModel'
 import { below, counted, printed } from './sideBySide'
@@ -27,6 +28,7 @@ export let engine: LayoutEngine
 export let flow: Flowing
 export let client: ReturnType<typeof clientCounting>
 export let labelSize: (text: string) => { width: number; height: number }
+export let nameWidth: Measure
 beforeAll(async () => {
   core = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
   engine = await loadLayoutEngine(await readFile(new URL('../../../layout/pkg/tidy_layout.wasm', import.meta.url)))
@@ -38,6 +40,7 @@ beforeAll(async () => {
     if (!size) known.set(text, (size = labelBox(core.text.width('label', text, client.measure))))
     return size
   }
+  nameWidth = nameWidthOf(core, client.measure)
 })
 
 export const looked = (answer: SessionLook | { unported: string }): SessionLook => {
@@ -186,7 +189,7 @@ function runOf(world: World, counts: Counts, said: string[], { random, steps, be
   const handle = sessions.open({ base: world.workspace })
   if (typeof handle !== 'number') throw new Error(`${world.name}: ${JSON.stringify(handle)}`)
   sessions.set(handle, { view: world.view })
-  const model = new LookModel({ ...sessions.shown(handle), view: 'landscape' }, labelSize, flow, engine)
+  const model = new LookModel({ ...sessions.shown(handle), view: 'landscape' }, labelSize, nameWidth, flow, engine)
   model.settle(sessions.shown(handle))
   const did: unknown[] = []
   const wrong = (what: string) => void (said.length < 5 && said.push(`${world.name}: ${what}\n  after ${text(did.slice(-6)).slice(0, 1500)}`))

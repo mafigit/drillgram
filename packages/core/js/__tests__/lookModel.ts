@@ -12,6 +12,8 @@ import type { Fits } from '../../../../apps/web/src/components/canvas/cardResize
 import { deletionOf, deletionTitle, removalOf } from '../../../../apps/web/src/components/canvas/deletion'
 import { SAID } from '../../../../apps/web/src/components/canvas/fit'
 import type { FitRoom } from '../../../../apps/web/src/components/canvas/fit'
+import { namedFrame } from '../../../../apps/web/src/components/canvas/frameNames'
+import type { Measure } from '../../../../apps/web/src/components/canvas/frameNames'
 import { keyPressed } from '../../../../apps/web/src/components/canvas/keys'
 import { labelBoxesOf } from '../../../../apps/web/src/components/canvas/labelBoxes'
 import { focusOf, leavingWith, movingWith } from '../../../../apps/web/src/components/canvas/selectionFocus'
@@ -58,9 +60,10 @@ type Parts = ReturnType<typeof partsOf>
 const drawnAtOwnSize = ({ view, interaction, timing, sequence }: Parts) => Boolean(view.flow || isCommunicationView(view) || interaction || timing || sequence)
 
 /** `fit` of CanvasControls.vue. */
-export function fitOf(parts: Parts, canvas: CanvasSize, room: SessionRoom) {
+export function fitOf(parts: Parts, canvas: CanvasSize, room: SessionRoom, nameWidth: Measure) {
   const first = parts.cards.map(({ data }) => (data.kind === 'person' && !data.uml) || (data.opens === true && (data.parts ?? 0) > 0))
-  const all: FitRoom = { said: SAID, ...room, framed: false, top: interactionNotation(parts.view) === 'umlSequence', focus: parts.boxes.filter((_, at) => first[at]), frames: parts.frames }
+  const names = parts.groups.map((group) => namedFrame(group, { name: group.name, type: group.type, icon: group.style?.icon !== undefined }, nameWidth))
+  const all: FitRoom = { said: SAID, ...room, framed: false, top: interactionNotation(parts.view) === 'umlSequence', focus: parts.boxes.filter((_, at) => first[at]), frames: parts.frames, names }
   return viewShowing({ cards: parts.boxes, canvas, room: all, frames: parts.frames, labels: parts.labels, drawnAt: () => drawnAtOwnSize(parts) })
 }
 
@@ -83,6 +86,7 @@ export class LookModel {
   constructor(
     private shown: Shown,
     private readonly labelSize: LabelSize,
+    private readonly nameWidth: Measure,
     private readonly flow: Flowing,
     private readonly engine?: LayoutEngine,
   ) {
@@ -149,7 +153,7 @@ export class LookModel {
   }
 
   private fit(parts: Parts, canvas: CanvasSize, room: SessionRoom): void {
-    const view = fitOf(parts, canvas, room)
+    const view = fitOf(parts, canvas, room, this.nameWidth)
     this.move(view)
     this.whole = view.whole || this.allInSight(parts, canvas, this.corner(parts, canvas, room))
   }

@@ -6622,6 +6622,8 @@ Played in the viewer (J80), and in a locked workspace of the editor but for step
     the right arrow.
 16. Open a file with a system that has a decision, a state machine's start and a decision of an activity.
     Select each.
+17. On a phone, open a file with ten cards in two columns, the first row in a frame that says what it is, and
+    one with 18 cards.
 
 Expected: the whole diagram is shown, every name on the screen. The view goes with the hand to the
 pixel, whether it starts on the canvas or on a card; the wheel moves it half as far as it turns, and
@@ -6654,6 +6656,8 @@ figure has "Convert to Drillgram shape" under it, which is off where nothing can
 of a decision, a card's tools and the marks on it stand near it. The
 command scrolls with the arrow keys, and is seen as it scrolls (in Chromium, the one browser that
 brings the keyboard to what scrolls); left, it begins at its start again.
+Far out a frame's name goes up past its frame (J136): that of a frame at the top stands clear of the title,
+where all is shown and where a part is.
 
 ## J193 Moving cards on a diagram
 

@@ -11,7 +11,7 @@ import type { CanvasBox, CanvasPoint, CardsDropped, CardsHeld, LookStep } from '
 import { CANVASES } from './canvasWorld'
 import { coreFitting } from './coreMeasure'
 import { LookModel } from './lookModel'
-import { client, core, engine, flow, labelSize, looked, text } from './lookWorld'
+import { client, core, engine, flow, labelSize, looked, nameWidth, text } from './lookWorld'
 
 describe('a card pulled and let go in a session (#119, J68)', () => {
   it('is one change, size and place, and nothing before its text was measured', () => {
@@ -199,7 +199,7 @@ describe('cards dragged and let go in a session (#119, J23, J26, J27)', () => {
   it('moves the view with two fingers in one point and keeps its zoom, as the page does', () => {
     const { sessions } = core
     const handle = sessionOf({ A: { x: 0, y: 0 } })
-    const model = new LookModel(sessions.shown(handle), labelSize, flow, engine)
+    const model = new LookModel(sessions.shown(handle), labelSize, nameWidth, flow, engine)
     model.settle(sessions.shown(handle))
     const look = (step: LookStep) => {
       const answer = looked(sessions.look(handle, step, client.measure))
@@ -231,7 +231,7 @@ describe('cards dragged and let go in a session (#119, J23, J26, J27)', () => {
   /** A drag in a session and by the web's rules, which must say the same. */
   function besideTheWeb(handle: number, card: string, by: CanvasPoint): CardsHeld {
     const { sessions } = core
-    const model = new LookModel(sessions.shown(handle), labelSize, flow, engine)
+    const model = new LookModel(sessions.shown(handle), labelSize, nameWidth, flow, engine)
     model.settle(sessions.shown(handle))
     const from = { x: 0, y: 0 }
     const held = model.grab(card, from)!
@@ -325,7 +325,7 @@ describe('a port on the frame of the opened box, in a session (#119, J109)', () 
     sessions.set(handle, { view: 'inside-Checkout', lens: { focus: [], hidden: ['t1'] } })
     const shown = sessions.shown(handle)
     expect(shown.hidden).toEqual(['Engine'])
-    const model = new LookModel(shown, labelSize, flow, engine)
+    const model = new LookModel(shown, labelSize, nameWidth, flow, engine)
     model.settle(shown)
     const port = model.parts().cards.find((card) => card.id === 'orders')!.position
     expect(port.x).toBeLessThan(400)

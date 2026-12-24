@@ -19,7 +19,7 @@ import { drawnFor } from './byName'
 import type { Random } from './byName'
 import { oneOf, vueFlow } from './canvasWorld'
 import type { Flowing } from './canvasWorld'
-import { clientCounting, coreMeasured } from './coreMeasure'
+import { clientCounting, coreMeasured, nameWidthOf } from './coreMeasure'
 import { groupWorld } from './groupWorld'
 import { LookModel } from './lookModel'
 import { below, counted } from './sideBySide'
@@ -91,7 +91,7 @@ describe('a card dragged on a view full of frames (#119)', () => {
       const handle = core.sessions.open({ base: workspace })
       if (typeof handle !== 'number') throw new Error(`${name}: ${JSON.stringify(handle)}`)
       core.sessions.set(handle, { view })
-      const model = new LookModel(core.sessions.shown(handle), labelSize, flow, engine)
+      const model = new LookModel(core.sessions.shown(handle), labelSize, nameWidthOf(core, measure), flow, engine)
       model.settle(core.sessions.shown(handle))
       const { cards, boxes } = model.parts()
       for (let i = 0; i < 5 && wrong.length < 5; i++) {

@@ -3,6 +3,8 @@ import fc from 'fast-check'
 import { FRAME } from '@drillgram/model'
 import { READABLE_ZOOM, SAID, placeFit } from '../fit'
 import type { Fit, FitRoom } from '../fit'
+import { grownIn } from '../frameNames'
+import type { NamedFrame } from '../frameNames'
 import type { Box } from '../geometry'
 
 const CANVAS = { width: 1280, height: 752 }
@@ -379,5 +381,57 @@ describe('a fit of a large diagram', () => {
     } finally {
       measured.mockRestore()
     }
+  })
+})
+
+describe('the name of a frame at the top (J136)', () => {
+  const PHONE = { width: 393, height: 669 }
+  const TITLE = 56
+  /** A column of cards, the first `framed` of them in a frame with a name that is high far out: with what it is, 31.5 px at its own size. */
+  const column = (many: number, at = 0) => {
+    const cards = Array.from({ length: many }, (_, i) => card(0, i * 240))
+    const frame = { x: -14, y: at * 240 - 40, width: 248, height: 164 }
+    return { cards, frame, name: { frame, wide: 80, high: 31.5 } }
+  }
+  const topOf = (name: NamedFrame, view: Fit) => grownIn(name, view.zoom)!.y * view.zoom + view.y
+
+  it('is clear of the title where the whole is shown, as large as that leaves it', () => {
+    const { cards, frame, name } = column(5)
+    const bare = placeFit(cards, PHONE, {}, [frame])
+    const view = placeFit(cards, PHONE, { names: [name] }, [frame])
+    // Drawn larger far out it goes up past its frame's line, which stood at the title's room.
+    expect([bare.whole, topOf(name, bare) < TITLE - 10]).toEqual([true, true])
+    expect(view.whole).toBe(true)
+    expect(topOf(name, view)).toBeGreaterThanOrEqual(TITLE - 1e-6)
+    expect(view.zoom).toBeGreaterThan(bare.zoom * 0.95)
+    for (const box of shown(cards, view)) expect(inRoom(box, PHONE, 130)).toBe(true)
+  })
+
+  it('is clear of the title where a part is shown: a row at the bottom may go for it, but no card is cut and none of a given focus goes', () => {
+    const { cards, frame, name } = column(9)
+    const [bare, view] = [{}, { names: [name] }].map((room) => placeFit(cards, PHONE, { ...room, frames: [frame] }, [frame]))
+    expect([bare!.whole, topOf(name, bare!) < TITLE]).toEqual([false, true])
+    expect(topOf(name, view!)).toBeGreaterThanOrEqual(TITLE - 1e-6)
+    expect([view!.x, view!.zoom]).toEqual([bare!.x, bare!.zoom])
+    const seen = (view: Fit) => shown(cards, view).filter((box) => inRoom(box, PHONE, 130)).length
+    expect(seen(view!)).toBeGreaterThanOrEqual(seen(bare!) - 1)
+    // The canvas's edge under the toolbar cuts none (#82).
+    expect(shown(cards, view!).filter((box) => box.y < PHONE.height - 130 && cut(box, PHONE))).toEqual([])
+    const focus = [cards[seen(bare!) - 1]!]
+    expect(shown(focus, placeFit(cards, PHONE, { names: [name], focus, frames: [frame] }, [frame])).every((box) => inRoom(box, PHONE, 130))).toBe(true)
+  })
+
+  it('moves no picture whose frame is not at its top, nor one where the name is clear of the title already', () => {
+    for (const { cards, frame, name } of [column(5, 1), column(9, 2), column(1)]) {
+      expect(placeFit(cards, PHONE, { names: [name], frames: [frame] }, [frame])).toEqual(placeFit(cards, PHONE, { frames: [frame] }, [frame]))
+    }
+  })
+
+  it('is no reason to show a part where all cards fit', () => {
+    const cards = [card(0, 0), card(0, 1215)]
+    const frame = { x: -14, y: -40, width: 248, height: 164 }
+    const bare = placeFit(cards, PHONE, {}, [frame])
+    expect([bare.whole, bare.zoom < READABLE_ZOOM * 1.02]).toEqual([true, true])
+    expect(placeFit(cards, PHONE, { names: [{ frame, wide: 80, high: 31.5 }] }, [frame])).toEqual(bare)
   })
 })

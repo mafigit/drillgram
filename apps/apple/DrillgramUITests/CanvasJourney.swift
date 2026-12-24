@@ -112,6 +112,18 @@ import XCTest
 
   func line(_ name: String) -> XCUIElement { app.descendants(matching: .any)["line: \(name)"] }
 
+  /// J18: a line drawn for the connections inside two cards ("2 connections") is there to find and
+  /// read by the cards it joins, and a tap on it selects it, as on the web; it is changed inside.
+  func testALineLiftedFromInsideTwoCardsIsSelectedByATap() {
+    let lifted = line("Web Shop → Customer Accounts")
+    XCTAssertTrue(lifted.waitForExistence(timeout: 10), "an element for the line lifted from inside")
+    XCTAssertTrue(lifted.label.hasSuffix("Web Shop → Customer Accounts"), lifted.label)
+    lifted.tap()
+    XCTAssertTrue(lifted.wait(for: \.isSelected, toEqual: true, timeout: 5))
+    XCTAssertEqual(app.staticTexts["selection"].label, "Selected: \(lifted.label)")
+    keep("lifted line selected")
+  }
+
   /// A line is there to find, by the cards it joins, and a tap on it selects it alone.
   func testATapOnALineSelectsIt() {
     let help = line("Customer → Support Desk")

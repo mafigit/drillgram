@@ -94,18 +94,30 @@ import Testing
     #expect(try await taken(CGPoint(x: -10_000, y: -10_000)) == nil)
   }
 
-  /// The core's answer in the scene's terms: a card or a note by its box, a line by its connection;
-  /// a line lifted from below, or drawn for several, has no element to select it by, and is
-  /// nothing, as a frame is.
+  /// The core's answer in the scene's terms: a card or a note by its box, a line by its connection
+  /// or, lifted from below, by its two cards; what the scene has none of is nothing, as a frame is.
   @Test func aPressIsTakenInTheScenesTerms() throws {
     let overview = Scene(workspace: workspace, view: "landscape", faces: faces)
     let line = { (thing: String) in Session.Hit(hit: .init(id: "line:\(thing)", of: "line", thing: thing, part: nil, href: nil, twice: "form"), frame: nil) }
     #expect(overview.taken(line("c1")) == .line("c1"))
-    #expect(overview.taken(line("lifted WebShop CustomerAccounts")) == nil)
+    #expect(overview.taken(line("lifted WebShop CustomerAccounts")) == .line("lifted WebShop CustomerAccounts"))
+    #expect(overview.taken(line("lifted NoSuch Card")) == nil)
     let pin = Session.Hit(hit: .init(id: "card:Customer", of: "card", thing: "Customer", part: "pin", href: nil, twice: nil), frame: nil)
     #expect(overview.taken(pin) == .card("Customer"))
     let name = Session.Hit(hit: .init(id: "group:g1", of: "group", thing: "g1", part: "title", href: nil, twice: "form"), frame: "g1")
     #expect(overview.taken(name) == nil)
+  }
+
+  /// A line lifted from inside two cards (J18: "2 connections", or the one it stands for) is a line
+  /// of the scene too, along the core's route, with its words: a press selects it, VoiceOver reads
+  /// it, as on the web, where it is read and not changed.
+  @Test func aLineLiftedFromInsideTwoCardsIsALineOfTheScene() throws {
+    let overview = Scene(workspace: workspace, view: "landscape", faces: faces)
+    let lifted = try #require(overview.lines.first { $0.id == "lifted WebShop CustomerAccounts" })
+    #expect(lifted.from == "WebShop" && lifted.to == "CustomerAccounts")
+    #expect(lifted.points.count > 1 && overview.route(id: lifted.id)?.points == lifted.points)
+    #expect(lifted.label == overview.route(id: lifted.id)?.label)
+    #expect(overview.said(of: lifted).hasSuffix("Web Shop → Customer Accounts"), "\(overview.said(of: lifted))")
   }
 
   /// Cards and lines are the core's scene's, matched by the ids it gives: a line of the view by

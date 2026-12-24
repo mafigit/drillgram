@@ -21,8 +21,8 @@
   others); `apps/web/.impeccable/` is its project state. Update with
   `npx impeccable update --project --no-hooks`, then check `REUSE.toml` still covers what it wrote.
 - **Canvas:** the editor's paints the picture of a view itself, as one SVG, and the core in Rust moves what a
-  hand has (`apps/web/src/components/canvas/PaintedCanvas.vue`, #119; [core.md](core.md)). The viewer has Vue
-  Flow, and so has the editor in a build with `VITE_DISPLAY_CANVAS=0`, for one release more.
+  hand has (`apps/web/src/components/canvas/PaintedCanvas.vue`, #119; [core.md](core.md)). The viewer
+  has the same one, without the core. Both have Vue Flow in a build with `VITE_DISPLAY_CANVAS=0`, for one release more.
   `canvas/whichCanvas.ts` is the canvas of a build, and `whichCanvas.flow.ts` stands in its place in one on Vue
   Flow: imported by any other name, the other canvas would come along (`src/lib/__tests__/whichCanvas.spec.ts` looks).
 - **Vue Flow** (`@xyflow/vue` 2, MIT) there: pan, zoom, selection, dragging

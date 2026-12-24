@@ -21,7 +21,7 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `pnpm --filter @drillgram/web dev:viewer` | The viewer (J80) in the dev server: `/viewer.html?src=<file>` with a file exported for the viewer in `apps/web/public/`. |
 | `pnpm test` | All unit tests, headless, one run. |
 | `pnpm typecheck` | vue-tsc for `apps/web`, tsc for `packages/*`. |
-| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). The projects `on-the-model` and `vue-flow` have builds of their own and are asked for by name. J80, J192 and some more ask the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175; a second one with `VITE_DISPLAY_CANVAS=1`, port 4176). Needs Docker and Go. |
+| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). The projects `on-the-model` and `vue-flow` have builds of their own and are asked for by name. J80, J192 and some more ask the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175; a second one on Vue Flow, port 4176). Needs Docker and Go. |
 | `pnpm test:e2e:ui` | Playwright UI for local debugging. |
 | `pnpm build` | Build every package. |
 | `pnpm --filter @drillgram/web generate-pwa-assets` | Regenerate icons after changing `apps/web/public/logo.svg`; commit the PNGs. |
@@ -156,9 +156,10 @@ cache (scope `image`), and the release takes them from there.
 - `pnpm --filter @drillgram/web build:viewer` writes `apps/web/dist-viewer`: `viewer.html`,
   `embed.js` and their files (about 6,100, most of them card icons). Every address is relative,
   so the folder works anywhere on a static host; nothing answers for a missing file.
-- `VITE_VIEWER=1 VITE_DISPLAY_CANVAS=1 pnpm exec vite build --outDir node_modules/.cache/viewer-display`
-  in `apps/web` builds it with the canvas that paints a view's picture itself, without Vue Flow
-  (#105). The viewer that ships is on Vue Flow. With both builds there, `node
+- It is on the canvas that paints a view's picture itself, by the page's own code, without the core and without
+  Vue Flow (#119). `VITE_VIEWER=1 VITE_DISPLAY_CANVAS=0 pnpm exec vite build --outDir
+  node_modules/.cache/viewer-vue-flow` in `apps/web` builds it on Vue Flow, for one release more. With both
+  builds there, `node
   scripts/compare-canvases.mjs <folder> [views] [light | dark] [views by name: a RegExp]` takes a
   picture of some 100 views of the scene corpus (`pnpm scene:record`) and of the picture spec's
   cases on both and writes them side by side with what differs, word by word and pixel by pixel, and in
@@ -506,7 +507,7 @@ the bearer token of a tab that shares, and nothing else. See `architecture.md` (
 
 ## Back to Vue Flow
 
-The editor is on the canvas that paints its diagram itself since #119. Vue Flow, the canvas before it, stays in the
+The editor and the viewer are on the canvas that paints its diagram itself since #119. Vue Flow, the canvas before it, stays in the
 source **for one release**; then it is removed, and this section, the project `vue-flow` and the word go with it.
 The word is `VITE_DISPLAY_CANVAS=0` in the environment of a build. No code changes, and the logs of the workspaces
 are the same on both, so one can go there and return.
@@ -519,10 +520,13 @@ are the same on both, so one can go there and return.
    `docker build --build-arg VITE_DISPLAY_CANVAS=0 .` for the image.
 3. Or have GitHub do both: set the variable `VITE_DISPLAY_CANVAS` of the repository to `0` (Settings, Secrets and
    variables, Actions, Variables). From the next run on every part of CI is played on Vue Flow, and what it puts
-   on Cloudflare and releases for Kubernetes is built with it. Take the variable away to return.
+   on Cloudflare and releases for Kubernetes and to npm is built with it. Take the variable away to return.
 
 `VITE_CORE_LOG=0`, the log in TypeScript, is on Vue Flow too, as nothing could be moved on the other canvas without
-the core, and goes with it. The viewer is on Vue Flow whatever is said here.
+the core, and goes with it. The viewer moves nothing and has no core: it goes back by the same word, with
+`VITE_DISPLAY_CANVAS=0 pnpm --filter drillgram-viewer build:package` by hand, and with the variable of the repository
+in its next release to npm (`viewer.yml`). A release is made for a commit that changes the viewer: without one, push a
+tag `viewer-v<version>`.
 
 ## CI
 

@@ -60,7 +60,7 @@ plays the journeys that reach the log on such a build, in GitHub's checks at eve
 | The server's image: root `Dockerfile`, `compose.yaml`, the Helm chart's release | yes | |
 | The site on Cloudflare: `mise run cloudflare`, `build:cloudflare` | yes | |
 | The app without a server, a folder of files too (J71): `build:browser` | yes | what Cloudflare gets, without the relay |
-| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. The flag does not reach it. It is on Vue Flow; with `VITE_DISPLAY_CANVAS=1` it paints its diagrams by the page's own code, without the core |
+| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. `VITE_CORE_LOG` does not reach it. It paints its diagrams by the page's own code, on the editor's canvas; with `VITE_DISPLAY_CANVAS=0` it is on Vue Flow |
 | The journeys', `pnpm dev` | yes | with the model beside it |
 | The app for iPad and iPhone | | links the whole core in ([apple.md](apple.md)), no flag |
 
@@ -121,7 +121,7 @@ some 3 s, so it would have to be made with the build.
 
 ### What a canvas needs, after the diagram is drawn
 
-In every build of the app with the canvas that paints, so in all but the viewer: `vite.config.ts` sets
+In every build of the app with the canvas that paints, but the viewer, which moves nothing: `vite.config.ts` sets
 `VITE_CORE_CANVAS=1` where `VITE_DISPLAY_CANVAS` is, which is so where nobody says otherwise. Such a build holds the canvas build too
 ([Three builds](#three-builds)). The open log
 goes on in it once it is there, and the canvas that paints takes its

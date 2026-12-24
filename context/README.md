@@ -871,7 +871,7 @@ Project started 2026-11-03.
   `focus-visible:ring-*`; menu items and view tabs have it inside their edge. `--input` strokes
   fields, outline buttons and selects at 3:1 in every theme; `--border` stays the quiet hairline.
   `src/__tests__/focus-contrast.spec.ts` reads the six themes' tokens and checks both.
-- Canvas (J9; the editor's own, #119, on Vue Flow in the viewer and with `VITE_DISPLAY_CANVAS=0`; what is said
+- Canvas (J9; the editor's own and the viewer's, #119, on Vue Flow with `VITE_DISPLAY_CANVAS=0`; what is said
   of Vue Flow in this file is so there): pan, zoom, fit to screen, drag a card to move it (saved). A fit
   (the button, a diagram that opens with a card out of sight, a new card out of sight) leaves
   room around the cards for what stands over the canvas: the title, the toolbar, air at the

@@ -1,7 +1,7 @@
 // What the scripts that compare the two canvases share (#105, #119): builds served as a static host
 // would. Here the viewer's, in a browser, showing a diagram given as text. Build both first:
 //   pnpm run build:viewer
-//   VITE_VIEWER=1 VITE_DISPLAY_CANVAS=1 pnpm exec vite build --outDir node_modules/.cache/viewer-display
+//   VITE_VIEWER=1 VITE_DISPLAY_CANVAS=0 pnpm exec vite build --outDir node_modules/.cache/viewer-vue-flow
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
@@ -10,8 +10,8 @@ import * as browsers from '@playwright/test'
 
 const web = fileURLToPath(new URL('..', import.meta.url))
 export const CANVASES = [
-  { name: 'vue-flow', folder: join(web, 'dist-viewer') },
-  { name: 'display', folder: join(web, 'node_modules/.cache/viewer-display') },
+  { name: 'vue-flow', folder: join(web, 'node_modules/.cache/viewer-vue-flow') },
+  { name: 'display', folder: join(web, 'dist-viewer') },
 ]
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json', '.wasm': 'application/wasm' }
 

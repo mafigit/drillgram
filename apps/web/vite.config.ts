@@ -32,9 +32,9 @@ else process.env.VITE_CORE_LOG ||= process.env.VITEST === undefined ? '1' : '0'
  * of the app, and this is the one place that says so. `VITE_DISPLAY_CANVAS=0` goes back to Vue Flow, for one
  * release more: `whichCanvas.flow.ts` stands in that file's place, and neither build holds anything of the other.
  * On the one that paints the core moves what is in a hand, in the workspace's log: so without the log on the
- * core it is Vue Flow. The viewer, which moves nothing, has it only where it is asked for (#105).
+ * core it is Vue Flow. The viewer, which moves nothing, has it without the core, and goes back by the same word.
  */
-const painted = viewer ? process.env.VITE_DISPLAY_CANVAS === '1' : process.env.VITE_DISPLAY_CANVAS !== '0' && process.env.VITE_CORE_LOG === '1'
+const painted = process.env.VITE_DISPLAY_CANVAS !== '0' && (viewer || process.env.VITE_CORE_LOG === '1')
 /** What a canvas needs of the core (VITE_CORE_CANVAS): always with the one that is edited by it; with Vue Flow only where it is asked for. */
 const edits = painted && !viewer
 if (process.env.VITEST === undefined) {

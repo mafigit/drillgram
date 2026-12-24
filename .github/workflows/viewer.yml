@@ -31,6 +31,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # The way back to Vue Flow for one release: 0 as a variable of the repository, for all that is checked and shipped
+  # (context/operations.md, "Back to Vue Flow"). Not there, it is empty and says nothing.
+  VITE_DISPLAY_CANVAS: ${{ vars.VITE_DISPLAY_CANVAS }}
   # What the viewer is built from (build:viewer, scripts/collect.mjs): a commit that changes none
   # of it makes no release.
   VIEWER_PATHS: >-

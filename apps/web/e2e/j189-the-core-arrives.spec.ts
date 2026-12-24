@@ -410,6 +410,79 @@ test.describe("the core's part for a canvas", () => {
     expect(consoleErrors).toEqual([])
   })
 
+  test('J189 A diagram is worked on while it is on its way; it comes in the middle of that, and nothing is lost or jumps', async ({ page, context, editor, consoleErrors }) => {
+    let come!: () => void
+    const coming = new Promise<void>((resolve) => (come = resolve))
+    await context.route(CANVAS, (route) => coming.then(() => route.fallback()))
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+    await expect(editor.cards).toHaveCount(22)
+    /** Where the cards stand on the screen and the camera, once nothing moves by itself. */
+    const standing = async () => {
+      let last = ''
+      await expect
+        .poll(async () => {
+          const before = last
+          const boxes = await editor.cards.evaluateAll((all) => all.map((card) => [card.getAttribute('aria-label'), ...Object.values(card.getBoundingClientRect().toJSON() as Record<string, number>).map(Math.round)]).sort())
+          last = JSON.stringify([await editor.camera(), boxes])
+          return last === before
+        })
+        .toBe(true)
+      return last
+    }
+    const there = await standing()
+
+    // A press selects; a pull says why nothing moves; a new card, undo and redo are done at once.
+    await editor.element('Customer').click()
+    await expect(editor.selectedCards).toHaveCount(1)
+    const { x, y, width, height } = (await editor.element('Customer').boundingBox())!
+    await page.mouse.move(x + width / 2, y + height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x + width / 2 - 60, y + height / 2, { steps: 5 })
+    await expect(editor.errors).toContainText('still loading')
+    await page.mouse.up()
+    expect(await standing()).toBe(there)
+    await editor.addElement('Person', 'Bookbinder')
+    await editor.undo()
+    await expect(editor.element('Bookbinder')).toHaveCount(0)
+    await editor.redo()
+    await expect(editor.element('Bookbinder')).toHaveCount(1)
+
+    // A box opens, and the name of one of its parts is being written as the core comes.
+    await editor.drillDown('Web Shop')
+    await expect(editor.element('Shop API')).toBeVisible()
+    await standing()
+    // On the name as it is painted: far out, as on a tablet, it stands elsewhere than near.
+    const painted = (await editor.canvas.getByTestId('painting').getByText('Search Index', { exact: true }).boundingBox())!
+    await page.mouse.dblclick(painted.x + painted.width / 2, painted.y + painted.height / 2)
+    const name = page.getByRole('textbox', { name: 'Title' })
+    await name.fill('Search')
+    const inside = await standing()
+    come()
+    await editor.takesHands()
+    await expect(name).toBeFocused()
+    await expect(name).toHaveValue('Search')
+    expect(await standing()).toBe(inside)
+    await page.keyboard.type(' Words')
+    await page.keyboard.press('Enter')
+    await expect(editor.element('Search Words')).toBeVisible()
+
+    // What was done before is undone after, each in its own step.
+    await editor.undo()
+    await expect(editor.element('Search Index')).toBeVisible()
+    await editor.backTo('Overview')
+    await expect(editor.element('Bookbinder')).toHaveCount(1)
+    await editor.undo()
+    await expect(editor.cards).toHaveCount(22)
+    // The view was fitted again on the way back, to one card more. A card in the middle: at the edge the view goes along.
+    const back = await standing()
+    await editor.move('Support Desk', { x: -60 * (await editor.zoom()), y: 0 })
+    await expect.poll(standing).not.toBe(back)
+    await editor.undo()
+    await expect.poll(standing).toBe(back)
+    expect(consoleErrors).toEqual([])
+  })
+
   test('J189 One that does not come is not missed: the diagram is drawn and changed as before', async ({ page, context, editor, consoleErrors }) => {
     await context.route(CANVAS, (route) => route.abort('internetdisconnected'))
     const failed = page.waitForEvent('requestfailed', (request) => CANVAS.test(request.url()))

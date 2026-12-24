@@ -6482,6 +6482,9 @@ A workspace opens on the core in Rust, once that has loaded
    workspace with a card by its address, then from Home. Another time that part does not come. And
    once more: add a card while that part is on its way, another as it comes, a third after it, undo
    and redo; then break it, add a fourth, undo, redo, and reload.
+9. While that part is on its way, in the bookshop example: press a card and pull at it, add a card, undo and
+   redo, open "Web Shop" and begin to write another name for a part of it. Then it comes. Write on, undo, go
+   back, undo, move a card and undo that.
 
 Expected: the page says at once "Opening the workspace. Drillgram is still loading.", with its
 spinner, and opens the workspace when the core is there. A core that does not load is said on a card,
@@ -6496,9 +6499,12 @@ packed, and kept for good by our server; `THIRD-PARTY-NOTICES.txt` names the cra
 browser's copy holds the core and opens the workspace without a network; broken there, it is fetched
 anew without a word and the copy is whole again. After an update new code asks for its own core, and
 the copy answers whole: old page, old code, old core. The part for a canvas is asked for once, after
-the card is drawn, and not on Home; it is not in the copy. Where it does not come nothing is said, and
+the card is drawn, and not on Home; it is in the copy too. Where it does not come nothing is said, and
 the diagram is drawn and changed as before. Where it comes, the changes are made in it from then on, and
 in the first core again once it breaks, without a word: every card is there once, after the reload too.
+Until it comes all but moving, resizing and drawing a line is done at once, and a pull says why nothing moves.
+As it comes nothing on the screen jumps, the name being written keeps its words and the keyboard, and what was
+done before is undone after, step by step.
 
 ## J190 One kind of thing is selected at a time
 

@@ -1,4 +1,5 @@
 import type { Point, Size } from '@drillgram/model'
+import { BoxIndex } from './boxIndex'
 import { coveredStrip } from './fit'
 import { placeForm } from './formPlace'
 import { stepThrough } from './geometry'
@@ -66,7 +67,8 @@ export function placeBeside(o: {
 }): Point | undefined {
   const { card, size, room } = o
   const [halfW, halfH] = [size.width / 2, size.height / 2]
-  const hard = [...o.cards, ...o.panels, ...(o.tools ? [o.tools] : []), ...(o.own ?? [])]
+  const hard = new BoxIndex([...o.cards, ...o.panels, ...(o.tools ? [o.tools] : []), ...(o.own ?? [])], room)
+  const labels = new BoxIndex(o.labels, room)
   const middle = { x: card.x + card.width / 2, y: card.y + card.height / 2 }
   const places: { at: Point; cost: number }[] = []
   const add = (at: Point, cost: number) => {
@@ -96,8 +98,8 @@ export function placeBeside(o: {
   let overLabels: Point | undefined
   for (const { at } of places) {
     const box = boxAt(at)
-    if (hard.some((other) => overlaps(box, other))) continue
-    if (!o.labels.some((label) => overlaps(box, label))) return at
+    if (hard.any(box)) continue
+    if (!labels.any(box)) return at
     overLabels ??= at
   }
   return overLabels
@@ -125,7 +127,8 @@ export function placeDocked(o: {
 }): Point | undefined {
   const { card, size, room } = o
   const [halfW, halfH] = [size.width / 2, size.height / 2]
-  const hard = [card, ...o.names, ...(o.tools ? [o.tools] : [])]
+  const hard = new BoxIndex([card, ...o.names, ...(o.tools ? [o.tools] : [])], room)
+  const covers = new BoxIndex(o.covers, room)
   const middle = { x: card.x + card.width / 2, y: card.y + card.height / 2 }
   const span = (length: number, half: number) => Math.max(0, length - 2 * (half + EDGE))
   const step = stepThrough({ width: span(room.width, halfW), height: span(room.height, halfH) }, DOCK_STEP, DOCK_PLACES)
@@ -140,8 +143,8 @@ export function placeDocked(o: {
   for (const y of along(room.height, halfH)) {
     for (const x of along(room.width, halfW)) {
       const box: Box = { x: x - halfW, y: y - halfH, ...size }
-      if (hard.some((other) => overlaps(box, other))) continue
-      const cost = o.covers.reduce((sum, other) => sum + area(box, other), 0) + Math.hypot(x - middle.x, y - middle.y)
+      if (hard.any(box)) continue
+      const cost = covers.over(box).reduce((sum, other) => sum + area(box, other), 0) + Math.hypot(x - middle.x, y - middle.y)
       if (!best || cost < best.cost) best = { at: { x, y }, cost }
     }
   }
@@ -201,11 +204,12 @@ export function placeBar(o: BarAsked): BarPlaced {
   // the key, the zoom buttons) rather than over a card: never over another card's name (#73).
   const { height } = size
   let first: BarPlaced | undefined
+  const among = new BoxIndex([...cards, ...labels], room)
   for (const over of [panels, []]) {
     for (const width of widths) {
       const covers = (middle: Point, others: readonly Box[]) => others.some((other) => overlaps({ x: middle.x - width / 2, y: middle.y - height / 2, width, height }, other))
       const from = (ends: Box[]) =>
-        placeForm({ at: { x: card.x + card.width / 2, y: card.y + card.height / 2 }, across: true, above: true, size: { width, height }, ends, cards: [...cards, ...labels], room, panels: over })
+        placeForm({ at: { x: card.x + card.width / 2, y: card.y + card.height / 2 }, across: true, above: true, size: { width, height }, ends, among, room, panels: over })
       // Clear of the card's own tools where there is room; where there is none (a low screen) it
       // may lie over them rather than over the next card: it holds what they do (J98).
       let middle = from([card, ...(tools ? [tools] : [])])

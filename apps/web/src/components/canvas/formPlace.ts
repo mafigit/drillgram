@@ -1,4 +1,5 @@
 import type { Point, Size } from '@drillgram/model'
+import { BoxIndex } from './boxIndex'
 import { stepThrough } from './geometry'
 import type { Box } from './geometry'
 import { TOOLBAR_HEIGHT } from './fit'
@@ -54,11 +55,13 @@ export function placeForm(o: {
   size: { width: number; height: number }
   ends: readonly Box[]
   cards?: readonly Box[]
+  /** The cards, where they are looked through more than once. */
+  among?: BoxIndex
   room: { width: number; height: number }
   panels: readonly Box[]
 }): Point {
   const { at, size, ends, room, panels } = o
-  const cards = [...ends, ...(o.cards ?? [])]
+  const cards = o.among ?? new BoxIndex(o.cards ?? [], room)
   const [halfW, halfH] = [size.width / 2, size.height / 2]
   const within = (want: number, half: number, length: number) => (length < 2 * (half + EDGE) ? length / 2 : Math.min(Math.max(want, half + EDGE), length - half - EDGE))
   const onCanvas = (p: Point): Point => ({ x: within(p.x, halfW, room.width), y: within(p.y, halfH, room.height) })
@@ -75,7 +78,7 @@ export function placeForm(o: {
   const free = (p: Point) => !panels.some((panel) => overlaps(boxAt(p), panel))
   const clear = (p: Point) => {
     const box = boxAt(p)
-    return !cards.some((card) => overlaps(box, card)) && !(at.x > box.x && at.x < box.x + box.width && at.y > box.y && at.y < box.y + box.height)
+    return !ends.some((end) => overlaps(box, end)) && !cards.any(box) && !(at.x > box.x && at.x < box.x + box.width && at.y > box.y && at.y < box.y + box.height)
   }
   const beside = sides.find((p) => free(p) && clear(p))
   if (beside) return beside

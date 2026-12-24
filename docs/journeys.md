@@ -6542,6 +6542,8 @@ editor on the latter, but for step 6: the editor leaves the view of a diagram th
 15. Open a file with a sticky note stuck on a system, a figure kept as it was drawn (J181) and a
     command in a text wider than its card. Press the link on the note; Tab to the command and press
     the right arrow.
+16. Open a file with a system that has a decision, a state machine's start and a decision of an activity.
+    Select each.
 
 Expected: the whole diagram is shown, every name on the screen. The view goes with the hand to the
 pixel, whether it starts on the canvas or on a card; the wheel moves it half as far as it turns, and
@@ -6571,7 +6573,8 @@ at a time, and it is seen; on the canvas that paints the diagram one out of sigh
 middle with the focus. Inside a fragment a press goes through to what it stands around. The step of
 a flow that is on stands out, the others step back. A line to the frame lets the cards go when it is
 pressed, as another line does. The note is read with its link and says what it is stuck on; the
-figure has "Convert to Drillgram shape" under it, which is off where nothing can be changed. The
+figure has "Convert to Drillgram shape" under it, which is off where nothing can be changed. The badge
+of a decision, a card's tools and the marks on it stand as near to it on both canvases, to the pixel. The
 command scrolls with the arrow keys, and is seen as it scrolls (in Chromium, the one browser that
 brings the keyboard to what scrolls); left, it begins at its start again.
 

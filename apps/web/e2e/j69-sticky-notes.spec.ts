@@ -261,6 +261,8 @@ test('J69 A sticky note takes no icons, and another colour of paper', async ({ e
   await editor.expectFill(note, 'yellow')
 
   await note.getByRole('button', { name: 'Colour' }).click()
+  // By its right edge, under the corner.
+  expect(await editor.withinItsCard(note.getByRole('group', { name: 'Colours' }))).toMatchObject({ right: 5, top: 33 })
   await note.getByRole('button', { name: 'Green' }).click()
   await editor.expectFill(note, 'green')
   await expect(note.getByRole('button', { name: 'Green' })).toHaveCount(0)

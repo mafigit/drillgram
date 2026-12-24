@@ -24,6 +24,8 @@ test('J87 A container without a technology gets a hint, which the technology cle
   await expect(editor.element('API')).toBeVisible()
   await expect(editor.hintMark('API')).toBeVisible()
   await expect(editor.hintMark('API')).toHaveAccessibleName(`Hint: ${NO_TECHNOLOGY}`)
+  // Beside the button that opens the card, on every canvas.
+  expect(await editor.withinItsCard(editor.hintMark('API'))).toMatchObject({ left: 33, top: 7 })
   await expect(editor.hintCount).toHaveAccessibleName('1 hint')
   await expect(editor.errors).toHaveCount(0)
 

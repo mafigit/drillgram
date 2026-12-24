@@ -98,7 +98,7 @@ const cutShort = JSON.stringify({
 })
 
 /** A workspace of these objects with these views, the first of them opened, or the one named. */
-const file = (objects: object[], views: { id: string; [more: string]: unknown }[], { connections = [], ...more }: { connections?: object[]; interactions?: object } = {}, view = views[0]!.id) =>
+const file = (objects: object[], views: { id: string; [more: string]: unknown }[], { connections = [], ...more }: { connections?: object[]; interactions?: object; decisions?: object[] } = {}, view = views[0]!.id) =>
   JSON.stringify({ format: 'drillgram-diagram', version: 1, name: 'Bookshop', view, workspace: { model: { objects, connections }, views, ...more } })
 
 /** Three lifelines, their messages and an alternative of two operands; and the same as a timing diagram. */
@@ -154,6 +154,17 @@ const written = file(
     { id: 'cloud', kind: 'box', name: 'Old cloud', svg: { width: 200, height: 120, parts: [{ type: 'ellipse', cx: 100, cy: 60, rx: 98, ry: 58, stroke: '#1e1e1e', strokeWidth: 2 }] } },
   ],
   [{ id: 'landscape', positions: { shop: { x: 0, y: 0 }, note: { x: 280, y: 200 }, cloud: { x: 500, y: 0 } }, sizes: { shop: { width: 320, height: 240 } }, attached: { note: 'shop' }, connections: [] }],
+)
+
+/** What has tools and a decision: a box, and two signs too small to hold their tools, a state machine's start and a decision of an activity. */
+const signs = file(
+  [
+    { id: 'shop', kind: 'softwareSystem', name: 'Online Shop' },
+    { id: 'start', kind: 'box', name: 'Start', uml: { metaclass: 'Pseudostate', kind: 'initial' } },
+    { id: 'paid', kind: 'box', name: 'Paid', uml: { metaclass: 'DecisionNode' } },
+  ],
+  [{ id: 'landscape', positions: { shop: { x: 0, y: 0 }, start: { x: 340, y: 40 }, paid: { x: 520, y: 30 } }, sizes: { shop: { width: 220, height: 120 }, start: { width: 40, height: 40 }, paid: { width: 60, height: 60 } }, connections: [] }],
+  { decisions: [{ number: 1, title: 'Sell books', status: 'accepted', date: '2026-01-01', boxes: ['shop'] }] },
 )
 
 async function open(page: Page, { url, parts }: (typeof LOOKED_AT)[number], file: string): Promise<DiagramEditor> {
@@ -824,6 +835,26 @@ for (const on of LOOKED_AT) {
       expect(Math.abs(button.x + button.width / 2 - cloud.x - cloud.width / 2)).toBeLessThan(2)
       const zoom = await convert.evaluate((button) => button.getBoundingClientRect().width / (button as HTMLElement).offsetWidth)
       expect(Math.abs((button.y - cloud.y - cloud.height) / zoom - 5), `As far under it on both canvases, at a zoom of ${zoom}`).toBeLessThan(0.3)
+      expect(consoleErrors).toEqual([])
+    })
+
+    test('J192 What says something of a card or changes it stands as near to the card on both canvases', async ({ page, hasTouch, consoleErrors }) => {
+      const viewer = await open(page, on, signs)
+      // Over its top edge, by its left corner.
+      const badge = await viewer.withinItsCard(viewer.decisionBadge('Online Shop'))
+      expect([badge.left, badge.top]).toEqual([5, -21])
+      // Its tools over it, a sign's beside it or in the middle over it.
+      const tools = async (name: string) => {
+        const card = viewer.element(name)
+        await (hasTouch ? card.tap() : card.click())
+        const row = card.getByRole('button', { name: 'More actions', includeHidden: true }).locator('..')
+        await expect(row).toHaveCount(1)
+        return viewer.withinItsCard(row)
+      }
+      const [box, start, paid] = [await tools('Online Shop'), await tools('Start'), await tools('Paid')]
+      expect([box.left, box.bottom], 'Of a box 120 px high').toEqual([126, 125])
+      expect([start.left, start.top], 'Of a sign 40 px wide').toEqual([51, -1])
+      expect([paid.left - paid.right, paid.bottom], 'Of a sign 60 px high').toEqual([0, 59])
       expect(consoleErrors).toEqual([])
     })
 

@@ -392,6 +392,16 @@ export class DiagramEditor {
     return this.canvas.evaluate((canvas, parts) => new DOMMatrixReadOnly(canvas.querySelector(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a, this.parts)
   }
 
+  /** How far within its card a thing on it lies, from each side of the card, px of the diagram: less than 0 where it stands out. */
+  async withinItsCard(thing: Locator): Promise<{ left: number; top: number; right: number; bottom: number }> {
+    return thing.evaluate((element, parts) => {
+      const [own, card] = [element.getBoundingClientRect(), element.closest(parts.card)!.getBoundingClientRect()]
+      const zoom = new DOMMatrixReadOnly(element.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
+      const [left, top, right, bottom] = [own.left - card.left, own.top - card.top, card.right - own.right, card.bottom - own.bottom].map((far) => Math.round((far / zoom) * 10) / 10 + 0)
+      return { left: left!, top: top!, right: right!, bottom: bottom! }
+    }, this.parts)
+  }
+
   /** The size of a thing's letters on the screen, in px: its font's, as large as the diagram is drawn. */
   async lettersOnScreen(text: Locator): Promise<number> {
     return text.evaluate((el, parts) => parseFloat(getComputedStyle(el).fontSize) * new DOMMatrixReadOnly(el.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a, this.parts)

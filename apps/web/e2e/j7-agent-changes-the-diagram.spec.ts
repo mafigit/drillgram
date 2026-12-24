@@ -120,9 +120,11 @@ test('J7 A chip says an agent is connected, its changes are marked, and leaving 
   await expect(waiting).toBeVisible()
   // Watched for from before the call: the ring stays 1.6 s, and the answer's way back through the
   // relay and the end of the connection can take longer (3.7 s once, on a busy machine).
-  const ringed = editor.element('Billing').getByTestId('agent-touched').waitFor({ state: 'attached' })
+  const ringed = editor.withinItsCard(editor.element('Billing').getByTestId('agent-touched'))
   try {
-    await Promise.all([ringed, client.callTool({ name: 'add_box', arguments: { kind: 'softwareSystem', name: 'Billing' } })])
+    const [ring] = await Promise.all([ringed, client.callTool({ name: 'add_box', arguments: { kind: 'softwareSystem', name: 'Billing' } })])
+    // Around the whole card, 3 px from its edge.
+    expect(ring).toEqual({ left: -3, top: -3, right: -3, bottom: -3 })
   } finally {
     await client.close()
   }

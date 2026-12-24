@@ -5,7 +5,7 @@ import XCTest
 /// selected pans; the handles of the selected card resize it; Shift and an arrow key move it a step
 /// (on the iPad). Each is one change of the history, undone in one step and said in its words.
 @MainActor final class MoveJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

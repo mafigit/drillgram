@@ -3,7 +3,7 @@ import XCTest
 /// The bar (#105, stage 4.2): every control in it is there to press, upright and on its side, and
 /// none hides another.
 @MainActor final class BarJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

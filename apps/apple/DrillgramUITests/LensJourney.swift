@@ -4,7 +4,7 @@ import XCTest
 /// each card's tag of it, sticky notes can be hidden; it is how the reader looks, not a change of
 /// the workspace, and it stays from view to view.
 @MainActor final class LensJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

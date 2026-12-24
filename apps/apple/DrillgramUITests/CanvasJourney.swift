@@ -3,7 +3,7 @@ import XCTest
 /// The first journey of the iPad app: it opens on the example, its cards are there to find and to
 /// tap, and another view of it shows its own cards.
 @MainActor final class CanvasJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

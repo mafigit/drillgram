@@ -485,6 +485,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   working, name the journeys a change touches (`bin/check MoveJourney FramesJourney`, or
   `Class/testName`): the wrapper's and the Kit's tests whole, of the journeys those, under a minute
   for one. The whole once per patch.
+- Every journey launches the app through `XCUIApplication.journey()`: `-DrillgramStill`, which a
+  debug build alone reads (`SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG`), turns UIKit's
+  animations and SwiftUI's off, so no press waits out a movement; a release build has no such
+  argument. No journey checks a movement on its way, only where it ends; one that does launches
+  with `journey(moving: true)`. The canvas's own glides follow Reduce Motion, as before.
 - GitHub's Macs run the whole on a push to main that touches `apps/apple`, `packages/core`,
   `packages/layout` or the workflow, and by hand (`.github/workflows/apple.yml`): `bin/check build`
   once (all but the journeys, the app built for them), then the journeys in four shares side by side

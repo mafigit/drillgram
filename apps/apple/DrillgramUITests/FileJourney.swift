@@ -4,7 +4,7 @@ import XCTest
 /// reference refuses says why in its words, and what was open stays. The file comes as Files'
 /// "Open in" hands it over, by its URL (`DRILLGRAM_OPEN_FILE`): Files' picker is not driven here.
 @MainActor final class FileJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

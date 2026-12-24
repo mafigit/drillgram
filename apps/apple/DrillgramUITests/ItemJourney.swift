@@ -4,7 +4,7 @@ import XCTest
 /// change said in the history's words and undone in one step. Where it lands and what it shows
 /// while held are the core's (`dragItem`, `dropItem`; ItemDragTests).
 @MainActor final class ItemJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   /// The example with the sequence diagram "Checkout": "placeOrder()" from Customer to Web Shop,
   /// then "new" from Web Shop to Order Management.

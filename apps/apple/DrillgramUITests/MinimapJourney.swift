@@ -4,7 +4,7 @@ import XCTest
 /// top right corner with the whole diagram small and the part on screen marked; a tap or a drag in
 /// it moves the view; "Fit" shows the whole diagram, and it goes. Not on a flow.
 @MainActor final class MinimapJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

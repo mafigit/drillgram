@@ -5,7 +5,7 @@ import XCTest
 /// added from "+", its text written at once, stuck on a card by letting it go there, going along
 /// with the card, and taken off. Each one step of the history, said in its words.
 @MainActor final class FramesJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false
@@ -245,8 +245,11 @@ import XCTest
     app.buttons["Frame colour: blue"].tap()
     XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
     XCTAssertEqual(app.staticTexts["Opacity value"].label, "Usual", "no opacity of its own until the slider is moved")
+    // XCUITest drags the thumb there: on a slider of 5 % steps it lands within a step of 30 %
+    // (35 % without animations, 30 % with). The form below must say the same.
     app.sliders["Opacity"].adjust(toNormalizedSliderPosition: 0.3)
-    XCTAssertEqual(app.staticTexts["Opacity value"].label, "30%")
+    let opacity = app.staticTexts["Opacity value"].label
+    XCTAssertTrue(["25%", "30%", "35%"].contains(opacity), "the opacity set near 30 %: \(opacity)")
     app.buttons["Group these"].tap()
     said(#"Grouped 2 objects as "Front""#)
     let front = frame("Front")
@@ -264,7 +267,7 @@ import XCTest
     XCTAssertEqual(app.textFields["Title"].value as? String, "Front")
     XCTAssertTrue(app.buttons["Style"].label.contains("VPC"))
     XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
-    XCTAssertEqual(app.staticTexts["Opacity value"].label, "30%")
+    XCTAssertEqual(app.staticTexts["Opacity value"].label, opacity)
     let delete = app.buttons["Delete the group"]
     if !delete.isHittable { app.navigationBars["Edit the group"].swipeUp() }
     for _ in 0..<3 where !delete.isHittable { app.collectionViews.firstMatch.swipeUp() }

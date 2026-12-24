@@ -3,7 +3,7 @@ import XCTest
 /// Into a box and back out (#115): a double tap on a card opens the view inside its box, as
 /// "Open" in the bar does for the selected card, and the breadcrumb in the bar leads back out.
 @MainActor final class DrillJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

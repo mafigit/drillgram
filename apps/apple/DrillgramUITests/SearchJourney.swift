@@ -3,7 +3,7 @@ import XCTest
 /// The search (#105, stage 4.2): a box found by a part of its name across the workspace; a tap on
 /// it opens the view that shows it, with its card selected and in sight.
 @MainActor final class SearchJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

@@ -3,7 +3,7 @@ import XCTest
 /// Sharing the view open (#105, stage 4.2) as PNG, PDF or SVG through the system's share sheet:
 /// the button says it works at once, and the sheet comes up with the file.
 @MainActor final class ShareJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

@@ -3,8 +3,24 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 @main struct DrillgramApp: App {
+  /// Animations off, for the journeys (`XCUIApplication.journey()` gives `-DrillgramStill`): no
+  /// press waits out a movement. Read by a debug build alone, never by one that ships.
+  static let still: Bool = {
+    #if DEBUG
+    ProcessInfo.processInfo.arguments.contains("-DrillgramStill")
+    #else
+    false
+    #endif
+  }()
+
+  init() {
+    if Self.still { UIView.setAnimationsEnabled(false) }
+  }
+
   var body: some SwiftUI.Scene {
-    WindowGroup { WorkspaceScreen() }
+    WindowGroup {
+      WorkspaceScreen().transaction { if Self.still { $0.disablesAnimations = true } }
+    }
   }
 }
 

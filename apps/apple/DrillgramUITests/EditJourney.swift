@@ -6,7 +6,7 @@ import XCTest
 /// elsewhere (J88); Undo and Redo, and ⌘Z and ⇧⌘Z, go a step of the history at a time and say what
 /// they did in the history's words (J4, J125). What the core refuses is said in its words.
 @MainActor final class EditJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

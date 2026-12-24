@@ -5,7 +5,7 @@ import XCTest
 /// file that is read only, or was changed elsewhere since it was opened, is not written: the app
 /// says so and offers a copy. The example is never written; "Save a copy" makes a file of it.
 @MainActor final class SaveJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
   var file: URL!
 
   override func setUp() async throws {

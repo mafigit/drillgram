@@ -6,7 +6,7 @@ import XCTest
 /// exactly. What a drag shows while it lasts (guides, gaps, frames, the landing) is the core's
 /// answer drawn (DragTests): a journey cannot look while a finger holds.
 @MainActor final class DragJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

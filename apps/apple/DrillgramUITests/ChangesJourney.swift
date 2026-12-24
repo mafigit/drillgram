@@ -5,7 +5,7 @@ import XCTest
 /// object" (J48), a line's colour and style (J55, J85). Each a change of the history, undone in
 /// one step, said in its words. Arrange is under "More".
 @MainActor final class ChangesJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

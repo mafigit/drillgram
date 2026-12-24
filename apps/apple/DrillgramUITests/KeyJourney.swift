@@ -3,7 +3,7 @@ import XCTest
 /// The key of the view open (#105, stage 4.2), as the core gives it: each entry's words and its
 /// sign, read again for another view, in the light and in the dark.
 @MainActor final class KeyJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

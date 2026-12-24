@@ -3,7 +3,7 @@ import XCTest
 /// The canvas in the theme of the system (light or dark), as the web's canvas follows it: a card on
 /// the theme's card colour in its ink, switched live when the system's appearance changes.
 @MainActor final class ThemeJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

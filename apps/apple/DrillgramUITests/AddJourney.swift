@@ -5,7 +5,7 @@ import XCTest
 /// a selected box draws a line to the card tapped next or found by the search. Inside a box, what
 /// is added is added there. Each a change of the history, undone in one step.
 @MainActor final class AddJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

@@ -3,7 +3,7 @@ import XCTest
 /// A card's icon, drawn from the file the app carries (theSVG's AWS icon, unchanged), and the
 /// notice its licence asks for, in the app.
 @MainActor final class IconJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

@@ -3,7 +3,7 @@ import XCTest
 /// The app read through as a user (#105, stage 4.2): Apple's accessibility audit on what is ours,
 /// the largest text, a keyboard, and a workspace of 500 boxes.
 @MainActor final class ReadThroughJourney: XCTestCase {
-  let app = XCUIApplication()
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false

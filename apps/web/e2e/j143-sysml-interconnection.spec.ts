@@ -369,8 +369,9 @@ test('J143 A part put on the view where its owner is stands in its owner\'s card
   await arrangeSays('Already arranged: every card is in place')
   await expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
 
-  // The powertrain dragged aside, where there is room: what is in it comes along. Seen from the tank,
-  // which stays: held near the edge of a narrow page, the canvas scrolls on as long as the press lasts.
+  // The powertrain dragged aside, where there is room, which a narrow page has after a pan: what is in it
+  // comes along. Seen from the tank, which stays.
+  await editor.pan({ x: -200, y: 0 })
   const engineFromTank = async () => (await standing())[1]![0]!
   const before = await engineFromTank()
   const box = (await powertrain.getByTestId('sysml-keyword').boundingBox())!

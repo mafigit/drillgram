@@ -25,13 +25,24 @@ test('J78 The connectors on one side of a card split it into equal parts', async
   // card is added the canvas may still be zooming to show it: wait until that has settled.
   const scaleNow = async () => ((await boxOf(billing)).x - (await boxOf(shop)).x) / 320
   let scale = await scaleNow()
-  await expect
-    .poll(async () => {
-      const before = scale
-      scale = await scaleNow()
-      return scale === before
-    })
-    .toBe(true)
+  const settled = () =>
+    expect
+      .poll(async () => {
+        const before = scale
+        scale = await scaleNow()
+        return scale === before
+      })
+      .toBe(true)
+  await settled()
+  // Zoomed out until the furthest of the moves below ends on the canvas, clear of its edge.
+  const fits = async () => {
+    const [canvas, card] = [await boxOf(editor.canvas), await boxOf(shop)]
+    return card.y + card.height / 2 + 620 * scale < canvas.y + canvas.height - 40
+  }
+  for (let step = 0; step < 6 && !(await fits()); step++) {
+    await editor.page.getByRole('button', { name: 'Zoom out' }).click()
+    await settled()
+  }
 
   // From Online Shop at (0, 0): Billing to (740, 220), Shipping to (640, 620), Stock to (340, 400).
   // Each lands well clear of the others, so none is pushed aside.

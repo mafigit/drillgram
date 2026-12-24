@@ -1450,9 +1450,11 @@ export class DiagramEditor {
     const box = await this.element(name).boundingBox()
     if (!box) throw new Error(`Element "${name}" is not visible`)
     const start = { x: box.x + box.width * grip.x, y: box.y + box.height * grip.y }
+    const end = { x: start.x + by.x, y: start.y + by.y }
+    await this.expectViewStands(end, `Where "${name}" is dragged to`)
     await this.page.mouse.move(start.x, start.y)
     await this.page.mouse.down()
-    await this.page.mouse.move(start.x + by.x, start.y + by.y, { steps: 5 })
+    await this.page.mouse.move(end.x, end.y, { steps: 5 })
     await this.page.mouse.up()
   }
 
@@ -1466,6 +1468,8 @@ export class DiagramEditor {
     const box = await this.element(name).boundingBox()
     if (!box) throw new Error(`Element "${name}" is not visible`)
     const grab = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    const end = { x: grab.x + by.x * scale, y: grab.y + by.y * scale }
+    await this.expectViewStands(end, `Where "${name}" is held`)
     await this.page.mouse.move(grab.x, grab.y)
     await this.page.mouse.down()
     // A drag begins once the pointer has moved more than a pixel, and the card follows from
@@ -1473,20 +1477,25 @@ export class DiagramEditor {
     // would leave the card that far behind.
     const length = Math.hypot(by.x, by.y) || 1
     await this.page.mouse.move(grab.x + (3 * by.x) / length, grab.y + (3 * by.y) / length)
-    await this.page.mouse.move(grab.x + by.x * scale, grab.y + by.y * scale, { steps: 8 })
+    await this.page.mouse.move(end.x, end.y, { steps: 8 })
   }
 
   /**
-   * The middle of a card, to let go over it what is in the hand. Not at the edge of the canvas: there the view
-   * runs on under a held card and a held line, further the slower the machine is, and the card is gone from
-   * under the hand as it lets go. A journey that means to end there says so with moves of its own.
+   * Where a card or a line is taken to is not at the edge of the canvas: there the view runs on under what is
+   * held, further the slower the machine is, and nothing is any more where the test takes it to be. A journey
+   * that means the view to run takes hold with moves of its own (J194).
    */
-  private async whereToLetGo(target: string): Promise<Point> {
-    const [to, canvas] = [await this.element(target).boundingBox(), await this.canvas.boundingBox()]
-    if (!to || !canvas) throw new Error(`"${target}" is not visible`)
-    const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 }
+  private async expectViewStands(end: Point, what: string): Promise<void> {
+    const canvas = await this.canvas.boundingBox()
+    if (!canvas) throw new Error('Canvas is not visible')
     const inside = Math.min(end.x - canvas.x, canvas.x + canvas.width - end.x, end.y - canvas.y, canvas.y + canvas.height - end.y)
-    expect(inside, `The middle of "${target}" is where the view stands still, 40 px or more from the edge of the canvas`).toBeGreaterThanOrEqual(40)
+    expect(inside, `${what} is where the view stands still, 40 px or more from the edge of the canvas`).toBeGreaterThanOrEqual(40)
+  }
+
+  /** The middle of a card, to let go over it what is in the hand. */
+  private async whereToLetGo(target: string): Promise<Point> {
+    const end = await centre(this.element(target))
+    await this.expectViewStands(end, `The middle of "${target}"`)
     return end
   }
 

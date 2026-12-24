@@ -183,7 +183,7 @@ test('J109 The view inside a component draws its ports on its frame, a delegatio
   await editor.expectInterface(audit, 'provided', 'IAudit')
 
   // The frame grows around its parts, and the port stays on it.
-  await editor.move('engine', { x: 260, y: 200 })
+  await editor.move('engine', { x: 160, y: 200 })
   await expect.poll(async () => onBorder(await offset(editor.element('orders'), editor.boundary))).toBe(true)
   // Dragged into the frame, it goes back onto the frame's border.
   await editor.move('orders', { x: 120, y: 40 })

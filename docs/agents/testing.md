@@ -160,6 +160,11 @@ Every change is test-driven. No production code without a failing test that dema
 - Give a drag a moment between its moves (`fingerDrag` pauses 20 ms): moves sent all at once
   reach the page before Vue answers any of them, and hide what goes wrong while a finger moves
   (the touch drag that `@xyflow/vue` 2.0.2 lost after its first move).
+- A card or a line held by the mouse within 40 px of the canvas's edge makes the view run on under it, for as
+  long as it is held: further the slower the machine is, and red now and then for it. `move`, `hold`,
+  `dropOnto`, `connectAs` and the two for SysML refuse to end there and say so. Make room first: a step of the
+  zoom, a pan, a shorter way. A small card that was "shown whole" stands that near. A journey about the
+  running view takes hold with moves of its own (J194).
 
 ### Selectors
 

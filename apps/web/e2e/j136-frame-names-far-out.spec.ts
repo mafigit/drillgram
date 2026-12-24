@@ -12,7 +12,11 @@ test('J136 Zoomed out, a frame\'s name grows to stay legible, on nothing else', 
   await editor.addElement('Software System', 'Warehouse')
   // Far apart, as in J9: the line between them has room for its label.
   if (hasTouch) await editor.fingerDrag('Warehouse', { x: 0, y: 400 })
-  else await editor.move('Warehouse', { x: 360, y: 0 })
+  else {
+    // A step out: there is room for it on the canvas then.
+    await page.getByRole('button', { name: 'Zoom out' }).click()
+    await editor.move('Warehouse', { x: 360 * (await editor.zoom()), y: 0 })
+  }
   await editor.fitToScreen()
   await editor.connect('Online Shop', 'Warehouse', 'Sends orders to')
   await editor.groupCards(['Online Shop'], 'web', 'VM')

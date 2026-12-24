@@ -57,7 +57,7 @@ test('J69 A sticky note dropped on a shape sticks there and goes where the shape
   const stuck = await offset(note, checkout)
 
   // The shape moves: the note goes along, the same way. Held near its right edge: the note lies over the rest.
-  await editor.move('Checkout', { x: 160, y: 120 }, { x: 0.94, y: 0.92 })
+  await editor.move('Checkout', { x: 160, y: 60 }, { x: 0.94, y: 0.92 })
   await expect.poll(async () => offset(note, checkout)).toEqual(stuck)
 
   await editor.openHistory()
@@ -151,7 +151,7 @@ test('J69 A sticky note stays stuck where it is moved; its pin takes it off; und
   await expect(editor.pinOf('Ask legal')).toBeVisible()
 
   // Away from the shape, onto the empty canvas: still stuck, with a line to the shape.
-  await editor.move('Ask legal', { x: 0, y: 360 })
+  await editor.move('Ask legal', { x: 0, y: 280 })
   await expect(editor.pinOf('Ask legal')).toHaveAccessibleName('Stuck on Checkout')
   await expect(editor.tethers).toHaveCount(1)
   const away = await offset(note, checkout)
@@ -218,7 +218,7 @@ test('J69 Sticky notes can be hidden and shown again; hidden they stay hidden af
   await editor.addElement('Box', 'Checkout')
   await addNote(page, 'Ask legal')
   await editor.dropOnto('Ask legal', 'Checkout')
-  await editor.move('Ask legal', { x: 0, y: 300 })
+  await editor.move('Ask legal', { x: 0, y: 280 })
   await expect(editor.tethers).toHaveCount(1)
 
   const hide = page.getByRole('button', { name: 'Hide sticky notes' })
@@ -249,7 +249,7 @@ test('J69 Arrange lays the shapes out as if there were no notes, then only keeps
   await addNote(page, 'Loose idea')
   await editor.dropOnto('Ask legal', 'Checkout')
   await expect(editor.pinOf('Ask legal')).toBeVisible()
-  await editor.move('Payment', { x: 0, y: 300 })
+  await editor.move('Payment', { x: 0, y: 220 })
   await expect.poll(async () => diagramOffset(payment, checkout)).not.toEqual(arranged)
 
   await editor.arrange()
@@ -331,7 +331,7 @@ test('J69 A sticky note makes no frame larger: not the opened box\'s, not a grou
   await editor.pan({ x: 0, y: 60 })
   await editor.dropOnto('Ask legal', 'Checkout')
   await expect(editor.pinOf('Ask legal')).toBeVisible()
-  await editor.move('Ask legal', { x: 0, y: 300 })
+  await editor.move('Ask legal', { x: 0, y: 200 })
   await expect(editor.tethers).toHaveCount(1)
   await addNote(page, 'Loose idea')
   await expect(editor.element('Loose idea')).toBeVisible()

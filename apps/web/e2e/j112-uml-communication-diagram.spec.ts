@@ -48,7 +48,7 @@ test('J112 The interaction of a sequence diagram drawn as a communication diagra
   await expect(editor.relationship('1: placeOrder() → / 1.2: confirmed ← / 1.3: refused ← / 2: track() →')).toBeVisible()
 
   // Customer dragged under Shop: the arrows turn with the link, up and down.
-  await editor.move('Customer', { x: 0, y: 450 })
+  await editor.move('Customer', { x: 160, y: 360 })
   const [customer, shop] = [(await editor.element('Customer').boundingBox())!, (await editor.element('Shop').boundingBox())!]
   expect(customer.y - shop.y).toBeGreaterThan(Math.abs(customer.x - shop.x))
   await expect(editor.relationship('1: placeOrder() ↑ / 1.2: confirmed ↓ / 1.3: refused ↓ / 2: track() ↑')).toBeVisible()
@@ -148,7 +148,7 @@ test('J112 A reload onto a communication diagram not all in sight moves the came
   // "Order" far up and to the right: out of sight where the page starts, at full size top left.
   const zoomOut = page.getByRole('button', { name: 'Zoom out' })
   for (let press = 0; press < 3; press++) await zoomOut.click()
-  await editor.move('Order', { x: 300, y: -150 })
+  await editor.move('Order', { x: 200, y: -150 })
 
   // Reloaded, the cards come before the list is measured. The canvas waits for it: shown whole
   // at once, the diagram was shown whole again a moment later, beside the list, which it had

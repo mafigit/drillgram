@@ -56,8 +56,11 @@ test('J79 Subnets in a VPC in a region: frames stand inside frames', async ({ ed
   const region = editor.group('Region')
   expect(holds(await boxOf(region), await boxOf(vpc))).toBe(true)
 
-  // A card moved takes every frame around it along.
+  // A card moved takes every frame around it along. Up first, clear of the key: a press there took no card.
+  await editor.pan({ x: 0, y: -200 })
+  const web = await boxOf(editor.element('Web'))
   await editor.move('Web', { x: 0, y: 160 })
+  await expect.poll(async () => (await boxOf(editor.element('Web'))).y).toBeGreaterThan(web.y + 100)
   await expect.poll(async () => holds(await boxOf(pub), await boxOf(editor.element('Web')))).toBe(true)
   expect(holds(await boxOf(vpc), await boxOf(pub))).toBe(true)
   expect(holds(await boxOf(region), await boxOf(vpc))).toBe(true)

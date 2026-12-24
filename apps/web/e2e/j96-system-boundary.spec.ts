@@ -42,6 +42,7 @@ test('J96 Inside a container its system is a dashed boundary around the frame an
   const registry = (await editor.element('Fleet Registry').boundingBox())!
   await editor.move('Fleet Registry', { x: target.x + target.width + 40 - registry.x, y: target.y - registry.y })
   await holds()
+  await editor.pan({ x: 0, y: 220 })
   await editor.move('Web App', { x: 0, y: -260 })
   await holds()
   await editor.arrange()

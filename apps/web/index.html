@@ -18,7 +18,7 @@
       ;(function () {
         var KEY = 'drillgram.loadedAnew'
         var loading = false
-        function loadAnew() {
+        function loadAnew(why) {
           if (loading) return
           // The page the app was on its way to (router/index.ts), else the one it is on.
           var going = window.drillgramGoingTo
@@ -29,6 +29,8 @@
             return
           }
           loading = true
+          // Said, as the page is gone a moment later: one that loads itself twice tells why.
+          console.warn('The page is loaded anew, as a file of the app did not come: ' + why)
           var worker = navigator.serviceWorker
           // A copy that answers pages (an active worker) is dropped before the page loads anew. One
           // still being filled answers none and is dropped only once it is filled (its precache):
@@ -52,21 +54,21 @@
         // later; a page that was left runs no more timers.
         var leaving = false
         addEventListener('beforeunload', function () { leaving = true })
-        function failed() {
-          if (!leaving) return loadAnew()
+        function failed(why) {
+          if (!leaving) return loadAnew(why)
           setTimeout(function () {
             leaving = false
-            loadAnew()
+            loadAnew(why)
           }, 3000)
         }
         addEventListener('error', function (event) {
           var file = event.target
           var named = file instanceof HTMLScriptElement ? file.src : file instanceof HTMLLinkElement ? file.href : ''
-          if (named && new URL(named, location.href).pathname.indexOf('/assets/') === 0) failed()
+          if (named && new URL(named, location.href).pathname.indexOf('/assets/') === 0) failed(named)
         }, true)
         // A part the app loads later (a page) is gone: Vite says so with this event. Its error
         // still goes to the console; the page is replaced a moment later.
-        addEventListener('vite:preloadError', function () { failed() })
+        addEventListener('vite:preloadError', function (event) { failed(event.payload) })
       })()
     </script>
   </head>

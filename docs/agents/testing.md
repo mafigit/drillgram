@@ -124,6 +124,11 @@ Every change is test-driven. No production code without a failing test that dema
   gone with a deploy and loaded the editor again, which stopped the journey's navigation away from
   it: "page.goto … is interrupted by another navigation to" the page's own address (J133 on CI,
   2026-12-20). It now waits while the page is being left; J72 checks both ways.
+- J133 on GitHub (WebKit, 2026-12-24) loaded a space's page twice: the second request came from
+  the page itself, 0.27 s after the first, and nothing said why. Only that script loads a page
+  without a press. It is not a late report of the page before: that came before `pagehide` in all
+  of 120 runs with a file held back. The script now says "The page is loaded anew, as a file of
+  the app did not come: …" as a warning: look for it in the trace's console before anything else.
 - Arrange runs in a worker and may take longer than the 5 s an `expect` waits: the tour's example
   took 5.4 to 6.1 s on a busy machine (J63 on CI, 2026-12-11), J126's 22 boxes 2.5 s in the engine
   alone. After `editor.arrange()`, wait for its end first,

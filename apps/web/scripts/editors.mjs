@@ -3,8 +3,10 @@
 //   VITE_CORE_LOG=1 pnpm run build:browser
 //   pnpm --filter @drillgram/core build:canvas
 //   VITE_BROWSER_ONLY=1 VITE_CORE_LOG=1 VITE_CORE_CANVAS=1 VITE_DISPLAY_CANVAS=1 pnpm exec vite build --outDir node_modules/.cache/editor-display
+// To hold two builds of the painted one against each other, build the other to a folder of its own and
+// say it: PAINTED=node_modules/.cache/editor-after node scripts/canvas-steps.mjs …
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { largeDiagram } from '../e2e/support/largeDiagram.ts'
 import { served } from './canvases.mjs'
@@ -12,7 +14,7 @@ import { served } from './canvases.mjs'
 const web = fileURLToPath(new URL('..', import.meta.url))
 export const EDITORS = [
   { name: 'vue-flow', folder: join(web, 'dist-browser'), movable: '.vue-flow', pane: '.vue-flow__pane' },
-  { name: 'painted', folder: join(web, 'node_modules/.cache/editor-display'), movable: '.display-canvas[data-movable]', pane: '[data-testid=canvas-pane]' },
+  { name: 'painted', folder: resolve(web, process.env.PAINTED ?? 'node_modules/.cache/editor-display'), movable: '.display-canvas[data-movable]', pane: '[data-testid=canvas-pane]' },
 ]
 
 /** A large diagram as the file of a workspace. */

@@ -115,6 +115,15 @@ export function farGroupFont(zoom: number): number {
 /** A group's name grown far out: its size, where its top stands under the frame's line (px, less than 0 above it), and the box it takes. */
 export type GrownGroupName = { font: number; top: number; box: Box }
 
+/** A frame and how wide and high its name is at its own size, with what it is under it and a cloud's icon before it. */
+export type NamedFrame = { frame: Box; wide: number; high: number }
+
+export function namedFrame(frame: Box, name: { name: string; type?: string; icon?: boolean }, measure: Measure): NamedFrame {
+  const text = Math.max(measure(name.name, `600 12px ${FONT}`), name.type ? measure(`[${name.type}]`, `10px ${FONT}`) : 0)
+  // The button, `py-0.5` around a line of 15 px and one of 12.5 for what it is; the icon stands 2 px lower, 24 px.
+  return { frame, wide: (name.icon ? 32 : 6) - 6 + (text + 12), high: Math.max(4 + 15 + (name.type ? 12.5 : 0), name.icon ? 26 : 0) }
+}
+
 /**
  * Where a group's name stands grown to `font` px of the diagram, with what it is under it: the
  * name, what it is and a cloud's icon grow together, as `groupNameBox` has them at their own size,
@@ -124,15 +133,17 @@ export type GrownGroupName = { font: number; top: number; box: Box }
  * is drawn as ever then.
  */
 export function groupNameAt(frame: Box, name: { name: string; type?: string; icon?: boolean }, font: number, clear: (box: Box) => boolean, measure: Measure): GrownGroupName | undefined {
+  return grown(namedFrame(frame, name, measure), font, clear)
+}
+
+/** The most room the name of a frame takes at a zoom, where nothing is in its way; none where it is at its own size. */
+export const grownIn = (named: NamedFrame, zoom: number): Box | undefined => grown(named, farGroupFont(zoom), () => true)?.box
+
+function grown({ frame, wide, high }: NamedFrame, font: number, clear: (box: Box) => boolean): GrownGroupName | undefined {
   const inner = { x: frame.x + 1, y: frame.y + 1, width: frame.width - 2 }
-  const left = name.icon ? 32 : 6
-  const text = Math.max(measure(name.name, `600 12px ${FONT}`), name.type ? measure(`[${name.type}]`, `10px ${FONT}`) : 0)
-  const button = text + 12
-  // The button, `py-0.5` around a line of 15 px and one of 12.5 for what it is; the icon stands 2 px lower, 24 px.
-  const high = Math.max(4 + 15 + (name.type ? 12.5 : 0), name.icon ? 26 : 0)
   for (let size = font; size > GROUP_FONT; size -= 2) {
     const scale = size / GROUP_FONT
-    const width = (left - 6 + button) * scale
+    const width = wide * scale
     // Inside the frame less 30 px, as at its own size: clear of the × at its top right.
     if (6 + width > inner.width - 30) continue
     const height = high * scale

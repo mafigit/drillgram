@@ -29,6 +29,8 @@ export interface CanvasRoom {
   /** Of the cards given (by identity) or beside them. */
   focus?: readonly CanvasBox[]
   frames?: readonly CanvasBox[]
+  /** The names on the frames, how wide and high each is at its own size: one at the top is kept clear of the title. */
+  names?: readonly { frame: CanvasBox; wide: number; high: number }[]
 }
 export type CanvasFit = Camera & { whole: boolean }
 

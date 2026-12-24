@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::display::frame_names::{NamedFrame, grown_in};
 use crate::frames::Rect;
 use crate::js::hypot;
 use crate::model::Size;
@@ -110,6 +111,7 @@ pub struct FitRoom {
     pub top: bool,
     pub focus: Vec<Focus>,
     pub frames: Vec<Rect>,
+    pub names: Vec<NamedFrame>,
 }
 
 /// A rectangle by its edges, px of the screen; or the moves (x, y) of the view a card may not take.
@@ -203,8 +205,39 @@ fn panels_of(
     corner.into_iter().chain(key).chain(controls).collect()
 }
 
+/// `namesAbove`: what the names at a zoom take above all else, `top`: no other says anything about where
+/// the view goes.
+fn names_above(top: f64, zoom: f64, names: &[NamedFrame]) -> Vec<Rect> {
+    let font = super::camera::group_font(zoom);
+    let grown = names.iter().filter_map(|name| grown_in(name, font));
+    grown.filter(|name| name.y < top).collect()
+}
+
+/// A smaller view may have the names a step larger: so often it is looked again.
+const NAMES_TRIED: usize = 4;
+
 /// `placeWhole`: `place_fit` where it shows all of it; none where that would be too small to read.
 pub fn place_whole(cards: &[Rect], canvas: Size, room: &FitRoom, beyond: &[Rect]) -> Option<Fit> {
+    let mut view = place_all(cards, canvas, room, beyond)?;
+    let ys = cards.iter().chain(beyond).map(|b| b.y);
+    let top = ys.fold(f64::INFINITY, js_min);
+    for _ in 0..NAMES_TRIED {
+        let above = names_above(top, view.zoom, &room.names);
+        let clear = |name: &Rect| name.y * view.zoom + view.y >= TITLE_ROOM - EPSILON;
+        if above.iter().all(clear) {
+            break;
+        }
+        // Where the whole has no room for them it is shown still: a card says more than the name of a frame.
+        let beyond: Vec<Rect> = beyond.iter().chain(&above).copied().collect();
+        let Some(lower) = place_all(cards, canvas, room, &beyond) else {
+            break;
+        };
+        view = lower;
+    }
+    Some(view)
+}
+
+fn place_all(cards: &[Rect], canvas: Size, room: &FitRoom, beyond: &[Rect]) -> Option<Fit> {
     let least = room.least.unwrap_or_else(readable_zoom);
     let most = js_max(least, room.max_zoom.unwrap_or(1.0));
     if cards.is_empty() {
@@ -757,7 +790,8 @@ fn centred(moves: &[f64], at: f64, good: &Key, judge: impl Fn(f64) -> Key) -> f6
 /// that fits across it, then with the most of the focus wholly in the free room and clear of the
 /// panels, then (on a phone) with no empty band under the title, then the fewest cards on the canvas
 /// but not there, then the most there, then the largest zoom, nearest the middle of the focus; in the
-/// middle of the stretch where all of that stays as it is.
+/// middle of the stretch where all of that stays as it is, or as low as the name of a frame at the top
+/// needs to be clear of the title, where no card is cut for it and none of a focus given goes.
 fn readable_part(
     cards: &[Rect],
     canvas: Size,
@@ -896,7 +930,7 @@ fn readable_part(
     });
     if !room.top {
         let across = reading.along(zoom, Axis::X, x);
-        y = centred(&ups_of(zoom), y, &key, |at| {
+        let judge = |at: f64| {
             let down = reading.along(zoom, Axis::Y, at);
             reading.judged(
                 Reading::cuts(&across, &down, u32::MAX),
@@ -904,7 +938,20 @@ fn readable_part(
                 &down,
                 band_first,
             )
-        });
+        };
+        y = centred(&ups_of(zoom), y, &key, judge);
+        let ys = cards.iter().chain(&room.frames).map(|b| b.y);
+        let above = names_above(ys.fold(f64::INFINITY, js_min), zoom, &room.names);
+        let tops = above.iter().map(|name| name.y * zoom);
+        let low = free.top - tops.fold(f64::INFINITY, js_min);
+        // A row that goes under the toolbar for it is a drag away as the rest is; no card is cut for it,
+        // and none of a focus that is given goes.
+        let given = !room.focus.is_empty();
+        let as_good =
+            |(at, value): (usize, &f64)| *value <= key[at] || at > 2 || (at == 1 && !given);
+        if low > y && judge(low).iter().enumerate().all(as_good) {
+            y = low;
+        }
     }
     Camera { x, y, zoom }
 }

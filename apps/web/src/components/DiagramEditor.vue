@@ -245,6 +245,7 @@ import type { InteractionItem, TimingItem } from './canvas/deletion'
 import { FLOATS, placeFloating } from './canvas/floating'
 import type { Floating } from './canvas/floating'
 import { cardFormRoom, floatingPanels } from './canvas/formPlace'
+import { namedFrame } from './canvas/frameNames'
 import { follower } from './canvas/barFollow'
 import { barTakesRow, placeBar, placeInRow, toolbarLeft } from './canvas/barPlace'
 import { minimapOf } from './canvas/camera'
@@ -2272,6 +2273,7 @@ function showEnclosing(shown: boolean) {
 // and the frames that stand in it (J79, `frameBoxes`). An outer frame first, so that it is drawn
 // under those in it.
 const groupFrames = computed(() => groupFramesOf(view.value, Object.fromEntries(cardBoxes.value), noteIds.value))
+const groupNames = computed(() => groupFrames.value.map((group) => namedFrame(group, { name: group.name, type: group.type, icon: group.style?.icon !== undefined }, textWidth)))
 
 /** The form that puts the selected cards in a frame is open (the toolbar's "Group"). */
 const grouping = ref(false)
@@ -4657,7 +4659,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             :locked="frozen"
             @show-again="(id: string) => dispatch({ type: 'cardShownAgain', view: viewId, object: id })"
           />
-          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @part="(part?: Box) => (fitPart = part)" @resting="(on: boolean) => (pointerResting = on)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover" :settling="readOnly && linesToCome">
+          <CanvasControls ref="controls" :reveal="added" :centre="found" :key-resized="keyResized" :diagram="cameraView" :corner="minimapKept && !narrow ? MINIMAP_ROOM : cornerPanelShown ? flowStepsRoom : undefined" :minimap="minimapRoom && !minimapKept && !narrow ? MINIMAP_ROOM : undefined" @fits="(all: boolean) => (diagramFits = all)" @part="(part?: Box) => (fitPart = part)" @resting="(on: boolean) => (pointerResting = on)" :framed="boundary !== undefined" :boundary="boundary" :labels-drawn-at="labelsDrawnAt" :frames="enclosure ? [...groupFrames, enclosure] : groupFrames" :names="groupNames" :labels="labelBoxes" :near="tourNear" :whole="tourWhole" :read-only="readOnly" :top="interactionView" :people="peopleShown" :cover="formCover" :settling="readOnly && linesToCome">
             <!-- The other views of the model (J98), one menu named in words: the dependency matrix
                  (J88), the graph and the tree, read-only, also when locked and in the viewer; tags
                  and perspectives (J12) and the decisions (J101), the reader's; "New sequence

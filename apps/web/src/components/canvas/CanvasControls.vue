@@ -11,6 +11,7 @@ import { CARD } from './geometry'
 import type { Box } from './geometry'
 import { SAID, TITLE_ROOM, TOOLBAR_HEIGHT } from './fit'
 import type { View } from './fit'
+import type { NamedFrame } from './frameNames'
 import { FAR, FAR_LABELS, apart, inSight as boxInSight, onCanvas, partShown, sameView, underKey as boxUnderKey, viewShowing } from './camera'
 import { useKeyboard, useNarrow } from '../../composables/useTouch'
 import { floatingPanels } from './formPlace'
@@ -63,6 +64,8 @@ const props = defineProps<{
   labelsDrawnAt?: (font: number) => boolean
   /** The frames around cards (groups, J52 and J79), which reach out past their cards: a fit shows them whole. */
   frames?: readonly { x: number; y: number; width: number; height: number }[]
+  /** The names on the frames around cards: a fit keeps that of one at the top clear of the title (J136). */
+  names?: readonly NamedFrame[]
   /** The labels of the lines, which can reach out past the cards too (J13): a fit shows them whole. */
   labels?: readonly { x: number; y: number; width: number; height: number }[]
   /** Cards to show big enough to work on, clear of `room` px at the bottom of the canvas (the tour's card on a phone). */
@@ -187,7 +190,7 @@ async function fit(asked = false) {
   // shows keeps clear of them. The status that says the rest is a drag away stands over the zoom
   // once it shows.
   const controls = controlsRoom()
-  const room = { least: lesson ? minZoom.value : undefined, framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: narrow.value ? undefined : controls, above: narrow.value ? controls : undefined, said: notAll.value ? undefined : SAID, top: props.top, focus, frames }
+  const room = { least: lesson ? minZoom.value : undefined, framed: props.framed && !props.boundary, corner: props.corner, minimap: props.minimap, key: keyRoom(), controls: narrow.value ? undefined : controls, above: narrow.value ? controls : undefined, said: notAll.value ? undefined : SAID, top: props.top, focus, frames, names: props.names }
   const view = viewShowing({ cards, canvas: dimensions.value, room, frames, labels, drawnAt: props.labelsDrawnAt })
   resting()
   // The press on "Fit to screen" moved the view, not the user's pan: the status is not heard by it.

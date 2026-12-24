@@ -1,5 +1,7 @@
 import { FRAME } from '@drillgram/model'
 import { FAR_NAME_MOST } from './labelPlaces'
+import { grownIn } from './frameNames'
+import type { NamedFrame } from './frameNames'
 import type { Box } from './geometry'
 
 // "Fit to screen": the diagram on the canvas, clear of what stands over its edges, as large as
@@ -92,6 +94,11 @@ export type FitRoom = {
    * cuts one no more than a card where it fits across at that zoom.
    */
   frames?: readonly Box[]
+  /**
+   * The names on the frames. Far out one is drawn larger and goes up past its frame's line: that of
+   * a frame at the top is kept clear of the title (J136).
+   */
+  names?: readonly NamedFrame[]
 }
 
 export type Fit = View & {
@@ -122,8 +129,29 @@ const panelsOf = (canvas: Size, { key }: FitRoom, corner: Size | undefined, said
   ...(controls ? [{ left: canvas.width - Math.max(controls.width, said?.width ?? 0) - AIR, top: canvas.height - controls.height - (said?.height ?? 0) - AIR, right: Infinity, bottom: Infinity }] : []),
 ]
 
+/** What the names at a zoom take above all else, `top`: no other says anything about where the view goes. */
+const namesAbove = (top: number, zoom: number, names: readonly NamedFrame[] = []): Box[] =>
+  names.flatMap((name) => grownIn(name, zoom) ?? []).filter((box) => box.y < top)
+/** A smaller view may have the names a step larger: so often it is looked again. */
+const NAMES_TRIED = 4
+
 /** `placeFit` where it shows all of it; none where that would be too small to read. */
 export function placeWhole(cards: readonly Box[], canvas: Size, room: FitRoom, beyond: readonly Box[] = []): Fit | undefined {
+  let view = placeAll(cards, canvas, room, beyond)
+  const top = Math.min(...[...cards, ...beyond].map((box) => box.y))
+  for (let tried = 0; view && tried < NAMES_TRIED; tried++) {
+    const { y, zoom } = view
+    const above = namesAbove(top, zoom, room.names)
+    if (above.every((name) => name.y * zoom + y >= TITLE_ROOM - EPSILON)) break
+    // Where the whole has no room for them it is shown still: a card says more than the name of a frame.
+    const lower = placeAll(cards, canvas, room, [...beyond, ...above])
+    if (!lower) break
+    view = lower
+  }
+  return view
+}
+
+function placeAll(cards: readonly Box[], canvas: Size, room: FitRoom, beyond: readonly Box[]): Fit | undefined {
   const least = room.least ?? READABLE_ZOOM
   const most = Math.max(least, room.maxZoom ?? 1)
   if (cards.length === 0) return { x: 0, y: 0, zoom: 1, whole: true }
@@ -267,7 +295,8 @@ const MOVES = 240
  * toolbar), then the most cards there, then the largest zoom (the same cards larger), nearest the
  * middle of the focus. On a phone a card wholly in the room of the toolbar and the row over it is
  * covered there, not cut by the canvas's edge: the edge lies under them (#82);
- * in the middle of the stretch where all of that stays as it is.
+ * in the middle of the stretch where all of that stays as it is, or as low as the name of a frame at
+ * the top needs to be clear of the title, where no card is cut for it and none of `focus` goes.
  */
 function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: readonly Rect[], least: number, room: FitRoom): View {
   const focus = new Set(room.focus && room.focus.length > 0 ? room.focus : cards)
@@ -453,6 +482,14 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
     return ranks(judge(middle), good) === 0 ? middle : at
   }
   x = centred(xs, x, (move) => judged(along(zoom, 'x', move), along(zoom, 'y', y), bandFirst))
-  if (!room.top) y = centred(ys, y, (move) => judged(along(zoom, 'x', x), along(zoom, 'y', move), bandFirst))
+  if (!room.top) {
+    const judge = (move: number) => judged(along(zoom, 'x', x), along(zoom, 'y', move), bandFirst)
+    y = centred(ys, y, judge)
+    const above = namesAbove(Math.min(...[...cards, ...frames].map((box) => box.y)), zoom, room.names)
+    const low = free.top - Math.min(...above.map((name) => name.y * zoom))
+    // A row that goes under the toolbar for it is a drag away as the rest is; no card is cut for it, and none of a focus that is given goes.
+    const given = (room.focus?.length ?? 0) > 0
+    if (low > y && judge(low).every((value, at) => value <= good[at]! || at > 2 || (at === 1 && !given))) y = low
+  }
   return { x, y, zoom }
 }

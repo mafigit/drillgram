@@ -2,6 +2,8 @@
 //! `components/canvas/frameNames.ts`): a label far out stands on none of them, and a frame's own name
 //! grows where nothing lies.
 
+use serde::Deserialize;
+
 use super::Measure;
 use crate::frames::{GROUP_FRAME_TOP, Rect};
 use crate::model::Point;
@@ -76,6 +78,30 @@ pub(super) struct GrownName {
     pub room: Rect,
 }
 
+/// `NamedFrame`: a frame and how wide and high its name is at its own size, with what it is under it and a
+/// cloud's icon before it.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct NamedFrame {
+    frame: Rect,
+    wide: f64,
+    high: f64,
+}
+
+/// `namedFrame`.
+pub(crate) fn named_frame(group: &SceneGroup, measure: Measure) -> NamedFrame {
+    let name = group_name(group, measure);
+    NamedFrame {
+        frame: Rect {
+            x: group.x,
+            y: group.y,
+            width: group.width,
+            height: group.height,
+        },
+        wide: name.left - 6.0 + name.button,
+        high: name.high,
+    }
+}
+
 /// `groupNameAt`: the largest step down from `font` that stays inside the frame's width and that `clear`
 /// takes: about the frame's top left while it fits above the cards, else up from 2 px above them, past
 /// the frame's line; none where no step larger than its own size does.
@@ -85,18 +111,28 @@ pub(super) fn group_name_at(
     clear: &dyn Fn(&Rect) -> bool,
     measure: Measure,
 ) -> Option<GrownName> {
-    let name = group_name(group, measure);
-    let (left, line) = (group.x + 1.0, group.y + 1.0);
+    grown(&named_frame(group, measure), font, clear)
+}
+
+/// `grownIn`: the most room the name of a frame takes where the names are so large (`Sizes`) and nothing
+/// is in its way; none where it is at its own size.
+pub(crate) fn grown_in(named: &NamedFrame, font: f64) -> Option<Rect> {
+    grown(named, font, &|_| true).map(|name| name.room)
+}
+
+fn grown(named: &NamedFrame, font: f64, clear: &dyn Fn(&Rect) -> bool) -> Option<GrownName> {
+    let NamedFrame { frame, wide, high } = named;
+    let (left, line) = (frame.x + 1.0, frame.y + 1.0);
     let mut font = font;
     while font > GROUP_FONT {
         let scale = font / GROUP_FONT;
-        let width = (name.left - 6.0 + name.button) * scale;
+        let width = wide * scale;
         // Inside the frame less 30 px, as at its own size: clear of the × at its top right.
-        if 6.0 + width <= group.width - 2.0 - 30.0 {
-            let height = name.high * scale;
+        if 6.0 + width <= frame.width - 2.0 - 30.0 {
+            let height = high * scale;
             let top = js_min(4.0, GROUP_NAME_FLOOR - height);
             let y = line + top - SLACK;
-            let bottom = js_min(line + top + height + SLACK, group.y + GROUP_FRAME_TOP);
+            let bottom = js_min(line + top + height + SLACK, frame.y + GROUP_FRAME_TOP);
             let room = Rect {
                 x: left + 6.0 - SLACK,
                 y,

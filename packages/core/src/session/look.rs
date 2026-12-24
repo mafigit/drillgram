@@ -27,6 +27,7 @@ use crate::canvas::focus::{ActedOn, Line, focus_of, leaving_with, moving_with};
 use crate::canvas::gesture::{Hand, touched, wheeled};
 use crate::canvas::labels::label_boxes_of;
 use crate::canvas::{Said, key_answer, keys, marks, said};
+use crate::display::frame_names::named_frame;
 use crate::frames::{Rect, card_box};
 use crate::model::{Size, View, Workspace};
 use crate::scene::cards::{LaidCards, ViewCard, cards_of_view};
@@ -304,7 +305,7 @@ impl Drawn<'_> {
     }
 
     /// "Fit to screen": all of it, or the part with the people and the boxes with parts.
-    fn fit(&self, canvas: Size, panels: &FitRoom) -> crate::canvas::fit::Fit {
+    fn fit(&self, canvas: Size, panels: &FitRoom, measure: &Measure) -> crate::canvas::fit::Fit {
         let view = self.parts.view;
         let first = |card: &ViewCard| {
             (card.data.kind == "person" && card.data.uml.is_none())
@@ -319,6 +320,9 @@ impl Drawn<'_> {
                 .map(Focus::Card)
                 .collect(),
             frames: self.frames.clone(),
+            names: (self.parts.groups.iter().cloned())
+                .map(|group| named_frame(&group.into(), &|text, role| measure.width(role, text)))
+                .collect(),
             ..panels.clone()
         };
         // Where the labels are the diagram, they are drawn at their own size however far out.
@@ -354,15 +358,15 @@ impl Drawn<'_> {
     }
 
     /// Fitted, and whether all of it is in sight then.
-    fn fitted(&self, canvas: Size, panels: &FitRoom) -> (Camera, bool) {
-        let fit = self.fit(canvas, panels);
+    fn fitted(&self, canvas: Size, panels: &FitRoom, measure: &Measure) -> (Camera, bool) {
+        let fit = self.fit(canvas, panels, measure);
         let at = fit.camera();
         let whole = fit.whole || self.all_in_sight(at, canvas, self.corner(at, canvas, panels));
         (at, whole)
     }
 
     /// `reveal` of CanvasControls.vue: a card just added, or many (`whole`), brought into sight.
-    fn revealed(&self, from: Camera, o: &Reveal) -> Change {
+    fn revealed(&self, from: Camera, o: &Reveal, measure: &Measure) -> Change {
         let Some(card) = self.card(&o.card) else {
             return Change::default();
         };
@@ -388,7 +392,7 @@ impl Drawn<'_> {
         if seen(from) {
             return Change::default();
         }
-        let (at, whole) = self.fitted(o.canvas, &o.room);
+        let (at, whole) = self.fitted(o.canvas, &o.room, measure);
         // Too big to show whole at the smallest zoom: the new card is what is shown.
         let alone = !o.whole && !o.fitted && !seen(at);
         Change {
@@ -443,7 +447,7 @@ fn step(
         "fit" => {
             let (canvas, room) = (o.of("canvas")?, o.maybe("room")?.unwrap_or_default());
             let (at, whole) = match seen() {
-                Ok(drawn) => drawn.fitted(canvas, &room),
+                Ok(drawn) => drawn.fitted(canvas, &room, measure),
                 Err(fault) => return Ok(Err(fault)),
             };
             Change {
@@ -470,7 +474,7 @@ fn step(
                 title: o.maybe("title")?,
             };
             match seen() {
-                Ok(drawn) => drawn.revealed(look.camera, &asked),
+                Ok(drawn) => drawn.revealed(look.camera, &asked, measure),
                 Err(fault) => return Ok(Err(fault)),
             }
         }

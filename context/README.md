@@ -877,7 +877,8 @@ Project started 2026-11-03.
   diagram cannot be shown whole without that room (else the minimap hides; `canvas/fit.ts`, J21, J45),
   the key bottom left and the controls bottom right ("Model views", the zoom), clear of them only
   where a card would land under them: the largest zoom at which a place clear of them is found
-  (#62, #78). A fit never goes further out than where a card's name is 12 px of the screen
+  (#62, #78). The name of a frame at the top, which goes up past its frame far out (J136), is kept clear of
+  the title too (`names`), but no card goes unseen for it where all of them fit only just. A fit never goes further out than where a card's name is 12 px of the screen
   (`READABLE_ZOOM`, 0.353): where the whole does not fit there it shows the part that reads (the
   most people and boxes with parts, then the most cards, a canvas's edge cutting no card, up to
   1.3 times nearer where that is what it takes; `readablePart`) and says the rest is a drag away. That status is wider than the zoom under it:

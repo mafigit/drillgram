@@ -133,8 +133,7 @@ pub struct Sizes {
 }
 
 pub fn sizes(zoom: f64) -> Sizes {
-    // 12 px of the screen at the least, in steps of 2.
-    let legible = (LEGIBLE_NAME / zoom / 2.0).ceil() * 2.0;
+    let legible = legible(zoom);
     Sizes {
         far: zoom < FAR,
         far_labels: zoom < FAR_LABELS,
@@ -146,12 +145,21 @@ pub fn sizes(zoom: f64) -> Sizes {
         },
         card_name: js_min(FAR_NAME_MOST, js_max(22.0, legible)),
         boundary_name: js_max(BOUNDARY_FONT, legible),
-        group_name: if zoom >= FAR {
-            GROUP_FONT
-        } else {
-            js_min(FAR_NAME_MOST, js_max(GROUP_FONT + 2.0, legible))
-        },
+        group_name: group_font(zoom),
     }
+}
+
+/// How large the names on frames are at a zoom (`farGroupFont`).
+pub(super) fn group_font(zoom: f64) -> f64 {
+    if zoom >= FAR {
+        return GROUP_FONT;
+    }
+    js_min(FAR_NAME_MOST, js_max(GROUP_FONT + 2.0, legible(zoom)))
+}
+
+/// 12 px of the screen at the least, in steps of 2.
+fn legible(zoom: f64) -> f64 {
+    (LEGIBLE_NAME / zoom / 2.0).ceil() * 2.0
 }
 
 /// `viewShowing`: the view that shows the cards, the frames and the lines' labels, the labels left

@@ -1299,7 +1299,9 @@ A large diagram (`apps/web/e2e/j32-a-step-back-on-a-large-diagram.spec.ts`, 120 
 back as fast: undo and redo of one moved card are work for that card and its lines alone, and where
 every card changes, by a step or by a look at the past (J149), they come in pieces, 30 with each
 frame, those in sight first. No line is taken out of the page for it and no label measured. With more
-than 300 cards nothing glides: each stands in its place at once.
+than 300 cards nothing glides: each stands in its place at once. On the canvas that paints (324 cards)
+60 cards and lines at most are painted with each frame, also while the core for the canvas is still on
+its way and the page makes the picture itself.
 
 ## J33 Select several cards and arrange only them
 

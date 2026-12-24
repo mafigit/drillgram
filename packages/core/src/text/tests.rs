@@ -1028,6 +1028,33 @@ fn a_run_of_plain_letters_is_as_wide_as_shaping_it_says() {
 }
 
 #[test]
+fn a_name_that_may_break_within_is_summed_and_not_shaped() {
+    let mut draw = Draw(3);
+    let plain: Vec<char> = (' '..='~')
+        .chain("\u{200B}\u{AD}".repeat(20).chars())
+        .collect();
+    for (name, face) in instances("latin") {
+        for _ in 0..4_000 {
+            let length = 1 + draw.below(9);
+            let run: String = (0..length)
+                .map(|_| plain[draw.below(plain.len())])
+                .collect();
+            assert_eq!(
+                measure::shaped(face, &run),
+                shaped_alone(face, &run),
+                "{name}: {run:?}"
+            );
+        }
+        // "PerMinuteTariff 12.5" as the canvas has it, its pairs known.
+        let run = "Per\u{200B}Minute\u{200B}Tariff 12.\u{200B}5";
+        measure::shaped(face, run);
+        let before = measure::SHAPED.get();
+        measure::shaped(face, run);
+        assert_eq!(measure::SHAPED.get(), before, "{name}");
+    }
+}
+
+#[test]
 fn a_run_in_any_script_is_as_wide_as_shaping_it_alone_says() {
     let mut draw = Draw(2);
     let some: Vec<char> = "afT1. é\u{301}İßŁжДіֹѢả→①…\u{200B}\u{AD}\u{200D}א"

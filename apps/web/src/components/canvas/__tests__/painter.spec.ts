@@ -32,10 +32,11 @@ function painted() {
   const picture = new PagePicture()
   const painter = new Painter(host, pen, picture)
   const it = {
-    show(pieces: readonly Piece[]) {
+    show(pieces: readonly Piece[], inPieces = false) {
       picture.show(pictureOf(pieces))
-      return painter.show()
+      return painter.show(inPieces)
     },
+    hold: painter.hold.bind(painter),
     look: painter.look.bind(painter),
     stop: () => painter.stop(),
     mark: painter.mark.bind(painter),
@@ -295,6 +296,68 @@ describe('the painter', () => {
       expect(near(host)).toHaveLength(400)
     })
 
+    describe('shown in pieces', () => {
+      const lower = (pieces: readonly Piece[], by = 30) => pieces.map(({ id, box }) => piece(id, box.x, box.y + by, 40, 30))
+      const start = () => {
+        const [{ it, host }, before] = [painter(), field(20, 20)]
+        it.show(before)
+        it.look({ x: 0, y: 0, zoom: 0.5 }, { width: 2000, height: 2000 })
+        while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
+        const painted = (pieces: readonly Piece[]) => {
+          const anew = painter()
+          anew.it.show(pieces)
+          anew.it.look({ x: 0, y: 0, zoom: 0.5 }, { width: 2000, height: 2000 })
+          while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
+          return anew.host.innerHTML
+        }
+        return { it, host, before, painted }
+      }
+
+      it('has what is another one stand as it was until its turn, so many a frame, the middle first', () => {
+        const { it, host, before, painted } = start()
+        const [was, after] = [[...host.children], lower(before)]
+        it.show(after, true)
+        const anew = () => [...host.children].filter((child, at) => child !== was[at]).length
+        for (let some = 60; some < 400; some += 60) {
+          expect([anew(), host.children.length]).toEqual([some, 400])
+          vi.advanceTimersToNextFrame()
+        }
+        expect(anew()).toBe(400)
+        expect(host.innerHTML).toBe(painted(after))
+      })
+
+      it('takes away at once what is gone and has at once what is new', () => {
+        const { it, host, before, painted } = start()
+        const after = [...lower(before.slice(1)), piece('new', 5, 5)]
+        it.show(after, true)
+        expect([host.querySelector('[data-piece="0"]'), host.querySelector('[data-piece="new"]') === null]).toEqual([null, false])
+        while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
+        expect(host.innerHTML).toBe(painted(after))
+      })
+
+      it('paints all in its order at once where that is another one', () => {
+        const { it, host, before, painted } = start()
+        const after = lower(before).reverse()
+        it.show(after, true)
+        expect(host.innerHTML).toBe(painted(after))
+      })
+
+      it('is the newest picture in the end, whatever comes meanwhile, and all of it once a hand holds some', () => {
+        for (const held of [false, true]) {
+          const { it, host, before, painted } = start()
+          it.show(lower(before), true)
+          const after = lower(before, 50)
+          it.show(after.map((one, at) => (at % 3 ? lower(before)[at]! : one)), true)
+          it.look({ x: -100, y: 0, zoom: 0.5 }, { width: 2000, height: 2000 })
+          it.show(after, true)
+          it.look({ x: 0, y: 0, zoom: 0.5 }, { width: 2000, height: 2000 })
+          if (held) it.hold({ moved: [], gone: [], put: [], pieces: [], arrowheads: [] })
+          else while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
+          expect(host.innerHTML, `held: ${held}`).toBe(painted(after))
+        }
+      })
+    })
+
     it('draws nothing more once it is told to stop', () => {
       const { it, host } = painter()
       it.show(field(20, 20))
@@ -416,11 +479,12 @@ describe('the painter', () => {
         },
       }
       const told: string[] = []
-      const it = new Painter(host, pen, picture, { painted: ({ id, as }) => void told.push(as === undefined ? id : `${id} ${as}`), settled: () => void told.push('settled'), lit: (pieces) => void told.push(`lit ${pieces.map(({ id }) => id)}`) })
+      const done: true[] = []
+      const it = new Painter(host, pen, picture, { done: () => void done.push(true), painted: ({ id, as }) => void told.push(as === undefined ? id : `${id} ${as}`), settled: () => void told.push('settled'), lit: (pieces) => void told.push(`lit ${pieces.map(({ id }) => id)}`) })
       it.show()
       it.look({ x: 0, y: 0, zoom: 1 }, canvas)
       const texts = () => [...host.children].map((child) => child.textContent)
-      return { it, host, asked, texts, told }
+      return { it, host, asked, texts, told, done }
     }
 
     it('tells of each piece as it is painted, and once when all is as it is drawn there', () => {
@@ -435,6 +499,17 @@ describe('the painter', () => {
       // A pan within what is drawn paints nothing, and tells nothing.
       it.look({ x: -5, y: 0, zoom: 0.5 }, canvas)
       expect(told).toHaveLength(9)
+    })
+
+    it('waits until nothing of it is left to paint, and tells so once then', () => {
+      const { it, done } = later(8)
+      expect(it.waits).toBe(false)
+      done.length = 0
+      it.look({ x: 0, y: 0, zoom: 0.5 }, canvas)
+      const each = [[it.waits, done.length]]
+      while (vi.getTimerCount() > 0) each.push((vi.advanceTimersToNextFrame(), [it.waits, done.length]))
+      expect(each.length).toBeGreaterThan(2)
+      expect(each).toEqual([...each.slice(1).map(() => [true, 0]), [false, 1]])
     })
 
     it('tells what the picture says of lit lines as they are lit, and again once the labels of another step are placed', () => {

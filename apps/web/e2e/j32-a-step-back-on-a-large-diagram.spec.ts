@@ -3,18 +3,24 @@ import type { Page } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
 import { PAINTED } from './support/asked.ts'
 import { VUE_FLOW } from './support/canvas.ts'
-import { largeDiagram } from './support/largeDiagram.ts'
+import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 
 // J32 Arrange lays the diagram out: docs/journeys.md#j32-arrange-lays-the-diagram-out
 // What a step of the history has the browser do on a large diagram, counted and not timed: the undo
-// of Arrange held the page for two seconds at 1,000 cards (#105). About the canvas of Vue Flow alone:
-// it is what stands in the page for each card and line that is counted.
+// of Arrange held the page for two seconds at 1,000 cards (#105). Counted is what stands in the page for
+// each card and line: Vue Flow's, or what is painted of them.
 
-/** So many cards at most are given their places in one go (canvas/inPieces.ts). */
-const IN_ONE_GO = 30
+/** So many cards at most are given their places in one go: of Vue Flow's (canvas/inPieces.ts), or cards and lines painted (canvas/painter.ts). */
+const IN_ONE_GO = PAINTED ? 60 : 30
 
-const { name, view, workspace } = JSON.parse(largeDiagram(10, 12)) as { name: string; view: string; workspace: { views: { positions: Record<string, { x: number; y: number }> }[] } }
-const CARDS = 120
+/** The canvas that paints has up to 300 cards glide, all from the start. */
+const [ROWS, COLUMNS] = PAINTED ? [18, 18] : [10, 12]
+const { name, view, workspace } = JSON.parse(largeDiagram(ROWS, COLUMNS)) as { name: string; view: string; workspace: { views: { positions: Record<string, { x: number; y: number }> }[] } }
+const CARDS = ROWS * COLUMNS
+/** What is counted at least where every card changes: the canvas that paints has in the page only what is about in sight. */
+const ALL = PAINTED ? 150 : CARDS
+/** The first of so many cards that are moved: from the middle of the diagram on, which is in sight. */
+const firstOf = (cards: number) => (cards === CARDS ? 0 : COLUMNS * (ROWS / 2) + COLUMNS / 2)
 const places = Object.entries(workspace.views[0]!.positions)
 /** The diagram as it was brought, and `cards` of it moved a little, all in one change. */
 const moved = (cards: number) => [
@@ -23,7 +29,7 @@ const moved = (cards: number) => [
     id: 'arranged',
     type: 'change',
     at: '2026-11-27T09:01:00.000Z',
-    event: { type: 'viewArranged', view, cards: places.slice(0, cards).map(([object, { x, y }]) => ({ object, to: { x: x + 30, y: y + 20 }, size: { width: 220, height: 120 } })) },
+    event: { type: 'viewArranged', view, cards: places.slice(firstOf(cards), firstOf(cards) + cards).map(([object, { x, y }]) => ({ object, to: { x: x + 30, y: y + 20 }, size: { width: 220, height: 120 } })) },
   },
 ]
 
@@ -31,8 +37,8 @@ type Counted = { labels: number; tabs: number; cards: number; lines: number; tog
 type Counting = Window & { counted: Counted }
 
 /** Counts from now on what the canvas has the browser do. */
-const count = (page: Page) =>
-  page.evaluate(({ surface, card, path }) => {
+const count = (editor: DiagramEditor) =>
+  editor.canvas.evaluate((canvas, { card, path }) => {
     const counted: Counted = { labels: 0, tabs: 0, cards: 0, lines: 0, together: [] }
     ;(window as unknown as Counting).counted = counted
     const { getBBox } = SVGGraphicsElement.prototype
@@ -53,51 +59,62 @@ const count = (page: Page) =>
     // Told once after each time the page was drawn anew.
     new MutationObserver((changes) => {
       const cards = new Set(changes.filter(({ type, target }) => type === 'attributes' && (target as Element).matches(card)).map(({ target }) => target))
-      if (cards.size > 0) counted.together.push(cards.size)
+      // Painted anew where it was there before: what comes into sight as the view moves is no step's.
+      const pieces = (which: 'addedNodes' | 'removedNodes') => new Set(changes.flatMap((change) => [...change[which]]).flatMap((one) => (one instanceof Element ? (one.getAttribute('data-piece') ?? []) : [])))
+      const painted = pieces('addedNodes').intersection(pieces('removedNodes'))
+      if (cards.size + painted.size > 0) counted.together.push(cards.size + painted.size)
       counted.lines += changes.flatMap(({ removedNodes }) => [...removedNodes]).filter((gone) => gone instanceof Element && (gone.matches(path) || gone.querySelector(path))).length
-    }).observe(document.querySelector(surface)!, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] })
+    }).observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] })
   }, VUE_FLOW)
 
+/** Who makes the picture, on the canvas that paints: the core for a canvas, or the page itself, until that core is there. */
+type By = 'core' | 'page'
+
 /** Opens the diagram with `cards` of it moved, and counts from then on. */
-async function openMoved(page: Page, editor: DiagramEditor, cards: number): Promise<void> {
+async function openMoved(page: Page, editor: DiagramEditor, cards: number, by: By = 'core'): Promise<void> {
+  // On its way for as long as the test lasts, as on a slow line.
+  if (by === 'page') await page.route('**/drillgram_canvas*.wasm', () => {})
   await editor.open()
   const from = page.url()
   await editor.importWorkspace(name, moved(cards))
   await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
   await expect(editor.element('System 0.0')).toBeAttached()
-  await expect(editor.relationships).toHaveCount(110)
+  await expect(editor.relationships).toHaveCount(ROWS * (COLUMNS - 1))
   await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
-  await count(page)
+  await editor.fitToScreen()
+  // Who makes the picture is not another one halfway through a step.
+  if (by === 'core') await editor.takesHands()
+  await count(editor)
 }
 
-/** What was counted once so many cards were drawn anew, of a step that is to change them all; the count starts again. */
-async function countedOf(page: Page, step: () => Promise<void>, cards: number): Promise<Counted> {
+/** What was counted once so many were drawn anew, of a step that changes as many at least; the count starts again. */
+async function countedOf(page: Page, step: () => Promise<void>, many: number): Promise<Counted> {
   await page.evaluate(() => Object.assign((window as unknown as Counting).counted, { labels: 0, tabs: 0, cards: 0, lines: 0, together: [] }))
   await step()
   const counted = () => page.evaluate(() => (window as unknown as Counting).counted)
-  await expect.poll(async () => (await counted()).together.reduce((sum, some) => sum + some, 0)).toBeGreaterThanOrEqual(cards)
+  await expect.poll(async () => (await counted()).together.reduce((sum, some) => sum + some, 0)).toBeGreaterThanOrEqual(many)
   return counted()
 }
 
-test.skip(PAINTED, 'What is counted here is what Vue Flow has the page hold for each card and line.')
-
-for (const { cards, what } of [
-  { cards: 1, what: 'of one card is work for that card alone' },
-  { cards: CARDS, what: 'of every card is drawn in pieces' },
+for (const { cards, counts, what, by } of [
+  { cards: 1, counts: 1, what: 'of one card is work for that card alone' },
+  { cards: CARDS, counts: ALL, what: 'of every card is drawn in pieces' },
+  ...(PAINTED ? [{ cards: CARDS, counts: ALL, what: 'of every card is drawn in pieces while the core is on its way', by: 'page' as const }] : []),
 ]) {
   test(`J32 On a large diagram a step back ${what}`, async ({ page, editor, consoleErrors }) => {
-    await openMoved(page, editor, cards)
-    const place = () => editor.element('System 0.0').evaluate((card) => (card as HTMLElement).style.transform)
+    await openMoved(page, editor, cards, by)
+    const card = firstOf(cards)
+    const place = () => editor.element(cardAt(Math.floor(card / COLUMNS), card % COLUMNS)).evaluate((card) => (card as HTMLElement).style.cssText)
     const before = await place()
     for (const step of [() => editor.undo(), () => editor.redo()]) {
       const was = await place()
-      const counted = await countedOf(page, step, cards)
-      expect(await place()).not.toBe(was)
+      const counted = await countedOf(page, step, counts)
+      await expect.poll(place).not.toBe(was)
       expect(Math.max(...counted.together)).toBeLessThanOrEqual(IN_ONE_GO)
       // No label and no tab of a view is measured on the page, no card taken for a new one, no line taken away and put back.
       expect(counted).toMatchObject({ labels: 0, tabs: 0, cards: 0, lines: 0 })
     }
-    expect(await place()).toBe(before)
+    await expect.poll(place).toBe(before)
     expect(consoleErrors).toEqual([])
   })
 }
@@ -106,11 +123,11 @@ test('J32 On a large diagram the past is shown, and left, in pieces', async ({ p
   await openMoved(page, editor, CARDS)
   await editor.openHistory()
   // Each card stands elsewhere then, and none can be changed.
-  const back = await countedOf(page, () => editor.pickChange(1), CARDS)
+  const back = await countedOf(page, () => editor.pickChange(1), ALL)
   expect(Math.max(...back.together)).toBeLessThanOrEqual(IN_ONE_GO)
   await page.keyboard.press('Escape')
   await expect(editor.pastBar).toContainText('Viewing change 1 of 2')
-  const now = await countedOf(page, () => editor.pastBar.getByRole('button', { name: 'Back to now' }).click(), CARDS)
+  const now = await countedOf(page, () => editor.pastBar.getByRole('button', { name: 'Back to now' }).click(), ALL)
   expect(Math.max(...now.together)).toBeLessThanOrEqual(IN_ONE_GO)
   expect(consoleErrors).toEqual([])
 })

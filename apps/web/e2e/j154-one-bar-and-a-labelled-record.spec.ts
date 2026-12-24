@@ -1,7 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
-import { PAINTED } from './support/asked.ts'
 import { TODAYS_CANVAS } from './support/canvas.ts'
 import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 import { holdEngine } from './support/lateEngine.ts'
@@ -131,8 +130,7 @@ test('J154 The bar over a card comes once all lines are drawn where they were la
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   const [laid, seen] = [await lines(), await page.evaluate(() => (window as unknown as { seen: { done?: string; bar?: string } }).seen)]
   expect(laid).not.toBe(straight)
-  // The canvas that paints says so a moment before it has painted them (#105): the bar there is right all the same.
-  if (!PAINTED) expect.soft(seen.done === laid, 'As the canvas is no longer busy every line runs as it was laid').toBe(true)
+  expect.soft(seen.done === laid, 'As the canvas is no longer busy every line runs as it was laid').toBe(true)
   expect.soft(seen.bar === laid, 'As the bar shows every line runs as it was laid').toBe(true)
   expect(consoleErrors).toEqual([])
 })

@@ -13,7 +13,8 @@ import { CoreView, iconsNamed } from '../coreView'
 import type { IconsKnown } from '../coreView'
 import type { CanvasSeen } from '../editorCanvas'
 import { pageDraws } from '../livePicture'
-import type { Picture } from '../../../scene/picture'
+import { whole } from '../../../scene/picture'
+import type { LiveView, Making } from '../../../scene/picture'
 import { ViewPicture } from '../viewPicture'
 
 vi.mock('../../../export/measurer', () => ({ facesReady: () => true, measureNow: () => CORPUS_MEASURE }))
@@ -50,7 +51,7 @@ function world(...events: WorkspaceEvent[]) {
   return it
 }
 const drawn = (workspace: Workspace) =>
-  pageDraws(openView(workspace, ROOT_VIEW_ID), ROOT_VIEW_ID, { reader: { hidden: new Set<string>(), notesHidden: false }, labelSize: () => ({ width: 0, height: 0 }), routes: new Map(), frameRoutes: new Map(), decisions: new Map(), iconTitle: (name: string) => name }, () => undefined) as Picture
+  whole(pageDraws(openView(workspace, ROOT_VIEW_ID), ROOT_VIEW_ID, { reader: { hidden: new Set<string>(), notesHidden: false }, labelSize: () => ({ width: 0, height: 0 }), routes: new Map(), frameRoutes: new Map(), decisions: new Map(), iconTitle: (name: string) => name }, () => undefined) as Making<LiveView>)
 afterEach(() => expect([core.pictures.kept(), core.sessions.kept()], 'every picture and session was let go of').toEqual([0, 0]))
 
 describe('a view of the open log in the core', () => {
@@ -152,6 +153,65 @@ describe('the picture of an editor', () => {
     picture.keep()
     expect(picture.things).toEqual(drawn(it.workspace).pieces)
     expect(ids(picture.only([`card:${it.workspace.model.objects[2]!.id}`], 1))).toHaveLength(1)
+    view.free()
+  })
+
+  it('of many cards elsewhere at once is shown in pieces, and all pieces are asked for once somebody wants them', () => {
+    const it = world(...Array.from({ length: 310 }, (_, at) => add(`System ${at}`)))
+    const objects = it.workspace.model.objects.map(({ id }) => id)
+    const [picture, view] = [new ViewPicture(), new CoreView(it.place)]
+    const keep = (mayWait = true) => picture.keptBy(core, view.keep(it.seen(), false, NO_ICONS), mayWait)
+    const arrange = (many: number, down: number) => it.do({ type: 'viewArranged', view: ROOT_VIEW_ID, cards: objects.slice(0, many).map((object, at) => ({ object, to: { x: at * 300, y: down * 100 }, size: { width: 220, height: 120 } })) })
+    keep()
+    // A new one is there at once.
+    expect(picture.mayWait).toBe(false)
+    picture.keep()
+    const before = picture.things
+    const asked = vi.spyOn(core.pictures, 'pieces')
+    arrange(310, 1)
+    keep(false)
+    expect(picture.mayWait, 'what a hand did').toBe(false)
+    keep()
+    expect(picture.mayWait, 'nothing more came').toBe(false)
+    picture.keep()
+    arrange(310, 2)
+    keep()
+    expect([picture.mayWait, picture.much]).toEqual([true, true])
+    expect(picture.keep().put.length).toBe(310)
+    expect([picture.much, asked.mock.calls.length]).toEqual([false, 0])
+    // One more change before anybody wanted them, and one the canvas did not ask about yet.
+    arrange(1, 3)
+    keep()
+    expect([picture.mayWait, picture.much]).toEqual([true, false])
+    expect(picture.keep().put.map(({ id }) => id)).toEqual([`card:${objects[0]}`])
+    arrange(2, 4)
+    keep()
+    const now = asked.getMockImplementation() ?? core.pictures.pieces
+    expect(picture.things).toEqual(now(view.hand!.picture, {}, 1).pieces)
+    expect(picture.things).not.toEqual(before)
+    expect(picture.keep().put).toHaveLength(2)
+    expect(picture.things).toEqual(now(view.hand!.picture, {}, 1).pieces)
+    asked.mockRestore()
+    view.free()
+  })
+
+  it('of a large diagram that the page draws is shown in pieces too, for as long as no core has it', () => {
+    const it = world(add('Shop'), add('Bank'))
+    const picture = new ViewPicture()
+    picture.show(drawn(it.workspace))
+    expect([picture.mayWait, picture.much]).toEqual([false, false])
+    picture.keep()
+    it.do(add('Store'))
+    picture.show(drawn(it.workspace), true)
+    expect([picture.mayWait, picture.much]).toEqual([true, true])
+    expect(picture.keep().put).toHaveLength(1)
+    // What a hand did comes at once, and so does what the core has, seen for the first time.
+    picture.show(drawn(it.workspace))
+    expect(picture.mayWait).toBe(false)
+    picture.show(drawn(it.workspace), true)
+    const view = new CoreView(it.place)
+    picture.keptBy(core, view.keep(it.seen(), false, NO_ICONS), true)
+    expect(picture.mayWait).toBe(false)
     view.free()
   })
 

@@ -308,3 +308,61 @@ it('looks where its panels are before it moves the view, and once more when the 
     vi.restoreAllMocks()
   }
 })
+
+it('has a picture that is another one all over painted with the next frame, and what stands over it with the one after', async () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  Object.defineProperties(HTMLElement.prototype, { clientWidth: { configurable: true, get: () => 1000 }, clientHeight: { configurable: true, get: () => 800 } })
+  try {
+    canvas = mounted([line, card('a')])
+    await nextTick()
+    const picture = canvas.props('picture') as PagePicture & { mayWait?: boolean; much?: boolean }
+    const at = (left: number) => {
+      const rect = { ...box, x: left }
+      picture.show({ title: '', credits: [], arrowheads: [], pieces: [line, { ...card('a'), box: rect, rect, items: [{ type: 'rect', ...rect }] }] })
+      return nextTick()
+    }
+    const shown = () => [canvas!.find('[data-piece="card:a"] rect').attributes('x'), canvas!.get<HTMLElement>('[data-for="card:a"]').element.style.left]
+    await at(1)
+    Object.assign(picture, { mayWait: true, much: true })
+    await at(50)
+    expect(shown()).toEqual(['1', '1px'])
+    vi.advanceTimersToNextFrame()
+    await nextTick()
+    expect(shown()).toEqual(['50', '1px'])
+    // Little that comes meanwhile comes along.
+    picture.much = false
+    await at(60)
+    for (const seen of [['60', '1px'], ['60', '1px'], ['60', '60px']]) {
+      vi.advanceTimersToNextFrame()
+      await nextTick()
+      expect(shown()).toEqual(seen)
+    }
+    picture.much = true
+    // It says that it is not painted yet from when the picture is another one until the last of it is there.
+    const told = () => (canvas!.emitted('waits') ?? []).flat()
+    const before = told().length
+    await at(65)
+    expect(told().slice(before)).toEqual(['places'])
+    for (const seen of [['65', '60px'], ['65', '60px'], ['65', '65px']]) {
+      expect(told().slice(before)).toEqual(['places'])
+      vi.advanceTimersToNextFrame()
+      await nextTick()
+      expect(shown()).toEqual(seen)
+    }
+    expect(told().slice(before)).toEqual(['places', 'nothing'])
+    // Something is held meanwhile: on the picture as it is.
+    await at(70)
+    canvas.vm.hold({ ...held, put: [], pieces: [] })
+    await nextTick()
+    expect(shown()).toEqual(['70', '70px'])
+    canvas.vm.hold(undefined)
+    // A little is another one, and what came before it was not shown yet.
+    await at(80)
+    picture.mayWait = false
+    await at(90)
+    expect(shown()).toEqual(['90', '90px'])
+  } finally {
+    for (const name of ['clientWidth', 'clientHeight'] as const) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name]
+    vi.useRealTimers()
+  }
+})

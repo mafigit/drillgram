@@ -11,6 +11,7 @@ import type { LivePicture } from '../livePicture'
 import type { Otherwise } from '../painter'
 import { useCanvasSurface } from '../surface'
 import type { CanvasSurface } from '../surface'
+import { CANVAS_ACTIONS, CANVAS_FADED } from '../types'
 import type { ConnectionEdge, ObjectNode } from '../types'
 
 // DisplayCanvas.vue where a browser alone does not show it: what stands over the painting while something
@@ -32,11 +33,13 @@ const node = (id: string) => ({ id, position: { x: 0, y: 0 }, data: { name: id }
 /** A card with a sign that opens it. */
 const card = (id: string): Piece => ({ id: `card:${id}`, of: 'card', thing: id, name: id, box, rect: box, items: [{ type: 'group', part: 'open', title: `Open ${id}`, items: [] }] }) as Piece
 
+/** There is no editor around it, and that is said: else Vue warns for each card, with all of them written out each time, and for 600 that was half of the five seconds a test has here. */
+const global = { provide: { [CANVAS_ACTIONS as symbol]: undefined, [CANVAS_FADED as symbol]: undefined } }
 let canvas: ReturnType<typeof mounted> | undefined
 function mounted(pieces: Piece[] = [frame], more: { nodes?: ObjectNode[]; take?: (press: Taking) => Grip | undefined } = {}, slots: { default?: () => VNode } = {}) {
   const picture = new PagePicture()
   picture.show({ title: '', credits: [], arrowheads: [], pieces })
-  return mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2, ...more }, slots, attachTo: document.body })
+  return mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2, ...more }, slots, global, attachTo: document.body })
 }
 afterEach(() => canvas?.unmount())
 async function shown() {
@@ -113,7 +116,7 @@ it('has that marker beside the label as it is painted far out, as large as that,
     }
     canvas = mounted()
     canvas.unmount()
-    canvas = mount(DisplayCanvas, { props: { ...canvas.props(), picture, edges: [edge({ selected: false, data: { labelling: false, hints: [hint] } })] }, attachTo: document.body })
+    canvas = mount(DisplayCanvas, { props: { ...canvas.props(), picture, edges: [edge({ selected: false, data: { labelling: false, hints: [hint] } })] }, global, attachTo: document.body })
     await nextTick()
     const place = async (zoom: number) => {
       canvas!.vm.camera = { x: 0, y: 0, zoom }

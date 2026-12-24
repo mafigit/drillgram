@@ -7,6 +7,7 @@ import DisplayCanvas from '../DisplayCanvas.vue'
 import type { CanvasMoves } from '../editorCanvas'
 import { handleToRead } from '../handles'
 import { PagePicture } from '../livePicture'
+import { CANVAS_ACTIONS, CANVAS_FADED } from '../types'
 import type { ObjectNode } from '../types'
 
 // The cards move by themselves on the canvas that paints (cardMotion.ts): on the spot while they are
@@ -54,7 +55,7 @@ async function shown(pieces: Piece[], more: { nodes?: ObjectNode[] } = {}) {
   const picture = new PagePicture()
   picture.show(pictureOf(pieces))
   const nodesOf = (of: Piece[]) => of.filter(({ rect }) => rect).map((one) => nodeOf(one))
-  canvas = mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: more.nodes ?? nodesOf(pieces), edges: [], minZoom: 0.1, maxZoom: 2 }, attachTo: document.body }) as typeof canvas
+  canvas = mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: more.nodes ?? nodesOf(pieces), edges: [], minZoom: 0.1, maxZoom: 2 }, global: { provide: { [CANVAS_ACTIONS as symbol]: undefined, [CANVAS_FADED as symbol]: undefined } }, attachTo: document.body }) as typeof canvas
   await nextTick()
   await nextTick()
   return {

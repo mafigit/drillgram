@@ -208,6 +208,38 @@ test('J141 A file comes in as a grid where the layout engine does not load', asy
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('J141 A header that names a box in vain is told, a line each; a name that may come from outside the file is not', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  // wheel has Vehicle's Engine by way of Power alone, whose header asks for it: SysML finds nothing by the name.
+  await editor.importSysml(`part Vehicle {
+    part Engine {
+        part 'Front Wheel' :> Vehicle;
+    }
+}
+part wheel :> $::wheel::Power {
+    part Power :> Engine::'Front Wheel';
+}
+part rim :> Hubs::Hub, 'Front Wheel';
+part trailer : Lib::Trailer {
+    part axle :> 'Front Wheel';
+}
+`)
+  expect(await editor.closeImportReport('SysML v2', 15_000)).toBe(
+    "wheel::Power refers to Engine::'Front Wheel', which could not be found; the line was left out.\nrim refers to 'Front Wheel', which could not be found; the line was left out.",
+  )
+  // All the rest came in, and one Undo takes it back.
+  await expect(editor.element('Vehicle')).toBeVisible()
+  await expect(editor.element('wheel')).toBeVisible()
+  await editor.undo()
+  await expect(editor.element('wheel')).toHaveCount(0)
+
+  // Where every name finds its box, nothing is said but what came.
+  await editor.importSysml("part Vehicle {\n    part Engine;\n}\npart wheel :> Vehicle::Engine, Hubs::Hub;\n")
+  await expect(editor.element('wheel')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J141 A part def\'s ports come in on its sides below its name, each name outside the card, the card as large as its rows', async ({ editor, consoleErrors }) => {
   await editor.open()
   await editor.importSysml(PORTED, 'office.sysml')

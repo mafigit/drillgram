@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { parseSysml } from '../index'
+import { parseSysml, readSysmlDiagram } from '../index'
 import { sysmlFormat } from '../../format'
 import { validateDiagram } from '../../../diagram/model'
 import type { Diagram, DiagramElement, Relationship } from '../../../diagram/model'
@@ -104,12 +104,28 @@ describe('the names of headers in rings, as properties', () => {
         validateDiagram(diagram)
         const text = sysmlFormat.serialize(structuredClone(diagram))
         expect(lost(text, TYPES)).toEqual([])
+        expect(readSysmlDiagram(text).leftOut).toEqual([])
         const read = sysmlFormat.parse(text)
         expect(linesOf(read)).toEqual(linesOf(diagram))
         expect(sysmlFormat.serialize(read)).toBe(text)
       }),
       { numRuns: 100 },
     )
+  })
+
+  it('a text with the owners left off its names is told of wherever it loses a line', () => {
+    let told = 0
+    fc.assert(
+      fc.property(rings, (diagram) => {
+        const untyped = { ...diagram, elements: diagram.elements.map((element) => ({ ...element, sysml: { metaclass: element.sysml!.metaclass, ...(element.sysml!.unmapped !== undefined && { unmapped: element.sysml!.unmapped }) } })) }
+        const text = sysmlFormat.serialize(untyped).replace(/(\$::|\b\w+::|'[^'\n]*'::)+/g, '')
+        const { diagram: read, leftOut } = readSysmlDiagram(text)
+        expect(leftOut.length > 0, text).toBe(read.relationships.length < diagram.relationships.length)
+        if (leftOut.length > 0) told++
+      }),
+      { numRuns: 100 },
+    )
+    expect(told).toBeGreaterThan(25)
   })
 
   it('every line comes back from an imported text that lines were drawn into and taken out of', () => {

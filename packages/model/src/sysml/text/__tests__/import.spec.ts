@@ -188,6 +188,72 @@ private import Power::*;
     expect(diagram.sysmlSource).toMatchObject({ unmapped: ['calc def Drive;'] })
   })
 
+  it('tells the lines of headers left out as their name finds nothing, where the text has boxes so named', () => {
+    // wheel has Vehicle's Engine by way of Power alone, whose header asks for it: the name finds nothing (KerML 8.2.3.5).
+    const ring = `occurrence Vehicle {
+    occurrence Engine {
+        occurrence 'Front Wheel' :> Vehicle;
+    }
+}
+occurrence wheel :> $::wheel::Power {
+    occurrence Power :> Engine::'Front Wheel';
+}
+`
+    const read = readSysmlDiagram(ring)
+    expect(read.diagram.relationships).toHaveLength(2)
+    expect(read.leftOut).toEqual(["wheel::Power refers to Engine::'Front Wheel', which could not be found; the line was left out."])
+    expect(readSysmlDiagram(ring.replace(':> Engine::', ':> Vehicle::Engine::')).leftOut).toEqual([])
+    // By a short name, over two lines, from a box named by what it redefines: one line each.
+    expect(readSysmlDiagram("part def Car { part def <e> Engine; }\npart def Bus :> e;\npart van { part :>> Car::\n    e::Engine; }").leftOut).toEqual([
+      'Bus refers to e, which could not be found; the line was left out.',
+      'van::Engine refers to Car:: e::Engine, which could not be found; the line was left out.',
+    ])
+  })
+
+  it('says nothing of a name that may come from outside the text, though another box is called so', () => {
+    expect(readSysmlDiagram(VEHICLES).leftOut).toEqual([])
+    for (const text of [
+      // The names of the standard library, or one the text has no other box of.
+      'part def Part;\npart def Car :> Parts::Part, ISQ::MassValue;\npart def Bus { part engine :>> engine; part :>> wheel; }',
+      // Inherited: from what is not in the text, by a part between, and by a type.
+      'item def Wire :> Curve { item :>> span; }\nitem def Bridge { item span; }',
+      'item def Wire :> Curve;\nitem def Cable :> Wire { item :>> span; }\nitem def Bridge { item span; }',
+      'part car : Lib::Car { part inner { part belt :> span; } }\npart bridge { part span; }',
+      // Imported into an owner, or by an alias.
+      'package Trip { private import Elsewhere::*; part truck :> lorry; }\npackage Yard { part lorry; }',
+      'package Trip { alias lorry for Elsewhere::lorry; part truck :> lorry; }\npackage Yard { part lorry; }',
+      // Of what was found on the way: the yard has more than the text says.
+      'package Yard { public import Elsewhere::*; }\npart truck :> Yard::lorry;\npart depot { part lorry; }',
+    ]) expect(readSysmlDiagram(text).leftOut, text).toEqual([])
+    // The same without what leads out of the text.
+    expect(readSysmlDiagram('item def Wire { item :>> span; }\nitem def Bridge { item span; }').leftOut).toEqual(['Wire::span refers to span, which could not be found; the line was left out.'])
+  })
+
+  it('says nothing of a name a perform or a variant of no name of its own has, which the reading does not say', () => {
+    // `perform Tasks::steer;` is called steer, as what it performs is: the names below it are in the text.
+    const text = `package Tasks {
+    action steer { action turn; }
+    part base { perform Tasks::steer; }
+    part car :> base {
+        perform action :>> steer { action :>> turn; }
+    }
+}
+`
+    expect(readSysmlDiagram(text).leftOut).toEqual([])
+  })
+
+  it('tells what a header lost, not the names that wait for it: these may be found once it is mended', () => {
+    const text = 'part def Car { part def Motor { part rod; } }\npart def Bus :> Motor { part :>> rod; }'
+    expect(readSysmlDiagram(text).leftOut).toEqual(['Bus refers to Motor, which could not be found; the line was left out.'])
+  })
+
+  it('tells five lines left out, then how many more', () => {
+    const cars = (n: number) => `part def Car { part def Engine; }\n${Array.from({ length: n }, (_, at) => `part def E${at + 1} :> Engine;`).join('\n')}`
+    const told = (n: number) => `E${n} refers to Engine, which could not be found; the line was left out.`
+    expect(readSysmlDiagram(cars(5)).leftOut).toEqual([1, 2, 3, 4, 5].map(told))
+    expect(readSysmlDiagram(cars(8)).leftOut).toEqual([...[1, 2, 3, 4, 5].map(told), 'And 3 more.'])
+  })
+
   it('accounts for every element of any text: a box, a row, a doc, a line, or text kept on its owner', () => {
     fc.assert(
       fc.property(model, (text) => {

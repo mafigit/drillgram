@@ -1524,6 +1524,10 @@ test('J7 An agent imports SysML v2 text: packages with what is in them, as one c
     expect(brokenFile.isError).toBe(true)
     expect(JSON.stringify(brokenFile.content)).toContain('b.sysml, line 2, column 14')
     await expect(editor.element('A')).toHaveCount(0)
+    // A header that names a box in vain: the line left out is told (J141).
+    const lost = await call('import_sysml', { text: 'part def Car {\n    part def Motor;\n}\npart def Bus :> Motor, Parts::Part;\n' })
+    expect(lost.left_out).toEqual(['Bus refers to Motor, which could not be found; the line was left out.'])
+    expect(folder).not.toHaveProperty('left_out')
     // Text or files, not both.
     const both = await client.callTool({ name: 'import_sysml', arguments: { text: 'part def A;', files: [{ name: 'b.sysml', text: 'part def B;' }] } })
     expect(both.isError).toBe(true)

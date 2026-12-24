@@ -244,6 +244,18 @@ describe('SysML v2 text brought onto a view (J141, J150, #119)', () => {
     }
   })
 
+  it('tells the lines of headers left out as their name finds nothing, a line for each of the first five, then how many more', async () => {
+    const buses = Array.from({ length: 7 }, (_, at) => `part def B${at + 1} :> Motor, Parts::Part;`).join('\n')
+    const said = await inBoth(emptyWorkspace(), [], [
+      { name: 'import_sysml', args: { text: `part def Car { part def <m> Motor; }\npart def Bus :> m::\n  Motor;` } },
+      { name: 'import_sysml', args: { text: `part def Car { part def Motor; }\n${buses}` } },
+      { name: 'import_sysml', args: { text: 'part def Car :> Parts::Part { part engine :>> engine; }' } },
+    ])
+    expect(answerOf(said[0])['left_out']).toEqual(['Bus refers to m:: Motor, which could not be found; the line was left out.'])
+    expect(answerOf(said[1])['left_out']).toEqual([...[1, 2, 3, 4, 5].map((n) => `B${n} refers to Motor, which could not be found; the line was left out.`), 'And 2 more.'])
+    expect(answerOf(said[2])).not.toHaveProperty('left_out')
+  })
+
   it('asks for the widths of names no font of the core draws before it arranges, and brings the text once', async () => {
     const said = await inBoth(emptyWorkspace(), [], [
       { name: 'import_sysml', args: { text: "part 'Ωμέγα';\npart 'Иконки' { part 'Чай' { attribute 'Ω' : Real; } part b; }\nconnect 'Ωμέγα' to 'Иконки';" } },

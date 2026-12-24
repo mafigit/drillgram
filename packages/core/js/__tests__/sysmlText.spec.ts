@@ -557,7 +557,7 @@ function importCompared(from: string | readonly SysmlFile[], context: readonly s
 
 /** A tally of what was read, so that the texts show each thing the import makes. */
 function tally() {
-  const count = { read: 0, refused: 0, unported: 0, boxes: 0, lines: 0, placed: 0, kept: 0, views: 0, frames: 0, referred: 0 }
+  const count = { read: 0, refused: 0, unported: 0, boxes: 0, lines: 0, placed: 0, kept: 0, leftOut: 0, views: 0, frames: 0, referred: 0 }
   const boxes = new Set<string>()
   const lines = new Set<string>()
   const why = new Map<string, number>()
@@ -570,6 +570,7 @@ function tally() {
     count.lines += diagram.relationships.length
     count.placed += Object.keys(read.places).length
     count.kept += read.kept
+    count.leftOut += read.leftOut.length
     count.views += diagram.sysmlViews?.length ?? 0
     count.frames += (diagram.boundary ? 1 : 0) + (diagram.enclosing ? 1 : 0)
     count.referred += Object.keys((diagram as { referred?: object }).referred ?? {}).length
@@ -626,7 +627,7 @@ describe('SysML v2 text read for the import in the core against the reference (#
     for (const [n, text] of sysmlTexts().entries()) add(importCompared(text, [], `text ${n}`))
     console.log('texts imported:', JSON.stringify(count), 'boxes of', boxes.size, 'kinds, lines of', lines.size, [...why])
     // Floors a little below what was measured on 2026-12-22, never lowered, here and below.
-    expectFloors(count, { read: 3440, refused: 435, boxes: 17_700, lines: 4700, placed: 800, kept: 5950, views: 330, frames: 2, referred: 36 })
+    expectFloors(count, { read: 3440, refused: 435, boxes: 17_700, lines: 4700, placed: 800, kept: 5950, leftOut: 300, views: 330, frames: 2, referred: 36 })
     expect(count.unported).toBe(0)
     expect([boxes.size, lines.size], 'kinds of boxes, of lines').toEqual([45, 22])
   })
@@ -646,7 +647,7 @@ describe('SysML v2 text read for the import in the core against the reference (#
       }
     }
     console.log('broken texts imported:', JSON.stringify(count), 'boxes of', boxes.size, 'kinds, lines of', lines.size, [...why])
-    expectFloors(count, { read: 17_500, refused: 21_000, boxes: 65_000, lines: 11_000, placed: 3500, kept: 28_000, views: 1600, frames: 70, referred: 140 })
+    expectFloors(count, { read: 17_500, refused: 21_000, boxes: 65_000, lines: 11_000, placed: 3500, kept: 28_000, leftOut: 1900, views: 1600, frames: 70, referred: 140 })
     // Two numbers of a layout run together by what was cut between them: seldom, and the one thing not ported.
     expect([...why.keys()].filter((one) => one !== 'a layout with a number past the greatest there is')).toEqual([])
     expect(count.unported).toBeLessThan(5)
@@ -683,7 +684,7 @@ describe('SysML v2 text read for the import in the core against the reference (#
       if (said.became === 'refused') inFile.add(said.why!.replace(/,.*$/s, ''))
     }
     console.log('folders imported:', JSON.stringify(count), [...inFile], [...why])
-    expectFloors(count, { read: 2080, refused: 1450, boxes: 15_000, lines: 2850, placed: 580, kept: 5800, views: 420, referred: 45 })
+    expectFloors(count, { read: 2080, refused: 1450, boxes: 15_000, lines: 2850, placed: 580, kept: 5800, leftOut: 850, views: 420, referred: 45 })
     expect(count.unported).toBe(0)
     expect(inFile.size, 'files said not to read').toBe(names.length)
   })

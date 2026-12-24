@@ -5161,6 +5161,15 @@ ports of long names and a part, and open "Hubs"; zoom out past 0.6 (a test of it
 the package's frame goes round the names of Hub's ports, outside the card on both its sides; far
 out the badge "has parts" stands under the last row of "attributes", on none of them.
 
+In a fresh app, import a part "Vehicle" with a part "Engine" and in it "Front Wheel", beside a part
+"wheel" `:> $::wheel::Power` with the part "Power" `:> Engine::'Front Wheel'`, a part "rim"
+`:> Hubs::Hub, 'Front Wheel'` and a part "trailer" `: Lib::Trailer` with a part "axle"
+`:> 'Front Wheel'`. Expected: the boxes come in, and "Imported from SysML v2" says in a line each
+that wheel::Power refers to Engine::'Front Wheel' and rim to 'Front Wheel', which could not be
+found, and that the line was left out. Of `Hubs::Hub`, which the file does not have, it says
+nothing, nor of axle: Lib::Trailer may have a front wheel. Where every name finds its box no dialog
+is left open.
+
 ## J142 SysML v2 text exported
 
 Test: `apps/web/e2e/j142-sysml-export.spec.ts`

@@ -5,7 +5,7 @@ import { drawnAsSysml, sysmlCorners } from '../components/canvas/sysmlForm'
 import type { Arrowhead, DisplayItem, Measure } from './display'
 import { FRAME_LINE, boundary, cardItems, connector, creditsOf, enclosingFrame, groupFill, groupFrame, lifelineItem, tetherItems } from './drawing'
 import type { FarLabelInput } from '../components/canvas/labelPlaces'
-import { reaches } from './changes'
+import { farAround, reaches } from './changes'
 import { FarPlaces, UNLIT } from './farPlaces'
 import type { Lit, Sight } from './farPlaces'
 import { framedOf } from './frames'
@@ -242,9 +242,6 @@ export interface LiveView extends Picture {
   light(lit: Lit, zoom: number): Piece[]
 }
 
-/** How far a card's signs and a frame's name reach out of what they have near, px of the diagram: a badge under a long name. */
-const FURTHER = 96
-
 /** The view `viewId` of `ws` as a live canvas paints it, `ws` with that view opened. */
 export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, given: Omit<DrawingOptions, 'live'>): Picture {
   const { title, credits, arrowheads, pieces } = liveViewOf(ws, viewId, input, given)
@@ -381,7 +378,8 @@ export function* liveViewInPieces(ws: Workspace, viewId: string, input: SceneInp
     return pieceAt(piece, level)
   }
   /** Whether a piece may reach into a part of the view, as it is drawn now. */
-  const near = (piece: Piece, area: Box) => {
+  const near = (piece: Piece, part: Box) => {
+    const area = farAround(part, piece.of === 'port' ? piece.box.width : 0)
     if (reaches(piece, area)) return true
     const label = far && lineOf.get(piece.id)?.label ? places.labelOf(piece.id) : undefined
     return typeof label === 'object' && reaches({ box: places.boxOf(label) }, area)
@@ -403,9 +401,8 @@ export function* liveViewInPieces(ws: Workspace, viewId: string, input: SceneInp
     at,
     within(area) {
       if (!far) return pieces.filter((piece) => reaches(piece, area))
-      const wider = { x: area.x - FURTHER, y: area.y - FURTHER, width: area.width + 2 * FURTHER, height: area.height + 2 * FURTHER }
       return pieces.flatMap((piece) => {
-        const now = near(piece, wider) ? at(piece) : undefined
+        const now = near(piece, area) ? at(piece) : undefined
         return now && reaches(now, area) ? [now] : []
       })
     },

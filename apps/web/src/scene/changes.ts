@@ -72,5 +72,13 @@ export function changed(before: readonly Piece[], { gone, put }: Changes, pieces
 export const reaches = (piece: Pick<Piece, 'box'>, area: Box): boolean =>
   piece.box.x < area.x + area.width && piece.box.x + piece.box.width > area.x && piece.box.y < area.y + area.height && piece.box.y + piece.box.height > area.y
 
+/** How far a card's signs and a frame's name reach out of what they have near, px of the diagram: a badge under a long name on a low card. */
+const FURTHER = 128
+/** A part of the view with so much round it that a piece whose box lies near in none of it paints nothing in that part far out either, but for the label of a line. `wide`: how wide it is near, where it may be a port: its name grows to twice that at the most. */
+export const farAround = ({ x, y, width, height }: Box, wide = 0): Box => {
+  const more = FURTHER + wide
+  return { x: x - more, y: y - more, width: width + 2 * more, height: height + 2 * more }
+}
+
 /** What of a picture is to be painted in a part of the view, a tile or what of it is seen. */
 export const piecesIn = (picture: Picture, area: Box): Piece[] => picture.pieces.filter((piece) => reaches(piece, area))

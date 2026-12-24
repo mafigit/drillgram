@@ -20,8 +20,22 @@ use crate::scene::{SceneCard, SceneConnector};
 use crate::uml::{control_node_size, vertex_size};
 
 /// How far a card's signs and a frame's name reach out of what they have near, px of the diagram: a
-/// badge under a long name (`FURTHER`).
-const FURTHER: f64 = 96.0;
+/// badge under a long name on a low card (`FURTHER`).
+const FURTHER: f64 = 128.0;
+
+/// `farAround`: a part of the view with so much round it that a piece whose box lies near in none of it
+/// paints nothing in that part far out either, but for the label of a line. The name of a port grows to
+/// twice what it is near at the most.
+fn far_around(area: &Area, piece: &Piece) -> Area {
+    let port = piece.of == "port";
+    let more = FURTHER + if port { piece.room.width } else { 0.0 };
+    Area {
+        x: area.x - more,
+        y: area.y - more,
+        width: area.width + 2.0 * more,
+        height: area.height + 2.0 * more,
+    }
+}
 
 /// How a piece is drawn, where that is another way than near.
 #[derive(Clone, PartialEq)]
@@ -209,15 +223,9 @@ impl FarView {
         area: Option<&Area>,
         wanted: &dyn Fn(&Piece) -> bool,
     ) -> Vec<Rc<Piece>> {
-        let wider = area.map(|area| Area {
-            x: area.x - FURTHER,
-            y: area.y - FURTHER,
-            width: area.width + 2.0 * FURTHER,
-            height: area.height + 2.0 * FURTHER,
-        });
         let mut found = Vec::new();
         for (at, one) in on.pieces.iter().enumerate() {
-            if wanted(&one.piece) && wider.is_none_or(|wider| self.near(on, at, &wider)) {
+            if wanted(&one.piece) && area.is_none_or(|area| self.near(on, at, area)) {
                 let now = self.at(on, at);
                 if area.is_none_or(|area| reaches(&now.room, area)) {
                     found.push(now);
@@ -230,6 +238,7 @@ impl FarView {
     /// Whether a piece may reach into a part of the view, as it is drawn now.
     fn near(&mut self, on: On, at: usize, area: &Area) -> bool {
         let piece = &on.pieces[at].piece;
+        let area = &far_around(area, piece);
         if reaches(&piece.room, area) {
             return true;
         }

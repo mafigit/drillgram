@@ -1,7 +1,7 @@
 import { FILL_COLOUR_HEX } from '@drillgram/model'
 import { elementOf, markerOf } from '../../export/itemElement'
 import type { Pen, SvgElement } from '../../export/itemElement'
-import { reaches } from '../../scene/changes'
+import { farAround, reaches } from '../../scene/changes'
 import type { Arrowhead, DisplayItem, Paint } from '../../scene/display'
 import { UNLIT } from '../../scene/farPlaces'
 import type { Lit, Sight } from '../../scene/farPlaces'
@@ -235,7 +235,8 @@ export class Painter {
     const { held, camera } = this
     if (!held || !camera) return
     const { painted, by } = this.otherwise
-    const strangers = held.moved.filter(({ id, box }) => !this.shown.has(id) && reaches({ box }, this.inTiles))
+    // Their boxes are as near; far out a name is larger than that.
+    const strangers = held.moved.filter(({ id, box }) => !this.shown.has(id) && reaches({ box }, farAround(this.inTiles, box.width)))
     const carried = strangers.length > 0 ? this.picture.only(strangers.map(({ id }) => id), this.at) : []
     const pieces = [...held.pieces, ...carried]
     if (pieces.length === 0) return

@@ -16,10 +16,13 @@ import Testing
   }
 
   /// The classes `bin/shares` gives share `k` of `n`, a line each.
-  func share(_ k: Int, of n: Int) throws -> [String] {
+  func share(_ k: Int, of n: Int) throws -> [String] { try shares("\(k)/\(n)") }
+
+  /// What `bin/shares` prints for `argument`, a line each.
+  func shares(_ argument: String) throws -> [String] {
     let run = Process()
     run.executableURL = repository.appendingPathComponent("apps/apple/bin/shares")
-    run.arguments = ["\(k)/\(n)"]
+    run.arguments = [argument]
     let out = Pipe()
     run.standardOutput = out
     try run.run()
@@ -35,5 +38,12 @@ import Testing
     #expect(shares.allSatisfy { !$0.isEmpty }, "four shares, none empty")
     #expect(Set(shares.flatMap { $0 }) == all, "none left out, none made up")
     #expect(shares.flatMap { $0 }.count == all.count, "none in two")
+  }
+
+  /// The seconds the shares are made by (`bin/shares --timed`): of every class, and of no class gone.
+  @Test func everyJourneyIsTimedAndNoneGoneIs() throws {
+    let all = try classes(), timed = Set(try shares("--timed"))
+    #expect(timed.subtracting(all).isEmpty, "timed, but gone: \(timed.subtracting(all).sorted())")
+    #expect(all.subtracting(timed).isEmpty, "not timed: \(all.subtracting(timed).sorted())")
   }
 }

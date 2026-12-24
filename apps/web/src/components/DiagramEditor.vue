@@ -254,6 +254,7 @@ import { deletionOf, deletionTitle, itemRemoval, removalOf } from './canvas/dele
 import { FLOATS, placeFloating } from './canvas/floating'
 import type { Floating } from './canvas/floating'
 import { cardFormRoom, floatingPanels } from './canvas/formPlace'
+import { follower } from './canvas/barFollow'
 import { barTakesRow, placeBar, placeInRow, toolbarLeft } from './canvas/barPlace'
 import { minimapOf } from './canvas/camera'
 import type { Waits } from './canvas/inPieces'
@@ -3548,11 +3549,21 @@ const barButtonClass = computed(() => (selectionBarInRow.value ? 'min-w-8 pointe
 const barWordClass = computed(() => (selectionBarWords.value ? 'pointer-coarse:max-lg:sr-only pointer-coarse:[@media(max-height:700px)]:sr-only' : 'sr-only'))
 /** What the bar was last placed for: the card, the bar and the panels, where they were. */
 let selectionBarFor = ''
+/** The middle of its card then, and its own corner: between two places it goes as far as the card does (barFollow.ts). */
+let selectionBarAt: { card: Point; bar: Point } | undefined
+let barFollows = follower()
+let barCard: HTMLElement | undefined
+const handOnCanvas = ref(false)
+useEventListener(canvasRoot, 'pointerdown', () => (handOnCanvas.value = true), { capture: true, passive: true })
+useEventListener(window, ['pointerup', 'pointercancel', 'blur'], () => (handOnCanvas.value = false), { capture: true, passive: true })
+const middleOfCard = (r: DOMRect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })
 const { pause: stopFollowing, resume: followCard } = useRafFn(
   () => {
     const bar = selectionBar.value
     const id = soleCard.value?.id
-    const card = id === undefined ? undefined : cardOf(id)
+    // Looked for among all cards only where the one it had is gone.
+    if (!barCard?.isConnected || barCard.dataset.id !== id) barCard = id === undefined ? undefined : cardOf(id)
+    const card = barCard
     const canvas = card?.closest(CANVAS_SELECTOR)
     if (!bar || !card || !canvas || !bar.parentElement) return
     if (!canvas.classList.contains('is-far')) {
@@ -3594,8 +3605,16 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     // waits until they are drawn there, all of them (J154). Once placed, it follows the card.
     if (selectionBarStyle.value.visibility === 'hidden' && (linesToCome.value || linesToBeDrawn.value)) return
     const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
-    const panels = floatingPanels(canvas, room)
     const size = { width: bar.offsetWidth, height: bar.offsetHeight }
+    const placed = selectionBarStyle.value.left !== undefined && selectionBarAt !== undefined && selectionBarFor !== ''
+    const next = barFollows({ at, others: JSON.stringify([size, room]), placed, held: handOnCanvas.value })
+    if (next === 'shift') {
+      const { card: was, bar: from } = selectionBarAt!
+      const now = middleOfCard(at)
+      selectionBarStyle.value = { left: `${Math.round(from.x + now.x - was.x)}px`, top: `${Math.round(from.y + now.y - was.y)}px` }
+    }
+    if (next !== 'look') return
+    const panels = floatingPanels(canvas, room)
     // The card's own tools float over its top edge (J123). While the bar shows they wait (main.css
     // `.has-card-bar`, J169): the bar has what they have, and a selected card has one set of
     // actions. Only brought back by the keyboard or an open menu of theirs, the bar stands clear of them.
@@ -3658,6 +3677,7 @@ const { pause: stopFollowing, resume: followCard } = useRafFn(
     selectionBarNames.value = !place.beside
     selectionBarWords.value = place.words
     const style = { left: `${Math.round(place.middle.x - place.width / 2)}px`, top: `${Math.round(place.middle.y - place.height / 2)}px` }
+    selectionBarAt = { card: middleOfCard(at), bar: { x: parseFloat(style.left), y: parseFloat(style.top) } }
     if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
   },
   { immediate: false },
@@ -3676,6 +3696,7 @@ watch(
     linesOpen.value = false
     clearTimeout(selectionBarWaits)
     selectionBarFor = ''
+    barFollows = follower()
     if (id === undefined) stopFollowing()
     else {
       followCard()

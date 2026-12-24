@@ -190,7 +190,7 @@ describe("the core's file", () => {
     for (const file of ['Dockerfile', 'compose.yaml', 'mise.toml', 'apps/web/e2e/serve', 'apps/web/e2e/serve-browser', ...workflows]) {
       const said = readFileSync(join(root, file), 'utf8').split('\n').filter((line) => !line.trimStart().startsWith('#') && /VITE_(CORE_LOG|CORE_CANVAS|DISPLAY_CANVAS)\S*[=:]/.test(line))
       // GitHub hands on what the repository says, which is nothing: the way back (deploy/changed-parts, wayBack.spec.ts).
-      const handsOn = ['.github/workflows/ci.yml', '.github/workflows/helm.yml'].includes(file) ? ['  VITE_DISPLAY_CANVAS: ${{ vars.VITE_DISPLAY_CANVAS }}'] : []
+      const handsOn = ['.github/workflows/ci.yml', '.github/workflows/helm.yml', '.github/workflows/viewer.yml'].includes(file) ? ['  VITE_DISPLAY_CANVAS: ${{ vars.VITE_DISPLAY_CANVAS }}'] : []
       expect(said, file).toEqual(handsOn)
     }
     // The viewer has no log, whatever is asked for: its script says so to what builds the core.

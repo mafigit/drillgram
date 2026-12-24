@@ -92,7 +92,7 @@ export type CanvasParts = {
   selected: string
 }
 
-/** The canvas of the viewer that ships, and of the editor for one release more where a build asks for it: Vue Flow, with a card and a line a component each. */
+/** The canvas of the editor and of the viewer for one release more where a build asks for it: Vue Flow, with a card and a line a component each. */
 export const VUE_FLOW: CanvasParts = {
   surface: '.vue-flow',
   camera: '.vue-flow__viewport',
@@ -149,7 +149,7 @@ const NOT_YET = 'not there yet (#105)'
 
 /**
  * The canvas that paints a view's picture (DisplayCanvas.vue, #105): the editor's (PaintedCanvas.vue, #119),
- * and the viewer's where it is built with `VITE_DISPLAY_CANVAS`. A card and a line are elements over the painting (CanvasThings.vue), where a
+ * and the viewer's. A card and a line are elements over the painting (CanvasThings.vue), where a
  * press, the keyboard and a screen reader find them; how they look is in the painting, which a journey
  * asks by its test id, `painting`. What is not there yet is named so.
  */

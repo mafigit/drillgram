@@ -4,8 +4,14 @@ import { DiagramEditor } from './pages/editor.ts'
 import { VIEWERS } from './support/viewer.ts'
 
 // J80 Diagrams in a page of your own, read-only: docs/journeys.md#j80-diagrams-in-a-page-of-your-own-read-only
-// Played on both canvases of the viewer: the one that ships, and the one that paints the diagram itself (#105).
-for (const { canvas, url: viewerURL, parts } of VIEWERS) {
+// Played on both canvases of the viewer: the one that paints the diagram itself, which ships, and Vue Flow (#119).
+for (const { canvas, url: viewerURL, parts, painted } of VIEWERS) {
+  test(`J80 What the viewer is made of is named beside it, for who passes it on, on ${canvas}`, async ({ request }) => {
+    const notices = await (await request.get(`${viewerURL}/THIRD-PARTY-NOTICES.txt`)).text()
+    expect(notices).toContain('reka-ui')
+    expect(notices.includes('@xyflow/vue')).toBe(!painted)
+  })
+
   test(`J80 An exported diagram is shown read-only by the viewer, in a page of its own, on ${canvas}`, async ({ page, editor, consoleErrors }, testInfo) => {
     await editor.open()
     await editor.addElement('Person', 'Customer')

@@ -37,7 +37,7 @@ describe('the way back to Vue Flow', () => {
   })
 
   it('is one variable of the repository for all that GitHub checks and ships', () => {
-    for (const file of ['.github/workflows/ci.yml', '.github/workflows/helm.yml']) expect(text(file), file).toMatch(new RegExp(`^env:\\n(?: .*\\n)*?  ${WORD}: \\$\\{\\{ vars\\.${WORD} \\}\\}$`, 'm'))
+    for (const file of ['.github/workflows/ci.yml', '.github/workflows/helm.yml', '.github/workflows/viewer.yml']) expect(text(file), file).toMatch(new RegExp(`^env:\\n(?: .*\\n)*?  ${WORD}: \\$\\{\\{ vars\\.${WORD} \\}\\}$`, 'm'))
     const builds = [...text('.github/workflows/helm.yml').matchAll(/docker buildx build (?:.*\\\n)*.*/g)].map(([build]) => build)
     expect(builds).toHaveLength(2)
     for (const build of builds) expect(build).toContain(`--build-arg ${WORD} `)

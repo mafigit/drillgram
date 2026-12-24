@@ -97,9 +97,9 @@ describe('a build of the app', { timeout: 30_000 }, () => {
     expect(build({ VITE_CORE_CANVAS: '0' })).toEqual({ log: '1', core: '1', painted: '1', flow: false, holds: { small: true, canvas: true }, made: 'canvas' })
   })
 
-  it('that shows alone, the viewer, is on Vue Flow and holds no core, and is on the other one where that is asked for', () => {
-    expect(build({ VITE_VIEWER: '1' })).toMatchObject({ log: '0', core: '0', painted: '0', flow: true, holds: { small: false, canvas: false } })
-    expect(build({ VITE_VIEWER: '1', VITE_DISPLAY_CANVAS: '1' })).toMatchObject({ log: '0', core: '0', painted: '1', flow: false, holds: { small: false, canvas: false } })
+  it('that shows alone, the viewer, is on the canvas that paints without holding a core, and goes back to Vue Flow by the same word', () => {
+    expect(build({ VITE_VIEWER: '1' })).toMatchObject({ log: '0', core: '0', painted: '1', flow: false, holds: { small: false, canvas: false } })
+    expect(build({ VITE_VIEWER: '1', VITE_DISPLAY_CANVAS: '0' })).toMatchObject({ log: '0', core: '0', painted: '0', flow: true, holds: { small: false, canvas: false } })
     expect(build({}, 'build:viewer').made).toBeUndefined()
   })
 })

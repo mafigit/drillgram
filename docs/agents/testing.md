@@ -250,8 +250,8 @@ know which one that is: it names no class of it and asks the page object for wha
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
   `page.route`, as a static host would.
 - What is seen in the viewer is played on both of its canvases (`VIEWERS` in `e2e/support/viewer.ts`: J80, and what
-  J92, J98, J101, J130 and J135 say of it): Vue Flow's, which ships, and the one that paints a view's picture itself
-  (`VITE_DISPLAY_CANVAS`, a second viewer on port 4176, #105). Looking at a diagram (J192) is played there and
+  J92, J98, J101, J130 and J135 say of it): the one that paints a view's picture itself, which ships, and Vue Flow's
+  (a second viewer on port 4176, for one release more, #119), whichever canvas the run asks for. Looking at a diagram (J192) is played there and
   in the editor (`LOOKED_AT`); what only the painted one
   has, a test asks for under `painted`. There a text is an SVG `<text>` in its
   `[data-piece="card:<id>"]`, and in WebKit `toBeInViewport` is not true of it (it cuts what an SVG

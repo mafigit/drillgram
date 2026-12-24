@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 import type { Options } from './e2e/fixtures.ts'
 import { asked, ON_ANOTHER_BUILD, ON_THE_MODEL, ON_VUE_FLOW } from './e2e/support/asked.ts'
-import { displayViewerPort, viewerPort, VIEWERS } from './e2e/support/viewer.ts'
+import { vueFlowViewerPort, viewerPort, VIEWERS } from './e2e/support/viewer.ts'
 
 const port = 4173
 const baseURL = `http://localhost:${port}`
@@ -141,9 +141,9 @@ export default defineConfig<Options>({
                   reuseExistingServer: !process.env.CI,
                   timeout: 180_000,
                 },
-                // The same on the canvas that paints the display list (#105), off in the viewer that ships.
+                // The same on Vue Flow, for one release more (#119).
                 {
-                  command: `e2e/serve-viewer ${displayViewerPort} display`,
+                  command: `e2e/serve-viewer ${vueFlowViewerPort} vue-flow`,
                   url: `${VIEWERS[1].url}/viewer.html`,
                   reuseExistingServer: !process.env.CI,
                   timeout: 180_000,

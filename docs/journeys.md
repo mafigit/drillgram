@@ -23,7 +23,7 @@ there, the Cloudflare Worker (an agent, J7; working together, J19), and a worksp
 (J64), how the core arrives, offline too (J189), and what becomes of one that breaks (J191). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
 
-The editor is on the canvas that paints its diagram itself (#119). For one release more a build can have
+The editor and the viewer are on the canvas that paints its diagram itself (#119). For one release more a build can have
 Vue Flow instead (`VITE_DISPLAY_CANVAS=0`): the project `vue-flow` plays on it what a hand does with cards, lines,
 frames, notes and ports, in Chromium. There Escape does not put back what a hand holds, nothing waits for a part
 of the core, and a press on a card that glides does nothing: the steps about these are not played on it. What
@@ -2676,6 +2676,8 @@ viewer's styles do not reach the page. "Full screen" in the viewer's top bar ope
 the whole screen, and pressed again goes back; a browser that lets no page do that (an iPhone)
 has no such button.
 A file that is not there, or no diagram for the viewer, says so on the page.
+The libraries the viewer is built on are named in `THIRD-PARTY-NOTICES.txt` beside it: Vue Flow in a build that has it
+as its canvas and in no other.
 
 ## J81 Inside a box, a part of another box stands there as that box
 
@@ -6574,9 +6576,9 @@ card says instead that something in Drillgram broke over it.
 
 Test: `apps/web/e2e/j192-looking-around-a-diagram.spec.ts`
 
-Played on both canvases of the viewer (J80): Vue Flow's, which ships, and the one that paints the
-diagram itself (`VITE_DISPLAY_CANVAS`, #105). And in a locked workspace of the
-editor, which is on the latter, but for step 6: the editor leaves the view of a diagram that is in sight where it is.
+Played on both canvases of the viewer (J80): the one that paints the diagram itself, which ships, and Vue
+Flow's (`VITE_DISPLAY_CANVAS=0`), there for one release more (#119). And in a locked workspace of the
+editor, which is on the former, but for step 6: the editor leaves the view of a diagram that is in sight where it is.
 
 1. Open a file with a person, a system, a system with a colour and an icon of its own in a frame,
    and two lines, one with a label.

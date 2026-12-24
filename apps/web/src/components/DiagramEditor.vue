@@ -898,10 +898,18 @@ function showAdded(before: Set<string>): string | undefined {
   return id
 }
 
+/** In so many frames at most a card of a large diagram stands on the page. */
+const FRAMES_TO_STAND = 200
 /** A card's node once it is drawn: it comes on one of the next turns, or not at all. */
 async function cardNodeOnScreen(id: string, turns = 3): Promise<HTMLElement | undefined> {
   for (let turn = 0; turn < turns; turn++) {
     await nextTick()
+    const node = cardOf(id)
+    if (node) return node
+  }
+  // On a large diagram that was just opened the cards come in pieces (canvas/standing.ts).
+  for (let turn = 0; turn < FRAMES_TO_STAND && nodes.value.some((node) => node.id === id); turn++) {
+    await new Promise(requestAnimationFrame)
     const node = cardOf(id)
     if (node) return node
   }

@@ -393,6 +393,11 @@ export class Painter {
     this.unsaid = more
     this.litFor = this.at
     const inSight = new Set(pieces.map(({ id }) => id))
+    // Where nothing stays it goes in one go; what is otherwise in a hand comes again below.
+    if (![...this.shown.keys()].some((id) => inSight.has(id))) {
+      this.host.replaceChildren()
+      this.shown.clear()
+    }
     for (const id of [...this.shown.keys()]) if (!inSight.has(id)) this.drop(id)
     // What stands as it was does so in its place; where the order is another one, it cannot.
     if (this.stale.size > 0) {

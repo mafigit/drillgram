@@ -27,6 +27,7 @@ import type { Waits } from './inPieces'
 import { Painter, markersIn, pageColour } from './painter'
 import type { Otherwise } from './painter'
 import { RunningDots } from './runningDots'
+import { Standing } from './standing'
 import { hasPart, wordsOf } from './pieceWords'
 import { pressedTwice } from './pressedTwice'
 import { frameEdges } from './routeLabels'
@@ -93,6 +94,11 @@ const pen: Pen = {
 let painter: Painter | undefined
 /** All there is, in the picture's order, as it is drawn near: what stands over the painting (CanvasThings.vue). */
 const things = shallowRef<readonly Piece[]>([])
+/** Those of them whose elements are there: on a large diagram they come in pieces. */
+const standingThings = new Standing(() => ({ x: (dimensions.value.width / 2 - camera.value.x) / camera.value.zoom, y: (dimensions.value.height / 2 - camera.value.y) / camera.value.zoom }), () => (over.value?.contains(document.activeElement) ? document.activeElement!.closest<HTMLElement>('[data-for]')?.dataset.for : undefined))
+const { now: stood, sheet } = standingThings
+onBeforeUnmount(() => standingThings.stop())
+watch(things, (now) => standingThings.show(now), { flush: 'sync' })
 function show(inPieces = false) {
   if (!painter) return
   try {
@@ -115,7 +121,8 @@ const inPieces = () => props.picture.mayWait && (props.picture.much || frames.wa
 /** The picture is another one, and some of it is not painted yet: in the frames to come, or with this flush. */
 const painting = shallowRef<Waits>('nothing')
 watch(() => props.picture.edition.value, () => (painting.value = painting.value === 'places' || inPieces() ? 'places' : 'flush'), { flush: 'sync' })
-watch(() => (frames.busy.value ? 'places' : painting.value), (what) => emit('waits', what), { flush: 'sync' })
+// The elements of a large one come in pieces of their own (standing.ts): until the last, some are to be waited for.
+watch(() => (frames.busy.value || standingThings.busy.value ? 'places' : painting.value), (what) => emit('waits', what), { flush: 'sync' })
 function standSome() {
   const [now, was] = [props.picture.things, new Map(things.value.map((piece) => [piece.id, piece]))]
   const others = now.filter((piece) => was.has(piece.id) && was.get(piece.id) !== piece)
@@ -304,10 +311,15 @@ function mark() {
 }
 watch([() => props.edges, () => props.marks, () => fadedCards?.value, focusedLine, things], mark, { flush: 'post' })
 useResizeObserver(root, measured)
+// The cards of a view that is left go before the page is rendered, not once more without their nodes.
+watch(() => props.picture.edition.value, () => {
+  const there = linesThat(() => true)
+  standingThings.leave(stood.value.filter(({ of, thing }) => (of === 'card' ? byId.value.has(thing!) : of !== 'line' || there.has(thing!))))
+})
 watch(() => props.picture.edition.value, paint, { flush: 'post' })
 watch([camera, dimensions], look, { flush: 'post' })
 watch(() => camera.value.zoom, sizeSoon, { flush: 'post' })
-watch(things, size, { flush: 'post' })
+watch(stood, size, { flush: 'post' })
 // A card that is selected gets its handle and its grips then, the view as it was.
 watch(() => props.nodes, sizeSoon, { flush: 'post' })
 watch(focusedLine, sizeFocus, { flush: 'post' })
@@ -816,7 +828,7 @@ useEventListener(
         </svg>
         <div ref="running" class="canvas-running" aria-hidden="true" />
         <div ref="over">
-          <CanvasThings :pieces="things" :handle="handle" :nodes="byId" :far="far" :chosen="chosen" :hints="hints" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" :framed="framed" :writing="writing" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @unframe="(id) => emit('unframe', id)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" />
+          <div :key="sheet"><CanvasThings :pieces="stood" :handle="handle" :nodes="byId" :far="far" :chosen="chosen" :hints="hints" :picked="marks?.chosen" :current="marks?.current" :keys="`${id}-keys`" :empty="empty" :frozen="frozen" :framed="framed" :writing="writing" @vue:mounted="rendered" @vue:updated="rendered" @group="(id, also) => emit('frame', id, also)" @unframe="(id) => emit('unframe', id)" @part="(piece, part, event) => emit('pick', picked(piece, event, { part }))" /></div>
         </div>
         <slot name="moving" />
       </div>

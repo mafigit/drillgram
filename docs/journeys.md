@@ -6397,7 +6397,8 @@ weight the core has (Geist at 400, 500 and 600, Geist Mono at 400 and 600) under
 `unicode-range`, and the faces the cards use have loaded. In Chromium and WebKit a text is as
 wide in the page as the core says, in every role at every weight (within 0.15 px:
 `packages/core/js/__tests__/textBrowser.spec.ts`). The SVG names the same families and carries
-the faces its texts use, as woff2 inside the file: Latin alone for a diagram written in Latin. Without
+the faces its texts use, as woff2 inside the file: Latin alone for a diagram written in Latin. Opened
+in a browser, each text in it is as wide as its letters are, to a tenth of a pixel. Without
 its fonts the diagram is drawn in one of the machine's, with no error of the page.
 
 ## J189 The core arrives with the app

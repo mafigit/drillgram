@@ -34,6 +34,8 @@ describe('graphSvg', () => {
     expect(doc.querySelectorAll('[data-edge="connection"]')).toHaveLength(1)
     expect(doc.querySelectorAll('[data-edge="partOf"]')).toHaveLength(1)
     expect(doc.querySelectorAll('[data-node]')).toHaveLength(3)
+    // Its letters as wide as they were measured, not fitted to whole pixels.
+    expect(doc.documentElement.getAttribute('text-rendering')).toBe('geometricPrecision')
     const width = Number(doc.documentElement.getAttribute('width'))
     expect(Number.isInteger(width) && width > 400).toBe(true)
   })

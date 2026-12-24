@@ -68,6 +68,23 @@ test('J188 A card and its code text are drawn in the static Geist and Geist Mono
   }, svg)
   expect(unquoted(families['Shop']!.split(',')[0]!)).toBe('Geist Static')
   expect(unquoted(families['Total Money']!.split(',')[0]!)).toBe('Geist Mono Static')
+  // Opened, each of its texts is as wide as its letters are, not each letter fitted to whole pixels:
+  // so they were laid out.
+  const off = await page.evaluate(async (text) => {
+    const drawing = document.body.appendChild(document.importNode(new DOMParser().parseFromString(text, 'image/svg+xml').documentElement, true))
+    const pen = document.createElement('canvas').getContext('2d')!
+    pen.textRendering = 'geometricPrecision'
+    // The key's heading is spaced out, which is no width of its letters.
+    const found = [...drawing.querySelectorAll('text:not([letter-spacing])')].map((run) => {
+      const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(run)
+      pen.font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`
+      return { says: run.textContent, off: Math.abs((run as SVGTextElement).getComputedTextLength() - pen.measureText(run.textContent).width) }
+    })
+    drawing.remove()
+    return found
+  }, svg)
+  expect(off.length).toBeGreaterThan(5)
+  expect(off.filter((run) => run.off > 0.1)).toEqual([])
   expect(consoleErrors).toEqual([])
 })
 

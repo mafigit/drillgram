@@ -164,7 +164,27 @@ describe('name resolution', () => {
     expect(document.resolve(element(document, 'P::a::other').references[0]!)).toBe(own)
   })
 
-  it('never finds a usage of no name of its own by a name it is written with, in any text', () => {
+  it('goes through the element a name is written on, but never ends at it', () => {
+    /** What the one name on `asking` finds, by its place in the text. */
+    const found = (text: string, asking: string) => {
+      const document = read(text)
+      return document.resolve(element(document, asking).references[0]!)?.qualifiedName
+    }
+    expect(found('part engine :> engine::spare { part spare; }', 'engine')).toBe('engine::spare')
+    expect(found('part engine :> engine.spare { part spare; }', 'engine')).toBe('engine::spare')
+    expect(found('package P { part engine; part car { part engine :> engine; } }', 'P::car::engine')).toBe('P::engine')
+    // A chain may: the same feature of another.
+    expect(found('part def Mass { attribute total = parts.total; part parts : Mass; }', 'Mass::total')).toBe('Mass::total')
+    const redefining = read('part def Mass { attribute total; } part def Sum :> Mass { attribute :>> total = parts.total; part parts : Sum; }')
+    const own = element(redefining, 'Sum').members[0]!
+    expect(redefining.resolve(own.references.find((one) => one.role === 'expression')!)).toBe(own)
+    expect(redefining.resolve(own.references.find((one) => one.role === 'redefinition')!)).toBe(element(redefining, 'Mass::total'))
+    // Nor where an import or a header leads back to where it stands.
+    expect(found('part engine; part car { private import inner::*; part inner { part engine :> engine; } }', 'car::inner::engine')).toBe('engine')
+    expect(found('part engine; part van :> car::inner; part car :> van { part inner { part engine :> engine; } }', 'car::inner::engine')).toBe('engine')
+  })
+
+  it('never ends at the element a name is written on, in any text', () => {
     const name = fc.constantFrom('A', 'B', 'C', 'x', 'y')
     const written = fc.oneof(name, fc.tuple(name, name).map(([a, b]) => `${a}::${b}`), fc.tuple(name, name).map(([a, b]) => `${a}.${b}`))
     const { member } = fc.letrec<{ member: string }>((tie) => ({
@@ -179,10 +199,9 @@ describe('name resolution', () => {
       fc.property(fc.array(member, { minLength: 2, maxLength: 6 }), (members) => {
         const document = read(members.join('\n'))
         for (const one of document.all()) {
-          if (one.name !== undefined) continue
           for (const reference of one.references) {
             const target = document.resolve(reference)
-            expect(target, reference.text).not.toBe(one)
+            if (one.name === undefined || reference.path.length === 1) expect(target, reference.text).not.toBe(one)
             if (target?.calledName !== undefined && target.name === undefined) found++
           }
         }

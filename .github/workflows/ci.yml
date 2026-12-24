@@ -28,7 +28,65 @@ env:
   VITE_DISPLAY_CANVAS: ${{ vars.VITE_DISPLAY_CANVAS }}
 
 jobs:
+  # The layers of the check's image, compiled once, before the jobs that check with it. Without it a push
+  # that changes the core (30 of 39 did, 2026-12-24) had each of the 20 jobs GitHub starts at a time compile
+  # them, 8 to 11 minutes each. The image itself is not handed on: each job makes it of these layers in 1 to
+  # 2 minutes. Where the cache has them the job only asks, which takes seconds.
+  # When it fails, no other job starts, as none could check anything: they show as skipped, and nothing is
+  # deployed or released. Its log says why in full: the crates' and the server's own tests run as the image
+  # is built. "Re-run failed jobs" starts it and the skipped ones.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # what is in the cache
+    outputs:
+      key: ${{ steps.ask.outputs.key }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true # packages/layout is the engine's own repository
+      # The layers of an image are in the cache under the name of what they are made from. A run sees what
+      # its own branch and main put there. An answer that does not come is a no: then they are built, from
+      # those of the last run. Not on other servers that run this workflow: every job there builds with
+      # its machine's own build cache.
+      - name: Ask GitHub's cache for the layers
+        id: ask
+        if: github.server_url == 'https://github.com'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          key=$(bin/ci-check image-key)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          for ref in "$GITHUB_REF" refs/heads/main; do
+            found=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" -f key="index-check-$key-" -f ref="$ref" --jq .total_count) || found=0
+            if [ "$found" -gt 0 ]; then echo "The cache has the layers $key, put there on $ref."; exit 0; fi
+          done
+          echo "The cache does not have the layers $key: they are built."
+          echo "build=yes" >> "$GITHUB_OUTPUT"
+      - name: Let the build reach GitHub's cache
+        if: steps.ask.outputs.build == 'yes'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            for (const [name, value] of Object.entries(process.env)) {
+              if (name.startsWith('ACTIONS_')) core.exportVariable(name, value)
+            }
+      - name: Make a builder that takes layers from a cache
+        if: steps.ask.outputs.build == 'yes'
+        run: docker buildx create --use --driver docker-container --driver-opt network=host --buildkitd-flags '--allow-insecure-entitlement network.host'
+      - name: Build the layers
+        if: steps.ask.outputs.build == 'yes'
+        run: bin/ci-check image-layers
+        env:
+          DRILLGRAM_BUILD_CACHE_FROM: type=gha,scope=check
+          # A cache that cannot be written is no reason for a check to fail: the jobs compile for themselves then.
+          DRILLGRAM_BUILD_CACHE_TO: type=gha,scope=check-${{ steps.ask.outputs.key }},mode=max,ignore-error=true
+
   ci-check:
+    needs: image
     name: ${{ matrix.part }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -113,11 +171,12 @@ jobs:
           case "$BASE" in *[!0]*) ;; *) echo "No commit of main to compare with."; exit 0 ;; esac
           git fetch --no-tags --depth=1 origin "$BASE"
           bin/migrations-check "$BASE"
-      # The image is 4 to 6 minutes of compiling on a runner that starts with nothing, and most
-      # of it (the engine, the server, the packages) is the same from one commit to the next.
-      # So its layers are kept in GitHub's cache between runs (bin/docker-build): every job
-      # takes them from there, and the job `unit` puts them there. That takes a builder that
-      # can, and what a step needs to reach the cache, which GitHub gives to actions only.
+      # The image is 8 to 11 minutes of compiling on a runner that starts with nothing. So its layers
+      # are kept in GitHub's cache (bin/docker-build): every job takes them from there, those the job
+      # `image` made or found. The job `unit` puts them there once more, as `check`, for the next run:
+      # what did not change is not compiled again for new layers, and a layer GitHub dropped from the
+      # cache, or one whose base image has a new version, is there again after one run. That takes a builder
+      # that can, and what a step needs to reach the cache, which GitHub gives to actions only.
       # Not on other servers that run this workflow: they keep their own build cache.
       - name: Let the build reach GitHub's cache
         if: github.server_url == 'https://github.com'
@@ -134,7 +193,7 @@ jobs:
       - name: Build the check's image
         run: bin/ci-check image
         env:
-          DRILLGRAM_BUILD_CACHE_FROM: ${{ github.server_url == 'https://github.com' && 'type=gha,scope=check' || '' }}
+          DRILLGRAM_BUILD_CACHE_FROM: ${{ github.server_url == 'https://github.com' && format('type=gha,scope=check-{0} type=gha,scope=check', needs.image.outputs.key) || '' }}
           # A cache that cannot be written is no reason for a check to fail.
           DRILLGRAM_BUILD_CACHE_TO: ${{ github.server_url == 'https://github.com' && matrix.part == 'unit' && 'type=gha,scope=check,mode=max,ignore-error=true' || '' }}
       - name: Check

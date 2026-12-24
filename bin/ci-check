@@ -15,6 +15,10 @@
 #                          working
 #   bin/ci-check <part>    one part, as CI runs them side by side (.github/workflows/ci.yml):
 #                            image         builds the check's image, and no more
+#                            image-key     says in one word what the image is compiled and installed
+#                                          from: the same word, the same layers up to the sources
+#                            image-layers  builds the image for the cache it is told (bin/docker-build)
+#                                          and leaves none here: on GitHub one job does, before the others
 #                            unit          the private-address scan, unit tests but the core's,
 #                                          typecheck, the licence gate, the licence of every file
 #                            core          the tests of the core in Rust (packages/core)
@@ -40,9 +44,9 @@ shard=${2:-}
 base=origin/main
 if [ "$part" = changed ]; then base=${2:-$base} shard=; fi
 case "$part" in
-  changed | all | quick | image | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model | vue-flow) ;;
+  changed | all | quick | image | image-key | image-layers | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model | vue-flow) ;;
   *)
-    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model, vue-flow." >&2
+    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, image-key, image-layers, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model, vue-flow." >&2
     exit 2
     ;;
 esac
@@ -66,7 +70,24 @@ case "$part ${shard#*/}" in
   *) weights= ;;
 esac
 
-build() { bin/docker-build --network host -f apps/web/e2e/Dockerfile -t "$img" .; }
+dockerfile=apps/web/e2e/Dockerfile
+build() { bin/docker-build --network host -f "$dockerfile" -t "$img" .; }
+
+case "$part" in
+  image-key)
+    # What the image copies in before all of the sources (`COPY . .`), as git has it, and how it is built. The
+    # layout engine is a repository of its own: git names it as one file, the commit it points at.
+    copied=$(awk '/^COPY \. \.$/ { exit } /^COPY --/ { next } /^COPY / { for (i = 2; i < NF; i++) print $i }' "$dockerfile" | sed 's|^packages/layout/.*|packages/layout|' | sort -u)
+    # shellcheck disable=SC2086 # a path a word
+    files=$(git ls-files -s --error-unmatch -- "$dockerfile" .dockerignore $copied)
+    sha256sum <<<"$files" | cut -c1-16
+    exit
+    ;;
+  image-layers)
+    bin/docker-build --network host -f "$dockerfile" --output type=cacheonly .
+    exit
+    ;;
+esac
 # Inside the image, without a network: what a test asks outside the machine fails. What failed
 # keeps its traces, screenshots and videos: the container is gone after the run, so they are
 # copied out to test-results/ci-check first (a journey that failed once and not again is found

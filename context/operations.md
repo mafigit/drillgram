@@ -26,7 +26,7 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `pnpm build` | Build every package. |
 | `pnpm --filter @drillgram/web generate-pwa-assets` | Regenerate icons after changing `apps/web/public/logo.svg`; commit the PNGs. |
 | `bin/with-postgres go test ./...` (in `apps/server`) | The server's tests, on a PostgreSQL that goes with the command (a container; needs Docker). |
-| `bin/ci-check` | The check before a push: of the full check the parts that what changed since `origin/main` can turn red, WebKit's and the tablet's journeys only where one changed (`deploy/changed-parts`; `bin/ci-check changed <base>` for another commit). CI runs every part on every push. `bin/ci-check all` is the full check: the server's format, `go vet` and tests, unit tests, typecheck, the licence gate (`pnpm licences`) and journeys in the pinned Playwright image without network, then the licence of every file (`deploy/licences/reuse`). Needs Docker, and Node and git to tell what changed. `bin/ci-check <part>` runs one part alone (`image`, `unit`, `core`, `chromium`, `webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`: nine journeys on the app without the core, `vue-flow`: what a hand does on a canvas, on the app with Vue Flow; `unit` is without the tests of the core, which are `core`; a share of a project's journeys or of the core's tests with `bin/ci-check tablet 1/2`), as CI runs them side by side; with `DRILLGRAM_CI_IMAGE` set the parts share the image that `image` built. |
+| `bin/ci-check` | The check before a push: of the full check the parts that what changed since `origin/main` can turn red, WebKit's and the tablet's journeys only where one changed (`deploy/changed-parts`; `bin/ci-check changed <base>` for another commit). CI runs every part on every push. `bin/ci-check all` is the full check: the server's format, `go vet` and tests, unit tests, typecheck, the licence gate (`pnpm licences`) and journeys in the pinned Playwright image without network, then the licence of every file (`deploy/licences/reuse`). Needs Docker, and Node and git to tell what changed. `bin/ci-check <part>` runs one part alone (`image`, `image-key` and `image-layers` for GitHub's job before the others, `unit`, `core`, `chromium`, `webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`: nine journeys on the app without the core, `vue-flow`: what a hand does on a canvas, on the app with Vue Flow; `unit` is without the tests of the core, which are `core`; a share of a project's journeys or of the core's tests with `bin/ci-check tablet 1/2`), as CI runs them side by side; with `DRILLGRAM_CI_IMAGE` set the parts share the image that `image` built. |
 | `bin/public-check` | Fails when a file names an address of a private network, a local host or a Docker daemon's open port. First step of `bin/ci-check`. |
 | `bin/pre-push` | The check before a push to GitHub, as git's pre-push hook: only the public history, only the address of the repository, nothing `bin/public-check` refuses. Link it once in a clone; see `docs/agents/publishing.md`. |
 | `bin/docker-build` | `docker build` that says nothing unless it fails; then the whole build log, and a hint when the Docker host's disk is full. The checks build with it. |
@@ -542,21 +542,31 @@ were cut off, and Chromium's journeys in one job took 30 minutes. When a job tak
 the first ones have the longest. The weights are for one number of shares: with another, or when a share takes much
 longer than the others, set them anew (a share's weight, times the mean of the minutes, by its own minutes). The
 core's files are dealt by Vitest, and more shares help little there: with five the longest was 1 minute less
-(2026-12-24). GitHub starts 20 jobs at a time: after a change of the core these compile the image each, 8 to 11
-minutes, and those that come later have it from the cache in 1 to 2. One after the other the parts took 17 to 20
+(2026-12-24). GitHub starts 20 jobs at a time, the others as one of them ends. One after the other the parts took 17 to 20
 minutes on a runner of GitHub (2026-11-26). Each job builds the check's image in one step
 (`bin/ci-check image`) and runs its part in the next (`bin/ci-check <part>`), so a run says
 how long each took and which failed. A journeys' job starts only the server its browser
 project is tested against. A job is cut off after 30 minutes; one that is cut off shows as
 cancelled, has no result, and nothing is deployed.
 
-The image is 4 to 6 minutes of compiling on a runner, which starts with nothing. Its layers
-are kept in GitHub's cache between runs (`type=gha`, scope `check`; `bin/docker-build` reads
-`DRILLGRAM_BUILD_CACHE_FROM` and `DRILLGRAM_BUILD_CACHE_TO`): every job takes them from there,
-the job `unit` writes them. A run after a change to the engine, the server or the packages
-builds that layer anew; a cache that cannot be reached or written fails no check. GitHub keeps
-10 GB of cache for a repository and drops what was not used for a week. Other servers that run
-the workflow use their own build cache.
+The image is 8 to 11 minutes of compiling on a runner, which starts with nothing. Its layers are kept in GitHub's
+cache (`type=gha`; `bin/docker-build` reads `DRILLGRAM_BUILD_CACHE_FROM` and `DRILLGRAM_BUILD_CACHE_TO`), and one job,
+`image`, makes them before all others start, which then have their image of them in 1 to 2 minutes each:
+
+- It names the layers by what they are made from (`bin/ci-check image-key`: the Dockerfile and all it copies in before
+  the sources) and asks GitHub's cache for that name. Are they there, on `main` or for the same pull request, it is
+  done, in seconds. Else it builds them (`bin/ci-check image-layers`) into the scope `check-<name>`.
+- The job `unit` puts the layers of its image into the scope `check`, as before. New layers are built from those, so
+  only what changed is compiled, and a layer GitHub dropped, or one whose base image has a new version, is there again
+  after one run.
+- When `image` fails, it is the only red job: the others show as skipped, and nothing is deployed or released. The
+  crates' and the server's own tests run as the image is built, so it is most often one of those; the whole log of the
+  build is in the step "Build the layers". "Re-run failed jobs" starts it again and the skipped ones with it.
+- A cache that cannot be asked, reached or written fails no check: the layers are built, or each job compiles for
+  itself, as all did before, and then takes some 10 minutes more. The shares leave room for that before the 30.
+
+GitHub keeps 10 GB of cache for a repository, drops what was not used for a week, and what was not used for the longest
+time when there is more. Other servers that run the workflow use their own build cache: `image` does nothing there.
 
 After a green check of a commit on `main`, its job `deploy` puts the app without a server on
 Cloudflare: `mise run cloudflare`, with the tools of `mise.toml` (see "On Cloudflare" above).

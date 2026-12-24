@@ -7,6 +7,8 @@ import { TODAYS_CANVAS } from './canvas.ts'
 export interface Work {
   /** The elements whose style was worked out anew, over all times it was. */
   styled: number
+  /** The most of them in one go: a frame has one such go, but for what asks where something is halfway through it. */
+  atOnce: number
   /** How often the page was painted anew. */
   painted: number
   /** How often a card on the canvas that is not selected was asked where it is. */
@@ -62,5 +64,6 @@ export async function workOf(page: Page, act: () => Promise<unknown>, done: () =
   }
   const { traceEvents } = JSON.parse(trace.toString()) as { traceEvents: { name: string; args?: { elementCount?: number } }[] }
   const of = (name: string) => traceEvents.filter((event) => event.name === name)
-  return { ...(await page.evaluate(() => (window as Counting).counted!)), styled: of('UpdateLayoutTree').reduce((all, { args }) => all + (args?.elementCount ?? 0), 0), painted: of('Paint').length }
+  const styled = of('UpdateLayoutTree').map(({ args }) => args?.elementCount ?? 0)
+  return { ...(await page.evaluate(() => (window as Counting).counted!)), styled: styled.reduce((all, one) => all + one, 0), atOnce: Math.max(0, ...styled), painted: of('Paint').length }
 }

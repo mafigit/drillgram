@@ -203,8 +203,10 @@ describe('the painter', () => {
         expect(Math.max(...done.map((id) => off(id, 20, middle)))).toBeLessThanOrEqual(Math.min(...[...old].map((id) => off(id, 20, middle))))
         vi.advanceTimersToNextFrame()
       }
-      expect(left[0]).toBeLessThan(400)
-      expect(left[0]).toBeGreaterThan(200)
+      // The turns are the frames': the look itself takes none.
+      expect(left[0]).toBe(400)
+      expect(left[1]).toBeLessThan(400)
+      expect(left[1]).toBeGreaterThan(200)
       expect(left.at(-1)).toBe(0)
       // Never more at once than a frame has room for.
       expect(left.length).toBeGreaterThan(4)
@@ -292,9 +294,103 @@ describe('the painter', () => {
       const before = [...host.children]
       it.look({ x: 0, y: 0, zoom: 0.39 }, canvas)
       const anew = () => before.flatMap((child, at) => (host.children[at] === child ? [] : [at]))
+      expect(anew()).toEqual([])
+      vi.advanceTimersToNextFrame()
       expect(anew()).toHaveLength(60)
       for (let i = 0; i < 10; i++) vi.advanceTimersToNextFrame()
       expect(anew()).toEqual(before.map((_, at) => at).filter((at) => at % 4 === 0))
+    })
+
+    it('paints as many a frame as the browser can style in one: fewer of what is made of many elements, and what came into sight counts too', () => {
+      const { it, host } = painter()
+      const made = ({ id, box }: Piece) => piece(id, box.x, box.y, 40, 30, [...Array.from({ length: 18 }, (): DisplayItem => ({ type: 'rect', x: box.x, y: box.y, width: 9, height: 9 })), run('says', 11)])
+      it.show(field(80, 10).map(made))
+      it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
+      while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
+      const [there, old] = [new Set(host.children), host.children.length]
+      const size = (some: readonly Element[]) => some.reduce((all, child) => all + 1 + child.querySelectorAll('*').length, 0)
+      const frames: number[] = []
+      const see = () => {
+        const came = [...host.children].filter((child) => !there.has(child))
+        for (const child of came) there.add(child)
+        frames.push(size(came))
+      }
+      // To the side as well: a column of cards comes into sight, and is there at once.
+      it.look({ x: -221, y: 0, zoom: 0.39 }, canvas)
+      see()
+      while (vi.getTimerCount() > 0) {
+        vi.advanceTimersToNextFrame()
+        see()
+      }
+      const largest = Math.max(...[...host.children].map((child) => size([child])))
+      expect([frames[0]! > 100, frames[0]! < 300]).toEqual([true, true])
+      const [first, second, ...later] = frames
+      for (const [at, some] of [first! + second!, ...later].entries()) {
+        expect(some).toBeLessThan(400 + largest)
+        // And no fewer than there is room for, to the last.
+        if (at < later.length) expect(some).toBeGreaterThanOrEqual(400)
+      }
+      expect(later.length).toBeGreaterThan(10)
+      expect(frames.reduce((all, some) => all + some, 0)).toBeGreaterThan(old * 18)
+    })
+
+    it('paints a small diagram at once, whatever it is made of, and one of more than sixty pieces by turns', () => {
+      const made = (pieces: readonly Piece[]) => pieces.map((one) => ({ ...one, items: [...one.items, ...Array.from({ length: 17 }, (): DisplayItem => ({ type: 'rect', x: one.box.x, y: 0, width: 9, height: 9 }))] }))
+      for (const [cards, left] of [[60, 0], [61, 61]] as const) {
+        const { it, host } = painter()
+        it.show(made(field(cards, 1)))
+        it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
+        while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
+        it.look({ x: 0, y: 0, zoom: 0.39 }, canvas)
+        expect([near(host).length, vi.getTimerCount()]).toEqual([left, left && 1])
+      }
+    })
+
+    it('has the few pieces a change is about in the page at once, those beside the window too', () => {
+      const { it, host, shown } = painter()
+      const pieces = field(20, 20)
+      it.show(pieces)
+      it.look({ x: 0, y: -600, zoom: 1 }, { width: 200, height: 100 })
+      while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
+      const order = shown()
+      // None of the first row is in the window.
+      it.show(pieces.map((one, at) => (at < 10 ? { ...one, items: [run('Another', 15)] } : one)))
+      expect(shown()).toEqual(order)
+      expect([[...host.children].filter((child) => child.textContent === 'Another').length, vi.getTimerCount()]).toEqual([10, 0])
+    })
+
+    it('goes on with what waits also where more comes into sight than a frame has room for', () => {
+      const { it, host } = painter()
+      it.show(field(80, 20))
+      it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
+      while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
+      const before = near(host).length
+      // Ten columns of twenty, 600 elements.
+      it.look({ x: -390, y: 0, zoom: 0.39 }, canvas)
+      expect(near(host)).toHaveLength(before)
+      expect(host.children.length).toBeGreaterThan(before + 134)
+      vi.advanceTimersToNextFrame()
+      expect(near(host)).toHaveLength(before - 1)
+      vi.advanceTimersToNextFrame()
+      expect(near(host)).toHaveLength(before - 61)
+    })
+
+    it('paints once in a frame however often the view is looked at in it', () => {
+      const { it, host } = painter()
+      it.show(field(20, 20))
+      it.look({ x: 0, y: 0, zoom: 0.43 }, canvas)
+      const before = new Set(host.children)
+      const anew = () => [...host.children].filter((child) => !before.has(child)).length
+      // Each time over an edge of the tiles, so that what is in sight is asked for anew.
+      for (const x of [0, 700, 0, 700]) it.look({ x, y: 0, zoom: 0.39 }, canvas)
+      expect(anew()).toBe(0)
+      for (const some of [60, 120]) {
+        vi.advanceTimersToNextFrame()
+        expect(anew()).toBe(some)
+        // Right after the turn of the frame, and before that of the next.
+        for (const x of [0, 700]) it.look({ x, y: 0, zoom: 0.39 }, canvas)
+        expect(anew()).toBe(some)
+      }
     })
 
     it('stays as it is while a pinch goes back and forth over a step: further in it holds a little longer', () => {
@@ -339,7 +435,7 @@ describe('the painter', () => {
         const [was, after] = [[...host.children], lower(before)]
         it.show(after, true)
         const anew = () => [...host.children].filter((child, at) => child !== was[at]).length
-        for (let some = 60; some < 400; some += 60) {
+        for (let some = 0; some < 400; some += 60) {
           expect([anew(), host.children.length]).toEqual([some, 400])
           vi.advanceTimersToNextFrame()
         }
@@ -391,6 +487,7 @@ describe('the painter', () => {
   })
 
   it('has in the page, whatever became of the picture and wherever the view went, what is painted anew then', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
     let kept = 0
     for (let seed = 0; seed < 150; seed++) {
       const draw = drawsOf(seed)
@@ -414,11 +511,13 @@ describe('the painter', () => {
         const anew = painter()
         anew.it.show(pieces)
         anew.it.look(camera, canvas)
+        while (vi.getTimerCount() > 0) vi.advanceTimersToNextFrame()
         expect(host.innerHTML, `seed ${seed}, step ${step}`).toBe(anew.host.innerHTML)
         kept += [...host.children].filter((child) => before.has(child)).length
       }
     }
     expect(kept).toBeGreaterThan(2_300)
+    vi.useRealTimers()
   })
 
   it('asks for the tiles in sight alone, and for nothing while they stay the same', () => {

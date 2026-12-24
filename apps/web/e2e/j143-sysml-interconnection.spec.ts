@@ -414,5 +414,13 @@ test('J143 A box that is no SysML element says its name above what it holds, bes
   const sign = await editor.openSignBox(LONG)
   expect(sign.y + sign.height, 'on the line of the name').toBeGreaterThan(long.y)
   expect(long.x, 'the name beside the sign').toBeGreaterThanOrEqual(sign.x + sign.width)
+
+  // Far out the sign is a badge at the card's foot, and the name has all of its line.
+  while ((await editor.zoom()) > 0.6) await page.getByRole('button', { name: 'Zoom out', exact: true }).click()
+  const far = async () => {
+    const [card, name, badge] = [(await editor.element(LONG).boundingBox())!, (await editor.element(LONG).getByText(LONG, { exact: true }).boundingBox())!, await editor.openSignBox(LONG)]
+    return { 'the badge at the foot': badge.y + badge.height > card.y + card.height, 'under the name': badge.y >= name.y + name.height - 1, 'the name over all of its line': name.width > 0.9 * card.width }
+  }
+  await expect.poll(far).toEqual({ 'the badge at the foot': true, 'under the name': true, 'the name over all of its line': true })
   expect(consoleErrors).toEqual([])
 })

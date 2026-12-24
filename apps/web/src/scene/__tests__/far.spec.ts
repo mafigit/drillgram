@@ -264,6 +264,35 @@ describe('a card far out', () => {
     }
   })
 
+  it('says the name of a container clear of the chip of its kind on its corner and of the badge at its foot, in the middle where it is short, its icons beside it', () => {
+    const one = PICTURE_CASES.find(({ why }) => why.startsWith('other containers'))!
+    const named = (name: string): PictureCase => ({ ...one, workspace: { ...one.workspace, model: { ...one.workspace.model, objects: one.workspace.model.objects.map((object) => (object.parent ? object : { ...object, name, kind: object.id === 'hardly' ? 'softwareSystem' : object.id === 'table' ? 'component' : object.kind })) } } })
+    const reach = (items: readonly DisplayItem[], part: string) => {
+      const inside = [...itemsIn(items)].flatMap(({ item }) => (item.part === part && item.type === 'group' ? [...itemsIn([item])] : []))
+      const all = inside.flatMap(({ item, x, y }) => (item.type === 'rect' ? [{ right: x(item.x + item.width), top: y(item.y) }] : item.type === 'circle' ? [{ right: x(item.cx + item.r), top: y(item.cy - item.r) }] : []))
+      return { right: Math.max(...all.map(({ right }) => right)), top: Math.min(...all.map(({ top }) => top)) }
+    }
+    const [long, short] = [viewOf(named('A name that runs on for much longer than its card is wide')), viewOf(named('Shop'))]
+    for (const zoom of ZOOMS) {
+      for (const id of ['class', 'code', 'table', 'iconed', 'hardly']) {
+        const { items, rect } = cardAt(long, id, zoom)
+        const where = `${id} at ${zoom}`
+        const [line, ...more] = runsOf(items, 'title')
+        expect(more, where).toEqual([])
+        expect(line!.full, where).toBeDefined()
+        expect(reach(items, 'open').top, where).toBeGreaterThan(line!.y)
+        const chip = reach(items, 'kind').right
+        expect(has(cardAt(long, id, zoom), 'kind'), where).toBe(['code', 'table', 'hardly'].includes(id))
+        const icon = [...itemsIn(items)].flatMap(({ item }) => (item.type === 'image' ? [item.x] : []))[0]
+        if (id !== 'code') for (const from of [line!.left, icon ?? Infinity]) expect(from, where).toBeGreaterThanOrEqual(Math.max(chip, rect!.x + 5) - 0.01)
+        // Of one with neither, all its room is its name's: nothing is in its corner.
+        if (id === 'class') expect(line!.left - rect!.x, where).toBeLessThan(5 + line!.size)
+        const [own] = runsOf(cardAt(short, id, zoom).items, 'title')
+        if (id !== 'code') expect((own!.left + own!.right) / 2, where).toBeCloseTo(rect!.x + 150, 6)
+      }
+    }
+  })
+
   it('has the name of a port outside its box no wider than near: it wraps at its spaces, beside the port around its middle, over and under it away from it (J179)', () => {
     const port = (id: string, more: object = {}) => ({ id, name: id, parent: 'engine', kind: 'box', sysml: { metaclass: 'PortUsage', type: '~PowerPort' }, ...more })
     const sides = { left: { x: 28, y: 90 }, right: { x: 248, y: 90 }, top: { x: 140, y: 28 }, bottom: { x: 140, y: 188 } }

@@ -5274,7 +5274,8 @@ interconnection view" add the box "Trailer", in it the box "Axle", go back and a
 Overview. Expected: it stands inside the card of "Trailer", which says its name above it, not
 behind it. Rename "Trailer" to "TRAILER WITH A CRANE AND A BED FOR LONG LOADS MADE OF WOOD AND
 STEEL". Expected: the name, which takes all of its line now, starts beside the "has parts" sign in
-the card's corner, not under it.
+the card's corner, not under it. Zoom out below 0.6. Expected: the sign is a badge at the card's
+foot now, and the name has all of its line.
 
 ## J144 SysML requirements
 

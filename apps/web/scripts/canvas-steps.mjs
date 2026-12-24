@@ -77,9 +77,9 @@ function watchPage() {
   requestAnimationFrame(look)
 }
 
-/** Until nothing holds the page. Lines that move for as long as something is selected may hold it in each frame: after 10 s with nothing else to do it goes on, and `false`. */
+/** Until nothing holds the page. Lines that move for as long as something is selected may hold it in each frame: after 10 s with nothing else to do it goes on, and `false`. A page that is held just now has not said so yet: its beat is late, and is waited for. */
 const quiet = async (page) => {
-  const how = await page.waitForFunction(() => (performance.now() - window.beat.quietSince > 700 ? 'quiet' : performance.now() - window.beat.busyAt > 10_000 && 'restless'), undefined, { timeout: MOST, polling: 100 })
+  const how = await page.waitForFunction(() => performance.now() - window.beat.last < 50 && (performance.now() - window.beat.quietSince > 700 ? 'quiet' : performance.now() - window.beat.busyAt > 10_000 && 'restless'), undefined, { timeout: MOST, polling: 100 })
   return (await how.jsonValue()) === 'quiet'
 }
 
@@ -180,6 +180,8 @@ async function run(editor, cards) {
           await page.mouse.down()
           const began = Date.now()
           for (let turn = 1; turn <= 40 && Date.now() - began < 6000; turn++) await page.mouse.move(from.x + 90 * Math.sin(turn / 6), from.y + 60 * Math.sin(turn / 4))
+          // A slow page gets fewer of them: let go is at the same place all the same.
+          await page.mouse.move(from.x + 40, from.y - 40)
         },
         true,
       )
@@ -207,11 +209,16 @@ async function run(editor, cards) {
     await dragged('one, far', centre(one))
 
     // At full size, about a card in the middle of the diagram.
-    await press('Fit to screen', 1)
-    await press('Zoom in', 14)
-    await press('Zoom out', 4)
+    const near = async () => {
+      await press('Fit to screen', 1)
+      await press('Zoom in', 14)
+      await press('Zoom out', 4)
+    }
+    await near()
     await step('pan, near', () => turning(page, false), true)
     await step('zoom, near', () => turning(page, true), true)
+    // A slow page gets fewer turns of the wheel, and would be left at another zoom than a fast one.
+    await near()
     await quiet(page)
     one = (await inSight())[0]
     await step('select one, near', () => page.mouse.click(centre(one).x, centre(one).y))

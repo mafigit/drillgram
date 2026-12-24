@@ -65,6 +65,8 @@ test('J106 Two partitions, a decision with two guarded branches, a fork and a jo
   await editor.connectAs('Split', 'Send invoice', 'Control flow')
   await editor.connectAs('Pack items', 'Joined', 'Control flow')
   await editor.connectAs('Send invoice', 'Joined', 'Control flow')
+  // Shown whole, the last card is so small and so near to the edge that the view would run on under the line.
+  await editor.pan({ x: -40, y: 0 })
   await editor.connectAs('Joined', 'Done', 'Control flow')
   const flows = editor.umlRelationship('ControlFlow')
   await expect(flows).toHaveCount(8)

@@ -1477,20 +1477,24 @@ export class DiagramEditor {
   }
 
   /**
-   * Drag a card by its middle and let it go over the middle of another one: a sticky note is stuck on it so.
-   * Not at the edge of the canvas: there the view runs on under a held card, further the slower the machine is,
-   * and the other card is gone from under the hand as it lets go.
+   * The middle of a card, to let go over it what is in the hand. Not at the edge of the canvas: there the view
+   * runs on under a held card and a held line, further the slower the machine is, and the card is gone from
+   * under the hand as it lets go. A journey that means to end there says so with moves of its own.
    */
-  async dropOnto(name: string, target: string): Promise<void> {
-    await this.takesHands()
-    const from = await this.element(name).boundingBox()
-    const to = await this.element(target).boundingBox()
-    const canvas = await this.canvas.boundingBox()
-    if (!from || !to || !canvas) throw new Error(`"${name}" or "${target}" is not visible`)
-    const grab = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+  private async whereToLetGo(target: string): Promise<Point> {
+    const [to, canvas] = [await this.element(target).boundingBox(), await this.canvas.boundingBox()]
+    if (!to || !canvas) throw new Error(`"${target}" is not visible`)
     const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 }
     const inside = Math.min(end.x - canvas.x, canvas.x + canvas.width - end.x, end.y - canvas.y, canvas.y + canvas.height - end.y)
     expect(inside, `The middle of "${target}" is where the view stands still, 40 px or more from the edge of the canvas`).toBeGreaterThanOrEqual(40)
+    return end
+  }
+
+  /** Drag a card by its middle and let it go over the middle of another one: a sticky note is stuck on it so. */
+  async dropOnto(name: string, target: string): Promise<void> {
+    await this.takesHands()
+    const grab = await centre(this.element(name))
+    const end = await this.whereToLetGo(target)
     await this.page.mouse.move(grab.x, grab.y)
     await this.page.mouse.down()
     await this.page.mouse.move(grab.x + 3, grab.y)
@@ -2180,21 +2184,26 @@ export class DiagramEditor {
     return this.element(name)
   }
 
+  /** Draw a line from a card's handle to the middle of another card. */
+  private async drawLine(from: string, to: string): Promise<void> {
+    // In small moves (testing.md): moved there at once, the pointer reached a small card (a
+    // control node of J106) before it was ready to take the line, and nothing was connected.
+    const handle = this.connectionHandle(from)
+    await handle.hover()
+    const [start, end] = [await centre(handle), await this.whereToLetGo(to)]
+    await this.page.mouse.move(start.x, start.y)
+    await this.page.mouse.down()
+    await this.page.mouse.move(end.x, end.y, { steps: 5 })
+    await this.page.mouse.up()
+  }
+
   /**
    * Connect two cards as a UML relationship (J89): picked in the form that opens on the new line,
    * with a multiplicity at each end and a role at the target's, a flow's guard (J106), and a label
    * when one is given.
    */
   async connectAs(from: string, to: string, kind: string, ends: { source?: string; target?: string; role?: string; guard?: string; label?: string } = {}): Promise<void> {
-    // In small moves (testing.md): moved there at once, the pointer reached a small card (a
-    // control node of J106) before it was ready to take the line, and nothing was connected.
-    const handle = this.connectionHandle(from)
-    await handle.hover()
-    const [start, end] = [await centre(handle), await centre(this.element(to))]
-    await this.page.mouse.move(start.x, start.y)
-    await this.page.mouse.down()
-    await this.page.mouse.move(end.x, end.y, { steps: 5 })
-    await this.page.mouse.up()
+    await this.drawLine(from, to)
     await this.openLineStyle()
     await this.page.getByRole('combobox', { name: 'UML relationship' }).selectOption(kind)
     if (ends.source !== undefined) await this.page.getByRole('textbox', { name: 'Source multiplicity' }).fill(ends.source)
@@ -2233,13 +2242,7 @@ export class DiagramEditor {
 
   /** Connect two cards as a SysML relationship (J140): picked under "SysML relationship" in the form that opens on the new line. */
   async connectSysml(from: string, to: string, kind: string): Promise<void> {
-    const handle = this.connectionHandle(from)
-    await handle.hover()
-    const [start, end] = [await centre(handle), await centre(this.element(to))]
-    await this.page.mouse.move(start.x, start.y)
-    await this.page.mouse.down()
-    await this.page.mouse.move(end.x, end.y, { steps: 5 })
-    await this.page.mouse.up()
+    await this.drawLine(from, to)
     await this.openLineStyle()
     await this.page.getByRole('combobox', { name: 'SysML relationship' }).selectOption(kind)
     await this.page.getByRole('textbox', { name: 'Relationship label' }).press('Enter')
@@ -2250,13 +2253,7 @@ export class DiagramEditor {
    * trigger, guard and effect each in a field of its own.
    */
   async connectSysmlTransition(from: string, to: string, parts: TransitionParts = {}): Promise<void> {
-    const handle = this.connectionHandle(from)
-    await handle.hover()
-    const [start, end] = [await centre(handle), await centre(this.element(to))]
-    await this.page.mouse.move(start.x, start.y)
-    await this.page.mouse.down()
-    await this.page.mouse.move(end.x, end.y, { steps: 5 })
-    await this.page.mouse.up()
+    await this.drawLine(from, to)
     await this.openLineStyle()
     await this.page.getByRole('combobox', { name: 'SysML relationship' }).selectOption('Transition')
     await this.fillTransition(parts)

@@ -2301,7 +2301,8 @@ every text with its width and its links inside it, everything painted within its
 
 A painter never asks for the whole picture again (`src/display/kept.rs`, `js/pictures.ts`:
 `core.pictures`). The core keeps a picture under a handle, of a workspace given to it, or of a
-history, the open log of one or a session it keeps itself.
+history, the open log of one or a session it keeps itself. Its answers say numbers as JavaScript
+writes them, `40` and not serde_json's `40.0` (`src/display/answer.rs`): most are whole, and there are many.
 
 - **`keep`** draws the view and says what became of the picture since the last time: `gone`, the
   pieces that are no more with the room they took, and `put`, those to be painted anew from back to

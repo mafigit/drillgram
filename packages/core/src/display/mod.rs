@@ -12,6 +12,7 @@
 //! card, `markdown.rs` a card's text as plain lines, the export's; a live picture has it as it is
 //! written (`crate::text::blocks`).
 
+mod answer;
 pub mod cards;
 pub mod changes;
 pub(crate) mod far_card;

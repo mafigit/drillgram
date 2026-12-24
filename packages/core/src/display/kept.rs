@@ -13,6 +13,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
 
+use super::answer::answer_text;
 use super::changes::{Changes, Gone, Put, changes_of, reaches};
 use super::far_places::{LabelAt, Lit, On, Sight, labels_differ, labels_fixed};
 use super::far_view::{FarView, How, card_far, drawn_so};
@@ -418,7 +419,7 @@ fn keep(handle: Option<usize>, now: Kept) -> String {
             gone,
             put,
         };
-        serde_json::to_string(&answer).expect("what changed is JSON")
+        answer_text(&answer)
     })
 }
 
@@ -579,7 +580,7 @@ pub fn pieces_json(input: &str) -> String {
             pieces: pieces.iter().map(|piece| &**piece).collect(),
             more,
         };
-        serde_json::to_string(&answer).expect("pieces are JSON")
+        answer_text(&answer)
     })
 }
 
@@ -638,7 +639,7 @@ pub fn more_json(input: &str) -> String {
             pieces: pieces.iter().map(|piece| &**piece).collect(),
             more,
         };
-        serde_json::to_string(&answer).expect("pieces are JSON")
+        answer_text(&answer)
     })
 }
 
@@ -691,7 +692,7 @@ pub fn hit_json(input: &str) -> String {
         let pieces = &kept.picture.pieces;
         let far = far_at(hand.zoom).and_then(|far| kept.far_at(&far));
         let answer = hit((pieces, far), asked.at, hand, kept.hand.locked, connection);
-        serde_json::to_string(&answer).expect("what lies there is JSON")
+        answer_text(&answer)
     })
 }
 
@@ -819,7 +820,7 @@ fn answer_of(
         pieces: pieces.iter().map(|piece| &**piece).collect(),
         arrowheads: &now.arrowheads,
     };
-    serde_json::to_string(&answer).expect("what is held is JSON")
+    answer_text(&answer)
 }
 
 /// So wide each UTF-16 unit of a text, for its font's size.

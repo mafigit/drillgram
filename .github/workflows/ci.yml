@@ -22,11 +22,6 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  # The way back to Vue Flow for one release: 0 as a variable of the repository, for all that is checked and shipped
-  # (context/operations.md, "Back to Vue Flow"). Not there, it is empty and says nothing.
-  VITE_DISPLAY_CANVAS: ${{ vars.VITE_DISPLAY_CANVAS }}
-
 jobs:
   # The layers of the check's image, compiled once, before the jobs that check with it. Without it a push
   # that changes the core (30 of 39 did, 2026-12-24) had each of the 20 jobs GitHub starts at a time compile
@@ -145,7 +140,6 @@ jobs:
           - part: phone
           - part: browser-only
           - part: on-the-model
-          - part: vue-flow
     env:
       # The image a job builds in one step and checks with in the next: one of its own, also
       # where the jobs of a run share a machine.

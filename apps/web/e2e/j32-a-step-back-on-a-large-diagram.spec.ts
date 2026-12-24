@@ -1,8 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import type { Page } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
-import { PAINTED } from './support/asked.ts'
-import { TODAYS_CANVAS } from './support/canvas.ts'
+import { CANVAS } from './support/canvas.ts'
 import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 
 // J32 Arrange lays the diagram out: docs/journeys.md#j32-arrange-lays-the-diagram-out
@@ -10,15 +9,15 @@ import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 // of Arrange held the page for two seconds at 1,000 cards (#105). Counted is what stands in the page for
 // each card and line: what is painted of them, and the elements a press and a reader find over it.
 
-/** So many at most in one go: cards and lines `painted` (canvas/painter.ts), and elements of cards given their places (DisplayCanvas.vue `SOME`, or canvas/inPieces.ts). */
-const IN_ONE_GO = PAINTED ? { painted: 60, elements: 250 } : { painted: 0, elements: 30 }
+/** So many at most in one go: cards and lines `painted` (canvas/painter.ts), and elements of cards given their places (DisplayCanvas.vue `SOME`). */
+const IN_ONE_GO = { painted: 60, elements: 250 }
 
-/** The canvas that paints has up to 300 cards glide, all from the start. */
-const [ROWS, COLUMNS] = PAINTED ? [18, 18] : [10, 12]
+/** Up to 300 cards glide, all from the start: these are more. */
+const [ROWS, COLUMNS] = [18, 18]
 const { name, view, workspace } = JSON.parse(largeDiagram(ROWS, COLUMNS)) as { name: string; view: string; workspace: { views: { positions: Record<string, { x: number; y: number }> }[] } }
 const CARDS = ROWS * COLUMNS
-/** What is counted at least where every card changes: the canvas that paints has in the page only what is about in sight. */
-const ALL = PAINTED ? 150 : CARDS
+/** What is counted at least where every card changes: painted is only what is about in sight. */
+const ALL = 150
 /** The first of so many cards that are moved: from the middle of the diagram on, which is in sight. */
 const firstOf = (cards: number) => (cards === CARDS ? 0 : COLUMNS * (ROWS / 2) + COLUMNS / 2)
 const places = Object.entries(workspace.views[0]!.positions)
@@ -68,9 +67,9 @@ const count = (editor: DiagramEditor) =>
       counted.cards += all('addedNodes', card)
       counted.lines += all('removedNodes', line)
     }).observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class'] })
-  }, TODAYS_CANVAS)
+  }, CANVAS)
 
-/** Who makes the picture, on the canvas that paints: the core for a canvas, or the page itself, until that core is there. */
+/** Who makes the picture: the core for a canvas, or the page itself, until that core is there. */
 type By = 'core' | 'page'
 
 /** Opens the diagram with `cards` of it moved, and counts from then on. */
@@ -81,7 +80,7 @@ async function openMoved(page: Page, editor: DiagramEditor, cards: number, by: B
   const from = page.url()
   await editor.importWorkspace(name, moved(cards))
   await page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
-  // How long opening takes is not asked here: on a slow machine Vue Flow holds WebKit for more than five seconds, in one piece, while it draws and measures the cards.
+  // How long opening takes is not asked here.
   await expect(editor.element('System 0.0')).toBeAttached({ timeout: 20_000 })
   await expect(editor.relationships).toHaveCount(ROWS * (COLUMNS - 1))
   await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
@@ -98,7 +97,7 @@ async function countedOf(page: Page, step: () => Promise<void>, many: number): P
   const counted = () => page.evaluate(() => (window as unknown as Counting).counted)
   await expect.poll(async () => {
     const { painted, elements } = await counted()
-    return Math.min(elements.flat().length, PAINTED ? painted.flat().length : Infinity)
+    return Math.min(elements.flat().length, painted.flat().length)
   }).toBeGreaterThanOrEqual(many)
   const now = await counted()
   expect(Math.max(0, ...now.painted.map(({ length }) => length)), 'Painted in one go').toBeLessThanOrEqual(IN_ONE_GO.painted)
@@ -111,7 +110,7 @@ async function countedOf(page: Page, step: () => Promise<void>, many: number): P
 for (const { cards, counts, what, by } of [
   { cards: 1, counts: 1, what: 'of one card is work for that card alone' },
   { cards: CARDS, counts: ALL, what: 'of every card is drawn in pieces' },
-  ...(PAINTED ? [{ cards: CARDS, counts: ALL, what: 'of every card is drawn in pieces while the core is on its way', by: 'page' as const }] : []),
+  { cards: CARDS, counts: ALL, what: 'of every card is drawn in pieces while the core is on its way', by: 'page' as const },
 ]) {
   test(`J32 On a large diagram a step back ${what}`, async ({ page, editor, consoleErrors }) => {
     await openMoved(page, editor, cards, by)
@@ -125,7 +124,7 @@ for (const { cards, counts, what, by } of [
       if (cards > 1) continue
       // Its lines go with it, one from the card on either side.
       const line = Math.floor(card / COLUMNS) * (COLUMNS - 1) + (card % COLUMNS)
-      expect(counted.painted.flat().sort()).toEqual(PAINTED ? [`card:s${card}`, `line:c${line - 1}`, `line:c${line}`] : [])
+      expect(counted.painted.flat().sort()).toEqual([`card:s${card}`, `line:c${line - 1}`, `line:c${line}`])
       expect(counted.elements.flat()).toEqual([`s${card}`])
     }
     await expect.poll(place).toBe(before)

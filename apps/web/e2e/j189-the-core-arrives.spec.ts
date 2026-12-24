@@ -2,7 +2,6 @@ import type { BrowserContext, Page, Route } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
 import { Home } from './pages/home.ts'
-import { PAINTED } from './support/asked.ts'
 
 // J189 The core arrives with the app: docs/journeys.md#j189-the-core-arrives-with-the-app
 // The builds of the journeys await the core before a workspace opens (VITE_CORE_LOG, e2e/serve).
@@ -12,7 +11,7 @@ test.skip(process.env.VITE_CORE_LOG === '0', 'The app is built without the core'
 test.use({ coreLoads: false })
 
 const CORE = /\/assets\/drillgram_small-[^/]+\.wasm(\?.*)?$/
-/** What a page needs of the core to draw and edit a diagram by it (VITE_CORE_CANVAS): in every build with the canvas that paints. */
+/** What a page needs of the core to draw and edit a diagram by it (VITE_CORE_CANVAS). */
 const CANVAS = /\/assets\/drillgram_canvas-[^/]+\.wasm(\?.*)?$/
 const OPENING = 'Opening the workspace. Drillgram is still loading.'
 
@@ -278,11 +277,6 @@ test('J189 The core goes out packed and is kept, and the notices name what is co
 })
 
 test.describe("the core's part for a canvas", () => {
-  test.skip(!PAINTED, 'This build does not hold it')
-  // It waits for a network, and the checks run on a machine without one but its own (bin/ci-check),
-  // where a browser says that there is none.
-  test.beforeEach(({ context }) => context.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => true })))
-
   test('J189 It is asked for once, after the diagram is drawn, and not on Home', async ({ page, context, editor, request, consoleErrors }) => {
     await editor.open()
     await editor.addElement('Person', 'Customer')

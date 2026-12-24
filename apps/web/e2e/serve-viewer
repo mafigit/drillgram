@@ -1,20 +1,9 @@
 #!/usr/bin/env bash
 # Serve the viewer (J80) as a static host would: its files and nothing else.
-# Playwright starts it (playwright.config.ts): e2e/serve-viewer <port> [vue-flow]
-# Each says its canvas itself, whichever the run asks for (VITE_DISPLAY_CANVAS): the one that paints its
-# diagram, which ships, or `vue-flow`, there for one release more (#119), built in a place of its own.
+# Playwright starts it (playwright.config.ts): e2e/serve-viewer <port>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 port=${1:?give the port}
 
-out=dist-viewer
-# Vite serves one preview of a project and mode at a time: the two viewers are two modes.
-mode=production
-if [ "${2:-}" = vue-flow ]; then
-  out=node_modules/.cache/viewer-vue-flow
-  mode=vue-flow
-  VITE_VIEWER=1 VITE_DISPLAY_CANVAS=0 pnpm exec vite build --outDir "$out"
-else
-  VITE_DISPLAY_CANVAS=1 pnpm run build:viewer
-fi
-exec pnpm exec vite preview --mode "$mode" --outDir "$out" --strictPort --port "$port"
+pnpm run build:viewer
+exec pnpm exec vite preview --outDir dist-viewer --strictPort --port "$port"

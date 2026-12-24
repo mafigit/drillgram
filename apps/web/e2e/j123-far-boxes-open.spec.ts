@@ -1,9 +1,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
-import { DiagramEditor } from './pages/editor.ts'
-import type { DiagramEditor as Editor } from './pages/editor.ts'
+import type { DiagramEditor } from './pages/editor.ts'
 import { device } from './support/device.ts'
-import { LOOKED_AT } from './support/viewer.ts'
 
 // J123 Far out, a box with parts says so and opens: docs/journeys.md#j123-far-out-a-box-with-parts-says-so-and-opens
 test('J123 Far out, a box with parts has a badge to press, and a double-click opens it', async ({ editor, page, consoleErrors }) => {
@@ -65,7 +63,7 @@ test('J123 Far out, a box with parts has a badge to press, and a double-click op
   expect(consoleErrors).toEqual([])
 })
 
-test('J123 What opens a box is pressed on its card and on its sign, and no further beside them, near and far out', async ({ editor, page, consoleErrors }, testInfo) => {
+test('J123 What opens a box is pressed on its card and on its sign, and no further beside them, near and far out', async ({ editor, page, consoleErrors }) => {
   test.skip(device() === 'phone', 'The phone runs only the line labels\' test of J123')
   // Far out a chip on its corner opens the first, and a badge the last; the middle one has neither.
   await editor.open()
@@ -75,38 +73,27 @@ test('J123 What opens a box is pressed on its card and on its sign, and no furth
   await editor.drillDown('Bank')
   await editor.addElement('Container', 'Ledger')
   await editor.backTo('Overview')
-  // On the canvas that paints a view: the editor's own, or the viewer's.
-  const { url, parts } = LOOKED_AT.find(({ painted }) => painted)!
-  let on = editor
-  if (url !== undefined) {
-    const file = testInfo.outputPath('bank.json')
-    await (await editor.exportAs('Viewer')).saveAs(file)
-    await page.route(`${url}/bank.json`, (route) => route.fulfill({ contentType: 'application/json', path: file }))
-    await page.goto(`${url}/viewer.html?src=bank.json`)
-    on = new DiagramEditor(page, parts)
-    await expect(on.element('Shop')).toBeVisible()
-  }
   const steps = async (name: string, more: () => Promise<boolean>) => {
     while (await more()) {
-      const before = await on.zoom()
+      const before = await editor.zoom()
       await page.getByRole('button', { name, exact: true }).click()
-      await expect.poll(() => on.zoom()).not.toBe(before)
+      await expect.poll(() => editor.zoom()).not.toBe(before)
     }
   }
   const finger = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
-  await steps('Zoom in', async () => (await on.zoom()) < 0.9)
+  await steps('Zoom in', async () => (await editor.zoom()) < 0.9)
   for (const zoom of [undefined, 0.85, 0.67, 0.45, 0.3]) {
-    if (zoom !== undefined) await steps('Zoom out', async () => (await on.zoom()) > zoom)
+    if (zoom !== undefined) await steps('Zoom out', async () => (await editor.zoom()) > zoom)
     for (const name of ['Shop', 'Plain', 'Bank']) {
       await expect(async () => {
-        const { beside, size } = await on.openReach(name)
+        const { beside, size } = await editor.openReach(name)
         // To half a pixel, and as much again for what a screen makes of one.
-        expect(beside, `${name} at ${await on.zoom()}, px beside it`).toBeLessThanOrEqual(1.5)
+        expect(beside, `${name} at ${await editor.zoom()}, px beside it`).toBeLessThanOrEqual(1.5)
         // Far out a finger has the bar over the card too; the furthest out a sign shrinks with its card.
-        const least = zoom === undefined && finger ? 44 : (await on.zoom()) > 0.31 ? 23 : 20
-        expect(Math.min(size.width, size.height), `${name} at ${await on.zoom()}, px across`).toBeGreaterThanOrEqual(least)
+        const least = zoom === undefined && finger ? 44 : (await editor.zoom()) > 0.31 ? 23 : 20
+        expect(Math.min(size.width, size.height), `${name} at ${await editor.zoom()}, px across`).toBeGreaterThanOrEqual(least)
         // By itself too, not only with what is around it: it is this that is pressed and let go of.
-        if ((await on.zoom()) > 0.31) expect(Math.round((await on.openButton(name).boundingBox())!.width), `${name} at ${await on.zoom()}, px of its own`).toBe(24)
+        if ((await editor.zoom()) > 0.31) expect(Math.round((await editor.openButton(name).boundingBox())!.width), `${name} at ${await editor.zoom()}, px of its own`).toBe(24)
       }).toPass({ timeout: 10_000 })
     }
   }
@@ -168,7 +155,7 @@ test('J123 A card\'s tools go under it where the title lies over the place above
 // Far out, the labels of a selected card's lines are shown at 11 px of the screen: each lies on
 // no card's name and on no other label. Where it has no room it says its words without the
 // technology, or waits and is said in the bar over the card (#69).
-async function selectFar(editor: Editor, page: Page, hasTouch: boolean, card: string) {
+async function selectFar(editor: DiagramEditor, page: Page, hasTouch: boolean, card: string) {
   // On a phone the example and an opened box come in as "Fit to screen" shows them: the part
   // that reads, the people and the boxes with parts (#78).
   if (device() !== 'phone') await editor.fitToScreen()
@@ -243,7 +230,7 @@ test.describe('J123 badges', () => {
 // starts with the card's name (#73). With a pointer it keeps its words however low the screen
 // (#75). On a phone, where the whole Web Shop leaves it little room, it takes the toolbar's row and
 // names the card there (#83).
-async function barBeside(editor: Editor, card: string) {
+async function barBeside(editor: DiagramEditor, card: string) {
   if (device() === 'phone') {
     // The toolbar as it stands, given way to the bar.
     const row = await editor.toolbarPlace.evaluate((tools) => {

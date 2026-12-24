@@ -31,16 +31,6 @@ export const canvasState = canvas.state
 /** The core for a canvas, once it is there, as `coreThere` gives the small one. */
 export const canvasThere: () => Promise<CanvasCore> = canvas.there
 
-/**
- * Without a network it is not to be had where no diagram is edited by it: then it is not in the offline
- * copy (vite.config.ts), and asked for all the same it would be an error on the console. Who needs it
- * asks `canvasThere`, which does not wait for this.
- */
-async function network(): Promise<void> {
-  if (import.meta.env.VITE_DISPLAY_CANVAS === '1') return
-  while (!navigator.onLine) await new Promise((resolve) => addEventListener('online', resolve, { once: true }))
-}
-
 /** A quiet moment of the browser; Safari says none. */
 const idle = () => new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve(), { timeout: 500 }) : setTimeout(resolve, 16)))
 
@@ -68,9 +58,8 @@ function pace(): Pace {
  * (`log`: none where that is not a core's). One that does not come is nobody's trouble.
  */
 export async function startCanvas(log?: OnCanvas): Promise<void> {
-  if (import.meta.env.VITE_DISPLAY_CANVAS === '1') await log?.drawn
+  await log?.drawn
   await afterDrawn()
-  await network()
   let core: CanvasCore
   try {
     core = await canvasThere()

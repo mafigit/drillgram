@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test'
 import type { Download, ElementHandle, Locator, Page } from '@playwright/test'
-import { TODAYS_CANVAS, type CanvasParts } from '../support/canvas.ts'
+import { CANVAS } from '../support/canvas.ts'
 
 // Page object for the diagram editor, so journey tests read like the steps a user takes.
 // Selector convention (docs/agents/testing.md): role and accessible name first; `data-testid`
@@ -62,8 +62,10 @@ export class DiagramEditor {
   /** The button that says which workspace is open, and opens the workspaces. */
   readonly workspace: Locator
 
-  /** `parts`: what the canvas is made of (support/canvas.ts). Nothing else says which canvas is there. */
-  constructor(readonly page: Page, private readonly parts: CanvasParts = TODAYS_CANVAS) {
+  /** What the canvas is made of. */
+  private readonly parts = CANVAS
+
+  constructor(readonly page: Page) {
     this.canvas = page.getByRole('application', { name: 'Diagram canvas' })
     this.breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
     // The view's title, on the canvas: a lesson beside it has a heading of the same level (J159).
@@ -470,12 +472,10 @@ export class DiagramEditor {
   }
 
   /**
-   * What shows how a card or a line looks: on Vue Flow itself, on the canvas that paints what is
-   * painted of it. For its colour, its dashes, how far it has stepped back; what it is and what it
-   * says is asked of the card and the line.
+   * What shows how a card or a line looks: what is painted of it. For its colour, its dashes, how far
+   * it has stepped back; what it is and what it says is asked of the card and the line.
    */
   async drawn(shown: Locator): Promise<Locator> {
-    if (this.parts.painting === undefined) return shown
     const piece = await shown.getAttribute('data-for')
     return this.canvas.locator(this.parts.painting).locator(`[data-piece="${piece}"]`)
   }
@@ -500,12 +500,12 @@ export class DiagramEditor {
   }
 
   /**
-   * Every run of words on the canvas that paints its diagram, from back to front: what it says, where it
+   * Every run of words painted on the canvas, from back to front: what it says, where it
    * starts or has its middle, px of the diagram, and how far off its width is as it is drawn from
    * what the letters of its font add up to.
    */
   async writtenOnIt(): Promise<{ says: string; x: number; y: number; off: number }[]> {
-    return this.canvas.locator(this.parts.painting!).evaluate((painting) => {
+    return this.canvas.locator(this.parts.painting).evaluate((painting) => {
       const pen = document.createElement('canvas').getContext('2d')!
       pen.textRendering = 'geometricPrecision'
       return [...painting.querySelectorAll('text')].map((run) => {
@@ -519,7 +519,7 @@ export class DiagramEditor {
 
   /** The line of a connector as it is drawn (`drawn`): its colour, its dashes. */
   async drawnPath(connector: Locator): Promise<Locator> {
-    return this.parts.painting === undefined ? this.pathOf(connector) : (await this.drawn(connector)).locator('> path').first()
+    return (await this.drawn(connector)).locator('> path').first()
   }
 
   /** What a connector's label says on the canvas: hidden while it waits. */
@@ -529,85 +529,71 @@ export class DiagramEditor {
 
   /** The shape a card is drawn as: its border and ground, with all the card says in it. */
   shapeOf(card: Locator): Locator {
-    return this.parts.shape === this.parts.card ? card : card.locator(this.parts.shape)
+    return card
   }
 
-  /** Whether the canvas paints its cards, apart from the elements they have for a press and a reader. */
-  private get paints(): boolean {
-    return this.parts.painting !== undefined
-  }
 
   /** The shape a card has is this one (`BoxShape`), drawn as its outline; none: it is a plain rectangle. */
   async expectShape(card: Locator, shape: string | undefined): Promise<void> {
-    const outline = this.paints ? card : card.getByTestId('card-shape')
-    if (shape !== undefined) await expect(outline, 'The shape').toHaveAttribute('data-shape', shape)
-    else if (this.paints) await expect(outline, 'No shape').not.toHaveAttribute('data-shape')
-    else await expect(outline, 'No shape').toHaveCount(0)
-    if (this.paints) await expect(await this.drawn(card), 'Painted as such').toHaveCount(1)
+    if (shape !== undefined) await expect(card, 'The shape').toHaveAttribute('data-shape', shape)
+    else await expect(card, 'No shape').not.toHaveAttribute('data-shape')
+    await expect(await this.drawn(card), 'Painted as such').toHaveCount(1)
   }
 
   /** The shape of a card as it is drawn: whether it is as large as the card, of how many lines, how far under the card's top its name begins. */
   async shapeLook(card: Locator): Promise<{ fits: boolean; lines: number; clear: number }> {
-    const outline = this.paints ? await this.outlineOf(card) : card.getByTestId('card-shape')
-    const lines = this.paints ? (await this.drawn(card)).locator('path:not([data-part], [data-part] *)') : card.getByTestId('card-shape').locator('path')
-    // All at one moment: the view may still be on its way to a card just made. The outline's drawing
-    // is as large as the card, the outline in it 98% of that; painted, there is the outline alone.
-    const from = { card: await card.elementHandle(), name: await this.nameOf(card).elementHandle(), drawnAt: this.paints ? 0.98 : 1 }
-    const look = await this.lookOf(outline, (drawn) => drawn.evaluate((outline, { card, name, drawnAt }) => {
+    const outline = await this.outlineOf(card)
+    const lines = (await this.drawn(card)).locator('path:not([data-part], [data-part] *)')
+    // All at one moment: the view may still be on its way to a card just made. The outline is 98% as large as the card.
+    const from = { card: await card.elementHandle(), name: await this.nameOf(card).elementHandle() }
+    const look = await this.lookOf(outline, (drawn) => drawn.evaluate((outline, { card, name }) => {
       const [drawn, box] = [outline.getBoundingClientRect(), card!.getBoundingClientRect()]
-      return { fits: Math.abs(drawn.width / drawnAt - box.width) <= 2 && Math.abs(drawn.height / drawnAt - box.height) <= 2, clear: name!.getBoundingClientRect().top - box.top }
+      return { fits: Math.abs(drawn.width / 0.98 - box.width) <= 2 && Math.abs(drawn.height / 0.98 - box.height) <= 2, clear: name!.getBoundingClientRect().top - box.top }
     }, from))
     return { ...look, lines: await lines.count() }
   }
 
   /** A card with a shape of its own has no rectangle beside: no ground and no border of one. */
   async expectNoBox(card: Locator): Promise<void> {
-    if (this.paints) return expect((await this.drawn(card)).locator('rect:not([data-part], [data-part] rect)')).toHaveCount(0)
-    for (const side of ['border-top-color', 'background-color']) await expect(this.shapeOf(card)).toHaveCSS(side, /rgba\(0, 0, 0, 0\)|transparent/)
+    await expect((await this.drawn(card)).locator('rect:not([data-part], [data-part] rect)')).toHaveCount(0)
   }
 
   /** An edge is seen around a card, or none is: that of its shape, or the ring of a selected one. */
   async expectEdge(card: Locator, seen: boolean): Promise<void> {
     const outline = await this.outlineOf(card)
-    // Painted, one that is nothing to see is not there at all.
+    // One that is nothing to see is not there at all.
     const edge = async () => (await outline.count()) > 0 && (await outline.evaluate((path) => getComputedStyle(path).stroke !== 'none'))
-    const ring = async () => this.paints && (await card.evaluate((element) => getComputedStyle(element).boxShadow !== 'none'))
+    const ring = () => card.evaluate((element) => getComputedStyle(element).boxShadow !== 'none')
     await expect.poll(async () => (await edge()) || (await ring()), 'An edge around it').toBe(seen)
   }
 
   /** A card has no ground of its own: the canvas is seen through it. */
   async expectNoGround(card: Locator): Promise<void> {
     const outline = await this.outlineOf(card)
-    if (this.paints) await expect(await this.drawn(card)).toHaveCount(1)
-    if (this.paints && (await outline.count()) === 0) return
+    await expect(await this.drawn(card)).toHaveCount(1)
+    if ((await outline.count()) === 0) return
     await expect(outline).toHaveCSS('fill', 'none')
   }
 
   /** The colour a card is filled with, by its name; none: it has none. */
   async expectFill(card: Locator, colour: string | undefined): Promise<void> {
-    if (!this.paints) return expect(card.locator(colour === undefined ? '[data-fill]' : `[data-fill="${colour}"]`), 'The fill').toHaveCount(colour === undefined ? 0 : 1)
     if (colour === undefined) await expect(card, 'No fill').not.toHaveAttribute('data-fill')
     else await expect(card, 'The fill').toHaveAttribute('data-fill', colour)
   }
 
   /** The colour of the ground a card's words stand on, as the page has it: of its rectangle, or of its outline. */
   async groundOf(card: Locator): Promise<string> {
-    if (this.paints) return this.lookOf((await this.drawn(card)).locator(OUTLINE).first(), (ground) => ground.evaluate((element) => getComputedStyle(element).fill))
-    const outline = card.getByTestId('card-shape').locator('path').first()
-    if ((await outline.count()) > 0) return outline.evaluate((ground) => getComputedStyle(ground).fill)
-    return this.shapeOf(card).evaluate((ground) => getComputedStyle(ground).backgroundColor)
+    return this.lookOf((await this.drawn(card)).locator(OUTLINE).first(), (ground) => ground.evaluate((element) => getComputedStyle(element).fill))
   }
 
   /** Words of a card as they are drawn, by themselves. */
   private async wordsDrawn(card: Locator, words: string): Promise<Locator> {
-    if (!this.paints) return card.getByText(words, { exact: true })
     return (await this.drawn(card)).locator('text, tspan', { hasText: new RegExp(`^\\s*${words}\\s*$`) }).last()
   }
 
   /** Words of a card are seen whole on it: not cut off, and none left out for want of room, as a canvas that paints does with a row. */
   async expectWordsWhole(card: Locator, words: string): Promise<void> {
     const drawn = await this.wordsDrawn(card, words)
-    if (!this.paints) return expect(drawn).toBeInViewport({ ratio: 1 })
     await expect(drawn).toHaveCount(1)
     const [run, box] = [await this.lookOf(drawn, (run) => run.evaluate((element) => element.getBoundingClientRect().toJSON() as DOMRect)), (await card.boundingBox())!]
     expect(run.top, `"${words}" under the top of its card`).toBeGreaterThanOrEqual(box.y)
@@ -629,7 +615,6 @@ export class DiagramEditor {
   async expectIconDrawn(card: Locator, title: string, drawnAs: string | RegExp = title): Promise<void> {
     const icon = card.getByRole('img', { name: title, exact: true })
     await expect(icon).toBeVisible()
-    if (!this.paints) return expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), 'Its picture has come').toBe(true)
     const sign = (await this.drawn(card)).locator('[data-part=icon]', { has: this.page.locator('title', { hasText: drawnAs }) })
     await expect(sign).toHaveCount(1)
     await expect
@@ -646,23 +631,23 @@ export class DiagramEditor {
 
   /** The figure on the border of a person's card. */
   async figureOf(card: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(card)).locator('[data-part=figure]').first() : card.getByTestId('card-figure')
+    return (await this.drawn(card)).locator('[data-part=figure]').first()
   }
 
   /** The figures of a card that is kept as a drawing had it (J181): its `ellipse`s, `path`s, `text`s and `image`s (`figuresOf`). */
   async drawingOf(card: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(card)).locator('[data-drawn=""]') : card.getByTestId('card-drawing')
+    return (await this.drawn(card)).locator('[data-drawn=""]')
   }
 
   /** Those of one kind in such a drawing. Painted, an ellipse is a path of two arcs, and each line of a text a text. */
   figuresOf(drawing: Locator, kind: 'ellipse' | 'path' | 'text' | 'line of text'): Locator {
     const painted = { ellipse: 'path[d*="A"]', path: 'path:not([d*="A"])', text: 'text', 'line of text': 'text' }
-    return drawing.locator(this.paints ? painted[kind] : kind === 'line of text' ? 'tspan' : kind)
+    return drawing.locator(painted[kind])
   }
 
   /** A card that is kept as drawn has a red, dashed edge. */
   async expectMarkedRed(card: Locator): Promise<void> {
-    const edge = this.paints ? (await this.drawn(card)).locator('rect[stroke-dasharray]') : card.getByTestId('card-drawing')
+    const edge = (await this.drawn(card)).locator('rect[stroke-dasharray]')
     expect(await edge.evaluate((element) => {
       const { stroke, strokeDasharray, outlineColor, outlineStyle } = getComputedStyle(element)
       return element instanceof SVGElement ? { colour: stroke, dashed: strokeDasharray !== 'none' } : { colour: outlineColor, dashed: outlineStyle === 'dashed' }
@@ -676,7 +661,7 @@ export class DiagramEditor {
 
   /** The line of a card that says what it is, with the sign of its kind. */
   async typeLineOf(card: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
-    const parts = this.paints ? await (await this.drawn(card)).locator('[data-part=type], [data-part=kind]').all() : [card.getByTestId('card-type')]
+    const parts = await (await this.drawn(card)).locator('[data-part=type], [data-part=kind]').all()
     const boxes = await Promise.all(parts.map(async (part) => (await part.boundingBox())!))
     const [x, y] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))]
     return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y }
@@ -684,14 +669,13 @@ export class DiagramEditor {
 
   /** The mark on the sign that opens a box, by its name: there are parts in it. */
   async hasParts(name: string): Promise<Locator> {
-    return this.paints ? (await this.drawn(this.element(name))).locator('[data-part=open] > g + circle') : this.openButton(name).getByTestId('has-parts')
+    return (await this.drawn(this.element(name))).locator('[data-part=open] > g + circle')
   }
 
   /** Far out a box without parts opens where the chip of its kind is: no magnifier shows beside or under that. */
   async expectNoMagnifier(name: string): Promise<void> {
     const button = this.openButton(name)
     await expect(button).toHaveCount(1)
-    if (!this.paints) return expect(button.locator('svg')).toBeHidden()
     const drawn = await this.drawn(this.element(name))
     await expect(drawn.locator('[data-part=open] [data-part=kind]'), 'It opens where its chip is').toHaveCount(1)
     await expect(drawn.locator('[data-part=open] > g > circle + path'), 'A magnifier').toHaveCount(0)
@@ -703,7 +687,7 @@ export class DiagramEditor {
    */
   async openReach(name: string): Promise<{ beside: number; size: { width: number; height: number } }> {
     const card = this.element(name)
-    const sign = this.paints ? (await this.drawn(card)).locator('[data-part=open]') : this.openButton(name).locator('svg')
+    const sign = (await this.drawn(card)).locator('[data-part=open]')
     const boxes = await Promise.all([card, sign].map(async (one) => ((await one.count()) > 0 && (await one.isVisible()) ? one.boundingBox() : null)))
     return this.openButton(name).evaluate((button, boxes) => {
       const seen = boxes.filter((box) => box !== null)
@@ -723,13 +707,12 @@ export class DiagramEditor {
 
   /** The colour of the sign that opens a box, by its name. */
   async openSignInk(name: string): Promise<string> {
-    if (!this.paints) return this.openButton(name).evaluate((sign) => getComputedStyle(sign).color)
     return this.lookOf((await this.drawn(this.element(name))).locator('[data-part=open] g').first(), (sign) => sign.evaluate((element) => getComputedStyle(element).stroke))
   }
 
   /** Where the sign that opens a box stands on the screen, by the box's name. */
   async openSignBox(name: string): Promise<{ x: number; y: number; width: number; height: number }> {
-    const sign = this.paints ? (await this.drawn(this.element(name))).locator('[data-part=open] g').first() : this.openButton(name).locator('svg')
+    const sign = (await this.drawn(this.element(name))).locator('[data-part=open] g').first()
     return this.lookOf(sign, (drawn) => drawn.evaluate((element) => {
       const { x, y, width, height } = element.getBoundingClientRect()
       return { x, y, width, height }
@@ -738,33 +721,24 @@ export class DiagramEditor {
 
   /** The round badge of a code element, with its letter. */
   async codeBadgeOf(card: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(card)).locator('text[data-part=icon]') : card.getByTestId('code-badge')
+    return (await this.drawn(card)).locator('text[data-part=icon]')
   }
 
   /** The letters of a card's name as they are drawn: for how they stand, slanted or upright. */
   async nameDrawnOf(card: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(card)).locator('[data-part=title]').first() : this.nameOf(card)
+    return (await this.drawn(card)).locator('[data-part=title]').first()
   }
 
   /** Where the words of a card's name start and end on the screen, and on how many lines of 18.75 px of the diagram they stand. */
   async nameLaidOn(card: Locator): Promise<{ left: number; right: number; lines: number }> {
-    if (this.paints)
-      return this.lookOf(await this.drawn(card), (drawn) => drawn.evaluate((piece) => {
-        const lines = [...piece.querySelectorAll('text[data-part=title]')].map((line) => line.getBoundingClientRect())
-        return { left: Math.min(...lines.map((line) => line.left)), right: Math.max(...lines.map((line) => line.right)), lines: lines.length }
-      }))
-    const zoom = await this.zoom()
-    return this.nameOf(card).evaluate((name, zoom) => {
-      const range = document.createRange()
-      range.selectNodeContents(name)
-      const { left, right, height } = range.getBoundingClientRect()
-      return { left, right, lines: Math.round(height / zoom / 18.75) }
-    }, zoom)
+    return this.lookOf(await this.drawn(card), (drawn) => drawn.evaluate((piece) => {
+      const lines = [...piece.querySelectorAll('text[data-part=title]')].map((line) => line.getBoundingClientRect())
+      return { left: Math.min(...lines.map((line) => line.left)), right: Math.max(...lines.map((line) => line.right)), lines: lines.length }
+    }))
   }
 
   /** A card whose sign says what it is has its name for a screen reader alone: nobody sees it. */
   async expectNameUnseen(card: Locator, name: string): Promise<void> {
-    if (!this.paints) return expect(card.getByText(name, { exact: true })).toBeHidden()
     await expect(await this.drawn(card), 'It is drawn').toHaveCount(1)
     await expect((await this.drawn(card)).getByText(name, { exact: true }), 'Its name on it').toHaveCount(0)
   }
@@ -776,17 +750,12 @@ export class DiagramEditor {
 
   /** A line of the diagram is seen. One that runs straight up has no width, and so counts as hidden by its element. */
   async expectLineSeen(line: Locator): Promise<void> {
-    if (!this.paints) return expect(line).toBeVisible()
     await expect(line).toHaveCount(1)
     await expect.poll(async () => (await this.drawnPath(line)).evaluateAll((all) => (all as SVGPathElement[]).map((path) => path.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && path.getTotalLength() > 0)), 'It is drawn').toEqual([true])
   }
 
   /** The letters of a card's name on the screen, px, line by line as they are drawn, and the room they take. */
   async nameLook(card: Locator): Promise<{ size: number; box: { x: number; y: number; width: number; height: number }; lines: string[] }> {
-    if (!this.paints) {
-      const name = this.nameOf(card)
-      return { size: await this.lettersOnScreen(name), box: (await name.boundingBox())!, lines: await name.evaluate(linesOfText) }
-    }
     const drawn = (await this.drawn(card)).locator('[data-part=title]')
     await expect(drawn.first(), 'Its name is drawn').toBeVisible()
     return drawn.evaluateAll((all) => {
@@ -804,22 +773,12 @@ export class DiagramEditor {
 
   /** How wide each line of a card's name is drawn, and whether a word of it goes on after a hyphen. */
   async brokenName(card: Locator): Promise<{ lines: number[]; hyphen: boolean }> {
-    if (this.paints) {
-      const lines = await (await this.drawn(card)).locator('text[data-part=title]').evaluateAll((all) => all.map((line) => ({ width: line.getBoundingClientRect().width, said: line.textContent })))
-      return { lines: lines.map(({ width }) => width), hyphen: lines.slice(0, -1).some(({ said }) => said.endsWith('-')) }
-    }
-    return this.nameOf(card).evaluate((element) => {
-      const range = document.createRange()
-      range.selectNodeContents(element)
-      const rows = new Map<number, number>()
-      for (const rect of range.getClientRects()) if (rect.width > 0) rows.set(Math.round(rect.top), (rows.get(Math.round(rect.top)) ?? 0) + rect.width)
-      return { lines: [...rows.values()], hyphen: element.textContent.includes('\u00ad') }
-    })
+    const lines = await (await this.drawn(card)).locator('text[data-part=title]').evaluateAll((all) => all.map((line) => ({ width: line.getBoundingClientRect().width, said: line.textContent })))
+    return { lines: lines.map(({ width }) => width), hyphen: lines.slice(0, -1).some(({ said }) => said.endsWith('-')) }
   }
 
   /** The names of cards that are cut in a letter: wider than there is room for them, by their words. */
   async namesCut(): Promise<string[]> {
-    if (!this.paints) return this.cardNames.evaluateAll((all) => (all.length === 0 ? ['no name to look at'] : all.filter((name) => name.scrollWidth > name.clientWidth + 1).map((name) => name.textContent ?? '')))
     return this.canvas.evaluate((canvas, parts) => {
       const names = [...canvas.querySelectorAll(parts.drawnName)]
       if (names.length === 0) return ['no name to look at']
@@ -833,18 +792,16 @@ export class DiagramEditor {
 
   /** The sign of a card's kind: before what it is, or far out the chip on its corner. */
   async kindSignOf(card: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(card)).locator('g[data-part=kind]') : card.getByTestId('card-kind')
+    return (await this.drawn(card)).locator('g[data-part=kind]')
   }
 
   /** The colour of the edge over a card, which says its kind far out. */
   async topEdgeOf(card: Locator): Promise<string> {
-    if (!this.paints) return this.shapeOf(card).evaluate((shape) => getComputedStyle(shape).borderTopColor)
     return (await this.drawn(card)).locator('[data-edge]').evaluate((edge) => getComputedStyle(edge).fill)
   }
 
   /** The text of a card shows these words on the canvas, or waits. */
   async expectText(card: Locator, words: string, shown = true): Promise<void> {
-    if (!this.paints) return shown ? expect(card.getByText(words)).toBeVisible() : expect(card.getByText(words)).toBeHidden()
     const drawn = await this.drawn(card)
     await expect(drawn, 'The card is drawn').toHaveCount(1)
     // Each line of it is a text of its own.
@@ -855,20 +812,18 @@ export class DiagramEditor {
 
   /** How large the text of a card is written, px of the diagram. */
   async textSizeOf(card: Locator): Promise<number> {
-    if (this.paints) return (await this.drawn(card)).locator('[data-part=text] text').first().evaluate((text) => parseFloat(getComputedStyle(text).fontSize))
-    return this.textOf(card).evaluate((text) => parseFloat(getComputedStyle(text).fontSize))
+    return (await this.drawn(card)).locator('[data-part=text] text').first().evaluate((text) => parseFloat(getComputedStyle(text).fontSize))
   }
 
   /** What is seen of a line's label, one to the frame's too: painted, there is none while it waits. */
   async shownLabelOf(connector: Locator): Promise<Locator> {
-    if (this.paints) return (await this.drawn(connector)).locator('text[data-part=label]')
-    return (await connector.getAttribute('data-testid')) === 'boundary-relationship' ? connector : this.labelOf(connector)
+    return (await this.drawn(connector)).locator('text[data-part=label]')
   }
 
   /** How wide the words on a line are on the screen, px; 0 while they wait. */
   async labelWidth(label: string): Promise<number> {
     const line = this.relationship(label)
-    const words = this.paints ? await this.shownLabelOf(line) : line.getByText(label, { exact: true })
+    const words = await this.shownLabelOf(line)
     return (await words.count()) > 0 ? ((await words.boundingBox())?.width ?? 0) : 0
   }
 
@@ -879,46 +834,35 @@ export class DiagramEditor {
 
   /** The letters of the name on a frame around cards on the screen, px. */
   async frameNameSize(frame: Locator): Promise<number> {
-    if (this.paints) return (await this.drawn(frame)).locator('text[data-part=title]').evaluate((text) => parseFloat(getComputedStyle(text).fontSize) * (text as SVGTextElement).getScreenCTM()!.a)
-    return this.frameNameOf(frame).evaluate((name) => (parseFloat(getComputedStyle(name).fontSize) * name.getBoundingClientRect().height) / (name as HTMLElement).offsetHeight)
+    return (await this.drawn(frame)).locator('text[data-part=title]').evaluate((text) => parseFloat(getComputedStyle(text).fontSize) * (text as SVGTextElement).getScreenCTM()!.a)
   }
 
   /** What a frame around cards is, in words ("[VM]"), shows under its name. */
   async frameKindOf(frame: Locator, words: string): Promise<Locator> {
-    return this.paints ? (await this.drawn(frame)).locator('text', { hasText: words }) : frame.getByText(words)
+    return (await this.drawn(frame)).locator('text', { hasText: words })
   }
 
   /** The letters of the opened box's name on its frame, and of its kind, on the screen, px; none of what waits. */
   async boundaryNameSizes(name: string, kind: string): Promise<{ name?: number; kind?: number }> {
-    if (this.paints) {
-      const drawn = await this.drawn(this.boundary)
-      await expect(drawn, 'The frame is drawn').toHaveCount(1)
-      return drawn.evaluate((frame, said) => {
-        const sizeOf = (words: string) => {
-          const text = [...frame.querySelectorAll('text')].find((one) => one.textContent.trim() === words)
-          return text && parseFloat(getComputedStyle(text).fontSize) * text.getScreenCTM()!.a
-        }
-        return { name: sizeOf(said.name), kind: sizeOf(said.kind) }
-      }, { name, kind })
-    }
-    // The font's size times what it is drawn at.
-    const sizeOf = (part: Locator) =>
-      part.evaluate((el: HTMLElement) => {
-        const box = el.getBoundingClientRect()
-        return box.width > 0 && box.height > 0 ? (box.height / el.offsetHeight) * parseFloat(getComputedStyle(el).fontSize) : undefined
-      })
-    return { name: await sizeOf(this.boundaryName.getByText(name, { exact: true })), kind: await sizeOf(this.boundaryName.getByText(kind)) }
+    const drawn = await this.drawn(this.boundary)
+    await expect(drawn, 'The frame is drawn').toHaveCount(1)
+    return drawn.evaluate((frame, said) => {
+      const sizeOf = (words: string) => {
+        const text = [...frame.querySelectorAll('text')].find((one) => one.textContent.trim() === words)
+        return text && parseFloat(getComputedStyle(text).fontSize) * text.getScreenCTM()!.a
+      }
+      return { name: sizeOf(said.name), kind: sizeOf(said.kind) }
+    }, { name, kind })
   }
 
   /** How round the corners of a card's rectangle are, px of the diagram. */
   async cornerOf(card: Locator): Promise<number> {
-    if (this.paints) return Number((await (await this.outlineOf(card)).getAttribute('rx')) ?? 0)
-    return this.shapeOf(card).evaluate((shape) => parseFloat(getComputedStyle(shape).borderTopLeftRadius))
+    return Number((await (await this.outlineOf(card)).getAttribute('rx')) ?? 0)
   }
 
   /** What holds the field a card's name or its text is being written in, in place: the card, or what stands over its painting, of one card at a time. */
   writingOn(card: Locator): Locator {
-    return this.paints ? this.canvas.getByTestId('card-in-place') : card
+    return this.canvas.getByTestId('card-in-place')
   }
 
   /** The name on a card, as it is drawn. */
@@ -933,7 +877,7 @@ export class DiagramEditor {
 
   /** The outline of a card whose shape is no rectangle. */
   async outlineOf(card: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(card)).locator(OUTLINE).first() : card.locator(this.parts.outline)
+    return (await this.drawn(card)).locator(OUTLINE).first()
   }
 
   /** The words of a card under its name. */
@@ -941,10 +885,6 @@ export class DiagramEditor {
     return card.locator(this.parts.text)
   }
 
-  /** The name on a frame around cards (`group`). */
-  frameNameOf(frame: Locator): Locator {
-    return frame.locator(this.parts.frameName)
-  }
 
   /** A card or a line is selected, or is not. */
   async expectSelected(thing: Locator, selected = true): Promise<void> {
@@ -1054,21 +994,15 @@ export class DiagramEditor {
   async expectNoLinePointedAt(): Promise<void> {
     await expect(this.lines).not.toHaveCount(0)
     // Painted, it would say its technology too: "Places orders in [HTTPS/JSON]".
-    if (this.paints) return expect.poll(async () => (await this.labelsPainted()).filter(({ says }) => says.endsWith(']'))).toEqual([])
-    await expect(this.canvas.locator(`${this.parts.line}:hover ${this.parts.pointedLabel}`)).toHaveCount(0)
-    await expect(this.canvas.locator(`${this.parts.line}:hover ${this.parts.waitingLabel}`)).toBeHidden()
+    await expect.poll(async () => (await this.labelsPainted()).filter(({ says }) => says.endsWith(']'))).toEqual([])
   }
 
   /** A line comes under the mouse, which did not move, as the browser says it: no line answers. */
   async expectNoAnswerToALineUnderTheMouse(): Promise<void> {
-    if (this.paints) {
-      const before = await this.labelsPainted()
-      expect(before).not.toEqual([])
-      await this.lines.first().dispatchEvent('pointerover', { pointerType: 'mouse', bubbles: true })
-      return expect(await this.labelsPainted()).toEqual(before)
-    }
+    const before = await this.labelsPainted()
+    expect(before).not.toEqual([])
     await this.lines.first().dispatchEvent('pointerover', { pointerType: 'mouse', bubbles: true })
-    await expect(this.canvas.locator(this.parts.pointedLabel)).toHaveCount(0)
+    expect(await this.labelsPainted()).toEqual(before)
   }
 
   /**
@@ -1101,19 +1035,11 @@ export class DiagramEditor {
 
   /** The names of cards whose letters are under `least` px of the screen, with their size: none is all well. */
   async namesUnder(least: number): Promise<string[]> {
-    if (this.paints)
-      return this.canvas.locator(this.parts.drawnName).evaluateAll((names, least) =>
-        names.length === 0 ? ['no name to look at'] : names.flatMap((name) => (name.localName === 'g' ? [...name.querySelectorAll('text')] : [name as SVGTextElement])).flatMap((line) => {
-          const size = Math.round(parseFloat(getComputedStyle(line).fontSize) * line.getScreenCTM()!.a * 10) / 10
-          return size < least - 0.05 ? [`${line.textContent} ${size} px`] : []
-        }), least,
-      )
-    return this.cardNames.evaluateAll((names, { least, parts }) =>
-      names.length === 0 ? ['no name to look at'] : names.flatMap((name) => {
-        const zoom = new DOMMatrixReadOnly(name.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
-        const size = Math.round(parseFloat(getComputedStyle(name).fontSize) * zoom * 10) / 10
-        return size < least - 0.05 ? [`${name.textContent} ${size} px`] : []
-      }), { least, parts: this.parts },
+    return this.canvas.locator(this.parts.drawnName).evaluateAll((names, least) =>
+      names.length === 0 ? ['no name to look at'] : names.flatMap((name) => (name.localName === 'g' ? [...name.querySelectorAll('text')] : [name as SVGTextElement])).flatMap((line) => {
+        const size = Math.round(parseFloat(getComputedStyle(line).fontSize) * line.getScreenCTM()!.a * 10) / 10
+        return size < least - 0.05 ? [`${line.textContent} ${size} px`] : []
+      }), least,
     )
   }
 
@@ -1137,40 +1063,22 @@ export class DiagramEditor {
    * only a screen reader reads (clipped out of sight) is not shown.
    */
   async insideListFaults(): Promise<string[]> {
-    if (this.paints)
-      return this.canvas.evaluate((canvas, parts) => {
-        const cards = [...canvas.querySelectorAll<HTMLElement>(parts.card)].filter((card) => card.querySelector('ul[aria-label=Inside]'))
-        return cards.length === 0 ? ['no list to look at'] : cards.flatMap((card) => {
-          const name = card.querySelector(parts.cardName)?.textContent ?? '?'
-          const edge = card.getBoundingClientRect()
-          return [...canvas.querySelectorAll<SVGTextElement>(`${parts.painting} [data-piece="${CSS.escape(card.dataset.for!)}"] [data-part=inside] text`)].flatMap((item) => {
-            const box = item.getBoundingClientRect()
-            const said = item.lastChild?.textContent ?? ''
-            const size = Math.round(parseFloat(getComputedStyle(item).fontSize) * item.getScreenCTM()!.a * 10) / 10
-            if (size < 10 - 0.05) return [`${name}: "${said}" ${size} px`]
-            if (said.endsWith('…')) return [`${name}: "${said}" cut short`]
-            if (box.top < edge.top || box.bottom > edge.bottom || box.left < edge.left || box.right > edge.right) return [`${name}: "${said}" off its card`]
-            return []
-          })
-        })
-      }, this.parts)
-    return this.canvas.getByRole('list', { name: 'Inside' }).evaluateAll((all, parts) =>
-      all.length === 0 ? ['no list to look at'] : all.flatMap((list) => {
-        const card = list.closest(parts.card)!
+    return this.canvas.evaluate((canvas, parts) => {
+      const cards = [...canvas.querySelectorAll<HTMLElement>(parts.card)].filter((card) => card.querySelector('ul[aria-label=Inside]'))
+      return cards.length === 0 ? ['no list to look at'] : cards.flatMap((card) => {
         const name = card.querySelector(parts.cardName)?.textContent ?? '?'
-        const zoom = new DOMMatrixReadOnly(list.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
         const edge = card.getBoundingClientRect()
-        return [...list.querySelectorAll('li')].flatMap((item) => {
+        return [...canvas.querySelectorAll<SVGTextElement>(`${parts.painting} [data-piece="${CSS.escape(card.dataset.for!)}"] [data-part=inside] text`)].flatMap((item) => {
           const box = item.getBoundingClientRect()
-          if (box.width * box.height === 0 || [item, list].some((part) => getComputedStyle(part).clipPath !== 'none')) return []
-          const size = Math.round(parseFloat(getComputedStyle(item).fontSize) * zoom * 10) / 10
-          if (size < 10 - 0.05) return [`${name}: "${item.textContent}" ${size} px`]
-          if (item.scrollWidth > item.clientWidth + 1) return [`${name}: "${item.textContent}" cut short`]
-          if (box.top < edge.top || box.bottom > edge.bottom || box.left < edge.left || box.right > edge.right) return [`${name}: "${item.textContent}" off its card`]
+          const said = item.lastChild?.textContent ?? ''
+          const size = Math.round(parseFloat(getComputedStyle(item).fontSize) * item.getScreenCTM()!.a * 10) / 10
+          if (size < 10 - 0.05) return [`${name}: "${said}" ${size} px`]
+          if (said.endsWith('…')) return [`${name}: "${said}" cut short`]
+          if (box.top < edge.top || box.bottom > edge.bottom || box.left < edge.left || box.right > edge.right) return [`${name}: "${said}" off its card`]
           return []
         })
-      }), this.parts,
-    )
+      })
+    }, this.parts)
   }
 
   /**
@@ -1178,7 +1086,7 @@ export class DiagramEditor {
    * what it is, the tops of its parts from above, the line under its name, its badge and its icon.
    */
   async codeCardLook(card: Locator) {
-    if (this.paints) return this.lookOf(await this.drawn(card), (drawn) => drawn.evaluate((piece, outline) => {
+    return this.lookOf(await this.drawn(card), (drawn) => drawn.evaluate((piece, outline) => {
       const at = (of: string) => piece.querySelector<SVGGraphicsElement>(of)!
       const box = (of: string) => at(of).getBoundingClientRect()
       const [ground, line, type] = [at(outline), at(':scope line'), [...piece.querySelectorAll('[data-part=type]')].map((one) => one.textContent).join('')]
@@ -1195,38 +1103,10 @@ export class DiagramEditor {
         slanted: getComputedStyle(at('[data-part=title]')).fontStyle,
       }
     }, OUTLINE))
-    return this.shapeOf(card).evaluate((card, parts) => {
-      const top = (el: Element | null) => el!.getBoundingClientRect().top
-      const type = card.querySelector('[data-testid="card-type"]')!
-      const name = card.querySelector(parts.cardName)!
-      const badge = card.querySelector('[data-testid="code-badge"]')!
-      const head = name.closest(parts.nameRow)!
-      return {
-        corner: parseFloat(getComputedStyle(card).borderTopLeftRadius),
-        quotes: [getComputedStyle(type, '::before').content, getComputedStyle(type, '::after').content],
-        order: [top(type), top(name), head.getBoundingClientRect().bottom, top(card.querySelector(parts.text))],
-        line: parseFloat(getComputedStyle(head).borderBottomWidth),
-        lineWidth: head.getBoundingClientRect().width / card.getBoundingClientRect().width,
-        badge: { letter: badge.textContent!.trim(), round: getComputedStyle(badge).borderTopLeftRadius, leftOfName: badge.getBoundingClientRect().right <= name.getBoundingClientRect().left },
-        // The language's icon stands in the row of the name: under what it is, beside the badge.
-        icon: (() => {
-          const [icon, row] = [card.querySelector(parts.icon)!.getBoundingClientRect(), badge.getBoundingClientRect()]
-          return { underType: icon.top >= type.getBoundingClientRect().bottom - 1, inRow: Math.abs((icon.top + icon.bottom) / 2 - (row.top + row.bottom) / 2) <= 1, afterBadge: icon.left >= row.right }
-        })(),
-        slanted: getComputedStyle(name).fontStyle,
-      }
-    }, this.parts)
   }
 
   /** The lines to the frame of the opened box as they are drawn: the colour of each, whether it is dashed, the colour of its label. */
   async boundaryLineLooks(): Promise<{ line: string; dashed: boolean; label: string }[]> {
-    if (!this.paints) {
-      return this.page.evaluate(() => {
-        const all = (testId: string) => [...document.querySelectorAll(`[data-testid="${testId}"]`)].map((one) => getComputedStyle(one))
-        const labels = all('boundary-relationship')
-        return all('boundary-connector').map(({ stroke, strokeDasharray }, at) => ({ line: stroke, dashed: strokeDasharray !== 'none', label: labels[at]!.color }))
-      })
-    }
     return this.canvas.locator(`${this.parts.painting} [data-piece^="frameLine:"]`).evaluateAll((pieces) =>
       pieces.map((piece) => {
         const [line, label] = [getComputedStyle(piece.querySelector(':scope > path')!), getComputedStyle(piece.querySelector('text[data-part=label]')!)]
@@ -1237,11 +1117,11 @@ export class DiagramEditor {
 
   /** The arrowhead of a line to the frame of the opened box, as it is drawn; null where there is none. */
   async boundaryArrowLook(): Promise<{ fill: string; stroke: string } | null> {
-    return this.page.evaluate(({ boundaryArrow, painting }) => {
-      const marker = painting && /#([^")]+)/.exec(document.querySelector(`${painting} [data-piece^="frameLine:"] > path`)?.getAttribute('marker-end') ?? '')?.[1]
-      const head = painting ? marker && document.getElementById(marker)?.firstElementChild : document.querySelector(boundaryArrow)
+    return this.page.evaluate((painting) => {
+      const marker = /#([^")]+)/.exec(document.querySelector(`${painting} [data-piece^="frameLine:"] > path`)?.getAttribute('marker-end') ?? '')?.[1]
+      const head = marker && document.getElementById(marker)?.firstElementChild
       return head ? { fill: getComputedStyle(head).fill, stroke: getComputedStyle(head).stroke } : null
-    }, this.parts)
+    }, this.parts.painting)
   }
 
   /**
@@ -1439,7 +1319,7 @@ export class DiagramEditor {
     await this.page.keyboard.press('Enter')
   }
 
-  /** A hand can move what is on the canvas: at once on Vue Flow's, once its part of the core is there on the one that paints. */
+  /** A hand can move what is on the canvas: once the core for it is there. */
   async takesHands(): Promise<void> {
     await expect(this.canvas.locator(this.parts.movable), 'What is on the canvas can be moved').toHaveCount(1)
   }
@@ -1523,12 +1403,11 @@ export class DiagramEditor {
 
   /** The dashed lines from each sticky note that is stuck on a card to that card. */
   get tethers(): Locator {
-    return this.paints ? this.canvas.locator(`${this.parts.painting} [data-piece^="tether:"]`) : this.canvas.getByTestId('note-tether')
+    return this.canvas.locator(`${this.parts.painting} [data-piece^="tether:"]`)
   }
 
   /** A card shows that it takes the note in the hand, or that it takes none. */
   async expectTakesNote(card: Locator, takes = true): Promise<void> {
-    if (!this.paints) return expect(card.locator('[data-takes-note]'), 'It takes the note').toHaveCount(takes ? 1 : 0)
     const mark = this.canvas.getByTestId('takes-note')
     await expect(mark, 'A card takes the note').toHaveCount(takes ? 1 : 0)
     if (!takes) return
@@ -1715,8 +1594,8 @@ export class DiagramEditor {
 
   /** The fill of a frame with that name (J86), under the cards: its colour and how much of it, 0 to 1; none when it has no opacity. */
   async groupFill(name: string): Promise<{ colour: string; opacity: number } | undefined> {
-    const frame = this.paints ? await this.group(name).getAttribute('data-frame') : undefined
-    const fill = this.canvas.locator(this.paints ? `${this.parts.painting} [data-piece="groupFill:${frame}"] rect` : `[data-testid="group-fill"][data-group="${name}"]`)
+    const frame = await this.group(name).getAttribute('data-frame')
+    const fill = this.canvas.locator(`${this.parts.painting} [data-piece="groupFill:${frame}"] rect`)
     if ((await fill.count()) === 0) return undefined
     return fill.evaluate((ground) => {
       const { backgroundColor, opacity, fill, fillOpacity } = getComputedStyle(ground)
@@ -1726,12 +1605,6 @@ export class DiagramEditor {
 
   /** How a frame around cards is drawn: the colour of its line and whether that is dashed, the colour of its name, whether the name has a ground of its own. */
   async frameLook(frame: Locator): Promise<{ line: string; dashed: boolean; name: string; onGround: boolean }> {
-    if (!this.paints) {
-      return frame.evaluate((element) => {
-        const [line, label] = [getComputedStyle(element), element.querySelector('button')!]
-        return { line: line.borderTopColor, dashed: line.borderTopStyle === 'dashed', name: getComputedStyle(label.querySelector('strong')!).color, onGround: getComputedStyle(label).backgroundColor !== 'rgba(0, 0, 0, 0)' }
-      })
-    }
     return this.lookOf(await this.drawn(frame), (drawn) => drawn.evaluate((piece) => {
       const [line, name] = [piece.querySelector('rect:not([data-part])')!, piece.querySelector('text[data-part=title]')!].map((one) => getComputedStyle(one))
       return { line: line!.stroke, dashed: line!.strokeDasharray !== 'none', name: name!.fill, onGround: piece.querySelector('rect[data-part=title]') !== null }
@@ -1740,7 +1613,6 @@ export class DiagramEditor {
 
   /** The signs of UML on a card or a line, as they are drawn: a component's icon, an artifact's sheet, the ball and socket of an assembly. */
   async signOn(thing: Locator, sign: 'component-icon' | 'artifact-sign' | 'uml-assembly'): Promise<Locator> {
-    if (!this.paints) return thing.getByTestId(sign)
     // The sheet stands in the corner of a class box by itself, drawn thinner than anything else there.
     return (await this.drawn(thing)).locator(sign === 'artifact-sign' ? '[data-uml-card] > path[stroke-width="1.2"]' : `[data-${sign}]`)
   }
@@ -1748,7 +1620,7 @@ export class DiagramEditor {
   /** What stands in the corner of an interaction's frame: "ref" or "sd". */
   async interactionTagOf(name: string): Promise<Locator> {
     const card = this.element(name)
-    return this.paints ? (await this.drawn(card)).locator('[data-interaction-node] > [data-part=keywords]') : card.getByTestId('frame-tag')
+    return (await this.drawn(card)).locator('[data-interaction-node] > [data-part=keywords]')
   }
 
   /** The sign that opens a box, by its name: a square in a square with a dot where it has parts, else a magnifier. */
@@ -1756,16 +1628,16 @@ export class DiagramEditor {
     const parts = sign === 'parts' ? 1 : 0
     const button = this.openButton(name)
     await expect(button).toHaveCount(1)
-    const drawn = this.paints ? (await this.drawn(this.element(name))).locator('[data-part=open]') : button
-    await expect(drawn.locator(this.paints ? 'rect + rect' : 'svg.lucide-square-square'), 'A square in a square').toHaveCount(parts)
-    await expect(drawn.locator(this.paints ? 'circle + path' : 'svg.lucide-zoom-in'), 'A magnifier').toHaveCount(1 - parts)
+    const drawn = (await this.drawn(this.element(name))).locator('[data-part=open]')
+    await expect(drawn.locator('rect + rect'), 'A square in a square').toHaveCount(parts)
+    await expect(drawn.locator('circle + path'), 'A magnifier').toHaveCount(1 - parts)
     await expect(await this.hasParts(name), 'The dot of what has parts').toHaveCount(parts)
   }
 
   /** How the compartments of a class are drawn: the name, the attributes, the operations under each other; all inside the card; how wide the line over the operations is. */
   async compartmentsOf(card: Locator): Promise<{ order: boolean; inside: boolean; line: number }> {
-    const [drawn, name, box] = [this.paints ? await this.drawn(card) : this.shapeOf(card), await this.nameDrawnOf(card), await card.elementHandle()]
-    const parts = this.paints ? ['[data-compartment=attributes]', '[data-compartment=operations]', '[data-compartment=operations] > line'] : ['[aria-label=Attributes]', '[aria-label=Operations]', '[aria-label=Operations]']
+    const [drawn, name, box] = [await this.drawn(card), await this.nameDrawnOf(card), await card.elementHandle()]
+    const parts = ['[data-compartment=attributes]', '[data-compartment=operations]', '[data-compartment=operations] > line']
     return drawn.evaluate((node, { parts, name, box }) => {
       const [card, title, attributes, operations] = [box!, name!, node.querySelector(parts[0]!)!, node.querySelector(parts[1]!)!].map((part) => part.getBoundingClientRect())
       const line = node.querySelector(parts[2]!)!
@@ -1781,7 +1653,7 @@ export class DiagramEditor {
   /** How large the keywords on all cards, or the names beside all ports, are drawn on the screen: px of it, by their words. */
   async sizesOnScreen(what: 'keywords' | 'port names'): Promise<{ words: string; size: number }[]> {
     const painted = { keywords: '[data-sysml-card] > [data-part=keywords]', 'port names': ':is([data-sysml-port], [data-uml-port]) > text[data-part=title]' }
-    const drawn = this.paints ? this.canvas.locator(this.parts.painting!).locator(painted[what]) : this.canvas.getByTestId(what === 'keywords' ? 'sysml-keyword' : 'port-name')
+    const drawn = this.canvas.locator(this.parts.painting).locator(painted[what])
     await expect(drawn, `There are ${what}`).not.toHaveCount(0)
     return drawn.evaluateAll((all) =>
       all.map((text) => {
@@ -1793,18 +1665,16 @@ export class DiagramEditor {
 
   /** An interface a card or a port offers with a ball, or asks for with a socket, by its name. */
   async expectInterface(card: Locator, way: 'provided' | 'required', name: string): Promise<void> {
-    if (this.paints) await expect((await this.drawn(card)).locator(`[data-uml-${way}]`), `The interface ${way}`).toHaveAttribute(`data-uml-${way}`, name)
-    else await expect(card.getByTestId(`uml-${way}`), `The interface ${way}`).toHaveAttribute('data-interface', name)
+    await expect((await this.drawn(card)).locator(`[data-uml-${way}]`), `The interface ${way}`).toHaveAttribute(`data-uml-${way}`, name)
   }
 
   /** The name beside a port, with its type. */
   async portNameOf(port: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(port)).locator('text[data-part=title]') : port.getByTestId('port-name')
+    return (await this.drawn(port)).locator('text[data-part=title]')
   }
 
   /** What stands at an end of a line: an arrow, a triangle, a diamond; 'none' where the line only ends there. */
   async expectEndMark(line: Locator, end: 'source' | 'target', mark: string): Promise<void> {
-    if (!this.paints) return expect(line.getByTestId(new RegExp(`^(uml|sysml)-end-${end}$`)), `Its ${end}`).toHaveAttribute('data-mark', mark)
     const drawn = (await this.drawn(line)).locator(`[data-part=${end}]:is([data-uml-end], [data-sysml-end])`)
     await expect(await this.drawn(line), 'It is drawn').toHaveCount(1)
     if (mark === 'none') return expect(drawn, `Its ${end}`).toHaveCount(0)
@@ -1813,9 +1683,7 @@ export class DiagramEditor {
 
   /** Those of these lines that end in this sign, at this end or at either. */
   async endingIn(lines: Locator, mark: string, end?: 'source' | 'target'): Promise<Locator[]> {
-    const sign = this.paints
-      ? `${end ? `[data-part=${end}]` : ''}:is([data-uml-end="${mark}"], [data-sysml-end="${mark}"])`
-      : `${end ? `[data-testid$="-end-${end}"]` : ''}[data-mark="${mark}"]`
+    const sign = `${end ? `[data-part=${end}]` : ''}:is([data-uml-end="${mark}"], [data-sysml-end="${mark}"])`
     const all = await lines.all()
     const signs = await Promise.all(all.map(async (line) => (await this.drawn(line)).locator(sign).count()))
     return all.filter((_, at) => signs[at]! > 0)
@@ -1823,25 +1691,23 @@ export class DiagramEditor {
 
   /** These words stand beside an end of a line: its multiplicity, its role, its guard. */
   async expectEndSays(line: Locator, end: 'source' | 'target', words: string | RegExp): Promise<void> {
-    if (!this.paints) return expect(line.getByTestId(`uml-end-${end}`), `Beside its ${end}`).toContainText(words)
     await expect((await this.drawn(line)).locator(`[data-part=${end}][data-uml-end-text]`).filter({ hasText: words }), `Beside its ${end}`).toHaveCount(1)
   }
 
   /** All the words beside this end of these lines, in no order. */
   async wordsAtEnds(lines: Locator, end: 'source' | 'target'): Promise<string[]> {
-    const all = await Promise.all((await lines.all()).map(async (line) => (this.paints ? (await this.drawn(line)).locator(`[data-part=${end}][data-uml-end-text]`) : line.getByTestId(`uml-end-${end}`).locator('text')).allTextContents()))
+    const all = await Promise.all((await lines.all()).map(async (line) => (await this.drawn(line)).locator(`[data-part=${end}][data-uml-end-text]`).allTextContents()))
     return all.flat().map((words) => words.trim())
   }
 
   /** The arrows on a line for what flows along it (SysML), each the way it goes: 'forward', 'back'. */
   async flowsAlong(line: Locator): Promise<(string | null)[]> {
-    const drawn = this.paints ? (await this.drawn(line)).locator('[data-sysml-flow]') : line.getByTestId('sysml-flow')
+    const drawn = (await this.drawn(line)).locator('[data-sysml-flow]')
     return drawn.evaluateAll((arrows) => arrows.map((arrow) => arrow.getAttribute('data-direction')))
   }
 
   /** The arrow in the square of a SysML port points into its box, or out of it. */
   async expectPortDirection(port: Locator, direction: 'in' | 'out', box: Locator): Promise<void> {
-    if (!this.paints) return expect(port.getByTestId('port-direction'), 'Its arrow').toHaveAttribute('data-direction', direction)
     const [at, inside] = await Promise.all([port, box].map(async (one) => (await one.boundingBox())!))
     // A port stands on the border: its box lies that way.
     const [x, y] = [inside!.x + inside!.width / 2 - at!.x - at!.width / 2, inside!.y + inside!.height / 2 - at!.y - at!.height / 2]
@@ -1853,7 +1719,6 @@ export class DiagramEditor {
 
   /** The sign a card is drawn as, or that is drawn on it, is that of this node: of an activity, an interaction overview or of SysML. An 'Action' has none: it is a card as any. */
   async expectNode(card: Locator, metaclass: string): Promise<void> {
-    if (!this.paints) return expect(card.getByTestId(/^(activity|interaction|sysml)-node$/), 'The node').toHaveAttribute('data-node', metaclass)
     // A control node of SysML is drawn by UML's sign for it: what it is stands around that.
     await expect(await this.drawn(card), 'It is drawn').toHaveCount(1)
     const drawn = (await this.drawn(card)).locator(':is([data-activity-node], [data-interaction-node], [data-sysml-node])').first()
@@ -1862,24 +1727,21 @@ export class DiagramEditor {
 
   /** UML's rake, in the corner of an action that calls an activity. */
   async rakeOn(card: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(card)).locator('[data-activity-node="CallBehaviorAction"] > path').last() : card.getByTestId('activity-rake')
+    return (await this.drawn(card)).locator('[data-activity-node="CallBehaviorAction"] > path').last()
   }
 
   /** The stick figure of a SysML actor. */
   async stickFigureOf(card: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(card)).locator('[data-stick-figure]') : card.getByTestId('sysml-stick-figure')
+    return (await this.drawn(card)).locator('[data-stick-figure]')
   }
 
   /** The name and the type under the diamond where the ends of a connection meet. */
   junctionNameOf(card: Locator): Locator {
-    return this.paints ? this.nameOf(card) : card.getByTestId('junction-name')
+    return this.nameOf(card)
   }
 
   /** The sign of a card's kind: the colour it is drawn in, and how much of it is in the tile it stands on. */
   async kindSignLook(card: Locator): Promise<{ ink: string; ground: number }> {
-    if (!this.paints) {
-      return card.getByTestId('card-kind').evaluate((sign) => ({ ink: getComputedStyle(sign).color, ground: Number(/\/ ([\d.]+)\)$/.exec(getComputedStyle(sign).backgroundColor)?.[1]) }))
-    }
     return this.lookOf((await this.drawn(card)).locator('g[data-part=kind]'), (drawn) => drawn.evaluate((sign) => {
       const tile = getComputedStyle(sign.querySelector('rect')!)
       const ink = [...sign.querySelectorAll(':scope > :not(rect), :scope > :not(rect) *')].map((line) => getComputedStyle(line).stroke).find((stroke) => stroke !== 'none')!
@@ -1889,8 +1751,7 @@ export class DiagramEditor {
 
   /** Words of a card that are too long for it end in "…" where they are cut. */
   async expectCut(card: Locator, part: 'uml-keywords'): Promise<void> {
-    if (this.paints) await expect((await this.drawn(card)).locator('[data-part=keywords]'), 'Cut').toHaveText(/…$/)
-    else expect(await card.getByTestId(part).evaluate((said) => said.scrollWidth > said.clientWidth && getComputedStyle(said).textOverflow), 'Cut').toBe('ellipsis')
+    await expect((await this.drawn(card)).locator('[data-part=keywords]'), 'Cut').toHaveText(/…$/)
   }
 
   /** The colour on the screen at a point of a card, near its bottom left, whatever lies over it: `[r, g, b]`. */
@@ -1988,61 +1849,10 @@ export class DiagramEditor {
   }
 
   /**
-   * The names of cards broken in a word so that a line keeps fewer than 3 of its letters ("Mon" /
-   * "ey"), as they are drawn now. A name breaks between its words: at a space, a hyphen, or where a
-   * word of a name written as one ("PerMinuteTariff") begins; inside a word only 3 letters or more
-   * from either end of it.
-   */
-  /**
    * The cards whose description shows but cannot be read whole (J9): cut short, out of its card,
    * or zoomed out under 10 px of the screen (but a drawing's text, J180). "Online Shop: cut" and the like; none is all well.
    */
   async descriptionFaults(): Promise<string[]> {
-    if (this.paints) return this.paintedTextFaults()
-    return this.canvas.locator(this.parts.description).evaluateAll((texts, parts) =>
-      texts.length === 0 ? ['no text to look at'] : texts.flatMap((text) => {
-        const element = text as HTMLElement
-        if (!element.checkVisibility({ visibilityProperty: true })) return []
-        const card = element.closest(parts.shape) as HTMLElement
-        const name = card.querySelector(parts.cardName)?.textContent ?? '?'
-        const zoom = new DOMMatrixReadOnly(element.closest(parts.surface)!.querySelector<HTMLElement>(parts.camera)!.style.transform).a
-        const faults: string[] = []
-        if (element.scrollHeight > element.clientHeight + 1) faults.push(`${name}: cut`)
-        if (element.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom + 0.5) faults.push(`${name}: out of its card`)
-        // A drawing's text (J180) shows small far out, as the drawing does.
-        if (zoom < 0.9 && !card.matches(parts.drawnText) && parseFloat(getComputedStyle(element).fontSize) * zoom < 10 - 0.01) faults.push(`${name}: under 10 px`)
-        return faults
-      }), this.parts,
-    )
-  }
-
-  /** The same of painted names: a word goes on in the next line with 3 letters or more on either, by the hyphen it is broken at, and else a line ends where a word does. */
-  private async paintedStrandedLetters(): Promise<string[]> {
-    return this.canvas.evaluate((canvas, parts) => {
-      const cards = [...canvas.querySelectorAll(parts.drawnCard!)].flatMap((card) => {
-        const lines = [...card.querySelectorAll('[data-part=title]')].map((line) => line.textContent.trim())
-        const name = canvas.querySelector(`${parts.card}[data-for="${CSS.escape(card.getAttribute('data-piece')!)}"] ${parts.cardName}`)?.textContent.trim()
-        return lines.length > 0 && name ? [{ name, lines }] : []
-      })
-      if (cards.length === 0) return ['no name to look at']
-      return cards.flatMap(({ name, lines }) => {
-        let at = 0
-        const stranded = lines.slice(0, -1).some((line) => {
-          const [whole, broken] = [name.startsWith(line, at), line.endsWith('-') && name.startsWith(line.slice(0, -1), at)]
-          if (!whole && !broken) return true
-          at += whole ? line.length : line.length - 1
-          const [before, after] = [/[^\s\-_./]*$/.exec(name.slice(0, at))![0], /^[^\s\-_./]*/.exec(name.slice(at))![0]]
-          const begins = /[a-z0-9]$/.test(before) && /^[A-Z]/.test(after) || /[A-Z]$/.test(before) && /^[A-Z][a-z]/.test(after)
-          while (/\s/.test(name[at] ?? '')) at++
-          return before !== '' && after !== '' && !begins && (before.length < 3 || after.length < 3)
-        })
-        return stranded ? [`${name}: ${lines.join(' | ')}`] : []
-      })
-    }, this.parts)
-  }
-
-  /** The same where the texts are painted: each says all the card says, as large as it is read, inside its card, or it is not there. */
-  private async paintedTextFaults(): Promise<string[]> {
     return this.canvas.locator(this.parts.description).evaluateAll((texts, parts) => {
       if (texts.length === 0) return ['no text to look at']
       const words = (said: string) => said.replace(/\s/g, '')
@@ -2063,49 +1873,37 @@ export class DiagramEditor {
         if (zoom < 0.9 && !own && lines.some((line) => parseFloat(getComputedStyle(line).fontSize) * line.getScreenCTM()!.a < 10 - 0.01)) faults.push(`${name}: under 10 px`)
         return faults
       })
-    }, { ...this.parts, painting: this.parts.painting! })
+    }, this.parts)
   }
 
+  /**
+   * The names of cards broken in a word so that a line keeps fewer than 3 of its letters ("Mon" /
+   * "ey"), as they are drawn now. A name breaks between its words: at a space, a hyphen, or where a
+   * word of a name written as one ("PerMinuteTariff") begins; inside a word only 3 letters or more
+   * from either end of it, and a line ends with the hyphen it is broken at.
+   */
   async namesWithStrandedLetters(): Promise<string[]> {
-    if (this.paints) return this.paintedStrandedLetters()
-    return this.cardNames.evaluateAll((names) =>
-      names.length === 0 ? ['no name to look at'] : names.flatMap((name) => {
-        const text = name.textContent ?? ''
-        const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT)
-        // Each letter drawn, with its place in the name: a space at the end of a line is drawn as nothing.
-        const letters: { at: number; top: number }[] = []
-        let offset = 0
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const words = node.textContent ?? ''
-          for (let at = 0; at < words.length; at++) {
-            const range = document.createRange()
-            range.setStart(node, at)
-            range.setEnd(node, at + 1)
-            const box = [...range.getClientRects()].find((rect) => rect.width > 0)
-            if (box) letters.push({ at: offset + at, top: box.top })
-          }
-          offset += words.length
-        }
-        const between = (before: number, after: number) => {
-          const [last, first] = [text[after - 1] ?? '', text[after] ?? '']
-          return /\s/.test(text.slice(before + 1, after)) || /[\s\-_./]/.test(last) || (/[a-z0-9]/.test(last) && /[A-Z]/.test(first)) || (/[A-Z]/.test(last) && /[A-Z]/.test(first) && /[a-z]/.test(text[after + 1] ?? ''))
-        }
-        // How many letters of its word stand before a place in the name, and after it.
-        const wordStart = (at: number) => {
-          let start = at
-          while (start > 0 && !between(start - 1, start)) start--
-          return start
-        }
-        const wordEnd = (at: number) => {
-          let end = at
-          while (end < text.length && !between(end - 1, end)) end++
-          return end
-        }
-        const stranded = (at: number) => at - wordStart(at) < 3 || wordEnd(at) - at < 3
-        const broken = letters.some((letter, at) => at > 0 && letter.top > letters[at - 1]!.top + 2 && !between(letters[at - 1]!.at, letter.at) && stranded(letter.at))
-        return broken ? [text] : []
-      }),
-    )
+    return this.canvas.evaluate((canvas, parts) => {
+      const cards = [...canvas.querySelectorAll(parts.drawnCard)].flatMap((card) => {
+        const lines = [...card.querySelectorAll('[data-part=title]')].map((line) => line.textContent.trim())
+        const name = canvas.querySelector(`${parts.card}[data-for="${CSS.escape(card.getAttribute('data-piece')!)}"] ${parts.cardName}`)?.textContent.trim()
+        return lines.length > 0 && name ? [{ name, lines }] : []
+      })
+      if (cards.length === 0) return ['no name to look at']
+      return cards.flatMap(({ name, lines }) => {
+        let at = 0
+        const stranded = lines.slice(0, -1).some((line) => {
+          const [whole, broken] = [name.startsWith(line, at), line.endsWith('-') && name.startsWith(line.slice(0, -1), at)]
+          if (!whole && !broken) return true
+          at += whole ? line.length : line.length - 1
+          const [before, after] = [/[^\s\-_./]*$/.exec(name.slice(0, at))![0], /^[^\s\-_./]*/.exec(name.slice(at))![0]]
+          const begins = /[a-z0-9]$/.test(before) && /^[A-Z]/.test(after) || /[A-Z]$/.test(before) && /^[A-Z][a-z]/.test(after)
+          while (/\s/.test(name[at] ?? '')) at++
+          return before !== '' && after !== '' && !begins && (before.length < 3 || after.length < 3)
+        })
+        return stranded ? [`${name}: ${lines.join(' | ')}`] : []
+      })
+    }, this.parts)
   }
 
   /** Add a view of the open box; it opens. `empty`: without the cards of the view it is made from. */
@@ -2810,13 +2608,9 @@ export class DiagramEditor {
 
   /** Where the middle of a card is drawn on the screen, as it moves: to the pixel. */
   async middleDrawn(card: Locator): Promise<{ x: number; y: number }> {
-    if (!this.paints) {
-      const { x, y, width, height } = (await this.shapeOf(card).boundingBox())!
-      return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
-    }
     // Found and asked in one: what is painted of a card is another element once its picture is.
     const piece = await card.getAttribute('data-for')
-    return this.canvas.locator(this.parts.painting!).evaluate((painting, piece) => {
+    return this.canvas.locator(this.parts.painting).evaluate((painting, piece) => {
       const { x, y, width, height } = painting.querySelector(`[data-piece="${piece}"]`)!.getBoundingClientRect()
       return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) }
     }, piece)
@@ -3365,42 +3159,42 @@ export class DiagramEditor {
 
   /** The lifelines of the open sequence (J97, J107), left to right: a dashed line down from each card. */
   get lifelines(): Locator {
-    return this.paints ? this.canvas.locator(`${this.parts.painting} [data-piece^="lifeline:"]`) : this.canvas.getByTestId('lifeline')
+    return this.canvas.locator(`${this.parts.painting} [data-piece^="lifeline:"]`)
   }
 
   /** The dot of an event occurrence on its lifeline (J146), without the name beside it. */
   async dotOf(event: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(event)).locator('circle') : event
+    return (await this.drawn(event)).locator('circle')
   }
 
   /** The activations on them (J107): from a call to its reply. */
   get activations(): Locator {
-    return this.paints ? this.canvas.locator(`${this.parts.painting} [data-piece^="activation:"]`) : this.canvas.getByTestId('activation')
+    return this.canvas.locator(`${this.parts.painting} [data-piece^="activation:"]`)
   }
 
   /** The arrow of a message, of a sequence or of a timing diagram. */
   async messageLineOf(message: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(message)).locator('> path').first() : message.getByTestId(/^(sequence|message|timing-message)-line$/)
+    return (await this.drawn(message)).locator('> path').first()
   }
 
   /** What a message says, with its ground: where a hand takes it. */
   messageLabelOf(message: Locator): Locator {
-    return this.paints ? message.locator(this.parts.labelGround) : message.getByTestId(/^(sequence|message)-label$/)
+    return message.locator(this.parts.labelGround)
   }
 
   /** The guards in a combined fragment (J107), each in brackets. */
   async guardsOf(fragment: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(fragment)).locator('text[data-part=guard]') : fragment.getByTestId('fragment-guard')
+    return (await this.drawn(fragment)).locator('text[data-part=guard]')
   }
 
   /** The states a band of a timing diagram (J115) names at their levels, or the values in it. */
   async statesOf(timeline: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(timeline)).locator('text[data-part=level], text[data-part=value]') : timeline.getByTestId(/^(state-name|timeline-value)$/)
+    return (await this.drawn(timeline)).locator('text[data-part=level], text[data-part=value]')
   }
 
   /** The bar of a constraint of a timing diagram (J115), from its first time to its last. */
   async constraintBarOf(constraint: Locator): Promise<Locator> {
-    return this.paints ? (await this.drawn(constraint)).locator('path') : constraint.getByTestId('time-constraint-line')
+    return (await this.drawn(constraint)).locator('path')
   }
 
   /** The bands of the open timing diagram, top to bottom (J115): `data-style` says state or value. */
@@ -4071,8 +3865,8 @@ export class DiagramEditor {
       const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')?.getBoundingClientRect()
       const bottom = toolbar && toolbar.height > 0 ? toolbar.top : room.bottom
       const cards = [...surface.querySelectorAll<HTMLElement>(parts.card)].map((card) => {
-        const painted = parts.painting === undefined ? null : surface.querySelector<SVGGraphicsElement>(`${parts.painting} [data-piece="${CSS.escape(card.dataset.for!)}"] [data-part=title]`)
-        const name = parts.painting === undefined ? card.querySelector(parts.cardName) : painted
+        const painted = surface.querySelector<SVGGraphicsElement>(`${parts.painting} [data-piece="${CSS.escape(card.dataset.for!)}"] [data-part=title]`)
+        const name = painted
         return { label: card.getAttribute('aria-label') ?? '', box: card.getBoundingClientRect(), font: name ? parseFloat(getComputedStyle(name).fontSize) * (painted ? painted.getScreenCTM()!.a : zoom) : Infinity }
       })
       const beyond = (box: DOMRect) => box.right <= room.left || box.left >= room.right || box.bottom <= room.top || box.top >= room.bottom
@@ -4367,7 +4161,7 @@ export class DiagramEditor {
       if (lines.length === 0) return [`no line of "${card}" to look at`]
       return lines
         .filter(({ line, label }) => {
-          const text = parts.painting === undefined ? line.querySelector(parts.label) : canvas.querySelector(`${parts.painting} [data-piece="${CSS.escape(line.dataset.for!)}"] ${parts.drawnLabel}`)
+          const text = canvas.querySelector(`${parts.painting} [data-piece="${CSS.escape(line.dataset.for!)}"] ${parts.drawnLabel}`)
           const box = text?.getBoundingClientRect()
           const shown = box && box.width > 0 && box.height > 0 ? (text!.textContent ?? '').trim() : undefined
           const short = label.replace(/\s*\[[^\]]*\]$/, '').trim()
@@ -4416,7 +4210,7 @@ export class DiagramEditor {
         return box.width > 0 && box.height > 0
       }
       // Painted, those to the frame are texts as the others are.
-      const painted = parts.painting === undefined ? '' : `, ${parts.drawnFrameLabel}`
+      const painted = `, ${parts.drawnFrameLabel}`
       const lines = [...canvas.querySelectorAll<SVGGraphicsElement>(`${parts.drawnLine} ${parts.drawnLabel}${painted}`)].filter(shown).map((text) => {
         const scale = text.getScreenCTM()!
         return { text: text.textContent?.trim() ?? '', px: parseFloat(getComputedStyle(text).fontSize) * Math.hypot(scale.a, scale.b) }
@@ -4433,17 +4227,8 @@ export class DiagramEditor {
   /** The labels of the lines between cards and how large their letters are on the screen, px: 0 of one that waits. */
   async labelsAndTheirSizes(): Promise<{ text: string; size: number }[]> {
     const labels = this.labelOf(this.relationships)
-    if (this.paints) {
-      const [all, shown] = [await labels.allTextContents(), await this.lineLabelSizes()]
-      return [...shown.map(({ text, px }) => ({ text, size: px })), ...all.slice(shown.length).map(() => ({ text: 'one that waits', size: 0 }))]
-    }
-    return labels.evaluateAll((all) =>
-      all.map((text) => {
-        const box = text.getBoundingClientRect()
-        const size = parseFloat(getComputedStyle(text).fontSize) * ((text as SVGGraphicsElement).getScreenCTM()?.a ?? 0)
-        return { text: text.textContent, size: box.width > 0 ? Math.round(size * 10) / 10 : 0 }
-      }),
-    )
+    const [all, shown] = [await labels.allTextContents(), await this.lineLabelSizes()]
+    return [...shown.map(({ text, px }) => ({ text, size: px })), ...all.slice(shown.length).map(() => ({ text: 'one that waits', size: 0 }))]
   }
 
   /**
@@ -4467,7 +4252,7 @@ export class DiagramEditor {
         const name = card.querySelector(parts.cardName)
         if (!name || badge.width === 0) continue
         // Its letters: of its element, or of what is painted for it.
-        const drawn = parts.painting === undefined ? [name] : [...canvas.querySelectorAll(`${parts.painting} [data-piece="${CSS.escape(card.dataset.for!)}"] [data-part=title]`)]
+        const drawn = [...canvas.querySelectorAll(`${parts.painting} [data-piece="${CSS.escape(card.dataset.for!)}"] [data-part=title]`)]
         if (drawn.length === 0) continue
         looked++
         const said = name.textContent?.trim() ?? ''

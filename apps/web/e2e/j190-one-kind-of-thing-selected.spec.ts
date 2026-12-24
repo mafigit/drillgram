@@ -65,8 +65,7 @@ test('J190 A line is chosen or cards are selected, never both, and Delete delete
   await editor.undo()
   await expect(line).toHaveCount(1)
 
-  // A rubber band takes cards, not their lines: the first around one card alone, for which Vue Flow
-  // selects the line of that card too, then one around two.
+  // A rubber band takes cards, not their lines: the first around one card alone, then one around two.
   for (const names of [['Shop'], ['Shop', 'Payments']]) {
     await editor.clickCanvas()
     await bandAround(editor, names)

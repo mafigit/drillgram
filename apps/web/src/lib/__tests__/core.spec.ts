@@ -188,18 +188,16 @@ describe("the core's file", () => {
     const root = join(process.cwd(), '../..')
     const workflows = readdirSync(join(root, '.github/workflows')).map((name) => `.github/workflows/${name}`)
     for (const file of ['Dockerfile', 'compose.yaml', 'mise.toml', 'apps/web/e2e/serve', 'apps/web/e2e/serve-browser', ...workflows]) {
-      const said = readFileSync(join(root, file), 'utf8').split('\n').filter((line) => !line.trimStart().startsWith('#') && /VITE_(CORE_LOG|CORE_CANVAS|DISPLAY_CANVAS)\S*[=:]/.test(line))
-      // GitHub hands on what the repository says, which is nothing: the way back (deploy/changed-parts, wayBack.spec.ts).
-      const handsOn = ['.github/workflows/ci.yml', '.github/workflows/helm.yml', '.github/workflows/viewer.yml'].includes(file) ? ['  VITE_DISPLAY_CANVAS: ${{ vars.VITE_DISPLAY_CANVAS }}'] : []
-      expect(said, file).toEqual(handsOn)
+      const said = readFileSync(join(root, file), 'utf8').split('\n').filter((line) => !line.trimStart().startsWith('#') && /VITE_(CORE_LOG|CORE_CANVAS)\S*[=:]/.test(line))
+      expect(said, file).toEqual([])
     }
     // The viewer has no log, whatever is asked for: its script says so to what builds the core.
     const scripts = Object.entries((JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }).scripts)
     expect(scripts.filter(([, script]) => /VITE_CORE_LOG\S*=/.test(script)).map(([name]) => name)).toEqual(['build:viewer'])
-    // The image compiles both it is to give out, and a build made with one of these named gets it.
+    // The image compiles both it is to give out, and a build made with this named gets it.
     const image = readFileSync(join(root, 'Dockerfile'), 'utf8')
     expect(image).toMatch(/^RUN bin\/build canvas && mv pkg \/pkg$/m)
-    for (const name of ['VITE_CORE_LOG', 'VITE_DISPLAY_CANVAS']) expect(image).toMatch(new RegExp(`^ARG ${name}$`, 'm'))
+    expect(image).toMatch(/^ARG VITE_CORE_LOG$/m)
   })
 })
 

@@ -22,8 +22,7 @@
 #                            unit          the private-address scan, unit tests but the core's,
 #                                          typecheck, the licence gate, the licence of every file
 #                            core          the tests of the core in Rust (packages/core)
-#                            chromium, webkit, tablet, phone, browser-only, on-the-model,
-#                            vue-flow
+#                            chromium, webkit, tablet, phone, browser-only, on-the-model
 #                                          the journeys of that Playwright project
 #   bin/ci-check <part> <n>/<of>
 #                          one share of a project's journeys, as Playwright cuts them, or of the
@@ -33,9 +32,6 @@
 # The image is built for the run and removed after it. With DRILLGRAM_CI_IMAGE set, the image
 # of that name is used and kept instead: `image` builds it, the other parts expect it there.
 # So several parts share one build (CI: a step builds, the next one checks).
-#
-# VITE_DISPLAY_CANVAS=0 in the environment plays every part on Vue Flow, for one release more
-# (context/operations.md, "Back to Vue Flow").
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -44,15 +40,15 @@ shard=${2:-}
 base=origin/main
 if [ "$part" = changed ]; then base=${2:-$base} shard=; fi
 case "$part" in
-  changed | all | quick | image | image-key | image-layers | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model | vue-flow) ;;
+  changed | all | quick | image | image-key | image-layers | unit | core | chromium | webkit | tablet | phone | browser-only | on-the-model) ;;
   *)
-    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, image-key, image-layers, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model, vue-flow." >&2
+    echo "ci-check: there is no part \"$part\". The parts: changed (also without a part), all, quick, image, image-key, image-layers, unit, core, chromium, webkit, tablet, phone, browser-only, on-the-model." >&2
     exit 2
     ;;
 esac
 case "$part $shard" in
   *' ') ;;
-  core\ [1-9]/[1-9] | chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9] | vue-flow\ [1-9]/[1-9]) ;;
+  core\ [1-9]/[1-9] | chromium\ [1-9]/[1-9] | webkit\ [1-9]/[1-9] | tablet\ [1-9]/[1-9] | phone\ [1-9]/[1-9] | browser-only\ [1-9]/[1-9]) ;;
   *)
     echo "ci-check: \"$shard\" is no share of \"$part\". A share is <n>/<of>, as in: bin/ci-check tablet 1/2" >&2
     exit 2
@@ -95,7 +91,7 @@ esac
 results=test-results/ci-check
 inside() {
   local run="drillgram-ci-run-$$-$RANDOM" status=0
-  docker run --name "$run" --init --ipc=host --network none -e VITE_DISPLAY_CANVAS "$img" sh -ec "$1" || status=$?
+  docker run --name "$run" --init --ipc=host --network none "$img" sh -ec "$1" || status=$?
   if [ "$status" -ne 0 ]; then
     rm -rf "$results" && mkdir -p "$(dirname "$results")"
     # A run of all the projects keeps each failed one's results (Playwright empties them for the next).
@@ -109,7 +105,7 @@ inside() {
 
 # What of the check runs: `unit` (1 or nothing), the projects whose journeys all run, and the
 # spec files that run in the other projects.
-every='chromium webkit tablet phone browser-only on-the-model vue-flow'
+every='chromium webkit tablet phone browser-only on-the-model'
 unit=1 projects=$every specs=
 if [ "$part" = changed ]; then
   if ! plan=$(node deploy/changed-parts/src/cli.ts "$base"); then

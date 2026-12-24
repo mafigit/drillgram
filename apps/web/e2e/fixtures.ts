@@ -16,8 +16,8 @@ export const FIXED_TIME = new Date('2026-01-01T09:00:00Z')
 
 /**
  * Browser notices that arrive as errors but are none. Keep this list short and say why.
- * - ResizeObserver loop: the browser put off one size notification to the next frame. Vue Flow
- *   measures cards with a ResizeObserver; it happens when a diagram is replaced while it measures.
+ * - ResizeObserver loop: the browser put off one size notification to the next frame. The app
+ *   measures its panels and bars with one; it happens when a diagram is replaced while it measures.
  */
 const NOT_AN_ERROR = ['ResizeObserver loop completed with undelivered notifications']
 

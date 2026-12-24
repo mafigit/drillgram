@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { TODAYS_CANVAS } from './canvas.ts'
+import { CANVAS } from './canvas.ts'
 
 // What the page has the browser do, counted and not timed: a time depends on the machine and what else
 // runs on it. The styles are what Chromium's own trace says, so for a journey in Chromium.
@@ -41,7 +41,7 @@ const count = (page: Page) =>
       const came = changes.flatMap(({ addedNodes }) => [...addedNodes]).filter((one) => one instanceof Element)
       own.counted!.together = Math.max(own.counted!.together, came.reduce((all, one) => all + (one.matches(card) ? 1 : 0) + one.querySelectorAll(card).length, 0))
     }).observe(document.querySelector(surface)!.parentElement!, { subtree: true, childList: true })
-  }, TODAYS_CANVAS)
+  }, CANVAS)
 
 /** So many frames go by. */
 export const frames = (page: Page, count: number) =>

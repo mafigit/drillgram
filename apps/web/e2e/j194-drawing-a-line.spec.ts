@@ -1,10 +1,9 @@
 import { test, expect } from './fixtures.ts'
 import type { Page } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
-import { PAINTED } from './support/asked.ts'
 
 // J194 Drawing a line: docs/journeys.md#j194-drawing-a-line
-// The same on both canvases, as J193. What a line's form asks for is J2's, a line refused J49's.
+// What a line's form asks for is J2's, a line refused J49's.
 
 /** The made-up bookshop, 22 cards, in a new workspace, and how many lines it has. */
 async function openBookshop(page: Page, editor: DiagramEditor): Promise<number> {
@@ -45,11 +44,9 @@ test('J194 A line goes from a card\'s handle with the hand, and joins the card i
   await editor.holdLine('Customer', to)
   await expect(editor.handLine).toBeAttached()
   await expect(editor.relationships).toHaveCount(lines)
-  if (PAINTED) {
-    // The card that would take it is marked.
-    const [marked, card] = [(await editor.canvas.getByTestId('takes-line').boundingBox())!, (await editor.element('Support Agent').boundingBox())!]
-    expect(Math.abs(marked.x - card.x) + Math.abs(marked.y - card.y)).toBeLessThan(4)
-  }
+  // The card that would take it is marked.
+  const [marked, card] = [(await editor.canvas.getByTestId('takes-line').boundingBox())!, (await editor.element('Support Agent').boundingBox())!]
+  expect(Math.abs(marked.x - card.x) + Math.abs(marked.y - card.y)).toBeLessThan(4)
   await page.mouse.up()
   await expect(editor.handLine).toHaveCount(0)
   await expect(editor.relationships).toHaveCount(lines + 1)
@@ -105,41 +102,37 @@ test('J194 At the edge of the canvas the view goes along with the line', async (
   expect(consoleErrors).toEqual([])
 })
 
-test.describe('on the canvas that paints the diagram', () => {
-  test.skip(!PAINTED, 'Vue Flow draws a line on through Escape, and needs no part of the core.')
+test('J194 Escape calls a line off', async ({ page, editor, consoleErrors }) => {
+  const lines = await openBookshop(page, editor)
+  await editor.holdLine('Customer', await middleOf(editor, 'Support Agent'))
+  await expect(editor.handLine).toBeAttached()
+  await page.keyboard.press('Escape')
+  await expect(editor.handLine).toHaveCount(0)
+  await page.mouse.up()
+  await expect(editor.relationships).toHaveCount(lines)
+  expect(consoleErrors).toEqual([])
+})
 
-  test('J194 Escape calls a line off', async ({ page, editor, consoleErrors }) => {
-    const lines = await openBookshop(page, editor)
-    await editor.holdLine('Customer', await middleOf(editor, 'Support Agent'))
-    await expect(editor.handLine).toBeAttached()
-    await page.keyboard.press('Escape')
-    await expect(editor.handLine).toHaveCount(0)
-    await page.mouse.up()
-    await expect(editor.relationships).toHaveCount(lines)
-    expect(consoleErrors).toEqual([])
+test('J194 The handles are there from the start; without the core\'s part a line says why there is none', async ({ page, editor }) => {
+  let fail!: () => void
+  const failing = new Promise<void>((resolve) => (fail = resolve))
+  await page.route('**/drillgram_canvas*.wasm', async (route) => {
+    await failing
+    await route.abort()
   })
-
-  test('J194 The handles are there from the start; without the core\'s part a line says why there is none', async ({ page, editor }) => {
-    let fail!: () => void
-    const failing = new Promise<void>((resolve) => (fail = resolve))
-    await page.route('**/drillgram_canvas*.wasm', async (route) => {
-      await failing
-      await route.abort()
-    })
-    await editor.open()
-    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
-    await expect(editor.cards).toHaveCount(22)
-    // One that came later would take the press a finger is on its way to give the line beside it.
-    const handle = editor.element('Customer').getByTestId('connection-handle')
-    await editor.element('Customer').hover()
-    await expect(handle).toBeVisible()
+  await editor.open()
+  await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+  await expect(editor.cards).toHaveCount(22)
+  // One that came later would take the press a finger is on its way to give the line beside it.
+  const handle = editor.element('Customer').getByTestId('connection-handle')
+  await editor.element('Customer').hover()
+  await expect(handle).toBeVisible()
+  await handle.dragTo(editor.element('Support Agent'))
+  await expect(editor.errors).toContainText('No line can be drawn just yet: a part of Drillgram is still loading.')
+  fail()
+  // Said once the core has failed: until then it is still loading.
+  await expect(async () => {
     await handle.dragTo(editor.element('Support Agent'))
-    await expect(editor.errors).toContainText('No line can be drawn just yet: a part of Drillgram is still loading.')
-    fail()
-    // Said once the core has failed: until then it is still loading.
-    await expect(async () => {
-      await handle.dragTo(editor.element('Support Agent'))
-      await expect(editor.errors.last()).toContainText('No line can be drawn: a part of Drillgram did not load.', { timeout: 1000 })
-    }).toPass()
-  })
+    await expect(editor.errors.last()).toContainText('No line can be drawn: a part of Drillgram did not load.', { timeout: 1000 })
+  }).toPass()
 })

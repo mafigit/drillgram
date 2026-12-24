@@ -1,7 +1,6 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
-import { PAINTED } from './support/asked.ts'
 import { holdArrange } from './support/heldArrange.ts'
 import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 
@@ -214,7 +213,6 @@ test('J32 While the layout engine works the cards shuffle on the spot, then they
 })
 
 test('J32 A press on a card that is on its way is for that card, and has it in its place at once', async ({ editor, page, consoleErrors }) => {
-  test.skip(!PAINTED, 'On Vue Flow no card takes a press while the cards glide.')
   const { shop, line, first } = await moved(editor)
   await editor.holdMotion()
   await editor.undo()

@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
-import { TODAYS_CANVAS } from './support/canvas.ts'
+import { CANVAS } from './support/canvas.ts'
 import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 import { holdEngine } from './support/lateEngine.ts'
 
@@ -106,7 +106,7 @@ test('J154 The bar over a card comes once all lines are drawn where they were la
   const letGo = await holdEngine(page)
   await openManyLines(page, editor)
   /** How every line runs, as the canvas has it. */
-  const lines = () => editor.canvas.evaluate((canvas, path) => [...canvas.querySelectorAll(path)].map((line) => line.getAttribute('d')).join(), TODAYS_CANVAS.path)
+  const lines = () => editor.canvas.evaluate((canvas, path) => [...canvas.querySelectorAll(path)].map((line) => line.getAttribute('d')).join(), CANVAS.path)
   // How they run at the moment the canvas is no longer busy, and in the first frame with the bar.
   await editor.canvas.evaluate((canvas, path) => {
     const seen: { done?: string; bar?: string } = {}
@@ -118,7 +118,7 @@ test('J154 The bar over a card comes once all lines are drawn where they were la
       else requestAnimationFrame(note)
     }
     requestAnimationFrame(note)
-  }, TODAYS_CANVAS.path)
+  }, CANVAS.path)
 
   const straight = await lines()
   await editor.element(MIDDLE).click()
@@ -145,7 +145,7 @@ test('J154 The lines of a card light up with it, however many others fade', asyn
       else requestAnimationFrame(note)
     }
     requestAnimationFrame(note)
-  }, `${TODAYS_CANVAS.card}.${TODAYS_CANVAS.selected}`)
+  }, `${CANVAS.card}.${CANVAS.selected}`)
   await editor.element(MIDDLE).click()
   await expect(editor.selectedCardToolbar).toBeVisible()
   await expect(editor.canvas.getByTestId('connection-flow')).toHaveCount(3)

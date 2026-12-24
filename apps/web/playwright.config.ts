@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
 import type { Options } from './e2e/fixtures.ts'
-import { asked, ON_ANOTHER_BUILD, ON_THE_MODEL, ON_VUE_FLOW } from './e2e/support/asked.ts'
-import { vueFlowViewerPort, viewerPort, VIEWERS } from './e2e/support/viewer.ts'
+import { asked, ON_THE_MODEL } from './e2e/support/asked.ts'
+import { viewerPort, viewerURL } from './e2e/support/viewer.ts'
 
 const port = 4173
 const baseURL = `http://localhost:${port}`
@@ -30,27 +30,14 @@ const PEER_TO_PEER = {
  */
 const runs = (withoutServer: boolean) => asked.length === 0 || asked.some((name) => (name === 'browser-only') === withoutServer)
 /**
- * Two projects want another build than the rest, so each is there only when it is asked for, and alone
- * (support/asked.ts, which tells the build). Both are small, in Chromium, and on Vue Flow:
- *
- * - `on-the-model`: the journeys about what a workspace's log keeps, on the app built with VITE_CORE_LOG=0,
- *   whose log is the model's in TypeScript and not the core's (#119, docs/agents/core.md);
- * - `vue-flow`: the journeys of what a hand does with cards, lines, frames, notes and ports, on the app built
- *   with VITE_DISPLAY_CANVAS=0, the canvas before the one that ships, there for one release more.
- *
- * The other projects have the build the environment asks for: with nothing said, what ships.
+ * One project wants another build than the rest, so it is there only when it is asked for, and alone
+ * (support/asked.ts, which tells the build): `on-the-model`, the journeys about what a workspace's log keeps, on
+ * the app built with VITE_CORE_LOG=0, whose log is the model's in TypeScript and not the core's (#119,
+ * docs/agents/core.md). It is small, and in Chromium.
  */
-if (asked.length > 1 && asked.some((name) => ON_ANOTHER_BUILD.includes(name))) throw new Error(`The projects ${ON_ANOTHER_BUILD.join(' and ')} run on a build of their own: ask for each alone.`)
+if (asked.length > 1 && asked.includes(ON_THE_MODEL)) throw new Error(`The project ${ON_THE_MODEL} runs on a build of its own: ask for it alone.`)
 /** The journeys a phone plays (`phone` below says why each). */
 const ON_A_PHONE = /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|132-home|156-phone-room|158-small-screens-keep-their-room|159-a-course-keeps-your-place|160-home-shows-diagrams|163-home-and-a-lesson-on-a-phone|164-home-for-coming-back|167-a-lesson-on-a-phone-shows-what-it-names|171-a-phone-opens-on-the-people|173-a-phones-controls-in-one-row|177-words-that-say-what-they-do|179-a-map-that-reads)\.spec\.ts$/
-/** What a hand does on a canvas (`vue-flow`): looking, selecting and dragging; drawing lines, and what needs one to begin; a card's tools; frames, notes, ports and sizes. And what is so on that canvas alone. */
-const BY_HAND = [
-  /j(1|4|10|11|23|26|27|48|93|193)-[^/]*\.spec\.ts$/,
-  /j(2|5|12|14|18|20|22|24|25|28|29|30|31|33|35|41|42|43|49|50|55|60|64|76|78|85|94|95|117|125|135|190|194)-[^/]*\.spec\.ts$/,
-  /j(3|8|15|34|36|37|38|44|46|47|53|54|56|70|84|98|99|121|122|124|127|154|157|169|181|183)-[^/]*\.spec\.ts$/,
-  /j(39|40|51|52|66|67|68|69|74|75|77|79|81|82|83|86|91|96|108|109|110|149|151)-[^/]*\.spec\.ts$/,
-  /j32-a-step-back-on-a-large-diagram\.spec\.ts$/,
-]
 /** A worker reads this file too, without the command line, and looks for the project it was started for. */
 const inWorker = process.env.TEST_WORKER_INDEX !== undefined
 
@@ -116,7 +103,6 @@ export default defineConfig<Options>({
           },
         ]
       : []),
-    ...(asked.includes(ON_VUE_FLOW) || inWorker ? [{ name: ON_VUE_FLOW, testMatch: BY_HAND, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } }] : []),
   ],
   // Build once; the server gives out the production bundle and answers the API, on a database
   // of its own, so the tests see what users get. Asked to stop, not killed: its database goes
@@ -137,14 +123,7 @@ export default defineConfig<Options>({
             : [
                 {
                   command: `e2e/serve-viewer ${viewerPort}`,
-                  url: `${VIEWERS[0].url}/viewer.html`,
-                  reuseExistingServer: !process.env.CI,
-                  timeout: 180_000,
-                },
-                // The same on Vue Flow, for one release more (#119).
-                {
-                  command: `e2e/serve-viewer ${vueFlowViewerPort} vue-flow`,
-                  url: `${VIEWERS[1].url}/viewer.html`,
+                  url: `${viewerURL}/viewer.html`,
                   reuseExistingServer: !process.env.CI,
                   timeout: 180_000,
                 },

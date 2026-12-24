@@ -2,10 +2,11 @@ import { test, expect } from './fixtures.ts'
 import type { Locator, Page } from '@playwright/test'
 import { DiagramEditor } from './pages/editor.ts'
 import { cardAt, holdLines, largeDiagram } from './support/largeDiagram.ts'
+import { CANVAS } from './support/canvas.ts'
 import { LOOKED_AT } from './support/viewer.ts'
 
 // J192 Looking around a diagram: docs/journeys.md#j192-looking-around-a-diagram
-// The same on both canvases: the one that paints the view's picture (#105), in the editor and in the viewer, and Vue Flow's.
+// The same in the editor and in the viewer.
 
 const small = JSON.stringify({
   format: 'drillgram-diagram',
@@ -167,11 +168,11 @@ const signs = file(
   { decisions: [{ number: 1, title: 'Sell books', status: 'accepted', date: '2026-01-01', boxes: ['shop'] }] },
 )
 
-async function open(page: Page, { url, parts }: (typeof LOOKED_AT)[number], file: string): Promise<DiagramEditor> {
-  if (url === undefined) return openLocked(page, new DiagramEditor(page, parts), file)
+async function open(page: Page, { url }: (typeof LOOKED_AT)[number], file: string): Promise<DiagramEditor> {
+  if (url === undefined) return openLocked(page, new DiagramEditor(page), file)
   await page.route(`${url}/diagram.json`, (route) => route.fulfill({ contentType: 'application/json', body: file }))
   await page.goto(`${url}/viewer.html?src=diagram.json`)
-  return new DiagramEditor(page, parts)
+  return new DiagramEditor(page)
 }
 
 /**
@@ -211,21 +212,18 @@ async function expectInSight(text: Locator): Promise<void> {
 }
 
 for (const on of LOOKED_AT) {
-  const { painted } = on
-  test.describe(`on ${on.canvas}`, () => {
+  test.describe(on.where, () => {
     test('J192 A diagram is shown whole, and moves and zooms under the hand', async ({ page, hasTouch, consoleErrors }) => {
       const viewer = await open(page, on, small)
       const said = (words: string) => viewer.canvas.getByText(words, { exact: true }).first()
       for (const words of ['Customer', 'Online Shop', 'Billing']) await expectInSight(said(words))
-      // What a line says is text at every zoom, as a name is; the small print is a bar on the painted canvas under a zoom of 0.4 (scene/levels.ts).
+      // What a line says is text at every zoom, as a name is; the small print is a bar under a zoom of 0.4 (scene/levels.ts).
       await expectInSight(said('Places orders in'))
-      const zoom = painted ? await viewer.canvas.getByTestId('painting').evaluate((picture) => (picture as SVGSVGElement).getScreenCTM()!.a) : 1
+      const zoom = await viewer.canvas.getByTestId('painting').evaluate((picture) => (picture as SVGSVGElement).getScreenCTM()!.a)
       if (zoom >= 0.4) await expectInSight(said('Our own'))
       else await expect(viewer.canvas.getByText('Our own', { exact: true })).toHaveCount(0)
       // The icon of a card, which says what it is.
-      if (painted) await expect(viewer.canvas.getByTestId('painting').locator('[data-part=icon] > title')).toHaveText('Amazon Kinesis Data Streams')
-      // Which canvas this is.
-      await expect(page.locator('.vue-flow')).toHaveCount(painted ? 0 : 1)
+      await expect(viewer.canvas.getByTestId('painting').locator('[data-part=icon] > title')).toHaveText('Amazon Kinesis Data Streams')
       // Found and measured in one step: as the core comes, the words are painted anew, and those found before are gone.
       const at = async (words = 'Online Shop') => said(words).evaluateAll(([element]) => element!.getBoundingClientRect().toJSON() as DOMRect)
       /** How far apart two cards stand: how large the diagram is shown, whatever its names do. */
@@ -305,8 +303,7 @@ for (const on of LOOKED_AT) {
     test('J192 An icon nobody has a picture of leaves its place empty and says so', async ({ page }) => {
       const viewer = await open(page, on, small.replace('aws-amazon-kinesis-data-streams', 'no-such-icon'))
       const why = 'no-such-icon: not in this workspace any more'
-      if (painted) await expect(viewer.canvas.getByTestId('painting').locator('[data-part=icon] > title')).toHaveText(why)
-      else await expect(viewer.canvas.getByTitle(why)).toHaveCount(1)
+      await expect(viewer.canvas.getByTestId('painting').locator('[data-part=icon] > title')).toHaveText(why)
       await expect(viewer.canvas.getByRole('group').getByRole('img', { name: 'no-such-icon', exact: true })).toHaveCount(1)
       await expect(viewer.canvas.locator('image[href*=no-such], img[src*=no-such]')).toHaveCount(0)
     })
@@ -325,7 +322,7 @@ for (const on of LOOKED_AT) {
       await expect(viewer.canvas.getByRole('button', { name: 'Online Shop to Billing', exact: true })).toHaveAttribute('data-colour', 'blue')
       await expect(viewer.canvas.getByRole('button', { name: 'Group Our own', exact: true })).toBeVisible()
       // The painting itself says nothing: it would say it all twice.
-      if (painted) await expect(viewer.canvas.locator('svg[aria-hidden=true]').and(viewer.canvas.getByTestId('painting'))).toHaveCount(1)
+      await expect(viewer.canvas.locator('svg[aria-hidden=true]').and(viewer.canvas.getByTestId('painting'))).toHaveCount(1)
       expect(consoleErrors).toEqual([])
     })
 
@@ -348,21 +345,18 @@ for (const on of LOOKED_AT) {
       await page.keyboard.press('Tab')
       await expect(line('Customer to Online Shop: Places orders in')).toBeFocused()
       expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
-      if (painted) {
-        // The painted line is thicker with it: 3 px of the screen, from further out too.
-        await viewer.zoomWithWheel(400)
-        const wide = () => viewer.canvas.getByTestId('painting').locator('[data-piece="line:orders"] > path').first().evaluate((path: SVGPathElement) => parseFloat(getComputedStyle(path).strokeWidth) * path.getScreenCTM()!.a)
-        await expect.poll(wide).toBeCloseTo(3, 1)
-      }
+      // The painted line is thicker with it: 3 px of the screen, from further out too.
+      await viewer.zoomWithWheel(400)
+      const wide = () => viewer.canvas.getByTestId('painting').locator('[data-piece="line:orders"] > path').first().evaluate((path: SVGPathElement) => parseFloat(getComputedStyle(path).strokeWidth) * path.getScreenCTM()!.a)
+      await expect.poll(wide).toBeCloseTo(3, 1)
       await page.keyboard.press('ArrowDown')
       await expect(line('Online Shop to Billing')).toBeFocused()
       await page.keyboard.press('Tab')
       expect(await viewer.canvas.evaluate((canvas) => document.activeElement!.closest('[role=group][aria-label], [data-testid=relationship]') === null || !canvas.contains(document.activeElement))).toBe(true)
       await page.keyboard.press('Shift+Tab')
       await expect(line('Online Shop to Billing')).toBeFocused()
-      // Space selects, Escape lets go, of the focus too. A line as well, but not on Vue Flow: its
-      // lines listen for `key-down`, which no browser sends.
-      for (const thing of painted ? [line('Online Shop to Billing'), billing] : [billing]) {
+      // Space selects, Escape lets go, of the focus too. A line as well.
+      for (const thing of [line('Online Shop to Billing'), billing]) {
         await thing.focus()
         await page.keyboard.press('Space')
         await viewer.expectSelected(thing)
@@ -420,7 +414,7 @@ for (const on of LOOKED_AT) {
       await viewer.expectSelected(line, false)
       // The link opens in a page of its own, which is told nothing of this one.
       const link = shop.getByRole('link', { name: 'new books' })
-      if (painted && !hasTouch) {
+      if (!hasTouch) {
         // It lies over its words as they are painted: as small as a tablet shows them they are bars.
         const [there, words] = await Promise.all([link, viewer.canvas.getByTestId('painting').locator('text', { hasText: /^new books$/ })].map(async (one) => (await one.boundingBox())!))
         for (const side of ['x', 'width'] as const) expect(Math.abs(there![side] - words![side])).toBeLessThan(1.5)
@@ -475,31 +469,27 @@ for (const on of LOOKED_AT) {
 
       // As far out as it goes: more of it than near, with its names, and in bars where the small print stands.
       for (let i = 0; i < 12; i++) await out.click()
-      if (painted) {
-        // How far out is written over nothing that is painted: the browser would style it all anew at each step.
-        expect(await picture.evaluate((picture) => getComputedStyle(picture).getPropertyValue('--zoom'))).toBe('')
-        await expect.poll(drawn).toBeGreaterThan(300)
-        await expect.poll(() => picture.locator('text', { hasText: /^System / }).count()).toBeGreaterThan(100)
-        await expect(picture.locator('text', { hasText: /^Works in row/ })).toHaveCount(0)
-        // Each card has its name, and no other text but the keywords over one.
-        await expect(picture.locator('[data-of=card]:not(:has(text))')).toHaveCount(0)
-        const named = ':is([data-part=title], [data-part=keywords])'
-        await expect(picture.locator(`[data-of=card] text:not(${named}, ${named} *)`)).toHaveCount(0)
-      }
-      const afar = painted ? await drawn() : 0
+      // How far out is written over nothing that is painted: the browser would style it all anew at each step.
+      expect(await picture.evaluate((picture) => getComputedStyle(picture).getPropertyValue('--zoom'))).toBe('')
+      await expect.poll(drawn).toBeGreaterThan(300)
+      await expect.poll(() => picture.locator('text', { hasText: /^System / }).count()).toBeGreaterThan(100)
+      await expect(picture.locator('text', { hasText: /^Works in row/ })).toHaveCount(0)
+      // Each card has its name, and no other text but the keywords over one.
+      await expect(picture.locator('[data-of=card]:not(:has(text))')).toHaveCount(0)
+      const named = ':is([data-part=title], [data-part=keywords])'
+      await expect(picture.locator(`[data-of=card] text:not(${named}, ${named} *)`)).toHaveCount(0)
+      const afar = await drawn()
       // Near: a card in the middle of the diagram, its name and what it says of itself.
       for (let i = 0; i < 12; i++) await near.click()
-      if (painted) {
-        await expect.poll(drawn).toBeLessThan(afar / 3)
-        await expect.poll(() => picture.locator('text').count()).toBeGreaterThan(0)
-        const { inPage, onScreen } = await picture.evaluate((picture) => {
-          const names = [...picture.querySelectorAll('text')].filter((text) => /^System /.test(text.textContent))
-          return { inPage: names.length, onScreen: names.filter((text) => (({ x, y }) => x > 0 && y > 0 && x < innerWidth && y < innerHeight)(text.getBoundingClientRect())).length }
-        })
-        expect(inPage).toBeLessThan(120)
-        expect(onScreen).toBeGreaterThan(0)
-      }
-      if (painted && !hasTouch) {
+      await expect.poll(drawn).toBeLessThan(afar / 3)
+      await expect.poll(() => picture.locator('text').count()).toBeGreaterThan(0)
+      const { inPage, onScreen } = await picture.evaluate((picture) => {
+        const names = [...picture.querySelectorAll('text')].filter((text) => /^System /.test(text.textContent))
+        return { inPage: names.length, onScreen: names.filter((text) => (({ x, y }) => x > 0 && y > 0 && x < innerWidth && y < innerHeight)(text.getBoundingClientRect())).length }
+      })
+      expect(inPage).toBeLessThan(120)
+      expect(onScreen).toBeGreaterThan(0)
+      if (!hasTouch) {
         // A magnifier stays as large as it was pressed, half a second of the page's clock too, and is
         // let go of; then it is 24 px of the screen again.
         await viewer.searchAndOpen(cardAt(5, 9))
@@ -552,7 +542,7 @@ for (const on of LOOKED_AT) {
             if (inSight) found[`${Math.round(start.x)} ${Math.floor(start.y / 240)}`] = { way: line.getAttribute('d')!, around: level < 80 || level > 200 }
           }
           return found
-        }, on.parts.path)
+        }, CANVAS.path)
       const allAround = async () => {
         const found = Object.values(await ways())
         return found.length > 3 && found.every(({ around }) => around)
@@ -562,7 +552,7 @@ for (const on of LOOKED_AT) {
       const first = await ways()
 
       // Moved on by three cards, to where more are, whichever end it opened at: those that come in sight are laid, and none that was drawn moves.
-      const zoom = await viewer.canvas.evaluate((canvas, path) => canvas.querySelector<SVGPathElement>(path)!.getScreenCTM()!.a, on.parts.path)
+      const zoom = await viewer.canvas.evaluate((canvas, path) => canvas.querySelector<SVGPathElement>(path)!.getScreenCTM()!.a, CANVAS.path)
       const starts = Object.keys(first).map((line) => Number(line.split(' ')[0]))
       // The lines looked at start from 260 to 5,060.
       const leftOfMiddle = Math.min(...starts) + Math.max(...starts) < 260 + 5060
@@ -583,8 +573,7 @@ for (const on of LOOKED_AT) {
 }
 
 for (const on of LOOKED_AT) {
-  const { painted } = on
-  test.describe(`on ${on.canvas}, what stands on it`, () => {
+  test.describe(`${on.where}, what stands on the canvas`, () => {
     test('J192 The minimap shows the whole diagram small, and moves the view', async ({ page, hasTouch, consoleErrors }) => {
       const viewer = await open(page, on, read)
       const minimap = viewer.canvas.getByRole('img', { name: 'Minimap' })
@@ -621,8 +610,6 @@ for (const on of LOOKED_AT) {
       // Dragged in, the part on the screen goes with the hand: the cards the other way, further than the hand.
       const before = await at()
       const [scale, by] = [1 / small, { x: 18, y: 6 }]
-      // Vue Flow's own minimap does not go with a finger.
-      const goes = painted || !hasTouch
       if (hasTouch) await viewer.fingerDragBy(minimap, by)
       else {
         await page.mouse.move(middle.x, middle.y)
@@ -630,11 +617,9 @@ for (const on of LOOKED_AT) {
         await page.mouse.move(middle.x + by.x, middle.y + by.y, { steps: 6 })
         await page.mouse.up()
       }
-      if (goes) {
-        await expect.poll(async () => (await at()).x - before.x).toBeLessThan(-by.x * scale * 0.5)
-        expect((await at()).y - before.y).toBeLessThan(-by.y * scale * 0.5)
-        expect((await at()).x - before.x).toBeGreaterThan(-by.x * scale * 1.2)
-      }
+      await expect.poll(async () => (await at()).x - before.x).toBeLessThan(-by.x * scale * 0.5)
+      expect((await at()).y - before.y).toBeLessThan(-by.y * scale * 0.5)
+      expect((await at()).x - before.x).toBeGreaterThan(-by.x * scale * 1.2)
       if (!hasTouch) {
         // No longer held, it stays.
         const left = await at()
@@ -718,15 +703,13 @@ for (const on of LOOKED_AT) {
         await expect(order).toHaveAttribute('aria-pressed', 'true')
         await page.keyboard.press('Tab')
         await expect(book).toBeFocused()
-        if (painted) {
-          // Out of sight, it comes to the middle with the focus, as a card does; on Vue Flow a card alone.
-          await viewer.canvas.hover({ position: { x: 600, y: 500 } })
-          await page.mouse.wheel(0, 3000)
-          await expect(cancel).not.toBeInViewport()
-          await page.keyboard.press('Tab')
-          await expect(cancel).toBeFocused()
-          await expectInSight(cancel)
-        }
+        // Out of sight, it comes to the middle with the focus, as a card does.
+        await viewer.canvas.hover({ position: { x: 600, y: 500 } })
+        await page.mouse.wheel(0, 3000)
+        await expect(cancel).not.toBeInViewport()
+        await page.keyboard.press('Tab')
+        await expect(cancel).toBeFocused()
+        await expectInSight(cancel)
       }
       expect(consoleErrors).toEqual([])
     })
@@ -770,7 +753,7 @@ for (const on of LOOKED_AT) {
       // What is pressed of a step are its words in the list beside the diagram.
       await expect(viewer.canvas.getByRole('button', { name: /Books the price/ })).toHaveCount(0)
       /** How strongly each step shows, the one that is on fully. */
-      const shown = () => (painted ? viewer.canvas.getByTestId('painting').locator('[data-of=message]') : steps).evaluateAll((all) => all.map((one) => Number(getComputedStyle(one).opacity)))
+      const shown = () => viewer.canvas.getByTestId('painting').locator('[data-of=message]').evaluateAll((all) => all.map((one) => Number(getComputedStyle(one).opacity)))
       const isOn = (at: number) => expect.poll(async () => (await shown()).map((opacity) => opacity === 1)).toEqual([0, 1, 2].map((step) => at < 0 || step === at))
       await isOn(-1)
       await page.getByRole('button', { name: 'Play flow' }).click()
@@ -809,10 +792,10 @@ for (const on of LOOKED_AT) {
       await (hasTouch ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y))
       await viewer.expectSelected(web, false)
       const chosen = viewer.canvas.getByTestId('painting').locator('[data-of=frameLine].is-chosen')
-      if (painted) await expect(chosen).toHaveCount(1)
+      await expect(chosen).toHaveCount(1)
       await (hasTouch ? billing.tap() : billing.click())
       await viewer.expectSelected(billing)
-      if (painted) await expect(chosen).toHaveCount(0)
+      await expect(chosen).toHaveCount(0)
     })
 
     test('J192 A note stuck on a box is read and its link followed, and a figure kept as drawn says that it is one', async ({ page, context, hasTouch, consoleErrors }) => {
@@ -835,11 +818,11 @@ for (const on of LOOKED_AT) {
       const [button, cloud] = [(await convert.boundingBox())!, (await viewer.element('Old cloud').boundingBox())!]
       expect(Math.abs(button.x + button.width / 2 - cloud.x - cloud.width / 2)).toBeLessThan(2)
       const zoom = await convert.evaluate((button) => button.getBoundingClientRect().width / (button as HTMLElement).offsetWidth)
-      expect(Math.abs((button.y - cloud.y - cloud.height) / zoom - 5), `As far under it on both canvases, at a zoom of ${zoom}`).toBeLessThan(0.3)
+      expect(Math.abs((button.y - cloud.y - cloud.height) / zoom - 5), `As far under it at a zoom of ${zoom}`).toBeLessThan(0.3)
       expect(consoleErrors).toEqual([])
     })
 
-    test('J192 What says something of a card or changes it stands as near to the card on both canvases', async ({ page, hasTouch, consoleErrors }) => {
+    test('J192 What says something of a card or changes it stands near to the card', async ({ page, hasTouch, consoleErrors }) => {
       const viewer = await open(page, on, signs)
       // Over its top edge, by its left corner.
       const badge = await viewer.withinItsCard(viewer.decisionBadge('Online Shop'))
@@ -867,7 +850,7 @@ for (const on of LOOKED_AT) {
       /** Whether the words are drawn by the block itself, which is what scrolls. */
       const drawn = () => code.evaluate((block) => getComputedStyle(block.querySelector('code')!).color !== 'rgba(0, 0, 0, 0)' && getComputedStyle(block).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(block.closest('.canvas-words') ?? block).opacity === '1')
       await expect(code).toBeVisible()
-      expect(await drawn()).toBe(!painted)
+      expect(await drawn()).toBe(false)
       await viewer.tabTo(code)
       expect((await viewer.focusRing()).ratio).toBeGreaterThanOrEqual(3)
       expect(await drawn()).toBe(true)
@@ -876,18 +859,16 @@ for (const on of LOOKED_AT) {
       await expect.poll(scrolled).toBeGreaterThan(50)
       // The block, not the canvas under it.
       expect(await viewer.element('Online Shop').boundingBox()).toEqual(at)
-      if (painted) {
-        // Left, it is the picture again, which begins at the start of the line.
-        await page.keyboard.press('Shift+Tab')
-        await expect.poll(scrolled).toBe(0)
-        expect(await drawn()).toBe(false)
-      }
+      // Left, it is the picture again, which begins at the start of the line.
+      await page.keyboard.press('Shift+Tab')
+      await expect.poll(scrolled).toBe(0)
+      expect(await drawn()).toBe(false)
     })
   })
 }
 
-for (const on of LOOKED_AT.filter((one) => one.painted)) {
-  test(`J192 What is painted takes the colours of the theme, and a card of a colour of its own stays light, on ${on.canvas}`, async ({ page }) => {
+for (const on of LOOKED_AT) {
+  test(`J192 What is painted takes the colours of the theme, and a card of a colour of its own stays light, ${on.where}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' })
     const viewer = await open(page, on, small)
     const look = (words: string) =>

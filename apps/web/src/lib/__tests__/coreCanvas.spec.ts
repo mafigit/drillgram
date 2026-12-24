@@ -77,6 +77,7 @@ describe("the core's canvas build", () => {
     await drawn()
     await Promise.all(started)
     const again = canvas.startCanvas()
+    await goesOn()
     await drawn()
     await again
     expect(asked).toHaveBeenCalledOnce()
@@ -104,15 +105,12 @@ describe("the core's canvas build", () => {
     process.off('unhandledRejection', unheard)
   })
 
-  // It is not in the offline copy: asked for without a network it would only be an error on the console.
-  it('waits for a network where there is none', async () => {
+  // The offline copy has it (vite.config.ts): a diagram is edited by it without a network too.
+  it('is asked for without a network too', async () => {
     online.mockReturnValue(false)
     const started = canvas.startCanvas()
     await goesOn()
     await drawn()
-    expect(asked).not.toHaveBeenCalled()
-    online.mockReturnValue(true)
-    window.dispatchEvent(new Event('online'))
     await started
     expect(asked).toHaveBeenCalledOnce()
     expect(canvas.canvasState.value).toBe('there')
@@ -164,8 +162,7 @@ describe("the core's canvas build", () => {
   })
 
   // Its part of the app comes after the editor, and its picture waits for the fonts of the page.
-  it('waits for the canvas that paints until its picture is there', async () => {
-    vi.stubEnv('VITE_DISPLAY_CANVAS', '1')
+  it('waits for the canvas until its picture is there', async () => {
     let isDrawn = () => {}
     const started = canvas.startCanvas(aLog(new Promise((resolve) => (isDrawn = resolve))))
     await goesOn()

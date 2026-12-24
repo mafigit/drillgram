@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const nothing = { unit: false, projects: [], specs: [] }
 const unit = { unit: true, projects: [], specs: [] }
 /** All that runs before a push: WebKit's and the tablet's journeys, the slowest, run whole on GitHub alone. */
-const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only', 'on-the-model', 'vue-flow'], specs: [] }
+const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only', 'on-the-model'], specs: [] }
 
 describe('what a change can turn red', () => {
   it('is nothing for no change, documents, the Apple apps, the chart and what only GitHub builds', () => {
@@ -56,7 +56,7 @@ describe('what a change can turn red', () => {
   })
 
   it('is every project with a server for the server', () => {
-    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone', 'on-the-model', 'vue-flow'], specs: [] })
+    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone', 'on-the-model'], specs: [] })
   })
 
   it('is everything for the app, the model, the engine, the check itself and a file no rule names', () => {

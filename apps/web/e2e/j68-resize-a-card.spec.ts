@@ -1,6 +1,5 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator } from '@playwright/test'
-import { PAINTED } from './support/asked.ts'
 
 // J68 Resize a card: docs/journeys.md#j68-resize-a-card
 
@@ -164,54 +163,50 @@ test('J68 A size the same as a card nearby shows while resizing', async ({ edito
   await expect(marks).toHaveCount(0)
 })
 
-test.describe('J68 the canvas that paints its diagram', () => {
-  test.skip(!PAINTED, 'Vue Flow resizes on through Escape, and needs no part of the core.')
+test('J68 Escape puts a card back that is being resized', async ({ page, editor, consoleErrors }) => {
+  await editor.open()
+  const notes = await editor.addElement('Box', 'Notes')
+  const before = await boxOf(notes)
+  const scale = before.width / 220
+  await editor.holdCorner('Notes', 'bottom-right', { x: 60, y: 40 }, scale)
+  await expect.poll(async () => Math.round((await boxOf(notes)).width / scale)).toBe(280)
+  // The outline goes with it, not only what is pressed of it.
+  await expect.poll(async () => Math.round((await (await editor.outlineOf(notes)).boundingBox())!.width / scale)).toBeGreaterThan(275)
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => Math.round((await boxOf(notes)).width / scale)).toBe(220)
+  await page.mouse.up()
+  await editor.openHistory()
+  await expect(editor.changes).toHaveCount(1)
+  expect(consoleErrors).toEqual([])
+})
 
-  test('J68 Escape puts a card back that is being resized', async ({ page, editor, consoleErrors }) => {
-    await editor.open()
-    const notes = await editor.addElement('Box', 'Notes')
-    const before = await boxOf(notes)
-    const scale = before.width / 220
-    await editor.holdCorner('Notes', 'bottom-right', { x: 60, y: 40 }, scale)
-    await expect.poll(async () => Math.round((await boxOf(notes)).width / scale)).toBe(280)
-    // The outline goes with it, not only what is pressed of it.
-    await expect.poll(async () => Math.round((await (await editor.outlineOf(notes)).boundingBox())!.width / scale)).toBeGreaterThan(275)
-    await page.keyboard.press('Escape')
-    await expect.poll(async () => Math.round((await boxOf(notes)).width / scale)).toBe(220)
+test('J68 The handles are there from the start; without the core\'s part a pull says why nothing is resized', async ({ page, editor }) => {
+  let fail!: () => void
+  const failing = new Promise<void>((resolve) => (fail = resolve))
+  await page.route('**/drillgram_canvas*.wasm', async (route) => {
+    await failing
+    await route.abort()
+  })
+  await editor.open()
+  const notes = await editor.addElement('Box', 'Notes')
+  const corner = notes.getByTestId('resize-bottom-right')
+  await notes.click()
+  await expect(corner).toBeVisible()
+  const before = await boxOf(notes)
+  const pull = async () => {
+    const at = await boxOf(corner)
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(at.x + 80, at.y + 60, { steps: 4 })
     await page.mouse.up()
-    await editor.openHistory()
-    await expect(editor.changes).toHaveCount(1)
-    expect(consoleErrors).toEqual([])
-  })
-
-  test('J68 The handles are there from the start; without the core\'s part a pull says why nothing is resized', async ({ page, editor }) => {
-    let fail!: () => void
-    const failing = new Promise<void>((resolve) => (fail = resolve))
-    await page.route('**/drillgram_canvas*.wasm', async (route) => {
-      await failing
-      await route.abort()
-    })
-    await editor.open()
-    const notes = await editor.addElement('Box', 'Notes')
-    const corner = notes.getByTestId('resize-bottom-right')
-    await notes.click()
-    await expect(corner).toBeVisible()
-    const before = await boxOf(notes)
-    const pull = async () => {
-      const at = await boxOf(corner)
-      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
-      await page.mouse.down()
-      await page.mouse.move(at.x + 80, at.y + 60, { steps: 4 })
-      await page.mouse.up()
-    }
+  }
+  await pull()
+  await expect(editor.errors).toContainText('Nothing can be resized just yet: a part of Drillgram is still loading.')
+  fail()
+  // Said once the core has failed: until then it is still loading.
+  await expect(async () => {
     await pull()
-    await expect(editor.errors).toContainText('Nothing can be resized just yet: a part of Drillgram is still loading.')
-    fail()
-    // Said once the core has failed: until then it is still loading.
-    await expect(async () => {
-      await pull()
-      await expect(editor.errors.last()).toContainText('Nothing can be resized: a part of Drillgram did not load.', { timeout: 1000 })
-    }).toPass()
-    expect((await boxOf(notes)).width).toBeCloseTo(before.width, 0)
-  })
+    await expect(editor.errors.last()).toContainText('Nothing can be resized: a part of Drillgram did not load.', { timeout: 1000 })
+  }).toPass()
+  expect((await boxOf(notes)).width).toBeCloseTo(before.width, 0)
 })

@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises'
 import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
-import { PAINTED } from './support/asked.ts'
 
 // J107 A UML sequence diagram: docs/journeys.md#j107-a-uml-sequence-diagram
 
@@ -275,50 +274,46 @@ test('J107 A reload onto a sequence diagram shows it as opening it from another 
   expect(consoleErrors).toEqual([])
 })
 
-test.describe('on the canvas that paints the diagram', () => {
-  test.skip(!PAINTED, 'Vue Flow keeps a message in the hand through Escape.')
+test('J107 A message goes with the hand; Escape puts it back, let go it is one change to undo, on a locked diagram it stays', async ({ page, editor, consoleErrors }) => {
+  await checkout(editor)
+  const messages = editor.interactionMessages
+  const first = messages.filter({ hasText: 'placeOrder()' })
+  const at = async (message = first) => (await box(editor.messageLabelOf(message))).y
+  const [was, next] = [await at(), await at(messages.filter({ hasText: 'new' }))]
+  await editor.openHistory()
+  const changes = await editor.changes.count()
+  await editor.takesHands()
+  const hold = async () => {
+    const label = await box(editor.messageLabelOf(first))
+    await page.mouse.move(label.x + label.width / 2, label.y + label.height / 2)
+    await page.mouse.down()
+    // Up and down only, whichever way the hand goes.
+    await page.mouse.move(label.x + label.width / 2 + 30, label.y + label.height / 2 + next - was, { steps: 4 })
+  }
+  await hold()
+  await expect.poll(async () => Math.abs((await at()) - next)).toBeLessThan(2)
+  const { x } = await box(editor.messageLabelOf(first))
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => Math.abs((await at()) - was)).toBeLessThan(1)
+  expect(Math.abs((await box(editor.messageLabelOf(first))).x - x)).toBeLessThan(1)
+  await page.mouse.up()
+  await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
+  await expect(first).toHaveAttribute('aria-pressed', 'false')
+  await expect(editor.changes).toHaveCount(changes)
 
-  test('J107 A message goes with the hand; Escape puts it back, let go it is one change to undo, on a locked diagram it stays', async ({ page, editor, consoleErrors }) => {
-    await checkout(editor)
-    const messages = editor.interactionMessages
-    const first = messages.filter({ hasText: 'placeOrder()' })
-    const at = async (message = first) => (await box(editor.messageLabelOf(message))).y
-    const [was, next] = [await at(), await at(messages.filter({ hasText: 'new' }))]
-    await editor.openHistory()
-    const changes = await editor.changes.count()
-    await editor.takesHands()
-    const hold = async () => {
-      const label = await box(editor.messageLabelOf(first))
-      await page.mouse.move(label.x + label.width / 2, label.y + label.height / 2)
-      await page.mouse.down()
-      // Up and down only, whichever way the hand goes.
-      await page.mouse.move(label.x + label.width / 2 + 30, label.y + label.height / 2 + next - was, { steps: 4 })
-    }
-    await hold()
-    await expect.poll(async () => Math.abs((await at()) - next)).toBeLessThan(2)
-    const { x } = await box(editor.messageLabelOf(first))
-    await page.keyboard.press('Escape')
-    await expect.poll(async () => Math.abs((await at()) - was)).toBeLessThan(1)
-    expect(Math.abs((await box(editor.messageLabelOf(first))).x - x)).toBeLessThan(1)
-    await page.mouse.up()
-    await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
-    await expect(first).toHaveAttribute('aria-pressed', 'false')
-    await expect(editor.changes).toHaveCount(changes)
+  await hold()
+  await expect.poll(async () => (await box(await editor.messageLineOf(first))).y).toBeGreaterThan(was + 5)
+  await page.mouse.up()
+  await expect(messages).toHaveText(['new', 'placeOrder()', 'confirmed', 'refused'])
+  await expect(editor.changes).toHaveCount(changes + 1)
+  await editor.undo()
+  await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
 
-    await hold()
-    await expect.poll(async () => (await box(await editor.messageLineOf(first))).y).toBeGreaterThan(was + 5)
-    await page.mouse.up()
-    await expect(messages).toHaveText(['new', 'placeOrder()', 'confirmed', 'refused'])
-    await expect(editor.changes).toHaveCount(changes + 1)
-    await editor.undo()
-    await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
-
-    await editor.toggleLock()
-    await hold()
-    await page.mouse.up()
-    await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
-    expect(consoleErrors).toEqual([])
-  })
+  await editor.toggleLock()
+  await hold()
+  await page.mouse.up()
+  await expect(messages).toHaveText(['placeOrder()', 'new', 'confirmed', 'refused'])
+  expect(consoleErrors).toEqual([])
 })
 
 const HEADS = ['Customer', 'Shop', 'Order']

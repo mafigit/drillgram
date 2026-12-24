@@ -6,7 +6,7 @@
 // build draws with it, and the core has it linked in.
 
 /** Every project of the journeys (apps/web/playwright.config.ts), in the order they run. */
-export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model', 'vue-flow'] as const
+export const PROJECTS = ['chromium', 'webkit', 'tablet', 'phone', 'browser-only', 'on-the-model'] as const
 export type Project = (typeof PROJECTS)[number]
 
 /**
@@ -66,7 +66,7 @@ const RULES: readonly Rule[] = [
   // WebAssembly in every browser: Chromium says it all.
   { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium'] },
   // The build without a server has none.
-  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model', 'vue-flow'] },
+  { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone', 'on-the-model'] },
 ]
 
 const EVERYTHING = { unit: true, projects: PROJECTS }

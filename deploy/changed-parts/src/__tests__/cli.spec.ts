@@ -60,7 +60,7 @@ describe('changed-parts', () => {
     mkdirSync(join(root, 'docs/old'), { recursive: true })
     renameSync(join(root, 'apps/web/src/main.ts'), join(root, 'docs/old/main.ts'))
     commit()
-    expect(ask().stdout).toBe('unit=1\nprojects=chromium phone browser-only on-the-model vue-flow\nspecs=\n')
+    expect(ask().stdout).toBe('unit=1\nprojects=chromium phone browser-only on-the-model\nspecs=\n')
   })
 
   it('runs no journey that was taken away', () => {

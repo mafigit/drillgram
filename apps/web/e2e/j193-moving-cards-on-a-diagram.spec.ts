@@ -1,10 +1,8 @@
 import { test, expect } from './fixtures.ts'
 import type { Locator, Page } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
-import { PAINTED } from './support/asked.ts'
 
 // J193 Moving cards on a diagram: docs/journeys.md#j193-moving-cards-on-a-diagram
-// The same on both canvases: the one that paints the view's picture (#119), and Vue Flow's, which a project of its own plays.
 
 type Box = { x: number; y: number; width: number; height: number }
 async function boxOf(thing: Locator): Promise<Box> {
@@ -137,7 +135,7 @@ test('J193 Several selected go together, the others stay; and one that is not se
   await editor.undo()
   await expect.poll(async () => [await from(editor, 'Customer'), await from(editor, 'Support Agent')]).toEqual([customer, agent])
 
-  // Vue Flow lays one rectangle over several selected cards: a press beside them lets go of them first.
+  // A press beside several selected cards lets go of them.
   await editor.clickCanvas()
   await expect(editor.selectedCards).toHaveCount(0)
   await editor.element('Support Agent').click()
@@ -261,59 +259,24 @@ test('J193 A locked diagram is dragged as a whole, by a card too', async ({ page
   expect(consoleErrors).toEqual([])
 })
 
-test.describe('on the canvas that paints the diagram', () => {
-  test.skip(!PAINTED, 'Vue Flow keeps a card in the hand through Escape, and needs no part of the core.')
+test('J193 Escape puts a card back that is in the hand, and nothing happened', async ({ page, editor, consoleErrors }) => {
+  await openBookshop(page, editor)
+  const was = await from(editor, 'Customer')
+  await editor.openHistory()
+  const changes = await editor.changes.count()
+  await editor.hold('Customer', { x: 100, y: 0 }, await editor.zoom())
+  await expect.poll(() => from(editor, 'Customer')).not.toEqual(was)
+  await page.keyboard.press('Escape')
+  await expect.poll(() => from(editor, 'Customer')).toEqual(was)
+  await expect(editor.canvas.getByTestId('drop-preview')).toHaveCount(0)
+  await page.mouse.up()
+  expect(await from(editor, 'Customer')).toEqual(was)
+  await expect(editor.changes).toHaveCount(changes)
+  expect(consoleErrors).toEqual([])
+})
 
-  test('J193 Escape puts a card back that is in the hand, and nothing happened', async ({ page, editor, consoleErrors }) => {
-    await openBookshop(page, editor)
-    const was = await from(editor, 'Customer')
-    await editor.openHistory()
-    const changes = await editor.changes.count()
-    await editor.hold('Customer', { x: 100, y: 0 }, await editor.zoom())
-    await expect.poll(() => from(editor, 'Customer')).not.toEqual(was)
-    await page.keyboard.press('Escape')
-    await expect.poll(() => from(editor, 'Customer')).toEqual(was)
-    await expect(editor.canvas.getByTestId('drop-preview')).toHaveCount(0)
-    await page.mouse.up()
-    expect(await from(editor, 'Customer')).toEqual(was)
-    await expect(editor.changes).toHaveCount(changes)
-    expect(consoleErrors).toEqual([])
-  })
-
-  for (const [where, least] of [['near', 50], ['far out', 25]] as const) {
-    test(`J193 All that is written on the diagram stands where it was first drawn as the core comes, and is drawn as wide as it was measured, ${where}`, async ({ page, editor, consoleErrors }) => {
-      let come!: () => void
-      const coming = new Promise<void>((resolve) => (come = resolve))
-      await page.route('**/drillgram_canvas*.wasm', async (route) => {
-        await coming
-        await route.continue()
-      })
-      await openBookshop(page, editor)
-      await editor.drillDown('Web Shop')
-      await stands(editor)
-      // Far out it says the names and what the lines say, larger and elsewhere (J9, J130); near all there is, the small print too.
-      expect(await editor.zoom()).toBeLessThan(0.7)
-      while (where === 'near' && (await editor.zoom()) < 0.9) {
-        const before = await editor.zoom()
-        await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
-        await expect.poll(() => editor.zoom()).toBeGreaterThan(before)
-      }
-      const first = await editor.writtenOnIt()
-      expect(first.length).toBeGreaterThan(least)
-      // Every name is there, whatever lines it is on.
-      const said = first.map(({ says }) => says).join(' ').replaceAll('- ', '')
-      for (const name of ['Customer', 'Recommendations', 'Customer Accounts', 'Order Management', 'Payments', 'Inventory', 'Single-Page App', 'Mobile App', 'Shop API', 'Product Database', 'Search Index', 'Basket Cache', 'Web Shop']) expect(said).toContain(name)
-      expect(first.filter(({ off }) => off > 0.1), 'Drawn wider or narrower than measured').toEqual([])
-      come()
-      await editor.takesHands()
-      // The core's picture is painted by now, or in the next frames.
-      await page.waitForFunction(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))
-      expect(await editor.writtenOnIt()).toEqual(first)
-      expect(consoleErrors).toEqual([])
-    })
-  }
-
-  test('J193 Before the core is there a card says that it cannot be moved yet; it does not jump as the core comes', async ({ page, editor, consoleErrors }) => {
+for (const [where, least] of [['near', 50], ['far out', 25]] as const) {
+  test(`J193 All that is written on the diagram stands where it was first drawn as the core comes, and is drawn as wide as it was measured, ${where}`, async ({ page, editor, consoleErrors }) => {
     let come!: () => void
     const coming = new Promise<void>((resolve) => (come = resolve))
     await page.route('**/drillgram_canvas*.wasm', async (route) => {
@@ -321,25 +284,56 @@ test.describe('on the canvas that paints the diagram', () => {
       await route.continue()
     })
     await openBookshop(page, editor)
-    // To select needs no core: neither a press nor a frame drawn around cards.
-    await editor.selectFrame(['Customer', 'Support Agent'])
-    await expect(editor.selectedCards).toHaveCount(2)
-    await expect(editor.errors).toHaveCount(0)
-    await editor.clickCanvas()
-    const was = await from(editor, 'Customer')
-    const grab = await boxOf(editor.element('Customer'))
-    const [x, y] = [grab.x + grab.width / 2, grab.y + grab.height / 2]
-    await page.mouse.move(x, y)
-    await page.mouse.down()
-    await page.mouse.move(x + 40, y, { steps: 5 })
-    await expect(editor.errors).toContainText('still loading')
+    await editor.drillDown('Web Shop')
+    await stands(editor)
+    // Far out it says the names and what the lines say, larger and elsewhere (J9, J130); near all there is, the small print too.
+    expect(await editor.zoom()).toBeLessThan(0.7)
+    while (where === 'near' && (await editor.zoom()) < 0.9) {
+      const before = await editor.zoom()
+      await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+      await expect.poll(() => editor.zoom()).toBeGreaterThan(before)
+    }
+    const first = await editor.writtenOnIt()
+    expect(first.length).toBeGreaterThan(least)
+    // Every name is there, whatever lines it is on.
+    const said = first.map(({ says }) => says).join(' ').replaceAll('- ', '')
+    for (const name of ['Customer', 'Recommendations', 'Customer Accounts', 'Order Management', 'Payments', 'Inventory', 'Single-Page App', 'Mobile App', 'Shop API', 'Product Database', 'Search Index', 'Basket Cache', 'Web Shop']) expect(said).toContain(name)
+    expect(first.filter(({ off }) => off > 0.1), 'Drawn wider or narrower than measured').toEqual([])
     come()
-    // In the hand it stays, or it goes on from where the hand is: no further than that moves from now on.
-    await page.mouse.move(x + 45, y, { steps: 5 })
-    expect(Math.abs((await from(editor, 'Customer')).x - was.x)).toBeLessThanOrEqual(5 / (await editor.zoom()) + 20)
-    await page.mouse.up()
-    await editor.move('Customer', { x: 100 * (await editor.zoom()), y: 0 })
-    await expect.poll(async () => (await from(editor, 'Customer')).x).toBeGreaterThan(was.x)
+    await editor.takesHands()
+    // The core's picture is painted by now, or in the next frames.
+    await page.waitForFunction(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))
+    expect(await editor.writtenOnIt()).toEqual(first)
     expect(consoleErrors).toEqual([])
   })
+}
+
+test('J193 Before the core is there a card says that it cannot be moved yet; it does not jump as the core comes', async ({ page, editor, consoleErrors }) => {
+  let come!: () => void
+  const coming = new Promise<void>((resolve) => (come = resolve))
+  await page.route('**/drillgram_canvas*.wasm', async (route) => {
+    await coming
+    await route.continue()
+  })
+  await openBookshop(page, editor)
+  // To select needs no core: neither a press nor a frame drawn around cards.
+  await editor.selectFrame(['Customer', 'Support Agent'])
+  await expect(editor.selectedCards).toHaveCount(2)
+  await expect(editor.errors).toHaveCount(0)
+  await editor.clickCanvas()
+  const was = await from(editor, 'Customer')
+  const grab = await boxOf(editor.element('Customer'))
+  const [x, y] = [grab.x + grab.width / 2, grab.y + grab.height / 2]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 40, y, { steps: 5 })
+  await expect(editor.errors).toContainText('still loading')
+  come()
+  // In the hand it stays, or it goes on from where the hand is: no further than that moves from now on.
+  await page.mouse.move(x + 45, y, { steps: 5 })
+  expect(Math.abs((await from(editor, 'Customer')).x - was.x)).toBeLessThanOrEqual(5 / (await editor.zoom()) + 20)
+  await page.mouse.up()
+  await editor.move('Customer', { x: 100 * (await editor.zoom()), y: 0 })
+  await expect.poll(async () => (await from(editor, 'Customer')).x).toBeGreaterThan(was.x)
+  expect(consoleErrors).toEqual([])
 })

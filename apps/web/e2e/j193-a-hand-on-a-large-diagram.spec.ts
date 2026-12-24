@@ -1,7 +1,6 @@
 import { test, expect } from './fixtures.ts'
 import type { Page } from '@playwright/test'
 import type { DiagramEditor } from './pages/editor.ts'
-import { PAINTED } from './support/asked.ts'
 import { cardAt, largeDiagram } from './support/largeDiagram.ts'
 import { frames, workOf } from './support/work.ts'
 
@@ -17,7 +16,6 @@ const LARGER = { rows: 20, columns: 24 }
 const LARGEST = { rows: 20, columns: 30 }
 const CARDS = LARGER.rows * LARGER.columns
 
-test.skip(!PAINTED, 'What is counted is the work of the canvas that paints.')
 test.skip(({ browserName }) => browserName !== 'chromium', "Counted by Chromium's own trace.")
 
 /** All cards stand: they come in pieces, one with each frame, and so many frames take a busy machine a while; what is waited for is each next piece. */

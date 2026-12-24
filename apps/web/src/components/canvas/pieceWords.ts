@@ -214,11 +214,15 @@ export function openSignOf({ items }: Piece): string | undefined {
   return undefined
 }
 
-/** The badge far out of a box with parts, where it is painted (scene/farCard.ts); near there is none. */
-export function badgeOf({ items }: Piece): Box | undefined {
+/** What opens a box far out, where it is painted (scene/farCard.ts): the badge of one with parts, else the chip of its kind on its corner; near there is neither. */
+export function openPlaceOf({ items }: Piece): { on: 'badge' | 'chip'; box: Box } | undefined {
   for (const item of items) {
-    const [round] = item.type === 'group' && item.part === 'open' ? item.items : []
-    if (round?.type === 'circle') return { x: round.cx - round.r, y: round.cy - round.r, width: 2 * round.r, height: 2 * round.r }
+    const [sign] = item.type === 'group' && item.part === 'open' ? item.items : []
+    if (sign?.type === 'circle') return { on: 'badge', box: { x: sign.cx - sign.r, y: sign.cy - sign.r, width: 2 * sign.r, height: 2 * sign.r } }
+    const [ground] = sign?.type === 'group' && sign.part === 'kind' ? sign.items : []
+    // With its edge, half of which is outside of the rectangle.
+    const edge = 0.5
+    if (ground?.type === 'rect') return { on: 'chip', box: { x: ground.x - edge, y: ground.y - edge, width: ground.width + 2 * edge, height: ground.height + 2 * edge } }
   }
   return undefined
 }

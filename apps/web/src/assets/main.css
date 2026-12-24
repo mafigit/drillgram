@@ -1042,14 +1042,18 @@ ul.canvas-words {
     background: color-mix(in oklab, var(--foreground) 8%, transparent);
   }
 
-  /* Far out one without parts opens where the chip of its kind is painted, on the corner (scene/farCard.ts). */
-  .is-far &.has-chip {
-    top: min(-7px / var(--zoom, 1), -10px);
-    left: min(-7px / var(--zoom, 1), -10px);
+  /* Far out on the chip on a card's corner (scene/farCard.ts), and as much of the card from its corner on as is pressed near. */
+  &.on-chip::after {
+    content: '';
+    position: absolute;
+    top: var(--card-y);
+    left: var(--card-x);
+    width: min(calc(24px / var(--zoom, 1)), 80px);
+    height: min(calc(24px / var(--zoom, 1)), 80px);
   }
 
   @media (pointer: coarse) {
-    &::after {
+    &:not(.on-chip)::after {
       content: '';
       position: absolute;
       /* To the edge of its card and no further: beside the card is the canvas, which a press moves. */

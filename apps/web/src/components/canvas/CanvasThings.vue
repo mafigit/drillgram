@@ -15,7 +15,7 @@ import LineHint from './LineHint.vue'
 import { GROUP_STYLE } from './groupStyles'
 import type { GroupStyleLook } from './groupStyles'
 import type { Handle, HandleOf } from './handles'
-import { badgeOf, hasPart, hintPlaceOf, openSignOf, placedAs, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
+import { hasPart, hintPlaceOf, openPlaceOf, openSignOf, placedAs, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
 import { smallOf } from './smallCards'
 import { CANVAS_ACTIONS } from './types'
 import type { ObjectNode } from './types'
@@ -62,8 +62,13 @@ const actions = inject(CANVAS_ACTIONS, undefined)
 
 const px = (value: number) => `${value}px`
 const boxed = ({ x, y, width, height }: Box, from = { x: 0, y: 0 }) => ({ left: px(x - from.x), top: px(y - from.y), width: px(width), height: px(height) })
-/** Over the middle of a badge, which is painted a little larger than the 24 px it is pressed on, but at the end of a step of the zoom. */
-const overBadge = (badge: Box | undefined, from: Box) => badge && { left: px(badge.x + badge.width / 2 - from.x), top: px(badge.y + badge.height / 2 - from.y), translate: '-50% -50%', borderRadius: '50%' }
+/** What opens a card far out: over the middle of its badge, which is painted a little larger than the 24 px it is pressed on, but at the end of a step of the zoom; or on its chip, and from the corner of the card on (main.css). */
+function overSign(sign: ReturnType<typeof openPlaceOf>, from: Box) {
+  if (!sign) return undefined
+  const { x, y, width, height } = sign.box
+  if (sign.on === 'chip') return { ...boxed(sign.box, from), '--card-x': px(from.x - x), '--card-y': px(from.y - y) }
+  return { left: px(x + width / 2 - from.x), top: px(y + height / 2 - from.y), translate: '-50% -50%', borderRadius: '50%' }
+}
 const dataOf = ({ data }: Piece) => Object.fromEntries(Object.entries(data ?? {}).map(([name, value]) => [`data-${name}`, value]))
 
 /** The pieces of some kinds that have a handle. */
@@ -242,9 +247,9 @@ function onOver(event: PointerEvent) {
         </template>
         <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :role="block.part === 'subject' ? 'img' : undefined" :aria-label="block.part === 'subject' ? `Subject ${block.said}` : undefined" :title="block.title ?? (block.whole && block.said)" :style="boxed(block.box, rect)">{{ block.part === 'title' && nodes.has(id) ? titleSaid(block.said, nodes.get(id)!.data) : block.said }}</p>
       </template>
-      <!-- Far out where its sign is painted: a badge under the name, however low that reaches. -->
+      <!-- Far out where its sign is painted: the chip on its corner, or a badge under the name, however low that reaches. -->
       <AsPainted v-if="opens !== undefined" v-slot="{ now }" :piece="piece" :far="far">
-        <button type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="{ 'is-in-bar': actions, 'has-parts': (nodes.get(id)?.data.parts ?? 0) > 0, 'has-chip': !nodes.get(id)?.data.parts && hasPart(piece.items, 'kind') }" :style="{ ...overBadge(badgeOf(now), rect) }" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
+        <button v-for="sign in [openPlaceOf(now)]" :key="0" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="[sign && `on-${sign.on}`, { 'is-in-bar': actions, 'has-parts': (nodes.get(id)?.data.parts ?? 0) > 0 }]" :style="{ ...overSign(sign, rect) }" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
       </AsPainted>
       <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
       <span v-if="nodes.has(id) && writing !== id" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
@@ -312,7 +317,7 @@ function onOver(event: PointerEvent) {
 <style>
 /* Far out a finger opens a card from the bar over it, once it is selected; with more room than its 24 px this would take the taps on the card's middle, to which WebKit adds some px of its own. */
 @media (pointer: coarse) {
-  .display-canvas.is-far .canvas-open.is-in-bar::after {
+  .display-canvas.is-far .canvas-open.is-in-bar:not(.on-chip)::after {
     inset: 0;
   }
 }

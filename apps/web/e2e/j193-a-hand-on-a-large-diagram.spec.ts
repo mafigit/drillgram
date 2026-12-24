@@ -83,6 +83,30 @@ for (const near of [true, false]) {
   })
 }
 
+test('J193 On a large diagram the bar over a card waits until the hand that draws a frame around several lets go', async ({ page, editor, consoleErrors }) => {
+  await openLarge(page, editor)
+  const [{ x, y }, zoom] = [await middleCard(editor), await editor.zoom()]
+  const bar = page.getByRole('toolbar', { name: 'Selected card' })
+  await page.keyboard.down('Shift')
+  // Up to a single card first, as each frame drawn by hand has one for a moment.
+  const alone = await workOf(page, async () => {
+    await page.mouse.move(x - 160 * zoom, y - 120 * zoom)
+    await page.mouse.down()
+    await page.mouse.move(x + 160 * zoom, y + 120 * zoom, { steps: 4 })
+  }, () => frames(page, 30))
+  await expect(editor.selectedCards).toHaveCount(1)
+  expect(alone.measured).toBe(0)
+  await expect(bar).toBeHidden()
+  await page.mouse.move(x + 480 * zoom, y + 120 * zoom, { steps: 4 })
+  await expect(editor.selectedCards).toHaveCount(2)
+  await page.mouse.move(x + 160 * zoom, y + 120 * zoom, { steps: 4 })
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
+  await expect(editor.selectedCards).toHaveCount(1)
+  await expect(bar).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
 test('J193 On a large diagram the cards of a view that is left go in one go, and those of the next come in pieces, what is in sight first', async ({ page, editor, consoleErrors }) => {
   await openLarge(page, editor)
   await zoomIn(page)

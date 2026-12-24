@@ -43,4 +43,9 @@ describe('the bar over a card', () => {
     expect(follow(frame(card(5), { placed: false }))).toBe('look')
     expect(follow(frame(card(5), { placed: false }))).toBe('look')
   })
+  it('gets its first place once no hand is on the canvas: a frame drawn around several cards has a single one for a moment', () => {
+    const follow = follower()
+    expect(new Set(during(follow, 100, frame(card(), { held: true, placed: false })))).toEqual(new Set(['wait']))
+    expect(follow(frame(card(), { placed: false }))).toBe('look')
+  })
 })

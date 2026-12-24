@@ -201,6 +201,10 @@ test('J118 Quizzes say why, a reload resumes at the first step not done, and a j
   await page.keyboard.press('Escape')
   await expect(picking).toHaveCount(0)
   await editor.lessonPress('Pick on the canvas')
+  // The box under the pointer is outlined: it is what a press answers with.
+  await editor.element('Ride Platform').hover()
+  await expect(editor.element('Ride Platform')).toHaveCSS('outline-style', 'solid')
+  await expect(editor.element('Rider')).toHaveCSS('outline-style', 'none')
   await editor.element('Ride Platform').click()
   await expect(feedback).toContainText('Not right')
   await expect(feedback).toContainText('Ride Platform is no person')

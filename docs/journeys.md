@@ -4319,7 +4319,7 @@ Every answer to a quiz says for each part whether it is right ("Right" or "Not r
 sign, never in colour alone) and why. A reload opens the course at the first step that is not
 done, here the fix step "Mend the line" ("Module 2 of 3 · Who uses it · Step 1 of 4"), whose faults
 (the line "uses") were put in place as it opened. Cards are sorted by dragging them into a
-group. "Pick on the canvas" says so over the canvas; a press on a box answers instead of
+group. "Pick on the canvas" says so over the canvas and outlines the box under the pointer; a press on a box answers instead of
 selecting or opening it, and ends the picking; Escape ends it too. The header opens the outline:
 the modules, each with a done mark, and "Jump to …", which says first that it replaces the
 diagram and that one undo brings it back; jumped, the diagram is the module's start and the
@@ -4684,6 +4684,7 @@ Test: `apps/web/e2e/j124-new-card-in-sight.spec.ts`
 2. Add the software system "Online Shop".
 3. Click the empty canvas, select "Customer" and add "Payments".
 4. In a fresh app add "Online Shop", open it and add the container "API".
+5. In a fresh app add "Customer", move the view until it is far off the canvas, and add "Online Shop".
 
 Expected: a card asked for nowhere in particular (from "Add shape", or by an agent that gives no
 place, J7) lands wholly in sight and under none of what floats over the canvas: the title, the
@@ -4691,7 +4692,7 @@ key, the toolbar, the zoom's buttons, the minimap. The first card of a diagram s
 middle of the canvas; the next beside the card that is selected, else the one added last,
 in its row on the right (320 px from card to card, as the diagram's own places) where that is
 free, else at the free place in sight nearest to it. A row stays a row: where its next place is
-free but past the edge of the canvas, the view goes to it and the card is marked for a moment.
+free but past the edge of the canvas, the view goes to it and the card is ringed for a moment.
 Inside a box its first part lands in sight too, the frame around it, and the frame keeps clear
 of the boxes around it. Where no place in sight is free, the view goes to the card (J41).
 

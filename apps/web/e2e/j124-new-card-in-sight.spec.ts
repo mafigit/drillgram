@@ -54,3 +54,23 @@ test('J124 Inside a box the first part lands in sight too, the frame around it',
   await expect.poll(() => editor.outOfSight([api, editor.boundary], over)).toEqual([])
   expect(consoleErrors).toEqual([])
 })
+
+test('J124 A new card the view has to go to is ringed for a moment, so that the eye finds it', async ({ editor, page, consoleErrors }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  // All there is lies far off the canvas.
+  await editor.pan({ x: 700, y: 0 })
+  await editor.pan({ x: 700, y: 0 })
+  await expect(editor.element('Customer')).not.toBeInViewport()
+
+  // Asked from before it comes: the ring is there for a moment.
+  const ringed = page.waitForFunction((name) => {
+    const names = (element?: Element | null) => element?.closest('[role]')?.getAttribute('aria-label') ?? ''
+    return document.getAnimations().some(({ effect }) => effect instanceof KeyframeEffect && names(effect.target).startsWith(name) && effect.getKeyframes().some((frame) => /\d/.test(String(frame.boxShadow ?? ''))))
+  }, 'Online Shop')
+  const shop = await editor.addElement('Software System', 'Online Shop')
+  await ringed
+  await expect(shop).toBeInViewport({ ratio: 1 })
+  expect(consoleErrors).toEqual([])
+})

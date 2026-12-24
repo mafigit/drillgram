@@ -5,11 +5,11 @@ import { PAINTED } from './asked.ts'
 import { DISPLAY_LIST, VUE_FLOW, type CanvasParts } from './canvas.ts'
 
 export const viewerPort = 4175
-export const viewerURL = `http://localhost:${viewerPort}`
+const viewerURL = `http://localhost:${viewerPort}`
 
 /** The same viewer built to paint the display list itself, without Vue Flow (`VITE_DISPLAY_CANVAS`, #105). */
 export const displayViewerPort = 4176
-export const displayViewerURL = `http://localhost:${displayViewerPort}`
+const displayViewerURL = `http://localhost:${displayViewerPort}`
 
 /** The viewer on each of the two canvases: a journey about looking at a diagram is played on both. */
 export const VIEWERS = [
@@ -17,5 +17,5 @@ export const VIEWERS = [
   { canvas: 'the display list', url: displayViewerURL, parts: DISPLAY_LIST, painted: true },
 ] as const
 
-/** Where a diagram is looked at (J192): in the viewer, and in the editor where a run is on the canvas that paints it. */
-export const LOOKED_AT: readonly { canvas: string; url?: string; parts: CanvasParts; painted: boolean }[] = PAINTED ? [{ canvas: 'the canvas of the editor', parts: DISPLAY_LIST, painted: true }] : VIEWERS
+/** Where a diagram is looked at (J192): in the viewer on both, and in the editor where a run is on the canvas that paints it. */
+export const LOOKED_AT: readonly { canvas: string; url?: string; parts: CanvasParts; painted: boolean }[] = PAINTED ? [{ canvas: 'the canvas of the editor', parts: DISPLAY_LIST, painted: true }, ...VIEWERS] : VIEWERS

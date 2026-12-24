@@ -5,7 +5,7 @@ import { cardAt, holdLines, largeDiagram } from './support/largeDiagram.ts'
 import { LOOKED_AT } from './support/viewer.ts'
 
 // J192 Looking around a diagram: docs/journeys.md#j192-looking-around-a-diagram
-// The same on both canvases: Vue Flow's, and the one that paints the view's picture (#105).
+// The same on both canvases: the one that paints the view's picture (#105), in the editor and in the viewer, and Vue Flow's.
 
 const small = JSON.stringify({
   format: 'drillgram-diagram',
@@ -885,28 +885,29 @@ for (const on of LOOKED_AT) {
   })
 }
 
-test('J192 What is painted takes the colours of the theme, and a card of a colour of its own stays light', async ({ page }) => {
-  const painted = LOOKED_AT.find((one) => one.painted)!
-  await page.emulateMedia({ colorScheme: 'light' })
-  const viewer = await open(page, painted, small)
-  const look = (words: string) =>
-    viewer.canvas
-      .getByTestId('painting')
-      .locator('g', { has: page.locator('text', { hasText: words }) })
-      .first()
-      .evaluate((card, words) => {
-        const text = [...card.querySelectorAll('text')].find((one) => one.textContent === words)!
-        const whole = [...document.querySelectorAll('[data-testid=painting] > g > g')].find((one) => one.contains(text))!
-        // Its ground is the first thing over its shadow, which is black in every theme.
-        const ground = [...whole.querySelectorAll('rect')].find((one) => !one.getAttribute('fill')!.includes('#000'))!
-        return { ink: getComputedStyle(text).fill, ground: getComputedStyle(ground).fill }
-      }, words)
-  await expect(viewer.canvas.getByText('Online Shop', { exact: true }).first()).toBeVisible()
-  const [shop, billing] = [await look('Online Shop'), await look('Billing')]
-  await page.emulateMedia({ colorScheme: 'dark' })
-  await page.reload()
-  await expect(viewer.canvas.getByText('Online Shop', { exact: true }).first()).toBeVisible()
-  await expect.poll(async () => (await look('Online Shop')).ground).not.toBe(shop.ground)
-  expect((await look('Online Shop')).ink).not.toBe(shop.ink)
-  expect(await look('Billing')).toEqual(billing)
-})
+for (const on of LOOKED_AT.filter((one) => one.painted)) {
+  test(`J192 What is painted takes the colours of the theme, and a card of a colour of its own stays light, on ${on.canvas}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    const viewer = await open(page, on, small)
+    const look = (words: string) =>
+      viewer.canvas
+        .getByTestId('painting')
+        .locator('g', { has: page.locator('text', { hasText: words }) })
+        .first()
+        .evaluate((card, words) => {
+          const text = [...card.querySelectorAll('text')].find((one) => one.textContent === words)!
+          const whole = [...document.querySelectorAll('[data-testid=painting] > g > g')].find((one) => one.contains(text))!
+          // Its ground is the first thing over its shadow, which is black in every theme.
+          const ground = [...whole.querySelectorAll('rect')].find((one) => !one.getAttribute('fill')!.includes('#000'))!
+          return { ink: getComputedStyle(text).fill, ground: getComputedStyle(ground).fill }
+        }, words)
+    await expect(viewer.canvas.getByText('Online Shop', { exact: true }).first()).toBeVisible()
+    const [shop, billing] = [await look('Online Shop'), await look('Billing')]
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.reload()
+    await expect(viewer.canvas.getByText('Online Shop', { exact: true }).first()).toBeVisible()
+    await expect.poll(async () => (await look('Online Shop')).ground).not.toBe(shop.ground)
+    expect((await look('Online Shop')).ink).not.toBe(shop.ink)
+    expect(await look('Billing')).toEqual(billing)
+  })
+}

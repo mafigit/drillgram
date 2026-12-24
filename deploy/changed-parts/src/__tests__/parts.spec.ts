@@ -2,13 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { ON_GITHUB, ON_THE_CANVAS, planFor, PROJECTS, UNCALLED } from '../parts.ts'
+import { ON_GITHUB, planFor, PROJECTS, UNCALLED } from '../parts.ts'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const nothing = { unit: false, projects: [], specs: [] }
 const unit = { unit: true, projects: [], specs: [] }
 /** All that runs before a push: WebKit's and the tablet's journeys, the slowest, run whole on GitHub alone. */
-const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only', 'on-the-model', 'canvas'], specs: [] }
+const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only', 'on-the-model', 'vue-flow'], specs: [] }
 
 describe('what a change can turn red', () => {
   it('is nothing for no change, documents, the Apple apps, the chart and what only GitHub builds', () => {
@@ -27,12 +27,8 @@ describe('what a change can turn red', () => {
     for (const file of ['apps/apple/core/Cargo.lock', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Palette.swift', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Theme.swift', 'apps/apple/DrillgramKit/Tests/DrillgramKitTests/PainterTests.swift']) expect(planFor([file]), file).toEqual(unit)
   })
 
-  it('is the canvas that paints its diagram for the parts of the core nobody else asks', () => {
-    for (const file of ['packages/core/src/session/edit.rs', 'packages/core/src/text/card.rs', 'packages/core/src/display/held.rs', 'packages/core/src/wasm/full.rs']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['canvas'], specs: [] })
-  })
-
-  it('is Chromium too for the core that runs beside the model in the journeys', () => {
-    for (const file of ['packages/core/src/boxes.rs', 'packages/core/src/wasm.rs', 'packages/core/js/index.ts', 'packages/core/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['chromium', 'canvas'], specs: [] })
+  it('is Chromium too for the core that runs beside the model in the journeys, and draws and moves what is on the canvas', () => {
+    for (const file of ['packages/core/src/session/edit.rs', 'packages/core/src/text/card.rs', 'packages/core/src/display/held.rs', 'packages/core/src/wasm/full.rs', 'packages/core/src/boxes.rs', 'packages/core/src/wasm.rs', 'packages/core/js/index.ts', 'packages/core/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['chromium'], specs: [] })
   })
 
   it('leaves the slowest projects whole to GitHub, which runs them on every push before it deploys', () => {
@@ -56,11 +52,11 @@ describe('what a change can turn red', () => {
       expect(jobs.filter((job) => job.part === part).map(({ share, of }) => `${share}/${of}`), part).toEqual(wanted)
     }
     // A job is cut off at 30 minutes, and these take longer in one.
-    for (const part of ['webkit', 'tablet', 'canvas-webkit', 'canvas-tablet']) expect(jobs.filter((job) => job.part === part).length, part).toBeGreaterThan(1)
+    for (const part of ['webkit', 'tablet']) expect(jobs.filter((job) => job.part === part).length, part).toBeGreaterThan(1)
   })
 
   it('is every project with a server for the server', () => {
-    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone', 'on-the-model', 'canvas'], specs: [] })
+    expect(planFor(['apps/server/cmd/drillgram/main.go'])).toEqual({ unit: true, projects: ['chromium', 'phone', 'on-the-model', 'vue-flow'], specs: [] })
   })
 
   it('is everything for the app, the model, the engine, the check itself and a file no rule names', () => {
@@ -68,7 +64,7 @@ describe('what a change can turn red', () => {
   })
 
   it('is the most any of the files asks for', () => {
-    expect(planFor(['docs/a.md', 'packages/core/src/session/mod.rs', 'packages/core/src/boxes.rs']).projects).toEqual(['chromium', 'canvas'])
+    expect(planFor(['docs/a.md', 'packages/core/src/session/mod.rs', 'packages/core/src/boxes.rs']).projects).toEqual(['chromium'])
     expect(planFor(['docs/a.md', 'packages/core/src/boxes.rs', 'apps/web/src/main.ts'])).toEqual(everything)
   })
 
@@ -76,7 +72,7 @@ describe('what a change can turn red', () => {
     const journeys = ['apps/web/e2e/j3-drill-down.spec.ts', 'apps/web/e2e/j1-open-the-app.spec.ts']
     const specs = ['j1-open-the-app.spec.ts', 'j3-drill-down.spec.ts']
     expect(planFor(journeys)).toEqual({ unit: true, projects: [], specs })
-    expect(planFor([...journeys, 'packages/core/src/boxes.rs'])).toEqual({ unit: true, projects: ['chromium', 'canvas'], specs })
+    expect(planFor([...journeys, 'packages/core/src/boxes.rs'])).toEqual({ unit: true, projects: ['chromium'], specs })
     expect(planFor([...journeys, 'apps/web/src/main.ts'])).toEqual({ ...everything, specs })
     expect(planFor(journeys, () => false)).toEqual(unit)
   })
@@ -90,10 +86,12 @@ describe('the parts of the core the journeys cannot see', () => {
       .filter((path) => name.test(path) && !path.includes('__tests__'))
       .map((path) => join(folder, path))
 
-  it('are used by no module of the rest but the boundary, wasm.rs', () => {
-    const folders = [...UNCALLED, ...ON_THE_CANVAS].join('|')
+  // The session has them for the tools an agent calls (constraints, imports, lessons), of which a hand on
+  // the canvas asks none: what the web app asks of the core is below.
+  it('are used by no module of the rest but the session and the boundary', () => {
+    const folders = UNCALLED.join('|')
     const uses = code('packages/core/src', /\.rs$/)
-      .filter((path) => !new RegExp(`src/(${folders})/`).test(path) && !/src\/(wasm|lib)\.rs$/.test(path))
+      .filter((path) => !new RegExp(`src/(${folders}|session|wasm)/`).test(path) && !/src\/(wasm|lib)\.rs$/.test(path))
       .filter((path) => new RegExp(`\\b(crate|super)::(\\{[^}]*\\b)?(${folders})\\b`).test(read(path)))
     expect(uses).toEqual([])
   })

@@ -49,7 +49,7 @@ describe('changed-parts', () => {
     write('packages/core/src/boxes.rs', 'new\n')
     write('ignored', 'not seen\n')
     const { stdout, stderr } = ask('main', join(root, 'docs'))
-    expect(stdout).toBe('unit=1\nprojects=chromium canvas\nspecs=j1-open.spec.ts\n')
+    expect(stdout).toBe('unit=1\nprojects=chromium\nspecs=j1-open.spec.ts\n')
     expect(stderr).toContain('  packages/core/src/boxes.rs\n')
     expect(stderr).not.toContain('ignored')
     write('docs/a.md', 'B\n')
@@ -60,7 +60,7 @@ describe('changed-parts', () => {
     mkdirSync(join(root, 'docs/old'), { recursive: true })
     renameSync(join(root, 'apps/web/src/main.ts'), join(root, 'docs/old/main.ts'))
     commit()
-    expect(ask().stdout).toBe('unit=1\nprojects=chromium phone browser-only on-the-model canvas\nspecs=\n')
+    expect(ask().stdout).toBe('unit=1\nprojects=chromium phone browser-only on-the-model vue-flow\nspecs=\n')
   })
 
   it('runs no journey that was taken away', () => {

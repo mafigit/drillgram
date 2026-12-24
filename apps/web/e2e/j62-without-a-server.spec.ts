@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import { DiagramEditor } from './pages/editor.ts'
 import { Home } from './pages/home.ts'
+import { PAINTED } from './support/asked.ts'
 
 // The site works offline through its service worker (blocked in the other journeys,
 // playwright.config.ts).
@@ -109,8 +110,9 @@ test('J62 The site says who runs it and what happens to data', async ({ page, co
   // The way from the app is short: the same link is one press away again.
   await editor.aboutSite()
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy.html')
-  // The libraries the app is built on are credited here, the canvas's (Vue Flow) by name.
-  await expect(page.getByRole('dialog', { name: 'About this site' })).toContainText('Vue Flow')
+  // The libraries the app is built on are credited here, the canvas's (Vue Flow) by name where the build has it.
+  const about = page.getByRole('dialog', { name: 'About this site' })
+  await (PAINTED ? expect(about).not.toContainText('Vue Flow') : expect(about).toContainText('Vue Flow'))
   await expect(page.getByRole('link', { name: 'Third-party notices' })).toHaveAttribute('href', '/THIRD-PARTY-NOTICES.txt')
   expect(consoleErrors).toEqual([])
 
@@ -119,7 +121,8 @@ test('J62 The site says who runs it and what happens to data', async ({ page, co
   await editor.waitForServiceWorker()
   // The notices are a file of the site too, not an address the app answers.
   await page.goto('/THIRD-PARTY-NOTICES.txt')
-  await expect(page.locator('body')).toContainText('@xyflow/vue')
+  await expect(page.locator('body')).toContainText('reka-ui')
+  await (PAINTED ? expect(page.locator('body')).not.toContainText('@xyflow/') : expect(page.locator('body')).toContainText('@xyflow/vue'))
   // The layout engine is compiled: the crates in it are named as well.
   await expect(page.locator('body')).toContainText(/serde_json \d+\.\d+\.\d+ \(MIT OR Apache-2\.0\)/)
   await context.setOffline(true)

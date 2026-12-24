@@ -4,7 +4,7 @@ import type { DiagramEditor } from './pages/editor.ts'
 import { PAINTED } from './support/asked.ts'
 
 // J193 Moving cards on a diagram: docs/journeys.md#j193-moving-cards-on-a-diagram
-// The same on both canvases: Vue Flow's, and, in the project `canvas`, the one that paints the view's picture (#119).
+// The same on both canvases: the one that paints the view's picture (#119), and Vue Flow's, which a project of its own plays.
 
 type Box = { x: number; y: number; width: number; height: number }
 async function boxOf(thing: Locator): Promise<Box> {

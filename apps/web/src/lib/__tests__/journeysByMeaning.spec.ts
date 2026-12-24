@@ -17,6 +17,11 @@ const EXCEPTIONS = [
     line: "await expect(page.locator('.vue-flow')).toHaveCount(painted ? 0 : 1)",
     why: 'The journey is played on both canvases of the viewer, and asks once whether it is on the one it means to be on.',
   },
+  {
+    file: 'support/asked.ts',
+    line: "export const ON_VUE_FLOW = 'vue-flow'",
+    why: 'The name of the project that plays on it, not a part of it.',
+  },
 ]
 
 /** The classes and ids the canvases are made of; and the attributes that are parts of their own, by which nothing else asks. */

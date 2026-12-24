@@ -1879,7 +1879,10 @@ Project started 2026-11-03.
   The cards move there in one change (`viewArranged`, one undo step); the arrangement keeps
   its top-left corner where the cards' was. A card with many connections may come back taller
   (from five on one side also wider): only that card grows, and the view stores its size
-  (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. People
+  (`View.sizes`). If no seed keeps the cards apart, nothing moves and the editor says so. The
+  engine moves cards by whole pixels, so it is given sizes with other fractions than a half (cards
+  of an imported drawing) up to the next half pixel, else it refuses about one in four such
+  diagrams; the cards keep their own size (`onHalfPixels`, session/arrange.ts). People
   are laid out as every other box, next to what they use (J126; a row of people on top, from
   2026-12-05, gave their lines the longest ways and was dropped on 2026-12-11). Shift+A arranges too; A alone does not (WCAG 2.1.4). Undo,
   redo and Arrange say what they changed in a note under Undo and Redo, in the history's

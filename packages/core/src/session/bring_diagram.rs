@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
-use super::blocks::{Card, Link, clear_of_cards, greatest, least, place_block};
+use super::blocks::{Card, Laid, Link, clear_of_cards, greatest, least, place_block};
 use super::{Fault, Session, refused};
 use crate::boxes::{CARD, CARD_GAP, STICKY_NOTE, card_size};
 use crate::frames::Rect;
@@ -320,7 +320,13 @@ pub(super) fn in_the_grid(i: usize) -> Point {
 
 /// Cards arranged by the layout engine, four in a row where it refuses: the file still comes in.
 pub(super) fn by_the_engine(cards: Vec<Card>, links: &[Link]) -> Result<Vec<Card>, Fault> {
-    match super::arrange::engine_arrange(&cards, links, false) {
+    let laid = super::arrange::engine_arrange(&cards, links, false);
+    or_in_the_grid(laid, cards)
+}
+
+/// The cards as they are laid out, and where the engine refused them four in a row.
+fn or_in_the_grid(laid: Laid<Vec<Card>>, cards: Vec<Card>) -> Result<Vec<Card>, Fault> {
+    match laid {
         Ok(laid) => Ok(laid),
         Err(Failed::Beyond(why)) => Err(Fault::Unported(why)),
         Err(Failed::Said(_)) => Ok((cards.into_iter().enumerate())
@@ -562,10 +568,9 @@ fn bring_interaction(session: &mut Session, at: &str, diagram: Value) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use super::super::arrange::engine_arrange;
     use super::*;
 
-    /// The engine is not known to refuse cards of whole sizes, which most are: so it is asked here.
+    /// The engine is not known to refuse cards of the sizes it is asked with: so its answer is given here.
     #[test]
     fn cards_the_engine_refuses_stand_four_in_a_row() {
         let card = |id: &str, width: f64, height: f64| Card {
@@ -583,19 +588,16 @@ mod tests {
             label: None,
         };
         let links = [link("a", "c")];
-        assert!(matches!(
-            engine_arrange(&cards, &links, false),
-            Err(Failed::Said(why)) if why == "no seed keeps every two cards 20 apart"
-        ));
-        let places = |cards: Vec<Card>| -> Vec<(String, f64, f64, f64)> {
-            (by_the_engine(cards, &links)
+        let refused = Failed::Said("no seed keeps every two cards 20 apart".into());
+        let places = |refused: Failed, cards: Vec<Card>| -> Vec<(String, f64, f64, f64)> {
+            (or_in_the_grid(Err(refused), cards)
                 .unwrap_or_else(|_| panic!("placed"))
                 .into_iter())
             .map(|card| (card.id, card.at.x, card.at.y, card.at.height))
             .collect()
         };
         assert_eq!(
-            places(cards.clone()),
+            places(refused, cards.clone()),
             [
                 ("a".to_string(), 0.0, 0.0, 234.8),
                 ("b".to_string(), 320.0, 0.0, 141.7),

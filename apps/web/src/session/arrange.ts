@@ -61,6 +61,26 @@ export interface ArrangeContext {
 }
 
 /**
+ * The engine asked with every card as large as the next half pixel, and what it answers with each as
+ * large as it was, where the engine made it no larger. It moves cards by whole pixels: two whose
+ * sizes have other fractions than a half (a drawing's cards keep theirs, J180) can end nearer than
+ * the gap it keeps, by less than a pixel, and it then finds no layout. A size that is on a half
+ * already is asked as it is.
+ */
+function onHalfPixels(arrange: ArrangeContext['arrange']): ArrangeContext['arrange'] {
+  const up = (length: number) => Math.ceil(length * 2) / 2
+  return async (request, signal) => {
+    const answer = await arrange({ ...request, cards: request.cards.map((card) => ({ ...card, width: up(card.width), height: up(card.height) })) }, signal)
+    const were = new Map(request.cards.map((card) => [card.id, card]))
+    const cards = answer.cards.map((card) => {
+      const was = were.get(card.id) ?? card
+      return { ...card, width: card.width === up(was.width) ? was.width : card.width, height: card.height === up(was.height) ? was.height : card.height }
+    })
+    return { ...answer, cards }
+  }
+}
+
+/**
  * The connections around the frame, with the frame as one card: its own, and those of cards
  * inside with cards outside, which run to the frame at this level. For "Arrange" and for a card
  * dropped outside the frame.
@@ -328,7 +348,8 @@ export type Arranged = { event: WorkspaceEvent; chosen: number } | { noPlace: tr
  * with "Arrange selection"); `shortPaths` asks for short lines before TALA's levels and rows (J131).
  * Throws what the engine throws.
  */
-export async function arrangedView(ctx: ArrangeContext, { selection, shortPaths }: { selection?: readonly string[]; shortPaths: boolean }): Promise<Arranged> {
+export async function arrangedView(asked: ArrangeContext, { selection, shortPaths }: { selection?: readonly string[]; shortPaths: boolean }): Promise<Arranged> {
+  const ctx = { ...asked, arrange: onHalfPixels(asked.arrange) }
   const { opened } = ctx
   const { workspace, view } = opened
   const framed = framedOf(workspace, view.id)

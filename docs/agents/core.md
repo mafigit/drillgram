@@ -1846,7 +1846,9 @@ boundary each kept around what they hold, lanes, notes beside their cards, ports
 laid again with clear labels. It is one change in the history. `short_paths` left out is what the
 user chose in the editor, which only the client knows: `{wants: [{want: "shortPaths"}]}`, asked
 after every refusal and before the engine runs. The widths of all labels are asked before it runs,
-too.
+too. Both give the engine each size up to the next half pixel and the cards their own back
+(`engine_arrange`, there `onHalfPixels`): it moves cards by whole pixels, and refused about one in four
+diagrams of cards as large as an imported drawing has them.
 
 - **`{unported}`** are the bounds above, and several frames side by side that the engine refuses in
   different words, where the reference tells whichever answered first.

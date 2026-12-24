@@ -73,23 +73,48 @@ fn with_room(boxes: &[Rect], [side, top, bottom]: [f64; 3]) -> Rect {
     }
 }
 
-/// The engine's arrange, asked for cards and the lines between them, in this order.
+/// A length up to the next half pixel. The engine moves cards by whole pixels: two whose sizes have
+/// other fractions can end nearer than the gap it keeps, and it then finds no layout.
+fn up_to_half(length: f64) -> f64 {
+    (length * 2.0).ceil() / 2.0
+}
+
+/// The engine's arrange, asked for cards and the lines between them, in this order: each card as
+/// large as the next half pixel, and as large as it was in the answer, where the engine made it no
+/// larger.
 pub(super) fn engine_arrange(cards: &[Card], links: &[Link], short: bool) -> Laid<Vec<Card>> {
     let asked = ArrangeRequest {
-        cards: cards.iter().map(|c| engine_card(&c.id, &c.at)).collect(),
+        cards: (cards.iter())
+            .map(|c| {
+                let (width, height) = (up_to_half(c.at.width), up_to_half(c.at.height));
+                engine_card(
+                    &c.id,
+                    &Rect {
+                        width,
+                        height,
+                        ..c.at
+                    },
+                )
+            })
+            .collect(),
         connections: links.iter().map(connection).collect(),
         short_paths: short,
     };
     let answer = layout::arrange(asked)?;
+    let were: HashMap<&str, &Rect> = cards.iter().map(|c| (c.id.as_str(), &c.at)).collect();
+    let own = |now: f64, was: Option<f64>| was.filter(|was| up_to_half(*was) == now).unwrap_or(now);
     Ok((answer.cards.into_iter())
-        .map(|card| Card {
-            id: card.id,
-            at: Rect {
-                x: card.x,
-                y: card.y,
-                width: card.width,
-                height: card.height,
-            },
+        .map(|card| {
+            let was = were.get(card.id.as_str());
+            Card {
+                at: Rect {
+                    x: card.x,
+                    y: card.y,
+                    width: own(card.width, was.map(|at| at.width)),
+                    height: own(card.height, was.map(|at| at.height)),
+                },
+                id: card.id,
+            }
         })
         .collect())
 }

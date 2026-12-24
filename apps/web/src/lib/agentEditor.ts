@@ -81,6 +81,7 @@ import type { SysmlFile } from '@drillgram/model/sysml-text'
 const PROFILE_HINTS: readonly string[] = ['uml.stereotype-metaclass', 'uml.tagged-value', 'uml.profile-applied']
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import type { IconCatalogue } from '../composables/useIconCatalogue'
+import { orGivenUp } from './givenUp'
 import { iconPick } from './iconPick'
 import { GROUP_STYLE } from '../components/canvas/groupStyles'
 import { fileName, isTextFormat, pngOfSvg, svgOf, textOf, toBase64 } from '../export/download'
@@ -147,16 +148,6 @@ export interface AgentEditor {
   tutorials?: Pick<TutorialTab, 'lesson' | 'workspace'>
   /** The custom icon sets of the workspace and its libraries (#104): what search_icons finds and set_box_icons brings in. */
   icons?: Pick<IconCatalogue, 'sets' | 'refresh' | 'picture' | 'details'>
-}
-
-/** What is waited for, or the end of the waiting once the call is given up: the agent's next call waits for this one. */
-function orGivenUp<T>(waited: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const giveUp = () => reject(signal.reason as Error)
-    if (signal.aborted) return giveUp()
-    signal.addEventListener('abort', giveUp, { once: true })
-    waited.then(resolve, reject).finally(() => signal.removeEventListener('abort', giveUp))
-  })
 }
 
 export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal: AbortSignal): Promise<Record<string, unknown>> {
@@ -1225,6 +1216,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
         return { file_name, format, text: await writeSysmlInBackground(sysmlDiagramOfView(workspace, viewId)) }
       }
       // A picture and XMI's layout show how the lines run, which takes seconds to work out on a large diagram.
+      // Not longer than the call is waited for: the agent's next one waits for this one.
       if ((!isTextFormat(format) || format === 'xmi') && editor.linesLaid && !(await orGivenUp(editor.linesLaid(), signal))) {
         throw new Error('Another view was opened while the lines of this one were being laid. Export it again.')
       }

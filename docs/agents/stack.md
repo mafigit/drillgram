@@ -38,7 +38,7 @@
 - **Layout engine:** `packages/layout` (`tidy-layout`), Rust compiled to WebAssembly, a port of
   TALA under MPL-2.0. Rules: [layout-engine.md](layout-engine.md).
   "Arrange" runs in a web worker (`apps/web/src/workers/arrange.worker.ts`), so the page stays
-  live; the quick calls (`snap`, `route`) stay on the main thread.
+  live and an Arrange can be stopped; the quick calls (`snap`, `route`) stay on the main thread.
 - **Core:** `packages/core` (`@drillgram/core`), the workspace and its change log in Rust,
   compiled to WebAssembly, checked against `packages/model`; the app opens workspaces on it. Rules:
   [core.md](core.md).

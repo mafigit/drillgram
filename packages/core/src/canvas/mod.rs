@@ -171,6 +171,7 @@ impl Said {
             commenting: self.yes("commenting")?,
             playing: self.maybe("playing")?,
             form: self.maybe("form")?,
+            arranging: self.yes("arranging")?,
             corner: self.yes("corner")?,
             up: self.yes("up")?,
             comments: self.yes("comments")?,

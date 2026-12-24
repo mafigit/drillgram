@@ -43,7 +43,7 @@ export interface Platform {
   /** The layout engine, once it has loaded. */
   engine: () => LayoutEngine | undefined
   /** The engine's arrange, off the page's thread where there is one; none: the engine's own, here. */
-  arrange?: (request: ArrangeRequest) => Promise<ArrangeResponse>
+  arrange?: (request: ArrangeRequest, signal?: AbortSignal) => Promise<ArrangeResponse>
   /** Short lines before TALA's levels and rows when Arrange is not told (J131): the person's choice in the menu. */
   shortPaths?: () => boolean
   /** The routes the engine laid for the open view's lines and its lines to the frame; none: lines with one bend. */

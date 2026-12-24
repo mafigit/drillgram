@@ -1835,6 +1835,17 @@ Project started 2026-11-03.
   call of the press (groups, frames, enclosures): the drawing with the shortest lines, of TALA's
   and five without its levels and rows (docs/agents/layout-engine.md). Some three times the
   work. `arrange_diagram`'s `short_paths` overrides the tick for an agent. Import keeps TALA's.
+- Stop arranging (J32, 2026-12-24): the engine takes minutes for a large diagram, so an Arrange has a
+  way out: a second press on the button or Escape. The engine works a request in one go and hears
+  nothing meanwhile, so `arrangeThrough` (`useLayoutEngine.ts`) ends its worker once a request's
+  `signal` is aborted and starts a new one with the next request; what else waited in it (an import)
+  is asked again. A worker that breaks is replaced the same way. Each is given the page's copy of the
+  engine's file, as `route.worker.ts` is, and fetches none: a request made before the page has the
+  engine (an import of SysML) waits for it, and is refused where it did not load
+  (`arrangeInBackground`). The signal goes through every stage (`ArrangeContext.signal`), so a stage
+  given up is not taken for one the engine failed at. Leaving the workspace ends it too, and so does
+  an agent's call or import that is given up: before, the tab answered none of the agent's next
+  calls until the engine was done.
 - Lock (J66, 2026-11-26): "Lock" in the top bar's "More" makes the editor look-only for that workspace,
   kept in the browser (`drillgram.locked.<workspace or room>`, `useLock`). The controls that
   change anything are disabled or gone, and the editor's own `dispatch` does nothing while

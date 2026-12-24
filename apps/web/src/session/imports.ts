@@ -53,7 +53,7 @@ export interface Importing {
   cardFits?: (card: CardText, size: Size) => boolean
   labelSize: LabelSize
   engine: () => LayoutEngine | undefined
-  arrange: (request: ArrangeRequest) => Promise<ArrangeResponse>
+  arrange: (request: ArrangeRequest, signal?: AbortSignal) => Promise<ArrangeResponse>
   readers: Readers
   /** The cards that came onto the open view, for a screen to show them. */
   shown?: (ids: string[]) => void
@@ -151,9 +151,10 @@ export async function bringDiagram(
           .map((line) => ({ ...line, from: boxOfPort.get(line.from) ?? line.from, to: boxOfPort.get(line.to) ?? line.to }))
           .filter((line, index, all) => inFile.has(line.from) && inFile.has(line.to) && line.from !== line.to && all.findIndex((one) => one.from === line.from && one.to === line.to) === index)
           .map((line) => ({ from: line.from, to: line.to, label: line.label ? at.labelSize(line.label) : undefined })),
-      })
+      }, signal)
       laid = answer.cards.map((card) => ({ ...card, ...CARD }))
     } catch (error) {
+      signal?.throwIfAborted()
       // The grid then: the diagram still comes in.
       console.warn('The layout engine could not lay out the imported diagram:', error)
     }
@@ -331,8 +332,9 @@ export async function bringSysml(at: Importing, text: string | readonly SysmlFil
   const sizeOf = (element: Diagram['elements'][number]) => rooms.get(element.id) ?? CARD
   const arrange: SysmlArrange = async (cards, lines) => {
     try {
-      return (await at.arrange({ cards, connections: lines })).cards
+      return (await at.arrange({ cards, connections: lines }, signal)).cards
     } catch (error) {
+      signal?.throwIfAborted()
       // A grid then: the file still comes in.
       console.warn('The layout engine could not lay out the imported SysML:', error)
       return cards.map((card, i) => ({ ...card, x: (i % 4) * (CARD.width + 100), y: Math.floor(i / 4) * (CARD.height + 60) }))

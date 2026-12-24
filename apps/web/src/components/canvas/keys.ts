@@ -47,6 +47,8 @@ export interface KeyScene {
   playing?: number
   /** The form that is open: a line's label, a card's, a new card's. */
   form?: 'label' | 'card' | 'adding'
+  /** The layout engine works on an Arrange. */
+  arranging?: boolean
   /** A panel is open in the top right corner. */
   corner?: boolean
   /** There is a level above the open view. */
@@ -68,7 +70,7 @@ export type KeyDeed =
   /** The label typed before its form came: let go, done, a letter less, a letter more. */
   | { do: 'leaveAhead' | 'commitAhead' | 'shortenAhead' }
   | { do: 'typeAhead'; text: string }
-  | { do: 'search' | 'goUp' | 'comment' | 'undo' | 'redo' | 'duplicate' | 'group' | 'whyNoGroup' | 'arrange' | 'addShape' }
+  | { do: 'search' | 'goUp' | 'comment' | 'undo' | 'redo' | 'duplicate' | 'group' | 'whyNoGroup' | 'arrange' | 'stopArranging' | 'addShape' }
   /** The flow goes to this step, or stops. */
   | { do: 'play'; to?: number }
   | { do: 'editLine' | 'deleteLine'; line: string }
@@ -119,10 +121,12 @@ export function keyPressed(press: KeyPress, place: KeyPlace, scene: KeyScene): K
     const by = FLOW_STEPS[key]
     if (by !== undefined) return taken({ do: 'play', to: scene.playing + by })
   }
-  // Escape closes the form that is open, wherever the cursor went (J127), then the panel in the
-  // top right corner, as its button does; a dialog or menu keeps its own.
+  // Escape closes the form that is open, wherever the cursor went (J127), then stops an Arrange
+  // under way (J32), then closes the panel in the top right corner, as its button does; a dialog or
+  // menu keeps its own.
   if (key === 'Escape' && !place.dialog) {
     if (scene.form) return passed({ do: ({ label: 'closeLabel', card: 'closeCard', adding: 'stopAdding' } as const)[scene.form] })
+    if (scene.arranging) return taken({ do: 'stopArranging' })
     if (scene.corner) return passed({ do: 'closeCorner' })
   }
   // On the line with the focus (J37): Enter opens its form, Delete deletes it. The line itself, not its marker of hints.

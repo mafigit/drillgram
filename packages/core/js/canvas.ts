@@ -220,6 +220,8 @@ export interface KeyOpen {
   icons?: boolean
   playing?: number
   form?: 'label' | 'card' | 'adding'
+  /** The layout engine works on an Arrange. */
+  arranging?: boolean
   corner?: boolean
   comments?: boolean
   /** A comment waits for its place, or one is open. */
@@ -237,7 +239,7 @@ export interface KeyBefore extends KeyOpen {
 export type KeyDoes =
   | { do: 'stopPicking' | 'closeIcons' | 'leaveComment' | 'closeLabel' | 'closeCard' | 'stopAdding' | 'closeCorner' | 'leaveAhead' | 'commitAhead' | 'shortenAhead' }
   | { do: 'typeAhead'; text: string }
-  | { do: 'search' | 'goUp' | 'comment' | 'undo' | 'redo' | 'duplicate' | 'group' | 'whyNoGroup' | 'arrange' | 'addShape' | 'deleteItem' | 'deleteSelection' }
+  | { do: 'search' | 'goUp' | 'comment' | 'undo' | 'redo' | 'duplicate' | 'group' | 'whyNoGroup' | 'arrange' | 'stopArranging' | 'addShape' | 'deleteItem' | 'deleteSelection' }
   | { do: 'play'; to?: number }
   | { do: 'editLine' | 'deleteLine'; line: string }
   | { do: 'openCard'; card: string }

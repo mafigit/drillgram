@@ -14,7 +14,7 @@ import type { Opened } from './places'
 import { inPlaceReaders } from './readers'
 
 /** The engine's arrange of a platform: off the page's thread where it has one, else in place. */
-export function arrangeOf(platform: Platform): (request: ArrangeRequest) => Promise<ArrangeResponse> {
+export function arrangeOf(platform: Platform): (request: ArrangeRequest, signal?: AbortSignal) => Promise<ArrangeResponse> {
   return (
     platform.arrange ??
     (async (request) => {
@@ -87,6 +87,7 @@ export function sessionEditor(session: Session, platform: Platform): AgentEditor
           labelSize: platform.labelSize,
           engine,
           arrange: arrangeOf(platform),
+          signal,
         },
         { selection: boxIds, shortPaths: shortPaths ?? platform.shortPaths?.() ?? false },
       )

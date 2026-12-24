@@ -44,6 +44,8 @@ pub struct Before {
     pub commenting: bool,
     pub playing: Option<i64>,
     pub form: Option<Form>,
+    /// The layout engine works on an Arrange (J32).
+    pub arranging: bool,
     pub corner: bool,
     pub up: bool,
     pub comments: bool,
@@ -128,13 +130,14 @@ pub fn key_pressed(press: &Press, place: &Place, before: &Before) -> Answer {
             return taken(json!({ "do": "play", "to": playing + by }));
         }
     }
-    // Escape closes the form that is open, wherever the cursor went (J127), then the panel in the top
-    // right corner; a dialog or menu keeps its own.
+    // Escape closes the form that is open, wherever the cursor went (J127), then stops an Arrange under
+    // way (J32), then closes the panel in the top right corner; a dialog or menu keeps its own.
     if escape && !place.dialog {
         match before.form {
             Some(Form::Label) => return passed(does("closeLabel")),
             Some(Form::Card) => return passed(does("closeCard")),
             Some(Form::Adding) => return passed(does("stopAdding")),
+            None if before.arranging => return taken(does("stopArranging")),
             None if before.corner => return passed(does("closeCorner")),
             None => {}
         }

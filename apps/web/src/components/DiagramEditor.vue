@@ -23,6 +23,7 @@ import {
   ChevronDownIcon,
   ListChecksIcon,
   LoaderCircleIcon,
+  SquareIcon,
   LockIcon,
   CompassIcon,
   GraduationCapIcon,
@@ -329,6 +330,7 @@ import { touchedBy } from '../lib/agentTouched'
 // Types alone: the agent's tools load when an agent connects.
 import type { AgentEditor } from '../lib/agentEditor'
 import { failureText } from '../lib/api'
+import { orGivenUp } from '../lib/givenUp'
 import { agentSharingAvailable } from '../lib/agentSharing'
 import type { AgentTool } from '../lib/agentProtocol'
 import { isUmlNotation, usesUml } from '../lib/umlInUse'
@@ -2623,8 +2625,12 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
   arrangedCards.value = selection && new Set(selection)
   arranging.value = 'thinking'
   clearErrors()
+  const stop = new AbortController()
+  arrangeStop = stop
+  const given = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal
   try {
-    const [arranged] = await Promise.all([arrangedView(arrangeContext(), { selection, shortPaths }), wait(THINKING_AT_LEAST)])
+    const work = arrangedView({ ...arrangeContext(), signal: given }, { selection, shortPaths })
+    const [arranged] = await orGivenUp(Promise.all([work, wait(THINKING_AT_LEAST)]), given)
     if ('noPlace' in arranged) {
       if (signal) throw new Error('Arrange found no free place for the cards.')
       showError('Arrange found no free place for the selected cards.')
@@ -2652,13 +2658,25 @@ async function arrange(signal?: AbortSignal, boxIds?: string[], shortPaths = sho
     }
     await wait(GLIDE)
   } catch (error) {
+    if (given.aborted) sayChange('Arranging stopped. The diagram is as it was.')
     if (signal) throw error
+    if (given.aborted) return
     console.warn('The layout engine could not arrange the diagram:', error)
     showError('Arrange found no layout that keeps the cards apart.')
   } finally {
     arranging.value = undefined
   }
 }
+
+let arrangeStop: AbortController | undefined
+/**
+ * The way out of a long Arrange (the engine takes minutes for a large diagram): the engine's worker
+ * ends, whoever asked, a person or an agent. Not while the cards glide: the diagram is changed then.
+ */
+function stopArranging() {
+  if (arranging.value === 'thinking') arrangeStop?.abort(new Error('Arranging was stopped at the diagram. Nothing was changed.'))
+}
+onBeforeUnmount(stopArranging)
 
 // Import (session/imports.ts): a diagram written as text, or another tool's file, comes onto the
 // open view as one change, read off the main thread in the page's workers. The agent's change is
@@ -4141,6 +4159,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       icons: iconsOf.value !== undefined,
       commenting: comments.placing.value || comments.opened.value !== undefined,
       playing: playing.value,
+      arranging: arranging.value === 'thinking',
       form: labelling.value !== null ? 'label' : editing.value ? 'card' : addingKind.value ? 'adding' : undefined,
       corner: !!cornerTaken.value,
       up: trail.value.at(-2) !== undefined,
@@ -4238,6 +4257,9 @@ function doKey(deed: KeyDeed) {
       return
     case 'arrange':
       void arrange()
+      return
+    case 'stopArranging':
+      stopArranging()
       return
     case 'addShape':
       shapesAsked.value = { byKey: true }
@@ -4584,21 +4606,30 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         </Button>
         <ObjectSearch v-model:open="searching" :objects="searchedThrough" @pick="goTo" />
         <template v-if="!readOnly">
-        <!-- Its name beside its sign where the bar has room (J129). -->
+        <!-- Its name beside its sign where the bar has room (J129). While the engine works a second
+             press stops it (J32): not the second of a double click, nor a key held down. -->
         <Button
           variant="ghost"
           size="icon"
           class="xl:w-auto xl:gap-1.5 xl:px-2.5"
-          aria-label="Arrange"
-          :title="sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (Shift+A)` : 'Arrange the diagram (Shift+A)'"
-          :disabled="frozen || !canArrange || arranging !== undefined"
+          :aria-label="arranging === 'thinking' ? 'Stop arranging' : 'Arrange'"
+          :title="arranging === 'thinking' ? 'Stop arranging (Escape)' : sequenceStyle ? 'A sequence lays itself out' : arrangeSome ? `Arrange the ${selected.length} selected cards (Shift+A)` : 'Arrange the diagram (Shift+A)'"
+          :disabled="arranging ? arranging === 'gliding' : frozen || !canArrange"
           :class="{ 'disabled:opacity-100': arranging }"
           :aria-busy="arranging !== undefined"
-          @click="arrange()"
+          @click="(event: MouseEvent) => (arranging !== 'thinking' ? void arrange() : event.detail < 2 && stopArranging())"
+          @keydown.enter="(event: KeyboardEvent) => event.repeat && event.preventDefault()"
         >
-          <LoaderCircleIcon v-if="arranging" class="animate-spin" aria-hidden="true" />
+          <span v-if="arranging" class="grid place-items-center *:col-start-1 *:row-start-1" aria-hidden="true">
+            <LoaderCircleIcon class="animate-spin" />
+            <SquareIcon v-if="arranging === 'thinking'" class="size-1.5 fill-current" />
+          </span>
           <LayoutDashboardIcon v-else aria-hidden="true" />
-          <span class="max-xl:hidden">Arrange</span>
+          <!-- As wide as "Arrange" with either word: the buttons beside it stay where they are. -->
+          <span class="grid *:col-start-1 *:row-start-1 max-xl:hidden">
+            <span :class="{ invisible: arranging === 'thinking' }">Arrange</span>
+            <span v-if="arranging === 'thinking'">Stop</span>
+          </span>
         </Button>
         <Button
           variant="ghost"
@@ -5495,6 +5526,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <!-- What undo, redo or Arrange just changed (J125), below Undo and Redo: a live region that
            is always there, so that what comes into it is read out. -->
       <div role="status" class="pointer-events-none absolute top-3 right-3 z-30 flex max-w-[calc(100%-1.5rem)] justify-end">
+        <!-- Seen on the button and on the cards; here for who hears it. -->
+        <span v-if="arranging === 'thinking'" class="sr-only">Arranging the diagram. Escape stops it.</span>
         <div
           v-if="changeNote"
           data-change-note

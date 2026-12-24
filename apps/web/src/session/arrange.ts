@@ -55,7 +55,9 @@ export interface ArrangeContext {
   /** The engine, for the lines inside the frame. */
   engine: LayoutEngine | undefined
   /** The engine's arrange: in a worker on the page. */
-  arrange: (request: ArrangeRequest) => Promise<ArrangeResponse>
+  arrange: (request: ArrangeRequest, signal?: AbortSignal) => Promise<ArrangeResponse>
+  /** Given up: the engine's work ends, and `arrangedView` throws the signal's reason. */
+  signal?: AbortSignal
 }
 
 /**
@@ -129,7 +131,7 @@ async function arrangeAroundFrame(ctx: ArrangeContext, inside: readonly Card[], 
   const frame = { id: FRAME_CARD, x: box.x, y: box.y, width: box.right - box.x, height: box.bottom - box.y }
   try {
     const laid = new Set([...outside.map((card) => card.id), FRAME_CARD])
-    const answer = await ctx.arrange({ cards: [...outside, frame], connections: aroundTheFrame(ctx).filter((link) => laid.has(link.from) && laid.has(link.to)), shortPaths })
+    const answer = await ctx.arrange({ cards: [...outside, frame], connections: aroundTheFrame(ctx).filter((link) => laid.has(link.from) && laid.has(link.to)), shortPaths }, ctx.signal)
     const placed = answer.cards.find((card) => card.id === FRAME_CARD)
     if (!placed) return undefined
     const by = { x: placed.x - frame.x, y: placed.y - frame.y }
@@ -158,6 +160,7 @@ async function arrangeAroundFrame(ctx: ArrangeContext, inside: readonly Card[], 
     const beside = besideTheirCards({ ...frame, x: placed.x, y: placed.y }, moved, around, ctx.lines, NEIGHBOUR_GAP, SNAP_GRID, offFrame)
     return [...moved, ...(beside ?? around)]
   } catch (error) {
+    ctx.signal?.throwIfAborted()
     console.warn('The layout engine could not lay out the cards around the frame:', error)
     return undefined
   }
@@ -194,13 +197,14 @@ async function arrangeAroundEnclosure(ctx: ArrangeContext, inside: readonly Card
     .map((link) => ({ ...link, from: held(link.from) ? ENCLOSURE_CARD : link.from, to: held(link.to) ? ENCLOSURE_CARD : link.to }))
     .filter((link) => link.from !== link.to && laid.has(link.from) && laid.has(link.to))
   try {
-    const answer = await ctx.arrange({ cards: [...others, block], connections, shortPaths })
+    const answer = await ctx.arrange({ cards: [...others, block], connections, shortPaths }, ctx.signal)
     const placed = answer.cards.find((card) => card.id === ENCLOSURE_CARD)
     if (!placed) return undefined
     // The block's cards on the grid with it.
     const by = { x: Math.round((placed.x - block.x) / SNAP_GRID) * SNAP_GRID, y: Math.round((placed.y - block.y) / SNAP_GRID) * SNAP_GRID }
     return [...first.map((card) => ({ ...card, x: card.x + by.x, y: card.y + by.y })), ...answer.cards.filter((card) => card.id !== ENCLOSURE_CARD)]
   } catch (error) {
+    ctx.signal?.throwIfAborted()
     console.warn('The layout engine could not lay out the cards around the boundary:', error)
     return undefined
   }
@@ -220,7 +224,7 @@ async function arrangeWithGroups(ctx: ArrangeContext, cards: Card[], connections
     const all = cardsWithin(groups, group.id)
     return all.length > 0 && all.every((id) => asked.has(id))
   })
-  if (whole.length === 0) return (await ctx.arrange({ cards, connections, shortPaths })).cards
+  if (whole.length === 0) return (await ctx.arrange({ cards, connections, shortPaths }, ctx.signal)).cards
   const isWhole = new Set(whole.map((group) => group.id))
   const blockId = (group: ViewGroup) => `\u0000group ${group.id}`
   // The block the lanes of an activity stand in, side by side (J106).
@@ -247,7 +251,7 @@ async function arrangeWithGroups(ctx: ArrangeContext, cards: Card[], connections
       .map((link) => ({ ...link, from: end(link.from), to: end(link.to) }))
       .filter((link) => link.from !== link.to)
     const items = [...own, ...blocks.map((b) => b.box)]
-    const placed = items.length > 1 ? (await ctx.arrange({ cards: items, connections: between, shortPaths })).cards : items
+    const placed = items.length > 1 ? (await ctx.arrange({ cards: items, connections: between, shortPaths }, ctx.signal)).cards : items
     const inside = new Map(blocks.map((b) => [b.box.id, b.inside]))
     return {
       cards: placed.flatMap((item) => inside.get(item.id)?.map((card) => ({ ...card, x: item.x + card.x, y: item.y + card.y })) ?? [item]),

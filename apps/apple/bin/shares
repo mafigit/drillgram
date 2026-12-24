@@ -2,16 +2,21 @@
 # The journeys' classes in share K of N (`bin/shares 2/4`), a line each, for GitHub's Macs
 # (.github/workflows/apple.yml, `bin/check share K/N`): every class of DrillgramUITests in one share,
 # the longest first into the share that has least so far, by the seconds each took on the owner's Mac
-# (2026-12-24); one not yet timed counts as a minute. ShareTests holds that none is left out.
+# (2026-12-24, animations off). `bin/shares --timed`: the classes timed. ShareTests holds that none
+# is left out, none untimed and none timed that is gone.
 import pathlib, re, sys
 
 SECONDS = {
-    'EditJourney': 285, 'IconJourney': 215, 'AddJourney': 169, 'BarJourney': 142, 'FramesJourney': 125,
-    'CanvasJourney': 116, 'ChangesJourney': 109, 'LensJourney': 107, 'ReadThroughJourney': 82,
-    'SaveJourney': 78, 'FlowJourney': 75, 'DragJourney': 59, 'DrillJourney': 57, 'MoveJourney': 56,
-    'SearchJourney': 41, 'MinimapJourney': 41, 'ShareJourney': 36, 'FileJourney': 34, 'KeyJourney': 25,
-    'ItemJourney': 22, 'ThemeJourney': 9, 'PixelsTests': 1,
+    'EditJourney': 210, 'AddJourney': 116, 'FramesJourney': 106, 'CanvasJourney': 101, 'ChangesJourney': 91,
+    'LensJourney': 83, 'ReadThroughJourney': 73, 'FlowJourney': 61, 'SaveJourney': 53, 'DragJourney': 53,
+    'DrillJourney': 50, 'MoveJourney': 50, 'MinimapJourney': 37, 'SearchJourney': 35, 'IconJourney': 31,
+    'ShareJourney': 30, 'FileJourney': 26, 'KeyJourney': 20, 'ItemJourney': 18, 'BarJourney': 16,
+    'ThemeJourney': 9, 'PixelsTests': 1,
 }
+
+if sys.argv[1:] == ['--timed']:
+    print('\n'.join(sorted(SECONDS)))
+    sys.exit(0)
 
 try:
     k, n = (int(part) for part in sys.argv[1].split('/'))
@@ -22,8 +27,8 @@ except (IndexError, ValueError, AssertionError):
 folder = pathlib.Path(__file__).resolve().parent.parent / 'DrillgramUITests'
 classes = sorted({name for file in folder.glob('*.swift') for name in re.findall(r'final class (\w+): XCTestCase', file.read_text())})
 shares = [[0, []] for _ in range(n)]
-for name in sorted(classes, key=lambda name: (-SECONDS.get(name, 60), name)):
+for name in sorted(classes, key=lambda name: (-SECONDS.get(name, 0), name)):
     least = min(shares, key=lambda share: share[0])
-    least[0] += SECONDS.get(name, 60)
+    least[0] += SECONDS.get(name, 0)
     least[1].append(name)
 print('\n'.join(shares[k - 1][1]))

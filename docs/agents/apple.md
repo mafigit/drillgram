@@ -481,7 +481,7 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   `apps/apple/bin/check` on a Mac: the wrapper's tests, that its crates are those
   `packages/core/crates.txt` names, in those versions (the app shows that file, and the licence
   check reads the core's), `swift test`, the journeys on an iPad simulator. The whole takes about
-  36 minutes (2026-12-24): 32 of them the journeys, 4 a core changed, seconds the rest. While
+  22 minutes (2026-12-24): 21 of them the journeys, 4 more a core changed, seconds the rest. While
   working, name the journeys a change touches (`bin/check MoveJourney FramesJourney`, or
   `Class/testName`): the wrapper's and the Kit's tests whole, of the journeys those, under a minute
   for one. The whole once per patch.

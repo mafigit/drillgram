@@ -15,6 +15,7 @@ import LineHint from './LineHint.vue'
 import { GROUP_STYLE } from './groupStyles'
 import type { GroupStyleLook } from './groupStyles'
 import type { Handle, HandleOf } from './handles'
+import { KeptList } from './keptList'
 import { hasPart, hintPlaceOf, openPlaceOf, openSignOf, placedAs, runsOf, signsOf, titleOf, wordsOf } from './pieceWords'
 import { smallOf } from './smallCards'
 import { CANVAS_ACTIONS } from './types'
@@ -158,9 +159,17 @@ const pointed = ref<string>()
 /** The card a hand or the keyboard is on: its words stand where they are painted far out too, for its name to say itself whole there and its links to be pressed where they are seen. All other cards' stay where they are near, so that a zoom renders none of them. */
 const reached = ref<string>()
 const reachedFar = (id: string, piece: Piece) => (reached.value === id ? props.far?.get(piece.id) : undefined)
+/** The same of that card alone, by its element. */
+const reachedAs = ref<string>()
+const reachedNow = computed(() => (reachedAs.value === undefined ? undefined : props.far?.get(reachedAs.value)))
 const reach = (event: Event) => {
   const card = (event.target as Element).closest<HTMLElement>('.canvas-card')
-  if (card) reached.value = card.dataset.id
+  if (card) [reached.value, reachedAs.value] = [card.dataset.id, card.dataset.for]
+}
+/** What a card is rendered by. Given the card the pointer is on and what is painted of the one reached, so that all here is told of a render for them (`updated`). */
+const cardMemo = (over: string | undefined, _reached: Piece | undefined) => ({ id, piece, handle: { role } }: (typeof cards.value)[number]) => {
+  const node = props.nodes.get(id)
+  return [piece, role, props.frozen && holds(id), node?.data, node?.selected, over === id, reachedFar(id, piece), props.writing === id]
 }
 const tools = new Map<string, InstanceType<typeof CardTools>>()
 const toolsMade = (id: string, made: unknown) => void (made ? tools.set(id, made as InstanceType<typeof CardTools>) : tools.delete(id))
@@ -183,28 +192,28 @@ function onOver(event: PointerEvent) {
   </div>
   <!-- The lines before the cards: a card lies over a line. -->
   <svg class="absolute top-0 left-0 overflow-visible" width="1" height="1">
-    <g
-      v-for="{ id, piece, handle: is, d, label } in lines"
-      :key="piece.id"
-      v-memo="[piece, is.role, chosen.has(id), current === piece.id, piece.of === 'line' && hints?.get(id)]"
-      :data-for="piece.id"
-      class="canvas-line"
-      :class="{ selected: chosen.has(id), 'is-held': is.pointer }"
-      v-bind="{ ...said(is, 'line-keys'), ...dataOf(piece) }"
-      :data-id="piece.of === 'line' ? id : undefined"
-      :data-pick="piece.of === 'frameLine' && is.pointer ? piece.id : undefined"
-      :data-current="current === piece.id || undefined"
-      :data-testid="piece.of === 'line' ? 'relationship' : 'boundary-relationship'"
-    >
-      <path class="canvas-line-hit" :d="d" />
-      <template v-if="label">
-        <rect class="canvas-label-hit" :x="label.box.x" :y="label.box.y" :width="label.box.width" :height="label.box.height" />
-        <text class="canvas-label-words" :x="label.box.x" :y="label.box.y + label.box.height * 0.75" :textLength="label.box.width" lengthAdjust="spacingAndGlyphs">{{ label.said }}</text>
-      </template>
-      <AsPainted v-if="piece.of === 'line' && hints?.get(id)" v-slot="{ now }" :piece="piece" :far="far">
-        <LineHint :hints="hints.get(id)!" v-bind="hintPlaceOf(now)" />
-      </AsPainted>
-    </g>
+    <KeptList v-slot="{ id, piece, handle: is, d, label }" :items="lines" :memo="({ id, piece, handle: is }) => [piece, is.role, chosen.has(id), current === piece.id, piece.of === 'line' && hints?.get(id)]">
+      <g
+        :key="piece.id"
+        :data-for="piece.id"
+        class="canvas-line"
+        :class="{ selected: chosen.has(id), 'is-held': is.pointer }"
+        v-bind="{ ...said(is, 'line-keys'), ...dataOf(piece) }"
+        :data-id="piece.of === 'line' ? id : undefined"
+        :data-pick="piece.of === 'frameLine' && is.pointer ? piece.id : undefined"
+        :data-current="current === piece.id || undefined"
+        :data-testid="piece.of === 'line' ? 'relationship' : 'boundary-relationship'"
+      >
+        <path class="canvas-line-hit" :d="d" />
+        <template v-if="label">
+          <rect class="canvas-label-hit" :x="label.box.x" :y="label.box.y" :width="label.box.width" :height="label.box.height" />
+          <text class="canvas-label-words" :x="label.box.x" :y="label.box.y + label.box.height * 0.75" :textLength="label.box.width" lengthAdjust="spacingAndGlyphs">{{ label.said }}</text>
+        </template>
+        <AsPainted v-if="piece.of === 'line' && hints?.get(id)" v-slot="{ now }" :piece="piece" :far="far">
+          <LineHint :hints="hints.get(id)!" v-bind="hintPlaceOf(now)" />
+        </AsPainted>
+      </g>
+    </KeptList>
   </svg>
   <!-- A frame's name and its × lie over the cards and their tools, and are reached before them; the frame lets the pointer through. -->
   <div v-for="{ id, piece, handle: is, rect, sign, runs } in groups" :key="piece.id" :data-for="piece.id" :data-frame="id" class="group/frame absolute" data-testid="card-group" v-bind="dataOf(piece)" :style="boxed(rect)">
@@ -226,52 +235,52 @@ function onOver(event: PointerEvent) {
     <FrameTools v-if="framed && !frozen" class="z-40" :name="String(piece.data?.name ?? '')" :shown="framed.has(id)" @remove="emit('unframe', id)" />
   </div>
   <div class="canvas-cards absolute top-0 left-0" @pointerover="onOver" @focusin="reach">
-    <div
-      v-for="{ id, piece, handle: is, rect, words, signs, opens } in cards"
-      :key="piece.id"
-      v-memo="[piece, is.role, frozen && holds(id), nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, reachedFar(id, piece), writing === id]"
-      :data-for="piece.id"
-      class="canvas-card absolute"
-      :class="[smallOf(nodes.get(id)?.data), { selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer, 'has-drawn-text': nodes.get(id)?.data.drawnText }]"
-      :aria-roledescription="is.role === 'group' ? 'node' : undefined"
-      v-bind="{ ...said(is, keys), ...dataOf(piece) }"
-      :data-id="id"
-      :style="boxed(rect)"
-    >
-      <!-- A note stuck on a card: taken off it only where it can be changed. -->
-      <button v-if="nodes.get(id)?.data.stuckOn !== undefined" type="button" :disabled="frozen ?? false" class="canvas-pin absolute -top-2.5 left-1/2 size-6 -translate-x-1/2" :aria-label="`Stuck on ${nodes.get(id)!.data.stuckOn}`" :title="`Stuck on ${nodes.get(id)!.data.stuckOn}: it goes where that goes${frozen ? '' : '. Press to take it off'}`" @click="(event: MouseEvent) => emit('part', piece, 'pin', event)" />
-      <span v-for="(sign, i) in signs" :key="i" class="absolute z-1" :role="sign.name === undefined ? undefined : 'img'" :data-testid="sign.name !== undefined && sign.name !== sign.title ? 'icon-missing' : undefined" :aria-label="sign.name" :title="sign.title" :style="boxed(sign.box, rect)" />
-      <template v-for="(block, i) in [reachedFar(id, piece)].flatMap((now) => (now ? placedAs(words, now) : words))" :key="i">
-        <ul v-if="'rows' in block" class="canvas-words" :aria-label="block.name" :style="boxed(block.box, rect)">
-          <li v-for="(row, at) in block.rows" :key="at">{{ row }}</li>
-        </ul>
-        <!-- What is written on it, as the page writes it anywhere, in its own place: a link lies over its painted words. -->
-        <template v-else-if="'written' in block">
-          <div v-for="one in [writtenOf(id, piece)]" :key="block.written" class="canvas-words canvas-text" :class="[one?.look, 'waits' in block && 'is-waiting']" :style="{ ...boxed(block.seen ?? block.box, rect), ...(block.scale !== undefined && { transform: `scale(${block.scale})`, transformOrigin: '0 0' }), ...(piece.data?.fill && { '--ink': 'var(--note-ink)' }) }" @focusout="unscrolled" @scroll.capture="unscrolled">
-            <p v-if="one?.text && 'constraint' in one.text" data-testid="constraint-text" class="absolute font-mono whitespace-pre-wrap" :style="boxed(block.box, block.seen ?? block.box)">{{ one.text.constraint }}</p>
-            <!-- eslint-disable-next-line vue/no-v-html -- made safe by renderMarkdown -->
-            <div v-else-if="one?.text && 'html' in one.text" class="card-text absolute" :style="boxed(block.box, block.seen ?? block.box)" v-html="one.text.html" />
-          </div>
+    <KeptList v-slot="{ id, piece, handle: is, rect, words, signs, opens }" :items="cards" :memo="cardMemo(pointed, reachedNow)">
+      <div
+        :key="piece.id"
+        :data-for="piece.id"
+        class="canvas-card absolute"
+        :class="[smallOf(nodes.get(id)?.data), { selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer, 'has-drawn-text': nodes.get(id)?.data.drawnText }]"
+        :aria-roledescription="is.role === 'group' ? 'node' : undefined"
+        v-bind="{ ...said(is, keys), ...dataOf(piece) }"
+        :data-id="id"
+        :style="boxed(rect)"
+      >
+        <!-- A note stuck on a card: taken off it only where it can be changed. -->
+        <button v-if="nodes.get(id)?.data.stuckOn !== undefined" type="button" :disabled="frozen ?? false" class="canvas-pin absolute -top-2.5 left-1/2 size-6 -translate-x-1/2" :aria-label="`Stuck on ${nodes.get(id)!.data.stuckOn}`" :title="`Stuck on ${nodes.get(id)!.data.stuckOn}: it goes where that goes${frozen ? '' : '. Press to take it off'}`" @click="(event: MouseEvent) => emit('part', piece, 'pin', event)" />
+        <span v-for="(sign, i) in signs" :key="i" class="absolute z-1" :role="sign.name === undefined ? undefined : 'img'" :data-testid="sign.name !== undefined && sign.name !== sign.title ? 'icon-missing' : undefined" :aria-label="sign.name" :title="sign.title" :style="boxed(sign.box, rect)" />
+        <template v-for="(block, i) in [reachedFar(id, piece)].flatMap((now) => (now ? placedAs(words, now) : words))" :key="i">
+          <ul v-if="'rows' in block" class="canvas-words" :aria-label="block.name" :style="boxed(block.box, rect)">
+            <li v-for="(row, at) in block.rows" :key="at">{{ row }}</li>
+          </ul>
+          <!-- What is written on it, as the page writes it anywhere, in its own place: a link lies over its painted words. -->
+          <template v-else-if="'written' in block">
+            <div v-for="one in [writtenOf(id, piece)]" :key="block.written" class="canvas-words canvas-text" :class="[one?.look, 'waits' in block && 'is-waiting']" :style="{ ...boxed(block.seen ?? block.box, rect), ...(block.scale !== undefined && { transform: `scale(${block.scale})`, transformOrigin: '0 0' }), ...(piece.data?.fill && { '--ink': 'var(--note-ink)' }) }" @focusout="unscrolled" @scroll.capture="unscrolled">
+              <p v-if="one?.text && 'constraint' in one.text" data-testid="constraint-text" class="absolute font-mono whitespace-pre-wrap" :style="boxed(block.box, block.seen ?? block.box)">{{ one.text.constraint }}</p>
+              <!-- eslint-disable-next-line vue/no-v-html -- made safe by renderMarkdown -->
+              <div v-else-if="one?.text && 'html' in one.text" class="card-text absolute" :style="boxed(block.box, block.seen ?? block.box)" v-html="one.text.html" />
+            </div>
+          </template>
+          <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :role="block.part === 'subject' ? 'img' : undefined" :aria-label="block.part === 'subject' ? `Subject ${block.said}` : undefined" :title="block.title ?? (block.whole && block.said)" :style="boxed(block.box, rect)">{{ block.part === 'title' && nodes.has(id) ? titleSaid(block.said, nodes.get(id)!.data) : block.said }}</p>
         </template>
-        <p v-else class="canvas-words" :data-testid="wordsId(piece, block.part)" :data-card-name="block.part === 'title' ? '' : undefined" :role="block.part === 'subject' ? 'img' : undefined" :aria-label="block.part === 'subject' ? `Subject ${block.said}` : undefined" :title="block.title ?? (block.whole && block.said)" :style="boxed(block.box, rect)">{{ block.part === 'title' && nodes.has(id) ? titleSaid(block.said, nodes.get(id)!.data) : block.said }}</p>
-      </template>
-      <!-- Far out where its sign is painted: the chip on its corner, or a badge under the name, however low that reaches. -->
-      <AsPainted v-if="opens !== undefined" v-slot="{ now }" :piece="piece" :far="far">
-        <button v-for="sign in [openPlaceOf(now)]" :key="0" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="[sign && `on-${sign.on}`, { 'is-in-bar': actions, 'has-parts': (nodes.get(id)?.data.parts ?? 0) > 0 }]" :style="{ ...overSign(sign, rect) }" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
-      </AsPainted>
-      <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
-      <span v-if="nodes.has(id) && writing !== id" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
-      <!-- A port (J109) keeps its small square. -->
-      <span v-if="nodes.get(id)?.selected && !frozen && writing !== id && piece.of !== 'port'" class="canvas-grips" aria-hidden="true">
-        <span v-for="grip in GRIPS" :key="grip" :data-size-grip="grip" :data-testid="grip.includes('-') ? `resize-${grip}` : undefined" :title="grip.includes('-') ? 'Drag to resize' : undefined" />
-      </span>
-      <template v-for="node in [nodes.get(id)]" :key="id">
-        <!-- A pixel nearer than under a card with a border of its own, from within which it is placed there. -->
-        <CardConvert v-if="node?.data.svg" :id="id" class="mt-[5px]" />
-        <CardMarks v-if="node" :id="id" :name="node.data.name" />
-        <CardTools v-if="node && (pointed === id || node.selected)" :id="id" :ref="(made) => toolsMade(id, made)" :data="node.data" :selected="node.selected ?? false" :fill="node.data.fill ?? (piece.of === 'note' ? 'yellow' : undefined)" :is-note="piece.of === 'note'" />
-      </template>
-    </div>
+        <!-- Far out where its sign is painted: the chip on its corner, or a badge under the name, however low that reaches. -->
+        <AsPainted v-if="opens !== undefined" v-slot="{ now }" :piece="piece" :far="far">
+          <button v-for="sign in [openPlaceOf(now)]" :key="0" type="button" tabindex="-1" class="canvas-open absolute top-1 left-1" :class="[sign && `on-${sign.on}`, { 'is-in-bar': actions, 'has-parts': (nodes.get(id)?.data.parts ?? 0) > 0 }]" :style="{ ...overSign(sign, rect) }" :aria-label="opens" :title="opens" @click="(event: MouseEvent) => emit('part', piece, 'open', event)" />
+        </AsPainted>
+        <!-- Seen where lines are drawn here (main.css), so that it comes and goes without a render. -->
+        <span v-if="nodes.has(id) && writing !== id" class="canvas-connect" :class="rect.width < 60 && 'is-small'" data-testid="connection-handle" title="Drag to connect" />
+        <!-- A port (J109) keeps its small square. -->
+        <span v-if="nodes.get(id)?.selected && !frozen && writing !== id && piece.of !== 'port'" class="canvas-grips" aria-hidden="true">
+          <span v-for="grip in GRIPS" :key="grip" :data-size-grip="grip" :data-testid="grip.includes('-') ? `resize-${grip}` : undefined" :title="grip.includes('-') ? 'Drag to resize' : undefined" />
+        </span>
+        <template v-for="node in [nodes.get(id)]" :key="id">
+          <!-- A pixel nearer than under a card with a border of its own, from within which it is placed there. -->
+          <CardConvert v-if="node?.data.svg" :id="id" class="mt-[5px]" />
+          <CardMarks v-if="node" :id="id" :name="node.data.name" />
+          <CardTools v-if="node && (pointed === id || node.selected)" :id="id" :ref="(made) => toolsMade(id, made)" :data="node.data" :selected="node.selected ?? false" :fill="node.data.fill ?? (piece.of === 'note' ? 'yellow' : undefined)" :is-note="piece.of === 'note'" />
+        </template>
+      </div>
+    </KeptList>
   </div>
   <!-- A sequence and a timing diagram, over the cards. Of a fragment its operator is pressed: what it stands around is not under it. -->
   <div v-for="{ piece, handle: is, rect, button, runs, own } in under" :key="piece.id" :data-for="piece.id" class="absolute" :class="picked === piece.id && 'is-picked'" :data-testid="TEST_IDS[piece.of]" v-bind="dataOf(piece)" :style="boxed(rect)">
@@ -287,24 +296,24 @@ function onOver(event: PointerEvent) {
         <polyline :points="points" stroke="var(--foreground)" :fill="head === 'closed' ? 'var(--foreground)' : 'none'" stroke-linecap="round" stroke-linejoin="round" />
       </marker>
     </defs>
-    <g
-      v-for="{ piece, handle: is, testId, d, dash, head, label } in messages"
-      :key="piece.id"
-      v-memo="[piece, is.role, picked === piece.id, current === piece.id]"
-      :data-for="piece.id"
-      class="canvas-message"
-      :class="{ 'is-held': is.pointer }"
-      v-bind="{ ...pressed(piece, is), ...dataOf(piece) }"
-      :data-testid="testId"
-      :data-current="current === piece.id || undefined"
-    >
-      <path class="canvas-line-hit" :d="d" />
-      <path v-if="picked === piece.id || current === piece.id" class="canvas-message-on" :d="d" :stroke-dasharray="dash" :marker-end="head && `url(#${marks}-${head})`" />
-      <template v-if="label">
-        <rect class="canvas-label-hit" v-bind="label.around" rx="4" />
-        <text class="canvas-label-words" :x="label.box.x" :y="label.box.y + label.box.height * 0.75" :textLength="label.box.width" lengthAdjust="spacingAndGlyphs">{{ label.said }}</text>
-      </template>
-    </g>
+    <KeptList v-slot="{ piece, handle: is, testId, d, dash, head, label }" :items="messages" :memo="({ piece, handle: is }) => [piece, is.role, picked === piece.id, current === piece.id]">
+      <g
+        :key="piece.id"
+        :data-for="piece.id"
+        class="canvas-message"
+        :class="{ 'is-held': is.pointer }"
+        v-bind="{ ...pressed(piece, is), ...dataOf(piece) }"
+        :data-testid="testId"
+        :data-current="current === piece.id || undefined"
+      >
+        <path class="canvas-line-hit" :d="d" />
+        <path v-if="picked === piece.id || current === piece.id" class="canvas-message-on" :d="d" :stroke-dasharray="dash" :marker-end="head && `url(#${marks}-${head})`" />
+        <template v-if="label">
+          <rect class="canvas-label-hit" v-bind="label.around" rx="4" />
+          <text class="canvas-label-words" :x="label.box.x" :y="label.box.y + label.box.height * 0.75" :textLength="label.box.width" lengthAdjust="spacingAndGlyphs">{{ label.said }}</text>
+        </template>
+      </g>
+    </KeptList>
   </svg>
   <component
     :is="is.role === 'button' ? 'button' : 'div'"

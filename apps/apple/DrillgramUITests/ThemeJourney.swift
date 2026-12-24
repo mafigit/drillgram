@@ -27,7 +27,8 @@ import XCTest
     let shot = Pixels(app.screenshot().image)
     let frame = card.frame
     let inside = frame.insetBy(dx: 6, dy: 6)
-    guard let paper = shot[CGPoint(x: frame.minX + 10, y: frame.midY)],
+    // The card's paper near its lower left corner: far out its name, drawn large, covers its middle.
+    guard let paper = shot[CGPoint(x: frame.minX + 8, y: frame.maxY - 5)],
           let lightest = shot.extreme(in: inside, lightest: true), let darkest = shot.extreme(in: inside, lightest: false) else { return nil }
     return (paper, lightest, darkest)
   }

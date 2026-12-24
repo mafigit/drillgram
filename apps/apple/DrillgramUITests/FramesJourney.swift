@@ -257,7 +257,8 @@ import XCTest
     // Its name, at its top left, pressed: the cards in it selected.
     uncover(card("Ad Network")).tap()
     XCTAssertTrue(card("Ad Network").waitForSelected())
-    let name = front.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 6, dy: 3))
+    // Far out, as the view is fitted, the name stands on the frame's top edge, just above its box.
+    let name = front.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 12, dy: -2))
     name.tap()
     XCTAssertTrue(card("Customer").waitForSelected() && card("Support Agent").waitForSelected(), "the cards in the frame selected")
     XCTAssertFalse(card("Ad Network").isSelected)

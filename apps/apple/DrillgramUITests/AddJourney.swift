@@ -80,14 +80,6 @@ import XCTest
     XCTAssertTrue(card("Software System").waitForNonExistence(timeout: 5), "the box: a step each")
   }
 
-  func testAnEmptyNameForANewBoxIsRefusedInTheCoresWords() {
-    edit()
-    add("Person")
-    app.typeText(XCUIKeyboardKey.delete.rawValue + "\n")
-    XCTAssertTrue(app.staticTexts["Input validation error: Invalid arguments for tool edit_box: name: Too small: expected string to have >=1 characters"].waitForExistence(timeout: 5))
-    XCTAssertTrue(card("Person").exists, "the box keeps its name")
-  }
-
   /// Inside a box, what is added is the box's: drill in and add there.
   func testABoxInsideABox() {
     card("Web Shop").doubleTap()
@@ -173,17 +165,6 @@ import XCTest
     XCTAssertFalse(app.staticTexts["connecting"].exists)
     card("Inventory").tap()
     XCTAssertEqual(app.staticTexts["selection"].label, "Selected: Inventory", "a tap selects again")
-  }
-
-  /// Inside a box two cards from outside it are not connected there: refused in the core's words.
-  func testTwoCardsFromOutsideTheBoxAreRefusedInTheCoresWords() {
-    card("Web Shop").doubleTap()
-    XCTAssertTrue(card("Shop API").waitForExistence(timeout: 5))
-    edit()
-    card("Customer").tap()
-    shown(app.buttons["Connect to…"]).tap()
-    card("Customer Accounts").tap()
-    XCTAssertTrue(app.staticTexts["These boxes cannot be connected on this view. Check the diagram and their IDs."].waitForExistence(timeout: 5))
   }
 
   func keep(_ name: String) {

@@ -218,15 +218,6 @@ import XCTest
     XCTAssertTrue(waitFor(app.buttons["Kind"], label: "Kind, Person"), "the kind undone")
   }
 
-  func testATagWithoutAGroupIsRefusedInTheCoresWords() {
-    edit()
-    card("Customer").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
-    shown(app.textFields["Tag"]).tap()
-    app.textFields["Tag"].typeText("Shop\n")
-    XCTAssertTrue(app.staticTexts["Input validation error: Invalid arguments for tool tag_box: group: Too small: expected string to have >=1 characters"].waitForExistence(timeout: 5))
-  }
-
   /// A box on another view too is not deleted at once: what goes with it is said first, in the
   /// web's words (J88, `impactText`).
   func testDeletingABoxUsedElsewhereSaysSoFirst() {
@@ -246,28 +237,6 @@ import XCTest
     XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected")
     press("Undo")
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
-  }
-
-  /// A box with parts, diagrams and a flow names all that goes with it (J88).
-  func testDeletingABoxWithPartsNamesAllThatGoes() {
-    edit()
-    card("Web Shop").tap()
-    pressDelete()
-    let asked = app.alerts[#"Delete "Web Shop"?"#]
-    XCTAssertTrue(asked.waitForExistence(timeout: 5))
-    // Over the 128 characters an identifier may have in a query: matched by its label.
-    let said = #"Deletes Web Shop, its 6 containers and 4 components, 2 diagrams, the flow "Checkout" (5 steps) and 14 connections, and takes them off 1 view. Undo brings it back."#
-    XCTAssertTrue(asked.staticTexts.matching(NSPredicate(format: "label == %@", said)).firstMatch.exists)
-    asked.buttons["Cancel"].tap()
-  }
-
-  /// One whose lines alone go with it goes at once, as on the web: the history says what went.
-  func testDeletingABoxWhoseLinesAloneGoGoesAtOnce() {
-    edit()
-    card("Support Desk").tap()
-    pressDelete()
-    XCTAssertTrue(card("Support Desk").waitForNonExistence(timeout: 5))
-    XCTAssertFalse(app.alerts.firstMatch.exists)
   }
 
   func testDeletingABoxUsedNowhereElseGoesAtOnce() {

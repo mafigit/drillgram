@@ -552,14 +552,7 @@ struct WorkspaceScreen: View {
       try await keeper.keep(taking)
       unkept.removeFirst(min(taking.count, unkept.count))
     } catch {
-      let file = keeper.url.lastPathComponent
-      let why = switch error {
-      case Keeper.Failure.changedBehind: "\(file) was changed elsewhere since it was opened, so your changes are not written into it."
-      case Keeper.Failure.refused(let words): "\(words) Your changes are not written into \(file)."
-      case Keeper.Failure.unwritable(let words): "\(file) cannot be written, so your changes are not in it: \(words)"
-      default: "\(file) cannot be written, so your changes are not in it: \(error)."
-      }
-      notKept = "\(why) Save a copy to keep them."
+      notKept = Keeper.said(error, file: keeper.url.lastPathComponent)
       failed = notKept
     }
   }

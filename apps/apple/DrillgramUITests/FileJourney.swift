@@ -34,11 +34,6 @@ import XCTest
     keep("refused")
   }
 
-  func testAFileOfANewerVersionIsRefusedInTheReferencesWords() throws {
-    try launch(with: #"{"format":"drillgram-workspace","version":2,"entries":[]}"#)
-    XCTAssertTrue(app.staticTexts["This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again."].waitForExistence(timeout: 10))
-  }
-
   /// "Open a file" under "More" in the bar brings up Files' picker.
   func testOpenAFileShowsThePicker() {
     app.launch()

@@ -16,6 +16,17 @@ public actor Keeper {
     case refused(String)
   }
 
+  /// What the app says when `file` takes no change: why, and the way to keep the changes.
+  public static func said(_ error: Error, file: String) -> String {
+    let why = switch error {
+    case Failure.changedBehind: "\(file) was changed elsewhere since it was opened, so your changes are not written into it."
+    case Failure.refused(let words): "\(words) Your changes are not written into \(file)."
+    case Failure.unwritable(let words): "\(file) cannot be written, so your changes are not in it: \(words)"
+    default: "\(file) cannot be written, so your changes are not in it: \(error)."
+    }
+    return "\(why) Save a copy to keep them."
+  }
+
   public nonisolated let url: URL
   /// The file's bytes as read or last written: what it must still be before the next write.
   private var known: Data

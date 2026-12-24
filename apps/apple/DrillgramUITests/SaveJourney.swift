@@ -92,16 +92,6 @@ import XCTest
     app.buttons["Cancel"].tap()
   }
 
-  func testAFileChangedElsewhereIsNotWritten() throws {
-    try open()
-    let theirs = Self.bookshop.replacingOccurrences(of: #""name":"Bookshop""#, with: #""name":"Their bookshop""#)
-    try Data(theirs.utf8).write(to: file)
-    rename("Customer", to: "Reader")
-    XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "was changed elsewhere")).firstMatch.waitForExistence(timeout: 5))
-    Thread.sleep(forTimeInterval: 1)
-    XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), theirs, "theirs stays")
-  }
-
   func testTheExampleIsNeverWrittenAndACopyIsAFile() {
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))

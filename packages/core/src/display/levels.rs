@@ -206,11 +206,14 @@ fn bar(item: &Item, size: f64) -> Item {
     bar
 }
 
-/// `ofDrawing`: what was drawn elsewhere, a card kept as drawn and the text of a drawing: it shows as
-/// it was drawn, small as that is (J180).
-fn of_drawing(item: &Item) -> bool {
+/// `AS_IT_IS`: what is no small print of ours: what was drawn elsewhere, a card kept as drawn and the
+/// text of a drawing (J180), and the words of a note, a constraint's too, which is nothing but them
+/// (J69). It shows as it is, small as that is.
+const AS_IT_IS: [&str; 4] = ["drawn", "drawn-text", "note-text", "constraint"];
+
+fn stays_as_it_is(item: &Item) -> bool {
     let data = item.data.as_ref();
-    data.is_some_and(|data| data.contains_key("drawn") || data.contains_key("drawn-text"))
+    data.is_some_and(|data| AS_IT_IS.iter().any(|key| data.contains_key(*key)))
 }
 
 /// `itemsAt`, far out: items as they are drawn at the level of the names; none where that is as they
@@ -219,7 +222,7 @@ fn of_drawing(item: &Item) -> bool {
 fn without_small_print(items: &[Item], scale: f64) -> Option<Vec<Item>> {
     let mut drawn: Option<Vec<Item>> = None;
     for (at, item) in items.iter().enumerate() {
-        if item.part.is_some_and(|part| READABLE.contains(&part)) || of_drawing(item) {
+        if item.part.is_some_and(|part| READABLE.contains(&part)) || stays_as_it_is(item) {
             continue;
         }
         let another = match (&item.items, &item.font) {

@@ -120,8 +120,13 @@ function bar(item: Extract<DisplayItem, { type: 'text' }>): DisplayItem {
   return { type: 'rect', ...(data && { data }), ...(part && { part }), x: left, y: (middle ? y : y - 0.35 * font.size) - height / 2, width, height, r: height / 4, ...(fill !== undefined && { fill }), fillOpacity: 0.35 }
 }
 
-/** What was drawn elsewhere, a card kept as drawn and the text of a drawing: it shows as it was drawn, small as that is (J180). */
-const ofDrawing = ({ data }: DisplayItem) => data !== undefined && ('drawn' in data || 'drawn-text' in data)
+/**
+ * What is no small print of ours: what was drawn elsewhere, a card kept as drawn and the text of a
+ * drawing (J180), and the words of a note, a constraint's too, which is nothing but them (J69). It
+ * shows as it is, small as that is.
+ */
+const AS_IT_IS = ['drawn', 'drawn-text', 'note-text', 'constraint']
+const staysAsItIs = ({ data }: DisplayItem) => data !== undefined && AS_IT_IS.some((key) => key in data)
 
 /**
  * Items as they are drawn at a level: the very same where they are drawn no other way. What is in a
@@ -130,7 +135,7 @@ const ofDrawing = ({ data }: DisplayItem) => data !== undefined && ('drawn' in d
 export function itemsAt(items: readonly DisplayItem[], level: Level, scale = 1): readonly DisplayItem[] {
   if (level === 'full') return items
   const drawn = items.map((item) => {
-    if (READABLE.includes(item.part) || ofDrawing(item)) return item
+    if (READABLE.includes(item.part) || staysAsItIs(item)) return item
     if (item.type === 'group') {
       const within = itemsAt(item.items, level, scale * (item.scale ?? 1))
       return within === item.items ? item : { ...item, items: within }

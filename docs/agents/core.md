@@ -2340,7 +2340,8 @@ history, the open log of one or a session it keeps itself.
   px is a bar as wide as the text, with its part and data, but a name, a label and the keywords over
   a name, which are read at every zoom as in the page (J9, J123, J130, J136, J176), and drawn larger
   there. What was drawn elsewhere is no small print of ours: a card kept as drawn and the text of a
-  drawing (`data`: `drawn`, `drawn-text`) show as they were drawn, however small that is (J180).
+  drawing (`data`: `drawn`, `drawn-text`) show as they were drawn, however small that is (J180). Nor are
+  the words of a note, a constraint's too (`note-text`, `constraint`): it is nothing but them (J69).
 - **Far out** (`Far` in `levels.rs`) names and labels are larger in twelve steps between a zoom of
   0.9 and 0.29, so that at the end of each a name is 12 px of the screen and a label 10, down to a
   zoom of 0.35; a step is held while the zoom is in `holds`. In the nearer half of a step, unless it is a small one, a name whose

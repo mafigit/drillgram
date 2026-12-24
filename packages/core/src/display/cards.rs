@@ -1043,7 +1043,8 @@ fn note_text(
     }
     let said = data.description.as_deref().unwrap_or(&data.name);
     let text = card_text(said, width, &NOTE_TEXT, drawing.measure);
-    items.push(text.at(left, y, card.y + card.height - EDGE - bottom - y));
+    let text = text.at(left, y, card.y + card.height - EDGE - bottom - y);
+    items.push(text.data("note-text", ""));
     items
 }
 

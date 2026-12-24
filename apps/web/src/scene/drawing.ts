@@ -1176,7 +1176,8 @@ function noteText(card: SceneCard, left: number, width: number, pad: { top: numb
     items.push(sourceLine(card.linkedFrom, left + width / 2, y, width, options))
     y += CARD.typeLine + CARD.descriptionGap
   }
-  return [...items, cardText(card.description ?? card.name, width, NOTE_TEXT, options.measure).at(left, y, card.y + card.height - EDGE - pad.bottom - y)]
+  const words = cardText(card.description ?? card.name, width, NOTE_TEXT, options.measure).at(left, y, card.y + card.height - EDGE - pad.bottom - y)
+  return [...items, { ...words, data: { 'note-text': '' } } as DisplayItem]
 }
 
 /** The label of a connector: on the canvas colour, as Vue Flow draws it. */

@@ -277,7 +277,7 @@ fn is_membership(metaclass: &str) -> bool {
 }
 
 /// The roles by which a namespace inherits members.
-fn inherits(role: &str) -> bool {
+pub(super) fn inherits(role: &str) -> bool {
     matches!(
         role,
         "specialization"
@@ -702,7 +702,7 @@ impl Document {
         self.tree.span(Child::Node(self.all[id].node))
     }
 
-    fn members(&self, namespace: Option<ElementId>) -> &[ElementId] {
+    pub(super) fn members(&self, namespace: Option<ElementId>) -> &[ElementId] {
         namespace.map_or(&self.elements, |id| &self.all[id].members)
     }
 
@@ -742,6 +742,15 @@ impl Document {
     /// `resolve`: the element a reference names.
     pub fn resolve(&self, reference: &Reference) -> Option<ElementId> {
         self.steps(reference).last().copied().flatten()
+    }
+
+    /// `apart`: names asked for apart: what a name in a ring finds may depend on what was asked
+    /// before, and what is asked here changes no answer of the document.
+    pub(super) fn apart<T>(&self, ask: impl FnOnce() -> T) -> T {
+        let known = self.by_name.take();
+        let answer = ask();
+        self.by_name.replace(known);
+        answer
     }
 
     /// `resolveSteps`: what each step of a reference resolves to. Any name of an element is found
@@ -820,7 +829,7 @@ impl Document {
     }
 
     /// `member`: a member of a namespace (the top of the text for none) by name.
-    fn member(&self, namespace: Option<ElementId>, name: &str) -> Option<ElementId> {
+    pub(super) fn member(&self, namespace: Option<ElementId>, name: &str) -> Option<ElementId> {
         let key = (namespace, name.to_string());
         match self.by_name.borrow().get(&key) {
             Some(Found::Pending) => return None,

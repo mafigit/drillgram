@@ -549,10 +549,10 @@ export interface CoreSysml {
   /**
    * Texts read for the import (`readSysmlDiagram`, or `readSysmlFiles` for a folder's files as one
    * model), the views' filters finding names in the workspace's other texts (`context`) too: the
-   * diagram, where the text's layout places its boxes, and how many members it keeps as text; or
-   * why not, in the words of the web app's worker (`sysmlProblemText`).
+   * diagram, where the text's layout places its boxes, how many members it keeps as text, and the
+   * headers' lines it left out, in words; or why not, in the words of the web app's worker (`sysmlProblemText`).
    */
-  diagram(from: string | readonly { name: string; text: string }[], context?: readonly string[]): { read: { diagram: unknown; places: Record<string, unknown>; kept: number } } | { refused: string } | { unported: string }
+  diagram(from: string | readonly { name: string; text: string }[], context?: readonly string[]): { read: { diagram: unknown; places: Record<string, unknown>; kept: number; leftOut: string[] } } | { refused: string } | { unported: string }
   /** What an edit of a SysML view says (`sysmlViewChangeProblem`, `sysmlViewFiltered`), as the web app's worker answers it. */
   viewEdit(workspace: unknown, view: string, change: unknown): { problem?: { field: string; problem: string }; filtered?: { shown: string[]; undecided?: unknown[] } } | { unported: string }
 }

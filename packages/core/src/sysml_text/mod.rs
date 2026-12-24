@@ -191,6 +191,7 @@ pub fn diagram_json(input: &str) -> String {
             "diagram": read.diagram,
             "places": read.places,
             "kept": read.kept,
+            "leftOut": read.left_out,
         } }),
         Err(reading::Refusal::Words(words)) => json!({ "refused": words }),
         Err(reading::Refusal::Unported(why)) => json!({ "unported": why }),

@@ -639,7 +639,8 @@ export const agentTools = {
     + 'states, imports, comments) is no box: it is kept as its text on its owner\'s sysml.unmapped, and each box says where in the text it was '
     + 'read from (sysml.origin). A view of no notation becomes a SysML general view; the layout annotation (package DiagramLayouts) places the boxes, the '
     + 'rest is arranged. Text that does not read is refused with its line and column, and nothing is imported. Answers with the boxes made '
-    + '(id, name, metaclass, parent) and kept: how many members were kept as text. '
+    + '(id, name, metaclass, parent) and kept: how many members were kept as text; and, where a specialization, subsetting or redefinition names a box of the text '
+    + 'by a name that finds nothing and can come from nowhere else, left_out: a sentence for each such line left out, the first five, then how many more. '
     + 'A model of several files (a folder): give files, each its path in the folder and its text, in place of text; they are read as one model, '
     + 'one after the other in the order of their paths, so a name of one file is found in another, and a file that does not read is named with its line and column.',
     z.object({

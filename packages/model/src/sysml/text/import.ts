@@ -6,6 +6,8 @@ import { isRequirementRow, REQUIREMENT_BOXES, requirementData, requirementIsBox,
 import { readAllocation } from './importAllocation'
 import { isExposingSubview, isSysmlViewElement, readSysmlView } from './importViews'
 import { withContext } from './filterContext'
+import { sysmlLeftOut } from './leftOut'
+import type { SysmlLostName } from './leftOut'
 import { CASE_BOXES, caseBoxMetaclass, caseData, caseIsBox, caseObjective, includeLine, isCaseRow, messageOrderPairs, messageSuccession, sysmlMessage } from './importCases'
 import type { SysmlTextMessage } from './importCases'
 import { SYSML_KEYWORD, sysmlShape, tidySysmlElement, tidySysmlFeature } from '../model'
@@ -86,6 +88,12 @@ export interface SysmlRead {
   places: Record<string, SysmlReadPlace>
   /** How many members were kept as text, on boxes and at the top. */
   kept: number
+  /**
+   * The lines of headers left out because their name finds nothing, though the text has a box so
+   * named, in words: a line for each of the first few, then how many more. A name that may come from
+   * outside the text (the standard library's) is not told (`leftOut.ts`).
+   */
+  leftOut: string[]
 }
 
 /** Reads a SysML v2 text for the import. Throws `SysmlSyntaxError`, with the line and the column, where it does not read: then nothing is read. */
@@ -129,6 +137,10 @@ class Reading {
   private readonly relationships: Relationship[] = []
   private readonly kept: string[] = []
   private keptCount = 0
+  /** The headers' names that found nothing. */
+  private readonly lost: SysmlLostName[] = []
+  /** The names of the boxes read so far, their owners' first. */
+  private readonly called = new Map<SysmlTextElement, string[]>()
   private readonly paths = new Map<string, number[]>()
   /** The messages of each owner's sequence (SysML 7/10), in the order of the text; undefined: the top of the file. */
   private readonly sequences = new Map<SysmlTextElement | undefined, SysmlTextMessage[]>()
@@ -205,7 +217,7 @@ class Reading {
     const referred = this.referred(diagram, ids)
     if (referred !== undefined) diagram.referred = referred
     return {
-      read: { diagram, places: Object.fromEntries(Object.entries(places).flatMap(([id, place]) => (boxes.has(ids(id)) ? [[ids(id), place]] : []))), kept: this.keptCount },
+      read: { diagram, places: Object.fromEntries(Object.entries(places).flatMap(([id, place]) => (boxes.has(ids(id)) ? [[ids(id), place]] : []))), kept: this.keptCount, leftOut: sysmlLeftOut(this.document, this.lost, this.ids.keys()) },
       paths: new Map([...this.paths].map(([id, path]) => [ids(id), path])),
       ...(title !== undefined && title !== '' && { title }),
     }
@@ -299,6 +311,8 @@ class Reading {
     const at = this.elements.length
     // Its place first, so that the boxes come in the order of the text, an owner before its members.
     this.elements.push(undefined as unknown as DiagramElement)
+    const name = element.name ?? element.effectiveName ?? element.shortName ?? SYSML_KEYWORD[metaclass]
+    this.called.set(element, [...(owner === undefined ? [] : (this.called.get(owner) ?? [])), name])
     this.lines(element)
     if (this.junctions.has(element)) this.relationships.push(...junctionLines(id, junctionEnds(element, this.document, (one) => this.ids.get(one))!))
     this.behaviour.headerLine(element, owner, this.relationships)
@@ -332,7 +346,7 @@ class Reading {
     this.elements[at] = {
       id,
       kind: 'box',
-      name: element.name ?? element.effectiveName ?? element.shortName ?? SYSML_KEYWORD[metaclass],
+      name,
       ...(shape !== undefined && { shape }),
       ...(ownerId !== undefined && { inside: ownerId }),
       sysml,
@@ -370,6 +384,7 @@ class Reading {
       const target = this.document.resolve(reference)
       const to = target === undefined ? undefined : this.ids.get(target)
       if (to !== undefined) this.relationships.push({ from: this.ids.get(element)!, to, sysml: { metaclass } })
+      else if (target === undefined) this.lost.push({ reference, on: this.called.get(element)! })
     }
   }
 

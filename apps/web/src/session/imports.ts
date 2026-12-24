@@ -313,9 +313,10 @@ export async function bringDrawio(at: Importing, text: string, signal?: AbortSig
  * each view's boxes where the text's layout annotation places them, the rest arranged by the layout
  * engine beside them (`sysmlPlaces`). One change. Throws with the line and the column where the
  * text does not read, and nothing comes in. Answers with the boxes it made. The files of a folder
- * (J150) come in the same way, as one model; where one does not read, the error names it.
+ * (J150) come in the same way, as one model; where one does not read, the error names it. `leftOut`:
+ * the headers' lines left out because a name of the text finds nothing, in words.
  */
-export async function bringSysml(at: Importing, text: string | readonly SysmlFile[], signal?: AbortSignal): Promise<{ boxes: ModelObject[]; kept: number }> {
+export async function bringSysml(at: Importing, text: string | readonly SysmlFile[], signal?: AbortSignal): Promise<{ boxes: ModelObject[]; kept: number; leftOut: string[] }> {
   // The workspace's other texts: a filter of a view finds a name in them through the text's imports (#103).
   const context = (at.opened().workspace.sysmlSources ?? []).map((source) => source.text)
   const read = await at.readers.sysml(text, context)
@@ -349,5 +350,5 @@ export async function bringSysml(at: Importing, text: string | readonly SysmlFil
   const pick = (onTop: boolean) => Object.fromEntries(Object.entries(places).filter(([id]) => top.has(id) === onTop))
   const before = at.opened().workspace.model.objects.length
   await bringDiagram(at, diagram, signal, pick(true), pick(false))
-  return { boxes: at.opened().workspace.model.objects.slice(before), kept: read.kept }
+  return { boxes: at.opened().workspace.model.objects.slice(before), kept: read.kept, leftOut: read.leftOut }
 }

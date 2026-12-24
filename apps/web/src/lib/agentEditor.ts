@@ -128,8 +128,8 @@ export interface AgentEditor {
   importPlantUml: (text: string, signal: AbortSignal) => Promise<string>
   /** Read a draw.io diagram off the main thread and bring its first page in as drawn (J182); answers with what came and was left out. */
   importDrawio: (text: string, signal: AbortSignal) => Promise<string>
-  /** Import SysML v2 text (J141), or a folder's files as one model (J150): read off the main thread, brought onto the visible diagram; the boxes made, and how many members were kept as text. Throws with the line and column (and file) where it does not read. */
-  importSysml: (text: string | readonly SysmlFile[], signal: AbortSignal) => Promise<{ boxes: ModelObject[]; kept: number }>
+  /** Import SysML v2 text (J141), or a folder's files as one model (J150): read off the main thread, brought onto the visible diagram; the boxes made, how many members were kept as text, and the lines left out, in words. Throws with the line and column (and file) where it does not read. */
+  importSysml: (text: string | readonly SysmlFile[], signal: AbortSignal) => Promise<{ boxes: ModelObject[]; kept: number; leftOut: string[] }>
   /** Once the lines of the open view are laid; false where another view was opened meanwhile. None: they are laid already. */
   linesLaid?: () => Promise<boolean>
   exportScene: () => Scene
@@ -1196,11 +1196,12 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
       return tool.args.format === 'compose' ? { view_id: shown() } : { view_id: shown(), report: textReportText(read) }
     }
     case 'import_sysml': {
-      const { boxes, kept } = await editor.importSysml(tool.args.files ?? tool.args.text!, signal)
+      const { boxes, kept, leftOut } = await editor.importSysml(tool.args.files ?? tool.args.text!, signal)
       return {
         view_id: editor.view().id,
         boxes: boxes.map((box) => ({ id: box.id, name: box.name, metaclass: box.sysml?.metaclass, ...(box.parent !== undefined && { parent: box.parent }) })),
         kept,
+        ...(leftOut.length > 0 && { left_out: leftOut }),
       }
     }
     case 'export_diagram': {

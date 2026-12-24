@@ -1553,7 +1553,8 @@ model, onto the open view. `src/sysml_text/reading/` reads it (`core.sysml.diagr
 `requirements.rs`, `cases.rs`, `allocation.rs`, `interconnection.rs` and `behaviour.rs` the
 import*.ts beside it, `drawing.rs` the reading half of layout.ts, `files.rs` files.ts; a view of
 the text with the boxes it exposes is `views.rs` (`read_view`, importViews.ts). The names are asked for
-in the reference's order, as what one resolves to may depend on what was asked before. The
+in the reference's order, as what one resolves to may depend on what was asked before. The headers'
+lines left out, as their name finds nothing, are told in the reference's words (`Read::left_out`). The
 placing is `sysmlPlaces.ts`, `sysmlViewPlaces.ts` and `bringDiagram` of session/imports.ts.
 
 - **The layout engine.** Where a text leaves several cards of a view without a place, the engine

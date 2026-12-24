@@ -111,6 +111,7 @@ pub(crate) fn import_sysml(
         Refusal::Unported(why) => Fault::Unported(why.into()),
     })?;
     let kept = read.kept;
+    let left_out = read.left_out.clone();
     let before = opened.workspace.model.objects.len();
     let Some((diagram, top, inside)) = placed(read, measure)? else {
         return Ok(Value::Null);
@@ -132,7 +133,11 @@ pub(crate) fn import_sysml(
             said
         })
         .collect();
-    Ok(json!({ "view_id": now.view_id, "boxes": boxes, "kept": kept }))
+    let mut answer = json!({ "view_id": now.view_id, "boxes": boxes, "kept": kept });
+    if !left_out.is_empty() {
+        answer["left_out"] = json!(left_out);
+    }
+    Ok(answer)
 }
 
 fn rect_json(rect: &Rect) -> Value {

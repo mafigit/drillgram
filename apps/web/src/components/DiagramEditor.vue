@@ -2717,14 +2717,16 @@ const bringSysml = (text: string | readonly SysmlFile[], signal?: AbortSignal) =
 
 /**
  * The import dialog's SysML v2 (J141): a model that comes in says what it brought, with an Undo
- * that takes it all back (J175); it may land on another view than the eye is on.
+ * that takes it all back (J175); it may land on another view than the eye is on. Answers with the
+ * lines left out, in words, which the dialog says.
  */
 async function importSysml(text: string | readonly SysmlFile[]) {
   const lines = workspace.value.model.connections.length
-  const { boxes } = await bringSysml(text)
+  const { boxes, leftOut } = await bringSysml(text)
   const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
   const brought = `${count(boxes.length, 'element')} and ${count(workspace.value.model.connections.length - lines, 'connection')}`
   sayChange(`Imported ${brought} from SysML v2`, history.value.cursor, 'Undo importing')
+  return leftOut
 }
 
 /**

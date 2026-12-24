@@ -30,8 +30,8 @@ const props = defineProps<{
   bringPlantUml?: (text: string) => Promise<string>
   /** Read a draw.io diagram off the main thread and put it on the open one (J182); answers with what came and was left out, in words. */
   bringDrawio?: (text: string) => Promise<string>
-  /** Read SysML v2 text, or a folder's files as one model (J150), and put it on the open one (J141), off the main thread; throws with its line and column (and file) where it does not read. */
-  bringSysml?: (text: string | readonly SysmlFile[]) => Promise<unknown>
+  /** Read SysML v2 text, or a folder's files as one model (J150), and put it on the open one (J141), off the main thread; answers with the lines left out, in words; throws with its line and column (and file) where it does not read. */
+  bringSysml?: (text: string | readonly SysmlFile[]) => Promise<readonly string[]>
   disabled?: boolean
   /** "From other workspaces" (J99) is offered: on the Overview, with workspaces to read. */
   gather?: boolean
@@ -125,7 +125,7 @@ const choosing = ref(false)
 const isSysml = computed(() => chosen.value?.format.id === SYSML_FORMAT.id)
 const problem = ref<string>()
 const working = ref(false)
-/** What an import of XMI (J114) or of a drawing (J180) read and left out: said in a dialog of its own once it is in. */
+/** What an import of XMI (J114) or of a drawing (J180) read and left out, or the lines a SysML v2 text named in vain (J141): said in a dialog of its own once it is in. */
 const report = ref<{ from: string; text: string }>()
 
 const entry = (group: string) => (item: (typeof FORMATS)[number]): MenuEntry => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, group, dialog: true, select: () => start(item) })
@@ -311,7 +311,12 @@ async function bring() {
     working.value = true
     const files = sysmlFiles.value
     try {
-      await props.bringSysml(files ?? text.value)
+      const leftOut = await props.bringSysml(files ?? text.value)
+      if (leftOut.length > 0) {
+        working.value = false
+        await nextTick()
+        report.value = { from: SYSML_FORMAT.name, text: leftOut.join('\n') }
+      }
       chosen.value = undefined
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error)
@@ -495,7 +500,7 @@ async function bring() {
     <DialogContent v-if="report !== undefined" class="sm:max-w-md" :show-close-button="false">
       <DialogHeader>
         <DialogTitle>Imported from {{ report.from }}</DialogTitle>
-        <DialogDescription>{{ report.text }}</DialogDescription>
+        <DialogDescription class="whitespace-pre-line">{{ report.text }}</DialogDescription>
       </DialogHeader>
       <DialogFooter>
         <Button type="button" @click="report = undefined">Close</Button>

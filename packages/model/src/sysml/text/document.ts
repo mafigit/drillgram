@@ -541,6 +541,13 @@ function readImport(target: SysmlNode, element: SysmlNode): SysmlTextImport {
   }
 }
 
+/** What the names of a text find, asked for (`SysmlTextDocument.apart`). */
+export interface SysmlResolution {
+  resolve(reference: SysmlTextReference): SysmlTextElement | undefined
+  /** A member of an element (the top of the text for undefined) by name: owned, aliased, inherited or imported. */
+  member(namespace: SysmlTextElement | undefined, name: string): SysmlTextElement | undefined
+}
+
 /** A SysML v2 text, read: its tree, its elements and the names they resolve to. */
 export class SysmlTextDocument {
   /** The elements at the top of the file, in order. */
@@ -592,6 +599,12 @@ export class SysmlTextDocument {
   /** The element a reference names, or undefined when nothing in the file has that name. */
   resolve(reference: SysmlTextReference): SysmlTextElement | undefined {
     return this.resolver.resolve(reference)
+  }
+
+  /** Its names asked for apart: what a name in a ring finds may depend on what was asked before, and what is asked here changes no answer of the document. */
+  apart(): SysmlResolution {
+    const resolver = new Resolver(this.elements as Element[])
+    return { resolve: (reference) => resolver.resolve(reference), member: (namespace, name) => resolver.member(namespace as Element | undefined, name) }
   }
 
   /**
@@ -659,7 +672,7 @@ export class SysmlTextDocument {
     seen.add(element)
     const owned = element.members.filter((member) => member.category === 'usage')
     const inherited = element.references
-      .filter((reference) => INHERITING.has(reference.role))
+      .filter((reference) => SYSML_INHERITING.has(reference.role))
       .flatMap((reference) => {
         const general = this.resolve(reference)
         return general === undefined ? [] : this.features(general, seen)
@@ -679,7 +692,8 @@ function qualify(owner: Element | undefined, element: Element): string | undefin
   return owner.qualifiedName === undefined ? undefined : `${owner.qualifiedName}::${element.name}`
 }
 
-const INHERITING: ReadonlySet<SysmlTextReferenceRole> = new Set(['specialization', 'typing', 'subsetting', 'redefinition', 'referenceSubsetting', 'conjugation'])
+/** The roles by which an element inherits the members of what it names. */
+export const SYSML_INHERITING: ReadonlySet<SysmlTextReferenceRole> = new Set(['specialization', 'typing', 'subsetting', 'redefinition', 'referenceSubsetting', 'conjugation'])
 const PENDING = Symbol('pending')
 
 /**
@@ -776,7 +790,7 @@ class Resolver {
     }
     if (namespace !== undefined) {
       for (const reference of namespace.references) {
-        if (!INHERITING.has(reference.role)) continue
+        if (!SYSML_INHERITING.has(reference.role)) continue
         const general = this.resolve(reference)
         if (general === undefined || general === namespace) continue
         const found = this.member(general, name)

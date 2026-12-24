@@ -139,7 +139,17 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   a `Subsetting`, its `:>>` a `Redefinition`; a `dependency` whose clients and suppliers are all
   boxes a `Dependency` from each client to each supplier, labelled with its name. A usage's type is
   its `type`, said on its card, not a `FeatureTyping` line (the title says it). A name the file does
-  not have (the standard library's) draws nothing.
+  not have (the standard library's) draws nothing. A header's name that finds nothing though the file
+  has a box so named (`SysmlRead.leftOut`, `text/leftOut.ts`, #119: a member of another box named
+  without it, a name in a ring of headers, below) draws nothing either and is told, a sentence each
+  for the first five, then how many more: "wheel::Power refers to Engine::'Front Wheel', which could
+  not be found; the line was left out." It is told only where the name can be found nowhere: nothing
+  it is looked for in (the owners outward, what they inherit and import) leads out of the file, as
+  else it may be found there (`:>> length` of a library's curve). Under a lost header only that
+  header is told, not the names that wait for it; in a ring all are. An element called by what it
+  performs or varies (`perform steer;`, `variant steer;`) has that name in SysML, which our reading
+  does not say: nothing is told of a name it may have. None of the Release repository's 310 files is
+  told of, each alone and each folder as one model (2026-12-24).
 - **Everything else is kept as its text, untouched** (`SysmlTextElement.text`, from its first token to
   its last): on its owner's `sysml.unmapped`, in the order of the text (an action, an import, a
   comment, a second doc, a dependency to a name not in the file), or at the top of the file on the
@@ -163,7 +173,8 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   them, to the right of the placed ones (`lib/sysmlPlaces.ts`); `diagramImported`'s `inside` puts the
   nested ones on the views inside their owners (`importDiagram`'s `insidePlaces`).
 - **MCP**: `import_sysml` (text in; the boxes made, each with its id, name, metaclass and parent,
-  and `kept`, how many members were kept as text), a J7 step.
+  `kept`, how many members were kept as text, and `left_out`, the headers' lines left out, where
+  there are any), a J7 step.
 - **A folder of files** (J150): a model is often kept as a folder, a top-level package a file, each
   naming the others' (`private import Ports::*;`). The dialog's "Open a folder" (`webkitdirectory`)
   takes the `.sysml` files of a folder and of the folders in it (`isSysmlFileName`: none hidden,

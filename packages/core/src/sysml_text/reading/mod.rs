@@ -11,6 +11,7 @@ mod cases;
 mod drawing;
 mod files;
 mod interconnection;
+mod left_out;
 mod requirements;
 
 use std::collections::{HashMap, HashSet};
@@ -23,6 +24,7 @@ use self::behaviour::{Implied, Said};
 use self::cases::Message;
 pub use self::drawing::Place;
 use self::drawing::{Drawing, NO_SHAPE};
+use self::left_out::Lost;
 use super::document::{Document, Element, ElementId, Reference, parse};
 use super::errors::{Fault, TOO_DEEP};
 use super::parser::Language;
@@ -234,6 +236,9 @@ pub struct Read {
     /// By the ids of the diagram's elements.
     pub places: Fields,
     pub kept: usize,
+    /// The lines of headers left out because their name finds nothing, though the text has a box so
+    /// named, in words: a line for each of the first few, then how many more.
+    pub left_out: Vec<String>,
 }
 
 /// A frame out of the elements (`Diagram.boundary`, `Diagram.enclosing`).
@@ -263,6 +268,10 @@ struct Reading {
     /// The members kept as text at the top of the text, and how many in all.
     kept: Vec<String>,
     kept_count: usize,
+    /// The headers' names that found nothing.
+    lost: Vec<Lost>,
+    /// The names of the boxes read so far, their owners' first.
+    called: HashMap<ElementId, Vec<String>>,
     /// The messages of each owner's sequence, in the order of the text; none: the top.
     sequences: IndexMap<Option<ElementId>, Vec<Message>>,
     successions: Vec<(ElementId, ElementId)>,
@@ -288,6 +297,8 @@ pub fn read_diagram(text: &str, context: &[&str]) -> Result<Read, Fault> {
         lines: Vec::new(),
         kept: Vec::new(),
         kept_count: 0,
+        lost: Vec::new(),
+        called: HashMap::new(),
         sequences: IndexMap::new(),
         successions: Vec::new(),
         junctions: Vec::new(),
@@ -410,6 +421,7 @@ impl Reading {
             diagram,
             places: kept_places,
             kept: self.kept_count,
+            left_out: left_out::told(&document, &self.lost, self.ids.keys().copied()),
         })
     }
 
@@ -595,7 +607,16 @@ impl Reading {
         // Its place first, so that the boxes come in the order of the text.
         let at = self.boxes.len();
         self.boxes.push(None);
-        self.general_lines(element, &own);
+        let name = (element.name.as_deref())
+            .or_else(|| element.effective_name())
+            .or(element.short_name.as_deref())
+            .or_else(|| sysml_keyword(metaclass))
+            .unwrap_or_default();
+        let around = owner.and_then(|owner| self.called.get(&owner));
+        let mut called = around.cloned().unwrap_or_default();
+        called.push(name.to_string());
+        self.called.insert(id, called);
+        self.general_lines(id, &own);
         let junction = self.junctions.contains(&id);
         if junction {
             let lines = self.junction_lines(id, &own);
@@ -610,13 +631,9 @@ impl Reading {
         };
         self.kept_count += unmapped.len();
         let sysml = self.sysml_of(id, metaclass, &path, unmapped);
-        let name = (element.name.as_deref())
-            .or_else(|| element.effective_name())
-            .or(element.short_name.as_deref())
-            .or_else(|| sysml_keyword(metaclass));
         self.boxes[at] = Some(DiagramBox {
             id: own,
-            name: name.unwrap_or_default().to_string(),
+            name: name.to_string(),
             shape: sysml_data::shape(sysml.as_ref()).map(str::to_string),
             inside: owner.and_then(|owner| self.id_of(owner)),
             sysml,
@@ -699,17 +716,25 @@ impl Reading {
     }
 
     /// `lines`: what a box's header specializes, subsets and redefines, where that is a box.
-    fn general_lines(&mut self, element: &Element, from: &str) {
-        for reference in &element.references {
+    fn general_lines(&mut self, id: ElementId, from: &str) {
+        let document = Rc::clone(&self.document);
+        let element = document.element(id);
+        for (place, reference) in element.references.iter().enumerate() {
             let metaclass = match reference.role {
                 "specialization" if element.category == "definition" => "Specialization",
                 "specialization" | "subsetting" => "Subsetting",
                 "redefinition" => "Redefinition",
                 _ => continue,
             };
-            if let Some(to) = self.box_of(reference) {
+            let target = document.resolve(reference);
+            if let Some(to) = target.and_then(|target| self.id_of(target)) {
                 let sysml = json!({ "metaclass": metaclass });
                 self.lines.push(Line::of(from.to_string(), to, sysml));
+            } else if target.is_none() {
+                self.lost.push(Lost {
+                    reference: (id, place),
+                    on: self.called[&id].clone(),
+                });
             }
         }
     }

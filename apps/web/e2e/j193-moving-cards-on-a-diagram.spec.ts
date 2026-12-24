@@ -280,27 +280,38 @@ test.describe('on the canvas that paints the diagram', () => {
     expect(consoleErrors).toEqual([])
   })
 
-  test('J193 All that is written on the diagram stands where it was first drawn as the core comes, and is drawn as wide as it was measured', async ({ page, editor, consoleErrors }) => {
-    let come!: () => void
-    const coming = new Promise<void>((resolve) => (come = resolve))
-    await page.route('**/drillgram_canvas*.wasm', async (route) => {
-      await coming
-      await route.continue()
+  for (const [where, least] of [['near', 50], ['far out', 25]] as const) {
+    test(`J193 All that is written on the diagram stands where it was first drawn as the core comes, and is drawn as wide as it was measured, ${where}`, async ({ page, editor, consoleErrors }) => {
+      let come!: () => void
+      const coming = new Promise<void>((resolve) => (come = resolve))
+      await page.route('**/drillgram_canvas*.wasm', async (route) => {
+        await coming
+        await route.continue()
+      })
+      await openBookshop(page, editor)
+      await editor.drillDown('Web Shop')
+      await stands(editor)
+      // Far out it says the names and what the lines say, larger and elsewhere (J9, J130); near all there is, the small print too.
+      expect(await editor.zoom()).toBeLessThan(0.7)
+      while (where === 'near' && (await editor.zoom()) < 0.9) {
+        const before = await editor.zoom()
+        await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+        await expect.poll(() => editor.zoom()).toBeGreaterThan(before)
+      }
+      const first = await editor.writtenOnIt()
+      expect(first.length).toBeGreaterThan(least)
+      // Every name is there, whatever lines it is on.
+      const said = first.map(({ says }) => says).join(' ').replaceAll('- ', '')
+      for (const name of ['Customer', 'Recommendations', 'Customer Accounts', 'Order Management', 'Payments', 'Inventory', 'Single-Page App', 'Mobile App', 'Shop API', 'Product Database', 'Search Index', 'Basket Cache', 'Web Shop']) expect(said).toContain(name)
+      expect(first.filter(({ off }) => off > 0.1), 'Drawn wider or narrower than measured').toEqual([])
+      come()
+      await editor.takesHands()
+      // The core's picture is painted by now, or in the next frames.
+      await page.waitForFunction(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))
+      expect(await editor.writtenOnIt()).toEqual(first)
+      expect(consoleErrors).toEqual([])
     })
-    await openBookshop(page, editor)
-    // Near enough for all of it to be words, the small print too.
-    await editor.drillDown('Web Shop')
-    await stands(editor)
-    const first = await editor.writtenOnIt()
-    expect(first.length).toBeGreaterThan(30)
-    expect(first.filter(({ off }) => off > 0.1), 'Drawn wider or narrower than measured').toEqual([])
-    come()
-    await editor.takesHands()
-    // The core's picture is painted by now, or in the next frames.
-    await page.waitForFunction(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))
-    expect(await editor.writtenOnIt()).toEqual(first)
-    expect(consoleErrors).toEqual([])
-  })
+  }
 
   test('J193 Before the core is there a card says that it cannot be moved yet; it does not jump as the core comes', async ({ page, editor, consoleErrors }) => {
     let come!: () => void

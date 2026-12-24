@@ -35,10 +35,20 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
 
   const flow = () => options.canvas.value?.querySelector<HTMLElement>(CANVAS_SELECTOR) ?? undefined
   let pending = false
+  /** The cards something came or went on since they were looked into; not said: all of them. */
+  let touched: Set<Element> | undefined
   const apply = () => {
     pending = false
     const canvas = flow()
-    if (canvas) current.value = rovingCards(canvas, current.value)
+    if (!canvas) return
+    current.value = rovingCards(canvas, current.value, touched)
+    touched = new Set()
+  }
+  /** What came or went on the canvas: on a card, or cards with it. */
+  const touch = ({ target, addedNodes }: MutationRecord) => {
+    const card = (target as Element).closest(CARD_SELECTOR)
+    if (card) return void touched?.add(card)
+    for (const node of addedNodes) if (node instanceof Element) for (const came of node.matches(CARD_SELECTOR) ? [node] : node.querySelectorAll(CARD_SELECTOR)) touched?.add(came)
   }
   /** After what changed is drawn: once per frame, however much changed. */
   const later = () => {
@@ -61,8 +71,13 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
       cards?.disconnect()
       if (!canvas) return
       // What is painted holds no card for the keyboard, and comes and goes as the view moves.
-      cards = new MutationObserver((changes) => changes.some(({ target }) => !(target as Element).closest(PAINTING_SELECTOR)) && later())
+      cards = new MutationObserver((changes) => {
+        const told = changes.filter(({ target }) => !(target as Element).closest(PAINTING_SELECTOR))
+        told.forEach(touch)
+        if (told.length > 0) later()
+      })
       cards.observe(canvas, { childList: true, subtree: true })
+      touched = undefined
       later()
     },
     { immediate: true, flush: 'post' },
@@ -144,7 +159,7 @@ export function useCanvasKeys(options: CanvasKeyOptions) {
     const to = from && nearestThatWay(from.box, all.filter((other) => other.id !== id), deed.direction)
     if (to) {
       current.value = to.id
-      rovingCards(canvas, to.id)
+      rovingCards(canvas, to.id, new Set())
       to.element.focus()
     }
   }

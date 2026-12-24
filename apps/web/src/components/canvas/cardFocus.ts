@@ -45,9 +45,10 @@ const TAKEN = 'data-roving-tabindex'
 /**
  * Only the card `current` is a stop of Tab, with what stands on it; every other card and what
  * stands on it are -1. Where `current` is not on the canvas, the card first in reading order is.
- * Which card that is.
+ * Which card that is. `touched`: something came or went on these cards alone since it was asked last, or they
+ * are new; no other is looked into but those that give Tab away and take it. Unsaid, all are.
  */
-export function rovingCards(canvas: Element, current: string | undefined): string | undefined {
+export function rovingCards(canvas: Element, current: string | undefined, touched?: ReadonlySet<Element>): string | undefined {
   const cards = [...canvas.querySelectorAll<HTMLElement>(`${CARD_SELECTOR}[data-id]`)]
   if (cards.length === 0) return undefined
   const ids = new Set(cards.map((card) => card.dataset.id!))
@@ -61,7 +62,10 @@ export function rovingCards(canvas: Element, current: string | undefined): strin
   }
   for (const card of cards) {
     const on = card.dataset.id === chosen
-    if (card.getAttribute('tabindex') !== (on ? '0' : '-1')) card.setAttribute('tabindex', on ? '0' : '-1')
+    const other = card.getAttribute('tabindex') !== (on ? '0' : '-1')
+    if (other) card.setAttribute('tabindex', on ? '0' : '-1')
+    // Asked of a thousand cards it is much for each card that is dropped.
+    if (!other && touched && !touched.has(card)) continue
     for (const inner of card.querySelectorAll<HTMLElement | SVGElement>(TABBABLE)) {
       if (on) {
         const before = inner.getAttribute(TAKEN)

@@ -1041,7 +1041,8 @@ Project started 2026-11-03.
 - The keyboard on the canvas (J174, F8 of the critique of 2026-12-14; `canvas/useCanvasKeys.ts`,
   `canvas/cardFocus.ts`): the cards are one stop of Tab (a roving tabindex: only the card the
   keyboard was on last is 0, the others and what stands on them -1, set on the page after each
-  change, as Vue Flow writes its own `tabIndex` once), the lines one more. The arrow keys go to the
+  change, as Vue Flow writes its own `tabIndex` once; only the cards something came or went on are
+  looked into, and those that give Tab away or take it, not a thousand for each drop), the lines one more. The arrow keys go to the
   nearest card that way (`nearestThatWay`) and along the lines; they are taken before Vue Flow's
   own, which moved a selected card and kept the move nowhere. Shift and an arrow key move the card
   a step of the grid through the drag's own end (`moveByKey`). Tab from a selected card goes into

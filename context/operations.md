@@ -21,12 +21,12 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `pnpm --filter @drillgram/web dev:viewer` | The viewer (J80) in the dev server: `/viewer.html?src=<file>` with a file exported for the viewer in `apps/web/public/`. |
 | `pnpm test` | All unit tests, headless, one run. |
 | `pnpm typecheck` | vue-tsc for `apps/web`, tsc for `packages/*`. |
-| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). The projects `on-the-model` and `vue-flow` have builds of their own and are asked for by name. J80, J192 and some more ask the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175; a second one on Vue Flow, port 4176). Needs Docker and Go. |
+| `pnpm test:e2e` | Every journey on all Playwright projects, headless, against the server with the built app (`apps/web/e2e/serve`: builds both and starts a PostgreSQL that goes with it), and the project `browser-only` against the app built without a server (`apps/web/e2e/serve-browser`, port 4174). The project `on-the-model` has a build of its own and is asked for by name. J80, J192 and some more ask the viewer too (`apps/web/e2e/serve-viewer`: `build:viewer` and `vite preview`, port 4175). Needs Docker and Go. |
 | `pnpm test:e2e:ui` | Playwright UI for local debugging. |
 | `pnpm build` | Build every package. |
 | `pnpm --filter @drillgram/web generate-pwa-assets` | Regenerate icons after changing `apps/web/public/logo.svg`; commit the PNGs. |
 | `bin/with-postgres go test ./...` (in `apps/server`) | The server's tests, on a PostgreSQL that goes with the command (a container; needs Docker). |
-| `bin/ci-check` | The check before a push: of the full check the parts that what changed since `origin/main` can turn red, WebKit's and the tablet's journeys only where one changed (`deploy/changed-parts`; `bin/ci-check changed <base>` for another commit). CI runs every part on every push. `bin/ci-check all` is the full check: the server's format, `go vet` and tests, unit tests, typecheck, the licence gate (`pnpm licences`) and journeys in the pinned Playwright image without network, then the licence of every file (`deploy/licences/reuse`). Needs Docker, and Node and git to tell what changed. `bin/ci-check <part>` runs one part alone (`image`, `image-key` and `image-layers` for GitHub's job before the others, `unit`, `core`, `chromium`, `webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`: nine journeys on the app without the core, `vue-flow`: what a hand does on a canvas, on the app with Vue Flow; `unit` is without the tests of the core, which are `core`; a share of a project's journeys or of the core's tests with `bin/ci-check tablet 1/2`), as CI runs them side by side; with `DRILLGRAM_CI_IMAGE` set the parts share the image that `image` built. |
+| `bin/ci-check` | The check before a push: of the full check the parts that what changed since `origin/main` can turn red, WebKit's and the tablet's journeys only where one changed (`deploy/changed-parts`; `bin/ci-check changed <base>` for another commit). CI runs every part on every push. `bin/ci-check all` is the full check: the server's format, `go vet` and tests, unit tests, typecheck, the licence gate (`pnpm licences`) and journeys in the pinned Playwright image without network, then the licence of every file (`deploy/licences/reuse`). Needs Docker, and Node and git to tell what changed. `bin/ci-check <part>` runs one part alone (`image`, `image-key` and `image-layers` for GitHub's job before the others, `unit`, `core`, `chromium`, `webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`: nine journeys on the app without the core; `unit` is without the tests of the core, which are `core`; a share of a project's journeys or of the core's tests with `bin/ci-check tablet 1/2`), as CI runs them side by side; with `DRILLGRAM_CI_IMAGE` set the parts share the image that `image` built. |
 | `bin/public-check` | Fails when a file names an address of a private network, a local host or a Docker daemon's open port. First step of `bin/ci-check`. |
 | `bin/pre-push` | The check before a push to GitHub, as git's pre-push hook: only the public history, only the address of the repository, nothing `bin/public-check` refuses. Link it once in a clone; see `docs/agents/publishing.md`. |
 | `bin/docker-build` | `docker build` that says nothing unless it fails; then the whole build log, and a hint when the Docker host's disk is full. The checks build with it. |
@@ -216,8 +216,7 @@ with `index.html`.
   too (#119), about 4.4 MB, 1.4 with gzip: a page fetches it after it has drawn a diagram, the open workspace's
   log goes on in it, and it moves what a hand has on the canvas. Until it is there, and where it does not come, a
   diagram is looked at, and a press that would move something says why it does not. It is in the offline copy
-  (13.5 MB in all, 4.3 with gzip; 9.3 and 2.9 on Vue Flow).
-- The canvas before this one is still there, for one release: "Back to Vue Flow" below.
+  (13.5 MB in all, 4.3 with gzip).
 - What a first visit fetches, and when: `node apps/web/scripts/first-visit.mjs <folder of a build>…`.
 - A static host sees requests for files. The Cloudflare build also supports optional agent
   sharing, and shared sessions (J19): the browsers of a session meet at `/signal/<room>` of the
@@ -503,7 +502,7 @@ the bearer token of a tab that shares, and nothing else. See `architecture.md` (
 `.github/workflows/ci.yml` only checks out and calls `bin/ci-check`, on every push to `main` and
 every pull request. It runs on GitHub Actions and on any server that runs the same workflows.
 Every part of the check runs, whatever changed, side by side, a job each (`unit`, `core`, `chromium`,
-`webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`, `vue-flow`), the slow ones as several jobs with a share in each
+`webkit`, `tablet`, `phone`, `browser-only`, `on-the-model`), the slow ones as several jobs with a share in each
 (`bin/ci-check webkit 1/6`, `bin/ci-check core 1/4`): Chromium's journeys three,
 the core's tests four, WebKit's and the tablet's journeys six on each. On 2026-12-22 the core's tests, in `unit` with the others then,
 were cut off, and Chromium's journeys in one job took 30 minutes. When a job takes more than some

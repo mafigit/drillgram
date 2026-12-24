@@ -60,7 +60,7 @@ plays the journeys that reach the log on such a build, in GitHub's checks at eve
 | The server's image: root `Dockerfile`, `compose.yaml`, the Helm chart's release | yes | |
 | The site on Cloudflare: `mise run cloudflare`, `build:cloudflare` | yes | |
 | The app without a server, a folder of files too (J71): `build:browser` | yes | what Cloudflare gets, without the relay |
-| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. `VITE_CORE_LOG` does not reach it. It paints its diagrams by the page's own code, on the editor's canvas; with `VITE_DISPLAY_CANVAS=0` it is on Vue Flow |
+| The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. `VITE_CORE_LOG` does not reach it. It paints its diagrams by the page's own code, on the editor's canvas |
 | The journeys', `pnpm dev` | yes | with the model beside it |
 | The app for iPad and iPhone | | links the whole core in ([apple.md](apple.md)), no flag |
 
@@ -555,8 +555,8 @@ build for something else, which brings the courses with it.
 
 19. `js/__tests__/canvas*.spec.ts`: how a view is looked at (#119, below). `canvas.spec.ts` compares
    each rule of `src/canvas/` as JSON text, every number to its last bit, with apps/web's
-   `components/canvas/` and, for the rubber band, zooming and cards brought near, with Vue Flow and
-   d3-zoom as apps/web has them installed: on every view of the scene corpus (in
+   `components/canvas/` and, for the rubber band, zooming and cards brought near, with Vue Flow's own functions and
+   d3-zoom (`@xyflow/system`, a package of these checks alone): on every view of the scene corpus (in
    `canvas.views.spec.ts`, so that Vitest runs the two side by side) at the canvas of a phone, a
    tablet upright and lying and a desktop, with panels and without (of the grown views of more than
    60 cards every 20th), on seeded diagrams, and at the edges (no card, a thousand, all in
@@ -569,7 +569,7 @@ build for something else, which brings the courses with it.
    of apps/web's `session/drag.ts` and the layout engine of each side: what is shown at every step, the
    entry in the history and the glides. Those of
    `.connects` draw a line from a card and let it go, or pick its end from what "Connect to…" lists: which card takes
-   it on Vue Flow's own `XYHandle` with the handles of ObjectNode.vue (`LineHand` in `inputWorld.ts`), what it makes by
+   it on Vue Flow's own `XYHandle` with a handle as large as each card (`LineHand` in `inputWorld.ts`), what it makes by
    apps/web's `session/connect.ts`, on every view of the corpus too. `.items` drags the messages and the state changes of
    every interaction of the corpus by apps/web's `session/itemDrag.ts`. They run side by side, with `lookWorld.ts` between them; the cases
    written by hand are in `canvasSession.spec.ts`. `CANVAS_SEEDS=5000` plays more diagrams.
@@ -794,7 +794,7 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   them by hand: run `bin/fonts`, which writes both sets in one go.
 - **Roles** (`roles.rs`): the 35 fonts the app writes, by name: family, weight, size; no two are the
   same. The 16 of drawing.ts's `FONT`, two of interactionDrawing.ts, the decision badge of
-  ObjectNode.vue, and those of a card's Markdown (its headings, bold, a note's and a table's text).
+  CardMarks.vue, and those of a card's Markdown (its headings, bold, a note's and a table's text).
   Bold is 700, drawn by the face of 600, the boldest there is (`BOLDEST`), as in the browsers. The
   web draws and measures the mono roles in Geist Mono, as the core does (#118).
 - **Shaping** with `rustybuzz` per run, clusters with `unicode-segmentation`. Words are shaped
@@ -1339,7 +1339,7 @@ history or its log, and no undo brings one back.
   selected; all let go. It answers `{camera, left, selection}`, after a fit also `whole`. The client
   gives the canvas's size and its panels in px, the session adds what it knows: cards, frames, labels
   where the engine's routes put them, what is shown first.
-- **One kind of thing is selected at a time.** The web has three places for it (Vue Flow's cards,
+- **One kind of thing is selected at a time.** The web has three places for it (the cards,
   `chosenLine`, `selectedItem`) and lets go of the others when one is chosen, by a rubber band and
   with Shift or Ctrl too (J190). What is not on the open view is left out of a selection.
 - **Another view**: no camera (`null`) until the client fits or sets one, as the web fits every view
@@ -1446,14 +1446,14 @@ Flow's `XYDrag` for where the hand has the cards):
 **The canvas's rules without a session** (`src/canvas/`, `core.canvas`, `canvas_rule` by its `op`): a
 port of apps/web's `components/canvas/` `fit.ts`, `camera.ts`, `cardFocus.ts`, `selectionFocus.ts`,
 `farLabels.ts` (with `labelPlaces.ts` and `byPlace.ts`), `barPlace.ts`, `formPlace.ts`,
-`cardPlace.ts`, `clearOfForm.ts`, `floating.ts`, `cameraMarks.ts`, `keys.ts`, `doubleTap.ts` (`isDoubleTap`), `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web leaves to Vue Flow (rubber
+`cardPlace.ts`, `clearOfForm.ts`, `floating.ts`, `cameraMarks.ts`, `keys.ts`, `doubleTap.ts` (`isDoubleTap`), `alignment.ts` (by a session), `cardResize.ts`, `deletion.ts` (by a session) and of what the web left to Vue Flow (rubber
 band, zoom about a point, `fitView`, the wheel and the fingers: `gesture.rs`, the handles of a card: `resize.rs`, the minimap's scale and its drag). A client that has the boxes asks with them. `fit.rs` works in the reference's order and, as
 it does, passes over views that cannot be better, but counts cards 64 at a time (500 cards in 5 to 17 ms);
 it answers for anything a number can say: a place beside a card, a line or on a canvas larger than
 any there is, is looked for in a bounded number of steps, as in the reference (`stepsOnCanvas`,
 `stepThrough`, `MOST_STEPS`; without them it filled the memory of the page). The bar over a card is placed without the names of the
 other cards first: measuring them costs a page a layout, and only a bar that has to dock needs them.
-Two fingers in one point leave the zoom as it is, and so does d3 as the app has it
+Two fingers in one point leave the zoom as it is, and so does d3 as the checks have it
 (`patches/d3-zoom@3.0.1.patch`; its own is no number then). Not here: where the
 camera marks are kept, everything of the page (`floatingPanels`), and all that glides. A place for a new
 card is turned down for reasons of the caller's own (`allowed`) only inside the core, by a session.
@@ -2181,7 +2181,7 @@ nothing is left out of the comparison.
 
 ## The picture of a live canvas (#116, #119)
 
-What the web's canvas is painted from where it leaves Vue Flow: the display list's items, but
+What the web's canvas is painted from: the display list's items, but
 in pieces that say what they belong to, and with what only a canvas shows. The reference is
 `pictureOfView` (apps/web `scene/picture.ts`), the core's `src/display/picture.rs`. It is
 painted by apps/web `components/canvas/painter.ts`, as the
@@ -2201,7 +2201,7 @@ web makes it, and by the core where the editor is on it: the painter asks a `Liv
   `links` (from, to, x, width, href).
 - **Links** are those the web's reader writes and finds ("A card's Markdown", above).
 
-What today's cards and lines show (`ObjectNode.vue`, `ConnectionEdge.vue`), and where it is:
+What a card and a line show on the canvas, and where it is:
 
 | In the picture | Stays an overlay in the page |
 |---|---|
@@ -2213,7 +2213,7 @@ What today's cards and lines show (`ObjectNode.vue`, `ConnectionEdge.vue`), and 
 | The points where a state changes, a message's open or filled head | The × and menu of a frame, an empty frame's hint, the guides while dragging |
 | | The key, the title, what is left off, the overview map |
 
-It looks as the web's canvas looks today, also where the export does not; the export stays as it is.
+It looks as the web's canvas did on Vue Flow, also where the export does not; the export stays as it is.
 What only the live picture does (`Drawing.live`):
 
 - **A card's Markdown** stands as `.card-text` of main.css has it (`text/blocks.rs`; apps/web
@@ -2234,7 +2234,7 @@ What only the live picture does (`Drawing.live`):
   card's edge (a `clip` with `full`); on a code element it breaks anywhere. `leading-tight`: 18.75 px a line.
   A container's (`NameRoom::on`) stays on one line, at the card's top, cut short with "…": what it holds starts under it.
   With nothing over it that line is the magnifier's: the name keeps the middle as long as it is clear of
-  the sign and else starts beside it, its icons always (`beside_open`, on the page `.beside-open`).
+  the sign and else starts beside it, its icons always (`beside_open`).
   A class's and a table's name goes there only as far as there is room on its right (`nameStart`): it never
   takes a line more for it, so no card is taller and none loses a row; one that wraps stays as it is.
 - **A line cut short with "…"** starts at the left end of its room (`Cut::room`), as a browser has it, and
@@ -2369,7 +2369,7 @@ writes them, `40` and not serde_json's `40.0` (`src/display/answer.rs`): most ar
   labels of lines go, for the whole diagram and not for what is in sight, so that nothing moves
   while the view does: a frame's name as large as it lies on nothing, then each label beside its
   line, clear of cards, names, the labels before it and the line of each frame that does not hold
-  both ends of its own (`canvas/labels.rs`, which the page's Vue Flow asks too), else it waits. A label
+  both ends of its own (`canvas/labels.rs`), else it waits. A label
   of a line with a slanting piece waits always.
   - `sight` tells `pieces` where the canvas itself has put the view (a fit): at that step labels
     keep to it and off the panels over it, so that none is cut there. In a pan a label at the edge

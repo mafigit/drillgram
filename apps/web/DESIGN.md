@@ -242,7 +242,7 @@ line in their way waits meanwhile; one without room waits, and the "Selected car
 under a folded row ("6 line labels", `litLabels`). What runs inside a
 deployment node, its small boxes under the name, takes the same size there (10px of the screen or
 more, never larger than a name) and shows what the card has room for whole: the first names and
-"+N more", else "N inside", else nothing, and the "Selected card" bar names them (`canvas/insideList.ts`).
+"+N more", else "N inside", else nothing, and the "Selected card" bar names them (`scene/drawing.ts`).
 The opened box's name on its frame grows far out as a card's does, 12px of the screen or more,
 about its chip; the name alone where the frame is too narrow for its kind too, else it waits
 and the view's title says it (`boundaryNameAt` in `canvas/frameNames.ts`, #76).

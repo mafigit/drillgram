@@ -39,7 +39,7 @@ true to the system as it changes.
 
 ## Operating Context
 
-- A canvas editor (Vue Flow) used on desktop browsers first; tablet is tested.
+- A canvas editor used on desktop browsers first; tablet is tested.
 - Sharing a workspace under a link: others edit live and see each other's pointers (WebRTC).
 - Import from Mermaid, D2, Docker Compose and XMI; export to SVG, PNG, Mermaid, D2, PlantUML,
   XMI and a workspace file with its history.

@@ -92,36 +92,36 @@ the third (J104) the use case diagram.
 | D2: a classifier as `shape: class`, a relationship as a block with its arrowheads, any other box's and line's UML drawn where D2 can and kept in comments (`# UML …`), both ways (issue #42, below) | `diagram/d2.ts` |
 | The SVG and PNG: a classifier's compartments, the ends of a relationship | `apps/web/src/scene/drawing.ts` (`umlCard`, `umlEndMarks`), written as SVG by `export/svg.ts` |
 | The form's rows, the kinds a connection's form offers, each end's navigability | `apps/web/src/components/canvas/umlForm.ts`, `UmlRowsField.vue` |
-| A classifier's card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`) |
+| A classifier's card, its measure | `scene/drawing.ts`, `canvas/cardRoom.ts` (`.object-card.is-uml` in `main.css`, for what it measures) |
 | The activity: its nodes and flows, the size of a control node, what a node opens as (J106) | `uml/activity.ts` |
 | The activity in PlantUML and as a Mermaid flowchart | `uml/plantumlActivity.ts`, `uml/mermaidActivity.ts` |
-| An activity on the canvas: the signs, the rake, the lanes packed side by side | `canvas/activityNodes.ts`, `canvas/lanes.ts`, `ObjectNode.vue` (`.is-uml-control` in `main.css`) |
-| The ends of a relationship: triangles, diamonds, arrows, multiplicities | `canvas/umlEnds.ts`, `canvas/ConnectionEdge.vue` |
+| An activity on the canvas: the signs, the rake, the lanes packed side by side | `canvas/activityNodes.ts`, `canvas/lanes.ts`, `scene/drawing.ts` |
+| The ends of a relationship: triangles, diamonds, arrows, multiplicities | `canvas/umlEnds.ts`, `scene/drawing.ts` |
 | The use case diagram: an include's and an extend's keyword; its PlantUML | `uml/useCase.ts` (`umlLineKeyword`), `uml/plantumlUseCase.ts` |
 | Which card is drawn as a classifier, which in its own look (an actor that is a person, a use case) | `canvas/umlForm.ts` (`drawnAsClassifier`) |
 | A sequence diagram: the interaction, its changes and events, its view | `uml/interaction.ts`, `uml/interactionEvents.ts`, `uml/sequenceDiagram.ts` |
 | Which operations a message to a lifeline calls, for the editor's form and an agent alike: an object's its class's, with those inherited (`callableOperations`) | `uml/instanceSpecifications.ts` |
 | Where its heads, rows, activations and fragments stand | `uml/interactionLayout.ts` |
 | Its Mermaid (both ways), PlantUML and D2 | `uml/mermaidSequence.ts`, `uml/plantumlSequence.ts`, `uml/d2Sequence.ts` |
-| On the canvas, beside it, in the picture | `canvas/InteractionLayer.vue`, `InteractionPanel.vue`, `scene/interactionDrawing.ts` |
+| On the canvas, beside it, in the picture | `scene/interactionDrawing.ts`, `canvas/itemInHand.ts`, `InteractionPanel.vue` |
 | The interactions of a workspace, by their ids: kept, moved out of an old view, checked | `uml/interactions.ts` |
 | A communication diagram (J112): which view is one, the numbers by nesting, its lines; its PlantUML and Mermaid flowchart; what its lines cannot say, in D2's and Mermaid's comment, and the interaction read back (#44) | `uml/communication.ts`, `uml/plantumlCommunication.ts`, `uml/mermaidCommunication.ts`, `uml/communicationText.ts` |
 | The notations that draw an interaction, what each is called (J107, J112, J115) | `uml/interactionViews.ts` (`INTERACTION_NOTATIONS`, `interactionNotation`) |
 | A timing diagram (J115): its state changes, constraints and timelines, their events; its bands; its PlantUML | `uml/timing.ts`, `uml/timingEvents.ts`, `uml/interactionLayout.ts` (`timingLayout`), `uml/plantumlTiming.ts` |
-| On the canvas, beside it, in the picture | `canvas/TimingLayer.vue`, `TimingPanel.vue` (in `InteractionPanel.vue`), `scene/timingDrawing.ts` |
+| On the canvas, beside it, in the picture | `scene/timingDrawing.ts`, `canvas/itemInHand.ts`, `TimingPanel.vue` (in `InteractionPanel.vue`) |
 | An interaction overview (J116): its nodes, the view that draws an interaction (`viewOfInteraction`); opening a node or a ref (`interactionOpened`, `interactionViewOf`); its PlantUML | `uml/interactionOverview.ts`, `uml/interactionOverviewEvents.ts`, `uml/plantumlInteractionOverview.ts` |
-| On the canvas: a node's frame and pentagon, an inline interaction's lines, the interactions a form or a ref offers | `canvas/interactionNodes.ts`, `ObjectNode.vue` (`.is-uml-frame` in `main.css`), `AddObjectForm.vue`, `InteractionPanel.vue` |
+| On the canvas: a node's frame and pentagon, an inline interaction's lines, the interactions a form or a ref offers | `canvas/interactionNodes.ts`, `scene/drawing.ts`, `AddObjectForm.vue`, `InteractionPanel.vue` |
 | A state machine's vertices, their signs and sizes, a transition's parts and label (J105) | `uml/state.ts` |
 | A view's state machine nested, its regions; the tree the text formats write | `uml/stateView.ts`, `uml/stateTree.ts` |
 | Mermaid `stateDiagram-v2` both ways; PlantUML's state diagram | `uml/mermaidState.ts`, `uml/plantumlState.ts` |
-| The library "UML state", the new outlines, the fields of a transition | `canvas/kinds.ts`, `canvas/shapes.ts` (`STATE_SHAPES`), `canvas/ConnectionEdge.vue` |
+| The library "UML state", the new outlines, the fields of a transition | `canvas/kinds.ts`, `canvas/shapes.ts` (`STATE_SHAPES`), `canvas/LineForm.vue` |
 | A component diagram and composite structure: the metaclasses, `ELEMENT_PARTS`, where a port goes on its box's border (J109) | `uml/component.ts` |
 | A port added and kept on its box's border on every view, on the frame inside its box (`withPorts`, `framePorts`, `frameOfView` in `diagram/workspace.ts`); its PlantUML | `uml/ports.ts`, `uml/plantumlComponent.ts` |
-| On the canvas: the component's icon, lollipops and sockets, the ball and socket, the key's signs | `canvas/componentNodes.ts`, `ObjectNode.vue` (`.is-port` in `main.css`), `ConnectionEdge.vue` |
+| On the canvas: the component's icon, lollipops and sockets, the ball and socket, the key's signs | `canvas/componentNodes.ts`, `scene/drawing.ts` |
 | The deployment, package and object diagrams (J110): their metaclasses, an object's slots, what OCL reads of the objects | `uml/deployment.ts`, `uml/packageDiagram.ts`, `uml/instance.ts`, `uml/instanceSpecifications.ts` |
 | Their PlantUML | `uml/plantumlDeployment.ts`, `uml/plantumlPackage.ts`, `uml/plantumlObject.ts` |
 | The keyword on a line, the outline a metaclass gives a box | `uml/model.ts` (`CONNECTION_KEYWORD`, `METACLASS_SHAPE`, `umlShape`) |
-| On the canvas: the library "UML deployment", the 3D box, an artifact's sign, an object's card and form | `canvas/structureShapes.ts`, `canvas/shapes.ts` (`DEPLOYMENT_SHAPES`), `ObjectNode.vue`, `AddObjectForm.vue` |
+| On the canvas: the library "UML deployment", the 3D box, an artifact's sign, an object's card and form | `canvas/structureShapes.ts`, `canvas/shapes.ts` (`DEPLOYMENT_SHAPES`), `scene/drawing.ts`, `AddObjectForm.vue` |
 | A profile: its metaclasses, what a workspace's profiles are (`profilesOf`), which are offered where (`stereotypesAvailable`), which stereotype a name means (`stereotypeFor`), a tag's type (`tagValueProblem`) | `uml/profile.ts` |
 | An agent's `define_stereotype` as one event (`stereotypeDefined`); a profile's hints | `uml/profileEvents.ts`, `uml/profileHints.ts` |
 | The library "UML profile", the form's stereotypes and tags, the compartment of tagged values | `canvas/kinds.ts`, `AddObjectForm.vue` (`CANVAS_STEREOTYPES`), `canvas/umlForm.ts` (`taggedValueRows`) |
@@ -131,7 +131,7 @@ the third (J104) the use case diagram.
 | What OCL reads of a workspace: the objects (M1), the boxes as instances of their metaclasses (M2), a stereotype's instance | `uml/oclModel.ts` |
 | A constraint: the metaclass, its name and its text in braces, its clauses read off its words (`constraintClauses`); adding one to a box or a connection (`addConstraint`, `addConnectionConstraint`, `constraintAdded`) | `uml/constraint.ts`, `uml/constraints.ts` |
 | The checks, kept per model and interactions (`checkConstraints`); pre- and postconditions at calls, in order, refs walked into, invariants again after each call, and initial values at create messages (`callChecks`); OCL's rule set (`OCL_RULES`); a constraint in XMI | `uml/oclCheck.ts`, `uml/oclCalls.ts`, `uml/oclHints.ts`, `uml/xmiConstraint.ts` |
-| On the canvas: "Add constraint" on a card and in a line's form, the note's text, the dashed line to a line, the form's field and where it does not parse | `ObjectNode.vue`, `ConnectionEdge.vue`, `canvas/notes.ts` (`tetherToLine`), `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
+| On the canvas: "Add constraint" on a card and in a line's form, the note's text, the dashed line to a line, the form's field and where it does not parse | `canvas/cardMenu.ts`, `canvas/LineForm.vue`, `canvas/notes.ts` (`tetherToLine`), `AddObjectForm.vue`, `canvas/umlForm.ts` (`constraintProblem`) |
 
 An aggregation's diamond is kept on the end of the whole (`UmlEnd.aggregation`), where it is
 drawn; the metamodel keeps it on the other member end, so the XMI export moves it there.
@@ -747,8 +747,8 @@ with a new interaction by `interactionAdded` (`create_interaction`, which answer
 - **A message's `connection` is optional** (a C4 flow's step must have one). `operation` is a name
   only: the MCP tools refuse one the receiver's class lacks, the model keeps whatever it is given.
 - **Its own layout, not TALA's**: `uml/interactionLayout.ts`, pure, for the canvas
-  (`canvas/InteractionLayer.vue`, the heads are Vue Flow's cards) and the export (`Scene.lifelines`,
-  the messages as connectors, `Scene.interaction` drawn by `scene/interactionDrawing.ts`).
+  and the export (`Scene.lifelines`, the messages as connectors, `Scene.interaction`), both drawn by
+  `scene/interactionDrawing.ts`; a message is dragged by `canvas/itemInHand.ts`.
 - **Formats**: Mermaid's `sequenceDiagram` both ways (`uml/mermaidSequence.ts`, using what
   `diagram/sequence.ts` writes for a flow); D2's `sequence_diagram` and PlantUML's sequence
   diagram, written only (`uml/d2Sequence.ts`, `uml/plantumlSequence.ts`). `Diagram.interaction`
@@ -916,7 +916,7 @@ showing the state it is in over time (UML 2.5.1, 17.12).
   axis: `scale.x0` the time 0, `scale.unit` pixels a unit, ticks `scale.step` apart (1, 2, 5, 10,
   …), one tick past the last time, wide enough for every value. A message is a line at its time
   from the level of its sender's state to its receiver's; a constraint a bar over its band.
-- **On the canvas** (`canvas/TimingLayer.vue`, the cards are Vue Flow's): a state change, a message
+- **On the canvas** (`canvas/itemInHand.ts`): a state change, a message
   or a constraint is pressed to select it and Delete deletes it; a state change or a message is
   dragged left or right to another time (it lands on a tick), with a mouse or a finger; a card is
   dragged to another band (`lifelineMoved`: the order is the interaction's, so the columns of its

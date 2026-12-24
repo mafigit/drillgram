@@ -329,7 +329,7 @@ refuses some small diagrams ("no seed keeps every two cards 20 apart"): three ca
   (journey J24). The app's font loads after the page: when a font has come (`document.fonts`),
   the widths are measured again and the connectors routed again.
 - Connectors: `DiagramEditor.vue` asks `route` for all connectors whenever the workspace changes
-  and hands each connector its points; `canvas/ConnectionEdge.vue` draws them with rounded bends
+  and hands each connector its points; `scene/drawing.ts` draws them with rounded bends
   (`canvas/routePath.ts`, journey J25). If a card covers a label, the editor searches farther
   from each segment for a clear spot (`canvas/routeLabels.ts`, journey J28). This also applies
   to connections to the frame. The names of the frames (the frames around cards and the frame
@@ -350,7 +350,7 @@ refuses some small diagrams ("no seed keeps every two cards 20 apart"): three ca
   cards dragged together).
 - Speed: the bookshop landscape (22 cards, 27 connectors with labels) is routed and labelled in
   7 ms in WebAssembly.
-- Grid, lining up and equal distances (journeys J26, J27): Vue Flow snaps a dragged card to the
+- Grid, lining up and equal distances (journeys J26, J27): a dragged card is held to the
   20 px grid, so it moves in steps. `canvas/alignment.ts` gives, for the place the card would
   land on, a guide line through every other card whose middle is in the same column or row
   (`guidesFor`), and the gaps beside the card that are as wide as the next gap along its row or

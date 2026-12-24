@@ -83,15 +83,6 @@ Every change is test-driven. No production code without a failing test that dema
   build of its own, so it is asked for by name and alone; a run of all projects leaves it out, and
   `bin/ci-check` runs it as a part. It is on Vue Flow, and goes with it. A journey about something new that
   the log keeps belongs on its list.
-- **The canvas.** Every project plays what ships, the editor on the canvas that paints its diagram itself (#119),
-  but `on-the-model`, whose log is not the core's: nothing could be moved there, so it is on Vue Flow.
-  `pnpm test:e2e --project=vue-flow` plays on the app built with `VITE_DISPLAY_CANVAS=0`, in Chromium, what a
-  hand does with cards, lines, frames, notes and ports (named in `playwright.config.ts`), for the one release
-  Vue Flow is still in the source; it wants a build of its own too, so by name and alone.
-  `VITE_DISPLAY_CANVAS=0 pnpm test:e2e --project=webkit` plays any other project's journeys on it.
-  Which canvas it is the page object knows (`e2e/support/asked.ts`, `support/canvas.ts`): a journey is the same
-  one on both; a test of what only one of them does skips itself with the reason (`PAINTED`).
-  Every project plays what looks at the viewer on both of the viewer's canvases (`VIEWERS`, `e2e/support/viewer.ts`).
 - Which device a run is on `device()` says (`support/device.ts`): never ask for a project by its name. A test that moves
   something by the mouse itself waits for `editor.takesHands()` first: the core that does it comes
   after the diagram is drawn. How a card or a line looks (its colour, its font, its dashes, how far it has stepped
@@ -99,7 +90,7 @@ Every change is test-driven. No production code without a failing test that dema
   none of it.
 - Every page of a journey has its CSS motion switched off (`e2e/fixtures.ts`). A test about motion
   itself (J32) allows it with `editor.holdMotion()`, does the change, and steps to a moment with
-  `editor.motionAt(ms)`: every movement stands there, on both canvases, and the test asks what a
+  `editor.motionAt(ms)`: every movement stands there, and the test asks what a
   person sees then (`editor.middleDrawn(card)`, how far a line has stepped back). `motionGoesOn()` lets it
   run to its end. Never wait for a moment by the clock.
 - Run `browser-only` with Playwright's default workers. Wrangler's local runtime serves the app
@@ -188,34 +179,30 @@ Every change is test-driven. No production code without a failing test that dema
    handle or a relationship line).
 3. Never by CSS class, DOM structure or position.
 
-### Which canvas
+### Parts of the canvas
 
-The same journeys are played on whatever canvas shows the diagram (#119), so a journey does not
-know which one that is: it names no class of it and asks the page object for what a person sees.
+A journey does not know what the canvas is made of (#119): it names no class of it and asks the page
+object for what a person sees. That is how the same journeys held Vue Flow's canvas and the one that
+took its place.
 
-- `e2e/support/canvas.ts` is the one place that says what a canvas is made of: a list of its parts
-  (`CanvasParts`: a card, its shape, a line's path, its label, the empty ground, what "far out" is).
-  `TODAYS_CANVAS` says which one is there. Another canvas is another list, handed to the page object
-  (`new DiagramEditor(page, parts)`), not another journey: J80 and J192 are played on both canvases of
-  the viewer (`VIEWERS` in `support/viewer.ts`, each with its `parts`). A part a canvas does not have is
-  no selector but a reason (`none('…')`), so that asking for it fails with those words.
+- `e2e/support/canvas.ts` is the one place that says what the canvas is made of: a list of its parts
+  (`CANVAS`: a card, its shape, a line's path, its label, the empty ground, what "far out" is).
 - `editor.zoom()`, `expectFarOut()`, `expectSelected(thing)`, `focusOnCanvas()`, `pathOf(line)`,
   `labelOf(line)`, `shapeOf(card)`, `textOf(card)` and what stands beside them in `editor.ts` answer
-  the usual questions. What a canvas cannot answer by a selector is a method there too, with the
+  the usual questions. What a selector cannot answer is a method there too, with the
   measure in it (`labelsUnderBadgesAndPanels`).
 - What a screen reader is told is heard from before the deed on: `const heard = await editor.listen()`,
   then all that was said since (`heard()`). A look at the live region afterwards finds the last sentence
   only, and none that was said twice.
 - A measure that answers with what is wrong ("none is all well": `namesUnder`, `lineLabelClashes`,
   `outOfSight`, `cardsShown`) says so too where it found nothing to look at. A list of nothing is no
-  proof: on another canvas, or after a change of a selector, it would pass without a check. The same
+  proof: after a change of a selector it would pass without a check. The same
   goes for a loop over `locator.all()`: say first that there are some.
 - What a large diagram costs is counted, not timed (`e2e/support/work.ts`, `workOf`): how many elements
   the browser styles anew, how often it paints, what is measured, taken away and made in one go, by
   Chromium's own trace. A limit is a share of all there is, so that it holds on a busy machine.
 - `src/lib/__tests__/journeysByMeaning.spec.ts` finds a file of `e2e` that names a part of the canvas
-  by its class. Its exceptions are listed there, each with the reason; today one, of J192, which asks
-  which canvas of the viewer it is on.
+  by its class. An exception would be listed there with its reason; there is none.
 
 ## Tools and commands
 
@@ -264,14 +251,11 @@ know which one that is: it names no class of it and asks the page object for wha
 - The viewer (J80) is its own build: Playwright serves it with `e2e/serve-viewer` (port 4175,
   `e2e/support/viewer.ts`) beside the server, and a journey hands it a file through
   `page.route`, as a static host would.
-- What is seen in the viewer is played on both of its canvases (`VIEWERS` in `e2e/support/viewer.ts`: J80, and what
-  J92, J98, J101, J130 and J135 say of it): the one that paints a view's picture itself, which ships, and Vue Flow's
-  (a second viewer on port 4176, for one release more, #119), whichever canvas the run asks for. Looking at a diagram (J192) is played there and
-  in the editor (`LOOKED_AT`); what only the painted one
-  has, a test asks for under `painted`. There a text is an SVG `<text>` in its
+- Looking at a diagram (J192) is played in the viewer and in the editor (`LOOKED_AT` in
+  `e2e/support/viewer.ts`). A text on the canvas is an SVG `<text>` in its
   `[data-piece="card:<id>"]`, and in WebKit `toBeInViewport` is not true of it (it cuts what an SVG
   paints at the SVG's own box): compare its box with the screen, as J192 does.
-- How long a frame takes and how the two look beside each other is measured by scripts, not by a
+- How long a frame takes is measured by scripts, not by a
   test with a limit in time: [operations](../../context/operations.md), "The viewer".
 - `lib/browserServer.ts` is tested on `fake-indexeddb`, a browser's database in memory: two
   servers on one database are two tabs.
@@ -285,8 +269,7 @@ know which one that is: it names no class of it and asks the page object for wha
   So does a rule of `components/canvas/` (`packages/core/src/canvas/`: `fit.ts`, `camera.ts`,
   `cardFocus.ts`, `selectionFocus.ts`, `farLabels.ts`, `labelPlaces.ts`, `byPlace.ts`, `barPlace.ts`,
   `labelBoxes.ts`, `formPlace.ts`, `cardPlace.ts`, `clearOfForm.ts`, `floating.ts`, `cameraMarks.ts`,
-  `keys.ts`, `deletion.ts`, `cardResize.ts`) and `cardRoom.ts` (`src/text/card.rs`); so do the props of zooming and
-  panning `FlowCanvas.vue` gives Vue Flow, and those of a card's handles in `ObjectNode.vue`.
+  `keys.ts`, `deletion.ts`, `cardResize.ts`, `gesture.ts`) and `cardRoom.ts` (`src/text/card.rs`).
 - `bin/ci-check all` is the full check, all that CI runs: the server's tests, unit tests, typecheck
   and every journey, in the official Playwright image built from `apps/web/e2e/Dockerfile`, without
   network. It needs Docker. Before you push, run `bin/ci-check`: only the parts that what changed

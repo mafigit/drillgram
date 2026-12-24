@@ -23,11 +23,7 @@ there, the Cloudflare Worker (an agent, J7; working together, J19), and a worksp
 (J64), how the core arrives, offline too (J189), and what becomes of one that breaks (J191). J71 is about this build alone. There "open the app" means a browser that never
 ran it.
 
-The editor and the viewer are on the canvas that paints its diagram itself (#119). For one release more a build can have
-Vue Flow instead (`VITE_DISPLAY_CANVAS=0`): the project `vue-flow` plays on it what a hand does with cards, lines,
-frames, notes and ports, in Chromium. There Escape does not put back what a hand holds, nothing waits for a part
-of the core, and a press on a card that glides does nothing: the steps about these are not played on it. What
-else differs an entry says.
+The editor and the viewer are on the same canvas, which paints its diagram itself (#119).
 
 ## J1 Open the app
 
@@ -1111,8 +1107,7 @@ Expected: after the click on "Online Shop", it and "Customer" and the relationsh
 stay clear; "Mail Server", "Billing", "Archive" and the other relationship fade, to 0.55: stepped
 back, still readable. The relationship of the
 selected card shows which way it runs: dashes flow along it from "Customer" to "Online Shop",
-also with "Customer" selected (with reduced motion they stand still). On the canvas that paints the
-diagram they cost the page nothing once they run (`j193-a-hand-on-a-large-diagram.spec.ts`), and
+also with "Customer" selected (with reduced motion they stand still). They cost the page nothing once they run (`j193-a-hand-on-a-large-diagram.spec.ts`), and
 stand still too where many lines show them (`MANY` in `canvas/runningDots.ts`). After the click on the
 canvas everything is clear again and nothing flows. "Archive" is connected to nothing, so with it
 selected nothing fades.
@@ -1330,7 +1325,7 @@ A large diagram (`apps/web/e2e/j32-a-step-back-on-a-large-diagram.spec.ts`, 120 
 back as fast: undo and redo of one moved card are work for that card and its lines alone, and where
 every card changes, by a step or by a look at the past (J149), they come in pieces, 30 with each
 frame, those in sight first. No line is taken out of the page for it and no label measured. With more
-than 300 cards nothing glides: each stands in its place at once. On the canvas that paints (324 cards)
+than 300 cards nothing glides: each stands in its place at once. With 324 cards
 60 cards and lines at most are painted with each frame, also while the core for the canvas is still on
 its way and the page makes the picture itself.
 
@@ -2125,9 +2120,7 @@ as between two browsers of a server (J60); the next change works as ever. The im
 ("Imprint / Impressum") names who runs the site, the privacy policy says in English and in
 German what happens to data; each leads to the other and back to the app, Home (J132), from
 where the diagram still is, and both are there offline. "About this site" also credits the libraries the app is
-built on, in "Third-party notices" (`THIRD-PARTY-NOTICES.txt`). Vue Flow is named there, and in
-"About this site" by name, in a build that has it as its canvas and in no other; the canvas itself
-carries no link to it (J92).
+built on, in "Third-party notices" (`THIRD-PARTY-NOTICES.txt`): what a build has, and nothing it has not.
 
 ## J63 A tour on the first visit
 
@@ -2651,7 +2644,7 @@ outer one under those in it. A line from a card in a frame to a card in a frame 
 
 ## J80 Diagrams in a page of your own, read-only
 
-Test: `apps/web/e2e/j80-viewer.spec.ts`, played on both canvases of the viewer (J192)
+Test: `apps/web/e2e/j80-viewer.spec.ts`
 
 1. Open the app, add a person "Customer" and the software systems "Online Shop" and "Billing",
    connect "Customer" to "Online Shop" with "Places orders in"; open "Online Shop" and add the
@@ -2680,8 +2673,7 @@ viewer's styles do not reach the page. "Full screen" in the viewer's top bar ope
 the whole screen, and pressed again goes back; a browser that lets no page do that (an iPhone)
 has no such button.
 A file that is not there, or no diagram for the viewer, says so on the page.
-The libraries the viewer is built on are named in `THIRD-PARTY-NOTICES.txt` beside it: Vue Flow in a build that has it
-as its canvas and in no other.
+The libraries the viewer is built on are named in `THIRD-PARTY-NOTICES.txt` beside it.
 
 ## J81 Inside a box, a part of another box stands there as that box
 
@@ -3123,8 +3115,7 @@ workspace, by the entry's ID (`kind:container`, `fill:blue`, `line-colour:orange
 the entry is on, stands under the entry's words on the canvas and in the SVG and PNG, wraps when
 long (the key stays narrow; on a phone it still folds), is one change in the history ('Said "Card,
 blue" means "Changes in this release"'), undone and done again, kept over a reload and shared
-with whoever works on the workspace. No link of the canvas library stands under the key: Vue Flow is
-credited under "About this site" (J62). A locked workspace and the viewer show the meanings and
+with whoever works on the workspace. A locked workspace and the viewer show the meanings and
 change none: the entries are no buttons there. An agent reads the key with `read_diagram` and
 says what an entry means with `set_key_meaning` (J7).
 
@@ -4611,7 +4602,7 @@ Test: `apps/web/e2e/j123-far-boxes-open.spec.ts`
     screen", drag "Shop API" into sight, select it, then tap the empty canvas (#83).
 15. On a phone, load the example, select "Customer", press "Delete" in the bar and confirm, then
     Undo; select it again and press "Done with Customer" (#83).
-16. On a laptop and a tablet, on the canvas that paints the diagram, add the software systems "Shop" and
+16. On a laptop and a tablet, add the software systems "Shop" and
     "Bank" and the box "Plain", give "Bank" a container, and press just beside the corner of each card,
     near and far out.
 
@@ -4793,9 +4784,8 @@ Test: `apps/web/e2e/j130-far-lines-say.spec.ts`
 2. On the laptop of 1440×900, fitted (at about 0.53), delete "Ad Network"; move the pointer off the
    canvas.
 3. In a fresh app on that laptop, fitted, point at the line "Gets tax amounts from".
-4. Export the example as a viewer's file and open it in the viewer at 1440×900, at 1024×768 and on a tablet, in
-   the viewer as it ships and in one whose canvas paints the diagram itself (`VITE_DISPLAY_CANVAS`,
-   #105); "Fit to screen", there drag the view a little, press the label "Picks and packs orders with", then
+4. Export the example as a viewer's file and open it in the viewer at 1440×900, at 1024×768 and on a tablet;
+   "Fit to screen", drag the view a little, press the label "Picks and packs orders with", then
    Escape; choose a line whose label waits with the keyboard; open "Web Shop" from its badge and fit again.
 
 Expected: far out (between about 0.3 and 0.7) the lines say what they mean without being pointed
@@ -4824,8 +4814,8 @@ Pointed at with a mouse, a line says its whole label, technology too ("Gets tax 
 Chosen, a line does the same. A selected card's labels come first (#69, J123): a label of another
 line in their way waits while the card is selected; the others stay where they are.
 
-In step 4 both viewers say of it what the editor does: every card's name 12 px of the screen or more, the labels
-by the same rules. The canvas that paints the diagram places its labels once for each step of the zoom, for
+In step 4 the viewer says of it what the editor does: every card's name 12 px of the screen or more, the labels
+by the same rules. The canvas places its labels once for each step of the zoom, for
 all of the diagram: dragging moves none of them, and one at the edge is cut there as a card is, until the
 next fit. A label is pressed where it is painted and selects its line; a line whose label waits says it, all of
 it, once it is chosen.
@@ -6590,9 +6580,7 @@ card says instead that something in Drillgram broke over it.
 
 Test: `apps/web/e2e/j192-looking-around-a-diagram.spec.ts`
 
-Played on both canvases of the viewer (J80): the one that paints the diagram itself, which ships, and Vue
-Flow's (`VITE_DISPLAY_CANVAS=0`), there for one release more (#119). And in a locked workspace of the
-editor, which is on the former, but for step 6: the editor leaves the view of a diagram that is in sight where it is.
+Played in the viewer (J80), and in a locked workspace of the editor but for step 6: the editor leaves the view of a diagram that is in sight where it is.
 
 1. Open a file with a person, a system, a system with a colour and an icon of its own in a frame,
    and two lines, one with a label.
@@ -6645,17 +6633,16 @@ alone, with Ctrl one more, on the empty canvas none; the link opens in a page of
 not told where from.
 The minimap comes, top right, once a card is out of sight, and has every card where it stands, the
 selected one in a colour of its own, the marks, the frame of an opened box, and a veil over what is not
-on the screen. What is on the screen goes with a drag in it (with a finger too on the canvas that
-paints the diagram; Vue Flow's minimap does not take one), and the wheel zooms about the middle. The
+on the screen. What is on the screen goes with a drag in it, with a finger too, and the wheel zooms about the middle. The
 key names what is on the diagram, and folds to its head.
 A message, a fragment, a change of state and a constraint are buttons by what they are ("Customer to
 Shop: order()", "Fragment alt", "State Waiting of Customer at 3"), one of them or the cards selected
-at a time, and it is seen; on the canvas that paints the diagram one out of sight comes to the
+at a time, and it is seen; one out of sight comes to the
 middle with the focus. Inside a fragment a press goes through to what it stands around. The step of
 a flow that is on stands out, the others step back. A line to the frame lets the cards go when it is
 pressed, as another line does. The note is read with its link and says what it is stuck on; the
 figure has "Convert to Drillgram shape" under it, which is off where nothing can be changed. The badge
-of a decision, a card's tools and the marks on it stand as near to it on both canvases, to the pixel. The
+of a decision, a card's tools and the marks on it stand near it. The
 command scrolls with the arrow keys, and is seen as it scrolls (in Chromium, the one browser that
 brings the keyboard to what scrolls); left, it begins at its start again.
 
@@ -6663,9 +6650,6 @@ brings the keyboard to what scrolls); left, it begins at its start again.
 
 Test: `apps/web/e2e/j193-moving-cards-on-a-diagram.spec.ts`, and
 `apps/web/e2e/j193-a-hand-on-a-large-diagram.spec.ts` for step 10
-
-Played on both canvases of the editor: the one that paints the diagram itself (#119), which ships, and, in
-the project `vue-flow`, Vue Flow's.
 
 1. Open the bookshop example. Press a card, another one, one more with Ctrl; a line; a card; the empty
    canvas. Hold Shift and draw a frame around two cards.
@@ -6681,7 +6665,7 @@ the project `vue-flow`, Vue Flow's.
    toolbar; move it up again. Move the view with the hand over the toolbar.
 9. In a workspace of two cards, move the second under the first and let go. Take it, move it out and back, and
    let go.
-10. On the canvas that paints the diagram, with 140 cards, near and far out: press a card; drag it and let it
+10. With 140 cards, near and far out: press a card; drag it and let it
     go; press the empty canvas and turn the wheel. With 600 cards: zoom from far out to near, and from near
     to far out. With 480 cards: fit the diagram to the screen; open a card and go back.
 
@@ -6709,7 +6693,7 @@ sight first.
 
 Test: `apps/web/e2e/j194-drawing-a-line.spec.ts`
 
-Played on both canvases of the editor, as J193. What the form of a new line asks for is J2's, a line
+What the form of a new line asks for is J2's, a line
 that is refused J49's, a line from a state to itself J105's.
 
 1. Open the bookshop example. Take hold of the handle on the right side of "Customer" and move to
@@ -6721,7 +6705,7 @@ that is refused J49's, a line from a state to itself J105's.
    core's part for a canvas has come, and one after it failed to load.
 
 Expected: a line goes from the card to the hand, and the card that
-would take it has a ring (on Vue Flow nothing marks it). Let go it joins the two cards, in one change of the history and one step to undo,
+would take it has a ring. Let go it joins the two cards, in one change of the history and one step to undo,
 and is there after a reload. Step 2 makes no line and says nothing. At the edge the view goes along until
 the line is let go. Escape calls the line off. The handles are there from the start, so that none comes under a
 finger on its way to a line; while the core's part is loading, and where it did not load, a line says why

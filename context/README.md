@@ -91,7 +91,7 @@ Project started 2026-11-03.
   a container; the key lists it as any shape ("Container, Device shape").
 - Colour vision (J54, 2026-12-05, #51): "Display" in the menu "More" (J178) previews the canvas in greyscale or as a
   reader with protanopia, deuteranopia or tritanopia sees it (`useColourPreview.ts`,
-  `data-colour-preview` on `<html>`, a CSS filter of `.vue-flow`, the SVG colour matrices of
+  `data-colour-preview` on `<html>`, a CSS filter of `.display-canvas`, the SVG colour matrices of
   `ColourVisionFilters.vue`). A setting of this browser (`drillgram.colourPreview`), never a change
   of the workspace nor of the export.
 - Tags and perspectives (J12, 2026-12-01): boxes carry tags in groups (`Workspace.tags`,
@@ -187,7 +187,7 @@ Project started 2026-11-03.
   `canvas/outlineEnds.ts`, on the canvas and in the image export), so the arrow sits on a
   diamond's side or a bubble's round edge. A way on that misses the outline keeps the end.
 - Resize a card (J68): a selected card has a handle on each corner and can be pulled at each
-  side (Vue Flow's `NodeResizeControl` in `ObjectNode.vue`). The sides that moved land on the
+  side (`canvas/sizeInHand.ts`). The sides that moved land on the
   grid; one change, `cardResized`, kept per view in `View.sizes`. A size that reaches into
   another card, or takes the frame over one outside, is refused and said on a card. A card is
   never made smaller than its text (`cardFits` in `canvas/cardRoom.ts`, the same probe the
@@ -200,8 +200,7 @@ Project started 2026-11-03.
   with its Markdown alone, no title, no "Open" and no icons; its name is its first line (`noteTitle`),
   set from the text when it is added or changed. Let go over another card (not a note), it is
   stuck on it, right there, over the card: `View.attached` (note id to card id, per view),
-  events `noteAttached` and `noteDetached`. A stuck note lies over the cards (Vue Flow
-  `zIndex`), has a red pin that takes it off when pressed, a dashed line to its card where it
+  events `noteAttached` and `noteDetached`. A stuck note lies over the cards, has a red pin that takes it off when pressed, a dashed line to its card where it
   lies off it, and goes along when the card moves (`moveObject`, the same way). It may lie over
   anything and is in nobody's way: the model's checks of gaps (`isFree`, `arrangeView`, frames
   of groups), the snapping and the connectors' routes leave it out. Moved by itself it stays
@@ -235,7 +234,7 @@ Project started 2026-11-03.
   crossed. A label stands inside or outside a frame, not across its line, unless the frame holds
   both ends of its line (`keepOff` of `routeWithClearLabels`). The canvas, the export and the viewer draw the same routes (`routes` in
   `DiagramEditor.vue`).
-- The form of a connection (`ConnectionEdge.vue`) asks for the label and technology first;
+- The form of a connection (`canvas/LineForm.vue`) asks for the label and technology first;
   colour, line style, UML kind and constraint wait under "Style" (J2), open while the tab
   remembers it so (`sessionStorage`), when the line has one of them already, or on a view in a UML
   notation, where the kind of relationship comes first (2026-12-05, #57; not remembered).
@@ -299,8 +298,7 @@ Project started 2026-11-03.
   innermost frames first, each a block in the one around it. Agents' group tools do not nest yet.
 - A frame's colour and opacity (J86): `ViewGroup.colour` (one of `LINE_COLOURS`, over its style's)
   and `ViewGroup.opacity` (whole number 0 to 100), set in the group's form, carried by
-  `cardsGrouped` and `groupEdited` (left out, both stay). The frames are drawn in Vue Flow's label
-  layer, over the cards; their fills therefore go in the `zoom-pane` slot at `z-index: -1`,
+  `cardsGrouped` and `groupEdited` (left out, both stay). A frame's fill is painted
   under the connectors and the cards. A coloured frame without an opacity is filled at 10. Agents
   set both (J7). The key lists each coloured look once ("Group, blue", `frameKey` in
   `DiagramEditor.vue`, `groupColours` in the export's key).
@@ -762,13 +760,12 @@ Project started 2026-11-03.
   "Deployment Node"; an agent adds one with `add_box` (kind `deploymentNode`). Its card shows
   what runs inside it, one level, a small box each as C4 draws a node nested (the first four and
   how many more: `inside` of its card's data, `rebuildNodes` in
-  `DiagramEditor.vue`, drawn by `ObjectNode.vue`, `.card-inside`; 2026-12-05, #57). Zoomed far out
+  `DiagramEditor.vue`, drawn by `scene/drawing.ts`; 2026-12-05, #57). Zoomed far out
   (below 0.9) the list is drawn at 10 px of the screen or more, the size of a line's label drawn
-  larger (`farInsideFont` in `canvas/insideList.ts`, never larger than a name), and shows what the
+  larger (`scene/farCard.ts`, never larger than a name), and shows what the
   card has room for under its name and clear of its "Has parts" badge: the first names that fit
   whole and how many more ("+6 more"), else how many there are ("7 inside"), else nothing
-  (`insideForm`; the room measured by a `ResizeObserver` in `ObjectNode.vue`, as the name grows with
-  the zoom). A screen reader hears the list as near; the bar over the selected card names them all
+  (the name grows with the zoom, so the room is another at each step). A screen reader hears the list as near; the bar over the selected card names them all
   ("Inside: …"); 2026-12-07, #66. The SVG export draws the list as the card does at full size
   (#63).
 - Environments (J91, 2026-12-01; C4 chapter 8: one deployment diagram per environment): the same
@@ -873,8 +870,7 @@ Project started 2026-11-03.
   `focus-visible:ring-*`; menu items and view tabs have it inside their edge. `--input` strokes
   fields, outline buttons and selects at 3:1 in every theme; `--border` stays the quiet hairline.
   `src/__tests__/focus-contrast.spec.ts` reads the six themes' tokens and checks both.
-- Canvas (J9; the editor's own and the viewer's, #119, on Vue Flow with `VITE_DISPLAY_CANVAS=0`; what is said
-  of Vue Flow in this file is so there): pan, zoom, fit to screen, drag a card to move it (saved). A fit
+- Canvas (J9; the same one in the editor and the viewer, #119): pan, zoom, fit to screen, drag a card to move it (saved). A fit
   (the button, a diagram that opens with a card out of sight, a new card out of sight) leaves
   room around the cards for what stands over the canvas: the title, the toolbar, air at the
   sides, the frame of an opened box, and the minimap when a card would lie under it and the
@@ -905,9 +901,9 @@ Project started 2026-11-03.
   the canvas. The canvas grown smaller under a diagram that was all in sight (a lesson's sheet
   or column coming, for a size it keeps two frames) shows it whole again. It shows the frames around cards and the labels of the lines whole
   too, which can reach past the cards (J13, J79). Zoomed out below 0.9 a card says its name
-  alone (`.is-far` in `main.css`), at least 12 px of the screen and as large as its widest word
+  alone (`scene/farCard.ts`), at least 12 px of the screen and as large as its widest word
   fits the card. A word here is also a piece of a name written as one ("PerMinute" / "Tariff",
-  `PIECE` in `ObjectNode.vue`, a `<wbr>` there, #62); a word wider than the card at 12 px is
+  `PIECE` in `canvas/nameBreaks.ts`, #62); a word wider than the card at 12 px is
   broken 3 letters or more from either end (`nameBreaks`), never leaving 1 or 2 on a line. A list in the top right corner (a flow's steps,
   an interaction's messages) is measured before an opened diagram is checked for a card out of
   sight (`cameraView` in `DiagramEditor.vue`, unset on a reload onto such a diagram until then, so
@@ -1023,8 +1019,7 @@ Project started 2026-11-03.
   workspace stays, with its name; a new one is begun in the workspace menu (J58).
 - Rename and delete (J4): double-click a card to rename it (a box with parts opens instead, J123:
   its form renames it); far out such a box has a badge of 24 px of the screen that opens it, on
-  its bottom edge, lower where the name reaches down there: `ObjectNode.vue` measures where the
-  name ends (`--name-foot`, a `ResizeObserver`) and main.css keeps the badge under it, so it never
+  its bottom edge, lower where the name reaches down there, so it never
   covers a letter of the name (#74).
   A card's tools float on a chip over its top edge, 24 px each at any zoom. Delete, Backspace or the Delete
   button removes the selected cards from the model, with what is inside them and their
@@ -1035,23 +1030,21 @@ Project started 2026-11-03.
 - Edit what is there (J37): "Edit" on a selected card opens its form (name, description,
   technology, external) as one change; a double-click on a connector opens its label to change
   it or to delete the connector. Tab reaches a connector of the diagram (a `button` named by its
-  ends and label; Vue Flow's `tabIndex` does not work on SVG, so `tabindex` is set too) after the
-  cards: Vue Flow draws the lines first, so a line is `tabindex="-1"`, a stop after the cards
+  ends and label) after the cards: the lines stand before them, so a line is `tabindex="-1"`, a stop after the cards
   hands Tab on to them (`canvas/lineFocus.ts`). Enter opens its form, Delete deletes it.
 - The keyboard on the canvas (J174, F8 of the critique of 2026-12-14; `canvas/useCanvasKeys.ts`,
   `canvas/cardFocus.ts`): the cards are one stop of Tab (a roving tabindex: only the card the
   keyboard was on last is 0, the others and what stands on them -1, set on the page after each
-  change, as Vue Flow writes its own `tabIndex` once; only the cards something came or went on are
+  change; only the cards something came or went on are
   looked into, and those that give Tab away or take it, not a thousand for each drop), the lines one more. The arrow keys go to the
-  nearest card that way (`nearestThatWay`) and along the lines; they are taken before Vue Flow's
-  own, which moved a selected card and kept the move nowhere. Shift and an arrow key move the card
+  nearest card that way (`nearestThatWay`) and along the lines. Shift and an arrow key move the card
   a step of the grid through the drag's own end (`moveByKey`). Tab from a selected card goes into
   the bar over it far out, one stop with the arrow keys along its buttons in the order drawn; Tab
-  from there on to the lines. Vue Flow's description of a card is ours (`aria-label-config`).
+  from there on to the lines.
   Where a card went is said in the live region, once as Shift is let go however many steps it took,
   and once as a hand lets go (J193): which way, and beside which card it stands now, or that it stayed
   (`sayMoved` in `DiagramEditor.vue`, `canvas/movedWords.ts`). Not that where an error card says why:
-  that one is read already. Both canvases of the editor say it by the same words.
+  that one is read already.
 - The P2 findings of the critique of 2026-12-14 (J175 to J179):
   - Undo and imports (J175): Home's example is where the workspace's history starts
     (`exampleLoaded.start`, `undoFloor` in `history.ts`): Undo is off there and Ctrl+Z keeps it.
@@ -1072,8 +1065,8 @@ Project started 2026-11-03.
     menu alone; the File menu no longer lists it (`useWorkspaceMenu` asks for new and export only).
   - The map (J179): the key's line samples are 32 px long, the words of the key start in one
     column (`signRoom`). Far out a word wider than its card breaks at even places with a soft
-    hyphen (`evenCuts` in `ObjectNode.vue`). A SysML port's name outside its box wraps at its
-    spaces within the room its owner keeps for it (`--name-room`, `outsideNameWidth`).
+    hyphen (`evenly` in `scene/cardName.ts`). A SysML port's name outside its box wraps at its
+    spaces within the room its owner keeps for it.
   - Left open: the bookshop's Overview (F20) keeps its hand layout; a search of the grid for fewer
     crossings gave nothing clearly better. The robot's supply line still loops round the top (see
     the decision log): the engine's visibility graph has no point in the gap, an engine change.
@@ -1430,7 +1423,7 @@ Project started 2026-11-03.
   Still on the page: the lines inside a frame that "Arrange" lays once (`linesInsideAt`).
   Measured in Chromium on imported drawings, the longest the page was held: 770 boxes, 230 lines
   in 190 frames 44 s to 2.5 s; 620 boxes 4.7 s to 2.0 s; 1,500 boxes and 1,460 lines 7.5 s to
-  5.4 s. What holds it then is Vue Flow taking in the cards, and the focus going back when a
+  5.4 s, on the canvas of that time, Vue Flow, which had to take in the cards; the rest was the focus going back when a
   dialog closes. The fit to the view did too (`readablePart`: 1.4 s for 1,000 cards, 5.9 s for
   5,000, twice at a fit with labels): since 2026-12-23 it passes over the views that cannot be
   the best and looks for the part that reads once (0.1 and 0.2 s, on a busy machine as before).
@@ -1962,8 +1955,7 @@ Project started 2026-11-03.
   in the editor's top bar stays while a course's lesson is closed; "Courses" is in More. On a phone
   a clue shows with the sheet at rest, the handle says "Show less" when pulled up, the card "Do it
   for me" adds is brought into sight (`reveal`), and the touch targets of Home are 44 px. The key
-  stands above the toolbar on any canvas under 1280 px wide. A build with Vue Flow credits it in "About this
-  site" and the notices, not on the canvas (J92; `stack.md` said otherwise until now).
+  stands above the toolbar on any canvas under 1280 px wide.
 
 ## Main parts
 

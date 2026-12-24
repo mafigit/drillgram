@@ -525,7 +525,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   those after the end box's name where it is still in the chain, else, where the box was renamed in
   place (the boxes above it the same, its old step naming no other box beside it), those after as
   many steps as there are boxes; renamed and moved at once, none can be told, and none is kept.
-- **The line's form** (`canvas/sysmlLineForm.ts`, the SysML row under "Style" in `ConnectionEdge.vue`):
+- **The line's form** (`canvas/sysmlLineForm.ts`, the SysML row under "Style" in `LineForm.vue`):
   the fields a line's metaclass has of `item`, `type`, `sourceChain` and `targetChain`
   (`sysmlLineFieldsOf`, from `SYSML_CONNECTION_PARTS`; an allocation's chains and type too), saved with
   the label (`commitSysmlLine`, one `connectionTyped`); an emptied field takes the part away. A chain
@@ -797,7 +797,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
 - **The sequence view** (`sysml/sequence.ts`): the notation `sysmlSequence`, "SysML sequence view", is
   an interaction of the workspace (`Workspace.interactions`, as J107's) drawn by an added view: its
   lifelines are boxes, its messages are drawn as UML's sequence diagram draws them, with its tools
-  (`InteractionLayer.vue`, the list of messages, MCP's `add_message`, …). Made with "New SysML sequence
+  (a message dragged on the canvas, the list of messages, MCP's `add_message`, …). Made with "New SysML sequence
   view…" under "SysML…" of the notation picker, or MCP's `create_interaction` with `notation:
   'sysmlSequence'` (`interactionAdded`'s `notation`, `addInteraction`'s, `SEQUENCE_NOTATIONS`). It
   opens "Add shape" on the library "SysML". A message's text is SysML's between `message` and `from`:
@@ -847,7 +847,7 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   their form), and written after the lifeline's name (`from driver.turnKey`), fresh and anew. They are
   drawn as UML's sequence diagram draws its destruction occurrence (the cross on its lifeline): a dot on
   the lifeline where the message meets it, its name beside it (`sysmlEventMarks` from the layout,
-  `InteractionLayer.vue`, `scene/interactionDrawing.ts`), with "Event occurrence" in the key. A message
+  `scene/interactionDrawing.ts`), with "Event occurrence" in the key. A message
   edited with UML's tools (`editMessage`) loses them (and what it follows): it is written naming its
   lifelines.
 - **Event occurrences no message meets** are drawn on their lifelines too, on a SysML sequence view:
@@ -1358,8 +1358,8 @@ export of SysML v2.**
 | The text parser and writer (SysML 2/10, 3/10) | `sysml/text/` |
 | The fields on the box model, `setConnectionSysml`, `connect(…, uml, sysml)`, the check | `diagram/workspace.ts`, `diagram/model.ts`, `diagram/events.ts` |
 | The library "SysML", the form's rows, a card drawn the SysML way (`drawnAsSysml`) | `apps/web/src/components/canvas/kinds.ts`, `canvas/sysmlForm.ts`, `AddObjectForm.vue` |
-| The card, its measure | `canvas/ObjectNode.vue`, `canvas/cardRoom.ts` (`sysmlProbe`) |
-| A line's ends, the line's form; a line's item, type and chains in it | `canvas/sysmlEnds.ts`, `canvas/ConnectionEdge.vue`, `canvas/sysmlLineForm.ts` |
+| The card, its measure | `scene/drawing.ts`, `canvas/cardRoom.ts` (`sysmlProbe`) |
+| A line's ends, the line's form; a line's item, type and chains in it | `canvas/sysmlEnds.ts`, `canvas/LineForm.vue`, `canvas/sysmlLineForm.ts` |
 | Where SysML is in use; the notation picker's "SysML…" | `lib/sysmlInUse.ts`, `DiagramEditor.vue` |
 | The key | `export/key.ts` (`DiagramKey.sysml`, `sysmlKeyParts`), `canvas/CanvasKey.vue`, `scene/drawing.ts` |
 | The SVG and PNG: a card, a port, a line's ends | `apps/web/src/scene/drawing.ts` (`sysmlCard`, `portCard`, `sysmlEndMarks`) |
@@ -1375,7 +1375,7 @@ export of SysML v2.**
 | The names of an edited text that must still find their element; the shortest name from a place | `sysml/text/exportNames.ts` (`keepNamesFound`), `SysmlTextDocument.nameFrom`, `SysmlTextEditor.setReferenceStart`, `setShortName` |
 | Requirements: metaclasses, parts, lines and compartments; their import and export; the grid; the hint | `sysml/requirements.ts`, `sysml/text/importRequirements.ts`, `sysml/text/exportRequirements.ts`, `sysml/requirementGrid.ts`, `sysml/requirementHints.ts`, apps/web `canvas/sysmlRequirements.ts`, `RequirementsGrid.vue` |
 | Behaviour (SysML 6/10): metaclasses, parts, sizes, notations; the import and the export of actions and states | `sysml/behaviour.ts`, `sysml/text/importBehaviour.ts`, `sysml/text/exportBehaviour.ts` |
-| Behaviour in the app: the libraries "SysML action" and "SysML state", the signs, pins and compartments, a transition's fields, the key | `canvas/kinds.ts`, `sysml/features.ts` (`sysmlCompartmentsOf`), `ObjectNode.vue`, `ConnectionEdge.vue`, `export/key.ts`, `export/svg.ts` |
+| Behaviour in the app: the libraries "SysML action" and "SysML state", the signs, pins and compartments, a transition's fields, the key | `canvas/kinds.ts`, `sysml/features.ts` (`sysmlCompartmentsOf`), `scene/drawing.ts`, `canvas/LineForm.vue`, `export/key.ts` |
 | Cases, actors, occurrences and the sequence view: metaclasses, parts, the include, messages; their import and export; the hints | `sysml/cases.ts`, `sysml/occurrences.ts`, `sysml/sequence.ts`, `sysml/caseHints.ts`, `sysml/text/importCases.ts`, `sysml/text/exportCases.ts`, apps/web `canvas/sysmlCases.ts`, `NewSequenceDiagram.vue` |
 | Allocations (SysML 8/10): the lines, their parts and keywords; their import and export | `sysml/allocation.ts`, `sysml/text/importAllocation.ts`, `sysml/text/exportAllocation.ts`, apps/web `canvas/sysmlEnds.ts`, `export/key.ts` |
 | SysML views (SysML 8/10): a view's data and notation; the views made at the import, written by the export, made, edited and moved by an agent or the form; filters evaluated; the hint | `sysml/viewData.ts`, `sysml/views.ts` (`withSysmlViews`, `sysmlViewsOf`, `withSysmlViewData`, `setSysmlView`, `moveSysmlView`), `sysml/viewLayout.ts`, `sysml/viewHints.ts`, `sysml/text/importViews.ts`, `sysml/text/filters.ts`, `sysml/text/viewFiltered.ts`, `sysml/text/exportViews.ts`, apps/web `lib/sysmlViewPlaces.ts`, `components/SysmlViewForm.vue`, `workers/sysml.worker.ts` (`viewEdit`), `create_view` in `lib/agentEditor.ts` |

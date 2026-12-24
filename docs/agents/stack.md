@@ -22,21 +22,19 @@
   `npx impeccable update --project --no-hooks`, then check `REUSE.toml` still covers what it wrote.
 - **Canvas:** the editor's paints the picture of a view itself, as one SVG, and the core in Rust moves what a
   hand has (`apps/web/src/components/canvas/PaintedCanvas.vue`, #119; [core.md](core.md)). The viewer
-  has the same one, without the core. Both have Vue Flow in a build with `VITE_DISPLAY_CANVAS=0`, for one release more.
-  `canvas/whichCanvas.ts` is the canvas of a build, and `whichCanvas.flow.ts` stands in its place in one on Vue
-  Flow: imported by any other name, the other canvas would come along (`src/lib/__tests__/whichCanvas.spec.ts` looks).
-- **Vue Flow** (`@xyflow/vue` 2, MIT) there: pan, zoom, selection, dragging
-  and connecting. Its parts of ours: `ObjectNode.vue` (the card),
-  `ConnectionEdge.vue` (a connector along the engine's route, label typed on the line).
-  On both: `CanvasControls.vue`, `CanvasQuickMenu.vue` (the round menu of a right-click), `geometry.ts`. The workspace stays the truth: nodes are rebuilt from it and
-  a finished drag is written back as an `objectsMoved` event.
-  d3-zoom, which moves and zooms its canvas, is installed with one line changed
+  has the same one, without the core. No library of diagrams is in the app since: Vue Flow, the canvas until
+  0.136.0, is gone. `CanvasControls.vue`, `CanvasQuickMenu.vue` (the round menu of a right-click) and what else
+  stands on the canvas find its camera in `canvas/surface.ts`. The workspace stays the truth: the cards and lines
+  are made from it, and a finished drag is an `objectsMoved` event.
+- **`@xyflow/system`** (MIT) is a package of `packages/core`'s checks alone, in one exact version: the core's rules
+  of the wheel, the fingers, a drag, a line and the minimap are held to it ([core.md](core.md)). It is in no build.
+  d3-zoom, on which it stands, is installed with one line changed
   (`patches/d3-zoom@3.0.1.patch`, `patchedDependencies` in `pnpm-workspace.yaml`): two fingers in
   exactly one point leave the zoom as it is, where d3 divides 0 by 0. A new version of d3-zoom
   needs the patch made again (`pnpm patch`, `pnpm patch-commit`), or left out if d3 mends it.
 - **Markdown on cards:** `apps/web/src/lib/markdown.ts` (markdown-it, HTML off) renders a card's
   description; `canvas/cardRoom.ts` measures the room it needs with the card's own classes (keep
-  it in step with `ObjectNode.vue`). Never put text on the page with `v-html` any other way.
+  it in step with how `scene/drawing.ts` paints a card). Never put text on the page with `v-html` any other way.
 - **Icons on cards:** `apps/web/tech-icons.vite.ts` serves the allowed icons of `@thesvg/static`
   under `/tech-icons/` and their list as `virtual:tech-icons` (`useTechIcons`). Rules:
   [icon-licences.md](../icon-licences.md).
@@ -100,20 +98,12 @@
   unless `DRILLGRAM_STUN_URL` names one; none on a developer's machine and in the journeys). The shadcn-vue CLI adds a Google Fonts import to `main.css`; remove
   it if it comes back.
 - A shadcn-vue `CommandItem` must sit inside a `CommandGroup`, or the list stays empty.
-- Buttons and fields inside a canvas card or edge label need the classes `nodrag nopan`.
-- Keep edges not focusable: a focusable Vue Flow edge is a `group` named after its ends and would
-  be found by the selectors that look for objects.
 - The canvas and `body` use `overflow: clip`. With `hidden` the browser can still scroll them
-  (focus, scrolling a half-visible card into view), which shifts Vue Flow's coordinates.
+  (focus, scrolling a half-visible card into view), which shifts the diagram under the pointer.
 - Fit the view through `fit()` in `CanvasControls.vue`, which takes its padding from
-  `canvas/fit.ts`. Since Vue Flow 2 a number as `padding` of `fitView` is pixels, not a share
-  of the diagram: `padding: 0.15` is no padding at all, and the diagram ran to the very edge
-  of the canvas until 2026-11-26.
+  `canvas/fit.ts`.
 - What the signalling server of shared sessions decides is `src/collab/rooms.ts`, a pure
   function that the Worker (`worker/signalRoom.ts`) and the dev server (`signal.vite.ts`) both
   call: change the rules there, with tests. A new class of Durable Objects is a new entry in
   the `migrations` of `wrangler.jsonc`, never a change to one that was deployed.
-- In a build that has it, Vue Flow is credited by name in "About this site" and in the third-party notices, not by a link
-  on the canvas (J92, 2026-12-04): `hideAttribution` stays. Its warning about it shows only in
-  development.
 - When an issue sets or changes the stack, the commands or the repo layout, record it here.

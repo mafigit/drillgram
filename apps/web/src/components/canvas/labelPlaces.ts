@@ -8,7 +8,7 @@ import { frameEdges } from './routeLabels'
 // Far out each label is drawn larger, at LEGIBLE_LABEL px of the screen or more, saying its words
 // without the technology, beside its own line, wherever it has room clear of the names and of the
 // other labels (#77): a reader sees what the lines mean without pointing at them one at a time.
-// A label without such room waits for a pointer (main.css `.is-far-labels`). Pointed at, chosen
+// A label without such room waits for a pointer. Pointed at, chosen
 // or on a selected card's line, a label says its technology too, at LIT_LABEL px (#69, #79).
 
 /** The least a label drawn larger is on the screen, in px; far out a card's description is drawn so too (scene/farCard.ts). */

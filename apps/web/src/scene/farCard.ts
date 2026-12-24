@@ -8,7 +8,7 @@ import type { CardText, TextLook } from './cardText'
 import { kindChip, openSaid, openSign, opens } from './liveSigns'
 import type { SceneCard } from './scene'
 
-// What a card has far out besides its larger name (`.is-far .object-card` in assets/main.css, #119):
+// What a card has far out besides its larger name (#119):
 // its kind as a chip on its corner and its top edge in that colour, where it opens, its text at a
 // size that is read. The core has the same (packages/core src/display/far_card.rs).
 

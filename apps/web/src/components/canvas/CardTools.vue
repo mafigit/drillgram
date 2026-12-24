@@ -13,8 +13,8 @@ import type { ObjectNode } from './types'
 
 // What is done to a card, on a chip of paper over its top edge (J123): edit, colour, icons,
 // duplicate, and the rest in "More actions"; and the swatches of its colours. It stands in the
-// card's own element on the canvas, which is as large as the card and moves with the camera,
-// whichever canvas that is (surface.ts). When it shows is main.css `.card-tools`.
+// card's own element on the canvas, which is as large as the card and moves with the camera.
+// When it shows is main.css `.card-tools`.
 const props = defineProps<{
   id: string
   data: ObjectNode['data']

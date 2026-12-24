@@ -37,7 +37,7 @@ export function probedTexts(page: Page, asked: readonly AskedText[]): Promise<Pr
   return page.evaluate((asked) => {
     const { renderMarkdown, looks, widthIn } = window as InPage
     const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-    const CARD = { CARD_TEXT: 'object-card text-center', PART_TEXT: 'object-card is-uml text-center', NOTE_TEXT: 'object-card is-note text-center', CODE_TEXT: 'object-card is-code text-center' }
+    const CARD = { CARD_TEXT: 'object-card text-center', PART_TEXT: 'object-card is-uml text-center', NOTE_TEXT: 'object-card text-center', CODE_TEXT: 'object-card is-code text-center' }
     // How far letters reach over their line as Chromium on Linux takes it, a pixel less where it would
     // cut them off below: a line's letters stand that much higher there than on any other machine.
     const higher = (size: number) => (Math.round(0.295 * size) < 0.295 * size ? 1 : 0)
@@ -49,6 +49,8 @@ export function probedTexts(page: Page, asked: readonly AskedText[]): Promise<Pr
       card.style.cssText = 'position:absolute;left:0;top:0;display:block;border:0;padding:0;width:max-content'
       const box = document.createElement('div')
       box.className = `card-text text-muted-foreground text-[11px] leading-snug${look === 'CODE_TEXT' ? ' is-code' : ''}`
+      // A note is its text alone: larger than a card's description, from the left. No page lays one out any more, so the look is said here.
+      if (look === 'NOTE_TEXT') Object.assign(box.style, { fontSize: '13px', textAlign: 'left' })
       box.innerHTML = renderMarkdown(text)
       card.append(box)
       document.body.replaceChildren(card)

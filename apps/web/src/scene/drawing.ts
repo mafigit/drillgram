@@ -120,7 +120,7 @@ function bordered(box: { x: number; y: number; width: number; height: number }, 
 }
 
 /**
- * A deployment node's Inside list (J83, `.card-inside` in assets/main.css): a box each of a line
+ * A deployment node's Inside list (J83): a box each of a line
  * of 10 px text, rows centred, as many as its two rows of room hold.
  */
 const INSIDE = { line: 12, padX: 5, padY: 1, more: 2, gap: 3, radius: 6, rows: 2 }
@@ -451,7 +451,7 @@ function withinBorder(card: SceneCard): { at: { x: number; y: number }; scale: n
   return { at: { x: card.x + EDGE + (width - card.width * scale) / 2 + 0.5 * scale, y: card.y + EDGE + (height - card.height * scale) / 2 + 0.5 * scale }, scale }
 }
 
-/** What stands in a container's card, on the canvas, shows through it, unless it has a colour of its own (main.css, `.is-container`). */
+/** What stands in a container's card, on the canvas, shows through it, unless it has a colour of its own. */
 const seenThrough = (card: SceneCard, options: Drawing) => (options.live && card.holds && !card.fill ? { fillOpacity: 0.4 } : {})
 
 /** The keywords over a name, their middle at `x`, their top at `top`: far out as large as they are read there. */
@@ -610,7 +610,7 @@ function umlCard(card: SceneCard & { uml: UmlElement }, options: Drawing): Displ
   return [group(items, { data: { 'uml-card': card.name } })]
 }
 
-/** The corners of a SysML card (`.object-card.is-sysml[data-sysml]` in assets/main.css): a definition's square, a usage's rounded. */
+/** The corners of a SysML card (J140): a definition's square, a usage's rounded. */
 const SYSML_RADIUS = { definition: 0, usage: 14, other: UML.radius }
 
 /**
@@ -782,7 +782,7 @@ function activityCard(shown: SceneCard, node: 'ObjectNode' | 'CallBehaviorAction
   return [group(node === 'ObjectNode' ? cornered(drawn, CARD.radius, 2) : [...drawn, rake], { data: { 'activity-node': node } })]
 }
 
-/** Where an inline interaction's lines stand in its frame: `.inline-messages` in assets/main.css, in pixels. */
+/** Where an inline interaction's lines stand in its frame, in pixels. */
 const INLINE = { top: 38.4, side: 9.6, bottom: 6.4, size: 10, line: 13.5, nameLeft: 36, nameTop: 25 }
 
 /**
@@ -839,7 +839,7 @@ function portName(card: Pick<SceneCard, 'name' | 'uml' | 'sysml'>): string {
   return card.sysml && !card.uml ? sysmlTitle(card.name, card.sysml) : typedName(card.name, card.uml)
 }
 
-/** The ground of a name beside a sign on the canvas (`.port-name` in assets/main.css): as high as its lines, that much wider on either side. */
+/** The ground of a name beside a sign on the canvas: as high as its lines, that much wider on either side. */
 const NAME_GROUND = { pad: 2, line: 13.97, size: 11, radius: 2 } as const
 
 /**
@@ -1165,7 +1165,7 @@ function constraintLines(card: SceneCard, said: string, width: number, pad: { le
   )
 }
 
-/** A note's text as the canvas sets it (`.is-note .card-text` in assets/main.css): what it says, else its name. */
+/** A note's text as the canvas sets it: what it says, else its name. */
 function noteText(card: SceneCard, left: number, width: number, pad: { top: number; bottom: number }, options: Drawing): DisplayItem[] {
   let y = card.y + EDGE + pad.top
   const items: DisplayItem[] = []
@@ -1298,7 +1298,7 @@ export function boundary(frame: NonNullable<Scene['boundary']>, measure: Measure
   return far.scale === 1 ? [around, ...name] : [around, grown(name, far.scale, { x: at.x, y: at.y - 12 })]
 }
 
-/** A group's frame as the canvas draws it (.card-group in assets/main.css): dashed, its name at the top left. */
+/** A group's frame as the canvas draws it: dashed, its name at the top left. */
 export function groupFrame(frame: SceneGroup, options: Drawing, far?: { scale: number; top: number }): DisplayItem {
   const { measure } = options
   const style = frame.style
@@ -1346,7 +1346,7 @@ export function groupFrame(frame: SceneGroup, options: Drawing, far?: { scale: n
 /** The colour of a group's frame: its own, or its style's. */
 const groupColour = (frame: SceneGroup): Paint | undefined => (frame.colour ? { line: frame.colour } : frame.style?.colour ? { colour: frame.style.colour } : undefined)
 
-/** A group's name on the canvas (`.card-group` in assets/main.css): how far under the frame's line it starts, its lines and the room around them. */
+/** A group's name on the canvas: how far under the frame's line it starts, its lines and the room around them. */
 const GROUP = { radius: 18, left: 6, top: 6, name: 15, type: 12.5, padX: 6, padY: 2 }
 
 /** The fill of a group's frame, which lies under the lines and the cards on the canvas; none where it has none of its own. */
@@ -1392,7 +1392,7 @@ const UML_LOOK: Record<UmlKeyRelationship, { dashed?: boolean; start?: 'hollow-d
   ProfileApplication: { dashed: true, end: 'arrow' },
 }
 
-/** How a lifeline is dashed (J97), on the canvas (`.sequence-lifeline` in main.css) and here. */
+/** How a lifeline is dashed (J97), on the canvas and in the export. */
 export const LIFELINE_DASHES = '6 5'
 
 /** An entry's sign, 20 px wide, its top-left corner at x, y: drawn as the canvas key draws it. */

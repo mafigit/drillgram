@@ -115,7 +115,7 @@ useEventListener(
   'pointerdown',
   (event: PointerEvent) => {
     if (!phone.value || !unfolded.value || !(event.target instanceof Element)) return
-    if (event.target.closest('.vue-flow__renderer, .display-canvas [data-testid=canvas-pane]') && !box.value?.contains(event.target)) fold()
+    if (event.target.closest('.display-canvas [data-testid=canvas-pane]') && !box.value?.contains(event.target)) fold()
   },
   { capture: true, passive: true },
 )

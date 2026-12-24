@@ -1,23 +1,12 @@
 import { expect, it } from 'vitest'
 import { LABEL_SELECTOR, LIT_LABEL_SELECTOR, otherNames } from '../things'
 
-// What the bar over a selected card keeps clear of, on either canvas: far out a canvas that paints
-// has the names of cards and the labels of lines elsewhere than the elements for them stand.
+// What the bar over a selected card keeps clear of: far out the names of cards and the labels of
+// lines are painted elsewhere than the elements for them stand.
 const page = (html: string) => new DOMParser().parseFromString(html, 'text/html').body
 const idsOf = (found: Iterable<Element>) => [...found].map(({ id }) => id)
 
-it('has the names of the other cards and the labels of lines as Vue Flow draws them', () => {
-  const canvas = page(`<div class="vue-flow">
-    <div class="vue-flow__node" id="a"><b data-card-name id="name-a"></b></div>
-    <div class="vue-flow__node" id="b"><b data-card-name id="name-b"></b></div>
-    <svg><g class="edge-label is-lit"><g class="vue-flow__edge-textwrapper" id="lit"></g></g><g class="edge-label"><g class="vue-flow__edge-textwrapper" id="label"></g></g></svg>
-  </div>`)
-  expect(idsOf(otherNames(canvas, canvas.querySelector('#a')!))).toEqual(['name-b'])
-  expect(idsOf(canvas.querySelectorAll(LABEL_SELECTOR))).toEqual(['lit', 'label'])
-  expect(idsOf(canvas.querySelectorAll(LIT_LABEL_SELECTOR))).toEqual(['lit'])
-})
-
-it('has them where they are painted on the canvas that paints a picture, and those brought out far out alone', () => {
+it('has the names of the other cards and the labels of lines where they are painted, and those brought out far out alone', () => {
   const canvas = page(`<div class="display-canvas is-far-labels">
     <svg class="canvas-painting">
       <g data-piece="line:l" data-of="line" class="is-flowing"><rect data-part="label" id="lit"></rect><text data-part="label"></text></g>

@@ -431,40 +431,21 @@
 /* The canvas previewed (#51, useColourPreview.ts): in greyscale, or as a reader with a
    colour-vision deficiency sees it (the filters of ColourVisionFilters.vue). The canvas alone,
    with its cards, lines and key: the app around it keeps its own look. A setting of the browser. */
-:root[data-colour-preview='greyscale'] :is(.vue-flow, .display-canvas) {
+:root[data-colour-preview='greyscale'] .display-canvas {
   filter: grayscale(1);
 }
-:root[data-colour-preview='protanopia'] :is(.vue-flow, .display-canvas) {
+:root[data-colour-preview='protanopia'] .display-canvas {
   filter: url('#colour-vision-protanopia');
 }
-:root[data-colour-preview='deuteranopia'] :is(.vue-flow, .display-canvas) {
+:root[data-colour-preview='deuteranopia'] .display-canvas {
   filter: url('#colour-vision-deuteranopia');
 }
-:root[data-colour-preview='tritanopia'] :is(.vue-flow, .display-canvas) {
+:root[data-colour-preview='tritanopia'] .display-canvas {
   filter: url('#colour-vision-tritanopia');
 }
 
-/* Vue Flow, in our tokens. */
-.vue-flow {
-  --xy-background-color: var(--canvas);
-  --xy-background-pattern-color: var(--canvas-dot);
-  --xy-edge-stroke: var(--muted-foreground);
-  --xy-edge-stroke-width: 1.5;
-  /* A line pressed or tapped (DiagramEditor.vue `chosenLine`): in ink, as one with the keyboard's focus. */
-  --xy-edge-stroke-selected: var(--foreground);
-  --xy-edge-label-color: var(--foreground);
-  --xy-edge-label-background-color: var(--canvas);
-  --xy-connectionline-stroke: var(--primary);
-  /* `clip`, not `hidden`: a hidden box can still be scrolled by the browser (focus, scrolling a
-     half-visible card into view), and Vue Flow's coordinates assume it never is. */
-  overflow: clip;
-  /* Nothing in it is selected by a drag. Vue Flow says so of its cards and labels, but what else stands
-     in it can be, words for a screen reader too: Safari then takes the selection in the hand at the next
-     press, no pointer is let go any more, and the line being drawn stays (J194). */
-  user-select: none;
-}
-
-/* The canvas that paints the display list (canvas/DisplayCanvas.vue): nothing in it scrolls either. */
+/* The canvas (canvas/DisplayCanvas.vue). `clip`, not `hidden`: a hidden box can still be scrolled by the
+   browser (focus, scrolling a half-visible card into view), and the camera assumes it never is. */
 .display-canvas {
   background: var(--canvas);
   overflow: clip;
@@ -498,7 +479,7 @@
   display: none;
 }
 
-/* The colours of a connection, in its form (canvas/ConnectionEdge.vue): round swatches, the one
+/* The colours of a connection, in its form (canvas/LineForm.vue): round swatches, the one
    in use with a ring; "no colour" is an empty one with a stroke through it. */
 .line-swatch {
   width: 18px;
@@ -519,13 +500,6 @@
 
 .line-swatch:hover {
   transform: scale(1.15);
-}
-
-/* Focus on one card: what is not directly connected to it steps back. The card marks itself
-   (`is-faded`); the opacity goes on Vue Flow's wrapper so the whole card fades as one. */
-.vue-flow__node,
-.vue-flow__edge {
-  transition: opacity 120ms;
 }
 
 /* A perspective's badge (J12): the tag's colour, light, with its name in the page's ink. */
@@ -560,179 +534,6 @@
     background-color: var(--popover);
     backdrop-filter: none;
   }
-}
-
-/* Zoomed far out (CanvasControls.vue): a card says its name, larger, and its description only
-   where that fits the card whole at 10 px of the screen or more (ObjectNode.vue `textFits`), the
-   selected card too (its bar says the rest, DiagramEditor.vue); a sticky note keeps its words,
-   they are all it has. A long word is never cut mid-letter. The kind stays: its chip on the card's corner, as large as the name, and the top edge in its
-   colour (an external system's grey). */
-.is-far .vue-flow__node .object-card:not(.is-note) {
-  /* The name takes the width, a long word on one line where it can. */
-  padding-inline: 4px;
-
-  .card-type {
-    display: none;
-  }
-
-  .card-name-row {
-    container-type: inline-size;
-  }
-
-  /* Its widest word (`--word`, in em, ObjectNode.vue) fits the line: smaller where it must, down
-     to 12 px of the screen; wider still, it breaks where ObjectNode.vue lets it (never leaving
-     fewer than 3 letters on a line), and anywhere only where that is not enough. A name written
-     as one word ("PerMinuteTariff") ends a line where one of its words begins (#62). */
-  .card-name {
-    display: -webkit-box;
-    font-size: max(
-      min(var(--far-name, 22px), calc(12px / var(--zoom, 1))),
-      min(var(--far-name, 22px), calc(100cqi / var(--word, 1)))
-    );
-    -webkit-line-clamp: 3;
-    overflow-wrap: anywhere;
-  }
-
-  /* A container's stays on its line, above what it holds. */
-  &.is-container .card-name {
-    display: block;
-  }
-
-  /* A piece of code: its badge and its language's logo would take the name's room on a card a few
-     pixels wide; the chip on its corner says its kind. */
-  &.is-code .card-name-row {
-    gap: 0;
-    padding-inline: 0;
-
-    > .code-badge,
-    > .card-icons {
-      display: none;
-    }
-  }
-
-  &.is-uml .card-name {
-    padding-inline: 0;
-  }
-
-  &.has-kind {
-    .card-type {
-      display: block;
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: auto;
-      padding: 0;
-      overflow: visible;
-      font-size: 0;
-      transform: translate(-30%, -30%);
-      /* The chip's tint over the card's paper, not over the line round the card. */
-      border-radius: calc(var(--far-name, 22px) / 4);
-      background: var(--card);
-    }
-
-    .kind-chip {
-      display: grid;
-      margin: 0;
-      width: var(--far-name, 22px);
-      height: var(--far-name, 22px);
-      border-radius: 25%;
-      box-shadow: 0 0 0 1px var(--border);
-
-      svg {
-        width: 70%;
-        height: 70%;
-      }
-    }
-
-    &:not(.is-shaped) {
-      border-top: max(3px, calc(3px / var(--zoom, 1))) solid var(--kind);
-    }
-
-    /* The magnifier would peek out from under the chip: the chip is where it opens, and the dot
-       of "Has parts" sits on the chip's corner. */
-    .card-open {
-      top: 0;
-      left: 0;
-      width: var(--far-name, 22px);
-      height: var(--far-name, 22px);
-      transform: translate(-30%, -30%);
-
-      svg {
-        display: none;
-      }
-
-      /* Out here a finger opens it from the bar over the selected card (DiagramEditor.vue): the
-         room a touch screen adds round the magnifier would reach past the card's corner. */
-      &::after {
-        inset: 0;
-      }
-    }
-
-    .card-open-parts {
-      right: calc(var(--far-name, 22px) / -6);
-      bottom: calc(var(--far-name, 22px) / -6);
-      width: calc(var(--far-name, 22px) / 2.5);
-      height: calc(var(--far-name, 22px) / 2.5);
-      box-shadow: 0 0 0 calc(1.5px / var(--zoom, 1)) var(--card);
-    }
-  }
-
-  /* A box with parts says so on a badge (J123): its magnifier, 24 px of the screen down to zoom
-     0.3, then a third of the card (80 px of the diagram). On its bottom edge near the left corner
-     (the top left holds the chip, the top edge the card's tools, the corner a selected card's
-     handle), its middle on the edge; lower where the name or a row of a compartment reaches down
-     there, 2 px of the screen under its last line (`--name-foot`, ObjectNode.vue), so that it never
-     hides a letter of it (#74). Out here it is where the card opens. */
-  .card-open.has-parts {
-    top: max(calc(100% - min(calc(12px / var(--zoom, 1)), 40px)), calc(var(--name-foot, 0px) + 2px / var(--zoom, 1)));
-    bottom: auto;
-    left: min(calc(14px / var(--zoom, 1)), 46px);
-    width: min(calc(24px / var(--zoom, 1)), 80px);
-    height: min(calc(24px / var(--zoom, 1)), 80px);
-    transform: none;
-    z-index: 11;
-    border-radius: 9999px;
-    /* Ink, not a hue (J154): green read as the Infrastructure Node's colour, and the Colour
-       Belongs to the Map Rule keeps hue for what the diagram says. */
-    background: color-mix(in oklch, var(--foreground) 8%, var(--card));
-    box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--foreground);
-
-    svg {
-      display: block;
-      width: 58%;
-      height: 58%;
-    }
-
-    &::after {
-      inset: 0;
-    }
-
-    .card-open-parts {
-      right: 14%;
-      bottom: 14%;
-      width: 22%;
-      height: 22%;
-      box-shadow: 0 0 0 calc(1px / var(--zoom, 1)) var(--card);
-    }
-  }
-
-  /* A container's (SysML 4/10) near its right corner: the cards it holds stand from its left,
-     their badges at their own left corners, the last of them just above its bottom edge. */
-  &.is-container .card-open.has-parts {
-    left: auto;
-    right: min(calc(14px / var(--zoom, 1)), 46px);
-  }
-}
-
-/* Zoomed far out (below 0.7, CanvasControls.vue `is-far-labels`) a line's label would be a few
-   pixels high: drawn larger, at 10 px of the screen or more, it says its words where it has room
-   (farLabels.ts, `is-legible`, #77); else it waits until the line is pointed at with a mouse or
-   chosen (pressed, tapped where nothing can point: `is-pointed`, #79), or a card at one end is
-   selected (ConnectionEdge.vue `is-near`). On a touch screen too: there a label of a few pixels
-   said nothing, and a finger finds the line itself (#72). A finger's tap leaves no pointing
-   behind: the hover a browser keeps after a tap showed a label 7 times its size on a phone. */
-.is-far-labels .edge-label:not(.is-near, .is-legible, .is-pointed) {
-  display: none;
 }
 
 /* A finger's size, 44 px (WCAG 2.5.5, the critique of 2026-12-14, J173): the controls over the
@@ -806,103 +607,34 @@
 }
 
 /* A finger finds a line far out by a band a fingertip wide, 24 px of the screen, not the 20 px
-   of the diagram Vue Flow gives it (8 px of the screen at 0.4). The cards lie over it. */
+   of the diagram it has near (8 px of the screen at 0.4). The cards lie over it. */
 @media (pointer: coarse) {
-  .is-far-labels :is(.vue-flow__edge-interaction, .canvas-line-hit) {
+  .is-far-labels .canvas-line-hit {
     stroke-width: max(20px, calc(24px / var(--zoom, 1)));
   }
-}
-
-/* So do the labels of the lines to the opened box's frame (DiagramEditor.vue `frameLabels`):
-   drawn larger with the others where the view has room for all of them (`is-legible`), placed
-   for a selected card outside the frame (`is-placed`), else waiting until their line is pointed
-   at or chosen (`is-pointed`), then grown to 11 px of the screen as a line's is (#72). */
-.is-far-labels .boundary-label:not(.is-legible, .is-placed, .is-pointed) {
-  display: none;
-}
-
-.is-far-labels .boundary-label.is-pointed:not(.is-legible, .is-placed) {
-  --label-scale: var(--far-label);
-}
-
-/* Where a pointer or a finger finds a line to the frame: 20 px of the diagram, as a line of Vue
-   Flow's, a fingertip far out on a touch screen. Its svg lets the pointer through elsewhere. */
-.boundary-hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 20px;
-  pointer-events: stroke;
-}
-
-@media (pointer: coarse) {
-  .is-far-labels .boundary-hit {
-    stroke-width: max(20px, calc(24px / var(--zoom, 1)));
-  }
-}
-
-/* Shown far out for a moment where it has no place of its own, a label can be read: its 12 px
-   grow to 11 px of the screen at the least, as a far card's name does (`--far-name`). On the
-   lines of a selected card (ConnectionEdge.vue `is-lit`), a line pointed at or tapped
-   (`is-pointed`), a line's to the opened box's frame too (`.boundary-label.is-pointed`). Not a label that always shows (a flow's): Arrange leaves
-   room for it at its size, and grown it lay on the frame and on the steps (J13, J42). Said on the
-   labels and not on the canvas: a variable goes on to all within, and all there was, 13,000
-   elements with 1,000 cards, was styled anew each time a zoom crossed the limit (#105). */
-.is-far-labels :is(.edge-label, .boundary-label) {
-  --far-label: max(1, calc(11 / 12 / var(--zoom, 1)));
-}
-
-/* A label drawn larger where it has room (`is-legible`, farLabels.ts) reads already, and was
-   placed clear of the cards and labels at that size: it does not grow again. Nor does a label
-   placed at 11 px or more clear of the names, a selected card's or one pointed at (`is-placed`,
-   farLabels.ts `litLabels` and `pointedLabel`, #69, #79). */
-.is-far-labels .edge-label:is(.is-lit, .is-pointed):not(.is-legible, .is-placed) {
-  transform-box: fill-box;
-  transform-origin: center;
-  scale: var(--far-label);
-}
-
-/* A selected card's label with no room clear of the names and of the others waits, and the bar
-   over the card says it (#69); pointed at or tapped, its line shows it as any other. */
-.is-far-labels .edge-label.is-waiting:not(.is-pointed) {
-  display: none;
-}
-
-/* A line under a pointer that has not moved since the view did (the press that loaded the example,
-   its button gone) is not pointed at: its label keeps waiting until the pointer moves or presses
-   (CanvasControls.vue `is-resting`, #78). */
-.is-far-labels.is-resting .vue-flow__edge:not(.selected) .edge-label:not(.is-near, .is-legible, .is-placed) {
-  display: none;
 }
 
 /* The card with the keyboard's focus says so: 2 px of the page's ink on the screen however the
    diagram is zoomed (WCAG 1.4.11 wants 3:1; the ring's grey at half had 1.5:1 on the canvas). */
-:is(.vue-flow__node, .canvas-card):focus-visible {
+.canvas-card:focus-visible {
   outline: calc(2px / var(--zoom, 1)) solid var(--foreground);
   outline-offset: calc(2px / var(--zoom, 1));
   border-radius: var(--radius-xl);
 }
 
 /* So does a line (J37): the same ring around it, and the line itself drawn thicker. */
-:is(.vue-flow__edge, .canvas-line, .canvas-message, .canvas-part):focus-visible {
+:is(.canvas-line, .canvas-message, .canvas-part):focus-visible {
   outline: calc(2px / var(--zoom, 1)) solid var(--foreground);
   outline-offset: calc(2px / var(--zoom, 1));
 }
 
-.vue-flow__edge:focus-visible .vue-flow__edge-path,
 [data-piece].is-focused > path:first-of-type {
   stroke-width: calc(3px / var(--zoom, 1));
 }
 
-/* Stepped back, still to be read: a faded card's name keeps about 4:1 (under 2:1 at 0.25). */
-.vue-flow__node:has(.is-faded) {
-  opacity: 0.55;
-}
-
-.vue-flow__edge.faded {
-  opacity: 0.35;
-}
-
-/* So on the canvas that paints a view's picture (canvas/painter.ts `mark`), and a line that is chosen. */
+/* What is painted (canvas/painter.ts `mark`): what is not directly connected to a card that is selected
+   steps back, still to be read (a faded card's name keeps about 4:1, under 2:1 at 0.25), and a line that
+   is chosen is drawn in ink. */
 [data-piece] {
   transition: opacity 120ms;
 
@@ -953,8 +685,7 @@
     z-index: 22;
   }
 
-  /* What both canvases put on a card stands from within its border, 1 px on Vue Flow's (ObjectNode.vue).
-     Here a card has none: it is painted. */
+  /* What stands on a card stands from within its border, 1 px, which is painted. */
   > :is(.decision-badge, .hint-mark, .agent-ring, .note-colours) {
     margin: 1px;
   }
@@ -1163,7 +894,7 @@ ul.canvas-words {
   box-shadow: 0 0 0 1.5px var(--ring);
 }
 
-/* The connectors of a selected card flow (canvas/ConnectionEdge.vue): dots run along the line
+/* The connectors of a selected card flow: dots run along the line
    from its source to its target. With reduced motion they stand still; the arrowhead still says
    the way. */
 .connection-flow {
@@ -1187,7 +918,7 @@ ul.canvas-words {
   }
 }
 
-/* On the canvas that paints they stand in the painting, and strips over it have them run
+/* They stand in the painting, and strips over it have them run
    (canvas/runningDots.ts): each a row of dots, a tile for each, moved by one tile without end. */
 .canvas-painting .connection-flow {
   animation: none;
@@ -1236,9 +967,6 @@ ul.canvas-words {
 .agent-ring {
   box-shadow: 0 0 0 2px var(--foreground);
 }
-.vue-flow__edge.agent-touched .vue-flow__edge-path {
-  stroke: var(--foreground);
-}
 
 @keyframes agent-ring {
   to {
@@ -1250,128 +978,6 @@ ul.canvas-words {
   .agent-ring {
     animation: agent-ring 1600ms ease-in forwards;
   }
-}
-
-/* Arrange. While the engine works ("thinking") the cards shuffle on the spot and the connectors
-   step back; then ("gliding") every card moves to its new place, one a little after the other,
-   and the connectors come back when the cards are there. */
-.vue-flow__edges,
-.vue-flow__edgelabel-renderer {
-  transition: opacity 250ms;
-}
-
-.is-thinking,
-.is-gliding {
-  .vue-flow__node {
-    pointer-events: none;
-  }
-
-  .vue-flow__edges,
-  .vue-flow__edgelabel-renderer {
-    opacity: 0;
-    transition-duration: 150ms;
-  }
-
-  /* All cards, or with `is-partial` only the selected ones. */
-  &:not(.is-partial, .is-travelling) .object-card,
-  &.is-partial .vue-flow__node.selected .object-card {
-    box-shadow:
-      0 0 0 2px color-mix(in oklch, var(--kind) 45%, transparent),
-      0 14px 28px -12px color-mix(in oklch, var(--kind) 55%, transparent);
-  }
-}
-
-/* A quiz's pick mode (Tutorial 2/11): the card under the pointer is outlined in ink, a press
-   answers. No hue: the outline is the chrome's. */
-.is-picking .vue-flow__node {
-  cursor: pointer;
-
-  &:hover .object-card,
-  &:focus-visible .object-card {
-    outline: 2px solid var(--foreground);
-    outline-offset: 3px;
-  }
-}
-
-/* A step in the history: the connectors are gone at once, their new routes would jump. No glow:
-   nothing is being worked on. */
-.is-travelling {
-  .vue-flow__edges,
-  .vue-flow__edgelabel-renderer {
-    transition-duration: 0ms;
-  }
-
-}
-
-@keyframes card-shuffle {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0) scale(1);
-  }
-  25% {
-    transform: translate(3px, -5px) rotate(-1.2deg) scale(1.03);
-  }
-  50% {
-    transform: translate(-3px, 3px) rotate(0.9deg) scale(0.99);
-  }
-  75% {
-    transform: translate(-4px, -3px) rotate(-0.6deg) scale(1.02);
-  }
-}
-
-/* Only where motion is welcome: with less motion asked for, the button still spins and the
-   connectors still step back, but the cards neither shuffle nor glide. */
-@media (prefers-reduced-motion: no-preference) {
-  .is-thinking:not(.is-partial) .object-card,
-  .is-thinking.is-partial .vue-flow__node.selected .object-card {
-    animation: card-shuffle 900ms ease-in-out infinite;
-  }
-
-  .is-thinking .vue-flow__node:nth-child(3n + 2) .object-card {
-    animation-delay: -300ms;
-  }
-
-  .is-thinking .vue-flow__node:nth-child(3n) .object-card {
-    animation-delay: -600ms;
-  }
-
-  .is-gliding .vue-flow__node {
-    transition:
-      transform 600ms cubic-bezier(0.22, 1, 0.36, 1),
-      width 600ms cubic-bezier(0.22, 1, 0.36, 1),
-      height 600ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .is-gliding .vue-flow__node:nth-child(4n + 2) {
-    transition-delay: 50ms;
-  }
-
-  .is-gliding .vue-flow__node:nth-child(4n + 3) {
-    transition-delay: 100ms;
-  }
-
-  .is-gliding .vue-flow__node:nth-child(4n) {
-    transition-delay: 150ms;
-  }
-}
-
-/* The fields for a new relationship's label sit on the line: keep them above the cards. */
-.vue-flow__edgelabel-renderer {
-  z-index: 1001;
-}
-
-/* A label's glyphs as wide at any zoom as labelSize.ts measures them: Chromium
-   on Linux fits them to the pixels of the size they are drawn at, and a label grown far out was up to
-   3% wider or narrower than the place found for it, a few px further off its line than it was
-   put (#79). So are the labels of the lines to the opened box's frame. */
-.vue-flow__edge-text,
-.boundary-label {
-  text-rendering: geometricPrecision;
-}
-
-.vue-flow__edge-text {
-  font-size: 12px;
-  font-weight: 500;
 }
 
 /* The quick menu (canvas/CanvasQuickMenu.vue): round buttons on a ring around the pointer. Each
@@ -1471,8 +1077,8 @@ ul.canvas-words {
   }
 }
 
-/* Icons on a card (canvas/ObjectNode.vue): left of the name, each a little over the one before.
-   They are shown as they are, without a chip; in the dark theme a white ground keeps the icons
+/* Icons on a card, left of the name, each a little over the one before (canvas/cardRoom.ts measures with
+   this class). They are shown as they are, without a chip; in the dark theme a white ground keeps the icons
    drawn for a light page readable. */
 .card-icon {
   width: 26px;
@@ -1491,24 +1097,13 @@ ul.canvas-words {
   background: #fff;
 }
 
-/* The icon of an icon node (J76), large over its name: shown as it is, on white in the dark. */
-.card-icon-large {
-  object-fit: contain;
-}
-
-.dark .card-icon-large {
-  border-radius: 10px;
-  padding: 4px;
-  background: #fff;
-}
-
 .card-icon-placeholder {
   border: 2px dashed color-mix(in oklch, var(--muted-foreground) 45%, transparent);
   border-radius: 10px;
 }
 
 /* The buttons of a card (edit, icons): only with the card selected or under the pointer, in one
-   row on a chip of paper over its top edge (ObjectNode.vue), off the lines of its shape, from
+   row on a chip of paper over its top edge (CardTools.vue), off the lines of its shape, from
    right of its middle on: clear of a person's figure, a note's pin and the badge of decisions on
    that edge. Where a panel floats over that place (the title), under the card (`is-below`). They
    stay a moment after the pointer leaves the card, so that it reaches them across the gap. What
@@ -1535,8 +1130,8 @@ ul.canvas-words {
 
 /* An open "More actions" keeps them: its menu stands outside the card, and without its button
    the menu jumped to the corner of the page as the pointer left the card for it. */
-:is(.vue-flow__node, .canvas-card).selected .card-tools,
-:is(.object-card, .canvas-card):hover .card-tools,
+.canvas-card.selected .card-tools,
+.canvas-card:hover .card-tools,
 .card-tools:focus-within,
 .card-tools:has([data-state='open']) {
   visibility: visible;
@@ -1549,7 +1144,7 @@ ul.canvas-words {
    (`is-far`), where the bar is drawn: nearer it waits and the chip is the only one. On a touch
    screen too: the bar is a finger's size there, the chip's buttons were not, and a tap on them
    fell through to the canvas. The keyboard brings it back (`:focus-within`), as an open menu of it keeps it. */
-.has-card-bar .is-far :is(.vue-flow__node, .canvas-card).selected .card-tools:not(:focus-within, :has([data-state='open'])) {
+.has-card-bar .is-far .canvas-card.selected .card-tools:not(:focus-within, :has([data-state='open'])) {
   visibility: hidden;
   transition-delay: 0s;
 }
@@ -1566,15 +1161,9 @@ ul.canvas-words {
   transform-origin: top right;
 }
 
-/* The chip reaches over the card above: the card under the pointer stands over its neighbours. */
-.vue-flow__node:has(.object-card:hover),
-.vue-flow__node:has(.card-tools:focus-within) {
-  z-index: 1000 !important;
-}
-
 /* A pseudostate's card (J105) is its sign, too small to hold its tools: they stand beside it,
    past its connection handle, in one row. */
-:is(.object-card, .canvas-card).is-sign .card-tools {
+.canvas-card.is-sign .card-tools {
   top: -2px;
   right: auto;
   bottom: auto;
@@ -1583,20 +1172,12 @@ ul.canvas-words {
   flex-wrap: nowrap;
 }
 
-/* The frame around the parts of the object a diagram is about: quiet, a shade of the canvas
-   with a grey border. Only the chip beside its name has the colour of its kind. */
-.boundary {
-  border-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
-  background: color-mix(in oklch, var(--foreground) 2%, transparent);
-}
-
-/* The boundary of the box around the opened one (J96): dashed and grey as the frame, no fill of
-   its own, so the frame inside it stands out. */
+/* The key's sign for the boundary of the box around the opened one (J96): dashed and grey. */
 .enclosing {
   border-color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
 }
 
-/* A frame around some cards of a view (a group): quieter than the frame of the opened box. */
+/* The key's sign for a frame around some cards of a view (a group), as the canvas draws it. */
 .card-group {
   border-color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
   background: color-mix(in oklch, var(--foreground) 2.5%, transparent);
@@ -1614,19 +1195,11 @@ ul.canvas-words {
   background: color-mix(in oklch, var(--group-colour) 7%, transparent);
 }
 
-.card-group.is-styled .card-group-name {
-  color: var(--group-colour);
-}
-
 .dark .card-group.is-styled {
   border-color: color-mix(in oklch, var(--group-colour) 70%, white);
 }
 
-.dark .card-group.is-styled .card-group-name {
-  color: color-mix(in oklch, var(--group-colour) 55%, white);
-}
-
-/* So on the canvas that paints a view's picture (canvas/painter.ts `pageColour`). */
+/* So where it is painted (canvas/painter.ts `pageColour`). */
 .dark [data-of='group'] {
   --lifted: color-mix(in oklch, var(--group-colour) 70%, white);
 }
@@ -1635,49 +1208,8 @@ ul.canvas-words {
   --lifted: color-mix(in oklch, var(--group-colour) 55%, white);
 }
 
-/* A frame's own fill (J86): its colour, or grey, as strong as the opacity says; the tint above
-   gives way to it. From half on the name stands on the canvas's colour, to stay readable. */
-.card-group.is-filled {
-  background: transparent;
-}
-
-.card-group-fill {
-  background: var(--group-colour, var(--muted-foreground));
-}
-
-.card-group-label-on-fill {
-  background: color-mix(in oklch, var(--canvas) 88%, transparent);
-}
-
-/* A frame's name grown far out past the frame's line (J136): on the canvas's colour, so the line
-   runs behind it. */
-.card-group-out {
-  background: var(--canvas);
-}
-
-.dark .card-group-icon {
-  border-radius: var(--radius-sm);
-  padding: 1px;
-  background: #fff;
-}
-
-/* The label of a connector that runs to the frame: on the canvas's own colour, as the others. */
-.boundary-label {
-  background: var(--canvas);
-}
-
-/* Far out, a description without the room to show whole waits (ObjectNode.vue `textFits`): out
-   of the card's flow and unseen, but laid out at the card's width, where what it needs is measured. */
-.card-text.is-unfit {
-  position: absolute;
-  inset-inline: 0;
-  top: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-
-/* The text of a card: Markdown, small (canvas/ObjectNode.vue; measured by canvas/cardRoom.ts
-   with the same class). Sentences stand in the middle, as the name does; lists, code, quotes
+/* The text of a card: Markdown, small (canvas/CanvasThings.vue; measured by
+   canvas/cardRoom.ts with the same class). Sentences stand in the middle, as the name does; lists, code, quotes
    and tables start at the left. */
 .card-text {
   overflow-wrap: anywhere;
@@ -1825,7 +1357,7 @@ ul.canvas-words {
   display: block;
 }
 
-.canvas-minimap :is(.canvas-minimap-veil, .vue-flow__minimap-mask) {
+.canvas-minimap .canvas-minimap-veil {
   fill: color-mix(in oklch, var(--foreground) 9%, transparent);
   stroke: color-mix(in oklch, var(--foreground) 30%, transparent);
 }
@@ -1933,19 +1465,6 @@ ul.canvas-words {
 
 /* Kept as drawn (J181): its figures are all there is of it, outlined red and dashed until it is
    converted to a shape of ours with the button under it, in the same red. */
-.object-card.is-drawn {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-}
-
-.card-drawing {
-  outline: 2px dashed #dc2626;
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
-  color: var(--foreground);
-}
 
 .card-convert,
 .card-convert:hover {
@@ -1954,81 +1473,7 @@ ul.canvas-words {
   background: var(--background);
 }
 
-/* A box with a shape: the outline is drawn (canvas/shapes.ts), the card keeps no border, ground
-   or shadow of its own. Selected, the outline is the ring; under the pointer it lifts. */
-.object-card.is-shaped {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-
-.card-shape-outline {
-  fill: var(--card);
-  stroke: var(--border);
-  stroke-width: 1;
-}
-
-.object-card.is-external .card-shape-outline {
-  fill: var(--external);
-}
-
-/* A shape whose outline is not a line around a ground (canvas/shapes.ts): the ground alone, or
-   nothing. A selected card still shows its extent (the rule below is the stronger one). */
-.card-shape-outline.is-ground {
-  stroke: none;
-}
-
-.card-shape-outline.is-solid {
-  fill: var(--muted-foreground);
-}
-
-/* What a shape has filled on it, in the colour of the line: the dot of a final state (J105). */
-.card-shape-filled {
-  fill: var(--muted-foreground);
-  stroke: none;
-}
-
-.card-shape-outline.is-none,
-.object-card.is-external .card-shape-outline.is-none {
-  fill: none;
-  stroke: none;
-}
-
-.card-shape-outline.is-note,
-.object-card.is-external .card-shape-outline.is-note {
-  fill: var(--note);
-  stroke: none;
-}
-
-.object-card.is-note .card-shape {
-  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.18));
-}
-
-.object-card.is-note,
-.object-card.is-note .text-muted-foreground {
-  color: var(--note-ink);
-}
-
-/* A note is its text alone: larger than a card's description, from the top. */
-.object-card.is-note .card-text {
-  font-size: 13px;
-  text-align: left;
-}
-
-.object-card.is-note .card-body {
-  justify-content: flex-start;
-}
-
-/* The pin of a sticky note that is stuck on a card, and the line from it to that card. */
-.note-pin {
-  z-index: 5;
-  background: var(--note-pin);
-  color: white;
-}
-
-/* Hints (J87): a small marker on a card or a line that breaks a rule of its notation, in the
-   theme's orange, the same in the key and the hints panel. A hint, not an error: never red. */
-/* The key's sign for a box with parts: the magnifier as the card draws it (ObjectNode.vue). */
+/* The key's sign for a box with parts: the magnifier as the card draws it. */
 .key-parts-sign {
   color: var(--foreground);
 }
@@ -2043,6 +1488,8 @@ ul.canvas-words {
   box-shadow: 0 0 0 1.5px var(--popover);
 }
 
+/* Hints (J87): a small marker on a card or a line that breaks a rule of its notation, in the
+   theme's orange, the same in the key and the hints panel. A hint, not an error: never red. */
 .hint-mark,
 .hint-key {
   background: var(--line-orange);
@@ -2132,26 +1579,6 @@ ul.canvas-words {
   background: var(--primary-foreground);
 }
 
-/* A card filled with a colour: light, so its ink is dark in every theme. */
-.object-card.has-fill:not(.is-shaped) {
-  background: var(--fill);
-}
-
-.object-card.has-fill .card-shape-outline {
-  fill: var(--fill);
-}
-
-.object-card.has-fill,
-.object-card.has-fill .text-muted-foreground {
-  color: var(--note-ink);
-}
-
-/* Paper and fills are light in every theme: the Markdown's own colours (headings, bold) are ink too. */
-.object-card.is-note,
-.object-card.has-fill {
-  --card-foreground: var(--note-ink);
-}
-
 /* "No colour": the card of the theme, crossed out. */
 .note-swatch.no-fill {
   background-image: linear-gradient(135deg, transparent 45%, var(--destructive) 45% 55%, transparent 55%);
@@ -2162,46 +1589,10 @@ ul.canvas-words {
   outline-offset: 1px;
 }
 
-.note-tether {
-  fill: none;
-  stroke: color-mix(in oklch, var(--note-pin) 70%, transparent);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 4;
-}
+/* From here on what a card measures by: canvas/cardRoom.ts lays its text out with these classes, out of
+   sight, as scene/drawing.ts draws it.
 
-.note-tether-end {
-  fill: var(--note-pin);
-}
-
-/* A card a sticky note is dragged over: let go, the note sticks on it. */
-.object-card.takes-note {
-  outline: 2px dashed var(--note-pin);
-  outline-offset: 4px;
-}
-
-.card-shape-line {
-  fill: none;
-  stroke: var(--border);
-  stroke-width: 1;
-}
-
-/* A device of a network (canvas/shapes.ts, `strong`): its sign is what says what it is. */
-.card-shape-outline.is-strong,
-.card-shape-line.is-strong {
-  stroke: color-mix(in oklch, var(--muted-foreground) 75%, transparent);
-}
-
-.vue-flow__node.selected .card-shape-outline {
-  stroke: color-mix(in oklch, var(--ring) 60%, transparent);
-  stroke-width: 2;
-}
-
-.object-card.is-shaped:hover .card-shape {
-  filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.1));
-}
-
-/* A table (the shape `table`, canvas/ObjectNode.vue; canvas/cardRoom.ts measures with the same
-   classes): its name over a line on a tinted ground, then a row per column with its key, its
+   A table (the shape `table`): its name over a line on a tinted ground, then a row per column with its key, its
    name and, at the right, its type. */
 .object-card.is-table {
   align-items: stretch;
@@ -2225,10 +1616,6 @@ ul.canvas-words {
 
 .object-card.is-table .card-name {
   padding-inline: 12px;
-}
-
-.object-card.is-table .card-icons {
-  left: 8px;
 }
 
 .card-columns {
@@ -2256,42 +1643,6 @@ ul.canvas-words {
   border-bottom: 0;
 }
 
-.card-column-key {
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.card-column.is-primary .card-column-key {
-  color: var(--line-yellow);
-}
-
-.card-column.is-foreign .card-column-key {
-  color: var(--line-blue);
-}
-
-.card-column-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-column.is-primary .card-column-name {
-  font-weight: 600;
-}
-
-.card-column-type {
-  max-width: 96px;
-  overflow: hidden;
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .card-columns-none {
   padding: 10px 12px;
   color: var(--muted-foreground);
@@ -2313,8 +1664,7 @@ ul.canvas-words {
 
 /* A code element is a class box, as c4model.com/diagrams/code and UML draw one: square corners;
    what it is in guillemets over its name; beside the name a round badge with its letter and the
-   language's icon; under a line its members. The parts are those of any card
-   (canvas/ObjectNode.vue; canvas/cardRoom.ts measures with the same classes). */
+   language's icon; under a line its members. The parts are those of any card. */
 .object-card.is-code {
   align-items: stretch;
   border-radius: 4px;
@@ -2356,26 +1706,11 @@ ul.canvas-words {
   overflow-wrap: anywhere;
 }
 
-/* Room for the lean of the last slanted letter, which the clamp would cut. */
-.object-card.is-code .card-name.italic {
-  padding-inline: 2px;
-}
-
-.object-card.is-code .card-name-row > input {
-  min-width: 0;
-  flex: 1;
-}
-
 /* As high as the badge; a wide logo (Go's is a word) keeps its width so it can be read. */
 .object-card.is-code .card-icon {
   width: auto;
   max-width: 44px;
   height: 18px;
-}
-
-/* It has no picture to be as wide as. */
-.object-card.is-code .card-icon-placeholder {
-  width: 18px;
 }
 
 .code-badge {
@@ -2408,8 +1743,7 @@ ul.canvas-words {
   border-color: var(--border);
 }
 
-/* A UML classifier (J89; canvas/ObjectNode.vue, canvas/cardRoom.ts measures with the same
-   classes): square corners; its keywords in guillemets over its name; then its compartments,
+/* A UML classifier (J89): square corners; its keywords in guillemets over its name; then its compartments,
    each under a line from border to border, a feature a row from the left. Static features are
    underlined, abstract ones slanted, as UML draws them. After the code element's rules: a piece
    of code that is a UML class too has its compartments instead of its own line under the name. */
@@ -2472,14 +1806,6 @@ ul.canvas-words {
   white-space: nowrap;
 }
 
-.card-compartment li.is-static {
-  text-decoration: underline;
-}
-
-.card-compartment li.is-abstract {
-  font-style: italic;
-}
-
 .object-card.is-uml .card-text {
   flex: none;
   padding: 6px 12px;
@@ -2491,18 +1817,6 @@ ul.canvas-words {
   flex: none;
   padding: 2px 12px 4px;
   text-align: center;
-}
-
-/* SysML v2 (J140; canvas/ObjectNode.vue, canvas/cardRoom.ts measures with the same classes): laid
-   out as a UML classifier is, its keyword in guillemets over its name, but a definition has square
-   corners and a usage rounded ones, as SysML v2's graphical notation draws them; each compartment
-   says its name ("attributes", "ports") in its first line. */
-.object-card.is-sysml[data-sysml='definition'] {
-  border-radius: 0;
-}
-
-.object-card.is-sysml[data-sysml='usage'] {
-  border-radius: 14px;
 }
 
 /* A case's subject (SysML 7/10, #99): the card is the frame around the case, square, as UML draws a
@@ -2519,27 +1833,6 @@ ul.canvas-words {
   background: var(--card);
 }
 
-.object-card.is-sysml.has-subject[data-sysml='usage'] > .card-body {
-  border-radius: 14px;
-}
-
-.object-card.is-sysml.has-subject[data-sysml='other'] > .card-body {
-  border-radius: 4px;
-}
-
-.subject-frame-name {
-  position: absolute;
-  top: 4px;
-  right: 8px;
-  left: 8px;
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 14px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* A SysML card's rows keep clear of the ports on its sides: half a port (PORT_SIZE, 24 px) reaches
    12 px into the card (svg.ts `SYSML_ROW_X`). */
 .card-compartment.is-sysml {
@@ -2554,164 +1847,8 @@ ul.canvas-words {
   text-align: center;
 }
 
-/* An action's parameters (SysML 6/10): each a pin, a small square on the card's border at its row,
-   an `in` one on the left, an `out` one on the right, an `inout` one on both. Positioned against the
-   card, not the compartment, so that the compartment's overflow does not cut it. */
-.card-compartment li.is-pin::before,
-.card-compartment li.is-pin[data-pin='inout']::after {
-  position: absolute;
-  left: -6px;
-  width: 11px;
-  height: 11px;
-  margin-top: 2.5px;
-  border: 1.5px solid var(--foreground);
-  background: var(--card);
-  content: '';
-}
-
-.card-compartment li.is-pin[data-pin='out']::before,
-.card-compartment li.is-pin[data-pin='inout']::after {
-  right: -6px;
-  left: auto;
-}
-
-/* The nodes of a UML activity (J106; canvas/ObjectNode.vue, canvas/activityNodes.ts): an action
-   is the card as it is, round corners and its name; an object node has square corners; a control
-   node is its sign alone, in a small card, its name not shown. The sign is drawn in the colour of
-   the text, a hollow part filled with the canvas. */
-.object-card.is-uml-object {
-  border-radius: 2px;
-}
-
-.object-card.is-uml-control {
-  padding: 0;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-
-.object-card.is-uml-control .card-body,
-.object-card.is-uml-control .card-type {
-  display: none;
-}
-
-.activity-sign path {
-  stroke: var(--foreground);
-  stroke-width: 1.5;
-}
-
-.activity-sign .is-line {
-  fill: var(--foreground);
-}
-
-.activity-sign .is-canvas {
-  fill: var(--canvas);
-}
-
-.activity-sign .is-none {
-  fill: none;
-}
-
-.activity-mark path {
-  fill: none;
-  stroke: var(--muted-foreground);
-  stroke-width: 1.5;
-}
-
-/* A node of an interaction overview (J116): a frame of square corners with UML's pentagon in its
-   top left corner, "ref" or "sd" in it. An inline interaction's name stands at the top, its
-   messages under it, a line each. */
-.object-card.is-uml-frame {
-  border-radius: 0;
-  border-color: var(--foreground);
-}
-
-.frame-tag {
-  position: absolute;
-  top: 0;
-  left: 0;
-  padding: 1px 12px 1px 6px;
-  border-right: 1px solid var(--foreground);
-  border-bottom: 1px solid var(--foreground);
-  clip-path: polygon(0 0, 100% 0, 100% 60%, calc(100% - 6px) 100%, 0 100%);
-  background: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.object-card.is-inline-interaction .card-body {
-  justify-content: flex-start;
-  padding-left: 2.25rem;
-}
-
-/* What runs inside a deployment node (J83): one level of its nesting on its card, a small box
-   each on the card's paper, as C4 draws a node inside a node. Neutral: a region's hue is the map's,
-   and these are things, so solid lines. Zoomed far out the boxes stay while they can be read
-   (below), so a view of a whole environment still shows what sits in what. */
-.card-inside {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 3px;
-  width: 100%;
-  max-height: 2.6rem;
-  overflow: hidden;
-  flex-shrink: 0;
-  font-size: 10px;
-  line-height: 1.2;
-}
-
-.card-inside-box {
-  max-width: 100%;
-  padding: 1px 5px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--foreground);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-inside-more {
-  padding: 1px 2px;
-  color: var(--muted-foreground);
-  white-space: nowrap;
-}
-
-/* Far out the list is drawn at 10 px of the screen or more, as much of it as the card has room for
-   under its name (insideList.ts, which sets its size and counts on these proportions). */
-.is-far .vue-flow__node .object-card .card-inside {
-  max-height: none;
-  gap: 0.3em;
-
-  .card-inside-box {
-    padding: 0.1em 0.5em;
-  }
-
-  .card-inside-more {
-    padding: 0.1em 0.2em;
-  }
-}
-
-.inline-messages {
-  position: absolute;
-  inset: 2.4rem 0.6rem 0.4rem;
-  overflow: hidden;
-  font-size: 10px;
-  line-height: 1.35;
-  text-align: left;
-}
-
-/* While a line is drawn onto a card, the whole card takes it: its buttons do not (J106, where a
-   small card's buttons covered it). */
-.object-card.takes-drop .card-tools {
-  display: none;
-}
-
 /* A control node's card is too small for its buttons: they stand in a row above it. */
-:is(.object-card, .canvas-card).is-uml-control .card-tools {
+.canvas-card.is-uml-control .card-tools {
   top: auto;
   right: auto;
   bottom: 100%;
@@ -2721,31 +1858,8 @@ ul.canvas-words {
   transform: translateX(-50%);
 }
 
-/* A UML component diagram and composite structure (J109; canvas/ObjectNode.vue,
-   canvas/componentNodes.ts): a component has UML's icon in its top right corner; a port is a small
-   square on its box's border, its name beside it, away from the box; the interfaces provided and
-   required are lollipops and sockets out of a card, in the colour of the text, a ball filled with
-   the canvas. */
-.component-icon path {
-  fill: none;
-  stroke: var(--muted-foreground);
-  stroke-width: 1.2;
-}
-
-.object-card.is-port {
-  padding: 0;
-  border-radius: 2px;
-  border-color: var(--foreground);
-  box-shadow: none;
-}
-
-.object-card.is-port .card-body,
-.object-card.is-port .card-type {
-  display: none;
-}
-
 /* A port is too small for its buttons: they stand in a row above it, as a control node's. */
-:is(.object-card, .canvas-card).is-port .card-tools {
+.canvas-card.is-port .card-tools {
   top: auto;
   right: auto;
   bottom: calc(100% + 14px);
@@ -2753,268 +1867,6 @@ ul.canvas-words {
   max-width: none;
   flex-wrap: nowrap;
   transform: translateX(-50%);
-}
-
-.port-name {
-  color: var(--foreground);
-  padding: 0 2px;
-  border-radius: 2px;
-  /* Over its box's text: on a ground of its own. */
-  background: color-mix(in oklch, var(--card) 85%, transparent);
-  /* 10 px of the screen or more as the canvas zooms out (J153): at 11 px of the diagram it was 8
-     on the screen where a model opens, too small to read. No larger than a card's name far out. */
-  font-size: clamp(11px, calc(10px / var(--zoom, 1)), 22px);
-  line-height: 1.27;
-  white-space: nowrap;
-}
-
-/* Its name stands on the inner side, over its box: the outer side is its interfaces'. A loose
-   port (on the view inside its box) has its name above it. */
-.port-name[data-side='right'] {
-  top: 50%;
-  right: calc(100% + 3px);
-  transform: translateY(-50%);
-}
-
-.port-name[data-side='left'] {
-  top: 50%;
-  left: calc(100% + 3px);
-  transform: translateY(-50%);
-}
-
-.port-name[data-side='top'] {
-  top: calc(100% + 2px);
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-.port-name[data-side='bottom'],
-.port-name[data-side='loose'] {
-  bottom: calc(100% + 2px);
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-/* A SysML port usage's name stands outside its box, on the side away from it (portNameOutside):
-   its box lists its features inside. The import keeps room for it beside the card (sysmlPlaces.ts),
-   as wide as the name at 11 px (`--name-room`, outsideNameBox). Far out the name grows to stay
-   readable (J153): it wraps there, at its spaces ("pwrIn :" / "~PowerPort"), rather than reach past
-   that room and out of the box that holds it (J179). */
-.port-name[data-outside] {
-  width: max-content;
-  max-width: var(--name-room, none);
-  white-space: normal;
-  text-align: center;
-}
-
-.port-name[data-outside][data-side='right'] {
-  right: auto;
-  left: calc(100% + 3px);
-  text-align: left;
-}
-
-.port-name[data-outside][data-side='left'] {
-  left: auto;
-  right: calc(100% + 3px);
-  text-align: right;
-}
-
-.port-name[data-outside][data-side='top'] {
-  top: auto;
-  bottom: calc(100% + 2px);
-}
-
-.port-name[data-outside][data-side='bottom'] {
-  bottom: auto;
-  top: calc(100% + 2px);
-}
-
-/* A SysML port's direction (SysML 4/10): a small arrow in its square, in the colour of its text. */
-.port-direction path {
-  fill: var(--foreground);
-  stroke: none;
-}
-
-.uml-interfaces path,
-.uml-interfaces circle {
-  fill: none;
-  stroke: var(--foreground);
-  stroke-width: 1.3;
-}
-
-.uml-interfaces circle.is-hollow {
-  fill: var(--canvas);
-}
-
-.uml-interfaces text {
-  fill: var(--muted-foreground);
-  font-size: 11px;
-}
-
-/* An assembly connector's ball and socket (canvas/ConnectionEdge.vue). */
-.uml-assembly circle {
-  fill: var(--canvas);
-}
-
-/* A frame of a UML activity (J106): a partition is a lane with a solid line and square corners;
-   an interruptible region keeps the frame's round corners, dashed (canvas/groupStyles.ts). */
-.card-group[data-style='umlPartition'] {
-  border-radius: 0;
-}
-
-/* The ends of a UML relationship (canvas/ConnectionEdge.vue): a hollow triangle or diamond is
-   filled with the canvas, so the line does not show through it; a filled diamond with the line's
-   colour. The multiplicity and the role stand beside the end. */
-.uml-end {
-  fill: none;
-  stroke: var(--line-colour, var(--muted-foreground));
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-  /* A sign of the line, not a part to press: a card's handle under it still takes the pointer (J106). */
-  pointer-events: none;
-}
-
-.uml-end.is-hollow {
-  fill: var(--canvas);
-}
-
-.uml-end.is-filled {
-  fill: var(--line-colour, var(--muted-foreground));
-}
-
-.uml-end-text {
-  fill: var(--foreground);
-  font-size: 11px;
-  paint-order: stroke;
-  stroke: var(--canvas);
-  stroke-width: 3px;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
-/* A flow drawn as a sequence diagram (J97): a dashed lifeline down from each card, each step a
-   horizontal arrow with its label over it, a reply dashed (the export's LIFELINE_DASHES). Playing
-   it, the step that is on stays clear and the others step back. */
-.sequence-lifeline {
-  width: 0;
-  border-left: 1.5px dashed color-mix(in oklch, var(--muted-foreground) 70%, transparent);
-  margin-left: -0.75px;
-}
-
-.sequence-message {
-  color: var(--muted-foreground);
-  transition: opacity 120ms;
-}
-
-.sequence-message[data-current='true'] {
-  color: var(--foreground);
-}
-
-.sequence-message[data-current='true'] .sequence-line path {
-  stroke-width: 2.5;
-}
-
-.sequence-label {
-  background: var(--canvas);
-  color: var(--foreground);
-  line-height: 16px;
-}
-
-.sequence-message.faded,
-.sequence-lifeline.faded {
-  opacity: 0.2;
-}
-
-/* A UML sequence diagram (J107): its combined fragments, their operators and operands, activations, a selected message. */
-.interaction-fragment {
-  border: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
-  border-radius: 2px;
-}
-
-.interaction-fragment[data-selected='true'] {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 1px var(--ring);
-}
-
-.interaction-operator {
-  background: var(--canvas);
-  border-right: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
-  border-bottom: 1.5px solid color-mix(in oklch, var(--muted-foreground) 80%, transparent);
-  padding: 2px 12px 2px 6px;
-  clip-path: polygon(0 0, 100% 0, 100% 60%, calc(100% - 8px) 100%, 0 100%);
-}
-
-.interaction-operand {
-  border-top: 1.5px dashed color-mix(in oklch, var(--muted-foreground) 80%, transparent);
-}
-
-.interaction-activation {
-  background: var(--card);
-  border: 1.5px solid var(--muted-foreground);
-}
-
-.interaction-message[aria-pressed='true'] {
-  color: var(--foreground);
-}
-
-.interaction-message[aria-pressed='true'] .sequence-label {
-  outline: 2px solid var(--ring);
-}
-
-/* A UML timing diagram (J115; canvas/TimingLayer.vue): a band per lifeline, the levels of its
-   states dotted, its state line, its values between crossings, its state changes as points, its
-   constraints muted until selected. */
-.timing-band {
-  border: 1px solid var(--border);
-  border-radius: 2px;
-}
-
-.timing-level {
-  stroke: var(--border);
-  stroke-dasharray: 2 4;
-}
-
-.timing-line {
-  fill: none;
-  stroke: var(--foreground);
-  stroke-width: 2;
-}
-
-.timing-value {
-  fill: var(--card);
-  stroke: var(--foreground);
-  stroke-width: 1.5;
-}
-
-.timing-change {
-  background: var(--canvas);
-  border: 2px solid var(--foreground);
-}
-
-.timing-change[aria-pressed='true'] {
-  background: var(--ring);
-  border-color: var(--ring);
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 40%, transparent);
-}
-
-.timing-constraint {
-  color: var(--muted-foreground);
-}
-
-.timing-constraint[aria-pressed='true'] {
-  color: var(--foreground);
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-
-/* An artifact's sign (J110; canvas/ObjectNode.vue): a sheet with a folded corner, drawn in the
-   colour of the card's muted text, in its top right corner. */
-.artifact-sign path {
-  fill: none;
-  stroke: var(--muted-foreground);
-  stroke-width: 1.2;
-  stroke-linejoin: round;
 }
 
 /* A block of code in a text with its button that copies it (lib/copyCode.ts, components/CodeCopy.vue):
@@ -3040,67 +1892,6 @@ ul.canvas-words {
   top: 0.375rem;
   right: 0.375rem;
 }
-
-/* A container on an interconnection view (SysML 4/10): the parts of it that stand in its card show
-   through it, selected or not; its title stays at its top. */
-.object-card.is-container {
-  background: color-mix(in oklch, var(--card) 40%, transparent);
-  justify-content: flex-start;
-}
-
-/* Its title on one line, about as wide as the card is made for it at 15 px
-   (`NESTED_NAME_CHARACTER`, nesting.ts): the parts it holds start below one line. One wider than
-   its card, in wide letters or larger far out, ends in an ellipsis (J152). */
-.object-card.is-container .card-name {
-  display: block;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  /* Chromium breaks a line at one that wraps nowhere else. */
-  wbr {
-    display: none;
-  }
-}
-
-/* With nothing over it the name at the top of a card is on the line of the sign that opens the card
-   (`.card-open`, 28 px of its corner, 12 of them the name's own room beside it): its icons stand
-   beside that. A container's name is in the middle as long as it is clear of the sign, else as far
-   to the right as that takes, cut short where it must; a class's and a table's goes there only as
-   far as there is room (ObjectNode.vue `nameAside`). Far out the sign is at the card's bottom edge. */
-.card-name-row.beside-open {
-  --beside-open: 16px;
-
-  > .card-icons {
-    margin-left: var(--beside-open);
-  }
-
-  > .card-name {
-    position: relative;
-  }
-}
-
-.object-card.is-container .card-name-row.beside-open {
-  display: grid;
-  grid-template-columns: minmax(var(--beside-open), 1fr) fit-content(100%) minmax(0, 1fr);
-
-  > .card-name {
-    grid-column: 2;
-  }
-}
-
-.is-far .card-name-row.beside-open {
-  --beside-open: 0px;
-}
-
-/* The tour's step on connecting (J63, #92): the handle of the selected card is shown, at least
-   16 px of the screen however far out the diagram is, so that it is found and taken. */
-.tour-handle .vue-flow__node.selected .connect-handle {
-  opacity: 1;
-  width: max(16px, calc(16px / var(--zoom, 1)));
-  height: max(16px, calc(16px / var(--zoom, 1)));
-  border-width: max(2px, calc(2px / var(--zoom, 1)));
-}
-
 
 /* A search field's clear button in ink, not the browser's blue: the chrome has no hue (J164). The
    cross is drawn with a mask, so it takes the text's colour in light and dark alike. */

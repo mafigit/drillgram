@@ -17,7 +17,7 @@ export type SysmlArrange = (cards: (Box & { id: string })[], lines: { from: stri
 
 /** Where the first card of a view stands when the file places none of it. */
 const START = { x: 40, y: 40 }
-/** About how wide a port's name is per character, at its 11 px (main.css `.port-name`): the model's reckoning (`outsideNameBox`). */
+/** About how wide a port's name is per character, at its 11 px: the model's reckoning (`outsideNameBox`). */
 const NAME_CHARACTER = PORT_NAME_CHARACTER
 /** From a card's border to the far end of a port's name outside it: half the port, the gap, the padding. */
 const NAME_OFF = 12 + 3 + 4

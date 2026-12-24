@@ -10,9 +10,9 @@ import type { Box } from './geometry'
 
 type Room = { width: number; height: number }
 
-/** Zoomed out below it a card says its name larger, and its kind by a chip (main.css `.is-far`). */
+/** Zoomed out below it a card says its name larger, and its kind by a chip (scene/farCard.ts). */
 export const FAR = 0.9
-/** Below it a line's label waits, or is drawn larger (main.css `.is-far-labels`). */
+/** Below it a line's label waits, or is drawn larger (labelPlaces.ts). */
 export const FAR_LABELS = 0.7
 
 /** How far the canvas zooms in (how far out: fit.ts), and how much a press on a zoom button does. */

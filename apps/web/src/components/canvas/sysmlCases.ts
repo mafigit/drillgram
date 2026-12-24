@@ -42,8 +42,8 @@ export const CASE_RELATIONSHIP_WORDS: Readonly<Record<CaseConnectionMetaclass, s
 /**
  * The frame around a case that has a subject (SysML 7/10, #99), as UML draws the frame of a use
  * case's subject: the card is the frame, square, the subject's name in its top left corner, the case
- * drawn inside it. In pixels, for the canvas (`.object-card.has-subject` in main.css), its measure
- * and the SVG alike: the room over the case for the name, and around it.
+ * drawn inside it. In pixels, for the picture and its measure (`.object-card.has-subject` in main.css)
+ * alike: the room over the case for the name, and around it.
  */
 export const SUBJECT_FRAME = { head: 22, pad: 8, nameX: 8, nameY: 11 } as const
 

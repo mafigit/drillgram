@@ -67,11 +67,11 @@ describe('rovingCards', () => {
   const canvas = () => {
     const root = document.createElement('div')
     root.innerHTML = `
-      <div class="vue-flow__node" data-id="a" tabindex="0"><button>Open</button><span tabindex="0">hint</span></div>
-      <div class="vue-flow__node" data-id="b" tabindex="0"><button>Open</button><button tabindex="-1">x</button></div>`
+      <div class="canvas-card" data-id="a" tabindex="0"><button>Open</button><span tabindex="0">hint</span></div>
+      <div class="canvas-card" data-id="b" tabindex="0"><button>Open</button><button tabindex="-1">x</button></div>`
     return root
   }
-  const tabs = (root: Element) => [...root.querySelectorAll('.vue-flow__node, .vue-flow__node *')].map((element) => element.getAttribute('tabindex'))
+  const tabs = (root: Element) => [...root.querySelectorAll('.canvas-card, .canvas-card *')].map((element) => element.getAttribute('tabindex'))
 
   it('keeps one card and what is on it in Tab, the others out', () => {
     const root = canvas()
@@ -94,7 +94,7 @@ describe('rovingCards', () => {
     const step = fc.record({ current: fc.nat(6), came: fc.array(button, { maxLength: 3 }), anew: fc.option(fc.nat(5), { nil: undefined }) })
     fc.assert(
       fc.property(fc.array(step, { minLength: 1, maxLength: 6 }), (steps) => {
-        const card = (at: number) => `<div class="vue-flow__node" data-id="${at}" tabindex="-1"><button>Open</button></div>`
+        const card = (at: number) => `<div class="canvas-card" data-id="${at}" tabindex="-1"><button>Open</button></div>`
         const [some, all] = [document.createElement('div'), document.createElement('div')]
         for (const root of [some, all]) root.innerHTML = [0, 1, 2, 3, 4, 5].map(card).join('')
         rovingCards(some, '0')

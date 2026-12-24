@@ -22,7 +22,7 @@ export const MIN_ZOOM = 0.2
 export const MIN_ZOOM_NARROW = 0.1
 /**
  * The smallest zoom a fit takes: from here out a card's name, at most FAR_NAME_MOST px of the
- * diagram far out (main.css `.is-far`), is under 12 px of the screen (#78). A hair over, so that the
+ * diagram far out, is under 12 px of the screen (#78). A hair over, so that the
  * name is 12 px and not 11.99.
  */
 export const READABLE_ZOOM = Math.ceil((12 / FAR_NAME_MOST) * 1000) / 1000

@@ -31,7 +31,7 @@ export function kindChip(card: SceneCard): { room: number; at: (left: number, mi
   }
 }
 
-/** `.card-open` in assets/main.css: a button of 24 px in the card's top left corner, 4 px within its border, its picture 55 % of it, and the dot of what has parts. */
+/** Where a card opens: a button of 24 px in the card's top left corner, 4 px within its border, its picture 55 % of it, and the dot of what has parts. */
 const OPEN = { from: 5, size: 24, icon: 0.55, dot: 6, dotFrom: 2 }
 
 /** Whether a card opens: not what has no inside, nor a state's sign (J105). */

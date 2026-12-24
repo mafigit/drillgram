@@ -1747,7 +1747,7 @@ async function typeAheadIntoLabel() {
 let clickedEdge: { id: string; x: number; y: number; at: number } | undefined
 
 // A line pressed or tapped is chosen: far out its label shows, at
-// 11 px of the screen or more, as one pointed at does (main.css), where nothing can point (#72).
+// 11 px of the screen or more, as one pointed at does, where nothing can point (#72).
 // So is a line to the opened box's frame. A card selected, or the canvas pressed, lets it go.
 // And a line chosen lets the cards go and an item, with Ctrl or Shift held too: one kind of thing is
 // selected at a time, the one Delete deletes (J190).
@@ -2506,7 +2506,7 @@ const arrangedCards = shallowRef<ReadonlySet<string>>()
 watch([workspace, viewId], clearErrors)
 /** The shuffle is shown at least this long, in ms: shorter, it would only flicker. */
 const THINKING_AT_LEAST = 300
-/** How long the cards take to their new places, in ms: the glide in main.css with its delays. */
+/** How long the cards take to their new places, in ms: the glide with its delays (canvas/cardMotion.ts). */
 const GLIDE = 750
 /** More cards than this stand in their places at once: a glide has the browser style each of them twice. */
 const GLIDING_AT_MOST = 300
@@ -4399,8 +4399,6 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         ref="canvasRoot"
         class="absolute inset-0"
         :class="[
-          arranging && [`is-${arranging}`, arrangeSome && 'is-partial'],
-          travelling && !arranging && 'is-gliding is-travelling',
           lesson.picking.value && 'is-picking',
           // One bar for a selected card far out (J154): its own chip waits for the pointer (main.css).
           soleCard && selectionBarShown && 'has-card-bar',

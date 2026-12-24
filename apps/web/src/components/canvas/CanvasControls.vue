@@ -56,8 +56,8 @@ const props = defineProps<{
   boundary?: { x: number; y: number; width: number; height: number }
   /**
    * Whether the lines' labels are drawn at this size of a label zoomed out (`farLabelFont`): drawn
-   * larger with room for each, or always. Where they are not, they wait (main.css
-   * `.is-far-labels`), and a fit far out need not show where they would stand (#66). None: a fit
+   * larger with room for each, or always. Where they are not, they wait
+   * (`FAR_LABELS`), and a fit far out need not show where they would stand (#66). None: a fit
    * always shows them.
    */
   labelsDrawnAt?: (font: number) => boolean
@@ -247,13 +247,12 @@ function say(now: boolean, asked = false) {
 }
 
 // A line under a pointer that has not moved since the view did (the press that loaded the
-// example, the button it was on gone) is not pointed at: its label keeps waiting far out
-// (main.css `.is-resting`) until the pointer moves or presses (#78).
+// example, the button it was on gone) is not pointed at: its label keeps waiting far out until the
+// pointer moves or presses (#78).
 let pointer: { x: number; y: number } | undefined
 let restingAt: { x: number; y: number } | undefined
 function resting() {
   restingAt = pointer ?? { x: -1, y: -1 }
-  canvasElement.value?.classList.add('is-resting')
   emit('resting', true)
 }
 function moved(event: PointerEvent) {
@@ -261,7 +260,6 @@ function moved(event: PointerEvent) {
   if (!restingAt) return
   if (event.type === 'pointermove' && Math.hypot(event.clientX - restingAt.x, event.clientY - restingAt.y) < 3) return
   restingAt = undefined
-  canvasElement.value?.classList.remove('is-resting')
   emit('resting', false)
 }
 useEventListener(window, 'pointermove', moved, { capture: true, passive: true })
@@ -326,7 +324,7 @@ watch(part, (now) => emit('part', now === undefined ? undefined : (JSON.parse(no
 /** What stands in the top right corner now: a panel, else the minimap while it shows. */
 const cornerRoom = computed(() => props.corner ?? (props.minimap && !fits.value ? props.minimap : undefined))
 
-// Zoomed far out a card says its name larger, and its kind by a chip (main.css `.is-far`): below 0.9
+// Zoomed far out a card says its name larger, and its kind by a chip (scene/farCard.ts): below 0.9
 // its description (11 px of the diagram) would be under 10 px of the screen, its kind (10 px)
 // under 9 (the picture has it so: scene/farCard.ts). A class that changes only at the threshold, not on every step of the zoom.
 watch(
@@ -334,7 +332,7 @@ watch(
   ([root, far]) => root?.classList.toggle('is-far', far),
   { immediate: true },
 )
-// A line's label (12 px of the diagram) waits further out, below 0.7 (main.css `.is-far-labels`):
+// A line's label (12 px of the diagram) waits further out, below 0.7:
 // down to there it is 8 px of the screen or more, and a line without its label says nothing.
 watch(
   () => [canvasElement.value, transform.value[2] < FAR_LABELS] as const,

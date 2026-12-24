@@ -170,9 +170,6 @@ const close = () => (props.comments.opened.value = undefined)
 
 <style>
 /* "Comment" is pressed: a click places one, on the canvas or a card. */
-.vue-flow.is-commenting .vue-flow__pane,
-.vue-flow.is-commenting .vue-flow__node,
-.vue-flow.is-commenting .vue-flow__node *,
 .display-canvas.is-commenting [data-testid='canvas-pane'],
 .display-canvas.is-commenting [data-testid='canvas-pane'] * {
   cursor: crosshair !important;

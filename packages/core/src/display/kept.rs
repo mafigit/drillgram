@@ -900,6 +900,44 @@ mod tests {
         serde_json::to_value(ws).expect("JSON")
     }
 
+    /// Most places and sizes are whole numbers, which JavaScript writes without a fraction: `40`,
+    /// not `40.0`, two letters less to write and to read for each (#119).
+    #[test]
+    fn a_whole_number_is_said_without_a_fraction() {
+        let request = json!({ "workspace": large(12), "view": "root", "measure": "core" });
+        let made = keep_json(&request.to_string());
+        let handle = asked(made.clone())["handle"].clone();
+        let pieces = pieces_json(&json!({ "handle": handle }).to_string());
+        let at = json!({ "handle": handle, "at": { "x": 226, "y": 65 } });
+        let hit = hit_json(&at.to_string());
+        let card = json!({ "card": "system3", "at": { "x": 700, "y": 20.5 } });
+        let held = held_json(&json!({ "handle": handle, "cards": [card] }).to_string());
+        for (of, said) in [
+            ("keep", &made),
+            ("pieces", &pieces),
+            ("hit", &hit),
+            ("held", &held),
+        ] {
+            let ends = [".0,", ".0}", ".0]"].map(|end| said.matches(end).count());
+            assert_eq!(ends, [0; 3], "{of}: {said}");
+            assert!(asked(said.clone())["error"].is_null(), "{of}: {said}");
+        }
+        // What has one keeps it, to the last digit.
+        assert!(held.contains("20.5"), "{held}");
+        free_json(&json!({ "handle": handle }).to_string());
+
+        // More labels than are placed at a time far out: the rest comes with `more`.
+        let request = json!({ "workspace": large(240), "view": "root", "measure": "core" });
+        let handle = kept(request)["handle"].clone();
+        let far = json!({ "handle": handle, "zoom": 0.4 }).to_string();
+        for (of, said) in [("far", pieces_json(&far)), ("more", more_json(&far))] {
+            let ends = [".0,", ".0}", ".0]"].map(|end| said.matches(end).count());
+            assert_eq!(ends, [0; 3], "{of}");
+            assert_ne!(asked(said)["pieces"], json!([]), "{of}");
+        }
+        free_json(&json!({ "handle": handle }).to_string());
+    }
+
     /// A change is drawn at the cost of what it changes, not of the picture; what is asked for of a
     /// picture, at the cost of what is given (#119).
     #[test]

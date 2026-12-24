@@ -822,8 +822,8 @@ for (const on of LOOKED_AT) {
       // Under its card, in the middle.
       const [button, cloud] = [(await convert.boundingBox())!, (await viewer.element('Old cloud').boundingBox())!]
       expect(Math.abs(button.x + button.width / 2 - cloud.x - cloud.width / 2)).toBeLessThan(2)
-      expect(button.y - cloud.y - cloud.height).toBeGreaterThan(0)
-      expect(button.y - cloud.y - cloud.height).toBeLessThan(12)
+      const zoom = await convert.evaluate((button) => button.getBoundingClientRect().width / (button as HTMLElement).offsetWidth)
+      expect(Math.abs((button.y - cloud.y - cloud.height) / zoom - 5), `As far under it on both canvases, at a zoom of ${zoom}`).toBeLessThan(0.3)
       expect(consoleErrors).toEqual([])
     })
 

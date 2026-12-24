@@ -15,6 +15,7 @@ import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editor
 import type { Grip, Taking } from './grip'
 import { handleToRead } from './handles'
 import { InFrames } from './inFrames'
+import type { Waits } from './inPieces'
 import { ItemInHand } from './itemInHand'
 import LineForm from './LineForm.vue'
 import { LineInHand, handLine } from './lineInHand'
@@ -99,8 +100,12 @@ const drawing = new PageDrawing(
   () => props.isDrawn?.(),
 )
 /** The canvas has not painted all of the picture there is (DisplayCanvas.vue). */
-const painting = ref(false)
-watch(() => kept.busy.value || drawing.busy.value || painting.value, (some) => emit('waits', some ? 'places' : 'nothing'), { flush: 'sync' })
+const painting = ref<Waits>('nothing')
+watch(
+  () => (kept.busy.value || drawing.busy.value ? 'places' : painting.value === 'nothing' && drawing.toCome.value ? 'flush' : painting.value),
+  (what) => emit('waits', what),
+  { flush: 'sync' },
+)
 let byHand = false
 function doneByHand() {
   byHand = true
@@ -355,7 +360,7 @@ const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefine
     @unframe="(id) => emit('unframe', id)"
     @ground="emit('ground')"
     @settled="emit('settled')"
-    @waits="(what) => (painting = what !== 'nothing')"
+    @waits="(what: Waits) => (painting = what)"
     @waiting="(lines) => emit('waiting', lines)"
     @menu="(at, card) => emit('menu', at, card)"
     @pick="onPick"

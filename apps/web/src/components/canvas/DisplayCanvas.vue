@@ -23,6 +23,7 @@ import type { Grip, Taking } from './grip'
 import type { HandleOf } from './handles'
 import { HeldThings } from './heldThings'
 import { InFrames } from './inFrames'
+import type { Waits } from './inPieces'
 import { Painter, markersIn, pageColour } from './painter'
 import type { Otherwise } from './painter'
 import { hasPart, wordsOf } from './pieceWords'
@@ -95,7 +96,7 @@ function show(inPieces = false) {
   try {
     markers.value?.replaceChildren(...markersIn(document, painter.show(inPieces), pen))
   } finally {
-    painting.value = painter.waits
+    painting.value = painter.waits ? 'places' : 'nothing'
   }
 }
 function stand() {
@@ -107,10 +108,12 @@ function stand() {
 // then what stands over it, so many of the pieces that are other ones: those in sight before the rest.
 const SOME = 250
 const frames = new InFrames()
-/** The picture is another one, and some of it is not painted yet. */
-const painting = shallowRef(false)
-watch(() => props.picture.edition.value, () => (painting.value = true), { flush: 'sync' })
-watch(() => frames.busy.value || painting.value, (some) => emit('waits', some ? 'places' : 'nothing'), { flush: 'sync' })
+/** All pieces are asked for in a frame of their own. What comes while some are on their way comes along. */
+const inPieces = () => props.picture.mayWait && (props.picture.much || frames.waits) && !otherwise
+/** The picture is another one, and some of it is not painted yet: in the frames to come, or with this flush. */
+const painting = shallowRef<Waits>('nothing')
+watch(() => props.picture.edition.value, () => (painting.value = painting.value === 'places' || inPieces() ? 'places' : 'flush'), { flush: 'sync' })
+watch(() => (frames.busy.value ? 'places' : painting.value), (what) => emit('waits', what), { flush: 'sync' })
 function standSome() {
   const [now, was] = [props.picture.things, new Map(things.value.map((piece) => [piece.id, piece]))]
   const others = now.filter((piece) => was.has(piece.id) && was.get(piece.id) !== piece)
@@ -121,8 +124,7 @@ function standSome() {
 }
 function paint() {
   if (!painter) return
-  // All pieces are asked for in a frame of their own. What comes while some are on their way comes along.
-  if (props.picture.mayWait && (props.picture.much || frames.waits) && !otherwise) return frames.start(() => show(true), () => void props.picture.things, standSome)
+  if (inPieces()) return frames.start(() => show(true), () => void props.picture.things, standSome)
   paintNow()
 }
 function paintNow() {
@@ -248,7 +250,7 @@ function measured() {
 }
 onMounted(() => {
   measured()
-  painter = new Painter(host.value!, pen, props.picture, { painted, settled: () => emit('settled'), done: () => (painting.value = false), lit: litSaid })
+  painter = new Painter(host.value!, pen, props.picture, { painted, settled: () => emit('settled'), done: () => (painting.value = 'nothing'), lit: litSaid })
   size()
   paint()
   look()

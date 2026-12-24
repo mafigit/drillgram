@@ -162,8 +162,10 @@ function inFrames<T>(making: Making<T>, wanted: () => boolean): Promise<T | unde
 
 /** Has the page draw what a canvas shows, the last it is told: in one go, or in pieces where that is seen soon enough. */
 export class PageDrawing {
-  /** Whether the picture there is to be is not there yet. */
+  /** Whether the picture there is to be takes frames, or fonts that are still to load. */
   readonly busy = shallowRef(false)
+  /** Whether it is not there yet, also where it is made in one go. */
+  readonly toCome = shallowRef(false)
   /** What is drawn now, and what is after it. */
   private now?: { inPieces: boolean }
   private next?: Parameters<typeof pageDraws>
@@ -180,13 +182,15 @@ export class PageDrawing {
     if (inPieces && this.now?.inPieces) return
     const mine = (this.now = { inPieces })
     const wanted = () => this.now === mine
-    this.busy.value = true
+    this.toCome.value = true
     try {
       while (wanted() && this.next) {
         const seen = this.next
         this.next = undefined
         try {
-          const making = await pageDraws(...seen)
+          const drawn = pageDraws(...seen)
+          this.busy.value = inPieces || drawn instanceof Promise
+          const making = await drawn
           const picture = inPieces ? await inFrames(making, wanted) : wanted() ? whole(making) : undefined
           if (picture && wanted()) this.show(picture, inPieces)
         } catch (failure) {
@@ -205,6 +209,6 @@ export class PageDrawing {
   /** Nothing is to be drawn: somebody else does it. */
   stop(): void {
     this.now = this.next = undefined
-    this.busy.value = false
+    this.busy.value = this.toCome.value = false
   }
 }

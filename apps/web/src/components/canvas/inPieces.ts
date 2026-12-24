@@ -12,8 +12,12 @@ export const PIECE = 30
 
 type Thing = { id: string }
 
-/** What of a list waits to be drawn: nothing, something, or where something in sight stands. */
-export type Waits = 'nothing' | 'some' | 'places'
+/**
+ * What of a list waits to be drawn: nothing, something, or where something in sight stands. `flush`: no more
+ * than the page still draws in this same go. Who measures what is drawn waits for that too; to say of it that
+ * the canvas is busy would be on and off within a frame, which a screen reader reads out (J25).
+ */
+export type Waits = 'nothing' | 'flush' | 'some' | 'places'
 
 export interface InPieces<T extends Thing> {
   /** The list as it is to be drawn now: what waits is in it as it was. */

@@ -2919,16 +2919,16 @@ const linesToCome = computed(() => layingLines.value || layingFrameLines.value |
 /** What the canvas has still to draw of what it was given (canvas/inPieces.ts). */
 const canvasWaits = ref<Waits>('nothing')
 /**
- * Whether lines that were to come are still to be drawn, for who measures them in the page: that they are
- * laid is known before the page is drawn anew, and many are drawn in pieces. Cards and lines that a step of
- * the history moves are no such: a press then is answered at once.
+ * Whether lines that were to come are still to be drawn, for who measures them in the page; the canvas is
+ * busy until then too. That they are laid is known before the page is drawn anew, and many are drawn in
+ * pieces. Cards and lines that a step of the history moves are no such: a press then is answered at once.
  */
 const linesToBeDrawn = ref(true)
 watch(
   [linesToCome, canvasWaits],
   ([toCome, waits]) => {
     if (toCome) linesToBeDrawn.value = true
-    else if (waits !== 'places') linesToBeDrawn.value = false
+    else if (waits === 'nothing' || waits === 'some') linesToBeDrawn.value = false
   },
   { immediate: true, flush: 'post' },
 )
@@ -4784,7 +4784,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         ]"
         role="application"
         aria-label="Diagram canvas"
-        :aria-busy="arranging !== undefined || travelling || linesToCome || canvasWaits !== 'nothing'"
+        :aria-busy="arranging !== undefined || travelling || linesToCome || linesToBeDrawn || canvasWaits === 'some' || canvasWaits === 'places'"
         @click.capture="(event: MouseEvent) => (onPickPress(event), onCanvasClick(event))"
         @pointerdown.capture="onCanvasPointerDown"
         @pointerover="onCanvasPointerOver"

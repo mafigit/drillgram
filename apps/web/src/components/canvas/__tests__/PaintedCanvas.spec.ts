@@ -168,6 +168,31 @@ it('has a small diagram, and one the page has not drawn, from the core at once',
   other.unmount()
 })
 
+it('has the core keep the picture once where a change brings other routes along, and not where nothing is new', async () => {
+  const { it, canvas } = await drawnByPage(20)
+  await canvas.setProps({ place: it.place })
+  await settle()
+  it.rename(1, 'Bank')
+  const seen = it.seen()
+  asked = []
+  await canvas.setProps({ seen })
+  await flushed()
+  expect([asked.filter((one) => one === 'keep'), names()[1]]).toEqual([['keep'], 'Bank'])
+  asked = []
+  await canvas.setProps({ seen: { ...seen, routes: new Map() } })
+  await flushed()
+  expect(asked.filter((one) => one === 'keep')).toEqual(['keep'])
+  // One that failed is asked for again, though nothing else is new.
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.mocked(core.pictures.keep).mockImplementationOnce(() => {
+    throw new Error('It broke')
+  })
+  it.rename(1, 'Till')
+  await canvas.setProps({ seen: it.seen() })
+  await settle()
+  expect([said.mock.calls.length, names()[1]]).toEqual([1, 'Till'])
+})
+
 // What the core is asked from a change on that comes before each of these frames, or after the last: it
 // puts nothing off, and what was compared before it is not gone by.
 for (const [frame, asks] of [

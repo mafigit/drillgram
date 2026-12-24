@@ -1571,10 +1571,11 @@ function placeSeen(event: WorkspaceEvent): SeenPlace {
 
 /** A card the view had to go to: a ring round it for a moment, so the eye finds it. */
 async function markArrived(id: string) {
-  const card = (await cardNodeOnScreen(id))?.querySelector<HTMLElement>('.object-card')
+  const card = await cardNodeOnScreen(id)
   if (!card?.animate) return
   const ring = getComputedStyle(card).getPropertyValue('--ring').trim() || 'currentColor'
-  const width = 6 / (Number(getComputedStyle(card).getPropertyValue('--zoom')) || 1)
+  // 6 px of the screen, however far the diagram is zoomed out.
+  const width = 6 / (card.getBoundingClientRect().width / card.offsetWidth || 1)
   card.animate([{ boxShadow: `0 0 0 ${width}px ${ring}` }, { boxShadow: `0 0 0 ${width}px transparent` }], { duration: 1600, easing: 'ease-out' })
 }
 

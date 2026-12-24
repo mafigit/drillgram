@@ -215,6 +215,27 @@ describe('the picture of an editor', () => {
     view.free()
   })
 
+  it('goes by what was compared before the core has it, unless the page drew another one since', () => {
+    const it = world(add('Shop'), add('Bank'))
+    const [picture, view] = [new ViewPicture(), new CoreView(it.place)]
+    picture.show(drawn(it.workspace))
+    picture.keep()
+    const news = view.keep(it.seen(), false, NO_ICONS)
+    picture.ready(core, news)
+    const pieces = vi.spyOn(core.pictures, 'pieces')
+    // Drawn by the page and seen in between, a moment before the core says it too.
+    const [shop, bank] = it.workspace.model.objects.map(({ id }) => id)
+    const other = applyEvent(it.workspace, { type: 'objectsRemoved', objects: [bank!] })
+    picture.show(drawn(other))
+    picture.keep()
+    picture.keptBy(core, news, true)
+    expect(picture.mayWait).toBe(false)
+    expect(picture.keep().put.map(({ id }) => id)).toContain(`card:${bank}`)
+    expect([ids(picture.things), pieces.mock.calls.length]).toEqual([[`card:${shop}`, `card:${bank}`], 1])
+    pieces.mockRestore()
+    view.free()
+  })
+
   it('is after every change what the core keeps, and what nothing became of is the object it was', () => {
     // Twenty cards: a change of one is put in, a change of many asked for whole.
     const it = world(...Array.from({ length: 20 }, (_, at) => add(`System ${at}`)))

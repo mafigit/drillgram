@@ -2604,6 +2604,10 @@ frame of the screen does the bar lie over the new frame's buttons: it is placed 
 comes to stand on the canvas, not some frames later, when the second press of a double click on
 the name went to the bar's "Open".
 
+A fourth test, zoomed far out: "Mail" was grouped as "jobs" beside another frame and that undone;
+"Mail" is selected and the frame brought back with "Redo". No form closes and no panel changes,
+only the frame is new: in no frame of the screen does the bar lie over its buttons either.
+
 ## J78 Connectors spread over the side of a card
 
 Test: `apps/web/e2e/j78-connectors-spread-over-a-side.spec.ts`

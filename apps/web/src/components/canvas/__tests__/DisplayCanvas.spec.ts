@@ -287,6 +287,34 @@ it('tells that other things stand on it once they do, in the same turn of the pa
   expect(told).toEqual([2])
 })
 
+it('tells of what comes in pieces with the first and with the last, not with each: what is placed beside it would be placed anew in every frame of 1,000 cards that an undo brings back', async () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  try {
+    const told: number[] = []
+    const stood = () => canvas!.findAll('.canvas-card').length
+    canvas = mounted([card('c0')], { onStands: () => told.push(stood()) })
+    await nextTick()
+    told.length = 0
+    const cards = (many: number) => Array.from({ length: many }, (_, at) => card(`c${at}`))
+    const show = (pieces: Piece[]) => ((canvas!.props('picture') as PagePicture).show({ title: '', credits: [], arrowheads: [], pieces }), nextTick())
+    const next = () => (vi.advanceTimersToNextFrame(), nextTick())
+    await show(cards(200))
+    const first = stood()
+    expect(first).toBeLessThan(100)
+    await next()
+    expect(stood()).toBeGreaterThan(first)
+    expect(told).toEqual([first])
+    // Another picture meanwhile is told of at once: a frame with its name comes before the cards that wait.
+    await show([...cards(200), frame])
+    expect(told).toEqual([first, stood()])
+    while (stood() < 200) await next()
+    expect(told).toHaveLength(3)
+    expect(told.at(-1)).toBe(200)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('says that places are to come until the last element of a large diagram stands, and nothing of it for a small one it is left for', async () => {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
   try {

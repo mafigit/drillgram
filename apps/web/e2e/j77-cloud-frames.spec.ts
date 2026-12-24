@@ -118,3 +118,25 @@ test('J77 A frame that comes around a card under the bar over it: the bar is off
   await expect(page.getByRole('form', { name: 'Edit the group' })).toBeVisible()
   expect(consoleErrors).toEqual([])
 })
+
+test('J77 A frame that a redo brings back around a selected card: the bar is off its buttons before they are seen', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  // One frame stays, so that the key says no more with the other one.
+  for (const name of ['Web', 'Mail']) await editor.addElement('Box', name)
+  for (const name of ['Web', 'Mail']) await editor.move(name, { x: 0, y: 200 })
+  await editor.groupCards(['Web'], 'pages')
+  await editor.groupCards(['Mail'], 'jobs')
+  await editor.undo()
+  await expect(editor.group('jobs')).toHaveCount(0)
+  for (let press = 0; press < 3; press++) await page.getByRole('button', { name: 'Zoom out' }).click()
+  await editor.element('Mail').click()
+  await expect(page.getByRole('toolbar', { name: 'Selected card' })).toBeVisible()
+  // No form closes, and the card and the panels stay as they are: only the frame is new. The bar stayed over its name for good.
+  const seen = await editor.barOverFrames()
+  await editor.redo()
+  await expect.poll(async () => (await seen()).length).toBeGreaterThan(30)
+  expect((await seen()).filter((under) => under !== '')).toEqual([])
+  await editor.group('jobs').getByRole('button', { name: 'Group jobs', exact: true }).dblclick()
+  await expect(page.getByRole('form', { name: 'Edit the group' })).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

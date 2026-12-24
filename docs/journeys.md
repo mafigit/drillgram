@@ -6485,6 +6485,9 @@ A workspace opens on the core in Rust, once that has loaded
 9. While that part is on its way, in the bookshop example: press a card and pull at it, add a card, undo and
    redo, open "Web Shop" and begin to write another name for a part of it. Then it comes. Write on, undo, go
    back, undo, move a card and undo that.
+10. Have it come while the hand moves the view, another time while it draws a frame around two cards; let go, and
+    move one of the two. With a second person at the workspace: while the hand holds the view and that part waits
+    for it, the other person moves a card and adds one, and another as the hand lets go. Then both add one; reload.
 
 Expected: the page says at once "Opening the workspace. Drillgram is still loading.", with its
 spinner, and opens the workspace when the core is there. A core that does not load is said on a card,
@@ -6504,7 +6507,9 @@ the diagram is drawn and changed as before. Where it comes, the changes are made
 in the first core again once it breaks, without a word: every card is there once, after the reload too.
 Until it comes all but moving, resizing and drawing a line is done at once, and a pull says why nothing moves.
 As it comes nothing on the screen jumps, the name being written keeps its words and the keyboard, and what was
-done before is undone after, step by step.
+done before is undone after, step by step. It waits for a hand that holds the view or a frame, and takes over once
+that lets go: the view stands where the hand left it, and the cards in the frame are selected and go together. What
+somebody else changes meanwhile is seen at once, and is there for both, once, at the same places.
 
 ## J190 One kind of thing is selected at a time
 

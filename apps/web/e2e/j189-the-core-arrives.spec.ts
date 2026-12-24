@@ -1,5 +1,6 @@
 import type { BrowserContext, Page, Route } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
 import { Home } from './pages/home.ts'
 import { PAINTED } from './support/asked.ts'
 
@@ -480,6 +481,126 @@ test.describe("the core's part for a canvas", () => {
     await expect.poll(standing).not.toBe(back)
     await editor.undo()
     await expect.poll(standing).toBe(back)
+    expect(consoleErrors).toEqual([])
+  })
+
+  /** The core for a canvas held back until `come`, which gives back once the page has it and has been quiet since. */
+  async function heldBack(page: Page): Promise<() => Promise<void>> {
+    await page.addInitScript(() => {
+      const { instantiate } = WebAssembly
+      WebAssembly.instantiate = (async (module: WebAssembly.Module, imports?: WebAssembly.Imports) => {
+        const made = (await instantiate(module, imports)) as unknown as WebAssembly.Instance
+        if ('log_fill' in made.exports) Object.assign(window, { hasCanvasCore: true })
+        return made
+      }) as typeof WebAssembly.instantiate
+    })
+    let come!: () => void
+    const coming = new Promise<void>((resolve) => (come = resolve))
+    await page.route(CANVAS, (route) => coming.then(() => route.fallback()))
+    return async () => {
+      come()
+      await page.waitForFunction(() => 'hasCanvasCore' in window)
+      const quiet = () => page.evaluate(() => new Promise<void>((resolve) => ('requestIdleCallback' in window ? requestIdleCallback(() => resolve()) : setTimeout(resolve, 16))))
+      for (let moment = 0; moment < 5; moment++) await quiet()
+    }
+  }
+
+  test('J189 It waits for a hand that moves the view, and takes over once that lets go: the view stands where the hand left it', async ({ page, editor, consoleErrors }) => {
+    const come = await heldBack(page)
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+    await expect(editor.cards).toHaveCount(22)
+    const at = async () => {
+      const [, x, y, zoom] = /translate\((\S+)px, (\S+)px\) scale\((\S+)\)/.exec(await editor.camera())!.map(Number)
+      return { x: x!, y: y!, zoom: zoom! }
+    }
+    const still = async () => {
+      let last = ''
+      await expect.poll(async () => last === (last = await editor.camera())).toBe(true)
+      return at()
+    }
+    const was = await still()
+    // How far the view goes with a hand, with nothing on its way.
+    await editor.pan({ x: -60, y: 40 })
+    const after = await still()
+    await editor.pan({ x: 60, y: -40 })
+    expect(await still()).toEqual(was)
+    await editor.pan({ x: -60, y: 40 }, async () => {
+      await come()
+      expect(await editor.takesHandsNow(), 'It waits for the hand').toBe(false)
+    })
+    expect(await at()).toEqual(after)
+    await editor.takesHands()
+    expect(await at()).toEqual(after)
+    expect(consoleErrors).toEqual([])
+  })
+
+  test('J189 It waits for a frame that is drawn around cards: they are selected, and go together with the next pull', async ({ page, editor, consoleErrors }) => {
+    const come = await heldBack(page)
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+    await expect(editor.cards).toHaveCount(22)
+    await editor.selectFrame(['Customer', 'Support Agent'], async () => {
+      await come()
+      expect(await editor.takesHandsNow(), 'It waits for the hand').toBe(false)
+    })
+    await expect(editor.selectedCards).toHaveCount(2)
+    await editor.takesHands()
+    await expect(editor.selectedCards).toHaveCount(2)
+    const places = async () => Promise.all(['Customer', 'Support Agent', 'Support Desk'].map(async (name) => (await editor.element(name).boundingBox())!.y))
+    const [customer, agent, desk] = await places()
+    await editor.move('Customer', { x: 0, y: -80 * (await editor.zoom()) })
+    await expect.poll(async () => (await places()).map((y, i) => Math.sign(Math.round(y - [customer, agent, desk][i]!)))).toEqual([-1, -1, 0])
+    expect(consoleErrors).toEqual([])
+  })
+
+  test('J189 What somebody else changes while it waits, and as it takes over, is there for both, once', async ({ page, editor, browserOf, newAccount, server, consoleErrors }) => {
+    test.skip(!server, 'Without a server nobody else has it open.')
+    const come = await heldBack(page)
+    const other = await newAccount('Ben')
+    await editor.open()
+    await page.getByRole('button', { name: 'Open the bookshop example' }).click()
+    await expect(editor.cards).toHaveCount(22)
+    await editor.addMember(other.email, 'Editor')
+    await page.keyboard.press('Escape')
+    const ben = await browserOf(other)
+    await ben.page.goto(new URL(page.url()).pathname)
+    await expect(ben.editor.cards).toHaveCount(22)
+    /** Where every card stands from one that nobody moves, px of the diagram. */
+    const places = async (who: DiagramEditor) => {
+      const zoom = await who.zoom()
+      const boxes = await who.cards.evaluateAll((all) => all.map((card) => ({ name: card.getAttribute('aria-label')!, x: card.getBoundingClientRect().x, y: card.getBoundingClientRect().y })))
+      const from = boxes.find(({ name }) => name === 'Support Desk')!
+      return Object.fromEntries(boxes.map(({ name, x, y }) => [name, [Math.round((x - from.x) / zoom), Math.round((y - from.y) / zoom)]] as const).sort(([a], [b]) => a.localeCompare(b)))
+    }
+    const was = await places(editor)
+
+    let last!: Promise<unknown>
+    await editor.pan({ x: -60, y: 40 }, async () => {
+      await come()
+      // The core is there and has only what was before; what comes now is seen at once, and it gets it after.
+      await ben.editor.move('Customer', { x: 0, y: -80 * (await ben.editor.zoom()) })
+      await ben.editor.addElement('Person', 'Bookbinder')
+      await expect(editor.element('Bookbinder')).toHaveCount(1)
+      await expect.poll(async () => (await places(editor)).Customer).not.toEqual(was.Customer)
+      expect(await editor.takesHandsNow(), 'It waits for the hand').toBe(false)
+      // And one that is on its way as the hand lets go.
+      last = ben.editor.addElement('Person', 'Printer')
+    })
+    await editor.takesHands()
+    await last
+    await expect(editor.element('Printer')).toHaveCount(1)
+    await expect(editor.cards).toHaveCount(24)
+    expect(await places(editor)).toEqual(await places(ben.editor))
+    // From then on as ever, both ways.
+    await editor.addElement('Person', 'Reader')
+    await expect(ben.editor.element('Reader')).toHaveCount(1)
+    await ben.editor.addElement('Person', 'Writer')
+    await expect(editor.element('Writer')).toHaveCount(1)
+    await editor.waitUntilSaved()
+    await page.reload()
+    await expect(editor.cards).toHaveCount(26)
+    expect(await places(editor)).toEqual(await places(ben.editor))
     expect(consoleErrors).toEqual([])
   })
 

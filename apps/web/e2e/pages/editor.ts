@@ -1444,6 +1444,11 @@ export class DiagramEditor {
     await expect(this.canvas.locator(this.parts.movable), 'What is on the canvas can be moved').toHaveCount(1)
   }
 
+  /** Whether that is so at this moment. */
+  async takesHandsNow(): Promise<boolean> {
+    return (await this.canvas.locator(this.parts.movable).count()) > 0
+  }
+
   /** Drag a card by an offset; `grip` is where it is held, as parts of its width and height (the middle by default). */
   async move(name: string, by: { x: number; y: number }, grip = { x: 0.5, y: 0.5 }): Promise<void> {
     await this.takesHands()
@@ -2716,8 +2721,8 @@ export class DiagramEditor {
     await this.element(name).click({ modifiers: ['ControlOrMeta'] })
   }
 
-  /** Select cards by drawing a frame around them on the canvas, with Shift held. */
-  async selectFrame(names: string[]): Promise<void> {
+  /** Select cards by drawing a frame around them on the canvas, with Shift held; `midway` with the hand half way. */
+  async selectFrame(names: string[], midway?: () => Promise<void>): Promise<void> {
     const boxes = await Promise.all(names.map((name) => this.element(name).boundingBox()))
     const found = boxes.filter((box) => box !== null)
     if (found.length !== names.length) throw new Error('Not every card is visible')
@@ -2729,7 +2734,9 @@ export class DiagramEditor {
     await this.page.keyboard.down('Shift')
     await this.page.mouse.move(left, top)
     await this.page.mouse.down()
-    await this.page.mouse.move(right, bottom, { steps: 8 })
+    await this.page.mouse.move((left + right) / 2, (top + bottom) / 2, { steps: 4 })
+    await midway?.()
+    await this.page.mouse.move(right, bottom, { steps: 4 })
     await this.page.mouse.up()
     await this.page.keyboard.up('Shift')
   }
@@ -3054,7 +3061,7 @@ export class DiagramEditor {
   }
 
   /** Drag the empty canvas, starting at the middle of its right edge. */
-  async pan(by: Point): Promise<void> {
+  async pan(by: Point, midway?: () => Promise<void>): Promise<void> {
     const box = await this.canvas.boundingBox()
     if (!box) throw new Error('Canvas is not visible')
     // From the empty canvas near its right edge: a card there would be dragged instead.
@@ -3066,7 +3073,9 @@ export class DiagramEditor {
     const start = heights[Math.max(0, empty)]!
     await this.page.mouse.move(start.x, start.y)
     await this.page.mouse.down()
-    await this.page.mouse.move(start.x + by.x, start.y + by.y, { steps: 5 })
+    await this.page.mouse.move(start.x + by.x / 2, start.y + by.y / 2, { steps: 3 })
+    await midway?.()
+    await this.page.mouse.move(start.x + by.x, start.y + by.y, { steps: 3 })
     await this.page.mouse.up()
   }
 

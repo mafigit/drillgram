@@ -195,6 +195,9 @@ know which one that is: it names no class of it and asks the page object for wha
   `outOfSight`, `cardsShown`) says so too where it found nothing to look at. A list of nothing is no
   proof: on another canvas, or after a change of a selector, it would pass without a check. The same
   goes for a loop over `locator.all()`: say first that there are some.
+- What a large diagram costs is counted, not timed (`e2e/support/work.ts`, `workOf`): how many elements
+  the browser styles anew, how often it paints, what is measured, taken away and made in one go, by
+  Chromium's own trace. A limit is a share of all there is, so that it holds on a busy machine.
 - `src/lib/__tests__/journeysByMeaning.spec.ts` finds a file of `e2e` that names a part of the canvas
   by its class. Its exceptions are listed there, each with the reason; today one, of J192, which asks
   which canvas of the viewer it is on.

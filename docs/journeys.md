@@ -1105,7 +1105,9 @@ Expected: after the click on "Online Shop", it and "Customer" and the relationsh
 stay clear; "Mail Server", "Billing", "Archive" and the other relationship fade, to 0.55: stepped
 back, still readable. The relationship of the
 selected card shows which way it runs: dashes flow along it from "Customer" to "Online Shop",
-also with "Customer" selected (with reduced motion they stand still). After the click on the
+also with "Customer" selected (with reduced motion they stand still). On the canvas that paints the
+diagram they cost the page nothing once they run (`j193-a-hand-on-a-large-diagram.spec.ts`), and
+stand still too where more than 24 lines show them. After the click on the
 canvas everything is clear again and nothing flows. "Archive" is connected to nothing, so with it
 selected nothing fades.
 
@@ -6623,7 +6625,8 @@ brings the keyboard to what scrolls); left, it begins at its start again.
 
 ## J193 Moving cards on a diagram
 
-Test: `apps/web/e2e/j193-moving-cards-on-a-diagram.spec.ts`
+Test: `apps/web/e2e/j193-moving-cards-on-a-diagram.spec.ts`, and
+`apps/web/e2e/j193-a-hand-on-a-large-diagram.spec.ts` for step 10
 
 Played on both canvases of the editor: Vue Flow's, which ships, and, in the project `canvas`, the one
 that paints the diagram itself (#119).
@@ -6642,6 +6645,8 @@ that paints the diagram itself (#119).
    toolbar; move it up again. Move the view with the hand over the toolbar.
 9. In a workspace of two cards, move the second under the first and let go. Take it, move it out and back, and
    let go.
+10. On the canvas that paints the diagram, with 480 cards, near and far out: press a card, drag it, let it
+    go, press the empty canvas, turn the wheel; open a card and go back.
 
 Expected: one card is selected, then several; a line lets the cards go and a card the line; the frame
 selects the cards wholly in it and no line. A card goes with the hand on the grid, its lines with it,
@@ -6657,6 +6662,9 @@ part comes it does not jump, nor does any word on the diagram, each drawn as wid
 words of the panels are selected by a hand that goes over them.
 A screen reader is told where a card was let go ('"Bank" moved down and left, below "Shop".'), or that it
 stayed where it was; not where an error card says why it stayed (J23).
+On the large diagram each of these is work for a few cards, not for all: what the browser styles, paints,
+measures and takes away is counted, not timed. At rest it does nothing. The cards that are left go in one
+go, those that come back come in pieces, what is in sight first.
 
 ## J194 Drawing a line
 

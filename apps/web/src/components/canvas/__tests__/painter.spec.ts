@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PagePicture } from '../livePicture'
 import type { LivePicture } from '../livePicture'
 import { Painter, pageColour } from '../painter'
+import type { RunningDots, Runs } from '../runningDots'
 import type { Arrowhead, DisplayItem, Paint } from '../../../scene/display'
 import type { Box, Picture, Piece } from '../../../scene/picture'
 
@@ -27,10 +28,10 @@ function painter() {
 }
 
 /** The painter itself beside what is shown with it. */
-function painted() {
+function painted(dots?: RunningDots) {
   const host = document.createElementNS(NS, 'svg')
   const picture = new PagePicture()
-  const painter = new Painter(host, pen, picture)
+  const painter = new Painter(host, pen, picture, {}, dots)
   const it = {
     show(pieces: readonly Piece[], inPieces = false) {
       picture.show(pictureOf(pieces))
@@ -210,6 +211,26 @@ describe('the painter', () => {
       expect(Math.max(...left.slice(1).map((now, at) => left[at]! - now))).toBeLessThanOrEqual(100)
       expect(shown()).toEqual(order)
       expect(host.querySelectorAll('rect')).toHaveLength(400)
+    })
+
+    it('has the dots run along the lines as they are painted now, also those that are painted anew later', () => {
+      let along: readonly Runs[] = []
+      const { it, host } = painted({ run: (lines: readonly Runs[]) => (along = lines) } as unknown as RunningDots)
+      it.show([...field(20, 20), { ...piece('line', 0, 0, 30, 10, [{ type: 'path', d: 'M0 5L30 5' }, run('says it', 11)]), of: 'line' }])
+      it.look({ x: 0, y: 0, zoom: 1 }, canvas)
+      it.mark('is-flowing', new Set(['line', 'gone']))
+      const painting = () => host.querySelector('[data-piece=line]')
+      const first = painting()
+      expect(along.map(({ element }) => element)).toEqual([first])
+      it.look({ x: 0, y: 0, zoom: 0.39 }, canvas)
+      expect(along.map(({ element }) => element)).toEqual([painting()])
+      for (let turn = 0; vi.getTimerCount() > 0 && turn < 100; turn++) {
+        vi.advanceTimersToNextFrame()
+        expect(along.map(({ element }) => element)).toEqual([painting()])
+      }
+      expect(painting()).not.toBe(first)
+      it.mark('is-flowing', new Set())
+      expect(along).toEqual([])
     })
 
     it('keeps what still is as it was, when the view turns back halfway', () => {

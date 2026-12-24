@@ -1813,7 +1813,7 @@ ul.canvas-words {
 
 /* The minimap, in our tokens: a small panel like the controls, cards as grey boxes (the selected
    ones in the primary colour), the part on screen left clear. */
-.vue-flow__minimap.canvas-minimap {
+.canvas-panel.canvas-minimap {
   background: var(--popover);
   overflow: hidden;
   border: 1px solid var(--border);
@@ -1821,16 +1821,16 @@ ul.canvas-words {
   @apply shadow-lg;
 }
 
-.canvas-minimap .vue-flow__minimap-svg {
+.canvas-minimap > svg {
   display: block;
 }
 
-.canvas-minimap .vue-flow__minimap-mask {
+.canvas-minimap :is(.canvas-minimap-veil, .vue-flow__minimap-mask) {
   fill: color-mix(in oklch, var(--foreground) 9%, transparent);
   stroke: color-mix(in oklch, var(--foreground) 30%, transparent);
 }
 
-.canvas-minimap .vue-flow__minimap-node {
+.canvas-minimap-card {
   fill: color-mix(in oklch, var(--muted-foreground) 40%, var(--popover));
 
   &.is-selected {

@@ -22,7 +22,7 @@ export const MOST_PLACES = 200_000
  */
 export function floatingPanels(canvas: Element, origin: DOMRect = canvas.getBoundingClientRect(), { title = true } = {}): Box[] {
   const toolbar = canvas.ownerDocument.querySelector('[role="toolbar"][aria-label="Diagram tools"]')
-  const panels = title ? '.vue-flow__panel:not(.pointer-events-none)' : '.vue-flow__panel:not(.pointer-events-none):not(.view-title-panel)'
+  const panels = title ? '.canvas-panel:not(.pointer-events-none)' : '.canvas-panel:not(.pointer-events-none):not(.view-title-panel)'
   // The toolbar's own row: a form open in it (a new card's name) grows it upwards for a moment.
   const row = (element: Element, box: DOMRect) => (element === toolbar ? Math.max(box.top, box.bottom - TOOLBAR_HEIGHT) : box.top)
   // The panels open beside the canvas in its corner (the decisions, the hints, the history,

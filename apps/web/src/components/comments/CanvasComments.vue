@@ -43,7 +43,7 @@ useEventListener(
   (event: MouseEvent) => {
     if (!props.comments.placing.value) return
     const target = event.target as Element
-    if (target.closest('.vue-flow__panel, .vue-flow__minimap, .canvas-minimap, .comment-pin')) return
+    if (target.closest('.canvas-panel, .canvas-minimap, .comment-pin')) return
     event.stopPropagation()
     event.preventDefault()
     const at = pointAt(surface, { x: event.clientX, y: event.clientY })

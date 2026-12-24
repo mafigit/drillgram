@@ -64,10 +64,10 @@ useEventListener(
 </script>
 
 <template>
-  <CanvasPanel :position="position" class="vue-flow__minimap">
-    <svg ref="svg" class="vue-flow__minimap-svg touch-none" role="img" :aria-label="ariaLabel" :width="width" :height="height" :viewBox="`${view.x} ${view.y} ${view.width} ${view.height}`">
+  <CanvasPanel :position="position">
+    <svg ref="svg" class="touch-none" role="img" :aria-label="ariaLabel" :width="width" :height="height" :viewBox="`${view.x} ${view.y} ${view.width} ${view.height}`">
       <MinimapCards><template #default="card"><slot name="node-object" v-bind="card" /></template></MinimapCards>
-      <path class="vue-flow__minimap-mask pointer-events-none" :d="veil" fill-rule="evenodd" />
+      <path class="canvas-minimap-veil pointer-events-none" :d="veil" fill-rule="evenodd" />
     </svg>
   </CanvasPanel>
 </template>

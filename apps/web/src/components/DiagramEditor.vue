@@ -4860,7 +4860,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             v-if="minimapShown"
             position="top-right"
             aria-label="Minimap"
-            class="canvas-minimap max-sm:hidden [@media(max-height:499px)]:hidden"
+            class="canvas-panel canvas-minimap max-sm:hidden [@media(max-height:499px)]:hidden"
             :width="180"
             :height="120"
             :offset-scale="20"
@@ -4883,7 +4883,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
               />
               <rect
                 data-testid="minimap-card"
-                class="vue-flow__minimap-node"
+                class="canvas-minimap-card"
                 :class="{ 'is-selected': card.selected }"
                 :x="card.position.x"
                 :y="card.position.y"

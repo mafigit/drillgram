@@ -961,8 +961,43 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+
     use super::look_json;
-    use crate::session::{free_json, open_json, state_json};
+    use crate::session::{free_json, open_json, set_json, state_json};
+
+    /// Why "Group" takes none of the selection, in the web's words (`groupTitle` of
+    /// DiagramEditor.vue, without its keys): nothing selected; sticky notes only; cards from
+    /// outside the box a view looks into. Where some can be grouped there is no why.
+    #[test]
+    fn acts_say_why_the_selection_cannot_be_grouped_in_the_webs_words() {
+        let object = |id: &str, kind: &str| json!({ "id": id, "kind": kind, "name": id });
+        let mut web = object("web", "container");
+        web["parent"] = json!("shop");
+        let mut note = object("note", "box");
+        note["shape"] = json!("stickyNote");
+        let at = json!({ "x": 0, "y": 0 });
+        let base = json!({
+            "model": { "objects": [object("shop", "softwareSystem"), web, object("pay", "softwareSystem"), note], "connections": [] },
+            "views": [
+                { "id": "root", "connections": [], "positions": { "shop": at, "pay": { "x": 400, "y": 0 }, "note": { "x": 0, "y": 300 } } },
+                { "id": "inside", "scope": "shop", "connections": [], "positions": { "web": at, "pay": { "x": 400, "y": 0 } } },
+            ],
+        });
+        let answer = |ask: fn(&str) -> String, input: Value| -> Value { serde_json::from_str(&ask(&input.to_string())).expect("JSON") };
+        let handle = answer(open_json, json!({ "base": base }))["handle"].clone();
+        let why = |view: &str, cards: Value| -> Value {
+            answer(set_json, json!({ "handle": handle, "view": view }));
+            answer(look_json, json!({ "handle": handle, "do": "select", "cards": cards }));
+            answer(look_json, json!({ "handle": handle, "do": "acts" }))["noGroup"].clone()
+        };
+        assert_eq!(why("root", json!([])), "Select the cards to put in a frame first");
+        assert_eq!(why("root", json!(["note"])), "A sticky note stands in no frame.");
+        assert_eq!(why("root", json!(["note", "shop"])), Value::Null, "Shop can be grouped");
+        assert_eq!(why("inside", json!(["pay"])), "Cards outside the frame are grouped on a diagram they are on, not here.");
+        assert_eq!(why("inside", json!(["web"])), Value::Null);
+        free_json(&json!({ "handle": handle }).to_string());
+    }
 
     #[test]
     fn what_is_no_step_says_so_and_changes_nothing() {

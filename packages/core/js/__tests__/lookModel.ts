@@ -275,12 +275,22 @@ export class LookModel {
     if (locked) return { group: [], grouped, leaveOff: [], move: [], resize: [] }
     const acted = parts.cards.map((card) => ({ id: card.id, selected: cards.includes(card.id), leavable: card.data.leavable, ...(card.draggable === false && { draggable: false }) }))
     const card = acted.find((one) => one.id === (on ?? cards[0]))
+    const group = groupable(workspace, view, cards)
+    // `groupTitle` of DiagramEditor.vue, where "Group" takes none, without its keys.
+    const notes = stickyNotes(workspace)
+    const why =
+      cards.length === 0
+        ? 'Select the cards to put in a frame first'
+        : cards.every((id) => notes.has(id))
+          ? 'A sticky note stands in no frame.'
+          : 'Cards outside the frame are grouped on a diagram they are on, not here.'
     return {
-      group: groupable(workspace, view, cards),
+      group,
       grouped,
       leaveOff: card?.leavable ? leavingWith(acted, card.id) : [],
       move: card ? movingWith(acted, card.id) : [],
       resize: cards.filter((id) => !isPort(workspace.model.objects.find((object) => object.id === id))),
+      ...(group.length === 0 && { noGroup: why }),
     }
   }
 

@@ -150,6 +150,10 @@ import XCTest
     uncover(card("Customer")).tap()
     XCTAssertTrue(card("Customer").waitForSelected())
     shown(app.buttons["Group"]).tap()
+    XCTAssertTrue(app.navigationBars["Group the selection"].waitForExistence(timeout: 5))
+    // Below the frame's style, colour and opacity: the form scrolled to it, the keyboard put away.
+    if app.keyboards.firstMatch.exists { app.navigationBars["Group the selection"].swipeUp() }
+    for _ in 0..<3 where !app.buttons["Ungroup"].exists { app.collectionViews.firstMatch.swipeUp() }
     XCTAssertTrue(app.buttons["Ungroup"].waitForExistence(timeout: 5), "the form offers Ungroup")
     app.buttons["Ungroup"].tap()
     said(#"Took "Customer" out of its group"#)
@@ -175,6 +179,11 @@ import XCTest
     XCTAssertTrue(card("Ask legal").waitForExistence(timeout: 5), "the note says its text")
     // Added, the note is brought into sight, near: fitted, Customer is in sight too.
     if UIDevice.current.userInterfaceIdiom == .phone { putSheetAwayAfterTyping() }
+    // The note alone selected, "Group" says why it takes none, in the core's words (the web's title).
+    shown(app.buttons["Group"]).tap()
+    XCTAssertTrue(app.staticTexts["A sticky note stands in no frame."].waitForExistence(timeout: 5), "why there is nothing to group")
+    XCTAssertFalse(app.textFields["Title"].exists, "no title to give")
+    app.buttons["Cancel"].tap()
     press("Fit")
     // Let go over Customer: stuck on it, right there.
     let note = card("Ask legal"), customer = card("Customer")

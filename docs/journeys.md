@@ -6646,7 +6646,7 @@ that paints the diagram itself (#119).
 9. In a workspace of two cards, move the second under the first and let go. Take it, move it out and back, and
    let go.
 10. On the canvas that paints the diagram, with 480 cards, near and far out: press a card, drag it, let it
-    go, press the empty canvas, turn the wheel; open a card and go back.
+    go, press the empty canvas, turn the wheel; zoom from far out to near and back; open a card and go back.
 
 Expected: one card is selected, then several; a line lets the cards go and a card the line; the frame
 selects the cards wholly in it and no line. A card goes with the hand on the grid, its lines with it,
@@ -6663,8 +6663,10 @@ words of the panels are selected by a hand that goes over them.
 A screen reader is told where a card was let go ('"Bank" moved down and left, below "Shop".'), or that it
 stayed where it was; not where an error card says why it stayed (J23).
 On the large diagram each of these is work for a few cards, not for all: what the browser styles, paints,
-measures and takes away is counted, not timed. At rest it does nothing. The cards that are left go in one
-go, those that come back come in pieces, what is in sight first.
+measures and takes away is counted, not timed. At rest it does nothing. A zoom has the browser style some
+400 elements with each frame, what is nearest to the middle first, and at one of its steps the button of
+each card with them. The cards that are left go in one go, those that come back come in pieces, what is in
+sight first.
 
 ## J194 Drawing a line
 

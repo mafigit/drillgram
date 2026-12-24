@@ -29,6 +29,14 @@ const XML = 'http://www.w3.org/XML/1998/namespace'
 const tileAt = (zoom: number): number => (zoom >= 0.4 ? 1024 : zoom >= 0.27 ? 1536 : 4096)
 /** How many of the pieces that can wait are painted in a frame. A third of it made no frame shorter in WebKit with 5,000 cards, and takes three times as long. */
 export const A_FRAME = 60
+/**
+ * And of how many elements: with the piece that reaches so many the frame has enough. A card is made of
+ * some twenty, and sixty of them, in some frames twice, held the page for 100 ms as a zoom crossed a step
+ * (#105). So of cards alone some twenty come with a frame, and of lines sixty.
+ */
+const ELEMENTS = 400
+/** So few pieces are no turn: one card that changes, with its lines, is painted as it does. */
+const FEW = 10
 
 /** How far a box is from a point. */
 const off = ({ x, y, width, height }: Box, from: { x: number; y: number }) => Math.hypot(Math.max(x - from.x, 0, from.x - x - width), Math.max(y - from.y, 0, from.y - y - height))
@@ -117,6 +125,8 @@ export class Painter {
   private elements: (SVGElement | undefined)[] = []
   /** Which of them are still to be painted as they are drawn now, the nearest to the middle last. */
   private waiting: number[] = []
+  /** How many elements were put in the page since the last turn (`more`). */
+  private put = 0
   /** The lines that are lit, and the zoom that was said for. */
   private lit: Lit = UNLIT
   private litFor = 1
@@ -413,7 +423,11 @@ export class Painter {
       .sort((a, b) => b.off - a.off)
       .map(({ at }) => at)
     this.fill(window)
-    this.more()
+    // A small diagram is painted at once, what is placed beside its words is placed once then (J63), and so
+    // are a few pieces of a large one. Else the turns are the frames' alone: one that a look took would be
+    // the second in its frame, as the view is moved twice before the page is drawn, or right after a turn.
+    if (this.small || (this.waiting.length <= FEW && !this.unsaid)) this.more()
+    else this.soon()
     // Other tiles, or drawn another way: what is otherwise is said anew against them.
     if (this.held) this.hold(this.held)
   }
@@ -424,6 +438,11 @@ export class Painter {
     return shown !== undefined && !this.stale.has(id) && (soon === true || shown.as === as)
   }
 
+  /** Whether all there is has room in one turn, whatever it is made of. */
+  private get small(): boolean {
+    return this.pieces.length <= A_FRAME
+  }
+
   /** Whatever is in the window and not in the page is painted at once: nobody sees a hole. */
   private fill(window: Box): void {
     if (this.waiting.length === 0) return
@@ -431,7 +450,7 @@ export class Painter {
     if (missing.size === 0) return
     this.waiting = this.waiting.filter((at) => !missing.has(at))
     // From the front of the picture back: each goes in before the one drawn over it.
-    for (const at of [...missing].sort((a, b) => b - a)) this.paint(at)
+    for (const at of [...missing].sort((a, b) => b - a)) this.put += this.paint(at)
   }
 
   /**
@@ -441,19 +460,27 @@ export class Painter {
    */
   private more(): void {
     this.stop()
-    const some = this.waiting.splice(-A_FRAME).reverse()
-    for (const at of some) this.paint(at)
-    this.unsettled ||= some.length > 0
-    if (some.length > 0) this.run()
-    if (this.waiting.length > 0 || this.unsaid) this.frame = requestAnimationFrame(() => (this.unsaid && this.ask(), this.more()))
-    else {
-      if (this.unsettled) {
-        this.unsettled = false
-        if (this.lit !== UNLIT) this.light(this.lit)
-        this.told.settled?.()
-      }
-      this.told.done?.()
+    let some = 0
+    // One at the least: what comes into sight with each frame would have the rest wait.
+    for (; this.waiting.length > 0 && some < A_FRAME && (some === 0 || this.small || this.put < ELEMENTS); some++) this.put += this.paint(this.waiting.pop()!)
+    this.put = 0
+    this.unsettled ||= some > 0
+    if (some > 0) this.run()
+    if (this.waiting.length > 0 || this.unsaid) return this.soon()
+    if (this.unsettled) {
+      this.unsettled = false
+      if (this.lit !== UNLIT) this.light(this.lit)
+      this.told.settled?.()
     }
+    this.told.done?.()
+  }
+
+  /** The next turn, with the next frame: there is one at a time. */
+  private soon(): void {
+    this.frame ??= requestAnimationFrame(() => {
+      if (this.unsaid) this.ask()
+      this.more()
+    })
   }
 
   /** What the picture has to say by now of what it left for later. */
@@ -471,7 +498,8 @@ export class Painter {
     this.more()
   }
 
-  private paint(at: number): void {
+  /** How many elements it is made of. */
+  private paint(at: number): number {
     const { pieces, elements } = this
     const element = this.elementOf(pieces[at]!)
     if (elements[at]) elements[at].replaceWith(element)
@@ -494,6 +522,7 @@ export class Painter {
     this.shown.set(pieces[at]!.id, { element, as: pieces[at]!.as })
     this.stale.delete(pieces[at]!.id)
     this.told.painted?.(pieces[at]!, element)
+    return 1 + element.getElementsByTagName('*').length
   }
 
   private elementOf({ id, of, data, items }: Piece): SVGElement {

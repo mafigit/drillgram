@@ -471,9 +471,14 @@
 }
 
 /* What is said on the canvas for its panels, and the hand it shows while it is held, ends here: each is
-   handed down, and every card, line and piece of the painting would be styled anew for it. */
+   handed down, and every card, line and piece of the painting would be styled anew for it. In the
+   minimap too, which has a box for each card. */
 .canvas-camera {
   cursor: grab;
+}
+
+.canvas-camera,
+.canvas-minimap {
   --controls-room: initial;
   --key-room: initial;
 }
@@ -839,8 +844,10 @@
    grow to 11 px of the screen at the least, as a far card's name does (`--far-name`). On the
    lines of a selected card (ConnectionEdge.vue `is-lit`), a line pointed at or tapped
    (`is-pointed`), a line's to the opened box's frame too (`.boundary-label.is-pointed`). Not a label that always shows (a flow's): Arrange leaves
-   room for it at its size, and grown it lay on the frame and on the steps (J13, J42). */
-.is-far-labels {
+   room for it at its size, and grown it lay on the frame and on the steps (J13, J42). Said on the
+   labels and not on the canvas: a variable goes on to all within, and all there was, 13,000
+   elements with 1,000 cards, was styled anew each time a zoom crossed the limit (#105). */
+.is-far-labels :is(.edge-label, .boundary-label) {
   --far-label: max(1, calc(11 / 12 / var(--zoom, 1)));
 }
 

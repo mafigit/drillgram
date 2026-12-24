@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import type { CanvasBox, LineHeld } from '@drillgram/core'
+import type { CanvasBox, LineHeld, PictureChanged } from '@drillgram/core'
 import type { Point } from '@drillgram/model'
+import type { CanvasPlace } from '../../lib/onCanvas'
 import { bandInHand } from './bandInHand'
 import { MOST } from './cardMotion'
 import CardInPlace from './CardInPlace.vue'
@@ -61,7 +62,8 @@ function leaveCore() {
   hand = undefined
   line?.cancel()
   line = undefined
-  const was = inCore.value
+  const was = inCore.value ?? coming?.view
+  coming = undefined
   inCore.value = undefined
   movable.value = false
   if (!was || props.place !== was.place) return
@@ -113,31 +115,54 @@ function doneByHand() {
 }
 const seenSoonEnough = (sameView: boolean) => sameView && !byHand && !writing.value
 function keepSoon(sameView: boolean) {
+  // It is about to take over: what is new comes along.
+  if (coming && seenSoonEnough(sameView)) return
   if (!inCore.value || !seenSoonEnough(sameView) || props.nodes.length <= MOST) keep()
   // Once: with a key held down one change after the other would put it off.
   else if (!kept.waits) kept.start(() => undefined, () => keep(true))
 }
 
+/** What the core has of a large diagram the page still draws. `news`: of the picture it keeps, while that is what is seen now. */
+let coming: { view?: CoreView; news?: PictureChanged } | undefined
+const keptIn = (view: CoreView) => view.keep(props.seen, props.frozen ?? false, icons.value)
+/**
+ * The core is there. Of a large diagram the page has drawn, it keeps the picture in one frame, all of it is
+ * compared with the page's in the next, and in the one after it takes its place: in one go that held the page
+ * for a sixth of a second at a thousand cards. The page draws until then.
+ */
+function takeOver(place: CanvasPlace) {
+  const mine: NonNullable<typeof coming> = (coming = {})
+  // One that failed or was let go of is asked nothing more.
+  const step = (what: () => void) => () => void (coming === mine && asked(what))
+  const news = () => (mine.news ??= keptIn((mine.view ??= new CoreView(place))))
+  kept.start(step(news), step(() => picture.ready(place.core, news())), step(() => keep(true)))
+}
+
 /** The core keeps the picture of what is seen now; one it could not keep before is tried again. */
 function keep(mayWait = false) {
-  kept.stop()
   const { place } = props
-  if (!place) return
+  if (!place) return kept.stop()
   asked(() => {
-    const view = inCore.value ?? new CoreView(place)
+    const was = coming
+    const view = inCore.value ?? was?.view ?? new CoreView(place)
     // Before anything is asked of it, so that it is let go of where that fails.
     inCore.value = view
-    picture.keptBy(place.core, view.keep(props.seen, props.frozen ?? false, icons.value), mayWait)
+    coming = undefined
+    picture.keptBy(place.core, was?.news ?? keptIn(view), mayWait)
     movable.value = true
   })
+  // Not before the canvas knows of the picture: in between it would say that nothing is to come.
+  kept.stop()
 }
 onMounted(() => {
   // Not before the editor is set up: a picture asks for much of it.
   watch(
     () => props.place,
-    () => {
+    (place) => {
       leaveCore()
-      keep()
+      // One the page has not drawn, as where the core was there first, is waited for.
+      if (place && picture.edition.value && props.nodes.length > MOST) takeOver(place)
+      else keep()
     },
     { immediate: true },
   )
@@ -150,7 +175,11 @@ onMounted(() => {
     },
     { immediate: true },
   )
+  const isOther = () => {
+    if (coming) coming.news = undefined
+  }
   watch([() => props.seen.workspace, () => props.seen.view, () => props.seen.lens, () => props.seen.notesHidden, () => props.frozen, icons], ([, view], [, before]) => {
+    isOther()
     if (!hand) return keepSoon(view === before)
     // What is held is held on the picture as it was: put back, and taken along again on the one there is then.
     canvas.value?.hold(undefined)
@@ -158,6 +187,7 @@ onMounted(() => {
     if (hand) void nextTick(() => asked(() => hand?.changed()))
   })
   watch([() => props.seen.routes, () => props.seen.frameRoutes], () => {
+    isOther()
     // Laid for where a card in the hand would land: shown, and kept once it is there.
     if (hand) asked(() => hand!.again())
     else keepSoon(true)

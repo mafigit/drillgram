@@ -209,7 +209,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     scroll.backgroundColor = backgroundColor
     content.backgroundColor = backgroundColor
     content.state.theme = theme
-    content.layer.setNeedsDisplay()
+    content.redraw()
     flow?.strokeColor = theme.ink
     playDots?.strokeColor = theme.ink
     playVeil?.fillColor = theme.paper.copy(alpha: 0.45)
@@ -224,7 +224,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     stage.center = CGPoint(x: bounds.midX, y: bounds.midY)
     scroll.frame = stage.bounds
     minimap.frame = CGRect(x: bounds.maxX - safeAreaInsets.right - 12 - Minimap.size.width, y: safeAreaInsets.top + 12, width: Minimap.size.width, height: Minimap.size.height)
-    defer { updateMinimap() }
+    defer { updateMinimap(); showTiles() }
     if fitted, let at = fittedAt, at != bounds.size, bounds.width > 0 { fit(animated: false); return }
     if fitted, fittedAt == nil { centre() }
     guard !fitted, bounds.width > 0, scene.bounds.width > 0 else { return }
@@ -259,7 +259,13 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
   public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { fittedAt = nil }
   public func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { fittedAt = nil }
-  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre(); updateMinimap(); askLevel() }
+  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre(); updateMinimap(); askLevel(); showTiles(zooming: scrollView.isZooming) }
+
+  /// The tiles of what is in sight; while a pinch goes on, those there are, scaled.
+  private func showTiles(zooming: Bool = false) {
+    guard scroll.bounds.width > 0, content.bounds.width > 0 else { return }
+    content.show(visible: scroll.convert(scroll.bounds, to: content), zoom: scroll.zoomScale, zooming: zooming)
+  }
 
   /// Asks for the level of detail of the zoom where the live picture lacks it; tiles paint the
   /// other until it comes.
@@ -269,7 +275,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     let zoom = Double(scroll.zoomScale)
     DispatchQueue.main.async { [weak self] in self?.onLevel?(zoom) }
   }
-  public func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMinimap() }
+  public func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMinimap(); showTiles(zooming: scrollView.isZooming) }
 
   /// The part of the scene on screen, in its units.
   var visible: CGRect {
@@ -296,7 +302,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     let most = CGPoint(x: max(-inset.left, scroll.contentSize.width + inset.right - scroll.bounds.width), y: max(-inset.top, scroll.contentSize.height + inset.bottom - scroll.bounds.height))
     scroll.setContentOffset(CGPoint(x: min(max(wanted.x, -inset.left), most.x), y: min(max(wanted.y, -inset.top), most.y)), animated: animated && !UIAccessibility.isReduceMotionEnabled)
   }
-  public func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { thicken() }
+  public func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) { thicken(); showTiles() }
 
   /// Where a fit puts the view: the canvas, or where a panel is the largest part of it beside the
   /// panel that shows the view at the largest zoom.
@@ -830,25 +836,23 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 /// The content of the scroll view: the scene's bounds at zoom 1, drawn in tiles.
 final class Tiles: UIView {
   /// `screen`: the screen's pixels to a point, for the zoom a tile is drawn at.
-  struct State { var scene: Scene; var selected: Scene.Hit?; var theme: Theme; var screen: CGFloat = 2 }
-  override class var layerClass: AnyClass { Layer.self }
+  struct State: Sendable { var scene: Scene; var selected: Scene.Hit?; var theme: Theme; var screen: CGFloat = 2 }
 
-  /// Tiles show as soon as they are drawn: a fade of their own under the fade of a drill dims
-  /// the whole canvas for a moment.
-  final class Layer: CATiledLayer {
-    override class func fadeDuration() -> CFTimeInterval { 0 }
-  }
+  /// Called once, on the main thread, after the next tile is shown.
+  var onDrawn: (() -> Void)?
 
-  /// Called once, on a thread of the tiles, after the next tile is drawn.
-  nonisolated var onDrawn: (@Sendable () -> Void)? {
-    get { lock.lock(); defer { lock.unlock() }; return drawn }
-    set { lock.lock(); drawn = newValue; lock.unlock() }
-  }
-  nonisolated(unsafe) private var drawn: (@Sendable () -> Void)?
-
-  // CATiledLayer draws on threads of its own: what draw(_:) reads is behind the lock.
+  // The tiles are drawn off the main thread from a snapshot of this, shown on it (`TileKeeper`).
   nonisolated private let lock = NSLock()
   nonisolated(unsafe) private var current = State(scene: Scene(workspace: try! .empty(), view: "", faces: nil), selected: nil, theme: .light)
+  private lazy var keeper: TileKeeper<State> = {
+    let keeper = TileKeeper(host: layer, painting: state) { state, rect, scale in Tiles.render(state, rect: rect, scale: scale) }
+    keeper.onShown = { [weak self] _, _ in
+      guard let told = self?.onDrawn else { return }
+      self?.onDrawn = nil
+      told()
+    }
+    return keeper
+  }()
   private var elements: [Scene.Hit: UIAccessibilityElement] = [:]
   /// The cards of the step of a flow being played, and its number.
   var played: (cards: Set<String>, step: Int)?
@@ -864,18 +868,38 @@ final class Tiles: UIView {
 
   override init(frame: CGRect) {
     super.init(frame: frame)
-    let tiled = layer as! CATiledLayer
-    tiled.tileSize = CGSize(width: 512, height: 512)
-    tiled.levelsOfDetail = 7
-    tiled.levelsOfDetailBias = 3
+    NotificationCenter.default.addObserver(self, selector: #selector(memoryWarning), name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
   }
+
+  @objc private func memoryWarning() { keeper.trim() }
+
+  /// What is in sight of the scroll view, in this view's points, at its zoom.
+  func show(visible: CGRect, zoom: CGFloat, zooming: Bool) {
+    keeper.show(visible: visible, size: bounds.size, zoom: zoom, screen: state.screen, zooming: zooming)
+  }
+
+  /// The tiles drawn anew (another theme): the old ones shown until the new are there.
+  func redraw() { keeper.redraw(state) }
 
   required init?(coder: NSCoder) { fatalError("made in code") }
 
   func local(_ r: CGRect) -> CGRect { r.offsetBy(dx: -state.scene.bounds.minX, dy: -state.scene.bounds.minY) }
 
-  nonisolated override func draw(_ rect: CGRect) {
-    let now = state, ctx = UIGraphicsGetCurrentContext()!
+  /// A tile: the room `rect` of this view at `scale` pixels to a point, drawn into an image of its
+  /// own off the main thread, from the snapshot `now`.
+  nonisolated static func render(_ now: State, rect: CGRect, scale: CGFloat) -> TileKeeper<State>.Drawn? {
+    let side = Int((rect.width * scale).rounded())
+    guard side > 0, let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    // As a view's drawing has it: y down, the tile's room at its place.
+    ctx.translateBy(x: 0, y: CGFloat(side))
+    ctx.scaleBy(x: scale, y: -scale)
+    ctx.translateBy(x: -rect.minX, y: -rect.minY)
+    paint(now, in: ctx, rect: rect)
+    return ctx.makeImage().map { TileKeeper<State>.Drawn(image: $0) }
+  }
+
+  nonisolated static func paint(_ now: State, in ctx: CGContext, rect: CGRect) {
     ctx.setFillColor(now.theme.paper); ctx.fill(rect)
     // The tiles' units are the picture's. The selection is on layers of its own
     // (CanvasView.mark): a tap redraws no tile.
@@ -891,8 +915,6 @@ final class Tiles: UIView {
     } else if let picture = now.scene.picture {
       Painter.paint(picture, on: ContextSurface(ctx), visible: rect, scale: ctx.ctm.a, theme: now.theme)
     }
-    lock.lock(); let told = drawn; drawn = nil; lock.unlock()
-    told?()
   }
 
   func makeElements() {

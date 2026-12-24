@@ -116,6 +116,7 @@ public struct Scene: Sendable {
         groupFrames = (seen.groups ?? []).map { Frame(name: $0.name, box: CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height)) }
         let left = Set(cards.map(\.id))
         (lines, routes) = try Scene.routed(lines.filter { left.contains($0.from) && left.contains($0.to) }, connectors: seen.connectors, faces: faces)
+        lines += Scene.lifted(routes, cards: left)
       } catch { failure = "\(error)" }
     }
     self.cards = cards
@@ -201,9 +202,20 @@ public struct Scene: Sendable {
     }
   }
 
+  /// The lines the core draws for the connections inside two cards (`lifted A B`, J18): read, and
+  /// changed where they were made.
+  static func lifted(_ routes: [Route], cards: Set<String>) -> [Line] {
+    routes.compactMap { route in
+      guard let id = route.id, route.points.count > 1 else { return nil }
+      let ends = id.split(separator: " ").map(String.init)
+      guard ends.count == 3, ends[0] == "lifted", cards.contains(ends[1]), cards.contains(ends[2]) else { return nil }
+      return Line(id: id, from: ends[1], to: ends[2], label: route.label, points: route.points, labelBox: route.labelBox)
+    }
+  }
+
   /// What a press takes, as the core answers it (`Session.hit`), in this scene's terms: a card, a
   /// sticky note or a port by its box, a line by its id (`lifted A B` one lifted from below); what
-  /// the scene has no element for is nothing.
+  /// the scene has none of is nothing.
   public func taken(_ answer: Session.Hit) -> Hit? {
     guard let taken = answer.hit, let thing = taken.thing else { return nil }
     switch taken.of {

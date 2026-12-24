@@ -328,7 +328,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   made for it, as the app always did (the core says a second press there writes its text). While
   cards are held, `held` paints them where the core holds them with their lines laid anew, over a
   veil where they stood (`HeldView`); the outlines of `DragFollow` stand in until it answers. A
-  drag or a pull is no tap where the finger lets go. The form of "Group" has the web's style
+  drag or a pull is no tap where the finger lets go. A line the core draws for the connections
+  inside two cards (`lifted A B`, J18) is a line of the scene too: a tap selects it, VoiceOver
+  reads it, and it is changed inside, as on the web. The form of "Group" has the web's style
   (`GroupStyles`, kept equal to groupStyles.ts), colour and opacity.
 - Arrange (J32, J33): `arrange_diagram` on the session's thread, the view or, with two or more
   cards selected ("Select several", Shift or Command), those only; one step of the history, said

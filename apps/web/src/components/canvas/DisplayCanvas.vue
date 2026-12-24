@@ -322,6 +322,7 @@ watch(() => props.picture.edition.value, paint, { flush: 'post' })
 watch([camera, dimensions], look, { flush: 'post' })
 watch(() => camera.value.zoom, sizeSoon, { flush: 'post' })
 watch(stood, size, { flush: 'post' })
+watch(stood, () => emit('stands'), { flush: 'post' })
 // A card that is selected gets its handle and its grips then, the view as it was.
 watch(() => props.nodes, sizeSoon, { flush: 'post' })
 watch(focusedLine, sizeFocus, { flush: 'post' })

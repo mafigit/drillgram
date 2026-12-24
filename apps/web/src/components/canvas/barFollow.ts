@@ -8,13 +8,13 @@ import type { Box } from './geometry'
 
 /** So many frames alike are a rest: a tenth of a second. */
 export const RESTS_FOR = 6
-/** While all rests it is looked after once in so many frames: labels come late, panels open. */
+/** While all rests it is looked after once in so many frames: labels come late, panels open. Not for what comes to be pressed (`others`): a double click there had its second press on the bar. */
 export const LOOKS_EACH = 15
 
 export interface Followed {
   /** Where the card is on the screen. */
   at: Box
-  /** What else it is placed by that costs nothing to ask: its own size, the canvas's. */
+  /** What else it is placed by that costs nothing to ask: its own size, the canvas's, how often other things came to stand there. */
   others: string
   /** It has a place already. */
   placed: boolean

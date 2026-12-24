@@ -3158,131 +3158,136 @@ const handOnCanvas = ref(false)
 useEventListener(canvasRoot, 'pointerdown', () => (handOnCanvas.value = true), { capture: true, passive: true })
 useEventListener(window, ['pointerup', 'pointercancel', 'blur'], () => (handOnCanvas.value = false), { capture: true, passive: true })
 const middleOfCard = (r: DOMRect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })
-const { pause: stopFollowing, resume: followCard } = useRafFn(
-  () => {
-    const bar = selectionBar.value
-    const id = soleCard.value?.id
-    // Looked for among all cards only where the one it had is gone.
-    if (!barCard?.isConnected || barCard.dataset.id !== id) barCard = id === undefined ? undefined : cardOf(id)
-    const card = barCard
-    const canvas = card?.closest(CANVAS_SELECTOR)
-    if (!bar || !card || !canvas || !bar.parentElement) return
-    if (!canvas.classList.contains('is-far')) {
-      if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
-      selectionBarInRow.value = false
-      selectionBarFor = ''
-      return
-    }
-    // On a phone it takes the toolbar's row, a place of its own that names the card (#83).
-    if (barTakesRow({ narrow: narrow.value, width: canvas.getBoundingClientRect().width, forming: !!addingKind.value && !floatAt.value })) {
-      selectionBarInRow.value = true
-      selectionBarNames.value = true
-      // Its buttons' signs alone, with a mouse too: their words left the row no room for the name.
-      selectionBarWords.value = false
-      selectionBarFor = ''
-      // What the card's whole name and the buttons need.
-      const [room, tools] = [bar.parentElement.getBoundingClientRect(), toolbar.value?.getBoundingClientRect()]
-      if (!tools) return
-      const name = bar.querySelector<HTMLElement>('[data-bar-line]')
-      const style = getComputedStyle(bar)
-      const rest = [...bar.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child !== name && child.tagName !== 'UL')
-      const gap = parseFloat(style.columnGap) || 0
-      const need =
-        rest.reduce((sum, child) => sum + child.offsetWidth + gap, 1) +
-        (name ? (name.firstElementChild as HTMLElement | null)?.scrollWidth ?? 0 : 0) +
-        (name ? parseFloat(getComputedStyle(name).paddingLeft) + parseFloat(getComputedStyle(name).paddingRight) : 0) +
-        parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
-      const placed = Object.fromEntries(Object.entries(placeInRow({ need, tools, room })).map(([side, px]) => [side, `${px}px`]))
-      if (Object.entries(placed).some(([key, value]) => selectionBarStyle.value[key] !== value)) selectionBarStyle.value = placed
-      return
-    }
-    if (selectionBarInRow.value) {
-      selectionBarInRow.value = false
-      selectionBarStyle.value = { visibility: 'hidden' }
-    }
-    // Its first place beside the card waits for the lines (laid in the worker on a big diagram, or by
-    // an engine still loading): the labels of the card's lines, which it keeps clear of, move when
-    // they come, and the bar with them, and the tour's card beside it (J63). They are measured in the page: it
-    // waits until they are drawn there, all of them (J154). Once placed, it follows the card.
-    if (selectionBarStyle.value.visibility === 'hidden' && (linesToCome.value || linesToBeDrawn.value)) return
-    const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
-    const size = { width: bar.offsetWidth, height: bar.offsetHeight }
-    const placed = selectionBarStyle.value.left !== undefined && selectionBarAt !== undefined && selectionBarFor !== ''
-    const next = barFollows({ at, others: JSON.stringify([size, room]), placed, held: handOnCanvas.value })
-    if (next === 'shift') {
-      const { card: was, bar: from } = selectionBarAt!
-      const now = middleOfCard(at)
-      selectionBarStyle.value = { left: `${Math.round(from.x + now.x - was.x)}px`, top: `${Math.round(from.y + now.y - was.y)}px` }
-    }
-    if (next !== 'look') return
-    const panels = floatingPanels(canvas, room)
-    // The card's own tools float over its top edge (J123). While the bar shows they wait (main.css
-    // `.has-card-bar`, J169): the bar has what they have, and a selected card has one set of
-    // actions. Only brought back by the keyboard or an open menu of theirs, the bar stands clear of them.
-    const chipOf = card.querySelector('.card-tools')
-    const chip = chipOf?.checkVisibility({ visibilityProperty: true }) ? chipOf.getBoundingClientRect() : undefined
-    const tools = chip && chip.width > 0 && chip.height > 0 ? chip : undefined
-    // The labels of the card's own lines, brought out by its selection to be read: they come a
-    // moment after it (farLabels.ts), and the bar beside the card never lies over them.
-    const ownLabels = [...canvas.querySelectorAll(LIT_LABEL_SELECTOR)]
-      .map((label) => label.getBoundingClientRect())
-      .filter((label) => label.width > 0 && label.height > 0)
-    const asked = JSON.stringify([at, size, panels, room.width, room.height, tools, ownLabels])
-    if (asked === selectionBarFor) return
-    selectionBarFor = asked
-    const box = (r: DOMRect) => ({ x: r.left - room.left, y: r.top - room.top, width: r.width, height: r.height })
-    // What a finger presses or drags on the canvas: every other card, and every control drawn on
-    // it outside the card: a frame's name and its button, a boundary's title, a port, a line's
-    // label and its hints, a message of a sequence, a timing constraint (#57: one by one the bar
-    // lay over a message's label, then a frame's name, and the press went to the bar). A control
-    // that waits (zoomed far out) takes no room, nor does one hidden: the tools of the other cards
-    // over their top edges, until the pointer is on them (they kept the bar 160 px off, #73). A
-    // line is no place to press: the bar may lie over it, and beside its card over a line's label too.
-    const targets = [...canvas.querySelectorAll(FINGER_TARGETS)].filter(
-      (target) => target !== card && !card.contains(target) && !bar.contains(target) && !target.matches(LINE_SELECTOR) && target.checkVisibility({ visibilityProperty: true }),
-    )
-    const shown = (elements: Element[]) => elements.map((target) => box(target.getBoundingClientRect())).filter((other) => other.width > 0 && other.height > 0)
-    const isLabel = (target: Element) => target.matches(LABEL_SELECTOR)
-    const [cards, labels] = [shown(targets.filter((target) => !isLabel(target))), shown(targets.filter(isLabel))]
-    const own = ownLabels.map(box)
-    // The bar without the card's name (its line, where the card has nothing more to say), and how
-    // wide the words of its buttons are: a word takes its own width and the gap before it.
-    const line = bar.querySelector<HTMLElement>('[data-bar-line]')
-    const onlyName = selectionBarNames.value && !soleCard.value?.about && line
-    const words = [...bar.querySelectorAll<HTMLElement>('[data-bar-word]')].reduce(
-      (sum, word) => sum + (selectionBarWords.value ? word.offsetWidth : word.scrollWidth) + (parseFloat(getComputedStyle(word.parentElement!).columnGap) || 0),
-      0,
-    )
-    const place = placeBar({
-      card: box(at),
-      size,
-      plain: size.height - (onlyName ? onlyName.offsetHeight + (parseFloat(getComputedStyle(bar).rowGap) || 0) : 0),
-      words,
-      saying: selectionBarWords.value,
-      fine: finePointer.value,
-      cards,
-      labels,
-      own,
-      tools: tools && box(tools),
-      panels,
-      room,
-      names: () =>
-        otherNames(canvas, card)
-          .filter((name) => name.checkVisibility({ visibilityProperty: true }))
-          .flatMap((name) => {
-            const range = document.createRange()
-            range.selectNodeContents(name)
-            return [...range.getClientRects()].map(box).filter((line) => line.width > 0 && line.height > 0)
-          }),
-    })
-    selectionBarNames.value = !place.beside
-    selectionBarWords.value = place.words
-    const style = { left: `${Math.round(place.middle.x - place.width / 2)}px`, top: `${Math.round(place.middle.y - place.height / 2)}px` }
-    selectionBarAt = { card: middleOfCard(at), bar: { x: parseFloat(style.left), y: parseFloat(style.top) } }
-    if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
-  },
-  { immediate: false },
-)
+/** How often other things came to stand on the canvas. */
+let stands = 0
+const { pause: stopFollowing, resume: followCard, isActive: followsCard } = useRafFn(placeSelectionBar, { immediate: false })
+// A frame's name that comes under the bar has it stand elsewhere before either is seen (J77).
+function onStands() {
+  stands++
+  if (followsCard.value) placeSelectionBar()
+}
+function placeSelectionBar() {
+  const bar = selectionBar.value
+  const id = soleCard.value?.id
+  // Looked for among all cards only where the one it had is gone.
+  if (!barCard?.isConnected || barCard.dataset.id !== id) barCard = id === undefined ? undefined : cardOf(id)
+  const card = barCard
+  const canvas = card?.closest(CANVAS_SELECTOR)
+  if (!bar || !card || !canvas || !bar.parentElement) return
+  if (!canvas.classList.contains('is-far')) {
+    if (selectionBarStyle.value.display !== 'none') selectionBarStyle.value = { display: 'none' }
+    selectionBarInRow.value = false
+    selectionBarFor = ''
+    return
+  }
+  // On a phone it takes the toolbar's row, a place of its own that names the card (#83).
+  if (barTakesRow({ narrow: narrow.value, width: canvas.getBoundingClientRect().width, forming: !!addingKind.value && !floatAt.value })) {
+    selectionBarInRow.value = true
+    selectionBarNames.value = true
+    // Its buttons' signs alone, with a mouse too: their words left the row no room for the name.
+    selectionBarWords.value = false
+    selectionBarFor = ''
+    // What the card's whole name and the buttons need.
+    const [room, tools] = [bar.parentElement.getBoundingClientRect(), toolbar.value?.getBoundingClientRect()]
+    if (!tools) return
+    const name = bar.querySelector<HTMLElement>('[data-bar-line]')
+    const style = getComputedStyle(bar)
+    const rest = [...bar.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child !== name && child.tagName !== 'UL')
+    const gap = parseFloat(style.columnGap) || 0
+    const need =
+      rest.reduce((sum, child) => sum + child.offsetWidth + gap, 1) +
+      (name ? (name.firstElementChild as HTMLElement | null)?.scrollWidth ?? 0 : 0) +
+      (name ? parseFloat(getComputedStyle(name).paddingLeft) + parseFloat(getComputedStyle(name).paddingRight) : 0) +
+      parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth)
+    const placed = Object.fromEntries(Object.entries(placeInRow({ need, tools, room })).map(([side, px]) => [side, `${px}px`]))
+    if (Object.entries(placed).some(([key, value]) => selectionBarStyle.value[key] !== value)) selectionBarStyle.value = placed
+    return
+  }
+  if (selectionBarInRow.value) {
+    selectionBarInRow.value = false
+    selectionBarStyle.value = { visibility: 'hidden' }
+  }
+  // Its first place beside the card waits for the lines (laid in the worker on a big diagram, or by
+  // an engine still loading): the labels of the card's lines, which it keeps clear of, move when
+  // they come, and the bar with them, and the tour's card beside it (J63). They are measured in the page: it
+  // waits until they are drawn there, all of them (J154). Once placed, it follows the card.
+  if (selectionBarStyle.value.visibility === 'hidden' && (linesToCome.value || linesToBeDrawn.value)) return
+  const [room, at] = [bar.parentElement.getBoundingClientRect(), card.getBoundingClientRect()]
+  const size = { width: bar.offsetWidth, height: bar.offsetHeight }
+  const placed = selectionBarStyle.value.left !== undefined && selectionBarAt !== undefined && selectionBarFor !== ''
+  const next = barFollows({ at, others: JSON.stringify([size, room, stands]), placed, held: handOnCanvas.value })
+  if (next === 'shift') {
+    const { card: was, bar: from } = selectionBarAt!
+    const now = middleOfCard(at)
+    selectionBarStyle.value = { left: `${Math.round(from.x + now.x - was.x)}px`, top: `${Math.round(from.y + now.y - was.y)}px` }
+  }
+  if (next !== 'look') return
+  const panels = floatingPanels(canvas, room)
+  // The card's own tools float over its top edge (J123). While the bar shows they wait (main.css
+  // `.has-card-bar`, J169): the bar has what they have, and a selected card has one set of
+  // actions. Only brought back by the keyboard or an open menu of theirs, the bar stands clear of them.
+  const chipOf = card.querySelector('.card-tools')
+  const chip = chipOf?.checkVisibility({ visibilityProperty: true }) ? chipOf.getBoundingClientRect() : undefined
+  const tools = chip && chip.width > 0 && chip.height > 0 ? chip : undefined
+  // The labels of the card's own lines, brought out by its selection to be read: they come a
+  // moment after it (farLabels.ts), and the bar beside the card never lies over them.
+  const ownLabels = [...canvas.querySelectorAll(LIT_LABEL_SELECTOR)]
+    .map((label) => label.getBoundingClientRect())
+    .filter((label) => label.width > 0 && label.height > 0)
+  const asked = JSON.stringify([at, size, panels, room.width, room.height, tools, ownLabels])
+  if (asked === selectionBarFor) return
+  selectionBarFor = asked
+  const box = (r: DOMRect) => ({ x: r.left - room.left, y: r.top - room.top, width: r.width, height: r.height })
+  // What a finger presses or drags on the canvas: every other card, and every control drawn on
+  // it outside the card: a frame's name and its button, a boundary's title, a port, a line's
+  // label and its hints, a message of a sequence, a timing constraint (#57: one by one the bar
+  // lay over a message's label, then a frame's name, and the press went to the bar). A control
+  // that waits (zoomed far out) takes no room, nor does one hidden: the tools of the other cards
+  // over their top edges, until the pointer is on them (they kept the bar 160 px off, #73). A
+  // line is no place to press: the bar may lie over it, and beside its card over a line's label too.
+  const targets = [...canvas.querySelectorAll(FINGER_TARGETS)].filter(
+    (target) => target !== card && !card.contains(target) && !bar.contains(target) && !target.matches(LINE_SELECTOR) && target.checkVisibility({ visibilityProperty: true }),
+  )
+  const shown = (elements: Element[]) => elements.map((target) => box(target.getBoundingClientRect())).filter((other) => other.width > 0 && other.height > 0)
+  const isLabel = (target: Element) => target.matches(LABEL_SELECTOR)
+  const [cards, labels] = [shown(targets.filter((target) => !isLabel(target))), shown(targets.filter(isLabel))]
+  const own = ownLabels.map(box)
+  // The bar without the card's name (its line, where the card has nothing more to say), and how
+  // wide the words of its buttons are: a word takes its own width and the gap before it.
+  const line = bar.querySelector<HTMLElement>('[data-bar-line]')
+  const onlyName = selectionBarNames.value && !soleCard.value?.about && line
+  const words = [...bar.querySelectorAll<HTMLElement>('[data-bar-word]')].reduce(
+    (sum, word) => sum + (selectionBarWords.value ? word.offsetWidth : word.scrollWidth) + (parseFloat(getComputedStyle(word.parentElement!).columnGap) || 0),
+    0,
+  )
+  const place = placeBar({
+    card: box(at),
+    size,
+    plain: size.height - (onlyName ? onlyName.offsetHeight + (parseFloat(getComputedStyle(bar).rowGap) || 0) : 0),
+    words,
+    saying: selectionBarWords.value,
+    fine: finePointer.value,
+    cards,
+    labels,
+    own,
+    tools: tools && box(tools),
+    panels,
+    room,
+    names: () =>
+      otherNames(canvas, card)
+        .filter((name) => name.checkVisibility({ visibilityProperty: true }))
+        .flatMap((name) => {
+          const range = document.createRange()
+          range.selectNodeContents(name)
+          return [...range.getClientRects()].map(box).filter((line) => line.width > 0 && line.height > 0)
+        }),
+  })
+  selectionBarNames.value = !place.beside
+  selectionBarWords.value = place.words
+  const style = { left: `${Math.round(place.middle.x - place.width / 2)}px`, top: `${Math.round(place.middle.y - place.height / 2)}px` }
+  selectionBarAt = { card: middleOfCard(at), bar: { x: parseFloat(style.left), y: parseFloat(style.top) } }
+  if (style.left !== selectionBarStyle.value.left || style.top !== selectionBarStyle.value.top) selectionBarStyle.value = style
+}
 // The bar comes where the pointer may be: over a frame's name, whose first click of a double-click
 // selected the card (J79). It takes no press for as long as a double-click may take.
 const selectionBarReady = ref(false)
@@ -4442,6 +4447,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           @menu="openQuickMenu"
           @pick="onPick"
           @lands="(card: Placed | undefined) => (drag = card)"
+          @stands="onStands"
           @settled="selectionBarFor = ''"
           @waiting="onPaintedWaiting"
           @refused="showError"

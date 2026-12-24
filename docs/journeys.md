@@ -2599,6 +2599,11 @@ A second test, on a tablet zoomed far out: the bar over a card in a frame ("Sele
 over none of the frame's buttons, and a double tap on the frame's name opens its form. The bar
 keeps clear of every control on the canvas a finger presses or drags, as of the cards (#57).
 
+A third test, zoomed far out: "Mail" is selected, its bar over it, and grouped as "jobs". In no
+frame of the screen does the bar lie over the new frame's buttons: it is placed anew with what
+comes to stand on the canvas, not some frames later, when the second press of a double click on
+the name went to the bar's "Open".
+
 ## J78 Connectors spread over the side of a card
 
 Test: `apps/web/e2e/j78-connectors-spread-over-a-side.spec.ts`

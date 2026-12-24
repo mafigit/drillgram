@@ -126,7 +126,7 @@ export interface CanvasTold {
   lands: [card: Placed | undefined]
   /** The canvas moved cards that were in a hand, or they stayed: where they stood before. The editor says it (movedWords.ts). */
   moved: [before: ReadonlyMap<string, Point>]
-  /** Other things stand on the canvas, or elsewhere: what is pressed there is another, and nobody has seen it yet. */
+  /** Other things stand on the canvas, or elsewhere: what is pressed there is another, and nobody has seen it yet. Of what comes in pieces (standing.ts), with the first and the last. */
   stands: []
   /** What is in sight is painted as it is at this zoom, after a step of it: names and labels may stand elsewhere. */
   settled: []

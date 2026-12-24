@@ -322,7 +322,10 @@ watch(() => props.picture.edition.value, paint, { flush: 'post' })
 watch([camera, dimensions], look, { flush: 'post' })
 watch(() => camera.value.zoom, sizeSoon, { flush: 'post' })
 watch(stood, size, { flush: 'post' })
-watch(stood, () => emit('stands'), { flush: 'post' })
+// Of what comes in pieces it is told with the first and the last: the bar over a card is placed anew each time.
+watch([things, stood], ([all], [before]) => {
+  if (all !== before || !standingThings.busy.value) emit('stands')
+}, { flush: 'post' })
 // A card that is selected gets its handle and its grips then, the view as it was.
 watch(() => props.nodes, sizeSoon, { flush: 'post' })
 watch(focusedLine, sizeFocus, { flush: 'post' })

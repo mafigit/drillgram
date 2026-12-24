@@ -3148,7 +3148,7 @@ const finePointer = useMediaQuery('(pointer: fine)')
 /** Its buttons: a finger's height, and in the toolbar's row a little narrower, to leave the card's name its room (#83). */
 const barButtonClass = computed(() => (selectionBarInRow.value ? 'min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-9' : 'min-w-8 pointer-coarse:h-10 pointer-coarse:min-w-10'))
 const barWordClass = computed(() => (selectionBarWords.value ? 'pointer-coarse:max-lg:sr-only pointer-coarse:[@media(max-height:700px)]:sr-only' : 'sr-only'))
-/** What the bar was last placed for: the card, the bar and the panels, where they were. */
+/** What the bar was last placed for: the card, the bar and the panels, where they were, and how often other things had come to stand there. */
 let selectionBarFor = ''
 /** The middle of its card then, and its own corner: between two places it goes as far as the card does (barFollow.ts). */
 let selectionBarAt: { card: Point; bar: Point } | undefined
@@ -3234,7 +3234,8 @@ function placeSelectionBar() {
   const ownLabels = [...canvas.querySelectorAll(LIT_LABEL_SELECTOR)]
     .map((label) => label.getBoundingClientRect())
     .filter((label) => label.width > 0 && label.height > 0)
-  const asked = JSON.stringify([at, size, panels, room.width, room.height, tools, ownLabels])
+  // `stands`: a frame that an undo brings back is new, and nothing else is (J77).
+  const asked = JSON.stringify([at, size, panels, room.width, room.height, tools, ownLabels, stands])
   if (asked === selectionBarFor) return
   selectionBarFor = asked
   const box = (r: DOMRect) => ({ x: r.left - room.left, y: r.top - room.top, width: r.width, height: r.height })

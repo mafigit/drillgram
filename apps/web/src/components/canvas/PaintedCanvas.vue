@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useTem
 import type { CanvasBox, LineHeld } from '@drillgram/core'
 import type { Point } from '@drillgram/model'
 import { bandInHand } from './bandInHand'
+import { MOST } from './cardMotion'
 import CardInPlace from './CardInPlace.vue'
 import { CardsInHand } from './cardsInHand'
 import type { HandCanvas, InHand } from './cardsInHand'
@@ -13,10 +14,12 @@ import DragMarks from './DragMarks.vue'
 import type { CanvasGiven, CanvasPick, CanvasTold, PictureGiven } from './editorCanvas'
 import type { Grip, Taking } from './grip'
 import { handleToRead } from './handles'
+import { InFrames } from './inFrames'
 import { ItemInHand } from './itemInHand'
 import LineForm from './LineForm.vue'
 import { LineInHand, handLine } from './lineInHand'
-import { pageDraws, same } from './livePicture'
+import { CARDS_AT_A_TIME } from '../../scene/picture'
+import { PageDrawing, same } from './livePicture'
 import type { Otherwise } from './painter'
 import { wordsOf } from './pieceWords'
 import { pointsOfRoute, routePath } from './routePath'
@@ -52,6 +55,7 @@ function asked<T>(what: () => T): T | undefined {
   }
 }
 function leaveCore() {
+  kept.stop()
   hand?.cancel()
   hand = undefined
   line?.cancel()
@@ -82,15 +86,43 @@ const icons = computed((before?: IconsKnown): IconsKnown => {
   return before && same(before, known) ? before : known
 })
 
+/**
+ * A large diagram is kept once the page has shown what else is another one, and seen in pieces from then on: a step
+ * back that moves a thousand cards held the page for a quarter of a second. Not what a hand did on the
+ * canvas, or wrote there: that would be seen as it was for a moment. Nor another view, whose place in the
+ * window is another one at once.
+ */
+const kept = new InFrames()
+/** While the core does not keep it the page makes it. One the page cannot draw is the core's to draw, once it is there. */
+const drawing = new PageDrawing(
+  (drawn, inPieces) => picture.show(drawn, inPieces && props.nodes.length > MOST),
+  () => props.isDrawn?.(),
+)
+/** The canvas has not painted all of the picture there is (DisplayCanvas.vue). */
+const painting = ref(false)
+watch(() => kept.busy.value || drawing.busy.value || painting.value, (some) => emit('waits', some ? 'places' : 'nothing'), { flush: 'sync' })
+let byHand = false
+function doneByHand() {
+  byHand = true
+  requestAnimationFrame(() => (byHand = false))
+}
+const seenSoonEnough = (sameView: boolean) => sameView && !byHand && !writing.value
+function keepSoon(sameView: boolean) {
+  if (!inCore.value || !seenSoonEnough(sameView) || props.nodes.length <= MOST) keep()
+  // Once: with a key held down one change after the other would put it off.
+  else if (!kept.waits) kept.start(() => undefined, () => keep(true))
+}
+
 /** The core keeps the picture of what is seen now; one it could not keep before is tried again. */
-function keep() {
+function keep(mayWait = false) {
+  kept.stop()
   const { place } = props
   if (!place) return
   asked(() => {
     const view = inCore.value ?? new CoreView(place)
     // Before anything is asked of it, so that it is let go of where that fails.
     inCore.value = view
-    picture.keptBy(place.core, view.keep(props.seen, props.frozen ?? false, icons.value))
+    picture.keptBy(place.core, view.keep(props.seen, props.frozen ?? false, icons.value), mayWait)
     movable.value = true
   })
 }
@@ -106,33 +138,30 @@ onMounted(() => {
   )
   watch(
     () => (inCore.value ? undefined : ([props.seen.workspace, props.seen.view, props.seen.input(), props.seen.icons] as const)),
-    async (seen, _, onCleanup) => {
-      if (!seen) return
-      let stale = false
-      onCleanup(() => (stale = true))
-      try {
-        const drawn = await pageDraws(seen[0], seen[1], seen[2], props.icon.url)
-        if (!stale) picture.show(drawn)
-      } finally {
-        // One the page cannot draw is the core's to draw, once it is there.
-        if (!stale) props.isDrawn?.()
-      }
+    (seen, before) => {
+      if (!seen) return drawing.stop()
+      const [workspace, view, input] = seen
+      return drawing.draw([workspace, view, input, props.icon.url], view === before?.[1] && seenSoonEnough(true) && props.nodes.length > CARDS_AT_A_TIME)
     },
     { immediate: true },
   )
-  watch([() => props.seen.workspace, () => props.seen.view, () => props.seen.lens, () => props.seen.notesHidden, () => props.frozen, icons], () => {
+  watch([() => props.seen.workspace, () => props.seen.view, () => props.seen.lens, () => props.seen.notesHidden, () => props.frozen, icons], ([, view], [, before]) => {
+    if (!hand) return keepSoon(view === before)
     // What is held is held on the picture as it was: put back, and taken along again on the one there is then.
-    if (hand) canvas.value?.hold(undefined)
+    canvas.value?.hold(undefined)
     keep()
     if (hand) void nextTick(() => asked(() => hand?.changed()))
   })
   watch([() => props.seen.routes, () => props.seen.frameRoutes], () => {
     // Laid for where a card in the hand would land: shown, and kept once it is there.
     if (hand) asked(() => hand!.again())
-    else keep()
+    else keepSoon(true)
   })
 })
-onBeforeUnmount(leaveCore)
+onBeforeUnmount(() => {
+  leaveCore()
+  drawing.stop()
+})
 
 // What a hand does.
 let hand: CardsInHand | SizeInHand | ItemInHand | undefined
@@ -159,7 +188,11 @@ function select(cards: ReadonlySet<string>) {
 }
 /** What cards and a line in the hand ask of the canvas alike. */
 const hands = {
-  core: () => inCore.value?.hand,
+  core: () => {
+    // What a hand takes is what is seen now.
+    kept.now()
+    return inCore.value?.hand
+  },
   gone: () => props.gone ?? false,
   camera: () => canvas.value!.camera,
   drawnAt: () => canvas.value!.drawnAt(),
@@ -213,6 +246,7 @@ function drawFrom(card: string, at: Point): Grip {
   const done = (how: () => void) => {
     if (line === mine) line = undefined
     asked(how)
+    doneByHand()
   }
   return { move: (to) => asked(() => mine.move(to)), drop: (to) => done(() => mine.drop(to)), cancel: () => done(() => mine.cancel()) }
 }
@@ -225,6 +259,7 @@ function holding(mine: CardsInHand | SizeInHand | ItemInHand): Grip {
   const done = (how: () => void) => {
     if (hand === mine) hand = undefined
     asked(how)
+    doneByHand()
   }
   return { move: (to) => mine.move(to), drop: (to) => done(() => mine.drop(to)), cancel: () => done(() => mine.cancel()) }
 }
@@ -266,6 +301,7 @@ function take({ at, card, piece, line, size, shift, adds }: Taking): Grip | unde
 
 /** What of which card is being written in place, by a second press on it. */
 const writing = shallowRef<{ id: string; what: 'name' | 'text' }>()
+watch(writing, doneByHand, { flush: 'sync' })
 const written = computed((): InstanceType<typeof CardInPlace>['$props'] | undefined => {
   if (!writing.value) return undefined
   const { id, what } = writing.value
@@ -319,6 +355,7 @@ const labelled = computed((): InstanceType<typeof LineForm>['$props'] | undefine
     @unframe="(id) => emit('unframe', id)"
     @ground="emit('ground')"
     @settled="emit('settled')"
+    @waits="(what) => (painting = what !== 'nothing')"
     @waiting="(lines) => emit('waiting', lines)"
     @menu="(at, card) => emit('menu', at, card)"
     @pick="onPick"

@@ -27,7 +27,7 @@ const XML = 'http://www.w3.org/XML/1998/namespace'
 /** How wide a tile is at a zoom, px of the diagram: the wider the further out, as about as much of the screen. */
 const tileAt = (zoom: number): number => (zoom >= 0.4 ? 1024 : zoom >= 0.27 ? 1536 : 4096)
 /** How many of the pieces that can wait are painted in a frame. A third of it made no frame shorter in WebKit with 5,000 cards, and takes three times as long. */
-const A_FRAME = 60
+export const A_FRAME = 60
 
 /** How far a box is from a point. */
 const off = ({ x, y, width, height }: Box, from: { x: number; y: number }) => Math.hypot(Math.max(x - from.x, 0, from.x - x - width), Math.max(y - from.y, 0, from.y - y - height))
@@ -94,6 +94,8 @@ export interface Told {
   painted?(piece: Piece, element: SVGElement): void
   /** All that is in sight is painted as it is drawn now, after some of it was not. */
   settled?(): void
+  /** Nothing is left to paint, whether something was or not. */
+  done?(): void
   /** What the picture says of the lines that are lit, in sight or not: as it has them, and again where a step of the zoom may have placed their labels anew. */
   lit?(pieces: readonly Piece[]): void
 }
@@ -121,6 +123,8 @@ export class Painter {
   private unsaid = false
   /** Whether some of it was painted by turns, and `settled` is still to be told. */
   private unsettled = false
+  /** What stands in the page as it was, until it is painted anew (`show`). */
+  private readonly stale = new Set<string>()
   private frame?: number
   /** The classes pieces have for as long as they are said of them, each with the ids of those that do. */
   private readonly marks = new Map<Mark, ReadonlySet<string>>()
@@ -140,16 +144,27 @@ export class Painter {
     this.told = told
   }
 
+  /** Whether something of it is painted only in a frame to come: `done` is told then. */
+  get waits(): boolean {
+    return this.frame !== undefined
+  }
+
   /** What is painted of a piece, where it is in the page. */
   elementOfPiece(id: string): SVGElement | undefined {
     return this.shown.get(id)?.element
   }
 
-  /** The picture may be another one: what changed is painted anew, the rest stays as it is. The arrowheads its lines end in. */
-  show(): readonly Arrowhead[] {
+  /**
+   * The picture may be another one: what changed is painted anew, the rest stays as it is. The arrowheads its
+   * lines end in. `inPieces`: what is there already stays as it was until it is painted, some with each frame.
+   */
+  show(inPieces = false): readonly Arrowhead[] {
     const { put, arrowheads } = this.picture.keep()
     // What is gone is no longer among the pieces in sight.
-    for (const { id } of put) this.drop(id)
+    for (const { id } of put) {
+      if (!inPieces) this.drop(id)
+      else if (this.shown.has(id)) this.stale.add(id)
+    }
     this.drawn = ''
     this.draw()
     return arrowheads
@@ -171,6 +186,8 @@ export class Painter {
    * said before; nothing: all is as it is in the picture. Where the lists are short so is the work.
    */
   hold(now: Otherwise | undefined): void {
+    // It is said against the picture as it is: nothing stands as it was before.
+    if (now && this.stale.size > 0) this.finish()
     this.held = now
     const { by, hidden, painted } = this.otherwise
     for (const element of painted.values()) element.remove()
@@ -318,6 +335,7 @@ export class Painter {
   private drop(id: string): void {
     this.shown.get(id)?.element.remove()
     this.shown.delete(id)
+    this.stale.delete(id)
   }
 
   private draw(): void {
@@ -347,6 +365,11 @@ export class Painter {
     this.litFor = this.at
     const inSight = new Set(pieces.map(({ id }) => id))
     for (const id of [...this.shown.keys()]) if (!inSight.has(id)) this.drop(id)
+    // What stands as it was does so in its place; where the order is another one, it cannot.
+    if (this.stale.size > 0) {
+      const [was, is] = [this.pieces, pieces].map((some) => some.flatMap(({ id }) => (this.shown.has(id) ? [id] : []))) as [string[], string[]]
+      if (was.some((id, at) => id !== is[at])) for (const id of [...this.stale]) this.drop(id)
+    }
     this.pieces = pieces
     this.elements = pieces.map(({ id }) => this.shown.get(id)?.element)
     const middle = { x: window.x + window.width / 2, y: window.y + window.height / 2 }
@@ -364,7 +387,7 @@ export class Painter {
   /** Whether a piece is in the page as it is drawn now. */
   private done({ id, as, soon }: Piece): boolean {
     const shown = this.shown.get(id)
-    return shown !== undefined && (soon === true || shown.as === as)
+    return shown !== undefined && !this.stale.has(id) && (soon === true || shown.as === as)
   }
 
   /** Whatever is in the window and not in the page is painted at once: nobody sees a hole. */
@@ -388,10 +411,13 @@ export class Painter {
     for (const at of some) this.paint(at)
     this.unsettled ||= some.length > 0
     if (this.waiting.length > 0 || this.unsaid) this.frame = requestAnimationFrame(() => (this.unsaid && this.ask(), this.more()))
-    else if (this.unsettled) {
-      this.unsettled = false
-      if (this.lit !== UNLIT) this.light(this.lit)
-      this.told.settled?.()
+    else {
+      if (this.unsettled) {
+        this.unsettled = false
+        if (this.lit !== UNLIT) this.light(this.lit)
+        this.told.settled?.()
+      }
+      this.told.done?.()
     }
   }
 
@@ -401,6 +427,13 @@ export class Painter {
     const said = new Set(this.take(pieces))
     this.waiting = [...this.waiting.filter((at) => !said.has(at)), ...said]
     this.unsaid = more
+  }
+
+  /** All of the rest, at once. */
+  private finish(): void {
+    for (const at of this.waiting.splice(0).reverse()) this.paint(at)
+    this.unsettled = true
+    this.more()
   }
 
   private paint(at: number): void {
@@ -424,6 +457,7 @@ export class Painter {
     }
     elements[at] = element
     this.shown.set(pieces[at]!.id, { element, as: pieces[at]!.as })
+    this.stale.delete(pieces[at]!.id)
     this.told.painted?.(pieces[at]!, element)
   }
 

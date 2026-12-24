@@ -22,6 +22,7 @@ import type { Hand } from './gesture'
 import type { Grip, Taking } from './grip'
 import type { HandleOf } from './handles'
 import { HeldThings } from './heldThings'
+import { InFrames } from './inFrames'
 import { Painter, markersIn, pageColour } from './painter'
 import type { Otherwise } from './painter'
 import { hasPart, wordsOf } from './pieceWords'
@@ -89,18 +90,54 @@ const pen: Pen = {
 let painter: Painter | undefined
 /** All there is, in the picture's order, as it is drawn near: what stands over the painting (CanvasThings.vue). */
 const things = shallowRef<readonly Piece[]>([])
-function paint() {
+function show(inPieces = false) {
   if (!painter) return
+  try {
+    markers.value?.replaceChildren(...markersIn(document, painter.show(inPieces), pen))
+  } finally {
+    painting.value = painter.waits
+  }
+}
+function stand() {
   const before = things.value
-  markers.value?.replaceChildren(...markersIn(document, painter.show(), pen))
   things.value = props.picture.things
   if (moving.value?.how === 'gliding') glide(before)
 }
+// Of a picture that is shown in pieces what is painted comes first, some with each frame (painter.ts), and
+// then what stands over it, so many of the pieces that are other ones: those in sight before the rest.
+const SOME = 250
+const frames = new InFrames()
+/** The picture is another one, and some of it is not painted yet. */
+const painting = shallowRef(false)
+watch(() => props.picture.edition.value, () => (painting.value = true), { flush: 'sync' })
+watch(() => frames.busy.value || painting.value, (some) => emit('waits', some ? 'places' : 'nothing'), { flush: 'sync' })
+function standSome() {
+  const [now, was] = [props.picture.things, new Map(things.value.map((piece) => [piece.id, piece]))]
+  const others = now.filter((piece) => was.has(piece.id) && was.get(piece.id) !== piece)
+  if (others.length <= SOME) return void (things.value = now)
+  const some = new Set([...others.filter(({ box }) => inSight(box)), ...others].slice(0, SOME))
+  things.value = now.map((piece) => (some.has(piece) ? piece : (was.get(piece.id) ?? piece)))
+  frames.start(standSome)
+}
+function paint() {
+  if (!painter) return
+  // All pieces are asked for in a frame of their own. What comes while some are on their way comes along.
+  if (props.picture.mayWait && (props.picture.much || frames.waits) && !otherwise) return frames.start(() => show(true), () => void props.picture.things, standSome)
+  paintNow()
+}
+function paintNow() {
+  frames.stop()
+  show()
+  stand()
+}
+onBeforeUnmount(() => frames.stop())
 /** What is otherwise while something of the picture is in a hand; nothing: all is as it is. */
 let heldThings: HeldThings | undefined
 let arrowheadsHeld: SVGElement[] = []
 let otherwise: Otherwise | undefined
 function hold(now: Otherwise | undefined) {
+  // It is said against the picture there is.
+  if (now && frames.waits) paintNow()
   otherwise = now
   for (const marker of arrowheadsHeld) marker.remove()
   arrowheadsHeld = now ? markersIn(document, now.arrowheads, pen) : []
@@ -211,7 +248,7 @@ function measured() {
 }
 onMounted(() => {
   measured()
-  painter = new Painter(host.value!, pen, props.picture, { painted, settled: () => emit('settled'), lit: litSaid })
+  painter = new Painter(host.value!, pen, props.picture, { painted, settled: () => emit('settled'), done: () => (painting.value = false), lit: litSaid })
   size()
   paint()
   look()

@@ -8,8 +8,10 @@ import { UNLIT } from '../../scene/farPlaces'
 import type { Lit, Sight } from '../../scene/farPlaces'
 import type { Box, Picture, Piece } from '../../scene/picture'
 import { MONO, SANS } from '../../scene/text'
+import { MOST } from './cardMotion'
 import { PagePicture, same } from './livePicture'
 import type { Drawn, LivePicture } from './livePicture'
+import { A_FRAME } from './painter'
 
 // The picture of a view on the canvas of an editor (PaintedCanvas.vue, #119): the page draws it until
 // the core for a canvas is there, and again if that one breaks; from then on the core keeps it, over a
@@ -30,50 +32,82 @@ interface CoreKept {
   measure: ClientMeasure
 }
 
+/** What became of the pieces first, then what became of them since, as one: which are gone and which are other ones. */
+function both(first: PictureChanged, then: PictureChanged): PictureChanged {
+  const [put, gone] = [new Set(then.put.map(({ id }) => id)), new Set(then.gone.map(({ id }) => id))]
+  return { ...then, gone: [...first.gone.filter(({ id }) => !put.has(id)), ...then.gone], put: [...first.put.filter(({ id }) => !put.has(id) && !gone.has(id)), ...then.put] }
+}
+
 export class ViewPicture implements LivePicture {
   readonly edition = shallowRef<object>()
   private readonly page = new PagePicture()
   private kept?: CoreKept
-  /** All pieces as they are drawn near, as `keep` told of them last. */
+  /** All pieces as they are drawn near, but for what `owed` says of them. */
   private told: readonly Piece[] = []
-  /** What the core said became of them since. */
+  /** What `keep` said became of `told`: the pieces are asked for once somebody wants them all, which is much for one go with the painting. `several`: said at more than one time. */
+  private owed?: { changes: PictureChanged; several: boolean }
+  /** What the core said became of them since `keep` was asked. */
   private news?: PictureChanged
+  /** That may be seen some frames later. */
+  private late = false
   /** What became of the pieces nobody said in one go: it is found out by comparing them all. */
   private compare = false
   /** What the canvas has put in sight, and which lines are lit, whoever draws. */
   private sight?: Sight
   private lit = UNLIT
 
-  /** The page drew it. */
-  show(picture: Picture): void {
+  /** The page drew it; `mayWait`: it is to be seen in pieces, some frames later. */
+  show(picture: Picture, mayWait = false): void {
+    this.late = mayWait
     this.compare ||= this.kept !== undefined
-    this.kept = this.news = undefined
+    this.kept = this.news = this.owed = undefined
     this.page.show(picture)
     this.edition.value = {}
   }
 
-  /** The core keeps it, and said this of what became of it. */
-  keptBy(core: CanvasCore, news: PictureChanged): void {
-    // Of a new one it says that all is new; and what it said before was not looked at yet.
-    this.compare ||= this.kept?.handle !== news.handle || this.news !== undefined
-    const another = this.kept?.handle !== news.handle || this.kept.core !== core
-    if (another) {
+  /** The core keeps it, and said this of what became of it; `mayWait`: a frame more or less, or several, is nothing to who sees it. */
+  keptBy(core: CanvasCore, news: PictureChanged, mayWait = false): void {
+    if (this.kept?.handle !== news.handle || this.kept.core !== core) {
       const measure = this.kept?.core === core ? this.kept.measure : pageMeasure(core)
       this.kept = { core, handle: news.handle, measure }
-      // A new one knows of none; near there is nothing to draw for it.
+      // Of a new one it says that all is new. It knows of no line that is lit; near there is nothing to draw for it.
+      ;[this.compare, this.news] = [true, undefined]
       core.pictures.light(news.handle, this.lit, 1, measure)
     }
-    this.news = news
+    this.late = mayWait && (this.news === undefined || this.late)
+    this.news = this.news ? both(this.news, news) : news
     this.edition.value = {}
+  }
+
+  get mayWait(): boolean {
+    return this.late && !this.compare
+  }
+
+  /** More cards than glide to where they are (cardMotion.ts), which are there from the start; or lines alone, more than are painted in a frame. */
+  get much(): boolean {
+    // Of what the page drew nobody says what became of it before all of it is compared.
+    if (!this.kept) return this.late
+    const { put } = this.news ?? { put: [] }
+    const cards = put.filter(({ id }) => id.startsWith('card:')).length
+    return cards > MOST || (cards === 0 && put.length > A_FRAME)
   }
 
   /** Everything there is, from back to front, as it is drawn near: a piece nothing became of is the object it was. */
   get things(): readonly Piece[] {
+    const { owed, news, kept, told: before } = this
+    if (!owed || !kept) return this.told
+    this.owed = undefined
+    const of = (which: { ids?: readonly string[] }) => kept.core.pictures.pieces(kept.handle, which, 1).pieces as Piece[]
+    // The core has them as they are by now, which `keep` may not have told of yet.
+    const { gone, put } = news ? both(owed.changes, news) : owed.changes
+    // Of many at once all are asked for: to put them in one by one would take longer.
+    if (owed.several || news || put.length > before.length / 8) this.now(of({}), { gone, put })
+    else if (gone.length > 0 || put.length > 0) this.told = changed(before, { gone, put }, new Map((put.length > 0 ? of({ ids: put.map(({ id }) => id) }) : []).map((piece) => [piece.id, piece])))
     return this.told
   }
 
   keep(): Changes & { arrowheads: readonly Arrowhead[] } {
-    const { kept, news, told: before } = this
+    const { kept, news, owed } = this
     if (!kept) {
       const { arrowheads, ...changes } = this.page.keep()
       return { ...this.now(this.page.things, this.compare ? undefined : changes), arrowheads }
@@ -81,12 +115,12 @@ export class ViewPicture implements LivePicture {
     this.news = undefined
     if (!news) return { gone: [], put: [], arrowheads: [] }
     const arrowheads = news.arrowheads as Arrowhead[]
-    const of = (which: { ids?: readonly string[] }) => kept.core.pictures.pieces(kept.handle, which, 1).pieces as Piece[]
-    // Of many at once all are asked for: to put them in one by one would take longer.
-    if (this.compare || news.put.length > before.length / 8) return { ...this.now(of({})), arrowheads }
-    const { gone, put } = news
-    if (gone.length > 0 || put.length > 0) this.told = changed(before, { gone, put }, new Map((put.length > 0 ? of({ ids: put.map(({ id }) => id) }) : []).map((piece) => [piece.id, piece])))
-    return { gone, put, arrowheads }
+    if (this.compare) {
+      this.owed = undefined
+      return { ...this.now(kept.core.pictures.pieces(kept.handle, {}, 1).pieces as Piece[]), arrowheads }
+    }
+    this.owed = owed ? { changes: both(owed.changes, news), several: true } : { changes: news, several: false }
+    return { gone: news.gone, put: news.put, arrowheads }
   }
 
   pieces(area: Box, zoom: number): Drawn {

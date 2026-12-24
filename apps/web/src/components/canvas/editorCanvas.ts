@@ -118,7 +118,7 @@ export interface CanvasTold {
   drawn: [made: LineDropped]
   /** A press that does more than select (`CanvasPick`). Where each leads is the editor's to say. */
   pick: [on: CanvasPick]
-  /** What of all the editor gave it is still to be drawn (inPieces.ts). Vue Flow alone tells this. */
+  /** What of all the editor gave it is still to be drawn: Vue Flow's canvas in pieces (inPieces.ts), the one that paints while its picture is made and painted. */
   waits: [what: Waits]
   /** Where the one card in the hand would land; none: none is held any more, or several. The lines are laid for there. */
   lands: [card: Placed | undefined]

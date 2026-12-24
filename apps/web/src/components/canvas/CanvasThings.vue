@@ -79,9 +79,14 @@ const held = (...of: Piece['of'][]) => props.pieces.flatMap((piece) => {
 /** What an element is by its handle. */
 const said = ({ role, label, tab }: Handle, keys: string) => ({ role, 'aria-label': label, ...(tab && { tabindex: -1, 'aria-describedby': keys }) })
 
-const cards = computed(() =>
-  held('card', 'port', 'note').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, rect: piece.rect, words: wordsOf(piece), signs: signsOf(piece), opens: openSignOf(piece) }] : [])),
-)
+/** What stands on a card: read once from its piece, which is another object once it is another one. */
+const onCards = new WeakMap<Piece, { words: ReturnType<typeof wordsOf>; signs: ReturnType<typeof signsOf>; opens?: string }>()
+function onCard(piece: Piece) {
+  const known = onCards.get(piece) ?? { words: wordsOf(piece), signs: signsOf(piece), opens: openSignOf(piece) }
+  onCards.set(piece, known)
+  return known
+}
+const cards = computed(() => held('card', 'port', 'note').flatMap(({ piece, handle, id }) => (id !== undefined && piece.rect ? [{ id, piece, handle, rect: piece.rect, ...onCard(piece) }] : [])))
 const lines = computed(() =>
   held('line', 'frameLine').flatMap(({ piece, handle, id }) => {
     const course = piece.items.find((item) => item.type === 'path')
@@ -140,6 +145,9 @@ function writtenOf(id: string, { of }: Piece) {
   if (!written.has(data)) written.set(data, { look: writtenLook(data, of === 'note'), text: writtenOn(data, of === 'note') })
   return written.get(data)
 }
+
+/** Whether something on a card is off, or not there, while nothing can be changed: its pin, its grips. */
+const holds = (id: string) => props.nodes.get(id)?.selected || props.nodes.get(id)?.data.stuckOn !== undefined
 
 /** A block of code the focus has left stands as it is painted, also where it was still on its way. */
 const unscrolled = ({ target }: Event) => target !== document.activeElement && (target as Element).scrollTo(0, 0)
@@ -221,7 +229,7 @@ function onOver(event: PointerEvent) {
     <div
       v-for="{ id, piece, handle: is, rect, words, signs, opens } in cards"
       :key="piece.id"
-      v-memo="[piece, is.role, frozen, nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, reachedFar(id, piece), writing === id]"
+      v-memo="[piece, is.role, frozen && holds(id), nodes.get(id)?.data, nodes.get(id)?.selected, pointed === id, reachedFar(id, piece), writing === id]"
       :data-for="piece.id"
       class="canvas-card absolute"
       :class="[smallOf(nodes.get(id)?.data), { selected: nodes.get(id)?.selected, 'pointer-events-auto': is.pointer, 'has-drawn-text': nodes.get(id)?.data.drawnText }]"

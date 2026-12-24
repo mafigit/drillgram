@@ -2217,15 +2217,15 @@ function rebuildNodes() {
   // the card for one that has just come, takes its lines away, measures it and draws them all once more.
   const was = new Map(nodes.value.map((node) => [node.id, node]))
   placedCards = new Set(cards.filter(({ draggable }) => draggable === false).map(({ id }) => id))
-  const locked = frozen.value ? { locked: { why: canvasActions.frozenWhy?.value } } : undefined
+  // Locked with the card, not for all of them at once (FlowCard.vue); the canvas that paints asks for it where it matters.
+  const locked = frozen.value && PaintedCanvas === undefined ? { locked: { why: canvasActions.frozenWhy?.value } } : undefined
   nodes.value = cards.map(({ id, position, width, height, draggable, zIndex, drawn, data: said }) => {
-    // Locked with the card, not for all of them at once: see FlowCard.vue.
     const data: ObjectNode['data'] = { ...said, ...locked }
     const node: ObjectNode = {
       id,
       type: 'object' as const,
       position,
-      ...((draggable === false || locked) && { draggable: false }),
+      ...((draggable === false || frozen.value) && { draggable: false }),
       // A known size: Vue Flow need not measure the card before it shows it.
       width,
       height,

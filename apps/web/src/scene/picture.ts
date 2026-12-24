@@ -252,7 +252,24 @@ export function pictureOfView(ws: Workspace, viewId: string, input: SceneInput, 
 }
 
 /** The same, with what it is drawn from for as long as it is shown. */
-export function liveViewOf(ws: Workspace, viewId: string, input: SceneInput, given: Omit<DrawingOptions, 'live'>): LiveView {
+export const liveViewOf = (...of: Parameters<typeof liveViewInPieces>): LiveView => whole(liveViewInPieces(...of))
+
+/** Something that is made some of it at a time, however long there is between: what it gives last. */
+export type Making<T> = Generator<undefined, T, undefined>
+
+/** All that is still to be made of it, in one go. */
+export function whole<T>(making: Making<T>): T {
+  for (;;) {
+    const { done, value } = making.next()
+    if (done) return value
+  }
+}
+
+/** So many cards are drawn at a time: with the texts on them, the most there is to a picture. */
+export const CARDS_AT_A_TIME = 150
+
+/** The same, some of it at a time: a large view all at once holds the page. */
+export function* liveViewInPieces(ws: Workspace, viewId: string, input: SceneInput, given: Omit<DrawingOptions, 'live'>): Making<LiveView> {
   const parts = viewPartsOf(ws, viewId, input)
   const scene = sceneOfParts(ws, viewId, input, parts)
   const drawing: Drawing = { icons: new Set(), ...given, live: { iconTitle: input.iconTitle, iconRatio: input.iconRatio } }
@@ -260,6 +277,7 @@ export function liveViewOf(ws: Workspace, viewId: string, input: SceneInput, giv
   const objects = new Map(ws.model.objects.map((object) => [object.id, object.name]))
   const nameOf = (id: string) => objects.get(id) ?? id
   const { measure } = drawing
+  yield
 
   // As the canvas has them: the fills of groups, the lines, the cards; over those its layer of
   // frames, with their names, and of diagrams; over all of it sticky notes and ports (`ViewCard.zIndex`).
@@ -272,7 +290,12 @@ export function liveViewOf(ws: Workspace, viewId: string, input: SceneInput, giv
   /** The lines by their pieces, each with its connector. */
   const lineOf = new Map<string, SceneConnector>()
   connectors.lines.forEach((one, i) => lineOf.set(made.add(one), scene.connectors[i]!))
-  const cards = scene.cards.map((card, at) => cardPiece(card, parts.cards[at]!.id, input, drawing))
+  const cards: Made[] = []
+  for (const [at, card] of scene.cards.entries()) {
+    if (at % CARDS_AT_A_TIME === 0) yield
+    cards.push(cardPiece(card, parts.cards[at]!.id, input, drawing))
+  }
+  yield
   const isOver = (at: number) => (parts.cards[at]!.zIndex ?? 0) > 1000
   cards.forEach((one, at) => isOver(at) || made.add(one))
   for (const tether of tethersOfParts(ws, viewId, input, parts)) made.add({ id: `tether:${tether.note}`, of: 'tether', thing: tether.note, room: roomAlong([tether.from, tether.to], EDGE), items: tetherItems(tether) })
@@ -313,6 +336,7 @@ export function liveViewOf(ws: Workspace, viewId: string, input: SceneInput, giv
   const onFrame = connectors.frameLines.map((one) => made.add(one))
   onFrame.forEach((id, i) => lineOf.set(id, scene.connectors.at(i - onFrame.length)!))
   cards.forEach((one, at) => isOver(at) && made.add(one))
+  yield
   const { pieces } = made
   const cardOf = new Map(scene.cards.map((card, at) => [`card:${parts.cards[at]!.id}`, card]))
   const groupOf = new Map(parts.groups.map(({ id }, at) => [`group:${id}`, at]))

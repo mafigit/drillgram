@@ -797,7 +797,7 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
 - **Shaping** with `rustybuzz` per run, clusters with `unicode-segmentation`. Words are shaped
   apart at U+200B and U+00AD (no kerning across them), as Chromium and WebKit do. How a face shapes
   a script is planned once (`plan_of`, `measure.rs`), and a run of plain letters (ASCII) is not
-  shaped at all but summed from its pairs (`plain.rs`, #119): in these faces a letter's advance
+  shaped at all, nor a word of them that ends at such a sign (a name has U+200B wherever it may break), but summed from its pairs (`plain.rs`, #119): in these faces a letter's advance
   depends on the next one alone, but for ligatures (`ff`, `tt`, `->`, …), whose stretches are shaped
   once and kept. `text/tests.rs` holds the sums to shaping, for every pair and 6,000 texts a face
   and weight: another font whose rules reach further fails there.

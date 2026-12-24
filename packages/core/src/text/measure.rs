@@ -151,12 +151,20 @@ fn plan_of(face: &rustybuzz::Face<'static>, buffer: &UnicodeBuffer) -> Rc<ShapeP
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many words were shaped, for the tests that say which are not.
+    pub(super) static SHAPED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// A word shaped, and the script it is taken for where the word is only a part of one.
 pub(super) fn glyphs(
     face: &rustybuzz::Face<'static>,
     word: &str,
     script: Option<Script>,
 ) -> GlyphBuffer {
+    #[cfg(test)]
+    SHAPED.with(|shaped| shaped.set(shaped.get() + 1));
     let mut buffer = UnicodeBuffer::new();
     buffer.push_str(word);
     if let Some(script) = script {
@@ -181,10 +189,11 @@ pub(super) fn advance(glyphs: &GlyphBuffer) -> i64 {
 /// are summed from the pairs they stand in (`plain.rs`), which says the same and shapes nothing
 /// twice.
 pub(super) fn shaped(face: &rustybuzz::Face<'static>, run: &str) -> i64 {
-    if let Some(advance) = plain::advance_of(face, run) {
-        return advance;
-    }
     run.split_inclusive(parts_words)
-        .map(|word| advance(&glyphs(face, word, None)))
+        .map(|word| {
+            // What parts the words is as wide as nothing: a name has one wherever it may break.
+            plain::advance_of(face, word.trim_end_matches(parts_words))
+                .unwrap_or_else(|| advance(&glyphs(face, word, None)))
+        })
         .sum()
 }

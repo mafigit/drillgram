@@ -37,6 +37,13 @@ fi
 root=$(cd ../.. && pwd)
 registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
 CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s' "--remap-path-prefix=$registry=" "--remap-path-prefix=$root=")
+# Where the standard library's sources are installed (rust-src, as for an editor), rustc names its files
+# by where they lie on this machine: by the name they were built under instead, as without them. Not
+# installed (mise's Rust, the Linux build), no flag: that build stays the same to the byte.
+std=$(rustc --print sysroot)/lib/rustlib/src/rust
+if [ -d "$std" ]; then
+  CARGO_ENCODED_RUSTFLAGS=$(printf '%s\037%s' "$CARGO_ENCODED_RUSTFLAGS" "--remap-path-prefix=$std=/rustc/$(rustc -vV | sed -n 's/^commit-hash: //p')")
+fi
 export CARGO_ENCODED_RUSTFLAGS
 
 # Cargo names them all the same: each is copied before the next is built.

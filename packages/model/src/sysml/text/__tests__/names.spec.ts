@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import fc from 'fast-check'
 import { element, read } from './helpers'
 import type { SysmlTextDocument, SysmlTextElement, SysmlTextReferenceRole } from '../index'
 
@@ -117,6 +118,79 @@ describe('name resolution', () => {
     const [x] = element(document, 'B').members
     expect([x!.name, x!.effectiveName]).toEqual([undefined, 'x'])
     expect(document.resolve(element(document, 'B::y').references[0]!)).toBe(x)
+  })
+
+  it('finds a usage of no name of its own by the name of what it stands for (SysML 2.0, 8.3: namingFeature)', () => {
+    /** What `called` finds in a box with the member, by its text; undefined for nothing. */
+    const found = (member: string, called = 'x') => {
+      const document = read(`package P { action x; }\npackage Q { part owner { ${member} attribute asks = ${called}; } }`)
+      return document.resolve(element(document, 'Q::owner::asks').references[0]!)?.text
+    }
+    for (const member of [
+      'perform P::x;', 'perform action ::> P::x;', 'exhibit P::x;', 'include P::x;', 'variant P::x;', 'require P::x;', 'assume P::x;', 'frame P::x;', 'verify P::x;', 'render P::x;',
+      // By what it refers to before what it redefines, and by the last step of a chain.
+      'perform P::x :>> P::y;', 'perform P.x;',
+    ]) expect(found(member), member).toBe(member)
+    expect(found('perform P::x :>> P::y;', 'y')).toBeUndefined()
+    // Not where it has a name of its own, a short one too, and not what only refers to it.
+    for (const member of ['perform action z ::> P::x;', 'perform action <z> ::> P::x;', 'event P::x;', 'assert P::x;', 'satisfy P::x by P;']) expect(found(member), member).toBeUndefined()
+    expect(found('perform action z ::> P::x;', 'z')).toBe('perform action z ::> P::x;')
+  })
+
+  it('does not find a usage by a name it gets only from what is looked for', () => {
+    // `require mass;` is called mass once mass is found: not itself, however the search comes back to it.
+    const requires = (around: string) => {
+      const document = read(`package P { requirement mass; ${around} }`)
+      const [own] = document.all().filter((one) => one.membership === 'require')
+      const asked = () => document.resolve(own!.references[0]!)?.qualifiedName
+      const first = asked()
+      // The same after another name has found it, whose answer is kept.
+      const other = document.all().find((one) => one.name === 'other')
+      if (other !== undefined) expect(document.resolve(other.references[0]!), around).toBe(own)
+      return [first, asked()]
+    }
+    for (const around of [
+      'part a { requirement R { require mass; } }',
+      'part a { private import R::*; requirement R { require mass; } attribute other = mass; }',
+      'part a { private import R::**; requirement R { require mass; } attribute other = mass; }',
+      'part c :> a::R; part a :> c { requirement R { require mass; } attribute other = mass; }',
+      'part a { private import b::*; part b :> R { requirement R { require mass; } } attribute other = mass; }',
+    ]) expect(requires(around), around).toEqual(['P::mass', 'P::mass'])
+    // Asked for by the other name first, whose answer is kept too.
+    const document = read('package P { requirement mass; part a { private import R::*; attribute other = mass; requirement R { require mass; } } }')
+    const own = document.all().find((one) => one.membership === 'require')!
+    expect(document.resolve(element(document, 'P::a::other').references[0]!)).toBe(own)
+    expect(document.resolve(own.references[0]!)?.qualifiedName).toBe('P::mass')
+    expect(document.resolve(element(document, 'P::a::other').references[0]!)).toBe(own)
+  })
+
+  it('never finds a usage of no name of its own by a name it is written with, in any text', () => {
+    const name = fc.constantFrom('A', 'B', 'C', 'x', 'y')
+    const written = fc.oneof(name, fc.tuple(name, name).map(([a, b]) => `${a}::${b}`), fc.tuple(name, name).map(([a, b]) => `${a}.${b}`))
+    const { member } = fc.letrec<{ member: string }>((tie) => ({
+      member: fc.oneof(
+        { depthSize: 'medium' },
+        fc.tuple(fc.constantFrom('perform %;', 'require %;', 'variant %;', 'perform % :>> x;', 'part :>> %;', 'private import %::*;', 'private import %::**;', 'private import %;', 'alias y for %;', 'action z :> %;'), written).map(([form, one]) => form.replace('%', /^(private|alias)/.test(form) ? one.replace('.', '::') : one)),
+        fc.tuple(fc.constantFrom('part', 'action', 'requirement'), name, fc.option(written), fc.array(tie('member'), { minLength: 1, maxLength: 4 })).map(([kind, one, general, members]) => `${kind} ${one}${general === null ? '' : ` :> ${general}`} { ${members.join(' ')} }`),
+      ),
+    }))
+    let found = 0
+    fc.assert(
+      fc.property(fc.array(member, { minLength: 2, maxLength: 6 }), (members) => {
+        const document = read(members.join('\n'))
+        for (const one of document.all()) {
+          if (one.name !== undefined) continue
+          for (const reference of one.references) {
+            const target = document.resolve(reference)
+            expect(target, reference.text).not.toBe(one)
+            if (target?.calledName !== undefined && target.name === undefined) found++
+          }
+        }
+      }),
+      { numRuns: 400 },
+    )
+    // Usages of no name are found by the names of others, in many of them.
+    expect(found).toBeGreaterThan(50)
   })
 
   it('reads names from the root, and stops at what has no name', () => {

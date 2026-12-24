@@ -370,6 +370,58 @@ package P {
   })
 })
 
+describe('a name that finds a usage called by what it stands for (`perform Tasks::steer;`)', () => {
+  const TASKS = `package Tasks {
+    action steer { action turn; }
+}
+part car {
+    perform Tasks::steer;
+    attribute angle = steer.turn;
+}
+part van :> car {
+    action other :>> steer;
+}
+`
+  const GOALS = `requirement mass;
+requirement car {
+    require mass;
+    requirement light :> mass;
+}
+`
+  const lines = (diagram: Diagram) => {
+    const names = new Map(diagram.elements.map((one) => [one.id, one.name]))
+    return diagram.relationships.map((line) => `${names.get(line.from)} ${line.sysml?.metaclass} ${names.get(line.to)}`)
+  }
+
+  it('goes with it as what it stands for is renamed', () => {
+    const diagram = imported(TASKS)
+    named(diagram, 'steer').name = 'drive'
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(TASKS.replaceAll('steer', 'drive'))
+    expect(lines(imported(text))).toEqual(lines(diagram))
+
+    const goals = imported(GOALS)
+    named(goals, 'mass').name = 'weight'
+    expect(sysmlFormat.serialize(goals)).toBe(GOALS.replaceAll('mass', 'weight'))
+  })
+
+  it('stays as written where the statement it found is taken out and it finds the box itself', () => {
+    const diagram = imported(GOALS)
+    diagram.relationships = diagram.relationships.filter((line) => line.sysml?.metaclass !== 'Require')
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe(GOALS.replace('    require mass;\n', ''))
+    expect(lines(imported(text))).toEqual(['light Subsetting mass'])
+  })
+
+  it('is written anew where a perform added there would be found by it', () => {
+    const diagram = imported('action steer;\npart car {\n    action again :> steer;\n}\n')
+    diagram.elements.push({ id: 'p', kind: 'box', name: 'perform action', inside: named(diagram, 'car').id, sysml: { metaclass: 'PerformActionUsage', performs: 'steer' } })
+    const text = sysmlFormat.serialize(diagram)
+    expect(text).toBe('action steer;\npart car {\n    action again :> $::steer;\n    perform steer;\n}\n')
+    expect(lines(imported(text))).toEqual(['again Subsetting steer'])
+  })
+})
+
 describe('a name written by a header the export rewrites, because its lines changed', () => {
   it('is read again in the text: a name kept in the header follows its box that moved', () => {
     const text = `// Headers.

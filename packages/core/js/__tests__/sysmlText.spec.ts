@@ -50,6 +50,7 @@ function elementsOf(document: SysmlTextDocument): unknown[] {
       name: element.name ?? null,
       shortName: element.shortName ?? null,
       effectiveName: element.effectiveName ?? null,
+      calledName: element.calledName ?? null,
       nameSpan: spanOf(element.nameSpan),
       qualifiedName: element.qualifiedName ?? null,
       span: spanOf(element.span),

@@ -229,7 +229,7 @@ occurrence wheel :> $::wheel::Power {
     expect(readSysmlDiagram('item def Wire { item :>> span; }\nitem def Bridge { item span; }').leftOut).toEqual(['Wire::span refers to span, which could not be found; the line was left out.'])
   })
 
-  it('says nothing of a name a perform or a variant of no name of its own has, which the reading does not say', () => {
+  it('draws the lines to what a perform of no name of its own is called by', () => {
     // `perform Tasks::steer;` is called steer, as what it performs is: the names below it are in the text.
     const text = `package Tasks {
     action steer { action turn; }
@@ -239,7 +239,24 @@ occurrence wheel :> $::wheel::Power {
     }
 }
 `
-    expect(readSysmlDiagram(text).leftOut).toEqual([])
+    const { diagram, leftOut } = readSysmlDiagram(text)
+    expect(leftOut).toEqual([])
+    const names = new Map(diagram.elements.map((one) => [one.id, one.name]))
+    expect(diagram.relationships.map((line) => `${names.get(line.from)} ${line.sysml?.metaclass} ${names.get(line.to)}`)).toEqual(['car Subsetting base', 'steer Redefinition perform action', 'turn Redefinition turn'])
+  })
+
+  it('draws a line to the box a name stands for, where it finds what is no box', () => {
+    const lines = (text: string) => {
+      const { diagram } = readSysmlDiagram(text)
+      const names = new Map(diagram.elements.map((one) => [one.id, one.name]))
+      return diagram.relationships.map((line) => `${names.get(line.from)} ${line.sysml?.metaclass} ${names.get(line.to)}`).sort()
+    }
+    // In B `mass` is what B inherits, `require mass;` of A: for the box, the requirement it refers to.
+    expect(lines('package P {\n    requirement mass;\n    requirement def A { require mass; }\n    requirement def B :> A { require mass; requirement light :> mass; }\n}\n')).toEqual(['A Require mass', 'B Require mass', 'B Specialization A', 'light Subsetting mass'])
+    // By an import that leads back to the statement itself.
+    expect(lines('package P {\n    requirement mass;\n    part car {\n        private import Safe::*;\n        requirement Safe { require mass; }\n    }\n}\n')).toEqual(['Safe Require mass'])
+    // A connection, a dependency and a succession alike.
+    expect(lines('part engine;\npart wheel;\npart car {\n    variant engine;\n    connect engine to wheel;\n    dependency from engine to wheel;\n}\n')).toEqual(['engine ConnectionUsage wheel', 'engine Dependency wheel'])
   })
 
   it('tells what a header lost, not the names that wait for it: these may be found once it is mended', () => {

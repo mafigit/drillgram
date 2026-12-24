@@ -98,13 +98,13 @@ async function copy() {
 <template>
   <div class="flex items-center gap-1">
     <!-- Who is here, at a glance: a dot with a letter each, in the colour of their pointer. -->
-    <ul v-if="on" aria-label="People here" class="flex items-center -space-x-1.5 max-sm:hidden">
+    <ul v-if="on" aria-label="People here" class="flex items-center max-sm:hidden">
       <li
         v-for="person in people"
         :key="person.id"
         :aria-label="person.you ? `${person.name} (you)` : person.name"
         :title="person.you ? `${person.name} (you)` : person.name"
-        class="person-dot ring-background grid size-6 place-items-center rounded-full text-[11px] font-semibold ring-2"
+        class="person-dot ring-background -mr-1.5 grid size-6 place-items-center rounded-full text-[11px] font-semibold ring-2 last:mr-0"
         :style="{ '--colour': `var(--line-${person.colour})` }"
       >
         <span aria-hidden="true">{{ [...person.name][0]?.toUpperCase() }}</span>

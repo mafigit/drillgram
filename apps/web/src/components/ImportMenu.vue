@@ -567,7 +567,7 @@ async function bring() {
             </label>
             <div class="text-muted-foreground">
               <p>A token is made in Miro once, where Miro lets you make apps:</p>
-              <ol class="mt-1 ml-5 list-decimal space-y-1">
+              <ol class="mt-1 ml-5 flex list-decimal flex-col gap-1">
                 <li>
                   Open
                   <a class="text-foreground underline" href="https://miro.com/app/settings/user-profile/apps" target="_blank" rel="noopener noreferrer">

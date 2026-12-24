@@ -220,7 +220,7 @@ onBeforeUnmount(stop)
             <CodeCopy :code="() => connection?.token ?? ''" label="token" />
           </div>
         </div>
-        <section v-if="helpKnown && !help" class="min-w-0 space-y-2 border-t pt-3">
+        <section v-if="helpKnown && !help" class="flex min-w-0 flex-col gap-2 border-t pt-3">
           <h3 class="font-semibold">How to connect</h3>
           <TabsRoot default-value="claude">
             <TabsList aria-label="MCP clients" class="flex gap-1 border-b pb-1">
@@ -233,9 +233,9 @@ onBeforeUnmount(stop)
                 {{ client.label }}
               </TabsTrigger>
             </TabsList>
-            <TabsContent value="claude" class="space-y-2 pt-3">
+            <TabsContent value="claude" class="flex flex-col gap-2 pt-3">
               <p>Use the deployed HTTPS URL for Claude on the web or desktop.</p>
-              <ol class="list-decimal space-y-1 pl-5">
+              <ol class="flex list-decimal flex-col gap-1 pl-5">
                 <li>In <strong>Customize → Connectors</strong>, select <strong>Add custom connector</strong>.</li>
                 <li>Name it Drillgram and paste the MCP URL above.</li>
                 <li>Choose <strong>No sign-in</strong> and open <strong>Request headers</strong>.</li>
@@ -244,18 +244,18 @@ onBeforeUnmount(stop)
               </ol>
               <p class="text-muted-foreground">If Request headers is missing, use the Claude Code tab.</p>
             </TabsContent>
-            <TabsContent v-for="command in commands" :key="command.client" :value="command.client" class="space-y-2 pt-3">
+            <TabsContent v-for="command in commands" :key="command.client" :value="command.client" class="pt-3">
               <p>In Bash or Zsh, run this block and paste the token when prompted. Use the same terminal for the next block.</p>
               <div class="code-block">
                 <pre><code>{{ tokenPrompt }}</code></pre>
                 <div class="code-block-copy"><CodeCopy :code="() => tokenPrompt" /></div>
               </div>
-              <p>Add Drillgram once. Run the last line to start the client with the current token.</p>
+              <p class="mt-2">Add Drillgram once. Run the last line to start the client with the current token.</p>
               <div class="code-block">
                 <pre><code>{{ command.add + '\n' + command.run }}</code></pre>
                 <div class="code-block-copy"><CodeCopy :code="() => command.add + '\n' + command.run" /></div>
               </div>
-              <p>Type <code>/mcp</code> in the client to check the connection.</p>
+              <p class="mt-2">Type <code>/mcp</code> in the client to check the connection.</p>
             </TabsContent>
           </TabsRoot>
         </section>

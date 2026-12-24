@@ -127,7 +127,7 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
     :class="
       layout === 'grid'
         ? 'grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-3'
-        : 'bg-card divide-border divide-y overflow-hidden rounded-xl border'
+        : 'bg-card overflow-hidden rounded-xl border'
     "
   >
     <li
@@ -137,7 +137,7 @@ const ground = { backgroundColor: 'var(--canvas)', backgroundImage: 'radial-grad
       :class="
         layout === 'grid'
           ? 'bg-card hover:border-foreground/25 flex-col overflow-hidden rounded-xl border transition-colors'
-          : 'hover:bg-muted/60 items-center gap-3 px-3 py-2.5 transition-colors'
+          : 'hover:bg-muted/60 items-center gap-3 border-b px-3 py-2.5 transition-colors last:border-b-0'
       "
     >
       <!-- Its Overview as this browser last saw it (J160); a workspace never opened here, the canvas alone. -->

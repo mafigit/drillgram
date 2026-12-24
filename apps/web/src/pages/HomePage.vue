@@ -278,8 +278,8 @@ const selectClass =
           </template>
 
           <template v-else-if="section === 'spaces'">
-            <ul v-if="spaces.length" aria-label="All spaces" class="bg-card divide-border divide-y overflow-hidden rounded-xl border">
-              <li v-for="one in spaces" :key="one.id" class="hover:bg-muted/60 relative flex items-center gap-3 px-3 py-2.5 transition-colors">
+            <ul v-if="spaces.length" aria-label="All spaces" class="bg-card overflow-hidden rounded-xl border">
+              <li v-for="one in spaces" :key="one.id" class="hover:bg-muted/60 relative flex items-center gap-3 border-b px-3 py-2.5 transition-colors last:border-b-0">
                 <BoxesIcon class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
                 <RouterLink
                   :to="`/spaces/${one.id}`"

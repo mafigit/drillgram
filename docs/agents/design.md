@@ -37,6 +37,10 @@ Owner's rules for how the app behaves. They hold for every feature.
   it appears, never with the attribute `autofocus`: WebKit honours that a frame later, after
   the next field had the cursor, and takes what was typed there (`lib/__tests__/focus.spec.ts`
   checks every template).
+- No style asks an element at large whether it is the last of its parent (`> :last-child`,
+  Tailwind's `space-y-*`, `-space-x-*`, `divide-y`): WebKit then works out the style of all that is
+  on the canvas once more as something is laid over it or put at the end of the page, 100 ms on
+  1,000 cards. Use `gap-*`, or `last:` on the items (`src/__tests__/last-child.spec.ts` checks it).
 
 ## What went wrong is said on a card
 

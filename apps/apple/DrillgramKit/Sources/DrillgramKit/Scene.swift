@@ -270,21 +270,28 @@ public struct Scene: Sendable {
     return CGPoint(x: r.midX + dx * t, y: r.midY + dy * t)
   }
 
+  /// How far from a bend a line is pressed for it.
+  static let clearOfBends: CGFloat = 12
+
   /// Where a tap finds a line: the point of its route nearest its middle (along it) that no card
-  /// covers, a card lying over a line taking the tap; its middle where cards cover all of it.
+  /// covers, a card lying over a line taking the tap, and no bend; its middle where cards cover all of it.
   public func spot(of line: Line) -> CGPoint {
     let legs = zip(line.points, line.points.dropFirst()).map { ($0, $1, hypot($1.x - $0.x, $1.y - $0.y)) }
     let half = legs.reduce(0) { $0 + $1.2 } / 2
-    var best: (CGPoint, CGFloat)?, along: CGFloat = 0
+    // A bend is no spot: another line can run straight through it and be taken there instead.
+    let bends = line.points.dropFirst().dropLast()
+    var best: (CGPoint, CGFloat)?, bent: (CGPoint, CGFloat)?, along: CGFloat = 0
     for (a, b, length) in legs {
       for step in stride(from: 0, through: length, by: 2) {
         let p = length == 0 ? a : CGPoint(x: a.x + (b.x - a.x) * step / length, y: a.y + (b.y - a.y) * step / length)
         let off = abs(along + step - half)
-        if off < (best?.1 ?? .infinity), !grid.at(p).cards.contains(where: { cards[$0].frame.insetBy(dx: -1, dy: -1).contains(p) }) { best = (p, off) }
+        guard !grid.at(p).cards.contains(where: { cards[$0].frame.insetBy(dx: -1, dy: -1).contains(p) }) else { continue }
+        let atBend = bends.contains { hypot(p.x - $0.x, p.y - $0.y) < Scene.clearOfBends }
+        if atBend { if off < (bent?.1 ?? .infinity) { bent = (p, off) } } else if off < (best?.1 ?? .infinity) { best = (p, off) }
       }
       along += length
     }
-    return best?.0 ?? line.middle
+    return best?.0 ?? bent?.0 ?? line.middle
   }
 
   /// A line's frame to find it by: its box widened by `slop` and grown to be centred on its spot,

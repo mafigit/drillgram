@@ -120,6 +120,23 @@ import Testing
     #expect(overview.said(of: lifted).hasSuffix("Web Shop → Customer Accounts"), "\(overview.said(of: lifted))")
   }
 
+  /// Where a line is pressed for it (its element's spot, VoiceOver's and a journey's): on the line,
+  /// on no card, and at no bend of it, where another line can run straight through the same point
+  /// and be taken instead (far out the core took c23 at the lifted line's corner, 2026-12-24).
+  @Test func aLineIsPressedAtNoBendOfIt() throws {
+    let overview = Scene(workspace: workspace, view: "landscape", faces: faces)
+    for line in overview.lines {
+      let spot = overview.spot(of: line)
+      #expect(Scene.near(spot, line.points, 0.5), "\(line.id): \(spot) on its line")
+      #expect(!overview.cards.contains { $0.frame.contains(spot) }, "\(line.id): \(spot) on no card")
+      for bend in line.points.dropFirst().dropLast() {
+        #expect(hypot(spot.x - bend.x, spot.y - bend.y) >= 12, "\(line.id): \(spot) at its bend \(bend)")
+      }
+    }
+    let lifted = try #require(overview.lines.first { $0.id == "lifted WebShop CustomerAccounts" })
+    #expect(overview.spot(of: lifted) != CGPoint(x: 320, y: 390), "not at its corner")
+  }
+
   /// Cards and lines are the core's scene's, matched by the ids it gives: a line of the view by
   /// its connection's id, a lifted one as `lifted <from> <to>`, a line to the frame with none.
   @Test func cardsAndLinesAreTheScenesByTheirIds() throws {

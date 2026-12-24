@@ -4602,8 +4602,8 @@ its left corner: the magnifier in the green of "Has parts", with its dot, 24 px 
 down to zoom 0.3 (further out a third of the card, so it never hides the name), clear of the kind's chip, the name and the card's tools ("Open Web Shop, 4
 parts"); pressed, it opens the box. A box without parts has none; it opens from its chip, the
 bar over it or Enter. What opens it is pressed on its card and on the sign painted there, and no
-further beside them, near and far out: there is the canvas, where a view is moved and a frame drawn
-(step 16). A card's own tools (Edit, Colour, Icons, Copy, More actions) keep 24 px of
+further beside them, near and far out, and is 24 px of the screen across by itself down to zoom 0.3:
+beside them is the canvas, where a view is moved and a frame drawn (step 16). A card's own tools (Edit, Colour, Icons, Copy, More actions) keep 24 px of
 the screen out there too; selected, the card's tools wait while the bar over it holds them (J169). A double-click on a
 box with parts opens it, wherever on the card; its name and text are written in its form
 ("Edit"). A double-click on a box without parts writes its name or text as ever. A card's

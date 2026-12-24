@@ -105,6 +105,8 @@ test('J123 What opens a box is pressed on its card and on its sign, and no furth
         // Far out a finger has the bar over the card too; the furthest out a sign shrinks with its card.
         const least = zoom === undefined && finger ? 44 : (await on.zoom()) > 0.31 ? 23 : 20
         expect(Math.min(size.width, size.height), `${name} at ${await on.zoom()}, px across`).toBeGreaterThanOrEqual(least)
+        // By itself too, not only with what is around it: it is this that is pressed and let go of.
+        if ((await on.zoom()) > 0.31) expect(Math.round((await on.openButton(name).boundingBox())!.width), `${name} at ${await on.zoom()}, px of its own`).toBe(24)
       }).toPass({ timeout: 10_000 })
     }
   }

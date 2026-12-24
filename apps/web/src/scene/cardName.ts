@@ -80,9 +80,10 @@ export interface FarRoom {
   tight: number
   height: number
 }
-/** A name far out: how tall it is, and its lines around their middle, its top at y. */
+/** A name far out: how tall and how wide it is, and its lines around their middle, its top at y. */
 export interface FarName {
   height: number
+  width: number
   at: (middle: number, y: number, look?: NameLook) => DisplayItem[]
 }
 
@@ -137,11 +138,13 @@ export function farCardName(name: string, room: number, { least: common, most, t
   const lines = isCut ? [...now.lines.slice(0, holds - 1), truncate(restOf(name, now.lines.slice(0, holds - 1)), own, FONT.name, measure)] : now.lines
   const scale = size / NAME_SIZE
   const tall = Math.min(FAR_LINE.tall * size, height / lines.length)
+  const widths = lines.map((line) => wide(line) * scale)
   return {
     height: lines.length * tall,
+    width: Math.max(...widths),
     at: (middle, y, look) =>
       lines.map((line, i) =>
-        text({ x: middle, y: y + tall * (i + 0.5), part: 'title', text: line, line: tall, font: FONT.name, size, weight: 600, fill: token('card-foreground'), ...(isCut && i === holds - 1 && { full: name }), ...look, extra: { width: wide(line) * scale } }),
+        text({ x: middle, y: y + tall * (i + 0.5), part: 'title', text: line, line: tall, font: FONT.name, size, weight: 600, fill: token('card-foreground'), ...(isCut && i === holds - 1 && { full: name }), ...look, extra: { width: widths[i]! } }),
       ),
   }
 }

@@ -8,6 +8,7 @@ use crate::scene::geometry::{js_max, js_min};
 use crate::text::name::{FarName, NameLine, name_lines};
 use crate::text::roles::Role;
 
+use super::far_card::chip_room;
 use super::picture::Area;
 use super::text::Cut;
 use super::{Drawing, Item, text, text_cut, token};
@@ -57,13 +58,13 @@ impl NameRoom {
 
     /// The room with the sign in the card's corner that opens it: a name at the top of a card with
     /// nothing over it starts beside that (`besideOpen`); a code element's stands beside its badge.
-    /// Far out that is a badge at the card's foot.
+    /// Far out that is a badge at the card's foot, and the chip of its kind is in the corner: a
+    /// container's name starts beside it.
     pub(crate) fn beside_open(self, card: &CardData, drawing: &Drawing) -> Self {
-        let near = drawing.live.is_some() && drawing.far().is_none();
-        let clear = if near && card.opens && card.kind != "code" {
-            BESIDE_OPEN
-        } else {
-            0.0
+        let clear = match (drawing.live, drawing.far()) {
+            (Some(_), Some(far)) if self.one_line => chip_room(card, far),
+            (Some(_), None) if card.opens && card.kind != "code" => BESIDE_OPEN,
+            _ => 0.0,
         };
         NameRoom { clear, ..self }
     }
@@ -157,7 +158,7 @@ impl<'n> CardName<'n> {
 /// in that of one line near: what stands in it starts under that.
 pub(crate) enum Name<'n> {
     Live(CardName<'n>),
-    Far(&'n str, FarName),
+    Far(&'n str, FarName, NameRoom),
     Export(Vec<Cut>),
 }
 
@@ -170,13 +171,13 @@ impl<'n> Name<'n> {
             };
             let name = FarName::of(
                 said,
-                room.width,
+                room.width - room.clear,
                 far.name,
                 far.tight,
                 height,
                 drawing.measure,
             );
-            return Name::Far(said, name);
+            return Name::Far(said, name, room);
         }
         match drawing.live {
             Some(_) => Name::Live(CardName::of(said, room, drawing)),
@@ -187,7 +188,7 @@ impl<'n> Name<'n> {
     pub(crate) fn height(&self) -> f64 {
         match self {
             Name::Live(name) => name.height,
-            Name::Far(_, name) => name.lines.len() as f64 * name.tall,
+            Name::Far(_, name, _) => name.lines.len() as f64 * name.tall,
             Name::Export(lines) => lines.len().max(1) as f64 * NAME_LINE,
         }
     }
@@ -204,7 +205,12 @@ impl<'n> Name<'n> {
                 let left = middle - room / 2.0 + start;
                 return name.at(left, top, look);
             }
-            Name::Far(said, name) => return far_lines(said, name, middle, top, look),
+            Name::Far(said, name, room) => {
+                let widths = name.lines.iter().map(|(_, width)| *width);
+                let width = widths.fold(f64::NEG_INFINITY, js_max) * (name.size / NAME_SIZE);
+                let beside = js_max(0.0, room.clear - (room.width - width) / 2.0);
+                return far_lines(said, name, middle + beside, top, look);
+            }
             Name::Export(lines) => lines,
         };
         let line = |(i, line)| {

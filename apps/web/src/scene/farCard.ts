@@ -34,6 +34,9 @@ const badgeSize = (far: Far) => Math.min(BADGE.size * far.px, BADGE.most)
 /** How much of a card's foot its badge takes. */
 export const badgeRoom = (card: SceneCard, far: Far | undefined): number => (far && opens(card) && (card.parts ?? 0) > 0 ? badgeSize(far) / 2 + BADGE.under : 0)
 
+/** How far into a card with a border the chip of its kind reaches: what starts at the left of its first line starts beside it. */
+export const chipRoom = (card: SceneCard, far: Far): number => (kindChip(card) ? (1 - CHIP.out) * far.name.most + LINE : 0)
+
 /** What a card says in Markdown, set for its room. */
 export interface ReadText extends Pick<CardText, 'height' | 'at'> {
   /** It is there with all of it or not at all, as far out. */

@@ -53,6 +53,15 @@ pub(super) fn badge_room(data: &CardData, drawing: &Drawing) -> f64 {
     far.map_or(0.0, |far| badge_size(far) / 2.0 + BADGE_UNDER)
 }
 
+/// `chipRoom`: how far into a card with a border the chip of its kind reaches: what starts at the left
+/// of its first line starts beside it.
+pub(super) fn chip_room(data: &CardData, far: &Far) -> f64 {
+    match kind_chip(data) {
+        Some(_) => (1.0 - CHIP_OUT) * far.name.1 + LINE,
+        None => 0.0,
+    }
+}
+
 /// `badgeBox`: where a card's badge may stand, for a label to keep off it: with some room under it, as
 /// it goes lower under a long name.
 pub(super) fn badge_box(card: &SceneCard, far: &Far) -> Option<Area> {

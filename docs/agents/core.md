@@ -2230,7 +2230,7 @@ What only the live picture does (`Drawing.live`):
   takes a line more for it, so no card is taller and none loses a row; one that wraps stays as it is.
 - **A line cut short with "…"** starts at the left end of its room (`Cut::room`), as a browser has it, and
   is not in the middle again. Cut at a blank it keeps that before the "…" where both have room, as the
-  browsers do (`shortened`); the export does not (`truncate`).
+  browsers do (`shortened`); the export and a name far out do not (`truncate`).
 - **A code element** has its badge, the place of its icons (its gap also with none in it) and its name in
   one row; one that is a class too says what it is on top (`CodeRow`, `codeRow`). A logo in it is 18 px
   high and as wide as its picture is, up to 44: the client says how wide a picture is for its height
@@ -2350,7 +2350,8 @@ history, the open log of one or a session it keeps itself.
   go of. `far_card.rs` has a card's: its name in up to three lines, its kind as a chip on its corner
   and an edge in that colour, a badge where it has parts, its text and what runs inside it only
   where that has room at a size that is read. A box drawn as a frame round its parts has its name on
-  one line, in the room above them. The name of a port outside its box wraps at its spaces
+  one line, in the room above them; the sign that opens it is no longer beside it but the badge at its
+  foot, and it keeps clear of the chip instead, where there is one (`chip_room`). The name of a port outside its box wraps at its spaces
   rather than grow past the room it has near (J179). `far_places.rs` has where the names of frames and the
   labels of lines go, for the whole diagram and not for what is in sight, so that nothing moves
   while the view does: a frame's name as large as it lies on nothing, then each label beside its

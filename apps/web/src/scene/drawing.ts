@@ -27,7 +27,7 @@ import { cardName, farCardName } from './cardName'
 import type { NameLook } from './cardName'
 import { CARD_TEXT, CODE_TEXT, NOTE_TEXT, PART_TEXT, cardText, shownText } from './cardText'
 import type { TextLook } from './cardText'
-import { badgeRoom, farEdge, farSigns, readText, underEdge } from './farCard'
+import { badgeRoom, chipRoom, farEdge, farSigns, readText, underEdge } from './farCard'
 import { SANS, cut, truncate, wrap, wrapped } from './text'
 import { fits, flow } from './textFlow'
 import type { Cut } from './text'
@@ -251,7 +251,10 @@ function nameOf(name: string, room: number, options: Drawing, height: number, { 
   if (options.live) {
     const { far } = options.live
     // What stands in a card starts under one line of its name.
-    if (far) return farCardName(name, room, { ...far.name, height: oneLine ? Math.min(height, CARD.nameLine) : height }, options.measure)
+    if (far) {
+      const set = farCardName(name, room - clear, { ...far.name, height: oneLine ? Math.min(height, CARD.nameLine) : height }, options.measure)
+      return { height: set.height, at: (middle, top, look) => set.at(middle + Math.max(0, clear - (room - set.width) / 2), top, look) }
+    }
     const set = cardName(name, oneLine ? room - clear : room, options.measure, { pad, oneLine })
     return { height: set.height, at: (middle, top, look) => set.at(middle - room / 2 + nameStart(set.width, room, clear, spare), top, look) }
   }
@@ -262,8 +265,15 @@ function nameOf(name: string, room: number, options: Drawing, height: number, { 
   }
 }
 
-/** What the sign in the card's corner that opens it takes of the room of a name at the top with nothing over it; a code element's stands beside its badge. Far out that is a badge at the card's foot. */
-const besideOpen = (card: SceneCard, options: Drawing): number => (options.live && !options.live.far && card.opens && card.kind !== 'code' ? BESIDE_OPEN : 0)
+/**
+ * What the sign in the card's corner that opens it takes of the room of a name at the top with
+ * nothing over it; a code element's stands beside its badge. Far out that sign is a badge at the
+ * card's foot, and the chip of its kind is in the corner: a container's name starts beside it.
+ */
+function besideOpen(card: SceneCard, { live }: Drawing): number {
+  if (live?.far) return card.holds ? chipRoom(card, live.far) : 0
+  return live && card.opens && card.kind !== 'code' ? BESIDE_OPEN : 0
+}
 
 /** A card's text as the export has it: its plain lines, wrapped to a width. */
 const textLines = (said: string, width: number, measure: Measure): string[] => plainLines(said).flatMap((line) => wrap(line, width, Infinity, FONT.description, measure))

@@ -2,7 +2,8 @@
 //   node scripts/canvas-steps.mjs [cards,…] [chromium|webkit|firefox] [vue-flow|painted]
 // How to build both: scripts/editors.mjs. For each step the longest piece the page is held (from one
 // beat of a timer to the next, painting included), from the hand's first move until the page is quiet
-// again; where something moves, the usual frame of the move too; and how long until it is quiet. A
+// again; where something moves, the usual frame of the move too; and how long until it is quiet
+// ("never": something goes on holding it in each frame, as the lines of a selection that move). A
 // browser of its own each time, RUNS times (3), the middle one of each figure. JSON=<file> keeps all.
 // A move goes on for MOVES turns (90), or for 6 s where each takes long. "Arrange" is the page's part
 // of it alone: the engine's answer is made up, the cards set anew in rows, as the engine itself works
@@ -21,7 +22,7 @@ const VIEWPORT = { width: 1400, height: 900 }
 
 /** In the page before anything of it: a beat every few ms, whose gaps are how long the page was held, and its frames. */
 function watchPage() {
-  const beat = { last: performance.now(), held: 0, over: 0, frames: [], tasks: 0, quietSince: performance.now() }
+  const beat = { last: performance.now(), held: 0, over: 0, frames: [], tasks: 0, quietSince: performance.now(), busyAt: performance.now() }
   window.beat = beat
   const channel = new MessageChannel()
   const next = () => setTimeout(() => channel.port2.postMessage(0), 1)
@@ -34,7 +35,7 @@ function watchPage() {
       beat.over += gap - 50
       beat.quietSince = now
     }
-    if (document.querySelector('[role=application]')?.getAttribute('aria-busy') === 'true') beat.quietSince = now
+    if (document.querySelector('[role=application]')?.getAttribute('aria-busy') === 'true') beat.quietSince = beat.busyAt = now
     next()
   }
   next()
@@ -76,22 +77,24 @@ function watchPage() {
   requestAnimationFrame(look)
 }
 
-const quiet = async (page, most = MOST) => {
-  await page.waitForFunction(() => performance.now() - window.beat.quietSince > 700, undefined, { timeout: most, polling: 100 })
+/** Until nothing holds the page. Lines that move for as long as something is selected may hold it in each frame: after 10 s with nothing else to do it goes on, and `false`. */
+const quiet = async (page) => {
+  const how = await page.waitForFunction(() => (performance.now() - window.beat.quietSince > 700 ? 'quiet' : performance.now() - window.beat.busyAt > 10_000 && 'restless'), undefined, { timeout: MOST, polling: 100 })
+  return (await how.jsonValue()) === 'quiet'
 }
 
 /** One step: `act` moves the hand. The frames are those until it returns, or none where nothing moves. */
 async function measured(page, act, moves = false) {
   await quiet(page)
   const began = await page.evaluate(() => {
-    Object.assign(window.beat, { held: 0, over: 0, frames: [], tasks: 0, last: performance.now(), quietSince: performance.now() })
+    Object.assign(window.beat, { held: 0, over: 0, frames: [], tasks: 0, last: performance.now(), quietSince: performance.now(), busyAt: performance.now() })
     return performance.now()
   })
   await act()
   const frames = await page.evaluate(() => window.beat.frames.slice(1).sort((a, b) => a - b))
-  await quiet(page)
+  const still = await quiet(page)
   const { held, over, tasks, quietAt } = await page.evaluate(() => ({ held: window.beat.held, over: window.beat.over, tasks: window.beat.tasks, quietAt: window.beat.quietSince }))
-  return { held, over, tasks, took: quietAt - began, ...(moves && { frame: frames[Math.floor(frames.length / 2)], worst: frames.at(-1) }) }
+  return { held, over, tasks, took: still ? quietAt - began : Infinity, ...(moves && { frame: frames[Math.floor(frames.length / 2)], worst: frames.at(-1) }) }
 }
 
 /** A turn of the wheel each frame, `ctrl` to zoom. */
@@ -259,8 +262,8 @@ async function run(editor, cards) {
       },
       { canvas, pane: editor.pane },
     )
-    await step('select all', () => band(from, to))
-    found['select all'].cards = await chosen()
+    await step('select all in sight', () => band(from, to))
+    found['select all in sight'].cards = await chosen()
     await step('select none', () => page.mouse.click(from.x, from.y))
     await step('arrange', () => page.getByRole('button', { name: 'Arrange', exact: true }).click())
   }
@@ -278,7 +281,7 @@ async function run(editor, cards) {
 }
 
 const middleOf = (values) => values.filter((value) => value !== undefined).sort((a, b) => a - b)[Math.floor((values.filter((value) => value !== undefined).length - 1) / 2)]
-const ms = (value) => (value === undefined ? '–' : value === 0 ? 'at once' : value >= 9950 ? `${(value / 1000).toFixed(0)} s` : value >= 995 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`)
+const ms = (value) => (value === undefined ? '–' : value === 0 || value === Infinity ? (value ? 'never' : 'at once') : value >= 9950 ? `${(value / 1000).toFixed(0)} s` : value >= 995 ? `${(value / 1000).toFixed(1)} s` : `${Math.round(value)} ms`)
 for (const cards of sizes.split(',').map(Number)) {
   const all = {}
   for (const editor of EDITORS) {

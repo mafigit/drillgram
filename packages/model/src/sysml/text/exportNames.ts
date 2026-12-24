@@ -54,6 +54,8 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
     const at = where(element.node)
     return at === undefined ? undefined : elementsAt.get(at)?.find((one) => one.node.kind === element.node.kind)
   }
+  /** Whether a name finds an element, itself or by what stands for it there, which is no box of its own (`:>> c` beside `assume c;`). */
+  const finds = (found: SysmlTextElement | undefined, wanted: SysmlTextElement) => after.standingFor(found, (one) => one === wanted || one.metaclass === 'PerformActionUsage') === wanted
   /** The reference of the edited text written where a node of the editor's is. */
   const referenceAt = (node: SysmlNode, role?: string) => {
     const at = where(node)
@@ -72,7 +74,7 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
       for (let i = 0; i < steps.length; i++) {
         const wanted = steps[i] === undefined ? undefined : now(steps[i]!)
         if (wanted === undefined) break
-        if (found[i] !== wanted) {
+        if (!finds(found[i], wanted)) {
           step = i
           break
         }
@@ -97,7 +99,7 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
       }
       const written = reference.path[step] ?? []
       const last = written[written.length - 1]
-      const short = last !== undefined && last === target.shortName && last !== target.effectiveName
+      const short = last !== undefined && last === target.shortName && last !== target.calledName
       const name =
         step === 0 && reference.global
           ? { names: nameOf(after, wanted), global: true }
@@ -110,7 +112,7 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
     const moved = referenceAt(name.node)
     const element = target()
     const wanted = element === undefined ? undefined : now(element)
-    if (moved === undefined || wanted === undefined || after.resolveSteps(moved)[0] === wanted) continue
+    if (moved === undefined || wanted === undefined || finds(after.resolveSteps(moved)[0], wanted)) continue
     const first = moved.path[0] ?? []
     const found = after.nameFrom(moved, wanted, { qualified: first.length > 1 })
     if (found === undefined || found.names.length === 0) continue
@@ -123,8 +125,8 @@ export function keepNamesFound(before: SysmlTextDocument, editor: SysmlTextEdito
 function nameOf(document: SysmlTextDocument, element: SysmlTextElement): string[] {
   const names: string[] = []
   for (let at: SysmlTextElement | undefined = element; at !== undefined; at = at.owner) {
-    if (at.effectiveName === undefined) return []
-    names.unshift(at.effectiveName)
+    if (at.calledName === undefined) return []
+    names.unshift(at.calledName)
   }
   return document.find(names) === element ? names : []
 }

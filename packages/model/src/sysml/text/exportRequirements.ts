@@ -202,7 +202,7 @@ export function editRequirementStatements(edit: RequirementEdit): void {
   const { document, editor, tree, lines } = edit
   const wanted = lines.filter((line) => isRequirementStatementLine(tree, line) && tree.nodes.has(line.from) && tree.nodes.has(line.to))
   const left = new Set(wanted)
-  const box = (reference: SysmlTextReference) => edit.boxNow(document.resolve(reference))
+  const box = (reference: SysmlTextReference) => edit.boxNow(document.resolveTo(reference, (one) => edit.boxNow(one) !== undefined))
   for (const element of document.all()) {
     // Those the import read as lines: at the top of the file or in a box, not inside kept text.
     if (element.owner !== undefined && !edit.isBoxText(element.owner)) continue

@@ -1526,7 +1526,8 @@ read as `read_diagram` reads it (`read.rs`: `stepsOf`, `interactionOf`).
 (`view_id` with `sysml`), run on SysML's textual notation in the core (`src/sysml_text/`, no
 crate): the lexer (`lexer.rs`), the parser with its lossless tree (`parser.rs`, `cst.rs`), its
 errors in the reference's words with line, column and offset in UTF-16 (`errors.rs`), the elements
-and what their names resolve to (`document.rs`), the filters evaluated (`filters.rs`), and what an
+and what their names resolve to (`document.rs`; a `perform x;` is called x, but its own x
+never finds it: sysml.md), the filters evaluated (`filters.rs`), and what an
 edit of a view says of its boxes (`views.rs`, viewFiltered.ts and filterContext.ts). `core.sysml`
 (`sysml_read`, `sysml_judge` and `sysml_view_edit` through the boundary) asks them alone, for the
 differential. A view with filters is two changes in the log, as in the reference; where the core

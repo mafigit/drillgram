@@ -391,7 +391,7 @@ export function editBehaviourLines(edit: SysmlBehaviourEdit): void {
       throw new DiagramFormatError(`${what} could not be written into its SysML v2 text: "${node.element.name}" has no name there and stands in "${node.parent?.element.name ?? 'the top of the text'}", not in "${owner?.element.name ?? 'the top of the text'}", where the ${line.sysml?.metaclass === 'Transition' ? 'transition' : 'succession'} is written`)
     }
     // Not a name of the text's owner either (a member that is no box: an attribute, a kept statement).
-    const texts = new Set((text.owner?.members ?? []).flatMap((one) => (one.effectiveName === undefined ? [] : [one.effectiveName])))
+    const texts = new Set((text.owner?.members ?? []).flatMap((one) => (one.calledName === undefined ? [] : [one.calledName])))
     const name = giveName(tree, node, (one) => texts.has(one))
     guarded(what, () => editor.rename(text, name))
     given.add(node)

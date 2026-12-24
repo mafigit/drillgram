@@ -178,7 +178,7 @@ function within(element: SysmlTextElement, owner: SysmlTextElement): boolean {
 function endBox(document: SysmlTextDocument, reference: SysmlTextReference, idOf: (element: SysmlTextElement) => string | undefined): string | undefined {
   let box: string | undefined
   let before: SysmlTextElement | undefined
-  for (const step of document.resolveSteps(reference)) {
+  for (const step of document.stepsTo(reference, (one) => idOf(one) !== undefined)) {
     const id = step === undefined ? undefined : idOf(step)
     if (step === undefined || id === undefined || (before !== undefined && !within(step, before))) break
     box = id

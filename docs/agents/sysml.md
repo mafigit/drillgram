@@ -146,10 +146,25 @@ then the other views and the hints (SysML 9/10, J148). The owner's decisions are
   not be found; the line was left out." It is told only where the name can be found nowhere: nothing
   it is looked for in (the owners outward, what they inherit and import) leads out of the file, as
   else it may be found there (`:>> length` of a library's curve). Under a lost header only that
-  header is told, not the names that wait for it; in a ring all are. An element called by what it
-  performs or varies (`perform steer;`, `variant steer;`) has that name in SysML, which our reading
-  does not say: nothing is told of a name it may have. None of the Release repository's 310 files is
-  told of, each alone and each folder as one model (2026-12-24).
+  header is told, not the names that wait for it; in a ring all are. None of the Release
+  repository's 310 files is told of, each alone and each folder as one model (2026-12-24).
+- **A usage of no name of its own is called by what it stands for** (`SysmlTextElement.calledName`,
+  #119; `namingFeature()` of SysML 2.0, 8.3.6.4, 8.3.17.14, 8.3.20.4 and 8.3.26.6): `perform
+  Tasks::steer;` is found as `steer`, an `exhibit` and an `include` alike, a `variant`, a
+  requirement's `require`, `assume`, `frame` and `verify`, a view's `render`; not an `event`, an
+  `assert` or a `satisfy`, and none with a name or a short name of its own. What it stands for goes
+  before what it redefines. Its name is the last one written, as `effectiveName` has it for `:>>`:
+  through an alias SysML would say the name behind it. Such a usage is never found by a name of its
+  own header, else `require mass;` would find itself where an import or a header leads back to its
+  owner: the search goes on to the next one of that name (`Resolver.member` with `except`, an answer
+  kept apart). A search that passed over all usages whose own names are being looked for, as a reader
+  that knows no name before it has found one, would have answers that hold for a moment only, and
+  looked for them again without end in a ring of headers. A box keeps the name it had on its card. A line whose
+  name finds one that is no box goes on to the box it stands for (`resolveTo`: `:> mass` beside
+  `require mass;` runs to the requirement), and an edit writes a name anew only where it finds neither
+  (`exportNames.ts`). Read with it, 22 names of the 310 files find what they did not, none finds
+  nothing that found something, 3 lines came and 5 run to the perform nearby and not to the action or
+  the part around it (2026-12-24).
 - **Everything else is kept as its text, untouched** (`SysmlTextElement.text`, from its first token to
   its last): on its owner's `sysml.unmapped`, in the order of the text (an action, an import, a
   comment, a second doc, a dependency to a name not in the file), or at the top of the file on the

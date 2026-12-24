@@ -160,12 +160,41 @@ impl Element {
         Some(last)
     }
 
-    fn is_named(&self, name: &str) -> bool {
-        self.effective_name() == Some(name) || self.short_name.as_deref() == Some(name)
+    /// `calledName`: the name SysML finds it by, its own, or, where it has none, that of what it
+    /// stands for (`perform Tasks::steer;`), else its effective name.
+    pub fn called_name(&self) -> Option<&str> {
+        let last = self.stands_by().and_then(|one| one.path.last()?.last());
+        last.map_or_else(|| self.effective_name(), |last| Some(last))
+    }
+
+    /// `standsBy`: the name it is written with in place of one of its own, which it is called by:
+    /// that of a perform and its kinds, a variant, a requirement's constraint, a view's rendering.
+    fn stands_by(&self) -> Option<&Reference> {
+        let member = self.membership.as_deref();
+        let stands = STANDING_FOR.contains(&self.metaclass)
+            || self.category == "usage"
+                && member.is_some_and(|member| MEMBERS_STANDING_FOR.contains(&member));
+        if !stands || self.name.is_some() || self.short_name.is_some() {
+            return None;
+        }
+        self.reference("referenceSubsetting")
+    }
+
+    fn is_called(&self, name: &str) -> bool {
+        self.called_name() == Some(name) || self.short_name.as_deref() == Some(name)
     }
 }
 
 const VISIBILITIES: &[&str] = &["public", "private", "protected"];
+/// `STANDING_FOR` and `MEMBERS_STANDING_FOR`: the usages, and the members by their keyword, that are
+/// called as what they refer to where they have no name of their own.
+const STANDING_FOR: &[&str] = &[
+    "PerformActionUsage",
+    "ExhibitStateUsage",
+    "IncludeUseCaseUsage",
+];
+const MEMBERS_STANDING_FOR: &[&str] =
+    &["variant", "require", "assume", "frame", "verify", "render"];
 const MEMBERSHIPS: &[&str] = &[
     "member",
     "variant",
@@ -651,6 +680,9 @@ enum Found {
     Answer(Option<ElementId>),
 }
 
+/// A name asked for: of a namespace, and the element it must not find, where it would.
+type Asked = (Option<ElementId>, String, Option<ElementId>);
+
 /// How many names may be looked up for each other: the reference goes on to the end of its stack.
 const DEEPEST_NAME: usize = 200;
 
@@ -661,7 +693,7 @@ pub struct Document {
     pub elements: Vec<ElementId>,
     /// `all()`: every element, in the order of the text.
     pub all: Vec<Element>,
-    by_name: RefCell<HashMap<(Option<ElementId>, String), Found>>,
+    by_name: RefCell<HashMap<Asked, Found>>,
     standing: Cell<usize>,
     too_deep: Cell<bool>,
     about: OnceCell<HashMap<ElementId, Vec<ElementId>>>,
@@ -744,6 +776,46 @@ impl Document {
         self.steps(reference).last().copied().flatten()
     }
 
+    /// `resolveTo`: what a name finds of the elements `is_wanted` says, the boxes of a drawing: the
+    /// element itself, else the one it stands for in the text, however far on.
+    pub(super) fn resolve_to(
+        &self,
+        reference: &Reference,
+        is_wanted: &dyn Fn(ElementId) -> bool,
+    ) -> Option<ElementId> {
+        self.standing_for(self.resolve(reference)?, is_wanted)
+    }
+
+    /// `standingFor`: the element, or the one it stands for that is wanted.
+    fn standing_for(
+        &self,
+        element: ElementId,
+        is_wanted: &dyn Fn(ElementId) -> bool,
+    ) -> Option<ElementId> {
+        let mut seen = HashSet::new();
+        let mut at = element;
+        while seen.insert(at) {
+            if is_wanted(at) {
+                return Some(at);
+            }
+            at = self.resolve(self.all[at].stands_by()?)?;
+        }
+        None
+    }
+
+    /// `stepsTo`: `resolveSteps`, the first step the wanted one it stands for.
+    pub(super) fn steps_to(
+        &self,
+        reference: &Reference,
+        is_wanted: &dyn Fn(ElementId) -> bool,
+    ) -> Vec<Option<ElementId>> {
+        let mut steps = self.steps(reference);
+        if let Some(first) = steps[0] {
+            steps[0] = self.standing_for(first, is_wanted).or(steps[0]);
+        }
+        steps
+    }
+
     /// `apart`: names asked for apart: what a name in a ring finds may depend on what was asked
     /// before, and what is asked here changes no answer of the document.
     pub(super) fn apart<T>(&self, ask: impl FnOnce() -> T) -> T {
@@ -779,28 +851,36 @@ impl Document {
         global: bool,
         exclude: Option<ElementId>,
     ) -> Vec<Option<ElementId>> {
+        // One of no name of its own is called as what it refers to, so it is not found by its own
+        // names anywhere: `require mass;` not where an import or a header leads back to it.
+        let except = exclude.filter(|id| self.all[*id].name.is_none());
         let first = path.first().map_or(&[][..], Vec::as_slice);
         let mut current = first.split_first().and_then(|(first, rest)| {
             let found = if global {
-                self.member(None, first)
+                self.found(None, first, except)
             } else {
-                self.outward(scope, first, exclude)
+                self.outward(scope, first, exclude, except)
             };
-            self.inside(found, rest)
+            self.inside(found, rest, except)
         });
         let mut steps = vec![current];
         for names in path.iter().skip(1) {
-            current = current.and_then(|at| self.inside(Some(at), names));
+            current = current.and_then(|at| self.inside(Some(at), names, except));
             steps.push(current);
         }
         steps
     }
 
     /// The rest of a qualified name, each a member of the one before.
-    fn inside(&self, from: Option<ElementId>, names: &[String]) -> Option<ElementId> {
+    fn inside(
+        &self,
+        from: Option<ElementId>,
+        names: &[String],
+        except: Option<ElementId>,
+    ) -> Option<ElementId> {
         let mut current = from?;
         for name in names {
-            current = self.member(Some(current), name)?;
+            current = self.found(Some(current), name, except)?;
         }
         Some(current)
     }
@@ -810,13 +890,14 @@ impl Document {
         scope: Option<ElementId>,
         name: &str,
         exclude: Option<ElementId>,
+        except: Option<ElementId>,
     ) -> Option<ElementId> {
         // The namespace that owns `exclude` is searched without it, and without what is kept.
         let in_scope = |namespace: Option<ElementId>| match exclude {
             Some(one) if self.all[one].owner == namespace => {
-                self.find_member(namespace, name, exclude)
+                self.find_member(namespace, name, exclude, except)
             }
-            _ => self.member(namespace, name),
+            _ => self.found(namespace, name, except),
         };
         let mut current = scope;
         while let Some(at) = current {
@@ -830,7 +911,31 @@ impl Document {
 
     /// `member`: a member of a namespace (the top of the text for none) by name.
     pub(super) fn member(&self, namespace: Option<ElementId>, name: &str) -> Option<ElementId> {
-        let key = (namespace, name.to_string());
+        self.found(namespace, name, None)
+    }
+
+    /// `member`; the next one where it is `except`.
+    fn found(
+        &self,
+        namespace: Option<ElementId>,
+        name: &str,
+        except: Option<ElementId>,
+    ) -> Option<ElementId> {
+        let found = self.kept(namespace, name, None);
+        if found.is_none() || found != except {
+            return found;
+        }
+        self.kept(namespace, name, except)
+    }
+
+    /// `kept`: the answer to a name, looked for once; none while it is looked for.
+    fn kept(
+        &self,
+        namespace: Option<ElementId>,
+        name: &str,
+        except: Option<ElementId>,
+    ) -> Option<ElementId> {
+        let key = (namespace, name.to_string(), except);
         match self.by_name.borrow().get(&key) {
             Some(Found::Pending) => return None,
             Some(Found::Answer(found)) => return *found,
@@ -839,7 +944,7 @@ impl Document {
         self.by_name
             .borrow_mut()
             .insert(key.clone(), Found::Pending);
-        let found = self.find_member(namespace, name, None);
+        let found = self.find_member(namespace, name, except, except);
         self.by_name.borrow_mut().insert(key, Found::Answer(found));
         found
     }
@@ -850,6 +955,7 @@ impl Document {
         namespace: Option<ElementId>,
         name: &str,
         exclude: Option<ElementId>,
+        except: Option<ElementId>,
     ) -> Option<ElementId> {
         let standing = self.standing.get();
         if standing >= DEEPEST_NAME {
@@ -857,17 +963,19 @@ impl Document {
             return None;
         }
         self.standing.set(standing + 1);
-        let found = self.look_for(namespace, name, exclude);
+        let found = self.look_for(namespace, name, exclude, except);
         self.standing.set(standing);
         found
     }
 
-    /// A member by name: owned, aliased, inherited or imported.
+    /// A member by name: owned, aliased, inherited or imported. `exclude`: not among the
+    /// namespace's own; `except`: by no way at all.
     fn look_for(
         &self,
         namespace: Option<ElementId>,
         name: &str,
         exclude: Option<ElementId>,
+        except: Option<ElementId>,
     ) -> Option<ElementId> {
         let members = self.members(namespace);
         for id in members.iter().copied().filter(|id| Some(*id) != exclude) {
@@ -878,11 +986,12 @@ impl Document {
                 {
                     return member
                         .reference("alias")
-                        .and_then(|target| self.path(namespace, target));
+                        .and_then(|target| self.path(namespace, target))
+                        .filter(|found| Some(*found) != except);
                 }
                 continue;
             }
-            if !is_membership(member.metaclass) && member.is_named(name) {
+            if !is_membership(member.metaclass) && member.is_called(name) {
                 return Some(id);
             }
         }
@@ -892,7 +1001,7 @@ impl Document {
                 let Some(general) = general else {
                     continue;
                 };
-                if let Some(found) = self.member(Some(general), name) {
+                if let Some(found) = self.found(Some(general), name, except) {
                     return Some(found);
                 }
             }
@@ -900,7 +1009,7 @@ impl Document {
         members
             .iter()
             .filter(|id| matches!(self.all[**id].metaclass, "Import" | "Expose"))
-            .find_map(|id| self.imported(namespace, *id, name))
+            .find_map(|id| self.imported(namespace, *id, name, except))
     }
 
     fn imported(
@@ -908,20 +1017,21 @@ impl Document {
         namespace: Option<ElementId>,
         element: ElementId,
         name: &str,
+        except: Option<ElementId>,
     ) -> Option<ElementId> {
         let element = &self.all[element];
         let target = element.reference("import")?;
         let info = element.import.as_ref()?;
         let imported = self.path(namespace, target)?;
         if !info.namespace {
-            if self.all[imported].is_named(name) {
+            if Some(imported) != except && self.all[imported].is_called(name) {
                 return Some(imported);
             }
-        } else if let Some(found) = self.member(Some(imported), name) {
+        } else if let Some(found) = self.found(Some(imported), name, except) {
             return Some(found);
         }
         if info.recursive {
-            self.deep(imported, name, &mut HashSet::new())
+            self.deep(imported, name, &mut HashSet::new(), except)
         } else {
             None
         }
@@ -933,15 +1043,18 @@ impl Document {
         namespace: ElementId,
         name: &str,
         seen: &mut HashSet<ElementId>,
+        except: Option<ElementId>,
     ) -> Option<ElementId> {
         if !seen.insert(namespace) {
             return None;
         }
         let members = &self.all[namespace].members;
-        let named = members.iter().find(|id| self.all[**id].is_named(name));
-        named
-            .copied()
-            .or_else(|| members.iter().find_map(|id| self.deep(*id, name, seen)))
+        let named =
+            (members.iter()).find(|id| Some(**id) != except && self.all[**id].is_called(name));
+        named.copied().or_else(|| {
+            let mut members = members.iter();
+            members.find_map(|id| self.deep(*id, name, seen, except))
+        })
     }
 
     // ---- What the checks compare.
@@ -994,6 +1107,7 @@ impl Document {
                 "name": element.name,
                 "shortName": element.short_name,
                 "effectiveName": element.effective_name(),
+                "calledName": element.called_name(),
                 "nameSpan": element.name_token.map(|at| span(self.tree.span(Child::Token(at)))),
                 "qualifiedName": element.qualified_name,
                 "span": span(self.span_of(id)),

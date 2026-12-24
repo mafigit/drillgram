@@ -306,7 +306,9 @@ impl Reading {
         {
             return self.implied(owner, which);
         }
-        let target = self.document.resolve(reference)?;
+        let is_box = |one: ElementId| self.id_of(one).is_some();
+        let target = (self.document.resolve_to(reference, &is_box))
+            .or_else(|| self.document.resolve(reference))?;
         self.behaviour_box(target, owner)
     }
 

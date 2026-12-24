@@ -177,6 +177,11 @@ export interface SysmlTextElement {
   readonly shortName?: string
   /** The name it is found by: its own, or, for `:>> mass` without a name, the name of what it redefines. */
   readonly effectiveName?: string
+  /**
+   * The name SysML finds it by (`namingFeature` in SysML 2.0, 8.3): its own, or, where it has none,
+   * that of what it stands for (`perform Tasks::steer;`, `variant steer;`), else its effective name.
+   */
+  readonly calledName?: string
   /** The span of the name's token, for a rename. */
   readonly nameSpan?: SysmlSpan
   /** The names from the top of the file down to it, joined by `::`; absent when it or one around it has no name. */
@@ -207,6 +212,9 @@ export interface SysmlTextElement {
 
 const DIRECTIONS = new Set(['in', 'out', 'inout'])
 const VISIBILITIES = new Set(['public', 'private', 'protected'])
+/** The usages, and the members by their keyword, that are called as what they refer to where they have no name of their own (SysML 2.0, 8.3.6.4, 8.3.17, 8.3.20.4, 8.3.26.6). */
+const STANDING_FOR = new Set(['PerformActionUsage', 'ExhibitStateUsage', 'IncludeUseCaseUsage'])
+const MEMBERS_STANDING_FOR = new Set(['variant', 'require', 'assume', 'frame', 'verify', 'render'])
 const MEMBERSHIPS = new Set(['member', 'variant', 'return', 'subject', 'actor', 'stakeholder', 'objective', 'require', 'assume', 'frame', 'verify', 'render', 'entry', 'do', 'exit'])
 const PREFIX_WORDS = new Set([
   ...VISIBILITIES, ...MEMBERSHIPS, 'then', 'abstract', 'variation', 'individual', 'derived', 'constant', 'ref', 'end', 'snapshot', 'timeslice', 'in', 'out', 'inout', 'standard', 'library',
@@ -349,6 +357,17 @@ class Element implements SysmlTextElement {
     const redefined = this.references.find((reference) => reference.role === 'redefinition')
     const last = redefined?.path[redefined.path.length - 1]
     return last?.[last.length - 1]
+  }
+
+  get calledName(): string | undefined {
+    return this.standsBy?.path.at(-1)?.at(-1) ?? this.effectiveName
+  }
+
+  /** The name it is written with in place of one of its own, which it is called by: that of a perform and its kinds, a variant, a requirement's constraint, a view's rendering; not of an event, an assert or a satisfy. */
+  get standsBy(): SysmlTextReference | undefined {
+    if (this.name !== undefined || this.shortName !== undefined) return undefined
+    if (!STANDING_FOR.has(this.metaclass) && !(this.category === 'usage' && this.membership !== undefined && MEMBERS_STANDING_FOR.has(this.membership))) return undefined
+    return this.references.find((reference) => reference.role === 'referenceSubsetting')
   }
 
   private readHeader(): void {
@@ -601,6 +620,33 @@ export class SysmlTextDocument {
     return this.resolver.resolve(reference)
   }
 
+  /**
+   * What a name finds of the elements `isWanted` says, the boxes of a drawing: the element itself,
+   * else, where it is none, the one it stands for in the text, however far on (`require mass;` in
+   * the requirement the name is written in, for the requirement `mass`). Undefined where none is.
+   */
+  resolveTo(reference: SysmlTextReference, isWanted: (element: SysmlTextElement) => boolean): SysmlTextElement | undefined {
+    return this.standingFor(this.resolve(reference), isWanted)
+  }
+
+  /** `resolveSteps`, the first step the wanted one it stands for: the chain goes on from there alike. */
+  stepsTo(reference: SysmlTextReference, isWanted: (element: SysmlTextElement) => boolean): (SysmlTextElement | undefined)[] {
+    const [first, ...rest] = this.resolveSteps(reference)
+    return [this.standingFor(first, isWanted) ?? first, ...rest]
+  }
+
+  /** The element, or the one it stands for that is wanted (`resolveTo`). */
+  standingFor(element: SysmlTextElement | undefined, isWanted: (element: SysmlTextElement) => boolean): SysmlTextElement | undefined {
+    const seen = new Set<SysmlTextElement>()
+    for (let at = element; at !== undefined && !seen.has(at); ) {
+      if (isWanted(at)) return at
+      seen.add(at)
+      const stands = (at as Element).standsBy
+      at = stands === undefined ? undefined : this.resolve(stands)
+    }
+    return undefined
+  }
+
   /** Its names asked for apart: what a name in a ring finds may depend on what was asked before, and what is asked here changes no answer of the document. */
   apart(): SysmlResolution {
     const resolver = new Resolver(this.elements as Element[])
@@ -626,7 +672,7 @@ export class SysmlTextDocument {
   nameFrom(reference: SysmlTextReference, target: SysmlTextElement, options: { qualified?: boolean; short?: boolean } = {}): { names: string[]; global: boolean } | undefined {
     const names: string[] = []
     for (let at: SysmlTextElement | undefined = target; at !== undefined; at = at.owner) {
-      const name = at === target && options.short && at.shortName !== undefined ? at.shortName : (at.effectiveName ?? at.shortName)
+      const name = at === target && options.short && at.shortName !== undefined ? at.shortName : (at.calledName ?? at.shortName)
       if (name === undefined) return undefined
       names.unshift(name)
     }
@@ -646,7 +692,7 @@ export class SysmlTextDocument {
    * Undefined when no such way finds it.
    */
   featurePath(from: SysmlTextElement, target: SysmlTextElement, depth = 3): string[] | undefined {
-    const name = target.effectiveName
+    const name = target.calledName
     if (name === undefined) return undefined
     const seen = new Set<SysmlTextElement>([from])
     let level: { at: SysmlTextElement; path: string[] }[] = [{ at: from, path: [] }]
@@ -656,9 +702,9 @@ export class SysmlTextDocument {
       const next: { at: SysmlTextElement; path: string[] }[] = []
       for (const { at, path } of level) {
         for (const feature of this.features(at)) {
-          if (seen.has(feature) || feature.effectiveName === undefined || this.resolver.member(at as Element, feature.effectiveName) !== feature) continue
+          if (seen.has(feature) || feature.calledName === undefined || this.resolver.member(at as Element, feature.calledName) !== feature) continue
           seen.add(feature)
-          next.push({ at: feature, path: [...path, feature.effectiveName] })
+          next.push({ at: feature, path: [...path, feature.calledName] })
         }
       }
       level = next
@@ -726,13 +772,16 @@ class Resolver {
 
   /** Each step of a chain: the first from the scope, each next one among the members of the one before, inherited ones too. */
   private pathSteps(scope: Element | undefined, path: string[][], global: boolean, exclude?: Element): (Element | undefined)[] {
+    // One of no name of its own is called as what it refers to, so it is not found by its own names
+    // anywhere: `require mass;` not where an import or a header leads back to where it stands.
+    const except = exclude?.name === undefined ? exclude : undefined
     let current = this.qualified(scope, path[0] ?? [], global, false, exclude)
     const steps = [current]
     for (let i = 1; i < path.length; i++) {
       const [first, ...rest] = path[i]!
       if (current !== undefined && first !== undefined) {
-        current = this.member(current, first)
-        if (current !== undefined && rest.length > 0) current = this.qualified(current, rest, false, true)
+        current = this.member(current, first, except)
+        if (current !== undefined && rest.length > 0) current = this.qualified(current, rest, false, true, exclude)
       } else current = undefined
       steps.push(current)
     }
@@ -743,18 +792,20 @@ class Resolver {
   qualified(scope: Element | undefined, names: string[], global: boolean, inside = false, exclude?: Element): Element | undefined {
     const [first, ...rest] = names
     if (first === undefined) return undefined
-    let current = inside ? this.member(scope, first) : global ? this.member(undefined, first) : this.outward(scope, first, exclude)
+    const except = exclude?.name === undefined ? exclude : undefined
+    let current = inside ? this.member(scope, first, except) : global ? this.member(undefined, first, except) : this.outward(scope, first, exclude)
     for (const name of rest) {
       if (current === undefined) return undefined
-      current = this.member(current, name)
+      current = this.member(current, name, except)
     }
     return current
   }
 
   private outward(scope: Element | undefined, name: string, exclude?: Element): Element | undefined {
+    const except = exclude?.name === undefined ? exclude : undefined
     // The namespace that owns `exclude` is searched without it, and without the cache.
     const inScope = (namespace: Element | undefined) =>
-      exclude !== undefined && exclude.owner === namespace ? this.findMember(namespace, name, exclude) : this.member(namespace, name)
+      exclude !== undefined && exclude.owner === namespace ? this.findMember(namespace, name, exclude, except) : this.member(namespace, name, except)
     for (let current = scope; current !== undefined; current = current.owner) {
       const found = inScope(current)
       if (found !== undefined) return found
@@ -762,73 +813,81 @@ class Resolver {
     return inScope(undefined)
   }
 
-  /** A member of a namespace (the top of the file for undefined) by name: owned, aliased, inherited or imported. */
-  member(namespace: Element | undefined, name: string): Element | undefined {
-    const key = `${namespace?.index ?? -1}\u0000${name}`
+  /** A member of a namespace (the top of the file for undefined) by name: owned, aliased, inherited or imported; `except`: the next one where it is that. */
+  member(namespace: Element | undefined, name: string, except?: Element): Element | undefined {
+    const found = this.kept(`${namespace?.index ?? -1}\u0000${name}`, () => this.findMember(namespace, name))
+    if (found === undefined || found !== except) return found
+    return this.kept(`${namespace?.index ?? -1}\u0000${name}\u0000${except.index}`, () => this.findMember(namespace, name, except, except))
+  }
+
+  /** The answer to a name, looked for once; none while it is looked for. */
+  private kept(key: string, find: () => Element | undefined): Element | undefined {
     const cached = this.cache.get(key)
     if (cached === PENDING) return undefined
     if (cached !== undefined || this.cache.has(key)) return cached
     this.cache.set(key, PENDING)
-    const found = this.findMember(namespace, name)
+    const found = find()
     this.cache.set(key, found)
     return found
   }
 
-  private findMember(namespace: Element | undefined, name: string, exclude?: Element): Element | undefined {
+  /** `exclude`: not among the namespace's own members; `except`: by no way at all. */
+  private findMember(namespace: Element | undefined, name: string, exclude?: Element, except?: Element): Element | undefined {
     const members = namespace === undefined ? this.top : namespace.members
     for (const member of members) {
       if (member === exclude) continue
       if (member.metaclass === 'Alias') {
         if (member.name === name || member.shortName === name) {
           const target = member.references.find((reference) => reference.role === 'alias')
-          return target === undefined ? undefined : this.path(namespace, target.path, target.global)
+          const found = target === undefined ? undefined : this.path(namespace, target.path, target.global)
+          return found === except ? undefined : found
         }
         continue
       }
       if (MEMBERSHIP_KINDS.has(member.metaclass)) continue
-      if (member.effectiveName === name || member.shortName === name) return member
+      if (member.calledName === name || member.shortName === name) return member
     }
     if (namespace !== undefined) {
       for (const reference of namespace.references) {
         if (!SYSML_INHERITING.has(reference.role)) continue
         const general = this.resolve(reference)
         if (general === undefined || general === namespace) continue
-        const found = this.member(general, name)
+        const found = this.member(general, name, except)
         if (found !== undefined) return found
       }
     }
     for (const member of members) {
       if (member.metaclass !== 'Import' && member.metaclass !== 'Expose') continue
-      const found = this.imported(namespace, member, name)
+      const found = this.imported(namespace, member, name, except)
       if (found !== undefined) return found
     }
     return undefined
   }
 
-  private imported(namespace: Element | undefined, element: Element, name: string): Element | undefined {
+  private imported(namespace: Element | undefined, element: Element, name: string, except?: Element): Element | undefined {
     const target = element.references.find((reference) => reference.role === 'import')
     const info = element.import
     if (target === undefined || info === undefined) return undefined
     const imported = this.path(namespace, target.path, target.global)
     if (imported === undefined) return undefined
     if (!info.namespace) {
-      if (imported.effectiveName === name || imported.shortName === name) return imported
-      return info.recursive ? this.deep(imported, name, new Set()) : undefined
+      if (imported !== except && (imported.calledName === name || imported.shortName === name)) return imported
+      return info.recursive ? this.deep(imported, name, new Set(), except) : undefined
     }
-    const found = this.member(imported, name)
+    const found = this.member(imported, name, except)
     if (found !== undefined || !info.recursive) return found
-    return this.deep(imported, name, new Set())
+    return this.deep(imported, name, new Set(), except)
   }
 
   /** `::**`: a member of any namespace inside, depth first. */
-  private deep(namespace: Element, name: string, seen: Set<Element>): Element | undefined {
+  private deep(namespace: Element, name: string, seen: Set<Element>, except?: Element): Element | undefined {
     if (seen.has(namespace)) return undefined
     seen.add(namespace)
     for (const member of namespace.members) {
-      if (member.effectiveName === name || member.shortName === name) return member
+      if (member !== except && (member.calledName === name || member.shortName === name)) return member
     }
     for (const member of namespace.members) {
-      const found = this.deep(member, name, seen)
+      const found = this.deep(member, name, seen, except)
       if (found !== undefined) return found
     }
     return undefined

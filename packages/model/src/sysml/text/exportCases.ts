@@ -121,7 +121,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
  */
 export function editCaseStatements(edit: RequirementEdit, sequences: SysmlSequenceWritten[]): void {
   const { document, editor, tree, lines } = edit
-  const box = (reference: SysmlTextReference) => edit.boxNow(document.resolve(reference))
+  const box = (reference: SysmlTextReference) => edit.boxNow(document.resolveTo(reference, (one) => edit.boxNow(one) !== undefined))
   const inBox = (element: SysmlTextElement) => element.owner === undefined || edit.isBoxText(element.owner)
 
   // Objectives: written anew where one changed.
@@ -178,7 +178,7 @@ export function editCaseStatements(edit: RequirementEdit, sequences: SysmlSequen
   type Read = { element: SysmlTextElement; from: string | null | undefined; to: string | null | undefined; text: string; events: SysmlMessageEvents | undefined }
   const read = new Map<SysmlTreeNode | undefined, Read[]>()
   const owners = new Map<SysmlTreeNode | undefined, SysmlTextElement | undefined>()
-  const resolve = (reference: SysmlTextReference) => document.resolve(reference)
+  const resolve = (reference: SysmlTextReference) => document.resolveTo(reference, edit.isBoxText) ?? document.resolve(reference)
   const isMessage = (one: SysmlTextElement) => sysmlMessage(one, resolve, edit.isBoxText, document.elements) !== undefined
   const successions = new Map<SysmlTextElement | undefined, { element: SysmlTextElement; first: SysmlTextElement; then: SysmlTextElement }[]>()
   for (const element of document.all()) {

@@ -39,7 +39,7 @@ function plainHeader(element: SysmlTextElement): boolean {
 
 /** The box an end runs to: the innermost box of its chain, and the chain as written when it goes on past that box. */
 function endOf(document: SysmlTextDocument, reference: SysmlTextReference, boxOf: SysmlBoxOf): { box: string; chain?: string } | undefined {
-  const steps = document.resolveSteps(reference)
+  const steps = document.stepsTo(reference, (one) => boxOf(one) !== undefined)
   for (let at = steps.length - 1; at >= 0; at--) {
     const step = steps[at]
     const box = step === undefined ? undefined : boxOf(step)

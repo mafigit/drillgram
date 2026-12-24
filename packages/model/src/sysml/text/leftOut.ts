@@ -82,8 +82,8 @@ function unresolvedAbove(document: SysmlTextDocument, names: SysmlResolution, re
       if (seen.has(namespace)) continue
       seen.add(namespace)
       const members = namespace?.members ?? document.elements
-      // A name the text has and the reading does not find, and an alias of what is not in the text, count as outside.
-      if (members.some((member) => (member.metaclass === 'Alias' ? member.name === name || member.shortName === name : member !== reference.owner && isCalledAs(member, name)))) isOutside = true
+      // An alias of that name is one of what is not in the text.
+      if (members.some((member) => member.metaclass === 'Alias' && (member.name === name || member.shortName === name))) isOutside = true
       for (const general of namespace?.references ?? []) {
         if (!SYSML_INHERITING.has(general.role) || general === reference) continue
         const found = names.resolve(general)
@@ -115,9 +115,4 @@ function unresolvedAbove(document: SysmlTextDocument, names: SysmlResolution, re
     found = names.member(found, name)
   }
   return isOutside ? 'outside' : unresolved
-}
-
-/** Whether an element of no name of its own is called so by what it names (`perform steer;`, `variant steer;`), which the reading does not say of it. */
-function isCalledAs(element: SysmlTextElement, name: string): boolean {
-  return element.effectiveName === undefined && element.references.some((one) => one.role === 'referenceSubsetting' && one.path.at(-1)?.at(-1) === name)
 }

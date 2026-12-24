@@ -10,7 +10,7 @@ use indexmap::IndexSet;
 
 use crate::js;
 use crate::sysml::sysml_name;
-use crate::sysml_text::document::{Document, Element, ElementId, Reference, inherits};
+use crate::sysml_text::document::{Document, ElementId, Reference, inherits};
 
 /// `TOLD`: how many headers' lines left out are told one by one.
 const TOLD: usize = 5;
@@ -207,7 +207,7 @@ impl Look<'_> {
             }
             let members = self.document.members(namespace).iter().copied();
             for id in members.clone() {
-                if self.may_be_called(id, name) {
+                if self.is_alias(id, name) {
                     self.outside = true;
                 }
             }
@@ -236,24 +236,10 @@ impl Look<'_> {
         }
     }
 
-    /// Whether a member is called so without the reading saying it: `perform steer;` is called as
-    /// what it performs; an alias of that name leads out of the text.
-    fn may_be_called(&self, id: ElementId, name: &str) -> bool {
+    /// Whether a member is an alias of that name, of what is not in the text.
+    fn is_alias(&self, id: ElementId, name: &str) -> bool {
         let member = self.document.element(id);
-        if member.metaclass == "Alias" {
-            return member.name.as_deref() == Some(name)
-                || member.short_name.as_deref() == Some(name);
-        }
-        id != self.place.0 && is_called_as(member, name)
+        member.metaclass == "Alias"
+            && [&member.name, &member.short_name].contains(&&Some(name.to_string()))
     }
-}
-
-/// `isCalledAs`: whether an element of no name of its own is called so by what it names.
-fn is_called_as(element: &Element, name: &str) -> bool {
-    let mut names = element.references.iter();
-    element.effective_name().is_none()
-        && names.any(|one| {
-            let last = one.path.last().and_then(|step| step.last());
-            one.role == "referenceSubsetting" && last.is_some_and(|last| last == name)
-        })
 }

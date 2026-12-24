@@ -217,7 +217,8 @@ export class SysmlBehaviourReader {
   private endOf(reference: SysmlTextReference | undefined, owner: SysmlTextElement, implied?: 'start' | 'done'): string | undefined {
     if (reference === undefined) return undefined
     if (implied !== undefined && this.isLibrary(reference, implied)) return this.implied(owner, implied)
-    const target = this.host.document.resolve(reference)
+    const { document, idOf } = this.host
+    const target = document.resolveTo(reference, (one) => idOf(one) !== undefined) ?? document.resolve(reference)
     return target === undefined ? undefined : this.boxOf(target, owner)
   }
 

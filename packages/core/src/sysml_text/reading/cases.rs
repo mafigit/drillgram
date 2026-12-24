@@ -226,7 +226,7 @@ pub fn message(document: &Document, id: ElementId, is_box: IsBox) -> Option<Mess
                 && boxes_named(document, here, name_of(lifeline), is_box) == 1)
     };
     let lifeline = |reference: &Reference| -> Option<(ElementId, Option<String>)> {
-        let mut found = document.resolve(reference)?;
+        let mut found = found(document, reference, is_box)?;
         let mut event: Vec<&str> = Vec::new();
         while document.element(found).metaclass == "EventOccurrenceUsage" && !is_box(found) {
             event.insert(0, document.element(found).name.as_deref()?);
@@ -353,6 +353,11 @@ fn event_lifeline(
     }
 }
 
+/// What a name of a sequence finds: a box, itself or by what stands for it, else what it finds.
+fn found(document: &Document, reference: &Reference, is_box: IsBox) -> Option<ElementId> {
+    (document.resolve_to(reference, is_box)).or_else(|| document.resolve(reference))
+}
+
 /// `messageSuccession`: `first pong then ping;` between two messages of one owner, and no more.
 pub fn succession(
     document: &Document,
@@ -375,7 +380,7 @@ pub fn succession(
     {
         return None;
     }
-    let ends = [0, 1].map(|at| document.resolve(&element.references[at]));
+    let ends = [0, 1].map(|at| found(document, &element.references[at], is_box));
     let [Some(first), Some(then)] = ends else {
         return None;
     };

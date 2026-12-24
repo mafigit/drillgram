@@ -318,9 +318,10 @@ impl Reading {
         self.ids.get(&id).cloned()
     }
 
-    /// `boxOf`: the box a name of the text points to.
+    /// `boxOf`: the box a name of the text points to: what it finds, or the box that stands for.
     fn box_of(&self, reference: &Reference) -> Option<String> {
-        self.id_of(self.document.resolve(reference)?)
+        let is_box = |one: ElementId| self.ids.contains_key(&one);
+        self.id_of(self.document.resolve_to(reference, &is_box)?)
     }
 
     /// `metaclassOf`: what an element is as a box; none for no box.
@@ -726,11 +727,10 @@ impl Reading {
                 "redefinition" => "Redefinition",
                 _ => continue,
             };
-            let target = document.resolve(reference);
-            if let Some(to) = target.and_then(|target| self.id_of(target)) {
+            if let Some(to) = self.box_of(reference) {
                 let sysml = json!({ "metaclass": metaclass });
                 self.lines.push(Line::of(from.to_string(), to, sysml));
-            } else if target.is_none() {
+            } else if document.resolve(reference).is_none() {
                 self.lost.push(Lost {
                     reference: (id, place),
                     on: self.called[&id].clone(),

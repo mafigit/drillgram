@@ -28,7 +28,7 @@ fn end_of(
     reference: &Reference,
     id_of: IdOf,
 ) -> Option<(String, Option<String>)> {
-    let steps = document.steps(reference);
+    let steps = document.steps_to(reference, &|one| id_of(one).is_some());
     let found = steps.iter().enumerate().rev();
     let (at, id) = found
         .filter_map(|(at, step)| Some((at, id_of((*step)?)?)))

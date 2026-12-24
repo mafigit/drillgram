@@ -368,7 +368,7 @@ function edited(drawn: Diagram): string {
       for (const reference of claim.text.references) {
         if (!roles.includes(reference.role)) continue
         handled.add(reference)
-        const resolved = document.resolve(reference)
+        const resolved = document.resolveTo(reference, isBoxText) ?? document.resolve(reference)
         const box = resolved === undefined ? undefined : baseIdAt.get(key(pathOf(resolved)))
         if (box === undefined) {
           names.push(renamedText(reference))
@@ -448,7 +448,7 @@ function edited(drawn: Diagram): string {
     if (element.metaclass !== 'Dependency' || isRequirementStatement(element) || (element.owner !== undefined && !isBoxText(element.owner))) continue
     const ends = (role: string) =>
       element.references.filter((reference) => reference.role === role).map((reference) => {
-        const resolved = document.resolve(reference)
+        const resolved = document.resolveTo(reference, isBoxText)
         const box = resolved === undefined ? undefined : baseIdAt.get(key(pathOf(resolved)))
         return box === undefined ? undefined : (claimOf.get(box)?.element.id ?? null)
       })

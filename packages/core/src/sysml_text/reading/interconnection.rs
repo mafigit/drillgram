@@ -326,7 +326,7 @@ fn end_box(document: &Document, reference: &Reference, id_of: IdOf) -> Option<St
     };
     let mut found = None;
     let mut before = None;
-    for step in document.steps(reference) {
+    for step in document.steps_to(reference, &|one| id_of(one).is_some()) {
         let Some((step, id)) = step.and_then(|step| Some((step, id_of(step)?))) else {
             break;
         };

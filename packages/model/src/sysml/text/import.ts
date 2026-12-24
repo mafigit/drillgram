@@ -381,10 +381,9 @@ class Reading {
               ? 'Redefinition'
               : undefined
       if (metaclass === undefined) continue
-      const target = this.document.resolve(reference)
-      const to = target === undefined ? undefined : this.ids.get(target)
+      const to = this.boxOf(reference)
       if (to !== undefined) this.relationships.push({ from: this.ids.get(element)!, to, sysml: { metaclass } })
-      else if (target === undefined) this.lost.push({ reference, on: this.called.get(element)! })
+      else if (this.document.resolve(reference) === undefined) this.lost.push({ reference, on: this.called.get(element)! })
     }
   }
 
@@ -397,10 +396,7 @@ class Reading {
 
   /** A statement of requirements (SysML 5/10): a satisfy, a verify, a derivation or a refinement, read as lines where all its ends are boxes. */
   private requirementLines(element: SysmlTextElement, owner: SysmlTextElement | undefined): boolean {
-    const read = requirementLines(element, owner === undefined ? undefined : this.ids.get(owner), (reference) => {
-      const target = this.document.resolve(reference)
-      return target === undefined ? undefined : this.ids.get(target)
-    })
+    const read = requirementLines(element, owner === undefined ? undefined : this.ids.get(owner), this.boxOf)
     if (read === undefined) return false
     for (const line of read) this.relationships.push({ from: line!.from, to: line!.to, ...(line!.label !== undefined && { label: line!.label }), sysml: { metaclass: line!.metaclass, ...(line!.multiplicity !== undefined && { multiplicity: line!.multiplicity }) } })
     return true
@@ -413,9 +409,9 @@ class Reading {
     return lines !== undefined
   }
 
-  /** The box a name of the text points to, by its id; undefined when it is no box. */
+  /** The box a name of the text points to, by its id: what it finds, or the box that stands for (`resolveTo`); undefined when it is no box. */
   private readonly boxOf = (reference: SysmlTextReference): string | undefined => {
-    const target = this.document.resolve(reference)
+    const target = this.document.resolveTo(reference, (one) => this.ids.has(one))
     return target === undefined ? undefined : this.ids.get(target)
   }
 
@@ -435,8 +431,8 @@ class Reading {
       this.relationships.push({ from: include.from, to: include.to, ...(include.label !== undefined && { label: include.label }), sysml: { metaclass: 'Include' } })
       return true
     }
-    const resolve = (reference: SysmlTextReference) => this.document.resolve(reference)
     const isBox = (one: SysmlTextElement) => this.ids.has(one)
+    const resolve = (reference: SysmlTextReference) => this.document.resolveTo(reference, isBox) ?? this.document.resolve(reference)
     const succession = messageSuccession(element, resolve, (one) => sysmlMessage(one, resolve, isBox, this.document.elements) !== undefined)
     if (succession !== undefined) {
       this.successions.push(succession)
@@ -489,10 +485,7 @@ class Reading {
   /** A dependency between boxes: a line from each client to each supplier. False, and no line, when an end is no box. */
   private dependency(element: SysmlTextElement): boolean {
     const ends = (role: 'client' | 'supplier') =>
-      element.references.filter((reference) => reference.role === role).map((reference) => {
-        const target = this.document.resolve(reference)
-        return target === undefined ? undefined : this.ids.get(target)
-      })
+      element.references.filter((reference) => reference.role === role).map(this.boxOf)
     const [clients, suppliers] = [ends('client'), ends('supplier')]
     if (clients.length === 0 || suppliers.length === 0 || [...clients, ...suppliers].some((id) => id === undefined)) return false
     for (const from of clients) {

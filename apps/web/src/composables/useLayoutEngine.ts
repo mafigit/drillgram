@@ -1,6 +1,6 @@
 import { readonly, ref, shallowRef } from 'vue'
 import type { ShallowRef } from 'vue'
-import { LayoutEngineError, loadLayoutEngine } from 'tidy-layout'
+import { LayoutEngineError, drawingsOf, loadLayoutEngine } from 'tidy-layout'
 import type { ArrangeRequest, ArrangeResponse, LayoutEngine } from 'tidy-layout'
 import type { Routes } from 'tidy-layout'
 import engineUrl from 'tidy-layout/engine.wasm?url'
@@ -56,74 +56,105 @@ export function layoutEngineBytes(): ArrayBuffer | undefined {
   return bytes
 }
 
-type Answer = { id: number; answer: ArrangeResponse } | { id: number; error: string }
+/** What a worker is asked for: a whole Arrange, one of the drawings it picks from (`which`), or the pick from all of them. */
+export type ArrangeTask = { request: ArrangeRequest; which?: number; drawings?: string[] }
+type Answer = { id: number; answer: unknown } | { id: number; error: string }
 
 type ArrangeWorker = Pick<Worker, 'postMessage' | 'addEventListener' | 'terminate'>
-type Asker = { request: ArrangeRequest; signal?: AbortSignal; resolve: (answer: ArrangeResponse) => void; reject: (error: Error) => void }
+type Waiting = { task: ArrangeTask; worker?: ArrangeWorker; signal?: AbortSignal; resolve: (answer: unknown) => void; reject: (error: Error) => void }
+
+/** From how many cards on the drawings are made side by side: fewer are arranged within half a second. */
+const SIDE_BY_SIDE = 25
 
 /**
- * `arrange` asked of a worker (`workers/arrange.worker.ts`), started at the first request: each
- * request gets its own answer. The engine works a request in one go, for minutes on a large
- * diagram, and hears nothing meanwhile: a request given up (`signal`) ends the worker. What else
- * waited in it is asked again of a new one.
+ * How many workers arrange at most: one for each of the engine's three seeds, but the page keeps a
+ * core of its own. One where the browser says that there is little memory (Chromium alone says).
  */
-export function arrangeThrough(start: () => ArrangeWorker): (request: ArrangeRequest, signal?: AbortSignal) => Promise<ArrangeResponse> {
-  const waiting = new Map<number, Asker>()
+export function arrangersOn({ hardwareConcurrency, deviceMemory = Infinity }: { hardwareConcurrency: number; deviceMemory?: number }): number {
+  return deviceMemory < 4 ? 1 : Math.min(3, Math.max(1, hardwareConcurrency - 1))
+}
+
+/**
+ * `arrange` asked of workers (`workers/arrange.worker.ts`), the first started at the first request.
+ * A large diagram's drawings are made side by side in `atMost` of them, and one picks from all as
+ * the engine does in one go; the additional ones are let go once nothing waits. The engine works a
+ * task in one go, for many seconds on a large diagram, and hears nothing meanwhile: so a worker has
+ * one at a time, and a request given up (`signal`) ends those that work on it.
+ */
+export function arrangeThrough(start: () => ArrangeWorker, atMost = 1): (request: ArrangeRequest, signal?: AbortSignal) => Promise<ArrangeResponse> {
+  /** Every task not answered yet, in their order; one without a worker is still to be begun. */
+  const waiting = new Map<number, Waiting>()
   let next = 0
-  let worker: ArrangeWorker | undefined
-  const end = () => {
-    worker?.terminate()
-    worker = undefined
+  let workers: ArrangeWorker[] = []
+  const end = (ended: ArrangeWorker[]) => {
+    workers = workers.filter((worker) => !ended.includes(worker))
+    for (const worker of ended) worker.terminate()
   }
   const started = () => {
     const one = start()
+    workers.push(one)
     one.addEventListener('message', (event) => {
       const data = (event as MessageEvent<Answer>).data
       const asker = waiting.get(data.id)
       waiting.delete(data.id)
       if ('error' in data) asker?.reject(new LayoutEngineError(data.error))
       else asker?.resolve(data.answer)
+      if (waiting.size === 0) end(workers.slice(1))
+      begin()
     })
-    // One that broke may never answer again: the next request has a new one.
+    // One that broke may never answer again: the next request has new ones.
     one.addEventListener('error', () => {
-      if (worker !== one) return
-      end()
+      if (!workers.includes(one)) return
+      end(workers)
       for (const asker of waiting.values()) asker.reject(new Error('The layout worker failed'))
       waiting.clear()
     })
     return one
   }
-  const ask = (id: number, request: ArrangeRequest) => (worker ??= started()).postMessage({ id, request })
+  /** Gives what waits to the workers that have nothing to do. Only a drawing is worth one more. */
+  const begin = () => {
+    for (const [id, asker] of waiting) {
+      if (asker.worker) continue
+      const busy = new Set([...waiting.values()].map(({ worker }) => worker))
+      const free = workers.find((worker) => !busy.has(worker))
+      if (!free && workers.length >= (asker.task.which === undefined ? 1 : atMost)) continue
+      asker.worker = free ?? started()
+      asker.worker.postMessage({ id, ...asker.task })
+    }
+  }
   /** Every request given up by now, at once: those of one Arrange share a signal. */
   const giveUp = () => {
     const given = [...waiting].filter(([, asker]) => asker.signal?.aborted)
-    if (given.length === 0) return
     for (const [id, asker] of given) {
       waiting.delete(id)
       asker.reject(asker.signal!.reason as Error)
     }
-    end()
-    for (const [id, asker] of waiting) ask(id, asker.request)
+    end(workers.filter((worker) => given.some(([, asker]) => asker.worker === worker)))
+    begin()
   }
-  return (request, signal) =>
-    new Promise<ArrangeResponse>((resolve, reject) => {
+  const ask = <T>(task: ArrangeTask, signal?: AbortSignal) =>
+    new Promise<T>((resolve, reject) => {
       signal?.throwIfAborted()
-      const id = next++
-      waiting.set(id, { request, signal, resolve, reject })
+      waiting.set(next++, { task, signal, resolve: resolve as (answer: unknown) => void, reject })
       signal?.addEventListener('abort', giveUp, { once: true })
-      ask(id, request)
+      begin()
     }).finally(() => signal?.removeEventListener('abort', giveUp))
+  return async (request, signal) => {
+    if (atMost === 1 || request.cards.length < SIDE_BY_SIDE) return ask({ request }, signal)
+    const drawings = await Promise.all(Array.from({ length: drawingsOf(request) }, (_, which) => ask<string>({ request, which }, signal)))
+    return ask({ request, drawings }, signal)
+  }
 }
 
 const arrangeInWorker = arrangeThrough(() => {
   const worker = new Worker(new URL('../workers/arrange.worker.ts', import.meta.url), { type: 'module' })
   worker.postMessage({ engine: layoutEngineBytes() })
   return worker
-})
+}, arrangersOn(navigator))
 
 /**
  * Arrange a diagram without holding the page up: the engine's `arrange` takes long enough to
- * freeze it, so it runs in a worker, started at the first call. An import may ask before the
+ * freeze it, so it runs in workers, the first started at the first call. An import may ask before the
  * page has the engine: the worker is started with a copy of its file, so the request waits for
  * that, and is refused where the engine did not load. Given up with `signal`, also while it waits.
  */

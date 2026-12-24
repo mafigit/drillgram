@@ -17,7 +17,7 @@ Owner's rules for how the app behaves. They hold for every feature.
   Escape does. The work itself ends, not only the waiting for it; what it worked on is as it was,
   the button is free at once and the end is said in words. The second click of a double click
   stops nothing. An agent's call that is given up ends the work the same way. "Arrange" is the
-  example (J32): its worker is ended, `arrangeThrough` with a `signal`.
+  example (J32): its workers are ended, `arrangeThrough` with a `signal`.
 - While it works, the control says so to everyone: `aria-busy="true"` on the button and on the
   part of the page that will change.
 - A result moves into place; it does not jump. Cards glide to new places, after

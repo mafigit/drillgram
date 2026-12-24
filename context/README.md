@@ -1840,10 +1840,15 @@ Project started 2026-11-03.
   and five without its levels and rows (docs/agents/layout-engine.md). Some three times the
   work. `arrange_diagram`'s `short_paths` overrides the tick for an agent. Import keeps TALA's.
 - Stop arranging (J32, 2026-12-24): the engine takes minutes for a large diagram, so an Arrange has a
-  way out: a second press on the button or Escape. The engine works a request in one go and hears
-  nothing meanwhile, so `arrangeThrough` (`useLayoutEngine.ts`) ends its worker once a request's
-  `signal` is aborted and starts a new one with the next request; what else waited in it (an import)
-  is asked again. A worker that breaks is replaced the same way. Each is given the page's copy of the
+  way out: a second press on the button or Escape. The engine works a task in one go and hears
+  nothing meanwhile, so `arrangeThrough` (`useLayoutEngine.ts`) gives a worker one at a time, ends
+  those that work for a request once its `signal` is aborted and starts a new one with the next;
+  what else waits (an import) goes on. One that breaks ends them all, and the next request starts
+  anew. From 25 cards on the engine's three drawings (eight with short lines) are made side by side
+  by up to three workers, `draw` for each and `pick` for the best, to the same places as in one go;
+  the additional ones are let go once nothing waits. The page keeps a core of its own
+  (`arrangersOn`): with two cores, or where the browser says that there are less than 4 GB of memory,
+  one worker makes them one after the other. Each is given the page's copy of the
   engine's file, as `route.worker.ts` is, and fetches none: a request made before the page has the
   engine (an import of SysML) waits for it, and is refused where it did not load
   (`arrangeInBackground`). The signal goes through every stage (`ArrangeContext.signal`), so a stage

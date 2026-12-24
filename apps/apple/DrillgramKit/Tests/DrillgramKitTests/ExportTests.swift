@@ -86,6 +86,11 @@ import Testing
 
   static func darkest(_ image: CGImage) -> Int {
     let bytes = bitmap(image)
-    return stride(from: 0, to: bytes.count, by: 4).map { (Int(bytes[$0]) + Int(bytes[$0 + 1]) + Int(bytes[$0 + 2])) / 3 }.min() ?? 255
+    var darkest = 255
+    for at in stride(from: 0, to: bytes.count, by: 4) {
+      let red = Int(bytes[at]), green = Int(bytes[at + 1]), blue = Int(bytes[at + 2])
+      darkest = min(darkest, (red + green + blue) / 3)
+    }
+    return darkest
   }
 }

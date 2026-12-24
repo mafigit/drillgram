@@ -1858,17 +1858,22 @@ struct LineFields: View {
     let on = line.colour == colour
     // The colour the line gets on the canvas, in the theme the canvas is painted in.
     let theme = Theme.canvas(dark: scheme == .dark)
+    // Each part typed by itself: in one expression they took 0.1 s to type-check.
+    let painted: CGColor? = colour.flatMap { theme.colour(of: .line($0)) }
+    let fill: Color = painted.map { Color(cgColor: $0) } ?? Color(.secondarySystemBackground)
+    let ring: Color = on ? Color.accentColor : Color.secondary.opacity(0.4)
+    let name: String = colour.map { String($0.prefix(1)).uppercased() + String($0.dropFirst()) } ?? "No colour"
     return Button { change("set_relationship_color", ["relationship_id": line.id, "color": colour ?? NSNull()]) } label: {
       Circle()
-        .fill(colour.flatMap { theme.colour(of: .line($0)) }.map { Color(cgColor: $0) } ?? Color(.secondarySystemBackground))
-        .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
+        .fill(fill)
+        .overlay(Circle().strokeBorder(ring, lineWidth: on ? 3 : 1))
         .overlay { if colour == nil { Image(systemName: "slash.circle").foregroundStyle(.secondary).accessibilityHidden(true) } }
         .frame(width: 32, height: 32)
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(colour.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "No colour")
+    .accessibilityLabel(name)
     .accessibilityAddTraits(on ? .isSelected : [])
   }
 }
@@ -2181,17 +2186,22 @@ struct GroupForm: View {
   private func swatch(_ colour: String) -> some View {
     let on = look.colour == colour
     let theme = Theme.canvas(dark: scheme == .dark)
+    // Each part typed by itself: in one expression they took 0.2 s to type-check.
+    let painted: CGColor? = colour.isEmpty ? nil : theme.colour(of: .line(colour))
+    let fill: Color = colour.isEmpty ? Color(.secondarySystemBackground) : painted.map { Color(cgColor: $0) } ?? .clear
+    let ring: Color = on ? Color.accentColor : Color.secondary.opacity(0.4)
+    let name: String = colour.isEmpty ? "No colour" : String(colour.prefix(1)).uppercased() + String(colour.dropFirst())
     return Button { look.colour = colour } label: {
       Circle()
-        .fill(colour.isEmpty ? Color(.secondarySystemBackground) : theme.colour(of: .line(colour)).map { Color(cgColor: $0) } ?? .clear)
-        .overlay(Circle().strokeBorder(on ? Color.accentColor : Color.secondary.opacity(0.4), lineWidth: on ? 3 : 1))
+        .fill(fill)
+        .overlay(Circle().strokeBorder(ring, lineWidth: on ? 3 : 1))
         .overlay { if colour.isEmpty { Image(systemName: "slash.circle").foregroundStyle(.secondary).accessibilityHidden(true) } }
         .frame(width: 32, height: 32)
         .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(colour.isEmpty ? "No colour" : colour.prefix(1).uppercased() + colour.dropFirst())
+    .accessibilityLabel(name)
     .accessibilityAddTraits(on ? .isSelected : [])
     .accessibilityIdentifier("Frame colour: \(colour.isEmpty ? "none" : colour)")
   }

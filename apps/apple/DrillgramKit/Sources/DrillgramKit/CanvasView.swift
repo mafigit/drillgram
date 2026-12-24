@@ -1083,7 +1083,14 @@ final class MinimapView: UIView {
     let space = CGColorSpace(name: CGColorSpace.sRGB)!
     let x = a.converted(to: space, intent: .defaultIntent, options: nil)?.components ?? [0, 0, 0, 1]
     let y = b.converted(to: space, intent: .defaultIntent, options: nil)?.components ?? [1, 1, 1, 1]
-    return CGColor(colorSpace: space, components: (0..<3).map { x[$0] * part + y[$0] * (1 - part) } + [1])!
+    // A part at a time: as one expression it took 0.4 s to type-check.
+    var mixed: [CGFloat] = []
+    for channel in 0..<3 {
+      let ours: CGFloat = x[channel] * part, theirs: CGFloat = y[channel] * (1 - part)
+      mixed.append(ours + theirs)
+    }
+    mixed.append(1)
+    return CGColor(colorSpace: space, components: mixed)!
   }
 }
 #endif

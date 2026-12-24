@@ -1639,13 +1639,11 @@ fn keywords_item(said: &str, (x, y): (f64, f64), room: f64, size: f64, drawing: 
     let scale = size / UML_KEYWORDS;
     let mut said = drawing.cut(said, room / scale, Role::Keywords);
     said.room = said.room.map(|_| room);
-    let wide = drawing.width(&said.text, Role::Keywords) * scale;
+    let wide = (scale != 1.0).then(|| drawing.width(&said.text, Role::Keywords) * scale);
     let mut item = text_cut(x, y, said, size, 400.0, MUTED)
         .in_line(drawing.line(UML_KEYWORDS_LINE * scale))
         .part("keywords");
-    if scale != 1.0 {
-        item.width = Some(wide);
-    }
+    item.width = wide;
     item
 }
 

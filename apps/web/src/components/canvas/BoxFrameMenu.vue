@@ -18,7 +18,7 @@ const actions = inject(CANVAS_FRAME_ACTIONS, undefined)
       <Button
         variant="ghost"
         size="icon-xs"
-        class="nodrag nopan text-muted-foreground pointer-events-auto absolute top-3 right-3"
+        class="text-muted-foreground pointer-events-auto absolute top-3 right-3"
         aria-label="More actions"
         :title="`More actions on ${name}`"
         @click.stop

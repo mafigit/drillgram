@@ -19,7 +19,7 @@ const emit = defineEmits<{ remove: [] }>()
     type="button"
     :aria-label="`Delete the group ${name}`"
     title="Delete this frame: its cards stay"
-    class="nodrag nopan text-muted-foreground hover:bg-accent hover:text-foreground pointer-events-auto absolute top-1 right-1 grid size-[calc(25px/var(--zoom,1))] place-items-center rounded-md pointer-coarse:size-[calc(45px/var(--zoom,1))]"
+    class="text-muted-foreground hover:bg-accent hover:text-foreground pointer-events-auto absolute top-1 right-1 grid size-[calc(25px/var(--zoom,1))] place-items-center rounded-md pointer-coarse:size-[calc(45px/var(--zoom,1))]"
     :class="shown ? 'visible' : 'invisible group-focus-within/frame:visible'"
     @click.stop="emit('remove')"
     @dblclick.stop

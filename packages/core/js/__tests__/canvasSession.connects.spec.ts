@@ -1,7 +1,7 @@
 // Lines drawn from cards in seeded sessions (src/session/connect.rs, #119, lookWorld.ts): before each
 // step of them a line is drawn from a card, the hand goes here and there with it, and it is let go, or
-// its end is picked from what "Connect to…" lists. Which card takes it is held to Vue Flow with the
-// handles of ObjectNode.vue, what it makes to apps/web's session/connect.ts.
+// its end is picked from what "Connect to…" lists. Which card takes it is held to Vue Flow with a
+// handle as large as each card, what it makes to apps/web's session/connect.ts.
 import { isDeepStrictEqual } from 'node:util'
 import { expect, it } from 'vitest'
 import { ROOT_VIEW_ID, addObject, applyEvent, emptyWorkspace } from '@drillgram/model'

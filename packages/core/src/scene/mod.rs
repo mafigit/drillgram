@@ -36,8 +36,8 @@ use lines::{ViewLine, lines_of_view};
 /// The families of views the core does not draw yet: each answers "not ported" with its name.
 pub const SCENE_NOT_PORTED: &[&str] = &[];
 
-/// The room around a label's text (`PADDING` of apps/web canvas/labelSize.ts, `label-bg-padding`
-/// of ConnectionEdge.vue) and the height of its line (`LINE_HEIGHT`).
+/// The room around a label's text (`PADDING` of apps/web canvas/labelSize.ts) and
+/// the height of its line (`LINE_HEIGHT`).
 const LABEL_PAD_X: f64 = 6.0;
 const LABEL_PAD_Y: f64 = 3.0;
 const LABEL_LINE: f64 = 16.0;

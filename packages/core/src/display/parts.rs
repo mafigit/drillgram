@@ -1,6 +1,6 @@
 //! What a UML sequence diagram (J107) and a timing diagram (J115) add to the picture, as
-//! interactionDrawing.ts and timingDrawing.ts draw them after canvas/InteractionLayer.vue and
-//! canvas/TimingLayer.vue: the combined fragments, activations, crosses and event occurrences; the
+//! interactionDrawing.ts and timingDrawing.ts of apps/web's `scene/` draw them, on the canvas and
+//! in the export: the combined fragments, activations, crosses and event occurrences; the
 //! bands with their state lines or values, the constraints and the time axis.
 
 use crate::js::value_string;

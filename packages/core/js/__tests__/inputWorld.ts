@@ -2,7 +2,7 @@
 // a wheel, a finger, a key, and on where what then opens is put, asked of the core beside the
 // reference's own: apps/web `components/canvas/` floating.ts, formPlace.ts, cardPlace.ts,
 // clearOfForm.ts, barPlace.ts, cameraMarks.ts and keys.ts, and for the wheel and the fingers the
-// zoom and the minimap of Vue Flow as they run in the page, on events of a page without a browser.
+// zoom and the minimap of Vue Flow (`@xyflow/system`) as they run in a page, on events of a page without a browser.
 import { createRequire } from 'node:module'
 import { vi } from 'vitest'
 import { barTakesRow, placeBar, placeInRow, toolbarLeft } from '../../../../apps/web/src/components/canvas/barPlace'
@@ -83,7 +83,7 @@ function minimapScale(system: System, cards: readonly CanvasBox[], { x, y, zoom 
   return Math.max(all.width / map.width, all.height / map.height)
 }
 
-/** The canvas of Vue Flow with the props DiagramEditor.vue gives it, at this camera. */
+/** The canvas of Vue Flow with the props the web's canvas gave it, at this camera. */
 export class Pane {
   private readonly element: HTMLElement
   private readonly zoom: PanZoom
@@ -194,7 +194,7 @@ export class Pane {
   }
 }
 
-/** A handle of Vue Flow's to resize a card by, as ObjectNode.vue has one: held at `from`, px of the diagram. */
+/** A handle of Vue Flow's to resize a card by, as the web's cards had one: held at `from`, px of the diagram. */
 export class Handle {
   private readonly element = page.document.body.appendChild(page.document.createElement('div'))
   private shown: CanvasBox
@@ -232,7 +232,7 @@ export class Handle {
   }
 }
 type Dragged = Map<string, { id: string; position: CanvasPoint }>
-/** Cards of Vue Flow's dragged with the mouse, with the props DiagramEditor.vue gives it: `card` the one the pointer took, `from` where it was as the drag began, px of the diagram. */
+/** Cards of Vue Flow's dragged with the mouse, with the props the web's canvas gave it: `card` the one the pointer took, `from` where it was as the drag began, px of the diagram. */
 export class Dragger {
   private readonly element = page.document.body.appendChild(page.document.createElement('div'))
   private readonly drag: { destroy(): void }
@@ -295,12 +295,12 @@ interface Drawing {
   toHandle: HandleOf | null
 }
 /**
- * A line drawn from a card's handle with the mouse, with the handles ObjectNode.vue gives a card: one to
+ * A line drawn from a card's handle with the mouse, with the handles a card of the web had: one to
  * draw from in the middle of its right side, and one as large as the card that takes a line's end. `over`: a
  * note or a port, which lies over every card. Px of the diagram.
  */
 export class LineHand {
-  /** `leftOwn` of ObjectNode.vue. */
+  /** Out of the card it began on, which then takes the line as any other (J105). */
   left = false
   private now: Drawing | undefined
   private made: { source: string; target: string } | undefined

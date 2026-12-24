@@ -88,7 +88,7 @@ defineExpose({ place })
 <template>
   <!-- Shown with the card selected or under the pointer (main.css), on a chip of paper over the
        card's top edge (J123). Locked, only what reads. -->
-  <div class="card-tools nodrag nopan bg-popover/90 absolute z-20 gap-0.5 rounded-lg border p-0.5 shadow-lg backdrop-blur" :class="{ 'is-below': under }">
+  <div class="card-tools bg-popover/90 absolute z-20 gap-0.5 rounded-lg border p-0.5 shadow-lg backdrop-blur" :class="{ 'is-below': under }">
     <template v-if="!locked || frozenWhy">
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Edit" :title="frozenWhy ?? 'Edit'" :disabled="locked" @click.stop="edit">
         <PencilIcon aria-hidden="true" />
@@ -125,7 +125,7 @@ defineExpose({ place })
     v-if="pickingColour && !locked"
     role="group"
     aria-label="Colours"
-    class="note-colours nodrag nopan bg-popover absolute top-8 right-1 z-30 grid grid-cols-5 gap-1 rounded-lg border p-1.5 shadow-md"
+    class="note-colours bg-popover absolute top-8 right-1 z-30 grid grid-cols-5 gap-1 rounded-lg border p-1.5 shadow-md"
   >
     <!-- A note is yellow paper without a colour, so it has no "No colour". -->
     <button

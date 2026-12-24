@@ -34,7 +34,7 @@ const agentTouched = computed(() => touchedCards?.value.has(props.id) === true)
   <button
     v-if="decisions > 0"
     type="button"
-    class="decision-badge nodrag nopan absolute -top-5.5 left-1 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium shadow-xs"
+    class="decision-badge absolute -top-5.5 left-1 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium shadow-xs"
     :aria-label="`${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`"
     :title="`Decisions about ${name}: why it is so`"
     @click.stop="actions?.showDecisions(id)"
@@ -51,7 +51,7 @@ const agentTouched = computed(() => touchedCards?.value.has(props.id) === true)
   <button
     v-if="hints.length > 0"
     type="button"
-    class="hint-mark nodrag nopan absolute top-1.5 left-8 z-10 grid size-4 place-items-center rounded-full"
+    class="hint-mark absolute top-1.5 left-8 z-10 grid size-4 place-items-center rounded-full"
     :aria-label="hintsLabel(hints)"
     :title="hints.join('\n')"
     @click.stop="actions?.showHints()"

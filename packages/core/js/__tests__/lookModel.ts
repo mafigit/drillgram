@@ -328,7 +328,7 @@ export class LookModel {
     return parts.boxes[parts.cards.findIndex((card) => card.id === id)]
   }
 
-  /** A handle of the card held (ObjectNode.vue). */
+  /** A handle of the card held. */
   hold(id: string, grip: ResizeGrip, from: CanvasPoint, fits: Fits): Handle | null {
     const was = this.resizable(id)
     const object = this.object(id)

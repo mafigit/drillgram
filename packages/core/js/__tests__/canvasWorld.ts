@@ -66,7 +66,7 @@ export const CANVASES = {
   desktop: { width: 1440, height: 850 },
 } as const satisfies Record<string, CanvasSize>
 
-// Vue Flow's own functions and d3's zoom under it, as apps/web has them installed.
+// Vue Flow's own functions and d3's zoom under it: `@xyflow/system`, the reference of these checks alone.
 interface VueFlow {
   getNodesInside(nodes: Map<string, object>, rect: CanvasBox, transform: [number, number, number], partially: boolean, selectable: boolean): { id: string }[]
   getNodesBounds(nodes: object[]): CanvasBox

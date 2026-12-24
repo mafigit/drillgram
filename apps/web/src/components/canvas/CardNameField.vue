@@ -26,7 +26,7 @@ function leave(save: boolean) {
     v-focus.select
     aria-label="Title"
     autocomplete="off"
-    class="nodrag nopan bg-background w-full rounded-sm border px-1 text-center text-[15px] font-semibold outline-none"
+    class="bg-background w-full rounded-sm border px-1 text-center text-[15px] font-semibold outline-none"
     @keydown.enter="leave(true)"
     @keydown.esc="leave(false)"
     @blur="leave(true)"

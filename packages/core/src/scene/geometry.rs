@@ -413,7 +413,7 @@ fn on_outline(end: Point, before: Point, card: &Shaped) -> Point {
         x: (end.x - before.x) / length,
         y: (end.y - before.y) / length,
     };
-    // As the canvas draws it: half a pixel inside the card, for a box one pixel smaller (ObjectNode.vue).
+    // As the canvas draws it: half a pixel inside the card, for a box one pixel smaller.
     // A shape the reference does not know has no outline to stop at (it would throw there).
     let Some(drawing) = super::shapes::box_shape(
         shape,

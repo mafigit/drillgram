@@ -6,7 +6,7 @@
 //! and 16 more a card's Markdown is written in on the canvas (`blocks.rs`), its bold and its
 //! headings at the sizes of a card's, a note's and a code element's text. The 19: the 16 of the display list's
 //! `drawing.ts` (apps/web/src/scene), the two of `interactionDrawing.ts` (a fragment's operator,
-//! a ref's text) and the decision badge of a card (`ObjectNode.vue`). `drawing.ts` measures in
+//! a ref's text) and the decision badge of a card (`CardMarks.vue`). `drawing.ts` measures in
 //! the fonts of its `FONT` (CSS strings), which are these roles:
 //!
 //! | `FONT` of drawing.ts | role |

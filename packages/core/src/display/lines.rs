@@ -1,5 +1,5 @@
-//! The connectors and frames of a picture, as drawing.ts draws them after
-//! canvas/ConnectionEdge.vue: a line with its arrowhead or its UML or SysML ends, its label on the
+//! The connectors and frames of a picture, as drawing.ts draws them, on the
+//! canvas and in the export: a line with its arrowhead or its UML or SysML ends, its label on the
 //! canvas's colour; the boundary of an opened box, the frames of groups, the boundary around the
 //! opened one; and the arrowheads the picture's lines may end in.
 
@@ -37,7 +37,7 @@ pub(crate) fn line_dashes(style: &str) -> Option<&'static str> {
 /// How a line of their parts, one level down, is drawn (`LIFTED_DASHES`, J18).
 pub(crate) const LIFTED_DASHES: &str = "12 3 2 3";
 
-/// The label of a connector: on the canvas colour, as Vue Flow draws it (`LABEL`).
+/// The label of a connector: on the canvas colour (`LABEL`).
 const LABEL_PAD_X: f64 = 6.0;
 const LABEL_HEIGHT: f64 = 22.0;
 const LABEL_RADIUS: f64 = 4.0;

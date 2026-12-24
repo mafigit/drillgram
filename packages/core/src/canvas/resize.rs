@@ -1,5 +1,5 @@
 //! A card resized by hand (J68; apps/web `components/canvas/cardResize.ts`): the box a pull on a
-//! corner or a side makes of it, as Vue Flow's resizer does with the props ObjectNode.vue gives it,
+//! corner or a side makes of it, as Vue Flow's resizer does with the props the web's canvas gave it,
 //! whether that size is taken, and where the card lies when it is let go.
 
 use serde::Deserialize;

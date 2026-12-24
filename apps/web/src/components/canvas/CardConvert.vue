@@ -17,7 +17,7 @@ const locked = computed(() => actions?.locked.value === true)
   <Button
     variant="outline"
     size="xs"
-    class="card-convert nodrag nopan absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm"
+    class="card-convert absolute top-full left-1/2 z-10 mt-1.5 -translate-x-1/2 text-[11px] whitespace-nowrap shadow-sm"
     :title="actions?.frozenWhy?.value ?? (locked ? 'Unlock the diagram to convert it' : 'Make it a shape of ours: pick which')"
     :disabled="locked"
     @click.stop="actions?.changeKind(id)"

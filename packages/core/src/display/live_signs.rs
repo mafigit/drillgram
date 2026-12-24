@@ -1,4 +1,4 @@
-//! The signs a card has on the canvas (canvas/ObjectNode.vue, assets/main.css) and not in the
+//! The signs a card has on the canvas (`components/canvas/`) and not in the
 //! export, as apps/web's `scene/liveSigns.ts` draws them: a live picture's (`picture.rs`). The
 //! coloured sign of its kind before its type, the magnifier where it opens, where it was gathered
 //! from, a placeholder for an icon nobody has a picture of, a table without columns, a card kept

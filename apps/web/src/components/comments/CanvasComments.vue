@@ -82,7 +82,7 @@ const close = () => (props.comments.opened.value = undefined)
       v-for="pin in pins"
       :key="pin.id"
       type="button"
-      class="comment-pin nodrag nopan pointer-events-auto absolute top-0 left-0 shadow-md"
+      class="comment-pin pointer-events-auto absolute top-0 left-0 shadow-md"
       :data-thread="pin.id"
       :aria-label="`Comment by ${pin.author}: ${pin.text}`"
       :title="`${pin.author}: ${pin.text}`"

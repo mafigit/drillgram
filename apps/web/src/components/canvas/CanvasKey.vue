@@ -419,7 +419,7 @@ function cancel() {
               maxlength="300"
               :aria-label="`Meaning of ${entry.words}`"
               :placeholder="builtIn(entry) ?? 'What it means'"
-              class="nodrag nopan border-input bg-background mt-1 w-full rounded-md border px-1.5 py-0.5 text-xs outline-none focus-visible:ring-1"
+              class="border-input bg-background mt-1 w-full rounded-md border px-1.5 py-0.5 text-xs outline-none focus-visible:ring-1"
               @keydown.enter.prevent="save(entry)"
               @keydown.escape.prevent.stop="cancel"
               @blur="save(entry)"

@@ -3946,7 +3946,7 @@ const paintedMoves = computed((): CanvasMoves | undefined => {
   if (arranging.value) return { how: arranging.value, by: 'arrange', cards: arrangedCards.value }
   return travelling.value ? { how: 'gliding', by: 'history' } : undefined
 })
-/** The lit lines whose labels that canvas has no room for far out, by their own ids, as `litPlaces` has them. */
+/** The lit lines whose labels the canvas has no room for far out, by their own ids. */
 const paintedWaiting = shallowRef<ReadonlySet<string>>(new Set())
 function onPaintedWaiting(pieces: ReadonlySet<string>) {
   const ids = [...links.value.filter(({ id }) => pieces.has(`line:${id}`)).map(({ id }) => id), ...boundaryLinks.value.filter(({ key }) => pieces.has(`frameLine:${key}`)).map(({ key }) => frameLabelId(key))]

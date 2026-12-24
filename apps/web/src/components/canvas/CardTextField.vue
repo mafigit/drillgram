@@ -38,7 +38,7 @@ function leave(save: boolean) {
     label="Description"
     placeholder="Markdown works."
     autofocus
-    class="nodrag nopan nowheel absolute top-0 left-1/2 z-10 text-xs leading-snug shadow-lg"
+    class="absolute top-0 left-1/2 z-10 text-xs leading-snug shadow-lg"
     :style="look"
     @save="leave(true)"
     @leave="leave(true)"

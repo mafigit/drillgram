@@ -1,4 +1,4 @@
-//! The cards of a picture, as drawing.ts draws them after canvas/ObjectNode.vue: a card with its
+//! The cards of a picture, as drawing.ts draws them, on the canvas and in the export: a card with its
 //! name, text and type; a code element's class box; a UML classifier and a SysML element with
 //! their compartments; a table; the signs of control nodes and junctions; a node of an
 //! interaction overview; a port; the lollipops and sockets of interfaces; a badge of a perspective.
@@ -44,7 +44,7 @@ use super::{
     token,
 };
 
-/// Card layout: canvas/ObjectNode.vue in pixels (`CARD`).
+/// Card layout: in pixels (`CARD` of drawing.ts).
 const RADIUS: f64 = 14.0;
 const PAD_X: f64 = 12.0;
 const PAD_TOP: f64 = 16.0;

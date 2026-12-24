@@ -313,7 +313,7 @@ export interface CoreCanvas<Measure> {
   edgePan(at: CanvasPoint, canvas: CanvasSize): CanvasPoint
   /**
    * The box a card that was `was` is pulled to: `from` where the pointer took hold and `to` where it is, px
-   * of the diagram, both on the grid (Vue Flow's resizer with the props ObjectNode.vue gives it).
+   * of the diagram, both on the grid (as Vue Flow's resizer has it).
    */
   pulledBox(o: { was: CanvasBox; grip: ResizeGrip; from: CanvasPoint; to: CanvasPoint }): CanvasBox
   /** Whether `now` is the second tap of a double tap (`Tap` of doubleTap.ts): `answered`, when the page was free again after the first. */

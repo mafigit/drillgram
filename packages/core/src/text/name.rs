@@ -1,4 +1,4 @@
-//! The name of a card as the canvas has it (`.card-name`, canvas/ObjectNode.vue), apps/web's
+//! The name of a card as the canvas has it, apps/web's
 //! `scene/cardName.ts`: in as many lines as it takes, broken where the browsers break a text
 //! (`flow.rs`) and where one of its words begins (canvas/nameBreaks.ts).
 

@@ -1,7 +1,7 @@
 //! A line being drawn from a card while the hand has it (J2, J105; #119): which card takes its end,
 //! and whether it has left its own. Ported from apps/web `components/canvas/connect.ts` and, for the
-//! card under the hand, from what the web leaves to Vue Flow (`XYHandle`, with the handles of
-//! ObjectNode.vue): the card whose ground the hand is on, else the one whose middle is nearest within
+//! card under the hand, from Vue Flow, the web's canvas before this one (`XYHandle`, with a handle
+//! as large as each card): the card whose ground the hand is on, else the one whose middle is nearest within
 //! reach, unless another card's own handle is nearer. A step costs what is near the hand
 //! (`CardsNear`), not what the view has.
 

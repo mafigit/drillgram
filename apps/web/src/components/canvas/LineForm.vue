@@ -127,7 +127,7 @@ const formStyle = computed(() => {
   <form
     ref="form"
     data-line-form
-    class="nodrag nopan bg-popover pointer-events-auto absolute flex flex-col max-sm:max-w-[22rem] gap-1.5 rounded-lg border p-1 shadow-md"
+    class="bg-popover pointer-events-auto absolute flex flex-col max-sm:max-w-[22rem] gap-1.5 rounded-lg border p-1 shadow-md"
     :style="formStyle"
     @submit.prevent="actions.commitLabel()"
     @keydown.esc="actions.cancelLabel()"

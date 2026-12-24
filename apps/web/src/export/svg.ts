@@ -65,14 +65,17 @@ function itemSvg(item: DisplayItem, icons: ReadonlyMap<string, string> | undefin
 
 const marker = (end: Arrowhead, id?: string) => written(markerOf(end, penOf(), id))
 
-/** A display list as a standalone SVG document. */
+/**
+ * A display list as a standalone SVG document. Its letters are as wide as they were measured: Chromium on
+ * Linux else fits each to whole pixels.
+ */
 export function svgOf(list: DisplayList, options: Pick<SvgOptions, 'fonts' | 'icons'>): string {
   const faces = (options.fonts ?? []).map(
     (face) => `@font-face{font-family:'${face.name}';font-style:normal;font-weight:${face.weight};src:url(${face.url}) format('woff2');unicode-range:${face.range}}`,
   )
   const font = faces.length > 0 ? `<style>${faces.join('')}</style>` : ''
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${list.width}" height="${list.height}" viewBox="0 0 ${list.width} ${list.height}" role="img">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${list.width}" height="${list.height}" viewBox="0 0 ${list.width} ${list.height}" role="img" text-rendering="geometricPrecision">`,
     `<title>${escapeXml(list.title)}</title>`,
     list.credits.length > 0 ? `<metadata>${list.credits.map(escapeXml).join('\n')}</metadata>` : '',
     `<defs>${font}${list.arrowheads.map((end) => marker(end)).join('')}</defs>`,

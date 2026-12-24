@@ -82,7 +82,7 @@ export function graphSvg(picture: GraphPicture, options: SvgOptions): string {
   if (sized.length === 0) {
     const width = Math.ceil(titleWidth + 2 * MARGIN)
     return [
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${2 * MARGIN + 20}" viewBox="0 0 ${width} ${2 * MARGIN + 20}" role="img">`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${2 * MARGIN + 20}" viewBox="0 0 ${width} ${2 * MARGIN + 20}" role="img" text-rendering="geometricPrecision">`,
       `<rect width="100%" height="100%" fill="${COLOURS.canvas}"/>`,
       text({ x: MARGIN, y: MARGIN + 10, text: picture.title, font: GRAPH_FONT.title, size: 16, weight: 600, fill: COLOURS.foreground, anchor: 'start' }),
       '</svg>',
@@ -147,7 +147,7 @@ export function graphSvg(picture: GraphPicture, options: SvgOptions): string {
     ...keyRows.map((row, i) => text({ x: MARGIN + 40, y: keyTop + 37 + i * 22, text: row, font: GRAPH_FONT.small, size: 12, weight: 400, fill: COLOURS.foreground, anchor: 'start' })),
   ]
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" text-rendering="geometricPrecision">`,
     `<title>${escapeXml(picture.title)}</title>`,
     `<defs>${svgArrow('graph-arrow', COLOURS['muted-foreground'])}</defs>`,
     `<rect width="${width}" height="${height}" fill="${COLOURS.canvas}"/>`,

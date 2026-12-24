@@ -395,7 +395,7 @@ pub fn svg_of(
     );
     let mut lines = vec![
         format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img">"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" text-rendering="geometricPrecision">"#
         ),
         format!("<title>{}</title>", escape_xml(&list.title)),
         if list.credits.is_empty() {

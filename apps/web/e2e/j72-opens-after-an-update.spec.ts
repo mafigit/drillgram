@@ -45,6 +45,8 @@ test('J72 A page that stays after it was about to be left loads anew when a file
   await editor.open()
   await page.route((url) => url.pathname === '/assets/stopped.css', (route) => route.abort())
   const anew = page.waitForRequest((request) => request.isNavigationRequest() && request.frame() === page.mainFrame(), { timeout: 15_000 })
+  // And says which file it was, as nothing on the page does.
+  const said = page.waitForEvent('console', { predicate: (message) => message.type() === 'warning' && message.text().includes('loaded anew'), timeout: 15_000 })
   await page.evaluate(() => {
     dispatchEvent(new Event('beforeunload'))
     const sheet = document.createElement('link')
@@ -53,6 +55,7 @@ test('J72 A page that stays after it was about to be left loads anew when a file
     document.head.append(sheet)
   })
   expect(new URL((await anew).url()).pathname).toBe(new URL(page.url()).pathname)
+  expect((await said).text()).toMatch(/^The page is loaded anew, as a file of the app did not come: \S+\/assets\/stopped\.css$/)
 })
 
 test.describe('with the service worker', () => {
@@ -100,9 +103,11 @@ test.describe('with the service worker', () => {
       pages === 1 ? route.fulfill({ status: 404, body: 'There is no such file.' }) : route.fallback(),
     )
 
+    const said = page.waitForEvent('console', (message) => message.text().includes('loaded anew'))
     await editor.open()
     await expect(editor.title).toHaveText('Overview')
     expect(pages).toBe(2)
+    expect((await said).text()).toContain('/assets/WorkspacePage-')
     // The import that was refused on purpose, and nothing else.
     expect(consoleErrors.filter((text) => !notFound(text) && !text.startsWith('TypeError: Failed to fetch dynamically imported module'))).toEqual([])
   })

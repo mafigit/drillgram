@@ -2493,7 +2493,7 @@ the site once and opens on the workspace, never on an empty white page; loaded a
 from one page to another, it opens where it was going (the workspace pressed on Home), not where
 it was. It does not wait for a copy still being filled, which answers no page yet. A page being
 left goes where it was going and does not load itself anew; one that stays loads anew a moment
-later.
+later. The console says which file made the page load anew.
 
 ## J73 Jump to a camera mark
 

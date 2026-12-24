@@ -109,6 +109,23 @@ test.describe('Harness', () => {
     await expect.poll(() => consoleErrors.length).toBe(2)
   })
 
+  // The room of the workspace (J134) is entered as the page opens: a page left again at once cuts its
+  // connection off, and WebKit says so on the console (J191 on CI).
+  test('a connection cut off as the page is left is no error of it, one that fails while it stays is', async ({ page, consoleErrors }) => {
+    await page.route((url) => url.pathname === '/plain', (route) => route.fulfill({ contentType: 'text/html', body: '<p>Plain</p>' }))
+    const failed = (address: string) => `WebSocket connection to '${address}' failed: WebSocket is closed before the connection is established.`
+    await page.goto('/plain')
+    const here = failed(new URL('/api/workspaces/one/live', page.url()).href.replace(/^http/, 'ws'))
+    const others = failed('wss://example.com/live')
+    await page.evaluate((words) => addEventListener('beforeunload', () => words.forEach((said) => console.error(said))), [here, others])
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
+    expect(consoleErrors).toEqual([others])
+
+    await page.evaluate((said) => console.error(said), here)
+    await expect.poll(() => consoleErrors).toEqual([others, here])
+  })
+
   test('animations and transitions are off', async ({ page, editor }) => {
     await editor.open()
 

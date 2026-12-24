@@ -47,6 +47,12 @@ const NO_STYLES = /^(?:Error: )?Unable to preload CSS for (\S+)$/
  */
 const CUT_OFF = /^(?:NetworkError:\s+A network error occurred\.|TypeError: Importing a module script failed\.)$/
 
+/**
+ * WebKit on a connection that was still being made as the page was left: the room of the workspace,
+ * entered as the page opens (J191 on CI).
+ */
+const CONNECTION_CUT = /^WebSocket connection to '(\S+)' failed: WebSocket is closed before the connection is established\.$/
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /**
@@ -241,7 +247,8 @@ export const test = base.extend<Fixtures>({
     /** Whether the words, their first line, are of something of our own cut off as the page was left; `from`: the file they were said in, where they name none. */
     const leftBehind = (words: RegExp, said = '', from = '') => {
       const found = words.exec(said.split('\n')[0]!)
-      const read = found?.[1] ?? from
+      // A connection's address is of the page's origin but for its scheme.
+      const read = (found?.[1] ?? from).replace(/^ws/, 'http')
       return leaving && found !== null && URL.canParse(read) && new URL(read).origin === new URL(page.url()).origin
     }
     await page.addInitScript((leavingNow) => addEventListener('beforeunload', () => console.debug(leavingNow)), LEAVING)
@@ -249,7 +256,9 @@ export const test = base.extend<Fixtures>({
     page.on('domcontentloaded', () => (leaving = false))
     page.on('console', (message) => {
       if (message.type() === 'debug' && message.text() === LEAVING) leaving = true
-      if (message.type() === 'error' && !leftBehind(NO_STYLES, message.text()) && !leftBehind(CUT_OFF, message.text(), message.location().url)) collect(message.text())
+      if (message.type() !== 'error') return
+      const cutOff = [NO_STYLES, CONNECTION_CUT].some((words) => leftBehind(words, message.text())) || leftBehind(CUT_OFF, message.text(), message.location().url)
+      if (!cutOff) collect(message.text())
     })
     page.on('pageerror', (error) => {
       // Playwright cuts WebKit's words at the colon of the address: the stack holds them whole.

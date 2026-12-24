@@ -58,6 +58,36 @@ test('J72 A page that stays after it was about to be left loads anew when a file
   expect((await said).text()).toMatch(/^The page is loaded anew, as a file of the app did not come: \S+\/assets\/stopped\.css$/)
 })
 
+// A page reloaded while a part of the app is on its way: WebKit fails that part, and what the app of
+// that page says of it can come once the next page is there. `window` is the next page by then, so
+// it is told of a file that is none of its own (J133 and J191 on CI). Here in a frame, whose page
+// before can be asked to say it at that moment.
+test('J72 A page does not load anew for a file that did not come to the page before it', async ({ page, editor }) => {
+  await editor.open()
+  const said: string[] = []
+  page.on('console', (message) => said.push(message.text()))
+  await page.evaluate(async () => {
+    type Page = Window & typeof globalThis
+    const frame = document.createElement('iframe')
+    const there = (go: () => void) => new Promise((done) => ((frame.onload = done), go()))
+    /** What the app's loader does on a part that did not come, as the page now in the frame does it. */
+    const teller = () =>
+      (frame.contentWindow as Page).eval(`(file) => {
+        const event = new Event('vite:preloadError', { cancelable: true })
+        event.payload = file
+        window.dispatchEvent(event)
+      }`) as (file: string) => void
+    frame.src = location.href
+    await there(() => document.body.append(frame))
+    const before = teller()
+    await there(() => frame.contentWindow!.location.reload())
+    before('of the page before')
+    teller()('of this page')
+  })
+  // The page's own is a file gone with a deploy, as ever.
+  await expect.poll(() => said.filter((text) => text.includes('loaded anew'))).toEqual(['The page is loaded anew, as a file of the app did not come: of this page'])
+})
+
 test.describe('with the service worker', () => {
   // Service-worker inspection is reliable only in Chromium (spike #1).
   test.skip(({ browserName }) => browserName !== 'chromium', 'Service-worker tests run in Chromium only')

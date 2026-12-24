@@ -1107,7 +1107,7 @@ back, still readable. The relationship of the
 selected card shows which way it runs: dashes flow along it from "Customer" to "Online Shop",
 also with "Customer" selected (with reduced motion they stand still). On the canvas that paints the
 diagram they cost the page nothing once they run (`j193-a-hand-on-a-large-diagram.spec.ts`), and
-stand still too where more than 24 lines show them. After the click on the
+stand still too where many lines show them (`MANY` in `canvas/runningDots.ts`). After the click on the
 canvas everything is clear again and nothing flows. "Archive" is connected to nothing, so with it
 selected nothing fades.
 

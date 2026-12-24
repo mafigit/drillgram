@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
-import { afterEach, expect, it } from 'vitest'
+import { defineComponent, h, nextTick } from 'vue'
+import type { VNode } from 'vue'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { Piece } from '../../../scene/picture'
 import DisplayCanvas from '../DisplayCanvas.vue'
 import type { Grip, Taking } from '../grip'
@@ -8,6 +9,8 @@ import { handleToRead } from '../handles'
 import { PagePicture } from '../livePicture'
 import type { LivePicture } from '../livePicture'
 import type { Otherwise } from '../painter'
+import { useCanvasSurface } from '../surface'
+import type { CanvasSurface } from '../surface'
 import type { ConnectionEdge, ObjectNode } from '../types'
 
 // DisplayCanvas.vue where a browser alone does not show it: what stands over the painting while something
@@ -30,10 +33,10 @@ const node = (id: string) => ({ id, position: { x: 0, y: 0 }, data: { name: id }
 const card = (id: string): Piece => ({ id: `card:${id}`, of: 'card', thing: id, name: id, box, rect: box, items: [{ type: 'group', part: 'open', title: `Open ${id}`, items: [] }] }) as Piece
 
 let canvas: ReturnType<typeof mounted> | undefined
-function mounted(pieces: Piece[] = [frame], more: { nodes?: ObjectNode[]; take?: (press: Taking) => Grip | undefined } = {}) {
+function mounted(pieces: Piece[] = [frame], more: { nodes?: ObjectNode[]; take?: (press: Taking) => Grip | undefined } = {}, slots: { default?: () => VNode } = {}) {
   const picture = new PagePicture()
   picture.show({ title: '', credits: [], arrowheads: [], pieces })
-  return mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2, ...more }, attachTo: document.body })
+  return mount(DisplayCanvas, { props: { picture, handle: handleToRead, icon: () => undefined, nodes: [], edges: [edge()], minZoom: 0.1, maxZoom: 2, ...more }, slots, attachTo: document.body })
 }
 afterEach(() => canvas?.unmount())
 async function shown() {
@@ -265,4 +268,43 @@ it('has what keeps its size on the screen as large on a card that is selected la
   await nextTick()
   const zoomOf = (on: string) => canvas!.get<HTMLElement>(on).element.style.getPropertyValue('--zoom')
   expect([zoomOf('.canvas-connect'), zoomOf('.canvas-grips')]).toEqual(['0.5', '0.5'])
+})
+
+it('looks where its panels are before it moves the view, and once more when the frame is drawn: asked in between, the browser lays the whole diagram out for each answer', async () => {
+  let surface: CanvasSurface | undefined
+  const Inside = defineComponent({ setup: () => ((surface = useCanvasSurface()), () => undefined) })
+  canvas = mounted([card('a')], {}, { default: () => h(Inside) })
+  await nextTick()
+  const did: string[] = []
+  const { getBoundingClientRect } = Element.prototype
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.matches('.display-canvas')) did.push('looked')
+    return getBoundingClientRect.call(this)
+  })
+  const { setProperty } = CSSStyleDeclaration.prototype
+  vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...said) {
+    if (said[0] === 'transform') did.push('moved')
+    setProperty.apply(this, said)
+  })
+  vi.useFakeTimers()
+  try {
+    void surface!.setViewport({ x: 0, y: 0, zoom: 0.4 })
+    await nextTick()
+    // The painting and what stands over it.
+    expect(did).toEqual(['looked', 'moved', 'moved'])
+    requestAnimationFrame(() => did.push('the last of the frame'))
+    vi.advanceTimersToNextFrame()
+    expect(did.slice(3)).toEqual(['the last of the frame'])
+    vi.runOnlyPendingTimers()
+    expect(did.slice(4)).toEqual(['looked'])
+    // A hand on the view looks for nothing.
+    did.length = 0
+    canvas.vm.camera = { x: 9, y: 0, zoom: 0.4 }
+    await nextTick()
+    vi.runAllTimers()
+    expect(did).toEqual(['moved', 'moved'])
+  } finally {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  }
 })

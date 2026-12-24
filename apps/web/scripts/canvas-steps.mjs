@@ -8,6 +8,7 @@
 // A move goes on for MOVES turns (90), or for 6 s where each takes long. "Arrange" is the page's part
 // of it alone: the engine's answer is made up, the cards set anew in rows, as the engine itself works
 // aside in a worker, the same for both, and takes minutes from some 200 cards on.
+// ONLY=open leaves the rest away: the opening alone, more often in the same time (RUNS=9).
 // No test: a time depends on the machine and what else runs on it. Run it alone.
 import { appendFile, readFile, readdir } from 'node:fs/promises'
 import * as browsers from '@playwright/test'
@@ -66,13 +67,15 @@ function watchPage() {
     })
     setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { id: message.id, answer: { cards: placed, seed: 1 } } })), 100)
   }
-  // Of the opening: the first card on the page and painted, and all lines there.
-  const seen = { card: undefined, busy: false }
+  // Of the opening: the first card on the page and painted, and the last one there: they come in pieces.
+  const seen = { card: undefined, cards: 0, last: undefined, opening: true }
   window.seen = seen
   const look = () => {
     const canvas = document.querySelector('[role=application]')
-    if (seen.card === undefined && canvas?.querySelector('[role=group][aria-label^="System "]')) requestAnimationFrame(() => (seen.card = performance.now()))
-    if (seen.card === undefined) requestAnimationFrame(look)
+    const cards = canvas?.querySelectorAll('[role=group][aria-label^="System "]').length ?? 0
+    if (seen.card === undefined && cards > 0) requestAnimationFrame(() => (seen.card = performance.now()))
+    if (cards > seen.cards) Object.assign(seen, { cards, last: performance.now() })
+    if (seen.opening) requestAnimationFrame(look)
   }
   requestAnimationFrame(look)
 }
@@ -147,10 +150,11 @@ async function run(editor, cards) {
     await page.waitForFunction(() => window.seen.card !== undefined, undefined, { polling: 50 })
     await page.locator(editor.movable).waitFor({ state: 'attached' })
     await quiet(page)
-    const opened = await page.evaluate(() => ({ ...window.beat, first: window.seen.card, elements: document.querySelectorAll('*').length }))
-    found.open = { held: opened.held, over: opened.over, tasks: opened.tasks, first: opened.first, took: opened.quietSince }
+    const opened = await page.evaluate(() => ({ ...window.beat, frames: undefined, worst: Math.max(...window.beat.frames), first: window.seen.card, last: window.seen.last, cards: window.seen.cards, opening: (window.seen.opening = false), elements: document.querySelectorAll('*').length }))
+    found.open = { held: opened.held, over: opened.over, tasks: opened.tasks, worst: opened.worst, first: opened.first, last: opened.last, cards: opened.cards, took: opened.quietSince }
     if (browserName === 'chromium') await (await page.context().newCDPSession(page)).send('HeapProfiler.collectGarbage')
     found.memory = { mb: await memoryOf(server.process().pid), elements: opened.elements }
+    if (process.env.ONLY === 'open') return
 
     const step = async (name, act, moves) => {
       at = name
@@ -305,6 +309,7 @@ for (const cards of sizes.split(',').map(Number)) {
   console.log(`\n${cards} cards in ${browserName}, the middle of ${RUNS}\n\n| Step | ${names.map((name) => `${name}: held | frame | until quiet`).join(' | ')} |\n|---|${names.map(() => '--:|--:|--:|').join('')}`)
   for (const step of steps) console.log(`| ${step}${step.startsWith('select ') && of(names.at(-1), step, 'cards') !== undefined ? ` (${names.map((name) => of(name, step, 'cards') ?? '–').join(', ')} cards)` : ''} | ${names.map((name) => ['held', 'frame', 'took'].map((what) => ms(of(name, step, what))).join(' | ')).join(' | ')} |`)
   console.log(`| first picture | ${names.map((name) => `| | ${ms(of(name, 'open', 'first'))}`).join(' | ')} |`)
+  console.log(`| last card there (${names.map((name) => of(name, 'open', 'cards') ?? '–').join(', ')} cards) | ${names.map((name) => `| | ${ms(of(name, 'open', 'last'))}`).join(' | ')} |`)
   console.log(`| memory after opening | ${names.map((name) => `${Math.round(of(name, 'memory', 'mb') ?? NaN)} MB | | ${of(name, 'memory', 'elements') ?? '–'} elements`).join(' | ')} |`)
   for (const name of names) for (const { stopped } of all[name]) if (stopped) console.log(`${name} stopped at "${stopped.at}": ${stopped.why}`)
 }

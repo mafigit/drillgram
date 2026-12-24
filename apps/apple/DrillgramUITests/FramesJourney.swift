@@ -5,10 +5,7 @@ import XCTest
 /// added from "+", its text written at once, stuck on a card by letting it go there, going along
 /// with the card, and taken off. Each one step of the history, said in its words.
 @MainActor final class FramesJourney: XCTestCase {
-  /// The opacity slider is dragged by XCUITest: that journey keeps its animations. Without them
-  /// the drag ends at 35 % (the thumb's place, 0.35, and the slider's value say 35 % as the label
-  /// does: the app shows where the thumb is; it is where XCUITest lets go that differs).
-  lazy var app = XCUIApplication.journey(moving: name.contains("testAFramesStyleColourAndOpacityAndItsName"))
+  let app = XCUIApplication.journey()
 
   override func setUp() async throws {
     continueAfterFailure = false
@@ -230,7 +227,7 @@ import XCTest
   /// J77, J86, J79: a frame drawn in a cloud's style, a colour and how strongly that fills it,
   /// chosen in the web's form; a press on its name selects the cards in it, a second opens its form
   /// with what was chosen, and "Delete" there takes the frame away, its cards staying.
-  func testAFramesStyleColourAndOpacityAndItsName() {
+  func testAFramesStyleColourAndOpacityAndItsName() throws {
     edit()
     uncover(card("Customer")).tap()
     XCTAssertTrue(card("Customer").waitForSelected())
@@ -248,11 +245,24 @@ import XCTest
     app.buttons["Frame colour: blue"].tap()
     XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
     XCTAssertEqual(app.staticTexts["Opacity value"].label, "Usual", "no opacity of its own until the slider is moved")
+    // Dragged about a third of the way: where XCUITest lets go varies by a step, so the frame is
+    // held to what the slider then says, in its form, its store and its paint.
     app.sliders["Opacity"].adjust(toNormalizedSliderPosition: 0.3)
-    XCTAssertEqual(app.staticTexts["Opacity value"].label, "30%")
+    let opacity = app.staticTexts["Opacity value"].label
+    let percent = try XCTUnwrap(Int(opacity.dropLast()), "a percentage: \(opacity)")
+    XCTAssertTrue(opacity.hasSuffix("%") && (5...95).contains(percent), opacity)
     app.buttons["Group these"].tap()
     said(#"Grouped 2 objects as "Front""#)
     let front = frame("Front")
+    XCTAssertTrue(front.waitForExistence(timeout: 5))
+    // Painted: its blue (#2563eb) over the canvas at that opacity, between its two cards above their
+    // line, against the canvas just above the frame.
+    let shot = Pixels(app.screenshot().image), box = front.frame
+    let ground = try XCTUnwrap(shot[CGPoint(x: box.midX, y: box.minY - 6)])
+    let fill = try XCTUnwrap(shot[CGPoint(x: box.midX, y: box.minY + box.height * 0.35)])
+    let a = Double(percent) / 100
+    func mixed(_ paper: Int, _ ink: Int) -> Int { Int((Double(paper) * (1 - a) + Double(ink) * a).rounded()) }
+    XCTAssertTrue(fill.near(mixed(ground.r, 0x25), mixed(ground.g, 0x63), mixed(ground.b, 0xeb), by: 3), "painted at \(opacity): \(fill) over \(ground)")
     XCTAssertTrue(front.waitForExistence(timeout: 5), "the frame is on the canvas")
     // Its name, at its top left, pressed: the cards in it selected.
     uncover(card("Ad Network")).tap()
@@ -268,7 +278,7 @@ import XCTest
     XCTAssertEqual(app.textFields["Title"].value as? String, "Front")
     XCTAssertTrue(app.buttons["Style"].label.contains("VPC"))
     XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
-    XCTAssertEqual(app.staticTexts["Opacity value"].label, "30%")
+    XCTAssertEqual(app.staticTexts["Opacity value"].label, opacity, "kept as the slider said it")
     let delete = app.buttons["Delete the group"]
     if !delete.isHittable { app.navigationBars["Edit the group"].swipeUp() }
     for _ in 0..<3 where !delete.isHittable { app.collectionViews.firstMatch.swipeUp() }

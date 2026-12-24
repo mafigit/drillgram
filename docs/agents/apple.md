@@ -497,8 +497,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   animations and SwiftUI's off, so no press waits out a movement; a release build has no such
   argument. No journey checks a movement on its way, only where it ends; one that does launches
   with `journey(moving: true)`. The canvas's own glides follow Reduce Motion, as before.
-  FramesJourney's opacity journey keeps its animations: without them XCUITest's drag of the
-  slider lets go a step further.
+  XCUITest's drag of a slider lets go a step this side or that: FramesJourney holds the frame to
+  the opacity the slider then says, in its form, its store and its paint.
 - GitHub's Macs run the whole on a push to main that touches `apps/apple`, `packages/core`,
   `packages/layout` or the workflow, and by hand (`.github/workflows/apple.yml`): `bin/check build`
   once (all but the journeys, the app built for them), then the journeys in four shares side by side

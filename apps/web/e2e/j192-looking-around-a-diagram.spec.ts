@@ -188,7 +188,8 @@ async function openLocked(page: Page, editor: DiagramEditor, file: string): Prom
   await expect(editor.cards.first()).toBeVisible()
   await editor.toggleLock()
   await page.goto(`${page.url()}/view/${view}`)
-  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false')
+  // The lines of 240 cards take past 5 s where another journey has the same core (docs/agents/testing.md).
+  await expect(editor.canvas).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
   await page.getByRole('button', { name: 'Fit to screen' }).click()
   return editor
 }

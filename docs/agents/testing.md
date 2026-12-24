@@ -134,6 +134,10 @@ Every change is test-driven. No production code without a failing test that dema
   alone. After `editor.arrange()`, wait for its end first,
   `expect(editor.arrangeButton).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })`, then
   expect what it did.
+- So do the lines of a large diagram: 240 cards have theirs 1 s after the page opens on two cores
+  and 2 s on one, and 3.3 to 6.2 s where the other large journey of J192 has the same core (WebKit,
+  2026-12-24; on GitHub it ran past 5 s). Wait for `aria-busy` of the canvas with a limit of 15 s
+  where the lines are only needed for what comes after.
 - A browser notes a refused request in its console ("401", "409"). A journey that makes the
   server refuse something on purpose takes that note out of `consoleErrors` by its status, and
   nothing else.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { placeBar } from '../barPlace'
-import { BoxIndex } from '../boxIndex'
+import { BoxIndex, FEW } from '../boxIndex'
 import type { Box } from '../geometry'
 
 /** Numbers from 0 to 1, the same for a seed. */
@@ -22,7 +22,7 @@ describe('boxes by where they are', () => {
       const draw = drawsOf(seed)
       const room = { width: [900, 40, 1e6][seed % 3]! * (0.5 + draw()), height: [700, 30, 1e6][seed % 3]! * (0.5 + draw()) }
       const some = (most: number): Box => ({ x: (draw() * 1.6 - 0.3) * room.width, y: (draw() * 1.6 - 0.3) * room.height, width: draw() * most * room.width, height: draw() * most * room.height })
-      const boxes = Array.from({ length: Math.floor(draw() * 60) }, () => some(seed % 5 === 0 ? 1.5 : 0.1))
+      const boxes = Array.from({ length: Math.floor(draw() * 4 * FEW) }, () => some(seed % 5 === 0 ? 1.5 : 0.1))
       const index = new BoxIndex(boxes, room)
       for (let turn = 0; turn < 20; turn++) {
         // Edge to edge is no overlap.

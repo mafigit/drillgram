@@ -169,8 +169,10 @@ import QuartzCore
 
   private func put(_ drawn: Drawn?, key: Key, generation: Int) {
     dispatchPrecondition(condition: .onQueue(.main))
-    guard generation == self.generation, asked[key] != nil, let drawn else { return }
+    guard generation == self.generation, asked[key] != nil else { return }
     asked[key] = nil
+    // No image (no memory for its context): asked for again at the next look, not at once.
+    guard let drawn else { return }
     let layer = layers[key] ?? makeLayer()
     layer.frame = TileKeeper.rect(of: key)
     layer.contents = drawn.image

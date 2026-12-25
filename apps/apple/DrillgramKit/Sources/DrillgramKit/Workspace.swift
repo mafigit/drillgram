@@ -99,6 +99,8 @@ public struct Workspace: Equatable, Sendable {
     public let groups: [Group]
     /// The sticky notes stuck on cards, by note (J69).
     public let attached: [String: String]
+    /// The boxes it leaves off (J94), which it no longer brings.
+    public let leftOff: [String]
 
     public struct Group: Decodable, Sendable, Equatable {
       public let id: String
@@ -140,7 +142,7 @@ public struct Workspace: Equatable, Sendable {
       return groups.filter { !within.contains($0.id) }
     }
 
-    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections, groups, attached }
+    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections, groups, attached, leftOff }
     struct XY: Decodable { let x: CGFloat; let y: CGFloat }
     struct WH: Decodable { let width: CGFloat; let height: CGFloat }
 
@@ -154,6 +156,7 @@ public struct Workspace: Equatable, Sendable {
       connections = (try? c.decodeIfPresent([String].self, forKey: .connections)) ?? []
       groups = (try? c.decodeIfPresent([Group].self, forKey: .groups)) ?? []
       attached = (try? c.decodeIfPresent([String: String].self, forKey: .attached)) ?? [:]
+      leftOff = (try? c.decodeIfPresent([String].self, forKey: .leftOff)) ?? []
     }
   }
 }

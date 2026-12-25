@@ -261,6 +261,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   from then on, and what the app kept goes once another workspace or that file takes its place.
   The journeys give the place to save by its path in `DRILLGRAM_SAVE_FILE`, as the picker would
   answer, and start with nothing kept (`-DrillgramForgetKept`, a debug build alone).
+- Views (the web's J51, J94), under "View" while editing: "New view…" asks a title and "Start
+  with the cards of this view" (on, as the web has it) and opens the view at once (`create_view`);
+  an added view is renamed ("Rename this view…", `rename_view`) and deleted at once, said with
+  "Undo brings it back" (`delete_view`); the first view is neither, as the core refuses it. A card
+  left off a view (`leave_off_view`) is listed under "Left off this view" and shown again from
+  there (`show_on_view_again`). A view's notation is not offered yet: no tool of the core gives
+  the choices with their labels.
 - Editing (stage 4.4, the web's J66, J37, J4, J125, J151, J88, J94): a workspace opens locked
   (`session_set`'s `locked`, `Session.lock`), the file and the example alike; "Edit" in the bar
   unlocks it, "Lock" locks it again (the web's words: "Look at the workspace without changing

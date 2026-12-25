@@ -258,7 +258,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -292,6 +292,11 @@ struct WorkspaceScreen: View {
   @State private var askingName: NameAsk?
   enum NameAsk { case new, rename }
   @State private var typedName = ""
+  /// "New view…" (J51): its form is up.
+  @State private var addingView = false
+  /// The added view whose new title is asked.
+  @State private var renamingView: String?
+  @State private var viewTitle = ""
 
   // The body in parts each typed by itself: as one expression its toolbar alone took Xcode 26's
   // type checker past its limit on GitHub's Macs.
@@ -386,6 +391,20 @@ struct WorkspaceScreen: View {
         Button("Cancel", role: .cancel) {}
       } message: { _ in
         Text("They are kept in this app only, and go when another workspace takes their place.")
+      }
+      // The web's "New view" (J51): a title, and whether it starts with the cards of the view open.
+      .sheet(isPresented: $addingView) {
+        NewViewForm { asked in
+          addingView = false
+          if let asked { change("create_view", ["name": asked.title, "copy": asked.cards], words: true) }
+        }
+      }
+      // An added view renamed (J51), the web's rename in its tab.
+      .alert("Rename the view", isPresented: Binding(get: { renamingView != nil }, set: { if !$0 { renamingView = nil } }), presenting: renamingView) { id in
+        TextField("Title", text: $viewTitle, prompt: Text(workspace?.views.first { $0.id == id }?.name ?? "Title"))
+        Button("Cancel", role: .cancel) {}
+        Button("Rename") { change("rename_view", ["view_id": id, "name": viewTitle.trimmingCharacters(in: .whitespaces)], words: true) }
+          .disabled(viewTitle.trimmingCharacters(in: .whitespaces).isEmpty)
       }
       // The web's dialog of a name (J58, J161): a new workspace's, or the open one's new name.
       .alert(askingName == .rename ? "Rename the workspace" : "New workspace", isPresented: Binding(get: { askingName != nil }, set: { if !$0 { askingName = nil } }), presenting: askingName) { asked in
@@ -747,6 +766,39 @@ struct WorkspaceScreen: View {
       let titled = self.shown?.titles[shown.id] ?? name(of: shown)
       Button(titled) { show(shown.id) }
         .accessibilityIdentifier("view: \(titled)")
+    }
+    // The web's tabs (J51): a view added, an added one renamed or deleted; the first view is
+    // neither, as the core says ("Choose an added view").
+    Divider()
+    Button("New view\u{2026}", systemImage: "plus.rectangle.on.rectangle") { addingView = true }
+      .disabled(!editing || changes.waiting > 0)
+      .accessibilityIdentifier("New view\u{2026}")
+    let added = shownView.flatMap { $0.name?.isEmpty == false ? $0 : nil }
+    Button("Rename this view\u{2026}", systemImage: "pencil") { viewTitle = ""; renamingView = added?.id }
+      .disabled(!editing || added == nil || changes.waiting > 0)
+      .accessibilityIdentifier("Rename this view\u{2026}")
+    Button("Delete this view", systemImage: "trash", role: .destructive) { if let added { deleteView(added) } }
+      .disabled(!editing || added == nil || changes.waiting > 0)
+      .accessibilityIdentifier("Delete this view")
+    // What the view leaves off (J94), each shown again where the diagram puts it.
+    if let left = shownView?.leftOff, !left.isEmpty {
+      Section("Left off this view") {
+        ForEach(left, id: \.self) { id in
+          let called = workspace?.model.objects.first { $0.id == id }?.name ?? id
+          Button("Show \(called) again", systemImage: "eye") { change("show_on_view_again", ["box_id": id], words: true) }
+            .disabled(!editing || changes.waiting > 0)
+            .accessibilityIdentifier("Show \(called) again")
+        }
+      }
+    }
+  }
+
+  /// An added view deleted at once, without a question, as the web's tab does (J51): said with
+  /// the way back, undo.
+  private func deleteView(_ gone: Workspace.View) {
+    let called = gone.name ?? ""
+    change("delete_view", ["view_id": gone.id]) { _ in
+      say("Deleted the view \u{201C}\(called)\u{201D}. Undo brings it back.")
     }
   }
 
@@ -2440,6 +2492,39 @@ struct Field: View {
 }
 
 /// A workspace's file to save where the person picks (`fileExporter`).
+/// "New view" (J51), in the web's words: its title, and whether it starts with the cards of the
+/// view open ("Start with the cards of this view", on as the web has it).
+struct NewViewForm: View {
+  let done: ((title: String, cards: Bool)?) -> Void
+  @State private var title = ""
+  @State private var cards = true
+  @FocusState private var naming: Bool
+  private var trimmed: String { title.trimmingCharacters(in: .whitespaces) }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        TextField("Title", text: $title, prompt: Text("Deployment, Data flow, \u{2026}"))
+          .focused($naming)
+          .submitLabel(.done)
+          .onSubmit { if !trimmed.isEmpty { done((trimmed, cards)) } }
+          .accessibilityIdentifier("Title")
+        Toggle("Start with the cards of this view", isOn: $cards)
+      }
+      .navigationTitle("New view")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Add view") { done((trimmed, cards)) }.disabled(trimmed.isEmpty)
+        }
+      }
+      .onAppear { naming = true }
+    }
+    .presentationDetents([.medium])
+  }
+}
+
 struct WorkspaceDocument: FileDocument {
   static let readableContentTypes: [UTType] = [.json]
   let data: Data

@@ -1763,7 +1763,7 @@ this way: "Arrange" that found no layout, an export that made no file.
 
 ## J51 Several views of one box
 
-Test: `apps/web/e2e/j51-several-views.spec.ts`
+Test: `apps/web/e2e/j51-several-views.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/ViewJourney.swift`
 
 1. Open the app, add "Online Shop", open it and add the containers "Web App" and "API",
    connected with "Calls".
@@ -3167,7 +3167,7 @@ with `read_diagram` (J7).
 
 ## J94 Leave a card off a diagram
 
-Test: `apps/web/e2e/j94-left-off-this-view.spec.ts`
+Test: `apps/web/e2e/j94-left-off-this-view.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/ViewJourney.swift`
 
 1. Open the app, add the person "Customer" and the software systems "Online Shop", "Logging" and
    "Auditing"; connect "Customer" to "Online Shop" ("Buys from"), "Online Shop" to "Logging" ("Logs

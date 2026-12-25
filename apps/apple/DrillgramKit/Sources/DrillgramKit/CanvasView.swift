@@ -415,13 +415,56 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public static var pressesSeen: [(key: String, at: Date)] = []
   static func saw(_ key: String) { pressesSeen.append((key, Date())) }
 
-  public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-    for press in presses {
-      if let key = press.key { CanvasView.saw((key.modifierFlags.contains(.command) ? "⌘" : "") + key.charactersIgnoringModifiers) }
-    }
-    super.pressesBegan(presses, with: event)
+  /// A key as the report writes it: every modifier held, the key, and whether the canvas's
+  /// commands held the move (Shift and an arrow) at that moment.
+  func said(_ key: UIKey) -> String {
+    let flags = key.modifierFlags
+    let held = [(UIKeyModifierFlags.control, "⌃"), (.alternate, "⌥"), (.shift, "⇧"), (.command, "⌘")].filter { flags.contains($0.0) }.map(\.1).joined()
+    let moves = keyCommands?.contains { $0.action == #selector(nudged) } == true
+    return held + key.charactersIgnoringModifiers + (moves ? " [move held]" : " [no move held]")
   }
   #endif
+
+  /// The presses the canvas took itself, whose end is not handed on either.
+  private var takenPresses: Set<ObjectIdentifier> = []
+
+  /// A press no key command took. Shift and an arrow while a card is selected to edit are the move
+  /// (J174) all the same: on iPadOS 26.5 such a press came here untaken, the card unmoved. Taken
+  /// here, it is not handed on; any other is, and an arrow handed on cost the canvas the keys
+  /// there, which it takes back where nothing holds them.
+  public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    var rest = Set<UIPress>()
+    var arrow = false
+    for press in presses {
+      guard let key = press.key else { rest.insert(press); continue }
+      #if DEBUG
+      CanvasView.saw(said(key))
+      #endif
+      if key.modifierFlags.contains(.shift), editing != nil, case .card = selected, let by = Moving.arrowStep(key.charactersIgnoringModifiers) {
+        #if DEBUG
+        CanvasView.saw("⇧\(key.charactersIgnoringModifiers) (moves, at the canvas)")
+        #endif
+        takenPresses.insert(ObjectIdentifier(press))
+        nudge(by: by)
+      } else {
+        arrow = arrow || Moving.arrowStep(key.charactersIgnoringModifiers) != nil
+        rest.insert(press)
+      }
+    }
+    guard !rest.isEmpty else { return }
+    super.pressesBegan(rest, with: event)
+    if arrow { takeKeysBack() }
+  }
+
+  public override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    let rest = presses.filter { takenPresses.remove(ObjectIdentifier($0)) == nil }
+    if !rest.isEmpty { super.pressesEnded(rest, with: event) }
+  }
+
+  public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    let rest = presses.filter { takenPresses.remove(ObjectIdentifier($0)) == nil }
+    if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
+  }
 
   public override func didMoveToWindow() {
     super.didMoveToWindow()
@@ -490,13 +533,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     #if DEBUG
     CanvasView.saw("⇧\(command.input ?? "?") (moves)")
     #endif
-    let by: CGSize = switch command.input {
-    case UIKeyCommand.inputLeftArrow: CGSize(width: -Moving.step, height: 0)
-    case UIKeyCommand.inputRightArrow: CGSize(width: Moving.step, height: 0)
-    case UIKeyCommand.inputUpArrow: CGSize(width: 0, height: -Moving.step)
-    default: CGSize(width: 0, height: Moving.step)
-    }
-    nudge(by: by)
+    if let by = Moving.arrowStep(command.input ?? "") { nudge(by: by) }
   }
 
   @objc private func stepped(_ command: UIKeyCommand) {

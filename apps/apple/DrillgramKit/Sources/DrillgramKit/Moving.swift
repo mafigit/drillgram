@@ -10,6 +10,18 @@ public enum Moving {
   /// VoiceOver's "Move left" and "Wider".
   public static let step: CGFloat = 20
 
+  /// The step an arrow key moves the selected cards by, given its input (`UIKeyCommand`'s
+  /// `inputRightArrow` and the others); none for any other key.
+  public static func arrowStep(_ input: String) -> CGSize? {
+    switch input {
+    case "UIKeyInputLeftArrow": CGSize(width: -step, height: 0)
+    case "UIKeyInputRightArrow": CGSize(width: step, height: 0)
+    case "UIKeyInputUpArrow": CGSize(width: 0, height: -step)
+    case "UIKeyInputDownArrow": CGSize(width: 0, height: step)
+    default: nil
+    }
+  }
+
   /// A corner of a card a handle pulls.
   public enum Corner: CaseIterable, Sendable {
     case topLeft, topRight, bottomLeft, bottomRight

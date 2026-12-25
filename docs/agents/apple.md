@@ -544,8 +544,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   `-DrillgramKeysReport` (a debug build alone reads it): an element, "keys report", says what holds
   the keys, whether the window is the key one, and which keys reached the canvas and how long after
   the launch (`KeysReport`, `CanvasView.pressesSeen`); a journey attaches it when a key did not come
-  through (`attachKeys`). On GitHub's iOS 26.5 ⌘K and ⇧→ were each lost once, the first key after
-  the launch; here (iOS 27.2) neither is.
+  through (`attachKeys`). It writes every modifier held and whether the canvas's commands held the
+  move then. On GitHub's iOS 26.5 ⌘K and ⇧→ were each lost, none the first journey of its share;
+  ⇧→ reached the canvas as a press no command took. The canvas takes Shift and an arrow itself
+  there while a card is selected to edit (`pressesBegan`, `Moving.arrowStep`), and takes the keys
+  back after an arrow it hands on; here (iOS 27.2) the command takes it first.
 - Each switch of the simulator's appearance (simctl, `XCUIDevice.shared.appearance`) writes some
   250 MB of its posters' snapshots (`PRBPosterExtensionDataStore`, about 280 pictures of 0.88 MB),
   and nothing takes them away: on the owner's Mac they came to 46 GB in a few days (2026-12-24).

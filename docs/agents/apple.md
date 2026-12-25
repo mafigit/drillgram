@@ -246,9 +246,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
 - A view fitted and untouched since (no drag, pinch or search) is fitted again when the canvas
   changes its size, turned on its side or back; one the reader moved keeps where it is.
 - A workspace's file opens from Files ("Open in", `onOpenURL`) or "Open a file" in the bar (the
-  picker): the core reads it (`Core.readWorkspaceFile`) and plays its entries into a history
-  (`history_open`, a `replay`), whose log, cursor and comments a new session takes over
-  (`Session.open(file)`), off the main thread. A file the reference refuses shows its words on the error card; what was open stays.
+  picker): the core reads it (`Core.readWorkspaceFile`) and plays its entries into a new
+  session's history itself (`session_open` with `entries`, `Session.open(file)`), off the main
+  thread; the changes older than the last 1,000 are where that history starts. A file the reference refuses shows its words on the error card; what was open stays.
   The journeys hand a file over by its path in `DRILLGRAM_OPEN_FILE`, the way "Open in" does:
   Files' picker is not driven, only that it comes up.
 - Editing (stage 4.4, the web's J66, J37, J4, J125, J151, J88, J94): a workspace opens locked

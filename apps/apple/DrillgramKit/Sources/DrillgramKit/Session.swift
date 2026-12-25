@@ -146,24 +146,11 @@ public actor Session {
     return Core.WorkspaceFile(name: "Example", entries: Data("[".utf8) + entry + Data("]".utf8))
   }
 
-  /// A session on a workspace's file: its entries played into a history (`replay`), which the
-  /// session takes over with its log, cursor and comments.
+  /// A session on a workspace's file: the core plays its entries into the session's history, the
+  /// changes older than the history keeps where it starts. It notes the entries of its changes for
+  /// the file (`session_noted`), and they are a person's.
   public static func open(_ file: Core.WorkspaceFile) async throws -> Session {
-    let history = try await thread.run { () -> Data in
-      let opened = try Core.said(Core.ask("history_open", Data("{}".utf8)))
-      guard let handle = opened["handle"] as? Int else { throw CoreError(opened) }
-      let it = Data("\(handle)".utf8)
-      defer { _ = Core.ask("history_free", Core.object([("handle", it)])) }
-      let done = try Core.said(Core.ask("history_do", Core.object([("handle", it), ("op", Core.text("replay")), ("entries", file.entries)])))
-      guard done.isEmpty else { throw CoreError(done) }
-      let view = Core.ask("history_view", Core.object([("handle", it)]))
-      guard let log = RawJSON.member("log", of: view), let cursor = RawJSON.member("cursor", of: view), let comments = RawJSON.member("comments", of: view) else {
-        throw CoreError(try Core.said(view))
-      }
-      return Core.object([("base", try Workspace.empty().json), ("log", log), ("cursor", cursor), ("comments", comments)])
-    }
-    // It notes the entries of its changes for the file (`session_noted`), and they are a person's.
-    return try await opening(Core.object([("history", history), ("notes", Data("true".utf8))]), person: true)
+    try await opening(Core.object([("entries", file.entries), ("notes", Data("true".utf8))]), person: true)
   }
 
   private static func opening(_ request: Data, person: Bool = false) async throws -> Session {

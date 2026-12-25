@@ -654,6 +654,9 @@ struct Opening {
     base: Option<Workspace>,
     #[serde(default)]
     history: Option<Adopted>,
+    /// The entries of a log, as a workspace's file has them.
+    #[serde(default)]
+    entries: Option<Vec<Value>>,
     /// An open log of this core.
     #[serde(default)]
     log: Option<usize>,
@@ -662,8 +665,10 @@ struct Opening {
     notes: bool,
 }
 
-/// `{base?}`, `{history: {base, log, cursor, comments}, notes?}` or `{log}` → `{handle}`, `{unported}`
-/// or `{odd}`: a session on the history, the Overview open, no tags or notes hidden. `notes`: it
+/// `{base?}`, `{history: {base, log, cursor, comments}, notes?}`, `{entries, notes?}` or `{log}` →
+/// `{handle}`, `{unported}` or `{odd}`: a session on the history, the Overview open, no tags or notes
+/// hidden. `entries`: those of a workspace's file, played into the history here, so that what the log
+/// has no room for (`MAX_LOG`) is part of its base. `notes`: it
 /// keeps the entries of the log that what is done on it makes (`session_noted`), for a client
 /// that writes them where the history came from, a workspace's file. One of an open log shows what
 /// the log does, whenever it is asked; what is done on it is noted, and is there for good once the
@@ -673,20 +678,27 @@ pub fn open_json(input: &str) -> String {
         Ok(opening) => opening,
         Err(why) => return error(format!("no session to open: {why}")),
     };
-    let history = match opening.history {
-        Some(Adopted {
-            base,
-            log,
-            cursor,
-            comments,
-        }) => match History::adopted(base, log, cursor, comments) {
-            Ok(history) => history,
-            Err(NotApplied::Unported(why)) => return json!({ "unported": why }).to_string(),
-            Err(NotApplied::Odd(why)) => return json!({ "odd": why }).to_string(),
-        },
-        None => opening.base.map_or_else(History::empty, History::start),
+    let begun = match (opening.history, opening.entries) {
+        (
+            Some(Adopted {
+                base,
+                log,
+                cursor,
+                comments,
+            }),
+            _,
+        ) => History::adopted(base, log, cursor, comments),
+        (None, Some(entries)) => {
+            let mut played = History::empty();
+            played.replay(&entries).map(|()| played)
+        }
+        (None, None) => Ok(opening.base.map_or_else(History::empty, History::start)),
     };
-    let mut history = history;
+    let mut history = match begun {
+        Ok(history) => history,
+        Err(NotApplied::Unported(why)) => return json!({ "unported": why }).to_string(),
+        Err(NotApplied::Odd(why)) => return json!({ "odd": why }).to_string(),
+    };
     if opening.notes || opening.log.is_some() {
         history.keep_notes();
     }

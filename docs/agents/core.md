@@ -1298,7 +1298,9 @@ A session opened on an open log of the same core (`{log}`) shows what that shows
 [From one core to another](#from-one-core-to-another).
 
 A client that keeps a workspace in a file of its own (the Apple apps, #105) opens the session with
-`notes` and sets `person`: the history then notes the entries of the log that what is done makes
+the file's `entries`, which the core plays into its history, `notes`, and sets `person`. (Handing
+over a history's log without its base, the app lost what was older than the last 1,000 changes,
+2026-12-25.) The history then notes the entries of the log that what is done makes
 (`History::keep_notes`: a change as asked for, not as joined to the line before it, an undo or a
 step along the timeline `wentTo`, a version `restored`, a comment), and `session_noted` `{handle,
 ids}` gives them, the oldest first, each with one of the ids the client made, and how many are

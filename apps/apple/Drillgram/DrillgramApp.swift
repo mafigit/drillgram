@@ -49,6 +49,7 @@ import UniformTypeIdentifiers
         .preferredColorScheme(Self.appearance)
         #if DEBUG
         .overlay(alignment: .bottomLeading) { if KeysReport.asked { KeysReport() } }
+        .overlay(alignment: .bottomTrailing) { if TouchesReport.asked { TouchesReport() } }
         #endif
     }
   }
@@ -80,6 +81,99 @@ struct KeysReport: View {
     let keys = CanvasView.pressesSeen.map { String(format: "%@ at %.1f s", $0.key, $0.at.timeIntervalSince(launched)) }
     return "first responder: \(first); key window: \(window?.isKeyWindow == true ? "yes" : "none"); keys at the canvas: \(keys.isEmpty ? "none" : keys.joined(separator: ", "))"
   }
+}
+
+/// For every journey (`-DrillgramTouchesReport`, read by a debug build alone): the touches that
+/// reached the window, each phase of them (began, ended, cancelled) with when, the view it hit and
+/// the control round it, and the recognisers that took it; said by an element of its own that a
+/// failed journey attaches (`TouchesOnFailure`), to tell a tap whose action never ran.
+struct TouchesReport: View {
+  static let asked = ProcessInfo.processInfo.arguments.contains("-DrillgramTouchesReport")
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+      Color.clear.frame(width: 2, height: 2)
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityIdentifier("touches report")
+        .accessibilityLabel(TouchWatch.said())
+    }
+    .onAppear { TouchWatch.watch() }
+  }
+}
+
+/// Watches the touches of the app's windows and never takes one: it neither recognises, nor
+/// delays, nor cancels a touch for the views under it.
+final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
+  static var seen: [String] = []
+  private static var watching = false
+
+  static func watch() {
+    guard !watching else { return }
+    watching = true
+    watchAll()
+    // A window that comes later (a sheet's, an alert's) is watched too.
+    let again: @Sendable (Notification) -> Void = { _ in MainActor.assumeIsolated { TouchWatch.watchAll() } }
+    NotificationCenter.default.addObserver(forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: .main, using: again)
+  }
+
+  static func watchAll() {
+    for window in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows)
+    where !(window.gestureRecognizers ?? []).contains(where: { $0 is TouchWatch }) {
+      window.addGestureRecognizer(TouchWatch())
+    }
+  }
+
+  init() {
+    super.init(target: nil, action: nil)
+    cancelsTouchesInView = false
+    delaysTouchesBegan = false
+    delaysTouchesEnded = false
+    delegate = self
+  }
+
+  static func said() -> String {
+    seen.isEmpty ? "touches: none" : "touches: " + seen.suffix(40).joined(separator: "; ")
+  }
+
+  private func note(_ phase: String, _ touches: Set<UITouch>) {
+    for touch in touches {
+      let at = touch.location(in: nil)
+      var line = String(format: "%@ (%.0f, %.0f) at %.1f s", phase, at.x, at.y, Date().timeIntervalSince(KeysReport.launched))
+      if let view = touch.view {
+        line += " on \(type(of: view))"
+        if let name = view.accessibilityIdentifier ?? view.accessibilityLabel, !name.isEmpty { line += " \"\(name)\"" }
+        var control: UIView? = view
+        while let one = control, !(one is UIControl) { control = one.superview }
+        if let control { line += ", control \(type(of: control))" }
+      }
+      TouchWatch.seen.append(line)
+      // Which recognisers take it: each the touch meets says so when it fires (`fired`).
+      for recogniser in touch.gestureRecognizers ?? [] where recogniser !== self && TouchWatch.followed.insert(ObjectIdentifier(recogniser)).inserted {
+        recogniser.addTarget(TouchWatch.self, action: #selector(TouchWatch.fired(_:)))
+      }
+    }
+  }
+
+  private static var followed: Set<ObjectIdentifier> = []
+
+  @objc static func fired(_ recogniser: UIGestureRecognizer) {
+    guard [.began, .ended].contains(recogniser.state) else { return }
+    seen.append(String(format: "  taken by %@ at %.1f s", "\(type(of: recogniser))", Date().timeIntervalSince(KeysReport.launched)))
+  }
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { note("began", touches) }
+  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+    note("ended", touches)
+    if numberOfTouches == touches.count { state = .failed }
+  }
+  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+    note("CANCELLED", touches)
+    if numberOfTouches == touches.count { state = .failed }
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+  override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
 
 extension UIResponder {

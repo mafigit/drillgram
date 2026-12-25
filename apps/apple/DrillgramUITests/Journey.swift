@@ -52,10 +52,28 @@ extension XCUIApplication {
   /// Each starts with the example (`-DrillgramForgetKept`): what the app kept of a workspace in no
   /// file at the end of another is forgotten.
   static func journey(moving: Bool = false, dark: Bool = false) -> XCUIApplication {
+    _ = TouchesOnFailure.watching
     let app = XCUIApplication()
-    app.launchArguments += ["-DrillgramForgetKept"]
+    app.launchArguments += ["-DrillgramForgetKept", "-DrillgramTouchesReport"]
     if !moving { app.launchArguments += ["-DrillgramStill"] }
     if dark { app.launchArguments += ["-DrillgramAppearance", "dark"] }
     return app
+  }
+}
+
+/// A failed journey takes the app's touches report with it (`-DrillgramTouchesReport`, which
+/// every journey's launch gives): the taps that reached the window, their phases and who took them.
+@MainActor final class TouchesOnFailure: NSObject, @preconcurrency XCTestObservation {
+  static let watching: Void = XCTestObservationCenter.shared.addTestObserver(TouchesOnFailure())
+
+  func testCase(_ testCase: XCTestCase, didRecord issue: XCTIssue) {
+    let app = XCUIApplication()
+    guard app.state == .runningForeground else { return }
+    let report = app.descendants(matching: .any)["touches report"]
+    guard report.exists else { return }
+    let text = XCTAttachment(string: report.label)
+    text.name = "touches"
+    text.lifetime = .keepAlways
+    testCase.add(text)
   }
 }

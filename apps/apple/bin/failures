@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+# Each failed test of a result bundle, with its message, file and line (`bin/failures X.xcresult`),
+# for a red share of the journeys (`bin/check share K/N`): what GitHub's log then says, without
+# unpacking the bundle. From xcresulttool's tests, or where those lack it, from its summary.
+import json, os, subprocess, sys
+
+bundle = sys.argv[1]
+
+def read(kind):
+    out = subprocess.run(['xcrun', 'xcresulttool', 'get', 'test-results', kind, '--path', bundle], capture_output=True, text=True)
+    return json.loads(out.stdout) if out.returncode == 0 and out.stdout.strip() else None
+
+said = []
+
+def walk(node, test=None):
+    if node.get('nodeType') == 'Test Case':
+        test = node.get('nodeIdentifier') or node.get('name')
+    if node.get('nodeType') == 'Failure Message':
+        where = node.get('sourceLocation') or {}
+        place = f"{os.path.basename(where['filePath'])}:{where.get('lineNumber', '?')}" if where.get('filePath') else '?'
+        said.append(f"FAILED {test} at {place}: {node.get('name', '')}")
+    for child in node.get('children', []):
+        walk(child, test)
+
+tests = read('tests')
+for node in (tests or {}).get('testNodes', []):
+    walk(node)
+if not said:
+    for failure in (read('summary') or {}).get('testFailures', []):
+        said.append(f"FAILED {failure.get('testIdentifierString')}: {failure.get('failureText', '')}")
+print('\n'.join(said) if said else f'apps/apple: no failed test in {bundle}; the run itself stopped (see above)')

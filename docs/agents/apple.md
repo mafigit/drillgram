@@ -540,7 +540,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   once (all but the journeys, the app built for them), then the journeys in four shares side by side
   (`bin/check share K/N`), the classes split by `bin/shares` by the seconds each took here;
   `ShareTests` holds that none is left out. There the 40 % rule of memory is off (`CI`): such a
-  machine runs nothing else beside. No release waits for it.
+  machine runs nothing else beside. No release waits for it. A red share prints each failed test
+  with its message, file and line from its result bundle (`bin/failures`), its exit code kept.
 - GitHub's Xcode can be older than the Mac's and give up on an expression the Mac's types at once
   ("unable to type-check this expression in reasonable time"; WorkspaceScreen's body in one piece
   did so on Xcode 26.6). The project's Debug settings hold the type checker to a count of its own,

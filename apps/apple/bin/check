@@ -65,10 +65,19 @@ if [ "${1:-}" = share ]; then
   [ -n "$run" ] || { echo "apps/apple: nothing built for the journeys: bin/check build first" >&2; exit 1; }
   trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
   ipad
+  bundle="build/journeys-$(echo "$2" | tr / -).xcresult"
+  # xcodebuild refuses a bundle that is there already.
+  rm -rf "$bundle"
+  status=0
   # shellcheck disable=SC2046 # one argument a class
   xcodebuild test-without-building -quiet -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
     -xctestrun "$run" -destination "platform=iOS Simulator,id=$ipad" \
-    -resultBundlePath "build/journeys-$(echo "$2" | tr / -).xcresult" $(only $(bin/shares "$2"))
+    -resultBundlePath "$bundle" $(only $(bin/shares "$2")) || status=$?
+  if [ "$status" -ne 0 ]; then
+    # Each failed test with its message, file and line, from the bundle.
+    bin/failures "$bundle" >&2 || true
+    exit "$status"
+  fi
   echo "apps/apple: share $2 of the journeys passed"
   posters
   exit 0

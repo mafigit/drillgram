@@ -101,6 +101,35 @@ import Testing
     #expect(String(decoding: try Data(contentsOf: url), as: UTF8.self) == newer)
   }
 
+  /// A file of more changes than a history keeps (1,000): the older ones are where it starts. It
+  /// opens with every card and line; undo goes 1,000 changes back and no further; a change made is
+  /// noted alone, and a copy with it opens the same again.
+  @Test func aFileOfMoreChangesThanAHistoryKeepsOpensWhole() async throws {
+    let file = try Core.readWorkspaceFile(LiveCanvasTests.cardsAndLines(1_040))
+    let all = Keeper.entries(of: file)
+    let whole = try Core.open(file)
+    #expect(all.count > 2_000 && whole.model.objects.count == 1_040)
+    let session = try await Session.open(file)
+    let opened = try await session.shown()
+    #expect(opened.workspace.model.objects.count == 1_040, "every card")
+    #expect(opened.workspace.model.connections.count == whole.model.connections.count, "every line")
+    #expect(opened.workspace == whole)
+    #expect(opened.place == Session.Place(cursor: 1_000, length: 1_000, undoFloor: 0))
+    #expect(try await session.noted().isEmpty, "the file's own changes are not noted again")
+    _ = try await session.change("edit_box", Arguments(["box_id": "Box0", "name": "First"]))
+    let made = try await session.noted()
+    #expect(made.count == 1, "the change alone")
+    let changed = try await session.shown().workspace
+    let copy = try await Session.open(Core.readWorkspaceFile(try Keeper.file(named: "Cards", entries: all + made)))
+    #expect(try await copy.shown().workspace == changed, "a copy opens the same")
+    _ = try await session.tool("move_history", ["action": "go_to", "position": 0])
+    let first = try await session.shown()
+    #expect(first.place.cursor == 0 && !first.place.canUndo)
+    #expect(first.workspace.model.objects.count == 1_040, "the oldest changes stay")
+    #expect(first.workspace.model.connections.count == all.count + 1 - 1_000 - 1_040, "1,000 changes back")
+    #expect(!first.workspace.model.objects.contains { $0.name == "First" })
+  }
+
   /// The example is never written: a copy of it is a new file, its first entry the example loaded.
   @Test func aCopyOfTheExampleIsAFileOfItsEntries() async throws {
     let example = Session.example()

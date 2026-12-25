@@ -19,8 +19,8 @@ function fakeWorker(reader: (text: string) => unknown = readExcalidraw) {
         }
         for (const listener of listeners.message ?? []) listener({ data })
       }),
-    fail: () => {
-      for (const listener of listeners.error ?? []) listener({})
+    fail: (event: Event) => {
+      for (const listener of listeners.error ?? []) listener(event)
     },
   }
 }
@@ -44,8 +44,12 @@ describe('excalidrawThrough', () => {
     const worker = fakeWorker()
     const read = excalidrawThrough(worker as unknown as Worker)
     const asked = read(drawing('Lost'))
-    worker.fail()
+    worker.fail(new ErrorEvent('error', { message: 'x is undefined' }))
     await expect(asked).rejects.toThrow('Drillgram could not read the drawing. Try again.')
+    // Its file did not come (J195).
+    const again = read(drawing('Lost'))
+    worker.fail(new Event('error'))
+    await expect(again).rejects.toThrow('A part of Drillgram did not load. Check the connection, then try again.')
   })
 
   it('asks another reader of a drawing so: draw.io\'s (J182)', async () => {

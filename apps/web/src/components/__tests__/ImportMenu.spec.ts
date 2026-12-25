@@ -31,10 +31,9 @@ async function openDrawio(bringDrawio = vi.fn(async () => 'Came in.')) {
 async function choose(input: HTMLInputElement, file: File) {
   Object.defineProperty(input, 'files', { value: [file], configurable: true })
   input.dispatchEvent(new Event('change'))
-  for (let i = 0; i < 5; i++) {
-    await flushPromises()
-    await new Promise((resolve) => setTimeout(resolve))
-  }
+  // What reads the formats comes first (J195): the field to open a file waits for it.
+  await flushPromises()
+  await vi.waitFor(() => expect(input.disabled).toBe(false), 20_000)
 }
 
 describe('the import of draw.io', () => {
@@ -49,7 +48,7 @@ describe('the import of draw.io', () => {
     const field = document.querySelector<HTMLTextAreaElement>('textarea')!
     expect(field.value).toBe(XML)
     document.querySelector<HTMLFormElement>('form')!.requestSubmit()
-    await flushPromises()
+    await vi.waitFor(() => expect(bringDrawio).toHaveBeenCalled())
     expect(bringDrawio).toHaveBeenCalledWith(XML)
   })
 

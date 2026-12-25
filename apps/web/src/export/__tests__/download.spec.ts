@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { fileName, isTextFormat, pngScale, textOf } from '../download'
+import { d2Format, mermaidFormat, plantumlFormat, sysmlFormat, xmiFormat } from '@drillgram/model'
 import type { Diagram, FlowSequence } from '@drillgram/model'
+import { EXTENSION, fileName, isTextFormat, pngScale } from '../download'
+import { textOf } from '../text'
 
 describe('fileName', () => {
   it('is the title in lower case with hyphens, and the extension of the format', () => {
@@ -9,6 +11,11 @@ describe('fileName', () => {
     expect(fileName('Component diagram', 'd2')).toBe('component-diagram.d2')
     expect(fileName('???', 'png')).toBe('diagram.png')
     expect(fileName('Online Shop', 'viewer')).toBe('online-shop.json')
+  })
+
+  // The page has the names of the files, not yet the writers (J195).
+  it('has the extension each writer gives its files', () => {
+    for (const writer of [mermaidFormat, d2Format, plantumlFormat, xmiFormat, sysmlFormat]) expect(EXTENSION[writer.id as keyof typeof EXTENSION], writer.name).toBe(writer.fileExtension.replace(/^\./, ''))
   })
 })
 

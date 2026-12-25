@@ -6723,3 +6723,24 @@ and is there after a reload. Step 2 makes no line and says nothing. At the edge 
 the line is let go. Escape calls the line off. The handles are there from the start, so that none comes under a
 finger on its way to a line; while the core's part is loading, and where it did not load, a line says why
 there is none.
+
+## J195 Other formats come when they are asked for
+
+Test: `apps/web/e2e/j195-other-formats-come-when-asked-for.spec.ts`
+
+What reads and writes the formats of other tools is no part of the page a workspace opens with. What an
+import brings in is J15's and those of its format, what an export writes J5's.
+
+1. Open a workspace, add a system. Open the File menu, import a Mermaid flowchart, export one.
+2. Do the import on a slow line, before that part has come.
+3. Do an import, an export and "Compare with Docker Compose" while the part does not come, then let it come and
+   press "Try again". Do the same with the file a PlantUML import works in.
+4. Do an export after the app was updated, where the site has the page's file no more.
+5. On the first visit, once the page has been still for a moment, take the network away; import and export. Reload,
+   take it away again, and do the same with other formats.
+
+Expected: the diagram is there before the part is, which comes once: as the File menu opens, or by itself behind
+all that the diagram needs. While an import waits for it its button says so at once and is not pressed twice. Where
+it does not come, a card says so and has "Try again"; an import says it in its dialog, at the text, which stays.
+"Try again" does what was asked, on the same page. After an update it says that, and loads the page anew. Without
+a network all of it works as with one.

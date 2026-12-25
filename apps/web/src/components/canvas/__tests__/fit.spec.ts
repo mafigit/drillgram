@@ -427,6 +427,17 @@ describe('the name of a frame at the top (J136)', () => {
     }
   })
 
+  it('moves no picture that shows another part of a large diagram: what opens about its middle stays there, on a tablet that lies and on a wide screen', () => {
+    const cards = Array.from({ length: 18 * 18 }, (_, i) => card((i % 18) * 330, Math.floor(i / 18) * 240))
+    const frame = { x: -14, y: -40, width: 908, height: 164 }
+    const name = { frame, wide: 80, high: 31.5 }
+    for (const canvas of [{ width: 1180, height: 749 }, { width: 1180, height: 820 }, { width: 1920, height: 1000 }]) {
+      const bare = placeFit(cards, canvas, { frames: [frame] }, [frame])
+      expect([bare.whole, topOf(name, bare) < 0]).toEqual([false, true])
+      expect(placeFit(cards, canvas, { names: [name], frames: [frame] }, [frame])).toEqual(bare)
+    }
+  })
+
   it('is no reason to show a part where all cards fit', () => {
     const cards = [card(0, 0), card(0, 1215)]
     const frame = { x: -14, y: -40, width: 248, height: 164 }

@@ -20,11 +20,23 @@ export const iconsNamed = (workspace: Workspace): ReadonlySet<string> => new Set
 type RoutesGiven = NonNullable<NonNullable<SessionSettings['platform']>['routes']>
 
 const plainly = (routes: Routes) => Object.fromEntries(routes) as unknown as RoutesGiven
+type Laid = Routes extends ReadonlyMap<string, infer Of> ? Of : never
+/** What a line laid anew was held against last, and whether it runs as that did: of 5,000 all were looked through with each step of a card in the hand. */
+const held = new WeakMap<Laid, { was: Laid; same: boolean }>()
+function runsAs(was: Laid | undefined, now: Laid): boolean {
+  if (was === now) return true
+  if (!was) return false
+  const known = held.get(now)
+  if (known?.was === was) return known.same
+  const said = same(was, now)
+  held.set(now, { was, same: said })
+  return said
+}
 /** The routes that are other ones than before, `null` for a line that has none any more; nothing where all are as they were. */
 function otherwise(was: Routes, now: Routes): Record<string, RoutesGiven[string] | null> | undefined {
   if (was === now) return undefined
   const other = [
-    ...[...now].filter(([id, route]) => !same(was.get(id), route)),
+    ...[...now].filter(([id, route]) => !runsAs(was.get(id), route)),
     ...[...was.keys()].filter((id) => !now.has(id)).map((id) => [id, null] as const),
   ]
   return other.length > 0 ? (Object.fromEntries(other) as unknown as Record<string, RoutesGiven[string] | null>) : undefined

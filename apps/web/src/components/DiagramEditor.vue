@@ -291,6 +291,7 @@ import { labelSize, textWidth } from './canvas/labelSize'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_FADED, CANVAS_FRAME_ACTIONS, CANVAS_HINTS, CANVAS_STEREOTYPES } from './canvas/types'
 import type { CanvasActions, ConnectionEdge, ObjectNode } from './canvas/types'
 import { arrangeInBackground, layoutEngineOnItsWay, routeInBackground, useLayoutEngine } from '../composables/useLayoutEngine'
+import { useFramePointed } from '../composables/useFramePointed'
 import { useLaying } from '../composables/useLaying'
 import { useLinesInSight } from '../composables/useLinesInSight'
 import { foundObjects } from '../lib/foundObjects'
@@ -2973,41 +2974,12 @@ watch(selected, (cards) => {
   if (within.length === 0 || within.some((card) => !cards.includes(card))) chosenFrame.value = undefined
 })
 watch(viewId, () => (chosenFrame.value = pointedFrame.value = undefined))
-/**
- * The frame under a mouse or a pen: the one whose name or button it is on (a name can stand above
- * its frame), else the innermost around it. A frame lets the pointer through to the canvas, so it
- * is found by where the pointer is.
- */
-const pointedFrame = ref<string>()
-let framePointing = 0
-function onCanvasPointerMove(event: PointerEvent) {
-  if (event.pointerType === 'touch' || (view.value.groups ?? []).length === 0) return
-  const own = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-frame]')?.dataset.frame : undefined
-  if (own !== undefined) {
-    cancelAnimationFrame(framePointing)
-    framePointing = 0
-    pointedFrame.value = own
-    return
-  }
-  if (framePointing !== 0) return
-  const [canvas, x, y] = [event.currentTarget as HTMLElement, event.clientX, event.clientY]
-  framePointing = requestAnimationFrame(() => {
-    framePointing = 0
-    let found: { id?: string; area: number } = { area: Infinity }
-    for (const frame of canvas.querySelectorAll<HTMLElement>('[data-frame]')) {
-      const box = frame.getBoundingClientRect()
-      const area = box.width * box.height
-      if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom && area < found.area) found = { id: frame.dataset.frame, area }
-    }
-    pointedFrame.value = found.id
-  })
-}
+/** The frame under a mouse or a pen. */
+const { pointed: pointedFrame, move: onCanvasPointerMove, leave: leaveFrame } = useFramePointed(() => (view.value.groups ?? []).length > 0)
 function onCanvasPointerLeave() {
-  cancelAnimationFrame(framePointing)
-  framePointing = 0
-  pointedLine.value = pointedPick.value = pointedFrame.value = undefined
+  leaveFrame()
+  pointedLine.value = pointedPick.value = undefined
 }
-onBeforeUnmount(() => cancelAnimationFrame(framePointing))
 /** The frames whose × is to be seen. */
 const framesShown = computed(() => new Set([pointedFrame.value, chosenFrame.value].filter((id) => id !== undefined)))
 

@@ -23,17 +23,17 @@ import XCTest
   var status: XCUIElement { app.staticTexts["Flow step"] }
 
   func openTheFlow() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["View"].tap()
     app.buttons["view: Shop API: Checkout"].tap()
-    XCTAssertTrue(card("Basket").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Basket").waitForExistence(timeout: Journey.patience))
   }
 
   /// As the web fits a flow beside its list of steps: no card under the list.
   func testNoCardOfTheFlowIsUnderItsSteps() {
     openTheFlow()
     let panel = app.otherElements["Flow"]
-    XCTAssertTrue(panel.waitForExistence(timeout: 5))
+    XCTAssertTrue(panel.waitForExistence(timeout: Journey.patience))
     let screen = app.windows.firstMatch.frame
     for name in ["Basket", "Checkout", "Basket Cache", "Payments", "Order Management"] {
       XCTAssertTrue(screen.contains(card(name).frame), "\(name) is on the screen")
@@ -43,10 +43,10 @@ import XCTest
 
   func testAFlowIsPlayedStepByStep() {
     openTheFlow()
-    XCTAssertTrue(app.staticTexts["1. Reads the basket"].waitForExistence(timeout: 5), "the steps stand in a list")
+    XCTAssertTrue(app.staticTexts["1. Reads the basket"].waitForExistence(timeout: Journey.patience), "the steps stand in a list")
     XCTAssertFalse(status.exists)
     app.buttons["Play flow"].tap()
-    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, "Step 1 of 5. Reads the basket. Checkout to Basket")
     XCTAssertEqual(card("Checkout").value as? String, "In step 1")
     XCTAssertEqual(card("Basket").value as? String, "In step 1")
@@ -62,7 +62,7 @@ import XCTest
     app.buttons["Previous step"].tap()
     XCTAssertEqual(status.label, "Step 1 of 5. Reads the basket. Checkout to Basket")
     app.buttons["Stop playing"].tap()
-    XCTAssertTrue(status.waitForNonExistence(timeout: 5), "Stop ends the play")
+    XCTAssertTrue(status.waitForNonExistence(timeout: Journey.patience), "Stop ends the play")
     XCTAssertTrue(app.buttons["Play flow"].exists)
     XCTAssertNotEqual(card("Checkout").value as? String, "In step 1")
   }
@@ -74,19 +74,19 @@ import XCTest
     XCTAssertEqual(status.label, "Step 5 of 5. Places the order [HTTPS/JSON]. Checkout to Order Management")
     XCTAssertFalse(app.buttons["Next step"].isEnabled)
     app.buttons["Stop playing"].tap()
-    XCTAssertTrue(status.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(status.waitForNonExistence(timeout: Journey.patience))
   }
 
   func testAnotherViewStopsThePlay() {
     openTheFlow()
     app.buttons["Play flow"].tap()
-    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     app.buttons["crumb: Overview"].tap()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(app.buttons["Play flow"].exists, "no flow, no steps")
     app.buttons["View"].tap()
     app.buttons["view: Shop API: Checkout"].tap()
-    XCTAssertTrue(app.buttons["Play flow"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Play flow"].waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(status.exists, "back on the flow, it is not playing")
   }
 
@@ -94,7 +94,7 @@ import XCTest
     openTheFlow()
     app.buttons["Play flow"].tap()
     app.buttons["Next step"].tap()
-    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     keep("step 2, dark")
   }
 

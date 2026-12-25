@@ -10,7 +10,7 @@ import XCTest
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
@@ -47,7 +47,7 @@ import XCTest
   func add(_ kind: String) {
     press("Add")
     app.buttons["add: \(kind)"].tap()
-    XCTAssertTrue(card(kind).waitForExistence(timeout: 5))
+    XCTAssertTrue(card(kind).waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(card(kind).waitForSelected(), "the new card is selected")
   }
 
@@ -71,27 +71,29 @@ import XCTest
     XCTAssertEqual(app.textFields["Name"].value as? String, "Software System", "in the inspector")
     keep("added")
     // Its name selected: what is typed replaces it.
+    XCTAssertTrue(app.textFields["Name"].waitForKeys(), "the name takes the keys")
     app.typeText("Billing\n")
-    XCTAssertTrue(card("Billing").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Billing").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(card("Software System").exists)
     press("Undo")
-    XCTAssertTrue(card("Software System").waitForExistence(timeout: 5), "the name, then")
+    XCTAssertTrue(card("Software System").waitForExistence(timeout: Journey.patience), "the name, then")
     press("Undo")
-    XCTAssertTrue(card("Software System").waitForNonExistence(timeout: 5), "the box: a step each")
+    XCTAssertTrue(card("Software System").waitForNonExistence(timeout: Journey.patience), "the box: a step each")
   }
 
   /// Inside a box, what is added is the box's: drill in and add there.
   func testABoxInsideABox() {
     card("Web Shop").doubleTap()
-    XCTAssertTrue(card("Shop API").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Shop API").waitForExistence(timeout: Journey.patience))
     edit()
     add("Container")
+    XCTAssertTrue(app.textFields["Name"].waitForKeys(), "the name takes the keys")
     app.typeText("Cart Service\n")
-    XCTAssertTrue(card("Cart Service").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Cart Service").waitForExistence(timeout: Journey.patience))
     // On the phone the crumbs are a menu under the view's title.
     if !app.buttons["crumb: Overview"].exists { press("Trail") }
     app.buttons["crumb: Overview"].tap()
-    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(card("Cart Service").exists, "it stands inside Web Shop")
   }
 
@@ -99,13 +101,13 @@ import XCTest
     edit()
     card("Ad Network").tap()
     shown(app.buttons["Connect to…"]).tap()
-    XCTAssertTrue(app.staticTexts["connecting"].waitForExistence(timeout: 5), "says what a tap does now")
+    XCTAssertTrue(app.staticTexts["connecting"].waitForExistence(timeout: Journey.patience), "says what a tap does now")
     card("Inventory").tap()
-    XCTAssertTrue(line("Ad Network → Inventory").waitForExistence(timeout: 5))
-    XCTAssertTrue(app.textFields["Label"].waitForExistence(timeout: 5), "the new line is selected, its label next")
+    XCTAssertTrue(line("Ad Network → Inventory").waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(app.textFields["Label"].waitForExistence(timeout: Journey.patience), "the new line is selected, its label next")
     keep("connected")
     press("Undo")
-    XCTAssertTrue(line("Ad Network → Inventory").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(line("Ad Network → Inventory").waitForNonExistence(timeout: Journey.patience))
   }
 
   /// After "Connect to…" the new line's label has the keyboard: what is typed is its label.
@@ -114,9 +116,9 @@ import XCTest
     card("Ad Network").tap()
     shown(app.buttons["Connect to…"]).tap()
     card("Inventory").tap()
-    XCTAssertTrue(line("Ad Network → Inventory").waitForExistence(timeout: 5))
+    XCTAssertTrue(line("Ad Network → Inventory").waitForExistence(timeout: Journey.patience))
     let label = app.textFields["Label"]
-    XCTAssertTrue(label.waitForExistence(timeout: 5))
+    XCTAssertTrue(label.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(until(label, "hasKeyboardFocus == true"), "the label has the keyboard")
     app.typeText("Shows ads for\n")
     XCTAssertTrue(until(label, "value == 'Shows ads for'"), "what was typed is the line's label")
@@ -124,7 +126,7 @@ import XCTest
     XCTAssertTrue(until(label, "value != 'Shows ads for'"), "the label undone")
   }
 
-  func until(_ element: XCUIElement, _ predicate: String, timeout: TimeInterval = 5) -> Bool {
+  func until(_ element: XCUIElement, _ predicate: String, timeout: TimeInterval = Journey.patience) -> Bool {
     XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: predicate), object: element)], timeout: timeout) == .completed
   }
 
@@ -133,10 +135,10 @@ import XCTest
     try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "the inspector is a column beside the canvas on the iPad")
     edit()
     card("Ad Network").tap()
-    XCTAssertTrue(app.navigationBars["Box"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.navigationBars["Box"].waitForExistence(timeout: Journey.patience))
     app.navigationBars["Box"].swipeUp()
     let undo = app.buttons["Undo in the sheet"]
-    XCTAssertTrue(undo.waitForExistence(timeout: 5))
+    XCTAssertTrue(undo.waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(undo.isEnabled, "nothing to undo yet")
     shown(app.buttons["Red"]).tap()
     XCTAssertTrue(app.buttons["Red"].waitForSelected())
@@ -150,9 +152,10 @@ import XCTest
     card("Ad Network").tap()
     shown(app.buttons["Connect to…"]).tap()
     app.buttons["Find a card"].tap()
+    XCTAssertTrue(app.textFields["Search"].waitForKeys(), "the finder takes the keys")
     app.typeText("Invent")
     app.buttons["found: Inventory"].tap()
-    XCTAssertTrue(line("Ad Network → Inventory").waitForExistence(timeout: 5))
+    XCTAssertTrue(line("Ad Network → Inventory").waitForExistence(timeout: Journey.patience))
     // Once the finder has gone, its label has the keys, as after a tap.
     XCTAssertTrue(until(app.textFields["Label"], "hasKeyboardFocus == true"), "the label has the keyboard")
   }

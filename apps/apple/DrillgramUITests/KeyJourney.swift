@@ -20,9 +20,9 @@ import XCTest
   func entry(_ words: String) -> XCUIElement { app.descendants(matching: .any)["key: \(words)"] }
 
   func testTheKeyOfTheViewOpenIsTheCores() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Key"].tap()
-    XCTAssertTrue(entry("Person").waitForExistence(timeout: 5))
+    XCTAssertTrue(entry("Person").waitForExistence(timeout: Journey.patience))
     for words in ["Software System", "External: not ours", "Relationship", "Relationship of their parts, one level down"] {
       XCTAssertTrue(entry(words).exists, words)
     }
@@ -30,15 +30,15 @@ import XCTest
     keep("key, light")
     app.buttons["Done"].tap()
     card("Web Shop").doubleTap()
-    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: Journey.patience))
     app.buttons["Key"].tap()
-    XCTAssertTrue(entry("Container").waitForExistence(timeout: 5), "the key of the view inside Web Shop")
+    XCTAssertTrue(entry("Container").waitForExistence(timeout: Journey.patience), "the key of the view inside Web Shop")
   }
 
   func testTheKeyIsDrawnInTheDark() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Key"].tap()
-    XCTAssertTrue(entry("Person").waitForExistence(timeout: 5))
+    XCTAssertTrue(entry("Person").waitForExistence(timeout: Journey.patience))
     keep("key, dark")
   }
 

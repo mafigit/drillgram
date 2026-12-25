@@ -21,7 +21,7 @@ import XCTest
     try Data(#"{"format":"drillgram-workspace","version":1,"name":"Checkout","entries":[\#(entries.joined(separator: ","))]}"#.utf8).write(to: file)
     app.launchEnvironment["DRILLGRAM_OPEN_FILE"] = file.path
     app.launch()
-    XCTAssertTrue(app.staticTexts["workspace"].wait(for: \.label, toEqual: "Checkout", timeout: 10))
+    XCTAssertTrue(app.staticTexts["workspace"].wait(for: \.label, toEqual: "Checkout", timeout: Journey.patience))
   }
 
   func message(_ name: String) -> XCUIElement { app.descendants(matching: .any)["message: \(name)"] }
@@ -33,19 +33,19 @@ import XCTest
       app.buttons["view: Overview: Checkout"].tap()
     }
     let first = message("Customer to Web Shop: placeOrder()"), second = message("Web Shop to Order Management: new")
-    XCTAssertTrue(first.waitForExistence(timeout: 10), "the message has its element, read by its words")
+    XCTAssertTrue(first.waitForExistence(timeout: Journey.patience), "the message has its element, read by its words")
     XCTAssertTrue(second.exists)
     XCTAssertLessThan(first.frame.midY, second.frame.midY, "placeOrder() first")
     app.buttons["Edit"].tap()
     XCTAssertTrue(app.buttons["Add"].waitForEnabled())
     let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: 0, dy: second.frame.midY - first.frame.midY + 2)), withVelocity: .slow, thenHoldForDuration: 0.3)
-    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, #"Moved message 1 of the sequence diagram "Checkout" to 2"#)
     let moved = NSPredicate { _, _ in MainActor.assumeIsolated { first.frame.midY > second.frame.midY } }
-    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed, "new first now")
+    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: Journey.patience), .completed, "new first now")
     app.buttons["Undo"].tap()
     let back = NSPredicate { _, _ in MainActor.assumeIsolated { first.frame.midY < second.frame.midY } }
-    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: nil)], timeout: 5), .completed, "one step back")
+    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: nil)], timeout: Journey.patience), .completed, "one step back")
   }
 }

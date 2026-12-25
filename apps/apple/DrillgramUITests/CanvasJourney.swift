@@ -13,7 +13,7 @@ import XCTest
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
 
   func testTheExampleOpensWithItsCards() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(card("Support Desk").exists)
     XCTAssertFalse(card("Customer").isSelected)
   }
@@ -22,36 +22,36 @@ import XCTest
   /// view is not drawn yet or that the fonts are gone (#116).
   func testEachViewIsDrawnByTheCoreInTheAppsOwnFonts() {
     let unsaid = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This view is not drawn' OR label BEGINSWITH 'The app has lost its fonts'")).firstMatch
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(unsaid.exists, unsaid.exists ? unsaid.label : "")
     app.buttons["View"].tap()
     app.buttons["Web Shop"].tap()
-    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(unsaid.exists, unsaid.exists ? unsaid.label : "")
     keep("drawn by the core")
   }
 
   func testATapOnACardSelectsIt() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     card("Customer").tap()
-    XCTAssertTrue(card("Customer").wait(for: \.isSelected, toEqual: true, timeout: 5))
+    XCTAssertTrue(card("Customer").wait(for: \.isSelected, toEqual: true, timeout: Journey.patience))
     XCTAssertTrue(app.staticTexts["selection"].label.contains("Customer"))
   }
 
   func testAnotherViewShowsItsOwnCards() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["View"].tap()
     app.buttons["Web Shop"].tap()
-    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(card("Support Desk").exists)
   }
 
   /// Another view is fitted as the first is: whole on the screen, and back out the first again.
   func testAnotherViewFitsOnTheScreenWhole() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["View"].tap()
     app.buttons["Web Shop"].tap()
-    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Single-Page App").waitForExistence(timeout: Journey.patience))
     let screen = app.windows.firstMatch.frame
     for name in ["Customer", "Single-Page App", "Mobile App", "Shop API", "Product Database", "Payments"] {
       let frame = card(name).frame
@@ -60,7 +60,7 @@ import XCTest
     keep("fitted inside")
     app.buttons["View"].tap()
     app.buttons["view: Overview"].tap()
-    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: Journey.patience))
     for name in ["Customer", "Recommendations", "Warehouse Worker", "SMS Gateway", "Shipping Carrier"] {
       let frame = card(name).frame
       XCTAssertTrue(screen.contains(frame), "\(name) at \(frame) is on the screen \(screen)")
@@ -70,17 +70,17 @@ import XCTest
 
   /// The drill into a box and back out moves the canvas; a tap in the meantime is not lost.
   func testACardTakesATapAtOnceAfterADrillInAndOut() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["View"].tap()
     app.buttons["Web Shop"].tap()
     let spa = card("Single-Page App")
-    XCTAssertTrue(spa.waitForExistence(timeout: 5))
+    XCTAssertTrue(spa.waitForExistence(timeout: Journey.patience))
     spa.tap()
     XCTAssertTrue(spa.wait(for: \.isSelected, toEqual: true, timeout: 1))
     keep("inside")
     app.buttons["View"].tap()
     app.buttons["view: Overview"].tap()
-    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Support Desk").waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected", "a view switch leaves nothing selected")
     card("Support Desk").tap()
     XCTAssertTrue(card("Support Desk").wait(for: \.isSelected, toEqual: true, timeout: 1))
@@ -89,7 +89,7 @@ import XCTest
 
   func testAPinchZoomsInAndADragMovesTheDiagram() {
     let customer = card("Customer")
-    XCTAssertTrue(customer.waitForExistence(timeout: 10))
+    XCTAssertTrue(customer.waitForExistence(timeout: Journey.patience))
     keep("fitted")
     let fitted = customer.frame
     customer.pinch(withScale: 3, velocity: 3)
@@ -116,10 +116,10 @@ import XCTest
   /// read by the cards it joins, and a tap on it selects it, as on the web; it is changed inside.
   func testALineLiftedFromInsideTwoCardsIsSelectedByATap() {
     let lifted = line("Web Shop → Customer Accounts")
-    XCTAssertTrue(lifted.waitForExistence(timeout: 10), "an element for the line lifted from inside")
+    XCTAssertTrue(lifted.waitForExistence(timeout: Journey.patience), "an element for the line lifted from inside")
     XCTAssertTrue(lifted.label.hasSuffix("Web Shop → Customer Accounts"), lifted.label)
     lifted.tap()
-    XCTAssertTrue(lifted.wait(for: \.isSelected, toEqual: true, timeout: 5))
+    XCTAssertTrue(lifted.wait(for: \.isSelected, toEqual: true, timeout: Journey.patience))
     XCTAssertEqual(app.staticTexts["selection"].label, "Selected: \(lifted.label)")
     keep("lifted line selected")
   }
@@ -127,23 +127,23 @@ import XCTest
   /// A line is there to find, by the cards it joins, and a tap on it selects it alone.
   func testATapOnALineSelectsIt() {
     let help = line("Customer → Support Desk")
-    XCTAssertTrue(help.waitForExistence(timeout: 10))
+    XCTAssertTrue(help.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(help.label, "Asks for help through, Customer → Support Desk")
     card("Customer").tap()
     help.tap()
-    XCTAssertTrue(help.wait(for: \.isSelected, toEqual: true, timeout: 5))
+    XCTAssertTrue(help.wait(for: \.isSelected, toEqual: true, timeout: Journey.patience))
     XCTAssertFalse(card("Customer").isSelected, "selecting a line leaves no card selected")
     XCTAssertEqual(app.staticTexts["selection"].label, "Selected: Asks for help through, Customer → Support Desk")
     keep("line selected")
     card("Support Desk").tap()
-    XCTAssertTrue(card("Support Desk").wait(for: \.isSelected, toEqual: true, timeout: 5))
+    XCTAssertTrue(card("Support Desk").wait(for: \.isSelected, toEqual: true, timeout: Journey.patience))
     XCTAssertFalse(help.isSelected, "selecting a card leaves the line")
   }
 
   /// "Fit" brings the whole view back into sight after a pinch took cards off the screen.
   func testFitBringsTheWholeViewBackIntoSight() {
     let customer = card("Customer")
-    XCTAssertTrue(customer.waitForExistence(timeout: 10))
+    XCTAssertTrue(customer.waitForExistence(timeout: Journey.patience))
     customer.pinch(withScale: 3, velocity: 3)
     customer.pinch(withScale: 3, velocity: 3)
     let screen = app.windows.firstMatch.frame

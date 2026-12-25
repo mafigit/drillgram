@@ -10,7 +10,7 @@ import XCTest
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
@@ -38,13 +38,13 @@ import XCTest
       let still = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { let now = sheet.frame; defer { was = now }; return now == was }
       }, object: nil)
-      XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 5), .completed, "the sheet stands still")
+      XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the sheet stands still")
       let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       bar.press(forDuration: 0.1, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: app.windows.firstMatch.frame.maxY - sheet.frame.midY)))
       let clear = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { element.isHittable && (!sheet.exists || sheet.frame.minY > element.frame.maxY) }
       }, object: nil)
-      XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: 5), .completed, "the sheet pulled down below \(element.identifier)")
+      XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: Journey.patience), .completed, "the sheet pulled down below \(element.identifier)")
     }
     return element
   }
@@ -70,14 +70,14 @@ import XCTest
     }
     press("More")
     let item = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", [id, "More"])).firstMatch
-    XCTAssertTrue(item.waitForExistence(timeout: 5), "\(id) or More in the menu")
+    XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "\(id) or More in the menu")
     if item.label == "More" {
       item.tap()
-      XCTAssertTrue(app.collectionViews.buttons[id].waitForExistence(timeout: 5), "\(id) under More")
+      XCTAssertTrue(app.collectionViews.buttons[id].waitForExistence(timeout: Journey.patience), "\(id) under More")
     }
     app.collectionViews.buttons[id].tap()
     let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.collectionViews.buttons[id])
-    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the menu closed")
+    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: Journey.patience), .completed, "the menu closed")
   }
 
   /// An element of the inspector brought into sight: on the phone its sheet's rows scrolled.
@@ -98,7 +98,7 @@ import XCTest
 
   func waitUntil(_ condition: @escaping @MainActor () -> Bool) -> Bool {
     let met = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }, object: nil)
-    return XCTWaiter().wait(for: [met], timeout: 15) == .completed
+    return XCTWaiter().wait(for: [met], timeout: Journey.patience) == .completed
   }
 
   /// A point at a card's left edge, half way down: clear of a note stuck over its middle and of the
@@ -138,11 +138,13 @@ import XCTest
     XCTAssertTrue(card("Support Agent").waitForSelected(), "Support Agent added")
     shown(app.buttons["Group"]).tap()
     let title = app.textFields["Title"]
-    XCTAssertTrue(title.waitForExistence(timeout: 5), "the form asks the frame's title")
+    XCTAssertTrue(title.waitForExistence(timeout: Journey.patience), "the form asks the frame's title")
+    // The form gives it the keys by itself: no tap.
+    XCTAssertTrue(title.waitForKeys(), "the title takes the keys")
     title.typeText("Front")
     app.buttons["Group these"].tap()
     said(#"Grouped 2 objects as "Front""#)
-    XCTAssertTrue(frame("Front").waitForExistence(timeout: 5), "the frame is on the canvas")
+    XCTAssertTrue(frame("Front").waitForExistence(timeout: Journey.patience), "the frame is on the canvas")
     let around = frame("Front").frame
     XCTAssertTrue(around.contains(card("Customer").frame) && around.contains(card("Support Agent").frame), "around both cards")
     // A card of it selected, the same form takes it out again: the frame stays around the other.
@@ -150,11 +152,11 @@ import XCTest
     uncover(card("Customer")).tap()
     XCTAssertTrue(card("Customer").waitForSelected())
     shown(app.buttons["Group"]).tap()
-    XCTAssertTrue(app.navigationBars["Group the selection"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.navigationBars["Group the selection"].waitForExistence(timeout: Journey.patience))
     // Below the frame's style, colour and opacity: the form scrolled to it, the keyboard put away.
     if app.keyboards.firstMatch.exists { app.navigationBars["Group the selection"].swipeUp() }
     for _ in 0..<3 where !app.buttons["Ungroup"].exists { app.collectionViews.firstMatch.swipeUp() }
-    XCTAssertTrue(app.buttons["Ungroup"].waitForExistence(timeout: 5), "the form offers Ungroup")
+    XCTAssertTrue(app.buttons["Ungroup"].waitForExistence(timeout: Journey.patience), "the form offers Ungroup")
     app.buttons["Ungroup"].tap()
     said(#"Took "Customer" out of its group"#)
     XCTAssertTrue(waitUntil { !self.frame("Front").frame.contains(self.card("Customer").frame) }, "Customer out of the frame")
@@ -173,15 +175,15 @@ import XCTest
     let text = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'Text' AND elementType IN %@", [XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue])).firstMatch
     XCTAssertTrue(waitUntil { text.exists && (text.value as? String) == "Sticky note" }, "a note, its text ready to type over")
     // A field of lines of its own does not say `hasFocus`: the keyboard up says it takes the keys.
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the field takes the keys")
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Journey.patience), "the field takes the keys")
     text.typeText("Ask legal")
     app.buttons["Done typing"].tap()
-    XCTAssertTrue(card("Ask legal").waitForExistence(timeout: 5), "the note says its text")
+    XCTAssertTrue(card("Ask legal").waitForExistence(timeout: Journey.patience), "the note says its text")
     // Added, the note is brought into sight, near: fitted, Customer is in sight too.
     if UIDevice.current.userInterfaceIdiom == .phone { putSheetAwayAfterTyping() }
     // The note alone selected, "Group" says why it takes none, in the core's words (the web's title).
     shown(app.buttons["Group"]).tap()
-    XCTAssertTrue(app.staticTexts["A sticky note stands in no frame."].waitForExistence(timeout: 5), "why there is nothing to group")
+    XCTAssertTrue(app.staticTexts["A sticky note stands in no frame."].waitForExistence(timeout: Journey.patience), "why there is nothing to group")
     XCTAssertFalse(app.textFields["Title"].exists, "no title to give")
     app.buttons["Cancel"].tap()
     press("Fit")
@@ -216,7 +218,7 @@ import XCTest
     XCTAssertTrue(note.waitForSelected())
     shown(app.buttons["Stick on"]).tap()
     let onCustomer = app.buttons.matching(NSPredicate(format: "label == 'Customer' AND NOT (identifier BEGINSWITH 'card: ')")).firstMatch
-    XCTAssertTrue(onCustomer.waitForExistence(timeout: 5), "the cards to stick it on")
+    XCTAssertTrue(onCustomer.waitForExistence(timeout: Journey.patience), "the cards to stick it on")
     onCustomer.tap()
     said(#"Stuck "Ask legal" on "Customer""#)
     // The pin at the note's top, pressed: the note comes off, as the web's pin (the core's `hit`).
@@ -237,7 +239,9 @@ import XCTest
     pressOrMore("Select several")
     shown(app.buttons["Group"]).tap()
     let title = app.textFields["Title"]
-    XCTAssertTrue(title.waitForExistence(timeout: 5), "the form asks the frame's title")
+    XCTAssertTrue(title.waitForExistence(timeout: Journey.patience), "the form asks the frame's title")
+    // The form gives it the keys by itself: no tap.
+    XCTAssertTrue(title.waitForKeys(), "the title takes the keys")
     title.typeText("Front")
     app.buttons["Style"].tap()
     app.buttons["VPC"].tap()
@@ -254,7 +258,7 @@ import XCTest
     app.buttons["Group these"].tap()
     said(#"Grouped 2 objects as "Front""#)
     let front = frame("Front")
-    XCTAssertTrue(front.waitForExistence(timeout: 5))
+    XCTAssertTrue(front.waitForExistence(timeout: Journey.patience))
     // Painted: its blue (#2563eb) over the canvas at that opacity, between its two cards above their
     // line, against the canvas just above the frame.
     let shot = Pixels(app.screenshot().image), box = front.frame
@@ -263,7 +267,7 @@ import XCTest
     let a = Double(percent) / 100
     func mixed(_ paper: Int, _ ink: Int) -> Int { Int((Double(paper) * (1 - a) + Double(ink) * a).rounded()) }
     XCTAssertTrue(fill.near(mixed(ground.r, 0x25), mixed(ground.g, 0x63), mixed(ground.b, 0xeb), by: 3), "painted at \(opacity): \(fill) over \(ground)")
-    XCTAssertTrue(front.waitForExistence(timeout: 5), "the frame is on the canvas")
+    XCTAssertTrue(front.waitForExistence(timeout: Journey.patience), "the frame is on the canvas")
     // Its name, at its top left, pressed: the cards in it selected.
     uncover(card("Ad Network")).tap()
     XCTAssertTrue(card("Ad Network").waitForSelected())
@@ -274,7 +278,7 @@ import XCTest
     XCTAssertFalse(card("Ad Network").isSelected)
     // A second press there: its form, with what was chosen.
     name.doubleTap()
-    XCTAssertTrue(app.navigationBars["Edit the group"].waitForExistence(timeout: 5), "the frame's own form")
+    XCTAssertTrue(app.navigationBars["Edit the group"].waitForExistence(timeout: Journey.patience), "the frame's own form")
     XCTAssertEqual(app.textFields["Title"].value as? String, "Front")
     XCTAssertTrue(app.buttons["Style"].label.contains("VPC"))
     XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)

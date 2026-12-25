@@ -11,7 +11,7 @@ import XCTest
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
@@ -37,7 +37,7 @@ import XCTest
       let still = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { let now = sheet.frame; defer { was = now }; return now == was }
       }, object: nil)
-      XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 5), .completed, "the sheet stands still")
+      XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the sheet stands still")
       // Pulled down by a finger held on its bar to the window's foot: a flick (`swipeDown`) was
       // now and then not taken, the sheet staying where it stood (1 of 4, 2026-12-23).
       let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -45,7 +45,7 @@ import XCTest
       let clear = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { element.isHittable && (!sheet.exists || sheet.frame.minY > element.frame.maxY) }
       }, object: nil)
-      XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: 5), .completed, "the sheet pulled down below \(element.identifier): sheet \(sheet.exists ? sheet.frame : .zero), card \(element.frame), hittable \(element.isHittable)")
+      XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: Journey.patience), .completed, "the sheet pulled down below \(element.identifier): sheet \(sheet.exists ? sheet.frame : .zero), card \(element.frame), hittable \(element.isHittable)")
     }
     return element
   }
@@ -60,15 +60,15 @@ import XCTest
     }
     press("More")
     let item = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", [id, "More"])).firstMatch
-    XCTAssertTrue(item.waitForExistence(timeout: 5), "\(id) or More in the menu")
+    XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "\(id) or More in the menu")
     if item.label == "More" {
       item.tap()
-      XCTAssertTrue(app.collectionViews.buttons[id].waitForExistence(timeout: 5), "\(id) under More")
+      XCTAssertTrue(app.collectionViews.buttons[id].waitForExistence(timeout: Journey.patience), "\(id) under More")
     }
     app.collectionViews.buttons[id].tap()
     // A swipe while the menu still closes is lost: the next step waits for it to be gone.
     let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.collectionViews.buttons[id])
-    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the menu closed")
+    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: Journey.patience), .completed, "the menu closed")
   }
 
   /// A finger held on a card a moment, then moved by `by` points and let go.
@@ -118,13 +118,13 @@ import XCTest
         return self.same(now, last)
       }
     }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 15), .completed, "the cards stand still")
+    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the cards stand still")
     return last
   }
 
   func waitUntil(_ condition: @escaping @MainActor () -> Bool) -> Bool {
     let met = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }, object: nil)
-    return XCTWaiter().wait(for: [met], timeout: 15) == .completed
+    return XCTWaiter().wait(for: [met], timeout: Journey.patience) == .completed
   }
 
   /// No two cards lie over each other.
@@ -151,7 +151,7 @@ import XCTest
     XCTAssertTrue(card("Ad Network").waitForSelected())
     let was = settled()
     drag("Ad Network", by: offset(from: "Ad Network", to: "Tax Service"))
-    XCTAssertTrue(status.waitForExistence(timeout: 10))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, #"Moved "Ad Network""#)
     let now = settled()
     XCTAssertFalse(same(now, was), "the card moved")
@@ -168,7 +168,7 @@ import XCTest
     XCTAssertTrue(card("Ad Network").waitForSelected())
     let was = settled()
     drag("Ad Network", by: offset(from: "Ad Network", to: "Analytics", at: CGPoint(x: 0.7, y: 0.7)))
-    XCTAssertTrue(status.waitForExistence(timeout: 10))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     let now = settled()
     let ad = now["Ad Network"]!, analytics = now["Analytics"]!
     XCTAssertTrue(abs(ad.midX - analytics.midX) < 0.01 || abs(ad.midY - analytics.midY) < 0.01, "in line with Analytics: \(ad) and \(analytics)")
@@ -189,7 +189,7 @@ import XCTest
     let was = settled()
     let height = card("Ad Network").frame.height
     drag("Ad Network", by: CGVector(dx: 0, dy: height * 4))
-    XCTAssertTrue(status.waitForExistence(timeout: 10))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     let now = settled()
     let byAd = now["Ad Network"]!.minY - was["Ad Network"]!.minY, byTax = now["Tax Service"]!.minY - was["Tax Service"]!.minY
     // A step of the grid is 20 px, a card 120 high or more: a sixth of Customer's height at most.

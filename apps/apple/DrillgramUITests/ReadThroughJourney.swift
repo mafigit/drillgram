@@ -64,11 +64,11 @@ import XCTest
   /// card's is, fitted or zoomed.
   func testEveryLineIsLargeEnoughToPress() throws {
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     let isLine = { (element: XCUIElement) in element.identifier.hasPrefix("line: ") }
     XCTAssertEqual(try audit(.hitRegion, of: isLine), [])
     card("Web Shop").doubleTap()
-    XCTAssertTrue(card("Shop API").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Shop API").waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(try audit(.hitRegion, of: isLine), [])
   }
 
@@ -76,17 +76,18 @@ import XCTest
   func testTheLargestTextIsNotCutShort() throws {
     app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Search"].tap()
+    XCTAssertTrue(app.textFields["Search"].waitForKeys(), "the search takes the keys")
     app.typeText("shop")
-    XCTAssertTrue(app.buttons["found: Shop API"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["found: Shop API"].waitForExistence(timeout: Journey.patience))
     let found = { (element: XCUIElement) in element.identifier.hasPrefix("found: ") || element.label.contains("Web Shop") || element.label.contains("Software System") }
     XCTAssertEqual(try audit(.textClipped, of: found), [])
     keep("search, largest text")
     app.buttons["found: Shop API"].tap()
     app.buttons["View"].tap()
     app.buttons["view: Shop API: Checkout"].tap()
-    XCTAssertTrue(app.buttons["Play flow"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Play flow"].waitForExistence(timeout: Journey.patience))
     app.buttons["Play flow"].tap()
     let flow = app.otherElements["Flow"].frame
     let inFlow = { (element: XCUIElement) in flow.contains(CGPoint(x: element.frame.midX, y: element.frame.midY)) }
@@ -97,7 +98,7 @@ import XCTest
   /// What is selected is said in words dark enough to read on the bar.
   func testWhatIsSelectedIsReadable() throws {
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     card("Customer").tap()
     XCTAssertEqual(try audit(.contrast, of: { $0.identifier == "selection" || $0.identifier == "workspace" }), [])
   }
@@ -109,11 +110,11 @@ import XCTest
     app.launchArguments += ["-DrillgramAppearance", "dark"]
     app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Edit"].tap()
     card("Customer").tap()
     let name = app.textFields["Name"]
-    XCTAssertTrue(name.waitForExistence(timeout: 5))
+    XCTAssertTrue(name.waitForExistence(timeout: Journey.patience))
     keep("inspector, largest text, dark")
     let column = app.navigationBars["Box"].frame.minX
     let inInspector = { (element: XCUIElement) in element.frame.minX >= column - 1 && element.frame.width > 0 }
@@ -138,9 +139,9 @@ import XCTest
   /// ⌘K on a keyboard opens the search, its field ready to type in.
   func testCommandKOpensTheSearch() {
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.typeKey("k", modifierFlags: .command)
-    XCTAssertTrue(app.textFields["Search"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["Search"].waitForExistence(timeout: Journey.patience))
   }
 
   /// A workspace of 500 boxes opens, every box a card one can find, and the view pans.
@@ -156,10 +157,10 @@ import XCTest
     XCTAssertTrue(card("Box 499").waitForExistence(timeout: 60))
     // Zoomed in as the search goes to a box (at 1×): XCUITest pinches a card no further than its size.
     app.buttons["Search"].tap()
-    XCTAssertTrue(app.textFields["Search"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["Search"].waitForKeys(), "the search takes the keys")
     app.typeText("Box 262")
     app.buttons["found: Box 262"].tap()
-    XCTAssertTrue(card("Box 262").wait(for: \.isSelected, toEqual: true, timeout: 10))
+    XCTAssertTrue(card("Box 262").wait(for: \.isSelected, toEqual: true, timeout: Journey.patience))
     let before = card("Box 262").frame
     app.swipeLeft()
     XCTAssertNotEqual(card("Box 262").frame.minX, before.minX, "the view pans")

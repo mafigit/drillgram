@@ -8,7 +8,7 @@ import XCTest
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: Journey.patience))
   }
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
@@ -20,26 +20,26 @@ import XCTest
 
   func press(_ name: String, _ times: Int = 1) {
     for _ in 0..<times {
-      XCTAssertTrue(key(name).waitForExistence(timeout: 5), "\(name) on the pad")
+      XCTAssertTrue(key(name).waitForExistence(timeout: Journey.patience), "\(name) on the pad")
       key(name).tap()
     }
   }
 
   func until(_ element: XCUIElement, value: String) -> Bool {
     let met = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
-    return XCTWaiter().wait(for: [met], timeout: 5) == .completed
+    return XCTWaiter().wait(for: [met], timeout: Journey.patience) == .completed
   }
 
   func testADescriptionWrittenWithThePadIsReadOnTheCard() {
     app.buttons["Edit"].tap()
     card("Ad Network").tap()
     let about = field("Description")
-    XCTAssertTrue(about.waitForExistence(timeout: 5))
+    XCTAssertTrue(about.waitForExistence(timeout: Journey.patience))
     about.tap()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard first")
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Journey.patience), "the keyboard first")
     // "+ lines": the second page in the keyboard's place; its keys select all, and delete it.
     press("Blocks")
-    XCTAssertTrue(key("Line up").waitForExistence(timeout: 5), "the pad's second page")
+    XCTAssertTrue(key("Line up").waitForExistence(timeout: Journey.patience), "the pad's second page")
     XCTAssertFalse(app.keyboards.firstMatch.exists, "in the keyboard's place")
     XCTAssertTrue(key("Blocks").isSelected)
     keep("page 2")
@@ -51,12 +51,12 @@ import XCTest
     let dots = app.descendants(matching: .any)["pad: page"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     dots.withOffset(CGVector(dx: -150, dy: -24)).press(forDuration: 0.05, thenDragTo: dots.withOffset(CGVector(dx: 250, dy: -24)), withVelocity: .fast, thenHoldForDuration: 0)
     let swiped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Page 1 of 2'"), object: app.descendants(matching: .any)["pad: page"])
-    XCTAssertEqual(XCTWaiter().wait(for: [swiped], timeout: 5), .completed, "page 1 by a swipe")
+    XCTAssertEqual(XCTWaiter().wait(for: [swiped], timeout: Journey.patience), .completed, "page 1 by a swipe")
     XCTAssertTrue(key("Heading 1").isHittable)
     // "Aa" is now the one on: pressed, the keyboard back, to type the words.
     XCTAssertTrue(key("Text styles").isSelected && !key("Blocks").isSelected)
     press("Text styles")
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard again")
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Journey.patience), "the keyboard again")
     about.typeText("Prices")
     press("Text styles")
     keep("page 1")
@@ -89,7 +89,7 @@ import XCTest
     app.buttons["Done typing"].tap()
     // On the card, as the canvas reads it: the words, none of their marks.
     let read = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Prices\nFast delivery\none\ntwo\nOur site"), object: card("Ad Network"))
-    XCTAssertEqual(XCTWaiter().wait(for: [read], timeout: 10), .completed, "read on the card: \(String(describing: card("Ad Network").value))")
+    XCTAssertEqual(XCTWaiter().wait(for: [read], timeout: Journey.patience), .completed, "read on the card: \(String(describing: card("Ad Network").value))")
     keep("on the card")
   }
 
@@ -104,7 +104,7 @@ import XCTest
     press("Bold")
     XCTAssertTrue(until(text, value: "**Sticky note**"), "the words selected, bold")
     app.buttons["Done typing"].tap()
-    XCTAssertTrue(card("Sticky note").waitForExistence(timeout: 5), "the note reads its words")
+    XCTAssertTrue(card("Sticky note").waitForExistence(timeout: Journey.patience), "the note reads its words")
   }
 
   override func tearDown() async throws {
@@ -145,24 +145,24 @@ import XCTest
     XCUIDevice.shared.appearance = .dark
     app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     app.launch()
-    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: Journey.patience))
     openDescription()
     press("Text styles")
-    XCTAssertTrue(key("Heading 1").waitForExistence(timeout: 5))
+    XCTAssertTrue(key("Heading 1").waitForExistence(timeout: Journey.patience))
     everyKey(Self.pageOne, "page 1, largest text")
     keep("page 1, largest text, dark")
     press("Blocks")
-    XCTAssertTrue(key("Line up").waitForExistence(timeout: 5))
+    XCTAssertTrue(key("Line up").waitForExistence(timeout: Journey.patience))
     everyKey(Self.pageTwo, "page 2, largest text")
     keep("page 2, largest text, dark")
     // Turned, then light and dark, the pad up: the canvas's tiles drawing meanwhile.
     XCUIDevice.shared.orientation = .landscapeLeft
     let across = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [across], timeout: 10), .completed, "on its side")
+    XCTAssertEqual(XCTWaiter().wait(for: [across], timeout: Journey.patience), .completed, "on its side")
     XCUIDevice.shared.orientation = .portrait
     XCUIDevice.shared.appearance = .light
     XCUIDevice.shared.appearance = .dark
-    XCTAssertTrue(key("Line up").waitForExistence(timeout: 10), "the pad still up")
+    XCTAssertTrue(key("Line up").waitForExistence(timeout: Journey.patience), "the pad still up")
     XCTAssertEqual(app.state, .runningForeground, "still running")
     everyKey(Self.pageTwo, "page 2, largest text, after the turns")
   }
@@ -171,15 +171,15 @@ import XCTest
   func testEveryKeyIsLargeEnoughOnItsSide() throws {
     openDescription()
     press("Blocks")
-    XCTAssertTrue(key("Line up").waitForExistence(timeout: 5))
+    XCTAssertTrue(key("Line up").waitForExistence(timeout: Journey.patience))
     XCUIDevice.shared.orientation = .landscapeLeft
     let across = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [across], timeout: 10), .completed, "on its side")
-    XCTAssertTrue(key("Line up").waitForExistence(timeout: 5))
+    XCTAssertEqual(XCTWaiter().wait(for: [across], timeout: Journey.patience), .completed, "on its side")
+    XCTAssertTrue(key("Line up").waitForExistence(timeout: Journey.patience))
     everyKey(Self.pageTwo, "page 2 on its side")
     keep("page 2 on its side")
     press("Text styles")
-    XCTAssertTrue(key("Heading 1").waitForExistence(timeout: 5))
+    XCTAssertTrue(key("Heading 1").waitForExistence(timeout: Journey.patience))
     everyKey(Self.pageOne, "page 1 on its side")
     keep("page 1 on its side")
   }
@@ -192,9 +192,9 @@ import XCTest
     let about = field("Description")
     if app.navigationBars["Box"].waitForExistence(timeout: 5), UIDevice.current.userInterfaceIdiom == .phone { app.navigationBars["Box"].swipeUp() }
     for _ in 0..<6 where !(about.exists && about.isHittable) { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
-    XCTAssertTrue(about.waitForExistence(timeout: 5))
+    XCTAssertTrue(about.waitForExistence(timeout: Journey.patience))
     about.tap()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard")
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Journey.patience), "the keyboard")
   }
 
   func keep(_ name: String) {

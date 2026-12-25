@@ -27,25 +27,25 @@ import XCTest
     try Data(#"{"format":"drillgram-workspace","version":1,"name":"Tagged","entries":[\#(entries.joined(separator: ","))]}"#.utf8).write(to: file)
     app.launchEnvironment["DRILLGRAM_OPEN_FILE"] = file.path
     app.launch()
-    XCTAssertTrue(app.staticTexts["workspace"].waitForExistence(timeout: 10))
-    XCTAssertTrue(app.staticTexts["Tagged"].waitForExistence(timeout: 10))
-    XCTAssertTrue(card("Ask legal").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["workspace"].waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(app.staticTexts["Tagged"].waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(card("Ask legal").waitForExistence(timeout: Journey.patience))
   }
 
   func testStickyNotesHiddenAreGoneFromTheCanvasAndStayGoneFromViewToView() throws {
     try launchTagged()
     app.buttons["Tags"].tap()
     let notes = app.switches["Hide sticky notes"]
-    XCTAssertTrue(notes.waitForExistence(timeout: 5))
+    XCTAssertTrue(notes.waitForExistence(timeout: Journey.patience))
     flip(notes)
-    XCTAssertTrue(card("Ask legal").waitForNonExistence(timeout: 5), "the note is hidden")
+    XCTAssertTrue(card("Ask legal").waitForNonExistence(timeout: Journey.patience), "the note is hidden")
     XCTAssertTrue(card("Customer").exists)
     keep("notes hidden")
     app.buttons["Done"].tap()
     card("Web Shop").doubleTap()
-    XCTAssertTrue(app.buttons["crumb: Web Shop"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["crumb: Web Shop"].waitForExistence(timeout: Journey.patience))
     app.buttons["crumb: Overview"].tap()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(card("Ask legal").exists, "still hidden back on the Overview")
   }
 
@@ -53,12 +53,12 @@ import XCTest
     try launchTagged()
     XCTAssertFalse(card("Customer").label.contains("Team"))
     app.buttons["Tags"].tap()
-    XCTAssertTrue(app.staticTexts["Team"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Team"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(app.staticTexts["Shop"].exists)
     XCTAssertTrue(app.staticTexts["Logistics"].exists)
     flip(app.switches["Perspective Team"])
     let tagged = NSPredicate(format: "label CONTAINS 'Team: Shop'")
-    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: tagged, evaluatedWith: card("Customer"))], timeout: 5), .completed, card("Customer").label)
+    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: tagged, evaluatedWith: card("Customer"))], timeout: Journey.patience), .completed, card("Customer").label)
     XCTAssertTrue(card("Warehouse").label.contains("Team: Logistics"), card("Warehouse").label)
     XCTAssertFalse(card("Payments").label.contains("Team"))
     keep("perspective")
@@ -70,23 +70,23 @@ import XCTest
     try launchTagged()
     XCTAssertEqual(app.buttons["Tags"].label, "Tags and perspectives", "no lens on")
     app.buttons["Tags"].tap()
-    XCTAssertTrue(app.staticTexts["2 boxes"].waitForExistence(timeout: 5), "Shop: Customer and Web Shop")
+    XCTAssertTrue(app.staticTexts["2 boxes"].waitForExistence(timeout: Journey.patience), "Shop: Customer and Web Shop")
     app.buttons["Focus Shop"].tap()
-    XCTAssertTrue(card("Payments").waitForNonExistence(timeout: 5), "only the boxes tagged Shop")
+    XCTAssertTrue(card("Payments").waitForNonExistence(timeout: Journey.patience), "only the boxes tagged Shop")
     XCTAssertTrue(card("Customer").exists && card("Web Shop").exists)
     XCTAssertTrue(app.buttons["Focus Shop"].isSelected)
     keep("focus")
     app.buttons["Focus Shop"].tap()
-    XCTAssertTrue(card("Payments").waitForExistence(timeout: 5), "the focus left")
+    XCTAssertTrue(card("Payments").waitForExistence(timeout: Journey.patience), "the focus left")
     app.buttons["Hide Logistics"].tap()
-    XCTAssertTrue(card("Warehouse").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(card("Warehouse").waitForNonExistence(timeout: Journey.patience))
     XCTAssertFalse(app.descendants(matching: .any)["line: Warehouse Worker → Warehouse"].exists, "a line to a box not shown goes with it")
     app.buttons["Done"].tap()
     XCTAssertEqual(app.buttons["Tags"].label, "Tags and perspectives, on", "the bar says a lens is on")
     keep("hidden, the bar")
     app.buttons["Tags"].tap()
     app.buttons["Show all"].tap()
-    XCTAssertTrue(card("Warehouse").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Warehouse").waitForExistence(timeout: Journey.patience))
     app.buttons["Done"].tap()
     XCTAssertEqual(app.buttons["Tags"].label, "Tags and perspectives")
   }
@@ -99,11 +99,11 @@ import XCTest
     app.buttons["Hide Shop"].tap()
     app.buttons["Done"].tap()
     let said = app.staticTexts["The tags leave out every card of this view."]
-    XCTAssertTrue(said.waitForExistence(timeout: 5))
+    XCTAssertTrue(said.waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(card("Customer").exists)
     keep("every card hidden")
     app.buttons["Show all"].tap()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(said.exists)
   }
 
@@ -114,11 +114,11 @@ import XCTest
     app.buttons["Tags"].tap()
     app.buttons["Hide Logistics"].tap()
     app.buttons["Done"].tap()
-    XCTAssertTrue(card("Warehouse").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(card("Warehouse").waitForNonExistence(timeout: Journey.patience))
     app.buttons["Search"].tap()
-    XCTAssertTrue(app.textFields["Search"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["Search"].waitForKeys(), "the search takes the keys")
     app.typeText("warehouse")
-    XCTAssertTrue(app.buttons["found: Warehouse"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["found: Warehouse"].waitForExistence(timeout: Journey.patience))
     app.buttons["found: Warehouse"].tap()
     XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected")
     XCTAssertFalse(card("Warehouse").exists)
@@ -126,17 +126,19 @@ import XCTest
 
   func testAWorkspaceWithoutTagsSaysSo() {
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Tags"].tap()
-    XCTAssertTrue(app.staticTexts["No tags yet."].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["No tags yet."].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(app.switches["Hide sticky notes"].exists)
   }
 
   /// A toggle turned by its switch: a tap on the middle of its row lands on its words.
+  /// The switch's value is read until it is another: on a slow machine it changes after the tap.
   func flip(_ toggle: XCUIElement) {
     let before = toggle.value as? String
     toggle.switches.firstMatch.tap()
-    XCTAssertNotEqual(toggle.value as? String, before, "\(toggle.label) turned")
+    let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { toggle.value as? String != before } }, object: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [turned], timeout: Journey.patience), .completed, "\(toggle.label) turned")
   }
 
   func keep(_ name: String) {

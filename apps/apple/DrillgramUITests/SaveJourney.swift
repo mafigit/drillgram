@@ -27,8 +27,8 @@ import XCTest
     if let permissions { try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: file.path) }
     app.launchEnvironment["DRILLGRAM_OPEN_FILE"] = file.path
     app.launch()
-    XCTAssertTrue(app.staticTexts["workspace"].waitForExistence(timeout: 10))
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["workspace"].waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(app.staticTexts["workspace"].label, "Bookshop")
   }
 
@@ -37,10 +37,11 @@ import XCTest
     XCTAssertTrue(app.buttons["Add"].waitForEnabled())
     card(from).tap()
     let field = app.textFields["Name"]
-    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertTrue(field.waitForExistence(timeout: Journey.patience))
     field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.9)).tap()
+    XCTAssertTrue(field.waitForKeys())
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: from.count) + name + "\n")
-    XCTAssertTrue(card(name).waitForExistence(timeout: 5))
+    XCTAssertTrue(card(name).waitForExistence(timeout: Journey.patience))
   }
 
   /// The file as it is on disk once it holds `count` entries, or after 10 seconds.
@@ -67,14 +68,14 @@ import XCTest
     XCTAssertTrue(text.hasPrefix(#"{"format":"drillgram-workspace","version":1,"name":"Bookshop","exported":""#), "in the file's own format")
     // An undo is an entry added, not one taken away: the log only grows.
     app.buttons["Undo"].tap()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     let after = entries(3)
     XCTAssertEqual(after.last?["type"] as? String, "wentTo")
     XCTAssertEqual(after.last?["position"] as? Int, 1)
     // Opened again, the file is as it was left.
     app.terminate()
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(card("Reader").exists)
   }
 
@@ -82,24 +83,24 @@ import XCTest
     try open(permissions: 0o444)
     rename("Customer", to: "Reader")
     let said = app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "cannot be written")).firstMatch
-    XCTAssertTrue(said.waitForExistence(timeout: 5))
+    XCTAssertTrue(said.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(app.buttons["Save a copy"].exists, "the way to keep the changes")
     keep("read only")
     XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), Self.bookshop, "the file as it was")
     XCTAssertTrue(card("Reader").exists, "and the change still shown, not lost")
     app.buttons["Save a copy"].tap()
-    XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10), "where to keep the copy is asked")
+    XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: Journey.patience), "where to keep the copy is asked")
     app.buttons["Cancel"].tap()
   }
 
   func testTheExampleIsNeverWrittenAndACopyIsAFile() {
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Edit"].tap()
     XCTAssertTrue(app.buttons["Add"].waitForEnabled())
     app.buttons["More"].tap()
     app.buttons["Save a copy"].tap()
-    XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10), "where to keep the copy is asked")
+    XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: Journey.patience), "where to keep the copy is asked")
     keep("copy of the example")
     app.buttons["Cancel"].tap()
   }

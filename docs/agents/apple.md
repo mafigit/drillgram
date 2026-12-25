@@ -516,6 +516,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   with `journey(moving: true)`. The canvas's own glides follow Reduce Motion, as before.
   XCUITest's drag of a slider lets go a step this side or that: FramesJourney holds the frame to
   the opacity the slider then says, in its form, its store and its paint.
+- A journey waits for what it expects to come true for `Journey.patience` (30 s): such a wait ends
+  as soon as it holds, and GitHub's Macs stall for seconds (one element's snapshot took 8 s there,
+  2026-12-25). A wait whose running out is a normal path keeps its own short time (EditJourney's
+  inspector gone when locked, the `_ =` waits for a button to be hittable, ItemJourney's and
+  MoveJourney's fallbacks, the pad's phone sheet); CanvasJourney's 1 s is its meaning, a tap taken
+  at once. A field is typed into once it has the keys (`waitForKeys`); a toggle is read until it
+  has turned. A field of lines (a text view) does not say it has the keys and is left out.
 - Each switch of the simulator's appearance (simctl, `XCUIDevice.shared.appearance`) writes some
   250 MB of its posters' snapshots (`PRBPosterExtensionDataStore`, about 280 pictures of 0.88 MB),
   and nothing takes them away: on the owner's Mac they came to 46 GB in a few days (2026-12-24).

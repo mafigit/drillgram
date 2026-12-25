@@ -50,17 +50,17 @@ import XCTest
         return now == last
       }
     }, evaluatedWith: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 10), .completed, "the screen came to rest")
+    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the screen came to rest")
   }
 
   /// Upright first, then turned once onto its side.
   func testEveryControlIsThereUprightAndOnItsSide() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     expectEveryControl("upright")
     XCUIDevice.shared.orientation = .landscapeLeft
     let across = NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }
-    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: across, evaluatedWith: nil)], timeout: 10), .completed, "the app lies on its side")
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: across, evaluatedWith: nil)], timeout: Journey.patience), .completed, "the app lies on its side")
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     expectEveryControl("on its side")
     // A view that was fitted, untouched since, is fitted again on its side: whole on the screen.
     let screen = app.windows.firstMatch.frame

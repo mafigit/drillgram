@@ -13,12 +13,12 @@ import XCTest
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
 
   func share(_ format: String) {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Share"].tap()
-    XCTAssertTrue(app.buttons[format].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons[format].waitForExistence(timeout: Journey.patience))
     app.buttons[format].tap()
     let sheet = app.otherElements["ActivityListView"]
-    XCTAssertTrue(sheet.waitForExistence(timeout: 15), "the share sheet comes up")
+    XCTAssertTrue(sheet.waitForExistence(timeout: Journey.patience), "the share sheet comes up")
     let unsaid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'could not be made'")).firstMatch
     XCTAssertFalse(unsaid.exists, unsaid.exists ? unsaid.label : "")
     keep(format)

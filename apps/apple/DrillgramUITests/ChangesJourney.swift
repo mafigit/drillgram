@@ -10,7 +10,7 @@ import XCTest
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
@@ -44,7 +44,7 @@ import XCTest
       let still = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { let now = sheet.frame; defer { was = now }; return now == was }
       }, object: nil)
-      XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 5), .completed, "the sheet stands still")
+      XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the sheet stands still")
       // Pulled down by a finger held on its bar to the window's foot: a flick (`swipeDown`) was
       // now and then not taken, the sheet staying where it stood (1 of 4, 2026-12-23).
       let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -52,7 +52,7 @@ import XCTest
       let clear = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { element.isHittable && (!sheet.exists || sheet.frame.minY > element.frame.maxY) }
       }, object: nil)
-      XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: 5), .completed, "the sheet pulled down below \(element.identifier)")
+      XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: Journey.patience), .completed, "the sheet pulled down below \(element.identifier)")
     }
     return element
   }
@@ -68,15 +68,15 @@ import XCTest
     }
     press("More")
     let item = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", [id, "More"])).firstMatch
-    XCTAssertTrue(item.waitForExistence(timeout: 5), "\(id) or More in the menu")
+    XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "\(id) or More in the menu")
     if item.label == "More" {
       item.tap()
-      XCTAssertTrue(app.collectionViews.buttons[id].waitForExistence(timeout: 5), "\(id) under More")
+      XCTAssertTrue(app.collectionViews.buttons[id].waitForExistence(timeout: Journey.patience), "\(id) under More")
     }
     app.collectionViews.buttons[id].tap()
     // A swipe while the menu still closes is lost: the next step waits for it to be gone.
     let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.collectionViews.buttons[id])
-    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the menu closed")
+    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: Journey.patience), .completed, "the menu closed")
   }
 
   /// Arrange: under "More".
@@ -115,7 +115,7 @@ import XCTest
   /// Until the places are not `was` any more.
   func changed(from was: [String: CGRect]) -> Bool {
     let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { !self.same(self.places(), was) } }, object: nil)
-    return XCTWaiter().wait(for: [moved], timeout: 15) == .completed
+    return XCTWaiter().wait(for: [moved], timeout: Journey.patience) == .completed
   }
 
   func same(_ a: [String: CGRect], _ b: [String: CGRect]) -> Bool {
@@ -136,7 +136,7 @@ import XCTest
         return self.same(now, last)
       }
     }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 15), .completed, "the cards stand still")
+    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the cards stand still")
     return last
   }
 
@@ -154,7 +154,7 @@ import XCTest
     edit()
     let was = settled()
     arrange()
-    XCTAssertTrue(status.waitForExistence(timeout: 15))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(status.label.hasPrefix("Arranged "), status.label)
     XCTAssertTrue(changed(from: was), "the cards moved")
     XCTAssertEqual(apart(settled()), [], "no two cards lie over each other")
@@ -178,7 +178,7 @@ import XCTest
     XCTAssertTrue(card("Tax Service").waitForSelected(), "Tax Service added again")
     let was = settled()
     arrange()
-    XCTAssertTrue(status.waitForExistence(timeout: 15))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(status.label == "Arranged 2 objects" || status.label == "Already arranged: every card is in place", status.label)
     let now = settled()
     for (name, at) in was where !["Ad Network", "Tax Service"].contains(name) {
@@ -191,10 +191,10 @@ import XCTest
     edit()
     card("Ad Network").tap()
     shown(app.buttons["Duplicate"]).tap()
-    XCTAssertTrue(card("Ad Network copy").waitForExistence(timeout: 5), "a copy beside it")
+    XCTAssertTrue(card("Ad Network copy").waitForExistence(timeout: Journey.patience), "a copy beside it")
     XCTAssertEqual(status.label, #"Copied "Ad Network""#)
     press("Undo")
-    XCTAssertTrue(card("Ad Network copy").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(card("Ad Network copy").waitForNonExistence(timeout: Journey.patience))
   }
 
   func testAddAnExistingObject() {
@@ -203,26 +203,27 @@ import XCTest
     press("Add")
     app.buttons["Add existing object"].tap()
     let find = app.searchFields["Find an object"]
-    XCTAssertTrue(find.waitForExistence(timeout: 5))
+    XCTAssertTrue(find.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(app.staticTexts["Inside Web Shop"].exists, "where it stands")
     find.tap()
+    XCTAssertTrue(find.waitForKeys())
     find.typeText("Shop API")
     let row = app.buttons["existing: Shop API"]
-    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(waitUntil { row.isHittable })
     row.tap()
-    XCTAssertTrue(card("Shop API").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Shop API").waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, #"Added existing object "Shop API""#)
     press("Undo")
-    XCTAssertTrue(card("Shop API").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(card("Shop API").waitForNonExistence(timeout: Journey.patience))
   }
 
   func testTheColourAndStyleOfALine() {
     edit()
     let asks = line("Customer → Support Desk")
-    XCTAssertTrue(asks.waitForExistence(timeout: 5))
+    XCTAssertTrue(asks.waitForExistence(timeout: Journey.patience))
     asks.tap()
-    XCTAssertTrue(app.textFields["Label"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.textFields["Label"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(shown(app.buttons["No colour"]).isSelected)
     shown(app.buttons["Blue"]).tap()
     XCTAssertTrue(app.buttons["Blue"].waitForSelected())
@@ -237,6 +238,6 @@ import XCTest
 
   func waitUntil(_ condition: @escaping @MainActor () -> Bool) -> Bool {
     let met = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }, object: nil)
-    return XCTWaiter().wait(for: [met], timeout: 15) == .completed
+    return XCTWaiter().wait(for: [met], timeout: Journey.patience) == .completed
   }
 }

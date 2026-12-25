@@ -26,10 +26,10 @@ import XCTest
   }
 
   func testItShowsWhileACardIsOutOfSightAndATapOrADragInItMovesTheView() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(minimap.exists, "the diagram fits: no minimap over it")
     zoomIn()
-    XCTAssertTrue(minimap.waitForExistence(timeout: 5), "a card is out of sight")
+    XCTAssertTrue(minimap.waitForExistence(timeout: Journey.patience), "a card is out of sight")
     let screen = app.windows.firstMatch.frame
     XCTAssertGreaterThan(minimap.frame.maxX, screen.maxX - 40, "in the top right corner: \(minimap.frame)")
     XCTAssertLessThan(minimap.frame.minY, screen.midY / 2)
@@ -37,30 +37,30 @@ import XCTest
     let before = card("Customer").frame
     minimap.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.85)).tap()
     let tapped = NSPredicate { _, _ in MainActor.assumeIsolated { abs(self.card("Customer").frame.minX - before.minX) > 50 } }
-    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: tapped, evaluatedWith: nil)], timeout: 5), .completed, "a tap moves the view there")
+    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: tapped, evaluatedWith: nil)], timeout: Journey.patience), .completed, "a tap moves the view there")
     let afterTap = card("Customer").frame
     let from = minimap.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     from.press(forDuration: 0.1, thenDragTo: minimap.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)))
     XCTAssertGreaterThan(abs(card("Customer").frame.minX - afterTap.minX), 50, "a drag moves the view with it")
     XCTAssertEqual(card("Customer").frame.width, afterTap.width, accuracy: 1, "neither moves the zoom")
     app.buttons["Fit"].tap()
-    XCTAssertTrue(minimap.waitForNonExistence(timeout: 5), "fitted, the minimap goes")
+    XCTAssertTrue(minimap.waitForNonExistence(timeout: Journey.patience), "fitted, the minimap goes")
   }
 
   func testAFlowHasNoMinimap() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["View"].tap()
     app.buttons["view: Shop API: Checkout"].tap()
-    XCTAssertTrue(card("Basket").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Basket").waitForExistence(timeout: Journey.patience))
     card("Basket").pinch(withScale: 3, velocity: 3)
     card("Basket").pinch(withScale: 3, velocity: 3)
     XCTAssertFalse(minimap.exists, "a flow's steps take that corner")
   }
 
   func testTheMinimapInTheDark() {
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     zoomIn()
-    XCTAssertTrue(minimap.waitForExistence(timeout: 5))
+    XCTAssertTrue(minimap.waitForExistence(timeout: Journey.patience))
     keep("minimap, dark")
   }
 

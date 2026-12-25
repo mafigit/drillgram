@@ -11,7 +11,7 @@ import XCTest
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
@@ -51,7 +51,7 @@ import XCTest
   /// tap on the card brings it back.
   func inspect(_ name: String) {
     if !app.navigationBars["Box"].exists { card(name).tap() }
-    XCTAssertTrue(app.navigationBars["Box"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.navigationBars["Box"].waitForExistence(timeout: Journey.patience))
   }
 
   func edit() {
@@ -67,6 +67,7 @@ import XCTest
     field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.9)).tap()
     let held = (field.value as? String).flatMap { $0 == field.placeholderValue ? nil : $0 } ?? ""
     let more = held.hasSuffix("...") || held.hasSuffix("…") ? 120 : 0
+    if field.elementType == .textField { XCTAssertTrue(field.waitForKeys(), "\(field.identifier) takes the keys") }
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count + more) + text + (`return` ? "\n" : ""))
   }
 
@@ -78,14 +79,14 @@ import XCTest
     card("Customer").tap()
     XCTAssertFalse(nameField.exists, "no inspector while reading")
     edit()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5), "the inspector of the selected box")
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience), "the inspector of the selected box")
     XCTAssertEqual(nameField.value as? String, "Customer")
     XCTAssertTrue(app.buttons["Delete"].isEnabled)
     keep("editing Customer")
     // "Lock" in the bar; on the phone under "More".
     if !app.buttons["Lock"].exists { press("More") }
     press("Lock")
-    XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(nameField.waitForExistence(timeout: 1), "locked again, the inspector goes")
     XCTAssertFalse(app.buttons["Delete"].isEnabled)
   }
@@ -93,18 +94,18 @@ import XCTest
   func testARenameIsOneChangeUndoneAndRedone() {
     edit()
     card("Customer").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     retype(nameField, "Reader")
-    XCTAssertTrue(card("Reader").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(card("Customer").exists)
     XCTAssertEqual(app.staticTexts["selection"].label, "Selected: Reader", "what is selected stays selected")
     press("Undo")
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, #"Undid: Edited "Customer""#, "said in the history's words (J125)")
     XCTAssertFalse(app.buttons["Undo"].isEnabled, "the example's first change undone, nothing before it")
     XCTAssertEqual(nameField.value as? String, "Customer", "the inspector follows the history")
     press("Redo")
-    XCTAssertTrue(card("Reader").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, #"Redid: Edited "Customer""#)
     keep("renamed")
   }
@@ -115,22 +116,22 @@ import XCTest
   func testUndoAndRedoFromTheKeyboard() {
     edit()
     card("Customer").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     retype(nameField, "Reader")
-    XCTAssertTrue(card("Reader").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
     card("Reader").tap()
     app.typeKey("z", modifierFlags: .command)
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.typeKey("z", modifierFlags: [.command, .shift])
-    XCTAssertTrue(card("Reader").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
   }
 
   func testAnEmptyNameIsRefusedInTheCoresWords() {
     edit()
     card("Customer").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     retype(nameField, "")
-    XCTAssertTrue(app.staticTexts["Input validation error: Invalid arguments for tool edit_box: name: Too small: expected string to have >=1 characters"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["Input validation error: Invalid arguments for tool edit_box: name: Too small: expected string to have >=1 characters"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(card("Customer").exists, "nothing changed")
     XCTAssertEqual(nameField.value as? String, "Customer", "the field says the box's name again")
     XCTAssertFalse(app.buttons["Undo"].isEnabled, "a refusal is no change")
@@ -139,10 +140,10 @@ import XCTest
 
   func testTechnologyAndDescriptionOfABox() {
     card("Web Shop").doubleTap()
-    XCTAssertTrue(card("Shop API").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Shop API").waitForExistence(timeout: Journey.patience))
     edit()
     card("Shop API").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     // The description is a field of lines, a text view (#122).
     let technology = app.textFields["Technology"], about = app.textViews["Description"]
     let had = (technology.value as? String, about.value as? String)
@@ -163,9 +164,9 @@ import XCTest
   func testAChangeThatChangesNothingSaysSo() {
     edit()
     card("Customer").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     retype(nameField, "Customer ")
-    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, "Nothing changed.")
     XCTAssertTrue(waitFor(nameField, value: "Customer"), "the field says the box again")
     XCTAssertFalse(app.buttons["Undo"].isEnabled)
@@ -176,40 +177,42 @@ import XCTest
   func testTheInspectorShowsOnlyTheDetailsItsKindTakes() {
     edit()
     card("Customer").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(app.textViews["Description"].exists)
     XCTAssertFalse(app.textFields["Technology"].exists, "a person takes no technology")
     app.buttons["Kind"].tap()
     app.buttons["Container"].tap()
-    XCTAssertTrue(app.textFields["Technology"].waitForExistence(timeout: 5), "a container takes one")
+    XCTAssertTrue(app.textFields["Technology"].waitForExistence(timeout: Journey.patience), "a container takes one")
     keep("a container's details")
     press("Undo")
     inspect("Customer")
-    XCTAssertTrue(app.textFields["Technology"].waitForNonExistence(timeout: 5), "a person again")
+    XCTAssertTrue(app.textFields["Technology"].waitForNonExistence(timeout: Journey.patience), "a person again")
   }
 
   func testTheKindColourAndTagsOfABox() {
     edit()
     card("Customer").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     app.buttons["Kind"].tap()
     app.buttons["Software System"].tap()
-    XCTAssertTrue(app.buttons["Kind"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Kind"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(waitFor(app.buttons["Kind"], label: "Kind, Software System"))
     shown(app.buttons["Red"]).tap()
     XCTAssertTrue(app.buttons["Red"].waitForSelected())
     XCTAssertFalse(app.buttons["No colour"].isSelected)
     shown(app.textFields["Tag group"]).tap()
+    XCTAssertTrue(app.textFields["Tag group"].waitForKeys())
     app.textFields["Tag group"].typeText("Team")
     app.textFields["Tag"].tap()
+    XCTAssertTrue(app.textFields["Tag"].waitForKeys())
     app.textFields["Tag"].typeText("Shop\n")
-    XCTAssertTrue(app.buttons["Untag Team: Shop"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Untag Team: Shop"].waitForExistence(timeout: Journey.patience))
     keep("kind, colour, tag")
     app.buttons["Untag Team: Shop"].tap()
-    XCTAssertTrue(app.buttons["Untag Team: Shop"].waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Untag Team: Shop"].waitForNonExistence(timeout: Journey.patience))
     press("Undo")
     inspect("Customer")
-    XCTAssertTrue(shown(app.buttons["Untag Team: Shop"]).waitForExistence(timeout: 5), "the untag undone")
+    XCTAssertTrue(shown(app.buttons["Untag Team: Shop"]).waitForExistence(timeout: Journey.patience), "the untag undone")
     press("Undo")
     press("Undo")
     XCTAssertTrue(shown(app.buttons["No colour"]).waitForSelected(), "the colour undone")
@@ -226,38 +229,38 @@ import XCTest
     card("Customer").tap()
     pressDelete()
     let asked = app.alerts[#"Delete "Customer"?"#]
-    XCTAssertTrue(asked.waitForExistence(timeout: 5))
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(asked.staticTexts["Deletes 3 connections, and takes it off 1 view. Undo brings it back."].exists, "what goes with it")
     keep("asked first")
     asked.buttons["Cancel"].tap()
     XCTAssertTrue(card("Customer").exists, "cancelled, nothing changed")
     pressDelete()
     app.alerts[#"Delete "Customer"?"#].buttons["Delete"].tap()
-    XCTAssertTrue(card("Customer").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForNonExistence(timeout: Journey.patience))
     XCTAssertTrue(status.label.hasPrefix(#"Deleted "Customer""#), status.label)
     XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected")
     press("Undo")
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
   func testDeletingABoxUsedNowhereElseGoesAtOnce() {
     edit()
     card("Ad Network").tap()
     pressDelete()
-    XCTAssertTrue(card("Ad Network").waitForNonExistence(timeout: 5))
+    XCTAssertTrue(card("Ad Network").waitForNonExistence(timeout: Journey.patience))
     XCTAssertFalse(app.alerts.firstMatch.exists)
     XCTAssertEqual(status.label, #"Deleted "Ad Network""#, "said in the history's words (J151)")
     press("Undo")
-    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: Journey.patience))
   }
 
   func testTheLabelAndTechnologyOfALine() {
     edit()
     let asks = line("Customer → Support Desk")
-    XCTAssertTrue(asks.waitForExistence(timeout: 5))
+    XCTAssertTrue(asks.waitForExistence(timeout: Journey.patience))
     asks.tap()
     let label = app.textFields["Label"]
-    XCTAssertTrue(label.waitForExistence(timeout: 5))
+    XCTAssertTrue(label.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(label.value as? String, "Asks for help through")
     XCTAssertTrue(app.staticTexts["From Customer to Support Desk"].exists, "its direction")
     retype(label, "Calls")
@@ -273,33 +276,33 @@ import XCTest
   func testDeletingALine() {
     edit()
     let asks = line("Customer → Support Desk")
-    XCTAssertTrue(asks.waitForExistence(timeout: 5))
+    XCTAssertTrue(asks.waitForExistence(timeout: Journey.patience))
     asks.tap()
     pressDelete()
-    XCTAssertTrue(asks.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(asks.waitForNonExistence(timeout: Journey.patience))
     XCTAssertTrue(card("Customer").exists && card("Support Desk").exists, "both cards stay")
     press("Undo")
-    XCTAssertTrue(asks.waitForExistence(timeout: 5))
+    XCTAssertTrue(asks.waitForExistence(timeout: Journey.patience))
   }
 
   /// A press answers at once: two renames typed one after the other keep their order.
   func testTwoChangesKeepTheirOrder() {
     edit()
     card("Customer").tap()
-    XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     retype(nameField, "Reader")
     retype(nameField, "Buyer")
-    XCTAssertTrue(card("Buyer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Buyer").waitForExistence(timeout: Journey.patience))
     press("Undo")
-    XCTAssertTrue(card("Reader").waitForExistence(timeout: 5), "the second undone first")
+    XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience), "the second undone first")
   }
 
-  func waitFor(_ element: XCUIElement, label: String, timeout: TimeInterval = 5) -> Bool {
+  func waitFor(_ element: XCUIElement, label: String, timeout: TimeInterval = Journey.patience) -> Bool {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
     return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
   }
 
-  func waitFor(_ element: XCUIElement, value: String, timeout: TimeInterval = 5) -> Bool {
+  func waitFor(_ element: XCUIElement, value: String, timeout: TimeInterval = Journey.patience) -> Bool {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
     return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
   }
@@ -313,12 +316,12 @@ import XCTest
 }
 
 extension XCUIElement {
-  func waitForEnabled(timeout: TimeInterval = 5) -> Bool {
+  func waitForEnabled(timeout: TimeInterval = Journey.patience) -> Bool {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: self)
     return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
   }
 
-  func waitForSelected(timeout: TimeInterval = 5) -> Bool {
+  func waitForSelected(timeout: TimeInterval = Journey.patience) -> Bool {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: self)
     return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
   }

@@ -21,7 +21,7 @@ import XCTest
 
   func testAWorkspacesFileOpensWithItsNameAndItsLogPlayed() throws {
     try launch(with: #"{"format":"drillgram-workspace","version":1,"name":"Bookshop","entries":[{"id":"e1","type":"change","at":"2026-12-21T10:00:00.000Z","event":{"type":"exampleLoaded","edition":2}},{"id":"e2","type":"change","at":"2026-12-21T10:01:00.000Z","event":{"type":"objectRenamed","object":"Customer","name":"Reader"}}]}"#)
-    XCTAssertTrue(card("Reader").waitForExistence(timeout: 10), "the file's log is played: Customer renamed")
+    XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience), "the file's log is played: Customer renamed")
     XCTAssertFalse(card("Customer").exists)
     XCTAssertEqual(app.staticTexts["workspace"].label, "Bookshop")
     keep("opened")
@@ -29,7 +29,7 @@ import XCTest
 
   func testAFileThatIsNoWorkspaceIsRefusedInTheReferencesWords() throws {
     try launch(with: "these are notes, not a workspace")
-    XCTAssertTrue(app.staticTexts["This file is not a workspace of Drillgram: it cannot be read."].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.staticTexts["This file is not a workspace of Drillgram: it cannot be read."].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(card("Customer").exists, "the example stays open")
     keep("refused")
   }
@@ -37,12 +37,12 @@ import XCTest
   /// "Open a file" under "More" in the bar brings up Files' picker.
   func testOpenAFileShowsThePicker() {
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["More"].tap()
     app.buttons["Open a file"].tap()
-    XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: Journey.patience))
     app.buttons["Cancel"].tap()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: 5))
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
   func keep(_ name: String) {

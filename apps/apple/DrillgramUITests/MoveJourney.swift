@@ -10,7 +10,7 @@ import XCTest
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: 10))
+    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: Journey.patience))
   }
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
@@ -48,11 +48,11 @@ import XCTest
     let still = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
       MainActor.assumeIsolated { let now = sheet.frame; defer { was = now }; return now == was }
     }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: 5), .completed, "the sheet stands still")
+    XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the sheet stands still")
     let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     bar.press(forDuration: 0.1, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: app.windows.firstMatch.frame.maxY - sheet.frame.midY)))
     let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: sheet)
-    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the sheet put away")
+    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: Journey.patience), .completed, "the sheet put away")
   }
 
   /// A card's frame in units of Customer's card, from its top left: a view fitted and untouched is
@@ -69,7 +69,7 @@ import XCTest
       let now = self.relative(element)
       return abs(now.minX - was.minX) + abs(now.minY - was.minY) + abs(now.width - was.width) + abs(now.height - was.height) > 0.01
     }, object: nil)
-    return XCTWaiter().wait(for: [changed], timeout: 5) == .completed
+    return XCTWaiter().wait(for: [changed], timeout: Journey.patience) == .completed
   }
 
   func testADraggedCardLandsAndIsUndoneInOneStep() {
@@ -78,7 +78,7 @@ import XCTest
     ad.tap()
     let was = relative(ad)
     drag(ad, from: CGVector(dx: 0.5, dy: 0.5), by: CGVector(dx: 0, dy: 160))
-    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, #"Moved "Ad Network""#, "said in the history's words")
     XCTAssertTrue(moved(ad, from: was), "the card stands where it landed")
     XCTAssertGreaterThan(relative(ad).minY, was.minY)
@@ -112,7 +112,7 @@ import XCTest
     // Longer than the 10 points a pan waits for before it begins: one of 10 began or not as the
     // moves came grouped.
     drag(ad, from: CGVector(dx: 1, dy: 1), by: CGVector(dx: 20, dy: 8))
-    XCTAssertTrue(status.waitForExistence(timeout: 5))
+    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, #"Resized "Ad Network""#)
     XCTAssertTrue(moved(ad, from: was))
     XCTAssertGreaterThan(relative(ad).width, was.width)

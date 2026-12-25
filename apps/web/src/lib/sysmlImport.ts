@@ -1,6 +1,7 @@
 import { isSysmlFileName, sysmlFileOrder } from '@drillgram/model'
 import type { Diagram, SysmlViewChange, SysmlViewFiltered, Workspace } from '@drillgram/model'
 import type { SysmlFile, SysmlRead } from '@drillgram/model/sysml-text'
+import { throughWorker, workerFailure } from './partArriving'
 
 // Reading SysML v2 text for the import (SysML 2/10, J141), and writing it for the export (SysML 3/10,
 // J142), in a worker (`workers/sysml.worker.ts`), so the page never stops while a large file is read
@@ -39,8 +40,8 @@ export function sysmlThrough(worker: Pick<Worker, 'postMessage' | 'addEventListe
       asker?.reject(error)
     } else asker?.resolve('read' in data ? data.read : 'viewEdit' in data ? data.viewEdit : data.text)
   })
-  worker.addEventListener('error', () => {
-    for (const asker of waiting.values()) asker.reject(new Error('Drillgram could not read the file. Try again.'))
+  worker.addEventListener('error', (event) => {
+    for (const asker of waiting.values()) asker.reject(workerFailure(event, 'Drillgram could not read the file. Try again.'))
     waiting.clear()
   })
   const ask = <T extends Answered>(message: object) =>
@@ -61,8 +62,7 @@ export function sysmlThrough(worker: Pick<Worker, 'postMessage' | 'addEventListe
   }
 }
 
-let background: SysmlWorker | undefined
-const worker = () => (background ??= sysmlThrough(new Worker(new URL('../workers/sysml.worker.ts', import.meta.url), { type: 'module' })))
+const worker = throughWorker(() => new Worker(new URL('../workers/sysml.worker.ts', import.meta.url), { type: 'module' }), sysmlThrough)
 
 /** Read SysML v2 text without holding the page up; with the other texts of the workspace, where its views' filters find names too (#103). */
 export function readSysmlInBackground(text: string, context: readonly string[] = []): Promise<SysmlRead> {

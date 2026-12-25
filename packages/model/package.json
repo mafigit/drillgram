@@ -15,6 +15,13 @@
     "./d2-read": "./src/diagram/d2Read.ts",
     "./plantuml": "./src/diagram/plantumlRead.ts"
   },
+  "sideEffects": [
+    "./src/diagram/hints.ts",
+    "./src/diagram/contract.ts",
+    "./src/oclEntry.ts",
+    "./src/sysml/text/index.ts",
+    "./src/xmiReadEntry.ts"
+  ],
   "types": "./src/index.ts",
   "scripts": {
     "test": "vitest run",

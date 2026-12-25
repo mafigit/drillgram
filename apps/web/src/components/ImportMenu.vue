@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowRef } from 'vue'
 import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIcon, LibraryBigIcon, FileTextIcon, FileUpIcon, LoaderCircleIcon, NetworkIcon, PenToolIcon, StickyNoteIcon } from '@lucide/vue'
 import type { MenuEntry } from '../lib/menuEntry'
-import { composeFormat, d2Format, drawioFormat, excalidrawFormat, isDrawioText, isExcalidrawText, isPlantUmlText, mermaidFormat, miroPastedDiagram, miroPdfRead, readMiroBoard, textReportText, xmiFormat } from '@drillgram/model'
-import { isSysmlText, loadD2Reader, readDiagramText } from '../lib/pastedKind'
+import { otherFormats } from '../lib/formatsArriving'
+import { FORMAT_NAMES } from '../lib/formatNames'
 import { loadXmiReader } from '../lib/lazyModel'
+import { PartNotLoaded, part, tryAgain } from '../lib/partArriving'
 import { drawioFileText } from '../lib/drawioImport'
 import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
@@ -18,7 +19,8 @@ import { vFocus } from '../lib/focus'
 // Import: a diagram written as text (Mermaid's C4 diagram, or D2 as the export writes it) or a
 // drawing (Excalidraw), pasted or opened from a file, goes onto the open diagram. The editor places it (`bring`), which may take
 // a moment: the button spins meanwhile (docs/agents/design.md). Its entries stand in the File menu
-// (FileMenu.vue, `entries`); its dialogs are here, open after the menu closes.
+// (FileMenu.vue, `entries`); its dialogs are here, open after the menu closes. What reads the formats is
+// no part of the page: it comes as the menu opens (lib/otherFormats.ts), and a press waits for it.
 const props = defineProps<{
   /** Put the diagram on the open one; throws with a reason in words when it does not fit. */
   bring: (diagram: Diagram) => Promise<void>
@@ -39,10 +41,7 @@ const props = defineProps<{
 /** The catalogue of examples (J90), or the dialog that gathers a landscape (J99), was asked for: the editor opens it. */
 const emit = defineEmits<{ examples: []; gather: [] }>()
 
-/** PlantUML (J187): read by its own import, off the main thread; the export writes it too (plantumlFormat). */
-const PLANTUML_FORMAT = { id: 'plantuml', name: 'PlantUML' }
-/** SysML v2 (J141): read by the import alone; its writer (SysML 3/10) is still to come. */
-const SYSML_FORMAT = { id: 'sysml', name: 'SysML v2' }
+const { mermaid: mermaidFormat, d2: d2Format, plantuml: PLANTUML_FORMAT, compose: composeFormat, excalidraw: excalidrawFormat, drawio: drawioFormat, xmi: xmiFormat, sysml: SYSML_FORMAT } = FORMAT_NAMES
 /** The languages chosen on purpose, last in the menu: UML's XMI, SysML v2 (J117). */
 const MODELLING = new Set<string>([xmiFormat.id, SYSML_FORMAT.id])
 /** Drawings of another tool (J180): beside Miro, not with the text formats. */
@@ -124,6 +123,15 @@ const sysmlFiles = ref<SysmlFile[]>()
 const choosing = ref(false)
 const isSysml = computed(() => chosen.value?.format.id === SYSML_FORMAT.id)
 const problem = ref<string>()
+/** The problem is a part of the app that did not come: what "Try again" at the field does. */
+const missing = shallowRef<{ failure: PartNotLoaded; again: () => void }>()
+/** Says at the field why something did not work; `again`: what was asked for, where a part of the app did not come. */
+function fail(error: unknown, again: () => void) {
+  problem.value = error instanceof Error ? error.message : String(error)
+  missing.value = error instanceof PartNotLoaded ? { failure: error, again } : undefined
+}
+/** Still what the field says: what is typed or chosen next takes the words away, and the button with them. */
+const canTryAgain = computed(() => missing.value !== undefined && missing.value.failure.message === problem.value)
 const working = ref(false)
 /** What an import of XMI (J114) or of a drawing (J180) read and left out, or the lines a SysML v2 text named in vain (J141): said in a dialog of its own once it is in. */
 const report = ref<{ from: string; text: string }>()
@@ -152,9 +160,11 @@ function start(item: (typeof FORMATS)[number]) {
   problem.value = undefined
 }
 
-async function openFile(event: Event) {
+function openFile(event: Event) {
   const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
+  if (file) return readFile(file)
+}
+async function readFile(file: File) {
   problem.value = undefined
   if (chosen.value?.format.id !== drawioFormat.id) {
     text.value = await file.text()
@@ -162,9 +172,12 @@ async function openFile(event: Event) {
   }
   // draw.io (J182): a .drawio.png is read as bytes, the diagram it carries goes into the field.
   try {
+    choosing.value = true
     text.value = await drawioFileText(file)
   } catch (error) {
-    problem.value = error instanceof Error ? error.message : String(error)
+    fail(error, () => void readFile(file))
+  } finally {
+    choosing.value = false
   }
 }
 
@@ -227,34 +240,47 @@ const summary = (diagram: Diagram, from: string) =>
 /** A paste brings what Miro put on the clipboard as HTML; the field itself stays empty. */
 function pasteFromMiro(event: ClipboardEvent) {
   event.preventDefault()
-  problem.value = undefined
-  pasted.value = undefined
-  try {
-    const diagram = miroPastedDiagram(event.clipboardData?.getData('text/html') ?? '')
-    pasted.value = { diagram, summary: summary(diagram, 'Miro') }
-  } catch (error) {
-    problem.value = error instanceof Error ? error.message : String(error)
-  }
+  if (reading.value) return
+  // Read now: once this event is over the clipboard is closed.
+  return readMiroItems(event.clipboardData?.getData('text/html') ?? '')
 }
-
-/** A board exported from Miro as a vector PDF (Board, Export, "Export as image", "Vector PDF"). */
-async function openPdf(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file || reading.value) return
+async function readMiroItems(html: string) {
   problem.value = undefined
   pasted.value = undefined
   reading.value = true
   try {
-    const { readPdfDrawings } = await import('../lib/pdfDrawing')
+    const { miroPastedDiagram } = await otherFormats()
+    const diagram = miroPastedDiagram(html)
+    pasted.value = { diagram, summary: summary(diagram, 'Miro') }
+  } catch (error) {
+    fail(error, () => void readMiroItems(html))
+  } finally {
+    reading.value = false
+  }
+}
+
+/** What reads a PDF comes when one is opened: pdf.js is large. */
+const pdfReader = part(() => import('../lib/pdfDrawing'))
+
+/** A board exported from Miro as a vector PDF (Board, Export, "Export as image", "Vector PDF"). */
+function openPdf(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file && !reading.value) return readPdf(file)
+}
+async function readPdf(file: File) {
+  problem.value = undefined
+  pasted.value = undefined
+  reading.value = true
+  try {
+    const [{ readPdfDrawings }, { miroPdfRead }] = await Promise.all([pdfReader(), otherFormats()])
     const read = miroPdfRead(await readPdfDrawings(await file.arrayBuffer()))
     const { diagram } = read
     if (diagram.elements.length === 0) throw new Error('Drillgram found no boxes in this PDF. Export the board from Miro as a vector PDF.')
     pasted.value = { diagram, summary: summary(diagram, file.name), read }
   } catch (error) {
-    problem.value =
-      error instanceof Error && error.name !== 'InvalidPDFException' ? error.message : 'This file is no PDF Drillgram can read. Export the board from Miro as a vector PDF.'
+    fail(error instanceof Error && error.name !== 'InvalidPDFException' ? error : 'This file is no PDF Drillgram can read. Export the board from Miro as a vector PDF.', () => void readPdf(file))
   } finally {
     reading.value = false
   }
@@ -267,6 +293,7 @@ async function bringBoard() {
   problem.value = undefined
   working.value = true
   try {
+    const { readMiroBoard, textReportText } = await otherFormats()
     const read = pasted.value?.read
     await props.bring(pasted.value?.diagram ?? (await readMiroBoard(board.value, token.value)))
     if (read) {
@@ -277,7 +304,7 @@ async function bringBoard() {
     miro.value = false
     token.value = ''
   } catch (error) {
-    problem.value = error instanceof Error ? error.message : String(error)
+    fail(error, () => void bringBoard())
   } finally {
     working.value = false
   }
@@ -303,6 +330,18 @@ async function bring() {
   const item = chosen.value
   if (!item || working.value) return
   problem.value = undefined
+  // The press shows at once, whatever has still to come.
+  working.value = true
+  let formats: Awaited<ReturnType<typeof otherFormats>>
+  try {
+    formats = await otherFormats()
+  } catch (error) {
+    fail(error, () => void bring())
+    return
+  } finally {
+    working.value = false
+  }
+  const { isDrawioText, isExcalidrawText, isPlantUmlText, isSysmlText, loadD2Reader, readDiagramText, textReportText } = formats
   // SysML v2 (J141), chosen or pasted where another format was: read off the main thread. Where it
   // does not read, what is wrong stands at the field with its line and column, as any format's
   // (docs/agents/design.md): the dialog stays open with the text in it, the cursor on that line,
@@ -319,6 +358,7 @@ async function bring() {
       }
       chosen.value = undefined
     } catch (error) {
+      if (error instanceof PartNotLoaded) return fail(error, () => void bring())
       const said = error instanceof Error ? error.message : String(error)
       // Words that start no SysML at all get plain words, not the parser's, what it expected where (J175).
       problem.value =
@@ -341,7 +381,7 @@ async function bring() {
       report.value = { from: PLANTUML_FORMAT.name, text: said }
       chosen.value = undefined
     } catch (error) {
-      problem.value = error instanceof Error ? error.message : String(error)
+      fail(error, () => void bring())
     } finally {
       working.value = false
     }
@@ -357,7 +397,7 @@ async function bring() {
       report.value = { from: drawioFormat.name, text: said }
       chosen.value = undefined
     } catch (error) {
-      problem.value = error instanceof Error ? error.message : String(error)
+      fail(error, () => void bring())
     } finally {
       working.value = false
     }
@@ -374,7 +414,7 @@ async function bring() {
       report.value = { from: excalidrawFormat.name, text: said }
       chosen.value = undefined
     } catch (error) {
-      problem.value = error instanceof Error ? error.message : String(error)
+      fail(error, () => void bring())
     } finally {
       working.value = false
     }
@@ -386,13 +426,14 @@ async function bring() {
       report.value = { from: 'XMI', text: await props.bringXmi(text.value) }
       chosen.value = undefined
     } catch (error) {
-      problem.value = error instanceof Error ? error.message : String(error)
+      fail(error, () => void bring())
     } finally {
       working.value = false
     }
     return
   }
   let read: { read: TextRead; from: string }
+  working.value = true
   try {
     // XMI read here, not in the editor's worker: its reader comes when it is needed (J72).
     if (item.format.id === xmiFormat.id) await loadXmiReader()
@@ -400,10 +441,10 @@ async function bring() {
     if (item.format.id === d2Format.id) await loadD2Reader()
     read = readDiagramText(item.format.id, text.value)
   } catch (error) {
-    problem.value = error instanceof Error ? error.message : String(error)
+    fail(error, () => void bring())
+    working.value = false
     return
   }
-  working.value = true
   try {
     await props.bring(read.read.diagram)
     // A text of another tool says what came and what was left out, as a drawing does (J185); a
@@ -415,7 +456,7 @@ async function bring() {
     }
     chosen.value = undefined
   } catch (error) {
-    problem.value = error instanceof Error ? error.message : String(error)
+    fail(error, () => void bring())
   } finally {
     working.value = false
   }
@@ -460,6 +501,7 @@ async function bring() {
           @input="problem = undefined"
         />
         <p v-if="problem" role="alert" class="text-destructive text-sm">{{ problem }}</p>
+        <Button v-if="canTryAgain" type="button" variant="outline" size="sm" class="justify-self-start" @click="tryAgain(missing!.failure, missing!.again)">Try again</Button>
         <DialogFooter class="items-center sm:justify-between">
           <!-- SysML v2 (J150): a model is often a folder of files, which are read together. -->
           <div v-if="isSysml" class="flex flex-wrap items-center gap-4" :aria-busy="choosing">
@@ -477,9 +519,10 @@ async function bring() {
             </label>
           </div>
           <label v-else class="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-2 text-sm">
-            <FileUpIcon class="size-4" aria-hidden="true" />
+            <LoaderCircleIcon v-if="choosing" class="size-4 animate-spin" aria-hidden="true" />
+            <FileUpIcon v-else class="size-4" aria-hidden="true" />
             Open a file
-            <input type="file" class="sr-only" :accept="chosen.accept" @change="openFile" />
+            <input type="file" class="sr-only" :accept="chosen.accept" :disabled="choosing" @change="openFile" />
           </label>
           <Button
             type="submit"
@@ -592,6 +635,7 @@ async function bring() {
           </div>
         </details>
         <p v-if="problem" role="alert" class="text-destructive text-sm">{{ problem }}</p>
+        <Button v-if="canTryAgain" type="button" variant="outline" size="sm" class="justify-self-start" @click="tryAgain(missing!.failure, missing!.again)">Try again</Button>
         <DialogFooter>
           <Button
             type="submit"

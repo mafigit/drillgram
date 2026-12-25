@@ -54,7 +54,10 @@ Owner's rules for how the app behaves. They hold for every feature.
   second argument of `showError`). Such a card does not go by itself, and since it can be closed,
   the page offers the same way on (J189 is the example).
 - The exception is a field of a form: what is wrong with what was typed stands at that field
-  (the import dialog).
+  (the import dialog). There too a part of the app that did not come is said, with "Try again" beside
+  it (J195): the dialog lies over the cards.
+- A part of the app that comes later (`import()`) is loaded through `part` in `src/lib/partArriving.ts`:
+  its failure is for the person (`PartNotLoaded`), and the page is not loaded anew over what was typed.
 - Respect `prefers-reduced-motion`: keep the sign that something is working (the spinner), drop
   the movement.
 

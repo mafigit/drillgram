@@ -105,7 +105,6 @@ import {
   isSysmlBehaviourLine,
   tidySysmlConnection,
   sysmlRequirements,
-  composeDrift,
   driftView,
   linkedFrom,
   workspaceSources,
@@ -262,7 +261,6 @@ import { movedWords } from './canvas/movedWords'
 import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
-import { bringDiagram as bringDiagramOf, bringDrawio as bringDrawioOf, bringExcalidraw as bringExcalidrawOf, bringPlantUml as bringPlantUmlOf, bringSysml as bringSysmlOf, bringXmi as bringXmiOf } from '../session/imports'
 import { connectTargets as connectTargetsOf, lineDrawn } from '../session/connect'
 import { cardUnderNote, droppedCards, notesAlong } from '../session/drag'
 import type { Held, Placed } from '../session/drag'
@@ -272,7 +270,7 @@ import { copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } 
 import type { Opened } from '../session/places'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
-import { sessionEditor } from '../session/editor'
+import type { sessionEditor } from '../session/editor'
 import { arrangedView } from '../session/arrange'
 import type { ArrangeContext } from '../session/arrange'
 import { clearErrors, showError } from '../composables/useErrors'
@@ -303,6 +301,8 @@ import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { readExcalidrawInBackground } from '../lib/excalidrawImport'
 import { readPlantUmlInBackground } from '../lib/plantumlImport'
 import { readDrawioInBackground } from '../lib/drawioImport'
+import { otherFormats } from '../lib/formatsArriving'
+import { PartNotLoaded, tryAgain } from '../lib/partArriving'
 import type { Scene } from '../export/svg'
 import { keyList } from '../export/key'
 import type { DiagramKey, KeyEntry } from '../export/key'
@@ -990,10 +990,10 @@ function ringTouched(ids: ReadonlySet<string>) {
 onBeforeUnmount(() => clearTimeout(ringGoes))
 
 async function onAgentTool(tool: AgentTool, signal: AbortSignal) {
-  const { runAgentTool } = await import('../lib/agentEditor')
+  const [{ runAgentTool }, { sessionEditor }] = await Promise.all([import('../lib/agentEditor'), import('../session/editor')])
   const before = store.workspace.value
   try {
-    return await runAgentTool(tool, agentEditorOf(), signal)
+    return await runAgentTool(tool, agentEditorOf(sessionEditor), signal)
   } finally {
     ringTouched(touchedBy(before, store.workspace.value, viewId.value))
   }
@@ -1027,9 +1027,9 @@ const editorPlatform: Platform = {
 }
 
 /** The session's editor for an agent (session/editor.ts), with what this page adds: a new card in sight, its imports and Arrange, the history's glide, the tutorial beside the canvas. */
-function agentEditorOf(): AgentEditor {
+function agentEditorOf(of: typeof sessionEditor): AgentEditor {
   return {
-    ...sessionEditor(editorSession, editorPlatform),
+    ...of(editorSession, editorPlatform),
     store: agentStore,
     icons: iconCatalogue,
     addBox: (kind, name, details, at) => {
@@ -1134,18 +1134,36 @@ function showUsages(objectId: string) {
 // Compare with Docker Compose (J100): what differs between a file and the containers of a box,
 // in the corner of "Where used". The lists follow the model, so a fix or an undo shows at once.
 const driftOf = ref<{ box: string; text?: string }>()
+/** What compares them reads YAML, and comes when it is needed (lib/otherFormats.ts). */
+const composeDrift = shallowRef<Awaited<ReturnType<typeof otherFormats>>['composeDrift']>()
+const comparing = ref(false)
 const drift = computed<{ entries?: DriftEntry[]; problem?: string }>(() => {
   const asked = driftOf.value
-  if (asked?.text === undefined) return {}
+  if (asked?.text === undefined || !composeDrift.value) return {}
   try {
-    return { entries: composeDrift(workspace.value, asked.box, asked.text) }
+    return { entries: composeDrift.value(workspace.value, asked.box, asked.text) }
   } catch (error) {
     const line = (error as { line?: number }).line
     return { problem: `${line !== undefined ? `Line ${line}: ` : ''}${error instanceof Error ? error.message : String(error)}` }
   }
 })
+async function compareWithCompose(text: string) {
+  const box = driftOf.value?.box
+  if (box === undefined || comparing.value) return
+  comparing.value = true
+  try {
+    composeDrift.value = (await otherFormats()).composeDrift
+    if (driftOf.value?.box === box) driftOf.value = { box, text }
+  } catch (error) {
+    if (!(error instanceof PartNotLoaded)) throw error
+    const close = showError(error.message, { label: 'Try again', press: () => (close(), tryAgain(error, () => void compareWithCompose(text))) })
+  } finally {
+    comparing.value = false
+  }
+}
 function showDrift(objectId: string) {
   driftOf.value = { box: objectId }
+  void otherFormats().catch(() => {})
   usagesOf.value = undefined
   showTags.value = false
   showDecisions.value = false
@@ -2583,7 +2601,8 @@ onBeforeUnmount(stopArranging)
 
 // Import (session/imports.ts): a diagram written as text, or another tool's file, comes onto the
 // open view as one change, read off the main thread in the page's workers. The agent's change is
-// saved before it answers; the person's goes as any of theirs.
+// saved before it answers; the person's goes as any of theirs. What brings it comes with what reads
+// the formats (lib/otherFormats.ts), no part of the page a workspace opens with.
 const pageReaders: Readers = {
   xmi: readXmiInBackground,
   plantUml: readPlantUmlInBackground,
@@ -2606,12 +2625,12 @@ const importing = (): Importing => ({
     added.value = { id: ids.at(-1)!, whole: true }
   },
 })
-const bringDiagram = (diagram: Diagram, signal?: AbortSignal) => bringDiagramOf(importing(), diagram, signal)
-const bringXmi = (text: string, signal?: AbortSignal) => bringXmiOf(importing(), text, signal)
-const bringPlantUml = (text: string, signal?: AbortSignal) => bringPlantUmlOf(importing(), text, signal)
-const bringExcalidraw = (text: string, signal?: AbortSignal) => bringExcalidrawOf(importing(), text, signal)
-const bringDrawio = (text: string, signal?: AbortSignal) => bringDrawioOf(importing(), text, signal)
-const bringSysml = (text: string | readonly SysmlFile[], signal?: AbortSignal) => bringSysmlOf(importing(), text, signal)
+const bringDiagram = async (diagram: Diagram, signal?: AbortSignal) => (await otherFormats()).bringDiagram(importing(), diagram, signal)
+const bringXmi = async (text: string, signal?: AbortSignal) => (await otherFormats()).bringXmi(importing(), text, signal)
+const bringPlantUml = async (text: string, signal?: AbortSignal) => (await otherFormats()).bringPlantUml(importing(), text, signal)
+const bringExcalidraw = async (text: string, signal?: AbortSignal) => (await otherFormats()).bringExcalidraw(importing(), text, signal)
+const bringDrawio = async (text: string, signal?: AbortSignal) => (await otherFormats()).bringDrawio(importing(), text, signal)
+const bringSysml = async (text: string | readonly SysmlFile[], signal?: AbortSignal) => (await otherFormats()).bringSysml(importing(), text, signal)
 
 /**
  * The import dialog's SysML v2 (J141): a model that comes in says what it brought, with an Undo
@@ -4703,7 +4722,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :entries="drift.entries"
         :problem="drift.problem"
         :locked="frozen"
-        @compare="(text: string) => driftOf && (driftOf = { box: driftOf.box, text })"
+        :working="comparing"
+        @compare="compareWithCompose"
         @select="goToDrift"
         @add="addFromCompose"
         @update="updateFromCompose"

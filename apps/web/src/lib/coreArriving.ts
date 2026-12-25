@@ -1,5 +1,6 @@
 import { shallowReadonly, shallowRef } from 'vue'
 import type { ShallowRef } from 'vue'
+import { NOT_LOADED, UPDATED_SINCE } from './partArriving'
 
 // A compiled part of the app (a build of the core in Rust, packages/core) as a page loads it: once,
 // whoever asks for it, and what is said when it does not come (core.ts, coreCanvas.ts).
@@ -8,8 +9,8 @@ import type { ShallowRef } from 'vue'
 export type CoreState = 'none' | 'loading' | 'there' | 'failed'
 
 const SAYS = {
-  unreachable: 'A part of Drillgram did not load. Check the connection, then try again.',
-  gone: 'Drillgram was updated since this page was opened. Try again to load the page anew.',
+  unreachable: NOT_LOADED,
+  gone: UPDATED_SINCE,
   broken: 'A part of Drillgram arrived broken. Try again to fetch it anew.',
   unsupported: 'This browser does not run a part of Drillgram (WebAssembly): it is too old, or that is switched off for this site. Change that or take another browser, then try again.',
 }

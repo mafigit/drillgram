@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { FileUpIcon, PlusIcon, RefreshCwIcon, XIcon } from '@lucide/vue'
+import { FileUpIcon, LoaderCircleIcon, PlusIcon, RefreshCwIcon, XIcon } from '@lucide/vue'
 import type { DriftEntry } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -15,6 +15,8 @@ const props = defineProps<{
   /** What is wrong with the file, at its line. */
   problem?: string
   locked?: boolean
+  /** What compares them is on its way: the button spins. */
+  working?: boolean
 }>()
 const emit = defineEmits<{ compare: [text: string]; select: [box: string]; add: [entry: DriftEntry & { kind: 'missing' }]; update: [entry: DriftEntry & { kind: 'differing' }]; close: [] }>()
 
@@ -60,7 +62,10 @@ const entry = 'hover:bg-accent flex min-w-0 flex-1 flex-col items-start rounded-
           Open a file
           <input type="file" class="sr-only" accept=".yaml,.yml,.txt" @change="openFile" />
         </label>
-        <Button type="submit" size="sm" :disabled="text.trim() === ''">Compare</Button>
+        <Button type="submit" size="sm" :disabled="text.trim() === '' || working" :class="{ 'disabled:opacity-100': working }" :aria-busy="working">
+          <LoaderCircleIcon v-if="working" class="animate-spin" aria-hidden="true" />
+          Compare
+        </Button>
       </div>
     </form>
 

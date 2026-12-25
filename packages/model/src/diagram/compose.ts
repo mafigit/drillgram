@@ -2,7 +2,6 @@ import { LineCounter, isMap, isScalar, parseDocument } from 'yaml'
 import type { Node, Pair } from 'yaml'
 import { DiagramFormatError, ELEMENT_ID } from './model'
 import type { BoxShape, Diagram, DiagramElement, Relationship } from './model'
-import { findViewInside } from './workspace'
 import type { ModelObject, Workspace } from './workspace'
 import { ownOf } from '../own'
 
@@ -233,9 +232,4 @@ export function composeDrift(ws: Workspace, boxId: string, text: string): DriftE
     entries.push({ kind: 'extra', box: container.id, name: container.name, technology: container.technology! })
   }
   return entries
-}
-
-/** The view a missing container is added on: the first view inside the box. */
-export function driftView(ws: Workspace, boxId: string): string {
-  return findViewInside(ws, boxId)?.id ?? `inside-${boxId}`
 }

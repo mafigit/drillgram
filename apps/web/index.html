@@ -54,7 +54,14 @@
         // later; a page that was left runs no more timers.
         var leaving = false
         addEventListener('beforeunload', function () { leaving = true })
+        // A part that says itself that it did not come (src/lib/partArriving.ts) is on its way: when it
+        // fails, this was of it, and the page stays, with what was typed in it.
         function failed(why) {
+          var part = window.drillgramPart
+          if (part) part.then(function (came) { if (came) gone(why) })
+          else gone(why)
+        }
+        function gone(why) {
           if (!leaving) return loadAnew(why)
           setTimeout(function () {
             leaving = false
@@ -63,7 +70,9 @@
         }
         addEventListener('error', function (event) {
           var file = event.target
-          var named = file instanceof HTMLScriptElement ? file.src : file instanceof HTMLLinkElement ? file.href : ''
+          // A script asked for ahead (modulepreload) is none that failed: whoever needs it asks again, and
+          // says so then. WebKit tells of it only after that one was answered.
+          var named = file instanceof HTMLScriptElement ? file.src : file instanceof HTMLLinkElement && file.rel !== 'modulepreload' ? file.href : ''
           if (named && new URL(named, location.href).pathname.indexOf('/assets/') === 0) failed(named)
         }, true)
         // A part the app loads later (a page) is gone: Vite says so with this event. Its error

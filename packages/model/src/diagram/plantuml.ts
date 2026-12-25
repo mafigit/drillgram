@@ -2,7 +2,8 @@ import type { DiagramWriter } from './format'
 import { DiagramFormatError, validateDiagram } from './model'
 import type { Diagram } from './model'
 import { NOTATION_LABEL } from '../uml/model'
-import type { ViewNotation } from '../uml/model'
+import { plantumlWrites } from '../uml/plantumlNotations'
+import type { PlantUmlNotation } from '../uml/plantumlNotations'
 import { sysmlNamed } from '../sysml/plain'
 import { plantumlClassDiagram } from '../uml/plantumlClass'
 import { plantumlUseCaseDiagram } from '../uml/plantumlUseCase'
@@ -25,7 +26,8 @@ import { firstStatement, startOf } from '../uml/plantumlReadLines'
 //
 // A new UML diagram (UML 3/15 and on) adds its notation to `VIEW_NOTATIONS` (uml/model.ts) and its
 // writer here: a function in `uml/plantuml<Diagram>.ts` from the `Diagram` to its lines, using
-// the helpers of `uml/plantumlText.ts`, and one line in `PLANTUML_WRITERS`. The export menu, the
+// the helpers of `uml/plantumlText.ts`, one line in `PLANTUML_WRITERS` and its name in `uml/plantumlNotations.ts`, which
+// the page has without the writers. The export menu, the
 // MCP tool `export_diagram` and the file's name follow by themselves.
 //
 // SysML v2 (SysML 1/10) is no UML notation: a view drawn as SysML's general view has no writer and
@@ -37,7 +39,7 @@ import { firstStatement, startOf } from '../uml/plantumlReadLines'
 export type PlantUmlWriter = (diagram: Diagram) => string[]
 
 /** The writer of each notation that PlantUML is written for. */
-export const PLANTUML_WRITERS: Partial<Record<ViewNotation, PlantUmlWriter>> = {
+export const PLANTUML_WRITERS: Record<PlantUmlNotation, PlantUmlWriter> = {
   umlClass: plantumlClassDiagram,
   umlUseCase: plantumlUseCaseDiagram,
   umlSequence: plantumlSequenceDiagram,
@@ -55,16 +57,10 @@ export const PLANTUML_WRITERS: Partial<Record<ViewNotation, PlantUmlWriter>> = {
   umlTiming: plantumlTimingDiagram,
 }
 
-/** Whether a view drawn in this notation is written in PlantUML. */
-export function plantumlWrites(notation: ViewNotation | undefined): boolean {
-  return notation !== undefined && PLANTUML_WRITERS[notation] !== undefined
-}
-
 function serialize(diagram: Diagram): string {
   validateDiagram(diagram)
   const { notation } = diagram
-  const writer = notation === undefined ? undefined : PLANTUML_WRITERS[notation]
-  if (!writer) {
+  if (!plantumlWrites(notation)) {
     throw new DiagramFormatError(
       notation === undefined
         ? 'PlantUML is written for a view drawn in a UML notation, such as a UML class diagram: this view has none'
@@ -73,7 +69,7 @@ function serialize(diagram: Diagram): string {
   }
   const title = diagram.title === undefined ? '' : plantumlText(diagram.title)
   // A SysML box (SysML 1/10) is written as the notation writes a box that is no UML, its «keyword» before its name.
-  return ['@startuml', ...(title ? [`title ${title}`] : []), ...writer(sysmlNamed(diagram)), '@enduml'].join('\n') + '\n'
+  return ['@startuml', ...(title ? [`title ${title}`] : []), ...PLANTUML_WRITERS[notation](sysmlNamed(diagram)), '@enduml'].join('\n') + '\n'
 }
 
 /** PlantUML, written for a view drawn in a UML notation; not read. */

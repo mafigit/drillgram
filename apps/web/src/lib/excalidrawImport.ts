@@ -1,4 +1,5 @@
 import type { ExcalidrawRead } from '@drillgram/model'
+import { throughWorker, workerFailure } from './partArriving'
 
 // Reading an Excalidraw drawing for the import (J180) in a worker (`workers/excalidraw.worker.ts`),
 // so the page never stops while a large drawing is read: each request gets its own answer.
@@ -16,8 +17,8 @@ export function readerThrough<R>(worker: Pick<Worker, 'postMessage' | 'addEventL
     if ('error' in data) asker?.reject(new Error(data.error))
     else asker?.resolve(data.read)
   })
-  worker.addEventListener('error', () => {
-    for (const asker of waiting.values()) asker.reject(new Error('Drillgram could not read the drawing. Try again.'))
+  worker.addEventListener('error', (event) => {
+    for (const asker of waiting.values()) asker.reject(workerFailure(event, 'Drillgram could not read the drawing. Try again.'))
     waiting.clear()
   })
   return (text) =>
@@ -31,10 +32,9 @@ export function readerThrough<R>(worker: Pick<Worker, 'postMessage' | 'addEventL
 /** `readExcalidraw` asked of a worker. */
 export const excalidrawThrough = (worker: Pick<Worker, 'postMessage' | 'addEventListener'>) => readerThrough<ExcalidrawRead>(worker)
 
-let background: ((text: string) => Promise<ExcalidrawRead>) | undefined
+const background = throughWorker(() => new Worker(new URL('../workers/excalidraw.worker.ts', import.meta.url), { type: 'module' }), excalidrawThrough)
 
 /** Read an Excalidraw drawing, or a copy from it, without holding the page up. */
 export function readExcalidrawInBackground(text: string): Promise<ExcalidrawRead> {
-  background ??= excalidrawThrough(new Worker(new URL('../workers/excalidraw.worker.ts', import.meta.url), { type: 'module' }))
-  return background(text)
+  return background()(text)
 }

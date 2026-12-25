@@ -5,6 +5,7 @@ import type { MenuEntry } from '../lib/menuEntry'
 import { showError } from '../composables/useErrors'
 import { exportDiagram } from '../export/download'
 import type { ExportFormat } from '../export/download'
+import { PartNotLoaded, tryAgain } from '../lib/partArriving'
 import type { Diagram, DiagramFile, FlowSequence } from '@drillgram/model'
 import type { Scene } from '../export/svg'
 
@@ -59,6 +60,11 @@ async function run(format: ExportFormat) {
     }
     await exportDiagram({ scene: props.scene(), diagram: props.diagram(), sequence: props.sequence?.(), deployment: props.deployment?.(), states: props.states?.(), ...(format === 'sysml' && { sysml: props.sysml?.() }), viewer: props.viewer() }, format)
   } catch (error) {
+    // What writes the formats comes when it is needed (lib/otherFormats.ts), and did not.
+    if (error instanceof PartNotLoaded) {
+      const close = showError(error.message, { label: 'Try again', press: () => (close(), tryAgain(error, () => void run(format))) })
+      return
+    }
     console.warn('The diagram could not be exported:', error)
     const reason = error instanceof Error && error.name === 'DiagramFormatError' ? ` ${error.message}.` : ' Try again.'
     showError(`The ${LABEL[format]} file could not be made.${reason}`)

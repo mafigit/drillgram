@@ -16,6 +16,7 @@ import {
 } from 'reka-ui'
 import { Button } from '@/components/ui/button'
 import type { MenuEntry } from '../lib/menuEntry'
+import { otherFormats } from '../lib/formatsArriving'
 
 // The File menu: what goes in and out of the workspace, in one place of the top bar. Import and
 // Export each a list of their formats, Share, and apart at the end Clear. The parts that do them
@@ -46,6 +47,9 @@ const importGroups = computed(() => {
   return groups
 })
 
+/** What reads and writes the formats comes as the menu opens, to be there once one is chosen; whoever needs it says if it does not come. */
+const ahead = (open: boolean) => open && void otherFormats().catch(() => {})
+
 /** The entry chosen opens a dialog or a panel: the closing menu leaves the cursor to it. */
 const toDialog = ref(false)
 function choose(entry: { dialog?: boolean; select: () => void }) {
@@ -58,7 +62,7 @@ const LIST = 'bg-popover text-popover-foreground ring-foreground/10 z-50 rounded
 </script>
 
 <template>
-  <DropdownMenuRoot :modal="false">
+  <DropdownMenuRoot :modal="false" @update:open="ahead">
     <DropdownMenuTrigger as-child>
       <Button
         variant="ghost"

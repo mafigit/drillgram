@@ -178,6 +178,62 @@ mod tests {
         );
     }
 
+    /// A file given another name is the file the web app would write under it, everything else of
+    /// it kept as it was read; one without a name gets one.
+    #[test]
+    fn a_file_renamed_keeps_all_else() {
+        let (then, at) = (
+            json!("2026-12-01T00:00:00.000Z"),
+            json!("2026-12-25T11:00:00.000Z"),
+        );
+        let entries = [change("e1", "Shop")];
+        let text = written("Shop", &entries, then);
+        assert_eq!(
+            renamed(&text, "Zoë's \"Shop\"", at.clone()),
+            Ok(written("Zoë's \"Shop\"", &entries, at.clone()))
+        );
+        let more = concat!(
+            r#"{"format":"drillgram-workspace","version":1,"name":"Shop","later":{"a":[1,2]},"entries":["#,
+            r#"{"type":"cleared"},{"id":"p","type":"pinned","what":3}],"after":true}"#
+        );
+        let read: Value =
+            serde_json::from_str(&renamed(more, "Store", at.clone()).expect("written"))
+                .expect("JSON");
+        assert_eq!(
+            read,
+            json!({ "format": "drillgram-workspace", "version": 1, "name": "Store", "later": { "a": [1, 2] },
+                "entries": [{ "type": "cleared" }, { "id": "p", "type": "pinned", "what": 3 }],
+                "after": true, "exported": at })
+        );
+        let nameless = r#"{"format":"drillgram-workspace","version":1,"entries":[]}"#;
+        let named = renamed(nameless, "Store", at.clone()).expect("written");
+        assert_eq!(
+            serde_json::from_str::<Value>(&named).expect("JSON")["name"],
+            "Store"
+        );
+        let later = r#"{"format":"drillgram-workspace","version":2,"name":"Shop","entries":[]}"#;
+        let asked = |name: &str| -> Value {
+            let rule = json!({ "op": "rename", "text": text, "name": name, "at": at });
+            serde_json::from_str(&crate::keeping::rule_json(&rule.to_string())).expect("JSON")
+        };
+        assert_eq!(
+            asked("  Store ")["text"],
+            written("Store", &entries, at.clone())
+        );
+        for name in ["  ", &"x".repeat(201)] {
+            assert_eq!(
+                asked(name)["refused"],
+                "A workspace has a name of 1 to 200 characters."
+            );
+        }
+        for none in [later, "notes"] {
+            assert!(matches!(
+                renamed(none, "Store", at.clone()),
+                Err(Unread::Refused(_))
+            ));
+        }
+    }
+
     /// A file that is none, or of a later version, is refused in the reader's words: not written.
     #[test]
     fn a_file_of_a_later_version_is_not_written() {

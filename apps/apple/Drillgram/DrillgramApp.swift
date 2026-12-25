@@ -109,271 +109,29 @@ struct WorkspaceScreen: View {
   @State private var notKept: String?
   @State private var copy: WorkspaceDocument?
 
-  var body: some View {
+  // The body in parts each typed by itself: as one expression its toolbar alone took Xcode 26's
+  // type checker past its limit on GitHub's Macs.
+  var body: some View { files(asking(screen)) }
+
+  private var screen: some View {
     NavigationStack {
-      ZStack(alignment: .topTrailing) {
-        if let scene {
-          Canvas(scene: scene, inPlace: inPlace, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played,
-                 panel: shown?.kinds[view] == "flow" ? panel : nil,
-                 undo: undo, editing: moving, glide: glide, several: several && editing, besides: { besides = $0 }, step: { by in
-            guard let at = playing, let count = shown?.flows[view]?.count else { return }
-            playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
-          }, tapped: { if !several { inspectorAway = false } }, level: { zoom in
-            // A zoom into the level of detail the canvas lacks: drawn where it stands, with it.
-            guard let shown else { return }
-            draw(shown.view, of: shown.workspace, through: shown.lens, hidden: shown.hidden, inPlace: true, zoom: zoom)
-          }, press: session.map { session in { at, zoom, finger in try? await session.hit(at: at, zoom: zoom, finger: finger) } },
-            cardsInFrame: { group in shownView?.cards(inFrame: group) ?? [] },
-            frameForm: { group in
-              guard editing, let view = shownView, let frame = view.groups.first(where: { $0.id == group }) else { return }
-              framing = FrameEdit(group: frame, frames: view.frames(outside: group).map { ($0.id, $0.name) })
-            },
-            pin: { note in change("detach_note", ["note_id": note], words: true) }) { open($0) }
-        } else {
-          ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
+      stage
+        .overlay(alignment: compact ? .bottom : .topTrailing) { flowPanel }
+        .coordinateSpace(.named("canvas"))
+        // Where the bar is narrow, the menu of the crumbs says it instead.
+        .navigationTitle(compact ? "" : title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          // The bar (#105, stage 4.2): the way back out at the left; what finds and shows a view at
+          // the right, with what is seldom needed under "More"; what works on the selection and
+          // the canvas below, beside what is selected.
+          wayBack
+          adding
+          more
+          nameAndSelection
+          selectionActions
+          viewActions
         }
-        if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
-        if arranging { ProgressView("Arranging").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("Arranging") }
-        if let failed { ErrorCard(text: failed, copy: failed == notKept ? { saveCopy() } : nil) { self.failed = nil } }
-        if let from = connecting {
-          VStack(spacing: 8) {
-            Text("Tap the card to connect \"\(names[from] ?? from)\" to, or find it.")
-              .multilineTextAlignment(.center)
-              .accessibilityIdentifier("connecting")
-            HStack {
-              Button("Find a card", systemImage: "magnifyingglass") { findingEnd = true }
-                .popover(isPresented: $findingEnd) {
-                  SearchPanel(all: ends(from: from), prompt: "Find a card") { found in
-                    findingEnd = false
-                    connect(from, to: found.id)
-                  }
-                  .presentationDetents([.medium, .large])
-                  .onAppear { finderOpen = true }
-                  // The label takes the keys once the finder's field has let go of them: both at once
-                  // laid the keyboard's window out on a thread of the tiles, which stopped the app.
-                  .onDisappear {
-                    finderOpen = false
-                    if let id = labelNext { labelNext = nil; naming = id }
-                  }
-                }
-              Button("Cancel", role: .cancel) { connecting = nil }
-                .accessibilityLabel("Cancel connecting")
-                .accessibilityIdentifier("Cancel connecting")
-            }
-            .buttonStyle(.bordered)
-          }
-          .padding(14)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-          .padding(.top, 12)
-          .frame(maxWidth: .infinity, alignment: .top)
-        }
-        if let note {
-          Text(note.words)
-            .font(.callout)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.regularMaterial, in: Capsule())
-            .padding(.top, 12)
-            .frame(maxWidth: .infinity, alignment: .top)
-            .accessibilityIdentifier("change")
-            .task(id: note) { try? await Task.sleep(for: .seconds(5)); if self.note == note { self.note = nil } }
-        }
-        // The lens leaves out every card the view has: said, with the way back.
-        if let scene, let shown, scene.cards.isEmpty, !shown.hidden.isEmpty,
-           shown.workspace.views.first(where: { $0.id == shown.view })?.positions.isEmpty == false {
-          // On a card of its own: the core still draws the diagram's title where the cards were.
-          VStack(spacing: 12) {
-            Text("The tags leave out every card of this view.").multilineTextAlignment(.center)
-            Button("Show all") { look(shown.lens.cleared) }.buttonStyle(.bordered)
-          }
-          .padding(20)
-          .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
-          .padding()
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-      }
-      .overlay(alignment: compact ? .bottom : .topTrailing) {
-        if let shown, shown.kinds[view] == "flow" {
-          FlowPanel(steps: shown.flows[view] ?? [], names: names, compact: compact, playing: $playing)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
-            .onDisappear { panel = nil }
-        }
-      }
-      .coordinateSpace(.named("canvas"))
-      // Where the bar is narrow, the menu of the crumbs says it instead.
-      .navigationTitle(compact ? "" : title)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        // The bar (#105, stage 4.2): the way back out at the left; what finds and shows a view at
-        // the right, with what is seldom needed under "More"; what works on the selection and
-        // the canvas below, beside what is selected.
-        ToolbarItem(placement: .topBarLeading) { Trail(crumbs: crumbs, title: title, compact: compact) { show($0) } }
-        // Undo and Redo, disabled while locked as on the web (J66), and while a change is made. The
-        // phone's bar holds five: there they, "+" and the lock's "Lock" (under "More") come with
-        // editing, and "Edit" goes.
-        if !compact || editing {
-        ToolbarItemGroup(placement: .topBarLeading) {
-          Button("Undo", systemImage: "arrow.uturn.backward") { move(back: true) }
-            .disabled(!editing || shown?.place.canUndo != true || changes.waiting > 0)
-            .keyboardShortcut("z", modifiers: .command)
-            .accessibilityIdentifier("Undo")
-          Button("Redo", systemImage: "arrow.uturn.forward") { move(back: false) }
-            .disabled(!editing || shown?.place.canRedo != true || changes.waiting > 0)
-            .keyboardShortcut("z", modifiers: [.command, .shift])
-            .accessibilityIdentifier("Redo")
-        }
-        }
-        if !compact || editing {
-        ToolbarItem(placement: .topBarTrailing) {
-          // The web's palette of kinds ("Add shape": Basic's box and C4's elements).
-          Menu {
-            // The web's "Sticky note" beside "Add shape" (J69): a note, its text typed at once.
-            Button("Sticky note", systemImage: "note.text") { addNote() }
-              .accessibilityIdentifier("Sticky note")
-            // The web's "Add existing object" (J48): a box of the model this view can take.
-            Button("Add existing object", systemImage: "plus.square.on.square") { pickExisting() }
-              .accessibilityIdentifier("Add existing object")
-            ForEach(Kinds.all) { kind in
-              Button { add(kind) } label: { Text(kind.label); Text(kind.about) }
-                .accessibilityIdentifier("add: \(kind.label)")
-            }
-          } label: {
-            Label("Add", systemImage: "plus")
-          }
-          .disabled(!editing || changes.waiting > 0)
-          .accessibilityIdentifier("Add")
-        }
-        }
-        if !compact || !editing {
-        ToolbarItem(placement: .topBarTrailing) {
-          // The web's lock (J66): a workspace opens locked, to look at it; "Edit" unlocks it.
-          Button(editing ? "Lock" : "Edit") { lock(editing) }
-            .disabled(session == nil)
-            .accessibilityHint(editing ? "Look at the workspace without changing it." : "Unlocks the workspace to change it.")
-            .accessibilityIdentifier(editing ? "Lock" : "Edit")
-        }
-        }
-        // Where the bar is compact (the phone) View, Share and Search are under "More": "Edit"
-        // and, while editing, "+" stay in sight.
-        if !compact {
-          ToolbarItem(placement: .topBarTrailing) {
-            Button("Search", systemImage: "magnifyingglass") { searching = true }
-              .disabled(shown == nil)
-              .keyboardShortcut("k", modifiers: .command)
-              .accessibilityIdentifier("Search")
-              .popover(isPresented: $searching) { searchPanel }
-          }
-          ToolbarItem(placement: .topBarTrailing) {
-            Menu("View") { viewItems }
-              .accessibilityIdentifier("View")
-          }
-          ToolbarItem(placement: .topBarTrailing) {
-            Menu { shareItems } label: {
-              if let sharing { ProgressView().accessibilityLabel("Making the \(sharing.uppercased())") } else { Label("Share", systemImage: "square.and.arrow.up") }
-            }
-            .disabled(sharing != nil || scene == nil)
-            .accessibilityLabel("Share")
-            .accessibilityValue(sharing.map { "Making the \($0.uppercased())" } ?? "")
-            .accessibilityIdentifier("Share")
-          }
-        }
-        ToolbarItem(placement: .topBarTrailing) {
-          Menu("More", systemImage: "ellipsis.circle") {
-            // Arrange (J32, J33), the diagram or the cards selected: here, as the bar has no room
-            // for it with the inspector beside the canvas or larger text; there it pushed View and
-            // Share into the system's own overflow menu.
-            if editing { arrangeButton }
-            // In a menu a toggle: ticked while it holds, said "selected" by VoiceOver.
-            if compact && editing {
-              Toggle("Select several", systemImage: "checklist", isOn: $several)
-                .accessibilityIdentifier("Select several")
-            }
-            if compact && editing {
-              Button("Lock", systemImage: "lock") { lock(true) }
-                .accessibilityHint("Look at the workspace without changing it.")
-                .accessibilityIdentifier("Lock")
-            }
-            if compact {
-              Button("Search", systemImage: "magnifyingglass") { searching = true }
-                .disabled(shown == nil)
-                .keyboardShortcut("k", modifiers: .command)
-                .accessibilityIdentifier("Search")
-              Menu("View", systemImage: "rectangle.stack") { viewItems }
-                .accessibilityIdentifier("View")
-              Menu("Share", systemImage: "square.and.arrow.up") { shareItems }
-                .disabled(sharing != nil || scene == nil)
-                .accessibilityIdentifier("Share")
-            }
-            Button("Open a file", systemImage: "folder") { picking = true }
-              .disabled(opening != nil)
-              .accessibilityIdentifier("Open a file")
-            // The example is never written; a file whose changes it did not take is kept in a copy.
-            Button("Save a copy", systemImage: "square.and.arrow.down.on.square") { saveCopy() }
-              .disabled(entries.isEmpty)
-              .accessibilityIdentifier("Save a copy")
-            Button("Notices", systemImage: "info.circle") { notices = true }
-              .accessibilityIdentifier("Notices")
-          }
-          .accessibilityIdentifier("More")
-        }
-        ToolbarItem(placement: .bottomBar) {
-          VStack(alignment: .leading, spacing: 0) {
-            Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
-            // The primary ink: the secondary one fails Apple's contrast on the bar's glass.
-            HStack(spacing: 6) {
-              Text(said).font(.footnote).accessibilityIdentifier("selection")
-              if changes.waiting > 0 { ProgressView().controlSize(.mini).accessibilityLabel("Changing") }
-            }
-          }
-          .lineLimit(1)
-        }
-        if !compact && editing {
-          ToolbarItem(placement: .bottomBar) { severalButton }
-        }
-        ToolbarItem(placement: .bottomBar) {
-          Button("Delete", systemImage: "trash") { delete() }
-            .disabled(!editing || selected == nil || changes.waiting > 0)
-            .accessibilityLabel(deleteTitle)
-            .accessibilityIdentifier("Delete")
-        }
-        ToolbarItem(placement: .bottomBar) {
-          Button("Open", systemImage: "arrow.down.forward.and.arrow.up.backward") { if let card = selectedCard { open(card.id) } }
-            .disabled(selectedCard == nil)
-            .accessibilityLabel(selectedCard.map { "Open \($0.name)" } ?? "Open")
-            .accessibilityIdentifier("Open")
-        }
-        ToolbarItem(placement: .bottomBar) {
-          Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { fits += 1 }
-            .disabled(workspace == nil)
-            .accessibilityIdentifier("Fit")
-        }
-        ToolbarItem(placement: .bottomBar) {
-          // Filled while a tag is focused on, hidden or a perspective is on, as the web marks its
-          // "Model views"; held, "Show all" clears it.
-          Button("Tags", systemImage: shown?.lens.active == true ? "tag.fill" : "tag") { lensing.toggle() }
-            .disabled(shown == nil)
-            // A bar's button takes its name alone, not a value: "on" is in its name.
-            .accessibilityLabel(shown?.lens.active == true ? "Tags and perspectives, on" : "Tags and perspectives")
-            .accessibilityIdentifier("Tags")
-            .contextMenu {
-              if let lens = shown?.lens, lens.active { Button("Show all", systemImage: "eye") { look(lens.cleared) } }
-            }
-            .popover(isPresented: $lensing) {
-              if let shown {
-                LensPanel(groups: shown.workspace.tags, lens: shown.lens, count: { shown.workspace.boxes(taggedWith: $0) }) { look($0) }
-              }
-            }
-        }
-        ToolbarItem(placement: .bottomBar) {
-          Button("Key", systemImage: "list.bullet.rectangle") { keying.toggle() }
-            .disabled(session == nil)
-            .accessibilityIdentifier("Key")
-            .popover(isPresented: $keying) {
-              if let session, let shown {
-                KeyPanel(session: session, draw: { try? await exportPicture(shown) }, asked: "\(shown.view)\u{0}\(shown.lens)") { failed = $0 }
-              }
-            }
-        }
-      }
     }
     .task {
       open()
@@ -390,49 +148,362 @@ struct WorkspaceScreen: View {
     }
     // The phone's sheet swiped away (or closed under an alert) is put away until the next tap on
     // the canvas.
-    .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) {
-      Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete,
-                history: (undo: shown?.place.canUndo == true && changes.waiting == 0, redo: shown?.place.canRedo == true && changes.waiting == 0, move: { move(back: $0) }),
-                connect: { connecting = $0; inspectorAway = true }, duplicate: { duplicate($0) },
-                grouping: { await groupAsk() }, grouped: { group($0) },
-                stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
-                takeOff: { change("detach_note", ["note_id": $0], words: true) },
-                stickOn: { change("attach_note", ["note_id": $0, "box_id": $1], words: true) },
-                naming: $naming) { change($0, $1) }
-        .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
-        // On the phone a sheet that leaves the canvas and the bar at the top to be pressed.
-        .presentationDetents([.fraction(0.45), .large])
-        .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
+    .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) { inspector }
+  }
+
+  /// What is asked over the screen: a deletion confirmed, the notices, a frame's form, an existing
+  /// object to add, the phone's search.
+  private func asking(_ content: some View) -> some View {
+    content
+      .alert(deleting?.title ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { asked in
+        Button(asked.leave ? "Leave off" : "Delete", role: asked.leave ? nil : .destructive) { confirm(asked) }
+        Button("Cancel", role: .cancel) {}
+      } message: { asked in
+        Text(asked.text)
+      }
+      .sheet(isPresented: $notices) { Notices() }
+      .sheet(item: $framing) { frame in
+        GroupForm(edit: frame) { choice in
+          framing = nil
+          if let choice { group(choice) }
+        }
+      }
+      .sheet(isPresented: Binding(get: { offers != nil }, set: { if !$0 { offers = nil } })) {
+        ExistingPicker(offers: offers ?? []) { id in
+          offers = nil
+          place(id)
+        }
+      }
+      .sheet(isPresented: Binding(get: { compact && searching }, set: { searching = $0 })) { searchPanel }
+  }
+
+  /// A copy saved, a file opened.
+  private func files(_ content: some View) -> some View {
+    content
+      .fileExporter(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy, contentType: .json, defaultFilename: Keeper.fileName(of: name)) { saved in
+        if case .failure(let error) = saved { failed = "The copy was not saved: \(error.localizedDescription)" }
+      }
+      .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
+        switch picked {
+        case .success(let url): openFile(url)
+        case .failure(let error): failed = "The file did not open: \(error.localizedDescription)"
+        }
+      }
+  }
+
+  /// The canvas and what stands over it.
+  private var stage: some View {
+    ZStack(alignment: .topTrailing) {
+      if let scene {
+        canvas(scene)
+      } else {
+        ProgressView("Opening the example").frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+      if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
+      if arranging { ProgressView("Arranging").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("Arranging") }
+      if let failed { ErrorCard(text: failed, copy: failed == notKept ? { saveCopy() } : nil) { self.failed = nil } }
+      if let from = connecting { connectingCard(from) }
+      if let note { noteChip(note) }
+      lensLeavesAllOut
     }
-    .alert(deleting?.title ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { asked in
-      Button(asked.leave ? "Leave off" : "Delete", role: asked.leave ? nil : .destructive) { confirm(asked) }
-      Button("Cancel", role: .cancel) {}
-    } message: { asked in
-      Text(asked.text)
+  }
+
+  private func canvas(_ scene: DrillgramKit.Scene) -> some View {
+    Canvas(scene: scene, inPlace: inPlace, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played,
+           panel: shown?.kinds[view] == "flow" ? panel : nil,
+           undo: undo, editing: moving, glide: glide, several: several && editing, besides: { besides = $0 }, step: { by in
+      guard let at = playing, let count = shown?.flows[view]?.count else { return }
+      playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
+    }, tapped: { if !several { inspectorAway = false } }, level: { zoom in
+      // A zoom into the level of detail the canvas lacks: drawn where it stands, with it.
+      guard let shown else { return }
+      draw(shown.view, of: shown.workspace, through: shown.lens, hidden: shown.hidden, inPlace: true, zoom: zoom)
+    }, press: session.map { session in { at, zoom, finger in try? await session.hit(at: at, zoom: zoom, finger: finger) } },
+      cardsInFrame: { group in shownView?.cards(inFrame: group) ?? [] },
+      frameForm: { group in
+        guard editing, let view = shownView, let frame = view.groups.first(where: { $0.id == group }) else { return }
+        framing = FrameEdit(group: frame, frames: view.frames(outside: group).map { ($0.id, $0.name) })
+      },
+      pin: { note in change("detach_note", ["note_id": note], words: true) }) { open($0) }
+  }
+
+  /// Drawing a line from `from`: what to do, a card found instead, or cancel.
+  private func connectingCard(_ from: String) -> some View {
+    VStack(spacing: 8) {
+      Text("Tap the card to connect \"\(names[from] ?? from)\" to, or find it.")
+        .multilineTextAlignment(.center)
+        .accessibilityIdentifier("connecting")
+      HStack {
+        Button("Find a card", systemImage: "magnifyingglass") { findingEnd = true }
+          .popover(isPresented: $findingEnd) {
+            SearchPanel(all: ends(from: from), prompt: "Find a card") { found in
+              findingEnd = false
+              connect(from, to: found.id)
+            }
+            .presentationDetents([.medium, .large])
+            .onAppear { finderOpen = true }
+            // The label takes the keys once the finder's field has let go of them: both at once
+            // laid the keyboard's window out on a thread of the tiles, which stopped the app.
+            .onDisappear {
+              finderOpen = false
+              if let id = labelNext { labelNext = nil; naming = id }
+            }
+          }
+        Button("Cancel", role: .cancel) { connecting = nil }
+          .accessibilityLabel("Cancel connecting")
+          .accessibilityIdentifier("Cancel connecting")
+      }
+      .buttonStyle(.bordered)
     }
-    .sheet(isPresented: $notices) { Notices() }
-    .sheet(item: $framing) { frame in
-      GroupForm(edit: frame) { choice in
-        framing = nil
-        if let choice { group(choice) }
+    .padding(14)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    .padding(.top, 12)
+    .frame(maxWidth: .infinity, alignment: .top)
+  }
+
+  /// What the last change did, for five seconds.
+  private func noteChip(_ note: Note) -> some View {
+    Text(note.words)
+      .font(.callout)
+      .padding(.horizontal, 14).padding(.vertical, 8)
+      .background(.regularMaterial, in: Capsule())
+      .padding(.top, 12)
+      .frame(maxWidth: .infinity, alignment: .top)
+      .accessibilityIdentifier("change")
+      .task(id: note) { try? await Task.sleep(for: .seconds(5)); if self.note == note { self.note = nil } }
+  }
+
+  /// The lens leaves out every card the view has: said, with the way back.
+  @ViewBuilder private var lensLeavesAllOut: some View {
+    if let scene, let shown, scene.cards.isEmpty, !shown.hidden.isEmpty,
+       shown.workspace.views.first(where: { $0.id == shown.view })?.positions.isEmpty == false {
+      // On a card of its own: the core still draws the diagram's title where the cards were.
+      VStack(spacing: 12) {
+        Text("The tags leave out every card of this view.").multilineTextAlignment(.center)
+        Button("Show all") { look(shown.lens.cleared) }.buttonStyle(.bordered)
+      }
+      .padding(20)
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+      .padding()
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  /// A flow's steps beside or under the canvas.
+  @ViewBuilder private var flowPanel: some View {
+    if let shown, shown.kinds[view] == "flow" {
+      FlowPanel(steps: shown.flows[view] ?? [], names: names, compact: compact, playing: $playing)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
+        .onDisappear { panel = nil }
+    }
+  }
+
+  /// The way back out, Undo and Redo.
+  @ToolbarContentBuilder private var wayBack: some ToolbarContent {
+    ToolbarItem(placement: .topBarLeading) { Trail(crumbs: crumbs, title: title, compact: compact) { show($0) } }
+    // Undo and Redo, disabled while locked as on the web (J66), and while a change is made. The
+    // phone's bar holds five: there they, "+" and the lock's "Lock" (under "More") come with
+    // editing, and "Edit" goes.
+    if !compact || editing {
+    ToolbarItemGroup(placement: .topBarLeading) {
+      Button("Undo", systemImage: "arrow.uturn.backward") { move(back: true) }
+        .disabled(!editing || shown?.place.canUndo != true || changes.waiting > 0)
+        .keyboardShortcut("z", modifiers: .command)
+        .accessibilityIdentifier("Undo")
+      Button("Redo", systemImage: "arrow.uturn.forward") { move(back: false) }
+        .disabled(!editing || shown?.place.canRedo != true || changes.waiting > 0)
+        .keyboardShortcut("z", modifiers: [.command, .shift])
+        .accessibilityIdentifier("Redo")
+    }
+    }
+  }
+
+  /// "+", the lock, and Search, View and Share where the bar has room.
+  @ToolbarContentBuilder private var adding: some ToolbarContent {
+    if !compact || editing {
+    ToolbarItem(placement: .topBarTrailing) {
+      // The web's palette of kinds ("Add shape": Basic's box and C4's elements).
+      Menu {
+        // The web's "Sticky note" beside "Add shape" (J69): a note, its text typed at once.
+        Button("Sticky note", systemImage: "note.text") { addNote() }
+          .accessibilityIdentifier("Sticky note")
+        // The web's "Add existing object" (J48): a box of the model this view can take.
+        Button("Add existing object", systemImage: "plus.square.on.square") { pickExisting() }
+          .accessibilityIdentifier("Add existing object")
+        ForEach(Kinds.all) { kind in
+          Button { add(kind) } label: { Text(kind.label); Text(kind.about) }
+            .accessibilityIdentifier("add: \(kind.label)")
+        }
+      } label: {
+        Label("Add", systemImage: "plus")
+      }
+      .disabled(!editing || changes.waiting > 0)
+      .accessibilityIdentifier("Add")
+    }
+    }
+    if !compact || !editing {
+    ToolbarItem(placement: .topBarTrailing) {
+      // The web's lock (J66): a workspace opens locked, to look at it; "Edit" unlocks it.
+      Button(editing ? "Lock" : "Edit") { lock(editing) }
+        .disabled(session == nil)
+        .accessibilityHint(editing ? "Look at the workspace without changing it." : "Unlocks the workspace to change it.")
+        .accessibilityIdentifier(editing ? "Lock" : "Edit")
+    }
+    }
+    // Where the bar is compact (the phone) View, Share and Search are under "More": "Edit"
+    // and, while editing, "+" stay in sight.
+    if !compact {
+      ToolbarItem(placement: .topBarTrailing) {
+        Button("Search", systemImage: "magnifyingglass") { searching = true }
+          .disabled(shown == nil)
+          .keyboardShortcut("k", modifiers: .command)
+          .accessibilityIdentifier("Search")
+          .popover(isPresented: $searching) { searchPanel }
+      }
+      ToolbarItem(placement: .topBarTrailing) {
+        Menu("View") { viewItems }
+          .accessibilityIdentifier("View")
+      }
+      ToolbarItem(placement: .topBarTrailing) {
+        Menu { shareItems } label: {
+          if let sharing { ProgressView().accessibilityLabel("Making the \(sharing.uppercased())") } else { Label("Share", systemImage: "square.and.arrow.up") }
+        }
+        .disabled(sharing != nil || scene == nil)
+        .accessibilityLabel("Share")
+        .accessibilityValue(sharing.map { "Making the \($0.uppercased())" } ?? "")
+        .accessibilityIdentifier("Share")
       }
     }
-    .sheet(isPresented: Binding(get: { offers != nil }, set: { if !$0 { offers = nil } })) {
-      ExistingPicker(offers: offers ?? []) { id in
-        offers = nil
-        place(id)
+  }
+
+  /// What is seldom needed, under "More".
+  @ToolbarContentBuilder private var more: some ToolbarContent {
+    ToolbarItem(placement: .topBarTrailing) {
+      Menu("More", systemImage: "ellipsis.circle") {
+        // Arrange (J32, J33), the diagram or the cards selected: here, as the bar has no room
+        // for it with the inspector beside the canvas or larger text; there it pushed View and
+        // Share into the system's own overflow menu.
+        if editing { arrangeButton }
+        // In a menu a toggle: ticked while it holds, said "selected" by VoiceOver.
+        if compact && editing {
+          Toggle("Select several", systemImage: "checklist", isOn: $several)
+            .accessibilityIdentifier("Select several")
+        }
+        if compact && editing {
+          Button("Lock", systemImage: "lock") { lock(true) }
+            .accessibilityHint("Look at the workspace without changing it.")
+            .accessibilityIdentifier("Lock")
+        }
+        if compact {
+          Button("Search", systemImage: "magnifyingglass") { searching = true }
+            .disabled(shown == nil)
+            .keyboardShortcut("k", modifiers: .command)
+            .accessibilityIdentifier("Search")
+          Menu("View", systemImage: "rectangle.stack") { viewItems }
+            .accessibilityIdentifier("View")
+          Menu("Share", systemImage: "square.and.arrow.up") { shareItems }
+            .disabled(sharing != nil || scene == nil)
+            .accessibilityIdentifier("Share")
+        }
+        Button("Open a file", systemImage: "folder") { picking = true }
+          .disabled(opening != nil)
+          .accessibilityIdentifier("Open a file")
+        // The example is never written; a file whose changes it did not take is kept in a copy.
+        Button("Save a copy", systemImage: "square.and.arrow.down.on.square") { saveCopy() }
+          .disabled(entries.isEmpty)
+          .accessibilityIdentifier("Save a copy")
+        Button("Notices", systemImage: "info.circle") { notices = true }
+          .accessibilityIdentifier("Notices")
       }
+      .accessibilityIdentifier("More")
     }
-    .sheet(isPresented: Binding(get: { compact && searching }, set: { searching = $0 })) { searchPanel }
-    .fileExporter(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy, contentType: .json, defaultFilename: Keeper.fileName(of: name)) { saved in
-      if case .failure(let error) = saved { failed = "The copy was not saved: \(error.localizedDescription)" }
-    }
-    .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
-      switch picked {
-      case .success(let url): openFile(url)
-      case .failure(let error): failed = "The file did not open: \(error.localizedDescription)"
+  }
+
+  /// The workspace's name and what is selected.
+  @ToolbarContentBuilder private var nameAndSelection: some ToolbarContent {
+    ToolbarItem(placement: .bottomBar) {
+      VStack(alignment: .leading, spacing: 0) {
+        Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
+        // The primary ink: the secondary one fails Apple's contrast on the bar's glass.
+        HStack(spacing: 6) {
+          Text(said).font(.footnote).accessibilityIdentifier("selection")
+          if changes.waiting > 0 { ProgressView().controlSize(.mini).accessibilityLabel("Changing") }
+        }
       }
+      .lineLimit(1)
     }
+  }
+
+  /// What works on the selection.
+  @ToolbarContentBuilder private var selectionActions: some ToolbarContent {
+    if !compact && editing {
+      ToolbarItem(placement: .bottomBar) { severalButton }
+    }
+    ToolbarItem(placement: .bottomBar) {
+      Button("Delete", systemImage: "trash") { delete() }
+        .disabled(!editing || selected == nil || changes.waiting > 0)
+        .accessibilityLabel(deleteTitle)
+        .accessibilityIdentifier("Delete")
+    }
+    ToolbarItem(placement: .bottomBar) {
+      Button("Open", systemImage: "arrow.down.forward.and.arrow.up.backward") { if let card = selectedCard { open(card.id) } }
+        .disabled(selectedCard == nil)
+        .accessibilityLabel(selectedCard.map { "Open \($0.name)" } ?? "Open")
+        .accessibilityIdentifier("Open")
+    }
+  }
+
+  /// What works on the view: Fit, the tags, the key.
+  @ToolbarContentBuilder private var viewActions: some ToolbarContent {
+    ToolbarItem(placement: .bottomBar) {
+      Button("Fit", systemImage: "arrow.up.left.and.arrow.down.right") { fits += 1 }
+        .disabled(workspace == nil)
+        .accessibilityIdentifier("Fit")
+    }
+    ToolbarItem(placement: .bottomBar) {
+      // Filled while a tag is focused on, hidden or a perspective is on, as the web marks its
+      // "Model views"; held, "Show all" clears it.
+      Button("Tags", systemImage: shown?.lens.active == true ? "tag.fill" : "tag") { lensing.toggle() }
+        .disabled(shown == nil)
+        // A bar's button takes its name alone, not a value: "on" is in its name.
+        .accessibilityLabel(shown?.lens.active == true ? "Tags and perspectives, on" : "Tags and perspectives")
+        .accessibilityIdentifier("Tags")
+        .contextMenu {
+          if let lens = shown?.lens, lens.active { Button("Show all", systemImage: "eye") { look(lens.cleared) } }
+        }
+        .popover(isPresented: $lensing) {
+          if let shown {
+            LensPanel(groups: shown.workspace.tags, lens: shown.lens, count: { shown.workspace.boxes(taggedWith: $0) }) { look($0) }
+          }
+        }
+    }
+    ToolbarItem(placement: .bottomBar) {
+      Button("Key", systemImage: "list.bullet.rectangle") { keying.toggle() }
+        .disabled(session == nil)
+        .accessibilityIdentifier("Key")
+        .popover(isPresented: $keying) {
+          if let session, let shown {
+            KeyPanel(session: session, draw: { try? await exportPicture(shown) }, asked: "\(shown.view)\u{0}\(shown.lens)") { failed = $0 }
+          }
+        }
+    }
+  }
+
+  /// The inspector beside the canvas; on the phone a sheet that leaves the canvas and the bar at
+  /// the top to be pressed.
+  private var inspector: some View {
+    Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete,
+              history: (undo: shown?.place.canUndo == true && changes.waiting == 0, redo: shown?.place.canRedo == true && changes.waiting == 0, move: { move(back: $0) }),
+              connect: { connecting = $0; inspectorAway = true }, duplicate: { duplicate($0) },
+              grouping: { await groupAsk() }, grouped: { group($0) },
+              stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
+              takeOff: { change("detach_note", ["note_id": $0], words: true) },
+              stickOn: { change("attach_note", ["note_id": $0, "box_id": $1], words: true) },
+              naming: $naming) { change($0, $1) }
+      .inspectorColumnWidth(min: 300, ideal: 340, max: 420)
+      // On the phone a sheet that leaves the canvas and the bar at the top to be pressed.
+      .presentationDetents([.fraction(0.45), .large])
+      .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
   }
 
   private var searchPanel: some View {

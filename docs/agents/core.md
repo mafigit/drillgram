@@ -1309,7 +1309,9 @@ tests). `person`: the changes are logged as nobody's, not as the agent's (`by`).
 reference in apps/web, whose editor writes its own entries (`changeEntry`); nothing the web calls
 changes. `keep_rule`'s `append` `{text, entries, at}` adds entries to a workspace's file as it was
 read, every member and entry kept, written as `writeWorkspaceFile` writes one (`file::appended`):
-`{text}`, or `{refused}` in the reader's words for a file that is none or of a later version.
+`{text}`, or `{refused}` in the reader's words for a file that is none or of a later version. Its
+`rename` `{text, name, at}` gives the file another name in the same way (`file::renamed`), a name
+that is none refused as the browser's own store refuses it.
 
 `session_shown` (`core.sessions.shown`) says what a client shows around the open view, in one
 answer: the workspace with the view opened in it (`openedOf`; `session_state` gives the history's

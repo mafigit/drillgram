@@ -97,8 +97,10 @@ fn not_there() -> Value {
     refused(404, "There is no such workspace.")
 }
 
+const NO_NAME: &str = "A workspace has a name of 1 to 200 characters.";
+
 fn no_name() -> Value {
-    refused(400, "A workspace has a name of 1 to 200 characters.")
+    refused(400, NO_NAME)
 }
 
 fn no_star() -> Value {
@@ -307,6 +309,13 @@ enum Rule {
         entries: Vec<Value>,
         at: String,
     },
+    /// A workspace's file under another name, as `append` writes it (`file::renamed`); a name that
+    /// is none is refused in the words of a rename that any other place gives.
+    Rename {
+        text: String,
+        name: String,
+        at: String,
+    },
 }
 
 /// `{op, …}` → its answer, or null.
@@ -323,13 +332,21 @@ pub fn rule_json(input: &str) -> String {
         Rule::Outbox { text } => outbox(&text),
         Rule::FileName { name } => json!(format!("{}{}", file::stem(&name), file::SUFFIX)),
         Rule::File { name, entries, at } => json!(file::written(&name, &entries, json!(at))),
-        Rule::Append { text, entries, at } => match file::appended(&text, &entries, json!(at)) {
-            Ok(text) => json!({ "text": text }),
-            Err(crate::workspace_file::Unread::Refused(words)) => json!({ "refused": words }),
-            Err(crate::workspace_file::Unread::Unported(why)) => json!({ "unported": why }),
+        Rule::Append { text, entries, at } => rewritten(file::appended(&text, &entries, json!(at))),
+        Rule::Rename { text, name, at } => match name_of(&Some(json!({ "name": name }))) {
+            Some(name) => rewritten(file::renamed(&text, &name, json!(at))),
+            None => json!({ "refused": NO_NAME }),
         },
     }
     .to_string()
+}
+
+fn rewritten(file: Result<String, crate::workspace_file::Unread>) -> Value {
+    match file {
+        Ok(text) => json!({ "text": text }),
+        Err(crate::workspace_file::Unread::Refused(words)) => json!({ "refused": words }),
+        Err(crate::workspace_file::Unread::Unported(why)) => json!({ "unported": why }),
+    }
 }
 
 /// What was written as an outbox, null for anything else: then nothing waits.

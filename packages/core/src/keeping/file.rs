@@ -49,6 +49,20 @@ pub(super) fn written(name: &str, entries: &[Value], at: Value) -> String {
 /// file the web app wrote comes out as `written` would write it with the entries added. A file
 /// that is none, or of a later version, is refused in the reader's words and never written.
 pub(crate) fn appended(text: &str, entries: &[Value], at: Value) -> Result<String, Unread> {
+    rewritten(text, None, entries, at)
+}
+
+/// A workspace's file under another name, everything else kept as `appended` keeps it.
+pub(crate) fn renamed(text: &str, name: &str, at: Value) -> Result<String, Unread> {
+    rewritten(text, Some(name), &[], at)
+}
+
+fn rewritten(
+    text: &str,
+    name: Option<&str>,
+    entries: &[Value],
+    at: Value,
+) -> Result<String, Unread> {
     read_workspace_file(text)?;
     let Ok(Value::Object(file)) = js::parse(text) else {
         return Err(Unread::Unported(
@@ -63,10 +77,16 @@ pub(crate) fn appended(text: &str, entries: &[Value], at: Value) -> Result<Strin
             "exported" => {
                 head.insert(key, at.clone());
             }
+            "name" => {
+                head.insert(key, name.map_or(value, |name| json!(name)));
+            }
             _ => {
                 head.insert(key, value);
             }
         }
+    }
+    if let Some(name) = name {
+        head.entry("name").or_insert(json!(name));
     }
     head.entry("exported").or_insert(at);
     let mut out = js::stringify(&Value::Object(head));

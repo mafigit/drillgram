@@ -92,7 +92,6 @@ struct MarkdownField: UIViewRepresentable {
   var page: Int?
   var canUndo = false
   var canRedo = false
-  /// How tall the keyboard was, upright and on its side: the pad takes its place.
   /// The size of a key's sign: the text's, at most 28 points, so that it stays inside its key.
   static var glyph: CGFloat { min(UIFontMetrics(forTextStyle: .body).scaledValue(for: 20), 28) }
 
@@ -111,6 +110,7 @@ struct MarkdownField: UIViewRepresentable {
   }
   /// What a page takes besides its four rows of keys: its gaps and margins, the dots under it.
   static let around: CGFloat = 3 * 8 + 20 + 17 + 4
+  /// How tall the keyboard was, upright and on its side: the pad takes its place.
   var heights: [Bool: CGFloat] = [false: UIDevice.current.userInterfaceIdiom == .pad ? 320 : 260, true: UIDevice.current.userInterfaceIdiom == .pad ? 400 : 190]
   func keyboard(wide: Bool) -> CGFloat { heights[wide] ?? 260 }
   /// The pad's height: the keyboard's, or more where four rows of the keys the text asks for need
@@ -507,7 +507,6 @@ final class PadInputView: UIInputView, UIInputViewAudioFeedback {
   private let host: UIHostingController<PadPages>
   private let state: PadState
   var enableInputClicksWhenVisible: Bool { true }
-
 
   init(state: PadState, view: PadTextView) {
     host = UIHostingController(rootView: PadPages(state: state, view: view))

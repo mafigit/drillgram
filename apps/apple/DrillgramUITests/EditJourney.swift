@@ -59,6 +59,28 @@ import XCTest
     XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing: what adds is pressable")
   }
 
+  /// The app ended with the inspector open, as iPadOS ends one in the background, and launched
+  /// again: the canvas over the whole width, no column of the inspector beside it (it came back
+  /// empty, without a selection, and a tap on a card selected nothing), and a tap selects.
+  func testTheInspectorLeftOpenIsGoneAtTheNextLaunch() {
+    edit()
+    inspect("Customer")
+    keep("inspector open before the end")
+    // To the background first, where the system keeps the scene, then ended there.
+    XCUIDevice.shared.press(.home)
+    XCTAssertTrue(app.wait(for: .runningBackground, timeout: Journey.patience) || app.wait(for: .runningBackgroundSuspended, timeout: 1))
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    keep("launched again")
+    let window = app.windows.firstMatch.frame
+    XCTAssertFalse(app.navigationBars["Box"].exists, "no inspector")
+    XCTAssertGreaterThan(app.buttons["More"].frame.maxX, window.maxX - 60, "the bar's end at the window's, no column beside the canvas")
+    edit()
+    card("Customer").tap()
+    XCTAssertTrue(card("Customer").waitForSelected(), "a tap selects")
+  }
+
   /// Types into a field anew: the cursor put at its end, what it held deleted, then the text and
   /// Return. An empty field's value is its placeholder; a long one is said cut short ("…"), so
   /// more is deleted than it says.

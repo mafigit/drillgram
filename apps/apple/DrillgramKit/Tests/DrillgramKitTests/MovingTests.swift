@@ -11,6 +11,16 @@ import Testing
     #expect(Moving.moved(by: "c", selected: ["a", "b"]) == [], "a card not selected pans")
   }
 
+  /// Shift and an arrow key (J174): a step of the grid that way, the same whether a key command
+  /// took the press or the canvas did where none had (seen on iPadOS 26.5). Any other key, none.
+  @Test func anArrowKeyMovesAStepOfTheGridItsWay() {
+    #expect(Moving.arrowStep("UIKeyInputRightArrow") == CGSize(width: Moving.step, height: 0))
+    #expect(Moving.arrowStep("UIKeyInputLeftArrow") == CGSize(width: -Moving.step, height: 0))
+    #expect(Moving.arrowStep("UIKeyInputUpArrow") == CGSize(width: 0, height: -Moving.step))
+    #expect(Moving.arrowStep("UIKeyInputDownArrow") == CGSize(width: 0, height: Moving.step))
+    #expect(Moving.arrowStep("k") == nil)
+  }
+
   @Test func aCornerPulledMovesItsTwoSidesAndNeverTurnsTheCardInsideOut() {
     let card = CGRect(x: 100, y: 100, width: 220, height: 120)
     #expect(Moving.pulled(card, corner: .bottomRight, by: CGSize(width: 40, height: 20)) == CGRect(x: 100, y: 100, width: 260, height: 140))

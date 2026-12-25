@@ -425,7 +425,40 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   public override func didMoveToWindow() {
     super.didMoveToWindow()
-    if window != nil { becomeFirstResponder() }
+    keysWatch.forEach(NotificationCenter.default.removeObserver)
+    keysWatch = []
+    guard let window else { return }
+    becomeFirstResponder()
+    // Asked for once here, the keys were lost for good where the window was not the key one yet,
+    // or once what held them let them go: a field typed in and left. A panel going is the app's to
+    // say (`takeKeysBack`).
+    let center = NotificationCenter.default, back: @Sendable (Notification) -> Void = { [weak self] _ in MainActor.assumeIsolated { self?.takeKeysBack() } }
+    keysWatch = [
+      center.addObserver(forName: UIWindow.didBecomeKeyNotification, object: window, queue: .main, using: back),
+      center.addObserver(forName: UITextField.textDidEndEditingNotification, object: nil, queue: .main, using: back),
+      center.addObserver(forName: UITextView.textDidEndEditingNotification, object: nil, queue: .main, using: back),
+    ]
+  }
+
+  private var keysWatch: [NSObjectProtocol] = []
+
+  /// The keys taken again where nothing holds them and the window is the key one: never from a
+  /// field being typed in, and on the phone never from under a sheet. After the one letting go has.
+  public func takeKeysBack() {
+    DispatchQueue.main.async { [weak self] in
+      MainActor.assumeIsolated {
+        guard let self, let window = self.window, window.isKeyWindow, !self.isFirstResponder, CanvasView.nobodyHoldsKeys() else { return }
+        if self.traitCollection.userInterfaceIdiom == .phone, window.rootViewController?.presentedViewController != nil { return }
+        self.becomeFirstResponder()
+      }
+    }
+  }
+
+  /// Whether nothing is first responder: an action sent to it finds none.
+  static func nobodyHoldsKeys() -> Bool {
+    UIResponder.holdingKeys = nil
+    UIApplication.shared.sendAction(#selector(UIResponder.drillgramHoldsKeys(_:)), to: nil, from: nil, for: nil)
+    return UIResponder.holdingKeys == nil
   }
 
   /// The undo of the canvas: the session's history (`SessionUndo`), so that the system's Undo and
@@ -1012,6 +1045,12 @@ final class Tiles: UIView {
     }
   }
 }
+extension UIResponder {
+  static weak var holdingKeys: UIResponder?
+  /// Sent to the first responder by `sendAction(_:to: nil, …)`: it says who holds the keys.
+  @objc func drillgramHoldsKeys(_ sender: Any?) { UIResponder.holdingKeys = self }
+}
+
 /// A card for VoiceOver: its value its step in a flow played, else its text as the canvas reads it,
 /// read only when asked for, not for every card each time the elements change.
 final class CardElement: UIAccessibilityElement {

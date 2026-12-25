@@ -147,6 +147,12 @@ struct WorkspaceScreen: View {
   @State private var finderOpen = false
   @State private var labelNext: String?
   @State private var findingEnd = false
+  /// Grown as a panel over the canvas goes, for the canvas to take the keys again (`Canvas.keysBack`).
+  @State private var keysBack = 0
+  /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
+  private var panelUp: Bool {
+    searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
+  }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
   /// The file the workspace came from, which keeps its changes (#105, stage 4.4); none for the
@@ -202,6 +208,7 @@ struct WorkspaceScreen: View {
     // The phone's sheet swiped away (or closed under an alert) is put away until the next tap on
     // the canvas.
     .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) { inspector }
+    .onChange(of: panelUp) { _, up in if !up { keysBack += 1 } }
   }
 
   /// What is asked over the screen: a deletion confirmed, the notices, a frame's form, an existing
@@ -277,7 +284,7 @@ struct WorkspaceScreen: View {
         guard editing, let view = shownView, let frame = view.groups.first(where: { $0.id == group }) else { return }
         framing = FrameEdit(group: frame, frames: view.frames(outside: group).map { ($0.id, $0.name) })
       },
-      pin: { note in change("detach_note", ["note_id": note], words: true) }) { open($0) }
+      pin: { note in change("detach_note", ["note_id": note], words: true) }, keysBack: keysBack) { open($0) }
   }
 
   /// Drawing a line from `from`: what to do, a card found instead, or cancel.
@@ -1636,9 +1643,12 @@ struct Canvas: UIViewRepresentable {
   var cardsInFrame: ((String) -> [String])? = nil
   var frameForm: ((String) -> Void)? = nil
   var pin: ((String) -> Void)? = nil
+  /// Grown each time a panel over the canvas goes (the search, a popover, a sheet): the canvas takes
+  /// the keys again where nothing holds them.
+  var keysBack = 0
   let open: (String) -> Void
 
-  final class Coordinator { var fits = 0; var reveal = 0; var glided = 0; var played: Played? }
+  final class Coordinator { var fits = 0; var reveal = 0; var glided = 0; var keysBack = 0; var played: Played? }
   func makeCoordinator() -> Coordinator { Coordinator() }
 
   func makeUIView(context: Context) -> CanvasView {
@@ -1653,6 +1663,7 @@ struct Canvas: UIViewRepresentable {
     view.onPin = pin
     context.coordinator.fits = fits
     context.coordinator.reveal = reveal?.count ?? 0
+    context.coordinator.keysBack = keysBack
     return view
   }
 
@@ -1690,6 +1701,10 @@ struct Canvas: UIViewRepresentable {
     if let glide, context.coordinator.glided != glide.count, view.lands(glide) {
       context.coordinator.glided = glide.count
       view.glide(glide)
+    }
+    if context.coordinator.keysBack != keysBack {
+      context.coordinator.keysBack = keysBack
+      view.takeKeysBack()
     }
     if context.coordinator.fits != fits {
       context.coordinator.fits = fits

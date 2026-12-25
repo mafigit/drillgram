@@ -523,11 +523,17 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   MoveJourney's fallbacks, the pad's phone sheet); CanvasJourney's 1 s is its meaning, a tap taken
   at once. A field is typed into once it has the keys (`waitForKeys`); a toggle is read until it
   has turned. A field of lines (a text view) does not say it has the keys and is left out.
-- ReadThroughJourney's ⌘K launches with `-DrillgramKeysReport` (a debug build alone reads it): an
-  element, "keys report", says what has the keys and which keys reached the canvas with no command
-  taking them (`KeysReport`, `CanvasView.pressesSeen`), and the journey attaches it with Search's
-  state when the search does not come. On GitHub's iOS 26.5 it did not, nothing tapped before; here
-  (iOS 27.2) the canvas is first responder a second after opening and ⌘K comes through.
+- The canvas holds the keys (its arrows while a flow plays, ⇧ and an arrow for a card): it takes them
+  as it comes into its window, and again where nothing holds them once its window becomes the key
+  one, a field ends its typing, or a panel over it goes (the search, a popover, a sheet; the app's
+  `Canvas.keysBack`), never from a field being typed in, on the phone never from under a sheet.
+  Before, after a field was left nothing held them until the next tap. MoveJourney holds that.
+- The journeys that press keys (ReadThroughJourney's ⌘K, MoveJourney) launch with
+  `-DrillgramKeysReport` (a debug build alone reads it): an element, "keys report", says what holds
+  the keys, whether the window is the key one, and which keys reached the canvas and how long after
+  the launch (`KeysReport`, `CanvasView.pressesSeen`); a journey attaches it when a key did not come
+  through (`attachKeys`). On GitHub's iOS 26.5 ⌘K and ⇧→ were each lost once, the first key after
+  the launch; here (iOS 27.2) neither is.
 - Each switch of the simulator's appearance (simctl, `XCUIDevice.shared.appearance`) writes some
   250 MB of its posters' snapshots (`PRBPosterExtensionDataStore`, about 280 pictures of 0.88 MB),
   and nothing takes them away: on the owner's Mac they came to 46 GB in a few days (2026-12-24).

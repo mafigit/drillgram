@@ -100,6 +100,29 @@ describe('a view of the open log in the core', () => {
     expect(view.laid({ ...seen, routes: other, frameRoutes: other })).toEqual({ routes: { c, b: null }, frameRoutes: { a, c } })
     view.free()
   })
+
+  it('looks a line that was laid anew through once, however many steps the hand takes', () => {
+    const it = world(add('Shop'))
+    const view = new CoreView(it.place)
+    let looked = 0
+    const line = (x: number) => ({ get route() { return looked++, [{ x, y: 0 }] }, labelAt: undefined })
+    const lines = (...of: [string, number][]) => new Map(of.map(([id, x]) => [id, line(x)])) as unknown as CanvasSeen['routes']
+    const seen = it.seen({ routes: lines(['a', 1], ['b', 2]) })
+    view.keep(seen, false, NO_ICONS)
+    looked = 0
+    const [same, other] = [...lines(['a', 1], ['b', 3])]
+    const step = () => Object.keys(view.laid({ ...seen, routes: new Map([same!, other!]) }).routes ?? {})
+    expect(step()).toEqual(['b'])
+    const once = looked
+    expect(once).toBeGreaterThan(0)
+    // The same lines in another map, as with each step of a card.
+    expect([step(), step()]).toEqual([['b'], ['b']])
+    expect(looked).toBe(once)
+    // Against another picture they are looked through again.
+    view.keep(it.seen({ routes: lines(['a', 4], ['b', 3]) }), false, NO_ICONS)
+    expect(step()).toEqual(['a'])
+    view.free()
+  })
 })
 
 describe('what of the page crosses', () => {

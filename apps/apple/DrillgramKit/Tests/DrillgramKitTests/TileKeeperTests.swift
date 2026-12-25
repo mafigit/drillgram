@@ -128,6 +128,32 @@ import Testing
     #expect(count.most == 2)
   }
 
+  /// A drawing that comes back empty (no memory for its context) is asked for again at the next
+  /// look, not at once; the old tiles stay until it is there, and then go.
+  @Test func aTileThatCouldNotBeDrawnIsAskedForAgainAtTheNextLook() async {
+    let host = CALayer()
+    final class Tries: @unchecked Sendable { let lock = NSLock(); var count = 0 }
+    let tries = Tries(), corner = Keeper.Key(level: 1, x: 0, y: 0), cornerRect = Keeper.rect(of: corner)
+    let keeper = Keeper(host: host, painting: 1, most: 8) { painting, rect, _ in
+      guard painting == 2, rect == cornerRect else { return TileKeeperTests.image(painting) }
+      let tried = tries.lock.withLock { tries.count += 1; return tries.count }
+      return tried == 1 ? nil : TileKeeperTests.image(painting)
+    }
+    let visible = CGRect(x: 0, y: 0, width: 600, height: 600)
+    let all = Keeper.keys(visible: visible, size: size, level: 1)
+    keeper.show(visible: visible, size: size, zoom: 1, screen: 2)
+    #expect(await until { keeper.kept == all })
+    keeper.redraw(2)
+    #expect(await until { keeper.kept == all.subtracting([corner]) && tries.lock.withLock { tries.count } == 1 })
+    try? await Task.sleep(for: .milliseconds(200))
+    #expect(tries.lock.withLock { tries.count } == 1, "not asked for again at once")
+    #expect(keeper.staleCount > 0, "the old ones stay while a tile in sight is missing")
+    keeper.show(visible: visible, size: size, zoom: 1, screen: 2)
+    #expect(await until { keeper.kept == all }, "asked for again at the next look")
+    #expect(tries.lock.withLock { tries.count } == 2)
+    #expect(await until { keeper.staleCount == 0 }, "the old ones gone once it is there")
+  }
+
   @Test func aTilesImageIsGivenOnTheMainThreadOnly() async {
     let host = CALayer()
     Watched.offMain = 0

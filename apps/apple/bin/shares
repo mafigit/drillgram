@@ -11,7 +11,7 @@ SECONDS = {
     'LensJourney': 83, 'ReadThroughJourney': 73, 'FlowJourney': 61, 'SaveJourney': 53, 'DragJourney': 53,
     'DrillJourney': 50, 'MoveJourney': 50, 'MinimapJourney': 37, 'SearchJourney': 35, 'IconJourney': 31,
     'ShareJourney': 30, 'FileJourney': 26, 'KeyJourney': 20, 'ItemJourney': 18, 'BarJourney': 16,
-    'ThemeJourney': 9, 'PixelsTests': 1, 'MarkdownPadJourney': 171,
+    'ThemeJourney': 9, 'PixelsTests': 1, 'MarkdownPadJourney': 171, 'WorkspaceJourney': 75,
 }
 
 if sys.argv[1:] == ['--timed']:

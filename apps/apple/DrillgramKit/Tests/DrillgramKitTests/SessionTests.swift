@@ -70,6 +70,25 @@ import Testing
     #expect(try await session.length() == 1, "the file's change is in the session's history")
   }
 
+  /// A workspace from nothing (J58): a file of no entries, its name the one given. It opens empty
+  /// at its Overview, nothing to undo; its first change is noted alone, and a file of it opens the
+  /// same.
+  @Test func aNewWorkspaceIsEmptyAtItsOverview() async throws {
+    let file = Session.new(named: "Bookshop")
+    #expect(file.name == "Bookshop")
+    let session = try await Session.open(file)
+    let opened = try await session.lock(false)
+    #expect(opened.workspace.model.objects.isEmpty && opened.view == "landscape" && opened.titles["landscape"] == "Overview")
+    #expect(!opened.locked && !opened.place.canUndo)
+    #expect(try await session.noted().isEmpty)
+    _ = try await session.change("add_box", Arguments(["name": "Shop"]))
+    let made = try await session.noted()
+    #expect(made.count == 1)
+    let saved = try Core.readWorkspaceFile(try Keeper.file(named: file.name, entries: Keeper.entries(of: file) + made))
+    #expect(saved.name == "Bookshop")
+    #expect(try Core.open(saved) == (try await session.shown().workspace))
+  }
+
   @Test func everyAskOfASessionIsOnItsOwnThread() async throws {
     let session = try await Session.open(Core.loadExample())
     #expect(await session.onItsThread())

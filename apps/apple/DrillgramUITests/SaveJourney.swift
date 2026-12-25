@@ -3,7 +3,7 @@ import XCTest
 /// Saving (#105, stage 4.4): the changes made to a workspace's file are kept in it without asking,
 /// as documents on this system keep theirs, entries added to its log as the core writes them. A
 /// file that is read only, or was changed elsewhere since it was opened, is not written: the app
-/// says so and offers a copy. The example is never written; "Save a copy" makes a file of it.
+/// says so and offers a copy. The example is never written; "Save to Files" makes a file of it.
 @MainActor final class SaveJourney: XCTestCase {
   let app = XCUIApplication.journey()
   var file: URL!
@@ -99,8 +99,8 @@ import XCTest
     app.buttons["Edit"].tap()
     XCTAssertTrue(app.buttons["Add"].waitForEnabled())
     app.buttons["More"].tap()
-    app.buttons["Save a copy"].tap()
-    XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: Journey.patience), "where to keep the copy is asked")
+    app.buttons["Save to Files"].tap()
+    XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: Journey.patience), "where to keep it is asked")
     keep("copy of the example")
     app.buttons["Cancel"].tap()
   }

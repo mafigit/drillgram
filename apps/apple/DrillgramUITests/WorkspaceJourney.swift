@@ -1,0 +1,223 @@
+import XCTest
+
+/// A workspace from nothing (J58, J161): "New workspace" under "More" asks its name and opens an
+/// empty Overview to edit; "Rename workspace" changes the name. One in no file (a new one, the
+/// example) is kept in this app only, which the bar says from its first change on, and the app asks
+/// before another workspace takes its place. "Save to Files" keeps it in a file from then on. Where
+/// to save comes by its path (`DRILLGRAM_SAVE_FILE`), as the picker would answer: Files' picker is
+/// not driven here.
+@MainActor final class WorkspaceJourney: XCTestCase {
+  let app = XCUIApplication.journey()
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+  }
+
+  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+  var workspace: XCUIElement { app.staticTexts["workspace"] }
+  var kept: XCUIElement { app.staticTexts["kept"] }
+
+  func launch() {
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+  }
+
+  /// An item of "More". Where the bar is narrow (the inspector beside the canvas) the system's own
+  /// overflow menu is "More", and the app's is an item in it.
+  func more(_ item: String) {
+    app.buttons["More"].tap()
+    let found = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", [item, "More"])).firstMatch
+    XCTAssertTrue(found.waitForExistence(timeout: Journey.patience), "\(item) or More in the menu")
+    if found.label == "More" {
+      found.tap()
+      XCTAssertTrue(app.collectionViews.buttons[item].waitForExistence(timeout: Journey.patience), "\(item) under More")
+    }
+    app.collectionViews.buttons[item].tap()
+  }
+
+  /// The question of a name: its field has the cursor; the button takes it once it is typed.
+  func name(_ title: String, button: String, _ typed: String) {
+    XCTAssertTrue(app.alerts[title].waitForExistence(timeout: Journey.patience))
+    // An alert's field takes no identifier of SwiftUI's: its one field.
+    let field = app.alerts[title].textFields.firstMatch
+    XCTAssertTrue(field.waitForKeys(), "the field has the cursor")
+    XCTAssertFalse(app.alerts[title].buttons[button].isEnabled, "no workspace without a name")
+    field.typeText(typed)
+    app.alerts[title].buttons[button].tap()
+  }
+
+  func new(_ typed: String) {
+    more("New workspace")
+    name("New workspace", button: "Create", typed)
+    XCTAssertTrue(workspace.waitForLabel(typed))
+  }
+
+  /// A button of the bar: on the phone the box's sheet lies over it, and is pulled down first.
+  /// "More" is at the top, clear of it.
+  func press(_ button: XCUIElement) {
+    if !button.isHittable, app.navigationBars["Box"].exists {
+      app.navigationBars["Box"].swipeDown()
+      _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
+    }
+    button.tap()
+  }
+
+  /// "+" and a box, its name left as it is: the name's field lets the keys go.
+  func addBox() {
+    app.buttons["Add"].tap()
+    app.buttons["add: Box"].tap()
+    XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience))
+    let field = app.textFields["Name"]
+    XCTAssertTrue(field.waitForKeys())
+    field.typeText("\n")
+  }
+
+  func testANewWorkspaceIsEmptyOpenForEditingAndRenamedLater() {
+    launch()
+    new("Bookshop")
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "open for editing")
+    XCTAssertFalse(card("Customer").exists, "empty")
+    XCTAssertTrue(app.navigationBars["Overview"].exists || app.buttons["Trail"].label.contains("Overview"), "at its Overview")
+    XCTAssertFalse(kept.exists, "nothing to lose yet")
+    keep("new")
+    more("Rename workspace")
+    name("Rename the workspace", button: "Rename", "Harbour map")
+    XCTAssertTrue(workspace.waitForLabel("Harbour map"))
+  }
+
+  func testItsFirstChangeSaysWhereItIsKeptAndAnotherWorkspaceAsksFirst() {
+    launch()
+    new("Bookshop")
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled())
+    addBox()
+    XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience), "the bar says it is kept in this app only")
+    XCTAssertEqual(kept.label, "In this app only")
+    keep("kept in this app only")
+    more("New workspace")
+    let asked = app.alerts["Save the changes to \u{201C}Bookshop\u{201D}?"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience), "asked before another takes its place")
+    XCTAssertTrue(asked.buttons["Save to Files"].exists)
+    asked.buttons["Cancel"].tap()
+    XCTAssertTrue(card("Box").exists, "it stays")
+    XCTAssertEqual(workspace.label, "Bookshop")
+    more("New workspace")
+    asked.buttons["Don\u{2019}t Save"].tap()
+    name("New workspace", button: "Create", "Second")
+    XCTAssertTrue(workspace.waitForLabel("Second"))
+    XCTAssertFalse(card("Box").exists)
+    XCTAssertFalse(kept.exists)
+  }
+
+  func testTheExampleChangedAsksToo() {
+    launch()
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled())
+    addBox()
+    XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience))
+    more("New workspace")
+    XCTAssertTrue(app.alerts["Save the changes to \u{201C}Example\u{201D}?"].waitForExistence(timeout: Journey.patience))
+    app.alerts.buttons["Cancel"].tap()
+    XCTAssertTrue(card("Customer").exists)
+  }
+
+  func testSavedToFilesItsChangesAreKeptThere() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    app.launchEnvironment["DRILLGRAM_SAVE_FILE"] = file.path
+    launch()
+    new("Bookshop")
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled())
+    addBox()
+    XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience))
+    more("Save to Files")
+    XCTAssertTrue(kept.waitForNonExistence(timeout: Journey.patience), "kept in its file now")
+    let saved = entries(of: file, 1)
+    XCTAssertEqual(saved.name, "Bookshop")
+    XCTAssertEqual(saved.entries.count, 1, "the box added")
+    // A change after it is added to the file without asking, as an opened file's.
+    // The bar's: on the phone the box's sheet has an Undo of its own.
+    press(app.navigationBars.buttons["Undo"])
+    XCTAssertTrue(card("Box").waitForNonExistence(timeout: Journey.patience))
+    XCTAssertEqual(entries(of: file, 2).entries.count, 2)
+    XCTAssertFalse(kept.exists)
+    more("New workspace")
+    XCTAssertTrue(app.alerts["New workspace"].waitForExistence(timeout: Journey.patience), "nothing to lose: no question first")
+    app.alerts["New workspace"].buttons["Cancel"].tap()
+  }
+
+  /// One in a file is renamed in it (`keep_rule`'s `rename`): the file's name in Files stays.
+  func testAWorkspaceInAFileIsRenamedInIt() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    try Data(SaveJourney.bookshop.utf8).write(to: file)
+    app.launchEnvironment["DRILLGRAM_OPEN_FILE"] = file.path
+    launch()
+    XCTAssertTrue(workspace.waitForLabel("Bookshop"))
+    more("Rename workspace")
+    name("Rename the workspace", button: "Rename", "Harbour map")
+    XCTAssertTrue(workspace.waitForLabel("Harbour map"))
+    XCTAssertTrue(named(file, "Harbour map"), "in the file")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "under its own name")
+    XCTAssertFalse(kept.exists)
+  }
+
+  /// Kept by the app itself: ended in the background, as iPadOS does without asking, and launched
+  /// again, it opens as it was left and still says so. Left with "Don\u{2019}t Save", nothing is kept.
+  func testItOutlivesTheAppBeingEnded() {
+    launch()
+    new("Bookshop")
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled())
+    addBox()
+    XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience))
+    app.terminate()
+    app.launchArguments.removeAll { $0 == "-DrillgramForgetKept" }
+    app.launch()
+    XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience), "opened as it was left")
+    XCTAssertEqual(workspace.label, "Bookshop")
+    XCTAssertTrue(kept.exists, "still said")
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "open for editing, as it was left")
+    keep("kept after the end")
+    more("New workspace")
+    app.alerts["Save the changes to \u{201C}Bookshop\u{201D}?"].buttons["Don\u{2019}t Save"].tap()
+    name("New workspace", button: "Create", "Second")
+    XCTAssertTrue(workspace.waitForLabel("Second"))
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience), "nothing kept: the example")
+    XCTAssertFalse(kept.exists)
+  }
+
+  /// Whether the file names the workspace so, within 10 seconds.
+  func named(_ file: URL, _ name: String) -> Bool {
+    for _ in 0..<50 {
+      let read = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+      if read?["name"] as? String == name { return true }
+      Thread.sleep(forTimeInterval: 0.2)
+    }
+    return false
+  }
+
+  /// The file's name and entries once it holds `count` entries, or after 10 seconds.
+  func entries(of file: URL, _ count: Int) -> (name: String?, entries: [[String: Any]]) {
+    var found: (String?, [[String: Any]]) = (nil, [])
+    for _ in 0..<50 {
+      let read = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+      found = (read?["name"] as? String, read?["entries"] as? [[String: Any]] ?? [])
+      if found.1.count >= count { break }
+      Thread.sleep(forTimeInterval: 0.2)
+    }
+    return found
+  }
+
+  func keep(_ name: String) {
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+}
+
+extension XCUIElement {
+  func waitForLabel(_ label: String, timeout: TimeInterval = Journey.patience) -> Bool {
+    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: self)
+    return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+  }
+}

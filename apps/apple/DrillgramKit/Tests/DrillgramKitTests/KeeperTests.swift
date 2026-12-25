@@ -144,6 +144,43 @@ import Testing
     #expect(try Core.open(read).model.objects.contains { $0.name == "Reader" })
   }
 
+  /// A workspace's file renamed (J58): its name changed in the file, the name trimmed, `exported`
+  /// the time of it, every other member and entry as read, through the same coordinated, atomic write; the file keeps its
+  /// own name. No name, or a file changed behind the app, is not written.
+  @Test func aFileIsRenamedWithAllElseAsRead() async throws {
+    let url = try file(Self.shop)
+    let keeper = Keeper(url: url, read: try Data(contentsOf: url))
+    try await keeper.rename(to: "  Harbour map ", at: Date(timeIntervalSince1970: 1_798_761_600))
+    let text = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+    #expect(try Core.readWorkspaceFile(Data(text.utf8)).name == "Harbour map")
+    #expect(text.contains(#""exported":"2027-01-01T00:00:00.000Z""#), "written then, as an entry added says")
+    #expect(text.contains(#""id":"e1""#))
+    #expect(url.lastPathComponent == "shop.drillgram.json")
+    await #expect(throws: Keeper.Failure.refused("A workspace has a name of 1 to 200 characters.")) { try await keeper.rename(to: "  ") }
+    try await keeper.keep([Data(#"{"id":"w","type":"wentTo","position":0}"#.utf8)])
+    #expect(try Core.readWorkspaceFile(try Data(contentsOf: url)).name == "Harbour map", "kept after it")
+    try Data(Self.shop.utf8).write(to: url)
+    await #expect(throws: Keeper.Failure.changedBehind) { try await keeper.rename(to: "Other") }
+  }
+
+  /// A workspace in no file kept by the app itself, so that it outlives the app being ended: its
+  /// file made where it is asked, written whole at once, and kept up as an opened file's.
+  @Test func aWorkspaceInNoFileIsKeptByTheApp() async throws {
+    let place = folder.appendingPathComponent("Kept/In this app.drillgram.json")
+    let session = try await Session.open(Session.new(named: "Bookshop"))
+    _ = try await session.change("add_box", Arguments(["name": "Shop"]))
+    let first = try await session.noted()
+    let keeper = try Keeper.start(at: place, named: "Bookshop", entries: first)
+    _ = try await session.change("add_box", Arguments(["name": "Billing"]))
+    try await keeper.keep(try await session.noted())
+    let read = try Core.readWorkspaceFile(try Data(contentsOf: place))
+    #expect(read.name == "Bookshop")
+    #expect(try Core.open(read) == (try await session.shown().workspace))
+    try Keeper.forget(place)
+    #expect(!FileManager.default.fileExists(atPath: place.path))
+    try Keeper.forget(place)
+  }
+
   @Test func theElementsOfAnArrayAreTakenAsWritten() {
     let text = Data(#" [ {"b":1,"a":[2,{"c":"]"}]} , "x,y" ,3, [] ] "#.utf8)
     #expect(RawJSON.elements(of: text).map { String(decoding: $0, as: UTF8.self) } == [#"{"b":1,"a":[2,{"c":"]"}]}"#, #""x,y""#, "3", "[]"])

@@ -505,6 +505,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   (`bin/check share K/N`), the classes split by `bin/shares` by the seconds each took here;
   `ShareTests` holds that none is left out. There the 40 % rule of memory is off (`CI`): such a
   machine runs nothing else beside. No release waits for it.
+- GitHub's Xcode can be older than the Mac's and give up on an expression the Mac's types at once
+  ("unable to type-check this expression in reasonable time"; WorkspaceScreen's body in one piece
+  did so on Xcode 26.6). The project's Debug settings hold the type checker to a count of its own,
+  not the clock (`-solver-trail-threshold=100000`), so that `bin/check build` gives up there first:
+  the body in one piece failed at it on Xcode 27.3, the Kit's sources pass down to about 60,000.
+  Where it fails, break the expression up (views and toolbar parts of their own), never raise it.
 - Arranging on the iPad can give places that differ from the web's in the last bit: the layout
   engine (`packages/layout`) calls Rust's `sin`, `cos`, `powf`, `atan2` and `hypot`, which are
   Apple's libm natively and Rust's own libm in WebAssembly, and those differ for about one angle

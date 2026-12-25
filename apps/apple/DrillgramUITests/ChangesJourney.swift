@@ -204,12 +204,13 @@ import XCTest
     app.buttons["Add existing object"].tap()
     let find = app.searchFields["Find an object"]
     XCTAssertTrue(find.waitForExistence(timeout: Journey.patience))
-    XCTAssertTrue(app.staticTexts["Inside Web Shop"].exists, "where it stands")
     find.tap()
     XCTAssertTrue(find.waitForKeys())
     find.typeText("Shop API")
     let row = app.buttons["existing: Shop API"]
     XCTAssertTrue(row.waitForExistence(timeout: Journey.patience))
+    // Read once found: before, its place can lie below a sheet's fold at half height (iPadOS 26).
+    XCTAssertTrue(app.staticTexts["Inside Web Shop"].exists, "where it stands")
     XCTAssertTrue(waitUntil { row.isHittable })
     row.tap()
     XCTAssertTrue(card("Shop API").waitForExistence(timeout: Journey.patience))

@@ -248,10 +248,11 @@ import XCTest
     XCTAssertTrue(app.buttons["Style"].label.contains("VPC"), "the style chosen: \(app.buttons["Style"].label)")
     app.buttons["Frame colour: blue"].tap()
     XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
-    XCTAssertEqual(app.staticTexts["Opacity value"].label, "Usual", "no opacity of its own until the slider is moved")
+    // A sheet of half height (iPadOS 26) has the row below its fold, not made yet: scrolled to it.
+    XCTAssertEqual(shown(app.staticTexts["Opacity value"]).label, "Usual", "no opacity of its own until the slider is moved")
     // Dragged about a third of the way: where XCUITest lets go varies by a step, so the frame is
     // held to what the slider then says, in its form, its store and its paint.
-    app.sliders["Opacity"].adjust(toNormalizedSliderPosition: 0.3)
+    shown(app.sliders["Opacity"]).adjust(toNormalizedSliderPosition: 0.3)
     let opacity = app.staticTexts["Opacity value"].label
     let percent = try XCTUnwrap(Int(opacity.dropLast()), "a percentage: \(opacity)")
     XCTAssertTrue(opacity.hasSuffix("%") && (5...95).contains(percent), opacity)
@@ -282,7 +283,7 @@ import XCTest
     XCTAssertEqual(app.textFields["Title"].value as? String, "Front")
     XCTAssertTrue(app.buttons["Style"].label.contains("VPC"))
     XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
-    XCTAssertEqual(app.staticTexts["Opacity value"].label, opacity, "kept as the slider said it")
+    XCTAssertEqual(shown(app.staticTexts["Opacity value"]).label, opacity, "kept as the slider said it")
     let delete = app.buttons["Delete the group"]
     if !delete.isHittable { app.navigationBars["Edit the group"].swipeUp() }
     for _ in 0..<3 where !delete.isHittable { app.collectionViews.firstMatch.swipeUp() }

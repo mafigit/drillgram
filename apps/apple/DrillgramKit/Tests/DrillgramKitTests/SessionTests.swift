@@ -89,6 +89,26 @@ import Testing
     #expect(try Core.open(saved) == (try await session.shown().workspace))
   }
 
+  /// Views (J51): one added opens at once, with the cards of the view it was made from; renamed,
+  /// then deleted, the session is on the first view again. A card left off a view (J94) is in the
+  /// view's `leftOff` until it is shown again.
+  @Test func aViewAddedOpensAtOnceAndACardLeftOffIsShownAgain() async throws {
+    let session = try await Session.open(Core.loadExample())
+    _ = try await session.lock(false)
+    let added = try await session.change("create_view", Arguments(["name": "Deployment", "copy": true])).shown
+    #expect(added.view != "landscape" && added.titles[added.view]?.contains("Deployment") == true)
+    #expect(added.workspace.views.first { $0.id == added.view }?.positions["Customer"] != nil, "with the cards")
+    let renamed = try await session.change("rename_view", Arguments(["view_id": added.view, "name": "Runtime"])).shown
+    #expect(renamed.workspace.views.first { $0.id == added.view }?.name == "Runtime")
+    let deleted = try await session.change("delete_view", Arguments(["view_id": added.view])).shown
+    #expect(deleted.view == "landscape" && !deleted.workspace.views.contains { $0.id == added.view })
+    let inside = try await session.open(inside: "WebShop")
+    let left = try await session.change("leave_off_view", Arguments(["box_ids": ["Customer"]])).shown
+    #expect(left.workspace.views.first { $0.id == inside.view }?.leftOff == ["Customer"])
+    let again = try await session.change("show_on_view_again", Arguments(["box_id": "Customer"])).shown
+    #expect(again.workspace.views.first { $0.id == inside.view }?.leftOff.isEmpty == true)
+  }
+
   @Test func everyAskOfASessionIsOnItsOwnThread() async throws {
     let session = try await Session.open(Core.loadExample())
     #expect(await session.onItsThread())

@@ -409,13 +409,15 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public override var canBecomeFirstResponder: Bool { true }
 
   #if DEBUG
-  /// The keys that reached the canvas with no command taking them, for a journey's report of a key
-  /// command that did not come through (the app's `KeysReport`). A debug build alone.
-  public static var pressesSeen: [String] = []
+  /// The keys that reached the canvas, those no command took and those its own commands took, each
+  /// with when, for a journey's report of a key that did not come through (the app's `KeysReport`).
+  /// A debug build alone.
+  public static var pressesSeen: [(key: String, at: Date)] = []
+  static func saw(_ key: String) { pressesSeen.append((key, Date())) }
 
   public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
     for press in presses {
-      if let key = press.key { CanvasView.pressesSeen.append((key.modifierFlags.contains(.command) ? "⌘" : "") + key.charactersIgnoringModifiers) }
+      if let key = press.key { CanvasView.saw((key.modifierFlags.contains(.command) ? "⌘" : "") + key.charactersIgnoringModifiers) }
     }
     super.pressesBegan(presses, with: event)
   }
@@ -452,6 +454,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   }
 
   @objc private func nudged(_ command: UIKeyCommand) {
+    #if DEBUG
+    CanvasView.saw("⇧\(command.input ?? "?") (moves)")
+    #endif
     let by: CGSize = switch command.input {
     case UIKeyCommand.inputLeftArrow: CGSize(width: -Moving.step, height: 0)
     case UIKeyCommand.inputRightArrow: CGSize(width: Moving.step, height: 0)
@@ -462,6 +467,9 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   }
 
   @objc private func stepped(_ command: UIKeyCommand) {
+    #if DEBUG
+    CanvasView.saw("\(command.input ?? "?") (steps)")
+    #endif
     onStep?(command.input == UIKeyCommand.inputLeftArrow ? -1 : 1)
   }
 

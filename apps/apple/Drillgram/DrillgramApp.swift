@@ -25,6 +25,9 @@ import UniformTypeIdentifiers
 
   init() {
     if Self.still { UIView.setAnimationsEnabled(false) }
+    #if DEBUG
+    _ = KeysReport.launched
+    #endif
   }
 
   var body: some SwiftUI.Scene {
@@ -45,6 +48,8 @@ import UniformTypeIdentifiers
 /// taking them, said by an element of its own that a failed journey attaches.
 struct KeysReport: View {
   static let asked = ProcessInfo.processInfo.arguments.contains("-DrillgramKeysReport")
+  /// When the app was opened, to say how long after it each key came.
+  static let launched = Date()
 
   var body: some View {
     TimelineView(.periodic(from: .now, by: 0.5)) { _ in
@@ -60,7 +65,8 @@ struct KeysReport: View {
     UIApplication.shared.sendAction(#selector(UIResponder.reportFirst(_:)), to: nil, from: nil, for: nil)
     let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     let first = UIResponder.reported.map { String(describing: type(of: $0)) } ?? "none"
-    return "first responder: \(first); key window: \(window?.isKeyWindow == true ? "yes" : "none"); keys at the canvas: \(CanvasView.pressesSeen.joined(separator: " "))"
+    let keys = CanvasView.pressesSeen.map { String(format: "%@ at %.1f s", $0.key, $0.at.timeIntervalSince(launched)) }
+    return "first responder: \(first); key window: \(window?.isKeyWindow == true ? "yes" : "none"); keys at the canvas: \(keys.isEmpty ? "none" : keys.joined(separator: ", "))"
   }
 }
 

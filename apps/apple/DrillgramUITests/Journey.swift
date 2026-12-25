@@ -16,6 +16,33 @@ extension XCUIElement {
   }
 }
 
+extension XCTestCase {
+  /// Why a key did not come through, for a journey that presses keys and launched the app with
+  /// `-DrillgramKeysReport` (a debug build alone reads it): what holds the keys, whether the window
+  /// is the key one, which keys reached the canvas and when after the launch, whether Search can be
+  /// pressed, the tree of elements and the screen.
+  func attachKeys(_ app: XCUIApplication, _ said: String) {
+    let report = app.descendants(matching: .any)["keys report"]
+    let search = app.buttons["Search"]
+    let lines = [report.exists ? report.label : "no keys report", search.exists ? "Search in the bar, enabled: \(search.isEnabled)" : "no Search in the bar"]
+    let text = XCTAttachment(string: lines.joined(separator: "\n") + "\n\n" + app.debugDescription)
+    text.name = "keys: \(said)"
+    text.lifetime = .keepAlways
+    add(text)
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "keys: \(said)"
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+
+  /// Until the keys report says the canvas holds the keys.
+  func canvasHoldsKeys(_ app: XCUIApplication) -> Bool {
+    let report = app.descendants(matching: .any)["keys report"]
+    let held = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'first responder: CanvasView'"), object: report)
+    return XCTWaiter().wait(for: [held], timeout: Journey.patience) == .completed
+  }
+}
+
 extension XCUIApplication {
   /// The app as every journey launches it: without animations (`-DrillgramStill`, which a debug
   /// build alone reads), as none checks a movement on its way, only where it ends. `moving: true`

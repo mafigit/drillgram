@@ -9,6 +9,8 @@ import XCTest
 
   override func setUp() async throws {
     continueAfterFailure = false
+    // What holds the keys, said on failure (a debug build alone).
+    app.launchArguments += ["-DrillgramKeysReport"]
     app.launch()
     XCTAssertTrue(card("Ad Network").waitForExistence(timeout: Journey.patience))
   }
@@ -136,8 +138,47 @@ import XCTest
     ad.tap()
     let was = relative(ad)
     app.typeKey(.rightArrow, modifierFlags: .shift)
-    XCTAssertTrue(moved(ad, from: was))
+    let went = moved(ad, from: was)
+    if !went { attachKeys(app, "⇧→, the card stayed") }
+    XCTAssertTrue(went, "⇧→ moved the card")
     XCTAssertGreaterThan(relative(ad).minX, was.minX)
     XCTAssertEqual(status.label, #"Moved "Ad Network""#)
+  }
+
+  /// What held the keys lets them go, and the canvas takes them again: after the card's name is
+  /// typed and left with Return ⇧→ still moves it, and the canvas holds them once the search, a
+  /// popover and a sheet close. Nothing holding them, the canvas's own keys went nowhere.
+  func testTheCanvasTakesTheKeysAgainWhenWhatHeldThemLetsGo() throws {
+    try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "on the iPhone the inspector's sheet holds the keys")
+    XCTAssertTrue(canvasHoldsKeys(app), "opened")
+    edit()
+    let ad = card("Ad Network")
+    ad.tap()
+    let name = app.textFields["Name"]
+    XCTAssertTrue(name.waitForExistence(timeout: Journey.patience))
+    name.tap()
+    XCTAssertTrue(name.waitForKeys())
+    app.typeText("\n")
+    let back = canvasHoldsKeys(app)
+    if !back { attachKeys(app, "the name left") }
+    XCTAssertTrue(back, "the name left with Return: the canvas holds the keys")
+    let was = relative(ad)
+    app.typeKey(.rightArrow, modifierFlags: .shift)
+    XCTAssertTrue(moved(ad, from: was), "⇧→ after the name was left")
+    app.buttons["Lock"].tap()
+    app.buttons["Search"].tap()
+    XCTAssertTrue(app.textFields["Search"].waitForKeys())
+    app.typeText("Payments")
+    app.buttons["found: Payments"].tap()
+    XCTAssertTrue(canvasHoldsKeys(app), "the search closed")
+    app.buttons["Tags"].tap()
+    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: Journey.patience))
+    app.buttons["Done"].tap()
+    XCTAssertTrue(canvasHoldsKeys(app), "the popover closed")
+    app.buttons["More"].tap()
+    app.buttons["Notices"].tap()
+    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: Journey.patience))
+    app.buttons["Done"].tap()
+    XCTAssertTrue(canvasHoldsKeys(app), "the sheet closed")
   }
 }

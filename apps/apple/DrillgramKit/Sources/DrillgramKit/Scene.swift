@@ -17,8 +17,11 @@ public struct Scene: Sendable {
     public var frame: CGRect
     /// Under a perspective, its tag of the group, "Team: Shop", as the core's scene says.
     public var badge: String? = nil
-    /// Its text as the canvas reads it, its lines without their Markdown (for VoiceOver).
-    public var text: String? = nil
+    /// Its description as written, in Markdown.
+    public var markdown: String? = nil
+    /// Its text as the canvas reads it, its lines without their Markdown (for VoiceOver): asked of
+    /// the core when read, not with every scene (a call a card, 41 ms a scene of 5,000).
+    public var text: String? { markdown.flatMap { $0.isEmpty ? nil : Core.plainLines($0).joined(separator: "\n") } }
   }
 
   public struct Line: Sendable, Equatable {
@@ -105,8 +108,7 @@ public struct Scene: Sendable {
     let boxes = Dictionary(workspace.model.objects.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     var cards = workspace.model.objects.compactMap { box -> Card? in
       guard let at = view.positions[box.id] else { return nil }
-      let text = box.description.flatMap { $0.isEmpty ? nil : Core.plainLines($0).joined(separator: "\n") }
-      return Card(id: box.id, name: box.name, type: Scene.type(of: box), kind: box.kind, frame: CGRect(origin: at, size: view.sizes[box.id] ?? Scene.card), text: text)
+      return Card(id: box.id, name: box.name, type: Scene.type(of: box), kind: box.kind, frame: CGRect(origin: at, size: view.sizes[box.id] ?? Scene.card), markdown: box.description)
     }
     let frames = Dictionary(cards.map { ($0.id, $0.frame) }, uniquingKeysWith: { a, _ in a })
     let shown = Set(view.connections)

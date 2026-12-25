@@ -942,7 +942,8 @@ final class Tiles: UIView {
       return element
     }
     let cards = scene.cards.map { card in
-      let element = UIAccessibilityElement(accessibilityContainer: self)
+      let element = CardElement(accessibilityContainer: self)
+      element.read = { card.text }
       element.accessibilityIdentifier = "card: \(card.name)"
       element.accessibilityLabel = ([card.name, card.type] + [card.badge].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: ", ")
       element.accessibilityFrameInContainerSpace = local(card.frame)
@@ -992,18 +993,28 @@ final class Tiles: UIView {
 
   func updateElements() {
     let selected = state.selected
-    let texts = Dictionary(state.scene.cards.compactMap { card in card.text.map { (card.id, $0) } }, uniquingKeysWith: { a, _ in a })
     for (id, element) in elements {
       let chosen = id == selected || { if case .card(let card) = id { besides.contains(card) } else { false } }()
       element.accessibilityTraits = chosen ? [.button, .selected] : .button
       if case .card(let card) = id {
-        // Where it is in a flow played, else its text as the canvas reads it.
-        element.accessibilityValue = played.flatMap { $0.cards.contains(card) ? "In step \($0.step)" : nil } ?? texts[card]
+        // Where it is in a flow played, else its text as the canvas reads it (`CardElement`).
+        (element as? CardElement)?.step = played.flatMap { $0.cards.contains(card) ? "In step \($0.step)" : nil }
         element.accessibilityCustomActions = actions?(card) ?? []
       }
     }
   }
 }
+/// A card for VoiceOver: its value its step in a flow played, else its text as the canvas reads it,
+/// read only when asked for, not for every card each time the elements change.
+final class CardElement: UIAccessibilityElement {
+  var step: String?
+  var read: (() -> String?)?
+  override var accessibilityValue: String? {
+    get { step ?? read?() }
+    set {}
+  }
+}
+
 /// The minimap (J45): the scene's cards as grey boxes, the selected one in the primary colour,
 /// the frame of an opened box dashed, the part on screen left clear in a veil. Its picture is
 /// drawn once a scene, in the scene's units; the part on screen moves it and its veil only. A tap

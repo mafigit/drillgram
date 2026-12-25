@@ -1,0 +1,41 @@
+name: Apple again
+
+# GitHub has few Macs: a job that waits some 15 minutes for one is cancelled, and the run ends red
+# with no test played (two of the three runs on 2026-12-25). Such a run is started again, up to six tries
+# in all; one in which anything failed never is, so a red test stays red
+# (deploy/changed-parts/src/again.ts, with its tests).
+on:
+  workflow_run:
+    workflows: [Apple]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One at a time: it stays with the run it started until that ended.
+concurrency:
+  group: apple-again
+  cancel-in-progress: false
+
+jobs:
+  again:
+    # Never for a pull request's run, nor in a copy of the repository.
+    if: >-
+      github.repository == 'mafigit/drillgram' && github.event.workflow_run.conclusion != 'success' &&
+      contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event)
+    runs-on: ubuntu-latest
+    timeout-minutes: 350 # five waits for a Mac, and then a whole run
+    permissions:
+      contents: read
+      actions: write # start the run again
+      checks: read # what GitHub notes on a job it had no machine for
+    steps:
+      - uses: actions/checkout@v6
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node
+      - run: node deploy/changed-parts/src/again.ts "$RUN"
+        env:
+          RUN: ${{ github.event.workflow_run.id }}
+          GITHUB_TOKEN: ${{ github.token }}

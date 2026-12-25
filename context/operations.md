@@ -164,7 +164,9 @@ do without the core in Rust, nor with another canvas (#119; both could up to 0.1
   (`workflow_dispatch`): a job builds (`bin/check build`, the crates and the wrapper's builds in
   GitHub's cache), four run the journeys in shares (`bin/check share K/N`, `bin/shares`). A red
   share keeps its result bundle as an artifact for a week. One run at a time; of several that
-  wait, the newest. Nothing is released from it.
+  wait, the newest. Nothing is released from it. Where GitHub has no Mac free it cancels a job after
+  some 15 minutes: `.github/workflows/apple-again.yml` starts such a run again, up to six tries in
+  all, and never one in which something failed (`deploy/changed-parts/src/again.ts`).
 - On a device: set your team under Signing in Xcode; none is committed.
 
 ## The viewer

@@ -538,8 +538,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   largest text (turned and switched with the pad up, where the keyboard's window has to go through
   the system's change). Not tested so any more in the four: the system's switch reaching the app,
   and the keyboard and the system's bars in the dark. `bin/check` sets the appearance at boot only
-  where it was never set, says at its end how much the posters take, and plainly past 10 GB; an
-  erase of the simulator (`xcrun simctl erase`) is the owner's to do.
+  where it was never set (the simulator's `userInterfaceStyleMode` preference has no value yet;
+  simctl says "light" for one never set), and always on GitHub's Macs, whose simulator is new each
+  run and ignores XCUIDevice's switch until simctl has set it once. It says at its end how much the
+  posters take, and plainly past 10 GB; an erase of the simulator (`xcrun simctl erase`) is the
+  owner's to do.
 - GitHub's Macs run the whole on a push to main that touches `apps/apple`, `packages/core`,
   `packages/layout` or the workflow, and by hand (`.github/workflows/apple.yml`): `bin/check build`
   once (all but the journeys, the app built for them), then the journeys in four shares side by side

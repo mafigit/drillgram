@@ -408,6 +408,19 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   public override var canBecomeFirstResponder: Bool { true }
 
+  #if DEBUG
+  /// The keys that reached the canvas with no command taking them, for a journey's report of a key
+  /// command that did not come through (the app's `KeysReport`). A debug build alone.
+  public static var pressesSeen: [String] = []
+
+  public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+    for press in presses {
+      if let key = press.key { CanvasView.pressesSeen.append((key.modifierFlags.contains(.command) ? "⌘" : "") + key.charactersIgnoringModifiers) }
+    }
+    super.pressesBegan(presses, with: event)
+  }
+  #endif
+
   public override func didMoveToWindow() {
     super.didMoveToWindow()
     if window != nil { becomeFirstResponder() }

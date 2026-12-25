@@ -138,10 +138,25 @@ import XCTest
 
   /// ⌘K on a keyboard opens the search, its field ready to type in.
   func testCommandKOpensTheSearch() {
+    app.launchArguments += ["-DrillgramKeysReport"]
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.typeKey("k", modifierFlags: .command)
-    XCTAssertTrue(app.textFields["Search"].waitForExistence(timeout: Journey.patience))
+    let opened = app.textFields["Search"].waitForExistence(timeout: Journey.patience)
+    if !opened { reportKeys() }
+    XCTAssertTrue(opened, "⌘K opened the search")
+  }
+
+  /// Why a key command did not come through (it did not on GitHub's iOS 26.5, nothing tapped
+  /// before): what has the keys, which reached the canvas unclaimed, whether Search can be pressed.
+  func reportKeys() {
+    let report = app.descendants(matching: .any)["keys report"]
+    let said = [report.exists ? report.label : "no keys report", "Search in the bar: exists \(app.buttons["Search"].exists), enabled \(app.buttons["Search"].isEnabled)"]
+    let text = XCTAttachment(string: said.joined(separator: "\n") + "\n\n" + app.debugDescription)
+    text.name = "keys"
+    text.lifetime = .keepAlways
+    add(text)
+    keep("⌘K, no search")
   }
 
   /// A workspace of 500 boxes opens, every box a card one can find, and the view pans.

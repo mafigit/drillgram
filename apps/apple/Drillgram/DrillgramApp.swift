@@ -32,9 +32,44 @@ import UniformTypeIdentifiers
       WorkspaceScreen()
         .transaction { if Self.still { $0.disablesAnimations = true } }
         .preferredColorScheme(Self.appearance)
+        #if DEBUG
+        .overlay(alignment: .bottomLeading) { if KeysReport.asked { KeysReport() } }
+        #endif
     }
   }
 }
+
+#if DEBUG
+/// For a journey that presses keys (`-DrillgramKeysReport`, read by a debug build alone): what has
+/// the keys, whether the window is the key one, and which keys reached the canvas with no command
+/// taking them, said by an element of its own that a failed journey attaches.
+struct KeysReport: View {
+  static let asked = ProcessInfo.processInfo.arguments.contains("-DrillgramKeysReport")
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+      Color.clear.frame(width: 2, height: 2)
+        .accessibilityElement()
+        .accessibilityIdentifier("keys report")
+        .accessibilityLabel(KeysReport.said())
+    }
+  }
+
+  static func said() -> String {
+    UIResponder.reported = nil
+    UIApplication.shared.sendAction(#selector(UIResponder.reportFirst(_:)), to: nil, from: nil, for: nil)
+    let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    let first = UIResponder.reported.map { String(describing: type(of: $0)) } ?? "none"
+    return "first responder: \(first); key window: \(window?.isKeyWindow == true ? "yes" : "none"); keys at the canvas: \(CanvasView.pressesSeen.joined(separator: " "))"
+  }
+}
+
+extension UIResponder {
+  static weak var reported: UIResponder?
+  /// Sent to the first responder by `sendAction(_:to: nil, …)`: it says who that is.
+  @objc func reportFirst(_ sender: Any?) { UIResponder.reported = self }
+}
+#endif
 
 /// A workspace on one screen: the example or a workspace's file, a view of it at a time, what is
 /// selected, the way back out of the boxes it is inside.

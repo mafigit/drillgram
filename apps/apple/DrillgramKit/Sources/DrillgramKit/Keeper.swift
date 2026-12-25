@@ -49,6 +49,41 @@ public actor Keeper {
     throw CoreError(said)
   }
 
+  /// The file's text with the workspace's name changed, as the core writes it.
+  public static func renamed(_ text: Data, to name: String, at: Date = Date()) throws -> Data {
+    let stamp = ISO8601DateFormatter.withFractionalSeconds.string(from: at)
+    let answer = Core.ask("keep_rule", Core.object([("op", Core.text("rename")), ("text", Core.text(String(decoding: text, as: UTF8.self))), ("name", Core.text(name)), ("at", Core.text(stamp))]))
+    if let text = RawJSON.member("text", of: answer) { return Data(try JSONDecoder().decode(String.self, from: text).utf8) }
+    let said = try Core.said(answer)
+    if let words = said["refused"] as? String { throw Failure.refused(words) }
+    throw CoreError(said)
+  }
+
+  /// Where the app keeps a workspace that is in no file (a new one, the example changed), so that
+  /// it outlives the app being ended: in its own Application Support, not shown in Files.
+  public static var inThisApp: URL {
+    URL.applicationSupportDirectory.appendingPathComponent("In this app.drillgram.json")
+  }
+
+  /// A workspace in no file kept by the app at `place` from now on: its file made there whole, at
+  /// once (written beside it, then put in its place), and its keeper.
+  public static func start(at place: URL, named name: String, entries: [Data], at: Date = Date()) throws -> Keeper {
+    let text = try file(named: name, entries: entries, at: at)
+    do {
+      try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try text.write(to: place, options: .atomic)
+    } catch {
+      throw Failure.unwritable(error.localizedDescription)
+    }
+    return Keeper(url: place, read: text)
+  }
+
+  /// What the app kept at `place` taken away: saved to Files, or not to be kept.
+  public static func forget(_ place: URL) throws {
+    guard FileManager.default.fileExists(atPath: place.path) else { return }
+    try FileManager.default.removeItem(at: place)
+  }
+
   /// A new file of a workspace: its name and its entries, as the web's "Export workspace" writes it.
   public static func file(named name: String, entries: [Data], at: Date = Date()) throws -> Data {
     let stamp = ISO8601DateFormatter.withFractionalSeconds.string(from: at)
@@ -68,6 +103,17 @@ public actor Keeper {
 
   /// Adds the entries to the file, if it is still as it was known; else nothing is written.
   public func keep(_ entries: [Data], at: Date = Date()) throws {
+    try rewrite { try Self.appended(to: $0, entries, at: at) }
+  }
+
+  /// The workspace's name in the file changed (`keep_rule`'s `rename`): trimmed, all else as read.
+  /// The file keeps its own name.
+  public func rename(to name: String, at: Date = Date()) throws {
+    try rewrite { try Self.renamed($0, to: name, at: at) }
+  }
+
+  /// The file as `change` writes it anew, if it is still as it was known; else nothing is written.
+  private func rewrite(_ change: (Data) throws -> Data) throws {
     var failure: Error?
     var coordinated: NSError?
     let scoped = url.startAccessingSecurityScopedResource()
@@ -77,7 +123,7 @@ public actor Keeper {
         let now = try Data(contentsOf: place)
         guard now == known else { throw Failure.changedBehind }
         guard FileManager.default.isWritableFile(atPath: place.path) else { throw Failure.unwritable("The file is read only.") }
-        let text = try Self.appended(to: now, entries, at: at)
+        let text = try change(now)
         try write(text, to: place)
         known = text
       } catch {

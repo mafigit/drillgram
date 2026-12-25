@@ -23,7 +23,19 @@ import UniformTypeIdentifiers
     #endif
   }()
 
+  /// What the app kept of a workspace in no file forgotten at launch, for the journeys
+  /// (`XCUIApplication.journey()` gives `-DrillgramForgetKept`): each starts with the example, as
+  /// one that ends the app and launches it again does not. Read by a debug build alone.
+  static let forgetKept: Bool = {
+    #if DEBUG
+    ProcessInfo.processInfo.arguments.contains("-DrillgramForgetKept")
+    #else
+    false
+    #endif
+  }()
+
   init() {
+    if Self.forgetKept { try? Keeper.forget(Keeper.inThisApp) }
     if Self.still { UIView.setAnimationsEnabled(false) }
     #if DEBUG
     _ = KeysReport.launched
@@ -152,6 +164,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
+      || replacing != nil || askingName != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -167,6 +180,24 @@ struct WorkspaceScreen: View {
   /// Why the file did not take the changes; then nothing more is written into it.
   @State private var notKept: String?
   @State private var copy: WorkspaceDocument?
+  /// The copy being saved is where the workspace is kept from then on: it was in no file.
+  @State private var toFiles = false
+  /// Changes to a workspace in no file (a new one, the example) that the app could not keep itself.
+  @State private var unsaved = false
+  /// The workspace is in no file of the person's, its changes kept by the app (`Keeper.inThisApp`)
+  /// so that they outlive the app being ended: said in the bar, and another workspace asks first
+  /// (`replacing`).
+  @State private var inApp = false
+  private var inThisAppOnly: Bool { inApp || (unsaved && keeper == nil) }
+  /// What waits for the question whether to save the changes first.
+  @State private var replacing: Replacing?
+  struct Replacing { let then: () -> Void }
+  /// What waits for the workspace to be saved to Files: the answer "Save to Files" to that question.
+  @State private var savedThen: (() -> Void)?
+  /// The name of a new workspace asked, or the open one's new name.
+  @State private var askingName: NameAsk?
+  enum NameAsk { case new, rename }
+  @State private var typedName = ""
 
   // The body in parts each typed by itself: as one expression its toolbar alone took Xcode 26's
   // type checker past its limit on GitHub's Macs.
@@ -241,13 +272,37 @@ struct WorkspaceScreen: View {
   private func files(_ content: some View) -> some View {
     content
       .fileExporter(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy, contentType: .json, defaultFilename: Keeper.fileName(of: name)) { saved in
-        if case .failure(let error) = saved { failed = "The copy was not saved: \(error.localizedDescription)" }
+        switch saved {
+        case .success(let url): if toFiles { keepIn(url) }
+        case .failure(let error):
+          savedThen = nil
+          failed = "The copy was not saved: \(error.localizedDescription)"
+        }
       }
       .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
         switch picked {
         case .success(let url): openFile(url)
         case .failure(let error): failed = "The file did not open: \(error.localizedDescription)"
         }
+      }
+      // Before another workspace takes the place of one kept in this app only.
+      .alert("Save the changes to \u{201C}\(name)\u{201D}?", isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }), presenting: replacing) { asked in
+        Button("Save to Files") { saveToFiles(then: asked.then) }
+        Button("Don\u{2019}t Save", role: .destructive) { asked.then() }
+        Button("Cancel", role: .cancel) {}
+      } message: { _ in
+        Text("They are kept in this app only, and go when another workspace takes their place.")
+      }
+      // The web's dialog of a name (J58, J161): a new workspace's, or the open one's new name.
+      .alert(askingName == .rename ? "Rename the workspace" : "New workspace", isPresented: Binding(get: { askingName != nil }, set: { if !$0 { askingName = nil } }), presenting: askingName) { asked in
+        // Empty, the name it has its prompt: an alert's button taken back from disabled stays so.
+        TextField("Name", text: $typedName, prompt: Text(asked == .rename ? name : "Name"))
+          .accessibilityIdentifier("Name")
+        Button("Cancel", role: .cancel) {}
+        Button(asked == .rename ? "Rename" : "Create") { named(asked) }
+          .disabled(typedName.trimmingCharacters(in: .whitespaces).isEmpty)
+      } message: { asked in
+        Text(asked == .rename ? "Its diagrams stay as they are." : "It starts empty, with diagrams of its own.")
       }
   }
 
@@ -261,7 +316,7 @@ struct WorkspaceScreen: View {
       }
       if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
       if arranging { ProgressView("Arranging").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("Arranging") }
-      if let failed { ErrorCard(text: failed, copy: failed == notKept ? { saveCopy() } : nil) { self.failed = nil } }
+      if let failed { ErrorCard(text: failed, copy: failed == notKept ? { if inApp { saveToFiles() } else { saveCopy() } } : nil) { self.failed = nil } }
       if let from = connecting { connectingCard(from) }
       if let note { noteChip(note) }
       lensLeavesAllOut
@@ -465,13 +520,26 @@ struct WorkspaceScreen: View {
             .disabled(sharing != nil || scene == nil)
             .accessibilityIdentifier("Share")
         }
+        Button("New workspace", systemImage: "square.and.pencil") { replace { typedName = ""; askingName = .new } }
+          .disabled(opening != nil)
+          .accessibilityIdentifier("New workspace")
         Button("Open a file", systemImage: "folder") { picking = true }
           .disabled(opening != nil)
           .accessibilityIdentifier("Open a file")
-        // The example is never written; a file whose changes it did not take is kept in a copy.
-        Button("Save a copy", systemImage: "square.and.arrow.down.on.square") { saveCopy() }
-          .disabled(entries.isEmpty)
-          .accessibilityIdentifier("Save a copy")
+        Button("Rename workspace", systemImage: "pencil") { typedName = ""; askingName = .rename }
+          .disabled(session == nil)
+          .accessibilityIdentifier("Rename workspace")
+        // One in no file is kept in the file saved from then on; the example itself is never
+        // written. A file whose changes it did not take is kept in a copy.
+        if keeper == nil || inApp {
+          Button("Save to Files", systemImage: "square.and.arrow.down") { saveToFiles() }
+            .disabled(session == nil)
+            .accessibilityIdentifier("Save to Files")
+        } else {
+          Button("Save a copy", systemImage: "square.and.arrow.down.on.square") { saveCopy() }
+            .disabled(entries.isEmpty)
+            .accessibilityIdentifier("Save a copy")
+        }
         Button("Notices", systemImage: "info.circle") { notices = true }
           .accessibilityIdentifier("Notices")
       }
@@ -483,7 +551,15 @@ struct WorkspaceScreen: View {
   @ToolbarContentBuilder private var nameAndSelection: some ToolbarContent {
     ToolbarItem(placement: .bottomBar) {
       VStack(alignment: .leading, spacing: 0) {
-        Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
+        HStack(spacing: 8) {
+          Text(name).font(.footnote.weight(.semibold)).accessibilityIdentifier("workspace")
+          // Said from the first change of one in no file on: where it is kept, and the way to a file.
+          if inThisAppOnly {
+            Label("In this app only", systemImage: "internaldrive").labelStyle(.titleAndIcon).font(.footnote)
+              .accessibilityHint("\u{201C}Save to Files\u{201D} under More keeps it in a file.")
+              .accessibilityIdentifier("kept")
+          }
+        }
         // The primary ink: the secondary one fails Apple's contrast on the bar's glass.
         HStack(spacing: 6) {
           Text(said).font(.footnote).accessibilityIdentifier("selection")
@@ -598,6 +674,10 @@ struct WorkspaceScreen: View {
   /// A workspace's file: read by the core and its log played into a new session, off the main
   /// thread. One the reference refuses says why in its words, and what was open stays.
   private func openFile(_ url: URL) {
+    replace { open(file: url) }
+  }
+
+  private func open(file url: URL) {
     opening = url.lastPathComponent
     failed = nil
     ask(failing: { error in
@@ -621,6 +701,7 @@ struct WorkspaceScreen: View {
 
   /// The example of the catalogue, in a session of its own.
   private func open() {
+    if FileManager.default.fileExists(atPath: Keeper.inThisApp.path) { return openKept() }
     ask(failing: { "The example did not open: \($0). Restart the app to try again." }) {
       let example = Session.example()
       let session = try await Session.open(example)
@@ -628,6 +709,62 @@ struct WorkspaceScreen: View {
       keep(in: nil, entries: Keeper.entries(of: example))
       return (session, shown, "Example")
     }
+  }
+
+  /// The workspace in no file the app kept when it was ended, open for editing as it was left.
+  private func openKept() {
+    let place = Keeper.inThisApp
+    ask(failing: { "The workspace kept in this app did not open: \(said($0)). It is still kept; restart the app to try again." }) {
+      let (read, file) = try await Task.detached { () -> (Data, Core.WorkspaceFile) in
+        let read = try Data(contentsOf: place)
+        return (read, try Core.readWorkspaceFile(read))
+      }.value
+      let session = try await Session.open(file)
+      let shown = try await session.lock(false)
+      keep(in: Keeper(url: place, read: read), entries: Keeper.entries(of: file), inApp: true)
+      return (session, shown, file.name)
+    }
+  }
+
+  /// A workspace from nothing (J58): an empty Overview, open for editing, in no file.
+  private func create(named name: String) {
+    ask(failing: { "The new workspace did not open: \(said($0))" }) {
+      let session = try await Session.open(Session.new(named: name))
+      let shown = try await session.lock(false)
+      keep(in: nil, entries: [])
+      return (session, shown, name)
+    }
+  }
+
+  /// The name asked answered: a new workspace of it, or the open one renamed.
+  private func named(_ asked: NameAsk) {
+    let typed = typedName.trimmingCharacters(in: .whitespaces)
+    guard !typed.isEmpty else { return }
+    switch asked {
+    case .new: create(named: typed)
+    case .rename:
+      // One in a file (or kept by the app) has its name changed there first.
+      guard let keeper else { name = typed; return }
+      saves.run {
+        do {
+          try await keeper.rename(to: typed)
+          if keeper === self.keeper { name = typed }
+        } catch {
+          let file = keeper.url.lastPathComponent
+          failed = switch error {
+          case Keeper.Failure.refused(let words): words
+          case Keeper.Failure.changedBehind: "The workspace was not renamed: \(file) was changed elsewhere since it was opened."
+          case Keeper.Failure.unwritable(let words): "The workspace was not renamed: \(file) cannot be written. \(words)"
+          default: "The workspace was not renamed: \(said(error))"
+          }
+        }
+      }
+    }
+  }
+
+  /// `then`, once the changes kept in this app only are saved, or left on purpose.
+  private func replace(_ then: @escaping () -> Void) {
+    if inThisAppOnly { replacing = Replacing(then: then) } else { then() }
   }
 
   /// Another view of the workspace, opened by the session, nothing selected in it.
@@ -674,18 +811,33 @@ struct WorkspaceScreen: View {
   }
 
   /// From now on the changes are kept in this file (or, for the example, nowhere).
-  private func keep(in keeper: Keeper?, entries: [Data]) {
+  private func keep(in keeper: Keeper?, entries: [Data], inApp: Bool = false) {
+    // What the app kept goes once another workspace, or the file saved of it, takes its place.
+    if self.inApp && !inApp { try? Keeper.forget(Keeper.inThisApp) }
+    self.inApp = inApp
     self.keeper = keeper
     self.entries = entries
     unkept = []
     notKept = nil
+    unsaved = false
   }
 
   /// The entries of the log the changes just made (`session_noted`), kept in the file.
   private func note(_ session: Session) async {
     guard session === self.session, let fresh = try? await session.noted(), !fresh.isEmpty else { return }
     entries += fresh
-    guard keeper != nil else { return }
+    guard keeper != nil else {
+      // The first change of one in no file: kept by the app from now on, said in the bar.
+      AccessibilityNotification.Announcement("\(name) is kept in this app only, until it is saved to Files.").post()
+      do {
+        keeper = try Keeper.start(at: Keeper.inThisApp, named: name, entries: entries)
+        inApp = true
+      } catch {
+        unsaved = true
+        failed = "\(name) is not kept, not even in this app: \(said(error)). Save it to Files to keep it."
+      }
+      return
+    }
     unkept += fresh
     saves.run { await save() }
   }
@@ -707,7 +859,42 @@ struct WorkspaceScreen: View {
   /// A new file of the workspace, its log as the app knows it: the example's, or one whose file
   /// did not take the changes.
   private func saveCopy() {
+    toFiles = false
     do { copy = WorkspaceDocument(data: try Keeper.file(named: name, entries: entries)) } catch { failed = "The copy could not be made: \(said(error))" }
+  }
+
+  /// One in no file saved where the person picks, and kept there from then on; `then` once it is.
+  /// The journeys give the place by its path (`DRILLGRAM_SAVE_FILE`), as the picker would answer.
+  private func saveToFiles(then: (() -> Void)? = nil) {
+    do {
+      let document = WorkspaceDocument(data: try Keeper.file(named: name, entries: entries))
+      savedThen = then
+      if let path = ProcessInfo.processInfo.environment["DRILLGRAM_SAVE_FILE"] {
+        let url = URL(fileURLWithPath: path)
+        try document.data.write(to: url)
+        keepIn(url)
+      } else {
+        toFiles = true
+        copy = document
+      }
+    } catch {
+      savedThen = nil
+      failed = "The workspace was not saved: \(said(error))"
+    }
+  }
+
+  /// The file just saved keeps the changes from now on, as one opened does.
+  private func keepIn(_ url: URL) {
+    toFiles = false
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    do {
+      keep(in: Keeper(url: url, read: try Data(contentsOf: url)), entries: entries)
+      savedThen?()
+    } catch {
+      failed = "The workspace was saved, but is not kept in its file: \(error.localizedDescription)"
+    }
+    savedThen = nil
   }
 
   /// Whether the workspace may be changed: unlocked.

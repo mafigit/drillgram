@@ -146,6 +146,11 @@ public actor Session {
     return Core.WorkspaceFile(name: "Example", entries: Data("[".utf8) + entry + Data("]".utf8))
   }
 
+  /// A workspace from nothing (J58): a file of no entries, named so; it opens at its empty Overview.
+  public static func new(named name: String) -> Core.WorkspaceFile {
+    Core.WorkspaceFile(name: name, entries: Data("[]".utf8))
+  }
+
   /// A session on a workspace's file: the core plays its entries into the session's history, the
   /// changes older than the history keeps where it starts. It notes the entries of its changes for
   /// the file (`session_noted`), and they are a person's.

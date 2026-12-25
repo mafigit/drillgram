@@ -251,6 +251,16 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   thread; the changes older than the last 1,000 are where that history starts. A file the reference refuses shows its words on the error card; what was open stays.
   The journeys hand a file over by its path in `DRILLGRAM_OPEN_FILE`, the way "Open in" does:
   Files' picker is not driven, only that it comes up.
+- A workspace from nothing (the web's J58, J161): "New workspace" under "More" asks its name in
+  the web's words and opens an empty Overview, unlocked (`Session.new(named:)`). "Rename workspace"
+  changes it; one in a file has it changed there (`keep_rule`'s `rename`, `Keeper.rename`), the
+  file's own name in Files kept. One in no file (a new one, the example) is kept by the app from
+  its first change on, in `Keeper.inThisApp` (Application Support), so that it outlives iPadOS
+  ending the app; it opens again at the next launch, and the bar says "In this app only". Another
+  workspace asks first ("Save to Files", "Don't Save"); "Save to Files" keeps it in the file saved
+  from then on, and what the app kept goes once another workspace or that file takes its place.
+  The journeys give the place to save by its path in `DRILLGRAM_SAVE_FILE`, as the picker would
+  answer, and start with nothing kept (`-DrillgramForgetKept`, a debug build alone).
 - Editing (stage 4.4, the web's J66, J37, J4, J125, J151, J88, J94): a workspace opens locked
   (`session_set`'s `locked`, `Session.lock`), the file and the example alike; "Edit" in the bar
   unlocks it, "Lock" locks it again (the web's words: "Look at the workspace without changing

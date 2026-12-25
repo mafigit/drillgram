@@ -1997,7 +1997,7 @@ one lets the user in.
 
 ## J58 Several workspaces
 
-Test: `apps/web/e2e/j58-workspaces.spec.ts`
+Test: `apps/web/e2e/j58-workspaces.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/WorkspaceJourney.swift`
 
 1. Open the app and add a software system "Online Shop".
 2. Open the workspace menu in the top bar, press "New workspace", name it "Bookshop".
@@ -5858,7 +5858,8 @@ tour. With the tour seen there is no welcome. No console errors.
 
 ## J161 Workspaces from Home
 
-Test: `apps/web/e2e/j161-workspaces-from-home.spec.ts`. Also on the project `browser-only`.
+Test: `apps/web/e2e/j161-workspaces-from-home.spec.ts`. Also on the project `browser-only`. iPad and iPhone:
+`apps/apple/DrillgramUITests/WorkspaceJourney.swift`
 
 1. Open Home and press "Blank workspace" twice, back to Home in between.
 2. On a row of "Recent" open "More for …": rename it to "Harbour map", duplicate it, delete the

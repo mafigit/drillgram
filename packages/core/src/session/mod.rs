@@ -1072,6 +1072,47 @@ mod tests {
         free_json(&json!({ "handle": it }).to_string());
     }
 
+    /// A workspace's file opens as its entries say, however many: of more changes than the log keeps
+    /// the oldest are part of where it starts. With 1,040 boxes added the app showed 40 too few.
+    #[test]
+    fn a_session_opens_on_a_files_entries_with_more_changes_than_the_log_keeps() {
+        let many = crate::history::MAX_LOG + 40;
+        let entries: Vec<Value> = (0..many)
+            .map(|i| {
+                json!({ "id": format!("e{i}"), "type": "change", "at": "t",
+                    "event": { "type": "objectAdded", "view": "landscape", "kind": "box", "name": format!("Box {i}") } })
+            })
+            .chain([
+                json!({ "id": "c", "type": "comment", "at": "t",
+                    "event": { "type": "started", "thread": "t1", "comment": "c1", "view": "landscape",
+                        "at": { "x": 1.0, "y": 2.0 }, "author": "Ann", "text": "Why?" } }),
+                json!({ "id": "u", "type": "wentTo", "position": crate::history::MAX_LOG - 1 }),
+            ])
+            .collect();
+        let it = handle(&open_json(
+            &json!({ "entries": entries, "notes": true }).to_string(),
+        ));
+        let state: Value =
+            serde_json::from_str(&state_json(&json!({ "handle": it }).to_string())).expect("JSON");
+        let boxes = state["workspace"]["model"]["objects"]
+            .as_array()
+            .expect("boxes");
+        assert_eq!(boxes.len(), many - 1, "the last one is undone");
+        assert_eq!(boxes[0]["name"], "Box 0");
+        assert_eq!(state["length"], crate::history::MAX_LOG);
+        assert_eq!(state["cursor"], crate::history::MAX_LOG - 1);
+        // As a history they were played into says, and nothing of the file is noted as new.
+        let mut history = History::empty();
+        history.replay(&entries).expect("plays");
+        assert_eq!(state["workspace"], json!(history.now()));
+        assert_eq!(state["comments"], json!(history.comments()));
+        assert_eq!(state["comments"][0]["comments"][0]["text"], "Why?");
+        let noted: Value =
+            serde_json::from_str(&noted_json(&json!({ "handle": it }).to_string())).expect("JSON");
+        assert_eq!(noted["left"], 0);
+        free_json(&json!({ "handle": it }).to_string());
+    }
+
     /// A session opened with `notes` says the entries of the log its tools made, which played
     /// from where it began make its history; a person's changes are logged as nobody's.
     #[test]

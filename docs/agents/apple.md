@@ -323,7 +323,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   core's), made and kept on the session's thread (`liveCanvas`): a change decodes only the
   pieces it put, each over the piece the core names. A view opens with the level it is fitted at
   in the window's room; a zoom into the other asks for it (`CanvasView.onLevel`), and tiles paint
-  the level there is until it comes. The pieces are read by `JSONSerialization` into `NSDictionary`
+  the level there is until it comes. Far out is drawn as at a tenth (`farOut`), where the core lets
+  every line's label wait: it says no `more`, so the app never asks for the web's `rest`
+  (`picture_more`). Drawn nearer than 5/17, it would (`farOutNothingIsLeftForLater`). The pieces are read by `JSONSerialization` into `NSDictionary`
   (`RawPieces`, `Picture.Item(json:)`), checked against `JSONDecoder` item by item: bridging to
   Swift dictionaries and `JSONDecoder` took most of the time. Fonts, faces and Core Text lines
   are looked up once a picture (`Maker.Memo`). The session tells the core which icons it

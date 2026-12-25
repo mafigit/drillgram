@@ -147,8 +147,6 @@ import XCTest
     XCTAssertTrue(opened, "⌘K opened the search")
   }
 
-
-
   /// A workspace of 500 boxes opens, every box a card one can find, and the view pans.
   func testFiveHundredBoxesOpenAndPan() throws {
     let entries = (0..<500).map { i in

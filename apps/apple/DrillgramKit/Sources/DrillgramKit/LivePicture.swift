@@ -52,6 +52,8 @@ extension Session {
   public struct Pieces: Sendable {
     public let level: String
     public let pieces: [Piece]
+    /// Far out, labels the core is still to place (`picture_more`, the web's `rest`).
+    public var more = false
   }
 
   /// What a press at a point takes (`PictureHit`, src/display/hit.rs).
@@ -151,7 +153,7 @@ extension Session {
       Piece(id: piece.id, of: piece.of, thing: piece.thing, name: piece.name, box: piece.box.cg, rect: piece.rect?.cg, faded: piece.faded ?? false,
             nodes: piece.items.compactMap { maker.node($0, Picture.Style()) })
     }
-    return Pieces(level: raw.level, pieces: pieces)
+    return Pieces(level: raw.level, pieces: pieces, more: raw.more)
   }
 
   /// The core's answer of pieces as it is, read by `JSONSerialization`: `JSONDecoder` took three
@@ -160,9 +162,11 @@ extension Session {
     struct Piece { let id: String; let of: String; let thing: String?; let name: String?; let box: Box; let rect: Box?; let faded: Bool?; let items: [Picture.Item] }
     let level: String
     let pieces: [Piece]
+    let more: Bool
 
     init?(json: Data) {
       guard let top = (try? JSONSerialization.jsonObject(with: json)) as? NSDictionary, let level = top.object(forKey: "level") as? String, let all = top.object(forKey: "pieces") as? NSArray else { return nil }
+      more = (top.object(forKey: "more") as? NSNumber)?.boolValue ?? false
       func number(_ d: NSDictionary, _ key: String) -> Double? { (d.object(forKey: key) as? NSNumber)?.doubleValue }
       func box(_ any: Any?) -> Box? {
         guard let b = any as? NSDictionary, let x = number(b, "x"), let y = number(b, "y"), let w = number(b, "width"), let h = number(b, "height") else { return nil }

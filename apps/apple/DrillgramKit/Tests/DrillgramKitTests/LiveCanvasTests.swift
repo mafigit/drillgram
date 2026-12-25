@@ -182,6 +182,40 @@ import Testing
     }
   }
 
+  /// A workspace of 5,000 cards in rows of 70 and some 6,500 lines with labels: each card to the next
+  /// in its row, and every third one to the card below it.
+  static let large: Data = {
+    var entries: [String] = []
+    func entry(_ n: Int, _ event: String) -> String { #"{"id":"e\#(n)","type":"change","at":"2026-12-25T10:00:00.000Z","event":\#(event)}"# }
+    for i in 0..<5000 {
+      entries.append(entry(i, #"{"type":"objectAdded","view":"landscape","kind":"softwareSystem","name":"Box \#(i)","at":{"x":\#((i % 70) * 300),"y":\#((i / 70) * 260)}}"#))
+    }
+    var n = 5000
+    for i in 0..<5000 {
+      if i % 70 != 69, i + 1 < 5000 { n += 1; entries.append(entry(n, #"{"type":"connected","view":"landscape","from":"Box\#(i)","to":"Box\#(i + 1)","label":"calls"}"#)) }
+      if i % 3 == 0, i + 70 < 5000 { n += 1; entries.append(entry(n, #"{"type":"connected","view":"landscape","from":"Box\#(i)","to":"Box\#(i + 70)","label":"reads"}"#)) }
+    }
+    return Data(#"{"format":"drillgram-workspace","version":1,"name":"Five thousand","entries":[\#(entries.joined(separator: ","))]}"#.utf8)
+  }()
+
+  /// Far out the canvas is drawn as at a tenth (`farOut`), where the core lets every line's label
+  /// wait: it places none, so none is left for later (`more`, the web's `rest`). The far level of
+  /// 5,000 cards comes whole with the canvas, on the session's thread, and no turn of the main
+  /// thread takes a piece of it after. Nearer, from 5/17 to 0.4, the core does place them some at a
+  /// time; there the canvas would have to ask for the rest.
+  @Test func farOutNothingIsLeftForLater() async throws {
+    let session = try await Session.open(try Core.open(Core.readWorkspaceFile(Self.large)))
+    let opened = try await session.liveCanvas(fitting: CGSize(width: 390, height: 600), faces: faces, icons: library).canvas
+    #expect(opened.has(.far) && !opened.has(.near))
+    let far = try await session.pieces(zoom: LiveCanvas.farOut, faces: faces, icons: library)
+    #expect(!far.more, "no label left for later")
+    let near = try await session.pieces(faces: faces, icons: library)
+    #expect(Set(far.pieces.map(\.id)) == Set(near.pieces.map(\.id)), "nothing missing far out")
+    #expect(opened.far?.map(\.id) == far.pieces.map(\.id))
+    #expect(far.pieces.count(where: { $0.of == "line" }) > 6_000)
+    #expect(try await session.pieces(zoom: 0.35, faces: faces, icons: library).more, "nearer, labels some at a time")
+  }
+
   /// The pieces that paint in a part of the view, from back to front: a tile paints only those.
   @Test func aTilePaintsThePiecesInIt() async throws {
     let session = try await Session.open(Core.loadExample())

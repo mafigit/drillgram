@@ -487,9 +487,11 @@ function readablePart(cards: readonly Box[], canvas: Size, free: Rect, panels: r
     y = centred(ys, y, judge)
     const above = namesAbove(Math.min(...[...cards, ...frames].map((box) => box.y)), zoom, room.names)
     const low = free.top - Math.min(...above.map((name) => name.y * zoom))
+    // Only a view that shows the top of the diagram: one of another part would go all the way up there for a name nobody has in sight.
+    const atTop = Math.min(...cards.map((card) => card.y)) * zoom + y >= free.top - EPSILON
     // A row that goes under the toolbar for it is a drag away as the rest is; no card is cut for it, and none of a focus that is given goes.
     const given = (room.focus?.length ?? 0) > 0
-    if (low > y && judge(low).every((value, at) => value <= good[at]! || at > 2 || (at === 1 && !given))) y = low
+    if (atTop && low > y && judge(low).every((value, at) => value <= good[at]! || at > 2 || (at === 1 && !given))) y = low
   }
   return { x, y, zoom }
 }

@@ -944,12 +944,16 @@ fn readable_part(
         let above = names_above(ys.fold(f64::INFINITY, js_min), zoom, &room.names);
         let tops = above.iter().map(|name| name.y * zoom);
         let low = free.top - tops.fold(f64::INFINITY, js_min);
+        // Only a view that shows the top of the diagram: one of another part would go all the way up there
+        // for a name nobody has in sight.
+        let first = cards.iter().map(|b| b.y).fold(f64::INFINITY, js_min);
+        let at_top = first * zoom + y >= free.top - EPSILON;
         // A row that goes under the toolbar for it is a drag away as the rest is; no card is cut for it,
         // and none of a focus that is given goes.
         let given = !room.focus.is_empty();
         let as_good =
             |(at, value): (usize, &f64)| *value <= key[at] || at > 2 || (at == 1 && !given);
-        if low > y && judge(low).iter().enumerate().all(as_good) {
+        if at_top && low > y && judge(low).iter().enumerate().all(as_good) {
             y = low;
         }
     }

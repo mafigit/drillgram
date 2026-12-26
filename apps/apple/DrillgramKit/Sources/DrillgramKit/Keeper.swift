@@ -84,6 +84,50 @@ public actor Keeper {
     try FileManager.default.removeItem(at: place)
   }
 
+  /// What the app kept at `place` that does not open, moved as it is into "Did not open" beside it,
+  /// under a name of its own (when, then which of that second): nothing written in its place later
+  /// touches it, and the app opens without it.
+  public static func putAside(_ place: URL, at: Date = Date()) throws -> URL {
+    let folder = asideFolder(of: place)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let stamp = asideStamp.string(from: at)
+    var aside = folder.appendingPathComponent("\(stamp) \(place.lastPathComponent)")
+    var count = 1
+    while FileManager.default.fileExists(atPath: aside.path) {
+      count += 1
+      aside = folder.appendingPathComponent("\(stamp).\(count) \(place.lastPathComponent)")
+    }
+    try FileManager.default.moveItem(at: place, to: aside)
+    return aside
+  }
+
+  /// What was put aside of `place`, the newest first.
+  public static func putAside(near place: URL) -> [URL] {
+    let folder = asideFolder(of: place)
+    let found = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+    // "2026-12-26 10-37-05 …", "2026-12-26 10-37-05.2 …": by the time, then by the count.
+    func order(_ url: URL) -> (String, Int) {
+      let name = url.lastPathComponent
+      let stamp = String(name.prefix(19))
+      let rest = name.dropFirst(19)
+      guard rest.first == "." else { return (stamp, 1) }
+      return (stamp, Int(rest.dropFirst().prefix { $0.isNumber }) ?? 1)
+    }
+    let mine = found.filter { $0.lastPathComponent.hasSuffix(place.lastPathComponent) }
+    return mine.sorted { order($0) > order($1) }
+  }
+
+  private static func asideFolder(of place: URL) -> URL {
+    place.deletingLastPathComponent().appendingPathComponent("Did not open", isDirectory: true)
+  }
+
+  private static var asideStamp: DateFormatter {
+    let format = DateFormatter()
+    format.locale = Locale(identifier: "en_US_POSIX")
+    format.dateFormat = "yyyy-MM-dd HH-mm-ss"
+    return format
+  }
+
   /// A new file of a workspace: its name and its entries, as the web's "Export workspace" writes it.
   public static func file(named name: String, entries: [Data], at: Date = Date()) throws -> Data {
     let stamp = ISO8601DateFormatter.withFractionalSeconds.string(from: at)

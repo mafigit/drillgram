@@ -268,7 +268,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   workspace asks first ("Save to Files", "Don't Save"); "Save to Files" keeps it in the file saved
   from then on, and what the app kept goes once another workspace or that file takes its place.
   The journeys give the place to save by its path in `DRILLGRAM_SAVE_FILE`, as the picker would
-  answer, and start with nothing kept (`-DrillgramForgetKept`, a debug build alone).
+  answer, and start with nothing kept (`-DrillgramForgetKept`, a debug build alone). What the app
+  kept that does not open is put aside as it was (`Keeper.putAside`, into "Did not open" beside
+  it, the time in its name) before anything is written in its place; a card says so, the example
+  opens instead, and "Save what did not open" under "More" gives it to Files, after which the app
+  forgets it. `DRILLGRAM_KEPT_FILE` puts a file where the app keeps one, for the journeys.
 - The history (the web's J31, J149): "History" under "More" lists every change in the history's
   words with its time (`read_history`, 100 at a time, `Session.history`), with the timeline; a
   change picked, or the timeline, goes there (`move_history`'s `go_to`, `Session.go(to:)`). Before

@@ -36,6 +36,13 @@ import UniformTypeIdentifiers
 
   init() {
     if Self.forgetKept { try? Keeper.forget(Keeper.inThisApp) }
+    #if DEBUG
+    // For the journeys: a file put where the app keeps one in no file, as if it had kept it.
+    if let path = ProcessInfo.processInfo.environment["DRILLGRAM_KEPT_FILE"], let planted = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+      try? FileManager.default.createDirectory(at: Keeper.inThisApp.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try? planted.write(to: Keeper.inThisApp)
+    }
+    #endif
     if Self.still { UIView.setAnimationsEnabled(false) }
     #if DEBUG
     _ = KeysReport.launched
@@ -276,6 +283,10 @@ struct WorkspaceScreen: View {
   @State private var copy: WorkspaceDocument?
   /// The copy being saved is where the workspace is kept from then on: it was in no file.
   @State private var toFiles = false
+  /// What the app kept that did not open, put aside, the newest first: offered to Files under More.
+  @State private var asides = Keeper.putAside(near: Keeper.inThisApp)
+  /// The one put aside on its way to Files.
+  @State private var savingAside: URL?
   /// Changes to a workspace in no file (a new one, the example) that the app could not keep itself.
   @State private var unsaved = false
   /// The workspace is in no file of the person's, its changes kept by the app (`Keeper.inThisApp`)
@@ -386,7 +397,6 @@ struct WorkspaceScreen: View {
       .sheet(isPresented: Binding(get: { compact && searching }, set: { searching = $0 })) { searchPanel }
   }
 
-  /// A copy saved, a file opened.
   /// The forms of views, flows and their steps, and the history.
   private func forms(_ content: some View) -> some View {
     content
@@ -437,15 +447,18 @@ struct WorkspaceScreen: View {
       }
   }
 
+  /// A copy saved, a file opened.
   private func files(_ content: some View) -> some View {
     content
-      .fileExporter(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy, contentType: .json, defaultFilename: Keeper.fileName(of: name)) { saved in
+      .fileExporter(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy, contentType: .json, defaultFilename: savingAside.map(Self.asideName) ?? Keeper.fileName(of: name)) { saved in
         switch saved {
-        case .success(let url): if toFiles { keepIn(url) }
+        case .success(let url):
+          if let aside = savingAside { savedAside(aside) } else if toFiles { keepIn(url) }
         case .failure(let error):
           savedThen = nil
           failed = "The copy was not saved: \(error.localizedDescription)"
         }
+        savingAside = nil
       }
       .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { picked in
         switch picked {
@@ -740,6 +753,11 @@ struct WorkspaceScreen: View {
             .disabled(entries.isEmpty)
             .accessibilityIdentifier("Save a copy")
         }
+        // What the app kept that did not open, put aside: to Files, as it was.
+        if let aside = asides.first {
+          Button("Save what did not open", systemImage: "exclamationmark.triangle") { saveAside(aside) }
+            .accessibilityIdentifier("Save what did not open")
+        }
         // The web's "Import" (J162): another tool's diagram, as text or its file.
         Menu("Import", systemImage: "square.and.arrow.down.on.square") {
           // In the web's groups (J162): text, then drawings and models of other tools.
@@ -901,8 +919,6 @@ struct WorkspaceScreen: View {
     }
   }
 
-  /// An added view deleted at once, without a question, as the web's tab does (J51): said with
-  /// the way back, undo.
   /// Another tool's diagram brought onto the view open as one change (`import_diagram`, J162);
   /// what the core refuses is said at the form's field, which stays up, and nothing changes.
   private func importDiagram(_ text: String, as format: ImportFormat) {
@@ -951,6 +967,8 @@ struct WorkspaceScreen: View {
     }
   }
 
+  /// An added view deleted at once, without a question, as the web's tab does (J51): said with
+  /// the way back, undo.
   private func deleteView(_ gone: Workspace.View) {
     let called = gone.name ?? ""
     change("delete_view", ["view_id": gone.id]) { _ in
@@ -1014,18 +1032,64 @@ struct WorkspaceScreen: View {
   }
 
   /// The workspace in no file the app kept when it was ended, open for editing as it was left.
+  /// One that does not open is put aside as it is, before anything is written in its place, and
+  /// offered to Files; the example opens instead, so no launch is stuck on it.
   private func openKept() {
     let place = Keeper.inThisApp
     ask(failing: { "The workspace kept in this app did not open: \(said($0)). It is still kept; restart the app to try again." }) {
-      let (read, file) = try await Task.detached { () -> (Data, Core.WorkspaceFile) in
-        let read = try Data(contentsOf: place)
-        return (read, try Core.readWorkspaceFile(read))
-      }.value
-      let session = try await Session.open(file)
-      let shown = try await session.lock(false)
-      keep(in: Keeper(url: place, read: read), entries: Keeper.entries(of: file), inApp: true)
-      return (session, shown, file.name)
+      do {
+        let (read, file) = try await Task.detached { () -> (Data, Core.WorkspaceFile) in
+          let read = try Data(contentsOf: place)
+          return (read, try Core.readWorkspaceFile(read))
+        }.value
+        let session = try await Session.open(file)
+        let shown = try await session.lock(false)
+        keep(in: Keeper(url: place, read: read), entries: Keeper.entries(of: file), inApp: true)
+        return (session, shown, file.name)
+      } catch {
+        // Not put aside, it stays where it is, and nothing opens that could write over it.
+        let aside = try Keeper.putAside(place)
+        asides = Keeper.putAside(near: place)
+        let example = Session.example()
+        let session = try await Session.open(example)
+        let shown = try await session.lock(true)
+        keep(in: nil, entries: Keeper.entries(of: example))
+        let why = said(error)
+        failed = "The workspace kept in this app did not open: \(why.hasSuffix(".") ? why : why + ".") It is put aside as it was, as \u{201C}\(Self.asideName(aside))\u{201D}: \u{201C}Save what did not open\u{201D} under More gives it to Files."
+        return (session, shown, "Example")
+      }
     }
+  }
+
+  /// What was put aside, by the name it is offered under: without the time it was put aside.
+  static func asideName(_ aside: URL) -> String {
+    let name = aside.lastPathComponent
+    guard let space = name.dropFirst(19).firstIndex(of: " ") else { return name }
+    return String(name[name.index(after: space)...])
+  }
+
+  /// What was put aside, to Files as it was; forgotten by the app once it is there. The journeys
+  /// give the place by its path (`DRILLGRAM_SAVE_FILE`), as the picker would answer.
+  private func saveAside(_ aside: URL) {
+    do {
+      let document = WorkspaceDocument(data: try Data(contentsOf: aside))
+      if let path = ProcessInfo.processInfo.environment["DRILLGRAM_SAVE_FILE"] {
+        try document.data.write(to: URL(fileURLWithPath: path))
+        savedAside(aside)
+      } else {
+        toFiles = false
+        savingAside = aside
+        copy = document
+      }
+    } catch {
+      failed = "What did not open was not saved: \(said(error))"
+    }
+  }
+
+  private func savedAside(_ aside: URL) {
+    try? Keeper.forget(aside)
+    asides = Keeper.putAside(near: Keeper.inThisApp)
+    say("Saved what did not open to Files")
   }
 
   /// A workspace from nothing (J58): an empty Overview, open for editing, in no file.
@@ -2672,9 +2736,6 @@ struct Field: View {
   }
 }
 
-/// A workspace's file to save where the person picks (`fileExporter`).
-/// "New view" (J51), in the web's words: its title, and whether it starts with the cards of the
-/// view open ("Start with the cards of this view", on as the web has it).
 /// A format the import reads (the web's `FORMAT_NAMES` and its menu, J162): the core's name of it,
 /// the web's, what it holds and an example for the empty field.
 struct ImportFormat: Identifiable, Hashable {
@@ -2938,6 +2999,8 @@ struct HistoryPanel: View {
   }
 }
 
+/// "New view" (J51), in the web's words: its title, and whether it starts with the cards of the
+/// view open ("Start with the cards of this view", on as the web has it).
 struct NewViewForm: View {
   let done: ((title: String, cards: Bool)?) -> Void
   @State private var title = ""
@@ -2969,6 +3032,7 @@ struct NewViewForm: View {
   }
 }
 
+/// A workspace's file to save where the person picks (`fileExporter`).
 struct WorkspaceDocument: FileDocument {
   static let readableContentTypes: [UTType] = [.json]
   let data: Data

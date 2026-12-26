@@ -2957,6 +2957,8 @@ struct HistoryPanel: View {
   var body: some View {
     let cursor = place?.cursor ?? 0, total = place?.length ?? changes.count, later = total - cursor
     NavigationStack {
+      // The change in place kept in sight, as the web's panel keeps it (`scrollIntoView`).
+      ScrollViewReader { scroller in
       List {
         Section {
           Slider(value: Binding(get: { Double(cursor) }, set: { go(Int($0.rounded())) }), in: 0...Double(max(total, 1)), step: 1)
@@ -2987,10 +2989,17 @@ struct HistoryPanel: View {
               .tint(.primary)
               .listRowBackground(change.position == cursor ? Color.accentColor.opacity(0.15) : nil)
               .accessibilityAddTraits(change.position == cursor ? .isSelected : [])
+              .accessibilityValue("\(change.position)")
               .accessibilityIdentifier("change in the history")
+              .id(change.position)
             }
           }
         }
+      }
+      .accessibilityIdentifier("change log")
+      .onAppear { scroller.scrollTo(cursor) }
+      .onChange(of: cursor) { _, now in scroller.scrollTo(now) }
+      .onChange(of: changes.count) { scroller.scrollTo(cursor) }
       }
       .navigationTitle("History")
       .navigationBarTitleDisplayMode(.inline)

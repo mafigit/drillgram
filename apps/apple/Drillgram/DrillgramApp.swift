@@ -328,11 +328,13 @@ struct WorkspaceScreen: View {
 
   // The body in parts each typed by itself: as one expression its toolbar alone took Xcode 26's
   // type checker past its limit on GitHub's Macs.
-  var body: some View { files(forms(asking(screen))) }
+  var body: some View { files(asking(screen)) }
 
   private var screen: some View {
     NavigationStack {
-      stage
+      // The forms are presented from inside the navigation: from outside it, beside the inspector,
+      // iPadOS 26.5 gave their fields no keys (`@FocusState` set and nothing focused).
+      forms(stage)
         .overlay(alignment: compact ? .bottom : .topTrailing) { flowPanel }
         .coordinateSpace(.named("canvas"))
         // Where the bar is narrow, the menu of the crumbs says it instead.

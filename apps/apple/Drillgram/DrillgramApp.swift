@@ -26,6 +26,16 @@ import UniformTypeIdentifiers
   /// What the app kept of a workspace in no file forgotten at launch, for the journeys
   /// (`XCUIApplication.journey()` gives `-DrillgramForgetKept`): each starts with the example, as
   /// one that ends the app and launches it again does not. Read by a debug build alone.
+  /// For the journeys: comments of this kind ("started", "replied") said not taken, as the core
+  /// refuses none the forms can send. Read by a debug build alone.
+  static let refuseComments: String? = {
+    #if DEBUG
+    UserDefaults.standard.string(forKey: "DrillgramRefuseComments")
+    #else
+    nil
+    #endif
+  }()
+
   static let forgetKept: Bool = {
     #if DEBUG
     ProcessInfo.processInfo.arguments.contains("-DrillgramForgetKept")
@@ -459,17 +469,22 @@ struct WorkspaceScreen: View {
       }
       // A comment written where it was placed (J17); the name asked with the first only.
       .sheet(item: $commentDraft) { draft in
-        CommentForm(askName: commentName.isEmpty) { asked in
-          commentDraft = nil
-          guard let asked else { return }
-          if let name = asked.name { commentName = name }
-          postComment(.started(at: draft.at, card: draft.card, author: author, text: asked.text))
+        CommentForm(askName: commentName.isEmpty) { asked, answer in
+          guard let asked else { commentDraft = nil; return }
+          // The form stays, its text in it, until the comment is taken.
+          let name = asked.name ?? author
+          postComment(.started(at: draft.at, card: draft.card, author: name, text: asked.text)) { why in
+            answer(why)
+            guard why == nil else { return }
+            if let given = asked.name { commentName = given }
+            commentDraft = nil
+          }
         }
       }
       .sheet(item: $threadShown) { shown in
-        ThreadSheet(thread: comments?.pins.first { $0.id == shown.id }) { said in
+        ThreadSheet(thread: comments?.pins.first { $0.id == shown.id }) { said, answer in
           switch said {
-          case .reply(let text): postComment(.replied(thread: shown.id, author: author, text: text))
+          case .reply(let text): postComment(.replied(thread: shown.id, author: author, text: text), then: answer)
           case .resolve: threadShown = nil; postComment(.resolved(thread: shown.id, author: author))
           case .delete: threadShown = nil; postComment(.deleted(thread: shown.id))
           }
@@ -723,16 +738,25 @@ struct WorkspaceScreen: View {
   }
 
   /// What a person does to the comments, through the core; kept for the file, as a change is.
-  private func postComment(_ event: Session.CommentEvent) {
+  /// `then`: nil once it is taken, else why not, for the field it came from to say; without one a
+  /// card says it.
+  private func postComment(_ event: Session.CommentEvent, then: ((String?) -> Void)? = nil) {
     guard let session else { return }
+    let answer = then ?? { why in if let why { failed = why } }
     Task {
       do {
+        if DrillgramApp.refuseComments == event.kind { answer("The comment was not taken: try again."); return }
         if try await session.comment(event) {
           commentsDone += 1
           await note(session)
+          answer(nil)
+        } else {
+          answer("The comment was not taken: its thread is no longer there.")
         }
+      } catch CoreError.refused(let words) {
+        answer(words)
       } catch {
-        failed = "The comment was not taken: \(said(error))"
+        answer("The comment was not taken: \(said(error))")
       }
     }
   }
@@ -3197,9 +3221,12 @@ struct ThreadShown: Identifiable { let id: String }
 struct CommentForm: View {
   struct Asked { let name: String?; let text: String }
   let askName: Bool
-  let done: (Asked?) -> Void
+  /// What was written, and how to say the answer: nil once taken, else why not. Nil: cancelled.
+  let done: (Asked?, @escaping (String?) -> Void) -> Void
   @State private var name = ""
   @State private var text = ""
+  @State private var problem: String?
+  @State private var working = false
   private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (!askName || !name.trimmingCharacters(in: .whitespaces).isEmpty) }
 
   var body: some View {
@@ -3210,17 +3237,32 @@ struct CommentForm: View {
             .textContentType(.name)
             .accessibilityIdentifier("Your name")
         }
-        TextField("Comment", text: $text, prompt: Text("Write a comment"), axis: .vertical)
-          .lineLimit(3...8)
-          .accessibilityIdentifier("Comment")
+        Section {
+          TextField("Comment", text: $text, prompt: Text("Write a comment"), axis: .vertical)
+            .lineLimit(3...8)
+            .onChange(of: text) { problem = nil }
+            .accessibilityIdentifier("Comment")
+        } footer: {
+          if let problem { Text(problem).foregroundStyle(.red).accessibilityIdentifier("comment problem") }
+        }
       }
       .navigationTitle("New comment")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) { _ in } } }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Post") { done(Asked(name: askName ? name.trimmingCharacters(in: .whitespaces) : nil, text: text.trimmingCharacters(in: .whitespacesAndNewlines))) }
+          if working {
+            ProgressView().accessibilityLabel("Posting")
+          } else {
+            Button("Post") {
+              working = true
+              done(Asked(name: askName ? name.trimmingCharacters(in: .whitespaces) : nil, text: text.trimmingCharacters(in: .whitespacesAndNewlines))) { why in
+                working = false
+                problem = why
+              }
+            }
             .disabled(!ready)
+          }
         }
       }
     }
@@ -3232,15 +3274,20 @@ struct CommentForm: View {
 struct ThreadSheet: View {
   enum Said { case reply(String), resolve, delete }
   let thread: Session.Comments.Thread?
-  let said: (Said) -> Void
+  /// What was done, and how to say the answer to a reply: nil once taken, else why not.
+  let said: (Said, @escaping (String?) -> Void) -> Void
   @State private var reply = ""
+  @State private var problem: String?
   @Environment(\.dismiss) private var dismiss
 
+  /// The reply stays in its field until it is taken.
   private func send() {
     let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.isEmpty else { return }
-    said(.reply(text))
-    reply = ""
+    said(.reply(text)) { why in
+      problem = why
+      if why == nil { reply = "" }
+    }
   }
 
   var body: some View {
@@ -3266,6 +3313,8 @@ struct ThreadSheet: View {
               .accessibilityIdentifier("Reply")
             Button("Send reply", action: send)
               .disabled(reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          } footer: {
+            if let problem { Text(problem).foregroundStyle(.red).accessibilityIdentifier("reply problem") }
           }
         }
       }
@@ -3275,9 +3324,9 @@ struct ThreadSheet: View {
         // In sight however long the thread, as the web's card has them at its top.
         if thread != nil {
           ToolbarItemGroup(placement: .topBarLeading) {
-            Button("Resolve", systemImage: "checkmark.circle") { said(.resolve) }
+            Button("Resolve", systemImage: "checkmark.circle") { said(.resolve) { _ in } }
               .accessibilityIdentifier("Resolve")
-            Button("Delete", systemImage: "trash", role: .destructive) { said(.delete) }
+            Button("Delete", systemImage: "trash", role: .destructive) { said(.delete) { _ in } }
               .accessibilityIdentifier("Delete comment")
           }
         }

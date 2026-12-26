@@ -446,6 +446,17 @@ public actor Session {
     case reopened(thread: String)
     case deleted(thread: String)
 
+    /// Its kind, as the web's events name it: "started", "replied", …
+    public var kind: String {
+      switch self {
+      case .started: "started"
+      case .replied: "replied"
+      case .resolved: "resolved"
+      case .reopened: "reopened"
+      case .deleted: "deleted"
+      }
+    }
+
     var json: [String: Any] {
       switch self {
       case .started(let at, let card, let author, let text):

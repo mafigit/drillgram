@@ -47,3 +47,45 @@ import Testing
     #expect(try await session.shown().place.length == 0)
   }
 }
+
+/// SysML v2 text (J141), read by the core (`import_sysml`): each package a box on the open view,
+/// one change; the lines whose names find nothing are said; what does not read is refused with
+/// its line and column.
+@Suite struct SysmlImportTests {
+  func opened() async throws -> Session {
+    let session = try await Session.open(Session.new(named: "Shop"))
+    _ = try await session.lock(false)
+    return session
+  }
+
+  @Test func packagesComeInAsOneChange() async throws {
+    let session = try await opened()
+    let text = "package Vehicles {\n    part def Vehicle;\n    part def Engine;\n}\npackage Power {\n    part def Battery;\n}\n"
+    let imported = try await session.importSysml(text: text)
+    let names = Set(imported.shown.workspace.model.objects.map(\.name))
+    #expect(names.isSuperset(of: ["Vehicles", "Power", "Vehicle", "Engine", "Battery"]), "\(names)")
+    #expect(imported.report == nil, "nothing left out")
+    #expect(imported.shown.place.length == 1, "one change")
+    let back = try await session.undo()
+    #expect(back.shown.workspace.model.objects.isEmpty, "one undo takes it back")
+  }
+
+  @Test func aNameThatFindsNothingIsSaid() async throws {
+    let session = try await opened()
+    let text = "package A {\n    part def Engine;\n}\npackage B {\n    part def Car :> Engine;\n}\n"
+    let imported = try await session.importSysml(text: text)
+    let report = try #require(imported.report)
+    #expect(report.contains("Engine"), "said: \(report)")
+  }
+
+  @Test func whatDoesNotReadIsRefusedWithItsLine() async throws {
+    let session = try await opened()
+    do {
+      _ = try await session.importSysml(text: "package Vehicles {\n    part def Vehicle;\n    part engine : ;\n}\n")
+      Issue.record("refused")
+    } catch CoreError.refused(let words) {
+      #expect(words.hasPrefix("Line 3, column 19:"), "said: \(words)")
+    }
+    #expect(try await session.shown().place.length == 0)
+  }
+}

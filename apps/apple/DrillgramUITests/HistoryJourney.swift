@@ -18,22 +18,16 @@ import XCTest
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
   var past: XCUIElement { app.staticTexts["past"] }
-  /// A change in the list of the history, by words of it.
-  func change(_ words: String) -> XCUIElement {
-    app.buttons.matching(NSPredicate(format: "identifier == 'change in the history' AND label CONTAINS %@", words)).firstMatch
-  }
-
   func testAChangePickedInTheHistoryIsViewedNotChanged() {
     addBox("Online Shop")
     addBox("Billing")
     more("History")
-    let changes = app.buttons.matching(identifier: "change in the history")
-    XCTAssertTrue(changes.element(boundBy: 4).waitForExistence(timeout: Journey.patience), "every change")
-    XCTAssertTrue(change("Loaded the example").exists, "in the history's words")
-    XCTAssertEqual(changes.count, 5)
+    XCTAssertTrue(app.staticTexts["5 of 5"].waitForExistence(timeout: Journey.patience), "every change")
+    XCTAssertTrue(change(at: 1).label.hasPrefix("Loaded the example"), "in the history's words: \(change(at: 1).label)")
     // The first box named: "Online Shop", before "Billing" was added.
-    XCTAssertTrue(changes.element(boundBy: 2).label.hasPrefix(#"Edited "Box""#), changes.element(boundBy: 2).label)
-    changes.element(boundBy: 2).tap()
+    let third = change(at: 3)
+    XCTAssertTrue(third.label.hasPrefix(#"Edited "Box""#), third.label)
+    third.tap()
     XCTAssertTrue(past.waitForExistence(timeout: Journey.patience), "viewing the past")
     XCTAssertEqual(past.label, "Viewing change 3 of 5")
     app.buttons["Done"].tap()
@@ -48,6 +42,18 @@ import XCTest
     XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing again")
   }
 
+  /// With more changes than the sheet shows at once, the history opens with its current change in
+  /// sight, as the web's keeps it.
+  func testTheHistoryOpensAtItsCurrentChange() {
+    for name in ["One", "Two", "Three", "Four", "Five"] { addBox(name) }
+    more("History")
+    XCTAssertTrue(app.staticTexts["11 of 11"].waitForExistence(timeout: Journey.patience), "every change")
+    let current = row(11)
+    XCTAssertTrue(current.waitForExistence(timeout: Journey.patience), "the current change made")
+    XCTAssertTrue(current.isHittable, "and in sight")
+    keep("current change")
+  }
+
   func testAfterAnUndoAChangeNowDropsTheLaterOne() {
     addBox("Online Shop")
     bar("Undo").tap()
@@ -57,6 +63,19 @@ import XCTest
     XCTAssertFalse(past.exists, "an undo is no look back")
     app.buttons["Done"].tap()
     XCTAssertTrue(app.buttons["Add"].isEnabled, "still editing")
+  }
+
+  /// A change of the history by its place.
+  func row(_ position: Int) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "identifier == 'change in the history' AND value == %@", "\(position)")).firstMatch
+  }
+
+  /// A change earlier than the one in sight, brought into it: the list makes only the rows near
+  /// what it shows.
+  func change(at position: Int) -> XCUIElement {
+    let found = row(position), list = app.collectionViews["change log"]
+    for _ in 0..<6 where !(found.exists && found.isHittable) { list.swipeDown() }
+    return found
   }
 
   /// Undo or Redo of the bar, by its identifier: the phone's sheet has an "Undo" of its own.

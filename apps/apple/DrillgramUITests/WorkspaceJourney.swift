@@ -185,6 +185,38 @@ import XCTest
     XCTAssertFalse(kept.exists)
   }
 
+  /// What the app kept that does not open (`DRILLGRAM_KEPT_FILE` puts it there before launch) is put
+  /// aside as it was, said on a card, and the example opens in its place; the first change of
+  /// another workspace writes nothing over it. "Save what did not open" under More gives it to Files
+  /// as it was, and the next launch opens what is kept now, without the card.
+  func testAKeptWorkspaceThatDoesNotOpenIsPutAsideAndOffered() throws {
+    let broken = Data(#"{"name": "Bookshop", "entries": ["#.utf8)
+    let planted = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    let saved = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    try broken.write(to: planted)
+    app.launchEnvironment["DRILLGRAM_KEPT_FILE"] = planted.path
+    app.launchEnvironment["DRILLGRAM_SAVE_FILE"] = saved.path
+    launch()
+    let card = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "The workspace kept in this app did not open")).firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: Journey.patience), "said")
+    XCTAssertTrue(card.label.contains("It is put aside as it was"), card.label)
+    XCTAssertFalse(card.label.contains(".."), card.label)
+    keep("put aside")
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled())
+    addBox()
+    XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience), "the example changed is kept now")
+    more("Save what did not open")
+    XCTAssertTrue(app.staticTexts["change"].waitForLabel("Saved what did not open to Files"))
+    XCTAssertEqual(try Data(contentsOf: saved), broken, "as it was")
+    app.terminate()
+    app.launchArguments.removeAll { $0 == "-DrillgramForgetKept" }
+    app.launchEnvironment["DRILLGRAM_KEPT_FILE"] = nil
+    app.launch()
+    XCTAssertTrue(self.card("Box").waitForExistence(timeout: Journey.patience), "what is kept now opens")
+    XCTAssertFalse(card.exists, "no card")
+  }
+
   /// Whether the file names the workspace so, within 10 seconds.
   func named(_ file: URL, _ name: String) -> Bool {
     for _ in 0..<50 {

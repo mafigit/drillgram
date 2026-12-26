@@ -181,6 +181,30 @@ import Testing
     try Keeper.forget(place)
   }
 
+  /// What the app kept that does not open is put aside under a name of its own, as it was, before
+  /// anything is written in its place; one put aside later stays beside it, and the newest is
+  /// offered first. Saved elsewhere, it is forgotten.
+  @Test func whatDoesNotOpenIsPutAsideAsItWas() throws {
+    let place = folder.appendingPathComponent("Aside/In this app.drillgram.json")
+    try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let broken = Data(#"{"name": "Bookshop", "entries": ["#.utf8)
+    try broken.write(to: place)
+    let first = try Keeper.putAside(place, at: Date(timeIntervalSince1970: 1_000))
+    #expect(!FileManager.default.fileExists(atPath: place.path), "its place free")
+    #expect(try Data(contentsOf: first) == broken, "as it was")
+    #expect(first.lastPathComponent.hasSuffix("In this app.drillgram.json") && first != place)
+    let other = Data("not a workspace".utf8)
+    try other.write(to: place)
+    let second = try Keeper.putAside(place, at: Date(timeIntervalSince1970: 1_000))
+    #expect(second != first, "a name of its own, the same second too")
+    #expect(try Data(contentsOf: first) == broken, "the first stays")
+    #expect(Keeper.putAside(near: place).map(\.lastPathComponent) == [second, first].map(\.lastPathComponent), "the newest first")
+    _ = try Keeper.start(at: place, named: "Second", entries: [])
+    #expect(try Data(contentsOf: second) == other, "kept apart from what is written in its place")
+    try Keeper.forget(second)
+    #expect(Keeper.putAside(near: place).map(\.lastPathComponent) == [first.lastPathComponent])
+  }
+
   @Test func theElementsOfAnArrayAreTakenAsWritten() {
     let text = Data(#" [ {"b":1,"a":[2,{"c":"]"}]} , "x,y" ,3, [] ] "#.utf8)
     #expect(RawJSON.elements(of: text).map { String(decoding: $0, as: UTF8.self) } == [#"{"b":1,"a":[2,{"c":"]"}]}"#, #""x,y""#, "3", "[]"])

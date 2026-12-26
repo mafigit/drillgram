@@ -6,8 +6,8 @@
 // On views of the corpus drawn by each case's own name, and by hand.
 import { writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { VIEW_NOTATIONS, applyComment, openView } from '@drillgram/model'
-import type { CommentEvent, CommentThread, View, Workspace } from '@drillgram/model'
+import { VIEW_NOTATIONS, applyComment, applyEvent, emptyWorkspace, openView } from '@drillgram/model'
+import type { CommentEvent, CommentThread, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { cardUnder, commentsHere } from '../../../../apps/web/src/session/commentsHere'
 import { notationMenu, stepOffers } from '../../../../apps/web/src/session/menus'
@@ -81,6 +81,34 @@ describe('the menus of the open view (#105)', () => {
     if (process.env['MENU_COUNTS']) writeFileSync(process.env['MENU_COUNTS'], JSON.stringify(counts))
     for (const [what, floor] of Object.entries(FLOORS)) expect(counts[what as keyof typeof counts], what).toBeGreaterThanOrEqual(floor)
     expect(core.sessions.kept()).toBe(0)
+  })
+
+  it('offers a line that only another flow of the box draws elsewhere, as a flow is no diagram of it', () => {
+    const at = { x: 0, y: 0 }
+    const events: WorkspaceEvent[] = [
+      { type: 'objectAdded', view: 'landscape', kind: 'softwareSystem', name: 'Shop', at },
+      { type: 'objectAdded', view: 'landscape', kind: 'softwareSystem', name: 'Bank', at: { x: 400, y: 0 } },
+    ]
+    let ws = events.reduce(applyEvent, emptyWorkspace())
+    const [from, to] = ws.model.objects.map((object) => object.id) as [string, string]
+    ws = applyEvent(ws, { type: 'connected', view: 'landscape', from, to })
+    const line = ws.model.connections[0]!.id
+    ws = applyEvent(ws, { type: 'flowAdded', view: 'landscape', name: 'Told' })
+    ws = applyEvent(ws, { type: 'flowStepAdded', view: ws.views.at(-1)!.id, connection: line, text: 'Pays' })
+    ws = applyEvent(ws, { type: 'flowAdded', view: 'landscape', name: 'New' })
+    const told = ws.views.at(-2)!
+    const flow = ws.views.at(-1)!.id
+    ws = { ...ws, views: ws.views.map((view) => (view.id === 'landscape' ? { ...view, connections: [] } : view.id === told.id ? { ...view, connections: [line] } : view)) }
+    const handle = core.sessions.open({ base: ws }) as number
+    try {
+      core.sessions.set(handle, { view: flow })
+      const shown = core.sessions.shown(handle).workspace as Workspace
+      expect(shown.views.filter((view) => view.connections.includes(line)).map((view) => view.id)).toEqual([told.id])
+      expect(core.sessions.stepsOffered(handle)).toEqual({ along: [], elsewhere: [{ id: line, says: 'Shop to Bank' }] })
+      expect(stepOffers(shown, flow)).toEqual(core.sessions.stepsOffered(handle))
+    } finally {
+      core.sessions.free(handle)
+    }
   })
 })
 

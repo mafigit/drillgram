@@ -302,8 +302,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   an added view is renamed ("Rename this view…", `rename_view`) and deleted at once, said with
   "Undo brings it back" (`delete_view`); the first view is neither, as the core refuses it. A card
   left off a view (`leave_off_view`) is listed under "Left off this view" and shown again from
-  there (`show_on_view_again`). A view's notation is not offered yet: no tool of the core gives
-  the choices with their labels.
+  there (`show_on_view_again`). "Notation" (the web's J89, J117) says the view's own or the one
+  taken on from around it, as the web's button does, and offers what the core offers
+  (`session_editor`'s `notations`, `Session.notations`): any shapes or as around it, and C4, then
+  UML's and SysML's groups, each a submenu while the workspace uses none of its language and a
+  section once it does; a pick is `set_view_notation`. A submenu takes no `.disabled`, so while
+  it may not change it is a disabled item of the same words. Not yet: "New sequence diagram…"
+  (the sequence's own form) and a SysML view's filters (J147).
 - Editing (stage 4.4, the web's J66, J37, J4, J125, J151, J88, J94): a workspace opens locked
   (`session_set`'s `locked`, `Session.lock`), the file and the example alike; "Edit" in the bar
   unlocks it, "Lock" locks it again (the web's words: "Look at the workspace without changing

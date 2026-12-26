@@ -332,6 +332,8 @@ struct WorkspaceScreen: View {
   @State private var viewingPast = false
   /// "Restore this version" (J149) asks first.
   @State private var restoring = false
+  /// What "Notation" offers on the view open (J89, J117), the core's; none on a flow or a sequence.
+  @State private var notations: Session.NotationMenu?
   /// "New flow…" (J13): its form is up.
   @State private var addingFlow = false
   /// The step of the flow open being changed in its form (J13).
@@ -385,6 +387,10 @@ struct WorkspaceScreen: View {
     .onChange(of: panelUp) { _, up in if !up { keysBack += 1 } }
     .onChange(of: searching) { _, open in if !open { searchText = "" } }
     .onChange(of: findingEnd) { _, open in if !open { endText = "" } }
+    // Asked again as the view or the history changes: a pick is a change of the history.
+    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)") {
+      notations = shown == nil ? nil : try? await session?.notations()
+    }
     // Now reached again, by Redo or another workspace: the past is no longer viewed (J149).
     .onChange(of: shown?.place) { _, place in if let place, place.cursor == place.length { viewingPast = false } }
   }
@@ -526,7 +532,7 @@ struct WorkspaceScreen: View {
       if let failed { ErrorCard(text: failed, copy: failed == notKept ? { if inApp { saveToFiles() } else { saveCopy() } } : nil) { self.failed = nil } }
       if let from = connecting { connectingCard(from) }
       if viewingPast, let place = shown?.place { pastBar(place) }
-      if let note { noteChip(note) }
+      if let note { NoteChip(note: note, trailing: !compact && shown?.kinds[view] == "flow" ? panel?.width ?? 0 : 0) }
       lensLeavesAllOut
     }
   }
@@ -614,19 +620,6 @@ struct WorkspaceScreen: View {
     .accessibilityElement(children: .contain)
   }
 
-  /// What the last change did, for five seconds.
-  private func noteChip(_ note: Note) -> some View {
-    Text(note.words)
-      .font(.callout)
-      .padding(.horizontal, 14).padding(.vertical, 8)
-      .background(.regularMaterial, in: Capsule())
-      .padding(.top, 12)
-      // Clear of a flow's steps beside the canvas, which lie over it otherwise.
-      .padding(.trailing, !compact && shown?.kinds[view] == "flow" ? panel?.width ?? 0 : 0)
-      .frame(maxWidth: .infinity, alignment: .top)
-      .accessibilityIdentifier("change")
-      .task(id: note) { try? await Task.sleep(for: .seconds(5)); if self.note == note { self.note = nil } }
-  }
 
   /// The lens leaves out every card the view has: said, with the way back.
   @ViewBuilder private var lensLeavesAllOut: some View {
@@ -940,6 +933,28 @@ struct WorkspaceScreen: View {
     Button("Delete this view", systemImage: "trash", role: .destructive) { if let added { deleteView(added) } }
       .disabled(!editing || added == nil || changes.waiting > 0)
       .accessibilityIdentifier("Delete this view")
+    // The web's "Notation" beside the tabs (J89, J117): its groups folded while the workspace
+    // uses none of their language, open once it does.
+    // A submenu takes no `.disabled`: while it may not change, an item that says it, disabled.
+    if let notations, !editing || changes.waiting > 0 {
+      Button(Self.notationTitle(notations), systemImage: "pencil.and.ruler") {}
+        .disabled(true)
+        .accessibilityIdentifier("Notation")
+    } else if let notations {
+      Menu {
+        ForEach(notations.choices, id: \.self) { notationChoice($0) }
+        ForEach(notations.groups, id: \.title) { group in
+          if group.used {
+            Section(group.title) { ForEach(group.choices, id: \.self) { notationChoice($0) } }
+          } else {
+            Menu(group.title) { ForEach(group.choices, id: \.self) { notationChoice($0) } }
+          }
+        }
+      } label: {
+        Label(Self.notationTitle(notations), systemImage: "pencil.and.ruler")
+      }
+      .accessibilityIdentifier("Notation")
+    }
     // What the view leaves off (J94), each shown again where the diagram puts it.
     if let left = shownView?.leftOff, !left.isEmpty {
       Section("Left off this view") {
@@ -951,6 +966,22 @@ struct WorkspaceScreen: View {
         }
       }
     }
+  }
+
+  /// A notation of the menu, ticked where it is the view's (none: no notation of its own).
+  private func notationChoice(_ choice: Session.NotationMenu.Choice) -> some View {
+    Toggle(choice.label, isOn: Binding(get: { choice.picked }, set: { on in
+      if on { change("set_view_notation", ["notation": choice.notation ?? "none"], words: true) }
+    }))
+  }
+
+  /// "Notation", as the web's button says it: the view's own, or the one taken on from around it.
+  static func notationTitle(_ menu: Session.NotationMenu) -> String {
+    let all = menu.choices + menu.groups.flatMap(\.choices)
+    let label = { (notation: String) in all.first { $0.notation == notation }?.label ?? notation }
+    if let own = menu.own { return "Notation: \(label(own))" }
+    if let drawnIn = menu.drawnIn { return "Notation: \(label(drawnIn)), taken on from around it" }
+    return "Notation"
   }
 
   /// Another tool's diagram brought onto the view open as one change (`import_diagram`, J162);
@@ -2881,6 +2912,30 @@ struct ImportForm: View {
       }
     }
     .presentationDetents([.large])
+  }
+}
+
+/// What the last change did, for five seconds. It goes by itself: the screen's state stays as it
+/// is, as a change of it makes the bar's menus anew, which closed a submenu open on the iPhone.
+struct NoteChip: View {
+  let note: WorkspaceScreen.Note
+  /// Clear of a flow's steps beside the canvas, which lie over it otherwise.
+  let trailing: CGFloat
+  /// The note whose five seconds are over.
+  @State private var over: WorkspaceScreen.Note?
+
+  var body: some View {
+    if over != note {
+      Text(note.words)
+        .font(.callout)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+        .padding(.top, 12)
+        .padding(.trailing, trailing)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .accessibilityIdentifier("change")
+        .task(id: note) { try? await Task.sleep(for: .seconds(5)); over = note }
+    }
   }
 }
 

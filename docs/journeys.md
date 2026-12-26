@@ -4225,7 +4225,7 @@ diagrams.
 
 ## J117 UML only where it is in use
 
-Test: `apps/web/e2e/j117-uml-only-where-used.spec.ts`
+Test: `apps/web/e2e/j117-uml-only-where-used.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/NotationJourney.swift`
 
 1. Open the app and press "Notation" beside the view tabs; look at its choices, then press "UML…".
 2. Pick "C4 diagram", add the person "Customer" and the software system "Shop", connect them

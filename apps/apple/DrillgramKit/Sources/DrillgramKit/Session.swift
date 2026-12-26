@@ -346,6 +346,39 @@ public actor Session {
     return (said["changed"] as? Bool ?? false, try shown())
   }
 
+  /// What "Notation" offers on the open view (J89, J117), in the web's words (`session_editor`'s
+  /// `notations`, the web's `notationMenu`): any shapes or as around it, and C4, then UML's and
+  /// SysML's in groups, `used` where the workspace has the language. None on a flow or a sequence.
+  public struct NotationMenu: Decodable, Sendable, Equatable {
+    public struct Choice: Decodable, Sendable, Equatable, Hashable {
+      /// None: no notation of the view's own.
+      public let notation: String?
+      public let label: String
+      public let picked: Bool
+    }
+    public struct Group: Decodable, Sendable, Equatable {
+      public let title: String
+      public let used: Bool
+      public let choices: [Choice]
+    }
+    /// The view's own notation, and the one it is drawn in (its own, or taken on from around it).
+    public let own: String?
+    public let drawnIn: String?
+    public let choices: [Choice]
+    public let groups: [Group]
+  }
+
+  public func notations() throws -> NotationMenu? {
+    let answer = try editor("notations")
+    if String(decoding: answer, as: UTF8.self) == "null" { return nil }
+    return try JSONDecoder().decode(NotationMenu.self, from: answer)
+  }
+
+  /// The open view's notation picked (`set_view_notation`); nil: none of its own.
+  public func setNotation(_ notation: String?) throws -> Shown {
+    try change("set_view_notation", Arguments(["notation": notation ?? "none"])).shown
+  }
+
   /// What a native editor asks of the session beside its canvas, or does on it, that is no tool
   /// of the agent's (`session_editor`, the web's menus and panels): its answer as written. A
   /// refusal is `CoreError.refused` in the core's words.

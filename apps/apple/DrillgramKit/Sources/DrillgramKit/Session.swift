@@ -301,6 +301,15 @@ public actor Session {
     return Imported(report: (try? JSONDecoder().decode(Said.self, from: answer))?.report, shown: shown)
   }
 
+  /// SysML v2 text brought onto the open view as one change (`import_sysml`, J141); the report is
+  /// the lines its headers name in vain, in the core's words, one a line, where there are any.
+  public func importSysml(text: String) throws -> Imported {
+    let (answer, shown) = try change("import_sysml", Arguments(["text": text]))
+    struct Said: Decodable { let left_out: [String]? }
+    let lines = (try? JSONDecoder().decode(Said.self, from: answer))?.left_out ?? []
+    return Imported(report: lines.isEmpty ? nil : lines.joined(separator: "\n"), shown: shown)
+  }
+
   /// A change of the history (J31): its place, counted from 1, its words, its time as the log
   /// has it, and who made it where the log says.
   public struct Change: Decodable, Sendable, Equatable, Identifiable {

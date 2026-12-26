@@ -5121,7 +5121,7 @@ SysML.
 
 ## J141 SysML v2 text imported
 
-Test: `apps/web/e2e/j141-sysml-import.spec.ts`
+Test: `apps/web/e2e/j141-sysml-import.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/SysmlImportJourney.swift`
 
 1. Open the app. Under File, "Import", "SysML v2", open a `.sysml` file that does not read (line 3
    has no type after its colon) and press "Import diagram".

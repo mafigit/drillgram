@@ -911,13 +911,14 @@ struct WorkspaceScreen: View {
     importProblem = nil
     ask(failing: { said($0) }, keep: true, {
       do {
-        let imported = try await session.importDiagram(format.id, text: text)
+        let imported = format.isSysml ? try await session.importSysml(text: text) : try await session.importDiagram(format.id, text: text)
         importing = nil
         if let report = imported.report { importReport = ImportReport(from: format.name, text: report) }
         if let sentence = try await session.said(at: imported.shown.place.cursor) { say(sentence) }
         return (session, imported.shown, nil)
       } catch CoreError.refused(let words) {
-        importProblem = words
+        // SysML v2's words say where the text does not read; the web adds what to do (J141).
+        importProblem = format.isSysml ? "\(words) Nothing was imported: mend the text and import it again." : words
         return (session, try await session.shown(), nil)
       }
     }, done: { importWorking = false })
@@ -2694,7 +2695,13 @@ struct ImportFormat: Identifiable, Hashable {
     ImportFormat(id: "drawio", name: "draw.io", hint: "A diagram, or copied shapes", example: "<mxfile>\n  <diagram name=\"Page-1\">…</diagram>\n</mxfile>"),
     ImportFormat(id: "xmi", name: "XMI", hint: "UML from Cameo, Papyrus or EA",
                  example: "<?xml version=\"1.0\"?>\n<xmi:XMI xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmlns:uml=\"http://www.omg.org/spec/UML/20161101\">\n  <uml:Model xmi:id=\"m\" name=\"Shop\">…</uml:Model>\n</xmi:XMI>"),
+    // J141: chosen on purpose, last; packages become folders, with what is in them inside.
+    ImportFormat(id: "sysml", name: "SysML v2", hint: "Packages, parts, ports and attributes",
+                 example: "package Vehicles {\n    part def Vehicle {\n        attribute mass : Real;\n        part engine : Engine;\n    }\n    part def Engine;\n}"),
   ]
+
+  /// SysML v2 (J141): read by the core's `import_sysml`, imported as a model.
+  var isSysml: Bool { id == "sysml" }
 }
 
 extension ImportFormat {
@@ -2757,7 +2764,7 @@ struct ImportForm: View {
           if working {
             ProgressView().accessibilityLabel("Importing")
           } else {
-            Button("Import diagram") { run(text) }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(format.isSysml ? "Import model" : "Import diagram") { run(text) }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           }
         }
       }

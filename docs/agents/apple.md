@@ -284,8 +284,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   (`Session.importDiagram`), said in the history's words. Where the core reports what came and
   what was left out, "Imported from draw.io" says it; what is no such diagram is said at the field
   in the core's words, and the form stays. The journeys give the file by its path
-  (`DRILLGRAM_IMPORT_FILE`). Not yet: SysML v2 (`import_sysml`, its own form of files), Miro,
-  examples and other workspaces, and a `.drawio.png` (bytes, not text).
+  (`DRILLGRAM_IMPORT_FILE`). SysML v2 (J141) comes last, read by `import_sysml`
+  (`Session.importSysml`) with "Import model": the lines whose names find nothing are said after it
+  ("Imported from SysML v2"), a text that does not read at the field with its line and column and
+  the web's "Nothing was imported: mend the text and import it again." Not yet: SysML v2 of several
+  files or a folder (J150), the plain words for a text that starts no SysML (J175: the web decides
+  that in TypeScript, `isSysmlText`, the core does not say it), SysML or PlantUML pasted under
+  another format, Miro, examples and other workspaces, and a `.drawio.png` (bytes, not text).
 - Views (the web's J51, J94), under "View" while editing: "New view…" asks a title and "Start
   with the cards of this view" (on, as the web has it) and opens the view at once (`create_view`);
   an added view is renamed ("Rename this view…", `rename_view`) and deleted at once, said with

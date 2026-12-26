@@ -134,11 +134,26 @@ import XCTest
 
   /// A toggle turned by its switch: a tap on the middle of its row lands on its words.
   /// The switch's value is read until it is another: on a slow machine it changes after the tap.
+  /// On GitHub's Macs a tap now and then reached the switch and its own recognisers let it go: the
+  /// touches report shows the tap on the UISwitch and none of its long presses, which a tap that
+  /// turns it always shows (2026-12-26, 40 of 40 on iOS 26.5 here). Only then is it tapped again,
+  /// three taps at most, each said in the log; one its long press took and nothing turned stays red.
   func flip(_ toggle: XCUIElement) {
-    let before = toggle.value as? String
-    toggle.switches.firstMatch.tap()
-    let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { toggle.value as? String != before } }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [turned], timeout: Journey.patience), .completed, "\(toggle.label) turned")
+    for tap in 1...3 {
+      let before = toggle.value as? String
+      toggle.switches.firstMatch.tap()
+      let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { toggle.value as? String != before } }, object: nil)
+      if XCTWaiter().wait(for: [turned], timeout: Journey.patience) == .completed { return }
+      let touches = app.descendants(matching: .any)["touches report"].label
+      // The last touch that began on a switch, and what took it.
+      let last = touches.range(of: "began", options: .backwards).map { String(touches[$0.lowerBound...]) } ?? ""
+      let letGo = last.contains("control UISwitch") && !last.contains("UILongPressGestureRecognizer")
+      guard tap < 3, letGo else {
+        XCTFail("\(toggle.label) turned; touches: \(last)")
+        return
+      }
+      XCTContext.runActivity(named: "Tap \(tap) reached the switch and its recognisers let it go (\(last)): tapped again") { _ in }
+    }
   }
 
   func keep(_ name: String) {

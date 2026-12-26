@@ -604,6 +604,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   not only with the key. Held so, XCUITest returns some seconds after the key, past the status's
   few seconds: MoveJourney reads the move's words from its undo. Not seen to fail here on iOS 26.5
   or 27.2 (Xcode 27.3) either way, so only GitHub's next run tells whether it mends it there.
+  It did not: held so too, ⌘K came as a bare "k" now and then. So a key is pressed again only where
+  the keys report shows it at the canvas without its modifier, three presses at most, each said in
+  the log (`press(_:holding:writes:in:until:)`); one that came with it and did nothing stays red.
 - Every journey launches with `-DrillgramTouchesReport` (a debug build alone reads it): an element,
   "touches report", says each touch that reached a window, its phases (began, ended, CANCELLED)
   and when, the view it hit and the control round it, and the recognisers that fired on it
@@ -613,7 +616,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   app as one (CanvasJourney's drag after the pinches: no pan began on GitHub, 27 moves and a pan
   here). "Hide sticky notes" on GitHub: the tap reached the UISwitch 3 s after its sheet came, its
   own recognisers took it and the value stayed; a tap that turns it shows its two long presses
-  after those, the failed one none. In UIKit, not seen here (iOS 26.5, three runs).
+  after those, the failed one none. In UIKit, not seen here (iOS 26.5, three runs; a tap and a
+  press of 0.1 s turned it 20 of 20 each). It came back on another switch, so LensJourney's `flip`
+  taps again only where the report shows that: the tap on the switch, none of its long presses.
 - Each switch of the simulator's appearance (simctl, `XCUIDevice.shared.appearance`) writes some
   250 MB of its posters' snapshots (`PRBPosterExtensionDataStore`, about 280 pictures of 0.88 MB),
   and nothing takes them away: on the owner's Mac they came to 46 GB in a few days (2026-12-24).

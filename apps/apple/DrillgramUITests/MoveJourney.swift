@@ -137,8 +137,7 @@ import XCTest
     let ad = card("Ad Network")
     ad.tap()
     let was = relative(ad)
-    app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift)
-    let went = moved(ad, from: was)
+    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, writes: "UIKeyInputRightArrow", in: app) { moved(ad, from: was) }
     if !went { attachKeys(app, "⇧→, the card stayed") }
     XCTAssertTrue(went, "⇧→ moved the card")
     XCTAssertGreaterThan(relative(ad).minX, was.minX)
@@ -170,8 +169,9 @@ import XCTest
     if !back { attachKeys(app, "the name left") }
     XCTAssertTrue(back, "the name left with Return: the canvas holds the keys")
     let was = relative(ad)
-    app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift)
-    XCTAssertTrue(moved(ad, from: was), "⇧→ after the name was left")
+    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, writes: "UIKeyInputRightArrow", in: app) { moved(ad, from: was) }
+    if !went { attachKeys(app, "⇧→ after the name was left, the card stayed") }
+    XCTAssertTrue(went, "⇧→ after the name was left")
     app.buttons["Lock"].tap()
     app.buttons["Search"].tap()
     XCTAssertTrue(app.textFields["Search"].waitForKeys())

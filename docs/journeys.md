@@ -5491,7 +5491,7 @@ the reply's kind in the package at the end (`metadata DiagramMessage`, `place = 
 
 ## J147 SysML allocations and views
 
-Test: `apps/web/e2e/j147-sysml-allocations-and-views.spec.ts`
+Test: `apps/web/e2e/j147-sysml-allocations-and-views.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/SysmlViewJourney.swift` (filters)
 
 1. Open the app. Import a `.sysml` file (File, Import, SysML v2) with the package "Vehicle": a
    package "Logical" with the part def "LogicalElement" and the parts "torqueGenerator" and

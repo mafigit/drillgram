@@ -290,7 +290,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || commentDraft != nil || threadShown != nil || commentsShown || addingSequence != nil || historyShown || restoring || importing != nil || importReport != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || commentDraft != nil || threadShown != nil || commentsShown || addingSequence != nil || editingSysmlView != nil || historyShown || restoring || importing != nil || importReport != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -349,6 +349,8 @@ struct WorkspaceScreen: View {
   @State private var notations: Session.NotationMenu?
   /// "New sequence diagram…" (J107): its form is up, for UML's or SysML's.
   @State private var addingSequence: SequenceAsk?
+  /// "SysML view…" (J147): the form of the SysML view open is up.
+  @State private var editingSysmlView: SysmlViewAsk?
   /// Comments (J17): the next tap places one; its form; the open view's, as the core gives them,
   /// asked again after each; a thread opened; "Comments" under More; the name they go out under.
   @State private var commenting = false
@@ -499,6 +501,16 @@ struct WorkspaceScreen: View {
           case .open(let id): commentsShown = false; threadShown = ThreadShown(id: id)
           case .reopen(let id): postComment(.reopened(thread: id))
           case .delete(let id): postComment(.deleted(thread: id))
+          }
+        }
+      }
+      // A SysML view's filters and viewpoints (J147): saved by the core, a refusal said at its field.
+      .sheet(item: $editingSysmlView) { asked in
+        SysmlViewForm(filters: asked.filters, viewpoints: asked.viewpoints) { saved, answer in
+          guard let saved else { editingSysmlView = nil; return }
+          saveSysmlView(asked.view, saved) { why in
+            answer(why)
+            if why == nil { editingSysmlView = nil }
           }
         }
       }
@@ -783,6 +795,23 @@ struct WorkspaceScreen: View {
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
     .padding(.top, 12)
     .frame(maxWidth: .infinity, alignment: .top)
+  }
+
+  /// A SysML view's filters and viewpoints saved through the core, said in the history's words;
+  /// `then`: nil once saved, else why not, for the form to say.
+  private func saveSysmlView(_ view: String, _ saved: SysmlViewForm.Saved, then: @escaping (String?) -> Void) {
+    guard let session, editing else { return }
+    ask(failing: { said($0) }, keep: true) {
+      do {
+        let now = try await session.saveSysmlView(view, filters: saved.filters, viewpoints: saved.viewpoints)
+        then(nil)
+        if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+        return (session, now, nil)
+      } catch CoreError.refused(let words) {
+        then(words)
+        return (session, try await session.shown(), nil)
+      }
+    }
   }
 
   /// "Add step…": what the core offers to go along, then its form.
@@ -1128,6 +1157,14 @@ struct WorkspaceScreen: View {
         Label(Self.notationTitle(notations), systemImage: "pencil.and.ruler")
       }
       .accessibilityIdentifier("Notation")
+    }
+    // A SysML view's own (J147): its filters and viewpoints, in its form.
+    if let view = shownView, let sysml = view.sysml {
+      Button("SysML view\u{2026}", systemImage: "line.3.horizontal.decrease.circle") {
+        editingSysmlView = SysmlViewAsk(view: view.id, filters: sysml.filters ?? [], viewpoints: sysml.viewpoints ?? [])
+      }
+      .disabled(!editing || changes.waiting > 0)
+      .accessibilityIdentifier("SysML view\u{2026}")
     }
     // What the view leaves off (J94), each shown again where the diagram puts it.
     if let left = shownView?.leftOff, !left.isEmpty {
@@ -3237,6 +3274,88 @@ struct StepForm: View {
       .onAppear { writing = true }
     }
     .presentationDetents([.medium])
+  }
+}
+
+/// A SysML view to edit (J147): its filters and viewpoints as they are.
+struct SysmlViewAsk: Identifiable {
+  let id = UUID()
+  let view: String
+  let filters: [String]
+  let viewpoints: [String]
+}
+
+/// "SysML view" (the web's SysmlViewForm.vue, J147): its filters and viewpoints, one a line; what
+/// does not read is said at its field in the core's words, and the form stays.
+struct SysmlViewForm: View {
+  struct Saved { let filters: [String]; let viewpoints: [String] }
+  let done: (Saved?, @escaping (String?) -> Void) -> Void
+  @State private var filters: String
+  @State private var viewpoints: String
+  @State private var problem: String?
+  @State private var working = false
+
+  init(filters: [String], viewpoints: [String], done: @escaping (Saved?, @escaping (String?) -> Void) -> Void) {
+    self.done = done
+    _filters = State(initialValue: filters.joined(separator: "\n"))
+    _viewpoints = State(initialValue: viewpoints.joined(separator: "\n"))
+  }
+
+  private static func lines(_ text: String) -> [String] {
+    text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+  }
+
+  /// The core's words name what does not read: a viewpoint's are said under the viewpoints.
+  private var aboutViewpoints: Bool { problem?.localizedCaseInsensitiveContains("viewpoint") == true }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField("Filters", text: $filters, prompt: Text("@Safety and (as Safety).isMandatory"), axis: .vertical)
+            .font(.system(.body, design: .monospaced))
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .onChange(of: filters) { problem = nil }
+            .accessibilityIdentifier("Filters")
+        } header: {
+          Text("Filters")
+        } footer: {
+          if let problem, !aboutViewpoints { Text(problem).foregroundStyle(.red).accessibilityIdentifier("filters problem") }
+        }
+        Section {
+          TextField("Viewpoints", text: $viewpoints, prompt: Text("satisfy requirement safety : SafetyConcern;"), axis: .vertical)
+            .font(.system(.body, design: .monospaced))
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .onChange(of: viewpoints) { problem = nil }
+            .accessibilityIdentifier("Viewpoints")
+        } header: {
+          Text("Viewpoints")
+        } footer: {
+          if let problem, aboutViewpoints { Text(problem).foregroundStyle(.red).accessibilityIdentifier("viewpoints problem") }
+        }
+      }
+      .navigationTitle("SysML view")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) { _ in } } }
+        ToolbarItem(placement: .confirmationAction) {
+          if working {
+            ProgressView().accessibilityLabel("Saving the view")
+          } else {
+            Button("Save the view") {
+              working = true
+              done(Saved(filters: Self.lines(filters), viewpoints: Self.lines(viewpoints))) { why in
+                working = false
+                problem = why
+              }
+            }
+          }
+        }
+      }
+    }
+    .presentationDetents([.medium, .large])
   }
 }
 

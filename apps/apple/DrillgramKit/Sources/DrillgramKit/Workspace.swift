@@ -142,7 +142,15 @@ public struct Workspace: Equatable, Sendable {
       return groups.filter { !within.contains($0.id) }
     }
 
-    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections, groups, attached, leftOff }
+    /// A SysML view's own (J147): its filters and viewpoints, as written after `filter` and in its body.
+    public struct Sysml: Decodable, Sendable, Equatable {
+      public let filters: [String]?
+      public let viewpoints: [String]?
+    }
+    /// None on a view that is no SysML view.
+    public let sysml: Sysml?
+
+    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections, groups, attached, leftOff, sysml }
     struct XY: Decodable { let x: CGFloat; let y: CGFloat }
     struct WH: Decodable { let width: CGFloat; let height: CGFloat }
 
@@ -157,6 +165,7 @@ public struct Workspace: Equatable, Sendable {
       groups = (try? c.decodeIfPresent([Group].self, forKey: .groups)) ?? []
       attached = (try? c.decodeIfPresent([String: String].self, forKey: .attached)) ?? [:]
       leftOff = (try? c.decodeIfPresent([String].self, forKey: .leftOff)) ?? []
+      sysml = try? c.decodeIfPresent(Sysml.self, forKey: .sysml)
     }
   }
 }

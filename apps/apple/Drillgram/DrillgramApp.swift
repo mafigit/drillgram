@@ -277,7 +277,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || historyShown || restoring || importing != nil || importReport != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || historyShown || restoring || importing != nil || importReport != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -338,6 +338,8 @@ struct WorkspaceScreen: View {
   @State private var addingFlow = false
   /// The step of the flow open being changed in its form (J13).
   @State private var changingStep: Session.Step?
+  /// "Add step…" (J13): what it offers to go along, the core's, while its form is up.
+  @State private var addingStep: Session.StepOffers?
   /// The added view whose new title is asked.
   @State private var renamingView: String?
   @State private var viewTitle = ""
@@ -438,6 +440,13 @@ struct WorkspaceScreen: View {
           if let asked {
             change("edit_flow_step", ["step_id": step.id, "text": asked.text, "technology": asked.technology, "reverse": asked.reverse], words: true)
           }
+        }
+      }
+      // The web's "Add step" (J13): along a connection, its text, technology and way.
+      .sheet(item: $addingStep) { offers in
+        AddStepForm(offers: offers) { asked in
+          addingStep = nil
+          if let asked { addStep(asked) }
         }
       }
       // The web's import (J162): the text or a file, read by the core; what it is not said at the field.
@@ -638,6 +647,22 @@ struct WorkspaceScreen: View {
   }
 
   /// While editing and no change is under way: what changes a step of the flow open (J13).
+  /// "Add step…": what the core offers to go along, then its form.
+  private func offerSteps() {
+    guard let session else { return }
+    Task {
+      do { addingStep = try await session.stepOffers() } catch { failed = "Add step did not open: \(said(error))" }
+    }
+  }
+
+  /// A step added along the connection chosen, last (`add_flow_step`), said in the history's words.
+  private func addStep(_ asked: AddStepForm.Asked) {
+    var given: [String: Any] = ["relationship_id": asked.along, "text": asked.text]
+    if !asked.technology.isEmpty { given["technology"] = asked.technology }
+    if asked.reverse { given["reverse"] = true }
+    change("add_flow_step", given, words: true)
+  }
+
   private var stepsChangeable: ((Session.Step, StepChange) -> Void)? {
     guard editing, changes.waiting == 0 else { return nil }
     return { step, how in changeStep(step, how) }
@@ -647,7 +672,7 @@ struct WorkspaceScreen: View {
   @ViewBuilder private var flowPanel: some View {
     if let shown, shown.kinds[view] == "flow" {
       FlowPanel(steps: shown.flows[view] ?? [], names: names, compact: compact, playing: $playing,
-                changing: stepsChangeable)
+                changing: stepsChangeable, adding: stepsChangeable == nil ? nil : { offerSteps() })
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
         .onDisappear { panel = nil }
     }
@@ -2081,6 +2106,8 @@ struct FlowPanel: View {
   @Binding var playing: Int?
   /// While editing: a step changed, moved or deleted (J13); nil while locked or a change is under way.
   var changing: ((Session.Step, StepChange) -> Void)?
+  /// "Add step…" under the steps, where they may change and the flow is not played.
+  var adding: (() -> Void)?
   @State private var folded = false
 
   var body: some View {
@@ -2166,6 +2193,11 @@ struct FlowPanel: View {
             }
           }
           .frame(maxHeight: compact ? 120 : 260)
+        }
+        if let adding, playing == nil {
+          Button("Add step\u{2026}", systemImage: "plus", action: adding)
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("Add step\u{2026}")
         }
       }
     }
@@ -3026,6 +3058,83 @@ struct StepForm: View {
       .onAppear { writing = true }
     }
     .presentationDetents([.medium])
+  }
+}
+
+/// "Add step" (the web's FlowSteps.vue, J13): the connection it goes along, from those offered and,
+/// for a word typed, those elsewhere in the model; "Reply: the other way", its text and technology.
+struct AddStepForm: View {
+  struct Asked { let along: String; let text: String; let technology: String; let reverse: Bool }
+  let offers: Session.StepOffers
+  let done: (Asked?) -> Void
+  @State private var query = ""
+  @State private var along: String?
+  @State private var reverse = false
+  @State private var text = ""
+  @State private var technology = ""
+  private var trimmed: String { text.trimmingCharacters(in: .whitespaces) }
+
+  private func found(_ all: [Session.StepOffers.Offer]) -> [Session.StepOffers.Offer] {
+    let word = query.trimmingCharacters(in: .whitespaces)
+    return word.isEmpty ? all : all.filter { $0.says.localizedCaseInsensitiveContains(word) }
+  }
+
+  private func add() {
+    if let along, !trimmed.isEmpty { done(Asked(along: along, text: trimmed, technology: technology.trimmingCharacters(in: .whitespaces), reverse: reverse)) }
+  }
+
+  private func row(_ offer: Session.StepOffers.Offer) -> some View {
+    Button { along = offer.id } label: {
+      HStack {
+        Text(offer.says).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
+        if along == offer.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
+      }
+    }
+    .accessibilityLabel(offer.says)
+    .accessibilityAddTraits(along == offer.id ? .isSelected : [])
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        if offers.along.isEmpty && offers.elsewhere.isEmpty {
+          Text("Nothing to go along yet: connect two boxes on a diagram of this box, then add the step here.")
+            .foregroundStyle(.secondary)
+        } else {
+          Section("Along") {
+            TextField("Find a connection", text: $query)
+              .autocorrectionDisabled()
+              .textInputAutocapitalization(.never)
+              .accessibilityIdentifier("Find a connection")
+            ForEach(found(offers.along)) { row($0) }
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty && found(offers.along).isEmpty && found(offers.elsewhere).isEmpty {
+              Text("No connection found.").foregroundStyle(.secondary)
+            }
+          }
+          // Reachable only for a word, as on the web.
+          if !query.trimmingCharacters(in: .whitespaces).isEmpty, !found(offers.elsewhere).isEmpty {
+            Section("Elsewhere in the model") { ForEach(found(offers.elsewhere)) { row($0) } }
+          }
+          Section {
+            Toggle("Reply: the other way", isOn: $reverse)
+            TextField("Step text", text: $text, prompt: Text("What happens: Submits the cart"))
+              .submitLabel(.done)
+              .onSubmit(add)
+              .accessibilityIdentifier("Step text")
+            TextField("Step technology", text: $technology, prompt: Text("Technology: HTTPS"))
+              .onSubmit(add)
+              .accessibilityIdentifier("Step technology")
+          }
+        }
+      }
+      .navigationTitle("Add step")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) { Button("Add step", action: add).disabled(along == nil || trimmed.isEmpty) }
+      }
+    }
+    .presentationDetents([.large])
   }
 }
 

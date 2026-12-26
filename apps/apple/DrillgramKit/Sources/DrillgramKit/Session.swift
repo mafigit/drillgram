@@ -379,6 +379,32 @@ public actor Session {
     try change("set_view_notation", Arguments(["notation": notation ?? "none"])).shown
   }
 
+  /// What "Add step" offers on the open flow (J13), in the web's words (`session_editor`'s `steps`,
+  /// the web's `stepOffers`): the connections it goes along, and the rest it can go along, which the
+  /// web finds only by a word. Each by its id and what it says ("Checkout to Basket: Reads [RESP]").
+  public struct StepOffers: Decodable, Sendable, Equatable, Identifiable {
+    public struct Offer: Decodable, Sendable, Equatable, Hashable, Identifiable {
+      public let id: String
+      public let says: String
+    }
+    public let along: [Offer]
+    public let elsewhere: [Offer]
+    /// What is offered, as one: a form of it is up while it is.
+    public var id: [String] { along.map(\.id) + ["|"] + elsewhere.map(\.id) }
+  }
+
+  public func stepOffers() throws -> StepOffers {
+    try JSONDecoder().decode(StepOffers.self, from: try editor("steps"))
+  }
+
+  /// A step added to the open flow along a connection (`add_flow_step`), last.
+  public func addStep(along connection: String, text: String, technology: String?, reverse: Bool) throws -> Shown {
+    var given: [String: Any] = ["relationship_id": connection, "text": text]
+    if let technology, !technology.trimmingCharacters(in: .whitespaces).isEmpty { given["technology"] = technology }
+    if reverse { given["reverse"] = true }
+    return try change("add_flow_step", Arguments(given)).shown
+  }
+
   /// What a native editor asks of the session beside its canvas, or does on it, that is no tool
   /// of the agent's (`session_editor`, the web's menus and panels): its answer as written. A
   /// refusal is `CoreError.refused` in the core's words.

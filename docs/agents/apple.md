@@ -219,9 +219,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   step in the list has the web's buttons: "Edit step 3" (its text, technology and "Reply: the
   other way", `edit_flow_step`), "Move step 3 up" and "down" (`move_flow_step`) and "Delete step
   3" (`delete_flow_step`); each is said in the history's words, clear of the steps beside the
-  canvas, and one undo brings it back. A step
-  is not added yet: no tool of the core says which connections a step is offered along (the web's
-  `flowAtHand` and `flowSteppable`, in TypeScript).
+  canvas, and one undo brings it back. "Add step…" under the steps opens the web's form: the
+  connections it goes along (`session_editor`'s `steps`, `Session.stepOffers`), those elsewhere in
+  the model only for a word typed in "Find a connection", "Reply: the other way", its text and
+  technology; added last (`add_flow_step`). Not yet: a step picked by drawing from card to card.
   A fit keeps the cards clear of the panel (`CanvasView.panel`: the largest part of the canvas
   beside it), as the web fits a flow beside its list of steps.
 - Read through as a user (`ReadThroughJourney`, 2026-12-22): Apple's accessibility audit

@@ -277,7 +277,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || historyShown || importing != nil || importReport != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || historyShown || restoring || importing != nil || importReport != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -330,6 +330,8 @@ struct WorkspaceScreen: View {
   @State private var changesRead: [Session.Change] = []
   /// The past viewed (J149): a change picked in the history; nothing changes until "Back to now".
   @State private var viewingPast = false
+  /// "Restore this version" (J149) asks first.
+  @State private var restoring = false
   /// "New flow…" (J13): its form is up.
   @State private var addingFlow = false
   /// The step of the flow open being changed in its form (J13).
@@ -441,6 +443,14 @@ struct WorkspaceScreen: View {
         Button("Close", role: .cancel) {}
       } message: { report in
         Text(report.text)
+      }
+      // "Restore this version" (J149), in the web's words: what goes, and for good.
+      .alert("Restore this version?", isPresented: $restoring, presenting: shown?.place) { _ in
+        Button("Cancel", role: .cancel) {}
+        Button("Restore", role: .destructive) { restoreVersion() }
+      } message: { place in
+        let later = place.length - place.cursor
+        Text("The diagram goes back to change \(place.cursor), and the \(later == 1 ? "later change goes" : "\(later) later changes go") from the history for good.")
       }
       // The history (J31): every change in its words, the timeline, and a change picked viewed.
       .sheet(isPresented: $historyShown) {
@@ -577,16 +587,24 @@ struct WorkspaceScreen: View {
   /// Viewing the past (J149): which change, its time, and the way back to now.
   private func pastBar(_ place: Session.Place) -> some View {
     let at = place.cursor > 0 ? changesRead.first { $0.position == place.cursor }?.at : nil
-    return HStack(spacing: 12) {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(place.cursor == 0 ? "Start of the history" : "Viewing change \(place.cursor) of \(place.length)")
-          .font(.callout.weight(.medium))
-          .accessibilityIdentifier("past")
-        if let time = at.flatMap(HistoryPanel.time) { Text(time).font(.caption).foregroundStyle(.secondary) }
-      }
+    let words = VStack(alignment: .leading, spacing: 2) {
+      Text(place.cursor == 0 ? "Start of the history" : "Viewing change \(place.cursor) of \(place.length)")
+        .font(.callout.weight(.medium))
+        .accessibilityIdentifier("past")
+      if let time = at.flatMap(HistoryPanel.time) { Text(time).font(.caption).foregroundStyle(.secondary) }
+    }
+    let buttons = Group {
       Button("Back to now") { lookBack(place.length) }
         .buttonStyle(.borderedProminent)
         .disabled(changes.waiting > 0)
+      Button("Restore this version") { restoring = true }
+        .buttonStyle(.bordered)
+        .disabled(!unlocked || changes.waiting > 0)
+    }
+    // The buttons under the words where they do not fit beside them (the phone).
+    return ViewThatFits(in: .horizontal) {
+      HStack(spacing: 12) { words; buttons }
+      VStack(alignment: .leading, spacing: 8) { words; HStack(spacing: 12) { buttons } }
     }
     .padding(.horizontal, 14).padding(.vertical, 10)
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -964,6 +982,18 @@ struct WorkspaceScreen: View {
 
   /// A place of the history gone to (J31, J149): before now the past is viewed, and nothing
   /// changes until "Back to now"; now, the editor edits again.
+  /// "Restore this version" (J149): what comes after the change viewed goes from the history for
+  /// good (`Session.restore`), and the past is now.
+  private func restoreVersion() {
+    guard let session, unlocked, viewingPast else { return }
+    ask(failing: { said($0) }, keep: true) {
+      let restored = try await session.restore()
+      viewingPast = false
+      await readHistory()
+      return (session, restored.shown, nil)
+    }
+  }
+
   private func lookBack(_ position: Int) {
     guard let session else { return }
     ask(failing: { said($0) }, keep: true) {

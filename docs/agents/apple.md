@@ -279,8 +279,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   now the past is viewed: a bar over the canvas says "Viewing change 2 of 4" ("Start of the
   history" at 0) with "Back to now", and nothing changes (`editing` is unlocked and not the past
   viewed); Undo and Redo step on as ever, and now reached ends it. After an undo the history says
-  "A change now drops the later change.": an undo is no look back. "Restore this version" is not
-  offered yet: the core's restore is on a history (`history_do`), not on a session.
+  "A change now drops the later change.": an undo is no look back. The history opens with its
+  current change in sight, as the web's keeps it. "Restore this version" on the bar asks first in
+  the web's words, with how many later changes go, and drops them for good (`session_editor`'s
+  `restore`, `Session.restore`); disabled while locked.
 - Imports (the web's J182, ImportMenu.vue): "Import" under "More" while editing offers the formats
   the core reads (`import_diagram`: Mermaid, D2, PlantUML, Docker Compose, Excalidraw, draw.io,
   XMI) in the web's groups; the form takes the diagram typed or pasted, or a file opened into the

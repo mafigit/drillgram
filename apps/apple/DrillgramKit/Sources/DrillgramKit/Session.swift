@@ -338,6 +338,27 @@ public actor Session {
     return try shown()
   }
 
+  /// "Restore this version" (J149): what comes after the change viewed goes from the history for
+  /// good (`session_editor`'s `restore`); nothing at the last change, nor while locked. Whether
+  /// anything went, and what stands around the view then.
+  public func restore() throws -> (changed: Bool, shown: Shown) {
+    let said = try Core.said(try editor("restore"))
+    return (said["changed"] as? Bool ?? false, try shown())
+  }
+
+  /// What a native editor asks of the session beside its canvas, or does on it, that is no tool
+  /// of the agent's (`session_editor`, the web's menus and panels): its answer as written. A
+  /// refusal is `CoreError.refused` in the core's words.
+  func editor(_ request: String, _ more: [(String, Data)] = []) throws -> Data {
+    let answer = Core.ask("session_editor", Core.object([it, ("do", Core.text(request))] + more))
+    if let said = try? Core.said(answer) {
+      if let words = said["refused"] as? String { throw CoreError.refused(words) }
+      if let why = said["unported"] as? String { throw CoreError.unported(why) }
+      if said["error"] != nil { throw CoreError(said) }
+    }
+    return answer
+  }
+
   /// The history's words for the change at `position`, counted from 1 (`read_history`).
   public func said(at position: Int) throws -> String? {
     struct Entry: Decodable { let position: Int; let text: String }

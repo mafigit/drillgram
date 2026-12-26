@@ -35,7 +35,10 @@ import UniformTypeIdentifiers
   }()
 
   init() {
-    if Self.forgetKept { try? Keeper.forget(Keeper.inThisApp) }
+    if Self.forgetKept {
+      try? Keeper.forget(Keeper.inThisApp)
+      UserDefaults.standard.removeObject(forKey: "DrillgramCommentName")
+    }
     #if DEBUG
     // For the journeys: a file put where the app keeps one in no file, as if it had kept it.
     if let path = ProcessInfo.processInfo.environment["DRILLGRAM_KEPT_FILE"], let planted = try? Data(contentsOf: URL(fileURLWithPath: path)) {
@@ -277,7 +280,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || historyShown || restoring || importing != nil || importReport != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || commentDraft != nil || threadShown != nil || commentsShown || historyShown || restoring || importing != nil || importReport != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -334,6 +337,15 @@ struct WorkspaceScreen: View {
   @State private var restoring = false
   /// What "Notation" offers on the view open (J89, J117), the core's; none on a flow or a sequence.
   @State private var notations: Session.NotationMenu?
+  /// Comments (J17): the next tap places one; its form; the open view's, as the core gives them,
+  /// asked again after each; a thread opened; "Comments" under More; the name they go out under.
+  @State private var commenting = false
+  @State private var commentDraft: CommentDraft?
+  @State private var comments: Session.Comments?
+  @State private var commentsDone = 0
+  @State private var threadShown: ThreadShown?
+  @State private var commentsShown = false
+  @AppStorage("DrillgramCommentName") private var commentName = ""
   /// "New flow…" (J13): its form is up.
   @State private var addingFlow = false
   /// The step of the flow open being changed in its form (J13).
@@ -389,6 +401,9 @@ struct WorkspaceScreen: View {
     .onChange(of: panelUp) { _, up in if !up { keysBack += 1 } }
     .onChange(of: searching) { _, open in if !open { searchText = "" } }
     .onChange(of: findingEnd) { _, open in if !open { endText = "" } }
+    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|\(commentsDone)") {
+      comments = shown == nil ? nil : try? await session?.comments()
+    }
     // Asked again as the view or the history changes: a pick is a change of the history.
     .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)") {
       notations = shown == nil ? nil : try? await session?.notations()
@@ -439,6 +454,33 @@ struct WorkspaceScreen: View {
           changingStep = nil
           if let asked {
             change("edit_flow_step", ["step_id": step.id, "text": asked.text, "technology": asked.technology, "reverse": asked.reverse], words: true)
+          }
+        }
+      }
+      // A comment written where it was placed (J17); the name asked with the first only.
+      .sheet(item: $commentDraft) { draft in
+        CommentForm(askName: commentName.isEmpty) { asked in
+          commentDraft = nil
+          guard let asked else { return }
+          if let name = asked.name { commentName = name }
+          postComment(.started(at: draft.at, card: draft.card, author: author, text: asked.text))
+        }
+      }
+      .sheet(item: $threadShown) { shown in
+        ThreadSheet(thread: comments?.pins.first { $0.id == shown.id }) { said in
+          switch said {
+          case .reply(let text): postComment(.replied(thread: shown.id, author: author, text: text))
+          case .resolve: threadShown = nil; postComment(.resolved(thread: shown.id, author: author))
+          case .delete: threadShown = nil; postComment(.deleted(thread: shown.id))
+          }
+        }
+      }
+      .sheet(isPresented: $commentsShown) {
+        CommentsList(comments: comments) { said in
+          switch said {
+          case .open(let id): commentsShown = false; threadShown = ThreadShown(id: id)
+          case .reopen(let id): postComment(.reopened(thread: id))
+          case .delete(let id): postComment(.deleted(thread: id))
           }
         }
       }
@@ -540,6 +582,7 @@ struct WorkspaceScreen: View {
       if arranging { ProgressView("Arranging").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("Arranging") }
       if let failed { ErrorCard(text: failed, copy: failed == notKept ? { if inApp { saveToFiles() } else { saveCopy() } } : nil) { self.failed = nil } }
       if let from = connecting { connectingCard(from) }
+      if commenting { commentingCard }
       if viewingPast, let place = shown?.place { pastBar(place) }
       if let note { NoteChip(note: note, trailing: !compact && shown?.kinds[view] == "flow" ? panel?.width ?? 0 : 0) }
       lensLeavesAllOut
@@ -562,7 +605,10 @@ struct WorkspaceScreen: View {
         guard editing, let view = shownView, let frame = view.groups.first(where: { $0.id == group }) else { return }
         framing = FrameEdit(group: frame, frames: view.frames(outside: group).map { ($0.id, $0.name) })
       },
-      pin: { note in change("detach_note", ["note_id": note], words: true) }, keysBack: keysBack) { open($0) }
+      pin: { note in change("detach_note", ["note_id": note], words: true) },
+      pins: commentPins, commentPin: { threadShown = ThreadShown(id: $0) },
+      placingComment: commenting ? { at, card in commenting = false; commentDraft = CommentDraft(at: at, card: card) } : nil,
+      keysBack: keysBack) { open($0) }
   }
 
   /// Drawing a line from `from`: what to do, a card found instead, or cancel.
@@ -646,7 +692,65 @@ struct WorkspaceScreen: View {
     }
   }
 
-  /// While editing and no change is under way: what changes a step of the flow open (J13).
+  private var commentButton: some View {
+    Button("Comment", systemImage: commenting ? "bubble.left.fill" : "bubble.left") { commenting.toggle() }
+      .disabled(session == nil)
+      .accessibilityIdentifier("Comment")
+  }
+
+  /// The name comments go out under: the one given, else the core's own word for none.
+  private var author: String { commentName.isEmpty ? "Guest" : commentName }
+
+  /// The open view's comments as pins: the first letter of the author's name, in the hue that goes
+  /// with the name, said as "Comment by Ada: Who owns this?".
+  private var commentPins: [CanvasView.CommentPin] {
+    (comments?.pins ?? []).compactMap { thread in
+      guard let place = thread.place, let first = thread.comments.first else { return nil }
+      return CanvasView.CommentPin(id: thread.id, tip: place.cg, letter: Self.initial(first.author), hue: Self.hue(first.author),
+                                   label: "Comment by \(first.author): \(first.text)")
+    }
+  }
+
+  static func initial(_ name: String) -> String {
+    name.trimmingCharacters(in: .whitespaces).first.map { String($0).localizedUppercase } ?? "?"
+  }
+
+  /// The same hue for a name everywhere, as the web's `pinColour` keeps one colour for it.
+  static func hue(_ name: String) -> Double {
+    var hash: UInt32 = 0
+    for unit in name.unicodeScalars { hash = hash &* 31 &+ unit.value }
+    return Double(hash % 360) / 360
+  }
+
+  /// What a person does to the comments, through the core; kept for the file, as a change is.
+  private func postComment(_ event: Session.CommentEvent) {
+    guard let session else { return }
+    Task {
+      do {
+        if try await session.comment(event) {
+          commentsDone += 1
+          await note(session)
+        }
+      } catch {
+        failed = "The comment was not taken: \(said(error))"
+      }
+    }
+  }
+
+  /// Placing a comment: said, with the way out.
+  private var commentingCard: some View {
+    VStack(spacing: 8) {
+      Text("Tap where the comment goes").multilineTextAlignment(.center)
+      Button("Cancel", role: .cancel) { commenting = false }
+        .buttonStyle(.bordered)
+        .accessibilityIdentifier("Cancel comment")
+    }
+    .padding(14)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    .padding(.top, 12)
+    .frame(maxWidth: .infinity, alignment: .top)
+  }
+
   /// "Add step…": what the core offers to go along, then its form.
   private func offerSteps() {
     guard let session else { return }
@@ -663,6 +767,7 @@ struct WorkspaceScreen: View {
     change("add_flow_step", given, words: true)
   }
 
+  /// While editing and no change is under way: what changes a step of the flow open (J13).
   private var stepsChangeable: ((Session.Step, StepChange) -> Void)? {
     guard editing, changes.waiting == 0 else { return nil }
     return { step, how in changeStep(step, how) }
@@ -828,6 +933,11 @@ struct WorkspaceScreen: View {
         Button("History", systemImage: "clock.arrow.circlepath") { historyShown = true }
           .disabled(session == nil)
           .accessibilityIdentifier("History")
+        if compact { commentButton }
+        // The web's "Comments" (J17): the open ones and the resolved, to reopen.
+        Button("Comments", systemImage: "text.bubble") { commentsShown = true }
+          .disabled(session == nil)
+          .accessibilityIdentifier("Comments")
         Button("Notices", systemImage: "info.circle") { notices = true }
           .accessibilityIdentifier("Notices")
       }
@@ -900,6 +1010,11 @@ struct WorkspaceScreen: View {
             LensPanel(groups: shown.workspace.tags, lens: shown.lens, count: { shown.workspace.boxes(taggedWith: $0) }) { look($0) }
           }
         }
+    }
+    // The web's "Comment" (J17): the next tap places one; a locked workspace takes them too.
+    // Where the bar is compact (the phone) it is under More, as Search is.
+    if !compact {
+      ToolbarItem(placement: .bottomBar) { commentButton }
     }
     ToolbarItem(placement: .bottomBar) {
       Button("Key", systemImage: "list.bullet.rectangle") { keying.toggle() }
@@ -1036,8 +1151,6 @@ struct WorkspaceScreen: View {
     changesRead = (try? await session.history()) ?? changesRead
   }
 
-  /// A place of the history gone to (J31, J149): before now the past is viewed, and nothing
-  /// changes until "Back to now"; now, the editor edits again.
   /// "Restore this version" (J149): what comes after the change viewed goes from the history for
   /// good (`Session.restore`), and the past is now.
   private func restoreVersion() {
@@ -1050,6 +1163,8 @@ struct WorkspaceScreen: View {
     }
   }
 
+  /// A place of the history gone to (J31, J149): before now the past is viewed, and nothing
+  /// changes until "Back to now"; now, the editor edits again.
   private func lookBack(_ position: Int) {
     guard let session else { return }
     ask(failing: { said($0) }, keep: true) {
@@ -2331,6 +2446,10 @@ struct Canvas: UIViewRepresentable {
   var cardsInFrame: ((String) -> [String])? = nil
   var frameForm: ((String) -> Void)? = nil
   var pin: ((String) -> Void)? = nil
+  /// The comments' pins (J17); a pin pressed; where the next tap places a comment, while one is.
+  var pins: [CanvasView.CommentPin] = []
+  var commentPin: ((String) -> Void)? = nil
+  var placingComment: ((CGPoint, String?) -> Void)? = nil
   /// Grown each time a panel over the canvas goes (the search, a popover, a sheet): the canvas takes
   /// the keys again where nothing holds them.
   var keysBack = 0
@@ -2386,6 +2505,9 @@ struct Canvas: UIViewRepresentable {
     view.onFrameForm = frameForm
     view.onPin = pin
     view.onOpen = open
+    view.pins = pins
+    view.onCommentPin = commentPin
+    view.placingComment = placingComment
     if let glide, context.coordinator.glided != glide.count, view.lands(glide) {
       context.coordinator.glided = glide.count
       view.glide(glide)
@@ -3058,6 +3180,160 @@ struct StepForm: View {
       .onAppear { writing = true }
     }
     .presentationDetents([.medium])
+  }
+}
+
+/// A comment being placed (J17): where it goes in the diagram's measures, and the card under it.
+struct CommentDraft: Identifiable {
+  let id = UUID()
+  let at: CGPoint
+  let card: String?
+}
+
+/// A comment's thread opened from its pin.
+struct ThreadShown: Identifiable { let id: String }
+
+/// A new comment (the web's CommentCard.vue, J17): its text, and the name with the first one.
+struct CommentForm: View {
+  struct Asked { let name: String?; let text: String }
+  let askName: Bool
+  let done: (Asked?) -> Void
+  @State private var name = ""
+  @State private var text = ""
+  private var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (!askName || !name.trimmingCharacters(in: .whitespaces).isEmpty) }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        if askName {
+          TextField("Your name", text: $name)
+            .textContentType(.name)
+            .accessibilityIdentifier("Your name")
+        }
+        TextField("Comment", text: $text, prompt: Text("Write a comment"), axis: .vertical)
+          .lineLimit(3...8)
+          .accessibilityIdentifier("Comment")
+      }
+      .navigationTitle("New comment")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Post") { done(Asked(name: askName ? name.trimmingCharacters(in: .whitespaces) : nil, text: text.trimmingCharacters(in: .whitespacesAndNewlines))) }
+            .disabled(!ready)
+        }
+      }
+    }
+    .presentationDetents([.medium])
+  }
+}
+
+/// A pin opened (J17): its comments, each with its author, time and text; a reply; resolve and delete.
+struct ThreadSheet: View {
+  enum Said { case reply(String), resolve, delete }
+  let thread: Session.Comments.Thread?
+  let said: (Said) -> Void
+  @State private var reply = ""
+  @Environment(\.dismiss) private var dismiss
+
+  private func send() {
+    let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    said(.reply(text))
+    reply = ""
+  }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if let thread {
+          Section {
+            ForEach(thread.comments) { comment in
+              VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                  Text(comment.author).font(.subheadline.weight(.semibold))
+                  if let time = HistoryPanel.time(comment.at) { Text(time).font(.caption).foregroundStyle(.secondary) }
+                }
+                Text(comment.text)
+              }
+            }
+          }
+          Section {
+            // Sent with Return too, as the web's field sends with Enter.
+            TextField("Reply", text: $reply)
+              .submitLabel(.send)
+              .onSubmit(send)
+              .accessibilityIdentifier("Reply")
+            Button("Send reply", action: send)
+              .disabled(reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          }
+        }
+      }
+      .navigationTitle("Comment")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        // In sight however long the thread, as the web's card has them at its top.
+        if thread != nil {
+          ToolbarItemGroup(placement: .topBarLeading) {
+            Button("Resolve", systemImage: "checkmark.circle") { said(.resolve) }
+              .accessibilityIdentifier("Resolve")
+            Button("Delete", systemImage: "trash", role: .destructive) { said(.delete) }
+              .accessibilityIdentifier("Delete comment")
+          }
+        }
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
+    }
+    .presentationDetents([.medium, .large])
+  }
+}
+
+/// "Comments" (the web's CommentsPanel.vue, J17): the open ones, and the resolved to reopen.
+struct CommentsList: View {
+  enum Said { case open(String), reopen(String), delete(String) }
+  let comments: Session.Comments?
+  let said: (Said) -> Void
+  @Environment(\.dismiss) private var dismiss
+
+  private func first(_ thread: Session.Comments.Thread) -> String { thread.comments.first?.text ?? "" }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if let comments, comments.pins.isEmpty && comments.resolved.isEmpty {
+          Text("No comments yet.").foregroundStyle(.secondary)
+        }
+        if let open = comments?.pins, !open.isEmpty {
+          Section("Open") {
+            ForEach(open) { thread in
+              Button { said(.open(thread.id)) } label: {
+                VStack(alignment: .leading) {
+                  Text(first(thread)).foregroundStyle(.primary)
+                  Text(thread.comments.first?.author ?? "").font(.caption).foregroundStyle(.secondary)
+                }
+              }
+            }
+          }
+        }
+        if let resolved = comments?.resolved, !resolved.isEmpty {
+          Section("Resolved") {
+            ForEach(resolved) { thread in
+              HStack {
+                Text(first(thread)).frame(maxWidth: .infinity, alignment: .leading)
+                Button("Reopen") { said(.reopen(thread.id)) }
+                  .accessibilityLabel("Reopen \"\(first(thread))\"")
+                  .buttonStyle(.borderless)
+              }
+              .swipeActions { Button("Delete", role: .destructive) { said(.delete(thread.id)) } }
+            }
+          }
+        }
+      }
+      .navigationTitle("Comments")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+    .presentationDetents([.medium, .large])
   }
 }
 

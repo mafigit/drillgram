@@ -284,6 +284,17 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   current change in sight, as the web's keeps it. "Restore this version" on the bar asks first in
   the web's words, with how many later changes go, and drops them for good (`session_editor`'s
   `restore`, `Session.restore`); disabled while locked.
+- Comments (the web's J17): "Comment" in the bar, then a tap where it goes, on a card or beside it
+  (`CanvasView.placingComment`, a tap of the scroll view beside the diagram too); the form asks
+  the name with the first comment only and keeps it (`DrillgramCommentName`, forgotten with
+  `-DrillgramForgetKept`). A comment is a pin over the canvas (`CanvasView.pins`, a button at its
+  tip's place, which the core says: on a card where the card is now), the first letter of its
+  author's name in a hue that goes with the name. A pin opens its thread: each comment with author
+  and time, a reply, "Resolve" and "Delete". "Comments" under More lists the open ones and the
+  resolved, to reopen. Each is the core's (`session_editor`'s `comment` and `comments`,
+  `Session.comment`): no change of the diagram, taken while locked, kept for the file
+  (`session_noted`). Not yet: a shared session's names, Escape, and a pin's place told to
+  VoiceOver beyond its words.
 - Imports (the web's J182, ImportMenu.vue): "Import" under "More" while editing offers the formats
   the core reads (`import_diagram`: Mermaid, D2, PlantUML, Docker Compose, Excalidraw, draw.io,
   XMI) in the web's groups; the form takes the diagram typed or pasted, or a file opened into the

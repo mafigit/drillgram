@@ -27,6 +27,63 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public var onFrameForm: ((String) -> Void)?
   /// A sticky note's pin pressed: the note taken off its card (J69).
   public var onPin: ((String) -> Void)?
+
+  /// A comment's pin over the canvas (J17): its tip's place in the diagram's measures, the first
+  /// letter of its author's name, the hue that goes with the name, and what VoiceOver says of it.
+  public struct CommentPin: Equatable, Sendable {
+    public let id: String
+    public let tip: CGPoint
+    public let letter: String
+    public let hue: Double
+    public let label: String
+    public init(id: String, tip: CGPoint, letter: String, hue: Double, label: String) {
+      self.id = id; self.tip = tip; self.letter = letter; self.hue = hue; self.label = label
+    }
+  }
+
+  /// The pins of the open view's comments, each where its tip is as the canvas moves and zooms.
+  public var pins: [CommentPin] = [] { didSet { if pins != oldValue { makePins() } } }
+  /// A pin pressed: its thread.
+  public var onCommentPin: ((String) -> Void)?
+  /// While set, the next tap places a comment there (J17), on the card under it where there is one.
+  public var placingComment: ((CGPoint, String?) -> Void)? { didSet { placeTap.isEnabled = placingComment != nil } }
+  private let placeTap = UITapGestureRecognizer()
+  private var pinButtons: [String: UIButton] = [:]
+
+  /// A comment placed beside the diagram, where its own taps are not.
+  @objc private func placedBeside(_ tap: UITapGestureRecognizer) {
+    let at = tap.location(in: content)
+    guard let placingComment, !content.bounds.contains(at) else { return }
+    placingComment(inScene(at), nil)
+  }
+
+  private func makePins() {
+    pinButtons.values.forEach { $0.removeFromSuperview() }
+    pinButtons = [:]
+    for pin in pins {
+      var look = UIButton.Configuration.filled()
+      look.title = pin.letter
+      look.baseBackgroundColor = UIColor(hue: pin.hue, saturation: 0.55, brightness: 0.75, alpha: 1)
+      look.baseForegroundColor = .white
+      look.cornerStyle = .capsule
+      look.contentInsets = .zero
+      let button = UIButton(configuration: look, primaryAction: UIAction { [weak self] _ in self?.onCommentPin?(pin.id) })
+      button.accessibilityLabel = pin.label
+      button.accessibilityIdentifier = "comment pin"
+      addSubview(button)
+      pinButtons[pin.id] = button
+    }
+    placePins()
+  }
+
+  /// Each pin's tip where its place is on the screen now, the bubble above it to the right.
+  private func placePins() {
+    for pin in pins {
+      guard let button = pinButtons[pin.id] else { continue }
+      let tip = onScreen(CGRect(origin: pin.tip, size: .zero)).origin
+      button.frame = CGRect(x: tip.x, y: tip.y - 30, width: 30, height: 30)
+    }
+  }
   /// Whether the last touch was a finger's, which reaches further than a pointer.
   private var finger = true
   /// The core's answer for where the finger went down, once it has come: what a drag starts on.
@@ -185,6 +242,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     theme = .canvas(dark: traitCollection.userInterfaceStyle == .dark)
     backgroundColor = UIColor(cgColor: theme.paper)
     scroll.delegate = self
+    // Placing a comment, a tap beside the diagram too: the diagram's own taps are on it alone.
+    placeTap.addTarget(self, action: #selector(placedBeside))
+    placeTap.isEnabled = false
+    scroll.addGestureRecognizer(placeTap)
     scroll.backgroundColor = backgroundColor
     scroll.minimumZoomScale = 0.05
     scroll.maximumZoomScale = 4
@@ -224,7 +285,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     stage.center = CGPoint(x: bounds.midX, y: bounds.midY)
     scroll.frame = stage.bounds
     minimap.frame = CGRect(x: bounds.maxX - safeAreaInsets.right - 12 - Minimap.size.width, y: safeAreaInsets.top + 12, width: Minimap.size.width, height: Minimap.size.height)
-    defer { updateMinimap(); showTiles() }
+    defer { updateMinimap(); showTiles(); placePins() }
     if fitted, let at = fittedAt, at != bounds.size, bounds.width > 0 { fit(animated: false); return }
     if fitted, fittedAt == nil { centre() }
     guard !fitted, bounds.width > 0, scene.bounds.width > 0 else { return }
@@ -259,7 +320,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   public func viewForZooming(in scrollView: UIScrollView) -> UIView? { content }
   public func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { fittedAt = nil }
   public func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) { fittedAt = nil }
-  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre(); updateMinimap(); askLevel(); showTiles(zooming: scrollView.isZooming) }
+  public func scrollViewDidZoom(_ scrollView: UIScrollView) { centre(); updateMinimap(); askLevel(); showTiles(zooming: scrollView.isZooming); placePins() }
 
   /// The tiles of what is in sight; while a pinch goes on, those there are, scaled.
   private func showTiles(zooming: Bool = false) {
@@ -275,7 +336,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     let zoom = Double(scroll.zoomScale)
     DispatchQueue.main.async { [weak self] in self?.onLevel?(zoom) }
   }
-  public func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMinimap(); showTiles(zooming: scrollView.isZooming) }
+  public func scrollViewDidScroll(_ scrollView: UIScrollView) { updateMinimap(); showTiles(zooming: scrollView.isZooming); placePins() }
 
   /// The part of the scene on screen, in its units.
   var visible: CGRect {
@@ -326,6 +387,11 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   @objc private func tapped(_ tap: UITapGestureRecognizer) {
     // A card dragged or a handle pulled is no tap where the finger is let go.
     guard !draggedThisTouch else { return }
+    if let placingComment {
+      let point = inScene(tap.location(in: content))
+      placingComment(point, scene.card(at: point))
+      return
+    }
     onTap?()
     let point = inScene(tap.location(in: content))
     // With Shift or Command, or while "Select several" holds, a card joins those selected or

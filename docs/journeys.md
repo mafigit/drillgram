@@ -933,7 +933,7 @@ shown; after the revert it is gone again.
 
 ## J17 Comment on the diagram
 
-Test: `apps/web/e2e/j17-comments.spec.ts`
+Test: `apps/web/e2e/j17-comments.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/CommentJourney.swift`
 
 1. Without a server: add a software system "Online Shop". Press "Comment" in the toolbar and
    click "Online Shop". Give your name, "Ada", write "Who owns this?" and post it.

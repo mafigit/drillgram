@@ -405,6 +405,68 @@ public actor Session {
     return try change("add_flow_step", Arguments(given)).shown
   }
 
+  /// The comments of the open view (J17), as the core gives them (`session_editor`'s `comments`, the
+  /// web's `commentsHere`): its open threads, each with its pin's place (on its card, where that
+  /// is now), and the resolved ones.
+  public struct Comments: Decodable, Sendable, Equatable {
+    public struct Comment: Decodable, Sendable, Equatable, Identifiable {
+      public let id: String
+      public let author: String
+      public let text: String
+      public let at: String
+    }
+    public struct Resolved: Decodable, Sendable, Equatable {
+      public let by: String
+      public let at: String
+    }
+    public struct Thread: Decodable, Sendable, Equatable, Identifiable {
+      public let id: String
+      public let view: String
+      public let comments: [Comment]
+      public let resolved: Resolved?
+      /// Where its pin's tip is, in the diagram's measures; none on a resolved one.
+      public let place: Point?
+    }
+    public let pins: [Thread]
+    public let resolved: [Thread]
+  }
+
+  public func comments() throws -> Comments {
+    try JSONDecoder().decode(Comments.self, from: try editor("comments"))
+  }
+
+  /// What a person does to the comments (J17), the web's `CommentEvent`s with the author's name:
+  /// no change of the diagram (undo and the history leave it alone), kept in the file all the
+  /// same (`session_noted`). Whether anything changed.
+  public enum CommentEvent: Sendable {
+    /// A new thread at a place of the open view, on the box `card` where it lies on one.
+    case started(at: CGPoint, card: String?, author: String, text: String)
+    case replied(thread: String, author: String, text: String)
+    case resolved(thread: String, author: String)
+    case reopened(thread: String)
+    case deleted(thread: String)
+
+    var json: [String: Any] {
+      switch self {
+      case .started(let at, let card, let author, let text):
+        var event: [String: Any] = ["type": "started", "thread": UUID().uuidString, "comment": UUID().uuidString, "at": ["x": at.x, "y": at.y], "author": author, "text": text]
+        if let card { event["card"] = card }
+        return event
+      case .replied(let thread, let author, let text):
+        return ["type": "replied", "thread": thread, "comment": UUID().uuidString, "author": author, "text": text]
+      case .resolved(let thread, let author): return ["type": "resolved", "thread": thread, "author": author]
+      case .reopened(let thread): return ["type": "reopened", "thread": thread]
+      case .deleted(let thread): return ["type": "deleted", "thread": thread]
+      }
+    }
+  }
+
+  public func comment(_ event: CommentEvent) throws -> Bool {
+    let at = ISO8601DateFormatter.withFractionalSeconds.string(from: Date())
+    let said = try Core.said(try editor("comment", [("event", try JSONSerialization.data(withJSONObject: event.json)), ("at", Core.text(at))]))
+    return said["changed"] as? Bool ?? false
+  }
+
   /// What a native editor asks of the session beside its canvas, or does on it, that is no tool
   /// of the agent's (`session_editor`, the web's menus and panels): its answer as written. A
   /// refusal is `CoreError.refused` in the core's words.

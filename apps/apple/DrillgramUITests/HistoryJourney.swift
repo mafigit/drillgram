@@ -42,6 +42,36 @@ import XCTest
     XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing again")
   }
 
+  /// "Restore this version" on the bar of the past asks first, with how many later changes go;
+  /// cancelled nothing goes, restored they go for good: the past is now, Redo has nothing left, and
+  /// the history ends at the change restored.
+  func testAVersionRestoredDropsTheLaterChanges() {
+    addBox("Online Shop")
+    addBox("Billing")
+    more("History")
+    XCTAssertTrue(app.staticTexts["5 of 5"].waitForExistence(timeout: Journey.patience))
+    change(at: 3).tap()
+    XCTAssertTrue(past.waitForExistence(timeout: Journey.patience))
+    app.buttons["Done"].tap()
+    app.buttons["Restore this version"].tap()
+    let asked = app.alerts["Restore this version?"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience), "asked first")
+    XCTAssertTrue(asked.staticTexts["The diagram goes back to change 3, and the 2 later changes go from the history for good."].exists)
+    asked.buttons["Cancel"].tap()
+    XCTAssertEqual(past.label, "Viewing change 3 of 5", "cancelled, nothing goes")
+    app.buttons["Restore this version"].tap()
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience))
+    keep("restore asked")
+    asked.buttons["Restore"].tap()
+    XCTAssertTrue(past.waitForNonExistence(timeout: Journey.patience), "the past is now")
+    XCTAssertTrue(card("Online Shop").exists)
+    XCTAssertFalse(card("Billing").exists, "the later changes gone")
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    XCTAssertFalse(bar("Redo").isEnabled, "Redo has nothing left")
+    more("History")
+    XCTAssertTrue(app.staticTexts["3 of 3"].waitForExistence(timeout: Journey.patience), "the history ends there")
+  }
+
   /// With more changes than the sheet shows at once, the history opens with its current change in
   /// sight, as the web's keeps it.
   func testTheHistoryOpensAtItsCurrentChange() {

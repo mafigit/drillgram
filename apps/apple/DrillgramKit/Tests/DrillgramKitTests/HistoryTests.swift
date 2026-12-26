@@ -23,6 +23,25 @@ import Testing
     #expect(now.place.cursor == 2 && now.workspace.model.objects.count == 2, "back to now")
   }
 
+  /// "Restore this version" (J149, `session_editor`'s `restore`): what comes after the change viewed
+  /// goes for good, and Redo has nothing left; at the last change, and while locked, nothing goes.
+  @Test func aVersionRestoredDropsTheLaterChanges() async throws {
+    let session = try await Session.open(Session.new(named: "Shop"))
+    _ = try await session.lock(false)
+    for name in ["Online Shop", "Billing", "Customer", "Warehouse"] { _ = try await session.change("add_box", Arguments(["name": name])) }
+    #expect(try await session.restore().changed == false, "at the last change nothing goes")
+    _ = try await session.go(to: 2)
+    _ = try await session.lock(true)
+    #expect(try await session.restore().changed == false, "nothing while locked")
+    _ = try await session.lock(false)
+    let restored = try await session.restore()
+    #expect(restored.changed)
+    #expect(restored.shown.place.cursor == 2 && restored.shown.place.length == 2, "\(restored.shown.place)")
+    #expect(!restored.shown.place.canRedo, "Redo has nothing left")
+    #expect(Set(restored.shown.workspace.model.objects.map(\.name)) == ["Online Shop", "Billing"])
+    #expect(try await session.history().map(\.position) == [1, 2], "the history ends there")
+  }
+
   /// More changes than the core reads at once (100) are all listed.
   @Test func aLongHistoryIsListedWhole() async throws {
     let session = try await Session.open(Session.new(named: "Shop"))

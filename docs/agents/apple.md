@@ -222,7 +222,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   canvas, and one undo brings it back. "Add step…" under the steps opens the web's form: the
   connections it goes along (`session_editor`'s `steps`, `Session.stepOffers`), those elsewhere in
   the model only for a word typed in "Find a connection", "Reply: the other way", its text and
-  technology; added last (`add_flow_step`). Not yet: a step picked by drawing from card to card.
+  technology; added last (`add_flow_step`). A line drawn on the flow ("Connect to…", then a tap on
+  the other card) picks the connection instead of making one (`session_look`'s `connected`,
+  `Session.stepPicked`): "Add step" opens with it chosen, a reply where it was drawn the other way,
+  the step's text next; cards not connected are said in the core's words.
   A fit keeps the cards clear of the panel (`CanvasView.panel`: the largest part of the canvas
   beside it), as the web fits a flow beside its list of steps.
 - Read through as a user (`ReadThroughJourney`, 2026-12-22): Apple's accessibility audit

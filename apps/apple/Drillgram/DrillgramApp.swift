@@ -362,8 +362,9 @@ struct WorkspaceScreen: View {
   @State private var addingFlow = false
   /// The step of the flow open being changed in its form (J13).
   @State private var changingStep: Session.Step?
-  /// "Add step…" (J13): what it offers to go along, the core's, while its form is up.
-  @State private var addingStep: Session.StepOffers?
+  /// "Add step…" (J13): what it offers to go along, the core's, and the connection a line drawn on
+  /// the flow picked, while its form is up.
+  @State private var addingStep: StepAsk?
   /// The added view whose new title is asked.
   @State private var renamingView: String?
   @State private var viewTitle = ""
@@ -509,8 +510,8 @@ struct WorkspaceScreen: View {
         }
       }
       // The web's "Add step" (J13): along a connection, its text, technology and way.
-      .sheet(item: $addingStep) { offers in
-        AddStepForm(offers: offers) { asked in
+      .sheet(item: $addingStep) { ask in
+        AddStepForm(offers: ask.offers, along: ask.along, reverse: ask.reverse) { asked in
           addingStep = nil
           if let asked { addStep(asked) }
         }
@@ -788,7 +789,7 @@ struct WorkspaceScreen: View {
   private func offerSteps() {
     guard let session else { return }
     Task {
-      do { addingStep = try await session.stepOffers() } catch { failed = "Add step did not open: \(said(error))" }
+      do { addingStep = StepAsk(offers: try await session.stepOffers()) } catch { failed = "Add step did not open: \(said(error))" }
     }
   }
 
@@ -1624,6 +1625,22 @@ struct WorkspaceScreen: View {
   /// A line from one box to another (`add_relationship`), selected after: its label next.
   private func connect(_ from: String, to: String) {
     connecting = nil
+    // On a flow a line picks the connection the next step goes along (J13): the core's answer.
+    if shown?.kinds[view] == "flow", let session {
+      Task {
+        do {
+          let picked = try await session.stepPicked(from: from, onto: to)
+          if let step = picked.step {
+            addingStep = StepAsk(offers: try await session.stepOffers(), along: step.connection, reverse: step.back)
+          } else if let words = picked.refused {
+            failed = words
+          }
+        } catch {
+          failed = "No step was picked: \(said(error))"
+        }
+      }
+      return
+    }
     change("add_relationship", ["from": from, "to": to]) { answer in
       if let id = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["id"] as? String {
         selecting = .line(id)
@@ -3445,15 +3462,31 @@ struct CommentsList: View {
 
 /// "Add step" (the web's FlowSteps.vue, J13): the connection it goes along, from those offered and,
 /// for a word typed, those elsewhere in the model; "Reply: the other way", its text and technology.
+struct StepAsk: Identifiable {
+  let id = UUID()
+  let offers: Session.StepOffers
+  /// The connection a line drawn on the flow picked, and whether it was drawn the other way.
+  var along: String? = nil
+  var reverse = false
+}
+
 struct AddStepForm: View {
   struct Asked { let along: String; let text: String; let technology: String; let reverse: Bool }
   let offers: Session.StepOffers
   let done: (Asked?) -> Void
   @State private var query = ""
   @State private var along: String?
-  @State private var reverse = false
+  @State private var reverse: Bool
   @State private var text = ""
   @State private var technology = ""
+  @FocusState private var writing: Bool
+
+  init(offers: Session.StepOffers, along: String? = nil, reverse: Bool = false, done: @escaping (Asked?) -> Void) {
+    self.offers = offers
+    self.done = done
+    _along = State(initialValue: along)
+    _reverse = State(initialValue: reverse)
+  }
   private var trimmed: String { text.trimmingCharacters(in: .whitespaces) }
 
   private func found(_ all: [Session.StepOffers.Offer]) -> [Session.StepOffers.Offer] {
@@ -3500,6 +3533,7 @@ struct AddStepForm: View {
           Section {
             Toggle("Reply: the other way", isOn: $reverse)
             TextField("Step text", text: $text, prompt: Text("What happens: Submits the cart"))
+              .focused($writing)
               .submitLabel(.done)
               .onSubmit(add)
               .accessibilityIdentifier("Step text")
@@ -3511,6 +3545,8 @@ struct AddStepForm: View {
       }
       .navigationTitle("Add step")
       .navigationBarTitleDisplayMode(.inline)
+      // A connection picked by a line drawn: the step's text next, as on the web.
+      .onAppear { if along != nil { writing = true } }
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
         ToolbarItem(placement: .confirmationAction) { Button("Add step", action: add).disabled(along == nil || trimmed.isEmpty) }

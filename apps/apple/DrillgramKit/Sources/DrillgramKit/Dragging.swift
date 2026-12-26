@@ -163,6 +163,19 @@ extension Session {
     _ = try look("select", [("cards", try JSONSerialization.data(withJSONObject: cards))])
   }
 
+  /// What a line drawn from one card onto another makes on a flow (J13, `session_look`'s
+  /// `connected`, the web's `lineDrawn`): the connection the next step goes along, `back` where it
+  /// runs the other way; or why none, in the core's words. Nothing is changed.
+  public struct StepPicked: Decodable, Sendable, Equatable {
+    public struct Step: Decodable, Sendable, Equatable { public let connection: String; public let back: Bool }
+    public let step: Step?
+    public let refused: String?
+  }
+
+  public func stepPicked(from: String, onto: String) throws -> StepPicked {
+    try JSONDecoder().decode(StepPicked.self, from: try look("connected", [("card", Core.text(from)), ("onto", Core.text(onto))]))
+  }
+
   /// A step of `session_look`, in the rounds of `text_layout`; `{unported}` and an error are thrown.
   func look(_ step: String, _ members: [(String, Data)]) throws -> Data {
     let answer = try Core.measured("session_look", [it, ("do", Core.text(step))] + members, measure: Core.measuredWith(Faces.bundled))

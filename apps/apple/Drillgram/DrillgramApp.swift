@@ -506,7 +506,7 @@ struct WorkspaceScreen: View {
       }
       // A SysML view's filters and viewpoints (J147): saved by the core, a refusal said at its field.
       .sheet(item: $editingSysmlView) { asked in
-        SysmlViewForm(filters: asked.filters, viewpoints: asked.viewpoints) { saved, answer in
+        SysmlViewForm(filters: asked.filters, viewpoints: asked.viewpoints, doc: asked.doc, aliases: asked.aliases) { saved, answer in
           guard let saved else { editingSysmlView = nil; return }
           saveSysmlView(asked.view, saved) { why in
             answer(why)
@@ -805,7 +805,7 @@ struct WorkspaceScreen: View {
     guard let session, editing else { then("The view was not saved: the workspace is not open for editing."); return }
     ask(failing: { error in then("The view was not saved: \(said(error))"); return said(error) }, keep: true) {
       do {
-        let now = try await session.saveSysmlView(view, filters: saved.filters, viewpoints: saved.viewpoints)
+        let now = try await session.saveSysmlView(view, filters: saved.filters, viewpoints: saved.viewpoints, doc: saved.doc, aliases: saved.aliases)
         then(nil)
         if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
         return (session, now, nil)
@@ -1166,7 +1166,7 @@ struct WorkspaceScreen: View {
     // A SysML view's own (J147): its filters and viewpoints, in its form.
     if let view = shownView, let sysml = view.sysml {
       Button("SysML view\u{2026}", systemImage: "line.3.horizontal.decrease.circle") {
-        editingSysmlView = SysmlViewAsk(view: view.id, filters: sysml.filters ?? [], viewpoints: sysml.viewpoints ?? [])
+        editingSysmlView = SysmlViewAsk(view: view.id, filters: sysml.filters ?? [], viewpoints: sysml.viewpoints ?? [], doc: sysml.doc ?? "", aliases: sysml.aliases ?? [])
       }
       .disabled(!editing || changes.waiting > 0)
       .accessibilityIdentifier("SysML view\u{2026}")
@@ -3288,34 +3288,63 @@ struct SysmlViewAsk: Identifiable {
   let view: String
   let filters: [String]
   let viewpoints: [String]
+  let doc: String
+  let aliases: [String]
 }
 
 /// "SysML view" (the web's SysmlViewForm.vue, J147): its filters and viewpoints, one a line; what
 /// does not read is said at its field in the core's words, and the form stays.
 struct SysmlViewForm: View {
-  struct Saved { let filters: [String]; let viewpoints: [String] }
+  struct Saved { let filters: [String]; let viewpoints: [String]; let doc: String; let aliases: [String] }
   let done: (Saved?, @escaping (String?) -> Void) -> Void
   @State private var filters: String
   @State private var viewpoints: String
+  @State private var doc: String
+  @State private var aliases: String
   @State private var problem: String?
   @State private var working = false
 
-  init(filters: [String], viewpoints: [String], done: @escaping (Saved?, @escaping (String?) -> Void) -> Void) {
+  init(filters: [String], viewpoints: [String], doc: String, aliases: [String], done: @escaping (Saved?, @escaping (String?) -> Void) -> Void) {
     self.done = done
     _filters = State(initialValue: filters.joined(separator: "\n"))
     _viewpoints = State(initialValue: viewpoints.joined(separator: "\n"))
+    _doc = State(initialValue: doc)
+    _aliases = State(initialValue: aliases.joined(separator: "\n"))
   }
 
   private static func lines(_ text: String) -> [String] {
     text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
   }
 
-  /// The core's words name what does not read: a viewpoint's are said under the viewpoints.
-  private var aboutViewpoints: Bool { problem?.localizedCaseInsensitiveContains("viewpoint") == true }
+  /// The core's words name what does not read ("The alias …", "The filter …"): said at that field.
+  private func problem(of field: String) -> String? {
+    guard let problem else { return nil }
+    let about = ["alias": "aliases", "viewpoint": "viewpoints"].first { problem.localizedCaseInsensitiveContains($0.key) }?.value ?? "filters"
+    return about == field ? problem : nil
+  }
 
   var body: some View {
     NavigationStack {
       Form {
+        Section {
+          TextField("Doc", text: $doc, prompt: Text("What the view shows"), axis: .vertical)
+            .onChange(of: doc) { problem = nil }
+            .accessibilityIdentifier("Doc")
+        } header: {
+          Text("Doc")
+        }
+        Section {
+          TextField("Aliases", text: $aliases, prompt: Text("Eng for Car::engine"), axis: .vertical)
+            .font(.system(.body, design: .monospaced))
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .onChange(of: aliases) { problem = nil }
+            .accessibilityIdentifier("Aliases")
+        } header: {
+          Text("Aliases")
+        } footer: {
+          if let problem = problem(of: "aliases") { Text(problem).foregroundStyle(.red).accessibilityIdentifier("aliases problem") }
+        }
         Section {
           TextField("Filters", text: $filters, prompt: Text("@Safety and (as Safety).isMandatory"), axis: .vertical)
             .font(.system(.body, design: .monospaced))
@@ -3326,7 +3355,7 @@ struct SysmlViewForm: View {
         } header: {
           Text("Filters")
         } footer: {
-          if let problem, !aboutViewpoints { Text(problem).foregroundStyle(.red).accessibilityIdentifier("filters problem") }
+          if let problem = problem(of: "filters") { Text(problem).foregroundStyle(.red).accessibilityIdentifier("filters problem") }
         }
         Section {
           TextField("Viewpoints", text: $viewpoints, prompt: Text("satisfy requirement safety : SafetyConcern;"), axis: .vertical)
@@ -3338,7 +3367,7 @@ struct SysmlViewForm: View {
         } header: {
           Text("Viewpoints")
         } footer: {
-          if let problem, aboutViewpoints { Text(problem).foregroundStyle(.red).accessibilityIdentifier("viewpoints problem") }
+          if let problem = problem(of: "viewpoints") { Text(problem).foregroundStyle(.red).accessibilityIdentifier("viewpoints problem") }
         }
       }
       .navigationTitle("SysML view")
@@ -3351,7 +3380,7 @@ struct SysmlViewForm: View {
           } else {
             Button("Save the view") {
               working = true
-              done(Saved(filters: Self.lines(filters), viewpoints: Self.lines(viewpoints))) { why in
+              done(Saved(filters: Self.lines(filters), viewpoints: Self.lines(viewpoints), doc: doc.trimmingCharacters(in: .whitespacesAndNewlines), aliases: Self.lines(aliases))) { why in
                 working = false
                 problem = why
               }

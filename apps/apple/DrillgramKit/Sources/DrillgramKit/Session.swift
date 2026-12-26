@@ -487,8 +487,11 @@ public actor Session {
   /// A SysML view's filters and viewpoints saved (J147, `create_view` with `view_id` and `sysml`):
   /// the boxes the filters leave out leave the view. One that does not read is refused, in the
   /// core's words, and nothing changes.
-  public func saveSysmlView(_ view: String, filters: [String], viewpoints: [String]) throws -> Shown {
-    try change("create_view", Arguments(["view_id": view, "sysml": ["filters": filters, "viewpoints": viewpoints]])).shown
+  public func saveSysmlView(_ view: String, filters: [String], viewpoints: [String], doc: String? = nil, aliases: [String]? = nil) throws -> Shown {
+    var sysml: [String: Any] = ["filters": filters, "viewpoints": viewpoints]
+    if let doc { sysml["doc"] = doc }
+    if let aliases { sysml["aliases"] = aliases }
+    return try change("create_view", Arguments(["view_id": view, "sysml": sysml])).shown
   }
 
   /// What a native editor asks of the session beside its canvas, or does on it, that is no tool

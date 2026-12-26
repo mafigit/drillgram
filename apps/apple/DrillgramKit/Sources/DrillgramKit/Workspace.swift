@@ -146,6 +146,9 @@ public struct Workspace: Equatable, Sendable {
     public struct Sysml: Decodable, Sendable, Equatable {
       public let filters: [String]?
       public let viewpoints: [String]?
+      /// Its doc comment and its aliases, as written after `alias` ("Loud for Car::horn").
+      public let doc: String?
+      public let aliases: [String]?
     }
     /// None on a view that is no SysML view.
     public let sysml: Sysml?

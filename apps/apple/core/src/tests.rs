@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step", "kind_details", "deletion_impact", "impact_text", "session_event", "picture_keep", "picture_pieces", "picture_hit", "picture_held", "picture_free", "picture_kept"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step", "kind_details", "deletion_impact", "impact_text", "session_event", "session_editor", "picture_keep", "picture_pieces", "picture_hit", "picture_held", "picture_free", "picture_kept"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -223,6 +223,30 @@ fn a_sessions_entries_are_kept_in_its_file() {
     assert_eq!(read["entries"][0]["id"], "e1");
     assert!(read["entries"][0].get("by").is_none(), "a person's change");
     ask("session_free", &json!({ "handle": handle }).to_string());
+}
+
+/// What the editor asks beside its canvas (#105): its menus, a person's comment, "Restore this version".
+#[test]
+fn a_sessions_menus_comments_and_restored_version_are_the_cores() {
+    let handle = asked("session_open", json!({ "base": example_workspace(), "notes": true }))["handle"].clone();
+    asked("session_set", json!({ "handle": handle, "person": true, "view": "view-1" }));
+    let editor = |request: Value| {
+        let mut request = request;
+        request["handle"] = handle.clone();
+        asked("session_editor", request)
+    };
+    assert_eq!(editor(json!({ "do": "notations" })), Value::Null, "a flow has none");
+    let steps = editor(json!({ "do": "steps" }));
+    assert!(steps["along"][0]["says"].as_str().is_some_and(|says| says.contains(" to ")), "{steps:.300}");
+    asked("session_set", json!({ "handle": handle, "view": "landscape" }));
+    assert!(editor(json!({ "do": "notations" }))["groups"][0]["choices"].is_array());
+    let started = json!({ "type": "started", "thread": "t1", "comment": "c1", "at": { "x": 5, "y": 6 }, "card": "WebShop", "author": "Ada", "text": "Why?" });
+    assert_eq!(editor(json!({ "do": "comment", "event": started, "at": "2026-12-26T10:00:00.000Z" })), json!({ "changed": true }));
+    let pins = editor(json!({ "do": "comments" }));
+    assert_eq!((&pins["pins"][0]["comments"][0]["author"], &pins["pins"][0]["card"]["object"]), (&json!("Ada"), &json!("WebShop")), "{pins}");
+    assert_eq!(editor(json!({ "do": "restore" })), json!({ "changed": false }), "nothing comes after");
+    assert!(editor(json!({ "do": "dance" }))["refused"].is_string());
+    asked("session_free", json!({ "handle": handle }));
 }
 
 #[test]

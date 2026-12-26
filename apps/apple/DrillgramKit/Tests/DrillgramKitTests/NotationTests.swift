@@ -43,4 +43,20 @@ import Testing
     _ = try await session.change("create_flow", Arguments(["name": "Place an order"]))
     #expect(try await session.notations() == nil)
   }
+
+  /// "New sequence diagram…" and "New SysML sequence view…" (J107, J146), last in their groups: a
+  /// sequence added (`create_interaction`) opens at once as a view of its own, the view's notation
+  /// as it was, said in the history's words; it offers no notation itself.
+  @Test func aSequenceIsAddedFromItsGroupAndOpensAtOnce() async throws {
+    let session = try await Session.open(Session.example())
+    _ = try await session.lock(false)
+    let menu = try #require(try await session.notations())
+    #expect(menu.groups.map { $0.sequence?.label } == ["New sequence diagram\u{2026}", "New SysML sequence view\u{2026}"])
+    let made = try await session.change("create_interaction", Arguments(["name": "Checkout"])).shown
+    #expect(made.kinds[made.view] == "interaction" && made.titles[made.view] == "Overview: Checkout", "opened at once")
+    #expect(try await session.history().last?.text == #"Added the sequence diagram "Checkout""#)
+    #expect(try await session.notations() == nil, "a sequence offers no notation")
+    _ = try await session.open(view: "landscape")
+    #expect(try #require(try await session.notations()).own == "c4", "the view's notation as it was")
+  }
 }

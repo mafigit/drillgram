@@ -69,6 +69,30 @@ import XCTest
     XCTAssertTrue(item("As around it: C4 diagram").waitForExistence(timeout: Journey.patience))
   }
 
+  /// "New sequence diagram…", last under UML (J107, J117): the web's form, its title asked; added,
+  /// the sequence diagram opens at once as a view of its own, said in the history's words.
+  func testANewSequenceDiagramOpensAtOnce() {
+    edit()
+    openViewMenu()
+    XCTAssertTrue(notation.waitForExistence(timeout: Journey.patience))
+    notation.tap()
+    XCTAssertTrue(item("UML").waitForExistence(timeout: Journey.patience))
+    item("UML").tap()
+    XCTAssertTrue(item("New sequence diagram\u{2026}").waitForExistence(timeout: Journey.patience), "last under UML")
+    item("New sequence diagram\u{2026}").tap()
+    XCTAssertTrue(app.navigationBars["New sequence diagram"].waitForExistence(timeout: Journey.patience), "its form")
+    let title = app.textFields["Title"]
+    XCTAssertTrue(title.waitForKeys(), "its title has the cursor")
+    XCTAssertFalse(app.buttons["Add sequence diagram"].isEnabled, "none without a title")
+    title.typeText("Checkout")
+    app.buttons["Add sequence diagram"].tap()
+    XCTAssertTrue(said(status, #"Added the sequence diagram "Checkout""#), "said: \(status.exists ? status.label : "nothing")")
+    // Its title in the bar, or on the phone in the trail.
+    XCTAssertTrue(app.navigationBars.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Checkout'")).firstMatch.waitForExistence(timeout: Journey.patience)
+                  || app.buttons["Trail"].label.contains("Checkout"), "opened at once")
+    keep("sequence")
+  }
+
   func testLockedTheNotationIsNotChanged() {
     openViewMenu()
     XCTAssertTrue(notation.waitForExistence(timeout: Journey.patience))

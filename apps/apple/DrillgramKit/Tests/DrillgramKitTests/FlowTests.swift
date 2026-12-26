@@ -70,4 +70,19 @@ import Testing
     let back = try await session.undo()
     #expect(back.shown.flows["view-1"]?.count == 5, "one undo takes it back")
   }
+
+  /// A line drawn from card to card on a flow picks the connection the next step goes along, back
+  /// where it runs the other way; between cards not connected it says why; nothing changes.
+  @Test func aLineDrawnOnAFlowPicksTheStepsConnection() async throws {
+    let session = try await Session.open(Core.loadExample())
+    _ = try await session.lock(false)
+    _ = try await session.open(view: "view-1")
+    let offers = try await session.stepOffers()
+    let basket = try #require(offers.along.first { $0.says.hasPrefix("Checkout to Basket") })
+    #expect(try await session.stepPicked(from: "Checkout", onto: "Basket").step == .init(connection: basket.id, back: false))
+    #expect(try await session.stepPicked(from: "Basket", onto: "Checkout").step == .init(connection: basket.id, back: true), "a reply")
+    let none = try await session.stepPicked(from: "Basket", onto: "Payments")
+    #expect(none.step == nil && none.refused?.contains("are not connected") == true, "said: \(String(describing: none.refused))")
+    #expect(try await session.place().length == 0, "nothing changed")
+  }
 }

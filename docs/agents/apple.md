@@ -269,6 +269,14 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   from then on, and what the app kept goes once another workspace or that file takes its place.
   The journeys give the place to save by its path in `DRILLGRAM_SAVE_FILE`, as the picker would
   answer, and start with nothing kept (`-DrillgramForgetKept`, a debug build alone).
+- The history (the web's J31, J149): "History" under "More" lists every change in the history's
+  words with its time (`read_history`, 100 at a time, `Session.history`), with the timeline; a
+  change picked, or the timeline, goes there (`move_history`'s `go_to`, `Session.go(to:)`). Before
+  now the past is viewed: a bar over the canvas says "Viewing change 2 of 4" ("Start of the
+  history" at 0) with "Back to now", and nothing changes (`editing` is unlocked and not the past
+  viewed); Undo and Redo step on as ever, and now reached ends it. After an undo the history says
+  "A change now drops the later change.": an undo is no look back. "Restore this version" is not
+  offered yet: the core's restore is on a history (`history_do`), not on a session.
 - Views (the web's J51, J94), under "View" while editing: "New view…" asks a title and "Start
   with the cards of this view" (on, as the web has it) and opens the view at once (`create_view`);
   an added view is renamed ("Rename this view…", `rename_view`) and deleted at once, said with

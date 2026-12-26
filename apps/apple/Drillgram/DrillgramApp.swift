@@ -258,7 +258,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || historyShown
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -294,6 +294,12 @@ struct WorkspaceScreen: View {
   @State private var typedName = ""
   /// "New view…" (J51): its form is up.
   @State private var addingView = false
+  /// The history's panel is up (J31).
+  @State private var historyShown = false
+  /// The changes of the history as last read, for its panel and the bar of the past.
+  @State private var changesRead: [Session.Change] = []
+  /// The past viewed (J149): a change picked in the history; nothing changes until "Back to now".
+  @State private var viewingPast = false
   /// "New flow…" (J13): its form is up.
   @State private var addingFlow = false
   /// The step of the flow open being changed in its form (J13).
@@ -304,7 +310,7 @@ struct WorkspaceScreen: View {
 
   // The body in parts each typed by itself: as one expression its toolbar alone took Xcode 26's
   // type checker past its limit on GitHub's Macs.
-  var body: some View { files(asking(screen)) }
+  var body: some View { files(forms(asking(screen))) }
 
   private var screen: some View {
     NavigationStack {
@@ -343,6 +349,8 @@ struct WorkspaceScreen: View {
     // the canvas.
     .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) { inspector }
     .onChange(of: panelUp) { _, up in if !up { keysBack += 1 } }
+    // Now reached again, by Redo or another workspace: the past is no longer viewed (J149).
+    .onChange(of: shown?.place) { _, place in if let place, place.cursor == place.length { viewingPast = false } }
   }
 
   /// What is asked over the screen: a deletion confirmed, the notices, a frame's form, an existing
@@ -372,6 +380,46 @@ struct WorkspaceScreen: View {
   }
 
   /// A copy saved, a file opened.
+  /// The forms of views, flows and their steps, and the history.
+  private func forms(_ content: some View) -> some View {
+    content
+      // The web's "New flow" (J13): a title; the flow opens at once, with no steps.
+      .sheet(isPresented: $addingFlow) {
+        NewFlowForm { title in
+          addingFlow = false
+          if let title { change("create_flow", ["name": title], words: true) }
+        }
+      }
+      // A step changed in place (J13), the web's form in the list of steps.
+      .sheet(item: $changingStep) { step in
+        StepForm(step: step) { asked in
+          changingStep = nil
+          if let asked {
+            change("edit_flow_step", ["step_id": step.id, "text": asked.text, "technology": asked.technology, "reverse": asked.reverse], words: true)
+          }
+        }
+      }
+      // The history (J31): every change in its words, the timeline, and a change picked viewed.
+      .sheet(isPresented: $historyShown) {
+        HistoryPanel(changes: changesRead, place: shown?.place, viewing: viewingPast) { lookBack($0) }
+          .task(id: shown?.place) { await readHistory() }
+      }
+      // The web's "New view" (J51): a title, and whether it starts with the cards of the view open.
+      .sheet(isPresented: $addingView) {
+        NewViewForm { asked in
+          addingView = false
+          if let asked { change("create_view", ["name": asked.title, "copy": asked.cards], words: true) }
+        }
+      }
+      // An added view renamed (J51), the web's rename in its tab.
+      .alert("Rename the view", isPresented: Binding(get: { renamingView != nil }, set: { if !$0 { renamingView = nil } }), presenting: renamingView) { id in
+        TextField("Title", text: $viewTitle, prompt: Text(workspace?.views.first { $0.id == id }?.name ?? "Title"))
+        Button("Cancel", role: .cancel) {}
+        Button("Rename") { change("rename_view", ["view_id": id, "name": viewTitle.trimmingCharacters(in: .whitespaces)], words: true) }
+          .disabled(viewTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+      }
+  }
+
   private func files(_ content: some View) -> some View {
     content
       .fileExporter(isPresented: Binding(get: { copy != nil }, set: { if !$0 { copy = nil } }), document: copy, contentType: .json, defaultFilename: Keeper.fileName(of: name)) { saved in
@@ -395,36 +443,6 @@ struct WorkspaceScreen: View {
         Button("Cancel", role: .cancel) {}
       } message: { _ in
         Text("They are kept in this app only, and go when another workspace takes their place.")
-      }
-      // The web's "New view" (J51): a title, and whether it starts with the cards of the view open.
-      // The web's "New flow" (J13): a title; the flow opens at once, with no steps.
-      .sheet(isPresented: $addingFlow) {
-        NewFlowForm { title in
-          addingFlow = false
-          if let title { change("create_flow", ["name": title], words: true) }
-        }
-      }
-      // A step changed in place (J13), the web's form in the list of steps.
-      .sheet(item: $changingStep) { step in
-        StepForm(step: step) { asked in
-          changingStep = nil
-          if let asked {
-            change("edit_flow_step", ["step_id": step.id, "text": asked.text, "technology": asked.technology, "reverse": asked.reverse], words: true)
-          }
-        }
-      }
-      .sheet(isPresented: $addingView) {
-        NewViewForm { asked in
-          addingView = false
-          if let asked { change("create_view", ["name": asked.title, "copy": asked.cards], words: true) }
-        }
-      }
-      // An added view renamed (J51), the web's rename in its tab.
-      .alert("Rename the view", isPresented: Binding(get: { renamingView != nil }, set: { if !$0 { renamingView = nil } }), presenting: renamingView) { id in
-        TextField("Title", text: $viewTitle, prompt: Text(workspace?.views.first { $0.id == id }?.name ?? "Title"))
-        Button("Cancel", role: .cancel) {}
-        Button("Rename") { change("rename_view", ["view_id": id, "name": viewTitle.trimmingCharacters(in: .whitespaces)], words: true) }
-          .disabled(viewTitle.trimmingCharacters(in: .whitespaces).isEmpty)
       }
       // The web's dialog of a name (J58, J161): a new workspace's, or the open one's new name.
       .alert(askingName == .rename ? "Rename the workspace" : "New workspace", isPresented: Binding(get: { askingName != nil }, set: { if !$0 { askingName = nil } }), presenting: askingName) { asked in
@@ -451,6 +469,7 @@ struct WorkspaceScreen: View {
       if arranging { ProgressView("Arranging").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("Arranging") }
       if let failed { ErrorCard(text: failed, copy: failed == notKept ? { if inApp { saveToFiles() } else { saveCopy() } } : nil) { self.failed = nil } }
       if let from = connecting { connectingCard(from) }
+      if viewingPast, let place = shown?.place { pastBar(place) }
       if let note { noteChip(note) }
       lensLeavesAllOut
     }
@@ -509,6 +528,28 @@ struct WorkspaceScreen: View {
     .frame(maxWidth: .infinity, alignment: .top)
   }
 
+  /// Viewing the past (J149): which change, its time, and the way back to now.
+  private func pastBar(_ place: Session.Place) -> some View {
+    let at = place.cursor > 0 ? changesRead.first { $0.position == place.cursor }?.at : nil
+    return HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(place.cursor == 0 ? "Start of the history" : "Viewing change \(place.cursor) of \(place.length)")
+          .font(.callout.weight(.medium))
+          .accessibilityIdentifier("past")
+        if let time = at.flatMap(HistoryPanel.time) { Text(time).font(.caption).foregroundStyle(.secondary) }
+      }
+      Button("Back to now") { lookBack(place.length) }
+        .buttonStyle(.borderedProminent)
+        .disabled(changes.waiting > 0)
+    }
+    .padding(.horizontal, 14).padding(.vertical, 10)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+    .padding(.top, 12)
+    .padding(.trailing, !compact && shown?.kinds[view] == "flow" ? panel?.width ?? 0 : 0)
+    .frame(maxWidth: .infinity, alignment: .top)
+    .accessibilityElement(children: .contain)
+  }
+
   /// What the last change did, for five seconds.
   private func noteChip(_ note: Note) -> some View {
     Text(note.words)
@@ -561,14 +602,14 @@ struct WorkspaceScreen: View {
     // Undo and Redo, disabled while locked as on the web (J66), and while a change is made. The
     // phone's bar holds five: there they, "+" and the lock's "Lock" (under "More") come with
     // editing, and "Edit" goes.
-    if !compact || editing {
+    if !compact || unlocked {
     ToolbarItemGroup(placement: .topBarLeading) {
       Button("Undo", systemImage: "arrow.uturn.backward") { move(back: true) }
-        .disabled(!editing || shown?.place.canUndo != true || changes.waiting > 0)
+        .disabled(!unlocked || shown?.place.canUndo != true || changes.waiting > 0)
         .keyboardShortcut("z", modifiers: .command)
         .accessibilityIdentifier("Undo")
       Button("Redo", systemImage: "arrow.uturn.forward") { move(back: false) }
-        .disabled(!editing || shown?.place.canRedo != true || changes.waiting > 0)
+        .disabled(!unlocked || shown?.place.canRedo != true || changes.waiting > 0)
         .keyboardShortcut("z", modifiers: [.command, .shift])
         .accessibilityIdentifier("Redo")
     }
@@ -577,7 +618,7 @@ struct WorkspaceScreen: View {
 
   /// "+", the lock, and Search, View and Share where the bar has room.
   @ToolbarContentBuilder private var adding: some ToolbarContent {
-    if !compact || editing {
+    if !compact || unlocked {
     ToolbarItem(placement: .topBarTrailing) {
       // The web's palette of kinds ("Add shape": Basic's box and C4's elements).
       Menu {
@@ -598,13 +639,13 @@ struct WorkspaceScreen: View {
       .accessibilityIdentifier("Add")
     }
     }
-    if !compact || !editing {
+    if !compact || !unlocked {
     ToolbarItem(placement: .topBarTrailing) {
       // The web's lock (J66): a workspace opens locked, to look at it; "Edit" unlocks it.
-      Button(editing ? "Lock" : "Edit") { lock(editing) }
+      Button(unlocked ? "Lock" : "Edit") { lock(unlocked) }
         .disabled(session == nil)
-        .accessibilityHint(editing ? "Look at the workspace without changing it." : "Unlocks the workspace to change it.")
-        .accessibilityIdentifier(editing ? "Lock" : "Edit")
+        .accessibilityHint(unlocked ? "Look at the workspace without changing it." : "Unlocks the workspace to change it.")
+        .accessibilityIdentifier(unlocked ? "Lock" : "Edit")
     }
     }
     // Where the bar is compact (the phone) View, Share and Search are under "More": "Edit"
@@ -640,13 +681,13 @@ struct WorkspaceScreen: View {
         // Arrange (J32, J33), the diagram or the cards selected: here, as the bar has no room
         // for it with the inspector beside the canvas or larger text; there it pushed View and
         // Share into the system's own overflow menu.
-        if editing { arrangeButton }
+        if unlocked { arrangeButton }
         // In a menu a toggle: ticked while it holds, said "selected" by VoiceOver.
-        if compact && editing {
+        if compact && unlocked {
           Toggle("Select several", systemImage: "checklist", isOn: $several)
             .accessibilityIdentifier("Select several")
         }
-        if compact && editing {
+        if compact && unlocked {
           Button("Lock", systemImage: "lock") { lock(true) }
             .accessibilityHint("Look at the workspace without changing it.")
             .accessibilityIdentifier("Lock")
@@ -682,6 +723,10 @@ struct WorkspaceScreen: View {
             .disabled(entries.isEmpty)
             .accessibilityIdentifier("Save a copy")
         }
+        // The web's history (J31, J149): every change, and the past viewed.
+        Button("History", systemImage: "clock.arrow.circlepath") { historyShown = true }
+          .disabled(session == nil)
+          .accessibilityIdentifier("History")
         Button("Notices", systemImage: "info.circle") { notices = true }
           .accessibilityIdentifier("Notices")
       }
@@ -714,7 +759,7 @@ struct WorkspaceScreen: View {
 
   /// What works on the selection.
   @ToolbarContentBuilder private var selectionActions: some ToolbarContent {
-    if !compact && editing {
+    if !compact && unlocked {
       ToolbarItem(placement: .bottomBar) { severalButton }
     }
     ToolbarItem(placement: .bottomBar) {
@@ -827,6 +872,23 @@ struct WorkspaceScreen: View {
 
   /// An added view deleted at once, without a question, as the web's tab does (J51): said with
   /// the way back, undo.
+  /// The history as the core reads it, for its panel and the bar of the past.
+  private func readHistory() async {
+    guard let session else { return }
+    changesRead = (try? await session.history()) ?? changesRead
+  }
+
+  /// A place of the history gone to (J31, J149): before now the past is viewed, and nothing
+  /// changes until "Back to now"; now, the editor edits again.
+  private func lookBack(_ position: Int) {
+    guard let session else { return }
+    ask(failing: { said($0) }, keep: true) {
+      let now = try await session.go(to: position)
+      viewingPast = now.place.cursor < now.place.length
+      return (session, now, nil)
+    }
+  }
+
   /// A step of the flow open changed in its form, moved to a place counted from 1, or deleted,
   /// each a tool of the core (J13), said in the history's words.
   private func changeStep(_ step: Session.Step, _ how: StepChange) {
@@ -1085,12 +1147,14 @@ struct WorkspaceScreen: View {
     savedThen = nil
   }
 
-  /// Whether the workspace may be changed: unlocked.
-  private var editing: Bool { shown?.locked == false }
+  /// Unlocked: the editing bar, Undo and Redo.
+  private var unlocked: Bool { shown?.locked == false }
+  /// Whether the workspace may be changed: unlocked, and not the past viewed (J149).
+  private var editing: Bool { unlocked && !viewingPast }
 
-  /// The system's undo while editing: a step where the history has one and no change is under way.
+  /// The system's undo while unlocked: a step where the history has one and no change is under way.
   private var undo: UndoManager? {
-    guard editing else { return nil }
+    guard unlocked else { return nil }
     return SessionUndo(can: { back in (back ? shown?.place.canUndo : shown?.place.canRedo) == true && changes.waiting == 0 }, move: { move(back: $0) })
   }
 
@@ -1118,7 +1182,8 @@ struct WorkspaceScreen: View {
 
   /// Undo or redo a step of the history, said in its words (J125).
   private func move(back: Bool) {
-    guard let session, editing else { return }
+    // While the past is viewed too (J149): undo and redo step along the log as ever.
+    guard let session, unlocked else { return }
     ask(failing: { said($0) }, keep: true) {
       let moved = try await back ? session.undo() : session.redo()
       say(moved.words)
@@ -2645,6 +2710,78 @@ struct StepForm: View {
       .onAppear { writing = true }
     }
     .presentationDetents([.medium])
+  }
+}
+
+/// The history (the web's HistoryPanel.vue, J31): every change, oldest first, in the history's
+/// words with its time; the timeline and a change picked go there, the past viewed (J149). After an
+/// undo it says what a change now drops.
+struct HistoryPanel: View {
+  let changes: [Session.Change]
+  let place: Session.Place?
+  let viewing: Bool
+  let go: (Int) -> Void
+  @Environment(\.dismiss) private var dismiss
+
+  /// A change's time as the log has it (ISO 8601), said as the system says a time.
+  static func time(_ at: String) -> String? {
+    let read = ISO8601DateFormatter()
+    read.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let date = read.date(from: at) ?? ISO8601DateFormatter().date(from: at)
+    return date?.formatted(date: .omitted, time: .standard)
+  }
+
+  var body: some View {
+    let cursor = place?.cursor ?? 0, total = place?.length ?? changes.count, later = total - cursor
+    NavigationStack {
+      List {
+        Section {
+          Slider(value: Binding(get: { Double(cursor) }, set: { go(Int($0.rounded())) }), in: 0...Double(max(total, 1)), step: 1)
+            .disabled(total == 0)
+            .accessibilityLabel("Timeline")
+            .accessibilityValue(cursor > 0 ? changes.first { $0.position == cursor }?.text ?? "\(cursor)" : "Start")
+          if later > 0 && !viewing {
+            Text(later == 1 ? "A change now drops the later change." : "A change now drops the \(later) later changes.")
+              .font(.footnote)
+          }
+        }
+        if changes.isEmpty {
+          Text("No changes yet.").foregroundStyle(.secondary)
+        } else {
+          Section("Change log") {
+            ForEach(changes) { change in
+              Button { go(change.position) } label: {
+                HStack(alignment: .firstTextBaseline) {
+                  VStack(alignment: .leading, spacing: 2) {
+                    Text(change.text).fontWeight(change.position == cursor ? .semibold : .regular)
+                    if let by = change.by { Text(by).font(.caption).foregroundStyle(.secondary).accessibilityLabel("by \(by)") }
+                  }
+                  Spacer()
+                  if let time = change.at.flatMap(Self.time) { Text(time).font(.caption).foregroundStyle(.secondary) }
+                }
+                .opacity(change.position > cursor ? 0.5 : 1)
+              }
+              .tint(.primary)
+              .listRowBackground(change.position == cursor ? Color.accentColor.opacity(0.15) : nil)
+              .accessibilityAddTraits(change.position == cursor ? .isSelected : [])
+              .accessibilityIdentifier("change in the history")
+            }
+          }
+        }
+      }
+      .navigationTitle("History")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .principal) {
+          VStack(spacing: 0) {
+            Text("History").font(.headline)
+            Text("\(cursor) of \(total)").font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
+    }
+    .presentationDetents([.medium, .large])
   }
 }
 

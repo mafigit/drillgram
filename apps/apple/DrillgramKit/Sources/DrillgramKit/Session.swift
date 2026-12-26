@@ -286,6 +286,34 @@ public actor Session {
     return Moved(words: "Redid: \(said ?? "")", shown: try shown())
   }
 
+  /// A change of the history (J31): its place, counted from 1, its words, its time as the log
+  /// has it, and who made it where the log says.
+  public struct Change: Decodable, Sendable, Equatable, Identifiable {
+    public let position: Int
+    public let text: String
+    public let at: String?
+    public let by: String?
+    public var id: Int { position }
+  }
+
+  /// Every change of the history, oldest first, as the core reads it (`read_history`, 100 at a time).
+  public func history() throws -> [Change] {
+    struct Read: Decodable { let total: Int; let entries: [Change] }
+    var all: [Change] = []
+    while true {
+      let read = try JSONDecoder().decode(Read.self, from: try tool("read_history", ["after": all.count, "limit": 100]))
+      all += read.entries
+      if read.entries.isEmpty || all.count >= read.total { return all }
+    }
+  }
+
+  /// The history at a place, counted from 1 (0: its start), every change kept (`move_history`'s
+  /// `go_to`): the past viewed, or back to now (J149).
+  public func go(to position: Int) throws -> Shown {
+    _ = try tool("move_history", ["action": "go_to", "position": position])
+    return try shown()
+  }
+
   /// The history's words for the change at `position`, counted from 1 (`read_history`).
   public func said(at position: Int) throws -> String? {
     struct Entry: Decodable { let position: Int; let text: String }

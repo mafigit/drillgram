@@ -1253,7 +1253,7 @@ from card to card.
 
 ## J31 Go back along the timeline
 
-Test: `apps/web/e2e/j31-timeline.spec.ts`
+Test: `apps/web/e2e/j31-timeline.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/HistoryJourney.swift`
 
 1. Open the app, add the software systems "Online Shop" and "Billing" and connect "Online Shop"
    to "Billing" with the label "Pays".
@@ -5588,7 +5588,7 @@ standard library (ISQBase, ISQ) and not checked; neither is "not found".
 
 ## J149 Looking back is safe
 
-Test: `apps/web/e2e/j149-viewing-the-past.spec.ts` (#88).
+Test: `apps/web/e2e/j149-viewing-the-past.spec.ts` (#88). iPad and iPhone: `apps/apple/DrillgramUITests/HistoryJourney.swift`
 
 1. Open the app and make four changes: add the software systems "Online Shop" and "Billing",
    connect them ("Pays") and add a person "Customer".

@@ -59,6 +59,39 @@ import XCTest
     XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: Journey.patience), .completed, "where the card goes: \(was) to \(ada.frame)")
   }
 
+  /// A comment not taken (`-DrillgramRefuseComments started`, a debug build alone reads it: the
+  /// core refuses none the form can send) keeps its text and says why at the field; the form stays.
+  func testACommentNotTakenKeepsItsText() {
+    app.terminate()
+    app.launchArguments += ["-DrillgramRefuseComments", "started"]
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    comment(tapping: { card("Web Shop").tap() }, "Who owns this?", name: "Ada")
+    XCTAssertTrue(app.staticTexts["comment problem"].waitForExistence(timeout: Journey.patience), "said at the field")
+    XCTAssertTrue(app.navigationBars["New comment"].exists, "the form stays")
+    XCTAssertEqual(field.value as? String, "Who owns this?", "its text kept")
+    keep("comment not taken")
+  }
+
+  /// A reply not taken keeps its text in the field and says why under it.
+  func testAReplyNotTakenKeepsItsText() {
+    app.terminate()
+    app.launchArguments += ["-DrillgramRefuseComments", "replied"]
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    comment(tapping: { card("Web Shop").tap() }, "Who owns this?", name: "Ada")
+    let ada = pin("Comment by Ada: Who owns this?")
+    XCTAssertTrue(ada.waitForExistence(timeout: Journey.patience))
+    ada.tap()
+    let reply = app.textFields["Reply"]
+    XCTAssertTrue(reply.waitForExistence(timeout: Journey.patience))
+    reply.tap()
+    reply.typeText("The shop team.\n")
+    XCTAssertTrue(app.staticTexts["reply problem"].waitForExistence(timeout: Journey.patience), "said under the field")
+    XCTAssertEqual(reply.value as? String, "The shop team.", "its text kept")
+    XCTAssertFalse(app.staticTexts["The shop team."].exists, "not in the thread")
+  }
+
   func testAThreadIsRepliedResolvedReopenedAndDeleted() {
     let empty = app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.75))
     comment(tapping: { empty.tap() }, "Is payment missing?", name: "Ada")

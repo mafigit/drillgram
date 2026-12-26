@@ -85,7 +85,7 @@ import XCTest
     XCTAssertEqual(try audit(.textClipped, of: found), [])
     keep("search, largest text")
     app.buttons["found: Shop API"].tap()
-    app.buttons["View"].tap()
+    openViewMenu()
     app.buttons["view: Shop API: Checkout"].tap()
     XCTAssertTrue(app.buttons["Play flow"].waitForExistence(timeout: Journey.patience))
     app.buttons["Play flow"].tap()
@@ -168,6 +168,21 @@ import XCTest
     app.swipeLeft()
     XCTAssertNotEqual(card("Box 262").frame.minX, before.minX, "the view pans")
     keep("500 boxes")
+  }
+
+  /// The menu View, in the bar or, where the largest text leaves the bar no room, under the
+  /// system's own overflow menu "More".
+  func openViewMenu() {
+    let inBar = app.buttons["View"]
+    if inBar.exists, inBar.isHittable {
+      inBar.tap()
+    } else {
+      app.buttons["More"].tap()
+      let found = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", ["View", "More"])).firstMatch
+      XCTAssertTrue(found.waitForExistence(timeout: Journey.patience), "View or More in the overflow")
+      if found.label == "More" { found.tap() }
+      app.collectionViews.buttons["View"].tap()
+    }
   }
 
   func keep(_ name: String) {

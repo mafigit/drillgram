@@ -10,7 +10,9 @@ import Testing
     let shown = try await Session.open(Core.loadExample()).shown()
     let steps = try #require(shown.flows["view-1"])
     #expect(steps.map(\.number) == [1, 2, 3, 4, 5])
-    #expect(steps[0] == Session.Step(number: 1, text: "Reads the basket", technology: nil, from: "Checkout", to: "Basket"))
+    #expect(steps[0] == Session.Step(id: steps[0].id, number: 1, text: "Reads the basket", technology: nil, from: "Checkout", to: "Basket"))
+    #expect(!steps[0].id.isEmpty && Set(steps.map(\.id)).count == 5, "each step by its id, for the tools that change it")
+    #expect(steps[3].reverse && !steps[2].reverse, "a reply")
     #expect(steps[1].technology == "RESP")
     #expect(shown.flows["landscape"] == nil, "a view that is no flow has no steps")
   }
@@ -24,6 +26,27 @@ import Testing
     #expect(scene.route(id: "flow Checkout Payments")?.label == "3. Starts the payment [HTTPS/JSON]")
     #expect(scene.route(id: "flow Payments Checkout")?.label == "4. Confirms the payment", "a reply is a line of its own")
     #expect(scene.route(id: "flow Basket Payments") == nil)
-    #expect(Session.Step(number: 1, text: "", technology: nil, from: "Checkout", to: "Basket").line == "flow Checkout Basket")
+    #expect(Session.Step(id: "", number: 1, text: "", technology: nil, from: "Checkout", to: "Basket").line == "flow Checkout Basket")
+  }
+
+  /// Flows made and changed (J13): a new flow opens at once with no steps; a step's text is
+  /// changed, a step moved and deleted, and one undo brings it back, each a tool of the core.
+  @Test func aFlowIsMadeAndItsStepsAreChanged() async throws {
+    let session = try await Session.open(Core.loadExample())
+    _ = try await session.lock(false)
+    let made = try await session.change("create_flow", Arguments(["name": "Place an order"])).shown
+    #expect(made.kinds[made.view] == "flow" && made.flows[made.view]?.isEmpty == true, "opened at once, with no steps")
+    #expect(made.titles[made.view]?.contains("Place an order") == true)
+    let steps = try #require(try await session.open(view: "view-1").flows["view-1"])
+    let changed = try await session.change("edit_flow_step", Arguments(["step_id": steps[2].id, "text": "Starts paying"])).shown
+    #expect(changed.flows["view-1"]?[2].text == "Starts paying")
+    #expect(changed.flows["view-1"]?[2].technology == "HTTPS/JSON", "what it was not given stays")
+    let moved = try await session.change("move_flow_step", Arguments(["step_id": steps[2].id, "position": 2])).shown
+    #expect(moved.flows["view-1"]?.map(\.id) == [steps[0].id, steps[2].id, steps[1].id, steps[3].id, steps[4].id])
+    let deleted = try await session.change("delete_flow_step", Arguments(["step_id": steps[1].id])).shown
+    #expect(deleted.flows["view-1"]?.map(\.id) == [steps[0].id, steps[2].id, steps[3].id, steps[4].id])
+    let back = try await session.undo()
+    #expect(back.shown.flows["view-1"]?.count == 5, "one undo brings it back")
+    #expect(back.words.hasPrefix("Undid: Deleted step 3"), "said: \(back.words)")
   }
 }

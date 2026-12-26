@@ -1,0 +1,93 @@
+import XCTest
+
+/// Flows made and changed (J13): "New flow…" under View asks a title in the web's words and opens
+/// the flow at once, with no steps; on a flow a step's text is changed in place ("Edit step 3"),
+/// a step moves up and is deleted, and one undo brings it back. Each a tool of the core's session.
+@MainActor final class FlowChangeJourney: XCTestCase {
+  let app = XCUIApplication.journey()
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+  }
+
+  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+  var status: XCUIElement { app.staticTexts["change"] }
+
+  /// The row of the list of steps that starts with these words ("3. Starts").
+  func step(_ starting: String) -> XCUIElement {
+    app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", starting)).firstMatch
+  }
+
+  func testANewFlowOpensAtOnceWithNoSteps() {
+    view("New flow…")
+    let field = app.textFields["Title"]
+    XCTAssertTrue(field.waitForKeys(), "its title has the cursor")
+    XCTAssertTrue(app.staticTexts["A view of its own: each step goes along a connection, numbered in order."].exists, "the web's words")
+    XCTAssertFalse(app.buttons["Add flow"].isEnabled, "no flow without a title")
+    // Return adds it: the form moves as the keyboard comes, and a press on its button may miss.
+    field.typeText("Place an order\n")
+    XCTAssertTrue(app.staticTexts["No steps yet."].waitForExistence(timeout: Journey.patience), "the flow open at once, with no steps")
+    XCTAssertTrue(said(status, "Place an order"), "said: \(status.label)")
+    keep("new flow")
+  }
+
+  func testAStepIsChangedMovedAndDeletedAndUndoBringsItBack() {
+    view("Shop API: Checkout")
+    XCTAssertTrue(step("3. Starts the payment").waitForExistence(timeout: Journey.patience))
+    app.buttons["Edit step 3"].tap()
+    let text = app.textFields["Step text"]
+    XCTAssertTrue(text.waitForKeys(), "its text has the cursor")
+    XCTAssertEqual(text.value as? String, "Starts the payment", "the step's text, to change")
+    XCTAssertEqual(app.textFields["Step technology"].value as? String, "HTTPS/JSON")
+    text.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "the payment".count) + "paying\n")
+    XCTAssertTrue(step("3. Starts paying [HTTPS/JSON]").waitForExistence(timeout: Journey.patience), "changed in place")
+    XCTAssertTrue(said(status, "Changed step 3 of the flow"), "said, in the history's words: \(status.label)")
+    XCTAssertFalse(status.frame.intersects(app.otherElements["Flow"].frame), "said clear of the steps: \(status.frame), \(app.otherElements["Flow"].frame)")
+    app.buttons["Move step 3 up"].tap()
+    XCTAssertTrue(step("2. Starts paying").waitForExistence(timeout: Journey.patience), "earlier")
+    XCTAssertTrue(said(status, "Moved step 3 of the flow"), "said: \(status.label)")
+    XCTAssertFalse(app.buttons["Move step 1 up"].isEnabled, "the first goes no earlier")
+    app.buttons["Delete step 3"].tap()
+    XCTAssertTrue(said(status, "Deleted step 3"), "said: \(status.label)")
+    XCTAssertTrue(step("5. ").waitForNonExistence(timeout: Journey.patience), "four steps left")
+    app.navigationBars.buttons["Undo"].tap()
+    XCTAssertTrue(said(status, "Undid: Deleted step 3"), "said: \(status.label)")
+    XCTAssertTrue(step("5. ").waitForExistence(timeout: Journey.patience), "one undo brings it back")
+    keep("changed")
+  }
+
+  /// Whether the element's words come to have these in them, within the patience.
+  func said(_ element: XCUIElement, _ words: String) -> Bool {
+    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", words), object: element)
+    return XCTWaiter().wait(for: [done], timeout: Journey.patience) == .completed
+  }
+
+  /// An item of the menu View, in the bar or under More where the bar is narrow; by its name, as
+  /// in the phone's View under More an item carries no identifier of SwiftUI's.
+  func view(_ item: String) {
+    let inBar = app.buttons["View"]
+    if inBar.exists, inBar.isHittable {
+      inBar.tap()
+    } else {
+      app.buttons["More"].tap()
+      let found = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", ["View", "More"])).firstMatch
+      XCTAssertTrue(found.waitForExistence(timeout: Journey.patience))
+      if found.label == "More" { found.tap() }
+      app.collectionViews.buttons["View"].tap()
+    }
+    let button = app.collectionViews.buttons.matching(NSPredicate(format: "label == %@", item)).firstMatch
+    XCTAssertTrue(button.waitForExistence(timeout: Journey.patience), "\(item) under View")
+    button.tap()
+  }
+
+  func keep(_ name: String) {
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+}

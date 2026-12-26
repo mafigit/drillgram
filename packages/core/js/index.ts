@@ -1,6 +1,6 @@
 // The JavaScript side of the core (src/boundary.rs and src/wasm.rs are the other): requests and
 // answers travel as JSON text through the WebAssembly module's memory, as the layout engine's do.
-import type { GatheredSource, LogEntry, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { CommentThread, GatheredSource, LogEntry, Point, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { TEXT_ROUNDS, canvasCore, measuredRuns, textRounds, tooMany } from './canvasCore'
@@ -819,7 +819,7 @@ export interface CanvasSessions {
    * whenever it is asked, until the log is let go of; what is done on it is given to the log by the
    * client (`noted`), and only then there for good.
    */
-  open(start?: { base: Workspace } | { log: number } | { history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] } }): number | { unported: string } | { odd: string }
+  open(start?: { base?: Workspace; notes?: boolean } | { entries: readonly unknown[]; notes?: boolean } | { log: number } | { history: { base: Workspace; log: readonly unknown[]; cursor: number; comments: readonly unknown[] } }): number | { unported: string } | { odd: string }
   free(handle: number): void
   set(handle: number, settings: SessionSettings): void
   /** What it holds now, its log from the entry `from` on (all without). */
@@ -929,6 +929,24 @@ export interface CoreSessions extends CanvasSessions {
   toolLater(handle: number, name: string, args: unknown, options: ToolOptions, measure: ClientMeasure | ClientMeasureLater, client?: ToolClient): Promise<Exclude<ToolAnswer, { needs: unknown } | { wants: unknown }>>
   /** The tools the core runs. */
   ported(): string[]
+  /** What "Notation" offers on the open view (apps/web session/menus.ts, `notationMenu`), for a native editor (src/session/editor.rs, #105); `null` on a flow, a sequence and a communication diagram. */
+  notations(handle: number): NotationsOffered | null | { unported: string }
+  /** The connections "Add step" offers on the open flow (`stepOffers`), and the rest, found by a word. */
+  stepsOffered(handle: number): { along: { id: string; says: string }[]; elsewhere: { id: string; says: string }[] } | { unported: string }
+  /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
+  comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
+  /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
+  comment(handle: number, event: unknown, at: string): { changed: boolean } | { refused: string } | { unported: string }
+  /** "Restore this version" (J149): the changes after the one viewed are dropped for good; nothing at the last, nor while locked. */
+  restore(handle: number): { changed: boolean } | { unported: string }
+}
+
+/** What "Notation" offers on a view: any shapes or as around it, C4, then a language's in a group, unfolded where it is `used`. */
+export interface NotationsOffered {
+  own?: string
+  drawnIn?: string
+  choices: { notation?: string; label: string; picked: boolean }[]
+  groups: { title: string; used: boolean; choices: { notation?: string; label: string; picked: boolean }[]; sequence: { notation: string; label: string } }[]
 }
 
 /** A box of the model a view can take, and where it stands: "Overview" or "Inside Web Shop › API" (apps/web session/offers.ts). */
@@ -1164,6 +1182,7 @@ interface CoreExports extends CanvasExports {
   impact_text(pointer: number, length: number): bigint
   session_tool(pointer: number, length: number): bigint
   session_tools(pointer: number, length: number): bigint
+  session_editor(pointer: number, length: number): bigint
   tutorial_step(pointer: number, length: number): bigint
   ocl(pointer: number, length: number): bigint
   sysml_read(pointer: number, length: number): bigint
@@ -1276,6 +1295,11 @@ export async function loadCore(source: CoreSource): Promise<Core> {
         throw new CoreError(`the tool ${name} still wants something of its client after ${TEXT_ROUNDS + WANT_ROUNDS} rounds`)
       },
       ported: () => answered<string[]>(ask(core.session_tools, '')),
+      notations: (handle) => answered(ask(core.session_editor, { handle, do: 'notations' })),
+      stepsOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'steps' })),
+      comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
+      comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
+      restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),
     },
     courses: { step: (request) => answered(ask(core.tutorial_step, request)) },
     layout: {

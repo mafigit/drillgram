@@ -25,6 +25,8 @@ mod constraints;
 pub(crate) mod diagram;
 mod drag;
 mod edit;
+#[cfg(feature = "full")]
+pub mod editor;
 mod icon_tools;
 mod import_diagram;
 mod import_sysml;

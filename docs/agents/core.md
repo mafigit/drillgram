@@ -2046,6 +2046,31 @@ the editor shows): on the corpus's views drawn by each case's own name (1,277 vi
 678 offering something, 489 a box from inside another; the floors half of that, `OFFER_COUNTS=<file>`
 writes the counts), and by hand.
 
+`src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
+beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
+own code, `apps/web/src/session/menus.ts` and `commentsHere.ts`, which its editor shows and the
+core is compared with.
+
+- `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
+  "Any shapes" or "As around it: …" and C4, then UML's and SysML's in groups, `used` where the
+  workspace has any of the language (the web unfolds the group then), each with the item that adds
+  a sequence. `picked` is the view's own. `null` on a flow, a sequence and a communication diagram.
+  Picking one is the tool `set_view_notation`.
+- `steps` (`stepOffers`): the connections "Add step" offers on the open flow (J13), `along`, and
+  `elsewhere` the rest, which the web finds only by a word. Adding one is the tool `add_flow_step`.
+- `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
+  card, where that is now), and the resolved ones.
+- `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
+  agent's tools write the agent's), its `view` the open one and `card` the id of the box under it.
+  Also on a locked workspace, as on the web. Noted for the file as a change is (`session_noted`).
+- `restore`: "Restore this version" (J149): what comes after the change viewed (`move_history`'s
+  `go_to`) is dropped for good. `{changed: false}` at the last change and while locked. The question
+  before it is the client's.
+
+`js/__tests__/editorMenus.spec.ts` compares them on a fifth of the corpus's workspaces, their views
+given a notation now and then (4,986 views on 2026-12-26, 657 with a notation taken on, 191 flows
+with steps to offer, 73 with some elsewhere), pins on a twentieth, and by hand.
+
 ## The scene of a view (#116)
 
 `src/scene/` is apps/web's `scene/` (stage 2.4 of #105): what a view shows, worked out from the

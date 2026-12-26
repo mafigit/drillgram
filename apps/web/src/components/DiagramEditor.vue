@@ -46,7 +46,6 @@ import {
   ELEMENT_KINDS,
   ROOT_VIEW_ID,
   NOTATION_LABEL,
-  VIEW_NOTATIONS,
   INTERACTION_DIAGRAM,
   dayOf,
   decisionCounts,
@@ -76,8 +75,6 @@ import {
   stickyNotes,
   framesWithin,
   flowSequence,
-  flowAtHand,
-  flowSteppable,
   stepEnds,
   hintKey,
   hintsOnView,
@@ -114,7 +111,6 @@ import {
   interactionOfView,
   isCommunicationView,
   interactionNotation,
-  isInteractionNotation,
   timelineStyle,
   messageNumbers,
   placedMessages,
@@ -268,6 +264,7 @@ import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
 import { copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
 import type { Opened } from '../session/places'
+import { connectionOffer, notationMenu, stepOffers } from '../session/menus'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
 import type { sessionEditor } from '../session/editor'
@@ -716,19 +713,9 @@ const shownSteps = computed<ShownStep[]>(() =>
     }
   }),
 )
-const saysConnection = (c: Connection) => ({
-  id: c.id,
-  says: `${objectName(c.from)} to ${objectName(c.to)}${c.label ? `: ${c.label}` : ''}${c.technology ? ` [${c.technology}]` : ''}`,
-})
-/** The connections a step of the open flow is offered along, as the list of "Add step" says them. */
-const stepAlong = computed(() => flowAtHand(workspace.value, viewId.value).map(saysConnection))
-/** The rest it can go along, which that list finds only by a word. */
-const stepElsewhere = computed(() => {
-  const atHand = new Set(stepAlong.value.map((option) => option.id))
-  return flowSteppable(workspace.value, viewId.value)
-    .filter((c) => !atHand.has(c.id))
-    .map(saysConnection)
-})
+const saysConnection = (c: Connection) => connectionOffer(c, objectName)
+/** The connections a step of the open flow is offered along, and the rest, as the list of "Add step" says them. */
+const stepsOffered = computed(() => stepOffers(workspace.value, viewId.value))
 const flowSteps = ref<InstanceType<typeof FlowSteps>>()
 
 function addStep(connection: string, text: string, technology: string, reverse: boolean) {
@@ -2024,17 +2011,9 @@ const umlUsed = computed(() => usesUml(workspace.value))
 /** SysML so (J140): the view is drawn in SysML's notation; the workspace uses SysML anywhere. */
 const sysmlView = computed(() => isSysmlNotation(drawnIn.value))
 const sysmlUsed = computed(() => usesSysml(workspace.value))
-/** The notation the view would take on without one of its own: what "Notation" offers as none. */
-const aroundIt = computed(() =>
-  notation.value === undefined
-    ? drawnIn.value
-    : effectiveNotation({ ...workspace.value, views: workspace.value.views.map((one) => (one.id === viewId.value ? { ...one, notation: undefined } : one)) }, viewId.value),
-)
 const notationOpen = ref(false)
-/** "Notation" offers C4 first, then UML's in a group of their own (J117); a sequence diagram is a view of its own. */
-const UML_NOTATIONS = VIEW_NOTATIONS.filter((one) => isUmlNotation(one) && !isInteractionNotation(one))
-/** SysML's notations, under "SysML…" (J140): the general view; a sequence view is a view of its own (SysML 7/10). */
-const SYSML_NOTATIONS = VIEW_NOTATIONS.filter((one) => isSysmlNotation(one) && one !== 'sysmlSequence')
+/** What "Notation" offers (session/menus.ts): C4 first, then UML's and SysML's, each in a group; none on a flow or a sequence. */
+const notations = computed(() => notationMenu(workspace.value, viewId.value))
 const NEW_SEQUENCE = 'new-sequence'
 const NEW_SYSML_SEQUENCE = 'new-sysml-sequence'
 /** "New sequence diagram…" picked in "Notation" (J117): its form, over the notation's button. */
@@ -4509,7 +4488,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
             <ViewTabs :views="views" :current="viewId" :locked="frozen" @add="addView" @add-flow="addFlow" @rename="renameView" @remove="removeView" />
             <!-- A flow tells steps, in no notation of its own. A button no wider than its icon
                  until a notation is picked: the row stays short and covers no more of the canvas. -->
-            <Popover v-if="!flowView && !interactionView && !communicationView" v-model:open="notationOpen">
+            <Popover v-if="notations" v-model:open="notationOpen">
               <PopoverTrigger as-child>
                 <Button
                   ref="notationButton"
@@ -4536,15 +4515,15 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 <!-- Any shapes or C4; UML's under "UML…", folded while the workspace uses none (J117). -->
                 <div role="radiogroup" aria-label="Notation" class="flex flex-col gap-px text-sm">
                   <button
-                    v-for="one in ['', 'c4']"
-                    :key="one"
+                    v-for="one in notations.choices"
+                    :key="one.notation ?? ''"
                     type="button"
                     role="radio"
-                    :aria-checked="(notation ?? '') === one"
+                    :aria-checked="one.picked"
                     class="notation-choice"
-                    @click="setNotation(one)"
+                    @click="setNotation(one.notation ?? '')"
                   >
-                    {{ one === 'c4' ? NOTATION_LABEL.c4 : aroundIt ? `As around it: ${NOTATION_LABEL[aroundIt]}` : 'Any shapes' }}
+                    {{ one.label }}
                   </button>
                   <button
                     type="button"
@@ -4558,15 +4537,15 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   </button>
                   <div v-if="umlChoicesShown" id="notation-uml" role="group" aria-label="UML" class="flex max-h-64 flex-col gap-px overflow-y-auto pl-2">
                     <button
-                      v-for="one in UML_NOTATIONS"
-                      :key="one"
+                      v-for="one in notations.groups[0]?.choices"
+                      :key="one.label"
                       type="button"
                       role="radio"
-                      :aria-checked="notation === one"
+                      :aria-checked="one.picked"
                       class="notation-choice"
-                      @click="setNotation(one)"
+                      @click="setNotation(one.notation ?? '')"
                     >
-                      {{ NOTATION_LABEL[one] }}
+                      {{ one.label }}
                     </button>
                     <button v-if="!readOnly" type="button" class="notation-choice" @click="setNotation(NEW_SEQUENCE)">New sequence diagram…</button>
                   </div>
@@ -4583,15 +4562,15 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                   </button>
                   <div v-if="sysmlChoicesShown" id="notation-sysml" role="group" aria-label="SysML" class="flex flex-col gap-px pl-2">
                     <button
-                      v-for="one in SYSML_NOTATIONS"
-                      :key="one"
+                      v-for="one in notations.groups[1]?.choices"
+                      :key="one.label"
                       type="button"
                       role="radio"
-                      :aria-checked="notation === one"
+                      :aria-checked="one.picked"
                       class="notation-choice"
-                      @click="setNotation(one)"
+                      @click="setNotation(one.notation ?? '')"
                     >
-                      {{ NOTATION_LABEL[one] }}
+                      {{ one.label }}
                     </button>
                     <button v-if="!readOnly" type="button" class="notation-choice" @click="setNotation(NEW_SYSML_SEQUENCE)">New SysML sequence view…</button>
                   </div>
@@ -4803,8 +4782,8 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         ref="flowSteps"
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :steps="shownSteps"
-        :along="stepAlong"
-        :elsewhere="stepElsewhere"
+        :along="stepsOffered.along"
+        :elsewhere="stepsOffered.elsewhere"
         :locked="frozen"
         :playing="playing"
         @add="addStep"

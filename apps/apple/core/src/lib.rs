@@ -47,6 +47,7 @@ pub fn ask(name: &str, request: &str) -> String {
         "keep_rule" => keeping::rule_json,
         "tutorial_step" => tutorial::ask::step_json,
         "session_event" => session::event_json,
+        "session_editor" => session::editor::editor_json,
         "kind_details" => deleting::kind_details_json,
         "deletion_impact" => deleting::deletion_impact_json,
         "impact_text" => deleting::impact_text_json,

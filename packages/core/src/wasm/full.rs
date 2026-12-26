@@ -180,6 +180,15 @@ pub unsafe extern "C" fn impact_text(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::deleting::impact_text_json) }
 }
 
+/// What a native editor asks of a session beside its canvas: its menus, its comments, "Restore this version".
+///
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn session_editor(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::session::editor::editor_json) }
+}
+
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]

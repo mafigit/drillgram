@@ -90,7 +90,7 @@ pub(crate) fn interaction_diagram(notation: &str) -> Option<&'static str> {
 }
 
 /// `NOTATION_LABEL`; one that is none `undefined`.
-fn notation_label(notation: &str) -> &'static str {
+pub(crate) fn notation_label(notation: &str) -> &'static str {
     match notation {
         "c4" => "C4 diagram",
         "umlClass" => "UML class diagram",

@@ -1,10 +1,10 @@
 import { computed, ref, watch } from 'vue'
 import type { ComputedRef } from 'vue'
-import { threadPlace, ownOf } from '@drillgram/model'
 import type { CommentThread, Point, View, Workspace } from '@drillgram/model'
 import type { Sharing } from '../../collab/sharing'
 import { keepName, keptName } from '../../collab/name'
 import type { WorkspaceStore } from '../../composables/useWorkspaceStore'
+import { cardUnder, commentsHere } from '../../session/commentsHere'
 import { useSession } from '../../composables/useSession'
 import { browserOnly } from '../../lib/api'
 import { commentAuthor } from './author'
@@ -56,12 +56,12 @@ export function useComments(store: WorkspaceStore, workspace: ComputedRef<Worksp
     if (now) kept.value = keptName()
   })
 
-  const here = computed(() => store.comments.value.filter((thread) => thread.view === view.value.id))
-  const pins = computed(() => here.value.filter((thread) => !thread.resolved).map((thread) => ({ ...thread, place: threadPlace(thread, workspace.value) })))
-  const resolved = computed(() => here.value.filter((thread) => thread.resolved))
+  const here = computed(() => commentsHere(store.comments.value, workspace.value, view.value.id))
+  const pins = computed(() => here.value.pins)
+  const resolved = computed(() => here.value.resolved)
   const openThread = computed(() => {
     const now = opened.value
-    return now && 'thread' in now ? here.value.find((thread) => thread.id === now.thread) : undefined
+    return now && 'thread' in now ? store.comments.value.find((thread) => thread.view === view.value.id && thread.id === now.thread) : undefined
   })
 
   /** The name to post under: the one just given is kept for good. */
@@ -79,8 +79,7 @@ export function useComments(store: WorkspaceStore, workspace: ComputedRef<Worksp
     openThread,
     place(at, screen, card) {
       placing.value = false
-      const position = card === undefined ? undefined : ownOf(view.value.positions, card)
-      const on = card !== undefined && position ? { object: card, offset: { x: at.x - position.x, y: at.y - position.y } } : undefined
+      const on = cardUnder(view.value, at, card)
       opened.value = { screen, draft: { at, ...(on && { card: on }) } }
     },
     post(text, name) {

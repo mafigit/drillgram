@@ -218,6 +218,10 @@ struct WorkspaceScreen: View {
   private var compact: Bool { sizeClass == .compact }
   @State private var notices = false
   @State private var searching = false
+  /// What is typed in the search, and in "Find a card": kept here, as the panel is made anew when the
+  /// text size changes, which lost it on iPadOS 26.5. Each starts empty.
+  @State private var searchText = ""
+  @State private var endText = ""
   @State private var lensing = false
   /// The step of the flow open being played, by its place; nil while it is not played.
   @State private var playing: Int?
@@ -369,6 +373,8 @@ struct WorkspaceScreen: View {
     // the canvas.
     .inspector(isPresented: Binding(get: { editing && selected != nil && !inspectorAway }, set: { if !$0 { inspectorAway = true } })) { inspector }
     .onChange(of: panelUp) { _, up in if !up { keysBack += 1 } }
+    .onChange(of: searching) { _, open in if !open { searchText = "" } }
+    .onChange(of: findingEnd) { _, open in if !open { endText = "" } }
     // Now reached again, by Redo or another workspace: the past is no longer viewed (J149).
     .onChange(of: shown?.place) { _, place in if let place, place.cursor == place.length { viewingPast = false } }
   }
@@ -535,7 +541,7 @@ struct WorkspaceScreen: View {
       HStack {
         Button("Find a card", systemImage: "magnifyingglass") { findingEnd = true }
           .popover(isPresented: $findingEnd) {
-            SearchPanel(all: ends(from: from), prompt: "Find a card") { found in
+            SearchPanel(all: ends(from: from), text: $endText, prompt: "Find a card") { found in
               findingEnd = false
               connect(from, to: found.id)
             }
@@ -881,7 +887,7 @@ struct WorkspaceScreen: View {
   }
 
   private var searchPanel: some View {
-    SearchPanel(all: shown.map(Search.searchable(in:)) ?? []) { go(to: $0) }
+    SearchPanel(all: shown.map(Search.searchable(in:)) ?? [], text: $searchText) { go(to: $0) }
       .presentationDetents([.medium, .large])
   }
 
@@ -2132,10 +2138,11 @@ struct SearchPanel: View {
   @Environment(\.dynamicTypeSize) private var typeSize
   private var large: Bool { typeSize.isAccessibilitySize }
   let all: [Search.Found]
+  /// What is typed, kept by the one that opens the panel.
+  @Binding var text: String
   /// What the field asks for: the web's search, or "Find a card" to connect to (ConnectToDialog).
   var prompt = "Find an object by its title"
   let pick: (Search.Found) -> Void
-  @State private var text = ""
   @FocusState private var focused: Bool
 
   var body: some View {

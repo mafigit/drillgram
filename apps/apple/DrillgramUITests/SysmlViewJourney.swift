@@ -51,6 +51,33 @@ import XCTest
     XCTAssertTrue(card("horn").waitForExistence(timeout: Journey.patience), "taken off, the horn comes back")
   }
 
+  /// Its doc and aliases (J147), in the same form: an alias that does not read is said at its field;
+  /// saved, both are there when the form opens again.
+  func testAViewsDocAndAliasesAreSaved() {
+    importCar()
+    viewItem("Car: hazards")
+    XCTAssertTrue(card("horn").waitForExistence(timeout: Journey.patience))
+    sysmlView()
+    let aliases = field("Aliases"), doc = field("Doc")
+    aliases.tap()
+    aliases.typeText("Loud for")
+    app.buttons["Save the view"].tap()
+    let problem = app.staticTexts["aliases problem"]
+    XCTAssertTrue(problem.waitForExistence(timeout: Journey.patience), "said at its field")
+    XCTAssertTrue(problem.label.hasPrefix("The alias 'Loud for' does not read"), problem.label)
+    aliases.typeText(" Car::horn")
+    doc.tap()
+    doc.typeText("What can hurt.")
+    app.buttons["Save the view"].tap()
+    XCTAssertTrue(app.navigationBars["SysML view"].waitForNonExistence(timeout: Journey.patience), "saved")
+    sysmlView()
+    XCTAssertEqual(field("Doc").value as? String, "What can hurt.")
+    XCTAssertEqual(field("Aliases").value as? String, "Loud for Car::horn")
+    keep("doc and aliases")
+  }
+
+  func field(_ name: String) -> XCUIElement { app.textViews[name].exists ? app.textViews[name] : app.textFields[name] }
+
   /// The file "Car" imported as SysML v2, then the view inside its package opened.
   func importCar() {
     more("Import")

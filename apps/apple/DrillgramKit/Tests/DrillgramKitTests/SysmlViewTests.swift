@@ -26,4 +26,24 @@ import Testing
     #expect(filtered.workspace.views.first { $0.id == hazards.id }?.sysml?.filters == ["(as Hazard).critical"])
     #expect(cards(try await session.saveSysmlView(hazards.id, filters: [], viewpoints: [])) == ["horn", "seat"], "taken off, it comes back")
   }
+
+  /// Its doc and aliases (J147), saved through the core; an alias that does not read is refused in
+  /// the core's words; the doc taken away again.
+  @Test func aViewsDocAndAliasesAreSaved() async throws {
+    let session = try await Session.open(Session.new(named: "Car"))
+    _ = try await session.lock(false)
+    let imported = try await session.importSysml(text: Self.car)
+    let car = try #require(imported.shown.workspace.model.objects.first { $0.name == "Car" })
+    let hazards = try #require(try await session.open(inside: car.id).workspace.views.first { $0.name == "hazards" })
+    _ = try await session.open(view: hazards.id)
+    await #expect(throws: CoreError.refused("The alias 'Loud for' does not read as SysML writes one after alias: Eng for Car::engine")) {
+      try await session.saveSysmlView(hazards.id, filters: [], viewpoints: [], doc: "", aliases: ["Loud for"])
+    }
+    let saved = try await session.saveSysmlView(hazards.id, filters: [], viewpoints: [], doc: "What can hurt.", aliases: ["Loud for Car::horn"])
+    let sysml = saved.workspace.views.first { $0.id == hazards.id }?.sysml
+    #expect(sysml?.doc == "What can hurt." && sysml?.aliases == ["Loud for Car::horn"])
+    let cleared = try await session.saveSysmlView(hazards.id, filters: [], viewpoints: [], doc: "", aliases: [])
+    let now = cleared.workspace.views.first { $0.id == hazards.id }?.sysml
+    #expect((now?.doc ?? "").isEmpty && (now?.aliases ?? []).isEmpty, "taken away: \(String(describing: now))")
+  }
 }

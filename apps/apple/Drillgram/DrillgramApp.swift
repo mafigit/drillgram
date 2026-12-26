@@ -290,7 +290,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || commentDraft != nil || threadShown != nil || commentsShown || historyShown || restoring || importing != nil || importReport != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || commentDraft != nil || threadShown != nil || commentsShown || addingSequence != nil || historyShown || restoring || importing != nil || importReport != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -347,6 +347,8 @@ struct WorkspaceScreen: View {
   @State private var restoring = false
   /// What "Notation" offers on the view open (J89, J117), the core's; none on a flow or a sequence.
   @State private var notations: Session.NotationMenu?
+  /// "New sequence diagram…" (J107): its form is up, for UML's or SysML's.
+  @State private var addingSequence: SequenceAsk?
   /// Comments (J17): the next tap places one; its form; the open view's, as the core gives them,
   /// asked again after each; a thread opened; "Comments" under More; the name they go out under.
   @State private var commenting = false
@@ -497,6 +499,13 @@ struct WorkspaceScreen: View {
           case .reopen(let id): postComment(.reopened(thread: id))
           case .delete(let id): postComment(.deleted(thread: id))
           }
+        }
+      }
+      // The web's "New sequence diagram" (J107): a title; it opens at once, the view's notation as it was.
+      .sheet(item: $addingSequence) { asked in
+        NewSequenceForm(sysml: asked.notation == "sysmlSequence") { title in
+          addingSequence = nil
+          if let title { change("create_interaction", ["name": title, "notation": asked.notation], words: true) }
         }
       }
       // The web's "Add step" (J13): along a connection, its text, technology and way.
@@ -1109,9 +1118,9 @@ struct WorkspaceScreen: View {
         ForEach(notations.choices, id: \.self) { notationChoice($0) }
         ForEach(notations.groups, id: \.title) { group in
           if group.used {
-            Section(group.title) { ForEach(group.choices, id: \.self) { notationChoice($0) } }
+            Section(group.title) { ForEach(group.choices, id: \.self) { notationChoice($0) }; sequenceItem(group) }
           } else {
-            Menu(group.title) { ForEach(group.choices, id: \.self) { notationChoice($0) } }
+            Menu(group.title) { ForEach(group.choices, id: \.self) { notationChoice($0) }; sequenceItem(group) }
           }
         }
       } label: {
@@ -1129,6 +1138,13 @@ struct WorkspaceScreen: View {
             .accessibilityIdentifier("Show \(called) again")
         }
       }
+    }
+  }
+
+  /// "New sequence diagram…" or "New SysML sequence view…", last in its group (J107, J146): its form.
+  @ViewBuilder private func sequenceItem(_ group: Session.NotationMenu.Group) -> some View {
+    if let sequence = group.sequence {
+      Button(sequence.label) { addingSequence = SequenceAsk(notation: sequence.notation) }
     }
   }
 
@@ -3202,6 +3218,47 @@ struct StepForm: View {
         ToolbarItem(placement: .confirmationAction) { Button("Save step", action: save).disabled(trimmed.isEmpty) }
       }
       .onAppear { writing = true }
+    }
+    .presentationDetents([.medium])
+  }
+}
+
+/// A sequence to add (J107, J146): UML's sequence diagram, or SysML's sequence view.
+struct SequenceAsk: Identifiable {
+  let id = UUID()
+  let notation: String
+}
+
+/// "New sequence diagram" (the web's NewSequenceDiagram.vue, J107), in its words: a title.
+struct NewSequenceForm: View {
+  let sysml: Bool
+  let done: (String?) -> Void
+  @State private var title = ""
+  @FocusState private var naming: Bool
+  private var trimmed: String { title.trimmingCharacters(in: .whitespaces) }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField("Title", text: $title, prompt: Text("Checkout, Sign in, \u{2026}"))
+            .focused($naming)
+            .submitLabel(.done)
+            .onSubmit { if !trimmed.isEmpty { done(trimmed) } }
+            .accessibilityIdentifier("Title")
+        } footer: {
+          Text("A view of its own: each box added to it is a lifeline, the messages go between them.")
+        }
+      }
+      .navigationTitle(sysml ? "New SysML sequence view" : "New sequence diagram")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button(sysml ? "Add sequence view" : "Add sequence diagram") { done(trimmed) }.disabled(trimmed.isEmpty)
+        }
+      }
+      .onAppear { naming = true }
     }
     .presentationDetents([.medium])
   }

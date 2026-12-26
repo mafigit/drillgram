@@ -321,8 +321,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   (`session_editor`'s `notations`, `Session.notations`): any shapes or as around it, and C4, then
   UML's and SysML's groups, each a submenu while the workspace uses none of its language and a
   section once it does; a pick is `set_view_notation`. A submenu takes no `.disabled`, so while
-  it may not change it is a disabled item of the same words. Not yet: "New sequence diagram…"
-  (the sequence's own form) and a SysML view's filters (J147).
+  it may not change it is a disabled item of the same words. Last in each group "New sequence
+  diagram…" or "New SysML sequence view…" (the web's J107, J146) asks a title in the web's form and
+  adds it (`create_interaction`), opened at once, the view's notation as it was. Not yet: the
+  sequence's own panel (messages, fragments) and a SysML view's filters (J147).
 - Editing (stage 4.4, the web's J66, J37, J4, J125, J151, J88, J94): a workspace opens locked
   (`session_set`'s `locked`, `Session.lock`), the file and the example alike; "Edit" in the bar
   unlocks it, "Lock" locks it again (the web's words: "Look at the workspace without changing

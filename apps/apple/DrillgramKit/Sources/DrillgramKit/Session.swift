@@ -360,6 +360,12 @@ public actor Session {
       public let title: String
       public let used: Bool
       public let choices: [Choice]
+      /// The item that adds a sequence of the group's language (J107, J146), in the web's words.
+      public let sequence: Sequence?
+    }
+    public struct Sequence: Decodable, Sendable, Equatable, Hashable {
+      public let notation: String
+      public let label: String
     }
     /// The view's own notation, and the one it is drawn in (its own, or taken on from around it).
     public let own: String?

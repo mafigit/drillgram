@@ -3639,7 +3639,7 @@ partitions are frames of that view again, of their style, "Send invoice" inside 
 
 ## J107 A UML sequence diagram
 
-Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`
+Test: `apps/web/e2e/j107-uml-sequence-diagram.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/NotationJourney.swift` (adding one)
 
 1. Open the app, press "Notation" beside the view tabs and pick "New sequence diagram…" under
    "UML" (J117; once UML is in use it is in "Model views" too); call it "Checkout".

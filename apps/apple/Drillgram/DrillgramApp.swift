@@ -258,7 +258,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || historyShown
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || historyShown || importing != nil || importReport != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -294,6 +294,13 @@ struct WorkspaceScreen: View {
   @State private var typedName = ""
   /// "New view…" (J51): its form is up.
   @State private var addingView = false
+  /// The format of the import whose form is up (J162).
+  @State private var importing: ImportFormat?
+  /// Why the text given to the import was not read, in the core's words, said at its field.
+  @State private var importProblem: String?
+  @State private var importWorking = false
+  /// What an import brought and left out, where the core says it (J114, J180, J182).
+  @State private var importReport: ImportReport?
   /// The history's panel is up (J31).
   @State private var historyShown = false
   /// The changes of the history as last read, for its panel and the bar of the past.
@@ -398,6 +405,16 @@ struct WorkspaceScreen: View {
             change("edit_flow_step", ["step_id": step.id, "text": asked.text, "technology": asked.technology, "reverse": asked.reverse], words: true)
           }
         }
+      }
+      // The web's import (J162): the text or a file, read by the core; what it is not said at the field.
+      .sheet(item: $importing) { format in
+        ImportForm(format: format, problem: $importProblem, working: importWorking) { text in importDiagram(text, as: format) }
+      }
+      // What came and what was left out, in the web's words (J182).
+      .alert("Imported from \(importReport?.from ?? "")", isPresented: Binding(get: { importReport != nil }, set: { if !$0 { importReport = nil } }), presenting: importReport) { _ in
+        Button("Close", role: .cancel) {}
+      } message: { report in
+        Text(report.text)
       }
       // The history (J31): every change in its words, the timeline, and a change picked viewed.
       .sheet(isPresented: $historyShown) {
@@ -723,6 +740,20 @@ struct WorkspaceScreen: View {
             .disabled(entries.isEmpty)
             .accessibilityIdentifier("Save a copy")
         }
+        // The web's "Import" (J162): another tool's diagram, as text or its file.
+        Menu("Import", systemImage: "square.and.arrow.down.on.square") {
+          // In the web's groups (J162): text, then drawings and models of other tools.
+          ForEach(ImportFormat.groups, id: \.title) { group in
+            Section(group.title) {
+              ForEach(group.formats) { format in
+                Button { importProblem = nil; importing = format } label: { Text(format.name); Text(format.hint) }
+                  .accessibilityIdentifier("import: \(format.name)")
+              }
+            }
+          }
+        }
+        .disabled(!editing || changes.waiting > 0)
+        .accessibilityIdentifier("Import")
         // The web's history (J31, J149): every change, and the past viewed.
         Button("History", systemImage: "clock.arrow.circlepath") { historyShown = true }
           .disabled(session == nil)
@@ -872,6 +903,26 @@ struct WorkspaceScreen: View {
 
   /// An added view deleted at once, without a question, as the web's tab does (J51): said with
   /// the way back, undo.
+  /// Another tool's diagram brought onto the view open as one change (`import_diagram`, J162);
+  /// what the core refuses is said at the form's field, which stays up, and nothing changes.
+  private func importDiagram(_ text: String, as format: ImportFormat) {
+    guard let session, editing else { return }
+    importWorking = true
+    importProblem = nil
+    ask(failing: { said($0) }, keep: true, {
+      do {
+        let imported = try await session.importDiagram(format.id, text: text)
+        importing = nil
+        if let report = imported.report { importReport = ImportReport(from: format.name, text: report) }
+        if let sentence = try await session.said(at: imported.shown.place.cursor) { say(sentence) }
+        return (session, imported.shown, nil)
+      } catch CoreError.refused(let words) {
+        importProblem = words
+        return (session, try await session.shown(), nil)
+      }
+    }, done: { importWorking = false })
+  }
+
   /// The history as the core reads it, for its panel and the bar of the past.
   private func readHistory() async {
     guard let session else { return }
@@ -2623,6 +2674,101 @@ struct Field: View {
 /// A workspace's file to save where the person picks (`fileExporter`).
 /// "New view" (J51), in the web's words: its title, and whether it starts with the cards of the
 /// view open ("Start with the cards of this view", on as the web has it).
+/// A format the import reads (the web's `FORMAT_NAMES` and its menu, J162): the core's name of it,
+/// the web's, what it holds and an example for the empty field.
+struct ImportFormat: Identifiable, Hashable {
+  let id: String
+  let name: String
+  let hint: String
+  let example: String
+
+  static let all = [
+    ImportFormat(id: "mermaid", name: "Mermaid", hint: "C4, flowchart, class, state, sequence",
+                 example: "C4Context\n  Person(customer, \"Customer\")\n  System(shop, \"Online Shop\")\n  Rel(customer, shop, \"Places orders in\")"),
+    ImportFormat(id: "d2", name: "D2", hint: "Written by any tool", example: "vars: {\n  c4-level: context\n}\n\"customer\": \"Customer\\n[Person]\" {\n}"),
+    ImportFormat(id: "plantuml", name: "PlantUML", hint: "UML: class, sequence, state, activity",
+                 example: "@startuml\nclass Order {\n  +total : Money\n}\nOrder *-- LineItem\n@enduml"),
+    ImportFormat(id: "compose", name: "Docker Compose", hint: "Services become containers",
+                 example: "name: shop\nservices:\n  api:\n    image: acme/api:1.4\n    depends_on: [db]\n  db:\n    image: postgres:16"),
+    ImportFormat(id: "excalidraw", name: "Excalidraw", hint: "A drawing, or copied elements", example: "{\n  \"type\": \"excalidraw\",\n  \"elements\": [ … ]\n}"),
+    ImportFormat(id: "drawio", name: "draw.io", hint: "A diagram, or copied shapes", example: "<mxfile>\n  <diagram name=\"Page-1\">…</diagram>\n</mxfile>"),
+    ImportFormat(id: "xmi", name: "XMI", hint: "UML from Cameo, Papyrus or EA",
+                 example: "<?xml version=\"1.0\"?>\n<xmi:XMI xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmlns:uml=\"http://www.omg.org/spec/UML/20161101\">\n  <uml:Model xmi:id=\"m\" name=\"Shop\">…</uml:Model>\n</xmi:XMI>"),
+  ]
+}
+
+extension ImportFormat {
+  /// The web's groups of its import menu (J162) of the formats here.
+  static var groups: [(title: String, formats: [ImportFormat])] {
+    let text: Set = ["mermaid", "d2", "plantuml", "compose"]
+    return [("Text", all.filter { text.contains($0.id) }), ("From other tools", all.filter { !text.contains($0.id) })]
+  }
+}
+
+/// What an import brought and left out, said after it (J182): "Imported from draw.io".
+struct ImportReport: Identifiable {
+  let from: String
+  let text: String
+  var id: String { from + text }
+}
+
+/// The web's import of a format (ImportMenu.vue, J162): the diagram typed or pasted, or a file
+/// opened into the field; "Import diagram" reads it, and spins meanwhile. What is no such diagram
+/// is said at the field in the core's words, and the form stays.
+/// The journeys give the file by its path (`DRILLGRAM_IMPORT_FILE`), as the picker would answer.
+struct ImportForm: View {
+  let format: ImportFormat
+  @Binding var problem: String?
+  let working: Bool
+  let run: (String) -> Void
+  @State private var text = ""
+  @State private var picking = false
+  @Environment(\.dismiss) private var dismiss
+
+  private func open(_ url: URL) {
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    do { text = try String(contentsOf: url, encoding: .utf8) } catch { problem = "The file did not open: \(error.localizedDescription)" }
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField(format.name, text: $text, prompt: Text(format.example), axis: .vertical)
+            .font(.system(.footnote, design: .monospaced))
+            .lineLimit(8...16)
+            .autocorrectionDisabled()
+            .textInputAutocapitalization(.never)
+            .onChange(of: text) { problem = nil }
+            .accessibilityIdentifier("Diagram to import")
+          Button("Open a file", systemImage: "folder") {
+            if let path = ProcessInfo.processInfo.environment["DRILLGRAM_IMPORT_FILE"] { open(URL(fileURLWithPath: path)) } else { picking = true }
+          }
+        } footer: {
+          if let problem { Text(problem).foregroundStyle(.red).accessibilityIdentifier("import problem") }
+        }
+      }
+      .navigationTitle(format.name)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          if working {
+            ProgressView().accessibilityLabel("Importing")
+          } else {
+            Button("Import diagram") { run(text) }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          }
+        }
+      }
+      .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { picked in
+        if case .success(let url) = picked { open(url) }
+      }
+    }
+    .presentationDetents([.large])
+  }
+}
+
 /// What is done to a step from its buttons in the list (J13).
 enum StepChange {
   case edit

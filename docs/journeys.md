@@ -6264,7 +6264,7 @@ converts it with `change_box_kind` (J7).
 
 ## J182 Import a draw.io diagram
 
-Test: `apps/web/e2e/j182-drawio-import.spec.ts`
+Test: `apps/web/e2e/j182-drawio-import.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/ImportJourney.swift`
 
 1. Open the app and add a software system "Already here". Press "File", "Import", then
    "draw.io".

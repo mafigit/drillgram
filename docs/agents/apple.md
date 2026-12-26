@@ -277,6 +277,15 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   viewed); Undo and Redo step on as ever, and now reached ends it. After an undo the history says
   "A change now drops the later change.": an undo is no look back. "Restore this version" is not
   offered yet: the core's restore is on a history (`history_do`), not on a session.
+- Imports (the web's J182, ImportMenu.vue): "Import" under "More" while editing offers the formats
+  the core reads (`import_diagram`: Mermaid, D2, PlantUML, Docker Compose, Excalidraw, draw.io,
+  XMI) in the web's groups; the form takes the diagram typed or pasted, or a file opened into the
+  field ("Open a file"), and "Import diagram" brings it onto the view open as one change
+  (`Session.importDiagram`), said in the history's words. Where the core reports what came and
+  what was left out, "Imported from draw.io" says it; what is no such diagram is said at the field
+  in the core's words, and the form stays. The journeys give the file by its path
+  (`DRILLGRAM_IMPORT_FILE`). Not yet: SysML v2 (`import_sysml`, its own form of files), Miro,
+  examples and other workspaces, and a `.drawio.png` (bytes, not text).
 - Views (the web's J51, J94), under "View" while editing: "New view…" asks a title and "Start
   with the cards of this view" (on, as the web has it) and opens the view at once (`create_view`);
   an added view is renamed ("Rename this view…", `rename_view`) and deleted at once, said with

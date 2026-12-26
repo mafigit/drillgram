@@ -286,6 +286,21 @@ public actor Session {
     return Moved(words: "Redid: \(said ?? "")", shown: try shown())
   }
 
+  /// What an import brought (J162): the session after it, and what came and what was left out in
+  /// the web's words where the core says it (an XMI model, a drawing).
+  public struct Imported: Sendable {
+    public let report: String?
+    public let shown: Shown
+  }
+
+  /// Another tool's diagram, as text or its file, read by the core and brought onto the open view
+  /// as one change (`import_diagram`); what is no such diagram is refused in the core's words.
+  public func importDiagram(_ format: String, text: String) throws -> Imported {
+    let (answer, shown) = try change("import_diagram", Arguments(["format": format, "text": text]))
+    struct Said: Decodable { let report: String? }
+    return Imported(report: (try? JSONDecoder().decode(Said.self, from: answer))?.report, shown: shown)
+  }
+
   /// A change of the history (J31): its place, counted from 1, its words, its time as the log
   /// has it, and who made it where the log says.
   public struct Change: Decodable, Sendable, Equatable, Identifiable {

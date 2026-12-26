@@ -822,7 +822,7 @@ each box its tags.
 
 ## J13 Tell a flow
 
-Test: `apps/web/e2e/j13-flow.spec.ts`
+Test: `apps/web/e2e/j13-flow.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/FlowJourney.swift`, `apps/apple/DrillgramUITests/FlowChangeJourney.swift`
 
 1. Open the app and draw the J2 diagram ("Customer" places orders in "Online Shop").
 2. Press "New flow" beside the views' tabs and add the flow "Place an order".

@@ -214,6 +214,14 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   which takes the arrows to scroll), Stop or Escape (`.cancelAction`) ends it, and so does another
   view, as on the web, which plays a flow on its own view only. XCUITest's Escape does not reach
   the app on the simulator (its arrows do, 2026-12-22, three tries): Escape is not in a journey.
+- Flows made and changed (the web's J13): "New flow…" under "View" while editing asks a title in
+  the web's words and opens the flow at once, with no steps (`create_flow`). While editing, each
+  step in the list has the web's buttons: "Edit step 3" (its text, technology and "Reply: the
+  other way", `edit_flow_step`), "Move step 3 up" and "down" (`move_flow_step`) and "Delete step
+  3" (`delete_flow_step`); each is said in the history's words, clear of the steps beside the
+  canvas, and one undo brings it back. A step
+  is not added yet: no tool of the core says which connections a step is offered along (the web's
+  `flowAtHand` and `flowSteppable`, in TypeScript).
   A fit keeps the cards clear of the panel (`CanvasView.panel`: the largest part of the canvas
   beside it), as the web fits a flow beside its list of steps.
 - Read through as a user (`ReadThroughJourney`, 2026-12-22): Apple's accessibility audit

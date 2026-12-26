@@ -95,19 +95,34 @@ public actor Session {
 
   /// A step of a flow (`read_workspace`'s `steps`, `stepsOf`): its number, its words, its
   /// technology, and the boxes at its ends in its direction, a reply's the other way round.
-  public struct Step: Decodable, Sendable, Equatable {
+  public struct Step: Decodable, Sendable, Equatable, Identifiable {
+    /// Its id, which the tools that change it are given (`step_id`).
+    public let id: String
     public let number: Int
     public let text: String
     public let technology: String?
     public let from: String?
     public let to: String?
+    /// Against its connection's direction: a reply.
+    public let reverse: Bool
 
     /// The id of its line in the core's scene: `flow <from> <to>`, which it shares with any other
     /// step between the same boxes the same way round.
     public var line: String? { from.flatMap { from in to.map { "flow \(from) \($0)" } } }
 
-    public init(number: Int, text: String, technology: String?, from: String?, to: String?) {
-      self.number = number; self.text = text; self.technology = technology; self.from = from; self.to = to
+    public init(id: String, number: Int, text: String, technology: String?, from: String?, to: String?, reverse: Bool = false) {
+      self.id = id; self.number = number; self.text = text; self.technology = technology; self.from = from; self.to = to
+      self.reverse = reverse
+    }
+
+    enum Keys: String, CodingKey { case id, number, text, technology, from, to, reverse }
+
+    public init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: Keys.self)
+      self.init(id: try c.decode(String.self, forKey: .id), number: try c.decode(Int.self, forKey: .number),
+                text: try c.decode(String.self, forKey: .text), technology: try c.decodeIfPresent(String.self, forKey: .technology),
+                from: try c.decodeIfPresent(String.self, forKey: .from), to: try c.decodeIfPresent(String.self, forKey: .to),
+                reverse: try c.decodeIfPresent(Bool.self, forKey: .reverse) ?? false)
     }
   }
 

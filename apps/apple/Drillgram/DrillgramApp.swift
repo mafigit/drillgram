@@ -258,7 +258,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -294,6 +294,10 @@ struct WorkspaceScreen: View {
   @State private var typedName = ""
   /// "New view…" (J51): its form is up.
   @State private var addingView = false
+  /// "New flow…" (J13): its form is up.
+  @State private var addingFlow = false
+  /// The step of the flow open being changed in its form (J13).
+  @State private var changingStep: Session.Step?
   /// The added view whose new title is asked.
   @State private var renamingView: String?
   @State private var viewTitle = ""
@@ -393,6 +397,22 @@ struct WorkspaceScreen: View {
         Text("They are kept in this app only, and go when another workspace takes their place.")
       }
       // The web's "New view" (J51): a title, and whether it starts with the cards of the view open.
+      // The web's "New flow" (J13): a title; the flow opens at once, with no steps.
+      .sheet(isPresented: $addingFlow) {
+        NewFlowForm { title in
+          addingFlow = false
+          if let title { change("create_flow", ["name": title], words: true) }
+        }
+      }
+      // A step changed in place (J13), the web's form in the list of steps.
+      .sheet(item: $changingStep) { step in
+        StepForm(step: step) { asked in
+          changingStep = nil
+          if let asked {
+            change("edit_flow_step", ["step_id": step.id, "text": asked.text, "technology": asked.technology, "reverse": asked.reverse], words: true)
+          }
+        }
+      }
       .sheet(isPresented: $addingView) {
         NewViewForm { asked in
           addingView = false
@@ -496,6 +516,8 @@ struct WorkspaceScreen: View {
       .padding(.horizontal, 14).padding(.vertical, 8)
       .background(.regularMaterial, in: Capsule())
       .padding(.top, 12)
+      // Clear of a flow's steps beside the canvas, which lie over it otherwise.
+      .padding(.trailing, !compact && shown?.kinds[view] == "flow" ? panel?.width ?? 0 : 0)
       .frame(maxWidth: .infinity, alignment: .top)
       .accessibilityIdentifier("change")
       .task(id: note) { try? await Task.sleep(for: .seconds(5)); if self.note == note { self.note = nil } }
@@ -517,10 +539,17 @@ struct WorkspaceScreen: View {
     }
   }
 
+  /// While editing and no change is under way: what changes a step of the flow open (J13).
+  private var stepsChangeable: ((Session.Step, StepChange) -> Void)? {
+    guard editing, changes.waiting == 0 else { return nil }
+    return { step, how in changeStep(step, how) }
+  }
+
   /// A flow's steps beside or under the canvas.
   @ViewBuilder private var flowPanel: some View {
     if let shown, shown.kinds[view] == "flow" {
-      FlowPanel(steps: shown.flows[view] ?? [], names: names, compact: compact, playing: $playing)
+      FlowPanel(steps: shown.flows[view] ?? [], names: names, compact: compact, playing: $playing,
+                changing: stepsChangeable)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
         .onDisappear { panel = nil }
     }
@@ -773,6 +802,9 @@ struct WorkspaceScreen: View {
     Button("New view\u{2026}", systemImage: "plus.rectangle.on.rectangle") { addingView = true }
       .disabled(!editing || changes.waiting > 0)
       .accessibilityIdentifier("New view\u{2026}")
+    Button("New flow\u{2026}", systemImage: "point.3.connected.trianglepath.dotted") { addingFlow = true }
+      .disabled(!editing || changes.waiting > 0)
+      .accessibilityIdentifier("New flow\u{2026}")
     let added = shownView.flatMap { $0.name?.isEmpty == false ? $0 : nil }
     Button("Rename this view\u{2026}", systemImage: "pencil") { viewTitle = ""; renamingView = added?.id }
       .disabled(!editing || added == nil || changes.waiting > 0)
@@ -795,6 +827,16 @@ struct WorkspaceScreen: View {
 
   /// An added view deleted at once, without a question, as the web's tab does (J51): said with
   /// the way back, undo.
+  /// A step of the flow open changed in its form, moved to a place counted from 1, or deleted,
+  /// each a tool of the core (J13), said in the history's words.
+  private func changeStep(_ step: Session.Step, _ how: StepChange) {
+    switch how {
+    case .edit: changingStep = step
+    case .move(let place): change("move_flow_step", ["step_id": step.id, "position": place], words: true)
+    case .delete: change("delete_flow_step", ["step_id": step.id], words: true)
+    }
+  }
+
   private func deleteView(_ gone: Workspace.View) {
     let called = gone.name ?? ""
     change("delete_view", ["view_id": gone.id]) { _ in
@@ -1779,6 +1821,8 @@ struct FlowPanel: View {
   let names: [String: String]
   let compact: Bool
   @Binding var playing: Int?
+  /// While editing: a step changed, moved or deleted (J13); nil while locked or a change is under way.
+  var changing: ((Session.Step, StepChange) -> Void)?
   @State private var folded = false
 
   var body: some View {
@@ -1835,11 +1879,31 @@ struct FlowPanel: View {
           ScrollView {
             VStack(alignment: .leading, spacing: 2) {
               ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-                Text("\(step.number). \(words(step))")
-                  .frame(maxWidth: .infinity, alignment: .leading)
-                  .padding(.horizontal, 6).padding(.vertical, 4)
-                  .background(playing == i ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                  .accessibilityAddTraits(playing == i ? .isSelected : [])
+                HStack(spacing: 2) {
+                  Text("\(step.number). \(words(step))")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(playing == i ? .isSelected : [])
+                  if let changing {
+                    // The web's buttons of a step, in its words.
+                    Group {
+                      Button("Edit step \(step.number)", systemImage: "pencil") { changing(step, .edit) }
+                        .accessibilityIdentifier("Edit step \(step.number)")
+                      Button("Move step \(step.number) up", systemImage: "arrow.up") { changing(step, .move(to: i)) }
+                        .accessibilityIdentifier("Move step \(step.number) up")
+                        .disabled(i == 0)
+                      Button("Move step \(step.number) down", systemImage: "arrow.down") { changing(step, .move(to: i + 2)) }
+                        .accessibilityIdentifier("Move step \(step.number) down")
+                        .disabled(i == steps.count - 1)
+                      Button("Delete step \(step.number)", systemImage: "trash") { changing(step, .delete) }
+                        .accessibilityIdentifier("Delete step \(step.number)")
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .frame(minWidth: 32, minHeight: 32)
+                  }
+                }
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .background(playing == i ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
               }
             }
           }
@@ -2494,6 +2558,96 @@ struct Field: View {
 /// A workspace's file to save where the person picks (`fileExporter`).
 /// "New view" (J51), in the web's words: its title, and whether it starts with the cards of the
 /// view open ("Start with the cards of this view", on as the web has it).
+/// What is done to a step from its buttons in the list (J13).
+enum StepChange {
+  case edit
+  /// To this place, counted from 1.
+  case move(to: Int)
+  case delete
+}
+
+/// "New flow" (J13), in the web's words: its title; it opens at once, with no steps.
+struct NewFlowForm: View {
+  let done: (String?) -> Void
+  @State private var title = ""
+  @FocusState private var naming: Bool
+  private var trimmed: String { title.trimmingCharacters(in: .whitespaces) }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          TextField("Title", text: $title, prompt: Text("Place an order, Sign in, \u{2026}"))
+            .focused($naming)
+            .submitLabel(.done)
+            .onSubmit { if !trimmed.isEmpty { done(trimmed) } }
+            .accessibilityIdentifier("Title")
+        } footer: {
+          Text("A view of its own: each step goes along a connection, numbered in order.")
+        }
+      }
+      .navigationTitle("New flow")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Add flow") { done(trimmed) }.disabled(trimmed.isEmpty)
+        }
+      }
+      .onAppear { naming = true }
+    }
+    .presentationDetents([.medium])
+  }
+}
+
+/// A step changed in place (J13), as the web's form in the list of steps: its text, its
+/// technology (none takes it away) and whether it is a reply.
+struct StepForm: View {
+  let step: Session.Step
+  let done: ((text: String, technology: String, reverse: Bool)?) -> Void
+  @State private var text: String
+  @State private var technology: String
+  @State private var reverse: Bool
+  @FocusState private var writing: Bool
+  private var trimmed: String { text.trimmingCharacters(in: .whitespaces) }
+
+  init(step: Session.Step, done: @escaping ((text: String, technology: String, reverse: Bool)?) -> Void) {
+    self.step = step
+    self.done = done
+    _text = State(initialValue: step.text)
+    _technology = State(initialValue: step.technology ?? "")
+    _reverse = State(initialValue: step.reverse)
+  }
+
+  private func save() {
+    if !trimmed.isEmpty { done((trimmed, technology.trimmingCharacters(in: .whitespaces), reverse)) }
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        TextField("Step text", text: $text)
+          .focused($writing)
+          .submitLabel(.done)
+          .onSubmit(save)
+          .accessibilityIdentifier("Step text")
+        TextField("Step technology", text: $technology, prompt: Text("Technology"))
+          .onSubmit(save)
+          .accessibilityIdentifier("Step technology")
+        Toggle("Reply: the other way", isOn: $reverse)
+      }
+      .navigationTitle("Edit step \(step.number)")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) { Button("Save step", action: save).disabled(trimmed.isEmpty) }
+      }
+      .onAppear { writing = true }
+    }
+    .presentationDetents([.medium])
+  }
+}
+
 struct NewViewForm: View {
   let done: ((title: String, cards: Bool)?) -> Void
   @State private var title = ""

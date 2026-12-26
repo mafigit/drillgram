@@ -23,9 +23,6 @@ import UniformTypeIdentifiers
     #endif
   }()
 
-  /// What the app kept of a workspace in no file forgotten at launch, for the journeys
-  /// (`XCUIApplication.journey()` gives `-DrillgramForgetKept`): each starts with the example, as
-  /// one that ends the app and launches it again does not. Read by a debug build alone.
   /// For the journeys: comments of this kind ("started", "replied") said not taken, as the core
   /// refuses none the forms can send. Read by a debug build alone.
   static let refuseComments: String? = {
@@ -36,6 +33,9 @@ import UniformTypeIdentifiers
     #endif
   }()
 
+  /// What the app kept of a workspace in no file forgotten at launch, for the journeys
+  /// (`XCUIApplication.journey()` gives `-DrillgramForgetKept`): each starts with the example, as
+  /// one that ends the app and launches it again does not. Read by a debug build alone.
   static let forgetKept: Bool = {
     #if DEBUG
     ProcessInfo.processInfo.arguments.contains("-DrillgramForgetKept")
@@ -763,8 +763,9 @@ struct WorkspaceScreen: View {
   /// `then`: nil once it is taken, else why not, for the field it came from to say; without one a
   /// card says it.
   private func postComment(_ event: Session.CommentEvent, then: ((String?) -> Void)? = nil) {
-    guard let session else { return }
     let answer = then ?? { why in if let why { failed = why } }
+    // Every way out answers the form, which spins until then.
+    guard let session else { answer("The comment was not taken: no workspace is open."); return }
     Task {
       do {
         if DrillgramApp.refuseComments == event.kind { answer("The comment was not taken: try again."); return }
@@ -799,9 +800,10 @@ struct WorkspaceScreen: View {
 
   /// A SysML view's filters and viewpoints saved through the core, said in the history's words;
   /// `then`: nil once saved, else why not, for the form to say.
+  /// Every way out answers the form, which spins until then.
   private func saveSysmlView(_ view: String, _ saved: SysmlViewForm.Saved, then: @escaping (String?) -> Void) {
-    guard let session, editing else { return }
-    ask(failing: { said($0) }, keep: true) {
+    guard let session, editing else { then("The view was not saved: the workspace is not open for editing."); return }
+    ask(failing: { error in then("The view was not saved: \(said(error))"); return said(error) }, keep: true) {
       do {
         let now = try await session.saveSysmlView(view, filters: saved.filters, viewpoints: saved.viewpoints)
         then(nil)
@@ -809,6 +811,9 @@ struct WorkspaceScreen: View {
         return (session, now, nil)
       } catch CoreError.refused(let words) {
         then(words)
+        return (session, try await session.shown(), nil)
+      } catch {
+        then("The view was not saved: \(said(error))")
         return (session, try await session.shown(), nil)
       }
     }
@@ -3579,8 +3584,8 @@ struct CommentsList: View {
   }
 }
 
-/// "Add step" (the web's FlowSteps.vue, J13): the connection it goes along, from those offered and,
-/// for a word typed, those elsewhere in the model; "Reply: the other way", its text and technology.
+/// "Add step…" asked (J13): what the core offers to go along, and the connection a line drawn on
+/// the flow picked.
 struct StepAsk: Identifiable {
   let id = UUID()
   let offers: Session.StepOffers
@@ -3589,6 +3594,8 @@ struct StepAsk: Identifiable {
   var reverse = false
 }
 
+/// "Add step" (the web's FlowSteps.vue, J13): the connection it goes along, from those offered and,
+/// for a word typed, those elsewhere in the model; "Reply: the other way", its text and technology.
 struct AddStepForm: View {
   struct Asked { let along: String; let text: String; let technology: String; let reverse: Bool }
   let offers: Session.StepOffers

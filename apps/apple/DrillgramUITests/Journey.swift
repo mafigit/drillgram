@@ -53,6 +53,24 @@ extension XCTestCase {
     return false
   }
 
+  /// A button of the bar tapped until `done` says it did its work. On GitHub's Macs a tap on "Edit"
+  /// 3 s after a drill-in began and ended on the bar's scroll pocket, no control named, while every
+  /// other tap on a bar's button names its `_UIButtonBarButton`; here the bar stands still after a
+  /// drill (2026-12-26, iOS 26.5). Only where the touches report shows that is it tapped again,
+  /// three taps at most, each said in the log; a tap that reached the button and did nothing stays red.
+  func tapBar(_ button: XCUIElement, in app: XCUIApplication, until done: () -> Bool) -> Bool {
+    for tap in 1...3 {
+      button.tap()
+      if done() { return true }
+      let touches = app.descendants(matching: .any)["touches report"].label
+      let last = touches.range(of: "began", options: .backwards).map { String(touches[$0.lowerBound...]) } ?? ""
+      let missed = !last.isEmpty && !last.contains("control")
+      guard tap < 3, missed else { return false }
+      XCTContext.runActivity(named: "Tap \(tap) on the bar reached no control (\(last)): tapped again") { _ in }
+    }
+    return false
+  }
+
   /// The keys the report says reached the canvas, in their order.
   func keysAtCanvas(_ report: XCUIElement) -> [String] {
     guard report.exists, let at = report.label.range(of: "keys at the canvas: ") else { return [] }

@@ -641,6 +641,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   after those, the failed one none. In UIKit, not seen here (iOS 26.5, three runs; a tap and a
   press of 0.1 s turned it 20 of 20 each). It came back on another switch, so LensJourney's `flip`
   taps again only where the report shows that: the tap on the switch, none of its long presses.
+  A tap on "Edit" 3 s after a drill-in was lost on GitHub on the bar's scroll pocket, no control
+  named; here the bar stands still after a drill (its buttons sampled for 4 s, iOS 26.5). So
+  AddJourney's "Edit" goes through `tapBar`, which taps again only on that evidence.
 - Each switch of the simulator's appearance (simctl, `XCUIDevice.shared.appearance`) writes some
   250 MB of its posters' snapshots (`PRBPosterExtensionDataStore`, about 280 pictures of 0.88 MB),
   and nothing takes them away: on the owner's Mac they came to 46 GB in a few days (2026-12-24).

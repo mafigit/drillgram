@@ -18,8 +18,7 @@ import XCTest
   var status: XCUIElement { app.staticTexts["change"] }
 
   func edit() {
-    app.buttons["Edit"].tap()
-    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing: what adds is pressable")
+    XCTAssertTrue(tapBar(app.buttons["Edit"], in: app) { app.buttons["Add"].waitForEnabled() }, "editing: what adds is pressable")
   }
 
   /// A button of the bar: on the phone a sheet pulled up lies over it, and is pulled down first.

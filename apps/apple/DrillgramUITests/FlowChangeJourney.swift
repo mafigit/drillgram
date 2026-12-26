@@ -60,6 +60,36 @@ import XCTest
     keep("changed")
   }
 
+  /// "Add step…" under the steps (J13): the web's form, the connections it goes along offered and
+  /// those elsewhere in the model only for a word typed; "Reply: the other way", its text and
+  /// technology. Added last, said in the history's words, and one undo takes it back.
+  func testAStepIsAddedAlongAConnection() {
+    view("Shop API: Checkout")
+    XCTAssertTrue(step("5. ").waitForExistence(timeout: Journey.patience))
+    app.buttons["Add step…"].tap()
+    XCTAssertTrue(app.navigationBars["Add step"].waitForExistence(timeout: Journey.patience), "its form")
+    let along = { (says: String) in self.app.buttons.matching(NSPredicate(format: "label == %@", says)).firstMatch }
+    XCTAssertTrue(along("Checkout to Basket: Reads the basket from").waitForExistence(timeout: Journey.patience), "what it goes along")
+    XCTAssertFalse(along("Customer to Support Desk: Asks for help through").exists, "elsewhere only for a word")
+    XCTAssertFalse(app.buttons["Add step"].isEnabled, "nothing chosen yet")
+    let find = app.textFields["Find a connection"]
+    find.tap()
+    find.typeText("Support")
+    XCTAssertTrue(app.staticTexts["Elsewhere in the model"].waitForExistence(timeout: Journey.patience))
+    XCTAssertFalse(along("Checkout to Basket: Reads the basket from").exists, "found by the word")
+    along("Customer to Support Desk: Asks for help through").tap()
+    let text = app.textFields["Step text"]
+    text.tap()
+    text.typeText("Asks for help")
+    XCTAssertTrue(app.buttons["Add step"].isEnabled)
+    keep("add step")
+    app.buttons["Add step"].tap()
+    XCTAssertTrue(step("6. Asks for help").waitForExistence(timeout: Journey.patience), "added last")
+    XCTAssertTrue(said(status, #"Added step 6 "Asks for help""#), "said: \(status.exists ? status.label : "nothing")")
+    app.navigationBars.buttons["Undo"].tap()
+    XCTAssertTrue(step("6. ").waitForNonExistence(timeout: Journey.patience), "one undo takes it back")
+  }
+
   /// Whether the element's words come to have these in them, within the patience.
   func said(_ element: XCUIElement, _ words: String) -> Bool {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", words), object: element)

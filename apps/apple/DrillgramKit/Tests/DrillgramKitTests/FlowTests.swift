@@ -49,4 +49,25 @@ import Testing
     #expect(back.shown.flows["view-1"]?.count == 5, "one undo brings it back")
     #expect(back.words.hasPrefix("Undid: Deleted step 3"), "said: \(back.words)")
   }
+
+  /// "Add step" (J13): the connections a step goes along and the rest elsewhere in the model, in
+  /// the web's words (`session_editor`'s `steps`); a step added along one comes last, one change
+  /// that undo takes back. A view that is no flow offers none.
+  @Test func aStepIsAddedAlongAConnectionOffered() async throws {
+    let session = try await Session.open(Core.loadExample())
+    _ = try await session.lock(false)
+    #expect(try await session.stepOffers() == Session.StepOffers(along: [], elsewhere: []), "no flow, nothing offered")
+    _ = try await session.open(view: "view-1")
+    let offers = try await session.stepOffers()
+    #expect(offers.along.map(\.says).contains("Checkout to Basket: Reads the basket from"))
+    #expect(offers.elsewhere.map(\.says).contains("Customer to Support Desk: Asks for help through"))
+    #expect(Set(offers.along.map(\.id)).isDisjoint(with: offers.elsewhere.map(\.id)), "each offered once")
+    let search = try #require(offers.along.first { $0.says.hasPrefix("Catalogue to Search Index") })
+    let added = try await session.addStep(along: search.id, text: "Finds the book", technology: "HTTPS/JSON", reverse: true)
+    let last = try #require(added.flows["view-1"]?.last)
+    #expect(last.number == 6 && last.text == "Finds the book" && last.technology == "HTTPS/JSON" && last.reverse)
+    #expect(try await session.history().last?.text == #"Added step 6 "Finds the book" to the flow "Checkout""#)
+    let back = try await session.undo()
+    #expect(back.shown.flows["view-1"]?.count == 5, "one undo takes it back")
+  }
 }

@@ -601,6 +601,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   and when, the view it hit and the control round it, and the recognisers that fired on it
   (`TouchWatch`, which never takes a touch). A failed journey attaches it (`TouchesOnFailure`), for
   a tap whose action never ran (GitHub's iOS 26.5: "Edit", "Hide sticky notes", a card).
+  An end says how often the touch moved: a drag that ends elsewhere after no move never reached the
+  app as one (CanvasJourney's drag after the pinches: no pan began on GitHub, 27 moves and a pan
+  here). "Hide sticky notes" on GitHub: the tap reached the UISwitch 3 s after its sheet came, its
+  own recognisers took it and the value stayed; a tap that turns it shows its two long presses
+  after those, the failed one none. In UIKit, not seen here (iOS 26.5, three runs).
 - Each switch of the simulator's appearance (simctl, `XCUIDevice.shared.appearance`) writes some
   250 MB of its posters' snapshots (`PRBPosterExtensionDataStore`, about 280 pictures of 0.88 MB),
   and nothing takes them away: on the owner's Mac they came to 46 GB in a few days (2026-12-24).

@@ -147,6 +147,8 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     for touch in touches {
       let at = touch.location(in: nil)
       var line = String(format: "%@ (%.0f, %.0f) at %.1f s", phase, at.x, at.y, Date().timeIntervalSince(KeysReport.launched))
+      // A drag that ends elsewhere after no move never reached the app as one.
+      if phase != "began" { line += " after \(moves.removeValue(forKey: ObjectIdentifier(touch)) ?? 0) moves" }
       if let view = touch.view {
         line += " on \(type(of: view))"
         if let name = view.accessibilityIdentifier ?? view.accessibilityLabel, !name.isEmpty { line += " \"\(name)\"" }
@@ -169,7 +171,13 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     seen.append(String(format: "  taken by %@ at %.1f s", "\(type(of: recogniser))", Date().timeIntervalSince(KeysReport.launched)))
   }
 
+  /// How often each touch moved between its start and its end.
+  private var moves: [ObjectIdentifier: Int] = [:]
+
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { note("began", touches) }
+  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+    for touch in touches { moves[ObjectIdentifier(touch), default: 0] += 1 }
+  }
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
     note("ended", touches)
     if numberOfTouches == touches.count { state = .failed }

@@ -590,6 +590,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   ⇧→ reached the canvas as a press no command took. The canvas takes Shift and an arrow itself
   there while a card is selected to edit (`pressesBegan`, `Moving.arrowStep`), and takes the keys
   back after an arrow it hands on; here (iOS 27.2) the command takes it first.
+  GitHub's later run (Xcode 26.6) showed the modifier itself lost: ⌘K reached the canvas as a
+  plain "k", which a real ⌘K cannot (the Search button's shortcut takes it). The journeys hold the
+  modifier down as a key of its own (`typeKey(_:holding:)`, XCTest's `performWithKeyModifiers`),
+  not only with the key. Held so, XCUITest returns some seconds after the key, past the status's
+  few seconds: MoveJourney reads the move's words from its undo. Not seen to fail here on iOS 26.5
+  or 27.2 (Xcode 27.3) either way, so only GitHub's next run tells whether it mends it there.
 - Every journey launches with `-DrillgramTouchesReport` (a debug build alone reads it): an element,
   "touches report", says each touch that reached a window, its phases (began, ended, CANCELLED)
   and when, the view it hit and the control round it, and the recognisers that fired on it

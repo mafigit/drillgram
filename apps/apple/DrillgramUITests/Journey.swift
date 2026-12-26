@@ -43,6 +43,19 @@ extension XCTestCase {
   }
 }
 
+extension XCUIElement {
+  /// A key pressed while the modifier is held down as a key of its own, as a person holds Shift or
+  /// Command: on GitHub's Macs (Xcode 26.6, iPadOS 26.5) a modifier given only with the key
+  /// (`typeKey(_:modifierFlags:)`) reached the app without it, ⌘K as a plain "k".
+  func typeKey(_ key: String, holding modifier: KeyModifierFlags) {
+    // XCTest runs the block at once, on this thread: it is never sent anywhere.
+    nonisolated(unsafe) let element = self
+    XCUIElement.perform(withKeyModifiers: modifier) { @Sendable in
+      MainActor.assumeIsolated { element.typeKey(key, modifierFlags: []) }
+    }
+  }
+}
+
 extension XCUIApplication {
   /// The app as every journey launches it: without animations (`-DrillgramStill`, which a debug
   /// build alone reads), as none checks a movement on its way, only where it ends. `moving: true`

@@ -137,12 +137,19 @@ import XCTest
     let ad = card("Ad Network")
     ad.tap()
     let was = relative(ad)
-    app.typeKey(.rightArrow, modifierFlags: .shift)
+    app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift)
     let went = moved(ad, from: was)
     if !went { attachKeys(app, "⇧→, the card stayed") }
     XCTAssertTrue(went, "⇧→ moved the card")
     XCTAssertGreaterThan(relative(ad).minX, was.minX)
-    XCTAssertEqual(status.label, #"Moved "Ad Network""#)
+    // The move is one change in the history's words: the undo says them. The status said them as
+    // it moved too, for a few seconds that XCUITest's key held down outlasts before it returns.
+    let after = relative(ad)
+    app.buttons.matching(identifier: "Undo").firstMatch.tap()
+    let words = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", #"Moved "Ad Network""#), object: status)
+    XCTAssertEqual(XCTWaiter().wait(for: [words], timeout: Journey.patience), .completed, "the undo says the move")
+    XCTAssertTrue(moved(ad, from: after), "one undo takes it back")
+    XCTAssertEqual(relative(ad).minX, was.minX, accuracy: 0.01)
   }
 
   /// What held the keys lets them go, and the canvas takes them again: after the card's name is
@@ -163,7 +170,7 @@ import XCTest
     if !back { attachKeys(app, "the name left") }
     XCTAssertTrue(back, "the name left with Return: the canvas holds the keys")
     let was = relative(ad)
-    app.typeKey(.rightArrow, modifierFlags: .shift)
+    app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift)
     XCTAssertTrue(moved(ad, from: was), "⇧→ after the name was left")
     app.buttons["Lock"].tap()
     app.buttons["Search"].tap()

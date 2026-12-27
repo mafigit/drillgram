@@ -522,6 +522,11 @@ export class DiagramEditor {
     return (await this.drawn(connector)).locator('> path').first()
   }
 
+  /** How wide a connector is drawn, px of the screen. */
+  async widthDrawn(connector: Locator): Promise<number> {
+    return (await this.drawnPath(connector)).evaluate((path) => parseFloat(getComputedStyle(path).strokeWidth) * (path as SVGPathElement).getScreenCTM()!.a)
+  }
+
   /** What a connector's label says on the canvas: hidden while it waits. */
   labelOf(connector: Locator): Locator {
     return connector.locator(this.parts.label)

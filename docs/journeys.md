@@ -1942,7 +1942,8 @@ Test: `apps/web/e2e/j55-connection-colours.spec.ts`
 2. Double-click the label, press "Orange" among the colours, then "Blue". Close the form.
 3. Undo, redo, give the connection another label, reload.
 4. Open the form again and press "No colour".
-5. Import a flowchart whose arrows have a `linkStyle` with a stroke.
+5. Import a flowchart whose arrows have a `linkStyle` with a stroke. Press one of them, zoom out a
+   step, press the empty canvas; the same with an arrow without a colour.
 
 Expected: the form of a connection has a row of colours under "Style" (J2): none and eight
 (red, orange, yellow, green, teal, blue, purple, pink), the one in use marked. A press colours
@@ -1951,7 +1952,9 @@ is a name, drawn in the theme's own tone of it; the label keeps its usual colour
 over a reload and through a new label; "No colour" gives the usual grey back. The SVG and PNG
 export draw it; D2 writes it as the line's stroke and reads any stroke as the nearest colour. A
 flowchart's arrows come with the colour their `linkStyle` gives them, as the nearest of the
-eight (a grey is none); the same arrow drawn twice in two colours is two connections. Not yet:
+eight (a grey is none); the same arrow drawn twice in two colours is two connections. A line that is
+chosen is drawn twice as wide for as long as it is, whatever has the focus: a coloured one in its colour,
+any other in ink. Not yet:
 the line one level up (it has no colour), widths, the Mermaid C4 export. Dashes: J85.
 
 ## J56 A database table with its columns
@@ -6680,7 +6683,7 @@ Shop: order()", "Fragment alt", "State Waiting of Customer at 3"), one of them o
 at a time, and it is seen; one out of sight comes to the
 middle with the focus. Inside a fragment a press goes through to what it stands around. The step of
 a flow that is on stands out, the others step back. A line to the frame lets the cards go when it is
-pressed, as another line does. The note is read with its link and says what it is stuck on; the
+pressed, as another line does, and like it is drawn twice as wide while it is chosen. The note is read with its link and says what it is stuck on; the
 figure has "Convert to Drillgram shape" under it, which is off where nothing can be changed. The badge
 of a decision, a card's tools and the marks on it stand near it. The
 command scrolls with the arrow keys, and is seen as it scrolls (in Chromium, the one browser that

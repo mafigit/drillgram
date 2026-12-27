@@ -802,15 +802,19 @@ for (const on of LOOKED_AT) {
       await expect(line).toHaveAccessibleName('Online Shop to Billing: Sends bills to')
       await (hasTouch ? web.tap() : web.click())
       await viewer.expectSelected(web)
+      const atRest = await viewer.widthDrawn(line)
       // The neighbour stands under the frame, the line between them.
       const [frame, card] = [(await viewer.boundary.boundingBox())!, (await billing.boundingBox())!]
       const at = { x: card.x + card.width / 2, y: (frame.y + frame.height + card.y) / 2 }
       await (hasTouch ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y))
       await viewer.expectSelected(web, false)
       await expect(viewer.chosenFrameLines).toHaveCount(1)
+      // It is in ink and dashed at rest already (J40): that it is chosen is seen by its width.
+      await expect.poll(() => viewer.widthDrawn(line), 'Chosen, it is drawn wider').toBeGreaterThanOrEqual(1.5 * atRest)
       await (hasTouch ? billing.tap() : billing.click())
       await viewer.expectSelected(billing)
       await expect(viewer.chosenFrameLines).toHaveCount(0)
+      await expect.poll(() => viewer.widthDrawn(line), 'Let go, it is as before').toBeCloseTo(atRest, 2)
     })
 
     test('J192 A note stuck on a box is read and its link followed, and a figure kept as drawn says that it is one', async ({ page, context, hasTouch, consoleErrors }) => {

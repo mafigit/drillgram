@@ -48,6 +48,38 @@ test('J55 A connection takes a colour in its form, at once, and keeps it', async
   expect(consoleErrors).toEqual([])
 })
 
+test('J55 A line that is chosen is seen to be, a coloured one in its colour, also once something else has the focus', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.importMermaid('flowchart LR\n  api[API] -->|rest| db[(Orders DB)]\n  api -->|events| mq[Broker]\n  linkStyle 1 stroke:#f97316')
+  const stroke = async (label: string) => (await editor.drawnPath(editor.relationship(label))).evaluate((path) => getComputedStyle(path).stroke)
+  for (const label of ['events', 'rest']) {
+    const line = editor.relationship(label)
+    await editor.clickCanvas()
+    await editor.expectSelected(line, false)
+    const colour = await stroke(label)
+
+    // The press gives it the focus as well, which is 3 px of the screen wide (J37).
+    await editor.chooseLine(label)
+    await expect.poll(() => editor.widthDrawn(line)).toBeGreaterThanOrEqual(2.99)
+    // A zoom further out takes the focus along, and the line stays chosen.
+    await page.getByRole('button', { name: 'Zoom out' }).click()
+    await expect(line).not.toBeFocused()
+    await editor.expectSelected(line)
+    const chosen = await editor.widthDrawn(line)
+    if (label === 'events') expect(await stroke(label)).toBe(colour)
+    else expect(await stroke(label)).not.toBe(colour)
+    // Focused again there, it is as wide as any line with the focus.
+    await line.focus()
+    await expect.poll(() => editor.widthDrawn(line)).toBeGreaterThanOrEqual(2.99)
+
+    await editor.clickCanvas()
+    await editor.expectSelected(line, false)
+    await expect.poll(() => stroke(label)).toBe(colour)
+    expect(chosen, `"${label}" is drawn wider while it is chosen`).toBeGreaterThanOrEqual(1.5 * (await editor.widthDrawn(line)))
+  }
+  expect(consoleErrors).toEqual([])
+})
+
 test('J55 A flowchart brings the colours of its arrows along', async ({ editor }) => {
   await editor.open()
   await editor.importMermaid('flowchart LR\n  api[API] -->|rest| db[(Orders DB)]\n  api -->|events| mq[Broker]\n  linkStyle 0 stroke:#22c55e\n  linkStyle 1 stroke:#f97316')

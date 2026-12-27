@@ -295,3 +295,29 @@ fn a_kept_picture_is_painted_from_its_pieces_and_freed() {
     assert_eq!(ask("picture_free", &json!({ "handle": handle }).to_string()), "{}");
     assert_eq!(kept(ask("picture_kept", "{}")), before, "none left");
 }
+
+/// A PNG of our own: its signature, the chunks given and its end; no check is read.
+fn png(chunks: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in chunks.iter().chain([&(b"IEND", &b""[..])]) {
+        bytes.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        bytes.extend_from_slice(*kind);
+        bytes.extend_from_slice(data);
+        bytes.extend_from_slice(&[0; 4]);
+    }
+    bytes
+}
+
+#[test]
+fn a_drawio_file_is_its_text_and_a_png_the_diagram_it_carries() {
+    let carried = png(&[(b"tEXt", b"mxfile\0%3Cmxfile%3E%3C%2Fmxfile%3E")]);
+    assert_eq!(ask_bytes("drawio_file", &carried), drillgram_core::import::drawio_of_png_json(&carried));
+    let read: Value = serde_json::from_str(&ask_bytes("drawio_file", &carried)).unwrap();
+    assert_eq!(read, json!({ "read": "<mxfile></mxfile>" }));
+    let empty: Value = serde_json::from_str(&ask_bytes("drawio_file", &png(&[]))).unwrap();
+    assert!(empty.get("refused").and_then(Value::as_str).is_some_and(|words| words.starts_with("This PNG holds no draw.io diagram.")), "{empty}");
+    let text: Value = serde_json::from_str(&ask_bytes("drawio_file", "<mxfile></mxfile>".as_bytes())).unwrap();
+    assert_eq!(text, json!({ "read": "<mxfile></mxfile>" }), "a file that is no PNG is its text");
+    let none: Value = serde_json::from_str(&ask_bytes("nothing", b"")).unwrap();
+    assert_eq!(none, json!({ "error": "no function nothing" }));
+}

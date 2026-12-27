@@ -5,7 +5,8 @@ import XCTest
 /// pressed, said in the history's words, and one undo takes it back. A drawing says what came and
 /// what was left out ("Imported from draw.io"); what is no such diagram is said at the field in the
 /// core's words, and the form stays. The file comes by its path (`DRILLGRAM_IMPORT_FILE`), as the
-/// picker would answer: Files' picker is not driven here.
+/// picker would answer: Files' picker is not driven here. A `.drawio.png` comes in as the file it
+/// carries (J182).
 @MainActor final class ImportJourney: XCTestCase {
   let app = XCUIApplication.journey()
 
@@ -64,6 +65,51 @@ import XCTest
     report.buttons["Close"].tap()
     XCTAssertTrue(card("Web App").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(card("Elsewhere").exists, "its first page only")
+  }
+
+  /// A `.drawio.png` (J182), exported with a copy of its diagram: it comes in as the file it carries.
+  func testADrawioPngComesInAsTheFileItCarries() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drawio.png")
+    try Self.png(carrying: Self.drawio).write(to: file)
+    app.launchEnvironment["DRILLGRAM_IMPORT_FILE"] = file.path
+    launch()
+    importing("draw.io")
+    app.buttons["Open a file"].tap()
+    XCTAssertTrue(app.buttons["Import diagram"].waitForEnabled(), "the diagram it carries in the field")
+    app.buttons["Import diagram"].tap()
+    let report = app.alerts["Imported from draw.io"]
+    XCTAssertTrue(report.waitForExistence(timeout: Journey.patience), "what came and what was left out")
+    report.buttons["Close"].tap()
+    XCTAssertTrue(card("Web App").waitForExistence(timeout: Journey.patience), "its first page came in")
+  }
+
+  /// A PNG that holds no diagram is said at the field in the core's words.
+  func testAPngWithoutADiagramIsSaidAtTheField() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).png")
+    try Self.png(carrying: nil).write(to: file)
+    app.launchEnvironment["DRILLGRAM_IMPORT_FILE"] = file.path
+    launch()
+    importing("draw.io")
+    app.buttons["Open a file"].tap()
+    let problem = app.staticTexts["import problem"]
+    XCTAssertTrue(problem.waitForExistence(timeout: Journey.patience), "said at the field")
+    XCTAssertTrue(problem.label.hasPrefix("This PNG holds no draw.io diagram."), problem.label)
+    XCTAssertFalse(app.buttons["Import diagram"].isEnabled, "nothing to import")
+  }
+
+  /// A PNG of our own: its signature, a `tEXt` "mxfile" with the diagram as a URI component where
+  /// one is given, as draw.io writes it, and its end; no check is read.
+  static func png(carrying diagram: String?) -> Data {
+    var data = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    var chunks: [(String, Data)] = [("IEND", Data())]
+    if let diagram { chunks.insert(("tEXt", Data("mxfile\0\(diagram.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)".utf8)), at: 0) }
+    for (kind, body) in chunks {
+      withUnsafeBytes(of: UInt32(body.count).bigEndian) { data.append(contentsOf: $0) }
+      data.append(Data(kind.utf8))
+      data.append(body)
+      data.append(Data(count: 4))
+    }
+    return data
   }
 
   static let drawio = """

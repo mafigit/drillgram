@@ -51,6 +51,40 @@ import Testing
 /// SysML v2 text (J141), read by the core (`import_sysml`): each package a box on the open view,
 /// one change; the lines whose names find nothing are said; what does not read is refused with
 /// its line and column.
+/// A `.drawio.png` (J182): the core reads the draw.io file a PNG carries, and a file that is no PNG
+/// is its text (`drawio_file`).
+@Suite struct DrawioFileTests {
+  /// A PNG of our own: its signature, the chunks given and its end; no check is read.
+  static func png(_ chunks: [(String, Data)]) -> Data {
+    var data = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    for (kind, body) in chunks + [("IEND", Data())] {
+      withUnsafeBytes(of: UInt32(body.count).bigEndian) { data.append(contentsOf: $0) }
+      data.append(Data(kind.utf8))
+      data.append(body)
+      data.append(Data(count: 4))
+    }
+    return data
+  }
+
+  @Test func aPngIsTheDiagramItCarries() throws {
+    let xml = "<mxfile><diagram name=\"Page-1\"/></mxfile>"
+    let carried = Self.png([("tEXt", Data("mxfile\0\(xml.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)".utf8))])
+    #expect(try Core.drawioFileText(carried) == xml)
+    #expect(try Core.drawioFileText(Data(xml.utf8)) == xml, "a file that is no PNG is its text")
+  }
+
+  @Test func aPngWithoutADiagramIsRefusedInTheCoresWords() {
+    #expect(throws: CoreError.self) { try Core.drawioFileText(Self.png([])) }
+    do {
+      _ = try Core.drawioFileText(Self.png([]))
+    } catch CoreError.refused(let words) {
+      #expect(words.hasPrefix("This PNG holds no draw.io diagram."), "said: \(words)")
+    } catch {
+      Issue.record("refused: \(error)")
+    }
+  }
+}
+
 @Suite struct SysmlImportTests {
   func opened() async throws -> Session {
     let session = try await Session.open(Session.new(named: "Shop"))

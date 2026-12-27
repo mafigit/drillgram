@@ -668,8 +668,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   here). "Hide sticky notes" on GitHub: the tap reached the UISwitch 3 s after its sheet came, its
   own recognisers took it and the value stayed; a tap that turns it shows its two long presses
   after those, the failed one none. In UIKit, not seen here (iOS 26.5, three runs; a tap and a
-  press of 0.1 s turned it 20 of 20 each). It came back on another switch; LensJourney's `flip`
-  taps once and fails with the last touch. A tap on "Edit" 3 s after a drill-in was lost on GitHub
+  press of 0.1 s turned it 20 of 20 each). Held to the efficiency cores here, the stock SwiftUI
+  switch lost XCUITest's short tap in an app of nothing else too (of 20 taps 3 to 11 turned it, of
+  0.15 s presses 12 to 16, of 0.3 s presses all 20; in a Form and in a popover, with and without
+  TouchWatch): the system's or the test tool's, not the app's. LensJourney's `flip` presses for
+  0.3 s, once, and fails with the last touch. No journey sees a person's short tap on a busy iPad
+  lost in the system. A tap on "Edit" 3 s after a drill-in was lost on GitHub
   on the bar's scroll pocket, no control named; here the bar stands still after a drill (its
   buttons sampled for 4 s, iOS 26.5). No journey taps again until it works: a lost tap fails with
   the touches report attached, and its cause is still to be found.

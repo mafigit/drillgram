@@ -132,12 +132,15 @@ import XCTest
     XCTAssertTrue(app.switches["Hide sticky notes"].exists)
   }
 
-  /// A toggle turned by its switch, tapped once: a tap on the middle of its row lands on its words.
-  /// The switch's value is read until it is another: on a slow machine it changes after the tap.
+  /// A toggle turned by its switch, pressed once for 0.3 s: a tap on the middle of its row lands on
+  /// its words. On a slow iPad (iPadOS 26.5) the stock SwiftUI switch loses XCUITest's short tap even
+  /// in an app of nothing else: of 20 taps 3 to 11 turned it, of 20 presses of 0.15 s 12 to 16, of
+  /// 0.3 s all 20, in a Form and in a popover, with and without TouchWatch (2026-12-27). The
+  /// switch's value is read until it is another: on a slow machine it changes after the press.
   /// Where it does not turn, the failure says the last touch from the touches report.
   func flip(_ toggle: XCUIElement) {
     let before = toggle.value as? String
-    toggle.switches.firstMatch.tap()
+    toggle.switches.firstMatch.press(forDuration: 0.3)
     let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { toggle.value as? String != before } }, object: nil)
     if XCTWaiter().wait(for: [turned], timeout: Journey.patience) == .completed { return }
     let touches = app.descendants(matching: .any)["touches report"].label

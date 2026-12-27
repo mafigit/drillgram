@@ -759,13 +759,15 @@ the canvas, so a card panned under it does not print through.
 Test: `apps/web/e2e/j10-reuse-an-object.spec.ts`
 
 1. Open the app and add a software system "Online Shop".
-2. Create a second System Landscape diagram "Payments".
+2. Add a view "Payments" of the Overview, without the cards of the first one ("Structure").
 3. Add the existing object "Online Shop" to it.
-4. Rename it to "Web Shop".
-5. Open the first diagram.
+4. Rename it to "Web Shop" there and go to "Structure".
+5. Undo there and go to "Payments".
+6. Redo there, reload the page and go to "Structure".
 
-Expected: the first diagram shows "Web Shop" and no "Online Shop": both diagrams show the same
-object of the model.
+Expected: both diagrams show the same object of the model, one card on each. "Structure" shows
+"Web Shop" and no "Online Shop"; one undo gives the old name back on both, one redo the new one, and
+it is kept over a reload.
 
 ## J11 Find anything with the search
 

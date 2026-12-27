@@ -14,7 +14,7 @@ type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
 export type ElementDetails = { description?: string; technology?: string; external?: boolean }
 export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'XMI' | 'SysML v2' | 'Viewer' | 'LLM'
-export type DiagramKind = 'System Landscape' | 'Free-form'
+export type DiagramKind = 'Free-form'
 /** The parts of a transition of a state machine (J105), each in a field of its own. */
 /** The entries of "Model views" (J98), in their order. */
 /** The entries of "Model views" (J98) in any workspace; "New sequence diagram" joins them where UML is in use (J117). */
@@ -2895,10 +2895,6 @@ export class DiagramEditor {
     await this.page.getByRole('menuitem', { name: kind }).click()
     await this.page.getByRole('textbox', { name: 'Diagram name' }).fill(name)
     await this.page.keyboard.press('Enter')
-  }
-
-  async openDiagram(name: string): Promise<void> {
-    await this.page.getByRole('navigation', { name: 'Diagrams' }).getByRole('link', { name }).click()
   }
 
   /** Place an object that is already in the model on the open diagram. */

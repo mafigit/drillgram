@@ -1,10 +1,10 @@
 // What the menus of the open view offer, in their words (session/menus.ts, session/commentsHere.ts):
 // the core is compared with these (packages/core editorMenus.spec.ts), so their words stand here.
 import { applyComment, applyEvent, emptyWorkspace } from '@drillgram/model'
-import type { CommentThread, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { CommentThread, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { describe, expect, it } from 'vitest'
 import { cardUnder, commentsHere } from '../commentsHere'
-import { notationMenu, stepOffers } from '../menus'
+import { interactionMenu, notationMenu, stepOffers, sysmlViewMenu } from '../menus'
 
 const after = (ws: Workspace, ...events: WorkspaceEvent[]) => events.reduce(applyEvent, ws)
 const at = { x: 0, y: 0 }
@@ -67,6 +67,116 @@ describe('"Notation" (J89, J93, J117, J140)', () => {
   it('offers none on a flow', () => {
     const { ws, flow } = shop()
     expect(notationMenu(ws, flow)).toBeUndefined()
+  })
+})
+
+/** Two boxes with operations, a sequence diagram of both, one more interaction, and one no view shows. */
+function checkout() {
+  const classifier = (operations: string[]) => ({ metaclass: 'Class' as const, operations: operations.map((name) => ({ name })) })
+  let ws = after(
+    emptyWorkspace(),
+    { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'Customer', at },
+    { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'Order', at: { x: 400, y: 0 }, details: { uml: classifier(['place', 'cancel']) } },
+    { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'Rush order', at: { x: 800, y: 0 }, details: { uml: classifier(['hurry', 'cancel']) } },
+  )
+  const [customer, order, rush] = ws.model.objects.map((object) => object.id) as [string, string, string]
+  ws = after(
+    ws,
+    { type: 'connected', view: 'landscape', from: rush, to: order, uml: { metaclass: 'Generalization' } },
+    { type: 'interactionAdded', view: 'landscape', name: 'Checkout', lifelines: [customer, rush] },
+    { type: 'interactionAdded', view: 'landscape', name: 'Pay' },
+    { type: 'interactionAdded', view: 'landscape', name: 'Gone' },
+  )
+  const [shown, pay, gone] = ws.views.slice(-3) as [View, View, View]
+  // A view that is no diagram of its interaction any more: nobody can tell which one it is.
+  ws = { ...ws, views: ws.views.filter((view) => view.id !== gone.id) }
+  return { ws, customer, rush, shown, pay }
+}
+
+describe('the messages and fragments of an interaction (J107, J115, J116)', () => {
+  it('offers the kinds of message and the operators in their order and words, and what each operator asks', () => {
+    const { ws, shown } = checkout()
+    const menu = interactionMenu(ws, shown.id)!
+    expect(menu.kinds).toEqual([
+      { kind: 'sync', label: 'Synchronous call' },
+      { kind: 'async', label: 'Asynchronous message' },
+      { kind: 'reply', label: 'Reply' },
+      { kind: 'create', label: 'Create' },
+      { kind: 'destroy', label: 'Destroy' },
+    ])
+    expect(menu.operators).toEqual([
+      { operator: 'alt', help: 'alt: one of its operands happens, the one whose guard holds', asks: 'operands' },
+      { operator: 'opt', help: 'opt: happens only when its guard holds', asks: 'operand' },
+      { operator: 'loop', help: 'loop: happens again while its guard holds', asks: 'operand' },
+      { operator: 'par', help: 'par: its operands happen at the same time', asks: 'operands' },
+      { operator: 'break', help: 'break: happens instead of the rest, when its guard holds', asks: 'operand' },
+      { operator: 'critical', help: 'critical: happens without anything in between', asks: 'operands' },
+      { operator: 'ref', help: 'ref: another interaction happens here', asks: 'interaction' },
+    ])
+  })
+
+  it('offers each lifeline’s operations, those it inherits after its own, and none on a box without', () => {
+    const { ws, customer, rush, shown } = checkout()
+    expect(interactionMenu(ws, shown.id)!.operations).toEqual({ [customer]: [], [rush]: ['hurry', 'cancel', 'place'] })
+  })
+
+  it('offers a ref the other interactions some view shows, by their names', () => {
+    const { ws, shown, pay } = checkout()
+    expect(interactionMenu(ws, shown.id)!.interactions).toEqual([{ id: pay.interaction, name: 'Pay' }])
+    expect(interactionMenu(ws, pay.id)!.interactions).toEqual([{ id: shown.interaction, name: 'Checkout' }])
+  })
+
+  it('asks a message’s time on a timing diagram alone, and offers nothing on a view of no interaction', () => {
+    const { ws, shown } = checkout()
+    const drawn = (notation: 'umlCommunication' | 'umlTiming') => after(ws, { type: 'viewAdded', view: shown.id, name: 'Again', copy: false, interaction: shown.interaction!, notation })
+    const timed = (one: Workspace) => interactionMenu(one, one.views.at(-1)!.id)!.timed
+    expect([interactionMenu(ws, shown.id)!.timed, timed(drawn('umlCommunication')), timed(drawn('umlTiming'))]).toEqual([false, false, true])
+    expect(interactionMenu(ws, 'landscape')).toBeUndefined()
+    expect(interactionMenu(shop().ws, shop().flow)).toBeUndefined()
+  })
+})
+
+describe('a SysML view’s form (J147)', () => {
+  /** Boxes in no order, a port and a note among them, and an added SysML view that exposes one. */
+  function garage() {
+    let ws = after(
+      emptyWorkspace(),
+      { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'Wheel', at },
+      { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'engine', at: { x: 400, y: 0 } },
+      { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'Äxle', at: { x: 800, y: 0 } },
+      { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'A note', at: { x: 0, y: 400 }, details: { shape: 'stickyNote' } },
+      { type: 'objectAdded', view: 'landscape', kind: 'box', name: 'A port', at: { x: 400, y: 400 }, details: { sysml: { metaclass: 'PortUsage' } } },
+    )
+    const [wheel, engine, axle] = ws.model.objects.map((object) => object.id) as [string, string, string]
+    ws = after(ws, { type: 'viewAdded', view: 'landscape', name: 'Parts', copy: false, sysml: { metaclass: 'ViewUsage' }, expose: [wheel] })
+    return { ws, wheel, engine, axle, view: ws.views.at(-1)!.id }
+  }
+
+  it('offers a view and a view def, which waits with its reason while the view exposes boxes', () => {
+    const { ws, wheel, view } = garage()
+    expect(sysmlViewMenu(ws, view)!.metaclasses).toEqual([
+      { metaclass: 'ViewUsage', label: 'view', picked: true },
+      { metaclass: 'ViewDefinition', label: 'view def', picked: false, problem: 'A view def exposes nothing in SysML 2.0: take the boxes off the view "Parts" first, or keep it a view' },
+    ])
+    const bare = after(ws, { type: 'cardsRemoved', view, objects: [wheel] })
+    expect(sysmlViewMenu(bare, view)!.metaclasses[1]).toEqual({ metaclass: 'ViewDefinition', label: 'view def', picked: false })
+  })
+
+  it('offers the Overview, then the boxes a view can stand in by their names, no port and no note', () => {
+    const { ws, wheel, engine, axle, view } = garage()
+    const homes = (picked: string | undefined) => [
+      { name: 'The Overview', picked: picked === undefined },
+      { id: axle, name: 'Äxle', picked: picked === axle },
+      { id: engine, name: 'engine', picked: picked === engine },
+      { id: wheel, name: 'Wheel', picked: picked === wheel },
+    ]
+    expect(sysmlViewMenu(ws, view)!.homes).toEqual(homes(undefined))
+    // The box it is of stays offered: it is what the form has picked.
+    expect(sysmlViewMenu(after(ws, { type: 'viewMoved', view, into: engine }), view)!.homes).toEqual(homes(engine))
+  })
+
+  it('has no form on a view of no SysML data', () => {
+    expect(sysmlViewMenu(garage().ws, 'landscape')).toBeUndefined()
   })
 })
 

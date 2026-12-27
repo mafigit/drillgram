@@ -19,17 +19,18 @@ const COPIES: Record<string, string[]> = {
   GROUP_STYLES: ['frames.rs'],
   UML_METACLASSES: ['uml_data.rs'],
   PSEUDOSTATE_KINDS: ['uml_data.rs'],
-  MESSAGE_KINDS: ['interactions.rs', 'valid.rs'],
-  INTERACTION_OPERATORS: ['interactions.rs'],
+  MESSAGE_KINDS: ['interactions.rs', 'valid.rs', 'session/story.rs'],
+  INTERACTION_OPERATORS: ['interactions.rs', 'valid.rs', 'session/story.rs'],
   TIMELINE_STYLES: ['timing.rs'],
   INTERACTION_NOTATIONS: ['interactions.rs'],
   CONNECTOR_KINDS: ['uml_data.rs', 'valid.rs'],
+  SYSML_VIEW_METACLASSES: ['sysml_views.rs'],
 }
 
 /** The words of `const NAME: &[&str] = &[ … ];` in a file of `src/`. */
 function rustList(file: string, name: string): string[] {
   const source = readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8')
-  const found = new RegExp(`const ${name}: &\\[&str\\] = &\\[([^\\]]*)\\];`).exec(source)
+  const found = new RegExp(`const ${name}: &\\[&str\\] =\\s+&\\[([^\\]]*)\\];`).exec(source)
   if (!found) throw new Error(`no list ${name} in src/${file}`)
   return [...found[1]!.matchAll(/"([^"]*)"/g)].map((word) => word[1]!)
 }

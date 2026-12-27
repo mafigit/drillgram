@@ -240,6 +240,13 @@ fn a_sessions_menus_comments_and_restored_version_are_the_cores() {
     assert!(steps["along"][0]["says"].as_str().is_some_and(|says| says.contains(" to ")), "{steps:.300}");
     asked("session_set", json!({ "handle": handle, "view": "landscape" }));
     assert!(editor(json!({ "do": "notations" }))["groups"][0]["choices"].is_array());
+    assert_eq!(editor(json!({ "do": "interaction" })), Value::Null, "no interaction");
+    assert_eq!(editor(json!({ "do": "sysmlView" })), Value::Null, "no SysML view");
+    asked("session_tool", json!({ "handle": handle, "name": "create_interaction", "arguments": { "name": "Checkout", "lifeline_box_ids": ["Customer", "WebShop"] }, "at": "2026-12-26T09:59:00.000Z" }));
+    let panel = editor(json!({ "do": "interaction" }));
+    assert_eq!((&panel["kinds"][0], &panel["operators"][6]["asks"], &panel["timed"]), (&json!({ "kind": "sync", "label": "Synchronous call" }), &json!("interaction"), &json!(false)), "{panel}");
+    assert_eq!(panel["operations"], json!({ "Customer": [], "WebShop": [] }));
+    asked("session_set", json!({ "handle": handle, "view": "landscape" }));
     let started = json!({ "type": "started", "thread": "t1", "comment": "c1", "at": { "x": 5, "y": 6 }, "card": "WebShop", "author": "Ada", "text": "Why?" });
     assert_eq!(editor(json!({ "do": "comment", "event": started, "at": "2026-12-26T10:00:00.000Z" })), json!({ "changed": true }));
     let pins = editor(json!({ "do": "comments" }));

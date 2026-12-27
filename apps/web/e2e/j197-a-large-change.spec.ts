@@ -127,6 +127,8 @@ test('J197 A change a proxy in front does not take is taken back with what needs
   await editor.redo()
   await expect(editor.element('Shop')).toBeVisible()
   await editor.waitUntilSaved()
+  // The card is about work that is gone: no change takes it away, only who has read it.
+  await expect(card).toHaveCount(1)
 
   const other = await browserOf(account)
   await other.editor.open()

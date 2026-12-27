@@ -16,16 +16,17 @@ const names = (history: History) => history.states[history.cursor]!.model.object
 /** The log of the one who shares. `answers`: how the next requests to write go. */
 function host() {
   const entries: ServerEntry[] = []
-  const now = { answers: 'yes' as 'yes' | 'arrives, unanswered' | 'never arrives' | 'may only look' }
+  const now = { answers: 'yes' as 'yes' | 'arrives, unanswered' | 'never arrives' | 'may only look' | 'takes little' }
   const write = (...more: LogEntry[]) => more.forEach((entry) => entries.push({ seq: entries.length + 1, entry }))
   const server: LogServer = {
     read: async (after) => ({ head: entries.length, entries: entries.filter(({ seq }) => seq > after) }),
     append: async (after, sent) => {
       if (now.answers === 'never arrives') return new Promise(() => {})
       if (now.answers === 'may only look') throw { status: 403 }
+      if (now.answers === 'takes little' && JSON.stringify(sent).length > 600) throw { status: 413 }
       if (after !== entries.length) return { ok: false, head: entries.length }
       write(...sent)
-      return now.answers === 'yes' ? { ok: true, head: entries.length } : new Promise(() => {})
+      return now.answers === 'yes' || now.answers === 'takes little' ? { ok: true, head: entries.length } : new Promise(() => {})
     },
     clear: async () => ({ head: entries.length }),
   }
@@ -36,16 +37,22 @@ let made = 0
 /** A guest opens the log through what the page holds. */
 async function joins(unsent: Unsent, server: LogServer) {
   const problems: LogProblem[] = []
+  /** What was lost, as the page asks for it: with each problem. */
+  const lost: string[][] = []
   const log: WorkspaceLog = await WorkspaceLog.open({
     server: unsent.server(server),
     outbox: unsent.outbox(),
     onHistory: (history) => unsent.shown(history, (from, to) => log.words(from, to)),
-    onProblem: (problem) => void problems.push(problem),
+    onProblem: (problem) => {
+      problems.push(problem)
+      lost.push(unsent.lost())
+    },
     newId: () => `ben-${++made}`,
     wait: async () => {},
+    limits: { largest: 5000, least: 600 },
   })
   await settled()
-  return { log, problems }
+  return { log, problems, lost }
 }
 
 describe('what a guest did that did not reach the one who shares', () => {
@@ -145,6 +152,23 @@ describe('what a guest did that did not reach the one who shares', () => {
     expect(again.problems).toEqual(['readOnly'])
     expect(unsent.lost()).toEqual([expect.stringContaining('Mail'), expect.stringContaining('Bank')])
     expect(ada.had()).toEqual([])
+  })
+
+  it('goes with what needs it where the one who shares takes no change so large, and is named; the rest arrives (J197)', async () => {
+    const ada = host()
+    const unsent = new Unsent()
+    unsent.joined('Ben')
+    const { log, problems, lost } = await joins(unsent, ada.server)
+    ada.now.answers = 'takes little'
+    log.dispatch(add(`Plan ${'x'.repeat(700)}`), AT)
+    log.dispatch({ type: 'objectRenamed', object: log.history.states.at(-1)!.model.objects[0]!.id, name: 'Floor plan' }, AT)
+    log.dispatch(add('Mail'), AT)
+    await settled()
+    expect(problems).toEqual(['takenBackWithMore'])
+    expect(lost).toEqual([[expect.stringContaining('Plan xxx'), expect.stringContaining('Floor plan')]])
+    expect(names(log.history)).toEqual(['Mail'])
+    expect(ada.had()).toHaveLength(1)
+    expect(unsent.changes()).toEqual([])
   })
 
   it('is not touched by the session before, which may still have a word to say', async () => {

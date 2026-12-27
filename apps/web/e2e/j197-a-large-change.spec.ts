@@ -116,6 +116,8 @@ test('J197 A change a proxy in front does not take is taken back with what needs
 
   const card = editor.errors.filter({ hasText: 'does not take a change as large as this one' })
   await expect(card).toContainText('It was taken back, and with it what you did since that needs it; the rest is kept.')
+  // By name: the drawing, and what it was renamed to.
+  await expect(card).toContainText(/• .*• .*Floor plan/s)
   await expect(editor.element('Floor plan')).toHaveCount(0)
   await expect(editor.element('Image')).toHaveCount(0)
   await expect(editor.element('Customer')).toBeVisible()

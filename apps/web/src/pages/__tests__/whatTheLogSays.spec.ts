@@ -29,7 +29,7 @@ let page: VueWrapper | undefined
 const { errors } = useErrors()
 const cards = () => errors.value.map(({ text }) => toValue(text))
 /** The log says it, with what was dropped of what waited. */
-const says = (problem: Problem) => open.say(problem, open.unsent?.lost() ?? [])
+const says = (problem: Problem, lost = open.unsent?.lost() ?? []) => open.say(problem, lost)
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => {
   page?.unmount()
@@ -61,10 +61,23 @@ describe('a page with a workspace of its own', () => {
   it.each([
     ['takenBack', 'It was taken back; what you did since is kept'],
     ['takenBackWithMore', 'It was taken back, and with it what you did since that needs it'],
-  ] as const)('says that work was taken back for its size until somebody has read it: %s (J197)', (problem, text) => {
-    says(problem)
+  ] as const)('says that work was taken back for its size, and names it, until somebody has read it: %s (J197)', (problem, text) => {
+    says(problem, ['Floor plan imported', 'Floor plan renamed'])
     later()
     expect(cards()).toEqual([expect.stringContaining(text)])
+    expect(cards()[0]).toContain('\n• Floor plan imported\n• Floor plan renamed')
+  })
+
+  it.each(['offline', 'signInEnded'] as const)('says beside work that was taken back that changes wait, and either goes on its own: %s (J138, J197)', (waits) => {
+    says('takenBack', ['Floor plan imported'])
+    says(waits, [])
+    later()
+    expect(cards()).toEqual([expect.stringContaining('It was taken back'), expect.stringContaining('kept in this browser')])
+    // The server answered, and did not take one more for its size.
+    says('online', [])
+    says('takenBack', ['Garden plan imported'])
+    later()
+    expect(cards()).toEqual([expect.stringContaining('Floor plan imported'), expect.stringContaining('Garden plan imported')])
   })
 })
 

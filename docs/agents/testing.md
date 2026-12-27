@@ -227,7 +227,7 @@ took its place.
   `apps/server`. Each test gets a database of its own. See [server.md](server.md).
 - `pnpm typecheck` type-checks every package (vue-tsc for `apps/web`, tsc for `packages/*`).
 - Browser end-to-end tests use Playwright (`apps/web/playwright.config.ts`), with three projects:
-  `chromium`, `webkit` and `tablet` (iPad, touch), and `phone` (iPhone, touch) for J65 only. Playwright starts `e2e/serve` itself: it
+  `chromium`, `webkit` and `tablet` (iPad, touch; WebKit too, so without J7's tests of an agent's tools), and `phone` (iPhone, touch) for J65 only. Playwright starts `e2e/serve` itself: it
   builds the app and the server and runs the server, which gives out the app, on a PostgreSQL
   from `bin/with-postgres`.
 - The PWA end-to-end tests (`e2e/pwa-*.spec.ts`) run against the built app, because there is

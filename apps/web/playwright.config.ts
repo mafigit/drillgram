@@ -32,6 +32,8 @@ const asked = process.argv.flatMap((arg, at, all) => (arg.startsWith('--project=
 const runs = (withoutServer: boolean) => asked.length === 0 || asked.some((name) => (name === 'browser-only') === withoutServer)
 /** The journeys a phone plays (`phone` below says why each). */
 const ON_A_PHONE = /j(65-phone|119-lessons-on-a-tablet-and-a-phone|123-far-boxes-open|2-steady-toolbar|130-far-lines-say|132-home|156-phone-room|158-small-screens-keep-their-room|159-a-course-keeps-your-place|160-home-shows-diagrams|163-home-and-a-lesson-on-a-phone|164-home-for-coming-back|167-a-lesson-on-a-phone-shows-what-it-names|171-a-phone-opens-on-the-people|173-a-phones-controls-in-one-row|177-words-that-say-what-they-do|179-a-map-that-reads)\.spec\.ts$/
+/** J7's tests of what an agent's tools do: not on the tablet (the spec says why, and what stays there). */
+const AN_AGENTS_TOOLS = /J7 An agent\b/
 
 // Journey tests: see docs/journeys.md and docs/agents/testing.md.
 // Deterministic defaults (fixed clock, no animations, no network outside localhost) live in
@@ -63,7 +65,7 @@ export default defineConfig<Options>({
   projects: [
     { name: 'chromium', testIgnore: WITHOUT_A_SERVER, use: { ...devices['Desktop Chrome'], ...PEER_TO_PEER } },
     { name: 'webkit', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['Desktop Safari'] } },
-    { name: 'tablet', testIgnore: WITHOUT_A_SERVER, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
+    { name: 'tablet', testIgnore: WITHOUT_A_SERVER, grepInvert: AN_AGENTS_TOOLS, timeout: WEBKIT_TIMEOUT, use: { ...devices['iPad Pro 11'], hasTouch: true } },
     // A narrow screen and a finger (J65, and lessons on a phone, J119, and J2's steady toolbar): their own journeys only, the others are for wider screens.
     // And J123's line labels of a selected card far out, which a phone shows smallest (#69), and
     // Home's sidebar, which folds to a button there (J132); and a phone's room for the diagram (J156); Home and courses on a phone (J159, J160, J163, J164, J167).

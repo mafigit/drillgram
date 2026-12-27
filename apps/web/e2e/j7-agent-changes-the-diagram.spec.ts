@@ -7,6 +7,13 @@ import { CAMEO_GATE_XMI, CAMEO_OVERVIEW_XMI, EA_XMI, PAPYRUS_TIMING_XMI } from '
 // J7 Agent changes the diagram: docs/journeys.md#j7-agent-changes-the-diagram
 // The relay is the server, or without one the Cloudflare Worker (wrangler's local runtime).
 // The first journey's client speaks MCP 2026-07-28; the others' the 2025 revision with its hello.
+//
+// A test whose name begins with "J7 An agent" is about what the tools do and answer: a client calls
+// them, nobody touches the page. The tablet leaves those out (playwright.config.ts): it is WebKit as the
+// desktop's project is, which plays them all, as a tool can fail in that engine alone. What a person
+// does with a finger or sees in the tablet's room stays there: the dialog and its Copy buttons, a
+// client paired, the chip and the marks of an agent's changes, sharing that ends, an Arrange stopped,
+// an agent let in behind a proxy. Name a new test by that.
 
 test('J7 A paired MCP client reads and changes the open diagram', async ({ editor, page, request, server, consoleErrors }) => {
   await editor.open()

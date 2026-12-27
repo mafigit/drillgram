@@ -195,7 +195,9 @@ Expected: the app loads offline with "Customer", and the new element is shown an
 ## J7 Agent changes the diagram
 
 Test: `apps/web/e2e/j7-agent-changes-the-diagram.spec.ts`. With the server, and on `browser-only`
-in the Cloudflare build: the relay is the server, or the Worker.
+in the Cloudflare build: the relay is the server, or the Worker. The tablet plays what a person does
+and sees there (the sharing dialog, the chip, the marks, sharing that ends); what the tools do and
+answer, the tests named "J7 An agent …", is played in Chromium and the desktop's WebKit.
 
 1. Open the app and start sharing the workspace with an agent.
 2. Open the Claude, Codex and Claude Code instructions in the sharing dialog.

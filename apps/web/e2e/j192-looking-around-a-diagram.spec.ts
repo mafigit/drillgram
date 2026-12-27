@@ -807,11 +807,10 @@ for (const on of LOOKED_AT) {
       const at = { x: card.x + card.width / 2, y: (frame.y + frame.height + card.y) / 2 }
       await (hasTouch ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y))
       await viewer.expectSelected(web, false)
-      const chosen = viewer.canvas.getByTestId('painting').locator('[data-of=frameLine].is-chosen')
-      await expect(chosen).toHaveCount(1)
+      await expect(viewer.chosenFrameLines).toHaveCount(1)
       await (hasTouch ? billing.tap() : billing.click())
       await viewer.expectSelected(billing)
-      await expect(chosen).toHaveCount(0)
+      await expect(viewer.chosenFrameLines).toHaveCount(0)
     })
 
     test('J192 A note stuck on a box is read and its link followed, and a figure kept as drawn says that it is one', async ({ page, context, hasTouch, consoleErrors }) => {
@@ -863,8 +862,8 @@ for (const on of LOOKED_AT) {
       const viewer = await open(page, on, written)
       const code = viewer.element('Online Shop').locator('pre')
       const scrolled = () => code.evaluate((block) => block.scrollLeft)
-      /** Whether the words are drawn by the block itself, which is what scrolls. */
-      const drawn = () => code.evaluate((block) => getComputedStyle(block.querySelector('code')!).color !== 'rgba(0, 0, 0, 0)' && getComputedStyle(block).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(block.closest('.canvas-words') ?? block).opacity === '1')
+      /** Whether the words are drawn by the block itself, which is what scrolls: in an ink, on a ground, and nothing around it unseen. */
+      const drawn = () => code.evaluate((block) => getComputedStyle(block.querySelector('code')!).color !== 'rgba(0, 0, 0, 0)' && getComputedStyle(block).backgroundColor !== 'rgba(0, 0, 0, 0)' && block.checkVisibility({ opacityProperty: true }))
       await expect(code).toBeVisible()
       expect(await drawn()).toBe(false)
       await viewer.tabTo(code)

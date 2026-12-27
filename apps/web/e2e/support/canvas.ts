@@ -69,6 +69,8 @@ export const CANVAS = {
   drawnLabel: 'text[data-part=label]',
   /** A label of a line to the frame of the opened box. */
   drawnFrameLabel: '.canvas-painting [data-of=frameLine] text[data-part=label]',
+  /** Such a line that is chosen, as the painting marks it. */
+  chosenFrameLine: '.canvas-painting [data-of=frameLine].is-chosen',
   drawnGround: 'rect[data-part=label]',
   drawnPath: ':scope > path',
   /** The letters of a card's name as they are drawn, and of a frame's. */

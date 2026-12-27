@@ -893,6 +893,11 @@ export class DiagramEditor {
     else await expect(thing, 'Not selected').not.toHaveClass(mark)
   }
 
+  /** The lines to the frame of the opened box that are chosen. */
+  get chosenFrameLines(): Locator {
+    return this.canvas.locator(this.parts.chosenFrameLine)
+  }
+
   /** The cards that are selected. */
   get selectedCards(): Locator {
     return this.canvas.locator(`${this.parts.card}.${this.parts.selected}`)
@@ -1556,6 +1561,13 @@ export class DiagramEditor {
   /** The whole of the key, bottom left of the canvas: its name, the mark of a box with parts and its list (`key`). */
   get keyPanel(): Locator {
     return this.canvas.getByRole('region', { name: 'Key', exact: true })
+  }
+
+  /** The key says what has parts: in its words, with the sign a box has on the diagram for it (`expectOpenSign`) beside them. */
+  async expectKeySaysParts(): Promise<void> {
+    const line = this.keyPanel.getByTitle(/^Has parts/)
+    await expect(line).toHaveText('Has parts')
+    await expect(line.locator('rect + rect'), 'A square in a square').toHaveCount(1)
   }
 
   /** What a deployment node's card says runs inside it (J83): an item each, its nodes and what is deployed in it. */
@@ -2795,6 +2807,34 @@ export class DiagramEditor {
         if (box.left < edge.left - 0.5 || box.right > edge.right + 0.5) return false
       }
       return true
+    })
+  }
+
+  /**
+   * The words a person reads on something, and where the first of them stand from above: none that only
+   * a screen reader is told, which are cut to a pixel, and none that are hidden.
+   */
+  async wordsSeen(thing: Locator): Promise<{ says: string; top: number }> {
+    return thing.evaluate((element) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      let [says, top] = ['', Infinity]
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.parentElement!.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        const seen = range.getBoundingClientRect()
+        let [width, height] = [seen.width, seen.height]
+        for (let around = node.parentElement; around && element.contains(around); around = around.parentElement) {
+          if (getComputedStyle(around).overflowX === 'visible') continue
+          const edge = around.getBoundingClientRect()
+          width = Math.min(width, edge.width)
+          height = Math.min(height, edge.height)
+        }
+        if (width <= 1 || height <= 1) continue
+        says += node.textContent
+        if (node.textContent!.trim() !== '') top = Math.min(top, seen.top)
+      }
+      return { says: says.replace(/\s+/g, ' ').trim(), top }
     })
   }
 

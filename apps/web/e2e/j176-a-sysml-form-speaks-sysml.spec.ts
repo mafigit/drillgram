@@ -101,7 +101,7 @@ test('J176 A SysML keyword reads on the screen, and the mark of a box with parts
 
   // "Has parts" has a mark of its own, in the key too; the magnifier stays "Open".
   await editor.expectOpenSign('Robot', 'parts')
-  await expect(editor.keyPanel.locator('svg.lucide-square-square')).toHaveCount(1)
+  await editor.expectKeySaysParts()
   // An open without parts is a magnifier, 24 px of the screen or more to press.
   const open = editor.openButton('Supply')
   await editor.expectOpenSign('Supply', 'magnifier')

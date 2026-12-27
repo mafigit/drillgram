@@ -39,7 +39,7 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   // The key says the frame as it is drawn: in its colour, by name.
   const entry = (words: string) => editor.key.getByRole('listitem').filter({ hasText: new RegExp(`^\\s*${words.replace(/[()]/g, '\\$&')}\\s*$`) })
   await expect(entry('Group, blue')).toHaveCount(1)
-  await expect(entry('Group, blue').locator('.card-group')).toHaveCSS('border-top-color', BLUE)
+  await expect(entry('Group, blue').getByTestId('key-sign')).toHaveCSS('border-top-color', BLUE)
   await expect(entry('Group')).toHaveCount(0)
 
   // One change: undone and done again, kept.
@@ -75,7 +75,7 @@ test('J86 A frame takes a colour and an opacity in its form, and keeps them', as
   await expect(vpc.getByRole('img', { name: 'VPC' })).toBeVisible()
   await expect.poll(async () => (await fill('VPC'))?.opacity).toBe(1)
   await expect(entry('VPC (AWS), orange')).toHaveCount(1)
-  await expect(entry('VPC (AWS), orange').locator('.card-group')).toHaveCSS('border-top-color', ORANGE)
+  await expect(entry('VPC (AWS), orange').getByTestId('key-sign')).toHaveCSS('border-top-color', ORANGE)
   await expect(entry('VPC (AWS)')).toHaveCount(0)
   // The fill lies under the card: it stays the card's own white.
   for (const part of await editor.colourOnCard('Mail')) expect(part).toBeGreaterThan(240)

@@ -121,7 +121,7 @@ test('J112 A reload onto a communication diagram not all in sight moves the came
     window.ResizeObserver = class extends Native {
       constructor(callback: ResizeObserverCallback) {
         super((entries, observer) => {
-          if (late && entries.some((entry) => entry.target instanceof HTMLElement && entry.target.classList.contains('side-panel'))) held.push(() => callback(entries, observer))
+          if (late && entries.some((entry) => entry.target.matches('aside'))) held.push(() => callback(entries, observer))
           else callback(entries, observer)
         })
       }

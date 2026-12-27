@@ -195,7 +195,10 @@ took its place.
   the browser styles anew, how often it paints, what is measured, taken away and made in one go, by
   Chromium's own trace. A limit is a share of all there is, so that it holds on a busy machine.
 - `src/lib/__tests__/journeysByMeaning.spec.ts` finds a file of `e2e` that names a part of the canvas
-  by its class. An exception would be listed there with its reason; there is none.
+  by its class, and one that finds anything else on the page by a class. An exception would be listed
+  there with its reason; there is none.
+- What a person reads on a button or a bar is `editor.wordsSeen(thing)`: without what only a screen
+  reader is told and what is hidden.
 
 ## Tools and commands
 

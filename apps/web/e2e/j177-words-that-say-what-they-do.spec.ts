@@ -46,10 +46,10 @@ test("J177 A phone's bars say their buttons in words, its header's buttons are a
   expect(await buttons.count()).toBeGreaterThan(8)
   for (const button of await buttons.all()) {
     const name = await button.getAttribute('aria-label') ?? (await button.textContent())
-    const word = button.locator('.tool-word')
-    await expect(word, name ?? '').toBeVisible()
-    const [sign, said] = [(await button.locator('svg').first().boundingBox())!, (await word.boundingBox())!]
-    expect(said.y, `${name}: the word under its sign`).toBeGreaterThanOrEqual(sign.y + sign.height - 0.5)
+    const sign = (await button.locator('svg').first().boundingBox())!
+    const word = await editor.wordsSeen(button)
+    expect(word.says, `${name}: a word to read`).not.toBe('')
+    expect(word.top, `${name}: the word under its sign`).toBeGreaterThanOrEqual(sign.y + sign.height - 0.5)
   }
   // The tools still keep to the screen.
   const toolbar = (await editor.toolbar.boundingBox())!
@@ -70,11 +70,6 @@ test("J177 A phone's bars say their buttons in words, its header's buttons are a
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
   // The selected card's bar says how many of its line labels wait, in words: not a number and an arrow.
   const lines = page.getByRole('toolbar', { name: 'Selected card' }).getByRole('button', { name: /line labels?$/ })
-  const shown = await lines.evaluate((button) => {
-    const copy = button.cloneNode(true) as HTMLElement
-    copy.querySelectorAll('.sr-only').forEach((hidden) => hidden.remove())
-    return copy.textContent!.replace(/\s+/g, ' ').trim()
-  })
-  expect(shown).toMatch(/^\d+ labels?$/)
+  expect((await editor.wordsSeen(lines)).says).toMatch(/^\d+ labels?$/)
   expect(consoleErrors).toEqual([])
 })

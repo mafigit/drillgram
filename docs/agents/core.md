@@ -490,6 +490,11 @@ build for something else, which brings the courses with it.
    layout, seeded ones as other tools write them, and all of them changed as XMI (an id, a type, a
    property, an element moved) and broken as XML. `xmiLines.ts` holds a file for each line of the
    report and each refusal, `validateDiagram`'s too.
+   `js/__tests__/importRules.spec.ts` holds what an import asks beside the readers (`import_rule`,
+   below) to the web's own modules, `lib/importFormats.ts`, `lib/sysmlImport.ts` and
+   `lib/pastedKind.ts`: the menu's formats by the text of their JSON, 5,000 seeded picks of files,
+   and under every format each text the tests read, 2,000 made by seed with three variants broken at
+   their start, and 12,000 starts put together of what a text is told by and what only looks like it.
 15. `js/__tests__/courses.spec.ts`: the functions of the courses' steps (`src/tutorial/`, below)
    against those in TypeScript. The web app's own specs of the C4 course's modules and of the
    fixture run in it as they are, each check, solution and pick they call asked of the core too;
@@ -1693,6 +1698,26 @@ Ported in slice 5 (`lesson.rs`, `src/tutorial/`): the tutorials, `list_tutorials
   without a session: for the check of each, and for a lesson panel without JavaScript.
 
 ## Texts read for an import (#119)
+
+**What an import asks beside the readers** (`import_rule`, `src/import/menu.rs`; `core.imports` in
+JavaScript; a native app asks it by that name through its wrapper, once the wrapper names it), so that a
+client copies neither a rule nor words. By `do`:
+
+- `{"do":"formats"}` → `{"formats": [{id, name, group, hint, accept, example}]}`: the menu's formats in
+  its order (J162), `accept` the endings of their files, `example` for the empty field.
+- `{"do":"sysmlFiles","names","folder"}` → `{"read": places}`, the files of a folder or a pick that
+  are read as one model, in that order (J150); `{"field": place}` for one picked alone, whatever its
+  name; or `{"refused": words}`.
+- `{"do":"readAs","format","text"}` → `{as, name, refused?}`: what a text is read as, whichever format
+  was chosen, and what the report calls that. With `refused` the dialog says those words at the field
+  and asks no tool; else `import_sysml` is asked for `sysml` and `import_diagram` with `as` for the
+  others. Ask it first: `import_diagram` alone takes no SysML, takes a file of draw.io's before
+  PlantUML, and asks in another order than the dialog.
+- `{"do":"sysmlRefused","said","text"}` → `{"says": words}`: what the field says where `import_sysml`
+  refused with `said` (J153, J175); without `text`, of files.
+
+The web keeps its own copy in TypeScript, for its dialog loads no core; a change to a format, a sign or
+a word is made on both sides, and `importRules.spec.ts` fails until it is.
 
 `src/import/` reads what the tool `import_diagram` is given: text in, diagram and report out
 (`core.imports.read(format, text)`, `import_read` through the boundary). The diagram is what the

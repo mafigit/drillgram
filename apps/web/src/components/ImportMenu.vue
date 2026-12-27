@@ -4,12 +4,14 @@ import { CombineIcon, ContainerIcon, ExternalLinkIcon, FileCodeIcon, FolderUpIco
 import type { MenuEntry } from '../lib/menuEntry'
 import { otherFormats } from '../lib/formatsArriving'
 import { FORMAT_NAMES } from '../lib/formatNames'
+import { IMPORT_FORMATS } from '../lib/importFormats'
+import type { ImportFormat } from '../lib/importFormats'
 import { loadXmiReader } from '../lib/lazyModel'
 import { PartNotLoaded, part, tryAgain } from '../lib/partArriving'
 import { drawioFileText } from '../lib/drawioImport'
 import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
-import { chosenSysmlFiles } from '../lib/sysmlImport'
+import { chosenSysmlFiles, pathOf, sysmlFilesPicked } from '../lib/sysmlImport'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -41,87 +43,26 @@ const props = defineProps<{
 /** The catalogue of examples (J90), or the dialog that gathers a landscape (J99), was asked for: the editor opens it. */
 const emit = defineEmits<{ examples: []; gather: [] }>()
 
-const { mermaid: mermaidFormat, d2: d2Format, plantuml: PLANTUML_FORMAT, compose: composeFormat, excalidraw: excalidrawFormat, drawio: drawioFormat, xmi: xmiFormat, sysml: SYSML_FORMAT } = FORMAT_NAMES
-/** The languages chosen on purpose, last in the menu: UML's XMI, SysML v2 (J117). */
-const MODELLING = new Set<string>([xmiFormat.id, SYSML_FORMAT.id])
-/** Drawings of another tool (J180): beside Miro, not with the text formats. */
-const DRAWN = new Set<string>([excalidrawFormat.id, drawioFormat.id])
+const { d2: d2Format, plantuml: PLANTUML_FORMAT, compose: composeFormat, excalidraw: excalidrawFormat, drawio: drawioFormat, xmi: xmiFormat, sysml: SYSML_FORMAT } = FORMAT_NAMES
+/** What each format shows beside its name. */
+const ICONS: Record<ImportFormat['id'], typeof FileCodeIcon> = {
+  mermaid: FileCodeIcon,
+  d2: FileTextIcon,
+  plantuml: FileCodeIcon,
+  compose: ContainerIcon,
+  excalidraw: PenToolIcon,
+  drawio: NetworkIcon,
+  xmi: FileCodeIcon,
+  sysml: FileCodeIcon,
+}
 
-const FORMATS: { format: { id: string; name: string }; hint: string; accept: string; icon: typeof FileCodeIcon; example: string }[] = [
-  {
-    format: mermaidFormat,
-    hint: 'C4, flowchart, class, state, sequence',
-    accept: '.mmd,.mermaid,.md,.txt',
-    icon: FileCodeIcon,
-    example: 'C4Context\n  Person(customer, "Customer")\n  System(shop, "Online Shop")\n  Rel(customer, shop, "Places orders in")',
-  },
-  {
-    format: d2Format,
-    hint: 'Written by any tool',
-    accept: '.d2,.txt',
-    icon: FileTextIcon,
-    example: 'vars: {\n  c4-level: context\n}\n"customer": "Customer\\n[Person]" {\n}',
-  },
-  // J187: UML of any tool, its kind told by what reads (class, sequence, state, activity, ...).
-  {
-    format: PLANTUML_FORMAT,
-    hint: 'UML: class, sequence, state, activity',
-    accept: '.puml,.plantuml,.pu,.iuml,.wsd,.txt',
-    icon: FileCodeIcon,
-    example: '@startuml\nclass Order {\n  +total : Money\n}\nOrder *-- LineItem\n@enduml',
-  },
-  // J100: its services become containers of the open software system, or of a new one.
-  {
-    format: composeFormat,
-    hint: 'Services become containers',
-    accept: '.yaml,.yml,.txt',
-    icon: ContainerIcon,
-    example: 'name: shop\nservices:\n  api:\n    image: acme/api:1.4\n    depends_on: [db]\n  db:\n    image: postgres:16',
-  },
-  // J180: a drawing (a .excalidraw file, Excalidraw for Obsidian's .excalidraw.md) or elements
-  // copied in Excalidraw; it comes in as it is drawn: places, sizes, outlines, fills, frames.
-  {
-    format: excalidrawFormat,
-    hint: 'A drawing, or copied elements',
-    accept: '.excalidraw,.json,.md,.txt',
-    icon: PenToolIcon,
-    example: '{\n  "type": "excalidraw",\n  "elements": [ … ]\n}',
-  },
-  // J182: a .drawio file, a .drawio.svg or a .drawio.png (the picture holds the file) or shapes
-  // copied in draw.io; its first page that has something comes in as it is drawn, what has no shape
-  // of ours kept as drawn (J181). A PNG is read as bytes (`openFile`).
-  {
-    format: drawioFormat,
-    hint: 'A diagram, or copied shapes',
-    accept: '.drawio,.dio,.svg,.png,.xml,.txt',
-    icon: NetworkIcon,
-    example: '<mxfile>\n  <diagram name="Page-1">…</diagram>\n</mxfile>',
-  },
-  // J114: a UML model of Drillgram or of another tool; what was left out is said after.
-  {
-    format: xmiFormat,
-    hint: 'UML from Cameo, Papyrus or EA',
-    accept: '.xmi,.xml,.uml',
-    icon: FileCodeIcon,
-    example: '<?xml version="1.0"?>\n<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101">\n  <uml:Model xmi:id="m" name="Shop">…</uml:Model>\n</xmi:XMI>',
-  },
-  // J141: SysML v2 text, based on OMG SysML 2.0; packages become folders, with what is in them inside.
-  {
-    format: SYSML_FORMAT,
-    hint: 'Packages, parts, ports and attributes',
-    accept: '.sysml,.txt',
-    icon: FileCodeIcon,
-    example: 'package Vehicles {\n    part def Vehicle {\n        attribute mass : Real;\n        part engine : Engine;\n    }\n    part def Engine;\n}',
-  },
-]
-
-const chosen = ref<(typeof FORMATS)[number]>()
+const chosen = ref<ImportFormat>()
 const text = ref('')
 /** SysML v2 files chosen together, or a folder's (J150), read as one model in place of the text. */
 const sysmlFiles = ref<SysmlFile[]>()
 /** While the files chosen are read: the control that chose them spins. */
 const choosing = ref(false)
-const isSysml = computed(() => chosen.value?.format.id === SYSML_FORMAT.id)
+const isSysml = computed(() => chosen.value?.id === SYSML_FORMAT.id)
 const problem = ref<string>()
 /** The problem is a part of the app that did not come: what "Try again" at the field does. */
 const missing = shallowRef<{ failure: PartNotLoaded; again: () => void }>()
@@ -136,7 +77,7 @@ const working = ref(false)
 /** What an import of XMI (J114) or of a drawing (J180) read and left out, or the lines a SysML v2 text named in vain (J141): said in a dialog of its own once it is in. */
 const report = ref<{ from: string; text: string }>()
 
-const entry = (group: string) => (item: (typeof FORMATS)[number]): MenuEntry => ({ key: item.format.id, icon: item.icon, label: item.format.name, hint: item.hint, group, dialog: true, select: () => start(item) })
+const entry = (item: ImportFormat): MenuEntry => ({ key: item.id, icon: ICONS[item.id], label: item.name, hint: item.hint, group: item.group, dialog: true, select: () => start(item) })
 /**
  * "Import" in the File menu, in groups of a kind (J162): text, the examples and workspaces, and
  * other tools; XMI and SysML v2 last: C4 and free drawing come first, UML and SysML are chosen on
@@ -144,16 +85,15 @@ const entry = (group: string) => (item: (typeof FORMATS)[number]): MenuEntry => 
  * workspace of its own, it brings nothing into this one.
  */
 const entries = computed<MenuEntry[]>(() => [
-  ...FORMATS.filter((item) => !MODELLING.has(item.format.id) && !DRAWN.has(item.format.id)).map(entry('Text')),
+  ...IMPORT_FORMATS.filter((item) => item.group === 'Text').map(entry),
   { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', group: 'Examples and workspaces', dialog: true, select: () => emit('examples') },
   ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'From other workspaces', hint: 'Their people and systems, here', group: 'Examples and workspaces', dialog: true, select: () => emit('gather') }] : []),
   { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', group: 'From other tools', dialog: true, select: () => startMiro() },
-  ...FORMATS.filter((item) => DRAWN.has(item.format.id)).map(entry('From other tools')),
-  ...FORMATS.filter((item) => MODELLING.has(item.format.id) && (item.format.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry('From other tools')),
+  ...IMPORT_FORMATS.filter((item) => item.group === 'From other tools' && (item.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry),
 ])
 defineExpose({ entries })
 
-function start(item: (typeof FORMATS)[number]) {
+function start(item: ImportFormat) {
   chosen.value = item
   text.value = ''
   sysmlFiles.value = undefined
@@ -166,7 +106,7 @@ function openFile(event: Event) {
 }
 async function readFile(file: File) {
   problem.value = undefined
-  if (chosen.value?.format.id !== drawioFormat.id) {
+  if (chosen.value?.id !== drawioFormat.id) {
     text.value = await file.text()
     return
   }
@@ -194,17 +134,17 @@ async function openSysmlFiles(event: Event, folder: boolean) {
   problem.value = undefined
   choosing.value = true
   try {
-    if (!folder && picked.length === 1) {
+    const found = sysmlFilesPicked(picked.map(pathOf), folder)
+    if ('field' in found) {
       sysmlFiles.value = undefined
-      text.value = await picked[0]!.text()
+      text.value = await picked[found.field]!.text()
       return
     }
-    const files = await chosenSysmlFiles(picked)
-    if (files.length === 0) {
-      problem.value = folder ? 'This folder has no .sysml file in it, nor in its folders.' : 'None of these is a .sysml file.'
+    if ('refused' in found) {
+      problem.value = found.refused
       return
     }
-    sysmlFiles.value = files
+    sysmlFiles.value = await chosenSysmlFiles(picked)
   } catch (error) {
     problem.value = `Drillgram could not read the files: ${error instanceof Error ? error.message : String(error)}`
   } finally {
@@ -341,12 +281,14 @@ async function bring() {
   } finally {
     working.value = false
   }
-  const { isDrawioText, isExcalidrawText, isPlantUmlText, isSysmlText, loadD2Reader, readDiagramText, textReportText } = formats
+  const { loadD2Reader, readAs, readDiagramText, sysmlRefused, textReportText } = formats
+  // What the text is may be another format than the one chosen: that one's import has it (lib/pastedKind.ts).
+  const as = readAs(item.id, text.value)
   // SysML v2 (J141), chosen or pasted where another format was: read off the main thread. Where it
   // does not read, what is wrong stands at the field with its line and column, as any format's
   // (docs/agents/design.md): the dialog stays open with the text in it, the cursor on that line,
   // so a slip is mended where it is (J153). Nothing comes in.
-  if (props.bringSysml && (item.format.id === SYSML_FORMAT.id || (item.format.id !== xmiFormat.id && isSysmlText(text.value)))) {
+  if (props.bringSysml && as === SYSML_FORMAT.id) {
     working.value = true
     const files = sysmlFiles.value
     try {
@@ -361,10 +303,7 @@ async function bring() {
       if (error instanceof PartNotLoaded) return fail(error, () => void bring())
       const said = error instanceof Error ? error.message : String(error)
       // Words that start no SysML at all get plain words, not the parser's, what it expected where (J175).
-      problem.value =
-        !files && !isSysmlText(text.value)
-          ? 'This does not read as SysML v2: a model starts with a package or a definition, as "package Robots {" or "part def Arm;" do. Nothing was imported.'
-          : `${said} Nothing was imported: mend the ${files ? 'file' : 'text'} and import it again.`
+      problem.value = sysmlRefused(said, files ? undefined : text.value)
       if (!files) await caretAt(said)
     } finally {
       working.value = false
@@ -372,7 +311,7 @@ async function bring() {
     return
   }
   // PlantUML (J187), chosen or pasted where another format was: read off the main thread.
-  if (props.bringPlantUml && (item.format.id === PLANTUML_FORMAT.id || (item.format.id !== xmiFormat.id && isPlantUmlText(text.value)))) {
+  if (props.bringPlantUml && as === PLANTUML_FORMAT.id) {
     working.value = true
     try {
       const said = await props.bringPlantUml(text.value)
@@ -388,7 +327,7 @@ async function bring() {
     return
   }
   // A draw.io diagram (J182), chosen or pasted where another format was: read off the main thread.
-  if (props.bringDrawio && (item.format.id === drawioFormat.id || isDrawioText(text.value))) {
+  if (props.bringDrawio && as === drawioFormat.id) {
     working.value = true
     try {
       const said = await props.bringDrawio(text.value)
@@ -404,7 +343,7 @@ async function bring() {
     return
   }
   // An Excalidraw drawing (J180), chosen or pasted where another format was: read off the main thread.
-  if (props.bringExcalidraw && (item.format.id === excalidrawFormat.id || (item.format.id !== xmiFormat.id && isExcalidrawText(text.value)))) {
+  if (props.bringExcalidraw && as === excalidrawFormat.id) {
     working.value = true
     try {
       const said = await props.bringExcalidraw(text.value)
@@ -420,7 +359,7 @@ async function bring() {
     }
     return
   }
-  if (item.format.id === xmiFormat.id && props.bringXmi) {
+  if (item.id === xmiFormat.id && props.bringXmi) {
     working.value = true
     try {
       report.value = { from: 'XMI', text: await props.bringXmi(text.value) }
@@ -436,10 +375,10 @@ async function bring() {
   working.value = true
   try {
     // XMI read here, not in the editor's worker: its reader comes when it is needed (J72).
-    if (item.format.id === xmiFormat.id) await loadXmiReader()
+    if (item.id === xmiFormat.id) await loadXmiReader()
     // D2 written anywhere (J185): its reader comes when it is needed, as XMI's.
-    if (item.format.id === d2Format.id) await loadD2Reader()
-    read = readDiagramText(item.format.id, text.value)
+    if (item.id === d2Format.id) await loadD2Reader()
+    read = readDiagramText(item.id, text.value)
   } catch (error) {
     fail(error, () => void bring())
     working.value = false
@@ -449,7 +388,7 @@ async function bring() {
     await props.bring(read.read.diagram)
     // A text of another tool says what came and what was left out, as a drawing does (J185); a
     // Compose file brings its services and says nothing.
-    if (item.format.id !== composeFormat.id) {
+    if (item.id !== composeFormat.id) {
       working.value = false
       await nextTick()
       report.value = { from: read.from, text: textReportText(read.read) }
@@ -467,7 +406,7 @@ async function bring() {
   <Dialog :open="chosen !== undefined" @update:open="(open: boolean) => !open && !working && (chosen = undefined)">
     <DialogContent v-if="chosen" class="sm:max-w-xl">
       <DialogHeader>
-        <DialogTitle>Import {{ chosen.format.name }}</DialogTitle>
+        <DialogTitle>Import {{ chosen.name }}</DialogTitle>
         <DialogDescription>
           <!-- SysML v2 is a model, said so (J175): its views are drawn from it. -->
           Paste the {{ isSysml ? 'model' : 'diagram' }} or open a file. It is added to the open diagram, beside what is there; Undo takes it back.
@@ -493,7 +432,7 @@ async function bring() {
           ref="field"
           v-model="text"
           v-focus
-          :aria-label="chosen.format.name"
+          :aria-label="chosen.name"
           :placeholder="chosen.example"
           rows="12"
           class="max-h-[50vh] overflow-y-auto font-mono text-xs"
@@ -509,7 +448,7 @@ async function bring() {
               <LoaderCircleIcon v-if="choosing" class="size-4 animate-spin" aria-hidden="true" />
               <FileUpIcon v-else class="size-4" aria-hidden="true" />
               Open files
-              <input type="file" class="sr-only" multiple :accept="chosen.accept" :disabled="choosing || working" @change="openSysmlFiles($event, false)" />
+              <input type="file" class="sr-only" multiple :accept="chosen.accept.join(',')" :disabled="choosing || working" @change="openSysmlFiles($event, false)" />
             </label>
             <label class="text-muted-foreground hover:text-foreground flex cursor-pointer items-center gap-2 text-sm">
               <LoaderCircleIcon v-if="choosing" class="size-4 animate-spin" aria-hidden="true" />
@@ -522,7 +461,7 @@ async function bring() {
             <LoaderCircleIcon v-if="choosing" class="size-4 animate-spin" aria-hidden="true" />
             <FileUpIcon v-else class="size-4" aria-hidden="true" />
             Open a file
-            <input type="file" class="sr-only" :accept="chosen.accept" :disabled="choosing" @change="openFile" />
+            <input type="file" class="sr-only" :accept="chosen.accept.join(',')" :disabled="choosing" @change="openFile" />
           </label>
           <Button
             type="submit"

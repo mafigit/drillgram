@@ -74,15 +74,36 @@ export function readSysmlFilesInBackground(files: readonly SysmlFile[], context:
   return worker().readFiles(files, context)
 }
 
+/** The path of a file chosen: in the folder chosen, or its own name where it was picked alone. */
+export const pathOf = (file: File): string => file.webkitRelativePath || file.name
+
+/** The places of the SysML v2 files among these paths, in the order they are read in. */
+function sysmlPlaces(paths: readonly string[]): number[] {
+  return paths.flatMap((path, place) => (isSysmlFileName(path) ? [place] : [])).sort((a, b) => sysmlFileOrder(paths[a]!, paths[b]!))
+}
+
+/**
+ * What becomes of the files picked in the dialog of SysML v2, or of a folder's (J150), by their
+ * paths: the places of those `read` as one model, in that order; the one that goes into the `field`
+ * as any format's file does, where one is picked alone, whatever its name; or why there is nothing
+ * to read, in words. The core says the same (packages/core/src/import/menu.rs), for the native apps.
+ */
+export function sysmlFilesPicked(paths: readonly string[], folder: boolean): { read: number[] } | { field: number } | { refused: string } {
+  if (!folder && paths.length === 1) return { field: 0 }
+  const read = sysmlPlaces(paths)
+  if (read.length > 0) return { read }
+  return { refused: folder ? 'This folder has no .sysml file in it, nor in its folders.' : 'None of these is a .sysml file.' }
+}
+
 /**
  * The SysML v2 files among those chosen in the import dialog (J150), read, by their paths in the
  * folder chosen (a file picked alone by its own name), in the order they are read in. The others
  * (a README, a picture) are not read at all.
  */
 export async function chosenSysmlFiles(chosen: Iterable<File>): Promise<SysmlFile[]> {
-  const named = [...chosen].map((file) => ({ file, name: file.webkitRelativePath || file.name })).filter(({ name }) => isSysmlFileName(name))
-  named.sort((a, b) => sysmlFileOrder(a.name, b.name))
-  return Promise.all(named.map(async ({ file, name }) => ({ name, text: await file.text() })))
+  const files = [...chosen]
+  const places = sysmlPlaces(files.map(pathOf))
+  return Promise.all(places.map(async (place) => ({ name: pathOf(files[place]!), text: await files[place]!.text() })))
 }
 
 /** Write a view as SysML v2 text (`sysmlDiagramOfView`) without holding the page up. */

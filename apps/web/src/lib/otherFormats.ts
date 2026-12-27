@@ -5,9 +5,6 @@
 export {
   composeDrift,
   drawioOfPng,
-  isDrawioText,
-  isExcalidrawText,
-  isPlantUmlText,
   isPngBytes,
   miroPastedDiagram,
   miroPdfRead,
@@ -17,4 +14,4 @@ export {
 } from '@drillgram/model'
 export { textOf } from '../export/text'
 export * from '../session/imports'
-export { isSysmlText, loadD2Reader, readDiagramText } from './pastedKind'
+export { loadD2Reader, readAs, readDiagramText, sysmlRefused } from './pastedKind'

@@ -1,5 +1,6 @@
 import { composeFormat, d2Format, DiagramFormatError, isDrawioText, isPlantUmlText, isExcalidrawText, isClassDiagram, isCommunicationFlowchart, isFlowchart, mermaidCommunicationFormat, mermaidKind, isSequenceDiagram, isStateDiagram, readFlowchart, readMermaidC4, readMermaidClass, readMermaidSequence, readMermaidState, tableOf, xmiFormat } from '@drillgram/model'
 import type { Diagram, TextRead } from '@drillgram/model'
+import type { FORMAT_NAMES } from './formatNames'
 
 // What a text pasted into the import is, when it is not what the chosen format reads: said in
 // words, instead of the parser's complaint about its first line.
@@ -62,6 +63,37 @@ export function isSysmlText(text: string): boolean {
   return SYSML_START.test(start) && /[;{]/.test(start)
 }
 
+/** A Mermaid text without the Markdown round its fence. */
+const unfencedMermaid = (source: string) => /```mermaid\s*\n([\s\S]*?)```/.exec(source)?.[1] ?? source
+
+/** Whether a text is one of Mermaid's kinds that are read whatever was chosen: all it reads but C4. */
+const isOtherMermaid = (source: string) =>
+  isCommunicationFlowchart(unfencedMermaid(source)) || isFlowchart(source) || isClassDiagram(source) || isSequenceDiagram(source) || isStateDiagram(source)
+
+/**
+ * The format the import dialog reads a text as, which may be another than the one chosen: what a
+ * text plainly is goes to its own import, asked in this order; XMI alone takes any text but
+ * draw.io's. A text that is none of these is read as was chosen. The core says the same
+ * (packages/core/src/import/menu.rs), for the native apps.
+ */
+export function readAs(format: keyof typeof FORMAT_NAMES, text: string): keyof typeof FORMAT_NAMES {
+  if (format === 'sysml' || (format !== 'xmi' && isSysmlText(text))) return 'sysml'
+  if (format === 'plantuml' || (format !== 'xmi' && isPlantUmlText(text))) return 'plantuml'
+  if (format === 'drawio' || isDrawioText(text)) return 'drawio'
+  if (format === 'excalidraw' || (format !== 'xmi' && isExcalidrawText(text))) return 'excalidraw'
+  return format === 'd2' && isOtherMermaid(text) ? 'mermaid' : format
+}
+
+/**
+ * Why SysML v2 did not come in, for the field: what the reader said, and that the text (none given:
+ * the files) is to be mended; in plain words for a text that starts no SysML at all, not the
+ * parser's, what it expected where (J175).
+ */
+export function sysmlRefused(said: string, text?: string): string {
+  if (text !== undefined && !isSysmlText(text)) return 'This does not read as SysML v2: a model starts with a package or a definition, as "package Robots {" or "part def Arm;" do. Nothing was imported.'
+  return `${said} Nothing was imported: mend the ${text === undefined ? 'file' : 'text'} and import it again.`
+}
+
 /** The reader of D2 written anywhere (J185, `@drillgram/model/d2-read`), once loaded: it is large and comes when it is needed. */
 let d2Reader: typeof import('@drillgram/model/d2-read') | undefined
 
@@ -93,7 +125,7 @@ export function readDiagramText(format: string, source: string): { read: TextRea
   if (format === 'excalidraw' || (format !== 'xmi' && isExcalidrawText(source))) throw new Error('This is an Excalidraw drawing: import it as Excalidraw.')
   const problem = format === 'compose' || format === 'xmi' ? undefined : notWhatWasChosen(format, source)
   if (problem) throw new Error(problem)
-  const unfenced = /```mermaid\s*\n([\s\S]*?)```/.exec(source)?.[1] ?? source
+  const unfenced = unfencedMermaid(source)
   /** What a reader that says nothing of what it leaves out read: it reads all it is given. */
   const whole = (diagram: Diagram): TextRead => ({ diagram, left: [] })
   try {

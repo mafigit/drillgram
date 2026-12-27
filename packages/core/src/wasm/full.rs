@@ -249,6 +249,15 @@ pub unsafe extern "C" fn import_read(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::import::read_json) }
 }
 
+/// What a client's import asks beside its readers: the formats of its menu, what a text is, what it says.
+///
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn import_rule(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::import::menu::rule_json) }
+}
+
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]

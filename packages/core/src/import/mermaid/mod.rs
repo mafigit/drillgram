@@ -67,41 +67,64 @@ fn is_flowchart(first: &str) -> bool {
     pattern!(r"^(flowchart(-elk)?|graph)(\s|;|$)").test(first)
 }
 
+/// `notWhatWasChosen`: why a text is not read as the format named, when it plainly is something else.
+pub(super) fn not_what_was_chosen(format: &str, source: &str) -> Option<String> {
+    let first = text::first_statement(source);
+    let word = text::kind_of(&first);
+    if let Some((article, kind)) = not_read(word) {
+        return Some(format!(
+            "This is a Mermaid {kind}. The import reads Mermaid flowcharts, class diagrams, sequence diagrams, state diagrams and C4 diagrams (C4Context, C4Container, C4Component, C4Dynamic, C4Deployment) and D2; {article} {kind} is not read yet."
+        ));
+    }
+    (format == "d2" && c4::HEADERS.contains(&word)).then(|| {
+        "This is a Mermaid C4 diagram, not D2: choose \"Mermaid\" in the import menu.".into()
+    })
+}
+
+/// A reader of one kind.
+type Reader = fn(&str) -> Result<Made, Stop>;
+
+/// `unfencedMermaid`: a text without the Markdown round its fence.
+fn unfenced(source: &str) -> String {
+    let fence = pattern!(r"```mermaid\s*\n([\s\S]*?)```").exec(source);
+    fence.map_or(source, |found| found.or(1)).to_owned()
+}
+
+/// The reader of the kinds that are read whatever format was named: all but C4.
+fn other_than_c4(source: &str, unfenced: &str) -> Option<Reader> {
+    let first = text::first_statement(source);
+    if communication::has_outline(unfenced) && is_flowchart(&text::first_statement(unfenced)) {
+        Some(communication::read)
+    } else if is_flowchart(&first) {
+        Some(flowchart::read)
+    } else if pattern!(r"^classDiagram(-v2)?(\s|$)").test(&first) {
+        Some(class::read)
+    } else if text::kind_of(&first) == "sequenceDiagram" {
+        Some(sequence::read)
+    } else if pattern!(r"^stateDiagram(-v2)?(\s|$)").test(&first) {
+        Some(state::read)
+    } else {
+        None
+    }
+}
+
+/// `isOtherMermaid`: whether a text is of a kind that is read whatever format was named.
+pub(super) fn is_other_than_c4(source: &str) -> bool {
+    other_than_c4(source, &unfenced(source)).is_some()
+}
+
 /// A text of Mermaid's read whatever format was named; none for one that is none, given as another
 /// format: that format's reader has it.
 pub(super) fn read(format: &str, source: &str) -> Result<Option<Made>, Stop> {
-    let first = text::first_statement(source);
-    let word = text::kind_of(&first);
-    // `notWhatWasChosen`.
-    if let Some((article, kind)) = not_read(word) {
-        return Err(Stop::whole(format!(
-            "This is a Mermaid {kind}. The import reads Mermaid flowcharts, class diagrams, sequence diagrams, state diagrams and C4 diagrams (C4Context, C4Container, C4Component, C4Dynamic, C4Deployment) and D2; {article} {kind} is not read yet."
-        )));
+    if let Some(words) = not_what_was_chosen(format, source) {
+        return Err(Stop::whole(words));
     }
-    if format == "d2" && c4::HEADERS.contains(&word) {
-        return Err(Stop::whole(
-            "This is a Mermaid C4 diagram, not D2: choose \"Mermaid\" in the import menu.",
-        ));
+    let unfenced = unfenced(source);
+    match other_than_c4(source, &unfenced) {
+        Some(read) => read(&unfenced).map(Some),
+        None if format == "mermaid" => c4::read(&unfenced).map(Some),
+        None => Ok(None),
     }
-    let fence = pattern!(r"```mermaid\s*\n([\s\S]*?)```").exec(source);
-    let unfenced = fence.as_ref().map_or(source, |found| found.or(1));
-    let is_communication =
-        || communication::has_outline(unfenced) && is_flowchart(&text::first_statement(unfenced));
-    Ok(Some(if is_communication() {
-        communication::read(unfenced)?
-    } else if is_flowchart(&first) {
-        flowchart::read(unfenced)?
-    } else if pattern!(r"^classDiagram(-v2)?(\s|$)").test(&first) {
-        class::read(unfenced)?
-    } else if word == "sequenceDiagram" {
-        sequence::read(unfenced)?
-    } else if pattern!(r"^stateDiagram(-v2)?(\s|$)").test(&first) {
-        state::read(unfenced)?
-    } else if format == "mermaid" {
-        c4::read(unfenced)?
-    } else {
-        return Ok(None);
-    }))
 }
 
 /// A diagram made, held against the rules of a diagram as the reference's readers end.

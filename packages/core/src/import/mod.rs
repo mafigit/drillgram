@@ -20,6 +20,7 @@ mod drawio;
 mod drawn;
 mod excalidraw;
 mod members;
+pub mod menu;
 mod mermaid;
 mod outline;
 mod pattern;

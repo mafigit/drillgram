@@ -461,7 +461,37 @@ export interface Core extends CanvasCore {
   imports: CoreImports
 }
 
+/** A format "Import" offers (apps/web lib/importFormats.ts). */
+export interface ImportFormatOffered {
+  /** What the tools and `readAs` call it; `sysml` is brought in by the tool `import_sysml`, the others by `import_diagram`. */
+  id: string
+  name: string
+  /** The menu's group. */
+  group: string
+  hint: string
+  /** The endings of its files, each with its dot. */
+  accept: string[]
+  /** What stands in the empty field. */
+  example: string
+}
+
 export interface CoreImports {
+  /** The formats "Import" offers, in the order of the web's menu (J162; src/import/menu.rs, as the three below). */
+  formats(): ImportFormatOffered[]
+  /**
+   * What becomes of files picked in the dialog of SysML v2, or of a folder's, by their paths (J150):
+   * the places of those `read` as one model, in that order; the one that goes into the `field`, where
+   * one is picked alone; or why there is nothing to read.
+   */
+  sysmlFiles(names: readonly string[], folder: boolean): { read: number[] } | { field: number } | { refused: string }
+  /**
+   * The format the dialog reads a text `as`, whichever was chosen, and that one's `name`, which the
+   * report says ("Imported from PlantUML"). `refused`: the dialog says this at the field, for what the
+   * text is; the tool is not asked then. Else the tool is, with `as`.
+   */
+  readAs(format: string, text: string): { as: string; name: string; refused?: string } | { unported: string }
+  /** What the field says where SysML v2 did not come in (J153, J175), of what the tool `said` and the `text`; without one, of files. */
+  sysmlRefused(said: string, text?: string): string
   /**
    * What the tool `import_diagram` makes of a text named as a format (`readDiagramText`, and
    * `readPlantUml` for a text named `plantuml` or that opens with `@start…`): the diagram as
@@ -1214,6 +1244,7 @@ interface CoreExports extends CanvasExports {
   sysml_view_edit(pointer: number, length: number): bigint
   sysml_diagram(pointer: number, length: number): bigint
   import_read(pointer: number, length: number): bigint
+  import_rule(pointer: number, length: number): bigint
   import_xmi(pointer: number, length: number): bigint
   import_drawio_png(pointer: number, length: number): bigint
   import_xml(pointer: number, length: number): bigint
@@ -1341,6 +1372,10 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     },
     imports: {
       read: (format, said) => answered(ask(core.import_read, { format, text: said })),
+      formats: () => answered<{ formats: ImportFormatOffered[] }>(ask(core.import_rule, { do: 'formats' })).formats,
+      sysmlFiles: (names, folder) => answered(ask(core.import_rule, { do: 'sysmlFiles', names, folder })),
+      readAs: (format, said) => answered(ask(core.import_rule, { do: 'readAs', format, text: said })),
+      sysmlRefused: (said, of) => answered<{ says: string }>(ask(core.import_rule, { do: 'sysmlRefused', said, text: of })).says,
       xmi: (said, interaction) => answered(ask(core.import_xmi, { text: said, interaction })),
       drawioOfPng: (png) => answered(ask(core.import_drawio_png, png)),
       xml: (said) => answered(ask(core.import_xml, said)),

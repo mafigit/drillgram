@@ -14,7 +14,7 @@ import { memoryFolder } from './memoryFolder'
 // (apps/server/internal/api/testdata/log.json); here they are played on the two in the browser.
 
 type Step =
-  | { append: string[]; after: number; status: number; head: number }
+  | { append: string[]; letters?: number; after: number; status: number; head: number }
   | { clear: { head: number } }
   | { read: { head: number; ids: (string | null)[] } }
 type Scenarios = { scenarios: { name: string; steps: Step[] }[] }
@@ -42,14 +42,14 @@ const SERVERS: { name: string; start: () => Promise<{ ask: Ask; path: string }> 
   },
 ]
 
-const change = (id: string) => ({ id, type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'objectAdded', name: id } })
+const change = (id: string, letters: number) => ({ id, type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'objectAdded', name: id + 'é'.repeat(letters) } })
 
 describe.each(SERVERS)('the log of $name', ({ start }) => {
   it.each(file.scenarios)('$name', async ({ steps }) => {
     const { ask, path } = await start()
     for (const [at, step] of steps.entries()) {
       if ('append' in step) {
-        const answer = await ask('POST', path, { after: step.after, entries: step.append.map(change) })
+        const answer = await ask('POST', path, { after: step.after, entries: step.append.map((id) => change(id, step.letters ?? 0)) })
         expect({ at, status: answer.status, head: (answer.data as { head: number }).head }).toEqual({ at, status: step.status, head: step.head })
       } else if ('clear' in step) {
         expect({ at, answer: await ask('DELETE', path) }).toEqual({ at, answer: { status: 200, data: { head: step.clear.head } } })

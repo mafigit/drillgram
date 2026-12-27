@@ -315,11 +315,12 @@ func TestClearingTheLogStartsTheWorkspaceAgain(t *testing.T) {
 
 // One step of a scenario of testdata/log.json.
 type logStep struct {
-	Append []string `json:"append"`
-	After  int64    `json:"after"`
-	Status int      `json:"status"`
-	Head   int64    `json:"head"`
-	Clear  *struct {
+	Append  []string `json:"append"`
+	Letters int      `json:"letters"`
+	After   int64    `json:"after"`
+	Status  int      `json:"status"`
+	Head    int64    `json:"head"`
+	Clear   *struct {
 		Head int64 `json:"head"`
 	} `json:"clear"`
 	Read *struct {
@@ -349,7 +350,7 @@ func TestTheLogIsTheLogOfTheAppWithoutAServer(t *testing.T) {
 				case step.Append != nil:
 					entries := make([]obj, len(step.Append))
 					for i, id := range step.Append {
-						entries[i] = obj{"id": id, "type": "change", "at": "2026-01-01T09:00:00.000Z", "event": obj{"type": "objectAdded", "name": id}}
+						entries[i] = obj{"id": id, "type": "change", "at": "2026-01-01T09:00:00.000Z", "event": obj{"type": "objectAdded", "name": id + strings.Repeat("é", step.Letters)}}
 					}
 					got := ada.post(path, obj{"after": step.After, "entries": entries})
 					if got.status != step.Status || got.field("head") != float64(step.Head) {

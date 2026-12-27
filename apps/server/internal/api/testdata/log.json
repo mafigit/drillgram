@@ -1,5 +1,5 @@
 {
-  "about": "The log of a workspace, the same on the server (internal/api/workspaces_test.go, through HTTP at /api/workspaces/<id>/log) and on the two that stand in for it in the app without a server, the browser's database (browserServer.ts) and a folder (folderServer.ts), played by apps/web/src/lib/__tests__/logScenarios.spec.ts. Each scenario starts with an empty workspace. Steps: `append` the entries named (a change of that id each) after the entry numbered `after`, and the server answers `status` with `head`; `clear` the log, and it answers `head`; `read` the whole log: its `head` and the ids of its entries in order (null: the entry that says the log was cleared).",
+  "about": "The log of a workspace, the same on the server (internal/api/workspaces_test.go, through HTTP at /api/workspaces/<id>/log) and on the two that stand in for it in the app without a server, the browser's database (browserServer.ts) and a folder (folderServer.ts), played by apps/web/src/lib/__tests__/logScenarios.spec.ts. Each scenario starts with an empty workspace. Steps: `append` the entries named (a change of that id each, `letters` times \"é\", two bytes of UTF-8 each, in its name where it says so) after the entry numbered `after`, and the server answers `status` with `head`; `clear` the log, and it answers `head`; `read` the whole log: its `head` and the ids of its entries in order (null: the entry that says the log was cleared). How large an append may be is no scenario: the server refuses one over 16 MiB (internal/api/body_test.go), a limit of what goes over a wire; the other two have none, so that a log which holds more, written before the app held a change to 16,000,000 bytes, still opens there and can be copied.",
   "scenarios": [
     {
       "name": "entries are appended after the newest one, and refused after an older one",
@@ -93,6 +93,15 @@
         { "append": ["c"], "after": 3, "status": 200, "head": 4 },
         { "append": ["c", "d", "e"], "after": 3, "status": 200, "head": 6 },
         { "read": { "head": 6, "ids": [null, "c", "d", "e"] } }
+      ]
+    },
+    {
+      "name": "a change as heavy as the app makes one, 16,000,000 bytes, is taken, sent again, and taken together with others",
+      "steps": [
+        { "append": ["a"], "letters": 7999000, "after": 0, "status": 200, "head": 1 },
+        { "append": ["a"], "letters": 7999000, "after": 0, "status": 200, "head": 1 },
+        { "append": ["b", "c"], "letters": 3999000, "after": 1, "status": 200, "head": 3 },
+        { "read": { "head": 3, "ids": ["a", "b", "c"] } }
       ]
     }
   ]

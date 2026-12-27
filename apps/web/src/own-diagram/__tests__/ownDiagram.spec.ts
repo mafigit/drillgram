@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ROOT_VIEW_ID, checkWorkspace, openView, replay, readWorkspaceFile, writeWorkspaceFile } from '@drillgram/model'
-import type { LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { ROOT_VIEW_ID, checkWorkspace, openView, replay, readWorkspaceFile, viewType, writeWorkspaceFile } from '@drillgram/model'
+import type { LogEntry, ModelObject, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { diagramSvg } from '../../export/svg'
 import { COLOURS, DARK_COLOURS } from '../../export/palette'
 import { drawnView, inputOf, linkTo, pictureName, picturedViews, sourceOf, viewerFileOf } from '../files'
@@ -29,6 +29,8 @@ const kept = await sourceOf(source)
 const workspace: Workspace = kept.workspace
 const views = picturedViews(workspace)
 const readme = readFileSync(`${root}README.md`, 'utf8')
+const { objects } = workspace.model
+const byId = new Map(objects.map((object) => [object.id, object]))
 
 /** No letter is as wide as one that is measured: nothing breaks, so every text is whole. */
 const labelSize = () => ({ width: 1, height: 22 })
@@ -99,10 +101,107 @@ describe('the diagram of Drillgram', () => {
     expect(read('viewer.json'), HOW).toBe(viewerFileOf(kept))
   })
 
-  it('has the context, the containers and the components of each container that is opened', () => {
+  it('has a picture of every diagram but the Overview, which the context says better, and the inside of a node, which its card says', () => {
     expect(views[0]!.context).toBeDefined()
-    expect(views.map((view) => view.id)).toEqual(workspace.views.map((view) => view.id).filter((id) => id !== ROOT_VIEW_ID).sort((a, b) => views.findIndex((v) => v.id === a) - views.findIndex((v) => v.id === b)))
+    const without = workspace.views.filter((view) => view.id === ROOT_VIEW_ID || byId.get(view.scope ?? '')?.kind === 'deploymentNode')
+    expect(new Set(views)).toEqual(new Set(workspace.views.filter((view) => !without.includes(view))))
     expect(readdirSync(folder).sort(), HOW).toEqual(['drillgram.drillgram.json', 'viewer.json', ...views.flatMap((view) => ['dark', 'light'].map((theme) => `${pictureName(workspace, view.id)}-${theme}.svg`))].sort())
+  })
+
+  it('goes down all four levels of C4: in each container that opens, one component opens into its code', () => {
+    const opened = (kind: string) => views.flatMap((view) => (view.name === undefined && byId.get(view.scope ?? '')?.kind === kind ? [byId.get(view.scope!)!] : []))
+    expect(opened('softwareSystem').map((box) => box.name)).toEqual(['Drillgram'])
+    expect(opened('container').length).toBeGreaterThan(0)
+    expect(opened('component').map((box) => box.parent).sort()).toEqual(opened('container').map((box) => box.id).sort())
+  })
+
+  it('marks each box that opens into a picture, and no other, in the one shape the key explains', () => {
+    const opens = objects.filter((object) => views.some((view) => view.scope === object.id))
+    const shapes = new Set(opens.map((object) => object.shape))
+    expect([...shapes]).toEqual([expect.any(String)])
+    expect(objects.filter((object) => object.shape === [...shapes][0])).toEqual(opens)
+    for (const { kind, shape } of opens) expect(workspace.key?.meanings[`shape:${kind}:${shape}`]).toMatch(/opens/i)
+  })
+
+  // The SVG in the dark theme writes in its light ink on the light paper of a card with a colour.
+  it('has no card in a colour, whose words nobody could read in the dark', () => {
+    expect(objects.filter((object) => object.fill !== undefined)).toEqual([])
+  })
+
+  describe('says what is in the source', () => {
+    const code = objects.filter((object) => object.kind === 'code')
+    /** The file a piece of code is in: its tag in the group "Source". */
+    const fileOf = (object: ModelObject) => workspace.tags?.find((group) => group.name === 'Source')?.tags.find((tag) => object.tags?.includes(tag.id))?.name
+    /** A declaration whole: from its first line to the one that closes what that opened. */
+    const declared = (text: string, construct: string, name: string) => {
+      const lines = text.split('\n')
+      const from = lines.findIndex((line) => new RegExp(`^\\s*[\\w ]*\\b${construct} ${name}\\b`, 'i').test(line))
+      if (from < 0) return undefined
+      let open = 0
+      for (let at = from; at < lines.length; at++) {
+        // What stands in quotes opens and closes nothing.
+        for (const letter of lines[at]!.replace(/"(?:\\.|[^"\\])*"/g, '')) open += '{(['.includes(letter) ? 1 : '})]'.includes(letter) ? -1 : 0
+        if (open <= 0) return lines.slice(from, at + 1).join('\n')
+      }
+      return undefined
+    }
+    /** All words of a declaration, but those of its comments: an interface's with what it `extends`, less what it `Omit`s. */
+    const wordsIn = (file: string, construct: string, name: string): Set<string> => {
+      const text = readFileSync(`${root}${file}`, 'utf8')
+      const body = declared(text, construct, name)
+      expect(body, `${file} declares no ${construct} ${name} any more`).toBeDefined()
+      const said = (part: string) => part.replace(/\/\*[\s\S]*?\*\//g, '').replace(file.endsWith('.sql') ? /--.*/g : /\/\/.*/g, '').match(/\w+/g) ?? []
+      if (construct !== 'interface') return new Set(said(body!))
+      // What stands between its name and its brace says whose members it has too, and is none.
+      const [heading, bases = ''] = /^[^{]*?(?:\bextends ([^{]*))?\{/.exec(body!)!
+      const words = new Set(said(body!.slice(heading.length)))
+      for (const [, less, left, whole] of bases.matchAll(/Omit<(\w+), ([^>]*)>|(\w+)/g)) {
+        const base = (less ?? whole)!
+        const from = new RegExp(`import (?:type )?\\{[^}]*\\b${base}\\b[^}]*\\} from '(\\.[^']*)'`).exec(text)?.[1]
+        const inherited = wordsIn(from ? `${join(dirname(file), from)}.ts` : file, construct, base)
+        for (const word of left?.match(/\w+/g) ?? []) inherited.delete(word)
+        for (const word of inherited) words.add(word)
+      }
+      return words
+    }
+
+    it.each(code.map((object) => ({ of: byId.get(object.parent!)!.name, name: object.name, object })))('$of: $name', ({ name, object }) => {
+      const file = fileOf(object)
+      expect(file, `${name} has no tag of the group "Source" that names its file`).toBeDefined()
+      expect(existsSync(`${root}${file}`), `${file}, where ${name} was, is gone`).toBe(true)
+      // "TypeScript interface", "SQL table", "Swift actor": the language, then what it is there.
+      const construct = object.technology!.split(' ').slice(1).join(' ')
+      const words = wordsIn(file!, construct, name)
+      const said = object.description!.match(/[A-Za-z]\w*/g)!
+      expect(said.filter((word) => !words.has(word)), `not in ${construct} ${name} of ${file} any more`).toEqual([])
+    })
+  })
+
+  describe('says where it runs', () => {
+    const setups = views.filter((view) => viewType(workspace, view.id) === 'Deployment')
+
+    it('in a view for each setup, beside the context', () => {
+      expect(setups.map((view) => [view.scope, view.name])).toEqual([[undefined, 'On iPad and iPhone'], [undefined, 'On Cloudflare'], [undefined, 'Self-hosted with Helm']])
+    })
+
+    it('with one way into the cluster, whoever comes', () => {
+      const view = setups.find((setup) => setup.name === 'Self-hosted with Helm')!
+      const inside = view.groups![0]!.members
+      const { lines } = drawnView(workspace, view.id, inputOf(workspace, labelSize))
+      const coming = lines.filter((line) => !inside.includes(line.from))
+      expect(coming).toHaveLength(2)
+      expect(coming.map((line) => byId.get(line.to)!.name)).toEqual(['Service', 'Service'])
+    })
+
+    it('with the containers themselves, not with copies of them', () => {
+      const inNodes = workspace.views.flatMap((view) => view.deployed ?? []).map((id) => byId.get(id)!)
+      expect(inNodes.every((object) => object.kind === 'container')).toBe(true)
+      // The viewer runs in the page of whoever puts it there.
+      const containers = objects.filter((object) => object.kind === 'container' && object.name !== 'Viewer')
+      expect(new Set(inNodes)).toEqual(new Set(containers))
+      const names = objects.filter((object) => object.kind !== 'code').map((object) => object.name)
+      expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([])
+    })
   })
 
   describe.each(views.map((view) => ({ id: view.id, name: pictureName(workspace, view.id) })))('$name', ({ id, name }) => {
@@ -130,6 +229,14 @@ describe('the diagram of Drillgram', () => {
       })
     })
 
+    it('is easy to take in: few boxes, wider than high, and not shrunk to where nobody reads it', () => {
+      expect(scene.cards.length).toBeLessThanOrEqual(9)
+      const [width, height] = ['width', 'height'].map((side) => Number(picture('light').documentElement.getAttribute(side)))
+      expect(width!).toBeGreaterThanOrEqual(height!)
+      // The README has room for 837 px.
+      expect(837 / width!).toBeGreaterThan(0.7)
+    })
+
     it('is one picture in two themes', () => {
       const uncoloured = (theme: string) => read(`${name}-${theme}.svg`).replace(/#[0-9a-f]{6}\b/g, '#')
       expect(uncoloured('dark') === uncoloured('light'), HOW).toBe(true)
@@ -144,8 +251,9 @@ describe('the diagram of Drillgram', () => {
       expect(href).toBe(linkTo(id))
       expect(dark).toBe(`docs/diagram/${name}-dark.svg`)
       // By name, all the boxes a diagram is about: a box that came or went is told of there too.
-      const about = view.scope
-      for (const box of workspace.model.objects.filter((object) => (about === undefined ? scene.cards.some((card) => card.name === object.name) : object.parent === about))) expect(alt).toContain(box.name)
+      const about = Object.keys(view.positions).filter((id) => view.scope === undefined || byId.get(id)?.parent === view.scope)
+      expect(about.length).toBeGreaterThan(1)
+      for (const box of about) expect(alt).toContain(byId.get(box)!.name)
     })
   })
 

@@ -1848,11 +1848,13 @@ export class DiagramEditor {
     const press = (locator: Locator) => (finger ? locator.tap() : locator.click())
     const tab = this.views.filter({ hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) })
     // Where the tab is against the part of the strip in sight: -1 before it, 1 after it, 0 all in it.
+    // Less than a pixel is none: Safari rounds the room of a strip to whole ones and scrolls no further, nor
+    // does the strip then offer more (ViewTabs, `measure`).
     const where = () =>
       tab.evaluate((element) => {
         const strip = element.closest('[role="tablist"]')!.getBoundingClientRect()
         const box = element.getBoundingClientRect()
-        return box.left < strip.left - 0.5 ? -1 : box.right > strip.right + 0.5 ? 1 : 0
+        return box.left <= strip.left - 1 ? -1 : box.right >= strip.right + 1 ? 1 : 0
       })
     for (let presses = 0; ; presses++) {
       const side = await where()

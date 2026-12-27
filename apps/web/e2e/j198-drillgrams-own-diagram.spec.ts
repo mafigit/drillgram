@@ -46,7 +46,7 @@ test.afterAll(async () => {
   await rm(folder, { recursive: true, force: true })
 })
 
-test('J198 The site opens on the context, and from there a container and its components', async ({ page, consoleErrors }) => {
+test('J198 The site opens on the context, and from there a container, its components and their code', async ({ page, consoleErrors }) => {
   const viewer = new DiagramEditor(page)
   await page.goto(site)
   await expect(viewer.heading).toHaveText('System Context View: Drillgram')
@@ -60,10 +60,36 @@ test('J198 The site opens on the context, and from there a container and its com
   await viewer.drillDown('Server')
   await expect(viewer.heading).toHaveText('Component View: Drillgram - Server')
   await expect(viewer.element('Agent Relay')).toBeVisible()
+  await viewer.drillDown('Store')
+  await expect(viewer.heading).toHaveText('Code View: Store')
+  await expect(viewer.element('workspace_log')).toBeVisible()
 
   // A static host under a path of its own has all of it: nothing was asked for beside that, or in vain.
   expect(asked.length).toBeGreaterThan(0)
   expect(asked.filter((path) => !path.startsWith('/drillgram/'))).toEqual([])
+  await expect(viewer.errors).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J198 The three ways to run it are a press away from where the site opens', async ({ page, consoleErrors }) => {
+  const viewer = new DiagramEditor(page)
+  for (const [setup, node, container, title] of [
+    ['On iPad and iPhone', 'Installed App', 'Apple App', 'Component View: Drillgram - Apple App'],
+    ['On Cloudflare', 'Worker', 'Edge Worker', 'Component View: Drillgram - Edge Worker'],
+    ['Self-hosted with Helm', 'App Pod', 'Server', 'Component View: Drillgram - Server'],
+  ] as const) {
+    await test.step(setup, async () => {
+      await page.goto(site)
+      await expect(viewer.heading).toHaveText('System Context View: Drillgram')
+      await viewer.goToView(setup)
+      await expect(viewer.heading).toHaveText(`Deployment View: Overview - ${setup}`)
+      // In its node stands the container itself: it opens into its components from there too.
+      await viewer.drillDown(node)
+      await expect(viewer.heading).toHaveText(`Deployment View: ${node}`)
+      await viewer.drillDown(container)
+      await expect(viewer.heading).toHaveText(title)
+    })
+  }
   await expect(viewer.errors).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })

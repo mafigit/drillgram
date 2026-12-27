@@ -6846,13 +6846,20 @@ and exported with all its images; a server does not take it, says so on a card, 
 ## J198 Drillgram drawn in Drillgram
 
 Test: `apps/web/e2e/j198-drillgrams-own-diagram.spec.ts`. That the pictures and the README are of the
-diagram file is a unit test: `apps/web/src/own-diagram/__tests__/ownDiagram.spec.ts`.
+diagram file, and that what it draws of the code is in the source, is a unit test:
+`apps/web/src/own-diagram/__tests__/ownDiagram.spec.ts`.
 
 1. Open the site of Drillgram's own diagram (`deploy/pages/site.mjs` puts it together, as the workflow
    `pages.yml` does), on a static host that has it under `/drillgram/`.
-2. Open "Drillgram", then "Server".
-3. Press each picture of the README.
+2. Open "Drillgram", then "Server", then "Store".
+3. Open the site again and go to the view "On iPad and iPhone"; open "Installed App", then "Apple App". The
+   same with "On Cloudflare", "Worker" and "Edge Worker", and with "Self-hosted with Helm", "App Pod" and
+   "Server".
+4. Press each picture of the README.
 
 Expected: 1. The System Context view of Drillgram is there at once, read-only, without a sign-in. 2. Its
-containers, then the components of the server. Nothing is asked for outside `/drillgram/`. 3. Each opens the
-diagram it shows: the same title and the same boxes.
+containers, then the components of the server, then the tables its store keeps: C4's four levels. A box that
+opens into a diagram is drawn as a stack of sheets, and the key says so. Nothing is asked for outside `/drillgram/`. 3. The three
+ways to run Drillgram are tabs beside the context, a deployment view each; in a node stands the container
+itself, which opens into its components from there too. 4. Each opens the diagram it shows: the same title and
+the same boxes.

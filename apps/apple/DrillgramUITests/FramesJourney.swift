@@ -114,17 +114,11 @@ import XCTest
     return CGVector(dx: (one.minX - other.minX) / other.width, dy: (one.minY - other.minY) / other.height)
   }
 
+  /// Until the app has said these words last: the said report, which stays where the note over the
+  /// canvas goes after five seconds (on GitHub's slow Mac the first look came after them).
   func said(_ words: String) {
-    var seen: [String] = []
-    let heard = waitUntil {
-      // One read: the status may go between asking whether it is there and reading it.
-      let now = (try? self.status.snapshot())?.label ?? ""
-      if !now.isEmpty, seen.last != now { seen.append(now) }
-      return now == words
-    }
-    XCTAssertTrue(heard, "said \(words), not \(seen); on the screen: \(app.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label))")
+    XCTAssertTrue(saidLast(app, words), "said \(words), not \(lastSaid(app)); on the screen: \(app.staticTexts.allElementsBoundByIndex.prefix(40).map(\.label))")
   }
-
 
   /// J52: the cards selected go into a frame with the name given in the web's form ("Group the
   /// selection": Title), drawn around them; "Ungroup" in the same form takes a card of it out again,

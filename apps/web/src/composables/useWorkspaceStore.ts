@@ -7,7 +7,7 @@ import type { LiveSharing } from '../collab/live'
 import type { MemberRole } from '../collab/mesh'
 import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
-import type { Unsent } from '../collab/unsent'
+import type { GuestUnsent } from '../collab/unsent'
 import { api, ApiError, browserOnly } from '../lib/api'
 import type { SpaceRef, WorkspaceInfo } from '../lib/api'
 import type { Brought } from '../lib/localWorkspace'
@@ -16,8 +16,9 @@ import { openCoreLog } from '../lib/coreLog'
 import type { OnCanvas } from '../lib/onCanvas'
 import { storedOutbox } from '../lib/outbox'
 import type { TryOut } from '../lib/tried'
+import { Unsent } from '../lib/unsent'
 import { vouched } from '../lib/workspaceLog'
-import type { LogDeps, LogServer, OpenLog, Outbox, Problem, SentEntry } from '../lib/workspaceLog'
+import type { LogDeps, LogServer, OpenLog, Problem, SentEntry } from '../lib/workspaceLog'
 import { useWorkspaces } from './useWorkspaces'
 import { useSession } from './useSession'
 
@@ -91,6 +92,9 @@ export interface WorkspaceStore {
   name?: string
 }
 
+/** Hears what the change log has to say. `lost`: with `conflict` and `readOnly`, the changes that were dropped, in words; none where the log has them all. */
+export type OnProblem = (problem: Problem, lost: string[]) => void
+
 const STORE: InjectionKey<WorkspaceStore> = Symbol('workspace store')
 
 /** The log of a workspace on the server, as the client of it talks to it (`LogServer`). */
@@ -121,7 +125,7 @@ export function serverLog(workspaceId: string): LogServer {
  * `onRole`: with a server, the user's role in it changed while it is open; none: they are no
  * member any more.
  */
-export async function openWorkspaceStore(workspaceId: string, onProblem: (problem: Problem) => void, onRole: (role: MemberRole | undefined) => void = () => {}): Promise<WorkspaceStore> {
+export async function openWorkspaceStore(workspaceId: string, onProblem: OnProblem, onRole: (role: MemberRole | undefined) => void = () => {}): Promise<WorkspaceStore> {
   return browserOnly ? openOwnStore(workspaceId, onProblem) : openLiveStore(workspaceId, onProblem, onRole)
 }
 
@@ -129,7 +133,7 @@ export async function openWorkspaceStore(workspaceId: string, onProblem: (proble
  * With a server, opening a workspace is being in it with everybody else who has it open (J134):
  * each browser writes its own changes to the log, and tells the others of them at once.
  */
-async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) => void, onRole: (role: MemberRole | undefined) => void): Promise<WorkspaceStore> {
+async function openLiveStore(workspaceId: string, onProblem: OnProblem, onRole: (role: MemberRole | undefined) => void): Promise<WorkspaceStore> {
   const own = serverLog(workspaceId)
   let live: LiveSharing | undefined
   const told: LogServer = {
@@ -139,7 +143,7 @@ async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) 
       return own.append(after, entries)
     },
   }
-  const [info, opened] = await Promise.all([api.get<WorkspaceInfo>(`/workspaces/${workspaceId}`), openLog(told, storedOutbox(workspaceId), onProblem, signedInName())])
+  const [info, opened] = await Promise.all([api.get<WorkspaceInfo>(`/workspaces/${workspaceId}`), openLog(told, new Unsent(storedOutbox(workspaceId)), onProblem, signedInName())])
   live = liveSharing({
     workspace: workspaceId,
     role: info.role,
@@ -152,7 +156,7 @@ async function openLiveStore(workspaceId: string, onProblem: (problem: Problem) 
 }
 
 /** Without a server: the browser keeps the workspace, and shares it under a link (J19). */
-async function openOwnStore(workspaceId: string, onProblem: (problem: Problem) => void): Promise<WorkspaceStore> {
+async function openOwnStore(workspaceId: string, onProblem: OnProblem): Promise<WorkspaceStore> {
   const own = serverLog(workspaceId)
 
   // The browser can share the workspace: it is then the server of its log for its guests,
@@ -173,7 +177,7 @@ async function openOwnStore(workspaceId: string, onProblem: (problem: Problem) =
       return answer
     },
   }
-  const opened = await openLog(told, storedOutbox(workspaceId), onProblem)
+  const opened = await openLog(told, new Unsent(storedOutbox(workspaceId)), onProblem)
   const { workspaces } = useWorkspaces()
   sharing = hostSharing({
     server: own,
@@ -195,16 +199,16 @@ export async function openSharedStore(
   room: string,
   key: string,
   name: string,
-  onProblem: (problem: Problem) => void,
+  onProblem: OnProblem,
   ended: (why: 'bye' | 'lost') => void,
-  unsent: Unsent,
+  unsent: GuestUnsent,
 ): Promise<WorkspaceStore & { sharing: Sharing; workspaceName: string; dropped: string[] }> {
   await coreThere()
   const sharing = await joinSharing(room, key, name, ended)
   try {
     const dropped = unsent.joined(name)
     // What is not written yet waits on the page alone: a guest who reloads joins again, and reads again.
-    const opened = await openLog(unsent.server(sharing.server), unsent.outbox(), onProblem, undefined, (history, log) => unsent.shown(history, (from, to) => log.words(from, to)))
+    const opened = await openLog(sharing.server, unsent, onProblem)
     sharing.onMoved(() => void opened.log.pull())
     return { ...storeOf(opened, sharing), sharing, workspaceName: sharing.workspace, dropped }
   } catch (failure) {
@@ -221,20 +225,21 @@ function signedInName(): string | undefined {
   return user ? user.name || user.email : undefined
 }
 
-/** Reads a log and keeps the editor's history of it up to date; on the core (#119). */
-async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: Problem) => void, who?: string, onShown?: (history: History, log: OpenLog) => void): Promise<Opened> {
+/** Reads a log and keeps the editor's history of it up to date; on the core (#119). `unsent`: what waits to be written to it. */
+async function openLog(server: LogServer, unsent: Unsent, onProblem: OnProblem, who?: string): Promise<Opened> {
   // Made before the log calls back, filled when it is open.
   const history = shallowRef<History>()
   let open: OpenLog | undefined
   const deps: LogDeps<Problem> = {
-    server,
-    outbox,
+    server: unsent.server(server),
+    outbox: unsent.outbox(),
     who,
     onHistory: (next) => {
       history.value = next
-      if (open) onShown?.(next, open)
+      const log = open
+      if (log) unsent.shown(next, (from, to) => log.words(from, to))
     },
-    onProblem,
+    onProblem: (problem) => onProblem(problem, unsent.lost()),
     newId: () => crypto.randomUUID(),
     wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
   }

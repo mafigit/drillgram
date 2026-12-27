@@ -1492,7 +1492,7 @@ Project started 2026-11-03.
   writes every change to it, also undo, redo and the place on the timeline. A change shows at
   once and is written after; what is not written yet waits in the browser and survives a
   reload. A change made in a browser that has not seen what another one did is not kept: the
-  workspace is shown as the server has it and a card says so. Who else has the workspace open
+  workspace is shown as the server has it and a card names each such change (`lib/unsent.ts`). Who else has the workspace open
   sees each change as it is made (J134).
 - What a browser kept before (J61): the one workspace the app used to keep in the browser can
   be brought into an empty workspace of the server, with its change log, once.

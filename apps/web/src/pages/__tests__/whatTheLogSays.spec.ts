@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
+import { toValue } from 'vue'
 import type { LogEntry } from '@drillgram/model'
-import type { Unsent } from '../../collab/unsent'
+import type { GuestUnsent } from '../../collab/unsent'
 import { clearErrors, dismissError, useErrors } from '../../composables/useErrors'
 import type { Problem } from '../../lib/workspaceLog'
 import SharedPage from '../SharedPage.vue'
@@ -11,14 +12,14 @@ import WorkspacePage from '../WorkspacePage.vue'
 // What the pages say of what the log of an open workspace tells them, on cards: which card says it, which
 // stays, and which goes. What the log tells, and when, is lib/__tests__/workspaceLog.spec.ts.
 
-const open = vi.hoisted(() => ({ say: (() => {}) as (problem: Problem) => void, unsent: undefined as Unsent | undefined }))
+const open = vi.hoisted(() => ({ say: (() => {}) as (problem: Problem, lost: string[]) => void, unsent: undefined as GuestUnsent | undefined }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ hash: '#key', fullPath: '/' }), useRouter: () => ({ replace: async () => {} }), RouterLink: {} }))
 vi.mock('../../composables/useWorkspaceStore', () => ({
   openWorkspaceStore: async (_id: string, say: typeof open.say) => {
     open.say = say
-    return {}
+    return { history: { value: {} }, unwritten: () => ['A change'] }
   },
-  openSharedStore: async (_room: string, _key: string, _name: string, say: typeof open.say, _ended: unknown, unsent: Unsent) => {
+  openSharedStore: async (_room: string, _key: string, _name: string, say: typeof open.say, _ended: unknown, unsent: GuestUnsent) => {
     Object.assign(open, { say, unsent })
     return { dropped: [], sharing: { stop: () => {} } }
   },
@@ -26,7 +27,9 @@ vi.mock('../../composables/useWorkspaceStore', () => ({
 
 let page: VueWrapper | undefined
 const { errors } = useErrors()
-const cards = () => errors.value.map(({ text }) => text)
+const cards = () => errors.value.map(({ text }) => toValue(text))
+/** The log says it, with what was dropped of what waited. */
+const says = (problem: Problem) => open.say(problem, open.unsent?.lost() ?? [])
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => {
   page?.unmount()
@@ -46,22 +49,22 @@ describe('a page with a workspace of its own', () => {
   })
 
   it('goes on saying that changes wait to be written when one more is too large to be made (J197)', () => {
-    open.say('offline')
-    open.say('tooLarge')
+    says('offline')
+    says('tooLarge')
     expect(cards()).toEqual([expect.stringContaining('The server does not answer'), expect.stringContaining('This is too large for one change')])
     later()
     expect(cards()).toEqual([expect.stringContaining('The server does not answer')])
-    open.say('online')
+    says('online')
     expect(cards()).toEqual([])
   })
 
   it.each([
     ['takenBack', 'It was taken back; what you did since is kept'],
     ['takenBackWithMore', 'It was taken back, and with it what you did since that needs it'],
-  ] as const)('says that work was taken back for its size until somebody has read it: %s (J197)', (problem, says) => {
-    open.say(problem)
+  ] as const)('says that work was taken back for its size until somebody has read it: %s (J197)', (problem, text) => {
+    says(problem)
     later()
-    expect(cards()).toEqual([expect.stringContaining(says)])
+    expect(cards()).toEqual([expect.stringContaining(text)])
   })
 })
 
@@ -79,7 +82,7 @@ describe('the page of a guest', () => {
     const outbox = open.unsent!.outbox()
     outbox.save(0, [said('a', 'Large'), said('b', 'About it'), said('c', 'Something else')])
     outbox.save(0, [said('c', 'Something else')])
-    open.say(problem)
+    says(problem)
     later()
     expect(cards()).toHaveLength(1)
     expect(cards()[0]).toContain('does not take a change as large as this one')
@@ -91,7 +94,7 @@ describe('the page of a guest', () => {
     const outbox = open.unsent!.outbox()
     outbox.save(0, [said('a', 'Written')])
     outbox.save(1, [])
-    open.say('tooLarge')
+    says('tooLarge')
     expect(cards()).toEqual([expect.stringContaining('Nothing was changed.')])
   })
 })

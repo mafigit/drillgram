@@ -303,7 +303,9 @@ The web app needs it: see "The web app and the server" below.
   of a workspace". What is in a log already may be larger: it opens, and a server that does not take it from a file says so.
 - **What the log cannot say** is said on a card (`WorkspacePage.vue`, `said`): the server does
   not answer, or the sign-in in front of it ran out (J138; both are tried again, the log says which it is
-  now, and the one card for it stays until what waits is written), the workspace was changed elsewhere, the user may only look,
+  now, and the one card for it stays until what waits is written), the workspace was changed elsewhere, the user may only look
+  (either names each change that was dropped and stays until it is closed: `lib/unsent.ts` asks for the
+  words while the change is in the history and keeps them in the outbox beside it),
   the workspace is gone, a change was too large or was taken back for its size; a session that ended leads to the sign-in page. What only the core's log
   says (a change refused, a log it cannot read, a core that broke) `composables/useCoreCard.ts` does.
 - **Before the server** the app kept one workspace in the browser (`drillgram.workspace.v1`,
@@ -374,7 +376,7 @@ server of its log for the others.
   `LogServer` is not `lib/api.ts` but the connection to the host (`GuestSession.server`): read
   and append go to the host's browser, which answers from its own log (`HostSession`) with the
   rules it has anyway (an append after an entry that is not the newest is refused). A guest
-  stores nothing: no database, and its outbox is the page's memory (`collab/unsent.ts`). When the
+  stores nothing: no database, and its outbox is the page's memory (`collab/unsent.ts`, on `lib/unsent.ts`). When the
   connection breaks, `SharedPage.vue` says which changes the host is not known to have; joined again
   under the same name, the log takes them up as it does a reload's outbox, so what arrived is known
   by its id and a log that has moved on wins. Each change that was not kept is named on a card.

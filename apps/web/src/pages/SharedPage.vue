@@ -10,13 +10,14 @@ import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { keepName, keptName } from '../collab/name'
 import { JoinFailed } from '../collab/sharing'
-import { Unsent } from '../collab/unsent'
+import { GuestUnsent } from '../collab/unsent'
 import { useCoreCard } from '../composables/useCoreCard'
 import { showError } from '../composables/useErrors'
 import { openSharedStore } from '../composables/useWorkspaceStore'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { CoreNotLoaded } from '../lib/core'
 import { NOT_TAKEN_THERE, TOO_LARGE } from '../lib/largeChange'
+import { listed, notKept } from '../lib/unsent'
 import type { Problem } from '../lib/workspaceLog'
 
 // A workspace somebody else shares, opened by its link (J19): first who you are, then the
@@ -50,13 +51,12 @@ const joining = ref(false)
 /** Why there is no session, when one was asked for. */
 const why = ref<Why>()
 /** What this guest did that the one who shares is not known to have: held here, and nowhere else. */
-const unsent = new Unsent()
+const unsent = new GuestUnsent()
 /** The same in words, for a page without a session. `by`: who did it; `ended`: the one who shares stopped, and no way leads back. */
 const notReached = shallowRef<{ changes: string[]; by: string; ended: boolean }>()
 const one = computed(() => notReached.value?.changes.length === 1)
 /** What was not kept, on a card that waits until it was read: the next change does not take it away. */
-const listed = (said: string, changes: string[]) => showError([said, ...changes.map((change) => `• ${change}`)].join('\n'), undefined, true)
-const ofYours = (changes: string[]) => `${changes.length} of your changes ${changes.length === 1 ? 'was' : 'were'}`
+const untilRead = (text: string) => showError(text, undefined, true)
 /** The core every workspace opens on did not load, and nobody was joined; or it cannot read this one, or broke. */
 const { missing: coreMissing, isMissing: isCoreMissing, isOfCore, anew: forgetCard, tryAgain: tryCoreAgain } = useCoreCard(() => void join(), () => {
   leave()
@@ -66,19 +66,18 @@ const { missing: coreMissing, isMissing: isCoreMissing, isOfCore, anew: forgetCa
 /** The session was left because of the core. Else, where the core did not load, the form stays as it is. */
 const stopped = computed(() => (coreMissing.value instanceof CoreNotLoaded ? undefined : coreMissing.value))
 
-function said(problem: Problem) {
+function said(problem: Problem, lost: string[]) {
   if (isOfCore(problem)) return
   // Not made at all: nothing that waits went with it.
   if (problem === 'tooLarge') {
     showError(TOO_LARGE)
     return
   }
-  const lost = unsent.lost()
   // None: the log has them all, only the answer was lost.
   if (lost.length === 0) return
-  if (problem === 'conflict') listed(`Somebody else changed the workspace meanwhile. It is shown as it is now; ${ofYours(lost)} not kept:`, lost)
-  else if (problem === 'takenBack' || problem === 'takenBackWithMore') listed(`${NOT_TAKEN_THERE} ${ofYours(lost)} taken back:`, lost)
-  else if (problem === 'readOnly') listed(`Only the one who shares the workspace can do that. ${ofYours(lost)} taken back:`, lost)
+  if (problem === 'conflict') untilRead(notKept('Somebody else changed the workspace meanwhile. It is shown as it is now.', lost, 'not kept'))
+  else if (problem === 'takenBack' || problem === 'takenBackWithMore') untilRead(notKept(NOT_TAKEN_THERE, lost, 'taken back'))
+  else if (problem === 'readOnly') untilRead(notKept('Only the one who shares the workspace can do that.', lost, 'taken back'))
 }
 
 function ended(reason: 'bye' | 'lost') {
@@ -101,7 +100,7 @@ async function join() {
     why.value = undefined
     const by = notReached.value?.by
     notReached.value = undefined
-    if (ready.dropped.length > 0) listed(`${ready.dropped.length} ${ready.dropped.length === 1 ? 'change' : 'changes'} ${by} made ${ready.dropped.length === 1 ? 'was' : 'were'} not passed on, as somebody else joined:`, ready.dropped)
+    if (ready.dropped.length > 0) untilRead(listed(`${ready.dropped.length} ${ready.dropped.length === 1 ? 'change' : 'changes'} ${by} made ${ready.dropped.length === 1 ? 'was' : 'were'} not passed on, as somebody else joined:`, ready.dropped))
   } catch (failure) {
     if (!left && !isCoreMissing(failure)) why.value = failure instanceof JoinFailed ? failure.why : 'unreachable'
   } finally {

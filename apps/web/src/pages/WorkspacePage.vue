@@ -16,6 +16,7 @@ import { useWorkspaces } from '../composables/useWorkspaces'
 import { ApiError, NO_ANSWER, SIGN_IN_ENDED, SignInEnded } from '../lib/api'
 import { keptIn } from '../lib/folder'
 import { saidOfWeight } from '../lib/largeChange'
+import { notKept } from '../lib/unsent'
 import type { Problem } from '../lib/workspaceLog'
 import type { MemberRole } from '../collab/mesh'
 
@@ -49,7 +50,7 @@ function signInAgain() {
 let written = () => {}
 /** Read where the card is drawn, so that its words follow the changes made since. */
 const several = () => store.value?.history.value !== undefined && (store.value.unwritten?.().length ?? 0) > 1
-function said(problem: Problem) {
+function said(problem: Problem, lost: string[]) {
   // Answered again, kept from it by something else now, or nothing is tried any more. A change that was not made says nothing of those that wait.
   if (problem !== 'refused' && problem !== 'tooLarge') written()
   if (isOfCore(problem)) return
@@ -58,8 +59,9 @@ function said(problem: Problem) {
   if (ofWeight !== undefined) showError(ofWeight, undefined, problem !== 'tooLarge')
   else if (problem === 'offline') written = showError(() => NO_ANSWER.waiting(several()), undefined, true)
   else if (problem === 'signInEnded') written = showError(() => SIGN_IN_ENDED.waiting(several()), { label: 'Sign in again', press: signInAgainAtTheDoor, busy: () => signingIn.value }, true)
-  else if (problem === 'conflict') showError('This workspace was changed somewhere else. It is shown as it is now; your last change was not kept.')
-  else if (problem === 'readOnly') showError('You can look at this workspace, not change it. Your change was taken back.')
+  // What was lost is named until it was read. None: the log has all, only an answer was lost.
+  else if (problem === 'conflict') lost.length > 0 && showError(notKept('This workspace was changed somewhere else. It is shown as it is now.', lost, 'not kept'), undefined, true)
+  else if (problem === 'readOnly') lost.length > 0 && showError(notKept('You can look at this workspace, not change it.', lost, 'taken back'), undefined, true)
   else if (problem === 'signedOut') signInAgain()
   else if (problem === 'gone') {
     showError('This workspace is not there any more.')

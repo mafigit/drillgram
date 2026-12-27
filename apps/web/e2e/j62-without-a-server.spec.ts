@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures.ts'
 import { DiagramEditor } from './pages/editor.ts'
 import { Home } from './pages/home.ts'
+import { littleRoom } from './support/storageRoom.ts'
 
 // The site works offline through its service worker (blocked in the other journeys,
 // playwright.config.ts).
@@ -83,6 +84,35 @@ test('J62 A change in a tab that has not seen what another tab did is not kept, 
   // From there on it works as ever.
   await editor.addElement('Software System', 'Mail')
   await expect(editor.element('Mail')).toBeVisible()
+})
+
+test('J62 When the browser has no room left the app says so, keeps what is on screen, and saves it once there is room', async ({ page, editor, baseURL }) => {
+  const room = await littleRoom(page, baseURL!)
+  await editor.open()
+  await editor.addElement('Person', 'Customer')
+  await editor.waitUntilSaved()
+
+  await room.useUp()
+  await editor.addElement('Software System', 'Online Shop')
+  await expect(editor.errors).toContainText('This browser could not write your last change to its storage. It is tried again.')
+  await expect(editor.element('Customer')).toBeVisible()
+  await expect(editor.element('Online Shop')).toBeVisible()
+
+  // The page is loaded anew while there is still no room: what was saved is there, and what was not.
+  await page.reload()
+  await expect(editor.element('Customer')).toBeVisible()
+  await expect(editor.element('Online Shop')).toBeVisible()
+  await editor.connect('Customer', 'Online Shop', 'Places orders in')
+  await expect(editor.relationship('Places orders in')).toBeVisible()
+
+  // Room again: the page saves by itself, with nothing pressed. It tries at most 15 s apart.
+  await room.free()
+  await page.clock.fastForward(15_000)
+  await editor.waitUntilSaved()
+  await page.reload()
+  await expect(editor.relationship('Places orders in')).toBeVisible()
+  await expect(editor.element('Customer')).toHaveCount(1)
+  await expect(editor.element('Online Shop')).toHaveCount(1)
 })
 
 test('J62 The site says who runs it and what happens to data', async ({ page, context, editor, consoleErrors }) => {

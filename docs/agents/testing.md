@@ -254,7 +254,11 @@ took its place.
 - How long a frame takes is measured by scripts, not by a
   test with a limit in time: [operations](../../context/operations.md), "The viewer".
 - `lib/browserServer.ts` is tested on `fake-indexeddb`, a browser's database in memory: two
-  servers on one database are two tabs.
+  servers on one database are two tabs. What a full disk cuts off is tried there at every write a
+  request makes (`roomFor` in its spec).
+- A browser without room for the site (J62) is `littleRoom` in `e2e/support/storageRoom.ts`, called before
+  the app opens. Chromium goes by the room it saw last for half a minute, so a smaller quota set
+  later refuses nothing until the room is used up (probe 2026-12-27).
 - Code that talks to the server is tested without one where it can be: `lib/workspaceLog.ts`
   is given its server and its storage, and its tests give it fakes that are slow, deaf or busy
   with somebody else (`lib/__tests__/workspaceLog.spec.ts`).

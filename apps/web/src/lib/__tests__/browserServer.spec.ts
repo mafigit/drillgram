@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
-import { IDBFactory } from 'fake-indexeddb'
-import { describe, it, expect } from 'vitest'
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { browserServer, openedNow } from '../browserServer'
 
 // What the server's own tests say of workspaces and their logs
@@ -204,6 +204,59 @@ describe('browserServer', () => {
     await ask('POST', path, { after: 0, entries: [change('Shop')] })
     await ask('POST', path, { after: 1, entries: [change('Bank')] })
     expect(asked).toBe(1)
+  })
+})
+
+/**
+ * A disk with room for so many more records, then none: as a browser does, the write is taken, and a
+ * moment later the browser gives the whole transaction up. Gives how to make room again.
+ */
+function roomFor(records: number): () => void {
+  let left = records
+  for (const write of ['add', 'put'] as const) {
+    const real = IDBObjectStore.prototype[write]
+    vi.spyOn(IDBObjectStore.prototype, write).mockImplementation(function (this: IDBObjectStore, ...record: Parameters<typeof real>) {
+      const request = real.apply(this, record)
+      const transaction = this.transaction as unknown as { _abort(name: string): void }
+      if (left-- === 0) queueMicrotask(() => transaction._abort('QuotaExceededError'))
+      return request
+    })
+  }
+  return () => vi.restoreAllMocks()
+}
+
+describe('browserServer when the browser has no room left', () => {
+  afterEach(() => void vi.restoreAllMocks())
+
+  // `writes`: the least it takes to keep it, so that no place it can be cut at is left out.
+  it.each([
+    { deed: 'an append of three changes', writes: 4, method: 'POST', of: '/log', body: { after: 2, entries: [change('Mail'), change('Stock'), change('Till')] } },
+    { deed: 'a clear', writes: 2, method: 'DELETE', of: '/log', body: undefined },
+    { deed: 'a new name', writes: 1, method: 'PATCH', of: '', body: { name: 'Bookshop' } },
+    { deed: 'a star', writes: 1, method: 'PUT', of: '/starred', body: { starred: true } },
+    { deed: 'the mark that it was opened', writes: 1, method: 'POST', of: '/opened', body: {} },
+    { deed: 'another workspace', writes: 1, method: 'POST', of: undefined, body: { name: 'Archive' } },
+  ])('does not say that $deed is kept, has all as it was, and keeps it once there is room', async ({ writes, method, of, body }) => {
+    const { ask, tab } = browser()
+    const [first] = await workspaces(ask)
+    const log = `/workspaces/${first!.id}/log`
+    const deed = of === undefined ? '/workspaces' : `/workspaces/${first!.id}${of}`
+    await ask('POST', log, { after: 0, entries: [change('Shop'), change('Bank')] })
+    /** What a tab opened now finds: nothing that only the one that wrote remembers. */
+    const kept = async () => ({ all: await workspaces(tab()), log: (await tab()('GET', `${log}?after=0`)).data })
+    const before = await kept()
+    expect(before.log).toEqual({ head: 2, entries: [{ seq: 1, entry: change('Shop') }, { seq: 2, entry: change('Bank') }] })
+
+    for (let room = 0; room < writes; room++) {
+      const makeRoom = roomFor(room)
+      // No answer, as of a server that is down: the change log tries again, a dialog says so.
+      await expect(ask(method, deed, body), `room for ${room}`).rejects.toThrow()
+      makeRoom()
+      expect(await kept(), `room for ${room}`).toEqual(before)
+    }
+
+    expect((await ask(method, deed, body)).status).toBeLessThan(300)
+    expect(await kept()).not.toEqual(before)
   })
 })
 

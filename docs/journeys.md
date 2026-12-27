@@ -2115,12 +2115,17 @@ app; then open both pages without a connection.
 Also: go offline, reload, add "Billing" and reload again. And with the workspace open in two
 tabs, add "Billing" in the second, then "Mail" in the first, then "Mail" in the first again.
 
+Also: with "Customer" saved, the browser has no room left for what the site keeps; add "Online Shop",
+reload, and connect the two. Then there is room again.
+
 Expected: the editor opens on "My workspace" and nobody signs in; there is no account menu.
 Where it was, a note says that the diagrams are kept in this browser alone and to export what
 is worth keeping. The cards, the change log and the place in it survive the reload. Both
 addresses lead to the diagrams: Home (J132). The app asks nothing of `/api`. Offline everything is there
 and can be changed. A change made in a tab that has not seen what another one did is not kept,
-as between two browsers of a server (J60); the next change works as ever. The imprint
+as between two browsers of a server (J60); the next change works as ever. Without room a card says
+that the browser could not write the last change and that it is tried again. All stays on screen and
+is there after the reload, and it is saved, with nothing pressed, once there is room. The imprint
 ("Imprint / Impressum") names who runs the site, the privacy policy says in English and in
 German what happens to data; each leads to the other and back to the app, Home (J132), from
 where the diagram still is, and both are there offline. "About this site" also credits the libraries the app is

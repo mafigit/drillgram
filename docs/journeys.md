@@ -180,15 +180,17 @@ meanwhile, an error card says that no file was made.
 
 ## J6 Work offline
 
-Test: `apps/web/e2e/j6-work-offline.spec.ts`. Chromium only: service-worker inspection is reliable
-only there (spike #1).
+Test: `apps/web/e2e/j62-without-a-server.spec.ts`, "Without a connection the diagrams are there and
+can be changed". It is a journey of the app without a server (J62), which keeps the diagrams in the
+browser. With a server they are kept there: opened without a connection, the app says that the
+server does not answer.
 
-1. Open the app and wait for the service worker.
+1. Open the app, add a person "Customer" and wait for the service worker.
 2. Go offline.
 3. Reload the page.
-4. Add a software system "Online Shop".
+4. Add a software system "Billing" and reload again.
 
-Expected: the app loads offline and the new element is shown.
+Expected: the app loads offline with "Customer", and the new element is shown and kept.
 
 ## J7 Agent changes the diagram
 

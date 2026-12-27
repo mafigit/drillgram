@@ -50,7 +50,7 @@ export default defineConfig<Options>({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
-    // Not the app's service worker, but in the journeys about it (J6, J62, J72, pwa-offline,
+    // Not the app's service worker, but in the journeys about it (J62, J72, pwa-offline,
     // pwa-update). On a first visit it fetches some 60 files to keep; from the test server
     // (HTTP/1.1, six connections at a time) that took 12 s once, and a reload in it waited for
     // the page's own files until the page stayed white (J7, #45).

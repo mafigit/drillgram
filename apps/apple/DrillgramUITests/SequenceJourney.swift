@@ -53,6 +53,53 @@ import XCTest
     XCTAssertTrue(text("1. refused").waitForExistence(timeout: Journey.patience), "changed")
   }
 
+  /// A combined fragment (J107): "Add fragment…" asks its operator, for an alt operands each a
+  /// guard and its messages ("Add operand" for one more); listed as "alt [paid] [else]", its guards
+  /// edited, deleted, and undo brings it back.
+  func testAFragmentIsAddedEditedAndDeleted() {
+    newSequence("Checkout")
+    addBox("Buyer")
+    addBox("Shop")
+    if UIDevice.current.userInterfaceIdiom == .phone {
+      card("Shop").coordinate(withNormalizedOffset: CGVector(dx: 2.5, dy: 0.5)).tap()
+      XCTAssertTrue(app.staticTexts["selection"].waitForLabel("Nothing selected"))
+    }
+    addMessage("placeOrder()")
+    XCTAssertTrue(text("1. placeOrder()").waitForExistence(timeout: Journey.patience))
+    addMessage("confirmed", kind: "Reply", from: "Shop", to: "Buyer")
+    XCTAssertTrue(text("2. confirmed").waitForExistence(timeout: Journey.patience))
+    app.buttons["Add fragment…"].tap()
+    XCTAssertTrue(app.navigationBars["Add fragment"].waitForExistence(timeout: Journey.patience), "its form")
+    XCTAssertTrue(text("alt: one of its operands happens, the one whose guard holds").exists, "the operator's help, the core's")
+    type("paid", into: "Guard 1")
+    app.switches["operand 1: 1. placeOrder()"].switches.firstMatch.tap()
+    app.buttons["Add operand"].tap()
+    type("else", into: "Guard 2")
+    app.switches["operand 2: 2. confirmed"].switches.firstMatch.tap()
+    app.buttons["Add fragment"].tap()
+    XCTAssertTrue(text("alt [paid] [else]").waitForExistence(timeout: Journey.patience), "listed")
+    XCTAssertTrue(saidLast(app, #"Added the alt fragment to the sequence diagram "Checkout""#), lastSaid(app))
+    keep("fragment")
+    app.buttons["Edit fragment alt"].tap()
+    XCTAssertTrue(app.navigationBars["Edit fragment alt"].waitForExistence(timeout: Journey.patience))
+    let guard1 = app.textFields["Guard 1"]
+    guard1.tap()
+    guard1.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "paid".count) + "card")
+    app.buttons["Save fragment"].tap()
+    XCTAssertTrue(text("alt [card] [else]").waitForExistence(timeout: Journey.patience), "its guards edited")
+    app.buttons["Delete fragment alt"].tap()
+    XCTAssertTrue(text("alt [card] [else]").waitForNonExistence(timeout: Journey.patience), "deleted")
+    app.buttons.matching(identifier: "Undo").firstMatch.tap()
+    XCTAssertTrue(text("alt [card] [else]").waitForExistence(timeout: Journey.patience), "one undo brings it back")
+  }
+
+  func type(_ words: String, into field: String) {
+    let element = app.textFields[field]
+    XCTAssertTrue(element.waitForExistence(timeout: Journey.patience), field)
+    element.tap()
+    element.typeText(words)
+  }
+
   /// "Add message…" under the messages: its form, From, To and the kind picked where given.
   func addMessage(_ words: String, kind: String? = nil, from: String? = nil, to: String? = nil) {
     app.buttons["Add message…"].tap()

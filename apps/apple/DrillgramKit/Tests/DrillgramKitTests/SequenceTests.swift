@@ -31,4 +31,26 @@ import Testing
     _ = try await session.undo()
     #expect(try #require(try await session.interaction()).messages.count == 2, "one undo brings it back")
   }
+
+  /// A combined fragment (J107): an alt of two operands, each a guard and its message, added,
+  /// its guards edited and deleted, and a ref that names no interaction, said so in the core's words.
+  @Test func fragmentsAreAddedEditedAndDeleted() async throws {
+    let session = try await Session.open(Session.example())
+    _ = try await session.lock(false)
+    _ = try await session.change("create_interaction", Arguments(["name": "Checkout", "lifeline_box_ids": ["Customer", "WebShop"]]))
+    _ = try await session.change("add_message", Arguments(["from": "Customer", "to": "WebShop", "kind": "sync", "text": "placeOrder()"]))
+    _ = try await session.change("add_message", Arguments(["from": "WebShop", "to": "Customer", "kind": "reply", "text": "confirmed"]))
+    let ids = try #require(try await session.interaction()).messages.map(\.id)
+    _ = try await session.change("add_fragment", Arguments(["operator": "alt", "operands": [["guard": "paid", "message_ids": [ids[0]]], ["guard": "else", "message_ids": [ids[1]]]]]))
+    #expect(try await session.history().last?.text == #"Added the alt fragment to the sequence diagram "Checkout""#)
+    let alt = try #require(try await session.interaction()?.fragments.first)
+    #expect(alt.operator == "alt" && alt.operands.map(\.guard_) == ["paid", "else"] && alt.operands.map(\.messageIds) == [[ids[0]], [ids[1]]])
+    _ = try await session.change("edit_fragment", Arguments(["fragment_id": alt.id, "guards": ["card", "else"]]))
+    #expect(try await session.interaction()?.fragments.first?.operands.map(\.guard_) == ["card", "else"])
+    _ = try await session.change("add_fragment", Arguments(["operator": "ref", "text": "Sign in"]))
+    let ref = try #require(try await session.interaction()?.fragments.last)
+    #expect(ref.operator == "ref" && ref.text == "Sign in" && ref.noInteraction == #"no interaction is called "Sign in""#)
+    _ = try await session.change("delete_fragment", Arguments(["fragment_id": alt.id]))
+    #expect(try await session.interaction()?.fragments.map(\.operator) == ["ref"])
+  }
 }

@@ -1,0 +1,409 @@
+import { applyEvent } from './events'
+import type { WorkspaceEvent } from './events'
+import { MAX_LOG, record, startHistory } from './history'
+import type { History } from './history'
+import { replay } from './log'
+import type { LogEntry } from './log'
+import { Overwriting, misfitOf } from './together/effect'
+import type { EffectReason } from './together/effect'
+import { canonical, factsOf, keyOf as thingKey, originsAfter } from './together/facts'
+import type { Origins, Shot, Thing } from './together/facts'
+import { isKnownChange, isKnownComment, placedBy, renamed } from './together/ids'
+import type { Lost } from './together/ids'
+import { emptyWorkspace } from './workspace'
+import type { Workspace } from './workspace'
+
+export type { Thing, ThingKind } from './together/facts'
+
+// Two logs of one workspace that went apart, a server's and a file's or a device's, brought together.
+// A pure function of the two: no git, no network, no words for people (the answer carries data).
+//
+// The rule. What the two have alike from the beginning is shared. Where one side alone went on, its
+// log is the answer. Where both did, the answer is the first side's log as it is, and after it what
+// only the second has, in its order. An entry of the second *fits* if it does the same to the
+// workspace there as it did on its own side. One that does not, and the two stay two workspaces:
+// nothing is ever left out silently.
+
+export type MisfitReason =
+  | EffectReason
+  /** The two logs have no first entry in common: they are not one workspace's. */
+  | 'noSharedStart'
+  /** One side deleted everything, and the other changed since they were synced last (or nobody said what was synced). */
+  | 'startedOver'
+  /** An entry both have says two different things. */
+  | 'otherContent'
+  /** This version cannot read an entry. */
+  | 'unreadable'
+  /** Undo or a restored version reaches back past what the second side did itself. */
+  | 'undoesShared'
+  /** It does again what was undone, which the first side's changes put out of reach. */
+  | 'redoesDropped'
+
+export interface Misfit {
+  reason: MisfitReason
+  /** The id of the entry that does not fit; none where the whole does not, or for an entry without one. */
+  entry?: string
+  /** What it is, as its event's `type`, or the entry's. */
+  change?: string
+  /** What it is about, as a person knows it. */
+  thing?: Thing
+  /** Which of its fields, as the workspace names it; of a card `place`, `size` or `stuckOn`; `order` for its place in a list. */
+  field?: string
+  /** What the first side has there, and what the second says. */
+  first?: unknown
+  second?: unknown
+}
+
+/** Something both sides changed: the second side's counts. The first side's stays in the log. */
+export interface Overwritten {
+  /** The entry of the second side that says it. */
+  entry?: string
+  thing: Thing
+  field: string
+  /** The two values; one that is absent is an empty field, or a card taken off. */
+  first?: unknown
+  second?: unknown
+}
+
+export interface Together {
+  fits: true
+  /** The log both sides have from now on; the first side's is the beginning of it, but where the second alone went on or started over. */
+  entries: LogEntry[]
+  /** Which side lacks something of the other's and is to be written. Both `false`: write nothing, whatever the order the two have it in. */
+  write: { first: boolean; second: boolean }
+  /**
+   * Only where each has every entry of the other: whether the two workspaces are the same. `false`:
+   * their order made two of them. The caller says so and still writes nothing.
+   */
+  same?: boolean
+  /** The side whose "Start over" was taken: its log replaces the other's, which does not go on from there. */
+  startedOver?: 'first' | 'second'
+  overwritten: Overwritten[]
+  /** The changes the first side undid and can no longer redo, as the second changed something after. */
+  redoGone: string[]
+}
+
+export interface Apart {
+  fits: false
+  misfit: Misfit
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** An entry known again: by its id, or by what it says where it has none (`cleared`). */
+const keyOf = (entry: LogEntry): string => (typeof entry.id === 'string' ? `id ${entry.id}` : canonical(said(entry)))
+/** What an entry says; not the name of its writer, which a server puts there itself. */
+const said = (entry: LogEntry): unknown => (isObject(entry) ? Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'who')) : entry)
+const sameEntry = (a: LogEntry, b: LogEntry): boolean => a === b || canonical(said(a)) === canonical(said(b))
+
+/**
+ * Brings two logs of one workspace together.
+ *
+ * What the caller hands in:
+ * - `first`: the log that stays as it is and goes on. A server gives its own, which only grows; a
+ *   device gives the one that came from outside, and takes the answer in place of its own.
+ * - `second`: the other log, whole.
+ * - `synced`: the log as both sides had it when they were synced last. Needed for "Start over"
+ *   alone, and always to be given where it is known: a log that was started over begins anew, and
+ *   without this it cannot be told from one that is only older. Without it a `cleared` on one side is
+ *   two workspaces, or, where the workspace had been started over before, not seen at all.
+ *
+ * What the caller does with the answer: `write` says which side lacks something. Writing by it alone
+ * never loops: a party writes a file only when it has an entry the file lacks, so with N parties and
+ * no new changes there are at most N writes, all in the first round, and after the second round
+ * nothing changes any more. With `startedOver` the other side's log is cleared and written anew, not
+ * appended to. Where the two do not fit, the caller keeps the second whole, as a workspace of its own.
+ */
+export function bringTogether(first: readonly LogEntry[], second: readonly LogEntry[], synced?: readonly LogEntry[]): Together | Apart {
+  const [has, hasToo] = [new Set(first.map(keyOf)), new Set(second.map(keyOf))]
+  const over = synced && startOver(first, second, has, hasToo, synced)
+  if (over) return over
+
+  let shared = 0
+  while (shared < first.length && shared < second.length && sameEntry(first[shared]!, second[shared]!)) shared++
+  const alone = (entries: readonly LogEntry[], write: Together['write']): Together => ({ fits: true, entries: [...entries], write, ...(!write.first && !write.second && { same: true }), overwritten: [], redoGone: [] })
+  if (shared === second.length) return alone(first, { first: false, second: first.length > shared })
+  if (shared === first.length) return alone(second, { first: true, second: false })
+  const cleared = [...first.slice(shared), ...second.slice(shared)].find((entry) => entry?.type === 'cleared')
+  if (cleared) return apart('startedOver', second[shared]!)
+  if (shared === 0) return apart('noSharedStart')
+
+  const own = new Side()
+  for (const entry of first.slice(0, shared)) if (!own.play(entry)) return apart('unreadable', entry)
+  const joint = own.copy()
+  const theirs = new Overwriting()
+  const start = joint.shot
+  /** The first side's own entries: the workspace each was made in, and what was applied after it. */
+  const played = new Map<string, { entry: LogEntry; before: Shot; applied: ReadonlySet<string> }>()
+  for (const entry of first.slice(shared)) {
+    const before = joint.shot
+    if (!joint.play(entry)) return apart('unreadable', entry)
+    played.set(keyOf(entry), { entry, before, applied: entry.type === 'wentTo' || entry.type === 'restored' ? joint.applied() : NONE })
+    theirs.played(before, joint.shot, hasToo.has(keyOf(entry)))
+  }
+  theirs.settle(start)
+  const end = joint.shot
+
+  const added: LogEntry[] = []
+  const redoGone: string[] = []
+  /** Steps back and forth in a row count for what they come to: undo and redo again is nothing. */
+  let run: { own: ReadonlySet<string>; joint: ReadonlySet<string>; held?: { entry: LogEntry; applied: ReadonlySet<string> }; wrong?: { entry: LogEntry; reason: MisfitReason } } | undefined
+  /** What was wrong with the steps before this entry, now that they are over. */
+  const ended = (): Apart | undefined => {
+    const over = run
+    run = undefined
+    if (over?.wrong) return apart(over.wrong.reason, over.wrong.entry)
+    if (over?.held && !steppedAlike(over.own, own.applied(), over.held.applied)) return apart('otherContent', over.held.entry)
+    return undefined
+  }
+  for (const entry of second.slice(shared)) {
+    const key = keyOf(entry)
+    const there = played.get(key)
+    if (has.has(key) && !there) return apart('otherContent', entry)
+    const moves = entry.type === 'wentTo' || entry.type === 'restored'
+    // A row ends with another entry, and where what the first has of it already ends.
+    if (!moves || (run?.held && !there)) {
+      const wrong = ended()
+      if (wrong) return wrong
+    }
+    const before = own.shot
+    if (moves) run ??= { own: own.applied(), joint: joint.applied() }
+    const cut = own.play(entry)
+    if (!cut) return apart('unreadable', entry)
+
+    if (there) {
+      if (entry.type !== there.entry.type || (!moves && !heldAlike(entry, before, there))) return apart('otherContent', entry)
+      if (run) run.held = { entry, applied: there.applied }
+      continue
+    }
+    let now: LogEntry
+    const lost: Lost[] = []
+    if (moves) {
+      const target = joint.placeOf(run!, own.applied())
+      if (typeof target === 'number') run!.wrong = undefined
+      else if (entry.type === 'restored') return apart(run!.wrong?.reason ?? target, run!.wrong?.entry ?? entry)
+      else run!.wrong ??= { entry, reason: target }
+      now = { ...entry, position: typeof target === 'number' ? target : joint.cursor }
+    } else if (entry.type === 'change') now = { ...entry, event: renamedChange(entry.event, before, joint.shot, lost) }
+    else if (entry.type === 'comment') now = { ...entry, event: renamed(entry.event, before, joint.shot, lost) }
+    else return apart('startedOver', entry)
+
+    const jointBefore = joint.shot
+    const dropped = joint.play(now)
+    if (!dropped) return apart('otherEffect', entry)
+    added.push(now)
+    for (const one of dropped) if (!cut.includes(one) && one.startsWith('id ')) redoGone.push(one.slice(3))
+    theirs.wrote(jointBefore, joint.shot, named(entry).entry)
+    if (moves) continue
+    const misfit = misfitOf({ before, after: own.shot }, { before: jointBefore, after: joint.shot }, { lost, placed: placed(entry, own.shot), theirs })
+    if (misfit) return { fits: false, misfit: { ...named(entry), ...misfit } }
+  }
+  const wrong = ended()
+  if (wrong) return wrong
+
+  const lacks = first.some((entry) => !hasToo.has(keyOf(entry)))
+  return {
+    fits: true,
+    entries: [...first, ...added],
+    write: { first: added.length > 0, second: lacks },
+    ...(added.length === 0 && !lacks && { same: alike(own.shot, joint.shot) }),
+    overwritten: theirs.told(end, joint.shot),
+    redoGone,
+  }
+}
+
+/** The boxes an entry gives a place itself, by origin. */
+const placed = (entry: LogEntry, { origins }: Shot): ReadonlySet<string> => (entry.type === 'change' ? new Set(placedBy(entry.event).flatMap((id) => origins.get(thingKey('object', id)) ?? [])) : NONE)
+
+const NONE: ReadonlySet<string> = new Set()
+const named = (entry: LogEntry): Pick<Misfit, 'entry' | 'change'> => ({
+  ...(typeof entry?.id === 'string' && { entry: entry.id }),
+  ...((entry?.type === 'change' || entry?.type === 'comment') && isObject(entry.event) && typeof entry.event.type === 'string' && { change: entry.event.type }),
+})
+const apart = (reason: MisfitReason, entry?: LogEntry): Apart => ({ fits: false, misfit: { reason, ...(entry && named(entry)) } })
+
+/** One side started over since the two were synced: taken where the other is as it was then. */
+function startOver(first: readonly LogEntry[], second: readonly LogEntry[], has: ReadonlySet<string>, hasToo: ReadonlySet<string>, synced: readonly LogEntry[]): Together | Apart | undefined {
+  const knew = synced.map(keyOf)
+  const anew = (entries: readonly LogEntry[], keys: ReadonlySet<string>) => entries.some((entry) => entry?.type === 'cleared') && knew.some((key) => !keys.has(key))
+  const unchanged = (keys: ReadonlySet<string>) => keys.size === new Set(knew).size && knew.every((key) => keys.has(key))
+  const [one, other] = [anew(first, has), anew(second, hasToo)]
+  if (one && unchanged(hasToo)) return { fits: true, entries: [...first], write: { first: false, second: true }, startedOver: 'first', overwritten: [], redoGone: [] }
+  if (other && unchanged(has)) return { fits: true, entries: [...second], write: { first: true, second: false }, startedOver: 'second', overwritten: [], redoGone: [] }
+  // Both on the same log that was started over: as any two.
+  const together = first.length > 0 && second.length > 0 && sameEntry(first[0]!, second[0]!) && one && other
+  return (one || other) && !together ? apart('startedOver', second[0]) : undefined
+}
+
+/** Whether a change or a comment both have says the same on both sides, each with the ids of its own workspace. */
+function heldAlike(entry: LogEntry, before: Shot, there: { entry: LogEntry; before: Shot }): boolean {
+  if (entry.type === 'change') return sameEntry({ ...entry, event: renamedChange(entry.event, before, there.before, []) }, there.entry)
+  return entry.type === 'comment' && sameEntry({ ...entry, event: renamed(entry.event, before, there.before, []) }, there.entry)
+}
+
+/** A change with its ids said as those of another workspace; of several in one, each may name what those before it made. */
+function renamedChange(event: WorkspaceEvent, here: Shot, there: Shot, lost: Lost[], maker = ''): WorkspaceEvent {
+  if (event.type !== 'changesApplied') return renamed(event, here, there, lost)
+  let [own, other] = [here, there]
+  const events = event.events.map((one, i) => {
+    const made = `${maker}${i}.`
+    const now = renamedChange(one, own, other, lost, made)
+    ;[own, other] = [changed(own, one, made), changed(other, now, made)]
+    return now
+  })
+  return { ...event, events }
+}
+
+/** A workspace after one change of several; as it was where that cannot be applied. */
+function changed(shot: Shot, event: WorkspaceEvent, maker: string): Shot {
+  try {
+    const ws = applyEvent(shot.ws, event)
+    return ws === shot.ws ? shot : { ...shot, ws, origins: originsAfter(shot.origins, ws, shot.threads, `within ${maker}`) }
+  } catch {
+    return shot
+  }
+}
+
+/** Whether steps back and forth both have come to the same: their places are each log's own, what they undid and did again is what counts. */
+const steppedAlike = (from: ReadonlySet<string>, to: ReadonlySet<string>, there: ReadonlySet<string>): boolean => [...from].every((key) => to.has(key) || !there.has(key)) && [...to].every((key) => from.has(key) || there.has(key))
+
+/** Whether two workspaces say the same, their steps, messages and lifelines in the same order. */
+function alike(a: Shot, b: Shot): boolean {
+  const [one, other] = [factsOf(a), factsOf(b)]
+  if (one.all.size !== other.all.size) return false
+  for (const [key, { value }] of one.all) if (other.all.get(key)?.value !== value) return false
+  for (const [list, order] of one.orders) if (/^(steps|fragments|lifelines)\n/.test(list) && order.join('\n\n') !== other.orders.get(list)?.join('\n\n')) return false
+  return true
+}
+
+/** Changes that put another workspace in place of the one there is: nothing in it is what was there. */
+const replaces = (event: unknown): boolean =>
+  isObject(event) && (event.type === 'exampleLoaded' || event.type === 'checkpointLoaded' || event.type === 'workspaceBrought' || (event.type === 'changesApplied' && Array.isArray(event.events) && event.events.some(replaces)))
+
+/** One side as its log is played: its history, which entries each of its changes comes from, and what made what. */
+class Side {
+  private history: History = startHistory(emptyWorkspace())
+  /** The entries of each change of the history: a line and the label typed right after are one. */
+  private steps: { keys: readonly string[]; maker: string }[] = []
+  /** The origins in each state of the history. */
+  private origins: Origins[] = [originsAfter(new Map(), this.history.states[0]!, [], '')]
+  /** The origins of the threads: no undo reaches them. */
+  private threads: Origins = new Map()
+  /** The changes that did nothing, and those older than the log keeps. */
+  private readonly idle = new Set<string>()
+  private readonly old = new Set<string>()
+  private seen: { ws: Workspace; threads: History['comments']; origins: Origins; known: Origins; shot: Shot } | undefined
+
+  copy(): Side {
+    const other = new Side()
+    other.history = this.history
+    other.steps = [...this.steps]
+    other.origins = [...this.origins]
+    other.threads = this.threads
+    for (const key of this.idle) other.idle.add(key)
+    for (const key of this.old) other.old.add(key)
+    other.seen = this.seen
+    return other
+  }
+
+  get cursor(): number {
+    return this.history.cursor
+  }
+
+  /** What it is now. The same one while nothing changes. */
+  get shot(): Shot {
+    const ws = this.history.states[this.cursor]!
+    const { comments: threads } = this.history
+    const origins = this.origins[this.cursor]!
+    const seen = this.seen
+    if (seen && seen.ws === ws && seen.threads === threads && seen.origins === origins && seen.known === this.threads) return seen.shot
+    const shot: Shot = { ws, threads, origins: this.threads.size === 0 ? origins : new Map([...origins, ...this.threads]) }
+    this.seen = { ws, threads, origins, known: this.threads, shot }
+    return shot
+  }
+
+  /** The entries whose changes are applied, but for those older than the log keeps. */
+  applied(): Set<string> {
+    return new Set(this.steps.slice(0, this.cursor).flatMap(({ keys }) => keys))
+  }
+
+  /** Plays an entry, and gives the entries whose undone changes it dropped; nothing for one this version cannot read. */
+  play(entry: LogEntry): string[] | undefined {
+    if (!isObject(entry)) return undefined
+    const key = keyOf(entry)
+    const before = this.history
+    switch (entry.type) {
+      case 'cleared':
+        this.history = startHistory(emptyWorkspace())
+        this.steps = []
+        this.origins = [originsAfter(new Map(), this.history.states[0]!, [], '')]
+        this.threads = new Map()
+        return []
+      case 'wentTo':
+      case 'restored':
+        if (typeof entry.position !== 'number') return undefined
+        this.history = replay([entry], before)
+        return this.keep(this.history.log.length)
+      case 'comment':
+        if (typeof entry.at !== 'string' || !isKnownComment(entry.event)) return undefined
+        this.history = replay([entry], before)
+        if (this.history !== before) this.threads = originsAfter(this.threads, { model: { objects: [], connections: [] }, views: [] }, this.history.comments, key)
+        return []
+      case 'change': {
+        if (typeof entry.at !== 'string' || !isKnownChange(entry.event)) return undefined
+        try {
+          this.history = record(before, entry.event, entry.at, entry.by === 'agent' ? 'agent' : undefined)
+        } catch {
+          // A log that is played passes over it (`replay`). Here nobody knows what it was to do.
+          return undefined
+        }
+        if (this.history === before) {
+          this.idle.add(key)
+          return []
+        }
+        // The label typed right after a line was drawn is one change with it (`record`).
+        const last = this.steps[before.cursor - 1]
+        const joined = entry.event.type === 'connectionLabelled' && this.history.log.at(-1)!.event.type === 'connected'
+        const kept = joined ? before.cursor - 1 : before.cursor
+        const step = joined ? { keys: [...last!.keys, key], maker: last!.maker } : { keys: [key], maker: key }
+        const dropped = this.keep(before.cursor)
+        this.keep(kept)
+        const from = replaces(entry.event) ? new Map<string, string>() : this.origins[kept]!
+        this.steps.push(step)
+        this.origins.push(originsAfter(from, this.history.states[this.cursor]!, [], step.maker))
+        if (this.steps.length > MAX_LOG) {
+          for (const gone of this.steps.shift()!.keys) this.old.add(gone)
+          this.origins.shift()
+        }
+        return dropped
+      }
+      default:
+        return undefined
+    }
+  }
+
+  /** Keeps so many changes, and gives the entries of those dropped. */
+  private keep(count: number): string[] {
+    const dropped = this.steps.slice(count).flatMap(({ keys }) => keys)
+    this.steps.length = count
+    this.origins.length = count + 1
+    return dropped
+  }
+
+  /**
+   * Where a run of steps back and forth ends here: after the changes applied when it began (`joint`),
+   * without those it undid on its own side (from `own` to `now`) and with those it did again. Said by
+   * its reason where no place in this log is that.
+   */
+  placeOf({ own, joint }: { own: ReadonlySet<string>; joint: ReadonlySet<string> }, now: ReadonlySet<string>): number | 'undoesShared' | 'redoesDropped' {
+    const undone = new Set([...own].filter((key) => !now.has(key)))
+    const redone = [...now].filter((key) => !own.has(key))
+    const here = new Set(this.steps.flatMap(({ keys }) => keys))
+    if (redone.some((key) => !here.has(key) && !this.idle.has(key) && !this.old.has(key))) return 'redoesDropped'
+    if ([...undone].some((key) => this.old.has(key))) return 'undoesShared'
+    const wanted = (key: string) => redone.includes(key) || (joint.has(key) && !undone.has(key))
+    let place = 0
+    while (place < this.steps.length && this.steps[place]!.keys.every(wanted)) place++
+    return this.steps.slice(place).some(({ keys }) => keys.some(wanted)) ? 'undoesShared' : place
+  }
+}

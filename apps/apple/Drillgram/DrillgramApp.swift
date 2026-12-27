@@ -153,6 +153,27 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     // A window that comes later (a sheet's, an alert's) is watched too.
     let again: @Sendable (Notification) -> Void = { _ in MainActor.assumeIsolated { TouchWatch.watchAll() } }
     NotificationCenter.default.addObserver(forName: UIWindow.didBecomeVisibleNotification, object: nil, queue: .main, using: again)
+    // For the question of `Field.report`, to go with it: the keyboard's own events and its height,
+    // which grows by the prediction bar when that comes.
+    let keyboard: [(Notification.Name, String)] = [
+      (UIResponder.keyboardWillShowNotification, "will show"), (UIResponder.keyboardDidShowNotification, "did show"),
+      (UIResponder.keyboardWillHideNotification, "will hide"), (UIResponder.keyboardDidChangeFrameNotification, "frame"),
+    ]
+    for (name, said) in keyboard {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { notice in
+        let end = (notice.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
+        let line = String(format: "  keyboard %@: top %.0f, height %.0f", said, end.minY, end.height)
+        MainActor.assumeIsolated { TouchWatch.note(line) }
+      }
+    }
+    NotificationCenter.default.addObserver(forName: UITextInputMode.currentInputModeDidChangeNotification, object: nil, queue: .main) { _ in
+      MainActor.assumeIsolated { TouchWatch.note("  keyboard input mode: \(UITextInputMode.activeInputModes.first?.primaryLanguage ?? "none")") }
+    }
+  }
+
+  /// A line of the report, with when.
+  static func note(_ line: String) {
+    seen.append(String(format: "%@ at %.2f s", line, Date().timeIntervalSince(KeysReport.launched)))
   }
 
   static func watchAll() {
@@ -171,7 +192,7 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
   }
 
   static func said() -> String {
-    seen.isEmpty ? "touches: none" : "touches: " + seen.suffix(40).joined(separator: "; ")
+    seen.isEmpty ? "touches: none" : "touches: " + seen.suffix(80).joined(separator: "; ")
   }
 
   private func note(_ phase: String, _ touches: Set<UITouch>) {
@@ -3119,10 +3140,20 @@ struct Field: View {
         LabeledContent(title) { field }
       }
     }
-    .onAppear { text = value }
-    .onChange(of: value) { if !focused { text = value } }
-    .onChange(of: answers) { sent = nil; if !focused { text = value } }
+    .onAppear { text = value; report("made") }
+    .onDisappear { report("gone") }
+    .onChange(of: text) { _, now in report("text '\(now)'") }
+    .onChange(of: value) {
+      report("value '\(value)' at answer \(answers), focused \(focused)")
+      if !focused { text = value; report("text set from answer \(answers)") }
+    }
+    .onChange(of: answers) {
+      report("answer \(answers), focused \(focused)")
+      sent = nil
+      if !focused { text = value; report("text set from answer \(answers)") }
+    }
     .onChange(of: focused) { _, now in
+      report(now ? "has the keys" : "let the keys go")
       if !now { commit() }
       // Its words selected once it has the keys: set before, the field dropped the selection.
       else if selectAll, !lines {
@@ -3133,6 +3164,7 @@ struct Field: View {
     .task(id: focus == nil) {
       guard let focus else { return }
       text = value
+      report("text set to take the keys, answer \(answers)")
       selectAll = true
       if lines { focusedLines = true } else { focusedLine = true }
       focus()
@@ -3157,6 +3189,17 @@ struct Field: View {
       .onSubmit(commit)
       .disabled(fixed)
       .accessibilityIdentifier(title)
+  }
+
+  /// For one question, and to go once it is answered: on GitHub's iPadOS 26.5 "Billing" typed into
+  /// a box's new name stops at "Bil" every time. Is the field made, set or focused anew between the
+  /// keys (the app), or not (the test tool)? The Name field's life, in the touches report beside the
+  /// keyboard's own events (`TouchWatch`), which a failed journey attaches.
+  private func report(_ what: String) {
+    #if DEBUG
+    guard title == "Name", TouchesReport.asked else { return }
+    TouchWatch.note("  name field: \(what)")
+    #endif
   }
 
   private func commit() {

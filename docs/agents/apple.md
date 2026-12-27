@@ -660,6 +660,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   and when, the view it hit and the control round it, and the recognisers that fired on it
   (`TouchWatch`, which never takes a touch). A failed journey attaches it (`TouchesOnFailure`), for
   a tap whose action never ran (GitHub's iOS 26.5: "Edit", "Hide sticky notes", a card).
+  For now it also says the Name field's life (made, set from which answer, keys taken, each text)
+  and the keyboard's own events with its height: GitHub's "Billing" stops at "Bil" every time,
+  and the next failure is to tell the app from the test tool. They go once that is answered.
   An end says how often the touch moved: a drag that ends elsewhere after no move never reached the
   app as one (CanvasJourney's drag after the pinches: no pan began on GitHub, 27 moves and a pan
   here). "Hide sticky notes" on GitHub: the tap reached the UISwitch 3 s after its sheet came, its

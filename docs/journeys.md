@@ -6773,3 +6773,13 @@ it stands in are shown as on; Return in a list item starts the next one, twice i
 a blank line; an undo takes back one press. The card reads "Prices, Fast delivery, one, two, Our site",
 its marks gone. The note reads "**Sticky note**". Every key is at least 44 points and in the window,
 at any text size and turned; the table is dimmed (the core here does not size a card with a table).
+
+## J197 A large change
+
+Test: `apps/web/e2e/j197-a-large-change.spec.ts`
+
+1. Import an Excalidraw drawing (J181) that has one image as large as a drawing may have: 8 million
+   characters, some 6 MB of a file. Add a person.
+2. Open the workspace in another browser.
+
+Expected: the other browser has the image, whole, and the person. Nobody is told that the server does not answer.

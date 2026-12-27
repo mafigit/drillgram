@@ -5664,7 +5664,7 @@ An agent (J7) is refused a change while the person views the past.
 
 ## J150 A folder of SysML v2 files imported
 
-Test: `apps/web/e2e/j150-sysml-folder-import.spec.ts`; iPad and iPhone (step 4 and the broken file): `apps/apple/DrillgramUITests/SysmlImportJourney.swift`
+Test: `apps/web/e2e/j150-sysml-folder-import.spec.ts`; iPad and iPhone (the folder, the broken folder and step 4; not the export of step 2, which the app has not yet): `apps/apple/DrillgramUITests/SysmlImportJourney.swift`
 
 1. Open the app. Under File, "Import", "SysML v2", press "Open a folder" and choose the folder
    "garage": `Vehicle.sysml` (a private import of `Ports::*` and the part def "Vehicle" with the
@@ -6130,7 +6130,7 @@ card. Enter on the bar's "Open" opens "Web Shop". No console errors.
 
 ## J175 An import and an undo say what they did
 
-Test: `apps/web/e2e/j175-an-import-and-an-undo-say-what-they-did.spec.ts`
+Test: `apps/web/e2e/j175-an-import-and-an-undo-say-what-they-did.spec.ts`; iPad and iPhone (step 3; the app has no Home and no examples yet): `apps/apple/DrillgramUITests/SysmlImportJourney.swift`
 
 1. On Home, make a workspace from the "Bookshop" example. Press Undo, and Ctrl+Z on the canvas.
    Add a software system; undo.

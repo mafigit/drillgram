@@ -67,6 +67,39 @@ import XCTest
     XCTAssertFalse(card("Elsewhere").exists, "its first page only")
   }
 
+  /// A diagram of draw.io's given where Mermaid was chosen (J182) is read as draw.io, and says so.
+  func testADrawioFileGivenAsMermaidIsReadAsDrawio() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+    try Data(Self.drawio.utf8).write(to: file)
+    app.launchEnvironment["DRILLGRAM_IMPORT_FILE"] = file.path
+    launch()
+    importing("Mermaid")
+    app.buttons["Open a file"].tap()
+    XCTAssertTrue(app.buttons["Import diagram"].waitForEnabled(), "the file in the field")
+    app.buttons["Import diagram"].tap()
+    let report = app.alerts["Imported from draw.io"]
+    XCTAssertTrue(report.waitForExistence(timeout: Journey.patience), "read as draw.io, and said so")
+    report.buttons["Close"].tap()
+    XCTAssertTrue(card("Web App").waitForExistence(timeout: Journey.patience))
+  }
+
+  /// The menu's formats (J162) in the core's order and groups.
+  func testTheMenuOffersTheFormatsInTheirOrder() {
+    launch()
+    app.buttons["More"].tap()
+    let found = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", ["Import", "More"])).firstMatch
+    XCTAssertTrue(found.waitForExistence(timeout: Journey.patience))
+    if found.label == "More" { found.tap() }
+    app.collectionViews.buttons["Import"].tap()
+    let names = ["Mermaid", "D2", "PlantUML", "Docker Compose", "Excalidraw", "draw.io", "XMI", "SysML v2"]
+    let items = names.map { app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", $0)).firstMatch }
+    XCTAssertTrue(items[0].waitForExistence(timeout: Journey.patience))
+    for (one, next) in zip(items, items.dropFirst()) {
+      XCTAssertLessThan(one.frame.minY, next.frame.minY, "\(one.label) before \(next.label)")
+    }
+    XCTAssertTrue(app.staticTexts["From other tools"].exists, "in their groups")
+  }
+
   /// A `.drawio.png` (J182), exported with a copy of its diagram: it comes in as the file it carries.
   func testADrawioPngComesInAsTheFileItCarries() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drawio.png")

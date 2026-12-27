@@ -116,9 +116,38 @@ import Testing
     await #expect(throws: (any Error).self) { try await ImportFiles.text(of: urls[0], drawio: false) }
   }
 
+  @Test func aFolderIsItsSysmlFilesByTheirPathsInTheOrderTheCoreReadsThem() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("garage")
+    for (path, text) in ["Vehicle.sysml": "part def Vehicle;", "cars/SportsCar.sysml": "part def SportsCar :> Vehicle;", "ports/Ports.sysml": "package Ports;", "README.md": "# garage"] {
+      let file = root.appendingPathComponent(path)
+      try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try Data(text.utf8).write(to: file)
+    }
+    guard case .files(let picked) = try await ImportFiles.sysml([root], folder: true) else { Issue.record("files"); return }
+    #expect(picked.map(\.name) == ["garage/Vehicle.sysml", "garage/cars/SportsCar.sysml", "garage/ports/Ports.sysml"], "the README not read")
+  }
+
+  @Test func aFolderThatCannotBeReadInPartIsRefusedNotImportedInPart() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("garage")
+    let shut = root.appendingPathComponent("shut")
+    try FileManager.default.createDirectory(at: shut, withIntermediateDirectories: true)
+    try Data("part def Vehicle;".utf8).write(to: root.appendingPathComponent("Vehicle.sysml"))
+    try Data("part def Engine;".utf8).write(to: shut.appendingPathComponent("Engine.sysml"))
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: shut.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: shut.path) }
+    await #expect(throws: (any Error).self, "a folder that cannot be read whole is said, not read in part") {
+      try await ImportFiles.sysml([root], folder: true)
+    }
+  }
+
+  @Test func onePickedAloneGoesIntoTheFieldWhateverItsName() async throws {
+    let urls = try written([("notes.txt", Data("package A;".utf8))])
+    #expect(try await ImportFiles.sysml(urls, folder: false) == .field("package A;"))
+  }
+
   @Test func severalComeInTheOrderTheCoreReadsThemEachItsOwn() async throws {
     let urls = try written([("Vehicle.sysml", Data("part def Vehicle;".utf8)), ("Ports.sysml", Data("package Ports;".utf8)), ("Ports.sysml", Data("package Other;".utf8))])
-    let picked = try await ImportFiles.texts(of: urls)
+    guard case .files(let picked) = try await ImportFiles.sysml(urls, folder: false) else { Issue.record("files"); return }
     #expect(picked.map(\.name) == ["Ports.sysml", "Ports.sysml", "Vehicle.sysml"])
     #expect(Set(picked.map(\.id)).count == 3, "two of one name from two folders: each its own")
     #expect(picked.last?.text == "part def Vehicle;")

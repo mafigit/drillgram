@@ -160,12 +160,12 @@ test('J60 While the server does not answer the page says that changes wait, unti
   await editor.waitUntilSaved()
   const log = '**/api/workspaces/*/log'
   await page.route(log, (route) => (route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue()))
-  const waits = editor.errors.filter({ hasText: 'The server does not answer. Your changes are kept in this browser' })
+  const waits = editor.errors.filter({ hasText: 'The server does not answer.' })
   await editor.addElement('Software System', 'Billing')
-  await expect(waits).toHaveCount(1)
+  await expect(waits).toContainText('Your change is kept in this browser')
   await page.clock.fastForward(60_000)
   await editor.addElement('Software System', 'Mail')
-  await expect(waits).toHaveCount(1)
+  await expect(waits).toContainText('Your changes are kept in this browser')
 
   await page.unroute(log)
   await page.clock.fastForward(15_000)

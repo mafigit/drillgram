@@ -414,6 +414,23 @@ describe('WorkspaceLog', () => {
     expect(problems).toEqual(['signInEnded', 'online'])
   })
 
+  it('says it when what keeps it from writing is another thing now: an outage, then the sign-in, and the other way round (J138)', async () => {
+    const { log, server, problems } = await open()
+    const away = new TypeError('Failed to fetch')
+    server.failures = [away, away, { signInEnded: true }, { signInEnded: true }, { status: 502 }]
+
+    log.dispatch(add('Shop'), AT)
+    await log.settled()
+    expect(problems).toEqual(['offline', 'signInEnded', 'offline', 'online'])
+
+    // Answered in between: the same thing is said anew.
+    server.failures = [away]
+    log.dispatch(add('Mail'), AT)
+    await log.settled()
+    expect(problems.slice(4)).toEqual(['offline', 'online'])
+    expect(server.entries).toHaveLength(2)
+  })
+
   it('takes the server\'s workspace when somebody else changed it first, and says so', async () => {
     const { log, server, names, problems, outbox } = await open()
     log.dispatch(add('Shop'), AT)

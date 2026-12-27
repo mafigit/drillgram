@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toValue } from 'vue'
 import { ERROR_STAYS, clearErrors, dismissError, showError, useErrors } from '../useErrors'
 
 describe('error cards', () => {
@@ -77,6 +78,22 @@ describe('error cards', () => {
     expect(texts()).toEqual(['Not saved.', 'Problem 4', 'Problem 5', 'Problem 6'])
     close()
     expect(texts()).toEqual(['Problem 4', 'Problem 5', 'Problem 6'])
+  })
+
+  it('say what is so now, where that changes: it is the same card, and said again it is no second one', () => {
+    let waiting = 1
+    const words = () => (waiting > 1 ? 'Your changes wait.' : 'Your change waits.')
+    showError(words, undefined, true)
+    const [card] = errors.value
+    waiting = 2
+    showError('Your changes wait.', undefined, true)
+    expect(errors.value.map(({ id }) => id)).toEqual([card!.id])
+    const close = showError(words, undefined, true)
+    expect(errors.value.map(({ id, text }) => [id, toValue(text)])).toEqual([[card!.id, 'Your changes wait.']])
+    waiting = 1
+    expect(toValue(errors.value[0]!.text)).toBe('Your change waits.')
+    close()
+    expect(errors.value).toEqual([])
   })
 
   it('show at most a few at a time: the oldest makes room', () => {

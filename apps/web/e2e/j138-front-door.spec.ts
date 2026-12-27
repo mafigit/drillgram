@@ -70,3 +70,64 @@ test('J138 A link opens the workspace when the front door signed out, and the ap
 
   expect(consoleErrors.filter((text) => !doorClosed(text))).toEqual([])
 })
+
+test('J138 While changes wait for the sign-in a card says so, with the way to sign in, until they are written', async ({ page, editor, door }) => {
+  const home = new Home(page)
+  const noAnswer = editor.errors.filter({ hasText: 'The server does not answer' })
+  const signedOut = editor.errors.filter({ hasText: 'Your sign-in has run out' })
+  await page.goto(`${door.url}/`)
+  await home.recent.getByRole('link').first().click()
+  await expect(editor.title).toHaveText('Overview')
+
+  // An outage first, which another word follows: the server is back, and the front door signed out meanwhile.
+  door.silence(true)
+  await editor.addElement('Software System', 'Online Shop')
+  await expect(noAnswer).toContainText('Your change is kept in this browser')
+  await editor.addElement('Software System', 'Billing')
+  await expect(noAnswer).toContainText('Your changes are kept in this browser')
+  door.end()
+  door.silence(false)
+  await page.clock.fastForward(15_000)
+  await expect(signedOut).toContainText('your changes are kept in this browser')
+  await expect(noAnswer).toHaveCount(0)
+  // The other way round: an outage while the sign-in is over, and its end.
+  door.silence(true)
+  await page.clock.fastForward(15_000)
+  await expect(noAnswer).toHaveCount(1)
+  await expect(signedOut).toHaveCount(0)
+  door.silence(false)
+  await page.clock.fastForward(15_000)
+  await expect(signedOut).toHaveCount(1)
+  await expect(noAnswer).toHaveCount(0)
+
+  // Nothing else on the page says that the work is not saved.
+  await page.clock.fastForward(60_000)
+  await editor.addElement('Software System', 'Mail')
+  await expect(signedOut).toHaveCount(1)
+  await expect(signedOut.getByRole('button', { name: 'Sign in again' })).toBeVisible()
+
+  // Signed in again in another tab: this one writes what waits by itself, and says no more.
+  const tab = await page.context().newPage()
+  await tab.goto(`${door.url}/`)
+  await expect(new Home(tab).heading).toHaveText('Home')
+  await tab.close()
+  await page.clock.fastForward(15_000)
+  await editor.waitUntilSaved()
+  await expect(editor.errors).toHaveCount(0)
+
+  // Or by the card itself, after another change and long after it came.
+  door.end()
+  const signIns = door.signIns
+  await editor.addElement('Person', 'Customer')
+  await expect(signedOut).toContainText('your change is kept in this browser')
+  await editor.addElement('Person', 'Clerk')
+  await expect(editor.element('Clerk')).toBeVisible()
+  await page.clock.fastForward(60_000)
+  await signedOut.getByRole('button', { name: 'Sign in again' }).click()
+  await expect.poll(() => door.signIns).toBe(signIns + 1)
+  await expect(editor.element('Customer')).toBeVisible()
+  await editor.waitUntilSaved()
+  await expect(editor.errors).toHaveCount(0)
+  await page.reload()
+  for (const name of ['Online Shop', 'Billing', 'Mail', 'Customer', 'Clerk']) await expect(editor.element(name)).toHaveCount(1)
+})

@@ -2090,7 +2090,7 @@ workspace is shown as it is on the server (with "Billing", without "Mail"), and 
 that it was changed somewhere else. The next change works as ever. A change sent again after a
 reload, which the server has already, is taken without a word, and so are the changes that
 waited behind it: each box is there once, and nothing is in the console. While the server does not
-answer, a card says that the changes are kept in this browser; it stays until they are written. With a server, two
+answer, a card says that the change, or the changes, are kept in this browser; it stays until they are written. With a server, two
 browsers that both have the workspace open see each other's changes without a reload (J134).
 
 ## J61 Bring the diagrams of this browser
@@ -2144,7 +2144,7 @@ is worth keeping. The cards, the change log and the place in it survive the relo
 addresses lead to the diagrams: Home (J132). The app asks nothing of `/api`. Offline everything is there
 and can be changed. A change made in a tab that has not seen what another one did is not kept,
 as between two browsers of a server (J60); the next change works as ever. Without room a card says
-that the browser could not write the last change and that it is tried again; it stays, through further
+that the browser could not write the last change, or changes, and that it is tried again; it stays, through further
 changes too, until that is no longer so. All stays on screen and is there after the reload, and it is
 saved, with nothing pressed, once there is room. The imprint
 ("Imprint / Impressum") names who runs the site, the privacy policy says in English and in
@@ -5077,12 +5077,19 @@ a proxy in front (Envoy with SSO, oauth2-proxy). Its sign-in runs out on its own
    page again.
 4. It runs out again. Go Home by the top bar. Press "Sign in again".
 
+Also: with the workspace open the server does not answer; add "Online Shop" and "Billing". It answers again,
+but the sign-in ran out meanwhile; the same once more. A minute later add "Mail"; then sign in in another tab. It runs out
+again: add "Customer" and "Clerk", and a minute later press "Sign in again" on the card.
+
 Expected: a page of the app is asked of the site first, its copy in the browser only answers when
 there is no network: the link passes the front door, which signs in again, and the workspace opens
 (never "The server does not answer", which only a load past the copy, Ctrl+Shift+R, mended). A
 request of the app that the front door sends to its sign-in is a sign-in that ran out, not a server
 that does not answer: in the editor a card says "Your sign-in has run out" and that the change is
-kept in this browser; loading the page signs in again and writes it, "Online Shop" is there. Home
+kept in this browser; loading the page signs in again and writes it, "Online Shop" is there. The card
+stays, through further changes too, until they are written, and "Sign in again" on it loads the page.
+There is one card at a time, for what keeps the changes from being written now: the server, then the
+sign-in, or the other way round. Signed in again in another tab, the page writes them by itself and the card goes. Home
 says "Your sign-in has run out" with "Sign in again", which loads the page through the front door:
 Home lists the workspaces again.
 

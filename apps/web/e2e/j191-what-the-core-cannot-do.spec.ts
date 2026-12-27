@@ -257,7 +257,7 @@ test.describe('where the core refuses what the model takes', () => {
     await editor.addElement('Software System', 'Online Shop')
     await editor.waitUntilSaved()
     await page.route('**/api/workspaces/*/log', (route) => (route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue()))
-    const waits = editor.errors.filter({ hasText: 'The server does not answer. Your changes are kept in this browser' })
+    const waits = editor.errors.filter({ hasText: 'The server does not answer. Your change is kept in this browser' })
     await editor.addElement('Person', 'Customer')
     await expect(waits).toHaveCount(1)
     await editor.rename('Online Shop', 'Refuse it').catch(() => {})

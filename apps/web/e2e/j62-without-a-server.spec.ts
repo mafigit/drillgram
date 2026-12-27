@@ -93,9 +93,9 @@ test('J62 When the browser has no room left the app says so, keeps what is on sc
   await editor.waitUntilSaved()
 
   await room.useUp()
-  const notSaved = editor.errors.filter({ hasText: 'This browser could not write your last change to its storage. It is tried again.' })
+  const notSaved = editor.errors.filter({ hasText: 'This browser could not write your last' })
   await editor.addElement('Software System', 'Online Shop')
-  await expect(notSaved).toHaveCount(1)
+  await expect(notSaved).toContainText('your last change to its storage. It is tried again.')
   await expect(editor.element('Customer')).toBeVisible()
   await expect(editor.element('Online Shop')).toBeVisible()
 
@@ -109,7 +109,7 @@ test('J62 When the browser has no room left the app says so, keeps what is on sc
   // and for as long as it is so.
   await page.clock.fastForward(60_000)
   await editor.rename('Customer', 'Reader')
-  await expect(notSaved).toHaveCount(1)
+  await expect(notSaved).toContainText('your last changes to its storage. They are tried again.')
 
   // Room again: the page saves by itself, with nothing pressed, and says no more that it could not. It
   // tries at most 15 s apart.

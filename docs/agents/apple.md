@@ -293,6 +293,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   To among the lifelines, its kind and, where the lifeline it goes to has some, an operation, in the
   core's words, its text, and "At" on a timed diagram (`session_editor`'s `interaction`,
   `read_diagram`'s interaction, `add_message`, `edit_message`, `move_message`, `delete_message`).
+  Under them its fragments ("alt [paid] [else]"), each with "Edit fragment alt" for its guards (not
+  on a ref) and "Delete fragment alt"; "Add fragment…" asks its operator with the core's help and
+  what it asks: operands each a guard and its messages ("Add operand"), or for a ref the
+  interaction, picked or a name only (`add_fragment`, `edit_fragment`, `delete_fragment`).
 - Comments (the web's J17): "Comment" in the bar, then a tap where it goes, on a card or beside it
   (`CanvasView.placingComment`, a tap of the scroll view beside the diagram too); the form asks
   the name with the first comment only and keeps it (`DrillgramCommentName`, forgotten with

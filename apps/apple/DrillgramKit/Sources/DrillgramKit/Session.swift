@@ -537,9 +537,25 @@ public actor Session {
       public let operation: String?
       public let at: Double?
     }
+    /// A combined fragment (J107): its operator, its operands each a guard and the messages in it;
+    /// a `ref` names an interaction in its text, `no_interaction` the core's words where none is so.
+    public struct Fragment: Decodable, Sendable, Equatable, Identifiable {
+      public struct Operand: Decodable, Sendable, Equatable {
+        public let guard_: String?
+        public let messageIds: [String]
+        enum CodingKeys: String, CodingKey { case guard_ = "guard", messageIds = "message_ids" }
+      }
+      public let id: String
+      public let `operator`: String
+      public let operands: [Operand]
+      public let text: String?
+      public let noInteraction: String?
+      enum CodingKeys: String, CodingKey { case id, `operator`, operands, text, noInteraction = "no_interaction" }
+    }
     public let id: String
     public let lifelines: [String]
     public let messages: [Message]
+    public let fragments: [Fragment]
   }
 
   public func interaction() throws -> Interaction? {

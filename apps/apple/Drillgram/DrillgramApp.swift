@@ -308,7 +308,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || messageAsk != nil || commentDraft != nil || threadShown != nil || commentsShown || addingSequence != nil || editingSysmlView != nil || historyShown || restoring || importing != nil || importReport != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || messageAsk != nil || fragmentAsk != nil || commentDraft != nil || threadShown != nil || commentsShown || addingSequence != nil || editingSysmlView != nil || historyShown || restoring || importing != nil || importReport != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -389,6 +389,8 @@ struct WorkspaceScreen: View {
   @State private var sequence: SequenceShown?
   /// A message being added, or one changed, in its form.
   @State private var messageAsk: MessageAsk?
+  /// A fragment being added (none), or one whose guards change, in its form.
+  @State private var fragmentAsk: FragmentAsk?
   /// The added view whose new title is asked.
   @State private var renamingView: String?
   @State private var viewTitle = ""
@@ -561,6 +563,22 @@ struct WorkspaceScreen: View {
               change("edit_message", given, words: true)
             } else {
               change("add_message", given, words: true)
+            }
+          }
+        }
+      }
+      // The web's "Add fragment" and a fragment's guards (J107).
+      .sheet(item: $fragmentAsk) { asked in
+        if let sequence {
+          if let fragment = asked.fragment {
+            GuardsForm(fragment: fragment) { guards in
+              fragmentAsk = nil
+              if let guards { change("edit_fragment", ["fragment_id": fragment.id, "guards": guards], words: true) }
+            }
+          } else {
+            FragmentForm(shown: sequence) { given in
+              fragmentAsk = nil
+              if let given { change("add_fragment", given, words: true) }
             }
           }
         }
@@ -908,6 +926,9 @@ struct WorkspaceScreen: View {
         case .edit(let message): messageAsk = MessageAsk(message: message)
         case .move(let message, let position): change("move_message", ["message_id": message.id, "position": position], words: true)
         case .delete(let message): change("delete_message", ["message_id": message.id], words: true)
+        case .addFragment: fragmentAsk = FragmentAsk(fragment: nil)
+        case .editFragment(let fragment): fragmentAsk = FragmentAsk(fragment: fragment)
+        case .deleteFragment(let fragment): change("delete_fragment", ["fragment_id": fragment.id], words: true)
         }
       }
       .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
@@ -3275,7 +3296,10 @@ struct MessageAsk: Identifiable {
 /// The panel of a sequence diagram (the web's InteractionPanel.vue, J107): its messages in their
 /// order, each in the web's words with its buttons, and "Add message…" under them.
 struct SequencePanel: View {
-  enum Asked { case add, edit(Session.Interaction.Message), move(Session.Interaction.Message, Int), delete(Session.Interaction.Message) }
+  enum Asked {
+    case add, edit(Session.Interaction.Message), move(Session.Interaction.Message, Int), delete(Session.Interaction.Message)
+    case addFragment, editFragment(Session.Interaction.Fragment), deleteFragment(Session.Interaction.Fragment)
+  }
   let shown: SequenceShown
   let names: [String: String]
   let compact: Bool
@@ -3338,6 +3362,38 @@ struct SequencePanel: View {
             .buttonStyle(.bordered)
             .accessibilityIdentifier("Add message\u{2026}")
         }
+        if !shown.interaction.fragments.isEmpty {
+          Text("Fragments").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+          ForEach(shown.interaction.fragments) { fragment in
+            HStack(spacing: 2) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(FragmentForm.said(fragment)).font(.system(.body, design: .monospaced))
+                if let why = fragment.noInteraction { Text(why).font(.caption).foregroundStyle(.secondary) }
+              }
+              .frame(maxWidth: .infinity, alignment: .leading)
+              if changing {
+                let name = FragmentForm.name(fragment)
+                Group {
+                  // Guards on every fragment but a ref, as on the web.
+                  if fragment.operator != "ref" {
+                    Button("Edit fragment \(name)", systemImage: "pencil") { asked(.editFragment(fragment)) }
+                      .accessibilityIdentifier("Edit fragment \(name)")
+                  }
+                  Button("Delete fragment \(name)", systemImage: "trash") { asked(.deleteFragment(fragment)) }
+                    .accessibilityIdentifier("Delete fragment \(name)")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .frame(minWidth: 32, minHeight: 32)
+              }
+            }
+          }
+        }
+        if changing, !shown.interaction.messages.isEmpty {
+          Button("Add fragment\u{2026}", systemImage: "square.dashed") { asked(.addFragment) }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("Add fragment\u{2026}")
+        }
       }
     }
     .padding(12)
@@ -3346,6 +3402,152 @@ struct SequencePanel: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("Sequence")
     .padding(12)
+  }
+}
+
+/// A fragment to add (none), or one whose guards change.
+struct FragmentAsk: Identifiable {
+  let id = UUID()
+  let fragment: Session.Interaction.Fragment?
+}
+
+/// "Add fragment" (the web's InteractionPanel.vue, J107): its operator with the core's help, and what
+/// that asks: operands, each a guard and its messages ("Add operand" for one more), or for a ref
+/// the interaction it refers to, picked or a name only.
+struct FragmentForm: View {
+  let shown: SequenceShown
+  /// The tool's arguments, or none: cancelled.
+  let done: ([String: Any]?) -> Void
+  struct Operand { var guard_ = ""; var messages: Set<String> = [] }
+  @State private var operatorPicked: String
+  @State private var operands = [Operand()]
+  @State private var interaction = ""
+  @State private var refersTo = ""
+
+  init(shown: SequenceShown, done: @escaping ([String: Any]?) -> Void) {
+    self.shown = shown
+    self.done = done
+    _operatorPicked = State(initialValue: shown.panel.operators.first?.operator ?? "alt")
+  }
+
+  /// A fragment by its name, as the web's list names it: its operator, a ref with what it names.
+  static func name(_ fragment: Session.Interaction.Fragment) -> String {
+    fragment.operator == "ref" ? "ref \(fragment.text ?? "")" : fragment.operator
+  }
+
+  /// Its name and its guards: "alt [paid] [else]".
+  static func said(_ fragment: Session.Interaction.Fragment) -> String {
+    let guards = fragment.operands.map { operand in operand.guard_.map { $0.isEmpty ? "[ ]" : "[\($0)]" } ?? "[ ]" }
+    return ([name(fragment)] + guards).joined(separator: " ")
+  }
+
+  private var asked: Session.InteractionPanel.Operator? { shown.panel.operators.first { $0.operator == operatorPicked } }
+  private var ready: Bool {
+    asked?.asks == "interaction" ? !refersTo.trimmingCharacters(in: .whitespaces).isEmpty : operands.contains { !$0.messages.isEmpty }
+  }
+
+  private func add() {
+    guard ready, let asked else { return }
+    if asked.asks == "interaction" {
+      var given: [String: Any] = ["operator": operatorPicked, "text": refersTo.trimmingCharacters(in: .whitespaces)]
+      if !interaction.isEmpty { given["interaction_id"] = interaction }
+      done(given)
+    } else {
+      let ordered = shown.interaction.messages.map(\.id)
+      done(["operator": operatorPicked, "operands": operands.map { operand -> [String: Any] in
+        var one: [String: Any] = ["message_ids": ordered.filter(operand.messages.contains)]
+        let said = operand.guard_.trimmingCharacters(in: .whitespaces)
+        if !said.isEmpty { one["guard"] = said }
+        return one
+      }])
+    }
+  }
+
+  var body: some View {
+    let messages = shown.interaction.messages
+    NavigationStack {
+      Form {
+        Section {
+          Picker("Operator", selection: $operatorPicked) {
+            ForEach(shown.panel.operators, id: \.self) { Text($0.operator).tag($0.operator) }
+          }
+        } footer: {
+          if let help = asked?.help { Text(help) }
+        }
+        if asked?.asks == "interaction" {
+          Section {
+            Picker("Interaction", selection: $interaction) {
+              Text("A name only").tag("")
+              ForEach(shown.panel.interactions, id: \.self) { Text($0.name).tag($0.id) }
+            }
+            TextField("Refers to", text: $refersTo, prompt: Text("The interaction it refers to"))
+              .accessibilityIdentifier("Refers to")
+          }
+        } else {
+          ForEach(operands.indices, id: \.self) { at in
+            Section {
+              TextField("Guard \(at + 1)", text: $operands[at].guard_, prompt: Text("Guard: paid"))
+                .accessibilityIdentifier("Guard \(at + 1)")
+              ForEach(messages) { message in
+                // A message in another operand is taken there.
+                let elsewhere = operands.indices.contains { $0 != at && operands[$0].messages.contains(message.id) }
+                Toggle("\(message.number). \(message.text)", isOn: Binding(
+                  get: { operands[at].messages.contains(message.id) },
+                  set: { on in if on { operands[at].messages.insert(message.id) } else { operands[at].messages.remove(message.id) } }))
+                  .disabled(elsewhere)
+                  .accessibilityIdentifier("operand \(at + 1): \(message.number). \(message.text)")
+              }
+            } header: {
+              Text("Messages of operand \(at + 1)")
+            }
+          }
+          if asked?.asks == "operands" {
+            Button("Add operand", systemImage: "plus") { operands.append(Operand()) }
+          }
+        }
+      }
+      .navigationTitle("Add fragment")
+      .navigationBarTitleDisplayMode(.inline)
+      // A ref picked fills what it refers to with the interaction's name; one operand asked drops the rest.
+      .onChange(of: interaction) { _, id in if let named = shown.panel.interactions.first(where: { $0.id == id }) { refersTo = named.name } }
+      .onChange(of: operatorPicked) { if asked?.asks == "operand", operands.count > 1 { operands = [operands[0]] } }
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) { Button("Add fragment", action: add).disabled(!ready) }
+      }
+    }
+    .presentationDetents([.large])
+  }
+}
+
+/// A fragment's guards changed (the web's "Edit fragment"), one a operand.
+struct GuardsForm: View {
+  let fragment: Session.Interaction.Fragment
+  let done: ([String]?) -> Void
+  @State private var guards: [String]
+
+  init(fragment: Session.Interaction.Fragment, done: @escaping ([String]?) -> Void) {
+    self.fragment = fragment
+    self.done = done
+    _guards = State(initialValue: fragment.operands.map { $0.guard_ ?? "" })
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        ForEach(guards.indices, id: \.self) { at in
+          TextField("Guard \(at + 1)", text: $guards[at], prompt: Text("Guard"))
+            .accessibilityIdentifier("Guard \(at + 1)")
+        }
+      }
+      .navigationTitle("Edit fragment \(FragmentForm.name(fragment))")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) { Button("Save fragment") { done(guards.map { $0.trimmingCharacters(in: .whitespaces) }) } }
+      }
+    }
+    .presentationDetents([.medium])
   }
 }
 

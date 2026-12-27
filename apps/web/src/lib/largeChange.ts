@@ -43,6 +43,9 @@ export const TAKEN_BACK = 'This server does not take a change as large as this o
 export const TAKEN_BACK_WITH_MORE =
   'This server does not take a change as large as this one. It was taken back, and with it what you did since that needs it; the rest is kept. With smaller images it may be taken.'
 
+/** Said to a guest of a shared session (J19), before the changes that went are named. */
+export const NOT_TAKEN_THERE = 'The workspace of the one who shares does not take a change as large as this one. With smaller images it may be taken.'
+
 /** What a log says of a change that weighs too much, for a card; none for its other problems. */
 export function saidOfWeight(problem: Problem): string | undefined {
   if (problem === 'tooLarge') return TOO_LARGE

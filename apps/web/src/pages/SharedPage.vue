@@ -16,7 +16,7 @@ import { showError } from '../composables/useErrors'
 import { openSharedStore } from '../composables/useWorkspaceStore'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { CoreNotLoaded } from '../lib/core'
-import { TOO_LARGE } from '../lib/largeChange'
+import { NOT_TAKEN_THERE, TOO_LARGE } from '../lib/largeChange'
 import type { Problem } from '../lib/workspaceLog'
 
 // A workspace somebody else shares, opened by its link (J19): first who you are, then the
@@ -77,6 +77,7 @@ function said(problem: Problem) {
   // None: the log has them all, only the answer was lost.
   if (lost.length === 0) return
   if (problem === 'conflict') listed(`Somebody else changed the workspace meanwhile. It is shown as it is now; ${ofYours(lost)} not kept:`, lost)
+  else if (problem === 'takenBack' || problem === 'takenBackWithMore') listed(`${NOT_TAKEN_THERE} ${ofYours(lost)} taken back:`, lost)
   else if (problem === 'readOnly') listed(`Only the one who shares the workspace can do that. ${ofYours(lost)} taken back:`, lost)
 }
 

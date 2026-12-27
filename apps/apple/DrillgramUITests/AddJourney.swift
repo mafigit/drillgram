@@ -23,7 +23,9 @@ import XCTest
 
   /// A button of the bar: on the phone a sheet pulled up lies over it, and is pulled down first.
   func press(_ id: String) {
-    let button = app.buttons[id]
+    // By its identifier: on the phone the sheet's "Undo in the sheet" is labelled "Undo" too.
+    let byId = app.buttons.matching(identifier: id)
+    let button = byId.count > 0 ? byId.firstMatch : app.buttons[id]
     if !button.isHittable, let sheet = [app.navigationBars["Box"], app.navigationBars["Line"]].first(where: \.exists) {
       sheet.swipeDown()
       // Once the sheet has come to rest below it.

@@ -135,7 +135,7 @@ import XCTest
     XCTAssertEqual(saved.entries.count, 1, "the box added")
     // A change after it is added to the file without asking, as an opened file's.
     // The bar's: on the phone the box's sheet has an Undo of its own.
-    press(app.navigationBars.buttons["Undo"])
+    press(app.navigationBars.buttons.matching(identifier: "Undo").firstMatch)
     XCTAssertTrue(card("Box").waitForNonExistence(timeout: Journey.patience))
     XCTAssertEqual(entries(of: file, 2).entries.count, 2)
     XCTAssertFalse(kept.exists)

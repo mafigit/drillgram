@@ -2081,13 +2081,16 @@ Also: add "Online Shop"; add "Billing", and "Mail" while "Billing" is on its way
 so that the server gets "Billing" only after the reloaded page read the log, and then both
 from that page; add "Payments" and reload.
 
-Also: the server does not answer; add "Billing", a minute later "Mail". Then it answers again.
+Also: the server does not answer; add "Billing", a minute later "Mail". Then it answers again. Also: it does
+not answer one browser, which adds "Mail" and "Customer" while the other adds "Billing"; then it does. The
+same once more, with a reload in between.
 
 Expected: the second browser shows the two cards without the connection, and can redo it: the
 change log and the place in it came along. The first browser has the connection after its
 reload. A change made in a browser that has not seen what another one did is not kept: the
 workspace is shown as it is on the server (with "Billing", without "Mail"), and a card says
-that it was changed somewhere else. The next change works as ever. A change sent again after a
+that it was changed somewhere else and names each change that was not kept, after a reload too; it stays until
+it is closed. The next change works as ever. A change sent again after a
 reload, which the server has already, is taken without a word, and so are the changes that
 waited behind it: each box is there once, and nothing is in the console. While the server does not
 answer, a card says that the change, or the changes, are kept in this browser; it stays until they are written. With a server, two
@@ -4992,8 +4995,8 @@ selection marked twice. A viewer's selection is shown too: selecting changes not
 is no change of the workspace: no entry in the log, nothing to undo, no tool of an agent.
 
 Of two changes made at the same moment both stay, once each, in both browsers and on the server,
-and nobody is told of a conflict. Ben's change as a viewer goes from his diagram, a card says it
-was taken back, and nothing waits to be written any more. "Billing" shows to Ada as soon as she is
+and nobody is told of a conflict. Ben's change as a viewer goes from his diagram, a card names it and says
+that it was taken back, and nothing waits to be written any more. "Billing" shows to Ada as soon as she is
 in the room again, without a reload and without another change of anybody. Ben's editor is the one of his
 new role as soon as he is, with no tools to change anything and then with them. Taken out, he is shown
 out to Home as soon as his browser is at the door of the room, and told that he is no member any more.

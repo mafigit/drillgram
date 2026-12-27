@@ -266,7 +266,7 @@ test('J134 A change of somebody who may only look by now is taken back and said 
   let failed = 0
   await ben.page.route(`**/api/workspaces/${workspace}/log*`, (route) => (route.request().method() === 'GET' && failed++ === 0 ? route.abort() : route.continue()))
   await ben.editor.addElement('Software System', 'Mail')
-  await expect(ben.editor.errors.filter({ hasText: 'Your change was taken back' })).toBeVisible()
+  await expect(ben.editor.errors.filter({ hasText: '1 of your changes was taken back' })).toContainText('Mail')
   expect(failed).toBeGreaterThan(1)
   await expect(ben.editor.element('Mail')).toHaveCount(0)
   await expect(ben.editor.element('Web Shop')).toBeVisible()

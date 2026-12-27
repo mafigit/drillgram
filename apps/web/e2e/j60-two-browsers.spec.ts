@@ -40,6 +40,7 @@ test('J60 A change made on a workspace that has moved on elsewhere is not kept, 
   // shown as it is on the server, and a card says what happened.
   await editor.addElement('Software System', 'Mail')
   await expect(editor.errors).toContainText('This workspace was changed somewhere else')
+  await expect(editor.errors).toContainText('1 of your changes was not kept')
   await expect(editor.element('Billing')).toBeVisible()
   await expect(editor.element('Mail')).toHaveCount(0)
 
@@ -51,6 +52,43 @@ test('J60 A change made on a workspace that has moved on elsewhere is not kept, 
   await expect(other.editor.element('Billing')).toBeVisible()
   // The refused request is in the browser's console; nothing else is.
   expect(consoleErrors.filter((text) => !text.includes('409'))).toEqual([])
+})
+
+test('J60 Each of several changes that were not kept is named on a card, which stays until it is closed, after a reload too', async ({ page, editor, account, browserOf, server }) => {
+  if (server) await page.routeWebSocket(/\/api\/workspaces\/[^/]+\/live$/, () => {})
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  const other = await browserOf(account)
+  await other.editor.open()
+  await expect(other.editor.element('Online Shop')).toBeVisible()
+
+  const log = '**/api/workspaces/*/log'
+  for (const [theirs, after] of [['Billing', 'the connection'], ['Till', 'a reload']] as const) {
+    // Without a way to the server two changes are made here, and one elsewhere.
+    await page.route(log, (route) => (route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue()))
+    await editor.addElement('Software System', 'Mail')
+    await editor.addElement('Person', 'Customer')
+    await expect(editor.element('Customer')).toBeVisible()
+    await other.editor.addElement('Software System', theirs)
+    await other.editor.waitUntilSaved()
+    await page.unroute(log)
+    if (after === 'a reload') await page.reload()
+    else await page.clock.fastForward(15_000)
+
+    const card = editor.errors.filter({ hasText: 'This workspace was changed somewhere else' })
+    await expect(card).toContainText('2 of your changes were not kept')
+    await expect(card).toContainText('Mail')
+    await expect(card).toContainText('Customer')
+    await expect(editor.element(theirs)).toBeVisible()
+    await expect(editor.element('Mail')).toHaveCount(0)
+    // It can be read, and the changes made again: neither the next one nor time takes the card away.
+    await editor.addElement('Person', `Reader of ${theirs}`)
+    await editor.waitUntilSaved()
+    await page.clock.fastForward(60_000)
+    await card.getByRole('button', { name: 'Close' }).click()
+    await expect(editor.errors).toHaveCount(0)
+  }
 })
 
 test('J60 A change whose answer was lost in a reload is sent again, taken without a word and kept once', async ({ editor, page, consoleErrors }) => {

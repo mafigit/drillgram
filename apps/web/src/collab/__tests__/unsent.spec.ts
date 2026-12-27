@@ -3,7 +3,7 @@ import { ROOT_VIEW_ID } from '@drillgram/model'
 import type { History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 import { WorkspaceLog } from '../../lib/workspaceLog'
 import type { LogProblem, LogServer, ServerEntry } from '../../lib/workspaceLog'
-import { Unsent } from '../unsent'
+import { GuestUnsent as Unsent } from '../unsent'
 
 // What a guest did that the one who shares does not have yet (J19): on the page while it is open, and
 // passed on when the same person joins again. The rules of a log that has moved on are WorkspaceLog's.

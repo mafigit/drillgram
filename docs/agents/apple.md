@@ -658,8 +658,14 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   or 27.2 (Xcode 27.3) either way, so only GitHub's next run tells whether it mends it there.
   It did not: held so too, ⌘K came as a bare "k" now and then. A key is pressed once
   (`press(_:holding:in:until:)`); no journey presses it again until it works
-  ([verification](verification.md), "Flaky tests"): a lost one fails with the keys report attached,
-  and its cause is still to be found.
+  ([verification](verification.md), "Flaky tests"): a lost one fails with the keys report attached.
+  On GitHub's Macs the first modified press of a launch came without its modifier and the later
+  ones with it: the Apple run of 6160be4c (⌘K in ReadThroughJourney, ⇧→ in MoveJourney, its first
+  long after the launch), and a probe there (probe/keys, 2026-12-27: the bare app in 4 of its 5
+  launches, read from the times, Drillgram in 1 of 2; the first launch of each job lost none, which
+  nothing explains yet). So before each launch's first modified key the modifier is pressed and let
+  go alone (`typeKey(_:holding:)`, the launch marked by `JourneyApp`), once. This Mac never lost
+  one: GitHub's run is the proof.
 - Every journey launches with `-DrillgramTouchesReport` (a debug build alone reads it): an element,
   "touches report", says each touch that reached a window, its phases (began, ended, CANCELLED)
   and when, the view it hit and the control round it, and the recognisers that fired on it

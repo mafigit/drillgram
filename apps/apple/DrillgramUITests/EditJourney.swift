@@ -146,9 +146,9 @@ import XCTest
     retype(nameField, "Reader")
     XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
     card("Reader").tap()
-    app.typeKey("z", modifierFlags: .command)
+    app.typeKey("z", holding: .command)
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
-    app.typeKey("z", modifierFlags: [.command, .shift])
+    app.typeKey("z", holding: [.command, .shift])
     XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
   }
 

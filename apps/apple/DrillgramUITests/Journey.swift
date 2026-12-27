@@ -83,9 +83,22 @@ extension XCUIElement {
   /// A key pressed while the modifier is held down as a key of its own, as a person holds Shift or
   /// Command: on GitHub's Macs (Xcode 26.6, iPadOS 26.5) a modifier given only with the key
   /// (`typeKey(_:modifierFlags:)`) reached the app without it, ⌘K as a plain "k".
+  ///
+  /// The first modified key of a launch is preceded by the modifier pressed and let go alone
+  /// (`JourneyApp` marks each launch). On GitHub's Macs the first modified press of a launch came
+  /// without its modifier, the later ones with it: in the Apple run of 6160be4c ⌘K in
+  /// ReadThroughJourney and ⇧→ in MoveJourney (its first, long after the launch), each at the canvas
+  /// bare; in the probe (probe/keys, 2026-12-27) the bare app in 4 of its 5 launches (read from the
+  /// times, not from a mark on the press) and Drillgram in 1 of 2 (without the journeys' reports).
+  /// The first launch of each of the probe's two jobs lost none, which nothing explains yet. This Mac
+  /// never showed it, so only GitHub's run proves the mend.
   func typeKey(_ key: String, holding modifier: KeyModifierFlags) {
     // XCTest runs the block at once, on this thread: it is never sent anywhere.
     nonisolated(unsafe) let element = self
+    if let app = self as? JourneyApp, !app.modifierPressed {
+      app.modifierPressed = true
+      XCUIElement.perform(withKeyModifiers: modifier) {}
+    }
     XCUIElement.perform(withKeyModifiers: modifier) { @Sendable in
       MainActor.assumeIsolated { element.typeKey(key, modifierFlags: []) }
     }
@@ -102,11 +115,22 @@ extension XCUIApplication {
   /// file at the end of another is forgotten.
   static func journey(moving: Bool = false, dark: Bool = false) -> XCUIApplication {
     _ = TouchesOnFailure.watching
-    let app = XCUIApplication()
+    let app = JourneyApp()
     app.launchArguments += ["-DrillgramForgetKept", "-DrillgramTouchesReport"]
     if !moving { app.launchArguments += ["-DrillgramStill"] }
     if dark { app.launchArguments += ["-DrillgramAppearance", "dark"] }
     return app
+  }
+}
+
+/// The app as a journey launches it: each launch, a relaunch in the middle of a journey too, has
+/// had no modifier pressed yet (`typeKey(_:holding:)`).
+final class JourneyApp: XCUIApplication {
+  var modifierPressed = false
+
+  override func launch() {
+    modifierPressed = false
+    super.launch()
   }
 }
 

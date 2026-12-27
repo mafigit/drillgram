@@ -5655,7 +5655,7 @@ An agent (J7) is refused a change while the person views the past.
 
 ## J150 A folder of SysML v2 files imported
 
-Test: `apps/web/e2e/j150-sysml-folder-import.spec.ts`
+Test: `apps/web/e2e/j150-sysml-folder-import.spec.ts`; iPad and iPhone (step 4 and the broken file): `apps/apple/DrillgramUITests/SysmlImportJourney.swift`
 
 1. Open the app. Under File, "Import", "SysML v2", press "Open a folder" and choose the folder
    "garage": `Vehicle.sysml` (a private import of `Ports::*` and the part def "Vehicle" with the

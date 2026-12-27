@@ -78,6 +78,37 @@ import Testing
     #expect(report.contains("Engine"), "said: \(report)")
   }
 
+  /// A model's files (J150), our own: the port def and the part def a file names are in others.
+  static let garage = [
+    (name: "Vehicle.sysml", text: "private import Ports::*;\npart def Vehicle {\n    attribute mass : Real;\n    port fuel : FuelPort;\n}\n"),
+    (name: "SportsCar.sysml", text: "part def SportsCar :> Vehicle;\n"),
+    (name: "Ports.sysml", text: "package Ports {\n    port def FuelPort;\n}\n"),
+  ]
+
+  @Test func filesComeInAsOneModel() async throws {
+    let session = try await opened()
+    let imported = try await session.importSysml(files: Self.garage)
+    let objects = imported.shown.workspace.model.objects
+    #expect(Set(objects.map(\.name)).isSuperset(of: ["Vehicle", "SportsCar", "Ports", "FuelPort"]), "\(objects.map(\.name))")
+    let id = { (name: String) in objects.first { $0.name == name }?.id }
+    let specializes = imported.shown.workspace.model.connections.contains { $0.from == id("SportsCar") && $0.to == id("Vehicle") }
+    #expect(specializes, "a name of one file found in another")
+    #expect(imported.shown.place.length == 1, "one change")
+    let back = try await session.undo()
+    #expect(back.shown.workspace.model.objects.isEmpty, "one undo takes it back")
+  }
+
+  @Test func aFileThatDoesNotReadIsNamedWithItsLine() async throws {
+    let session = try await opened()
+    do {
+      _ = try await session.importSysml(files: [(name: "Car.sysml", text: "part def Car;\n"), (name: "Engine.sysml", text: "part def Engine {\n    part piston : ;\n}\n")])
+      Issue.record("refused")
+    } catch CoreError.refused(let words) {
+      #expect(words.hasPrefix("Engine.sysml, line 2, column 19:"), "said: \(words)")
+    }
+    #expect(try await session.shown().place.length == 0)
+  }
+
   @Test func whatDoesNotReadIsRefusedWithItsLine() async throws {
     let session = try await opened()
     do {

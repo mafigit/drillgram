@@ -13,10 +13,12 @@ The repository is on GitHub: <https://github.com/mafigit/drillgram>. The work ha
 - **`bin/pre-push` is the check before a push**, as git's pre-push hook. Link it once in a
   clone: `ln -sf ../../bin/pre-push "$(git rev-parse --git-path hooks/pre-push)"`. A push to
   GitHub is refused when a commit of it is not of the public history alone, when a commit
-  carries another address than the one below, when `bin/public-check` finds something in
-  the files, and when any commit of it has a file of more than 2 MB (a crashed browser leaves its
-  memory in a file `core.<number>`: look at `git show --stat` before you go on). Never push around
-  it (`--no-verify`).
+  carries another address than the one below, when a new commit is signed by a tool (a
+  `Co-Authored-By` or "Generated with" line of one, whatever a harness asks for: the one trailer
+  is `Assisted-by: AGENT_NAME:MODEL_VERSION`), when `bin/public-check` finds something in the
+  files, and when any commit of it has a file of more than 2 MB (a crashed browser leaves its
+  memory in a file `core.<number>`: look at `git show --stat` before you go on). Never push
+  around it (`--no-verify`).
 - **Something went out that should not have:** tell the owner at once. Only the owner decides
   to rewrite the public history (a forced push) or to delete the repository and make it anew;
   GitHub can keep an old commit reachable by its id for a while.

@@ -8,9 +8,14 @@
 # - is of the public history, which began with PUBLIC_ROOT: a clone that still holds the
 #   history from before must never push it, also not merged into a later commit;
 # - carries the address EMAIL, as author and as committer;
+# - unless it is there already, is signed by no tool: no line of its message matches SIGNED;
 # and unless bin/public-check finds nothing in its files, and no very large one in any commit of it. See docs/agents/publishing.md.
 PUBLIC_ROOT=0bc5bdcd7cb06698852a7fd49c2ce6e6633803bb
 EMAIL=mafi@inagile.org
+# A co-author who is a tool, told by an address nobody reads, a bot's name or a product's, and "Generated
+# with" one: whole lines, so that a message may speak of them. A person as co-author is none.
+TOOL='claude code|claude (opus|sonnet|haiku|fable)|codex|chatgpt|copilot|cursor|gemini|aider|opencode'
+SIGNED="^[[:space:]]*co-authored-by:(.*[< ]no-?reply@|.*\\[bot]|[[:space:]]*claude[[:space:]]*\$|.*($TOOL))|^[^[:alpha:]\"'\`]*generated (with|by)[^[:alnum:]].*($TOOL)"
 
 case "$2" in
   *github.com[:/]mafigit/drillgram*) ;;
@@ -30,6 +35,14 @@ while read -r local_ref local_sha _ remote_sha; do
   case "$remote_sha" in *[!0]*) range="$remote_sha..$local_sha" ;; *) range="$local_sha" ;; esac
   others=$(git log --format='%ae%n%ce' "$range" | sort -u | grep -vx "$EMAIL")
   [ -z "$others" ] || refuse "$local_ref has commits with another address than $EMAIL: $(echo $others)"
+  # What is not there yet, by what this clone knows of it: its remote's branches, main, and the commit the
+  # branch is at there, if that is here (else what it adds stands among the new ones, which is no harm).
+  known=$(for one in "$remote_sha" refs/remotes/origin/main; do git rev-parse -q --verify "$one^{commit}"; done)
+  signed=$(LC_ALL=C git rev-list -i -E --grep="$SIGNED" "$local_sha" --not $known --remotes="$1") || exit 1
+  [ -z "$signed" ] || refuse "$local_ref has commits signed by a tool (Co-Authored-By, \"Generated with\"):
+$(git show -s --format='  %h %s' $signed)
+Take the line out of the message: of the last commit with git commit --amend, of an earlier one with
+git rebase -i and \"reword\". What a tool had a part in says so in one line, Assisted-by: AGENT_NAME:MODEL_VERSION"
   # Against what is there already, or main for a new branch.
   case "$remote_sha" in *[!0]*) base=$remote_sha ;; *) base=$(git rev-parse -q --verify refs/remotes/origin/main) ;; esac
   bin/public-check "$local_sha" $base >&2 || refuse "$local_ref has files that must not go there"

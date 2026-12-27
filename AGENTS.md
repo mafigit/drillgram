@@ -22,6 +22,7 @@ task touches.
 | Core | [docs/agents/core.md](docs/agents/core.md) | `packages/core`: the workspace in Rust, checked against `packages/model` on a recorded corpus and random logs; the model decides |
 | User journeys | [docs/journeys.md](docs/journeys.md) | J1 to J197 (J103 unused), each with an e2e test; journey test first |
 | Workflow | [docs/agents/workflow.md](docs/agents/workflow.md) | Issue is the spec, PR lists tests, leave issues still in design alone; every diagram feature is an MCP tool too |
+| Cleaning up | [docs/agents/cleaning-up.md](docs/agents/cleaning-up.md) | Once GitHub's run is green: your worktrees, branches, builds, images and other leftovers go; what is not yours is asked about |
 | Stack | [docs/agents/stack.md](docs/agents/stack.md) | Vue 3 + Vite + TS, pnpm workspace, tools via mise |
 | Server | [docs/agents/server.md](docs/agents/server.md) | Go + Fiber + PostgreSQL in `apps/server`: tests through HTTP on a real database, migrations never changed, the log's entries are not read |
 | Tutorials | [docs/agents/tutorials.md](docs/agents/tutorials.md) | Courses in our own words and our own example, never copied; lesson shape, 120-word steps, loose checks; text lint and `bin/overlap-check` before content merges |

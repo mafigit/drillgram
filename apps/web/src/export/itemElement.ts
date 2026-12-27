@@ -1,6 +1,7 @@
-import { FILL_COLOUR_HEX, LINE_COLOUR_HEX } from '@drillgram/model'
+import { FILL_COLOUR_HEX } from '@drillgram/model'
 import type { ElementKind } from '@drillgram/model'
-import { COLOURS } from './palette'
+import { THEMES } from './palette'
+import type { Theme } from './palette'
 import type { Arrowhead, DisplayItem, Look, Paint, Room } from '../scene/display'
 import { MONO, SANS } from '../scene/text'
 
@@ -54,11 +55,11 @@ const n = svgNumber
 /** An opacity to a thousandth: a hundredth is two or three of the 255 shades, and grounds and shadows lie over each other. */
 const share = (value: number) => String(Math.round(value * 1000) / 1000)
 
-/** A colour of the display list in the light theme. */
-export function lightColour(paint: Paint): string {
+/** A colour of the display list in a theme. A card's paper is the same in both. */
+export function colourIn(theme: Theme, paint: Paint): string {
   if (paint === 'none') return 'none'
-  if ('token' in paint) return COLOURS[paint.token]
-  if ('line' in paint) return LINE_COLOUR_HEX[paint.line]
+  if ('token' in paint) return THEMES[theme].tokens[paint.token]
+  if ('line' in paint) return THEMES[theme].lines[paint.line]
   if ('fill' in paint) return FILL_COLOUR_HEX[paint.fill]
   return paint.colour
 }

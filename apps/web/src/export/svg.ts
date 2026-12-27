@@ -1,13 +1,14 @@
 import type { ElementKind } from '@drillgram/model'
-import { elementOf, lightColour, markerOf, svgNumber } from './itemElement'
+import { colourIn, elementOf, markerOf, svgNumber } from './itemElement'
 import type { Pen, SvgElement } from './itemElement'
+import type { Theme } from './palette'
 import { displayListOf } from '../scene/drawing'
 import type { Arrowhead, DisplayItem, DisplayList, Measure } from '../scene/display'
 import { MONO, SANS, truncate, wrap } from '../scene/text'
 
 // The diagram as an SVG file of its own (#113): one reader of the display list (scene/drawing.ts),
-// which says how a view is drawn; this writes it as SVG, in the light theme, so that any program
-// can open it (no HTML inside, no links to the app).
+// which says how a view is drawn; this writes it as SVG, in the light theme unless asked for the dark
+// one, so that any program can open it (no HTML inside, no links to the app).
 
 import type { Scene } from '../scene/scene'
 export type { Scene, SceneCard, SceneConnector, SceneGroup } from '../scene/scene'
@@ -22,6 +23,8 @@ export interface SvgOptions {
   fonts?: readonly EmbeddedFace[]
   /** The pictures of the icons, as `data:` URLs, by name. An icon without one is left out. */
   icons?: ReadonlyMap<string, string>
+  /** The theme it is drawn in: the light one without. */
+  theme?: Theme
 }
 
 /** A face of a font the drawing carries: its family's name, its weight, its `unicode-range` and its file. */
@@ -44,8 +47,8 @@ function markerId(end: Arrowhead): string {
   return 'arrow'
 }
 
-/** The export's pen: the light theme, and the pictures of the icons inside the file. */
-const penOf = (icons?: ReadonlyMap<string, string>): Pen => ({ colour: lightColour, marker: markerId, icon: (name) => icons?.get(name) ?? '' })
+/** The export's pen: the colours of a theme, and the pictures of the icons inside the file. */
+const penOf = (icons?: ReadonlyMap<string, string>, theme: Theme = 'light'): Pen => ({ colour: (paint) => colourIn(theme, paint), marker: markerId, icon: (name) => icons?.get(name) ?? '' })
 
 /** The elements that close themselves: they hold nothing. */
 const EMPTY = new Set(['rect', 'circle', 'line', 'path', 'image', 'polyline'])
@@ -58,18 +61,18 @@ function written({ tag, attributes, title, text, markup, children }: SvgElement)
 }
 
 /** One item of a display list, and what it holds, as SVG. */
-function itemSvg(item: DisplayItem, icons: ReadonlyMap<string, string> | undefined): string {
-  const element = elementOf(item, penOf(icons))
+function itemSvg(item: DisplayItem, icons: ReadonlyMap<string, string> | undefined, theme?: Theme): string {
+  const element = elementOf(item, penOf(icons, theme))
   return element ? written(element) : ''
 }
 
-const marker = (end: Arrowhead, id?: string) => written(markerOf(end, penOf(), id))
+const marker = (end: Arrowhead, theme?: Theme, id?: string) => written(markerOf(end, penOf(undefined, theme), id))
 
 /**
  * A display list as a standalone SVG document. Its letters are as wide as they were measured: Chromium on
  * Linux else fits each to whole pixels.
  */
-export function svgOf(list: DisplayList, options: Pick<SvgOptions, 'fonts' | 'icons'>): string {
+export function svgOf(list: DisplayList, options: Pick<SvgOptions, 'fonts' | 'icons' | 'theme'>): string {
   const faces = (options.fonts ?? []).map(
     (face) => `@font-face{font-family:'${face.name}';font-style:normal;font-weight:${face.weight};src:url(${face.url}) format('woff2');unicode-range:${face.range}}`,
   )
@@ -78,8 +81,8 @@ export function svgOf(list: DisplayList, options: Pick<SvgOptions, 'fonts' | 'ic
     `<svg xmlns="http://www.w3.org/2000/svg" width="${list.width}" height="${list.height}" viewBox="0 0 ${list.width} ${list.height}" role="img" text-rendering="geometricPrecision">`,
     `<title>${escapeXml(list.title)}</title>`,
     list.credits.length > 0 ? `<metadata>${list.credits.map(escapeXml).join('\n')}</metadata>` : '',
-    `<defs>${font}${list.arrowheads.map((end) => marker(end)).join('')}</defs>`,
-    ...list.items.map((item) => itemSvg(item, options.icons)),
+    `<defs>${font}${list.arrowheads.map((end) => marker(end, options.theme)).join('')}</defs>`,
+    ...list.items.map((item) => itemSvg(item, options.icons, options.theme)),
     '</svg>',
   ].join('\n')
 }
@@ -114,7 +117,7 @@ function kindIcon(kind: ElementKind, x: number, y: number, size: number, colour:
 
 /** The closed arrow as a marker of this id. */
 function arrow(id: string, colour: string): string {
-  return marker({ head: 'closed', paint: { colour } }, id)
+  return marker({ head: 'closed', paint: { colour } }, undefined, id)
 }
 
 export { text as svgText, kindIcon, svgNumber, arrow as svgArrow }

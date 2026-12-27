@@ -1865,6 +1865,10 @@ Project started 2026-11-03.
   (`FullScreenButton.vue`) where the browser lets a page do that. In a page, `embed.js` turns `<div data-drillgram="<file>">` into an iframe of the
   viewer. The npm package `drillgram-viewer` (`packages/viewer`, released by itself after a green CI on main, with a `viewer-v` tag) carries the
   build and a CLI that copies it into a site. Not yet: only part of a workspace, comments.
+- Drillgram's own diagram (J198, 2026-12-27): `docs/diagram` holds its C4 context, containers and components, the
+  README shows them in the theme of its reader, and each picture opens that view in the viewer on GitHub Pages. How to
+  change it: [operations](operations.md), "The diagram of Drillgram". The app's export stays light: the dark theme is
+  only asked for by `pnpm diagram`.
 - LLM export (J135, 2026-12-11): "Export", then "LLM", in the app and the viewer alike, saves the
   whole workspace as Markdown named after it (`workspaceAsMarkdown` in `@drillgram/model`, from the
   viewer's `DiagramFile`): boxes nested by parent with kind, id, description, tags; relationships;

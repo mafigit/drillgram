@@ -36,6 +36,13 @@ path = [
 SPDX-FileCopyrightText = "2026 Maximilian Fischer"
 SPDX-License-Identifier = "Apache-2.0"
 
+# Drillgram's own diagram as pictures, written by `pnpm diagram`: ours, with the faces of Geist and
+# Geist Mono their texts are drawn in inside each file, as in every SVG the app exports.
+[[annotations]]
+path = "docs/diagram/*.svg"
+SPDX-FileCopyrightText = ["2026 Maximilian Fischer", "2024 The Geist Project Authors (https://github.com/vercel/geist-font)"]
+SPDX-License-Identifier = "Apache-2.0 AND OFL-1.1"
+
 # What we change in a package we install (pnpm's patchedDependencies): the lines of it are the
 # package's, under its licence.
 [[annotations]]

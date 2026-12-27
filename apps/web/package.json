@@ -19,6 +19,7 @@
     "build:cloudflare": "VITE_AGENT_RELAY=1 pnpm run build:browser",
     "dev:viewer": "pnpm --filter tidy-layout build:engine && VITE_VIEWER=1 vite",
     "build:viewer": "pnpm --filter tidy-layout build:engine && VITE_VIEWER=1 vite build --outDir dist-viewer",
+    "diagram": "pnpm --filter tidy-layout build:engine && pnpm --filter @drillgram/core build:core && node scripts/own-diagram.mjs",
     "typecheck": "vue-tsc --build",
     "generate-pwa-assets": "pwa-assets-generator"
   },

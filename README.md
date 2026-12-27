@@ -8,6 +8,48 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 
 ![The Web Shop of the example, opened: its parts inside the frame, its neighbours outside](docs/preview.png)
 
+## Drillgram, drawn in Drillgram
+
+This is Drillgram's own architecture as a [C4](https://c4model.com) diagram. Press a picture to
+open that diagram in the viewer, where a box opens into its parts.
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/view-1"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/context-dark.svg"><img src="docs/diagram/context-light.svg" alt="System context: a Product Engineer draws with Drillgram, a Diagram Reader looks at embedded diagrams, and an AI Agent edits over MCP. Drillgram uses an Identity Provider, Miro, and STUN and TURN."></picture></a>
+
+<details>
+<summary>Inside Drillgram: its containers</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-Drillgram"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/containers-dark.svg"><img src="docs/diagram/containers-light.svg" alt="Containers of Drillgram: the Web App keeps workspaces on the Server, which has a Database, or in Browser Storage. An Edge Worker relays for the build without a server. The Apple App edits files, and the Viewer shows exported diagrams."></picture></a>
+
+<details>
+<summary>Inside the Web App: its components</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-WebApp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/web-app-dark.svg"><img src="docs/diagram/web-app-light.svg" alt="Components of the Web App: Pages open the Editor, which draws on the Canvas, changes the Workspace Store and uses the Diagram Model, the Layout Engine and the Agent Tools. The store applies changes with the Core, saves them with the API Client and passes them on through Collaboration."></picture></a>
+
+</details>
+
+<details>
+<summary>Inside the Server: its components</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-Server"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/server-dark.svg"><img src="docs/diagram/server-light.svg" alt="Components of the Server: the HTTP API asks Sign-In who is there, has icons checked by the Icon Check, and reads and writes through the Store. Rooms connect browsers, and the Agent Relay passes on the calls of an agent."></picture></a>
+
+</details>
+
+<details>
+<summary>Inside the Edge Worker: its components</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-EdgeWorker"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/edge-worker-dark.svg"><img src="docs/diagram/edge-worker-light.svg" alt="Components of the Edge Worker: the Router hands tabs and tool calls to an Agent Session, which answers with the MCP Endpoint, and browsers to a Signal Room."></picture></a>
+
+</details>
+
+<details>
+<summary>Inside the Apple App: its components</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-AppleApp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/apple-app-dark.svg"><img src="docs/diagram/apple-app-light.svg" alt="Components of the Apple App: Screens show the view on the Tiled Canvas, send changes to the Session and keep them with the File Keeper. Both ask the Native Core."></picture></a>
+
+</details>
+
+</details>
+
 ## What it does
 
 - **Home**: the workspaces you opened last, your favourites (a star on any of them), all of them

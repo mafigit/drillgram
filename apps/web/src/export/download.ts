@@ -7,6 +7,7 @@ import { facesUsed } from './fonts'
 import { PAGE_FACES, measurer } from './measurer'
 import { svgOf as listSvg } from './svg'
 import type { EmbeddedFace } from './svg'
+import type { Theme } from './palette'
 import { otherFormats } from '../lib/formatsArriving'
 import { writeSysmlInBackground } from '../lib/sysmlImport'
 import type { Scene } from './svg'
@@ -87,12 +88,12 @@ async function embeddedFaces(list: ReturnType<typeof displayListOf>): Promise<Em
   return faces.filter((face) => face !== undefined)
 }
 
-/** The open diagram as an SVG document that stands on its own, with the faces of the fonts its texts use. */
-export async function svgOf(scene: Scene): Promise<string> {
+/** The open diagram as an SVG document that stands on its own, with the faces of the fonts its texts use; `theme`: the light one without. */
+export async function svgOf(scene: Scene, theme?: Theme): Promise<string> {
   // Every character the scene holds (its keys too, which are Latin): the faces it needs load first.
   const [measure, icons] = await Promise.all([measurer(JSON.stringify(scene)), iconPictures(scene)])
   const list = displayListOf(scene, { measure, icons: new Set(icons.keys()) })
-  return listSvg(list, { fonts: await embeddedFaces(list), icons })
+  return listSvg(list, { fonts: await embeddedFaces(list), icons, theme })
 }
 
 /** The largest picture every browser can draw: Safari stops at 16.7 million pixels. */

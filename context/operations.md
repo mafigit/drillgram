@@ -30,6 +30,7 @@ pnpm --filter @drillgram/web exec playwright install   # browsers, once
 | `bin/public-check` | Fails when a file names an address of a private network, a local host or a Docker daemon's open port. First step of `bin/ci-check`. |
 | `bin/pre-push` | The check before a push to GitHub, as git's pre-push hook: only the public history, only the address of the repository, nothing `bin/public-check` refuses. Link it once in a clone; see `docs/agents/publishing.md`. |
 | `bin/docker-build` | `docker build` that says nothing unless it fails; then the whole build log, and a hint when the Docker host's disk is full. The checks build with it. |
+| `pnpm diagram [<exported file>]` | Writes `docs/diagram`, the diagram of Drillgram the README shows, from the one file there that is edited. See "The diagram of Drillgram" below. |
 | `pnpm licences` | The licence gate alone: npm packages, the engine's crates and the server's Go modules against `deploy/licences/licences.allow.json`, and whether the texts of the crates in our programs are those of what is linked (see `docs/agents/licences.md`). |
 | `pnpm licences:crates` | Writes those texts anew, after a crate or Rust itself was taken in another version. Needs cargo. |
 | `deploy/licences/reuse` | `reuse lint` alone: every file against `REUSE.toml`. Needs Docker. |
@@ -214,6 +215,43 @@ do without the core in Rust, nor with another canvas (#119; both could up to 0.1
   `packages/viewer`; npm sets up trusted publishing only for a package it has), then on
   npmjs.com, the package's settings, "Trusted publisher": GitHub, `mafigit/drillgram`, `viewer.yml`,
   no environment, "Allowed actions" left unticked (staged publishing only).
+
+## The diagram of Drillgram
+
+The README shows Drillgram's own architecture, drawn in Drillgram; the same diagram is interactive on
+https://mafigit.github.io/drillgram/ (J198). All of it comes from one file, `docs/diagram/drillgram.drillgram.json`.
+
+To change it:
+
+1. In the app: "Import workspace", choose that file, edit, "Export workspace".
+2. `pnpm diagram <the exported file>`. It keeps of the export what the diagram is now, not its history nor
+   who made it, and writes everything in `docs/diagram` anew: that file, `viewer.json` and the pictures.
+   Without a file it writes them from the one that is there. Commit all of it.
+3. A diagram that is new, gone or has other boxes: change the README too, its pictures, links and the words
+   for who does not see them (`alt`). The unit tests (`ownDiagram.spec.ts`) say what is missing.
+
+`pnpm diagram` builds the layout engine and the core first, which reads the export's log, so it needs cargo, and
+Playwright's Chromium (`pnpm --filter @drillgram/web exec playwright install chromium`). On a machine that cannot
+run that, in the image of the journeys, after `pnpm install`, `pnpm --filter tidy-layout build:engine` and
+`pnpm --filter @drillgram/core build:core`:
+
+```sh
+docker run --rm --init --ipc=host --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD:/w" -w /w/apps/web mcr.microsoft.com/playwright:v1.65.2-noble node scripts/own-diagram.mjs
+```
+
+One file gives the same pictures, byte for byte, in that image and on a Mac.
+
+The tests compare what holds on every machine: the boxes and their places, all words, which boxes a line joins,
+the two themes. They do not see a label that lies on another line or on a frame's edge: look at
+the pictures. Nor that the app draws or lays lines otherwise since: run `pnpm diagram` after such a change to have
+them as the app draws now. They are 90 to 110 KB each, most of it the fonts inside.
+
+`.github/workflows/pages.yml` publishes the site on a push to `main` that changes the diagram, `deploy/pages` or what
+the viewer is built from, and by "Run workflow". It does not wait for CI. Once, by hand: Settings, Pages, "Source: GitHub
+Actions". Until then the job `build` is green, `deploy` fails with "Ensure GitHub Pages has been enabled", and
+the links of the README lead to a page that is not there. To see the site before: `pnpm --filter @drillgram/web build:viewer`,
+`node deploy/pages/site.mjs <folder>`, and any static server on that folder.
 
 ## Without a server
 

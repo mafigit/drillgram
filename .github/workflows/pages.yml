@@ -1,0 +1,69 @@
+name: Diagram on GitHub Pages
+
+# Drillgram's own C4 diagram (docs/diagram, J198) in the viewer, on GitHub Pages:
+# https://mafigit.github.io/drillgram/, where the pictures of the README lead. deploy/pages/site.mjs
+# puts the site together: the viewer's build, the diagram and a front page that opens it.
+#
+# Pages is switched on once, by hand: Settings, Pages, "Source: GitHub Actions". Until then `build`
+# is green and `deploy` fails, saying "Ensure GitHub Pages has been enabled"; nothing is online.
+# See context/operations.md, "The diagram of Drillgram".
+on:
+  push:
+    branches: [main]
+    # The diagram, the site, and what the viewer is built from (VIEWER_PATHS in viewer.yml).
+    paths:
+      - .github/workflows/pages.yml
+      - deploy/pages/**
+      - docs/diagram/viewer.json
+      - LICENSE
+      - NOTICE
+      - apps/web/**
+      - packages/model/**
+      - packages/layout
+      - pnpm-lock.yaml
+      - '!apps/web/e2e/**'
+      - '!**/__tests__/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, none stopped half-way: of several that wait, the newest goes.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'mafigit/drillgram'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true # the layout engine, built into the viewer
+      - uses: jdx/mise-action@924e7c586e33d7d4bae9c14e26c5d22e2beb6e78 # v5.3.0
+        with:
+          install_args: node pnpm rust
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @drillgram/web build:viewer
+      - run: node deploy/pages/site.mjs site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    # "Run workflow" can be pressed on any branch: only main goes online.
+    if: github.repository == 'mafigit/drillgram' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # to publish the site
+      id-token: write # what Pages checks this workflow by
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

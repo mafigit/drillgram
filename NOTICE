@@ -49,6 +49,10 @@ Parts of this repository and of the app built from it are under other terms:
   in every build, with their licence (OFL.txt there, and in THIRD-PARTY-NOTICES.txt): Copyright
   2024 The Geist Project Authors, SIL Open Font License 1.1.
 
+- docs/diagram/*.svg, the pictures of Drillgram's own diagram in the README: each carries the faces of
+  Geist and Geist Mono its texts are drawn in: Copyright 2024 The Geist Project Authors, SIL Open Font
+  License 1.1 (LICENSES/OFL-1.1.txt).
+
 - .agents/skills/impeccable, .claude/skills/impeccable, .claude/agents/impeccable-*.md and
   .opencode (the Impeccable design skill for coding agents, https://github.com/pbakaus/impeccable):
   Copyright 2025 Paul Bakaus, Apache License 2.0. Its ios.md and android.md references are

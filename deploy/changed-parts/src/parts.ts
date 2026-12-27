@@ -30,6 +30,8 @@ interface Rule {
   files: RegExp
   unit: boolean
   projects: readonly Project[]
+  /** The journeys that see it, where few do: they run in every project, as one that changed. */
+  specs?: readonly string[]
 }
 
 const UNIT = { unit: true, projects: [] }
@@ -40,9 +42,13 @@ export const UNCALLED = ['import', 'keeping', 'ocl', 'room', 'sysml_text', 'tuto
 
 /** The first rule that names a file holds. */
 const RULES: readonly Rule[] = [
+  // Drillgram's own diagram: the unit tests hold its files against each other, and J198 opens its site.
+  { files: /^(docs\/diagram|deploy\/pages)\//, unit: true, projects: [], specs: ['j198-drillgrams-own-diagram.spec.ts'] },
+  // It shows that diagram, and the unit tests hold its pictures, their words and their links against it.
+  { files: /^README\.md$/, ...UNIT },
   // What no test reads. Its licence and private addresses are checked for every change.
   { files: /^(docs|context)\//, ...NOTHING },
-  { files: /^(README|AGENTS|CLAUDE)\.md$|^NOTICE$|^REUSE\.toml$/, ...NOTHING },
+  { files: /^(AGENTS|CLAUDE)\.md$|^NOTICE$|^REUSE\.toml$/, ...NOTHING },
   // What a unit test reads of the Apple apps: their colours and their wrapper's lock file.
   { files: /^apps\/apple\/(core\/Cargo\.lock|DrillgramKit\/(Sources\/DrillgramKit\/(Palette|Theme)|Tests\/DrillgramKitTests\/PainterTests)\.swift)$/, ...UNIT },
   // Checked elsewhere: on a Mac (apps/apple/bin/check), and by GitHub's own jobs.
@@ -90,9 +96,10 @@ export function planFor(files: readonly string[], isThere: (file: string) => boo
       if (isThere(file)) specs.add(journey[1])
       continue
     }
-    const rule = RULES.find((rule) => rule.files.test(file)) ?? EVERYTHING
+    const rule: Omit<Rule, 'files'> = RULES.find((rule) => rule.files.test(file)) ?? EVERYTHING
     unit ||= rule.unit
     for (const project of rule.projects) projects.add(project)
+    for (const spec of rule.specs ?? []) specs.add(spec)
   }
   return { unit, projects: PROJECTS.filter((project) => projects.has(project) && !ON_GITHUB.includes(project)), specs: [...specs].sort() }
 }

@@ -12,6 +12,7 @@
     "test:others": "pnpm -r --filter '!@drillgram/core' test",
     "test:e2e": "pnpm --filter @drillgram/web test:e2e",
     "test:e2e:ui": "pnpm --filter @drillgram/web test:e2e:ui",
+    "diagram": "pnpm --filter @drillgram/web diagram",
     "typecheck": "pnpm -r typecheck",
     "licences": "pnpm --filter @drillgram/licences check",
     "licences:crates": "pnpm --filter @drillgram/licences crates",

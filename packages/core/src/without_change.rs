@@ -10,7 +10,10 @@ use crate::event::Applied;
 use crate::history::{History, MAX_LOG};
 use crate::model::Workspace;
 use crate::quick::HashSet;
+use crate::weight::number_text;
 
+// Written with few adapters of iterators and one way to put an id together: each of those is made
+// anew for its place, and this is in the build a page loads at once.
 type Ids = HashSet<String>;
 
 /// Where a state of the history with the change is in the one without it.
@@ -38,15 +41,17 @@ pub fn without_change(
     refused: &Value,
     later: &[Value],
 ) -> Applied<(Vec<Value>, bool)> {
-    let mark = |at| Mark {
-        at,
-        lost: Rc::default(),
-    };
     let mut both = Both {
-        all: before.clone(),
-        left: before.clone(),
-        marks: (0..=before.log().len()).map(mark).collect(),
+        all: copy(before),
+        left: copy(before),
+        marks: Vec::new(),
     };
+    for at in 0..=before.log().len() {
+        both.marks.push(Mark {
+            at,
+            lost: Rc::default(),
+        });
+    }
     if type_of(refused) == Some("change") {
         both.change(refused, false)?;
     } else {
@@ -96,7 +101,7 @@ impl Both {
         if !self.all.replay_one(entry)? {
             // It does nothing any more (somebody else's change came before it), or this version
             // cannot read it: it goes on as it is, if it does nothing without the other either.
-            return Ok(may && !self.left.clone().replay_one(entry)?);
+            return Ok(may && !copy(&self.left).replay_one(entry)?);
         }
         let mark = self.marks[cursor].clone();
         let there = ids_now(&self.all);
@@ -116,12 +121,14 @@ impl Both {
             }
             self.left = left;
         }
-        let mut lost = if stays {
-            missing(&mark.lost, &made)
-        } else {
-            mark.lost.iter().cloned().chain(made).collect()
-        };
-        lost.retain(|id| there.contains(id));
+        // What it made is the same thing in both where it stays, and is only here where it goes.
+        let lost = those(&there, &|id| {
+            if made.contains(id) {
+                !stays
+            } else {
+                mark.lost.contains(id)
+            }
+        });
         let kept = if joined(entry, &self.all) {
             cursor - 1
         } else {
@@ -144,7 +151,7 @@ impl Both {
         if names(&entry["event"], &others(lost, &had)) {
             return Ok(None);
         }
-        let mut tried = self.left.clone();
+        let mut tried = copy(&self.left);
         // A label that would only now go into the change that drew its line is no step of its own any
         // more: undone on its own, it would still be there.
         let stays = tried.replay_one(entry)?
@@ -167,7 +174,7 @@ impl Both {
     fn said(&mut self, entry: &Value) -> Applied<bool> {
         let elsewhere = type_of(entry) == Some("comment")
             && names(&entry["event"]["card"]["object"], &self.others());
-        let mut there = self.left.clone();
+        let mut there = copy(&self.left);
         let (here, stays) = (self.all.replay_one(entry)?, there.replay_one(entry)?);
         if elsewhere || (here && !stays) {
             return Ok(false);
@@ -175,6 +182,11 @@ impl Both {
         self.left = there;
         Ok(true)
     }
+}
+
+#[inline(never)]
+fn copy(history: &History) -> History {
+    history.clone()
 }
 
 fn type_of(value: &Value) -> Option<&str> {
@@ -202,53 +214,65 @@ const INSIDE: &str = "inside-";
 /// word.
 fn ids_of(ws: &Workspace) -> Ids {
     let mut ids = Ids::default();
-    let objects = ws.model.objects.iter().map(|o| format!("object {}", o.id));
-    ids.extend(objects);
-    let connections = ws.model.connections.iter();
-    ids.extend(connections.map(|c| format!("connection {}", c.id)));
-    for view in &ws.views {
+    let mut put = |words: &[&str]| put(&mut ids, words);
+    for object in ws.model.objects.iter() {
+        put(&["object", &object.id]);
+    }
+    for connection in ws.model.connections.iter() {
+        put(&["connection", &connection.id]);
+    }
+    for view in ws.views.iter() {
         // The view inside a box is there once it was opened, always under the same id.
         if !view.id.starts_with(INSIDE) {
-            ids.insert(format!("view {}", view.id));
+            put(&["view", &view.id]);
         }
         for group in view.groups.iter().flat_map(|groups| groups.iter()) {
-            ids.insert(format!("group {} {}", view.id, group.id));
+            put(&["group", &view.id, &group.id]);
         }
         for step in view.flow.iter().flat_map(|flow| &flow.steps) {
-            ids.insert(format!("step {} {}", view.id, step.id));
+            put(&["step", &view.id, &step.id]);
         }
     }
     for group in ws.tags.iter().flatten() {
-        ids.insert(format!("tags {}", group.id));
-        ids.extend(group.tags.iter().map(|tag| format!("tag {}", tag.id)));
+        put(&["tags", &group.id]);
+        for tag in &group.tags {
+            put(&["tag", &tag.id]);
+        }
     }
     for decision in ws.decisions.iter().flatten() {
-        ids.insert(format!("decision {}", decision.number));
-    }
-    for (id, interaction) in ws.interactions.iter().flatten() {
-        ids.insert(format!("interaction {id}"));
-        within(interaction, &format!("part {id}"), &mut ids);
+        put(&["decision", &decision.number.to_string()]);
     }
     for source in ws.sysml_sources.iter().flatten() {
-        ids.insert(format!(
-            "source {}",
-            source["id"].as_str().unwrap_or_default()
-        ));
+        put(&["source", source["id"].as_str().unwrap_or_default()]);
+    }
+    for (id, interaction) in ws.interactions.iter().flatten() {
+        put(&["interaction", id]);
+        within(interaction, id, &mut put);
     }
     ids
 }
 
+#[inline(never)]
+fn put(ids: &mut Ids, words: &[&str]) {
+    let mut id = String::new();
+    for word in words {
+        if !id.is_empty() {
+            id.push(' ');
+        }
+        id.push_str(word);
+    }
+    ids.insert(id);
+}
+
 /// The ids of the messages and fragments of an interaction, and of what a timing diagram says of it.
-fn within(value: &Value, under: &str, ids: &mut Ids) {
+fn within(value: &Value, under: &str, put: &mut dyn FnMut(&[&str])) {
     match value {
-        Value::Array(all) => all.iter().for_each(|one| within(one, under, ids)),
+        Value::Array(all) => all.iter().for_each(|one| within(one, under, put)),
         Value::Object(fields) => {
             for (key, one) in fields {
                 match one {
-                    Value::String(id) if key == "id" => {
-                        ids.insert(format!("{under} {id}"));
-                    }
-                    _ => within(one, under, ids),
+                    Value::String(id) if key == "id" => put(&["part", under, id]),
+                    _ => within(one, under, put),
                 }
             }
         }
@@ -257,17 +281,37 @@ fn within(value: &Value, under: &str, ids: &mut Ids) {
 }
 
 fn missing(from: &Ids, there: &Ids) -> Ids {
-    from.difference(there).cloned().collect()
+    those(from, &|id| !there.contains(id))
+}
+
+fn those(from: &Ids, which: &dyn Fn(&String) -> bool) -> Ids {
+    let mut found = Ids::default();
+    for id in from {
+        if which(id) {
+            found.insert(id.clone());
+        }
+    }
+    found
 }
 
 /// The ids, as a change writes them, that are there and stand for something else than was meant.
 fn others(lost: &Ids, there: &Ids) -> Ids {
     let mut found = Ids::default();
-    for id in lost.intersection(there) {
-        let last = id.rsplit(' ').next().unwrap_or_default();
+    for id in lost {
+        if !there.contains(id) {
+            continue;
+        }
+        let mut last = id.as_str();
+        for (at, byte) in id.bytes().enumerate() {
+            if byte == b' ' {
+                last = &id[at + 1..];
+            }
+        }
         found.insert(last.to_owned());
         if id.starts_with("object ") {
-            found.insert(format!("{INSIDE}{last}"));
+            let mut inside = INSIDE.to_owned();
+            inside.push_str(last);
+            found.insert(inside);
         }
     }
     found
@@ -286,7 +330,7 @@ fn names(value: &Value, ids: &Ids) -> bool {
     }
     match value {
         Value::String(text) => in_text(text),
-        Value::Number(number) => ids.contains(&crate::js::stringify(&json!(number))),
+        Value::Number(number) => ids.contains(&number_text(number)),
         Value::Array(all) => all.iter().any(|one| names(one, ids)),
         Value::Object(fields) => {
             let mut fields = fields.iter();

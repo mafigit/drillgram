@@ -435,7 +435,7 @@ impl Log {
             waiting,
             limits,
         } = opening;
-        let limits = limits.unwrap_or_default();
+        let limits = Limits::read(limits.as_ref());
         let mut log = Log {
             who,
             head: 0,
@@ -1365,7 +1365,7 @@ struct Opening {
     /// What the outbox held; none: nothing waited.
     waiting: Option<Waiting>,
     /// What changes and requests are held to, where a test is to do with less.
-    limits: Option<Limits>,
+    limits: Option<Value>,
 }
 
 /// What an input gave, as JSON: `{outputs, writing, looking}` and why a change was not made.

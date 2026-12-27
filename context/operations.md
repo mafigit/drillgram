@@ -68,6 +68,10 @@ throws it away.
   out", keeps unwritten changes in the browser, and loading the page signs in again. Up to
   2026-12-11 the copy answered every page, the proxy saw none of them, and the app said "The
   server does not answer" until Ctrl+Shift+R.
+- A proxy in front must take a request of 16 MiB at `/api/workspaces/<id>/log` (J197): one change
+  can carry a drawing's images. nginx takes 1 MB unless told (`client_max_body_size 16m;`). One
+  that takes less refuses the change, and the app takes it back and says so; the changes after it
+  are kept.
 - A new database password after the first start does not change the one the database has: the
   volume keeps it.
 - The image runs as a user who owns nothing and has no shell. Its health check is the program

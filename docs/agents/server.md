@@ -66,6 +66,16 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   `folderServer.ts` in the web app): a change is a scenario in `internal/api/testdata/log.json`
   first, which the web app's tests play on both. So are the marks of Home (J132, opened and
   starred: `home.json`).
+- **A request carries 4 MB at most, an append to a log 16 MiB** (`bodyLimit` and `appendLimit` in
+  `internal/api/api.go`, J197). The app makes no change over 16,000,000 bytes and sends no more
+  than that together (`LARGEST_CHANGE`, [core.md](core.md) "The log of a workspace"): the largest
+  image a drawing may hold twice over. The server reads a body only when a handler asks for it
+  (`StreamRequestBody`): the log's asks for up to 16 MiB once it knows that who sends it may write
+  there, every other goes through `body` (or `c.Body()`) and `smallBody`. A route that is to take
+  more says so with `largeBody` after it has checked who asks, and is registered before
+  `smallBody`. Over the limit the answer is 413 in words, which the app takes for "too large" and
+  not for "not well". The browser's database and a folder have no such limit: nothing goes over a
+  wire there, and a log that holds a larger change from before must open and be copied.
 - **For somebody who is no member, a workspace is not there** (404, not 403): no member of the
   workspace nor of its space (J133), and a space for anybody who is no member of it. An admin of
   the server manages users, not other people's workspaces or spaces.

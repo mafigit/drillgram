@@ -367,7 +367,7 @@ func (s *server) appendLog(c fiber.Ctx) error {
 		After   *int64            `json:"after"`
 		Entries []json.RawMessage `json:"entries"`
 	}
-	if err := body(c, &sent); err != nil {
+	if err := largeBody(c, appendLimit, &sent); err != nil {
 		return err
 	}
 	if sent.After == nil || *sent.After < 0 {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -61,9 +62,17 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 		ErrorHandler: answerError,
 		// What a handler reads from a request stays its own after the handler is done.
 		Immutable: true,
+		// The most c.Body() reads of a request, sent with its length or in pieces.
+		BodyLimit: bodyLimit,
+		// A handler is asked before the body is read: who may not write to a log has the server
+		// read none of a large one, and only the log's own handler reads more than bodyLimit.
+		StreamRequestBody: true,
 	})
 
 	api := app.Group("/api", s.sameSite, s.identify)
+	// Before the limit of all the others, for it has its own (appendLimit).
+	api.Post("/workspaces/:id/log", signedIn, s.appendLog)
+	app.Use(smallBody)
 	api.Get("/health", s.health)
 	api.Get("/auth/config", s.authConfig)
 	api.Get("/session", s.session)
@@ -93,7 +102,6 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Put("/workspaces/:id/members/:user", signedIn, s.setMemberRole)
 	api.Delete("/workspaces/:id/members/:user", signedIn, s.removeMember)
 	api.Get("/workspaces/:id/log", signedIn, s.readLog)
-	api.Post("/workspaces/:id/log", signedIn, s.appendLog)
 	api.Delete("/workspaces/:id/log", signedIn, s.clearLog)
 	api.Get("/workspaces/:id/live", signedIn, s.enterLive)
 	api.Put("/workspaces/:id/space", signedIn, s.moveWorkspace)
@@ -174,9 +182,62 @@ func answerError(c fiber.Ctx, err error) error {
 
 func refuse(status int, message string) error { return fiber.NewError(status, message) }
 
+const (
+	// bodyLimit is the most bytes a request may carry, on every route but the log's.
+	bodyLimit = 4 << 20
+	// appendLimit is the most an append to a log may carry (16 MiB). What the app writes as one
+	// request weighs 16,000,000 bytes at most (LARGEST_CHANGE of apps/web's lib/largeChange.ts): the
+	// largest image a drawing may hold (8,000,000 characters) twice over. The rest is for what
+	// stands around the entries.
+	appendLimit = 16 << 20
+	// restLimit is how much more of an append over appendLimit is read, and thrown away, so that who
+	// sends it gets the answer: a connection closed on what is still being sent is, to a browser,
+	// a server that does not answer.
+	restLimit = 64 << 20
+)
+
+// tooLarge is the answer to a request that carries more than its route takes.
+var tooLarge = fiber.NewError(fiber.StatusRequestEntityTooLarge, "This request is larger than the server takes.")
+
+// smallBody refuses a request that says it carries more than bodyLimit before anything of it is
+// read. One that does not say how much it carries is held to it as it is read (c.Body).
+func smallBody(c fiber.Ctx) error {
+	if c.Request().Header.ContentLength() > bodyLimit {
+		return tooLarge
+	}
+	return c.Next()
+}
+
 // body reads the JSON a request carries.
 func body(c fiber.Ctx, into any) error {
-	if err := json.Unmarshal(c.Body(), into); err != nil {
+	text := c.Body()
+	if c.Response().StatusCode() == fiber.StatusRequestEntityTooLarge {
+		return tooLarge
+	}
+	return readJSON(text, into)
+}
+
+// largeBody reads the JSON of a request that may carry up to limit bytes. It is for a route that
+// has found by then that whoever asks may write there.
+func largeBody(c fiber.Ctx, limit int64, into any) error {
+	stream := c.Request().BodyStream()
+	if stream == nil {
+		return body(c, into)
+	}
+	// Not made as large as the request says it is: that is only said.
+	text, err := io.ReadAll(io.LimitReader(stream, limit+1))
+	if err != nil {
+		return refuse(fiber.StatusBadRequest, "The request ended before all of it was there.")
+	}
+	if int64(len(text)) > limit {
+		_, _ = io.Copy(io.Discard, io.LimitReader(stream, restLimit))
+		return tooLarge
+	}
+	return readJSON(text, into)
+}
+
+func readJSON(text []byte, into any) error {
+	if err := json.Unmarshal(text, into); err != nil {
 		return refuse(fiber.StatusBadRequest, "The request carries no JSON that can be read.")
 	}
 	return nil

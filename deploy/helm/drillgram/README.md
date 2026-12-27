@@ -198,6 +198,20 @@ A dump at any time, without the chart:
 kubectl -n drillgram exec drillgram-postgres-0 -- pg_dump -U drillgram --format=custom drillgram > drillgram.dump
 ```
 
+## Large changes
+
+One change of a workspace can carry a drawing's images: the server takes 16 MiB in one request
+(`/api/workspaces/<id>/log`), and a proxy in front must too.
+
+- With ingress-nginx nothing is to do: the chart's default `ingress.annotations` set
+  `proxy-body-size` to `16m`, where it takes 1 MB unless told. Behind an ingress-nginx whose
+  administrator allows less, or that refuses the annotation, ask for it there.
+- Another Ingress controller or a proxy of your own ignores that annotation. nginx takes
+  `client_max_body_size 16m;`. Look up what yours takes when nothing is set.
+
+A proxy that takes less refuses such a change. The app then takes it back and says so; it does
+not wait for a server that never takes it, and every other change is kept.
+
 ## Agents and shared sessions
 
 Both need WebSockets that stay open for a long time: a tab that shares its workspace with an

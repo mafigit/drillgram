@@ -31,8 +31,10 @@ ingress:
   className: ""
   # Agent sharing (MCP) and shared sessions keep WebSockets open for up to an hour. The server
   # pings every 25 seconds, so a proxy sees traffic; these give ingress-nginx an hour too.
-  # Other controllers ignore them: see the chart's README for theirs.
+  # One change of a workspace can carry a drawing's images, up to 16 MiB, where ingress-nginx
+  # takes 1 MB unless told. Other controllers ignore these: see the chart's README for theirs.
   annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
   host: ""

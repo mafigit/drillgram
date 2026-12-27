@@ -219,6 +219,47 @@ describe('a room of browsers that work together by account', () => {
     expect(ben.seen.pointers).toEqual([[ada.id, { view: ROOT_VIEW_ID, x: 3, y: 4 }]])
   })
 
+  it('goes on through the server when a direct way breaks after it opened, whichever side notices, and loses nothing said from then on', async () => {
+    for (const notices of ['Ada', 'Ben'] as const) {
+      const workspace = room()
+      /** The ends of the direct way: what each browser is told of it. */
+      const ends: Partial<Record<'Ada' | 'Ben', Link>> = {}
+      const connect = wires()
+      const watched = (name: 'Ada' | 'Ben') => (deps: Parameters<typeof connect>[0]) => {
+        const peer = connect(deps)
+        void peer.link.then((link) => (ends[name] = link))
+        return peer
+      }
+      const ada = workspace.enter('Ada', 'owner', { direct: watched('Ada') })
+      await settled()
+      const ben = workspace.enter('Ben', 'editor', { direct: watched('Ben') })
+      await settled()
+      expect([ada.mesh.direct(), ben.mesh.direct()]).toEqual([[ben.id], [ada.id]])
+      ben.mesh.select({ view: ROOT_VIEW_ID, cards: ['shop'] })
+      await settled()
+
+      // The network between them is gone: nothing passes there, no goodbye either, and only one of
+      // them has noticed. The other learns of it from what comes through the server.
+      for (const end of Object.values(ends)) end.send = end.close = () => {}
+      ends[notices]!.onClose!()
+      await settled()
+      const [first, second] = notices === 'Ada' ? [ada, ben] : [ben, ada]
+      first.mesh.entries(3, [change('a', 'Shop')])
+      await settled()
+      second.mesh.entries(4, [change('b', 'Bank')])
+      second.mesh.point({ view: ROOT_VIEW_ID, x: 5, y: 6 })
+      await settled()
+
+      expect([ada.mesh.relayed(), ben.mesh.relayed()], notices).toEqual([[ben.id], [ada.id]])
+      expect(second.seen.entries, notices).toEqual([{ after: 3, entries: [change('a', 'Shop')] }])
+      expect(first.seen.entries, notices).toEqual([{ after: 4, entries: [change('b', 'Bank')] }])
+      expect(first.seen.pointers.at(-1), notices).toEqual([second.id, { view: ROOT_VIEW_ID, x: 5, y: 6 }])
+      // Nobody went: both are in the room as before, and what Ben has selected still shows.
+      expect(ada.seen.people.map((person) => person.name), notices).toEqual(['Ada', 'Ben'])
+      expect(ada.seen.selections.at(-1), notices).toEqual([ben.id, { view: ROOT_VIEW_ID, cards: ['shop'] }])
+    }
+  })
+
   it('reaches somebody whose offer never came: who gives up says so, and the other side stops waiting for it', async () => {
     const workspace = room()
     const ben = workspace.enter('Ben', 'editor')

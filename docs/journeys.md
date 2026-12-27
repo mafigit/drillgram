@@ -1003,7 +1003,8 @@ Also: Ben presses "Leave" under File, "Share", opens the link again and joins; C
 adds "Customer"; Ada goes to another workspace. Also: open a link nobody shares. Also: Ben's
 browser connects to no other one directly (WebRTC is switched off in it); he joins, changes,
 points, opens a box and reloads; Dana, whose browser is the same, opens the link without what
-is after its "#".
+is after its "#". Also: the connection between Ben and Ada breaks; Ada adds "Billing", and Ben presses
+"Try again".
 
 Expected: the link is an address of the app, `/s/<a name of 22 letters>#<a key of 22
 letters>`. It leads to a page
@@ -1020,6 +1021,10 @@ the workspace stays in her browser with everything that was done together, and t
 to nobody ("Nobody is sharing here right now"), as a link nobody ever shared. A guest who
 leaves is back at his own diagrams (Home, J132), and is gone for the others with his pointer. What one
 guest does, the other guests see too.
+
+When the connection breaks, Ben is told that it did, and not that Ada stopped; for Ada he is gone.
+What he did before is in her workspace and she goes on sharing, so "Try again" takes him back in by
+the same link, to all that both did.
 
 Two browsers that find no direct way to each other work together all the same, through the
 site: everything is as with a direct way, and of what passes the site nothing can be read

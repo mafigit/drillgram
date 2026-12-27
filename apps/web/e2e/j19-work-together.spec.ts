@@ -11,6 +11,25 @@ import { Home } from './pages/home.ts'
 const somebodyElse = (server: boolean, account: Account, newAccount: () => Promise<Account>) => (server ? newAccount() : Promise.resolve(account))
 const BY_ACCOUNT = 'With a server, working together is by account: the tests "With a server" below, and J134.'
 
+type Watched = { connections: RTCDataChannel[] }
+/** Before the app starts: the page remembers the direct connections it makes, for the one below to end. */
+const watchConnections = () => {
+  const watched = window as unknown as Watched
+  watched.connections = []
+  const make = RTCPeerConnection.prototype.createDataChannel
+  RTCPeerConnection.prototype.createDataChannel = function (...of) {
+    const channel = make.apply(this, of)
+    watched.connections.push(channel)
+    return channel
+  }
+}
+/** The direct connections end under the app, without a goodbye of its own. */
+const breakConnections = () => {
+  const made = (window as unknown as Watched).connections.splice(0)
+  if (made.length === 0) throw new Error('There is no direct connection to break.')
+  for (const channel of made) channel.close()
+}
+
 test('J19 Two people change one diagram together and see each other', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
   test.skip(server, BY_ACCOUNT)
   await editor.open()
@@ -214,6 +233,35 @@ test('J19 Two browsers that find no direct way work together through the site, w
   await expect(ben.page.getByRole('heading', { name: 'This session is over' })).toBeVisible()
   await expect(ben.page.getByRole('status').filter({ hasText: 'stopped sharing' })).toBeVisible()
   expect(consoleErrors).toEqual([])
+})
+
+test('J19 When the connection breaks both are told, what was done stays, and the guest comes back by the same link', async ({ page, editor, browserOf, account, newAccount, server }) => {
+  test.skip(server, BY_ACCOUNT)
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  const link = await editor.share('Ada')
+  const ben = await browserOf(await somebodyElse(server, account, newAccount))
+  await ben.context.addInitScript(watchConnections)
+  await ben.page.goto(link)
+  await ben.editor.join('Ben')
+  await ben.editor.addElement('Person', 'Customer')
+  await expect(editor.element('Customer')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+
+  await ben.page.evaluate(breakConnections)
+  // Ben is told that it is the connection, not that Ada stopped; for Ada he is gone.
+  await expect(ben.page.getByRole('heading', { name: 'This session is over' })).toBeVisible()
+  await expect(ben.page.getByRole('status').filter({ hasText: 'The connection to the one who shares is gone' })).toBeVisible()
+  await expect(editor.people).toHaveCount(1)
+
+  // Ada works on, still sharing. Ben comes back: what both did is there, once, for both.
+  await expect(editor.element('Customer')).toBeVisible()
+  await editor.addElement('Software System', 'Billing')
+  await ben.page.getByRole('button', { name: 'Try again' }).click()
+  for (const name of ['Online Shop', 'Customer', 'Billing']) await expect(ben.editor.element(name)).toHaveCount(1)
+  await expect(editor.people).toHaveCount(2)
+  await ben.editor.addElement('Software System', 'Mail')
+  await expect(editor.element('Mail')).toBeVisible()
 })
 
 test('J19 A link that nobody shares says so', async ({ page, editor, server, consoleErrors }) => {

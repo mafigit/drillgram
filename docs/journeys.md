@@ -6842,3 +6842,17 @@ with what needs it, each named, and that the rest is kept: the person and the ot
 last of them, and another browser has both; the card stays until it is closed. 4. What waited is written, in the other browser too; behind the
 proxy the drawing is taken back with a card and the person is written. 5. Without a server it opens whole, is changed, undone
 and exported with all its images; a server does not take it, says so on a card, and no half of it is left.
+
+## J198 Drillgram drawn in Drillgram
+
+Test: `apps/web/e2e/j198-drillgrams-own-diagram.spec.ts`. That the pictures and the README are of the
+diagram file is a unit test: `apps/web/src/own-diagram/__tests__/ownDiagram.spec.ts`.
+
+1. Open the site of Drillgram's own diagram (`deploy/pages/site.mjs` puts it together, as the workflow
+   `pages.yml` does), on a static host that has it under `/drillgram/`.
+2. Open "Drillgram", then "Server".
+3. Press each picture of the README.
+
+Expected: 1. The System Context view of Drillgram is there at once, read-only, without a sign-in. 2. Its
+containers, then the components of the server. Nothing is asked for outside `/drillgram/`. 3. Each opens the
+diagram it shows: the same title and the same boxes.

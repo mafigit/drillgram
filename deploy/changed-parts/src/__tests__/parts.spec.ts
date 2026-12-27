@@ -13,7 +13,14 @@ const everything = { unit: true, projects: ['chromium', 'phone', 'browser-only']
 describe('what a change can turn red', () => {
   it('is nothing for no change, documents, the Apple apps, the chart and what only GitHub builds', () => {
     expect(planFor([])).toEqual(nothing)
-    expect(planFor(['docs/agents/core.md', 'context/architecture.md', 'README.md', 'apps/apple/bin/check', 'deploy/helm/tests/signed-in.sh', '.github/workflows/ci.yml', 'Dockerfile'])).toEqual(nothing)
+    expect(planFor(['docs/agents/core.md', 'context/architecture.md', 'AGENTS.md', 'apps/apple/bin/check', 'deploy/helm/tests/signed-in.sh', '.github/workflows/ci.yml', 'Dockerfile'])).toEqual(nothing)
+  })
+
+  it('is the unit tests for the README, whose pictures and links they hold against the diagram of Drillgram, and its journey too for the diagram and its site', () => {
+    expect(planFor(['README.md'])).toEqual(unit)
+    const journey = 'j198-drillgrams-own-diagram.spec.ts'
+    expect(readdirSync(join(root, 'apps/web/e2e'))).toContain(journey)
+    for (const file of ['docs/diagram/viewer.json', 'docs/diagram/context-dark.svg', 'deploy/pages/site.mjs']) expect(planFor([file]), file).toEqual({ unit: true, projects: [], specs: [journey] })
   })
 
   it('is the unit tests for a part of the core the web app does not call, and for a test', () => {

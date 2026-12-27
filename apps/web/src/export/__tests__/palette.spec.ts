@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { LIGHT, oklchToHex } from '../palette'
+import { LINE_COLOUR_HEX } from '@drillgram/model'
+import { COLOURS, DARK, DARK_COLOURS, DARK_LINES, LIGHT, oklchToHex } from '../palette'
 
 describe('oklchToHex', () => {
   it('gives white, black and greys exactly', () => {
@@ -23,6 +24,31 @@ describe('oklchToHex', () => {
 
   it('refuses what is not oklch', () => {
     expect(() => oklchToHex('#fff')).toThrow()
+  })
+})
+
+describe('DARK', () => {
+  const css = readFileSync(resolve(__dirname, '../../assets/main.css'), 'utf8')
+  const tokens = Object.fromEntries([.../\n\.dark\s*\{([^}]*)\}/.exec(css)![1]!.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]!.trim()]))
+
+  it('is the dark theme of main.css, and has every colour the light one has', () => {
+    for (const [name, value] of Object.entries(DARK)) expect([name, tokens[name]]).toEqual([name, value])
+    expect(Object.keys(DARK_COLOURS).sort()).toEqual(Object.keys(COLOURS).sort())
+    // What the theme does not name stays as it is: a sticky note is paper.
+    for (const name of Object.keys(LIGHT).filter((name) => !(name in DARK))) expect([name, tokens[name]]).toEqual([name, undefined])
+    expect(DARK_COLOURS.note).toBe(COLOURS.note)
+  })
+
+  it('has the lines of a colour as the dark theme has them', () => {
+    expect(Object.keys(DARK_LINES).sort()).toEqual(Object.keys(LINE_COLOUR_HEX).sort())
+    for (const [name, value] of Object.entries(DARK_LINES)) expect([name, tokens[`line-${name}`]]).toEqual([name, value])
+  })
+
+  it('has a border one sees through as it looks on a card: not every program knows a colour with an opacity', () => {
+    // A tenth of white over #171717.
+    expect(DARK_COLOURS.card).toBe('#171717')
+    expect(DARK_COLOURS.border).toBe('#2e2e2e')
+    for (const colour of Object.values(DARK_COLOURS)) expect(colour).toMatch(/^#[0-9a-f]{6}$/)
   })
 })
 

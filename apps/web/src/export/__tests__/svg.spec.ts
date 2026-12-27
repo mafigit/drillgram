@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { diagramSvg, escapeXml, truncate, wrap } from '../svg'
 import type { Scene, SceneGroup } from '../svg'
-import { COLOURS } from '../palette'
+import { COLOURS, DARK_COLOURS } from '../palette'
 import { LIFTED_DASHES, LINE_DASHES } from '../../components/canvas/lineStyles'
 
 /** Every character is 7 px wide, whatever the font. */
@@ -1068,5 +1068,30 @@ describe('an interaction overview (J116)', () => {
     const doc = parse(diagramSvg(node({ uml: { metaclass: 'InteractionUse' }, name: 'Checkout' }), { measure }))
     expect(doc.querySelectorAll('[data-inline-message]')).toHaveLength(0)
     expect(texts(doc)).toContain('Checkout')
+  })
+})
+
+describe('a picture in the dark theme', () => {
+  const scene: Scene = { ...SCENE, connectors: [{ ...SCENE.connectors[0]!, colour: 'blue' }, SCENE.connectors[0]!] }
+  const [light, dark] = [undefined, 'dark' as const].map((theme) => diagramSvg(scene, { measure, theme })) as [string, string]
+
+  it('is the same drawing in the colours of that theme', () => {
+    const uncoloured = (svg: string) => svg.replace(/#[0-9a-f]{6}\b/g, '#')
+    expect(uncoloured(dark)).toBe(uncoloured(light))
+    expect(parse(dark).querySelector('svg > rect')?.getAttribute('fill')).toBe(DARK_COLOURS.canvas)
+    for (const colour of [COLOURS.canvas, COLOURS.card, COLOURS.foreground, COLOURS['muted-foreground']]) expect(light).toContain(colour)
+    for (const colour of [DARK_COLOURS.canvas, DARK_COLOURS.card, DARK_COLOURS.foreground, DARK_COLOURS['muted-foreground']]) expect(dark).toContain(colour)
+    expect(dark).not.toContain(COLOURS['muted-foreground'])
+  })
+
+  it('has a coloured line and its arrowhead in the colour of that theme', () => {
+    const doc = parse(dark)
+    expect(doc.querySelector('path[marker-end="url(#arrow-blue)"]')?.getAttribute('stroke')).toBe('#60a5fa')
+    expect(doc.querySelector('#arrow-blue polyline')?.getAttribute('stroke')).toBe('#60a5fa')
+  })
+
+  it('is light unless asked for', () => {
+    expect(diagramSvg(scene, { measure })).toBe(light)
+    expect(parse(light).querySelector('svg > rect')?.getAttribute('fill')).toBe(COLOURS.canvas)
   })
 })

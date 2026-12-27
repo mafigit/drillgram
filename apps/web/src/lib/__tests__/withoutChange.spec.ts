@@ -195,8 +195,14 @@ describe('what stays of any work', () => {
     return [...here].some(([thing, maker]) => meant.has(thing) && meant.get(thing) !== maker && words.has(thing.slice(thing.lastIndexOf(' ') + 1)))
   }
 
-  it('is about the same things, in the same order, done and undone as before; and nothing goes without need', { timeout: 60_000 }, () => {
+  it('is about the same things, in the same order, done and undone as before; and nothing goes without need', () => {
     const counts = { kept: 0, gone: 0, whole: 0, moved: 0, others: 0 }
+    // What is wrong, asked of all at once: an `expect` for each of these questions, 70,000, took half of the time.
+    const wrong: string[] = []
+    const same = (is: unknown, meant: unknown, what: string) => {
+      const [a, b] = [JSON.stringify(is), JSON.stringify(meant)]
+      if (a !== b) wrong.push(`${what}: ${a}, not ${b}`)
+    }
     for (let seed = 1; seed <= 3000; seed++) {
       const random = seeded(seed)
       let history = EMPTY
@@ -222,36 +228,41 @@ describe('what stays of any work', () => {
           // Never on what it was not meant for: each thing it names is that one, or is not there. The
           // model passes over what is not there, as where somebody else deleted it first.
           const [meant, here] = [about(entry, withIt.made), about(entry, without.made)]
-          expect(here.filter((thing, i) => thing !== meant[i] && !thing.endsWith(' of undefined')), where).toEqual([])
+          same(here.filter((thing, i) => thing !== meant[i] && !thing.endsWith(' of undefined')), [], `${where} is about others`)
         }
         if (entry.type === 'change') {
-          const [made, tried] = [new Followed(withIt.history), new Followed(without.history)]
-          const news = (page: Followed) => {
-            const had = new Set(page.made.keys())
+          const another = !kept && readsAsAnother(entry, withIt.made, without.made)
+          /** What it makes there, how many steps it adds, and whether it does anything. */
+          const taken = (page: Followed) => {
+            const [had, steps, was] = [page.made, page.done.length, page.history]
             page.take(entry)
-            return [...page.made.keys()].filter((thing) => !had.has(thing)).join()
+            return { news: [...page.made.keys()].filter((thing) => !had.has(thing)).join(), steps: page.done.length - steps, does: page.history !== was }
           }
-          const alike = news(made) === news(tried) && tried.history !== without.history && tried.steps.length - without.done.length === made.steps.length - withIt.done.length
+          // What does not stay is only tried where it would have been.
+          const [made, tried] = [taken(withIt), taken(kept ? without : new Followed(without.history))]
+          const alike = made.news === tried.news && tried.does && tried.steps === made.steps
           // What it makes has the same ids, and it is a step of its own if it was one. And it goes only when it has to.
-          if (kept) expect(alike, `${where} makes the same`).toBe(true)
-          else expect(alike && !readsAsAnother(entry, withIt.made, without.made), `${where} goes without need`).toBe(false)
+          if (kept) same(alike, true, `${where} makes the same`)
+          else same(alike && !another, false, `${where} goes without need`)
           if (!kept && alike) counts.others++
           counts[kept ? 'kept' : 'gone']++
+        } else {
+          if (kept?.type === 'wentTo') counts.moved++
+          withIt.take(entry)
+          if (kept) without.take(kept)
         }
-        if (kept?.type === 'wentTo') counts.moved++
-        withIt.take(entry)
-        if (kept) without.take(kept)
         // Undone here is undone there: the same work, but for what is gone.
         const left = (steps: string[][]) => steps.map((step) => step.filter((id) => id === 'before' || stays.has(id))).filter((step) => step.length > 0)
-        expect(without.done, where).toEqual(left(withIt.done))
+        same(without.done, left(withIt.done), `${where}, done`)
         // What was undone can be made again, in its order. More of it than before where the change that ended that is gone.
         const undone = left(withIt.steps)
-        expect(without.steps.slice(0, undone.length), where).toEqual(undone)
+        same(without.steps.slice(0, undone.length), undone, `${where}, undone`)
       }
       const told = later.some((entry) => !stays.has(entry.id) && entry.type !== 'wentTo' && entry.type !== 'restored')
-      expect(more, `seed ${seed}: says whether more went`).toBe(told)
+      same(more, told, `seed ${seed}: says whether more went`)
       if (!more) counts.whole++
     }
+    expect(wrong.slice(0, 5)).toEqual([])
     // Half of what these came to.
     expect(counts.kept).toBeGreaterThan(10000)
     expect(counts.gone).toBeGreaterThan(2500)

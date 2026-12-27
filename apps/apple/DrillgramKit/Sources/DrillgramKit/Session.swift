@@ -432,6 +432,9 @@ public actor Session {
       public let resolved: Resolved?
       /// Where its pin's tip is, in the diagram's measures; none on a resolved one.
       public let place: Point?
+      /// The card it was placed on, by its box's id; none on the canvas.
+      public struct Card: Decodable, Sendable, Equatable { public let object: String }
+      public let card: Card?
     }
     public let pins: [Thread]
     public let resolved: [Thread]

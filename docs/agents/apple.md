@@ -298,8 +298,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   `Session.comment`): no change of the diagram, taken while locked, kept for the file
   (`session_noted`). A comment or reply not taken keeps its text, and the form says why at its
   field; the core refuses none the forms can send, so the journeys stand one in with
-  `-DrillgramRefuseComments started|replied` (a debug build alone reads it). Not yet: a shared
-  session's names, Escape, and a pin's place told to VoiceOver beyond its words.
+  `-DrillgramRefuseComments started|replied` (a debug build alone reads it). A pin says where it
+  is to VoiceOver ("On Web Shop", "2 comments, on the canvas"). Escape lets go of the comment being
+  placed (its Cancel, `.cancelAction`) and of a thread or "Comments" open; no journey holds that, as
+  XCUITest's Escape does not reach the app on the simulator (2026-12-27 again). Not yet: a shared
+  session's names.
 - Imports (the web's J182, ImportMenu.vue): "Import" under "More" while editing offers the formats
   the core reads (`import_diagram`: Mermaid, D2, PlantUML, Docker Compose, Excalidraw, draw.io,
   XMI) in the web's groups; the form takes the diagram typed or pasted, or a file opened into the

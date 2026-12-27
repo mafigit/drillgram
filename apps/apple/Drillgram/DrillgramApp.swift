@@ -761,8 +761,12 @@ struct WorkspaceScreen: View {
   private var commentPins: [CanvasView.CommentPin] {
     (comments?.pins ?? []).compactMap { thread in
       guard let place = thread.place, let first = thread.comments.first else { return nil }
+      // Where it is, for VoiceOver: on its card by the card's name, or on the canvas.
+      let on = thread.card.map { card in workspace?.model.objects.first { $0.id == card.object }?.name ?? card.object } ?? "the canvas"
+      let count = thread.comments.count
       return CanvasView.CommentPin(id: thread.id, tip: place.cg, letter: Self.initial(first.author), hue: Self.hue(first.author),
-                                   label: "Comment by \(first.author): \(first.text)")
+                                   label: "Comment by \(first.author): \(first.text)",
+                                   value: count > 1 ? "\(count) comments, on \(on)" : "On \(on)")
     }
   }
 
@@ -806,8 +810,10 @@ struct WorkspaceScreen: View {
   private var commentingCard: some View {
     VStack(spacing: 8) {
       Text("Tap where the comment goes").multilineTextAlignment(.center)
+      // Escape lets go of it too, as on the web.
       Button("Cancel", role: .cancel) { commenting = false }
         .buttonStyle(.bordered)
+        .keyboardShortcut(.cancelAction)
         .accessibilityIdentifier("Cancel comment")
     }
     .padding(14)
@@ -3568,6 +3574,8 @@ struct ThreadSheet: View {
       }
       .navigationTitle("Comment")
       .navigationBarTitleDisplayMode(.inline)
+      // Escape lets go of the thread opened, as on the web.
+      .onKeyPress(.escape) { dismiss(); return .handled }
       .toolbar {
         // In sight however long the thread, as the web's card has them at its top.
         if thread != nil {
@@ -3628,6 +3636,7 @@ struct CommentsList: View {
       }
       .navigationTitle("Comments")
       .navigationBarTitleDisplayMode(.inline)
+      .onKeyPress(.escape) { dismiss(); return .handled }
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
     .presentationDetents([.medium, .large])

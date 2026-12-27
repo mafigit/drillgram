@@ -36,8 +36,10 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     public let letter: String
     public let hue: Double
     public let label: String
-    public init(id: String, tip: CGPoint, letter: String, hue: Double, label: String) {
-      self.id = id; self.tip = tip; self.letter = letter; self.hue = hue; self.label = label
+    /// Where it is and how many comments it holds, for VoiceOver: "On Web Shop", "2 comments, on the canvas".
+    public let value: String
+    public init(id: String, tip: CGPoint, letter: String, hue: Double, label: String, value: String = "") {
+      self.id = id; self.tip = tip; self.letter = letter; self.hue = hue; self.label = label; self.value = value
     }
   }
 
@@ -69,6 +71,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
       look.contentInsets = .zero
       let button = UIButton(configuration: look, primaryAction: UIAction { [weak self] _ in self?.onCommentPin?(pin.id) })
       button.accessibilityLabel = pin.label
+      button.accessibilityValue = pin.value
       button.accessibilityIdentifier = "comment pin"
       addSubview(button)
       pinButtons[pin.id] = button

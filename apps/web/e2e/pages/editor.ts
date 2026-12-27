@@ -527,6 +527,16 @@ export class DiagramEditor {
     return (await this.drawnPath(connector)).evaluate((path) => parseFloat(getComputedStyle(path).strokeWidth) * (path as SVGPathElement).getScreenCTM()!.a)
   }
 
+  /** The colours the ends of a connector are drawn in, each once: the line and the ground of its arrowhead, or of the signs it has in place of one. */
+  async endInks(connector: Locator): Promise<string[]> {
+    return this.lookOf(await this.drawn(connector), (drawn) => drawn.evaluate((line) => {
+      const marker = /#([^")]+)/.exec(getComputedStyle(line.querySelector(':scope > path')!).markerEnd)?.[1]
+      const head = marker && document.getElementById(marker)?.firstElementChild
+      const signs = [...(head ? [head] : []), ...line.querySelectorAll(':is([data-uml-end], [data-sysml-end])')]
+      return [...new Set(signs.map((sign) => getComputedStyle(sign)).flatMap(({ stroke, fill }) => [stroke, fill]))].filter((ink) => ink !== 'none')
+    }))
+  }
+
   /** What a connector's label says on the canvas: hidden while it waits. */
   labelOf(connector: Locator): Locator {
     return connector.locator(this.parts.label)

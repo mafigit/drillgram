@@ -80,6 +80,46 @@ test('J55 A line that is chosen is seen to be, a coloured one in its colour, als
   expect(consoleErrors).toEqual([])
 })
 
+test('J55 The end of a line that is chosen is drawn in the colour of the line, its arrowhead and the signs of UML alike', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const stroke = async (label: string) => (await editor.drawnPath(editor.relationship(label))).evaluate((path) => getComputedStyle(path).stroke)
+  /** The colour of a line at rest and chosen; its ends have the same, and no other, each time. */
+  const inks = async (label: string) => {
+    const line = editor.relationship(label)
+    const asTheLine = () => expect.poll(async () => (await editor.endInks(line)).join() === (await stroke(label)), `The ends of "${label}" in the colour of their line`).toBe(true)
+    await editor.clickCanvas()
+    await editor.expectSelected(line, false)
+    await asTheLine()
+    const rest = await stroke(label)
+    await editor.chooseLine(label)
+    await asTheLine()
+    const chosen = await stroke(label)
+    await editor.clickCanvas()
+    await expect.poll(() => stroke(label)).toBe(rest)
+    await asTheLine()
+    return { rest, chosen }
+  }
+
+  await editor.importMermaid('flowchart LR\n  api[API] -->|rest| db[(Orders DB)]\n  api -->|events| mq[Broker]\n  linkStyle 1 stroke:#f97316')
+  const atRest: string[] = []
+  for (const colorScheme of ['light', 'dark'] as const) {
+    // The page asks for the theme of the system as it loads.
+    await page.emulateMedia({ colorScheme })
+    await page.reload()
+    const [plain, coloured] = [await inks('rest'), await inks('events')]
+    expect(plain.chosen, 'In ink while it is chosen').not.toBe(plain.rest)
+    expect(coloured.chosen, 'In its colour while it is chosen').toBe(coloured.rest)
+    atRest.push(plain.rest)
+  }
+  expect(atRest[1], 'The dark theme has a grey of its own').not.toBe(atRest[0])
+
+  // A line of UML has signs in place of the arrowhead: here the filled diamond of a composition.
+  await editor.importMermaid('classDiagram\n  Order *-- Item : holds')
+  const holds = await inks('holds')
+  expect(holds.chosen, 'In ink while it is chosen').not.toBe(holds.rest)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J55 A flowchart brings the colours of its arrows along', async ({ editor }) => {
   await editor.open()
   await editor.importMermaid('flowchart LR\n  api[API] -->|rest| db[(Orders DB)]\n  api -->|events| mq[Broker]\n  linkStyle 0 stroke:#22c55e\n  linkStyle 1 stroke:#f97316')

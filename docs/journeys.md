@@ -1954,7 +1954,7 @@ export draw it; D2 writes it as the line's stroke and reads any stroke as the ne
 flowchart's arrows come with the colour their `linkStyle` gives them, as the nearest of the
 eight (a grey is none); the same arrow drawn twice in two colours is two connections. A line that is
 chosen is drawn twice as wide for as long as it is, whatever has the focus: a coloured one in its colour,
-any other in ink. Not yet:
+any other in ink, each with its arrowhead or its signs of UML and SysML. Not yet:
 the line one level up (it has no colour), widths, the Mermaid C4 export. Dashes: J85.
 
 ## J56 A database table with its columns

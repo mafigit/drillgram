@@ -85,6 +85,46 @@ import Testing
   }
 }
 
+/// Files opened for an import (J150, J182), read off the main thread: one as text, or as the core
+/// reads a draw.io file's bytes; several by their names in the order `import_sysml` reads them,
+/// each with an id of its own.
+@Suite struct ImportFilesTests {
+  func written(_ files: [(String, Data)]) throws -> [URL] {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return try files.map { name, data in
+      let sub = folder.appendingPathComponent(UUID().uuidString)
+      try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+      let url = sub.appendingPathComponent(name)
+      try data.write(to: url)
+      return url
+    }
+  }
+
+  @Test func oneFileIsItsTextOrTheDiagramItsPngCarries() async throws {
+    let xml = "<mxfile><diagram name=\"Page-1\"/></mxfile>"
+    let png = DrawioFileTests.png([("tEXt", Data("mxfile\0\(xml.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)".utf8))])
+    let urls = try written([("a.txt", Data("package A;".utf8)), ("b.drawio.png", png)])
+    #expect(try await ImportFiles.text(of: urls[0], drawio: false) == "package A;")
+    #expect(try await ImportFiles.text(of: urls[1], drawio: true) == xml)
+  }
+
+  @Test func aFileThatIsNotThereOrNoTextIsRefused() async throws {
+    let gone = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sysml")
+    await #expect(throws: (any Error).self) { try await ImportFiles.text(of: gone, drawio: false) }
+    let urls = try written([("bytes.sysml", Data([0xff, 0xfe, 0x00, 0xd8]))])
+    await #expect(throws: (any Error).self) { try await ImportFiles.text(of: urls[0], drawio: false) }
+  }
+
+  @Test func severalComeInTheOrderTheCoreReadsThemEachItsOwn() async throws {
+    let urls = try written([("Vehicle.sysml", Data("part def Vehicle;".utf8)), ("Ports.sysml", Data("package Ports;".utf8)), ("Ports.sysml", Data("package Other;".utf8))])
+    let picked = try await ImportFiles.texts(of: urls)
+    #expect(picked.map(\.name) == ["Ports.sysml", "Ports.sysml", "Vehicle.sysml"])
+    #expect(Set(picked.map(\.id)).count == 3, "two of one name from two folders: each its own")
+    #expect(picked.last?.text == "part def Vehicle;")
+  }
+}
+
 @Suite struct SysmlImportTests {
   func opened() async throws -> Session {
     let session = try await Session.open(Session.new(named: "Shop"))
@@ -139,6 +179,17 @@ import Testing
       Issue.record("refused")
     } catch CoreError.refused(let words) {
       #expect(words.hasPrefix("Engine.sysml, line 2, column 19:"), "said: \(words)")
+    }
+    #expect(try await session.shown().place.length == 0)
+  }
+
+  @Test func twoFilesOfOneNameAreRefusedInTheCoresWords() async throws {
+    let session = try await opened()
+    do {
+      _ = try await session.importSysml(files: [(name: "Ports.sysml", text: "package Ports;\n"), (name: "Ports.sysml", text: "package Other;\n")])
+      Issue.record("refused")
+    } catch CoreError.refused(let words) {
+      #expect(words.contains("Name each file once."), "said: \(words)")
     }
     #expect(try await session.shown().place.length == 0)
   }

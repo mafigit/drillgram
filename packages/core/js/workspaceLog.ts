@@ -5,7 +5,7 @@
 import type { ChangeAuthor, CommentEvent, CommentThread, History, LogEntry, LoggedEvent, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { CoreError } from './index'
 import { reused } from './reused'
-import type { CanvasCore, CanvasLogs, ChangeWords, CoreLogs, LogAnswer, LogInput, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
+import type { CanvasCore, CanvasLogs, ChangeWords, CoreLogs, LogAnswer, LogInput, LogLimits, LogOutput, LogProblem, LogShown, SmallCore, Splice, WorkspaceChange } from './index'
 
 export type { LogProblem } from './index'
 
@@ -36,6 +36,8 @@ export interface LogDeps {
   onProblem: (problem: LogProblem) => void
   newId: () => string
   wait: (milliseconds: number) => Promise<void>
+  /** What changes and requests are held to, where a test is to do with less. */
+  limits?: LogLimits
   /**
    * The server's log holds what the core cannot apply: it takes and writes nothing any more, and
    * what waits stays in the outbox. Without this, the input that met it throws.
@@ -184,7 +186,7 @@ export class WorkspaceLog {
   static async open(core: SmallCore, deps: LogDeps): Promise<WorkspaceLog> {
     const { head, entries } = await deps.server.read(0)
     const waiting = deps.outbox.load()
-    const start = { ...(deps.who !== undefined && { who: deps.who }), head, entries, ...(waiting && { waiting }) }
+    const start = { ...(deps.who !== undefined && { who: deps.who }), head, entries, ...(waiting && { waiting }), ...(deps.limits && { limits: deps.limits }) }
     let opened: ReturnType<CoreLogs['open']>
     try {
       opened = core.logs.open(start)
@@ -258,8 +260,8 @@ export class WorkspaceLog {
   }
 
   /** The log as this one was opened, in another core, whose place is put in `next` as soon as there is one. */
-  private async filled(logs: CanvasLogs, { who, head, entries, waiting }: NonNullable<typeof this.began>, pace: Pace, next: Place[]): Promise<Place> {
-    const opened = logs.open({ ...(who !== undefined && { who }), head: 0, entries: [] })
+  private async filled(logs: CanvasLogs, { who, head, entries, waiting, limits }: NonNullable<typeof this.began>, pace: Pace, next: Place[]): Promise<Place> {
+    const opened = logs.open({ ...(who !== undefined && { who }), head: 0, entries: [], ...(limits && { limits }) })
     if (!('log' in opened)) throw new CoreError(opened.unported)
     const place: Place = { logs, log: opened.log, had: 0 }
     next.push(place)

@@ -204,7 +204,7 @@ files, and the list only gets shorter:
 | `tutorials/` (`lesson.ts`, `c4/parts.ts`; the model's `solve.ts`, `course.ts`) | a course's checkpoints and "Show me" | stays in TypeScript for now ([why](#why-the-courses-stay-in-typescript-for-now-119)) |
 | `export/viewKey.ts` | `openView`, for the key of a view in a course's checks, where there is no editor | goes with the courses |
 | `session/memoryStore.ts` | a history of a session without an editor, for tests | stays on the model: no page loads it, so it costs nobody anything, and the core's session is compared with it, which only says something while it is not the core itself |
-| `lib/workspaceLog.ts`, `lib/tried.ts` | the log in TypeScript | stay as the reference of the core's ([above](#beside-the-model-in-the-web-app-111-119)): no page loads them |
+| `lib/workspaceLog.ts` with its `lib/withoutChange.ts` (what stays when a change is taken back for its weight, [below](#the-log-of-a-workspace-120-stage-25)), `lib/tried.ts` | the log in TypeScript | stay as the reference of the core's ([above](#beside-the-model-in-the-web-app-111-119)): no page loads them |
 | `lib/modelBeside.ts` | the check of the journeys' builds | stays as long as the model decides |
 
 What it is worth (2026-12-23): the page loads 958 kB of JavaScript at
@@ -995,7 +995,7 @@ the web app opens workspaces on it ([above](#the-editors-log-on-the-core-119)). 
 in Swift is the same loop:
 
 1. Ask the server for the log from 0, then load the outbox. `log_open` `{who?, head, entries,
-   waiting?: {after, entries}}` gives `{log, shown, outputs, writing, looking}`, or `{unported}`.
+   waiting?: {after, entries}, limits?}` gives `{log, shown, outputs, writing, looking}`, or `{unported}`.
 2. On every event of the client `log_give` `{log, input}` gives `{outputs, writing, looking, odd?,
    unported?}`. Carry the outputs out in their order, before the next input's. An input given from
    inside a callback has its outputs carried out after those left.
@@ -1017,7 +1017,7 @@ in Swift is the same loop:
 | `show` | Shows a history, below |
 | `append` `{request, after, entries}`, `read` `{request, after}`, `clear` `{request}` | Sends it; the answer is an input. Several can be open |
 | `wait` `{wait, milliseconds}` | Gives `waited` then. A wait that no longer matters is not taken back; its `waited` does nothing |
-| `tell` `{problem}` | `offline`, `signInEnded`, `online`, `conflict`, `signedOut`, `readOnly`, `gone` |
+| `tell` `{problem}` | `offline`, `signInEnded`, `online`, `conflict`, `signedOut`, `readOnly`, `gone`, and of what weighs too much (below) `tooLarge`, `takenBack`, `takenBackWithMore` |
 | `saved` `{id}`, `declined` `{id}` | An entry with `confirm` is in the log, or never will be |
 | `settled`, `pulled` | Nothing waits to be written, or writing has stopped; the look is over |
 | `goOn` `{turns}` | Gives `goOn` once all outputs are carried out. `turns` counts the microtasks the reference takes there; a client that gives one input per turn of its run loop ignores it |
@@ -1028,6 +1028,35 @@ that the log has moved past since it was asked for is not taken but asked again.
 `conflict` and `readOnly` come a `goOn` after the `show` that takes the change back: the page
 closes its cards when the workspace changes.
 `writing` and `looking` say what `settled` and `pull` would wait for.
+
+**What a change may weigh** (J197; `src/weight.rs`, apps/web `lib/largeChange.ts`), in bytes of its JSON in
+UTF-8, as it is sent, never in characters:
+
+- A change that is *made* weighs 16,000,000 at most: the largest image a drawing may hold twice over. A
+  heavier one is not made (`tooLarge`; `declined` where it was to be confirmed), so nothing can build on it
+  and there is nothing to undo. The limit is the same where a browser or a folder keeps the
+  workspace, so that a workspace can go to a server later. What is *there* already is held to nothing: a
+  log, an outbox, a file or a history brought may hold heavier ones, which are shown, undone and copied.
+- What waits goes out by weight as well as by count: 500 entries at most, and no more together than 16,000,000
+  bytes, but always one. After a 413 for several, half as much goes at once until the page is loaded again. It
+  ends at one entry, whose refusal it then is.
+- An entry refused alone is **taken back**: a server, or a proxy in front with a limit of its own, will not take
+  it tomorrow either, and all that follows would wait behind it. What the user did after it stays where it does not
+  need it (`src/without_change.rs`, apps/web `lib/withoutChange.ts`), so an hour of work offline does not go with
+  one image; `takenBackWithMore` says that some of it did.
+- A 413 for less than 512,000 bytes (`LEAST_LIMIT`) takes nothing back: it is a server that is not well, tried
+  again as after a 500. No limit is meant to be so low: it is half of nginx's when nothing is set (1 MB), and a
+  thousand times a change without images. So a proxy that refuses everything costs a user no work.
+
+What needs the change taken back is told by ids. An id is made of what is there (`Shop2` because there is a
+`Shop`), so without the change the same deed may make another. An entry stays when what it makes gets the same ids
+without the change, when it names nothing that is something else there, and when it is a step of the timeline of
+its own as before. Else it goes, and is as if it had never been made. It is never put on another box: too much goes
+before something wrong stays. Of a deed on several cards the part on those that are there stays, as where somebody else deleted one first.
+Places of undo and redo are counted anew. A comment stays, also about a card that is gone, but not on another
+card of the same id. `withoutChange.spec.ts` of apps/web holds this on seeded work, by who made each thing and not by
+its id; `js/__tests__/withoutChange.spec.ts` compares the two on the corpus; the schedules of `workspaceLog.spec.ts` take
+changes back at any moment, behind a proxy with a limit.
 
 **What is shown** comes as what changed since the last `show` (the first: since nothing): `cursor`;
 `log` `{drop, keep, put}`, the `keep` changes after the first `drop`, then `put`; `comments`, whole,

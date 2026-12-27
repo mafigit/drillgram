@@ -1,5 +1,6 @@
 import { CoreFailed, coreState, coreThere, dropCore } from './core'
 import { ChangeRefused, CoreBroken, CoreLog, LogUnreadable } from '@/lib/coreFile'
+import { TOO_LARGE } from './largeChange'
 import { onCanvas } from './onCanvas'
 import type { LogDeps, LogServer, OpenLog, Problem } from './workspaceLog'
 
@@ -51,9 +52,12 @@ export async function openCoreLog(deps: LogDeps<Problem>): Promise<OpenLog> {
     if (already) beside?.read(answer.entries)
     return answer
   }
+  /** A change that who asked for it waits for is being made: they hear themselves that it is too large. */
+  const asking = { now: false, tooLarge: false }
   const onProblem = (problem: Problem) => {
     beside?.told(problem)
-    deps.onProblem(problem)
+    if (problem === 'tooLarge' && asking.now) asking.tooLarge = true
+    else deps.onProblem(problem)
   }
   let log: CoreLog
   try {
@@ -89,12 +93,15 @@ export async function openCoreLog(deps: LogDeps<Problem>): Promise<OpenLog> {
   beside?.opened(log.history, log.unwritten())
   // What somebody else wrote since the log was asked for, however long the core took to come.
   if (waited) void log.pull()
-  const editors = forTheEditor(beside ? beside.checked(log) : log, deps)
+  const editors = forTheEditor(beside ? beside.checked(log) : log, deps, asking)
   return Object.assign(editors, { canvas: onCanvas(log, editors) })
 }
 
-/** The log as the editor has it: a change the core refuses is said, and nothing breaks over it. */
-function forTheEditor(log: OpenLog, { onProblem }: LogDeps<Problem>): OpenLog {
+/**
+ * The log as the editor has it: a change the core refuses is said, and nothing breaks over it. To who
+ * waits for a change (an agent, a dialog) what is wrong with it is an error in plain words.
+ */
+function forTheEditor(log: OpenLog, { onProblem }: LogDeps<Problem>, asking: { now: boolean; tooLarge: boolean }): OpenLog {
   const orSaid = (make: () => void): void => {
     try {
       make()
@@ -116,7 +123,16 @@ function forTheEditor(log: OpenLog, { onProblem }: LogDeps<Problem>): OpenLog {
       return log.history
     },
     dispatch: (event, at, by) => orSaid(() => log.dispatch(event, at, by)),
-    dispatchSaved: (event, at, by) => orThrown(() => log.dispatchSaved(event, at, by)),
+    dispatchSaved: (event, at, by) => {
+      Object.assign(asking, { now: true, tooLarge: false })
+      try {
+        const saved = orThrown(() => log.dispatchSaved(event, at, by))
+        if (asking.tooLarge) throw new Error(TOO_LARGE)
+        return saved
+      } finally {
+        asking.now = false
+      }
+    },
     bring: (from) => orSaid(() => log.bring(from)),
     comment: (event, at) => log.comment(event, at),
     goTo: (position) => log.goTo(position),

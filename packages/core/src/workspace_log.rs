@@ -27,6 +27,8 @@ use crate::history::{History, MAX_LOG};
 use crate::js;
 use crate::model::Workspace;
 use crate::quick::HashSet;
+use crate::weight::{Limits, weight_of, weight_of_all};
+use crate::without_change::without_change;
 use crate::workspace_change::{Kept, json, nothing, shown, splice};
 
 /// `MAX_BATCH`: the server takes this many entries in one request.
@@ -242,6 +244,12 @@ enum Problem {
     SignedOut,
     ReadOnly,
     Gone,
+    /// A change weighs more than one may, and was not made (J197).
+    TooLarge,
+    /// The server does not take a change for its size: it was taken back, what came after it stays.
+    TakenBack,
+    /// The same, and some of what came after it needed it, and went too.
+    TakenBackWithMore,
 }
 
 /// What the client is to do.
@@ -392,6 +400,9 @@ pub struct Log {
     clears: Vec<(u64, HashSet<Option<String>>)>,
     /// The number of the last request or wait.
     number: u64,
+    limits: Limits,
+    /// The most that is sent in one request: less once a request was refused for its size.
+    room: usize,
     outputs: Vec<Output>,
 }
 
@@ -422,7 +433,9 @@ impl Log {
             head,
             entries,
             waiting,
+            limits,
         } = opening;
+        let limits = limits.unwrap_or_default();
         let mut log = Log {
             who,
             head: 0,
@@ -443,6 +456,8 @@ impl Log {
             look_again: false,
             clears: Vec::new(),
             number: 0,
+            limits,
+            room: limits.largest,
             outputs: Vec::new(),
         };
         log.begin(head, entries, waiting)?;
@@ -500,7 +515,12 @@ impl Log {
                 id,
                 by,
                 confirm,
-            } => return self.change(&event, &at, id, by.as_deref(), confirm),
+            } => {
+                if weight_of(&event) <= self.limits.largest {
+                    return self.change(&event, &at, id, by.as_deref(), confirm);
+                }
+                return self.too_heavy(&event, &at, id, by.as_deref(), confirm);
+            }
             Input::Bring {
                 base,
                 log,
@@ -554,14 +574,11 @@ impl Log {
                 request,
                 status,
                 sign_in_ended,
-            } => {
-                self.failed(Failure {
-                    request,
-                    status,
-                    sign_in_ended,
-                });
-                Ok(())
-            }
+            } => self.failed(Failure {
+                request,
+                status,
+                sign_in_ended,
+            }),
             Input::Waited { wait } => {
                 match self.writing {
                     Writing::Theirs { wait: waited } if waited == wait => {
@@ -647,6 +664,27 @@ impl Log {
             anew: false,
         };
         self.took(&was, kept, false, entry);
+        Ok(())
+    }
+
+    /// A change that weighs more than one may: the user is told, and nothing is made.
+    fn too_heavy(
+        &mut self,
+        event: &Value,
+        at: &str,
+        id: String,
+        by: Option<&str>,
+        confirm: bool,
+    ) -> Applied<()> {
+        // Tried on a copy: one that changes nothing, or that is refused, is as a light one.
+        let mut trial = self.history.clone();
+        let entry = trial.change_entry(event, at, &id, by, self.who.as_deref())?;
+        if entry.is_some() {
+            self.tell(Problem::TooLarge);
+        }
+        if confirm {
+            self.outputs.push(Output::Declined { id });
+        }
         Ok(())
     }
 
@@ -956,8 +994,20 @@ impl Log {
         });
     }
 
+    /// How many of the first of what waits go into one request: as many as weigh no more together
+    /// than there is room for, and at least one, however heavy.
+    fn batch(&self) -> usize {
+        let mut weight = 0;
+        let fits = self.pending.iter().take(MAX_BATCH).take_while(|entry| {
+            let first = weight == 0;
+            weight += weight_of(entry);
+            first || weight <= self.room
+        });
+        fits.count()
+    }
+
     fn append(&mut self) {
-        let batch = self.pending[..self.pending.len().min(MAX_BATCH)].to_vec();
+        let batch = self.pending[..self.batch()].to_vec();
         let request = self.next();
         self.outputs.push(Output::Append {
             request,
@@ -1129,23 +1179,30 @@ impl Log {
         Ok(())
     }
 
-    fn failed(&mut self, failure: Failure) {
+    fn failed(&mut self, failure: Failure) -> Applied<()> {
         let Failure { request, .. } = failure;
         if let Some(at) = self.clears.iter().position(|(open, _)| *open == request) {
             self.clears.remove(at);
-            return self.clear_over();
+            self.clear_over();
+            return Ok(());
         }
         if self.looking.is_some_and(|(open, _)| open == request) {
             // Not answered: the next word of the server brings it (one that came meanwhile, at
             // once), or the next change.
-            return self.looked();
+            self.looked();
+            return Ok(());
         }
         match self.writing {
             Writing::LookAhead { request: open } if open == request => {
                 // Not answered: the append says how things are.
                 self.between(Next::Looked, 1);
             }
-            Writing::Append { request: open, .. } if open == request => self.met(failure),
+            Writing::Append { request: open, .. } if open == request => {
+                let too_much = failure.status == Some(413.0) && self.head == self.asked_at;
+                if !too_much || !self.too_much()? {
+                    self.met(failure);
+                }
+            }
             Writing::CatchUp { request: open } if open == request => {
                 self.between(Next::Failed(failure), 1);
             }
@@ -1161,6 +1218,51 @@ impl Log {
             }
             _ => {}
         }
+        Ok(())
+    }
+
+    /// The server refused what was sent for its size. Less is sent then; one entry alone is taken
+    /// back. `false`: nobody means to refuse so little, and the server is not well.
+    fn too_much(&mut self) -> Applied<bool> {
+        let Writing::Append { batch, .. } = &self.writing else {
+            return Ok(false);
+        };
+        let (weight, count) = (weight_of_all(batch), batch.len());
+        if weight < self.limits.least {
+            return Ok(false);
+        }
+        self.answered();
+        if count > 1 {
+            // It ends: an entry alone is that entry's refusal.
+            self.room = weight / 2;
+            self.between(Next::Turn, 1);
+        } else {
+            let told = self.take_back()?;
+            self.between(Next::Tell(told), 1);
+        }
+        Ok(true)
+    }
+
+    /// The first of what waits goes, and what the user did after it stays where it does not need it.
+    fn take_back(&mut self) -> Applied<Problem> {
+        let mut before = self.base.clone();
+        for batch in &self.theirs {
+            before.replay(&batch.entries)?;
+        }
+        let (entries, more) = without_change(&before, &self.pending[0], &self.pending[1..])?;
+        let stay = ids_of(&entries);
+        let mut gone = ids_of(&self.pending);
+        gone.retain(|id| !stay.contains(id));
+        self.decline(&gone);
+        self.pending = entries;
+        self.saved = 0;
+        self.keep();
+        self.show()?;
+        Ok(if more {
+            Problem::TakenBackWithMore
+        } else {
+            Problem::TakenBack
+        })
     }
 
     /// A request of the writing failed.
@@ -1262,6 +1364,8 @@ struct Opening {
     entries: Vec<ServerEntry>,
     /// What the outbox held; none: nothing waited.
     waiting: Option<Waiting>,
+    /// What changes and requests are held to, where a test is to do with less.
+    limits: Option<Limits>,
 }
 
 /// What an input gave, as JSON: `{outputs, writing, looking}` and why a change was not made.

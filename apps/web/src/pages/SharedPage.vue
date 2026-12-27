@@ -15,6 +15,7 @@ import { showError } from '../composables/useErrors'
 import { openSharedStore } from '../composables/useWorkspaceStore'
 import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { CoreNotLoaded } from '../lib/core'
+import { TOO_LARGE } from '../lib/largeChange'
 import type { Problem } from '../lib/workspaceLog'
 
 // A workspace somebody else shares, opened by its link (J19): first who you are, then the
@@ -59,6 +60,7 @@ const stopped = computed(() => (coreMissing.value instanceof CoreNotLoaded ? und
 function said(problem: Problem) {
   if (isOfCore(problem)) return
   if (problem === 'conflict') showError('Somebody else changed the workspace at the same moment. It is shown as it is now; your last change was not kept.')
+  else if (problem === 'tooLarge') showError(TOO_LARGE)
   else if (problem === 'readOnly') showError('Only the one who shares the workspace can do that. Your change was taken back.')
 }
 

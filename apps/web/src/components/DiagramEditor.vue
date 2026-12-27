@@ -314,6 +314,7 @@ import type { AgentTool } from '../lib/agentProtocol'
 import { isUmlNotation, usesUml } from '../lib/umlInUse'
 import { svgRatio } from '../lib/svgRatio'
 import { isSysmlNotation, usesSysml } from '../lib/sysmlInUse'
+import { LARGEST_CHANGE, TOO_LARGE, weightOf } from '../lib/largeChange'
 import { BROUGHT_KEY, localHistory } from '../lib/localWorkspace'
 import type { Brought } from '../lib/localWorkspace'
 import { viewPathOf } from '../lib/viewPath'
@@ -2578,7 +2579,12 @@ const pageReaders: Readers = {
 const importing = (): Importing => ({
   opened,
   stored: () => store.workspace.value,
-  apply: (event, signal) => (signal ? store.dispatchSaved(event) : dispatch(event)),
+  apply: (event, signal) => {
+    if (signal) return store.dispatchSaved(event)
+    // Said where the import was asked for, which stays open with it (J197).
+    if (weightOf(event) > LARGEST_CHANGE) throw new Error(TOO_LARGE)
+    dispatch(event)
+  },
   navigate: (id) => router.push(viewPath(id, ROOT_VIEW_ID)),
   cardRoom,
   cardFits,

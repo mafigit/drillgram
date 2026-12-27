@@ -136,7 +136,13 @@ export interface LogShown {
 }
 
 /** What the user is to be told of the log (`Problem` of apps/web lib/workspaceLog.ts). */
-export type LogProblem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone'
+export type LogProblem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone' | 'tooLarge' | 'takenBack' | 'takenBackWithMore'
+
+/** What a log is held to, in bytes of UTF-8 as JSON (`LogLimits` of apps/web lib/largeChange.ts); without them, what the app is. */
+export interface LogLimits {
+  largest: number
+  least: number
+}
 
 /** What a client has to do for a log, in the order given (docs/agents/core.md, "The log of a workspace"). */
 export type LogOutput =
@@ -204,7 +210,7 @@ export interface TriedAnswer {
 /** Logs of workspaces the core keeps by handle (#120): state machines with no input or output of their own. */
 export interface CoreLogs {
   /** A log opened with what the server's holds and what waited in the outbox (`waiting`). */
-  open(start: { who?: string; head: number; entries: readonly unknown[]; waiting?: { after: number; entries: readonly unknown[] } }): (LogAnswer & { log: number; shown: LogShown }) | { unported: string }
+  open(start: { who?: string; head: number; entries: readonly unknown[]; waiting?: { after: number; entries: readonly unknown[] }; limits?: LogLimits }): (LogAnswer & { log: number; shown: LogShown }) | { unported: string }
   give(log: number, input: LogInput): LogAnswer
   /** The workspace after `at` changes of the history shown. */
   state(log: number, at: number): Workspace

@@ -105,6 +105,8 @@ pub mod uml_data;
 pub mod valid;
 #[cfg(feature = "canvas")]
 pub mod wasm;
+pub mod weight;
+pub mod without_change;
 pub(crate) mod work;
 pub mod workspace_change;
 pub mod workspace_file;

@@ -1,6 +1,7 @@
 import { canonical, firstDifference } from '@drillgram/core/canonical'
 import { applyEvent, changeEntry, commentEntry, describeEvent, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
 import type { ChangeAuthor, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { LARGEST_CHANGE, weightOf } from './largeChange'
 import { openedOn, triedOn } from './tried'
 import type { Tried } from './tried'
 import type { OpenLog, Problem, ServerEntry } from './workspaceLog'
@@ -11,7 +12,7 @@ import type { OpenLog, Problem, ServerEntry } from './workspaceLog'
 // on one (e2e/fixtures.ts).
 // - A log that is opened: all the entries of the server and those that waited, replayed.
 // - A change, a comment, a step in the history and a restore of this browser: made on the history
-//   before, by the model's function of the log.
+//   before, by the model's function of the log. A change that weighs more than one may is made by neither.
 // - A change of this browser that is only tried, and its words before it is made.
 // - What comes otherwise, from others above all: each change of the log it shows, applied by the
 //   model to the state before. Whose changes are shown, in which order, is the protocol's: that is
@@ -68,7 +69,7 @@ export class ModelBeside {
 
   /** The log with each input of this browser made in the model too. */
   checked(log: OpenLog): OpenLog {
-    const change = (event: WorkspaceEvent, at: string, by?: ChangeAuthor) => [`change ${event.type}`, (from: History) => changeEntry(from, event, at, '', by, this.who)] as const
+    const change = (event: WorkspaceEvent, at: string, by?: ChangeAuthor) => [`change ${event.type}`, (from: History) => (weightOf(event) > LARGEST_CHANGE ? { history: from } : changeEntry(from, event, at, '', by, this.who))] as const
     const move = (position: number) => ['move', (from: History) => moveEntry(from, position, '')] as const
     return {
       get history() {

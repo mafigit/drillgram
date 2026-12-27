@@ -1,9 +1,10 @@
 import { shallowRef } from 'vue'
 import { readWorkspaceFile, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
-import { api } from '../lib/api'
+import { ApiError, api } from '../lib/api'
 import type { WorkspaceInfo } from '../lib/api'
 import { recent } from '../lib/homeLists'
+import { HOLDS_TOO_LARGE, weightOf } from '../lib/largeChange'
 import { onSignedOut } from './useSession'
 
 // The workspaces of the signed-in user: one list for the whole app (the menu, Home).
@@ -105,7 +106,7 @@ function removeSoon(id: string): { undo: () => void; gone: Promise<void> } {
 // Left before the undo has passed, the page deletes what was deleted, as far as it still can.
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => [...leaving.values()].forEach(({ flush }) => void flush()))
 
-/** The server takes this many entries in one request, and a request of a few megabytes. */
+/** The server takes this many entries in one request; and so many bytes a common proxy in front takes when nothing is set. */
 const MAX_BATCH = 500
 const MAX_BATCH_SIZE = 1_000_000
 const MAX_NAME = 200
@@ -115,7 +116,7 @@ export function batches(entries: readonly LogEntry[]): LogEntry[][] {
   const made: LogEntry[][] = []
   let size = 0
   for (const entry of entries) {
-    const length = JSON.stringify(entry).length
+    const length = weightOf(entry)
     const last = made.at(-1)
     if (!last || last.length >= MAX_BATCH || size + length > MAX_BATCH_SIZE) {
       made.push([entry])
@@ -194,7 +195,8 @@ export async function withLog(name: string, entries: LogEntry[]): Promise<Worksp
   } catch (failure) {
     // Half a workspace is none.
     await remove(made.id).catch(() => {})
-    throw failure
+    // Written where there was no server, or before the app held a change to what one takes (J197).
+    throw failure instanceof ApiError && failure.status === 413 ? new ApiError(413, HOLDS_TOO_LARGE) : failure
   }
 }
 

@@ -1,9 +1,12 @@
 import { changeEntry, changeWords, commentEntry, describeEvent, emptyWorkspace, moveEntry, replay, restoreEntry, startHistory } from '@drillgram/model'
 import type { ChangeAuthor, ChangeWords, CommentEvent, History, LogEntry, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { LOG_LIMITS, weightOf } from './largeChange'
+import type { LogLimits } from './largeChange'
 import { openedOn, triedOn } from './tried'
 import type { Brought } from './localWorkspace'
 import type { OnCanvas } from './onCanvas'
 import type { Tried } from './tried'
+import { withoutChange } from './withoutChange'
 
 /** An entry as the server gives it back, with its number in the log. */
 export interface ServerEntry {
@@ -58,8 +61,11 @@ export interface Outbox {
  * - `signedOut`: the session is over; what is not written waits for the next sign-in.
  * - `readOnly`: this user may not change the workspace; the change was taken back.
  * - `gone`: the workspace is not there any more.
+ * - `tooLarge`: a change weighs more than one may (largeChange.ts, J197); it was not made.
+ * - `takenBack`: the server, or a proxy in front, does not take a change for its size: it was taken
+ *   back, and what the user did after it stays. `takenBackWithMore`: some of that needed it, and went too.
  */
-export type LogProblem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone'
+export type LogProblem = 'offline' | 'signInEnded' | 'online' | 'conflict' | 'signedOut' | 'readOnly' | 'gone' | 'tooLarge' | 'takenBack' | 'takenBackWithMore'
 /**
  * Where the log is the core's (coreLog.ts), also:
  * - `refused`: the core did not make a change of this browser; all is as it was before it.
@@ -79,6 +85,8 @@ export interface LogDeps<Told = LogProblem> {
   newId: () => string
   /** Waits before a request is tried again. */
   wait: (milliseconds: number) => Promise<void>
+  /** What changes and requests are held to, where a test is to do with less. */
+  limits?: LogLimits
 }
 
 /** An open log, as the editor's store uses it (useWorkspaceStore.ts): this file's, or the core's (coreLog.ts). */
@@ -137,6 +145,9 @@ export class WorkspaceLog {
   private whenCleared: (() => void)[] = []
   /** Who waits for the changes of others shown here to be settled by the server. */
   private whenTheirsSettled: (() => void)[] = []
+  private limits: LogLimits
+  /** The most that is sent in one request: less once a request was refused for its size. */
+  private room: number
 
   private constructor(
     private deps: LogDeps,
@@ -147,6 +158,8 @@ export class WorkspaceLog {
     this.history = history
     this.base = history
     this.onHistory = deps.onHistory
+    this.limits = deps.limits ?? LOG_LIMITS
+    this.room = this.limits.largest
   }
 
   /** Reads the server's log and takes up what a reload left unwritten. */
@@ -174,12 +187,19 @@ export class WorkspaceLog {
 
   /** Makes a change: shown at once, then written. */
   dispatch(event: WorkspaceEvent, at: string, by?: ChangeAuthor): void {
-    this.took(changeEntry(this.history, event, at, this.deps.newId(), by, this.deps.who))
+    this.took(this.held(event, changeEntry(this.history, event, at, this.deps.newId(), by, this.deps.who)))
   }
 
   /** Makes a change and reports whether its specific entry reached storage. */
   dispatchSaved(event: WorkspaceEvent, at: string, by?: ChangeAuthor): Promise<boolean> {
-    return this.takeConfirmed(changeEntry(this.history, event, at, this.deps.newId(), by, this.deps.who))
+    return this.takeConfirmed(this.held(event, changeEntry(this.history, event, at, this.deps.newId(), by, this.deps.who)))
+  }
+
+  /** The change, unless it weighs more than one may: then the user is told, and nothing is made. */
+  private held(event: WorkspaceEvent, change: { history: History; entry?: LogEntry }): { history: History; entry?: LogEntry } {
+    if (!change.entry || weightOf(event) <= this.limits.largest) return change
+    this.deps.onProblem('tooLarge')
+    return { history: this.history }
   }
 
   /** Says something about a diagram (J17): shown at once, then written; no step to undo. */
@@ -218,14 +238,16 @@ export class WorkspaceLog {
 
   /**
    * Brings a history from elsewhere into this workspace, which is empty: where it began, every
-   * change with the time it was made at, and the place the editor was at.
+   * change with the time it was made at, and the place the editor was at. What is there already is
+   * not held to what a change made now may weigh.
    */
   bring(from: Brought): void {
+    const make = (event: WorkspaceEvent, at: string, by?: ChangeAuthor) => this.took(changeEntry(this.history, event, at, this.deps.newId(), by, this.deps.who))
     const { model } = from.base
     if (model.objects.length > 0 || model.connections.length > 0) {
-      this.dispatch({ type: 'workspaceBrought', workspace: from.base }, from.log[0]?.at ?? new Date().toISOString())
+      make({ type: 'workspaceBrought', workspace: from.base }, from.log[0]?.at ?? new Date().toISOString())
     }
-    for (const logged of from.log) this.dispatch(logged.event, logged.at, logged.by)
+    for (const logged of from.log) make(logged.event, logged.at, logged.by)
     this.goTo(this.history.log.length - (from.log.length - from.cursor))
   }
 
@@ -243,7 +265,8 @@ export class WorkspaceLog {
    * now goes with it, once the server did it; what is made while it is asked is written after it.
    */
   async clear(): Promise<void> {
-    const before = new Set(this.pending)
+    // By their ids: a place in the timeline can be counted anew meanwhile (`takeBack`).
+    const before = new Set(this.pending.map((entry) => entry.id))
     this.clears++
     try {
       const { head } = await this.deps.server.clear()
@@ -252,8 +275,8 @@ export class WorkspaceLog {
         this.head = head
         this.base = startHistory(emptyWorkspace())
       }
-      this.confirm(before, false)
-      this.pending = this.pending.filter((entry) => !before.has(entry))
+      this.confirm(this.pending.filter((entry) => before.has(entry.id)), false)
+      this.pending = this.pending.filter((entry) => !before.has(entry.id))
       this.keep()
       this.show()
     } finally {
@@ -396,12 +419,14 @@ export class WorkspaceLog {
         if (this.theirs.length > 0) await this.lookAhead()
         if (this.pending.length === 0 || this.clears > 0) continue
       }
-      const batch = this.pending.slice(0, MAX_BATCH)
+      const batch = this.batch()
       const after = this.head
       this.sent = new Set(batch)
+      let answered = false
       try {
         this.sending = true
         const answer = await this.deps.server.append(after, batch).finally(() => (this.sending = false))
+        answered = true
         this.answered()
         // Else the log was cleared meanwhile, and this with it.
         if (this.head === after) {
@@ -409,7 +434,7 @@ export class WorkspaceLog {
           else await this.catchUp()
         }
       } catch (failure) {
-        if (this.head === after) await this.met(failure)
+        if (this.head === after) await this.met(failure, answered ? undefined : batch)
       }
     }
     if (!this.stopped) this.answered()
@@ -419,14 +444,35 @@ export class WorkspaceLog {
     if (this.behind > this.head) void this.pull()
   }
 
+  /** The longest beginning of what waits that goes into one request: at least one entry, however heavy. */
+  private batch(): LogEntry[] {
+    let count = 0
+    for (let weight = 0; count < Math.min(this.pending.length, MAX_BATCH); count++) {
+      weight += weightOf(this.pending[count])
+      if (count > 0 && weight > this.room) break
+    }
+    return this.pending.slice(0, count)
+  }
+
   /** The server answered. */
   private answered(): void {
     if (this.failures > 0) this.deps.onProblem('online')
     this.failures = 0
   }
 
-  /** A request of the writing failed. */
-  private async met(failure: unknown): Promise<void> {
+  /** A request of the writing failed; `batch`: what it sent, none for a read. */
+  private async met(failure: unknown, batch?: LogEntry[]): Promise<void> {
+    if (batch && statusOf(failure) === 413) {
+      const weight = weightOf(batch)
+      if (weight >= this.limits.least) {
+        this.answered()
+        // Less at once then. It ends: an entry alone is that entry's refusal.
+        if (batch.length > 1) this.room = Math.floor(weight / 2)
+        else this.deps.onProblem(await this.takeBack(batch[0]!))
+        return
+      }
+      // Nobody means to refuse so little: a server that is not well.
+    }
     if (statusOf(failure) === 403) {
       try {
         if (await this.reload()) this.deps.onProblem('readOnly')
@@ -442,6 +488,21 @@ export class WorkspaceLog {
     // The server did not answer, or not as a server that is well: once more, later.
     if (this.failures++ === 0) this.deps.onProblem(signInEnded(failure) ? 'signInEnded' : 'offline')
     await this.deps.wait(Math.min(1000 * 2 ** (this.failures - 1), 15_000))
+  }
+
+  /**
+   * The server does not take a change for its size: it goes, and what the user did after it stays
+   * where it does not need it. The user is to be told a turn after it is shown, as in `reload`.
+   */
+  private async takeBack(refused: LogEntry): Promise<LogProblem> {
+    const before = this.theirs.length === 0 ? this.base : replay(this.theirs.flatMap((batch) => batch.entries), this.base)
+    const { entries, more } = withoutChange(before, refused, this.pending.slice(1))
+    const stay = new Set(entries.map((entry) => entry.id))
+    this.confirm(this.pending.filter((entry) => !stay.has(entry.id)), false)
+    this.pending = entries
+    this.keep()
+    this.show()
+    return more ? 'takenBackWithMore' : 'takenBack'
   }
 
   /** The entries are in the server's log, right after what this browser has of it. */

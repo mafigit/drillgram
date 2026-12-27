@@ -280,7 +280,7 @@ The web app needs it: see "The web app and the server" below.
   change is applied at once and its entry (`change`, `comment` for a comment, `wentTo` for
   undo, redo and the timeline, or `restored` for "Restore this version", J149: the changes after
   its `position` are dropped) joins those that wait; they go to the server in order, one request at a time, up to
-  500 in one. What waits is also in the browser's storage (`drillgram.outbox.<workspace>`), so a
+  500 and up to 16,000,000 bytes in one. What waits is also in the browser's storage (`drillgram.outbox.<workspace>`), so a
   reload loses nothing. Every entry has an id of the browser's making: by it the browser knows
   its own entries again when a request's answer got lost, or a reload cut it off. A reload
   sends again what was on its way, with what waited behind it; the server takes what it holds
@@ -295,9 +295,14 @@ The web app needs it: see "The web app and the server" below.
   older log or takes a change twice. "Start over" (`clear`) drops what waited when it was
   pressed, and only once the server has done it; what is made meanwhile waits and is written
   after it. A read that fails while a change is taken back is tried again like any request.
+- **A large change** (J197, `src/lib/largeChange.ts`): one that weighs over 16,000,000 bytes is not made,
+  with or without a server, and who asked is told: on a card, in the import's dialog, or an agent as the error of its tool.
+  One made that the server or a proxy in front refuses for its size (413) is taken back with what needs it
+  (`src/lib/withoutChange.ts`), and the rest stays and is written. Rules and reasons: [core.md](../docs/agents/core.md), "The log
+  of a workspace". What is in a log already may be larger: it opens, and a server that does not take it from a file says so.
 - **What the log cannot say** is said on a card (`WorkspacePage.vue`, `said`): the server does
   not answer (it is tried again), the workspace was changed elsewhere, the user may only look,
-  the workspace is gone; a session that ended leads to the sign-in page. What only the core's log
+  the workspace is gone, a change was too large or was taken back for its size; a session that ended leads to the sign-in page. What only the core's log
   says (a change refused, a log it cannot read, a core that broke) `composables/useCoreCard.ts` does.
 - **Before the server** the app kept one workspace in the browser (`drillgram.workspace.v1`,
   `drillgram.history.v1`). `src/lib/localWorkspace.ts` reads it; the editor offers to bring it

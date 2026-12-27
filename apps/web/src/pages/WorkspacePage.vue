@@ -15,6 +15,7 @@ import type { WorkspaceStore } from '../composables/useWorkspaceStore'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { ApiError, NO_ANSWER, SIGN_IN_ENDED, SignInEnded } from '../lib/api'
 import { keptIn } from '../lib/folder'
+import { saidOfWeight } from '../lib/largeChange'
 import type { Problem } from '../lib/workspaceLog'
 import type { MemberRole } from '../collab/mesh'
 
@@ -46,7 +47,9 @@ function signInAgain() {
 // What the change log has to say while the editor is open (lib/workspaceLog.ts).
 function said(problem: Problem) {
   if (isOfCore(problem)) return
-  if (problem === 'offline') showError(NO_ANSWER.waiting)
+  const ofWeight = saidOfWeight(problem)
+  if (ofWeight !== undefined) showError(ofWeight)
+  else if (problem === 'offline') showError(NO_ANSWER.waiting)
   else if (problem === 'signInEnded') showError(SIGN_IN_ENDED.waiting)
   else if (problem === 'conflict') showError('This workspace was changed somewhere else. It is shown as it is now; your last change was not kept.')
   else if (problem === 'readOnly') showError('You can look at this workspace, not change it. Your change was taken back.')

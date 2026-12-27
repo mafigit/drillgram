@@ -539,53 +539,50 @@ impl History {
     /// does not take is `Unported`: it cannot say what comes after.
     pub fn replay(&mut self, entries: &[Value]) -> Applied<()> {
         for entry in entries {
-            let Value::Object(fields) = entry else {
-                continue;
-            };
-            let number = |key: &str| fields.get(key).and_then(Value::as_f64);
-            let at = fields.get("at").and_then(Value::as_str);
-            let event = fields.get("event").filter(|e| e.is_object());
-            match fields.get("type").and_then(Value::as_str) {
-                Some("cleared") => {
-                    let journal = self.journal.take();
-                    *self = History::empty();
-                    self.journal = journal;
-                }
-                Some("wentTo") => {
-                    if let Some(position) = number("position") {
-                        self.go_to(position);
-                    }
-                }
-                Some("restored") => {
-                    if let Some(position) = number("position") {
-                        self.restore(position);
-                    }
-                }
-                Some("comment") => {
-                    if let (Some(at), Some(event)) = (at, event) {
-                        self.comment(event, at);
-                    }
-                }
-                Some("change") => {
-                    let (Some(at), Some(event)) = (at, event) else {
-                        continue;
-                    };
-                    if event.get("type").and_then(Value::as_str).is_none() {
-                        continue;
-                    }
-                    let by =
-                        (fields.get("by").and_then(Value::as_str) == Some(AGENT)).then_some(AGENT);
-                    let who = fields.get("who").and_then(Value::as_str);
-                    match self.record(event, at, by, who) {
-                        // An event this version cannot apply: the reference throws, and goes on.
-                        Ok(_) | Err(NotApplied::Odd(_)) => {}
-                        Err(unported) => return Err(unported),
-                    }
-                }
-                _ => {}
-            }
+            self.replay_one(entry)?;
         }
         Ok(())
+    }
+
+    /// `replay` of one entry; `false`: it left the history as it was.
+    pub fn replay_one(&mut self, entry: &Value) -> Applied<bool> {
+        let Value::Object(fields) = entry else {
+            return Ok(false);
+        };
+        let number = |key: &str| fields.get(key).and_then(Value::as_f64);
+        let at = fields.get("at").and_then(Value::as_str);
+        let event = fields.get("event").filter(|e| e.is_object());
+        Ok(match fields.get("type").and_then(Value::as_str) {
+            Some("cleared") => {
+                let journal = self.journal.take();
+                *self = History::empty();
+                self.journal = journal;
+                true
+            }
+            Some("wentTo") => number("position").is_some_and(|position| self.go_to(position)),
+            Some("restored") => number("position").is_some_and(|position| self.restore(position)),
+            Some("comment") => match (at, event) {
+                (Some(at), Some(event)) => self.comment(event, at),
+                _ => false,
+            },
+            Some("change") => {
+                let (Some(at), Some(event)) = (at, event) else {
+                    return Ok(false);
+                };
+                if event.get("type").and_then(Value::as_str).is_none() {
+                    return Ok(false);
+                }
+                let by = (fields.get("by").and_then(Value::as_str) == Some(AGENT)).then_some(AGENT);
+                let who = fields.get("who").and_then(Value::as_str);
+                match self.record(event, at, by, who) {
+                    Ok(changed) => changed,
+                    // An event this version cannot apply: the reference throws, and goes on.
+                    Err(NotApplied::Odd(_)) => false,
+                    Err(unported) => return Err(unported),
+                }
+            }
+            _ => false,
+        })
     }
 
     /// `serializeHistory`: `{ base, log, cursor }`.

@@ -305,7 +305,7 @@ The web app needs it: see "The web app and the server" below.
   of a workspace". What is in a log already may be larger: it opens, and a server that does not take it from a file says so.
 - **A large file in the import dialog** (J197, `src/lib/openedFile.ts`): a text of over 50,000 characters read from a file
   does not go into the field, in any format: the dialog names the file and its size in its place, and imports it from there. What does not read is said with file and line. A field lays its
-  whole text out on the page's thread, however little of it shows: 26 s for 18 MB in WebKit (figures in the file). What is typed or pasted stays as it is.
+  whole text out on the page's thread, however little of it shows: 26 s for 18 MB in WebKit (figures in the file). A text pasted into the empty field, or over all of it, is named the same way; one put into other text goes where the cursor is, however long.
 - **What the log cannot say** is said on a card (`WorkspacePage.vue`, `said`): the server does
   not answer, or the sign-in in front of it ran out (J138; both are tried again, the log says which it is
   now, and the one card for it stays until what waits is written), the workspace was changed elsewhere, the user may only look

@@ -13,7 +13,7 @@ import { EXAMPLES_ENTRY, GATHER_ENTRY } from '../session/bringMenus'
 import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { chosenSysmlFiles, pathOf, sysmlFilesPicked } from '../lib/sysmlImport'
-import { saidOfFile, tooLongToShow } from '../lib/openedFile'
+import { pastedTooLongToShow, saidOfFile, tooLongToShow } from '../lib/openedFile'
 import type { OpenedFile } from '../lib/openedFile'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -61,7 +61,7 @@ const ICONS: Record<ImportFormat['id'], typeof FileCodeIcon> = {
 
 const chosen = ref<ImportFormat>()
 const text = ref('')
-/** A file whose text is too long for the field (J197): named in its place, with its size. */
+/** A file or a text pasted that is too long for the field (J197): named in its place, with its size. */
 const opened = shallowRef<OpenedFile>()
 /** SysML v2 files chosen together, or a folder's (J150), read as one model in place of the text. */
 const sysmlFiles = ref<SysmlFile[]>()
@@ -117,6 +117,17 @@ function take(file: File, read: string) {
   sysmlFiles.value = undefined
   opened.value = tooLongToShow(file, read)
   if (!opened.value) text.value = read
+}
+
+/** A long text pasted is named as a file is (J197), where it is all the field would hold; put into other text it goes where the cursor is. */
+function pasteText(event: ClipboardEvent) {
+  const { selectionStart, selectionEnd, value } = event.target as HTMLTextAreaElement
+  if (selectionEnd - selectionStart < value.length) return
+  const long = pastedTooLongToShow(event.clipboardData?.getData('text/plain') ?? '')
+  if (!long) return
+  event.preventDefault()
+  problem.value = undefined
+  opened.value = long
 }
 
 function openFile(event: Event) {
@@ -322,7 +333,7 @@ async function bring() {
       const said = error instanceof Error ? error.message : String(error)
       // Words that start no SysML at all get plain words, not the parser's, what it expected where (J175).
       // What is to be mended is the file where there is no text of it here (J150, J197).
-      problem.value = sysmlRefused(file ? saidOfFile(file.name, said) : said, files || (file && isSysmlText(given)) ? undefined : given)
+      problem.value = sysmlRefused(file ? saidOfFile(file.name, said) : said, files || (file && !file.pasted && isSysmlText(given)) ? undefined : given)
       if (!files && !file) await caretAt(said)
     } finally {
       working.value = false
@@ -440,8 +451,8 @@ async function bring() {
           <p v-if="sysmlFiles" class="text-muted-foreground">
             {{ sysmlFiles.length === 1 ? 'This file is read' : `These ${sysmlFiles.length} files are read as one model` }}, in this order:
           </p>
-          <p v-else class="text-muted-foreground">This file is read whole. Its text is too long to show here:</p>
-          <ul :aria-label="sysmlFiles ? 'SysML files' : 'File'" class="max-h-[40vh] overflow-y-auto rounded-md border px-3 py-2 font-mono text-xs">
+          <p v-else class="text-muted-foreground">{{ opened?.pasted ? 'This text is read whole. It' : 'This file is read whole. Its text' }} is too long to show here:</p>
+          <ul :aria-label="sysmlFiles ? 'SysML files' : opened?.pasted ? 'Text' : 'File'" class="max-h-[40vh] overflow-y-auto rounded-md border px-3 py-2 font-mono text-xs">
             <template v-if="sysmlFiles">
               <li v-for="file in sysmlFiles" :key="file.name" class="py-0.5">{{ file.name }}</li>
             </template>
@@ -462,6 +473,7 @@ async function bring() {
           class="max-h-[50vh] overflow-y-auto font-mono text-xs"
           :aria-invalid="problem !== undefined"
           @input="problem = undefined"
+          @paste="pasteText"
         />
         <p v-if="problem" role="alert" class="text-destructive text-sm">{{ problem }}</p>
         <Button v-if="canTryAgain" type="button" variant="outline" size="sm" class="justify-self-start" @click="tryAgain(missing!.failure, missing!.again)">Try again</Button>

@@ -287,6 +287,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   current change in sight, as the web's keeps it. "Restore this version" on the bar asks first in
   the web's words, with how many later changes go, and drops them for good (`session_editor`'s
   `restore`, `Session.restore`); disabled while locked.
+- A sequence diagram's panel (the web's J107, InteractionPanel.vue): beside the canvas its messages
+  in the web's words ("1. placeOrder()", "Buyer → Shop · Synchronous call"), each with "Edit
+  message 1", "Move message 1 up" and "down", and "Delete message 1"; "Add message…" asks From and
+  To among the lifelines, its kind and, where the lifeline it goes to has some, an operation, in the
+  core's words, its text, and "At" on a timed diagram (`session_editor`'s `interaction`,
+  `read_diagram`'s interaction, `add_message`, `edit_message`, `move_message`, `delete_message`).
 - Comments (the web's J17): "Comment" in the bar, then a tap where it goes, on a card or beside it
   (`CanvasView.placingComment`, a tap of the scroll view beside the diagram too); the form asks
   the name with the first comment only and keeps it (`DrillgramCommentName`, forgotten with
@@ -596,7 +602,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   22 minutes (2026-12-24): 21 of them the journeys, 4 more a core changed, seconds the rest. While
   working, name the journeys a change touches (`bin/check MoveJourney FramesJourney`, or
   `Class/testName`): the wrapper's and the Kit's tests whole, of the journeys those, under a minute
-  for one. The whole once per patch.
+  for one. The whole once per patch, with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+  CARGO_PROFILE_TEST_DEBUG=0 CARGO_BUILD_JOBS=4`: no test changes, the debug folders stay small.
 - Every journey launches the app through `XCUIApplication.journey()`: `-DrillgramStill`, which a
   debug build alone reads (`SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG`), turns UIKit's
   animations and SwiftUI's off, so no press waits out a movement; a release build has no such

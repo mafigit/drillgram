@@ -308,7 +308,7 @@ struct WorkspaceScreen: View {
   /// A panel over the canvas is up: the search, a popover, a sheet, a file's panel, a question.
   private var panelUp: Bool {
     searching || lensing || keying || notices || picking || findingEnd || framing != nil || offers != nil || copy != nil || deleting != nil
-      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || commentDraft != nil || threadShown != nil || commentsShown || addingSequence != nil || editingSysmlView != nil || historyShown || restoring || importing != nil || importReport != nil
+      || replacing != nil || askingName != nil || addingView || renamingView != nil || addingFlow || changingStep != nil || addingStep != nil || messageAsk != nil || commentDraft != nil || threadShown != nil || commentsShown || addingSequence != nil || editingSysmlView != nil || historyShown || restoring || importing != nil || importReport != nil
   }
   /// What to select once the view is drawn again: a line just drawn.
   @State private var selecting: DrillgramKit.Scene.Hit?
@@ -385,6 +385,10 @@ struct WorkspaceScreen: View {
   /// "Add step…" (J13): what it offers to go along, the core's, and the connection a line drawn on
   /// the flow picked, while its form is up.
   @State private var addingStep: StepAsk?
+  /// A sequence diagram open (J107): what its panel offers and the messages it holds, the core's.
+  @State private var sequence: SequenceShown?
+  /// A message being added, or one changed, in its form.
+  @State private var messageAsk: MessageAsk?
   /// The added view whose new title is asked.
   @State private var renamingView: String?
   @State private var viewTitle = ""
@@ -434,6 +438,13 @@ struct WorkspaceScreen: View {
     .onChange(of: panelUp) { _, up in if !up { keysBack += 1 } }
     .onChange(of: searching) { _, open in if !open { searchText = "" } }
     .onChange(of: findingEnd) { _, open in if !open { endText = "" } }
+    // A sequence diagram's panel and messages, asked again as the view or the history changes.
+    .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|sequence") {
+      guard let session, shown?.kinds[view] == "interaction" else { sequence = nil; return }
+      if let panel = try? await session.interactionPanel(), let held = try? await session.interaction() {
+        sequence = SequenceShown(panel: panel, interaction: held)
+      }
+    }
     .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|\(commentsDone)") {
       comments = shown == nil ? nil : try? await session?.comments()
     }
@@ -539,6 +550,21 @@ struct WorkspaceScreen: View {
           if let title { change("create_interaction", ["name": title, "notation": asked.notation], words: true) }
         }
       }
+      // The web's "Add message" and a message's edit (J107): its ends, kind, operation, text and time.
+      .sheet(item: $messageAsk) { asked in
+        if let sequence {
+          MessageForm(shown: sequence, names: names, message: asked.message) { given in
+            messageAsk = nil
+            guard var given else { return }
+            if let message = asked.message {
+              given["message_id"] = message.id
+              change("edit_message", given, words: true)
+            } else {
+              change("add_message", given, words: true)
+            }
+          }
+        }
+      }
       // The web's "Add step" (J13): along a connection, its text, technology and way.
       .sheet(item: $addingStep) { ask in
         AddStepForm(offers: ask.offers, along: ask.along, reverse: ask.reverse) { asked in
@@ -639,14 +665,14 @@ struct WorkspaceScreen: View {
       if let from = connecting { connectingCard(from) }
       if commenting { commentingCard }
       if viewingPast, let place = shown?.place { pastBar(place) }
-      if let note { NoteChip(note: note, trailing: !compact && shown?.kinds[view] == "flow" ? panel?.width ?? 0 : 0) }
+      if let note { NoteChip(note: note, trailing: !compact && hasPanel ? panel?.width ?? 0 : 0) }
       lensLeavesAllOut
     }
   }
 
   private func canvas(_ scene: DrillgramKit.Scene) -> some View {
     Canvas(scene: scene, inPlace: inPlace, kind: shown?.kinds[view], selected: $selected, fits: fits, reveal: reveal, played: played,
-           panel: shown?.kinds[view] == "flow" ? panel : nil,
+           panel: hasPanel ? panel : nil,
            undo: undo, editing: moving, glide: glide, several: several && editing, besides: { besides = $0 }, step: { by in
       guard let at = playing, let count = shown?.flows[view]?.count else { return }
       playing = by == 0 ? nil : min(max(at + by, 0), count - 1)
@@ -725,7 +751,7 @@ struct WorkspaceScreen: View {
     .padding(.horizontal, 14).padding(.vertical, 10)
     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
     .padding(.top, 12)
-    .padding(.trailing, !compact && shown?.kinds[view] == "flow" ? panel?.width ?? 0 : 0)
+    .padding(.trailing, !compact && hasPanel ? panel?.width ?? 0 : 0)
     .frame(maxWidth: .infinity, alignment: .top)
     .accessibilityElement(children: .contain)
   }
@@ -866,12 +892,27 @@ struct WorkspaceScreen: View {
   }
 
   /// A flow's steps beside or under the canvas.
+  /// A panel beside the canvas: a flow's steps, or a sequence diagram's messages.
+  private var hasPanel: Bool { ["flow", "interaction"].contains(shown?.kinds[view] ?? "") }
+
   @ViewBuilder private var flowPanel: some View {
     if let shown, shown.kinds[view] == "flow" {
       FlowPanel(steps: shown.flows[view] ?? [], names: names, compact: compact, playing: $playing,
                 changing: stepsChangeable, adding: stepsChangeable == nil ? nil : { offerSteps() })
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
         .onDisappear { panel = nil }
+    } else if let shown, shown.kinds[view] == "interaction", let sequence {
+      SequencePanel(shown: sequence, names: names, compact: compact, changing: editing && changes.waiting == 0) { asked in
+        switch asked {
+        case .add: messageAsk = MessageAsk(message: nil)
+        case .edit(let message): messageAsk = MessageAsk(message: message)
+        case .move(let message, let position): change("move_message", ["message_id": message.id, "position": position], words: true)
+        case .delete(let message): change("delete_message", ["message_id": message.id], words: true)
+        }
+      }
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
+      .onDisappear { panel = nil }
+      .id(shown.view)
     }
   }
 
@@ -3216,6 +3257,169 @@ struct NoteChip: View {
         .accessibilityIdentifier("change")
         .task(id: note) { try? await Task.sleep(for: .seconds(5)); over = note }
     }
+  }
+}
+
+/// A sequence diagram open (J107): what its panel offers, and what it holds.
+struct SequenceShown: Equatable {
+  let panel: Session.InteractionPanel
+  let interaction: Session.Interaction
+}
+
+/// A message to add (none) or to change, in its form.
+struct MessageAsk: Identifiable {
+  let id = UUID()
+  let message: Session.Interaction.Message?
+}
+
+/// The panel of a sequence diagram (the web's InteractionPanel.vue, J107): its messages in their
+/// order, each in the web's words with its buttons, and "Add message…" under them.
+struct SequencePanel: View {
+  enum Asked { case add, edit(Session.Interaction.Message), move(Session.Interaction.Message, Int), delete(Session.Interaction.Message) }
+  let shown: SequenceShown
+  let names: [String: String]
+  let compact: Bool
+  let changing: Bool
+  let asked: (Asked) -> Void
+  @State private var folded = false
+
+  private func name(_ id: String) -> String { names[id] ?? id }
+  private func kind(_ kind: String) -> String { shown.panel.kinds.first { $0.kind == kind }?.label ?? kind }
+
+  var body: some View {
+    let messages = shown.interaction.messages
+    VStack(alignment: .leading, spacing: 8) {
+      Button { folded.toggle() } label: {
+        Label("Messages", systemImage: folded ? "chevron.down" : "chevron.up").labelStyle(.titleAndIcon).font(.headline)
+      }
+      .buttonStyle(.plain)
+      .accessibilityHint(folded ? "Show the messages" : "Fold the messages away")
+      if !folded {
+        if shown.interaction.lifelines.isEmpty {
+          Text("No lifelines yet. Add a box to this diagram: each box is a lifeline.").foregroundStyle(.secondary)
+        } else if messages.isEmpty {
+          Text("No messages yet. Add one below, or draw from lifeline to lifeline.").foregroundStyle(.secondary)
+        } else {
+          ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+              ForEach(Array(messages.enumerated()), id: \.element.id) { i, message in
+                HStack(spacing: 2) {
+                  VStack(alignment: .leading, spacing: 2) {
+                    Text("\(message.number). \(message.text)")
+                    Text("\(name(message.from)) → \(name(message.to)) · \(kind(message.kind))").font(.caption).foregroundStyle(.secondary)
+                  }
+                  .frame(maxWidth: .infinity, alignment: .leading)
+                  if changing {
+                    Group {
+                      Button("Edit message \(message.number)", systemImage: "pencil") { asked(.edit(message)) }
+                        .accessibilityIdentifier("Edit message \(message.number)")
+                      Button("Move message \(message.number) up", systemImage: "arrow.up") { asked(.move(message, i)) }
+                        .accessibilityIdentifier("Move message \(message.number) up")
+                        .disabled(i == 0)
+                      Button("Move message \(message.number) down", systemImage: "arrow.down") { asked(.move(message, i + 2)) }
+                        .accessibilityIdentifier("Move message \(message.number) down")
+                        .disabled(i == messages.count - 1)
+                      Button("Delete message \(message.number)", systemImage: "trash") { asked(.delete(message)) }
+                        .accessibilityIdentifier("Delete message \(message.number)")
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .frame(minWidth: 32, minHeight: 32)
+                  }
+                }
+                .padding(.horizontal, 6).padding(.vertical, 4)
+              }
+            }
+          }
+          .frame(maxHeight: compact ? 120 : 260)
+        }
+        if changing, !shown.interaction.lifelines.isEmpty {
+          Button("Add message\u{2026}", systemImage: "plus") { asked(.add) }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("Add message\u{2026}")
+        }
+      }
+    }
+    .padding(12)
+    .frame(width: compact ? nil : 320)
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("Sequence")
+    .padding(12)
+  }
+}
+
+/// "Add message" and a message's edit (the web's InteractionPanel.vue, J107): From and To among the
+/// lifelines, its kind and, where the lifeline it goes to has some, an operation, in the core's
+/// words; its text; when it is sent, on a timed diagram.
+struct MessageForm: View {
+  let shown: SequenceShown
+  let names: [String: String]
+  let message: Session.Interaction.Message?
+  /// The tool's arguments, or none: cancelled.
+  let done: ([String: Any]?) -> Void
+  @State private var from: String
+  @State private var to: String
+  @State private var kind: String
+  @State private var operation: String
+  @State private var text: String
+  @State private var at: String
+  private var trimmed: String { text.trimmingCharacters(in: .whitespaces) }
+
+  init(shown: SequenceShown, names: [String: String], message: Session.Interaction.Message?, done: @escaping ([String: Any]?) -> Void) {
+    self.shown = shown
+    self.names = names
+    self.message = message
+    self.done = done
+    let lifelines = shown.interaction.lifelines
+    _from = State(initialValue: message?.from ?? lifelines.first ?? "")
+    _to = State(initialValue: message?.to ?? (lifelines.count > 1 ? lifelines[1] : lifelines.first ?? ""))
+    _kind = State(initialValue: message?.kind ?? shown.panel.kinds.first?.kind ?? "sync")
+    _operation = State(initialValue: message?.operation ?? "")
+    _text = State(initialValue: message?.text ?? "")
+    _at = State(initialValue: message?.at.map { String($0) } ?? "")
+  }
+
+  private func save() {
+    guard !trimmed.isEmpty else { return }
+    var given: [String: Any] = ["from": from, "to": to, "kind": kind, "text": trimmed]
+    if !operation.isEmpty, shown.panel.operations[to]?.contains(operation) == true { given["operation"] = operation }
+    if shown.panel.timed, let time = Double(at.trimmingCharacters(in: .whitespaces)) { given["at"] = time }
+    done(given)
+  }
+
+  var body: some View {
+    let lifelines = shown.interaction.lifelines
+    let operations = shown.panel.operations[to] ?? []
+    NavigationStack {
+      Form {
+        Picker("From", selection: $from) { ForEach(lifelines, id: \.self) { Text(names[$0] ?? $0).tag($0) } }
+        Picker("To", selection: $to) { ForEach(lifelines, id: \.self) { Text(names[$0] ?? $0).tag($0) } }
+        Picker("Kind", selection: $kind) { ForEach(shown.panel.kinds, id: \.self) { Text($0.label).tag($0.kind) } }
+        if !operations.isEmpty {
+          Picker("Operation", selection: $operation) {
+            Text("No operation").tag("")
+            ForEach(operations, id: \.self) { Text($0).tag($0) }
+          }
+        }
+        TextField("Message text", text: $text, prompt: Text("What it says: placeOrder()"))
+          .submitLabel(.done)
+          .onSubmit(save)
+          .accessibilityIdentifier("Message text")
+        if shown.panel.timed {
+          TextField("At", text: $at, prompt: Text("At: when it is sent (else at its row)"))
+            .keyboardType(.decimalPad)
+            .accessibilityIdentifier("At")
+        }
+      }
+      .navigationTitle(message.map { "Edit message \($0.number)" } ?? "Add message")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
+        ToolbarItem(placement: .confirmationAction) { Button(message == nil ? "Add message" : "Save message", action: save).disabled(trimmed.isEmpty) }
+      }
+    }
+    .presentationDetents([.medium, .large])
   }
 }
 

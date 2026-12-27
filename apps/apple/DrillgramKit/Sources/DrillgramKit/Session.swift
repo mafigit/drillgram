@@ -497,6 +497,56 @@ public actor Session {
     return try change("create_view", Arguments(["view_id": view, "sysml": sysml])).shown
   }
 
+  /// What the panel of an interaction offers (J107, `session_editor`'s `interaction`), in the web's
+  /// words: the message kinds, the operations of each lifeline a message can call, the fragments'
+  /// operators with their help and what each asks, the other interactions a `ref` names, and
+  /// whether a message is asked when it is sent ("At"). None on a view of no interaction.
+  public struct InteractionPanel: Decodable, Sendable, Equatable {
+    public struct Kind: Decodable, Sendable, Equatable, Hashable { public let kind: String; public let label: String }
+    public struct Operator: Decodable, Sendable, Equatable, Hashable {
+      public let `operator`: String
+      public let help: String
+      /// "operand": one guard with its messages; "operands": more can be added; "interaction": a ref's.
+      public let asks: String
+    }
+    public struct Named: Decodable, Sendable, Equatable, Hashable { public let id: String; public let name: String }
+    public let kinds: [Kind]
+    /// By the lifeline a message goes to; none there, no "Operation".
+    public let operations: [String: [String]]
+    public let operators: [Operator]
+    public let interactions: [Named]
+    public let timed: Bool
+  }
+
+  public func interactionPanel() throws -> InteractionPanel? {
+    let answer = try editor("interaction")
+    if String(decoding: answer, as: UTF8.self) == "null" { return nil }
+    return try JSONDecoder().decode(InteractionPanel.self, from: answer)
+  }
+
+  /// The interaction of the open view, as the core reads it (`read_diagram`): its lifelines by their
+  /// boxes' ids and its messages in their order. None on a view of no interaction.
+  public struct Interaction: Decodable, Sendable, Equatable {
+    public struct Message: Decodable, Sendable, Equatable, Identifiable {
+      public let id: String
+      public let number: Int
+      public let kind: String
+      public let from: String
+      public let to: String
+      public let text: String
+      public let operation: String?
+      public let at: Double?
+    }
+    public let id: String
+    public let lifelines: [String]
+    public let messages: [Message]
+  }
+
+  public func interaction() throws -> Interaction? {
+    struct Read: Decodable { let interaction: Interaction? }
+    return try JSONDecoder().decode(Read.self, from: try tool("read_diagram", [:])).interaction
+  }
+
   /// What a native editor asks of the session beside its canvas, or does on it, that is no tool
   /// of the agent's (`session_editor`, the web's menus and panels): its answer as written. A
   /// refusal is `CoreError.refused` in the core's words.

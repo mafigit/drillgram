@@ -496,8 +496,8 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
   /// A press no key command took. Shift and an arrow while a card is selected to edit are the move
   /// (J174) all the same: on iPadOS 26.5 such a press came here untaken, the card unmoved. Taken
-  /// here, it is not handed on; any other is, and an arrow handed on cost the canvas the keys
-  /// there, which it takes back where nothing holds them.
+  /// here, it is not handed on, and nor is a plain arrow; any other is, and an arrow handed on cost
+  /// the canvas the keys there, which it takes back where nothing holds them.
   public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
     var rest = Set<UIPress>()
     var arrow = false
@@ -512,6 +512,12 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
         #endif
         takenPresses.insert(ObjectIdentifier(press))
         nudge(by: by)
+      } else if key.modifierFlags.intersection([.shift, .control, .alternate, .command]).isEmpty, Moving.arrowStep(key.charactersIgnoringModifiers) != nil,
+                onStep == nil || ![UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].contains(key.charactersIgnoringModifiers) {
+        // A plain arrow no command of the canvas wants (left and right step a flow played, handed
+        // on to its commands) does nothing here; handed on it went to the focus system, which moved
+        // the focus and took the keys from the canvas for good (iPadOS 27.2): taken, and let be.
+        takenPresses.insert(ObjectIdentifier(press))
       } else {
         arrow = arrow || Moving.arrowStep(key.charactersIgnoringModifiers) != nil
         rest.insert(press)

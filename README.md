@@ -100,6 +100,8 @@ open that diagram in the viewer, where a box opens into its parts.
   each change as it is made.
 - **A workspace as a file**: export a workspace with its history, and import it in another
   browser or on another server.
+- **On iPad and iPhone**: an app of its own that edits workspace files. It does not connect to a
+  server, and you [build it from source](context/operations.md#the-apple-apps) on a Mac.
 - **A tour**: the first visit offers a tour of five short steps on an example, in a workspace of
   its own; it ends back in yours, or keeps the example. "More" offers it again.
 - **Tutorials**: courses taken in the editor itself, beside the canvas, one small step at a
@@ -115,7 +117,7 @@ open that diagram in the viewer, where a box opens into its parts.
 
 ## Not built yet
 
-- **More export formats**, decided in issues. iOS and Android apps may follow the web app.
+- **More export formats**, decided in issues.
 
 ## Run it
 
@@ -196,6 +198,7 @@ with both, MCP sharing and shared sessions, on Cloudflare Workers Free. See
 | --- | --- |
 | `apps/web` | The app: Vue 3, Vite, TypeScript, a canvas of its own that paints a diagram as one SVG. Journey tests in `e2e/`. |
 | `apps/server` | The server: Go with Fiber, PostgreSQL. Users, sign-in, workspaces and their change logs. |
+| `apps/apple` | The app for iPad and iPhone: Swift, on the core in Rust linked in natively. It edits workspace files. |
 | `packages/model` | Boxes, connections, views and the file formats. No Vue. |
 | `packages/core` | The core: the workspace and its change log in Rust, compiled to WebAssembly. The app opens workspaces on it. |
 | `packages/layout` | The layout engine: Rust, compiled to WebAssembly. A git submodule. |

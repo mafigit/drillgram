@@ -2058,6 +2058,24 @@ core is compared with.
   Picking one is the tool `set_view_notation`.
 - `steps` (`stepOffers`): the connections "Add step" offers on the open flow (J13), `along`, and
   `elsewhere` the rest, which the web finds only by a word. Adding one is the tool `add_flow_step`.
+- `interaction` (`interactionMenu`): what the panel of the open interaction offers for its messages
+  and fragments (J107, J112, J115; `read_diagram` has the lifelines, messages and fragments
+  themselves). `kinds`: the kinds of message in order, in the panel's words. `operations`: by each
+  lifeline's id the operations a message to it can call (`callableOperations`: its class's own, then
+  those it inherits; an object's are its class's); where the list is empty the form asks for none.
+  `operators`: in order, each with its `help` and what the form `asks` for with it: `operand` (one: a
+  guard and its messages), `operands` (more can be added) or `interaction` (a `ref`: its text and, if
+  one is picked, one of `interactions`, whose name is then its text). `interactions`: the others some
+  view shows, by its name, never the open one. `timed`: the form asks "At" (a timing diagram). `null`
+  on a view of no interaction. The tools are `add_message`, `edit_message`, `add_fragment` and so on;
+  the words for picking none ("No operation", "A name only") are the form's.
+- `sysmlView` (`sysmlViewMenu`): what the form of the open SysML view offers to pick from (J147).
+  `metaclasses`: "view" and "view def", the view's own `picked`, with the `problem` where it cannot
+  become that one now (`metaclass_problem`, what `create_view` refuses with). `homes`: "The Overview"
+  (it has no `id`), then the boxes the view can move into (`can_move`) and the one it is of, by name
+  (`locale.rs`, `order`: the web's `localeCompare` for names in Latin letters, near it for others). `null`
+  on a view of no SysML data. Saving is `create_view` with `view_id`, `sysml.metaclass` and
+  `inside_box_id` (empty: the Overview).
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2069,7 +2087,11 @@ core is compared with.
 
 `js/__tests__/editorMenus.spec.ts` compares them on a fifth of the corpus's workspaces, their views
 given a notation now and then (4,986 views on 2026-12-26, 657 with a notation taken on, 191 flows
-with steps to offer, 73 with some elsewhere), pins on a twentieth, and by hand.
+with steps to offer, 73 with some elsewhere), pins on a twentieth, and by hand. The two panels on the
+same views with a drawing changed, operations given and a view made a SysML one now and then (196
+interactions on 2026-12-27, 94 with operations to call, 32 with another for a `ref`; 377 SysML views,
+165 with a view def that waits), the order of the names on awkward ones, and what each offers given to
+the tools that take it. `MENU_COUNTS=<file>` writes the counts.
 
 ## The scene of a view (#116)
 

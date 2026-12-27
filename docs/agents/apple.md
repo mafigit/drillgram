@@ -333,9 +333,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   "SysML view…" under View (the web's J147, SysmlViewForm.vue) edits its doc, aliases, filters and
   viewpoints, one a line (`create_view` with `view_id` and `sysml`, `Session.saveSysmlView`): the
   boxes a filter leaves out leave the view; what does not read is said at the field the core's words
-  name ("The alias …"). Not yet, as the core does not say it: the sequence's own panel (messages,
-  fragments), and the form's "Is a" (why "view def" waits) and "A view of" (the boxes it can move
-  into). The web's form has no type or rendering field.
+  name ("The alias …"). Not yet, though the core says what each offers: the sequence's own
+  panel (messages, fragments; `session_editor`'s `interaction`), and the form's "Is a" (why "view def"
+  waits) and "A view of" (the boxes it can move into; both its `sysmlView`). The web's form has no
+  type or rendering field.
 - Editing (stage 4.4, the web's J66, J37, J4, J125, J151, J88, J94): a workspace opens locked
   (`session_set`'s `locked`, `Session.lock`), the file and the example alike; "Edit" in the bar
   unlocks it, "Lock" locks it again (the web's words: "Look at the workspace without changing

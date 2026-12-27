@@ -933,6 +933,10 @@ export interface CoreSessions extends CanvasSessions {
   notations(handle: number): NotationsOffered | null | { unported: string }
   /** The connections "Add step" offers on the open flow (`stepOffers`), and the rest, found by a word. */
   stepsOffered(handle: number): { along: { id: string; says: string }[]; elsewhere: { id: string; says: string }[] } | { unported: string }
+  /** What the panel of the open interaction offers for its messages and fragments (J107, `interactionMenu`); `null` on a view of no interaction. */
+  interactionOffered(handle: number): InteractionOffered | null | { unported: string }
+  /** What the form of the open SysML view offers to pick from (J147, `sysmlViewMenu`); `null` on a view of no SysML data. */
+  sysmlViewOffered(handle: number): SysmlViewOffered | null | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
@@ -947,6 +951,26 @@ export interface NotationsOffered {
   drawnIn?: string
   choices: { notation?: string; label: string; picked: boolean }[]
   groups: { title: string; used: boolean; choices: { notation?: string; label: string; picked: boolean }[]; sequence: { notation: string; label: string } }[]
+}
+
+/** What the panel of a sequence, communication or timing diagram offers. */
+export interface InteractionOffered {
+  /** The kinds of message, in order, in the panel's words. */
+  kinds: { kind: string; label: string }[]
+  /** The operations a message to each lifeline can call, by the lifeline's id; an empty list: the form asks for none. */
+  operations: Record<string, string[]>
+  /** The operators of a fragment, in order, each with what it says and what the form asks for with it. */
+  operators: { operator: string; help: string; asks: 'operands' | 'operand' | 'interaction' }[]
+  /** The other interactions, which a `ref` can name. */
+  interactions: { id: string; name: string }[]
+  /** The form asks when a message is sent: on a timing diagram. */
+  timed: boolean
+}
+
+/** What the form of a SysML view offers: what it can be, each with why it waits, and the boxes it can be a view of (no `id`: the Overview). */
+export interface SysmlViewOffered {
+  metaclasses: { metaclass: string; label: string; picked: boolean; problem?: string }[]
+  homes: { id?: string; name: string; picked: boolean }[]
 }
 
 /** A box of the model a view can take, and where it stands: "Overview" or "Inside Web Shop › API" (apps/web session/offers.ts). */
@@ -1297,6 +1321,8 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       ported: () => answered<string[]>(ask(core.session_tools, '')),
       notations: (handle) => answered(ask(core.session_editor, { handle, do: 'notations' })),
       stepsOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'steps' })),
+      interactionOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'interaction' })),
+      sysmlViewOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'sysmlView' })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),

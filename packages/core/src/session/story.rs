@@ -51,8 +51,9 @@ const OPEN_SEQUENCE: &str = "Open a sequence diagram first (create_interaction, 
 /// `FLOW_STYLES`, `SEQUENCE_NOTATIONS`, `MESSAGE_KINDS`, `INTERACTION_OPERATORS`, `TIMELINE_STYLES`.
 const FLOW_STYLES: &[&str] = &["collaboration", "sequence"];
 const SEQUENCE_NOTATIONS: &[&str] = &["umlSequence", "sysmlSequence"];
-const MESSAGE_KINDS: &[&str] = &["sync", "async", "reply", "create", "destroy"];
-const INTERACTION_OPERATORS: &[&str] = &["alt", "opt", "loop", "par", "break", "critical", "ref"];
+pub(super) const MESSAGE_KINDS: &[&str] = &["sync", "async", "reply", "create", "destroy"];
+pub(super) const INTERACTION_OPERATORS: &[&str] =
+    &["alt", "opt", "loop", "par", "break", "critical", "ref"];
 const TIMELINE_STYLES: &[&str] = &["state", "value"];
 
 /// Runs a tool of slice 3b; `None` for one that is not of it.
@@ -432,7 +433,7 @@ fn generalization_chain<'w>(ws: &'w Workspace, id: &str) -> Vec<&'w crate::model
 
 /// `callableOperations`: the operations a message to a box may call, by name: an object's those
 /// of its class, any other box's its own, each with those of what it specializes, each name once.
-fn callable_operations(ws: &Workspace, id: &str) -> Result<Vec<String>, Fault> {
+pub(super) fn callable_operations(ws: &Workspace, id: &str) -> Result<Vec<String>, Fault> {
     let Some(uml) = crate::boxes::object(ws, id).and_then(|o| o.uml.as_ref()) else {
         return Ok(Vec::new());
     };

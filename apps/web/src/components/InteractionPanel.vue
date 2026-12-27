@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { ActivityIcon, ArrowDownIcon, ArrowUpIcon, ChevronUpIcon, NetworkIcon, PencilIcon, PlusIcon, Trash2Icon, ZoomInIcon } from '@lucide/vue'
-import { INTERACTION_DIAGRAM, INTERACTION_NOTATIONS, INTERACTION_OPERATORS, MESSAGE_KINDS, MESSAGE_KIND_LABEL } from '@drillgram/model'
+import { INTERACTION_DIAGRAM, INTERACTION_NOTATIONS, MESSAGE_KIND_LABEL } from '@drillgram/model'
 import type { InteractionNotation, InteractionOperator, MessageKind } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
+import type { InteractionMenu } from '../session/menus'
 
 // A UML sequence diagram's messages and combined fragments (J107), beside the canvas as a flow's
 // steps are (FlowSteps.vue): the messages in their rows, each said with its number, to change,
@@ -53,14 +54,12 @@ const props = defineProps<{
   lifelines: { id: string; name: string }[]
   messages: ShownMessage[]
   fragments: ShownFragment[]
-  /** The operations of each lifeline's class, by its id: what a message to it can call. */
-  operations: Record<string, string[]>
+  /** What the forms offer (session/menus.ts): the kinds of message, the operations of each lifeline, the operators, what a `ref` can name. */
+  menu: InteractionMenu
   /** How the open view draws the interaction: a sequence diagram (J107), a communication diagram (J112), a timing diagram (J115). */
   drawing?: InteractionNotation
   /** Looked at, not changed (J66). */
   locked?: boolean
-  /** The other interactions of the workspace, by the names of their sequence diagrams: what a `ref` can name (J116). */
-  interactions?: readonly { id: string; name: string }[]
 }>()
 const emit = defineEmits<{
   add: [message: { kind: MessageKind; from: string; to: string; text: string; operation?: string; at?: number }]
@@ -76,16 +75,6 @@ const emit = defineEmits<{
   drawAgain: [notation: InteractionNotation, name: string]
 }>()
 
-const OPERATOR_HELP: Record<InteractionOperator, string> = {
-  alt: 'alt: one of its operands happens, the one whose guard holds',
-  opt: 'opt: happens only when its guard holds',
-  loop: 'loop: happens again while its guard holds',
-  par: 'par: its operands happen at the same time',
-  break: 'break: happens instead of the rest, when its guard holds',
-  critical: 'critical: happens without anything in between',
-  ref: 'ref: another interaction happens here',
-}
-
 // Adding a message: from, to, of which kind, saying what.
 const from = ref('')
 const to = ref('')
@@ -94,7 +83,7 @@ const text = ref('')
 const operation = ref('')
 /** On a timing diagram (J115): when it is sent; empty, at its row. */
 const at = ref<number | ''>('')
-const timed = computed(() => props.drawing === 'umlTiming')
+const timed = computed(() => props.menu.timed)
 /** A time as a field gives it: a number, 0 or more, else none. */
 const time = (value: number | string | undefined) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined)
 const textField = ref<InstanceType<typeof Input>>()
@@ -153,10 +142,11 @@ const refersTo = ref('')
 /** The interaction a `ref` names (J116), by its id; `''` for a name only. Picked, its name is what the ref says. */
 const refersToId = ref('')
 watch(refersToId, (id) => {
-  const picked = props.interactions?.find((choice) => choice.id === id)
+  const picked = props.menu.interactions.find((choice) => choice.id === id)
   if (picked) refersTo.value = picked.name
 })
-const isRef = computed(() => operator.value === 'ref')
+const asked = computed(() => props.menu.operators.find((one) => one.operator === operator.value)!)
+const isRef = computed(() => asked.value.asks === 'interaction')
 /** A message goes into one operand only: ticked in one, it is no longer offered in the others. */
 const takenElsewhere = (at: number, id: string) => operands.value.some((operand, i) => i !== at && operand.messages.includes(id))
 const canAddFragment = computed(() => (isRef.value ? refersTo.value.trim() !== '' : operands.value.some((operand) => operand.messages.length > 0)))
@@ -246,11 +236,11 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
               </select>
             </div>
             <select v-model="edited.kind" aria-label="Kind" class="form-select h-8">
-              <option v-for="k in MESSAGE_KINDS" :key="k" :value="k">{{ MESSAGE_KIND_LABEL[k] }}</option>
+              <option v-for="k in menu.kinds" :key="k.kind" :value="k.kind">{{ k.label }}</option>
             </select>
-            <select v-if="operations[edited.to]?.length" v-model="edited.operation" aria-label="Operation" class="form-select h-8">
+            <select v-if="menu.operations[edited.to]?.length" v-model="edited.operation" aria-label="Operation" class="form-select h-8">
               <option value="">No operation</option>
-              <option v-for="op in operations[edited.to]" :key="op" :value="op">{{ op }}</option>
+              <option v-for="op in menu.operations[edited.to]" :key="op" :value="op">{{ op }}</option>
             </select>
             <Input v-model="edited.text" v-focus aria-label="Message text" autocomplete="off" class="h-8" />
             <Input v-if="timed" v-model.number="edited.at" type="number" min="0" step="any" aria-label="At" placeholder="At its row" class="h-8" />
@@ -304,10 +294,10 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
           </select>
         </div>
         <select v-model="kind" aria-label="Kind" class="form-select h-8">
-          <option v-for="k in MESSAGE_KINDS" :key="k" :value="k">{{ MESSAGE_KIND_LABEL[k] }}</option>
+          <option v-for="k in menu.kinds" :key="k.kind" :value="k.kind">{{ k.label }}</option>
         </select>
         <select
-          v-if="operations[to]?.length"
+          v-if="menu.operations[to]?.length"
           v-model="operation"
           aria-label="Operation"
           class="form-select h-8"
@@ -315,7 +305,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
           @change="callOperation"
         >
           <option value="">No operation</option>
-          <option v-for="op in operations[to]" :key="op" :value="op">{{ op }}</option>
+          <option v-for="op in menu.operations[to]" :key="op" :value="op">{{ op }}</option>
         </select>
         <Input ref="textField" v-model="text" aria-label="Message text" placeholder="What it says: placeOrder()" autocomplete="off" class="h-8" />
         <Input v-if="timed" v-model.number="at" type="number" min="0" step="any" aria-label="At" placeholder="At: when it is sent (else at its row)" class="h-8" />
@@ -387,15 +377,15 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
       </template>
 
       <form v-if="!locked && messages.length > 0" aria-label="Add fragment" class="flex flex-col gap-1.5 border-t pt-2" @submit.prevent="addFragment">
-        <select v-model="operator" aria-label="Operator" class="form-select h-8" :title="OPERATOR_HELP[operator]">
-          <option v-for="op in INTERACTION_OPERATORS" :key="op" :value="op">{{ op }}</option>
+        <select v-model="operator" aria-label="Operator" class="form-select h-8" :title="asked.help">
+          <option v-for="one in menu.operators" :key="one.operator" :value="one.operator">{{ one.operator }}</option>
         </select>
-        <p class="text-muted-foreground text-xs">{{ OPERATOR_HELP[operator] }}</p>
+        <p class="text-muted-foreground text-xs">{{ asked.help }}</p>
         <template v-if="isRef">
           <!-- The interaction it refers to, by its id (J116): it then opens onto its sequence diagram. -->
           <select v-model="refersToId" aria-label="Interaction" class="form-select h-8">
             <option value="">A name only</option>
-            <option v-for="choice in interactions ?? []" :key="choice.id" :value="choice.id">{{ choice.name }}</option>
+            <option v-for="choice in menu.interactions" :key="choice.id" :value="choice.id">{{ choice.name }}</option>
           </select>
           <Input v-model="refersTo" aria-label="Refers to" placeholder="The interaction it refers to" autocomplete="off" class="h-8" />
         </template>
@@ -414,7 +404,7 @@ const nameOf = (id: string) => props.lifelines.find((l) => l.id === id)?.name ??
               </label>
             </fieldset>
           </div>
-          <Button v-if="operator !== 'opt' && operator !== 'loop' && operator !== 'break'" type="button" size="sm" variant="ghost" @click="operands.push({ guard: '', messages: [] })">
+          <Button v-if="asked.asks === 'operands'" type="button" size="sm" variant="ghost" @click="operands.push({ guard: '', messages: [] })">
             <PlusIcon aria-hidden="true" />
             Add operand
           </Button>

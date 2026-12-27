@@ -4,6 +4,7 @@ import { LoaderCircleIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import type { SysmlView, SysmlViewChange, SysmlViewMetaclass } from '@drillgram/model'
+import type { SysmlViewMenu } from '../session/menus'
 
 // A SysML view's own data, edited after it is made (SysML 8/10, J147): whether it is a view or a
 // view def, its doc and aliases (#103), its filters and the viewpoints it satisfies, one a line, as
@@ -19,11 +20,10 @@ const props = defineProps<{
   /** What of the last save did not read, for its field. */
   problem?: { field: 'filters' | 'viewpoints' | 'aliases'; problem: string }
   locked?: boolean
-  /** The box the view is of (none: the Overview), and the boxes it can move into (SysML 8/10). */
+  /** The box the view is of (none: the Overview). */
   scope?: string
-  boxes: { id: string; name: string }[]
-  /** Why it cannot become a view def (#103: one that exposes boxes); it can where nothing is said. */
-  defProblem?: string
+  /** What it can be, a view def waiting with its reason (#103), and the boxes it can move into (SysML 8/10; session/menus.ts). */
+  menu: SysmlViewMenu
 }>()
 const emit = defineEmits<{ save: [change: SysmlViewChange, into: string | null | undefined] }>()
 
@@ -82,8 +82,7 @@ function save() {
     <label class="text-muted-foreground flex flex-col gap-1">
       Is a
       <select v-model="metaclass" aria-label="Is a" class="border-input bg-background text-foreground h-8 rounded-md border px-2 text-xs" :disabled="locked">
-        <option value="ViewUsage">view</option>
-        <option value="ViewDefinition" :disabled="defProblem !== undefined" :title="defProblem">view def</option>
+        <option v-for="one in menu.metaclasses" :key="one.metaclass" :value="one.metaclass" :disabled="one.problem !== undefined" :title="one.problem">{{ one.label }}</option>
       </select>
     </label>
     <label class="text-muted-foreground flex flex-col gap-1">
@@ -136,8 +135,7 @@ function save() {
     <label class="text-muted-foreground flex flex-col gap-1">
       A view of
       <select v-model="owner" aria-label="A view of" class="border-input bg-background text-foreground h-8 rounded-md border px-2 text-xs" :disabled="locked">
-        <option value="">The Overview</option>
-        <option v-for="box in boxes" :key="box.id" :value="box.id">{{ box.name }}</option>
+        <option v-for="home in menu.homes" :key="home.id ?? ''" :value="home.id ?? ''">{{ home.name }}</option>
       </select>
     </label>
     <Button type="submit" size="sm" class="self-end" :disabled="locked || busy || !changed" :aria-busy="busy" :title="changed ? undefined : 'Nothing changed'">

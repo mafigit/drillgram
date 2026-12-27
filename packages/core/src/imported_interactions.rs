@@ -366,6 +366,13 @@ pub(crate) fn interaction_name<'w>(ws: &'w Workspace, id: &str) -> Option<&'w st
         .and_then(|v| v.name.as_deref())
 }
 
+/// `namedInteractions`: the interactions some view shows, each by its name, in the workspace's order.
+#[cfg(feature = "full")]
+pub(crate) fn named_interactions(ws: &Workspace) -> impl Iterator<Item = (&str, &str)> {
+    let ids = ws.interactions.iter().flat_map(|all| all.keys());
+    ids.filter_map(|id| Some((id.as_str(), interaction_name(ws, id)?)))
+}
+
 /// `interactionOfRef`: the one interaction called as a ref's text names it, not the one the ref
 /// is in; else why none.
 pub(crate) fn ref_target(

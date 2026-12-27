@@ -1,6 +1,7 @@
 //! What a native editor asks of a session beside its canvas, and does on it that is no agent's
 //! tool (#105), as the web's editor has it in its menus and panels: the notations "Notation" offers
-//! and the connections "Add step" offers (apps/web `session/menus.ts`), the comments of the open
+//! and the connections "Add step" offers, what the panel of an interaction (J107) and the form of a
+//! SysML view (J147) offer (apps/web `session/menus.ts`), the comments of the open
 //! diagram with their pins' places (`session/commentsHere.ts`), a person's comment, and "Restore
 //! this version" (J149). In the full build alone: the web app has these in its own code.
 
@@ -8,15 +9,21 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
+use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{Fault, Session, error, with};
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
 use crate::event::truthy;
 use crate::from_text::from_text;
-use crate::interactions::INTERACTION_NOTATIONS;
-use crate::model::{Connection, View, Workspace};
+use crate::imported_interactions::named_interactions;
+use crate::interactions::{
+    INTERACTION_NOTATIONS, interaction_of, lifeline_object, lifelines_of, shaped,
+};
+use crate::model::{Connection, ModelObject, View, Workspace};
 use crate::opened::can_show;
+use crate::overview::interaction_notation;
 use crate::sysml::nearest_notation;
+use crate::{locale, sysml_views};
 
 /// `connectionOffer`: a connection by its ends, its label and its technology.
 fn offer(ws: &Workspace, c: &Connection) -> Value {
@@ -88,7 +95,7 @@ fn uses(ws: &Workspace, uml: bool) -> bool {
 /// then UML's and SysML's in groups (J117, J140), unfolded where the workspace uses the language.
 /// `null` on a flow, a sequence and a communication diagram.
 fn notations(ws: &Workspace, view: &View) -> Value {
-    let drawing = crate::overview::interaction_notation(view);
+    let drawing = interaction_notation(view);
     if view.flow.is_some() || matches!(drawing, Some("umlSequence" | "umlCommunication")) {
         return Value::Null;
     }
@@ -150,6 +157,111 @@ fn notations(ws: &Workspace, view: &View) -> Value {
         ]),
     );
     Value::Object(menu)
+}
+
+/// `MESSAGE_KIND_LABEL`.
+fn message_kind_label(kind: &str) -> &'static str {
+    match kind {
+        "sync" => "Synchronous call",
+        "async" => "Asynchronous message",
+        "reply" => "Reply",
+        "create" => "Create",
+        "destroy" => "Destroy",
+        _ => "undefined",
+    }
+}
+
+/// `OPERATOR`: what an operator says, and what "Add fragment" asks for with it.
+fn operator_says(operator: &str) -> (&'static str, &'static str) {
+    match operator {
+        "alt" => (
+            "alt: one of its operands happens, the one whose guard holds",
+            "operands",
+        ),
+        "opt" => ("opt: happens only when its guard holds", "operand"),
+        "loop" => ("loop: happens again while its guard holds", "operand"),
+        "par" => ("par: its operands happen at the same time", "operands"),
+        "break" => (
+            "break: happens instead of the rest, when its guard holds",
+            "operand",
+        ),
+        "critical" => ("critical: happens without anything in between", "operands"),
+        "ref" => ("ref: another interaction happens here", "interaction"),
+        _ => ("undefined", "undefined"),
+    }
+}
+
+/// `interactionMenu`: what the panel of an interaction offers for its messages and fragments (J107,
+/// J112, J115). `null` on a view of none.
+fn interaction(ws: &Workspace, view: &View) -> Result<Value, Fault> {
+    let (Some(own), Some(drawing)) = (&view.interaction, interaction_notation(view)) else {
+        return Ok(Value::Null);
+    };
+    let mut operations = Map::new();
+    if let Some(shown) = interaction_of(ws, own) {
+        shaped(shown)?;
+        for id in lifelines_of(shown).iter().filter_map(lifeline_object) {
+            operations.insert(id.into(), json!(callable_operations(ws, id)?));
+        }
+    }
+    let kinds: Vec<Value> = (MESSAGE_KINDS.iter())
+        .map(|kind| json!({ "kind": kind, "label": message_kind_label(kind) }))
+        .collect();
+    let operators: Vec<Value> = (INTERACTION_OPERATORS.iter())
+        .map(|operator| {
+            let (help, asks) = operator_says(operator);
+            json!({ "operator": operator, "help": help, "asks": asks })
+        })
+        .collect();
+    let interactions: Vec<Value> = named_interactions(ws)
+        .filter(|(id, _)| id != own)
+        .map(|(id, name)| json!({ "id": id, "name": name }))
+        .collect();
+    Ok(json!({
+        "kinds": kinds,
+        "operations": operations,
+        "operators": operators,
+        "interactions": interactions,
+        "timed": drawing == "umlTiming",
+    }))
+}
+
+/// `sysmlViewMenu`: what the form of a SysML view offers (J147): what it "Is a", each with why it
+/// waits, and what it is "A view of", the Overview first, then the boxes by name. `null` on a view of
+/// no SysML data.
+fn sysml_view(ws: &Workspace, view: &View) -> Value {
+    let Some(sysml) = &view.sysml else {
+        return Value::Null;
+    };
+    let metaclasses: Vec<Value> = (sysml_views::SYSML_VIEW_METACLASSES.iter())
+        .map(|metaclass| {
+            let label = if *metaclass == "ViewDefinition" {
+                "view def"
+            } else {
+                "view"
+            };
+            let picked = sysml["metaclass"].as_str() == Some(metaclass);
+            let mut choice = json!({ "metaclass": metaclass, "label": label, "picked": picked });
+            if let Some(problem) = sysml_views::metaclass_problem(view, &json!(metaclass)) {
+                choice["problem"] = json!(problem);
+            }
+            choice
+        })
+        .collect();
+    let scope = view.scope.as_deref();
+    let moves = sysml_views::moves(view);
+    let mut boxes: Vec<&ModelObject> = (ws.model.objects.iter())
+        .map(|o| &**o)
+        .filter(|o| scope == Some(o.id.as_str()) || (moves && sysml_views::holds_views(o)))
+        .collect();
+    boxes.sort_by_cached_key(|o| locale::order(&o.name));
+    let mut homes = vec![json!({ "name": "The Overview", "picked": scope.is_none() })];
+    homes.extend(
+        boxes
+            .iter()
+            .map(|o| json!({ "id": o.id, "name": o.name, "picked": scope == Some(o.id.as_str()) })),
+    );
+    json!({ "metaclasses": metaclasses, "homes": homes })
 }
 
 /// `threadPlace`: where a thread's pin is: on its card, where that card is now; else where it was placed.
@@ -216,6 +328,8 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     Ok(match asked["do"].as_str() {
         Some("notations") => notations(ws, view),
         Some("steps") => steps(ws, view),
+        Some("interaction") => interaction(ws, view)?,
+        Some("sysmlView") => sysml_view(ws, view),
         Some("comments") => comments(session.history.comments(), ws, view),
         // Also while the workspace is locked, as on the web: it is looked at, and talked about.
         Some("comment") => {
@@ -243,8 +357,8 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     })
 }
 
-/// `{handle, do: "notations" | "steps" | "comments" | "comment" | "restore", …}` → what it offers,
-/// shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
+/// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "comments" | "comment" |
+/// "restore", …}` → what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view.
 pub fn editor_json(input: &str) -> String {

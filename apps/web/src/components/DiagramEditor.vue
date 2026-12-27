@@ -116,11 +116,8 @@ import {
   placedMessages,
   interactionMessages,
   profilesOf,
-  callableOperations,
   stereotypesAvailable,
   sysmlDiagramOfView,
-  canMoveSysmlView,
-  sysmlViewMetaclassProblem,
   inheritedChangeProblem,
   inheritedFrom,
 } from '@drillgram/model'
@@ -264,7 +261,7 @@ import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
 import { copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
 import type { Opened } from '../session/places'
-import { connectionOffer, notationMenu, stepOffers } from '../session/menus'
+import { connectionOffer, interactionMenu, notationMenu, stepOffers, sysmlViewMenu } from '../session/menus'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
 import type { sessionEditor } from '../session/editor'
@@ -660,10 +657,8 @@ function refGates(ref: string): string | undefined {
   if (through.length === 0) return undefined
   return `Gates: ${through.map((m) => (m.gate!.end === 'to' ? `${m.gate!.name} (in from ${objectName(m.from)})` : `${m.gate!.name} (out to ${objectName(m.to)})`)).join(', ')}`
 }
-/** What a message to each lifeline can call: the operations of its box's class, an object's of its classifier, with those inherited. */
-const lifelineOperations = computed(() =>
-  Object.fromEntries(shownLifelines.value.map((l) => [l.id, callableOperations(workspace.value.model, l.id)])),
-)
+/** What the panel of the open interaction offers for its messages and fragments (session/menus.ts); none on a view of no interaction. */
+const interactionOffered = computed(() => interactionMenu(workspace.value, viewId.value))
 /** An entry of "Model views" (ModelViewsMenu.vue): a dialog opens, a panel opens or closes. */
 function openModelView(view: 'matrix' | 'graph' | 'tree' | 'tags' | 'decisions' | 'requirements') {
   if (view === 'matrix') matrixOpen.value = true
@@ -771,8 +766,6 @@ function openInteraction(interaction: string, name: string) {
 }
 /** The interactions a node or a ref fragment can name (J116), by the names of their sequence diagrams. */
 const interactionChoices = computed(() => namedInteractions(workspace.value))
-/** What a ref fragment of the open sequence diagram can name (J116): the other interactions. */
-const otherInteractions = computed(() => interactionChoices.value.filter((choice) => choice.id !== view.value.interaction))
 // Adding a shape: pick it, then say what it is: its name, what it
 // does, its technology (containers and components) and whether it is ours (people and systems).
 const addingKind = ref<ElementKind | null>(null)
@@ -2036,15 +2029,8 @@ watch(notationOpen, (open) => {
 const sysmlViewBusy = ref(false)
 const sysmlViewProblem = ref<{ field: 'filters' | 'viewpoints' | 'aliases'; problem: string }>()
 watch(viewId, () => (sysmlViewProblem.value = undefined))
-/** The boxes a SysML view can be moved into: by name. */
-const sysmlViewHomes = computed(() =>
-  view.value.sysml === undefined
-    ? []
-    : workspace.value.model.objects
-        .filter((object) => object.id === view.value.scope || canMoveSysmlView(workspace.value, viewId.value, object.id))
-        .map((object) => ({ id: object.id, name: object.name }))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-)
+/** What it can be and the boxes it can be moved into (session/menus.ts). */
+const sysmlViewOffered = computed(() => sysmlViewMenu(workspace.value, viewId.value))
 async function saveSysmlView(change: SysmlViewChange, into: string | null | undefined) {
   const id = viewId.value
   sysmlViewBusy.value = true
@@ -4577,7 +4563,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
                 </div>
                 <p class="text-muted-foreground text-xs">Picks the shapes offered first and how exports write the view.</p>
                 <!-- A SysML view's own filters and viewpoints (SysML 8/10, J147). -->
-                <SysmlViewForm v-if="view.sysml" :sysml="view.sysml" :busy="sysmlViewBusy" :problem="sysmlViewProblem" :locked="frozen" :scope="view.scope" :boxes="sysmlViewHomes" :def-problem="sysmlViewMetaclassProblem(view, 'ViewDefinition')" @save="saveSysmlView" />
+                <SysmlViewForm v-if="view.sysml && sysmlViewOffered" :sysml="view.sysml" :busy="sysmlViewBusy" :problem="sysmlViewProblem" :locked="frozen" :scope="view.scope" :menu="sysmlViewOffered" @save="saveSysmlView" />
                 <!-- Inside a box that stands in another (J96): that box as a boundary around this one. -->
                 <label v-if="enclosingShown" class="flex items-center gap-2 border-t pt-2 text-xs">
                   <input
@@ -4743,13 +4729,13 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       </Dialog>
       <!-- The messages and fragments of a sequence diagram (J107) or a communication diagram (J112), where a flow's steps stand. -->
       <InteractionPanel
-        v-if="(interactionView || communicationView || timingView) && !cornerTaken"
+        v-if="interactionOffered && !cornerTaken"
         ref="interactionPanel"
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[40vh] max-sm:w-[calc(100%-1.5rem)]"
         :lifelines="shownLifelines"
         :messages="shownMessages"
         :fragments="shownFragments"
-        :operations="lifelineOperations"
+        :menu="interactionOffered"
         :drawing="drawing"
         :locked="frozen"
         @draw-again="drawAgain"
@@ -4757,7 +4743,6 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         @edit="(message: string, changes) => dispatch({ type: 'messageEdited', view: viewId, message, ...changes })"
         @move="(message: string, position: number) => dispatch({ type: 'messageMoved', view: viewId, message, position })"
         @remove="(message: string) => dispatch({ type: 'messageRemoved', view: viewId, message })"
-        :interactions="otherInteractions"
         @open-interaction="openInteraction"
         @add-fragment="(operator, operands, text, interaction) => dispatch({ type: 'fragmentAdded', view: viewId, operator, operands, ...(text && { text }), ...(interaction && { interaction }) })"
         @edit-fragment="(fragment: string, guards: string[]) => dispatch({ type: 'fragmentEdited', view: viewId, fragment, guards })"

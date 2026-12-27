@@ -10,10 +10,11 @@ use serde_json::{Map, Value};
 use crate::boxes::{self, CARD, find_view};
 use crate::event::{Applied, NotApplied};
 use crate::js;
-use crate::model::{Point, Size, View, Workspace};
+use crate::model::{ModelObject, Point, Size, View, Workspace};
 use crate::quick::{HashMap, HashSet};
 
-const METACLASSES: &[&str] = &["ViewUsage", "ViewDefinition"];
+/// `SYSML_VIEW_METACLASSES`.
+pub(crate) const SYSML_VIEW_METACLASSES: &[&str] = &["ViewUsage", "ViewDefinition"];
 
 /// `said`: a text with more than spaces, on one line.
 fn said(value: Option<&Value>) -> bool {
@@ -75,7 +76,7 @@ pub fn tidy_view(value: &Value) -> Option<Value> {
     let metaclass = map
         .get("metaclass")
         .and_then(Value::as_str)
-        .filter(|m| METACLASSES.contains(m))?;
+        .filter(|m| SYSML_VIEW_METACLASSES.contains(m))?;
     let one = |key: &str| {
         map.get(key)
             .and_then(Value::as_str)
@@ -528,25 +529,26 @@ pub fn set_view<'a>(
     Ok(Cow::Owned(out))
 }
 
+/// `canMoveSysmlView` of the view alone: an added view of SysML data.
+pub(crate) fn moves(view: &View) -> bool {
+    view.sysml.is_some()
+        && view.name.is_some()
+        && view.flow.is_none()
+        && view.interaction.is_none()
+        && view.context.is_none()
+}
+
+/// `canMoveSysmlView` of the box alone: one that holds views.
+pub(crate) fn holds_views(box_: &ModelObject) -> bool {
+    !boxes::is_sticky_note(Some(box_)) && !crate::uml::is_port(Some(box_))
+}
+
 /// `canMoveSysmlView`: an added view of SysML data, to a box that is there and holds views, not
 /// the one it is of; or to the Overview.
 pub(crate) fn can_move(ws: &Workspace, view: &View, into: Option<&str>) -> bool {
-    if view.sysml.is_none()
-        || view.name.is_none()
-        || view.flow.is_some()
-        || view.interaction.is_some()
-        || view.context.is_some()
-    {
-        return false;
-    }
-    if view.scope.as_deref() == into {
-        return false;
-    }
-    let Some(into) = into else {
-        return true;
-    };
-    let box_ = boxes::object(ws, into);
-    box_.is_some() && !boxes::is_sticky_note(box_) && !crate::uml::is_port(box_)
+    moves(view)
+        && view.scope.as_deref() != into
+        && into.is_none_or(|into| boxes::object(ws, into).is_some_and(holds_views))
 }
 
 /// `moveSysmlView`: a SysML view moved to another box (none: the Overview), with the views inside

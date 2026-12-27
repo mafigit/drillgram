@@ -2,9 +2,9 @@
 //! that only operations cross the boundary and a workspace comes out only when it is asked for
 //! (#109: a whole workspace across per change costs most of a frame at 2 MB).
 //!
-//! A client that keeps a history as a value (the web app's `History`) forks the core's before each
-//! operation and frees what it lets go of. Every request and answer is JSON text, as the rest of
-//! the boundary's (`wasm.rs`).
+//! A client that needs a history as it was forks the core's before an operation and frees what it lets
+//! go of; the apps change the one they have, only the checks fork. Every request and answer is JSON
+//! text, as the rest of the boundary's (`wasm.rs`).
 
 use std::cell::RefCell;
 

@@ -14,7 +14,6 @@ type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 
 export type ElementDetails = { description?: string; technology?: string; external?: boolean }
 export type ExportFormat = 'PNG' | 'SVG' | 'Mermaid' | 'D2' | 'PlantUML' | 'XMI' | 'SysML v2' | 'Viewer' | 'LLM'
-export type DiagramKind = 'Free-form'
 /** The parts of a transition of a state machine (J105), each in a field of its own. */
 /** The entries of "Model views" (J98), in their order. */
 /** The entries of "Model views" (J98) in any workspace; "New sequence diagram" joins them where UML is in use (J117). */
@@ -2945,13 +2944,6 @@ export class DiagramEditor {
     await this.page.getByRole('button', { name: 'Fit to screen' }).click()
   }
 
-  async newDiagram(kind: DiagramKind, name: string): Promise<void> {
-    await this.page.getByRole('button', { name: 'New diagram' }).click()
-    await this.page.getByRole('menuitem', { name: kind }).click()
-    await this.page.getByRole('textbox', { name: 'Diagram name' }).fill(name)
-    await this.page.keyboard.press('Enter')
-  }
-
   /** Place an object that is already in the model on the open diagram. */
   async addExisting(name: string): Promise<void> {
     await this.page.getByRole('button', { name: 'Add existing object' }).click()
@@ -3384,7 +3376,6 @@ export class DiagramEditor {
     await this.page.mouse.up()
   }
 
-  /** Add a shape from a shape library to a free-form diagram. */
   /** In the open "Add shape", the tab of a library: from "More libraries" when it is not among the few shown. */
   async pickLibrary(library: string): Promise<void> {
     await expect(this.page.getByRole('tablist', { name: 'Shape libraries' })).toBeVisible()
@@ -3394,6 +3385,7 @@ export class DiagramEditor {
     await tab.click()
   }
 
+  /** Add a shape from a shape library. */
   async addShape(library: string, shape: string, text: string): Promise<Locator> {
     await this.page.getByRole('button', { name: 'Add shape' }).click()
     await this.pickLibrary(library)

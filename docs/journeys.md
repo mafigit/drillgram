@@ -876,17 +876,24 @@ agent's `delete_flow_step` does the same (J7).
 
 ## J14 Free-form flowchart
 
-Test: `apps/web/e2e/j14-free-form-flowchart.spec.ts`
+Test: `apps/web/e2e/j14-free-form-flowchart.spec.ts`. Wanted, not built: a `test.fixme`.
 
-1. Open the app and create a free-form diagram "Checkout".
-2. From the Flowchart shapes add a terminator "Start", a process "Validate cart" and a decision
-   "In stock?".
-3. Connect "Start" to "Validate cart" and "Validate cart" to "In stock?".
-4. Drag "Validate cart" until it is almost level with "Start".
-5. Reload the page.
+1. Open the app, pick "C4 diagram" under "Notation" and add the software system "Online Shop".
+2. Add a view "Checkout" without its cards, and make it a free-form diagram: "Any shapes" under
+   "Notation".
+3. From the Basic shapes add a pill "Start", a box "Validate cart" and a decision "In stock?".
+4. Connect "Start" to "Validate cart" and "Validate cart" to "In stock?".
+5. Drag "Validate cart" down, then back until it is almost level with "Start".
+6. Reload the page.
 
-Expected: "Validate cart" snaps level with "Start"; after the reload all three shapes and both
-connectors are still there.
+Expected: "Checkout" is no C4 diagram, though the Overview is one: its title is "Overview:
+Checkout". "Validate cart" snaps level with "Start"; after the reload all three shapes, both
+connectors and the title are still there.
+
+Not yet: step 2. A view that is added takes on the notation of the Overview (J93), and "Notation"
+offers "As around it: C4 diagram" there, not "Any shapes"; the title says "System Landscape View:
+Overview - Checkout". The rest works, and all of it in a workspace drawn in no notation. Whether a
+person says "free-form" there or as they add the view is for who builds it.
 
 ## J15 Diagram as code
 

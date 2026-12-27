@@ -230,6 +230,23 @@ To change it:
 3. A diagram that is new, gone or has other boxes: change the README too, its pictures, links and the words
    for who does not see them (`alt`). The unit tests (`ownDiagram.spec.ts`) say what is missing.
 
+What the diagram keeps to, beside C4:
+
+- **Code** (level 4): one component in each container opens into its code, at most three members to a box,
+  those that tell what it is for, inherited ones too. A box of
+  code carries a tag of the group "Source", whose name is the path of the file it is in, and its technology says how it is
+  declared there ("TypeScript interface", "SQL table"). The unit test looks up each name and member in that
+  file: move or rename the code and the test says so.
+- **Setups**: "On iPad and iPhone", "On Cloudflare" and "Self-hosted with Helm" are added views of the Overview,
+  so the viewer has them as tabs beside the context it opens on. Their nodes hold the containers of the model
+  (`View.deployed`), never a copy. The app draws a line between two nodes wherever their containers
+  talk, and no view can leave one off: so in the Helm view the browser and the agent's client are nodes without a
+  container, and the Pod holds the server and the web app, which are one image. They follow `apps/apple`, `apps/web/wrangler.jsonc` and
+  `deploy/helm/drillgram`, by hand: no test compares them.
+- **What opens**: a box that opens into a picture has the shape "Processes", a stack of sheets, and the key
+  says what it means. Not a colour: the SVG in the dark theme draws the theme's light ink on a card's light paper.
+- **Places**: rows and columns, nine boxes at most, wider than high. The test holds a picture to that.
+
 `pnpm diagram` builds the layout engine and the core first, which reads the export's log, so it needs cargo, and
 Playwright's Chromium (`pnpm --filter @drillgram/web exec playwright install chromium`). On a machine that cannot
 run that, in the image of the journeys, after `pnpm install`, `pnpm --filter tidy-layout build:engine` and
@@ -245,7 +262,7 @@ One file gives the same pictures, byte for byte, in that image and on a Mac.
 The tests compare what holds on every machine: the boxes and their places, all words, which boxes a line joins,
 the two themes. They do not see a label that lies on another line or on a frame's edge: look at
 the pictures. Nor that the app draws or lays lines otherwise since: run `pnpm diagram` after such a change to have
-them as the app draws now. They are 90 to 110 KB each, most of it the fonts inside.
+them as the app draws now. They are 90 to 150 KB each, most of it the fonts inside.
 
 `.github/workflows/pages.yml` publishes the site on a push to `main` that changes the diagram, `deploy/pages` or what
 the viewer is built from, and by "Run workflow". It does not wait for CI. Once, by hand: Settings, Pages, "Source: GitHub

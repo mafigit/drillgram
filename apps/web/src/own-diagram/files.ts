@@ -1,5 +1,6 @@
 import { ROOT_VIEW_ID, WorkspaceFileError, decisionCounts, readWorkspaceFile, writeDiagramFile, writeWorkspaceFile } from '@drillgram/model'
 import type { LogEntry, View, Workspace } from '@drillgram/model'
+import techIcons from 'virtual:tech-icons'
 import { openCoreLog } from '../lib/coreLog'
 import type { LabelSize } from '../scene/frames'
 import { sceneOfParts, viewPartsOf } from '../scene/scene'
@@ -63,27 +64,38 @@ export async function sourceOf(text: string): Promise<Source> {
   return { name, at, workspace, text: `${JSON.stringify(JSON.parse(written), null, 1)}\n` }
 }
 
-/** The views there is a picture of, as the README has them: the context, the containers, then what is inside those. The Overview shows no more than the context does. */
+/**
+ * The views there is a picture of, as the README has them: the context, then what is inside, level by level
+ * down to the code, then where it runs. Not the Overview, which shows no more than the context does, nor the
+ * inside of a deployment node: the node's card says what runs there.
+ */
 export function picturedViews(workspace: Workspace): View[] {
+  const boxes = new Map(workspace.model.objects.map((object) => [object.id, object]))
   const depth = (view: View): number => {
-    let deep = view.context !== undefined ? 0 : 1
-    for (let id = workspace.model.objects.find((object) => object.id === view.scope)?.parent; id !== undefined; id = workspace.model.objects.find((object) => object.id === id)?.parent) deep++
+    if (view.context !== undefined) return 0
+    if (view.scope === undefined) return Infinity
+    let deep = 1
+    for (let id = boxes.get(view.scope)?.parent; id !== undefined; id = boxes.get(id)?.parent) deep++
     return deep
   }
-  return workspace.views.filter((view) => view.id !== ROOT_VIEW_ID).sort((a, b) => depth(a) - depth(b))
+  const pictured = workspace.views.filter((view) => view.id !== ROOT_VIEW_ID && boxes.get(view.scope ?? '')?.kind !== 'deploymentNode')
+  return pictured.map((view) => ({ view, deep: depth(view) })).sort((a, b) => (a.deep === b.deep ? 0 : a.deep - b.deep)).map(({ view }) => view)
 }
 
-/** What the picture of a view is called: "context", "containers", "web-app". */
+/** What the picture of a view is called: "context", "containers", "web-app", "web-app-saving-and-sharing", "on-cloudflare". */
 export function pictureName(workspace: Workspace, id: string): string {
   const view = workspace.views.find((one) => one.id === id)
   if (view?.context !== undefined) return 'context'
   const scope = workspace.model.objects.find((object) => object.id === view?.scope)
-  if (scope === undefined) throw new Error(`There is no picture of the view ${id}`)
-  return scope.kind === 'softwareSystem' ? 'containers' : scope.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  const words = [scope?.kind === 'softwareSystem' ? 'containers' : scope?.name, view?.name].filter((word) => word !== undefined).join(' ')
+  if (words === '') throw new Error(`There is no picture of the view ${id}`)
+  return words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 }
 
 /** The same diagrams for the viewer, which opens on the first of them. */
 export const viewerFileOf = ({ name, at, workspace }: Source): string => writeDiagramFile({ name, view: picturedViews(workspace)[0]!.id, workspace }, at)
+
+const iconTitles = new Map(techIcons.map((icon) => [icon.name, icon.title]))
 
 /** What a view is drawn from, before its lines are laid, for a reader who hides nothing. */
 export const inputOf = (workspace: Workspace, labelSize: LabelSize): SceneInput => ({
@@ -92,7 +104,7 @@ export const inputOf = (workspace: Workspace, labelSize: LabelSize): SceneInput 
   routes: new Map(),
   frameRoutes: new Map(),
   decisions: decisionCounts(workspace),
-  iconTitle: (name) => name,
+  iconTitle: (name) => iconTitles.get(name) ?? name,
 })
 
 /** A view as it is drawn, its lines and its boxes, by their ids. */

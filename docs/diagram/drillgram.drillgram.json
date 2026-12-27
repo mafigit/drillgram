@@ -17,21 +17,8 @@
         "id": "Drillgram",
         "kind": "softwareSystem",
         "name": "Drillgram",
-        "description": "Draws software architecture as boxes that open into deeper diagrams, and exports them."
-       },
-       {
-        "id": "IdentityProvider",
-        "kind": "softwareSystem",
-        "name": "Identity Provider",
-        "description": "Knows who people are, where single sign-on is set up.",
-        "external": true
-       },
-       {
-        "id": "STUNandTURN",
-        "kind": "softwareSystem",
-        "name": "STUN and TURN",
-        "description": "Helps two browsers reach each other, where one is set up.",
-        "external": true
+        "description": "Draws software architecture as boxes that open into deeper diagrams, and exports them.",
+        "shape": "processes"
        },
        {
         "id": "ProductEngineer",
@@ -40,10 +27,23 @@
         "description": "Draws and maintains architecture diagrams, alone or with others."
        },
        {
+        "id": "DiagramReader",
+        "kind": "person",
+        "name": "Diagram Reader",
+        "description": "Looks at diagrams somebody put into a page."
+       },
+       {
         "id": "AIAgent",
         "kind": "softwareSystem",
         "name": "AI Agent",
         "description": "Any MCP client, such as Claude or Codex.",
+        "external": true
+       },
+       {
+        "id": "IdentityProvider",
+        "kind": "softwareSystem",
+        "name": "Identity Provider",
+        "description": "Knows who people are, where single sign-on is set up.",
         "external": true
        },
        {
@@ -54,10 +54,55 @@
         "external": true
        },
        {
-        "id": "DiagramReader",
-        "kind": "person",
-        "name": "Diagram Reader",
-        "description": "Looks at diagrams somebody put into a page."
+        "id": "STUNandTURN",
+        "kind": "softwareSystem",
+        "name": "STUN and TURN",
+        "description": "Helps two browsers reach each other, where one is set up.",
+        "external": true
+       },
+       {
+        "id": "WebApp",
+        "kind": "container",
+        "name": "Web App",
+        "parent": "Drillgram",
+        "description": "The editor, in the browser. Installable, and opens offline.",
+        "technology": "Vue 3, WebAssembly",
+        "shape": "processes"
+       },
+       {
+        "id": "AppleApp",
+        "kind": "container",
+        "name": "Apple App",
+        "parent": "Drillgram",
+        "description": "Edits workspace files on iPhone and iPad.",
+        "technology": "Swift, Rust",
+        "shape": "processes"
+       },
+       {
+        "id": "Viewer",
+        "kind": "container",
+        "name": "Viewer",
+        "parent": "Drillgram",
+        "description": "Shows an exported diagram read-only, in a page of your own.",
+        "technology": "Vue 3, npm package"
+       },
+       {
+        "id": "Server",
+        "kind": "container",
+        "name": "Server",
+        "parent": "Drillgram",
+        "description": "Users, workspaces and rooms. Gives out the web app.",
+        "technology": "Go, Fiber",
+        "shape": "processes"
+       },
+       {
+        "id": "EdgeWorker",
+        "kind": "container",
+        "name": "Edge Worker",
+        "parent": "Drillgram",
+        "description": "Gives out the web app built without a server, and relays for it.",
+        "technology": "Cloudflare Worker",
+        "shape": "processes"
        },
        {
         "id": "Database",
@@ -69,30 +114,6 @@
         "shape": "cylinder"
        },
        {
-        "id": "AppleApp",
-        "kind": "container",
-        "name": "Apple App",
-        "parent": "Drillgram",
-        "description": "Edits workspace files on iPhone and iPad.",
-        "technology": "Swift, Rust"
-       },
-       {
-        "id": "Server",
-        "kind": "container",
-        "name": "Server",
-        "parent": "Drillgram",
-        "description": "Users, workspaces and rooms. Gives out the web app.",
-        "technology": "Go, Fiber"
-       },
-       {
-        "id": "WebApp",
-        "kind": "container",
-        "name": "Web App",
-        "parent": "Drillgram",
-        "description": "The editor, in the browser. Installable, and opens offline.",
-        "technology": "Vue 3, WebAssembly"
-       },
-       {
         "id": "BrowserStorage",
         "kind": "container",
         "name": "Browser Storage",
@@ -102,27 +123,27 @@
         "shape": "cylinder"
        },
        {
-        "id": "EdgeWorker",
-        "kind": "container",
-        "name": "Edge Worker",
-        "parent": "Drillgram",
-        "description": "Gives out the web app built without a server, and relays for it.",
-        "technology": "Cloudflare Worker"
-       },
-       {
-        "id": "Viewer",
-        "kind": "container",
-        "name": "Viewer",
-        "parent": "Drillgram",
-        "description": "Shows an exported diagram read-only, in a page of your own.",
-        "technology": "Vue 3, npm package"
-       },
-       {
-        "id": "APIClient",
+        "id": "Editor",
         "kind": "component",
-        "name": "API Client",
+        "name": "Editor",
         "parent": "WebApp",
-        "description": "Asks the server, or the browser in its place.",
+        "description": "Toolbar, forms, history and hints around one open diagram.",
+        "technology": "Vue"
+       },
+       {
+        "id": "Canvas",
+        "kind": "component",
+        "name": "Canvas",
+        "parent": "WebApp",
+        "description": "Paints the open view and takes what a hand does on it.",
+        "technology": "Vue, SVG"
+       },
+       {
+        "id": "WorkspaceStore",
+        "kind": "component",
+        "name": "Workspace Store",
+        "parent": "WebApp",
+        "description": "The open workspace and its change log, saved as it grows.",
         "technology": "TypeScript"
        },
        {
@@ -134,20 +155,13 @@
         "technology": "Rust, WebAssembly"
        },
        {
-        "id": "AgentTools",
+        "id": "DiagramModel",
         "kind": "component",
-        "name": "Agent Tools",
+        "name": "Diagram Model",
         "parent": "WebApp",
-        "description": "What an agent can do in the open workspace.",
-        "technology": "TypeScript, zod"
-       },
-       {
-        "id": "Canvas",
-        "kind": "component",
-        "name": "Canvas",
-        "parent": "WebApp",
-        "description": "Paints the open view and takes what a hand does on it.",
-        "technology": "Vue, SVG"
+        "description": "Boxes, connections, views, hints and the file formats.",
+        "technology": "TypeScript",
+        "shape": "processes"
        },
        {
         "id": "LayoutEngine",
@@ -156,70 +170,6 @@
         "parent": "WebApp",
         "description": "Arranges cards and runs lines around them.",
         "technology": "Rust, WebAssembly"
-       },
-       {
-        "id": "WorkspaceStore",
-        "kind": "component",
-        "name": "Workspace Store",
-        "parent": "WebApp",
-        "description": "The open workspace and its change log, saved as it grows.",
-        "technology": "TypeScript"
-       },
-       {
-        "id": "Collaboration",
-        "kind": "component",
-        "name": "Collaboration",
-        "parent": "WebApp",
-        "description": "Changes, pointers and selections between browsers.",
-        "technology": "WebRTC"
-       },
-       {
-        "id": "DiagramModel",
-        "kind": "component",
-        "name": "Diagram Model",
-        "parent": "WebApp",
-        "description": "Boxes, connections, views, hints and the file formats.",
-        "technology": "TypeScript"
-       },
-       {
-        "id": "Pages",
-        "kind": "component",
-        "name": "Pages",
-        "parent": "WebApp",
-        "description": "Home, sign-in, spaces and users.",
-        "technology": "Vue Router"
-       },
-       {
-        "id": "Editor",
-        "kind": "component",
-        "name": "Editor",
-        "parent": "WebApp",
-        "description": "Toolbar, forms, history, lessons and hints around one open diagram.",
-        "technology": "Vue"
-       },
-       {
-        "id": "AgentRelay",
-        "kind": "component",
-        "name": "Agent Relay",
-        "parent": "Server",
-        "description": "Passes an agent's tool calls to the tab that shares.",
-        "technology": "Go, MCP"
-       },
-       {
-        "id": "IconCheck",
-        "kind": "component",
-        "name": "Icon Check",
-        "parent": "Server",
-        "description": "Lets in only icons that were cleaned of anything that runs.",
-        "technology": "Go"
-       },
-       {
-        "id": "Store",
-        "kind": "component",
-        "name": "Store",
-        "parent": "Server",
-        "description": "Users, spaces and change logs. Migrates the tables.",
-        "technology": "Go, pgx"
        },
        {
         "id": "HTTPAPI",
@@ -238,6 +188,14 @@
         "technology": "Go, go-oidc"
        },
        {
+        "id": "AgentRelay",
+        "kind": "component",
+        "name": "Agent Relay",
+        "parent": "Server",
+        "description": "Passes an agent's tool calls to the tab that shares.",
+        "technology": "Go, MCP"
+       },
+       {
         "id": "Rooms",
         "kind": "component",
         "name": "Rooms",
@@ -246,20 +204,13 @@
         "technology": "Go, WebSocket"
        },
        {
-        "id": "AgentSession",
+        "id": "Store",
         "kind": "component",
-        "name": "Agent Session",
-        "parent": "EdgeWorker",
-        "description": "Holds the socket of one tab that shares, for an hour at most.",
-        "technology": "Durable Object"
-       },
-       {
-        "id": "SignalRoom",
-        "kind": "component",
-        "name": "Signal Room",
-        "parent": "EdgeWorker",
-        "description": "Where browsers find each other. Fetches TURN credentials.",
-        "technology": "Durable Object"
+        "name": "Store",
+        "parent": "Server",
+        "description": "Users, spaces and change logs. Migrates the tables.",
+        "technology": "Go, pgx",
+        "shape": "processes"
        },
        {
         "id": "Router",
@@ -270,12 +221,29 @@
         "technology": "TypeScript"
        },
        {
+        "id": "AgentSession",
+        "kind": "component",
+        "name": "Agent Session",
+        "parent": "EdgeWorker",
+        "description": "Holds the socket of one tab that shares, for an hour at most.",
+        "technology": "Durable Object",
+        "shape": "processes"
+       },
+       {
         "id": "MCPEndpoint",
         "kind": "component",
         "name": "MCP Endpoint",
         "parent": "EdgeWorker",
         "description": "Lists the tools and reads the calls.",
         "technology": "MCP TypeScript SDK"
+       },
+       {
+        "id": "SignalRoom",
+        "kind": "component",
+        "name": "Signal Room",
+        "parent": "EdgeWorker",
+        "description": "Where browsers find each other. Fetches TURN credentials.",
+        "technology": "Durable Object"
        },
        {
         "id": "Screens",
@@ -299,7 +267,8 @@
         "name": "Session",
         "parent": "AppleApp",
         "description": "The way to the core, on a thread of its own.",
-        "technology": "Swift"
+        "technology": "Swift",
+        "shape": "processes"
        },
        {
         "id": "FileKeeper",
@@ -316,35 +285,383 @@
         "parent": "AppleApp",
         "description": "The same core as in the web app, with the layout engine in it.",
         "technology": "Rust, static library"
+       },
+       {
+        "id": "Workspace",
+        "kind": "code",
+        "name": "Workspace",
+        "parent": "DiagramModel",
+        "description": "model: Model  \nviews: View[]",
+        "technology": "TypeScript interface",
+        "tags": [
+         "t1"
+        ]
+       },
+       {
+        "id": "Model",
+        "kind": "code",
+        "name": "Model",
+        "parent": "DiagramModel",
+        "description": "objects: ModelObject[]  \nconnections: Connection[]",
+        "technology": "TypeScript interface",
+        "tags": [
+         "t1"
+        ]
+       },
+       {
+        "id": "View",
+        "kind": "code",
+        "name": "View",
+        "parent": "DiagramModel",
+        "description": "scope?: string  \npositions: Record<string, Point>  \nconnections: string[]",
+        "technology": "TypeScript interface",
+        "tags": [
+         "t1"
+        ]
+       },
+       {
+        "id": "ModelObject",
+        "kind": "code",
+        "name": "ModelObject",
+        "parent": "DiagramModel",
+        "description": "name: string  \nkind: ElementKind  \nparent?: string",
+        "technology": "TypeScript interface",
+        "tags": [
+         "t1"
+        ]
+       },
+       {
+        "id": "Connection",
+        "kind": "code",
+        "name": "Connection",
+        "parent": "DiagramModel",
+        "description": "from: string  \nto: string  \nlabel?: string",
+        "technology": "TypeScript interface",
+        "tags": [
+         "t1"
+        ]
+       },
+       {
+        "id": "Flow",
+        "kind": "code",
+        "name": "Flow",
+        "parent": "DiagramModel",
+        "description": "steps: FlowStep[]",
+        "technology": "TypeScript interface",
+        "tags": [
+         "t1"
+        ]
+       },
+       {
+        "id": "spaces",
+        "kind": "code",
+        "name": "spaces",
+        "parent": "Store",
+        "description": "name text",
+        "technology": "SQL table",
+        "tags": [
+         "t2"
+        ]
+       },
+       {
+        "id": "space_members",
+        "kind": "code",
+        "name": "space_members",
+        "parent": "Store",
+        "description": "role text",
+        "technology": "SQL table",
+        "tags": [
+         "t2"
+        ]
+       },
+       {
+        "id": "users",
+        "kind": "code",
+        "name": "users",
+        "parent": "Store",
+        "description": "email text  \nname text  \nrole text",
+        "technology": "SQL table",
+        "tags": [
+         "t3"
+        ]
+       },
+       {
+        "id": "workspaces",
+        "kind": "code",
+        "name": "workspaces",
+        "parent": "Store",
+        "description": "name text  \nhead bigint",
+        "technology": "SQL table",
+        "tags": [
+         "t3"
+        ]
+       },
+       {
+        "id": "workspace_members",
+        "kind": "code",
+        "name": "workspace_members",
+        "parent": "Store",
+        "description": "role text",
+        "technology": "SQL table",
+        "tags": [
+         "t3"
+        ]
+       },
+       {
+        "id": "workspace_log",
+        "kind": "code",
+        "name": "workspace_log",
+        "parent": "Store",
+        "description": "seq bigint  \nat timestamptz  \nentry jsonb",
+        "technology": "SQL table",
+        "tags": [
+         "t3"
+        ]
+       },
+       {
+        "id": "AgentSession2",
+        "kind": "code",
+        "name": "AgentSession",
+        "parent": "AgentSession",
+        "description": "fetch(request)  \ncall(tool)  \nwebSocketMessage(socket, message)",
+        "technology": "TypeScript class",
+        "tags": [
+         "t4"
+        ]
+       },
+       {
+        "id": "AgentCall",
+        "kind": "code",
+        "name": "AgentCall",
+        "parent": "AgentSession",
+        "description": "id: string  \ntool: AgentTool",
+        "technology": "TypeScript type",
+        "tags": [
+         "t5"
+        ]
+       },
+       {
+        "id": "AgentTool",
+        "kind": "code",
+        "name": "AgentTool",
+        "parent": "AgentSession",
+        "description": "name  \nargs",
+        "technology": "TypeScript type",
+        "tags": [
+         "t6"
+        ]
+       },
+       {
+        "id": "AgentReply",
+        "kind": "code",
+        "name": "AgentReply",
+        "parent": "AgentSession",
+        "description": "id: string  \nvalue: Record<string, unknown>  \nerror: string",
+        "technology": "TypeScript type",
+        "tags": [
+         "t5"
+        ]
+       },
+       {
+        "id": "Session2",
+        "kind": "code",
+        "name": "Session",
+        "parent": "Session",
+        "description": "open(_ file)  \nchange(_ name, _ arguments)  \nundo()",
+        "technology": "Swift actor",
+        "tags": [
+         "t7"
+        ]
+       },
+       {
+        "id": "CoreThread",
+        "kind": "code",
+        "name": "CoreThread",
+        "parent": "Session",
+        "description": "run(_ work)",
+        "technology": "Swift class",
+        "tags": [
+         "t7"
+        ]
+       },
+       {
+        "id": "Shown",
+        "kind": "code",
+        "name": "Shown",
+        "parent": "Session",
+        "description": "view: String  \ncrumbs: [Core.Crumb]  \nplace: Place",
+        "technology": "Swift struct",
+        "tags": [
+         "t7"
+        ]
+       },
+       {
+        "id": "Core2",
+        "kind": "code",
+        "name": "Core",
+        "parent": "Session",
+        "description": "ask(_ name, _ request)  \napply(_ event, to workspace)",
+        "technology": "Swift enum",
+        "tags": [
+         "t8"
+        ]
+       },
+       {
+        "id": "Workspace2",
+        "kind": "code",
+        "name": "Workspace",
+        "parent": "Session",
+        "description": "json: Data  \nmodel: Model  \nviews: [View]",
+        "technology": "Swift struct",
+        "tags": [
+         "t9"
+        ]
+       },
+       {
+        "id": "Mac",
+        "kind": "deploymentNode",
+        "name": "Mac",
+        "description": "Builds the app from its source. It is not in the App Store.",
+        "technology": "macOS, Xcode"
+       },
+       {
+        "id": "InstalledApp",
+        "kind": "deploymentNode",
+        "name": "Installed App",
+        "description": "Has the core in Rust linked in. No server, no account.",
+        "technology": "Swift, SwiftUI"
+       },
+       {
+        "id": "Files",
+        "kind": "infrastructureNode",
+        "name": "Files",
+        "description": "Workspace files. Each change goes into the opened one."
+       },
+       {
+        "id": "AppStorage",
+        "kind": "infrastructureNode",
+        "name": "App Storage",
+        "description": "Keeps a workspace that is in no file yet."
+       },
+       {
+        "id": "Browser",
+        "kind": "deploymentNode",
+        "name": "Browser",
+        "description": "Keeps the workspaces too: no accounts, no database.",
+        "technology": "Any device"
+       },
+       {
+        "id": "StaticAssets",
+        "kind": "infrastructureNode",
+        "name": "Static Assets",
+        "description": "The files of the web app, built without a server."
+       },
+       {
+        "id": "Worker",
+        "kind": "deploymentNode",
+        "name": "Worker",
+        "description": "Answers what is no file of the app.",
+        "technology": "Workers"
+       },
+       {
+        "id": "DurableObjects",
+        "kind": "infrastructureNode",
+        "name": "Durable Objects",
+        "description": "One for each shared tab, one for each shared session."
+       },
+       {
+        "id": "AnyBrowser",
+        "kind": "deploymentNode",
+        "name": "Any Browser",
+        "description": "Runs the web app, which comes from the Pod.",
+        "technology": "Any device"
+       },
+       {
+        "id": "AnyMCPClient",
+        "kind": "deploymentNode",
+        "name": "Any MCP Client",
+        "description": "Where an AI agent runs, such as Claude or Codex.",
+        "technology": "Any device"
+       },
+       {
+        "id": "Service",
+        "kind": "infrastructureNode",
+        "name": "Service",
+        "description": "The way in. An Ingress before it, with a host name and TLS, is optional and off by default."
+       },
+       {
+        "id": "AppPod",
+        "kind": "deploymentNode",
+        "name": "App Pod",
+        "description": "One image: the server, and the web app it gives out.",
+        "technology": "Deployment"
+       },
+       {
+        "id": "PostgreSQL",
+        "kind": "deploymentNode",
+        "name": "PostgreSQL",
+        "description": "Bundled, on a volume, and dumped before each upgrade. Or a database you run.",
+        "technology": "StatefulSet"
+       },
+       {
+        "id": "Pages",
+        "kind": "component",
+        "name": "Pages",
+        "parent": "WebApp",
+        "description": "Home, sign-in, spaces and users.",
+        "technology": "Vue Router"
+       },
+       {
+        "id": "APIClient",
+        "kind": "component",
+        "name": "API Client",
+        "parent": "WebApp",
+        "description": "Asks the server, or the browser in its place.",
+        "technology": "TypeScript"
+       },
+       {
+        "id": "AgentTools",
+        "kind": "component",
+        "name": "Agent Tools",
+        "parent": "WebApp",
+        "description": "What an agent can do in the open workspace.",
+        "technology": "TypeScript, zod"
+       },
+       {
+        "id": "Collaboration",
+        "kind": "component",
+        "name": "Collaboration",
+        "parent": "WebApp",
+        "description": "Changes, pointers and selections between browsers.",
+        "technology": "WebRTC"
        }
       ],
       "connections": [
        {
         "id": "c1",
+        "from": "ProductEngineer",
+        "to": "Drillgram",
+        "label": "Draws and shares with"
+       },
+       {
+        "id": "c2",
+        "from": "DiagramReader",
+        "to": "Drillgram",
+        "label": "Looks at diagrams in"
+       },
+       {
+        "id": "c3",
+        "from": "AIAgent",
+        "to": "Drillgram",
+        "label": "Edits through",
+        "technology": "MCP"
+       },
+       {
+        "id": "c4",
         "from": "Drillgram",
         "to": "IdentityProvider",
         "label": "Signs people in with",
         "technology": "OpenID Connect"
-       },
-       {
-        "id": "c2",
-        "from": "Drillgram",
-        "to": "STUNandTURN",
-        "label": "Connects browsers through",
-        "technology": "STUN, TURN"
-       },
-       {
-        "id": "c3",
-        "from": "ProductEngineer",
-        "to": "Drillgram",
-        "label": "Draws and shares diagrams with"
-       },
-       {
-        "id": "c4",
-        "from": "AIAgent",
-        "to": "Drillgram",
-        "label": "Reads and edits the open workspace through",
-        "technology": "MCP"
        },
        {
         "id": "c5",
@@ -355,360 +672,527 @@
        },
        {
         "id": "c6",
-        "from": "DiagramReader",
-        "to": "Drillgram",
-        "label": "Looks at diagrams in"
+        "from": "Drillgram",
+        "to": "STUNandTURN",
+        "label": "Finds browsers with"
        },
        {
         "id": "c7",
-        "from": "Server",
-        "to": "IdentityProvider",
-        "label": "Signs people in with",
-        "technology": "OpenID Connect"
+        "from": "ProductEngineer",
+        "to": "WebApp",
+        "label": "Draws diagrams in"
        },
        {
         "id": "c8",
+        "from": "ProductEngineer",
+        "to": "AppleApp",
+        "label": "Edits files in"
+       },
+       {
+        "id": "c9",
+        "from": "DiagramReader",
+        "to": "Viewer",
+        "label": "Looks at diagrams in"
+       },
+       {
+        "id": "c10",
+        "from": "AIAgent",
+        "to": "Server",
+        "label": "Calls tools through",
+        "technology": "MCP"
+       },
+       {
+        "id": "c11",
+        "from": "AIAgent",
+        "to": "EdgeWorker",
+        "label": "Calls tools through",
+        "technology": "MCP"
+       },
+       {
+        "id": "c12",
+        "from": "WebApp",
+        "to": "Server",
+        "label": "Saves through",
+        "technology": "HTTPS"
+       },
+       {
+        "id": "c13",
         "from": "WebApp",
         "to": "EdgeWorker",
         "label": "Relays through",
         "technology": "WebSocket"
        },
        {
-        "id": "c9",
+        "id": "c14",
         "from": "WebApp",
-        "to": "STUNandTURN",
-        "label": "Finds other browsers with",
-        "technology": "STUN, TURN"
+        "to": "BrowserStorage",
+        "label": "Or saves in",
+        "technology": "IndexedDB"
        },
        {
-        "id": "c10",
+        "id": "c15",
         "from": "Server",
         "to": "Database",
         "label": "Reads and writes",
         "technology": "SQL"
        },
        {
-        "id": "c11",
-        "from": "DiagramReader",
-        "to": "Viewer",
-        "label": "Looks at diagrams in"
+        "id": "c16",
+        "from": "Server",
+        "to": "IdentityProvider",
+        "label": "Signs people in with",
+        "technology": "OpenID Connect"
        },
        {
-        "id": "c12",
+        "id": "c17",
         "from": "WebApp",
         "to": "Miro",
         "label": "Imports boards from",
         "technology": "JSON/HTTPS"
        },
        {
-        "id": "c13",
-        "from": "AIAgent",
-        "to": "Server",
-        "label": "Calls tools through",
-        "technology": "MCP"
-       },
-       {
-        "id": "c14",
-        "from": "ProductEngineer",
-        "to": "WebApp",
-        "label": "Draws diagrams in"
-       },
-       {
-        "id": "c15",
-        "from": "ProductEngineer",
-        "to": "AppleApp",
-        "label": "Edits workspace files in"
-       },
-       {
-        "id": "c16",
-        "from": "WebApp",
-        "to": "Server",
-        "label": "Reads and writes workspaces through",
-        "technology": "JSON/HTTPS, WebSocket"
-       },
-       {
-        "id": "c17",
-        "from": "WebApp",
-        "to": "BrowserStorage",
-        "label": "Keeps workspaces in",
-        "technology": "IndexedDB, File System API"
-       },
-       {
         "id": "c18",
-        "from": "AIAgent",
-        "to": "EdgeWorker",
-        "label": "Calls tools through",
-        "technology": "MCP"
+        "from": "WebApp",
+        "to": "STUNandTURN",
+        "label": "Finds other browsers with",
+        "technology": "STUN, TURN"
        },
        {
         "id": "c19",
-        "from": "Pages",
+        "from": "ProductEngineer",
         "to": "Editor",
-        "label": "Opens a workspace in"
+        "label": "Draws diagrams in"
        },
        {
         "id": "c20",
         "from": "Editor",
-        "to": "AgentTools",
-        "label": "Shares workspaces through"
+        "to": "DiagramModel",
+        "label": "Reads files with"
        },
        {
         "id": "c21",
-        "from": "APIClient",
-        "to": "Server",
-        "label": "Reads and writes through",
-        "technology": "JSON/HTTPS"
+        "from": "Editor",
+        "to": "LayoutEngine",
+        "label": "Arranges with"
        },
        {
         "id": "c22",
-        "from": "Collaboration",
-        "to": "STUNandTURN",
-        "label": "Finds browsers with",
-        "technology": "STUN, TURN"
+        "from": "Editor",
+        "to": "Canvas",
+        "label": "Shows the view on"
        },
        {
         "id": "c23",
-        "from": "ProductEngineer",
-        "to": "Pages",
-        "label": "Opens workspaces from"
-       },
-       {
-        "id": "c24",
-        "from": "APIClient",
-        "to": "BrowserStorage",
-        "label": "Reads and writes",
-        "technology": "IndexedDB, File System API"
-       },
-       {
-        "id": "c25",
-        "from": "Canvas",
-        "to": "Core",
-        "label": "Gets the picture from"
-       },
-       {
-        "id": "c26",
-        "from": "Editor",
-        "to": "LayoutEngine",
-        "label": "Has diagrams arranged by"
-       },
-       {
-        "id": "c27",
-        "from": "AgentTools",
-        "to": "Server",
-        "label": "Takes calls from",
-        "technology": "WebSocket"
-       },
-       {
-        "id": "c28",
-        "from": "Collaboration",
-        "to": "Server",
-        "label": "Meets browsers in",
-        "technology": "WebSocket"
-       },
-       {
-        "id": "c29",
-        "from": "DiagramModel",
-        "to": "Miro",
-        "label": "Reads boards from",
-        "technology": "JSON/HTTPS"
-       },
-       {
-        "id": "c30",
-        "from": "AgentTools",
-        "to": "EdgeWorker",
-        "label": "Takes calls from",
-        "technology": "WebSocket"
-       },
-       {
-        "id": "c31",
-        "from": "WorkspaceStore",
-        "to": "Collaboration",
-        "label": "Tells other browsers through"
-       },
-       {
-        "id": "c32",
-        "from": "Collaboration",
-        "to": "EdgeWorker",
-        "label": "Meets browsers in",
-        "technology": "WebSocket"
-       },
-       {
-        "id": "c33",
-        "from": "Editor",
-        "to": "Canvas",
-        "label": "Shows the open view on"
-       },
-       {
-        "id": "c34",
-        "from": "Editor",
-        "to": "DiagramModel",
-        "label": "Imports and exports with"
-       },
-       {
-        "id": "c35",
-        "from": "WorkspaceStore",
-        "to": "Core",
-        "label": "Applies changes with"
-       },
-       {
-        "id": "c36",
-        "from": "Pages",
-        "to": "APIClient",
-        "label": "Lists workspaces with"
-       },
-       {
-        "id": "c37",
         "from": "Editor",
         "to": "WorkspaceStore",
         "label": "Makes changes in"
        },
        {
-        "id": "c38",
-        "from": "WorkspaceStore",
-        "to": "APIClient",
-        "label": "Saves the change log with"
+        "id": "c24",
+        "from": "Canvas",
+        "to": "Core",
+        "label": "Gets pictures from"
        },
        {
-        "id": "c39",
+        "id": "c25",
+        "from": "WorkspaceStore",
+        "to": "Core",
+        "label": "Applies edits with"
+       },
+       {
+        "id": "c26",
+        "from": "WebApp",
+        "to": "HTTPAPI",
+        "label": "Saves through",
+        "technology": "HTTPS"
+       },
+       {
+        "id": "c27",
         "from": "WebApp",
         "to": "AgentRelay",
-        "label": "Takes an agent's calls from",
-        "technology": "WebSocket"
+        "label": "Takes calls from"
        },
        {
-        "id": "c40",
-        "from": "SignIn",
-        "to": "IdentityProvider",
-        "label": "Trades codes for identities with",
-        "technology": "OpenID Connect"
-       },
-       {
-        "id": "c41",
+        "id": "c28",
         "from": "WebApp",
         "to": "Rooms",
-        "label": "Meets other browsers in",
+        "label": "Meets browsers in",
         "technology": "WebSocket"
        },
        {
-        "id": "c42",
-        "from": "HTTPAPI",
-        "to": "SignIn",
-        "label": "Finds out who asks with"
-       },
-       {
-        "id": "c43",
-        "from": "HTTPAPI",
-        "to": "Rooms",
-        "label": "Tells of new log entries"
-       },
-       {
-        "id": "c44",
+        "id": "c29",
         "from": "AIAgent",
         "to": "AgentRelay",
         "label": "Calls tools through",
         "technology": "MCP"
        },
        {
-        "id": "c45",
+        "id": "c30",
+        "from": "HTTPAPI",
+        "to": "SignIn",
+        "label": "Asks who it is"
+       },
+       {
+        "id": "c31",
+        "from": "HTTPAPI",
+        "to": "Rooms",
+        "label": "Tells of changes"
+       },
+       {
+        "id": "c32",
+        "from": "HTTPAPI",
+        "to": "Store",
+        "label": "Reads and writes"
+       },
+       {
+        "id": "c33",
+        "from": "Rooms",
+        "to": "Store",
+        "label": "Asks for roles"
+       },
+       {
+        "id": "c34",
+        "from": "SignIn",
+        "to": "IdentityProvider",
+        "label": "Trades codes with",
+        "technology": "OpenID Connect"
+       },
+       {
+        "id": "c35",
         "from": "Store",
         "to": "Database",
         "label": "Reads and writes",
         "technology": "SQL"
        },
        {
-        "id": "c46",
-        "from": "HTTPAPI",
-        "to": "IconCheck",
-        "label": "Checks uploaded icons with"
-       },
-       {
-        "id": "c47",
-        "from": "WebApp",
-        "to": "HTTPAPI",
-        "label": "Reads and writes workspaces through",
-        "technology": "JSON/HTTPS"
-       },
-       {
-        "id": "c48",
-        "from": "HTTPAPI",
-        "to": "Store",
-        "label": "Reads and writes"
-       },
-       {
-        "id": "c49",
-        "from": "Rooms",
-        "to": "Store",
-        "label": "Asks for roles"
-       },
-       {
-        "id": "c50",
-        "from": "WebApp",
-        "to": "Router",
-        "label": "Opens sockets through",
-        "technology": "WebSocket"
-       },
-       {
-        "id": "c51",
-        "from": "AgentSession",
-        "to": "MCPEndpoint",
-        "label": "Answers agents with"
-       },
-       {
-        "id": "c52",
-        "from": "Router",
-        "to": "SignalRoom",
-        "label": "Hands on browsers to"
-       },
-       {
-        "id": "c53",
+        "id": "c36",
         "from": "AIAgent",
         "to": "Router",
         "label": "Calls tools through",
         "technology": "MCP"
        },
        {
-        "id": "c54",
+        "id": "c37",
+        "from": "WebApp",
+        "to": "Router",
+        "label": "Opens sockets through",
+        "technology": "WebSocket"
+       },
+       {
+        "id": "c38",
         "from": "Router",
         "to": "AgentSession",
-        "label": "Hands on tabs and calls to"
+        "label": "Hands on calls to"
        },
        {
-        "id": "c55",
+        "id": "c39",
+        "from": "Router",
+        "to": "SignalRoom",
+        "label": "Hands on browsers to"
+       },
+       {
+        "id": "c40",
+        "from": "AgentSession",
+        "to": "MCPEndpoint",
+        "label": "Answers with"
+       },
+       {
+        "id": "c41",
         "from": "ProductEngineer",
         "to": "Screens",
-        "label": "Edits workspace files in"
+        "label": "Edits files in"
        },
        {
-        "id": "c56",
+        "id": "c42",
         "from": "Screens",
         "to": "TiledCanvas",
-        "label": "Shows the open view on"
+        "label": "Shows the view on"
        },
        {
-        "id": "c57",
+        "id": "c43",
         "from": "Screens",
         "to": "Session",
         "label": "Sends changes to"
        },
        {
-        "id": "c58",
+        "id": "c44",
         "from": "Screens",
         "to": "FileKeeper",
         "label": "Keeps changes with"
        },
        {
-        "id": "c59",
+        "id": "c45",
         "from": "Session",
         "to": "NativeCore",
         "label": "Asks",
-        "technology": "C functions, JSON"
+        "technology": "C functions"
+       },
+       {
+        "id": "c46",
+        "from": "FileKeeper",
+        "to": "NativeCore",
+        "label": "Has files written by",
+        "technology": "C functions"
+       },
+       {
+        "id": "c47",
+        "from": "Workspace",
+        "to": "Model",
+        "label": "Holds one"
+       },
+       {
+        "id": "c48",
+        "from": "Workspace",
+        "to": "View",
+        "label": "Holds many"
+       },
+       {
+        "id": "c49",
+        "from": "Model",
+        "to": "ModelObject",
+        "label": "Holds each box once"
+       },
+       {
+        "id": "c50",
+        "from": "Model",
+        "to": "Connection",
+        "label": "Holds many"
+       },
+       {
+        "id": "c51",
+        "from": "Connection",
+        "to": "ModelObject",
+        "label": "Joins two"
+       },
+       {
+        "id": "c52",
+        "from": "View",
+        "to": "ModelObject",
+        "label": "Places some"
+       },
+       {
+        "id": "c53",
+        "from": "View",
+        "to": "Flow",
+        "label": "May tell a"
+       },
+       {
+        "id": "c54",
+        "from": "space_members",
+        "to": "spaces",
+        "label": "space_id"
+       },
+       {
+        "id": "c55",
+        "from": "space_members",
+        "to": "users",
+        "label": "user_id"
+       },
+       {
+        "id": "c56",
+        "from": "workspace_members",
+        "to": "workspaces",
+        "label": "workspace_id"
+       },
+       {
+        "id": "c57",
+        "from": "workspace_members",
+        "to": "users",
+        "label": "user_id"
+       },
+       {
+        "id": "c58",
+        "from": "workspace_log",
+        "to": "workspaces",
+        "label": "workspace_id"
+       },
+       {
+        "id": "c59",
+        "from": "workspace_log",
+        "to": "users",
+        "label": "user_id"
        },
        {
         "id": "c60",
-        "from": "FileKeeper",
+        "from": "workspaces",
+        "to": "spaces",
+        "label": "space_id"
+       },
+       {
+        "id": "c61",
+        "from": "AgentSession2",
+        "to": "AgentCall",
+        "label": "Sends the tab a"
+       },
+       {
+        "id": "c62",
+        "from": "AgentSession2",
+        "to": "AgentReply",
+        "label": "Waits for its"
+       },
+       {
+        "id": "c63",
+        "from": "AgentCall",
+        "to": "AgentTool",
+        "label": "Names one"
+       },
+       {
+        "id": "c64",
+        "from": "Session2",
+        "to": "CoreThread",
+        "label": "Runs on"
+       },
+       {
+        "id": "c65",
+        "from": "Session2",
+        "to": "Shown",
+        "label": "Answers with"
+       },
+       {
+        "id": "c66",
+        "from": "Session2",
+        "to": "Core2",
+        "label": "Asks through"
+       },
+       {
+        "id": "c67",
+        "from": "Shown",
+        "to": "Workspace2",
+        "label": "Holds one"
+       },
+       {
+        "id": "c68",
+        "from": "Core2",
         "to": "NativeCore",
-        "label": "Has the file written by",
-        "technology": "C functions, JSON"
+        "label": "Calls dg_ask in",
+        "technology": "C functions"
+       },
+       {
+        "id": "c69",
+        "from": "Mac",
+        "to": "InstalledApp",
+        "label": "Installs"
+       },
+       {
+        "id": "c70",
+        "from": "ProductEngineer",
+        "to": "InstalledApp",
+        "label": "Edits files in"
+       },
+       {
+        "id": "c71",
+        "from": "InstalledApp",
+        "to": "Files",
+        "label": "Reads and writes"
+       },
+       {
+        "id": "c72",
+        "from": "InstalledApp",
+        "to": "AppStorage",
+        "label": "Keeps new work in"
+       },
+       {
+        "id": "c73",
+        "from": "Browser",
+        "to": "StaticAssets",
+        "label": "Loads the app from",
+        "technology": "HTTPS"
+       },
+       {
+        "id": "c74",
+        "from": "Browser",
+        "to": "Worker",
+        "label": "Relays through"
+       },
+       {
+        "id": "c75",
+        "from": "AIAgent",
+        "to": "Worker",
+        "label": "Calls tools through",
+        "technology": "MCP"
+       },
+       {
+        "id": "c76",
+        "from": "Worker",
+        "to": "DurableObjects",
+        "label": "Keeps sockets in"
+       },
+       {
+        "id": "c77",
+        "from": "AnyBrowser",
+        "to": "Service",
+        "label": "Opens and saves through",
+        "technology": "HTTP"
+       },
+       {
+        "id": "c78",
+        "from": "AnyMCPClient",
+        "to": "Service",
+        "label": "Calls tools through",
+        "technology": "MCP"
+       },
+       {
+        "id": "c79",
+        "from": "Service",
+        "to": "AppPod",
+        "label": "Passes on to"
+       },
+       {
+        "id": "c80",
+        "from": "AppPod",
+        "to": "PostgreSQL",
+        "label": "Reads and writes"
+       },
+       {
+        "id": "c81",
+        "from": "Editor",
+        "to": "AgentTools",
+        "label": "Shares through"
+       },
+       {
+        "id": "c82",
+        "from": "WorkspaceStore",
+        "to": "Collaboration",
+        "label": "Tells others through"
+       },
+       {
+        "id": "c83",
+        "from": "WorkspaceStore",
+        "to": "APIClient",
+        "label": "Saves with"
+       },
+       {
+        "id": "c84",
+        "from": "Pages",
+        "to": "APIClient",
+        "label": "Lists workspaces with"
+       },
+       {
+        "id": "c85",
+        "from": "AgentTools",
+        "to": "Server",
+        "label": "Takes calls from",
+        "technology": "WebSocket"
+       },
+       {
+        "id": "c86",
+        "from": "Collaboration",
+        "to": "Server",
+        "label": "Meets browsers in",
+        "technology": "WebSocket"
+       },
+       {
+        "id": "c87",
+        "from": "APIClient",
+        "to": "Server",
+        "label": "Saves through",
+        "technology": "HTTPS"
+       },
+       {
+        "id": "c88",
+        "from": "APIClient",
+        "to": "BrowserStorage",
+        "label": "Or saves in"
        }
       ]
      },
@@ -717,32 +1201,32 @@
        "id": "landscape",
        "positions": {
         "Drillgram": {
-         "x": 564,
-         "y": 400
-        },
-        "IdentityProvider": {
-         "x": 610,
-         "y": 580
-        },
-        "STUNandTURN": {
-         "x": 1033,
-         "y": 400
+         "x": 0,
+         "y": 210
         },
         "ProductEngineer": {
-         "x": 610,
-         "y": 220
-        },
-        "AIAgent": {
-         "x": 40,
-         "y": 400
-        },
-        "Miro": {
-         "x": 390,
-         "y": 760
+         "x": 0,
+         "y": 0
         },
         "DiagramReader": {
-         "x": 390,
-         "y": 40
+         "x": 360,
+         "y": 0
+        },
+        "AIAgent": {
+         "x": 720,
+         "y": 0
+        },
+        "IdentityProvider": {
+         "x": 0,
+         "y": 420
+        },
+        "Miro": {
+         "x": 360,
+         "y": 420
+        },
+        "STUNandTURN": {
+         "x": 720,
+         "y": 420
         }
        },
        "connections": [
@@ -753,151 +1237,106 @@
         "c5",
         "c6"
        ],
-       "notation": "c4"
+       "notation": "c4",
+       "sizes": {
+        "Drillgram": {
+         "width": 940,
+         "height": 120
+        }
+       }
       },
       {
        "id": "inside-Drillgram",
        "scope": "Drillgram",
        "positions": {
         "ProductEngineer": {
-         "x": -400,
-         "y": 340
-        },
-        "AIAgent": {
-         "x": 620,
-         "y": -220
+         "x": 385,
+         "y": 0
         },
         "DiagramReader": {
-         "x": 40,
-         "y": 840
-        },
-        "IdentityProvider": {
-         "x": 320,
-         "y": 840
-        },
-        "STUNandTURN": {
-         "x": 340,
-         "y": -220
-        },
-        "Miro": {
-         "x": 60,
-         "y": -220
-        },
-        "Database": {
-         "x": 320,
-         "y": 600
-        },
-        "AppleApp": {
-         "x": 40,
-         "y": 420
-        },
-        "Server": {
-         "x": 320,
-         "y": 420
+         "x": 770,
+         "y": 0
         },
         "WebApp": {
-         "x": 320,
-         "y": 240
+         "x": 385,
+         "y": 235
         },
-        "BrowserStorage": {
-         "x": 185,
-         "y": 60
-        },
-        "EdgeWorker": {
-         "x": 455,
-         "y": 60
+        "AppleApp": {
+         "x": 0,
+         "y": 235
         },
         "Viewer": {
-         "x": 40,
+         "x": 770,
+         "y": 235
+        },
+        "Server": {
+         "x": 385,
+         "y": 420
+        },
+        "EdgeWorker": {
+         "x": 0,
+         "y": 420
+        },
+        "Database": {
+         "x": 385,
          "y": 600
+        },
+        "BrowserStorage": {
+         "x": 770,
+         "y": 420
         }
        },
        "connections": [
         "c7",
         "c8",
         "c9",
-        "c10",
-        "c11",
         "c12",
         "c13",
         "c14",
-        "c15",
-        "c16",
-        "c17",
-        "c18"
+        "c15"
        ],
        "around": [
         "ProductEngineer",
+        "DiagramReader"
+       ],
+       "leftOff": [
         "AIAgent",
-        "DiagramReader",
         "IdentityProvider",
-        "STUNandTURN",
-        "Miro"
+        "Miro",
+        "STUNandTURN"
        ]
       },
       {
        "id": "inside-WebApp",
        "scope": "WebApp",
        "positions": {
-        "Server": {
-         "x": 460,
-         "y": 1020
-        },
-        "BrowserStorage": {
-         "x": 740,
-         "y": 1020
-        },
         "ProductEngineer": {
-         "x": 571,
-         "y": -264
-        },
-        "STUNandTURN": {
-         "x": 436,
-         "y": 1308
-        },
-        "Miro": {
-         "x": 706,
-         "y": 1308
-        },
-        "APIClient": {
-         "x": 632,
-         "y": 780
-        },
-        "Core": {
-         "x": 1072,
-         "y": 420
-        },
-        "AgentTools": {
-         "x": 192,
-         "y": 420
-        },
-        "Canvas": {
-         "x": 852,
-         "y": 240
-        },
-        "LayoutEngine": {
-         "x": 412,
-         "y": 60
-        },
-        "WorkspaceStore": {
-         "x": 632,
-         "y": 420
-        },
-        "Collaboration": {
-         "x": 852,
-         "y": 600
-        },
-        "DiagramModel": {
-         "x": 40,
-         "y": 240
-        },
-        "Pages": {
-         "x": 412,
-         "y": 600
+         "x": 350,
+         "y": 0
         },
         "Editor": {
-         "x": 412,
-         "y": 240
+         "x": 350,
+         "y": 245
+        },
+        "Canvas": {
+         "x": 0,
+         "y": 435
+        },
+        "WorkspaceStore": {
+         "x": 700,
+         "y": 435
+        },
+        "Core": {
+         "x": 350,
+         "y": 435
+        },
+        "DiagramModel": {
+         "x": 0,
+         "y": 245
+        },
+        "LayoutEngine": {
+         "x": 700,
+         "y": 245
         }
        },
        "connections": [
@@ -907,178 +1346,265 @@
         "c22",
         "c23",
         "c24",
-        "c25",
-        "c26",
-        "c27",
-        "c28",
-        "c29",
-        "c31",
-        "c33",
-        "c34",
-        "c35",
-        "c36",
-        "c37",
-        "c38"
+        "c25"
        ],
        "around": [
-        "ProductEngineer",
-        "STUNandTURN",
-        "Miro",
-        "Server",
-        "BrowserStorage"
+        "ProductEngineer"
        ],
        "leftOff": [
-        "EdgeWorker"
+        "Server",
+        "EdgeWorker",
+        "BrowserStorage",
+        "Miro",
+        "STUNandTURN"
        ],
-       "sizes": {
-        "Server": {
-         "width": 220,
-         "height": 160
-        }
-       }
+       "enclosing": false
       },
       {
        "id": "inside-Server",
        "scope": "Server",
        "positions": {
         "WebApp": {
-         "x": 460,
-         "y": 1020
+         "x": 385,
+         "y": 0
         },
         "Database": {
-         "x": 400,
-         "y": -220
+         "x": 385,
+         "y": 620
         },
         "AIAgent": {
-         "x": 464,
-         "y": -480
+         "x": 0,
+         "y": 0
         },
         "IdentityProvider": {
-         "x": 464,
-         "y": 1300
-        },
-        "AgentRelay": {
-         "x": 785,
-         "y": 780
-        },
-        "IconCheck": {
-         "x": 234,
-         "y": 600
-        },
-        "Store": {
-         "x": 394,
-         "y": 240
+         "x": 770,
+         "y": 620
         },
         "HTTPAPI": {
-         "x": 394,
-         "y": 420
+         "x": 770,
+         "y": 230
         },
         "SignIn": {
-         "x": 614,
-         "y": 600
+         "x": 770,
+         "y": 410
+        },
+        "AgentRelay": {
+         "x": 0,
+         "y": 230
         },
         "Rooms": {
-         "x": 174,
-         "y": 60
+         "x": 385,
+         "y": 230
+        },
+        "Store": {
+         "x": 385,
+         "y": 410
         }
        },
        "connections": [
-        "c39",
-        "c40",
-        "c41",
-        "c42",
-        "c43",
-        "c44",
-        "c45",
-        "c46",
-        "c47",
-        "c48",
-        "c49"
+        "c26",
+        "c27",
+        "c28",
+        "c29",
+        "c30",
+        "c31",
+        "c32",
+        "c33",
+        "c34",
+        "c35"
        ],
        "around": [
         "AIAgent",
         "WebApp",
-        "IdentityProvider",
-        "Database"
+        "Database",
+        "IdentityProvider"
        ],
-       "sizes": {
-        "WebApp": {
-         "width": 220,
-         "height": 160
-        }
-       }
+       "enclosing": false
       },
       {
        "id": "inside-EdgeWorker",
        "scope": "EdgeWorker",
        "positions": {
         "WebApp": {
-         "x": -500,
-         "y": 60
+         "x": 700,
+         "y": 0
         },
         "AIAgent": {
-         "x": -181,
-         "y": -444
-        },
-        "AgentSession": {
-         "x": 40,
-         "y": 240
-        },
-        "SignalRoom": {
-         "x": 40,
-         "y": -120
+         "x": 0,
+         "y": 0
         },
         "Router": {
-         "x": 40,
-         "y": 60
+         "x": 350,
+         "y": 245
+        },
+        "AgentSession": {
+         "x": 350,
+         "y": 435
         },
         "MCPEndpoint": {
-         "x": 40,
-         "y": 420
+         "x": 0,
+         "y": 435
+        },
+        "SignalRoom": {
+         "x": 700,
+         "y": 435
         }
        },
        "connections": [
-        "c50",
-        "c51",
-        "c52",
-        "c53",
-        "c54"
+        "c36",
+        "c37",
+        "c38",
+        "c39",
+        "c40"
        ],
        "around": [
-        "WebApp",
-        "AIAgent"
-       ]
+        "AIAgent",
+        "WebApp"
+       ],
+       "enclosing": false
       },
       {
        "id": "inside-AppleApp",
        "scope": "AppleApp",
        "positions": {
         "ProductEngineer": {
-         "x": 260,
-         "y": -264
+         "x": 360,
+         "y": 0
         },
         "Screens": {
-         "x": 373,
-         "y": 240
+         "x": 360,
+         "y": 235
         },
         "TiledCanvas": {
-         "x": 480,
-         "y": 60
+         "x": 0,
+         "y": 420
         },
         "Session": {
-         "x": 40,
-         "y": 240
+         "x": 360,
+         "y": 420
         },
         "FileKeeper": {
-         "x": 343,
+         "x": 720,
          "y": 420
         },
         "NativeCore": {
-         "x": 260,
-         "y": 600
+         "x": 360,
+         "y": 605
         }
        },
        "connections": [
+        "c41",
+        "c42",
+        "c43",
+        "c44",
+        "c45",
+        "c46"
+       ],
+       "around": [
+        "ProductEngineer"
+       ],
+       "enclosing": false
+      },
+      {
+       "id": "inside-DiagramModel",
+       "scope": "DiagramModel",
+       "positions": {
+        "Workspace": {
+         "x": 360,
+         "y": 0
+        },
+        "Model": {
+         "x": 0,
+         "y": 190
+        },
+        "View": {
+         "x": 720,
+         "y": 190
+        },
+        "ModelObject": {
+         "x": 360,
+         "y": 380
+        },
+        "Connection": {
+         "x": 0,
+         "y": 380
+        },
+        "Flow": {
+         "x": 720,
+         "y": 380
+        }
+       },
+       "connections": [
+        "c47",
+        "c48",
+        "c49",
+        "c50",
+        "c51",
+        "c52",
+        "c53"
+       ],
+       "leftOff": [
+        "Editor"
+       ],
+       "sizes": {
+        "Workspace": {
+         "width": 250,
+         "height": 120
+        },
+        "Model": {
+         "width": 250,
+         "height": 120
+        },
+        "View": {
+         "width": 250,
+         "height": 120
+        },
+        "Connection": {
+         "width": 250,
+         "height": 120
+        },
+        "ModelObject": {
+         "width": 250,
+         "height": 120
+        },
+        "Flow": {
+         "width": 250,
+         "height": 120
+        }
+       },
+       "enclosing": false
+      },
+      {
+       "id": "inside-Store",
+       "scope": "Store",
+       "positions": {
+        "spaces": {
+         "x": 0,
+         "y": 0
+        },
+        "space_members": {
+         "x": 360,
+         "y": 0
+        },
+        "users": {
+         "x": 720,
+         "y": 190
+        },
+        "workspaces": {
+         "x": 0,
+         "y": 190
+        },
+        "workspace_members": {
+         "x": 360,
+         "y": 190
+        },
+        "workspace_log": {
+         "x": 360,
+         "y": 380
+        }
+       },
+       "connections": [
+        "c54",
         "c55",
         "c56",
         "c57",
@@ -1086,9 +1612,158 @@
         "c59",
         "c60"
        ],
+       "leftOff": [
+        "HTTPAPI",
+        "Rooms",
+        "Database"
+       ],
+       "sizes": {
+        "spaces": {
+         "width": 250,
+         "height": 120
+        },
+        "space_members": {
+         "width": 250,
+         "height": 120
+        },
+        "workspaces": {
+         "width": 250,
+         "height": 120
+        },
+        "workspace_members": {
+         "width": 250,
+         "height": 120
+        },
+        "users": {
+         "width": 250,
+         "height": 120
+        },
+        "workspace_log": {
+         "width": 250,
+         "height": 120
+        }
+       },
+       "enclosing": false
+      },
+      {
+       "id": "inside-AgentSession",
+       "scope": "AgentSession",
+       "positions": {
+        "AgentSession2": {
+         "x": 360,
+         "y": 0
+        },
+        "AgentCall": {
+         "x": 0,
+         "y": 190
+        },
+        "AgentTool": {
+         "x": 360,
+         "y": 190
+        },
+        "AgentReply": {
+         "x": 720,
+         "y": 190
+        }
+       },
+       "connections": [
+        "c61",
+        "c62",
+        "c63"
+       ],
+       "leftOff": [
+        "Router",
+        "MCPEndpoint"
+       ],
+       "sizes": {
+        "AgentSession2": {
+         "width": 250,
+         "height": 120
+        },
+        "AgentCall": {
+         "width": 250,
+         "height": 120
+        },
+        "AgentTool": {
+         "width": 250,
+         "height": 120
+        },
+        "AgentReply": {
+         "width": 250,
+         "height": 120
+        }
+       },
+       "enclosing": false
+      },
+      {
+       "id": "inside-Session",
+       "scope": "Session",
+       "positions": {
+        "NativeCore": {
+         "x": 360,
+         "y": 410
+        },
+        "Session2": {
+         "x": 360,
+         "y": 0
+        },
+        "CoreThread": {
+         "x": 0,
+         "y": 0
+        },
+        "Shown": {
+         "x": 720,
+         "y": 0
+        },
+        "Core2": {
+         "x": 360,
+         "y": 190
+        },
+        "Workspace2": {
+         "x": 720,
+         "y": 190
+        }
+       },
+       "connections": [
+        "c64",
+        "c65",
+        "c66",
+        "c67",
+        "c68"
+       ],
        "around": [
-        "ProductEngineer"
-       ]
+        "NativeCore"
+       ],
+       "leftOff": [
+        "Screens"
+       ],
+       "sizes": {
+        "CoreThread": {
+         "width": 250,
+         "height": 120
+        },
+        "Session2": {
+         "width": 250,
+         "height": 120
+        },
+        "Shown": {
+         "width": 250,
+         "height": 120
+        },
+        "Core2": {
+         "width": 250,
+         "height": 120
+        },
+        "Workspace2": {
+         "width": 250,
+         "height": 120
+        },
+        "NativeCore": {
+         "width": 250,
+         "height": 120
+        }
+       },
+       "enclosing": false
       },
       {
        "id": "view-1",
@@ -1096,32 +1771,32 @@
        "context": "Drillgram",
        "positions": {
         "Drillgram": {
-         "x": 708,
-         "y": 360
+         "x": 0,
+         "y": 210
         },
         "ProductEngineer": {
-         "x": 624,
-         "y": 540
-        },
-        "AIAgent": {
-         "x": 624,
-         "y": 180
+         "x": 0,
+         "y": 0
         },
         "DiagramReader": {
          "x": 360,
-         "y": 360
+         "y": 0
+        },
+        "AIAgent": {
+         "x": 720,
+         "y": 0
         },
         "IdentityProvider": {
-         "x": 844,
-         "y": 720
-        },
-        "STUNandTURN": {
-         "x": 1177,
-         "y": 360
+         "x": 0,
+         "y": 420
         },
         "Miro": {
-         "x": 844,
-         "y": 0
+         "x": 360,
+         "y": 420
+        },
+        "STUNandTURN": {
+         "x": 720,
+         "y": 420
         }
        },
        "connections": [
@@ -1135,11 +1810,585 @@
        "notation": "c4",
        "around": [
         "ProductEngineer",
-        "AIAgent",
         "DiagramReader",
+        "AIAgent",
         "IdentityProvider",
-        "STUNandTURN",
-        "Miro"
+        "Miro",
+        "STUNandTURN"
+       ],
+       "sizes": {
+        "Drillgram": {
+         "width": 940,
+         "height": 120
+        }
+       }
+      },
+      {
+       "id": "view-2",
+       "name": "On iPad and iPhone",
+       "positions": {
+        "Mac": {
+         "x": 0,
+         "y": 0
+        },
+        "InstalledApp": {
+         "x": 360,
+         "y": 235
+        },
+        "Files": {
+         "x": 720,
+         "y": 235
+        },
+        "AppStorage": {
+         "x": 0,
+         "y": 235
+        },
+        "ProductEngineer": {
+         "x": 720,
+         "y": 0
+        }
+       },
+       "connections": [
+        "c69",
+        "c70",
+        "c71",
+        "c72"
+       ],
+       "notation": "c4",
+       "sizes": {
+        "Mac": {
+         "width": 240,
+         "height": 120
+        },
+        "ProductEngineer": {
+         "width": 240,
+         "height": 120
+        },
+        "AppStorage": {
+         "width": 240,
+         "height": 120
+        },
+        "InstalledApp": {
+         "width": 240,
+         "height": 120
+        },
+        "Files": {
+         "width": 240,
+         "height": 120
+        }
+       },
+       "groups": [
+        {
+         "id": "g1",
+         "name": "iPad or iPhone",
+         "type": "Deployment Node: iOS 18",
+         "members": [
+          "AppStorage",
+          "InstalledApp",
+          "Files"
+         ]
+        }
+       ]
+      },
+      {
+       "id": "inside-InstalledApp",
+       "scope": "InstalledApp",
+       "positions": {
+        "AppleApp": {
+         "x": 360,
+         "y": 235
+        },
+        "ProductEngineer": {
+         "x": 720,
+         "y": 0
+        },
+        "Mac": {
+         "x": 0,
+         "y": 0
+        },
+        "Files": {
+         "x": 720,
+         "y": 235
+        },
+        "AppStorage": {
+         "x": 0,
+         "y": 235
+        }
+       },
+       "connections": [
+        "c8"
+       ],
+       "around": [
+        "ProductEngineer",
+        "Mac",
+        "Files",
+        "AppStorage"
+       ],
+       "sizes": {
+        "Mac": {
+         "width": 240,
+         "height": 120
+        },
+        "ProductEngineer": {
+         "width": 240,
+         "height": 120
+        },
+        "AppleApp": {
+         "width": 240,
+         "height": 120
+        },
+        "AppStorage": {
+         "width": 240,
+         "height": 120
+        },
+        "Files": {
+         "width": 240,
+         "height": 120
+        }
+       },
+       "deployed": [
+        "AppleApp"
+       ]
+      },
+      {
+       "id": "view-3",
+       "name": "On Cloudflare",
+       "positions": {
+        "Browser": {
+         "x": 0,
+         "y": 0
+        },
+        "StaticAssets": {
+         "x": 0,
+         "y": 235
+        },
+        "Worker": {
+         "x": 360,
+         "y": 235
+        },
+        "DurableObjects": {
+         "x": 720,
+         "y": 235
+        },
+        "AIAgent": {
+         "x": 720,
+         "y": 0
+        }
+       },
+       "connections": [
+        "c73",
+        "c74",
+        "c75",
+        "c76"
+       ],
+       "notation": "c4",
+       "sizes": {
+        "Browser": {
+         "width": 240,
+         "height": 120
+        },
+        "AIAgent": {
+         "width": 240,
+         "height": 120
+        },
+        "StaticAssets": {
+         "width": 240,
+         "height": 120
+        },
+        "Worker": {
+         "width": 240,
+         "height": 120
+        },
+        "DurableObjects": {
+         "width": 240,
+         "height": 120
+        }
+       },
+       "groups": [
+        {
+         "id": "g1",
+         "name": "Cloudflare",
+         "type": "Deployment Node: Workers",
+         "members": [
+          "StaticAssets",
+          "Worker",
+          "DurableObjects"
+         ]
+        }
+       ]
+      },
+      {
+       "id": "inside-Browser",
+       "scope": "Browser",
+       "positions": {
+        "WebApp": {
+         "x": 0,
+         "y": 235
+        },
+        "ProductEngineer": {
+         "x": 0,
+         "y": 0
+        },
+        "BrowserStorage": {
+         "x": 360,
+         "y": 235
+        },
+        "Worker": {
+         "x": 360,
+         "y": 455
+        },
+        "StaticAssets": {
+         "x": 0,
+         "y": 455
+        }
+       },
+       "connections": [
+        "c7",
+        "c14"
+       ],
+       "around": [
+        "ProductEngineer",
+        "Worker",
+        "StaticAssets"
+       ],
+       "leftOff": [
+        "Miro",
+        "STUNandTURN"
+       ],
+       "sizes": {
+        "ProductEngineer": {
+         "width": 240,
+         "height": 120
+        },
+        "WebApp": {
+         "width": 240,
+         "height": 120
+        },
+        "BrowserStorage": {
+         "width": 240,
+         "height": 120
+        },
+        "StaticAssets": {
+         "width": 240,
+         "height": 120
+        },
+        "Worker": {
+         "width": 240,
+         "height": 120
+        }
+       },
+       "deployed": [
+        "WebApp",
+        "BrowserStorage"
+       ]
+      },
+      {
+       "id": "inside-Worker",
+       "scope": "Worker",
+       "positions": {
+        "EdgeWorker": {
+         "x": 360,
+         "y": 235
+        },
+        "AIAgent": {
+         "x": 720,
+         "y": 0
+        },
+        "Browser": {
+         "x": 0,
+         "y": 0
+        },
+        "DurableObjects": {
+         "x": 720,
+         "y": 235
+        }
+       },
+       "connections": [
+        "c11"
+       ],
+       "around": [
+        "AIAgent",
+        "Browser",
+        "DurableObjects"
+       ],
+       "sizes": {
+        "Browser": {
+         "width": 240,
+         "height": 120
+        },
+        "AIAgent": {
+         "width": 240,
+         "height": 120
+        },
+        "EdgeWorker": {
+         "width": 240,
+         "height": 120
+        },
+        "DurableObjects": {
+         "width": 240,
+         "height": 120
+        }
+       },
+       "deployed": [
+        "EdgeWorker"
+       ]
+      },
+      {
+       "id": "view-4",
+       "name": "Self-hosted with Helm",
+       "positions": {
+        "AnyBrowser": {
+         "x": 0,
+         "y": 0
+        },
+        "AnyMCPClient": {
+         "x": 360,
+         "y": 0
+        },
+        "Service": {
+         "x": 0,
+         "y": 235
+        },
+        "AppPod": {
+         "x": 360,
+         "y": 235
+        },
+        "PostgreSQL": {
+         "x": 720,
+         "y": 235
+        }
+       },
+       "connections": [
+        "c77",
+        "c78",
+        "c79",
+        "c80"
+       ],
+       "notation": "c4",
+       "sizes": {
+        "AnyBrowser": {
+         "width": 240,
+         "height": 120
+        },
+        "AnyMCPClient": {
+         "width": 240,
+         "height": 120
+        },
+        "Service": {
+         "width": 240,
+         "height": 120
+        },
+        "AppPod": {
+         "width": 240,
+         "height": 120
+        },
+        "PostgreSQL": {
+         "width": 240,
+         "height": 120
+        }
+       },
+       "groups": [
+        {
+         "id": "g1",
+         "name": "Kubernetes",
+         "type": "Deployment Node: Cluster",
+         "members": [
+          "Service",
+          "AppPod",
+          "PostgreSQL"
+         ]
+        }
+       ]
+      },
+      {
+       "id": "inside-AppPod",
+       "scope": "AppPod",
+       "positions": {
+        "Server": {
+         "x": 460,
+         "y": 200
+        },
+        "WebApp": {
+         "x": 460,
+         "y": 0
+        },
+        "Service": {
+         "x": 0,
+         "y": 100
+        },
+        "PostgreSQL": {
+         "x": 920,
+         "y": 200
+        }
+       },
+       "connections": [
+        "c12"
+       ],
+       "around": [
+        "Service",
+        "PostgreSQL"
+       ],
+       "leftOff": [
+        "AIAgent",
+        "IdentityProvider",
+        "ProductEngineer",
+        "Miro",
+        "STUNandTURN"
+       ],
+       "sizes": {
+        "Service": {
+         "width": 240,
+         "height": 120
+        },
+        "WebApp": {
+         "width": 240,
+         "height": 120
+        },
+        "Server": {
+         "width": 240,
+         "height": 120
+        },
+        "PostgreSQL": {
+         "width": 240,
+         "height": 120
+        }
+       },
+       "deployed": [
+        "Server",
+        "WebApp"
+       ]
+      },
+      {
+       "id": "inside-PostgreSQL",
+       "scope": "PostgreSQL",
+       "positions": {
+        "Database": {
+         "x": 0,
+         "y": 235
+        },
+        "AppPod": {
+         "x": 0,
+         "y": 0
+        }
+       },
+       "connections": [],
+       "around": [
+        "AppPod"
+       ],
+       "sizes": {
+        "AppPod": {
+         "width": 240,
+         "height": 120
+        },
+        "Database": {
+         "width": 240,
+         "height": 120
+        }
+       },
+       "deployed": [
+        "Database"
+       ]
+      },
+      {
+       "id": "view-5",
+       "name": "Saving and sharing",
+       "scope": "WebApp",
+       "positions": {
+        "Pages": {
+         "x": 700,
+         "y": 0
+        },
+        "APIClient": {
+         "x": 700,
+         "y": 190
+        },
+        "AgentTools": {
+         "x": 0,
+         "y": 190
+        },
+        "Collaboration": {
+         "x": 350,
+         "y": 190
+        },
+        "Editor": {
+         "x": 0,
+         "y": 0
+        },
+        "WorkspaceStore": {
+         "x": 350,
+         "y": 0
+        },
+        "Server": {
+         "x": 350,
+         "y": 420
+        },
+        "BrowserStorage": {
+         "x": 700,
+         "y": 420
+        }
+       },
+       "connections": [
+        "c23",
+        "c81",
+        "c82",
+        "c83",
+        "c84",
+        "c85",
+        "c86",
+        "c87",
+        "c88"
+       ],
+       "enclosing": false
+      }
+     ],
+     "key": {
+      "meanings": {
+       "shape:softwareSystem:processes": "Opens into a diagram of its own",
+       "shape:container:processes": "Opens into a diagram of its own",
+       "shape:component:processes": "Opens into a diagram of its own"
+      }
+     },
+     "tags": [
+      {
+       "id": "g1",
+       "name": "Source",
+       "tags": [
+        {
+         "id": "t1",
+         "name": "packages/model/src/diagram/workspace.ts"
+        },
+        {
+         "id": "t2",
+         "name": "apps/server/internal/store/migrations/0003_spaces.sql"
+        },
+        {
+         "id": "t3",
+         "name": "apps/server/internal/store/migrations/0001_users_workspaces_log.sql"
+        },
+        {
+         "id": "t4",
+         "name": "apps/web/worker/agentSession.ts"
+        },
+        {
+         "id": "t5",
+         "name": "apps/web/src/lib/agentProtocol.ts"
+        },
+        {
+         "id": "t6",
+         "name": "apps/web/src/lib/agentTools.ts"
+        },
+        {
+         "id": "t7",
+         "name": "apps/apple/DrillgramKit/Sources/DrillgramKit/Session.swift"
+        },
+        {
+         "id": "t8",
+         "name": "apps/apple/DrillgramKit/Sources/DrillgramKit/Core.swift"
+        },
+        {
+         "id": "t9",
+         "name": "apps/apple/DrillgramKit/Sources/DrillgramKit/Workspace.swift"
+        }
        ]
       }
      ]

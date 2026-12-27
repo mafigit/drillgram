@@ -10,8 +10,9 @@ you sign in, and your diagrams are kept there, in as many workspaces as you like
 
 ## Drillgram, drawn in Drillgram
 
-This is Drillgram's own architecture as a [C4](https://c4model.com) diagram. Press a picture to
-open that diagram in the viewer, where a box opens into its parts.
+This is Drillgram's own architecture as a [C4](https://c4model.com) diagram, from the whole down to
+the code. Press a picture to open that diagram in the viewer. There a box drawn as a stack of sheets
+opens into its parts, and the three ways to run Drillgram are tabs at the top.
 
 <a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/view-1"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/context-dark.svg"><img src="docs/diagram/context-light.svg" alt="System context: a Product Engineer draws with Drillgram, a Diagram Reader looks at embedded diagrams, and an AI Agent edits over MCP. Drillgram uses an Identity Provider, Miro, and STUN and TURN."></picture></a>
 
@@ -23,14 +24,30 @@ open that diagram in the viewer, where a box opens into its parts.
 <details>
 <summary>Inside the Web App: its components</summary>
 
-<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-WebApp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/web-app-dark.svg"><img src="docs/diagram/web-app-light.svg" alt="Components of the Web App: Pages open the Editor, which draws on the Canvas, changes the Workspace Store and uses the Diagram Model, the Layout Engine and the Agent Tools. The store applies changes with the Core, saves them with the API Client and passes them on through Collaboration."></picture></a>
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-WebApp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/web-app-dark.svg"><img src="docs/diagram/web-app-light.svg" alt="Components of the Web App around one open diagram: the Editor shows it on the Canvas, changes it in the Workspace Store, reads files with the Diagram Model and arranges cards with the Layout Engine. The store applies edits with the Core, which also gives the canvas its pictures."></picture></a>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/view-5"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/web-app-saving-and-sharing-dark.svg"><img src="docs/diagram/web-app-saving-and-sharing-light.svg" alt="Components of the Web App that save and share: Pages and the Workspace Store use the API Client, which saves on the server or in the browser. The store tells other browsers through Collaboration, and the Editor shares a diagram with an agent through the Agent Tools."></picture></a>
+
+<details>
+<summary>Inside the Diagram Model: its code</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-DiagramModel"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/diagram-model-dark.svg"><img src="docs/diagram/diagram-model-light.svg" alt="Code of the Diagram Model, TypeScript interfaces: a Workspace holds one Model and many of View. The model holds each ModelObject once and each Connection, which joins two of them. A view places some of the boxes and may tell a Flow."></picture></a>
+
+</details>
 
 </details>
 
 <details>
 <summary>Inside the Server: its components</summary>
 
-<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-Server"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/server-dark.svg"><img src="docs/diagram/server-light.svg" alt="Components of the Server: the HTTP API asks Sign-In who is there, has icons checked by the Icon Check, and reads and writes through the Store. Rooms connect browsers, and the Agent Relay passes on the calls of an agent."></picture></a>
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-Server"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/server-dark.svg"><img src="docs/diagram/server-light.svg" alt="Components of the Server: the HTTP API asks Sign-In who is there, reads and writes through the Store and tells Rooms of changes. Rooms connect browsers, and the Agent Relay passes on the calls of an agent."></picture></a>
+
+<details>
+<summary>Inside the Store: its tables</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-Store"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/store-dark.svg"><img src="docs/diagram/store-light.svg" alt="Tables of the Store: workspaces stand in spaces. The tables workspace_members and space_members give users their roles, and workspace_log keeps every change of a workspace and whose it was."></picture></a>
+
+</details>
 
 </details>
 
@@ -39,6 +56,13 @@ open that diagram in the viewer, where a box opens into its parts.
 
 <a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-EdgeWorker"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/edge-worker-dark.svg"><img src="docs/diagram/edge-worker-light.svg" alt="Components of the Edge Worker: the Router hands tabs and tool calls to an Agent Session, which answers with the MCP Endpoint, and browsers to a Signal Room."></picture></a>
 
+<details>
+<summary>Inside the Agent Session: its code</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-AgentSession"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/agent-session-dark.svg"><img src="docs/diagram/agent-session-light.svg" alt="Code of the Agent Session in TypeScript: the class AgentSession sends the tab an AgentCall, which names one AgentTool, and waits for its AgentReply."></picture></a>
+
+</details>
+
 </details>
 
 <details>
@@ -46,7 +70,35 @@ open that diagram in the viewer, where a box opens into its parts.
 
 <a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-AppleApp"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/apple-app-dark.svg"><img src="docs/diagram/apple-app-light.svg" alt="Components of the Apple App: Screens show the view on the Tiled Canvas, send changes to the Session and keep them with the File Keeper. Both ask the Native Core."></picture></a>
 
+<details>
+<summary>Inside the Session: its code</summary>
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/inside-Session"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/session-dark.svg"><img src="docs/diagram/session-light.svg" alt="Code of the Session in Swift: the actor Session runs on a CoreThread, asks the native core through the enum Core and answers with a Shown, which holds one Workspace."></picture></a>
+
 </details>
+
+</details>
+
+</details>
+
+<details>
+<summary>Where it runs: three setups</summary>
+
+**On iPad and iPhone.** The app alone, with the core in it: no server and no account. You build it from
+its source with Xcode; it is not in the App Store.
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/view-2"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/on-ipad-and-iphone-dark.svg"><img src="docs/diagram/on-ipad-and-iphone-light.svg" alt="Drillgram on iPad and iPhone: a Mac with Xcode installs the Installed App on the device, and a Product Engineer edits files in it. It reads and writes workspaces in Files, and keeps a workspace that is in no file yet in its App Storage."></picture></a>
+
+**On Cloudflare.** The web app as static files, and a Worker for what is no file: agents and drawing
+together. No accounts and no database: the browser keeps the workspaces.
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/view-3"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/on-cloudflare-dark.svg"><img src="docs/diagram/on-cloudflare-light.svg" alt="Drillgram on Cloudflare: the Browser loads the app from Static Assets and keeps the workspaces. It relays through a Worker, which an AI Agent calls too and which keeps its sockets in Durable Objects."></picture></a>
+
+**Self-hosted with Helm.** One Pod with the server and the web app in it, and PostgreSQL. The chart brings
+the database, keeps it on a volume and dumps it before each upgrade, or takes one you run. The chart's Service is the
+one way in; an Ingress in front of it, with a host name and TLS, is optional and off by default.
+
+<a href="https://mafigit.github.io/drillgram/#/w/diagrams/view/view-4"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diagram/self-hosted-with-helm-dark.svg"><img src="docs/diagram/self-hosted-with-helm-light.svg" alt="Drillgram self-hosted with Helm: Any Browser and Any MCP Client reach the Service of a Kubernetes cluster, which passes on to the App Pod with the server and the web app. The Pod reads and writes PostgreSQL, which is bundled, on a volume, or a database of your own."></picture></a>
 
 </details>
 

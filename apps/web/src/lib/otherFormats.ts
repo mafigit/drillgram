@@ -14,4 +14,4 @@ export {
 } from '@drillgram/model'
 export { textOf } from '../export/text'
 export * from '../session/imports'
-export { loadD2Reader, readAs, readDiagramText, sysmlRefused } from './pastedKind'
+export { isSysmlText, loadD2Reader, readAs, readDiagramText, sysmlRefused } from './pastedKind'

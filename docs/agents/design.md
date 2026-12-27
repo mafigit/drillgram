@@ -9,7 +9,8 @@ Owner's rules for how the app behaves. They hold for every feature.
   worked on.
 - The page never freezes. Work that can take longer than a frame or two (about 50 ms) runs off
   the main thread, in a web worker, or in small steps. The layout engine's `arrange` is the
-  example: `src/workers/arrange.worker.ts`, asked through `arrangeInBackground`.
+  example: `src/workers/arrange.worker.ts`, asked through `arrangeInBackground`. So is a large file in the
+  import dialog, named there and not laid out in the field (`src/lib/openedFile.ts`, J197).
 - One press, one piece of work: the button is disabled until its work is done, so a second
   press cannot start it again. It keeps its spinner at full strength.
 - Work that can take longer than a person wants to wait has a way out, with no time limit of its

@@ -13,6 +13,8 @@ import { EXAMPLES_ENTRY, GATHER_ENTRY } from '../session/bringMenus'
 import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { chosenSysmlFiles, pathOf, sysmlFilesPicked } from '../lib/sysmlImport'
+import { saidOfFile, tooLongToShow } from '../lib/openedFile'
+import type { OpenedFile } from '../lib/openedFile'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -59,6 +61,8 @@ const ICONS: Record<ImportFormat['id'], typeof FileCodeIcon> = {
 
 const chosen = ref<ImportFormat>()
 const text = ref('')
+/** A file whose text is too long for the field (J197): named in its place, with its size. */
+const opened = shallowRef<OpenedFile>()
 /** SysML v2 files chosen together, or a folder's (J150), read as one model in place of the text. */
 const sysmlFiles = ref<SysmlFile[]>()
 /** While the files chosen are read: the control that chose them spins. */
@@ -69,7 +73,8 @@ const problem = ref<string>()
 const missing = shallowRef<{ failure: PartNotLoaded; again: () => void }>()
 /** Says at the field why something did not work; `again`: what was asked for, where a part of the app did not come. */
 function fail(error: unknown, again: () => void) {
-  problem.value = error instanceof Error ? error.message : String(error)
+  const said = error instanceof Error ? error.message : String(error)
+  problem.value = chosen.value && opened.value ? saidOfFile(opened.value.name, said) : said
   missing.value = error instanceof PartNotLoaded ? { failure: error, again } : undefined
 }
 /** Still what the field says: what is typed or chosen next takes the words away, and the button with them. */
@@ -97,8 +102,21 @@ defineExpose({ entries })
 function start(item: ImportFormat) {
   chosen.value = item
   text.value = ''
+  toText()
+}
+
+/** Back to the field, with what was typed there before a file was named in its place. */
+function toText() {
+  opened.value = undefined
   sysmlFiles.value = undefined
   problem.value = undefined
+}
+
+/** The text of a file goes into the field; one too long for it stays beside it, and the dialog names the file (J197). */
+function take(file: File, read: string) {
+  sysmlFiles.value = undefined
+  opened.value = tooLongToShow(file, read)
+  if (!opened.value) text.value = read
 }
 
 function openFile(event: Event) {
@@ -107,14 +125,10 @@ function openFile(event: Event) {
 }
 async function readFile(file: File) {
   problem.value = undefined
-  if (chosen.value?.id !== drawioFormat.id) {
-    text.value = await file.text()
-    return
-  }
-  // draw.io (J182): a .drawio.png is read as bytes, the diagram it carries goes into the field.
+  choosing.value = true
   try {
-    choosing.value = true
-    text.value = await drawioFileText(file)
+    // draw.io (J182): a .drawio.png is read as bytes, the diagram it carries is its text.
+    take(file, await (chosen.value?.id === drawioFormat.id ? drawioFileText(file) : file.text()))
   } catch (error) {
     fail(error, () => void readFile(file))
   } finally {
@@ -137,8 +151,8 @@ async function openSysmlFiles(event: Event, folder: boolean) {
   try {
     const found = sysmlFilesPicked(picked.map(pathOf), folder)
     if ('field' in found) {
-      sysmlFiles.value = undefined
-      text.value = await picked[found.field]!.text()
+      const file = picked[found.field]!
+      take(file, await file.text())
       return
     }
     if ('refused' in found) {
@@ -146,6 +160,7 @@ async function openSysmlFiles(event: Event, folder: boolean) {
       return
     }
     sysmlFiles.value = await chosenSysmlFiles(picked)
+    opened.value = undefined
   } catch (error) {
     problem.value = `Drillgram could not read the files: ${error instanceof Error ? error.message : String(error)}`
   } finally {
@@ -282,9 +297,11 @@ async function bring() {
   } finally {
     working.value = false
   }
-  const { loadD2Reader, readAs, readDiagramText, sysmlRefused, textReportText } = formats
+  const { isSysmlText, loadD2Reader, readAs, readDiagramText, sysmlRefused, textReportText } = formats
+  const file = opened.value
+  const given = file?.text ?? text.value
   // What the text is may be another format than the one chosen: that one's import has it (lib/pastedKind.ts).
-  const as = readAs(item.id, text.value)
+  const as = readAs(item.id, given)
   // SysML v2 (J141), chosen or pasted where another format was: read off the main thread. Where it
   // does not read, what is wrong stands at the field with its line and column, as any format's
   // (docs/agents/design.md): the dialog stays open with the text in it, the cursor on that line,
@@ -293,7 +310,7 @@ async function bring() {
     working.value = true
     const files = sysmlFiles.value
     try {
-      const leftOut = await props.bringSysml(files ?? text.value)
+      const leftOut = await props.bringSysml(files ?? given)
       if (leftOut.length > 0) {
         working.value = false
         await nextTick()
@@ -304,8 +321,9 @@ async function bring() {
       if (error instanceof PartNotLoaded) return fail(error, () => void bring())
       const said = error instanceof Error ? error.message : String(error)
       // Words that start no SysML at all get plain words, not the parser's, what it expected where (J175).
-      problem.value = sysmlRefused(said, files ? undefined : text.value)
-      if (!files) await caretAt(said)
+      // What is to be mended is the file where there is no text of it here (J150, J197).
+      problem.value = sysmlRefused(file ? saidOfFile(file.name, said) : said, files || (file && isSysmlText(given)) ? undefined : given)
+      if (!files && !file) await caretAt(said)
     } finally {
       working.value = false
     }
@@ -315,7 +333,7 @@ async function bring() {
   if (props.bringPlantUml && as === PLANTUML_FORMAT.id) {
     working.value = true
     try {
-      const said = await props.bringPlantUml(text.value)
+      const said = await props.bringPlantUml(given)
       working.value = false
       await nextTick()
       report.value = { from: PLANTUML_FORMAT.name, text: said }
@@ -331,7 +349,7 @@ async function bring() {
   if (props.bringDrawio && as === drawioFormat.id) {
     working.value = true
     try {
-      const said = await props.bringDrawio(text.value)
+      const said = await props.bringDrawio(given)
       working.value = false
       await nextTick()
       report.value = { from: drawioFormat.name, text: said }
@@ -347,7 +365,7 @@ async function bring() {
   if (props.bringExcalidraw && as === excalidrawFormat.id) {
     working.value = true
     try {
-      const said = await props.bringExcalidraw(text.value)
+      const said = await props.bringExcalidraw(given)
       // The button says the work is done before the dialog closes over it.
       working.value = false
       await nextTick()
@@ -363,7 +381,7 @@ async function bring() {
   if (item.id === xmiFormat.id && props.bringXmi) {
     working.value = true
     try {
-      report.value = { from: 'XMI', text: await props.bringXmi(text.value) }
+      report.value = { from: 'XMI', text: await props.bringXmi(given) }
       chosen.value = undefined
     } catch (error) {
       fail(error, () => void bring())
@@ -379,7 +397,7 @@ async function bring() {
     if (item.id === xmiFormat.id) await loadXmiReader()
     // D2 written anywhere (J185): its reader comes when it is needed, as XMI's.
     if (item.id === d2Format.id) await loadD2Reader()
-    read = readDiagramText(item.id, text.value)
+    read = readDiagramText(item.id, given)
   } catch (error) {
     fail(error, () => void bring())
     working.value = false
@@ -416,17 +434,22 @@ async function bring() {
       <!-- The box grows with its text up to half the window, then the text scrolls in it: the
            button under it stays on screen however long the diagram is. -->
       <form class="grid gap-3" @submit.prevent="bring">
-        <!-- A folder's files (J150): listed in place of the text, read as one model. -->
-        <div v-if="sysmlFiles" class="grid gap-2 text-sm">
-          <p class="text-muted-foreground">
+        <!-- A folder's files (J150), listed in place of the text and read as one model; or a file whose text
+             is too long for the field (J197), which holds the page up while it lays the text out. -->
+        <div v-if="sysmlFiles || opened" class="grid gap-2 text-sm">
+          <p v-if="sysmlFiles" class="text-muted-foreground">
             {{ sysmlFiles.length === 1 ? 'This file is read' : `These ${sysmlFiles.length} files are read as one model` }}, in this order:
           </p>
-          <ul aria-label="SysML files" class="max-h-[40vh] overflow-y-auto rounded-md border px-3 py-2 font-mono text-xs">
-            <li v-for="file in sysmlFiles" :key="file.name" class="py-0.5">{{ file.name }}</li>
+          <p v-else class="text-muted-foreground">This file is read whole. Its text is too long to show here:</p>
+          <ul :aria-label="sysmlFiles ? 'SysML files' : 'File'" class="max-h-[40vh] overflow-y-auto rounded-md border px-3 py-2 font-mono text-xs">
+            <template v-if="sysmlFiles">
+              <li v-for="file in sysmlFiles" :key="file.name" class="py-0.5">{{ file.name }}</li>
+            </template>
+            <li v-else-if="opened" class="flex justify-between gap-4 py-0.5">
+              <span class="min-w-0 break-all">{{ opened.name }}</span> <span class="text-muted-foreground shrink-0">{{ opened.size }}</span>
+            </li>
           </ul>
-          <button type="button" class="text-muted-foreground hover:text-foreground justify-self-start underline" @click="(sysmlFiles = undefined), (problem = undefined)">
-            Paste text instead
-          </button>
+          <button type="button" class="text-muted-foreground hover:text-foreground justify-self-start underline" @click="toText">Paste text instead</button>
         </div>
         <Textarea
           v-else
@@ -466,7 +489,7 @@ async function bring() {
           </label>
           <Button
             type="submit"
-            :disabled="(sysmlFiles === undefined && text.trim() === '') || working || choosing"
+            :disabled="(sysmlFiles === undefined && opened === undefined && text.trim() === '') || working || choosing"
             :class="{ 'disabled:opacity-100': working }"
             :aria-busy="working"
           >

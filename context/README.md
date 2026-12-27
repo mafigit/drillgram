@@ -399,7 +399,8 @@ Project started 2026-11-03.
   comments) is kept as its text on its owner, and the whole text on the workspace, for the export
   (SysML 3/10). The layout annotation places the boxes; the rest of each view is arranged. A file
   that does not read keeps the dialog and its text: the error stands at the field with its line
-  and column, the caret on that line, and nothing comes in (J153, `ImportMenu.vue`). A header's
+  and column, the caret on that line, and nothing comes in (J153, `ImportMenu.vue`; a file of over 50,000
+  characters is named there without its text, J197). A header's
   name that finds nothing though the file has a box so named draws no line, and the dialog
   "Imported from SysML v2" says so, a line each, unless the name may come from outside the file
   (#119). An agent imports with `import_sysml`.

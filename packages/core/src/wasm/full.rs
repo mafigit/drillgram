@@ -258,6 +258,15 @@ pub unsafe extern "C" fn import_rule(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::import::menu::rule_json) }
 }
 
+/// The catalogue of examples with their pictures, and the small picture of any workspace.
+///
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn example_rule(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::catalogue::rule_json) }
+}
+
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]

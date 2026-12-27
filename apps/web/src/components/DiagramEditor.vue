@@ -261,6 +261,7 @@ import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
 import { copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
 import type { Opened } from '../session/places'
+import { examplesMenu, gatherOffered, gatherSaid } from '../session/bringMenus'
 import { connectionOffer, interactionMenu, notationMenu, stepOffers, sysmlViewMenu } from '../session/menus'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
@@ -1180,6 +1181,7 @@ const importMenu = useTemplateRef<InstanceType<typeof ImportMenu>>('importMenu')
 const exportMenu = useTemplateRef<InstanceType<typeof ExportMenu>>('exportMenu')
 const shareMenu = useTemplateRef<InstanceType<typeof ShareMenu>>('shareMenu')
 const clearMenu = useTemplateRef<InstanceType<typeof ClearWorkspace>>('clearMenu')
+const mayGather = computed(() => gatherOffered(viewId.value, guest))
 const gatheredSources = computed(() => workspaceSources(store.workspace.value))
 async function gatherWorkspaces(chosen: { workspace: string; name: string }[], update: boolean) {
   const { sources, unread, later, broken } = await readLandscapes(chosen)
@@ -1188,10 +1190,9 @@ async function gatherWorkspaces(chosen: { workspace: string; name: string }[], u
     // Said after the change has closed the cards before it.
     await nextTick()
   }
-  if (unread.length > 0) showError(`${unread.join(', ')} could not be read: it is gone, or no longer shared with you. What came from it stays as it was.`)
-  if (later) showError(`${later.join(', ')} ${later.length > 1 ? 'hold' : 'holds'} a change that this version of Drillgram cannot read. What came from it stays as it was.`)
-  if (broken) showError(`${broken.join(', ')} could not be read: something in Drillgram broke over it. What came from it stays as it was.`)
-  if (sources.length === 0) throw new Error('No workspace could be read. Try again in a moment.')
+  const { cards, problem } = gatherSaid({ read: sources.length, unread, ...(later && { later }), ...(broken && { broken }) })
+  cards.forEach((card) => showError(card))
+  if (problem !== undefined) throw new Error(problem)
 }
 
 // Decisions (J101): why the boxes are as they are, kept beside them. "Decisions" with the zoom
@@ -1419,26 +1420,22 @@ function loadExample(id = 'bookshop') {
 // comes onto the diagram that is open, beside what is there: one change, which Undo takes back.
 const showCatalogue = ref(false)
 const addingExample = ref<string>()
-const catalogueHere = computed(() => workspace.value.model.objects.length === 0)
+/** What the catalogue says of the open view, and why an example cannot come onto it. */
+const examplesHere = computed(() => examplesMenu(workspace.value, viewId.value))
 async function addExample(id: string) {
   const example = exampleNamed(id)
   if (!example || addingExample.value !== undefined || frozen.value) return
-  if (catalogueHere.value) {
+  if (examplesHere.value.here) {
     showCatalogue.value = false
     // The Overview's first view, where the example shows all of itself.
     if (viewId.value !== ROOT_VIEW_ID) await router.push(viewPath(ROOT_VIEW_ID, ROOT_VIEW_ID))
     loadExample(id)
     return
   }
-  if (view.value.flow || view.value.context !== undefined || drawing.value !== undefined) {
+  if (examplesHere.value.refused !== undefined) {
     // Said over the canvas: the catalogue would hide the card.
     showCatalogue.value = false
-    const why = view.value.flow
-      ? 'a flow shows its steps'
-      : drawing.value !== undefined
-        ? `a ${INTERACTION_DIAGRAM[drawing.value]} draws an interaction, its cards are its lifelines`
-        : 'a System Context view fills itself'
-    showError(`An example goes onto a diagram of boxes: ${why}. Open another view and add it there.`)
+    showError(examplesHere.value.refused)
     return
   }
   const before = new Set(Object.keys(view.value.positions))
@@ -4303,11 +4300,11 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :bring-plant-uml="bringPlantUml"
           :bring-drawio="bringDrawio"
           :bring-sysml="importSysml"
-          :gather="viewId === ROOT_VIEW_ID && !guest"
+          :gather="mayGather"
           @examples="showCatalogue = true"
           @gather="gatherDialog?.start()"
         />
-        <GatherDialog v-if="viewId === ROOT_VIEW_ID && !guest" ref="gatherDialog" :current="workspaceKey" :sources="gatheredSources" :gather="gatherWorkspaces" />
+        <GatherDialog v-if="mayGather" ref="gatherDialog" :current="workspaceKey" :sources="gatheredSources" :gather="gatherWorkspaces" />
         <ClearWorkspace ref="clearMenu" @clear="clearWorkspace" />
         </template>
         <FullScreenButton v-if="readOnly" />
@@ -5024,7 +5021,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <ConnectToDialog :from="connectFrom" :cards="connectTargets" @pick="connectTo" @close="connectingFrom = undefined" />
       <MoveIntoDialog :box="moveBox" :top="moveTop" :places="movePlaces" @pick="moveInto" @close="movingBox = undefined" />
       <ChangeKindDialog :box="kindBox" :libraries="kindChoices" @pick="changeKindTo" @close="kindOfBox = undefined" />
-      <ExampleCatalogue v-model:open="showCatalogue" :here="catalogueHere" :adding="addingExample" @add="addExample" />
+      <ExampleCatalogue v-model:open="showCatalogue" :here="examplesHere.here" :adding="addingExample" @add="addExample" />
       <TutorialCatalogue v-if="!guest && !readOnly && !viewer" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
       <TourGuide
         v-if="tourOffered"

@@ -1,7 +1,8 @@
 //! What a native editor asks of a session beside its canvas, and does on it that is no agent's
 //! tool (#105), as the web's editor has it in its menus and panels: the notations "Notation" offers
 //! and the connections "Add step" offers, what the panel of an interaction (J107) and the form of a
-//! SysML view (J147) offer (apps/web `session/menus.ts`), the comments of the open
+//! SysML view (J147) offer (apps/web `session/menus.ts`), what "Examples" and "From other workspaces"
+//! say (`bring_menus.rs`), the comments of the open
 //! diagram with their pins' places (`session/commentsHere.ts`), a person's comment, and "Restore
 //! this version" (J149). In the full build alone: the web app has these in its own code.
 
@@ -10,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
-use super::{Fault, Session, error, with};
+use super::{Fault, Session, bring_menus, error, with};
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
 use crate::event::truthy;
@@ -330,6 +331,9 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         Some("steps") => steps(ws, view),
         Some("interaction") => interaction(ws, view)?,
         Some("sysmlView") => sysml_view(ws, view),
+        Some("examples") => bring_menus::examples(ws, view),
+        Some("gather") => bring_menus::gather(ws, view, asked)?,
+        Some("gatherSaid") => bring_menus::gather_said(asked)?,
         Some("comments") => comments(session.history.comments(), ws, view),
         // Also while the workspace is locked, as on the web: it is looked at, and talked about.
         Some("comment") => {
@@ -357,8 +361,8 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     })
 }
 
-/// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "comments" | "comment" |
-/// "restore", …}` → what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
+/// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
+/// "gatherSaid" | "comments" | "comment" | "restore", …}` → what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view.
 pub fn editor_json(input: &str) -> String {

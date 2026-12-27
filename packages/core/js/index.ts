@@ -465,6 +465,47 @@ export interface Core extends CanvasCore {
   sysml: CoreSysml
   /** Texts of other tools read as the import reads them (#119): Mermaid's, PlantUML's, D2, Docker Compose, Excalidraw's drawings and draw.io's diagrams so far. */
   imports: CoreImports
+  /** The catalogue of examples (J90), and the small picture of a workspace. */
+  examples: CoreExamples
+}
+
+/** The small picture of a workspace's Overview (`Preview`, apps/web lib/previews.ts, J160): a box for each card (x, y, width, height), a line from middle to middle (x, y, x, y). */
+export interface WorkspacePreview {
+  width: number
+  height: number
+  boxes: [number, number, number, number][]
+  lines: [number, number, number, number][]
+}
+
+/** That picture and the part of the plane it is drawn in; neither where nothing is on the Overview. */
+export interface Pictured {
+  preview?: WorkspacePreview
+  frame?: { x: number; y: number; width: number; height: number }
+}
+
+/** An example as the catalogue shows it (`CatalogueExample`, apps/web lib/exampleCatalogue.ts). */
+export interface ExampleOffered extends Pictured {
+  /** What the tool `load_example` calls it. */
+  id: string
+  name: string
+  /** What it shows, in a sentence; and in a few words. */
+  about: string
+  brief: string
+  /** The one a change log keeps when it loads it (`exampleLoaded`). */
+  edition: number
+  /** The names of its views of the Overview, the first one first. */
+  views: string[]
+  /** Six of its icons at most, by their ids in the app's library. */
+  icons: string[]
+  /** What is written of its views, what its picture and its button are called. */
+  says: { views: string; preview: string; add: string }
+}
+
+export interface CoreExamples {
+  /** The catalogue in its order, a section for each kind of drawing (src/catalogue.rs). Builds every example. */
+  catalogue(): { group: string; examples: ExampleOffered[] }[]
+  /** The small picture of any workspace's Overview. */
+  preview(workspace: Workspace): Pictured
 }
 
 /** A format "Import" offers (apps/web lib/importFormats.ts). */
@@ -973,12 +1014,49 @@ export interface CoreSessions extends CanvasSessions {
   interactionOffered(handle: number): InteractionOffered | null | { unported: string }
   /** What the form of the open SysML view offers to pick from (J147, `sysmlViewMenu`); `null` on a view of no SysML data. */
   sysmlViewOffered(handle: number): SysmlViewOffered | null | { unported: string }
+  /** What the catalogue of examples says on the open view (J90, apps/web session/bringMenus.ts, `examplesMenu`); the list is `examples.catalogue`. */
+  examplesOffered(handle: number): ExamplesOffered | { unported: string }
+  /**
+   * What the dialog of "From other workspaces" shows (J99, `gatherMenu`); `null` where it is not
+   * offered: off the Overview, and to a guest. `current`: the open workspace's id; `workspaces`: all
+   * the user's, in the order they are listed.
+   */
+  gatherOffered(handle: number, asked: { guest: boolean; current: string; workspaces: readonly { id: string; name: string }[] }): GatherOffered | null | { refused: string } | { unported: string }
+  /** What is said of workspaces that gave nothing, by their names (`gatherSaid`): a card each, and at the field where none was `read`. */
+  gatherSaid(handle: number, asked: { read: number; unread: readonly string[]; later?: readonly string[]; broken?: readonly string[] }): { cards: string[]; problem?: string } | { refused: string } | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
   comment(handle: number, event: unknown, at: string): { changed: boolean } | { refused: string } | { unported: string }
   /** "Restore this version" (J149): the changes after the one viewed are dropped for good; nothing at the last, nor while locked. */
   restore(handle: number): { changed: boolean } | { unported: string }
+}
+
+/** An entry of "Import" in its group. */
+export interface ImportEntryOffered {
+  label: string
+  hint: string
+  group: string
+}
+
+/** What the catalogue of examples says; `here`: one fills the workspace, its Overview first, else it comes onto the open view, or why it cannot. */
+export interface ExamplesOffered {
+  entry: ImportEntryOffered
+  title: string
+  says: string
+  here: boolean
+  refused?: string
+}
+
+/** What the dialog of "From other workspaces" shows: those to tick, or what is needed where there is `none`; the sources, each with the name it has `now`; and its words. */
+export interface GatherOffered {
+  entry: ImportEntryOffered
+  title: string
+  says: string
+  workspaces: { id: string; name: string; gathered: boolean }[]
+  none?: { says: string; make: string }
+  sources: { workspace: string; name: string; now: string }[]
+  words: { workspaces: string; gathered: string; sources: string; update: string; gather: string; unlisted: string }
 }
 
 /** What "Notation" offers on a view: any shapes or as around it, C4, then a language's in a group, unfolded where it is `used`. */
@@ -1251,6 +1329,7 @@ interface CoreExports extends CanvasExports {
   sysml_diagram(pointer: number, length: number): bigint
   import_read(pointer: number, length: number): bigint
   import_rule(pointer: number, length: number): bigint
+  example_rule(pointer: number, length: number): bigint
   import_xmi(pointer: number, length: number): bigint
   import_drawio_png(pointer: number, length: number): bigint
   import_xml(pointer: number, length: number): bigint
@@ -1360,6 +1439,9 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       stepsOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'steps' })),
       interactionOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'interaction' })),
       sysmlViewOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'sysmlView' })),
+      examplesOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'examples' })),
+      gatherOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gather' })),
+      gatherSaid: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gatherSaid' })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),
@@ -1385,6 +1467,10 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       xmi: (said, interaction) => answered(ask(core.import_xmi, { text: said, interaction })),
       drawioOfPng: (png) => answered(ask(core.import_drawio_png, png)),
       xml: (said) => answered(ask(core.import_xml, said)),
+    },
+    examples: {
+      catalogue: () => answered<{ groups: { group: string; examples: ExampleOffered[] }[] }>(ask(core.example_rule, { do: 'catalogue' })).groups,
+      preview: (workspace) => answered<Pictured>(ask(core.example_rule, { do: 'preview', workspace })),
     },
   }
 }

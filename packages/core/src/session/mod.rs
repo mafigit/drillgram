@@ -16,6 +16,8 @@ mod arrange;
 mod blocks;
 mod bring;
 mod bring_diagram;
+#[cfg(feature = "full")]
+mod bring_menus;
 mod by_hand;
 pub(crate) mod checks;
 mod client;

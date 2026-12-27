@@ -21,6 +21,8 @@ pub mod boxes;
 pub(crate) mod by_place;
 #[cfg(feature = "canvas")]
 pub mod canvas;
+#[cfg(feature = "full")]
+pub mod catalogue;
 #[cfg(feature = "canvas")]
 mod clearance;
 pub mod comments;

@@ -17,12 +17,33 @@ export interface Preview {
 
 /** At most this many cards and lines: a picture, not the diagram; the first ones placed. */
 export const PREVIEW_BOXES = 60
-const PREVIEW_LINES = 90
+export const PREVIEW_LINES = 90
 /** At most this many workspaces are kept: the ones written last. */
 const KEPT = 60
 const KEY = 'drillgram.previews'
 
-/** The Overview of a workspace as a preview; none when nothing is on it. */
+/** The part of the diagram's plane a picture is drawn in. */
+export interface PreviewFrame {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/**
+ * A diagram of a few cards is not blown up: the frame is at least as large as a small diagram's,
+ * so one card stays card-sized beside the pictures of larger diagrams, in the middle.
+ */
+const SMALLEST = { width: 1800, height: 620 }
+
+/** The frame of a preview: room around the cards, a tenth of its larger side. */
+export function previewFrame({ width, height }: Preview): PreviewFrame {
+  const room = Math.max(width, height) * 0.1
+  const [w, h] = [Math.max(width + 2 * room, SMALLEST.width), Math.max(height + 2 * room, SMALLEST.height)]
+  return { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h }
+}
+
+/** The Overview of a workspace as a preview; none when nothing is on it. The core draws the same (packages/core/src/catalogue.rs), for the native apps. */
 export function previewOfWorkspace(ws: Workspace): Preview | undefined {
   const view = ws.views.find((one) => one.id === ROOT_VIEW_ID)
   if (!view) return undefined

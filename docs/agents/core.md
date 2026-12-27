@@ -2102,8 +2102,8 @@ writes the counts), and by hand.
 
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
-own code, `apps/web/src/session/menus.ts` and `commentsHere.ts`, which its editor shows and the
-core is compared with.
+own code, `apps/web/src/session/menus.ts`, `bringMenus.ts` and `commentsHere.ts`, which its editor
+shows and the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
   "Any shapes" or "As around it: …" and C4, then UML's and SysML's in groups, `used` where the
@@ -2130,6 +2130,24 @@ core is compared with.
   (`locale.rs`, `order`: the web's `localeCompare` for names in Latin letters, near it for others). `null`
   on a view of no SysML data. Saving is `create_view` with `view_id`, `sysml.metaclass` and
   `inside_box_id` (empty: the Overview).
+- `examples` (`examplesMenu`, `session/bring_menus.rs`): what the catalogue of examples (J90) says on
+  the open view: `entry`, its place in "Import" (label, hint, group), `title`, `says`, `here`: the
+  workspace is empty and one fills it (the client opens the Overview first, as the web does), and
+  `refused`: why none can come onto the open view, in a person's words (an agent's tool has its
+  own). Else the tool `load_example` adds it. The list is `example_rule` (below).
+- `gather` `{guest, current, workspaces: [{id, name}]}` (`gatherMenu`): what the dialog of "From other
+  workspaces" shows (J99); `null` where it is not offered, off the Overview and to a guest. The client
+  gives the open workspace's id and all the user's workspaces in the order it lists them. `workspaces`:
+  those to tick, `gathered` where one is a source already; `none`: there is no other, what a landscape
+  needs and the button that makes one; `sources`: each by the `name` it had and the one it has `now`;
+  `words`: the titles, the buttons, and `unlisted` where the list could not be read. Like all of "Import"
+  the web offers both only while the workspace is not locked and no past version is shown.
+- `gatherSaid` `{read, unread, later?, broken?}` (`gatherSaid`): what is said of workspaces that gave
+  nothing, by their names: `cards`, and `problem` for the field where none was `read`. **A person's
+  gather is no tool**: `gather_workspaces` refuses all where one cannot be read, the web brings what
+  it could. So a client reads each log with `landscape_of` (under the name it has `now`), gives
+  `session_event` `{type: "workspacesGathered", view: "landscape", sources, update?}` where there
+  are any, `update: true` for "Update from sources", and then says these words.
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2146,6 +2164,27 @@ same views with a drawing changed, operations given and a view made a SysML one 
 interactions on 2026-12-27, 94 with operations to call, 32 with another for a `ref`; 377 SysML views,
 165 with a view def that waits), the order of the names on awkward ones, and what each offers given to
 the tools that take it. `MENU_COUNTS=<file>` writes the counts.
+
+`js/__tests__/bringMenus.spec.ts` holds the last three to apps/web's `session/bringMenus.ts` in the
+same way, as JSON text: on views of the corpus, their boxes and lines given sources by seed, with lists of
+workspaces made by seed (some renamed, some gone, the open one among them), and on every mix of what
+could not be read. `BRING_COUNTS=<file>` writes the counts.
+
+**The catalogue of examples** (`example_rule`, `src/catalogue.rs`, #105; `core.examples`; no session: Home
+shows it too), by `do`:
+
+- `{"do":"catalogue"}` → `{"groups": [{group, examples: [{id, name, about, brief, edition, views, icons,
+  says, preview, frame}]}]}`: the sections and examples in the web's order. `views` are names, `icons` six
+  ids of the app's library at most, `says` the line of the views and what the picture and the button are
+  called. It builds every example, so ask it once.
+- `{"do":"preview","workspace"}` → `{preview, frame}`, or `{}` where nothing is on the Overview: the small
+  picture of any workspace (J160). `preview` has `width`, `height`, `boxes` `[x, y, width, height]` and
+  `lines` `[x, y, x, y]`, the first 60 and 90; `frame` is the part of the plane to show, so that a diagram
+  of one card is not blown up. The web draws the boxes with corners of 14 and lines of 1.25 px of the screen.
+
+What it says is held to apps/web's `lib/exampleCatalogue.ts` and `lib/previews.ts` by the same spec, the
+picture on the corpus's workspaces with cards moved and sized. A new example is one in `catalogue.ts` of
+the model, `examples.rs` and `catalogue.rs`.
 
 ## The scene of a view (#116)
 

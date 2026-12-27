@@ -22,7 +22,7 @@ impl Formatter for Whole {
     }
 }
 
-pub(super) fn answer_text(answer: &impl Serialize) -> String {
+pub(crate) fn answer_text(answer: &impl Serialize) -> String {
     let mut text = Vec::with_capacity(128);
     let mut to = Serializer::with_formatter(&mut text, Whole);
     answer.serialize(&mut to).expect("an answer is JSON");

@@ -9,6 +9,7 @@ import type { ImportFormat } from '../lib/importFormats'
 import { loadXmiReader } from '../lib/lazyModel'
 import { PartNotLoaded, part, tryAgain } from '../lib/partArriving'
 import { drawioFileText } from '../lib/drawioImport'
+import { EXAMPLES_ENTRY, GATHER_ENTRY } from '../session/bringMenus'
 import type { Diagram, TextRead } from '@drillgram/model'
 import type { SysmlFile } from '@drillgram/model/sysml-text'
 import { chosenSysmlFiles, pathOf, sysmlFilesPicked } from '../lib/sysmlImport'
@@ -86,8 +87,8 @@ const entry = (item: ImportFormat): MenuEntry => ({ key: item.id, icon: ICONS[it
  */
 const entries = computed<MenuEntry[]>(() => [
   ...IMPORT_FORMATS.filter((item) => item.group === 'Text').map(entry),
-  { key: 'examples', icon: LibraryBigIcon, label: 'Examples', hint: 'C4, AWS, Google Cloud', group: 'Examples and workspaces', dialog: true, select: () => emit('examples') },
-  ...(props.gather ? [{ key: 'gather', icon: CombineIcon, label: 'From other workspaces', hint: 'Their people and systems, here', group: 'Examples and workspaces', dialog: true, select: () => emit('gather') }] : []),
+  { key: 'examples', icon: LibraryBigIcon, ...EXAMPLES_ENTRY, dialog: true, select: () => emit('examples') },
+  ...(props.gather ? [{ key: 'gather', icon: CombineIcon, ...GATHER_ENTRY, dialog: true, select: () => emit('gather') }] : []),
   { key: 'miro', icon: StickyNoteIcon, label: 'Miro', hint: 'Copied items, or a board', group: 'From other tools', dialog: true, select: () => startMiro() },
   ...IMPORT_FORMATS.filter((item) => item.group === 'From other tools' && (item.id !== SYSML_FORMAT.id || props.bringSysml)).map(entry),
 ])

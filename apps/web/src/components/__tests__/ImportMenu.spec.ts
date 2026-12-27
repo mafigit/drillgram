@@ -59,3 +59,38 @@ describe('the import of draw.io', () => {
     expect(document.querySelector<HTMLTextAreaElement>('textarea')!.value).toBe('')
   })
 })
+
+// What the menu and its dialog say of the formats is a list of its own (lib/importFormats.ts), which the
+// native apps have from the core: here, that the menu shows it as it is.
+describe('the menu of "Import" (J162)', () => {
+  const menu = (props: Record<string, unknown> = {}) => {
+    wrapper = mount(ImportMenu, { props: { bring: async () => {}, ...props }, attachTo: document.body })
+    return (wrapper.vm as unknown as { entries: MenuEntry[] }).entries
+  }
+
+  it('offers the formats in their groups, the examples, other workspaces and Miro between them', () => {
+    const shown = menu({ bringSysml: async () => [], gather: true }).map(({ key, group, label, hint }) => [key, group, label, hint])
+    expect(shown).toEqual([
+      ['mermaid', 'Text', 'Mermaid', 'C4, flowchart, class, state, sequence'],
+      ['d2', 'Text', 'D2', 'Written by any tool'],
+      ['plantuml', 'Text', 'PlantUML', 'UML: class, sequence, state, activity'],
+      ['compose', 'Text', 'Docker Compose', 'Services become containers'],
+      ['examples', 'Examples and workspaces', 'Examples', 'C4, AWS, Google Cloud'],
+      ['gather', 'Examples and workspaces', 'From other workspaces', 'Their people and systems, here'],
+      ['miro', 'From other tools', 'Miro', 'Copied items, or a board'],
+      ['excalidraw', 'From other tools', 'Excalidraw', 'A drawing, or copied elements'],
+      ['drawio', 'From other tools', 'draw.io', 'A diagram, or copied shapes'],
+      ['xmi', 'From other tools', 'XMI', 'UML from Cameo, Papyrus or EA'],
+      ['sysml', 'From other tools', 'SysML v2', 'Packages, parts, ports and attributes'],
+    ])
+  })
+
+  it('shows an example in the empty field and takes the format’s files', async () => {
+    menu().find((entry) => entry.key === 'compose')!.select!()
+    await nextTick()
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Import Docker Compose')
+    expect(document.querySelector<HTMLInputElement>('input[type="file"]')!.accept).toBe('.yaml,.yml,.txt')
+    expect(document.querySelector<HTMLTextAreaElement>('textarea')!.placeholder).toBe('name: shop\nservices:\n  api:\n    image: acme/api:1.4\n    depends_on: [db]\n  db:\n    image: postgres:16')
+  })
+})

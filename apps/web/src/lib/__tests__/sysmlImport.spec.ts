@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { reactive } from 'vue'
 import { ROOT_VIEW_ID, applyEvent, emptyWorkspace } from '@drillgram/model'
-import { chosenSysmlFiles, sysmlThrough } from '../sysmlImport'
+import { chosenSysmlFiles, sysmlFilesPicked, sysmlThrough } from '../sysmlImport'
 
 // The worker of SysML text asked to work out a SysML view's edit (SysML 8/10, J147): what it is
 // sent is plain data, the part of the workspace the filters need; its answer comes back to the asker.
@@ -87,5 +87,23 @@ describe('the files chosen in the dialog (J150)', () => {
       { name: 'a.sysml', text: 'part def A;' },
       { name: 'b.sysml', text: 'part def B;' },
     ])
+  })
+})
+
+describe('which of the files picked, or of a folder, are read as one model (J150)', () => {
+  it('are the .sysml files, hidden ones left out, in the order of their paths', () => {
+    expect(sysmlFilesPicked(['g/ports/Ports.sysml', 'g/README.md', 'g/B.SYSML', 'g/.git/x.sysml', 'g/a.sysml'], true)).toEqual({ read: [2, 4, 0] })
+    expect(sysmlFilesPicked(['b.sysml', 'a.sysml'], false)).toEqual({ read: [1, 0] })
+    expect(sysmlFilesPicked(['g/a.sysml'], true)).toEqual({ read: [0] })
+  })
+
+  it('is said in words where there is none', () => {
+    expect(sysmlFilesPicked(['g/README.md'], true)).toEqual({ refused: 'This folder has no .sysml file in it, nor in its folders.' })
+    expect(sysmlFilesPicked(['a.txt', 'b.md'], false)).toEqual({ refused: 'None of these is a .sysml file.' })
+  })
+
+  it('is none of them where one file is picked alone, whatever its name: it goes into the field', () => {
+    expect(sysmlFilesPicked(['notes.txt'], false)).toEqual({ field: 0 })
+    expect(sysmlFilesPicked(['a.sysml'], false)).toEqual({ field: 0 })
   })
 })

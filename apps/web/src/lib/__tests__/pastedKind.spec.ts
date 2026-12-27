@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isSysmlText, loadD2Reader, notWhatWasChosen, parseDiagramText, readDiagramText } from '../pastedKind'
+import { FORMAT_NAMES } from '../formatNames'
+import { isSysmlText, loadD2Reader, notWhatWasChosen, parseDiagramText, readAs, readDiagramText, sysmlRefused } from '../pastedKind'
 
 describe('a pasted text that is not what was chosen', () => {
   it('is said to be the Mermaid diagram it is, whatever format was chosen', () => {
@@ -205,5 +206,62 @@ describe('the kind of a Mermaid text, told as Mermaid tells it', () => {
         expect(() => readDiagramText(format, text), JSON.stringify(text)).toThrow('The text is empty: there is nothing to import.')
       }
     }
+  })
+})
+
+describe('what a text is read as, whichever format was chosen in the dialog', () => {
+  const TEXTS = {
+    sysml: 'package Vehicles {\n  part def Car;\n}',
+    plantuml: '@startuml\nclass Order\n@enduml',
+    drawio: '<mxfile><diagram name="Page-1"/></mxfile>',
+    excalidraw: '{ "type": "excalidraw", "elements": [] }',
+    flowchart: 'flowchart TD\n  a --> b',
+    c4: 'C4Context\n  Person(c, "Customer")',
+    d2: 'a -> b',
+  }
+  const FORMATS = Object.keys(FORMAT_NAMES) as (keyof typeof FORMAT_NAMES)[]
+  /** What each format chosen reads a text as. */
+  const chosen = (text: string) => Object.fromEntries(FORMATS.map((format) => [format, readAs(format, text)]))
+  const themselves = Object.fromEntries(FORMATS.map((format) => [format, format]))
+
+  it('is SysML v2 under every format but XMI, PlantUML’s and draw.io’s own too', () => {
+    expect(chosen(TEXTS.sysml)).toEqual({ ...Object.fromEntries(FORMATS.map((format) => [format, 'sysml'])), xmi: 'xmi' })
+  })
+
+  it('is PlantUML under every format but XMI and SysML v2', () => {
+    expect(chosen(TEXTS.plantuml)).toEqual({ ...Object.fromEntries(FORMATS.map((format) => [format, 'plantuml'])), xmi: 'xmi', sysml: 'sysml' })
+  })
+
+  it('is draw.io’s under every format, XMI too, but SysML v2 and PlantUML', () => {
+    expect(chosen(TEXTS.drawio)).toEqual({ ...Object.fromEntries(FORMATS.map((format) => [format, 'drawio'])), plantuml: 'plantuml', sysml: 'sysml' })
+  })
+
+  it('is Excalidraw’s under a format of text', () => {
+    expect(chosen(TEXTS.excalidraw)).toEqual({ ...themselves, mermaid: 'excalidraw', d2: 'excalidraw', compose: 'excalidraw' })
+  })
+
+  it('is Mermaid’s where D2 was chosen, but for C4, which is refused there', () => {
+    expect(chosen(TEXTS.flowchart)).toEqual({ ...themselves, d2: 'mermaid' })
+    expect(chosen(TEXTS.c4)).toEqual(themselves)
+    expect(chosen(TEXTS.d2)).toEqual(themselves)
+  })
+
+  it('is what the reader then says it read', () => {
+    const texts = [TEXTS.flowchart, 'classDiagram\n  class A', 'sequenceDiagram\n  A->>B: hi', 'stateDiagram-v2\n  a --> b', 'vars: {\n  c4-level: context\n}\n"a": "A\\n[Person]" {\n}']
+    expect(texts.map((text) => readDiagramText('d2', text).from)).toEqual(['Mermaid', 'Mermaid', 'Mermaid', 'Mermaid', 'D2'])
+    for (const text of texts) expect(FORMAT_NAMES[readAs('d2', text)].name, text).toBe(readDiagramText('d2', text).from)
+  })
+})
+
+describe('why SysML v2 did not come in, at the field (J153, J175)', () => {
+  it('is said in plain words for a text that starts no SysML', () => {
+    expect(sysmlRefused('Line 1, column 1: expected a member', 'Hello world, this is my robot.')).toBe(
+      'This does not read as SysML v2: a model starts with a package or a definition, as "package Robots {" or "part def Arm;" do. Nothing was imported.',
+    )
+  })
+
+  it('is what the reader says for one that does, or for files', () => {
+    expect(sysmlRefused('Line 2, column 19: expected a type', 'package A {\n  part b : ;\n}')).toBe('Line 2, column 19: expected a type Nothing was imported: mend the text and import it again.')
+    expect(sysmlRefused('a.sysml, line 1, column 2: expected a name')).toBe('a.sysml, line 1, column 2: expected a name Nothing was imported: mend the file and import it again.')
   })
 })

@@ -1775,7 +1775,8 @@ Test: `apps/web/e2e/j50-error-cards.spec.ts`
 
 Expected: the refusal is said on a card in the top right corner, under the bar, over the page.
 The same again is no second card. "Close" takes the card away; so does the next change to the
-diagram; and left alone it goes by itself after 8 seconds. Every error of the editor is shown
+diagram; and left alone it goes by itself after 8 seconds. One that says that work is lost, or not saved
+yet, stays (J19, J60, J62). Every error of the editor is shown
 this way: "Arrange" that found no layout, an export that made no file.
 
 ## J51 Several views of one box
@@ -2077,13 +2078,16 @@ Also: add "Online Shop"; add "Billing", and "Mail" while "Billing" is on its way
 so that the server gets "Billing" only after the reloaded page read the log, and then both
 from that page; add "Payments" and reload.
 
+Also: the server does not answer; add "Billing", a minute later "Mail". Then it answers again.
+
 Expected: the second browser shows the two cards without the connection, and can redo it: the
 change log and the place in it came along. The first browser has the connection after its
 reload. A change made in a browser that has not seen what another one did is not kept: the
 workspace is shown as it is on the server (with "Billing", without "Mail"), and a card says
 that it was changed somewhere else. The next change works as ever. A change sent again after a
 reload, which the server has already, is taken without a word, and so are the changes that
-waited behind it: each box is there once, and nothing is in the console. With a server, two
+waited behind it: each box is there once, and nothing is in the console. While the server does not
+answer, a card says that the changes are kept in this browser; it stays until they are written. With a server, two
 browsers that both have the workspace open see each other's changes without a reload (J134).
 
 ## J61 Bring the diagrams of this browser
@@ -2137,8 +2141,9 @@ is worth keeping. The cards, the change log and the place in it survive the relo
 addresses lead to the diagrams: Home (J132). The app asks nothing of `/api`. Offline everything is there
 and can be changed. A change made in a tab that has not seen what another one did is not kept,
 as between two browsers of a server (J60); the next change works as ever. Without room a card says
-that the browser could not write the last change and that it is tried again. All stays on screen and
-is there after the reload, and it is saved, with nothing pressed, once there is room. The imprint
+that the browser could not write the last change and that it is tried again; it stays, through further
+changes too, until that is no longer so. All stays on screen and is there after the reload, and it is
+saved, with nothing pressed, once there is room. The imprint
 ("Imprint / Impressum") names who runs the site, the privacy policy says in English and in
 German what happens to data; each leads to the other and back to the app, Home (J132), from
 where the diagram still is, and both are there offline. "About this site" also credits the libraries the app is
@@ -6602,7 +6607,8 @@ stopped here. What you did is kept, perhaps without your last change.", on the p
 stop". "Try again" opens the workspace on a new core, with no page load; what waited is there, once,
 and is written. A guest has left the session for the others, joins with one press, and the Enter that
 broke it joins nobody. A change that the core refuses is said ("Drillgram could not make this change.
-Everything is as it was."), all is as it was, and the editor goes on. Of a workspace brought from the
+Everything is as it was."), all is as it was, and the editor goes on; a card that says that earlier changes
+wait to be written stays beside it. Of a workspace brought from the
 browser that it refuses nothing comes in, and it is offered still. A workspace that the core cannot
 read gives a landscape nothing, the others do, and a card says "Core team holds a change that this
 version of Drillgram cannot read. What came from it stays as it was."; where the core breaks over it, the

@@ -153,3 +153,24 @@ test('J60 Changes made behind one whose answer was lost in a reload are sent wit
   await expect(editor.errors).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('J60 While the server does not answer the page says that changes wait, until they are written', async ({ editor, page }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  const log = '**/api/workspaces/*/log'
+  await page.route(log, (route) => (route.request().method() === 'POST' ? route.abort('internetdisconnected') : route.continue()))
+  const waits = editor.errors.filter({ hasText: 'The server does not answer. Your changes are kept in this browser' })
+  await editor.addElement('Software System', 'Billing')
+  await expect(waits).toHaveCount(1)
+  await page.clock.fastForward(60_000)
+  await editor.addElement('Software System', 'Mail')
+  await expect(waits).toHaveCount(1)
+
+  await page.unroute(log)
+  await page.clock.fastForward(15_000)
+  await editor.waitUntilSaved()
+  await expect(waits).toHaveCount(0)
+  await page.reload()
+  for (const name of ['Online Shop', 'Billing', 'Mail']) await expect(editor.element(name)).toHaveCount(1)
+})

@@ -93,8 +93,9 @@ test('J62 When the browser has no room left the app says so, keeps what is on sc
   await editor.waitUntilSaved()
 
   await room.useUp()
+  const notSaved = editor.errors.filter({ hasText: 'This browser could not write your last change to its storage. It is tried again.' })
   await editor.addElement('Software System', 'Online Shop')
-  await expect(editor.errors).toContainText('This browser could not write your last change to its storage. It is tried again.')
+  await expect(notSaved).toHaveCount(1)
   await expect(editor.element('Customer')).toBeVisible()
   await expect(editor.element('Online Shop')).toBeVisible()
 
@@ -104,15 +105,23 @@ test('J62 When the browser has no room left the app says so, keeps what is on sc
   await expect(editor.element('Online Shop')).toBeVisible()
   await editor.connect('Customer', 'Online Shop', 'Places orders in')
   await expect(editor.relationship('Places orders in')).toBeVisible()
+  // Nothing else on the page says that the work is not saved: the card stays, through further changes
+  // and for as long as it is so.
+  await page.clock.fastForward(60_000)
+  await editor.rename('Customer', 'Reader')
+  await expect(notSaved).toHaveCount(1)
 
-  // Room again: the page saves by itself, with nothing pressed. It tries at most 15 s apart.
+  // Room again: the page saves by itself, with nothing pressed, and says no more that it could not. It
+  // tries at most 15 s apart.
   await room.free()
   await page.clock.fastForward(15_000)
   await editor.waitUntilSaved()
+  await expect(notSaved).toHaveCount(0)
   await page.reload()
   await expect(editor.relationship('Places orders in')).toBeVisible()
-  await expect(editor.element('Customer')).toHaveCount(1)
+  await expect(editor.element('Reader')).toHaveCount(1)
   await expect(editor.element('Online Shop')).toHaveCount(1)
+  await expect(editor.errors).toHaveCount(0)
 })
 
 test('J62 The site says who runs it and what happens to data', async ({ page, context, editor, consoleErrors }) => {

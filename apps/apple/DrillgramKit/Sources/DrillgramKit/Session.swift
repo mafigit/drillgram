@@ -490,11 +490,42 @@ public actor Session {
   /// A SysML view's filters and viewpoints saved (J147, `create_view` with `view_id` and `sysml`):
   /// the boxes the filters leave out leave the view. One that does not read is refused, in the
   /// core's words, and nothing changes.
-  public func saveSysmlView(_ view: String, filters: [String], viewpoints: [String], doc: String? = nil, aliases: [String]? = nil) throws -> Shown {
+  /// `metaclass`: what it is ("ViewUsage", "ViewDefinition"); `home`: the box it is a view of, ""
+  /// for the Overview; nil, as it is.
+  public func saveSysmlView(_ view: String, filters: [String], viewpoints: [String], doc: String? = nil, aliases: [String]? = nil,
+                            metaclass: String? = nil, home: String? = nil) throws -> Shown {
     var sysml: [String: Any] = ["filters": filters, "viewpoints": viewpoints]
     if let doc { sysml["doc"] = doc }
     if let aliases { sysml["aliases"] = aliases }
-    return try change("create_view", Arguments(["view_id": view, "sysml": sysml])).shown
+    if let metaclass { sysml["metaclass"] = metaclass }
+    var given: [String: Any] = ["view_id": view, "sysml": sysml]
+    if let home { given["inside_box_id"] = home }
+    return try change("create_view", Arguments(given)).shown
+  }
+
+  /// What the SysML view's form offers (J147, `session_editor`'s `sysmlView`), in the web's words:
+  /// what it is ("view", "view def", one with why it waits), and the boxes it can be a view of,
+  /// the Overview without an id. None on a view of no SysML data.
+  public struct SysmlViewChoices: Decodable, Sendable, Equatable {
+    public struct Metaclass: Decodable, Sendable, Equatable, Hashable {
+      public let metaclass: String
+      public let label: String
+      public let picked: Bool
+      public let problem: String?
+    }
+    public struct Home: Decodable, Sendable, Equatable, Hashable {
+      public let id: String?
+      public let name: String
+      public let picked: Bool
+    }
+    public let metaclasses: [Metaclass]
+    public let homes: [Home]
+  }
+
+  public func sysmlViewChoices() throws -> SysmlViewChoices? {
+    let answer = try editor("sysmlView")
+    if String(decoding: answer, as: UTF8.self) == "null" { return nil }
+    return try JSONDecoder().decode(SysmlViewChoices.self, from: answer)
   }
 
   /// What the panel of an interaction offers (J107, `session_editor`'s `interaction`), in the web's

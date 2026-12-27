@@ -537,7 +537,7 @@ struct WorkspaceScreen: View {
       }
       // A SysML view's filters and viewpoints (J147): saved by the core, a refusal said at its field.
       .sheet(item: $editingSysmlView) { asked in
-        SysmlViewForm(filters: asked.filters, viewpoints: asked.viewpoints, doc: asked.doc, aliases: asked.aliases) { saved, answer in
+        SysmlViewForm(filters: asked.filters, viewpoints: asked.viewpoints, doc: asked.doc, aliases: asked.aliases, choices: asked.choices) { saved, answer in
           guard let saved else { editingSysmlView = nil; return }
           saveSysmlView(asked.view, saved) { why in
             answer(why)
@@ -873,7 +873,8 @@ struct WorkspaceScreen: View {
     guard let session, editing else { then("The view was not saved: the workspace is not open for editing."); return }
     ask(failing: { error in then("The view was not saved: \(said(error))"); return said(error) }, keep: true) {
       do {
-        let now = try await session.saveSysmlView(view, filters: saved.filters, viewpoints: saved.viewpoints, doc: saved.doc, aliases: saved.aliases)
+        let now = try await session.saveSysmlView(view, filters: saved.filters, viewpoints: saved.viewpoints, doc: saved.doc, aliases: saved.aliases,
+                                                  metaclass: saved.metaclass, home: saved.home)
         then(nil)
         if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
         return (session, now, nil)
@@ -1252,7 +1253,11 @@ struct WorkspaceScreen: View {
     // A SysML view's own (J147): its filters and viewpoints, in its form.
     if let view = shownView, let sysml = view.sysml {
       Button("SysML view\u{2026}", systemImage: "line.3.horizontal.decrease.circle") {
-        editingSysmlView = SysmlViewAsk(view: view.id, filters: sysml.filters ?? [], viewpoints: sysml.viewpoints ?? [], doc: sysml.doc ?? "", aliases: sysml.aliases ?? [])
+        // What it is and what it is a view of are the core's choices, asked as the form opens.
+        Task {
+          let choices = try? await session?.sysmlViewChoices()
+          editingSysmlView = SysmlViewAsk(view: view.id, filters: sysml.filters ?? [], viewpoints: sysml.viewpoints ?? [], doc: sysml.doc ?? "", aliases: sysml.aliases ?? [], choices: choices)
+        }
       }
       .disabled(!editing || changes.waiting > 0)
       .accessibilityIdentifier("SysML view\u{2026}")
@@ -3723,12 +3728,18 @@ struct SysmlViewAsk: Identifiable {
   let viewpoints: [String]
   let doc: String
   let aliases: [String]
+  /// What it is and what it is a view of, as the core offers them.
+  let choices: Session.SysmlViewChoices?
 }
 
 /// "SysML view" (the web's SysmlViewForm.vue, J147): its filters and viewpoints, one a line; what
 /// does not read is said at its field in the core's words, and the form stays.
 struct SysmlViewForm: View {
-  struct Saved { let filters: [String]; let viewpoints: [String]; let doc: String; let aliases: [String] }
+  struct Saved {
+    let filters: [String]; let viewpoints: [String]; let doc: String; let aliases: [String]
+    /// Changed ones only; nil: as it is. `home` "" for the Overview.
+    let metaclass: String?; let home: String?
+  }
   let done: (Saved?, @escaping (String?) -> Void) -> Void
   @State private var filters: String
   @State private var viewpoints: String
@@ -3736,9 +3747,16 @@ struct SysmlViewForm: View {
   @State private var aliases: String
   @State private var problem: String?
   @State private var working = false
+  let choices: Session.SysmlViewChoices?
+  @State private var metaclass: String
+  @State private var home: String
 
-  init(filters: [String], viewpoints: [String], doc: String, aliases: [String], done: @escaping (Saved?, @escaping (String?) -> Void) -> Void) {
+  init(filters: [String], viewpoints: [String], doc: String, aliases: [String], choices: Session.SysmlViewChoices? = nil,
+       done: @escaping (Saved?, @escaping (String?) -> Void) -> Void) {
     self.done = done
+    self.choices = choices
+    _metaclass = State(initialValue: choices?.metaclasses.first { $0.picked }?.metaclass ?? "")
+    _home = State(initialValue: choices?.homes.first { $0.picked }.map { $0.id ?? "" } ?? "")
     _filters = State(initialValue: filters.joined(separator: "\n"))
     _viewpoints = State(initialValue: viewpoints.joined(separator: "\n"))
     _doc = State(initialValue: doc)
@@ -3759,6 +3777,21 @@ struct SysmlViewForm: View {
   var body: some View {
     NavigationStack {
       Form {
+        // What it is, and what it is a view of: the core's choices; one that waits says why.
+        if let choices {
+          Section {
+            Picker("Is a", selection: $metaclass) {
+              ForEach(choices.metaclasses.filter { $0.problem == nil }, id: \.self) { Text($0.label).tag($0.metaclass) }
+            }
+            Picker("A view of", selection: $home) {
+              ForEach(choices.homes, id: \.self) { Text($0.name).tag($0.id ?? "") }
+            }
+          } footer: {
+            ForEach(choices.metaclasses.filter { $0.problem != nil }, id: \.self) { waits in
+              Text("\(waits.label) waits: \(waits.problem ?? "")")
+            }
+          }
+        }
         Section {
           TextField("Doc", text: $doc, prompt: Text("What the view shows"), axis: .vertical)
             .onChange(of: doc) { problem = nil }
@@ -3813,7 +3846,9 @@ struct SysmlViewForm: View {
           } else {
             Button("Save the view") {
               working = true
-              done(Saved(filters: Self.lines(filters), viewpoints: Self.lines(viewpoints), doc: doc.trimmingCharacters(in: .whitespacesAndNewlines), aliases: Self.lines(aliases))) { why in
+              let was = (choices?.metaclasses.first { $0.picked }?.metaclass, choices?.homes.first { $0.picked }.map { $0.id ?? "" })
+              done(Saved(filters: Self.lines(filters), viewpoints: Self.lines(viewpoints), doc: doc.trimmingCharacters(in: .whitespacesAndNewlines), aliases: Self.lines(aliases),
+                         metaclass: choices == nil || metaclass == was.0 ? nil : metaclass, home: choices == nil || home == was.1 ? nil : home)) { why in
                 working = false
                 problem = why
               }
@@ -3822,7 +3857,8 @@ struct SysmlViewForm: View {
         }
       }
     }
-    .presentationDetents([.medium, .large])
+    // Whole at once: what it is and what it is a view of stand over its fields now.
+    .presentationDetents([.large])
   }
 }
 

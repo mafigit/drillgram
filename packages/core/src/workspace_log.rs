@@ -392,6 +392,8 @@ pub struct Log {
     asked_at: u64,
     /// Requests that failed one after the other: the user was told, and is told when one is answered.
     failures: u32,
+    /// What the user was told keeps this from writing, until a request is answered.
+    kept: Option<Problem>,
     /// The read of a `pull` on its way, and the entry it was asked after.
     looking: Option<(u64, u64)>,
     /// Told to look again meanwhile.
@@ -452,6 +454,7 @@ impl Log {
             sent: HashSet::default(),
             asked_at: 0,
             failures: 0,
+            kept: None,
             looking: None,
             look_again: false,
             clears: Vec::new(),
@@ -1025,6 +1028,7 @@ impl Log {
             self.tell(Problem::Online);
         }
         self.failures = 0;
+        self.kept = None;
     }
 
     /// Whether the answer to a read counts no more, that was asked as the log refused a change:
@@ -1285,13 +1289,15 @@ impl Log {
             Some(404.0) => self.stop(Problem::Gone),
             _ => {
                 // The server did not answer, or not as a server that is well: once more, later.
-                if self.failures == 0 {
-                    self.tell(if failure.sign_in_ended {
-                        Problem::SignInEnded
-                    } else {
-                        Problem::Offline
-                    });
+                let kept = if failure.sign_in_ended {
+                    Problem::SignInEnded
+                } else {
+                    Problem::Offline
+                };
+                if self.kept != Some(kept) {
+                    self.tell(kept);
                 }
+                self.kept = Some(kept);
                 let wait = self.next();
                 // 1, 2, 4, 8 and then 15 seconds.
                 let milliseconds = (1000u64 << self.failures.min(4)).min(15_000);

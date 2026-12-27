@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { CircleAlertIcon, XIcon } from '@lucide/vue'
+import { toValue } from 'vue'
+import { CircleAlertIcon, LoaderCircleIcon, XIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { useErrors } from '../composables/useErrors'
 
@@ -20,8 +21,11 @@ const { errors, dismiss } = useErrors()
     >
       <CircleAlertIcon class="text-destructive mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <div class="flex min-w-0 flex-1 flex-col items-start gap-2">
-        <p class="max-h-60 w-full overflow-y-auto leading-snug whitespace-pre-line">{{ error.text }}</p>
-        <Button v-if="error.action" variant="outline" size="sm" @click="error.action.press">{{ error.action.label }}</Button>
+        <p class="max-h-60 w-full overflow-y-auto leading-snug whitespace-pre-line">{{ toValue(error.text) }}</p>
+        <Button v-if="error.action" variant="outline" size="sm" :disabled="error.action.busy?.()" :aria-busy="error.action.busy?.()" @click="error.action.press">
+          <LoaderCircleIcon v-if="error.action.busy?.()" class="size-4 animate-spin" aria-hidden="true" />
+          {{ error.action.label }}
+        </Button>
       </div>
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground -mt-0.5 shrink-0" aria-label="Close" title="Close" @click="dismiss(error.id)">
         <XIcon aria-hidden="true" />

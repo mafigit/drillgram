@@ -54,6 +54,7 @@ export interface Outbox {
 /**
  * What the editor has to tell its user about the log:
  * - `offline`: the server does not answer; it is tried again. `online`: it answers again.
+ *   Said once, and anew when it becomes `signInEnded`, or that becomes this.
  * - `signInEnded`: a proxy in front that signs people in sent the request to its sign-in, which
  *   ran out (J138); it is tried again, and what is not written waits for a page load to sign in.
  * - `conflict`: somebody else changed the workspace first; the editor shows theirs, and the
@@ -140,6 +141,8 @@ export class WorkspaceLog {
   private sent = new Set<LogEntry>()
   /** Requests that failed one after the other: the user was told, and is told when one is answered. */
   private failures = 0
+  /** What the user was told keeps this from writing, until a request is answered. */
+  private kept?: 'offline' | 'signInEnded'
   /** Requests to clear the log on their way, and who waits for an answer to one. */
   private clears = 0
   private whenCleared: (() => void)[] = []
@@ -458,6 +461,7 @@ export class WorkspaceLog {
   private answered(): void {
     if (this.failures > 0) this.deps.onProblem('online')
     this.failures = 0
+    this.kept = undefined
   }
 
   /** A request of the writing failed; `batch`: what it sent, none for a read. */
@@ -486,7 +490,10 @@ export class WorkspaceLog {
     if (status === 401) return this.stop('signedOut')
     if (status === 404) return this.stop('gone')
     // The server did not answer, or not as a server that is well: once more, later.
-    if (this.failures++ === 0) this.deps.onProblem(signInEnded(failure) ? 'signInEnded' : 'offline')
+    this.failures++
+    const kept = signInEnded(failure) ? 'signInEnded' : 'offline'
+    if (this.kept !== kept) this.deps.onProblem(kept)
+    this.kept = kept
     await this.deps.wait(Math.min(1000 * 2 ** (this.failures - 1), 15_000))
   }
 

@@ -42,11 +42,11 @@ export class SignInEnded extends Error {
   }
 }
 
-/** What a page says when the sign-in in front of the server ran out (J138). */
+/** What a page says when the sign-in in front of the server ran out (J138). `waiting`: while one change waits to be written, or several. */
 export const SIGN_IN_ENDED = {
   title: 'Your sign-in has run out',
   text: 'This site signs you in before Drillgram, and that sign-in has ended. Sign in again, then go on where you were.',
-  waiting: 'Your sign-in has run out. Load the page again to sign in: your changes are kept in this browser until then.',
+  waiting: (several: boolean) => `Your sign-in has run out. Sign in again: your ${several ? 'changes are' : 'change is'} kept in this browser until then.`,
 }
 
 /** What to tell somebody when a request failed: the server's words, or that it did not answer. */
@@ -55,17 +55,17 @@ export function failureText(failure: unknown): string {
   return failure instanceof ApiError ? failure.message : `${NO_ANSWER.title}. Try again in a moment.`
 }
 
-/** What a page says when nothing answers: the server, or without one the browser's own storage. */
+/** What a page says when nothing answers: the server, or without one the browser's own storage. `waiting`: as above. */
 export const NO_ANSWER = browserOnly
   ? {
       title: 'This browser does not open its storage',
       text: 'Your diagrams are kept in this browser. It may refuse to keep data in a private window, or when its disk is full.',
-      waiting: 'This browser could not write your last change to its storage. It is tried again.',
+      waiting: (several: boolean) => `This browser could not write your last ${several ? 'changes to its storage. They are' : 'change to its storage. It is'} tried again.`,
     }
   : {
       title: 'The server does not answer',
       text: 'Your diagrams are kept on the server. Check the connection, then try again.',
-      waiting: 'The server does not answer. Your changes are kept in this browser and written as soon as it answers again.',
+      waiting: (several: boolean) => `The server does not answer. Your ${several ? 'changes are' : 'change is'} kept in this browser and written as soon as it answers again.`,
     }
 
 /**

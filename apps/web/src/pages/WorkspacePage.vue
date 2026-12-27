@@ -47,15 +47,17 @@ function signInAgain() {
 // What the change log has to say while the editor is open (lib/workspaceLog.ts).
 /** Closes the card that says that changes wait to be written: nothing else on the page says it, so it stays while it is so. */
 let written = () => {}
+/** Read where the card is drawn, so that its words follow the changes made since. */
+const several = () => store.value?.history.value !== undefined && (store.value.unwritten?.().length ?? 0) > 1
 function said(problem: Problem) {
-  // Answered again, or nothing is tried any more. A change that was not made says nothing of those that wait.
-  if (problem !== 'offline' && problem !== 'refused' && problem !== 'tooLarge') written()
+  // Answered again, kept from it by something else now, or nothing is tried any more. A change that was not made says nothing of those that wait.
+  if (problem !== 'refused' && problem !== 'tooLarge') written()
   if (isOfCore(problem)) return
   const ofWeight = saidOfWeight(problem)
   // One that says that work went stays until it was read.
   if (ofWeight !== undefined) showError(ofWeight, undefined, problem !== 'tooLarge')
-  else if (problem === 'offline') written = showError(NO_ANSWER.waiting, undefined, true)
-  else if (problem === 'signInEnded') showError(SIGN_IN_ENDED.waiting)
+  else if (problem === 'offline') written = showError(() => NO_ANSWER.waiting(several()), undefined, true)
+  else if (problem === 'signInEnded') written = showError(() => SIGN_IN_ENDED.waiting(several()), { label: 'Sign in again', press: signInAgainAtTheDoor, busy: () => signingIn.value }, true)
   else if (problem === 'conflict') showError('This workspace was changed somewhere else. It is shown as it is now; your last change was not kept.')
   else if (problem === 'readOnly') showError('You can look at this workspace, not change it. Your change was taken back.')
   else if (problem === 'signedOut') signInAgain()

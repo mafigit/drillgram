@@ -1017,7 +1017,7 @@ in Swift is the same loop:
 | `show` | Shows a history, below |
 | `append` `{request, after, entries}`, `read` `{request, after}`, `clear` `{request}` | Sends it; the answer is an input. Several can be open |
 | `wait` `{wait, milliseconds}` | Gives `waited` then. A wait that no longer matters is not taken back; its `waited` does nothing |
-| `tell` `{problem}` | `offline`, `signInEnded`, `online`, `conflict`, `signedOut`, `readOnly`, `gone`, and of what weighs too much (below) `tooLarge`, `takenBack`, `takenBackWithMore` |
+| `tell` `{problem}` | `offline`, `signInEnded`, `online`, `conflict`, `signedOut`, `readOnly`, `gone`, and of what weighs too much (below) `tooLarge`, `takenBack`, `takenBackWithMore`. The first two once each time one becomes the other, until `online` |
 | `saved` `{id}`, `declined` `{id}` | An entry with `confirm` is in the log, or never will be |
 | `settled`, `pulled` | Nothing waits to be written, or writing has stopped; the look is over |
 | `goOn` `{turns}` | Gives `goOn` once all outputs are carried out. `turns` counts the microtasks the reference takes there; a client that gives one input per turn of its run loop ignores it |

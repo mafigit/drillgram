@@ -71,6 +71,25 @@ extension XCTestCase {
     return false
   }
 
+  /// Whether the app has said these words last (the "said report", which stays where the note over
+  /// the canvas goes after a few seconds), within the patience. `prefix`: what they start with.
+  func saidLast(_ app: XCUIApplication, _ words: String, prefix: Bool = false) -> Bool {
+    let report = app.descendants(matching: .any)["said report"]
+    let format = prefix ? "label BEGINSWITH %@" : "label == %@"
+    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: format, words), object: report)
+    return XCTWaiter().wait(for: [done], timeout: Journey.patience) == .completed
+  }
+
+  /// Whether the app has said one of these last, within the patience.
+  func saidLast(_ app: XCUIApplication, oneOf words: [String]) -> Bool {
+    let report = app.descendants(matching: .any)["said report"]
+    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label IN %@", words), object: report)
+    return XCTWaiter().wait(for: [done], timeout: Journey.patience) == .completed
+  }
+
+  /// What the app said last, for a failure's words.
+  func lastSaid(_ app: XCUIApplication) -> String { app.descendants(matching: .any)["said report"].label }
+
   /// The keys the report says reached the canvas, in their order.
   func keysAtCanvas(_ report: XCUIElement) -> [String] {
     guard report.exists, let at = report.label.range(of: "keys at the canvas: ") else { return [] }

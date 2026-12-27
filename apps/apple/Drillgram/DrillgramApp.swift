@@ -70,6 +70,7 @@ import UniformTypeIdentifiers
         #if DEBUG
         .overlay(alignment: .bottomLeading) { if KeysReport.asked { KeysReport() } }
         .overlay(alignment: .bottomTrailing) { if TouchesReport.asked { TouchesReport() } }
+        .overlay(alignment: .topLeading) { if TouchesReport.asked { SaidReport() } }
         #endif
     }
   }
@@ -100,6 +101,23 @@ struct KeysReport: View {
     let first = UIResponder.reported.map { String(describing: type(of: $0)) } ?? "none"
     let keys = CanvasView.pressesSeen.map { String(format: "%@ at %.1f s", $0.key, $0.at.timeIntervalSince(launched)) }
     return "first responder: \(first); key window: \(window?.isKeyWindow == true ? "yes" : "none"); keys at the canvas: \(keys.isEmpty ? "none" : keys.joined(separator: ", "))"
+  }
+}
+
+/// For every journey (`-DrillgramTouchesReport`, read by a debug build alone): the words the app
+/// said last, in an element that stays, "said report". The note over the canvas says them for a
+/// few seconds only, which a slow Mac's query outlasted on GitHub.
+struct SaidReport: View {
+  static var last = ""
+
+  var body: some View {
+    TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+      Color.clear.frame(width: 2, height: 2)
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityIdentifier("said report")
+        .accessibilityLabel(SaidReport.last)
+    }
   }
 }
 
@@ -1698,6 +1716,9 @@ struct WorkspaceScreen: View {
   }
 
   private func say(_ words: String) {
+    #if DEBUG
+    SaidReport.last = words
+    #endif
     note = Note(words: words, count: (note?.count ?? 0) + 1)
     AccessibilityNotification.Announcement(words).post()
   }

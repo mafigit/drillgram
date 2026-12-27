@@ -154,8 +154,7 @@ import XCTest
     edit()
     let was = settled()
     arrange()
-    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
-    XCTAssertTrue(status.label.hasPrefix("Arranged "), status.label)
+    XCTAssertTrue(saidLast(app, "Arranged ", prefix: true), lastSaid(app))
     XCTAssertTrue(changed(from: was), "the cards moved")
     XCTAssertEqual(apart(settled()), [], "no two cards lie over each other")
     press("Undo")
@@ -178,8 +177,7 @@ import XCTest
     XCTAssertTrue(card("Tax Service").waitForSelected(), "Tax Service added again")
     let was = settled()
     arrange()
-    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
-    XCTAssertTrue(status.label == "Arranged 2 objects" || status.label == "Already arranged: every card is in place", status.label)
+    XCTAssertTrue(saidLast(app, oneOf: ["Arranged 2 objects", "Already arranged: every card is in place"]), lastSaid(app))
     let now = settled()
     for (name, at) in was where !["Ad Network", "Tax Service"].contains(name) {
       XCTAssertTrue(same([name: now[name]!], [name: at]), "\(name) stays where it was: \(at), now \(now[name]!)")
@@ -192,7 +190,7 @@ import XCTest
     card("Ad Network").tap()
     shown(app.buttons["Duplicate"]).tap()
     XCTAssertTrue(card("Ad Network copy").waitForExistence(timeout: Journey.patience), "a copy beside it")
-    XCTAssertEqual(status.label, #"Copied "Ad Network""#)
+    XCTAssertTrue(saidLast(app, #"Copied "Ad Network""#), lastSaid(app))
     press("Undo")
     XCTAssertTrue(card("Ad Network copy").waitForNonExistence(timeout: Journey.patience))
   }
@@ -214,7 +212,7 @@ import XCTest
     XCTAssertTrue(waitUntil { row.isHittable })
     row.tap()
     XCTAssertTrue(card("Shop API").waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(status.label, #"Added existing object "Shop API""#)
+    XCTAssertTrue(saidLast(app, #"Added existing object "Shop API""#), lastSaid(app))
     press("Undo")
     XCTAssertTrue(card("Shop API").waitForNonExistence(timeout: Journey.patience))
   }

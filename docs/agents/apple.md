@@ -645,6 +645,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   A tap on "Edit" 3 s after a drill-in was lost on GitHub on the bar's scroll pocket, no control
   named; here the bar stands still after a drill (its buttons sampled for 4 s, iOS 26.5). So
   AddJourney's "Edit" goes through `tapBar`, which taps again only on that evidence.
+  A plain arrow handed on from the canvas went to the focus system, which moved the focus and made
+  the canvas resign (`_syncResponderWithFocusUpdate`) with something else holding the keys for a
+  moment, then nothing for good (iPadOS 27.2, 2026-12-27): ⇧→ after it moved nothing. The canvas
+  takes a plain arrow itself now, but left and right while a flow plays, which its commands take.
+- The journeys read what the app said from "said report" (`SaidReport`, an element that stays,
+  `saidLast`), not from the note over the canvas, which goes after a few seconds: on GitHub a slow
+  query read it 8 s after the change, gone.
 - Each switch of the simulator's appearance (simctl, `XCUIDevice.shared.appearance`) writes some
   250 MB of its posters' snapshots (`PRBPosterExtensionDataStore`, about 280 pictures of 0.88 MB),
   and nothing takes them away: on the owner's Mac they came to 46 GB in a few days (2026-12-24).

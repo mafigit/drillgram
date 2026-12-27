@@ -151,8 +151,7 @@ import XCTest
     XCTAssertTrue(card("Ad Network").waitForSelected())
     let was = settled()
     drag("Ad Network", by: offset(from: "Ad Network", to: "Tax Service"))
-    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(status.label, #"Moved "Ad Network""#)
+    XCTAssertTrue(saidLast(app, #"Moved "Ad Network""#), lastSaid(app))
     let now = settled()
     XCTAssertFalse(same(now, was), "the card moved")
     XCTAssertEqual(apart(now), [], "no two cards lie over each other")
@@ -168,7 +167,7 @@ import XCTest
     XCTAssertTrue(card("Ad Network").waitForSelected())
     let was = settled()
     drag("Ad Network", by: offset(from: "Ad Network", to: "Analytics", at: CGPoint(x: 0.7, y: 0.7)))
-    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(saidLast(app, "Moved ", prefix: true), "the drop landed: \(lastSaid(app))")
     let now = settled()
     let ad = now["Ad Network"]!, analytics = now["Analytics"]!
     XCTAssertTrue(abs(ad.midX - analytics.midX) < 0.01 || abs(ad.midY - analytics.midY) < 0.01, "in line with Analytics: \(ad) and \(analytics)")
@@ -189,7 +188,7 @@ import XCTest
     let was = settled()
     let height = card("Ad Network").frame.height
     drag("Ad Network", by: CGVector(dx: 0, dy: height * 4))
-    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(saidLast(app, "Moved ", prefix: true), "the drop landed: \(lastSaid(app))")
     let now = settled()
     let byAd = now["Ad Network"]!.minY - was["Ad Network"]!.minY, byTax = now["Tax Service"]!.minY - was["Tax Service"]!.minY
     // A step of the grid is 20 px, a card 120 high or more: a sixth of Customer's height at most.

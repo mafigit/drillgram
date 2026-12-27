@@ -123,12 +123,12 @@ import XCTest
     XCTAssertEqual(app.staticTexts["selection"].label, "Selected: Reader", "what is selected stays selected")
     press("Undo")
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(status.label, #"Undid: Edited "Customer""#, "said in the history's words (J125)")
+    XCTAssertTrue(saidLast(app, #"Undid: Edited "Customer""#), "said in the history's words (J125): \(lastSaid(app))")
     XCTAssertFalse(app.buttons["Undo"].isEnabled, "the example's first change undone, nothing before it")
     XCTAssertEqual(nameField.value as? String, "Customer", "the inspector follows the history")
     press("Redo")
     XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(status.label, #"Redid: Edited "Customer""#)
+    XCTAssertTrue(saidLast(app, #"Redid: Edited "Customer""#), lastSaid(app))
     keep("renamed")
   }
 
@@ -188,8 +188,7 @@ import XCTest
     card("Customer").tap()
     XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     retype(nameField, "Customer ")
-    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(status.label, "Nothing changed.")
+    XCTAssertTrue(saidLast(app, "Nothing changed."), lastSaid(app))
     XCTAssertTrue(waitFor(nameField, value: "Customer"), "the field says the box again")
     XCTAssertFalse(app.buttons["Undo"].isEnabled)
   }
@@ -259,7 +258,7 @@ import XCTest
     pressDelete()
     app.alerts[#"Delete "Customer"?"#].buttons["Delete"].tap()
     XCTAssertTrue(card("Customer").waitForNonExistence(timeout: Journey.patience))
-    XCTAssertTrue(status.label.hasPrefix(#"Deleted "Customer""#), status.label)
+    XCTAssertTrue(saidLast(app, #"Deleted "Customer""#, prefix: true), lastSaid(app))
     XCTAssertEqual(app.staticTexts["selection"].label, "Nothing selected")
     press("Undo")
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
@@ -271,7 +270,7 @@ import XCTest
     pressDelete()
     XCTAssertTrue(card("Ad Network").waitForNonExistence(timeout: Journey.patience))
     XCTAssertFalse(app.alerts.firstMatch.exists)
-    XCTAssertEqual(status.label, #"Deleted "Ad Network""#, "said in the history's words (J151)")
+    XCTAssertTrue(saidLast(app, #"Deleted "Ad Network""#), "said in the history's words (J151): \(lastSaid(app))")
     press("Undo")
     XCTAssertTrue(card("Ad Network").waitForExistence(timeout: Journey.patience))
   }

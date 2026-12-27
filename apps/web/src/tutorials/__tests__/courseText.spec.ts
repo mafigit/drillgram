@@ -72,7 +72,9 @@ describe("the C4 course's About card", () => {
       const module = path.replace(/\.(md|ts)$/, '')
       modules.set(module, `${modules.get(module) ?? ''}\n${text}`)
     }
-    for (const [module, text] of modules) if (/bounded context/i.test(text)) expect(text, module).toContain('Evans')
+    const speaking = [...modules].filter(([, text]) => /bounded context/i.test(text))
+    expect(speaking).not.toEqual([])
+    for (const [module, text] of speaking) expect(text, module).toContain('Evans')
   })
 })
 

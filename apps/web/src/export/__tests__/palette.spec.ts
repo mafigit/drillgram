@@ -17,7 +17,8 @@ describe('oklchToHex', () => {
   })
 
   it('clips what sRGB cannot show', () => {
-    expect(oklchToHex('oklch(0.9 0.4 150)')).toMatch(/^#[0-9a-f]{6}$/)
+    // By CSS Color 4's matrices its linear red is -0.40, its green 1.29, its blue -0.04.
+    expect(oklchToHex('oklch(0.9 0.4 150)')).toBe('#00ff00')
   })
 
   it('refuses what is not oklch', () => {

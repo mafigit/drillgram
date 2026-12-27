@@ -47,8 +47,33 @@ describe('the key of a use case diagram', () => {
 describe('a use case diagram in the SVG', () => {
   const doc = () => parse(diagramSvg(USE_CASES, { measure, icons: new Map() }))
 
-  it('draws an actor that is a person as a person, a use case as an oval: no classifier\'s compartments', () => {
-    expect(doc().querySelector('[data-uml-card]')).toBeNull()
+  /** What is drawn of one card: the group its name stands in. */
+  const cardOf = (name: string) => {
+    const groups = [...doc().querySelectorAll('g')].filter((g) => [...g.children].some((child) => child.tagName === 'text' && child.textContent === name))
+    expect(groups, name).toHaveLength(1)
+    return groups[0]!
+  }
+
+  it('draws an actor that is a person as a person, on a card, with a head over its shoulders', () => {
+    const actor = cardOf('Customer')
+    expect(actor.querySelector('rect[width="219"][height="119"]')).not.toBeNull()
+    const [head] = actor.querySelectorAll('circle')
+    expect(head).toBeDefined()
+    expect(head!.parentElement!.querySelector('path')).not.toBeNull()
+  })
+
+  it('draws a use case as an oval as wide and high as its card, with no corners', () => {
+    for (const name of ['Place order', 'Pay']) {
+      const useCase = cardOf(name)
+      // Half of 220 by 120, less half the width of its line.
+      expect(useCase.querySelector('path')?.getAttribute('d'), name).toMatch(/A\s*109\.5[ ,]59\.5 /)
+      expect(useCase.querySelector('rect'), name).toBeNull()
+      expect(useCase.querySelector('circle'), name).toBeNull()
+    }
+  })
+
+  it('gives neither a classifier\'s compartments', () => {
+    expect(doc().querySelector('[data-uml-card], [data-compartment]')).toBeNull()
   })
 
   it('draws an include dashed, with an open arrow at the target and its keyword as its label', () => {

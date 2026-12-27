@@ -64,11 +64,12 @@ describe('the display list of a scene', () => {
   })
 
   it('names its colours: the theme by token, a line by its colour, never a value', () => {
-    for (const item of itemsOf(list().items))
-      for (const paint of paints(item)) {
-        expect(paint === 'none' || 'token' in paint || 'line' in paint || 'fill' in paint, JSON.stringify(item)).toBe(true)
-        if (paint !== 'none' && 'token' in paint) expect(COLOURS[paint.token]).toBeDefined()
-      }
+    const painted = itemsOf(list().items).flatMap((item) => paints(item).map((paint) => ({ item, paint })))
+    expect(painted).not.toEqual([])
+    for (const { item, paint } of painted) {
+      expect(paint === 'none' || 'token' in paint || 'line' in paint || 'fill' in paint, JSON.stringify(item)).toBe(true)
+      if (paint !== 'none' && 'token' in paint) expect(COLOURS[paint.token]).toBeDefined()
+    }
   })
 
   it('ends a line in an arrowhead of its colour, and lists the arrowheads it uses', () => {

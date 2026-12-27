@@ -426,7 +426,9 @@ describe('module 12, teams, services, queues and devices', () => {
     const owner = ws.tags?.find((g) => g.name === 'Owner')
     const team = { ridePlatform: 'Ride team', bikeTelemetry: 'IoT team', fleetManagement: 'Fleet team' } as const
     for (const system of ['ridePlatform', 'bikeTelemetry', 'fleetManagement'] as const) {
-      for (const o of ws.model.objects.filter((one) => one.kind === 'container' && one.parent === boxId(ws, system))) {
+      const containers = ws.model.objects.filter((one) => one.kind === 'container' && one.parent === boxId(ws, system))
+      expect(containers, system).not.toEqual([])
+      for (const o of containers) {
         expect(owner?.tags.find((t) => o.tags?.includes(t.id))?.name, o.name).toBe(team[system])
       }
     }

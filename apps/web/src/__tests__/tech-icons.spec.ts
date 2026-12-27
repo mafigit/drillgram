@@ -136,9 +136,10 @@ describe('the icons of the examples', () => {
   const shipped = new Set(Object.values(allow.icons).flatMap((licences) => Object.values(licences).flat()))
 
   it('are all among those the app ships', () => {
-    for (const example of EXAMPLES) {
-      const ws = exampleWorkspace(example.id)!
-      for (const object of ws.model.objects) for (const icon of object.icons ?? []) expect(shipped.has(icon), `${example.name}: ${object.name} (${icon})`).toBe(true)
-    }
+    const drawn = EXAMPLES.flatMap((example) =>
+      exampleWorkspace(example.id)!.model.objects.flatMap((object) => (object.icons ?? []).map((icon) => ({ icon, where: `${example.name}: ${object.name} (${icon})` }))),
+    )
+    expect(drawn).not.toEqual([])
+    for (const { icon, where } of drawn) expect(shipped.has(icon), where).toBe(true)
   })
 })

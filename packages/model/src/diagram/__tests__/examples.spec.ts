@@ -102,6 +102,7 @@ describe('bookshopExample', () => {
       for (let at = objects.get(id)?.parent; at !== undefined; at = objects.get(at)?.parent) if (at === scope) return true
       return false
     }
+    const looked: string[] = []
     for (const view of ws.views.filter((v) => v.scope !== undefined)) {
       const box = (id: string) => ({ ...view.positions[id]!, ...(view.sizes?.[id] ?? CARD) })
       const ids = Object.keys(view.positions)
@@ -114,10 +115,12 @@ describe('bookshopExample', () => {
       }
       for (const id of ids.filter((id) => !within(id, view.scope!))) {
         const c = box(id)
+        looked.push(id)
         const clear = c.x + c.width <= frame.left || c.x >= frame.right || c.y + c.height <= frame.top || c.y >= frame.bottom
         expect(clear, `${objects.get(id)?.name} on the frame of ${objects.get(view.scope!)?.name}`).toBe(true)
       }
     }
+    expect(looked).not.toEqual([])
   })
 
   it('tells a flow, "Checkout" inside the Shop API: numbered steps along connections of the model, a reply among them', () => {

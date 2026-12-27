@@ -298,7 +298,9 @@ describe('module 4, boxes and arrows that explain themselves', () => {
   })
 
   it('gives every container of Ride Platform its technology and a line about its job', () => {
-    for (const container of partsOf(after(4), 'ridePlatform')) {
+    const containers = partsOf(after(4), 'ridePlatform')
+    expect(containers).not.toEqual([])
+    for (const container of containers) {
       expect(container.technology?.trim(), container.name).toBeTruthy()
       expect(container.description?.trim(), container.name).toBeTruthy()
     }

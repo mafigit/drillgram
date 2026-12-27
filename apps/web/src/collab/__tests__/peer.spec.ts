@@ -9,6 +9,7 @@ class Unreachable extends EventTarget {
   localDescription = null
   onicecandidate = null
   createDataChannel = () => ({ readyState: 'connecting' })
+  createOffer = async () => ({ type: 'offer' })
   setLocalDescription = () => new Promise(() => {})
   close() {}
 }
@@ -88,6 +89,7 @@ class Reachable extends EventTarget {
     Reachable.made.push(this)
   }
   createDataChannel = () => this.channel
+  createOffer = async () => ({ type: 'offer' })
   async setLocalDescription() {
     const type = this.remoteDescription ? 'answer' : 'offer'
     this.localDescription = { type, toJSON: () => ({ type }) }
@@ -113,6 +115,52 @@ class Reachable extends EventTarget {
     this.channel.close()
   }
 }
+
+/**
+ * Chromium that has not made its certificate for the connection yet: told to begin without an
+ * offer asked for first, it refuses at times (45 of 1,712 connections begun at once; J19). An
+ * offer that is asked for waits for the certificate.
+ */
+class NotReadyYet extends Reachable {
+  private ready = false
+  override createOffer = async () => {
+    await new Promise((resolve) => setTimeout(resolve))
+    this.ready = true
+    return { type: 'offer' }
+  }
+  override async setLocalDescription() {
+    if (!this.remoteDescription && !this.ready) throw new DOMException('Fingerprint provided but no identity available.', 'OperationError')
+    await super.setLocalDescription()
+  }
+}
+
+describe('a browser that is not ready to connect at once', () => {
+  beforeEach(() => {
+    Reachable.made = []
+    vi.stubGlobal('RTCPeerConnection', NotReadyYet)
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('is waited for, and the two talk directly', async () => {
+    const peers: { ben?: Peer; ada?: Peer } = {}
+    peers.ben = offerPeer({ ice: [], signal: (data) => queueMicrotask(() => peers.ada!.signalled(data)) })
+    peers.ada = answerPeer({ ice: [], signal: (data) => peers.ben!.signalled(data) })
+    const [ben, ada] = await Promise.all([peers.ben.link, peers.ada.link])
+    const heard: unknown[] = []
+    ada.onMessage = (message) => heard.push(message)
+    ben.send('from Ben')
+    await vi.waitFor(() => expect(heard).toEqual(['from Ben']))
+  })
+
+  it('is left alone when the connection is closed while its offer is being made', async () => {
+    const said: unknown[] = []
+    const ben = offerPeer({ ice: [], signal: (data) => said.push(data) })
+    ben.close()
+    await expect(ben.link).rejects.toThrow('no direct way')
+    expect(Reachable.made[0]!.localDescription).toBeNull()
+    expect(said).toEqual([])
+  })
+})
 
 describe('a direct way that was open', () => {
   beforeEach(() => {

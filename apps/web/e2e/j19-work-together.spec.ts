@@ -12,11 +12,17 @@ import { Home } from './pages/home.ts'
 const somebodyElse = (server: boolean, account: Account, newAccount: () => Promise<Account>) => (server ? newAccount() : Promise.resolve(account))
 const BY_ACCOUNT = 'With a server, working together is by account: the tests "With a server" below, and J134.'
 
-type Watched = { connections: RTCDataChannel[] }
+type Watched = { connections: RTCDataChannel[]; direct: () => RTCDataChannel[] }
 /** Before the app starts: the page remembers the direct connections it makes, for those below. */
 const watchConnections = () => {
   const watched = window as unknown as Watched
   watched.connections = []
+  // Two browsers that find no direct way talk through the server: whoever cuts the direct one then cuts nothing.
+  watched.direct = () => {
+    const states = watched.connections.map((channel) => channel.readyState)
+    if (states.length === 0 || states.some((state) => state !== 'open')) throw new Error(`The two do not talk directly: ${states.join(', ') || 'no connection'}.`)
+    return watched.connections
+  }
   const make = RTCPeerConnection.prototype.createDataChannel
   RTCPeerConnection.prototype.createDataChannel = function (...of) {
     const channel = make.apply(this, of)
@@ -26,17 +32,15 @@ const watchConnections = () => {
 }
 /** What the page says from now on arrives nowhere, and nobody tells it: a network that is gone. */
 const silenceConnections = () => {
-  for (const channel of (window as unknown as Watched).connections) channel.send = () => {}
+  for (const channel of (window as unknown as Watched).direct()) channel.send = () => {}
 }
 /** What the others say from now on is not heard: a network that is gone one way. */
 const deafenConnections = () => {
-  for (const channel of (window as unknown as Watched).connections) channel.onmessage = null
+  for (const channel of (window as unknown as Watched).direct()) channel.onmessage = null
 }
 /** The direct connections end under the app, without a goodbye of its own. */
 const breakConnections = () => {
-  const made = (window as unknown as Watched).connections.splice(0)
-  if (made.length === 0) throw new Error('There is no direct connection to break.')
-  for (const channel of made) channel.close()
+  for (const channel of (window as unknown as Watched).direct().splice(0)) channel.close()
 }
 
 test('J19 Two people change one diagram together and see each other', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {

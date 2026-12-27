@@ -30,9 +30,16 @@ test('J23 A card dropped on another one lands on the previewed free place', asyn
   await editor.takesHands()
   const shopBox = await boxOf(shop)
   const from = await boxOf(billing)
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(shopBox.x + shopBox.width / 2 + 10, shopBox.y + shopBox.height / 2 + 6, { steps: 8 })
+  const held = { x: shopBox.x + 10, y: shopBox.y + 6 }
+  await editor.hold('Billing', { x: held.x - from.x, y: held.y - from.y })
+  // The card and its preview are drawn together, a frame after the hand moved: once the card is where it
+  // is held, within half a step of the grid, the preview is the one of that place and not of one on the way.
+  await expect
+    .poll(async () => {
+      const box = await boxOf(billing)
+      return Math.max(Math.abs(box.x - held.x), Math.abs(box.y - held.y))
+    })
+    .toBeLessThanOrEqual(10)
 
   await expect(preview).toBeVisible()
   const previewBox = await boxOf(preview)

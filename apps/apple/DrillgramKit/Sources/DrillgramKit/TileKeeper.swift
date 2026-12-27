@@ -97,6 +97,9 @@ import QuartzCore
   public var kept: Set<Key> { Set(layers.keys) }
   /// The layers shown from before the last change.
   public var staleCount: Int { stale.count }
+  /// The drawings asked for on its queue and not done yet: for tests, to know when nothing more can
+  /// come. On the shared queue, those of every canvas.
+  var working: Int { queue.operationCount }
 
   /// What is in sight of the host (its points), at a zoom on a screen; `zooming`: while a pinch
   /// goes on the level stays, and the tiles there are are scaled, none waited for.

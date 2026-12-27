@@ -25,6 +25,14 @@ import Testing
     return done()
   }
 
+  /// Until the keeper draws nothing, then a turn of the main queue: what its drawings sent it has
+  /// come, as the main queue keeps its order. What did not come by then never will.
+  func settled(_ keeper: Keeper) async -> Bool {
+    let idle = await until { keeper.working == 0 }
+    await withCheckedContinuation { (turned: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { turned.resume() } }
+    return idle
+  }
+
   /// A gate a drawing waits at, opened by the test.
   final class Gate: @unchecked Sendable {
     private let semaphore = DispatchSemaphore(value: 0)
@@ -70,7 +78,7 @@ import Testing
     #expect(await until { !shown.isEmpty && keeper.staleCount == 0 })
     let first = Set(shown)
     gate.open()
-    try? await Task.sleep(for: .milliseconds(200))
+    #expect(await settled(keeper), "the first painting's drawings ended")
     #expect(Set(shown) == first, "the drawings of the first painting came, and none was shown")
     #expect(first.count == 1)
     for layer in host.sublayers ?? [] {
@@ -121,11 +129,10 @@ import Testing
     }
     keeper.show(visible: CGRect(x: 0, y: 0, width: 2000, height: 2000), size: size, zoom: 1, screen: 2)
     #expect(await until { count.lock.withLock { count.started } == 2 })
-    try? await Task.sleep(for: .milliseconds(100))
-    #expect(count.lock.withLock { count.started } == 2, "the others wait for a slot")
+    // The others wait for a slot: never more than two at once, below, however they come.
     gate.open(1_000)
     #expect(await until { keeper.kept.count == Keeper.keys(visible: CGRect(x: 0, y: 0, width: 2000, height: 2000), size: size, level: 1).count })
-    #expect(count.most == 2)
+    #expect(count.most == 2, "no more than two at once")
   }
 
   /// A drawing that comes back empty (no memory for its context) is asked for again at the next
@@ -145,8 +152,8 @@ import Testing
     #expect(await until { keeper.kept == all })
     keeper.redraw(2)
     #expect(await until { keeper.kept == all.subtracting([corner]) && tries.lock.withLock { tries.count } == 1 })
-    try? await Task.sleep(for: .milliseconds(200))
-    #expect(tries.lock.withLock { tries.count } == 1, "not asked for again at once")
+    #expect(await settled(keeper))
+    #expect(tries.lock.withLock { tries.count } == 1 && keeper.working == 0, "not asked for again at once")
     #expect(keeper.staleCount > 0, "the old ones stay while a tile in sight is missing")
     keeper.show(visible: visible, size: size, zoom: 1, screen: 2)
     #expect(await until { keeper.kept == all }, "asked for again at the next look")

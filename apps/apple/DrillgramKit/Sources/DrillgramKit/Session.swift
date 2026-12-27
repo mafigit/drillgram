@@ -304,7 +304,17 @@ public actor Session {
   /// SysML v2 text brought onto the open view as one change (`import_sysml`, J141); the report is
   /// the lines its headers name in vain, in the core's words, one a line, where there are any.
   public func importSysml(text: String) throws -> Imported {
-    let (answer, shown) = try change("import_sysml", Arguments(["text": text]))
+    try importSysml(Arguments(["text": text]))
+  }
+
+  /// A model's files (J150), each its name and text, read as one model in the order of their names;
+  /// where one does not read, the core's words name it with its line and column.
+  public func importSysml(files: [(name: String, text: String)]) throws -> Imported {
+    try importSysml(Arguments(["files": files.map { ["name": $0.name, "text": $0.text] }]))
+  }
+
+  private func importSysml(_ arguments: Arguments) throws -> Imported {
+    let (answer, shown) = try change("import_sysml", arguments)
     struct Said: Decodable { let left_out: [String]? }
     let lines = (try? JSONDecoder().decode(Said.self, from: answer))?.left_out ?? []
     return Imported(report: lines.isEmpty ? nil : lines.joined(separator: "\n"), shown: shown)

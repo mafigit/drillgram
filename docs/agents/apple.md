@@ -323,8 +323,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   (`DRILLGRAM_IMPORT_FILE`). SysML v2 (J141) comes last, read by `import_sysml`
   (`Session.importSysml`) with "Import model": the lines whose names find nothing are said after it
   ("Imported from SysML v2"), a text that does not read at the field with its line and column and
-  the web's "Nothing was imported: mend the text and import it again." Not yet: SysML v2 of several
-  files or a folder (J150), the plain words for a text that starts no SysML (J175: the web decides
+  the web's "Nothing was imported: mend the text and import it again." Its "Open files" (J150)
+  picks several, as a tablet picks a model's files where the web opens a folder: one goes into the
+  field, several are listed in the order `import_sysml` reads them (by UTF-16 code units, as
+  `read_files` sorts) and read as one model (`files`); one that does not read is named at the
+  field with its line and column. The journeys give them by their paths, one a line
+  (`DRILLGRAM_IMPORT_FILES`). Not yet: a folder (which of its files are read, `isSysmlFileName`, is
+  the model's and not the core's), the plain words for a text that starts no SysML (J175: the web decides
   that in TypeScript, `isSysmlText`, the core does not say it), SysML or PlantUML pasted under
   another format, Miro, examples and other workspaces, and a `.drawio.png` (bytes, not text).
 - Views (the web's J51, J94), under "View" while editing: "New view…" asks a title and "Start

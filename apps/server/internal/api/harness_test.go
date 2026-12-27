@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mafigit/drillgram/apps/server/internal/api"
 	"github.com/mafigit/drillgram/apps/server/internal/config"
@@ -63,6 +64,18 @@ func startWith(t *testing.T, cfg config.Config) *server {
 		t.Fatalf("start the API: %v", err)
 	}
 	return &server{t: t, app: app, store: db, cfg: cfg}
+}
+
+// database is the database of the server without the server: to look at what is in it, or to have it fail.
+func (s *server) database() *pgx.Conn {
+	s.t.Helper()
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, s.cfg.DatabaseURL)
+	if err != nil {
+		s.t.Fatalf("connect to the database: %v", err)
+	}
+	s.t.Cleanup(func() { _ = conn.Close(ctx) })
+	return conn
 }
 
 // client is one browser: it keeps the cookies the server sets.

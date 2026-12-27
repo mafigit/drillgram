@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -82,6 +83,42 @@ func TestASessionEndsWhenItsLifeIsOver(t *testing.T) {
 	c := s.client()
 	c.post("/api/auth/login", obj{"email": adminEmail, "password": adminPassword}).is(http.StatusOK)
 	c.get("/api/me").is(http.StatusUnauthorized)
+}
+
+// What main asks for every hour: nobody can use such a session any more, and the table does not grow by it.
+func TestSessionsThatAreOverAreTakenAwayAndNoOther(t *testing.T) {
+	s := start(t)
+	signedIn := s.admin()
+	id, _ := signedIn.get("/api/me").is(http.StatusOK).field("id").(string)
+	ctx := context.Background()
+	for token, life := range map[string]time.Duration{"over long ago": -24 * time.Hour, "just over": -time.Second, "nearly over": time.Hour} {
+		if err := s.store.CreateSession(ctx, token, id, life); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db := s.database()
+	sessions := func() (over, valid int) {
+		t.Helper()
+		if err := db.QueryRow(ctx, "SELECT count(*) FILTER (WHERE expires_at <= now()), count(*) FILTER (WHERE expires_at > now()) FROM sessions").Scan(&over, &valid); err != nil {
+			t.Fatal(err)
+		}
+		return over, valid
+	}
+	if over, valid := sessions(); over != 2 || valid != 2 {
+		t.Fatalf("to begin with, %d sessions are over and %d valid", over, valid)
+	}
+
+	if err := s.store.DeleteExpiredSessions(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if over, valid := sessions(); over != 0 || valid != 2 {
+		t.Fatalf("%d sessions that are over are left, and %d of 2 valid ones", over, valid)
+	}
+	signedIn.get("/api/me").is(http.StatusOK)
+	other := s.client()
+	other.cookies["drillgram_session"] = "nearly over"
+	other.get("/api/me").is(http.StatusOK)
 }
 
 func TestSignInIsRefusedAfterTooManyTries(t *testing.T) {

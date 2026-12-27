@@ -19,12 +19,48 @@ public enum ImportFiles {
     }.value
   }
 
-  /// Several files' texts, in the order `import_sysml` reads them: by their names' UTF-16 code units.
-  public static func texts(of urls: [URL]) async throws -> [Picked] {
+  /// SysML v2's files picked (J150), or a folder: which are read, and in what order, the core says
+  /// (`ImportRule.sysmlFiles`), by their names, a folder's by their paths in it, its name first.
+  public enum Sysml: Equatable, Sendable {
+    /// The one picked alone, for the field.
+    case field(String)
+    case files([Picked])
+    case refused(String)
+  }
+
+  public static func sysml(_ urls: [URL], folder: Bool) async throws -> Sysml {
     try await Task.detached {
-      try urls.map { Picked(name: $0.lastPathComponent, text: try text(read($0))) }
-        .sorted { $0.name.utf16.lexicographicallyPrecedes($1.name.utf16) }
+      // A folder's files: within its scope, held until they are read.
+      let root = folder ? urls.first : nil
+      let scoped = root?.startAccessingSecurityScopedResource() ?? false
+      defer { if scoped { root?.stopAccessingSecurityScopedResource() } }
+      let found: [(name: String, url: URL)] = try root.map(files(in:)) ?? urls.map { ($0.lastPathComponent, $0) }
+      switch try ImportRule.sysmlFiles(found.map(\.name), folder: folder) {
+      case .field(let at): return .field(try text(read(found[at].url)))
+      case .read(let places): return .files(try places.map { Picked(name: found[$0].name, text: try text(read(found[$0].url))) })
+      case .refused(let words): return .refused(words)
+      }
     }.value
+  }
+
+  /// Every file of a folder and of the folders in it, by its path in it with the folder's name first,
+  /// as a browser names the files of a folder picked. A part that cannot be opened is thrown, not left
+  /// out: a model read in part would come in as if whole.
+  static func files(in folder: URL) throws -> [(name: String, url: URL)] {
+    let base = folder.standardizedFileURL.path
+    nonisolated(unsafe) var failed: Error?
+    guard let all = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey], errorHandler: { _, error in
+      failed = error
+      return false
+    }) else { throw CocoaError(.fileReadUnknown, userInfo: [NSFilePathErrorKey: folder.path]) }
+    var found: [(name: String, url: URL)] = []
+    while let url = all.nextObject() as? URL {
+      guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
+      let inside = url.standardizedFileURL.path.dropFirst(base.count).drop { $0 == "/" }
+      found.append(("\(folder.lastPathComponent)/\(inside)", url))
+    }
+    if let failed { throw failed }
+    return found
   }
 
   private static func read(_ url: URL) throws -> Data {

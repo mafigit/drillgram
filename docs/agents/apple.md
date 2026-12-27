@@ -8,7 +8,7 @@ the core's ([core.md](core.md)).
 
 | Path | What |
 | --- | --- |
-| `core/` | `drillgram-apple-core`: `packages/core` as a static library. Two C functions: `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes, `session_event` for an event of the editor's own (`cardsRemoved`), `kind_details` and `deletion_impact` (#105), and `session_look`'s `drag` and `drop` and the session's tool `pull_box` for moving and resizing, and `session_look`'s `placeable` for "Add existing object", and a view's picture kept for a live canvas (`picture_keep`, `picture_pieces`, `picture_hit`, `picture_held`, `picture_free`, `picture_kept`, the web's `core.pictures`; a picture, as a session, is kept by the thread that kept it); `dg_ask_bytes(name, bytes)` the same with bytes in, for a file that need not be text (`drawio_file`: a `.drawio.png`'s diagram, the web's `drawioFileText`, else the file's text); `dg_free` gives either answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
+| `core/` | `drillgram-apple-core`: `packages/core` as a static library. Two C functions: `dg_ask(name, request)`, a function of the core by name with UTF-8 JSON in and out, the same functions as the web's (`packages/core/js/index.ts`), the scene's among them (`scene_of_view`, `lines_of_view`, `box_shape`, #116) text layout's (`text_layout`, `text_roles`, #116) and the display list's (`display_list`, `plain_lines`, #116) and a session's (`session_open`, `session_set`, `session_state`, `session_tool`, `session_tools`, `session_kept`, `session_free`, #119; a handle, as a history's, is kept by the thread that opened it) and a step of a course (`tutorial_step`, #119; not used yet either; the course file the core needs for it and for the tutorials' tools, `pkg/courses.json` of `courses:write`, is kept by the thread it was given on), `session_shown` among them, and `session_look`, a session's camera and selection, with the canvas's rules beside it (`canvas_rule`, #119, [core.md](core.md); the app does not ask them yet), and `session_noted` and `keep_rule` for a file that keeps its changes, `session_event` for an event of the editor's own (`cardsRemoved`), `kind_details` and `deletion_impact` (#105), and `session_look`'s `drag` and `drop` and the session's tool `pull_box` for moving and resizing, and `session_look`'s `placeable` for "Add existing object", and a view's picture kept for a live canvas (`picture_keep`, `picture_pieces`, `picture_hit`, `picture_held`, `picture_free`, `picture_kept`, the web's `core.pictures`; a picture, as a session, is kept by the thread that kept it); `import_rule`, what an import asks beside the readers (`ImportRule`); `dg_ask_bytes(name, bytes)` the same with bytes in, for a file that need not be text (`drawio_file`: a `.drawio.png`'s diagram, the web's `drawioFileText`, else the file's text); `dg_free` gives either answer back. The WebAssembly exports pack a pointer into 32 bits and are not used. |
 | `bin/build-core` | Builds `build/DrillgramCore.xcframework` (iPad, its simulator, the Mac). Not committed. |
 | `bin/icons` | Puts the web's icons and their notice into `build/icons` (`icons.mjs`). Not committed. |
 | `DrillgramKit/` | Swift package. `Core` asks the core (an event, a drill into a box, the breadcrumb, a workspace's file read and its log played); `Session` is a session of the core, the app's way to it; `Search` what the search finds; `Lens` how the reader looks; `Export` a view as PNG and PDF; `Minimap` the minimap's rules; `Session.Step` and `Scene.route` what playing a flow reads; `Workspace` keeps the JSON as the core wrote it and reads some fields; `Scene` is what a view shows and what a tap finds; `Picture` reads the core's display list into paths, colours and Core Text runs, `Painter` paints it on a `Surface` (a Core Graphics context, or a test's record of the calls); `Faces` the fonts, `Palette` and `Theme` the colours, `SVGPath` a path's `d`, `Icon` an icon's SVG and `Icons` the icons the app carries; `CanvasView` shows it in tiles. |
@@ -314,28 +314,33 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   XCUITest's Escape does not reach the app on the simulator (2026-12-27 again). Not yet: a shared
   session's names.
 - Imports (the web's J182, ImportMenu.vue): "Import" under "More" while editing offers the formats
-  the core reads (`import_diagram`: Mermaid, D2, PlantUML, Docker Compose, Excalidraw, draw.io,
-  XMI) in the web's groups; the form takes the diagram typed or pasted, or a file opened into the
-  field ("Open a file"), and "Import diagram" brings it onto the view open as one change
-  (`Session.importDiagram`), said in the history's words. Where the core reports what came and
-  what was left out, "Imported from draw.io" says it; what is no such diagram is said at the field
-  in the core's words, and the form stays. The journeys give the file by its path
-  (`DRILLGRAM_IMPORT_FILE`). SysML v2 (J141) comes last, read by `import_sysml`
-  (`Session.importSysml`) with "Import model": the lines whose names find nothing are said after it
-  ("Imported from SysML v2"), a text that does not read at the field with its line and column and
-  the web's "Nothing was imported: mend the text and import it again." Its "Open files" (J150)
-  picks several, as a tablet picks a model's files where the web opens a folder: one goes into the
-  field, several are listed in the order `import_sysml` reads them (by UTF-16 code units, as
-  `read_files` sorts), each with an id of its own, and read as one model (`files`); one that does
-  not read is named at the field with its line and column, two of one name in the core's words. The journeys give them by their paths, one a line
-  (`DRILLGRAM_IMPORT_FILES`). Not yet: a folder (which of its files are read, `isSysmlFileName`, is
-  the model's and not the core's), the plain words for a text that starts no SysML (J175: the web decides
-  that in TypeScript, `isSysmlText`, the core does not say it), SysML or PlantUML pasted under
-  another format, Miro, examples and other workspaces. Every file opened is read off the main
-  thread (`ImportFiles`), its security scope held until it is read, the button spinning from then
-  on: a second press starts nothing, and the form closed drops what comes late. One opened for
-  draw.io is read by the core as bytes (`Core.drawioFileText`): a `.drawio.png` puts the diagram it
-  carries into the field, a PNG that holds none is said at the field.
+  the core gives, with their names, hints, groups and examples
+  (`import_rule`'s `formats`, `ImportRule`; the app keeps no list of its own); the form takes the
+  diagram typed or pasted, or a file opened into the field ("Open a file": any file, as the web's
+  "All files", for the core reads a text as what it is, whatever its name), and "Import diagram" asks the core first what the text is read as, whichever
+  format was chosen (`readAs`, J182: a file of draw.io's given as Mermaid is read as draw.io), then
+  brings it onto the view open as one change (`Session.importDiagram`, `importSysml` for SysML v2),
+  said in the history's words. A refusal for what a text is stands at the field, and no tool is
+  asked. Where the core reports what came and what was left out, "Imported from draw.io" says it,
+  named as the text was read; what is no such diagram is said at the field in the core's words, and
+  the form stays. The journeys give the file by its path (`DRILLGRAM_IMPORT_FILE`). SysML v2 (J141)
+  comes last, with "Import model": the lines whose names find nothing are said after it
+  ("Imported from SysML v2"), a text that does not read at the field in the core's words for the
+  field (`sysmlRefused`: its line and column and "Nothing was imported: mend the text and import it
+  again", or for words that start no SysML the plain "does not read as SysML v2", J175). Its "Open
+  files" picks several and "Open a folder" a folder with the folders in it (J150): which of them are
+  read and in what order the core says (`sysmlFiles`, by their names, a folder's by their paths with
+  its name first, its README and hidden files left out); one picked alone goes into the field; the
+  rest are listed, each with an id of its own, and read as one model (`files`); one that does not
+  read is named at the field by its path, two of one name in the core's words. The journeys give
+  them by their paths, one a line (`DRILLGRAM_IMPORT_FILES`), and a folder by its path
+  (`DRILLGRAM_IMPORT_FOLDER`). Not yet: Miro, examples and other workspaces (the core answers for
+  both now). Every file opened is read off the main thread (`ImportFiles`), its security scope (a
+  folder's for all its files) held until it is read, a folder with a part that cannot be opened
+  refused ("Drillgram could not read the files: …"), never read in part, the button spinning from then on: a second
+  press starts nothing, and the form closed drops what comes late. One opened for draw.io is read by
+  the core as bytes (`Core.drawioFileText`): a `.drawio.png` puts the diagram it carries into the
+  field, a PNG that holds none is said at the field.
 - Views (the web's J51, J94), under "View" while editing: "New view…" asks a title and "Start
   with the cards of this view" (on, as the web has it) and opens the view at once (`create_view`);
   an added view is renamed ("Rename this view…", `rename_view`) and deleted at once, said with

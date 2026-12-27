@@ -370,7 +370,9 @@ struct WorkspaceScreen: View {
   /// "New view…" (J51): its form is up.
   @State private var addingView = false
   /// The format of the import whose form is up (J162).
-  @State private var importing: ImportFormat?
+  @State private var importing: ImportRule.Format?
+  /// The import menu's formats, as the core gives them (`import_rule`, J162).
+  @State private var importFormats: [ImportRule.Format] = []
   /// Why the text given to the import was not read, in the core's words, said at its field.
   @State private var importProblem: String?
   @State private var importWorking = false
@@ -1094,7 +1096,7 @@ struct WorkspaceScreen: View {
         // The web's "Import" (J162): another tool's diagram, as text or its file.
         Menu("Import", systemImage: "square.and.arrow.down.on.square") {
           // In the web's groups (J162): text, then drawings and models of other tools.
-          ForEach(ImportFormat.groups, id: \.title) { group in
+          ForEach(Self.groups(of: importFormats), id: \.title) { group in
             Section(group.title) {
               ForEach(group.formats) { format in
                 Button { importProblem = nil; importing = format } label: { Text(format.name); Text(format.hint) }
@@ -1104,6 +1106,7 @@ struct WorkspaceScreen: View {
           }
         }
         .disabled(!editing || changes.waiting > 0)
+        .task { if importFormats.isEmpty { importFormats = (try? await Task.detached { try ImportRule.formats() }.value) ?? [] } }
         .accessibilityIdentifier("Import")
         // The web's history (J31, J149): every change, and the past viewed.
         Button("History", systemImage: "clock.arrow.circlepath") { historyShown = true }
@@ -1320,29 +1323,49 @@ struct WorkspaceScreen: View {
   }
 
   /// Another tool's diagram brought onto the view open as one change (`import_diagram`, J162);
-  /// what the core refuses is said at the form's field, which stays up, and nothing changes.
-  private func importDiagram(_ input: ImportInput, as format: ImportFormat) {
+  /// what the core refuses is said at the form's field, which stays up, and nothing changes. A text
+  /// is read as what it is, whichever format was chosen (J182), and SysML v2's refusal is said in the
+  /// field's words (J141, J175): both the core's (`import_rule`).
+  private func importDiagram(_ input: ImportInput, as format: ImportRule.Format) {
     guard let session, editing else { return }
     importWorking = true
     importProblem = nil
     ask(failing: { said($0) }, keep: true, {
+      var asSysml = format.id == "sysml"
       do {
         let imported: Session.Imported
+        var from = format.name
         switch input {
-        case .text(let text): imported = format.isSysml ? try await session.importSysml(text: text) : try await session.importDiagram(format.id, text: text)
-        case .files(let files): imported = try await session.importSysml(files: files.map { (name: $0.name, text: $0.text) })
+        case .text(let text):
+          let reading = try await Task.detached { try ImportRule.readAs(format.id, text: text) }.value
+          if let refused = reading.refused {
+            importProblem = refused
+            return (session, try await session.shown(), nil)
+          }
+          from = reading.name
+          asSysml = reading.readAs == "sysml"
+          imported = asSysml ? try await session.importSysml(text: text) : try await session.importDiagram(reading.readAs, text: text)
+        case .files(let files):
+          imported = try await session.importSysml(files: files.map { (name: $0.name, text: $0.text) })
         }
         importing = nil
-        if let report = imported.report { importReport = ImportReport(from: format.name, text: report) }
+        if let report = imported.report { importReport = ImportReport(from: from, text: report) }
         if let sentence = try await session.said(at: imported.shown.place.cursor) { say(sentence) }
         return (session, imported.shown, nil)
       } catch CoreError.refused(let words) {
-        // SysML v2's words say where the text does not read; the web adds what to do (J141).
-        let what = if case .files = input { "file" } else { "text" }
-        importProblem = format.isSysml ? "\(words) Nothing was imported: mend the \(what) and import it again." : words
+        guard asSysml else { importProblem = words; return (session, try await session.shown(), nil) }
+        let text: String? = if case .text(let text) = input { text } else { nil }
+        importProblem = await Task.detached { ImportRule.sysmlRefused(words, text: text) }.value
         return (session, try await session.shown(), nil)
       }
     }, done: { importWorking = false })
+  }
+
+  /// The menu's groups of the formats (J162), in the order they first come.
+  static func groups(of formats: [ImportRule.Format]) -> [(title: String, formats: [ImportRule.Format])] {
+    var order: [String] = []
+    for format in formats where !order.contains(format.group) { order.append(format.group) }
+    return order.map { group in (group, formats.filter { $0.group == group }) }
   }
 
   /// The history as the core reads it, for its panel and the bar of the past.
@@ -3213,43 +3236,6 @@ struct Field: View {
   }
 }
 
-/// A format the import reads (the web's `FORMAT_NAMES` and its menu, J162): the core's name of it,
-/// the web's, what it holds and an example for the empty field.
-struct ImportFormat: Identifiable, Hashable {
-  let id: String
-  let name: String
-  let hint: String
-  let example: String
-
-  static let all = [
-    ImportFormat(id: "mermaid", name: "Mermaid", hint: "C4, flowchart, class, state, sequence",
-                 example: "C4Context\n  Person(customer, \"Customer\")\n  System(shop, \"Online Shop\")\n  Rel(customer, shop, \"Places orders in\")"),
-    ImportFormat(id: "d2", name: "D2", hint: "Written by any tool", example: "vars: {\n  c4-level: context\n}\n\"customer\": \"Customer\\n[Person]\" {\n}"),
-    ImportFormat(id: "plantuml", name: "PlantUML", hint: "UML: class, sequence, state, activity",
-                 example: "@startuml\nclass Order {\n  +total : Money\n}\nOrder *-- LineItem\n@enduml"),
-    ImportFormat(id: "compose", name: "Docker Compose", hint: "Services become containers",
-                 example: "name: shop\nservices:\n  api:\n    image: acme/api:1.4\n    depends_on: [db]\n  db:\n    image: postgres:16"),
-    ImportFormat(id: "excalidraw", name: "Excalidraw", hint: "A drawing, or copied elements", example: "{\n  \"type\": \"excalidraw\",\n  \"elements\": [ … ]\n}"),
-    ImportFormat(id: "drawio", name: "draw.io", hint: "A diagram, or copied shapes", example: "<mxfile>\n  <diagram name=\"Page-1\">…</diagram>\n</mxfile>"),
-    ImportFormat(id: "xmi", name: "XMI", hint: "UML from Cameo, Papyrus or EA",
-                 example: "<?xml version=\"1.0\"?>\n<xmi:XMI xmlns:xmi=\"http://www.omg.org/spec/XMI/20131001\" xmlns:uml=\"http://www.omg.org/spec/UML/20161101\">\n  <uml:Model xmi:id=\"m\" name=\"Shop\">…</uml:Model>\n</xmi:XMI>"),
-    // J141: chosen on purpose, last; packages become folders, with what is in them inside.
-    ImportFormat(id: "sysml", name: "SysML v2", hint: "Packages, parts, ports and attributes",
-                 example: "package Vehicles {\n    part def Vehicle {\n        attribute mass : Real;\n        part engine : Engine;\n    }\n    part def Engine;\n}"),
-  ]
-
-  /// SysML v2 (J141): read by the core's `import_sysml`, imported as a model.
-  var isSysml: Bool { id == "sysml" }
-}
-
-extension ImportFormat {
-  /// The web's groups of its import menu (J162) of the formats here.
-  static var groups: [(title: String, formats: [ImportFormat])] {
-    let text: Set = ["mermaid", "d2", "plantuml", "compose"]
-    return [("Text", all.filter { text.contains($0.id) }), ("From other tools", all.filter { !text.contains($0.id) })]
-  }
-}
-
 /// What the import form reads: the text in its field, or SysML v2 files picked together (J150).
 enum ImportInput {
   case text(String)
@@ -3266,37 +3252,45 @@ struct ImportReport: Identifiable {
 /// The web's import of a format (ImportMenu.vue, J162): the diagram typed or pasted, or a file
 /// opened into the field; "Import diagram" reads it, and spins meanwhile. What is no such diagram
 /// is said at the field in the core's words, and the form stays.
-/// SysML v2 (J150) picks files together, as a tablet picks a model's files where the web opens a
-/// folder: one goes into the field, several are listed in the order the core reads them and read
-/// as one model. The journeys give the file by its path (`DRILLGRAM_IMPORT_FILE`), and SysML v2's
-/// files by theirs, one a line (`DRILLGRAM_IMPORT_FILES`), as the picker would answer.
+/// SysML v2 (J150) picks files together or a folder: one picked alone goes into the field, the rest
+/// are listed as the core reads them (which, and in what order) and read as one model. The journeys
+/// give the file by its path (`DRILLGRAM_IMPORT_FILE`), SysML v2's files by theirs, one a line
+/// (`DRILLGRAM_IMPORT_FILES`), and a folder by its path (`DRILLGRAM_IMPORT_FOLDER`), as the picker would.
 struct ImportForm: View {
-  let format: ImportFormat
+  let format: ImportRule.Format
   @Binding var problem: String?
   let working: Bool
   let run: (ImportInput) -> Void
   @State private var text = ""
   @State private var files: [ImportFiles.Picked]?
   @State private var picking = false
+  /// What the picker is asked for: a folder (SysML v2, J150), several files, or one.
+  @State private var pickingFolder = false
   /// The file or files being read: their button spins meanwhile, and a second press starts nothing.
   /// The form closed, what comes late is dropped.
   @State private var reading: Task<Void, Never>?
   @Environment(\.dismiss) private var dismiss
 
-  /// Files picked (J150, J182), read off the main thread (`ImportFiles`): one into the field, as the
-  /// core reads its bytes for draw.io (a `.drawio.png`'s diagram); SysML v2's several listed in the
-  /// order `import_sysml` reads them. What does not open is said at the field.
-  private func open(_ urls: [URL]) {
+  private var sysml: Bool { format.id == "sysml" }
+
+  /// Files picked or a folder (J150, J182), read off the main thread (`ImportFiles`): one into the
+  /// field, as the core reads its bytes for draw.io (a `.drawio.png`'s diagram); SysML v2's several,
+  /// or a folder's, listed as the core reads them, which says which and in what order.
+  private func open(_ urls: [URL], folder: Bool = false) {
     guard reading == nil, let first = urls.first else { return }
     problem = nil
-    let several = format.isSysml && urls.count > 1
-    let drawio = format.id == "drawio"
+    let sysml = sysml, drawio = format.id == "drawio"
     reading = Task {
       defer { reading = nil }
       do {
-        if several {
-          let picked = try await ImportFiles.texts(of: urls)
-          if !Task.isCancelled { files = picked }
+        if sysml {
+          let picked = try await ImportFiles.sysml(urls, folder: folder)
+          guard !Task.isCancelled else { return }
+          switch picked {
+          case .field(let read): files = nil; text = read
+          case .files(let read): files = read
+          case .refused(let words): problem = words
+          }
         } else {
           let read = try await ImportFiles.text(of: first, drawio: drawio)
           if !Task.isCancelled { files = nil; text = read }
@@ -3305,20 +3299,23 @@ struct ImportForm: View {
         if !Task.isCancelled { problem = words }
       } catch {
         if !Task.isCancelled {
-          problem = several ? "Drillgram could not read the files: \(error.localizedDescription)" : "The file did not open: \(error.localizedDescription)"
+          problem = sysml && (folder || urls.count > 1) ? "Drillgram could not read the files: \(error.localizedDescription)" : "The file did not open: \(error.localizedDescription)"
         }
       }
     }
   }
 
-  private func pick() {
+  private func pick(folder: Bool = false) {
     guard reading == nil else { return }
     let given = ProcessInfo.processInfo.environment
-    if format.isSysml, let paths = given["DRILLGRAM_IMPORT_FILES"] {
+    if folder, let path = given["DRILLGRAM_IMPORT_FOLDER"] {
+      open([URL(fileURLWithPath: path)], folder: true)
+    } else if !folder, sysml, let paths = given["DRILLGRAM_IMPORT_FILES"] {
       open(paths.split(separator: "\n").map { URL(fileURLWithPath: String($0)) })
-    } else if !format.isSysml, let path = given["DRILLGRAM_IMPORT_FILE"] {
+    } else if !folder, !sysml, let path = given["DRILLGRAM_IMPORT_FILE"] {
       open([URL(fileURLWithPath: path)])
     } else {
+      pickingFolder = folder
       picking = true
     }
   }
@@ -3345,8 +3342,12 @@ struct ImportForm: View {
           if reading != nil {
             ProgressView().accessibilityLabel("Opening the file")
           } else {
-            Button(format.isSysml ? "Open files" : "Open a file", systemImage: "folder") { pick() }
+            Button(sysml ? "Open files" : "Open a file", systemImage: "doc") { pick() }
               .disabled(working)
+            if sysml {
+              Button("Open a folder", systemImage: "folder") { pick(folder: true) }
+                .disabled(working)
+            }
           }
         } footer: {
           if let problem { Text(problem).foregroundStyle(.red).accessibilityIdentifier("import problem") }
@@ -3360,14 +3361,14 @@ struct ImportForm: View {
           if working {
             ProgressView().accessibilityLabel("Importing")
           } else {
-            Button(format.isSysml ? "Import model" : "Import diagram") { run(files.map { .files($0) } ?? .text(text)) }
+            Button(sysml ? "Import model" : "Import diagram") { run(files.map { .files($0) } ?? .text(text)) }
               .disabled(reading != nil || files == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           }
         }
       }
-      .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: format.isSysml) { picked in
+      .fileImporter(isPresented: $picking, allowedContentTypes: pickingFolder ? [.folder] : [.item], allowsMultipleSelection: sysml && !pickingFolder) { picked in
         switch picked {
-        case .success(let urls): open(urls)
+        case .success(let urls): open(urls, folder: pickingFolder)
         case .failure(let error): problem = "The file did not open: \(error.localizedDescription)"
         }
       }

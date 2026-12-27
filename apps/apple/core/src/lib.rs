@@ -59,6 +59,7 @@ pub fn ask(name: &str, request: &str) -> String {
         "picture_held" => display::kept::held_json,
         "picture_free" => display::kept::free_json,
         "picture_kept" => display::kept::kept_json,
+        "import_rule" => import::menu::rule_json,
         _ => return json!({ "error": format!("no function {name}") }).to_string(),
     };
     function(request)

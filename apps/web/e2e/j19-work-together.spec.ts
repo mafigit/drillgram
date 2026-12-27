@@ -1,3 +1,4 @@
+import type { BrowserContext, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
 import type { Account } from './fixtures.ts'
 import type { DiagramEditor } from './pages/editor.ts'
@@ -12,7 +13,7 @@ const somebodyElse = (server: boolean, account: Account, newAccount: () => Promi
 const BY_ACCOUNT = 'With a server, working together is by account: the tests "With a server" below, and J134.'
 
 type Watched = { connections: RTCDataChannel[] }
-/** Before the app starts: the page remembers the direct connections it makes, for the one below to end. */
+/** Before the app starts: the page remembers the direct connections it makes, for those below. */
 const watchConnections = () => {
   const watched = window as unknown as Watched
   watched.connections = []
@@ -22,6 +23,14 @@ const watchConnections = () => {
     watched.connections.push(channel)
     return channel
   }
+}
+/** What the page says from now on arrives nowhere, and nobody tells it: a network that is gone. */
+const silenceConnections = () => {
+  for (const channel of (window as unknown as Watched).connections) channel.send = () => {}
+}
+/** What the others say from now on is not heard: a network that is gone one way. */
+const deafenConnections = () => {
+  for (const channel of (window as unknown as Watched).connections) channel.onmessage = null
 }
 /** The direct connections end under the app, without a goodbye of its own. */
 const breakConnections = () => {
@@ -262,6 +271,120 @@ test('J19 When the connection breaks both are told, what was done stays, and the
   await expect(editor.people).toHaveCount(2)
   await ben.editor.addElement('Software System', 'Mail')
   await expect(editor.element('Mail')).toBeVisible()
+})
+
+/** Ada shares "Online Shop" and Ben is in it; his page can be cut off (the three above). */
+async function sharedWithBen({ editor, browserOf, account }: { editor: DiagramEditor; browserOf: (account: Account) => Promise<{ page: Page; editor: DiagramEditor; context: BrowserContext }>; account: Account }) {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  const link = await editor.share('Ada')
+  const ben = await browserOf(account)
+  await ben.context.addInitScript(watchConnections)
+  await ben.page.goto(link)
+  await ben.editor.join('Ben')
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  await expect(editor.people).toHaveCount(2)
+  return ben
+}
+/** What the page of a session that is over says did not reach the others. */
+const notReached = (page: Page) => page.getByRole('list', { name: 'Changes that did not reach them' }).getByRole('listitem')
+
+test('J19 What a guest did as the connection broke is counted and named, and "Try again" passes all of it on, once', async ({ page, editor, browserOf, account, server }) => {
+  test.skip(server, BY_ACCOUNT)
+  const ben = await sharedWithBen({ editor, browserOf, account })
+
+  // The network goes, one way first, which no browser knows at once: Ada has "Billing", and Ben does
+  // not hear that she does. Then nothing gets through, and he works on for a moment.
+  await ben.page.evaluate(deafenConnections)
+  await ben.editor.addElement('Software System', 'Billing')
+  await expect(editor.element('Billing')).toBeVisible()
+  await ben.page.evaluate(silenceConnections)
+  await ben.editor.addElement('Person', 'Customer')
+  await ben.editor.rename('Customer', 'Reader')
+  await ben.page.evaluate(breakConnections)
+  await expect(ben.page.getByRole('heading', { name: 'This session is over' })).toBeVisible()
+  await expect(editor.people).toHaveCount(1)
+  await expect(ben.page.getByRole('main')).toContainText('As far as this browser knows, 3 of your changes did not reach them')
+  await expect(notReached(ben.page)).toHaveText([/Billing/, /Customer/, /Reader/])
+  // Of a guest nothing is kept in his browser: not of this either.
+  expect(await ben.page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('drillgram.outbox.')))).toEqual([])
+
+  await ben.page.getByRole('button', { name: 'Try again' }).click()
+  for (const both of [ben.editor, editor]) {
+    for (const name of ['Online Shop', 'Billing', 'Reader']) await expect(both.element(name)).toHaveCount(1)
+    await expect(both.element('Customer')).toHaveCount(0)
+  }
+  await expect(ben.editor.errors).toHaveCount(0)
+  // It is in Ada's workspace, and what comes next goes on from it.
+  await ben.editor.addElement('Software System', 'Mail')
+  await expect(editor.element('Mail')).toBeVisible()
+  await editor.waitUntilSaved()
+  await page.reload()
+  for (const name of ['Online Shop', 'Billing', 'Reader', 'Mail']) await expect(editor.element(name)).toHaveCount(1)
+})
+
+test('J19 Where the one who shares went on meanwhile, their workspace counts, and the guest is told of each change that was not kept', async ({ editor, browserOf, account, server }) => {
+  test.skip(server, BY_ACCOUNT)
+  const ben = await sharedWithBen({ editor, browserOf, account })
+  await ben.page.evaluate(silenceConnections)
+  await ben.editor.addElement('Person', 'Customer')
+  await ben.editor.addElement('Software System', 'Billing')
+  await ben.page.evaluate(breakConnections)
+  await expect(notReached(ben.page)).toHaveCount(2)
+  await editor.addElement('Software System', 'Mail')
+
+  await ben.page.getByRole('button', { name: 'Try again' }).click()
+  await expect(ben.editor.element('Mail')).toBeVisible()
+  await expect(ben.editor.element('Customer')).toHaveCount(0)
+  await expect(ben.editor.errors).toContainText('2 of your changes were not kept')
+  await expect(ben.editor.errors).toContainText('Customer')
+  await expect(ben.editor.errors).toContainText('Billing')
+  // He can read it and make them again: it does not go with the next change.
+  await ben.editor.addElement('Person', 'Customer')
+  await expect(editor.element('Customer')).toBeVisible()
+  await expect(ben.editor.errors).toContainText('Billing')
+  await expect(editor.element('Billing')).toHaveCount(0)
+})
+
+test('J19 Who comes back under another name passes on nothing of what the one before did', async ({ editor, browserOf, account, server }) => {
+  test.skip(server, BY_ACCOUNT)
+  const ben = await sharedWithBen({ editor, browserOf, account })
+  await ben.page.evaluate(silenceConnections)
+  await ben.editor.addElement('Person', 'Customer')
+  await ben.page.evaluate(breakConnections)
+  await expect(ben.page.getByRole('main')).toContainText('"Try again" as Ben passes it on')
+
+  await ben.page.getByRole('textbox', { name: 'Your name' }).fill('Cleo')
+  await ben.page.getByRole('button', { name: 'Try again' }).click()
+  await expect(editor.page.getByRole('listitem', { name: 'Cleo', exact: true })).toBeVisible()
+  await expect(ben.editor.errors).toContainText('1 change Ben made was not passed on')
+  await expect(ben.editor.errors).toContainText('Customer')
+  // What Cleo does goes to Ada, and it is all that does.
+  await ben.editor.addElement('Software System', 'Mail')
+  await expect(editor.element('Mail')).toBeVisible()
+  await expect(editor.element('Customer')).toHaveCount(0)
+  await expect(ben.editor.element('Customer')).toHaveCount(0)
+})
+
+test('J19 Where there is no way back the guest is told what did not reach the others, and to make it again', async ({ page, editor, browserOf, account, server }) => {
+  test.skip(server, BY_ACCOUNT)
+  const ben = await sharedWithBen({ editor, browserOf, account })
+  await ben.page.evaluate(silenceConnections)
+  await ben.editor.addElement('Person', 'Customer')
+  await editor.fileMenu(['Share'])
+  await editor.shareDialog.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect(ben.page.getByRole('status').filter({ hasText: 'stopped sharing' })).toBeVisible()
+  await expect(ben.page.getByRole('main')).not.toContainText('everything you did together')
+  for (const heading of ['This session is over', 'Nobody is sharing here right now']) {
+    await expect(ben.page.getByRole('heading', { name: heading })).toBeVisible()
+    await expect(notReached(ben.page)).toHaveText([/Customer/])
+    await expect(ben.page.getByRole('main')).toContainText('1 of your changes did not reach them')
+    await expect(ben.page.getByRole('main')).toContainText('Ask for a new link and make it again there')
+    await expect(ben.page.getByRole('main')).not.toContainText('passes it on')
+    if (heading === 'This session is over') await ben.page.getByRole('button', { name: 'Try again' }).click()
+  }
+  await page.keyboard.press('Escape')
+  await expect(editor.element('Customer')).toHaveCount(0)
 })
 
 test('J19 A link that nobody shares says so', async ({ page, editor, server, consoleErrors }) => {

@@ -1004,7 +1004,8 @@ adds "Customer"; Ada goes to another workspace. Also: open a link nobody shares.
 browser connects to no other one directly (WebRTC is switched off in it); he joins, changes,
 points, opens a box and reloads; Dana, whose browser is the same, opens the link without what
 is after its "#". Also: the connection between Ben and Ada breaks; Ada adds "Billing", and Ben presses
-"Try again".
+"Try again". Also: Ben adds cards while nothing reaches Ada any more, before his browser notices. Then
+he presses "Try again": at once; after Ada added a card; under another name; after she stopped sharing.
 
 Expected: the link is an address of the app, `/s/<a name of 22 letters>#<a key of 22
 letters>`. It leads to a page
@@ -1025,6 +1026,13 @@ guest does, the other guests see too.
 When the connection breaks, Ben is told that it did, and not that Ada stopped; for Ada he is gone.
 What he did before is in her workspace and she goes on sharing, so "Try again" takes him back in by
 the same link, to all that both did.
+
+What Ben did as it broke may not have reached her: the page says how many of his changes did not, as
+far as his browser knows, and what each was. They wait on that page alone, nothing is stored in his
+browser. "Try again" under his name passes all of them on, in their order, and none twice. Where Ada
+went on meanwhile her workspace counts, and a card names each change that was not kept; it stays until
+he closes it. Under another name nothing is passed on, and a card says what was not. When Ada stopped
+sharing there is no way back: the page says so, and to make the changes again under a new link.
 
 Two browsers that find no direct way to each other work together all the same, through the
 site: everything is as with a direct way, and of what passes the site nothing can be read

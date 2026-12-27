@@ -68,6 +68,17 @@ describe('error cards', () => {
     expect(texts()).toEqual(['A part did not load.'])
   })
 
+  it('that stay go neither with time nor with a change of the diagram nor for others, only when they are closed', () => {
+    const close = showError('Not saved.', undefined, true)
+    vi.advanceTimersByTime(ERROR_STAYS * 10)
+    clearErrors()
+    expect(texts()).toEqual(['Not saved.'])
+    for (let i = 1; i <= 6; i++) showError(`Problem ${i}`)
+    expect(texts()).toEqual(['Not saved.', 'Problem 4', 'Problem 5', 'Problem 6'])
+    close()
+    expect(texts()).toEqual(['Problem 4', 'Problem 5', 'Problem 6'])
+  })
+
   it('show at most a few at a time: the oldest makes room', () => {
     for (let i = 1; i <= 6; i++) showError(`Problem ${i}`)
     expect(texts()).toEqual(['Problem 3', 'Problem 4', 'Problem 5', 'Problem 6'])

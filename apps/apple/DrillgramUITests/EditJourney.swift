@@ -18,6 +18,8 @@ import XCTest
   func line(_ said: String) -> XCUIElement { app.descendants(matching: .any)["line: \(said)"] }
   var nameField: XCUIElement { app.textFields["Name"] }
   var status: XCUIElement { app.staticTexts["change"] }
+  /// The bar's Undo, by its identifier: on the phone the sheet's "Undo in the sheet" is labelled "Undo" too.
+  var undo: XCUIElement { app.buttons.matching(identifier: "Undo").firstMatch }
 
   /// Delete in the bar, or in the inspector where its sheet lies over the bar (the phone).
   func pressDelete() {
@@ -126,7 +128,7 @@ import XCTest
     press("Undo")
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(saidLast(app, #"Undid: Edited "Customer""#), "said in the history's words (J125): \(lastSaid(app))")
-    XCTAssertFalse(app.buttons["Undo"].isEnabled, "the example's first change undone, nothing before it")
+    XCTAssertFalse(undo.isEnabled, "the example's first change undone, nothing before it")
     XCTAssertTrue(nameField.waitForValue(["Customer"]), "the inspector follows the history: \(String(describing: nameField.value))")
     press("Redo")
     XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
@@ -158,7 +160,7 @@ import XCTest
     XCTAssertTrue(app.staticTexts["Input validation error: Invalid arguments for tool edit_box: name: Too small: expected string to have >=1 characters"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(card("Customer").exists, "nothing changed")
     XCTAssertTrue(nameField.waitForValue(["Customer"]), "the field says the box's name again: \(String(describing: nameField.value))")
-    XCTAssertFalse(app.buttons["Undo"].isEnabled, "a refusal is no change")
+    XCTAssertFalse(undo.isEnabled, "a refusal is no change")
     keep("refused")
   }
 
@@ -169,7 +171,8 @@ import XCTest
     card("Shop API").tap()
     XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     // The description is a field of lines, a text view (#122).
-    let technology = app.textFields["Technology"], about = app.textViews["Description"]
+    // On the phone the inspector's sheet shows its first rows: the rest are scrolled into sight.
+    let technology = shown(app.textFields["Technology"]), about = shown(app.textViews["Description"])
     let had = (technology.value as? String, about.value as? String)
     retype(technology, "Go")
     XCTAssertTrue(waitFor(technology, value: "Go"))
@@ -192,7 +195,7 @@ import XCTest
     retype(nameField, "Customer ")
     XCTAssertTrue(saidLast(app, "Nothing changed."), lastSaid(app))
     XCTAssertTrue(waitFor(nameField, value: "Customer"), "the field says the box again")
-    XCTAssertFalse(app.buttons["Undo"].isEnabled)
+    XCTAssertFalse(undo.isEnabled)
   }
 
   /// The inspector shows the details the box's kind takes, as the core says (the web's form): a
@@ -203,7 +206,7 @@ import XCTest
     XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(app.textViews["Description"].exists)
     XCTAssertFalse(app.textFields["Technology"].exists, "a person takes no technology")
-    app.buttons["Kind"].tap()
+    shown(app.buttons["Kind"]).tap()
     app.buttons["Container"].tap()
     XCTAssertTrue(app.textFields["Technology"].waitForExistence(timeout: Journey.patience), "a container takes one")
     keep("a container's details")
@@ -216,7 +219,7 @@ import XCTest
     edit()
     card("Customer").tap()
     XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
-    app.buttons["Kind"].tap()
+    shown(app.buttons["Kind"]).tap()
     app.buttons["Software System"].tap()
     XCTAssertTrue(app.buttons["Kind"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(waitFor(app.buttons["Kind"], label: "Kind, Software System"))
@@ -285,7 +288,7 @@ import XCTest
     let label = app.textFields["Label"]
     XCTAssertTrue(label.waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(label.waitForValue(["Asks for help through"]), "Asks for help through: \(String(describing: label.value))")
-    XCTAssertTrue(app.staticTexts["From Customer to Support Desk"].exists, "its direction")
+    XCTAssertTrue(shown(app.staticTexts["From Customer to Support Desk"]).exists, "its direction")
     retype(label, "Calls")
     XCTAssertTrue(waitFor(label, value: "Calls"))
     retype(app.textFields["Technology"], "HTTPS")

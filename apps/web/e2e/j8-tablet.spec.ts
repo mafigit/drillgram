@@ -4,25 +4,34 @@ import { test, expect } from './fixtures.ts'
 // Touch gestures need a touch device: runs on the tablet project only.
 test.skip(({ hasTouch }) => !hasTouch, 'Touch journey runs on the tablet project only')
 
-test.fixme('J8 First System Context diagram with touch gestures', async ({ page, editor }) => {
+test('J8 First System Context diagram with touch gestures', async ({ page, editor, consoleErrors }) => {
   await editor.open()
 
-  await editor.tapToAdd('Person', 'Customer')
-  await editor.tapToAdd('Software System', 'Online Shop')
+  await expect(await editor.tapToAdd('Person', 'Customer')).toBeVisible()
+  const shop = await editor.tapToAdd('Software System', 'Online Shop')
+  await expect(shop).toBeVisible()
   await editor.dragToConnect('Customer', 'Online Shop')
-  await page.getByRole('textbox', { name: 'Relationship label' }).fill('Places orders in')
-  await page.keyboard.press('Enter')
+  const label = page.getByRole('textbox', { name: 'Relationship label' })
+  await expect(label).toBeFocused()
+  await label.fill('Places orders in')
+  await label.press('Enter')
+  // The line is there and its form gone, before two fingers go down where that stood.
+  await expect(editor.relationship('Places orders in')).toBeVisible()
+  await expect(label).toHaveCount(0)
 
-  const before = await editor.element('Online Shop').boundingBox()
+  // The page draws the zoom with its next frame, whenever that is.
+  const width = async () => (await shop.boundingBox())?.width ?? 0
+  const before = await width()
+  expect(before).toBeGreaterThan(0)
   await editor.pinch(2)
-  const after = await editor.element('Online Shop').boundingBox()
-  expect(after?.width).toBeGreaterThan(before?.width ?? Infinity)
+  await expect.poll(width).toBeGreaterThan(before * 1.5)
 
   await page.reload()
 
   await expect(editor.element('Customer')).toBeVisible()
-  await expect(editor.element('Online Shop')).toBeVisible()
+  await expect(shop).toBeVisible()
   await expect(editor.relationship('Places orders in')).toBeVisible()
+  expect(consoleErrors).toEqual([])
 })
 
 test('J8 A tap selects a card and offers what can be done with it; a double tap writes on it', async ({ page, editor, consoleErrors }) => {

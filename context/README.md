@@ -1870,8 +1870,8 @@ Project started 2026-11-03.
   viewer's `DiagramFile`): boxes nested by parent with kind, id, description, tags; relationships;
   views with their boxes and flows; tag groups; decisions. No positions. Agents: `export_diagram`
   as `markdown`. Not in it yet: the messages of sequence diagrams, comments.
-- Journeys J1 to J5, J7, J9 to J13, J15, J17 to J102, J104 to J117, J125 and J126 are real tests; J6 is
-  played by J62. J8, J14 and J16 are still `test.fixme`; J103 is unused (no catalogue entry, no test).
+- Journeys J1 to J5, J7 to J13, J15, J17 to J102, J104 to J117, J125 and J126 are real tests; J6 is
+  played by J62. J14 and J16 are still `test.fixme`; J103 is unused (no catalogue entry, no test).
 - Event sourcing (owner's call, 2026-11-22; begun 2026-11-26): the events are the truth and the
   workspace is what they add up to: the server keeps the log, the editor makes the workspace
   from it. Still to come for real multi-user behaviour (several people on one diagram): changes

@@ -1261,6 +1261,22 @@ describe('WorkspaceLog with a change that is large (J197)', () => {
     expect(problems).toEqual(['takenBack', 'takenBack'])
   })
 
+  it('has an answer in a refusal for size: that changes wait is over with it, and said anew when they wait again (J138)', async () => {
+    const { log, server, names, problems } = await large()
+    const away = new TypeError('Failed to fetch')
+    server.takes = 1500
+    for (const failures of [[away, away], [{ signInEnded: true }, away]]) {
+      server.failures = failures
+      log.dispatch(weighing(3000), AT)
+      await log.settled()
+    }
+    server.failures = [away]
+    log.dispatch(add('Shop'), AT)
+    await log.settled()
+    expect(problems).toEqual(['offline', 'online', 'takenBack', 'signInEnded', 'offline', 'online', 'takenBack', 'offline', 'online'])
+    expect(names()).toEqual(['Shop'])
+  })
+
   it('takes no small change back that is refused for its size: such a server is not well, and is asked again', async () => {
     const { log, server, names, problems, outbox } = await large()
     server.takes = 0

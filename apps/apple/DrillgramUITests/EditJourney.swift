@@ -104,7 +104,7 @@ import XCTest
     XCTAssertFalse(nameField.exists, "no inspector while reading")
     edit()
     XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience), "the inspector of the selected box")
-    XCTAssertEqual(nameField.value as? String, "Customer")
+    XCTAssertTrue(nameField.waitForValue(["Customer"]), "Customer: \(String(describing: nameField.value))")
     XCTAssertTrue(app.buttons["Delete"].isEnabled)
     keep("editing Customer")
     // "Lock" in the bar; on the phone under "More".
@@ -127,7 +127,7 @@ import XCTest
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(saidLast(app, #"Undid: Edited "Customer""#), "said in the history's words (J125): \(lastSaid(app))")
     XCTAssertFalse(app.buttons["Undo"].isEnabled, "the example's first change undone, nothing before it")
-    XCTAssertEqual(nameField.value as? String, "Customer", "the inspector follows the history")
+    XCTAssertTrue(nameField.waitForValue(["Customer"]), "the inspector follows the history: \(String(describing: nameField.value))")
     press("Redo")
     XCTAssertTrue(card("Reader").waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(saidLast(app, #"Redid: Edited "Customer""#), lastSaid(app))
@@ -157,7 +157,7 @@ import XCTest
     retype(nameField, "")
     XCTAssertTrue(app.staticTexts["Input validation error: Invalid arguments for tool edit_box: name: Too small: expected string to have >=1 characters"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(card("Customer").exists, "nothing changed")
-    XCTAssertEqual(nameField.value as? String, "Customer", "the field says the box's name again")
+    XCTAssertTrue(nameField.waitForValue(["Customer"]), "the field says the box's name again: \(String(describing: nameField.value))")
     XCTAssertFalse(app.buttons["Undo"].isEnabled, "a refusal is no change")
     keep("refused")
   }
@@ -284,7 +284,7 @@ import XCTest
     asks.tap()
     let label = app.textFields["Label"]
     XCTAssertTrue(label.waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(label.value as? String, "Asks for help through")
+    XCTAssertTrue(label.waitForValue(["Asks for help through"]), "Asks for help through: \(String(describing: label.value))")
     XCTAssertTrue(app.staticTexts["From Customer to Support Desk"].exists, "its direction")
     retype(label, "Calls")
     XCTAssertTrue(waitFor(label, value: "Calls"))

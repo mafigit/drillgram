@@ -18,6 +18,8 @@ import XCTest
   }
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+  /// The Filters field's prompt, its value while empty.
+  static let filtersPrompt = "@Safety and (as Safety).isMandatory"
   var filters: XCUIElement { app.textViews["Filters"].exists ? app.textViews["Filters"] : app.textFields["Filters"] }
 
   func testAViewsFiltersDecideItsBoxes() {
@@ -40,13 +42,12 @@ import XCTest
     XCTAssertTrue(card("seat").exists, "the critical one stays")
     keep("filtered")
     sysmlView()
-    XCTAssertEqual(filters.value as? String, "(as Hazard).critical", "its filter, to change")
+    XCTAssertTrue(filters.waitForValue(["(as Hazard).critical"]), "its filter, to change: \(String(describing: filters.value))")
     // The cursor at its end: a tap in the middle of the field puts it there.
     filters.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
     XCTAssertTrue(filters.waitForKeys())
     filters.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "(as Hazard).critical".count))
-    // An empty field's value is its prompt.
-    XCTAssertTrue(["", filters.placeholderValue ?? ""].contains(filters.value as? String ?? ""), "the filter taken off: \(String(describing: filters.value))")
+    XCTAssertTrue(filters.waitForValue(["", Self.filtersPrompt]), "the filter taken off: \(String(describing: filters.value))")
     app.buttons["Save the view"].tap()
     XCTAssertTrue(card("horn").waitForExistence(timeout: Journey.patience), "taken off, the horn comes back")
   }
@@ -71,8 +72,8 @@ import XCTest
     app.buttons["Save the view"].tap()
     XCTAssertTrue(app.navigationBars["SysML view"].waitForNonExistence(timeout: Journey.patience), "saved")
     sysmlView()
-    XCTAssertEqual(field("Doc").value as? String, "What can hurt.")
-    XCTAssertEqual(field("Aliases").value as? String, "Loud for Car::horn")
+    XCTAssertTrue(field("Doc").waitForValue(["What can hurt."]), "its doc: \(String(describing: field("Doc").value))")
+    XCTAssertTrue(field("Aliases").waitForValue(["Loud for Car::horn"]), "its aliases: \(String(describing: field("Aliases").value))")
     keep("doc and aliases")
   }
 

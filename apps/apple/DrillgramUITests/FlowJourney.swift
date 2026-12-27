@@ -48,8 +48,8 @@ import XCTest
     app.buttons["Play flow"].tap()
     XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, "Step 1 of 5. Reads the basket. Checkout to Basket")
-    XCTAssertEqual(card("Checkout").value as? String, "In step 1")
-    XCTAssertEqual(card("Basket").value as? String, "In step 1")
+    XCTAssertTrue(card("Checkout").waitForValue(["In step 1"]), "In step 1: \(String(describing: card("Checkout").value))")
+    XCTAssertTrue(card("Basket").waitForValue(["In step 1"]), "In step 1: \(String(describing: card("Basket").value))")
     XCTAssertNotEqual(card("Payments").value as? String, "In step 1")
     XCTAssertFalse(app.buttons["Previous step"].isEnabled)
     keep("step 1")
@@ -64,7 +64,8 @@ import XCTest
     app.buttons["Stop playing"].tap()
     XCTAssertTrue(status.waitForNonExistence(timeout: Journey.patience), "Stop ends the play")
     XCTAssertTrue(app.buttons["Play flow"].exists)
-    XCTAssertNotEqual(card("Checkout").value as? String, "In step 1")
+    let out = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.card("Checkout").value as? String != "In step 1" } }, object: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [out], timeout: Journey.patience), .completed, "out of the step: \(String(describing: card("Checkout").value))")
   }
 
   func testTheLastStepGoesNoFurtherAndStopEndsThePlay() {
@@ -98,8 +99,8 @@ import XCTest
     app.buttons["Next step"].tap()
     XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
     XCTAssertEqual(status.label, "Step 2 of 5. Loads the basket [RESP]. Basket to Basket Cache")
-    XCTAssertEqual(card("Basket").value as? String, "In step 2")
-    XCTAssertEqual(card("Basket Cache").value as? String, "In step 2")
+    XCTAssertTrue(card("Basket").waitForValue(["In step 2"]), "In step 2: \(String(describing: card("Basket").value))")
+    XCTAssertTrue(card("Basket Cache").waitForValue(["In step 2"]), "In step 2: \(String(describing: card("Basket Cache").value))")
     XCTAssertNotEqual(card("Payments").value as? String, "In step 2")
     keep("step 2, dark")
     let shot = Pixels(app.screenshot().image)

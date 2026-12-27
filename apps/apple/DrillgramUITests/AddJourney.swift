@@ -70,7 +70,7 @@ import XCTest
   func testABoxAddedIsSelectedItsNameReadyToType() {
     edit()
     add("Software System")
-    XCTAssertEqual(app.textFields["Name"].value as? String, "Software System", "in the inspector")
+    XCTAssertTrue(app.textFields["Name"].waitForValue(["Software System"]), "in the inspector: \(String(describing: app.textFields["Name"].value))")
     keep("added")
     // Its name selected: what is typed replaces it.
     XCTAssertTrue(app.textFields["Name"].waitForKeys(), "the name takes the keys")

@@ -41,7 +41,7 @@ import XCTest
     app.buttons["Edit step 3"].tap()
     let text = app.textFields["Step text"]
     XCTAssertTrue(text.waitForKeys(), "its text has the cursor")
-    XCTAssertEqual(text.value as? String, "Starts the payment", "the step's text, to change")
+    XCTAssertTrue(text.waitForValue(["Starts the payment"]), "the step's text, to change: \(String(describing: text.value))")
     XCTAssertEqual(app.textFields["Step technology"].value as? String, "HTTPS/JSON")
     text.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "the payment".count) + "paying\n")
     XCTAssertTrue(step("3. Starts paying [HTTPS/JSON]").waitForExistence(timeout: Journey.patience), "changed in place")
@@ -103,7 +103,7 @@ import XCTest
     XCTAssertTrue(app.navigationBars["Add step"].waitForExistence(timeout: Journey.patience), "Add step, its connection picked")
     let picked = app.buttons.matching(NSPredicate(format: "label == %@", "Checkout to Basket: Reads the basket from")).firstMatch
     XCTAssertTrue(picked.exists && picked.isSelected, "the connection drawn along")
-    XCTAssertEqual(app.switches["Reply: the other way"].value as? String, "1", "drawn the other way: a reply")
+    XCTAssertTrue(app.switches["Reply: the other way"].waitForValue(["1"]), "drawn the other way: a reply: \(String(describing: app.switches["Reply: the other way"].value))")
     let text = app.textFields["Step text"]
     XCTAssertTrue(text.waitForKeys(), "its text next")
     text.typeText("Has the basket")

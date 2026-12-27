@@ -280,7 +280,7 @@ import XCTest
     // A second press there: its form, with what was chosen.
     name.doubleTap()
     XCTAssertTrue(app.navigationBars["Edit the group"].waitForExistence(timeout: Journey.patience), "the frame's own form")
-    XCTAssertEqual(app.textFields["Title"].value as? String, "Front")
+    XCTAssertTrue(app.textFields["Title"].waitForValue(["Front"]), "Front: \(String(describing: app.textFields["Title"].value))")
     XCTAssertTrue(app.buttons["Style"].label.contains("VPC"))
     XCTAssertTrue(app.buttons["Frame colour: blue"].isSelected)
     XCTAssertEqual(shown(app.staticTexts["Opacity value"]).label, opacity, "kept as the slider said it")

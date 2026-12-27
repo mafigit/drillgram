@@ -46,7 +46,7 @@ import XCTest
     app.buttons["Edit message 1"].tap()
     XCTAssertTrue(app.navigationBars["Edit message 1"].waitForExistence(timeout: Journey.patience), "its form")
     let field = app.textFields["Message text"]
-    XCTAssertEqual(field.value as? String, "confirmed", "its text, to change")
+    XCTAssertTrue(field.waitForValue(["confirmed"]), "its text, to change: \(String(describing: field.value))")
     field.tap()
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "confirmed".count) + "refused")
     app.buttons["Save message"].tap()

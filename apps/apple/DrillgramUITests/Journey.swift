@@ -8,6 +8,15 @@ enum Journey {
 }
 
 extension XCUIElement {
+  /// Until this field's value is one of these, within the patience: XCUITest reads a value as it is
+  /// at that moment, and a slow Mac shows the keys typed, or a form's text, some time later. An empty
+  /// field's value is its prompt, given here by its words.
+  func waitForValue(_ values: [String]) -> Bool {
+    let element = self
+    let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { values.contains(element.value as? String ?? "") } }, object: nil)
+    return XCTWaiter().wait(for: [shown], timeout: Journey.patience) == .completed
+  }
+
   /// Until this field has the keys: typed into before that, XCUITest fails ("Neither element nor
   /// any descendant has keyboard focus"). A field of lines does not say so; it is left out.
   func waitForKeys() -> Bool {

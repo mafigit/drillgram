@@ -5,7 +5,7 @@ import { useErrors } from '../composables/useErrors'
 
 // What went wrong, on cards in the top right corner (App.vue places them): each says it in
 // words, goes by itself after a while and has a button to close it sooner; one with a way on
-// (`action`: "Try again") waits for it. `role="alert"` reads it out at once.
+// (`action`: "Try again") waits for it, and one that stays for its reader. `role="alert"` reads it out at once.
 const { errors, dismiss } = useErrors()
 </script>
 
@@ -20,7 +20,7 @@ const { errors, dismiss } = useErrors()
     >
       <CircleAlertIcon class="text-destructive mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <div class="flex min-w-0 flex-1 flex-col items-start gap-2">
-        <p class="leading-snug">{{ error.text }}</p>
+        <p class="max-h-60 w-full overflow-y-auto leading-snug whitespace-pre-line">{{ error.text }}</p>
         <Button v-if="error.action" variant="outline" size="sm" @click="error.action.press">{{ error.action.label }}</Button>
       </div>
       <Button variant="ghost" size="icon-xs" class="text-muted-foreground -mt-0.5 shrink-0" aria-label="Close" title="Close" @click="dismiss(error.id)">

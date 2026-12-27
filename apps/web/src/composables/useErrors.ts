@@ -9,6 +9,8 @@ export interface ErrorCard {
   text: string
   /** The way on, a button on the card: "Try again". */
   action?: ErrorAction
+  /** It is true until somebody says otherwise: neither time nor a change of the diagram takes it away. */
+  stays?: true
 }
 
 export interface ErrorAction {
@@ -34,21 +36,24 @@ export function dismissError(id: number): void {
 
 /**
  * Say that something went wrong. The same words are on one card only, which then stays longer. A
- * card with something to press does not go by itself. Gives what closes the card.
+ * card with something to press does not go by itself, and one that `stays` not with a change of the
+ * diagram either: it is closed by its reader, or by who said it. Gives what closes the card.
  */
-export function showError(text: string, action?: ErrorAction): () => void {
+export function showError(text: string, action?: ErrorAction, stays = false): () => void {
   const same = errors.value.find((card) => card.text === text)
-  const card: ErrorCard = { id: same?.id ?? next++, text, ...(action && { action }) }
+  const card: ErrorCard = { id: same?.id ?? next++, text, ...(action && { action }), ...(stays && { stays }) }
   errors.value = same ? errors.value.map((old) => (old === same ? card : old)) : [...errors.value, card]
   clearTimeout(timers.get(card.id))
-  if (!action) timers.set(card.id, setTimeout(() => dismissError(card.id), ERROR_STAYS))
-  for (const old of errors.value.slice(0, -MOST)) dismissError(old.id)
+  if (!action && !stays) timers.set(card.id, setTimeout(() => dismissError(card.id), ERROR_STAYS))
+  // One that stays makes room only for others that do.
+  const byAge = [...errors.value.filter((old) => !old.stays), ...errors.value.filter((old) => old.stays)]
+  for (const old of byAge.slice(0, Math.max(0, byAge.length - MOST))) dismissError(old.id)
   return () => dismissError(card.id)
 }
 
-/** Close every card: what they were about is no longer so. */
+/** Close the cards: what they were about is no longer so. One that stays is about something else. */
 export function clearErrors(): void {
-  for (const card of errors.value) dismissError(card.id)
+  for (const card of errors.value) if (!card.stays) dismissError(card.id)
 }
 
 export function useErrors() {

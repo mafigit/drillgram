@@ -372,7 +372,11 @@ server of its log for the others.
   `LogServer` is not `lib/api.ts` but the connection to the host (`GuestSession.server`): read
   and append go to the host's browser, which answers from its own log (`HostSession`) with the
   rules it has anyway (an append after an entry that is not the newest is refused). A guest
-  keeps nothing: no outbox, no database. Only the host can clear.
+  stores nothing: no database, and its outbox is the page's memory (`collab/unsent.ts`). When the
+  connection breaks, `SharedPage.vue` says which changes the host is not known to have; joined again
+  under the same name, the log takes them up as it does a reload's outbox, so what arrived is known
+  by its id and a log that has moved on wins. Each change that was not kept is named on a card.
+  Only the host can clear.
 - **Live.** After every append the host tells the others that the log moved (`moved`), and
   each takes what is new (`WorkspaceLog.pull`): the host's own editor too when a guest wrote.
   A change that is on its way when somebody else's lands is refused as between two browsers of

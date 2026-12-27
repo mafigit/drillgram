@@ -7,6 +7,7 @@ import type { LiveSharing } from '../collab/live'
 import type { MemberRole } from '../collab/mesh'
 import { hostSharing, joinSharing } from '../collab/sharing'
 import type { HostSharing, Sharing } from '../collab/sharing'
+import type { Unsent } from '../collab/unsent'
 import { api, ApiError, browserOnly } from '../lib/api'
 import type { SpaceRef, WorkspaceInfo } from '../lib/api'
 import type { Brought } from '../lib/localWorkspace'
@@ -186,6 +187,8 @@ async function openOwnStore(workspaceId: string, onProblem: (problem: Problem) =
  * Opens the workspace somebody else shares under a link, as their guest. Its log is the
  * host's: read and written through the connection to the host's browser, and nothing of it is
  * kept in this one. `key`: what the link has after its "#". `ended`: the session is over.
+ * `unsent`: what the page holds of a session before that broke, which goes on now, if it is the
+ * same person's; `dropped` is what was not theirs to pass on, in words.
  * Throws `JoinFailed`, and `CoreFailed`: where the core did not load, before anybody is joined.
  */
 export async function openSharedStore(
@@ -194,14 +197,16 @@ export async function openSharedStore(
   name: string,
   onProblem: (problem: Problem) => void,
   ended: (why: 'bye' | 'lost') => void,
-): Promise<WorkspaceStore & { sharing: Sharing; workspaceName: string }> {
+  unsent: Unsent,
+): Promise<WorkspaceStore & { sharing: Sharing; workspaceName: string; dropped: string[] }> {
   await coreThere()
   const sharing = await joinSharing(room, key, name, ended)
   try {
-    // What is not written yet waits nowhere: a guest who reloads joins again, and reads again.
-    const opened = await openLog(sharing.server, { load: () => undefined, save: () => {} }, onProblem)
+    const dropped = unsent.joined(name)
+    // What is not written yet waits on the page alone: a guest who reloads joins again, and reads again.
+    const opened = await openLog(unsent.server(sharing.server), unsent.outbox(), onProblem, undefined, (history, log) => unsent.shown(history, (from, to) => log.words(from, to)))
     sharing.onMoved(() => void opened.log.pull())
-    return { ...storeOf(opened, sharing), sharing, workspaceName: sharing.workspace }
+    return { ...storeOf(opened, sharing), sharing, workspaceName: sharing.workspace, dropped }
   } catch (failure) {
     sharing.stop()
     throw failure
@@ -217,19 +222,24 @@ function signedInName(): string | undefined {
 }
 
 /** Reads a log and keeps the editor's history of it up to date; on the core (#119). */
-async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: Problem) => void, who?: string): Promise<Opened> {
+async function openLog(server: LogServer, outbox: Outbox, onProblem: (problem: Problem) => void, who?: string, onShown?: (history: History, log: OpenLog) => void): Promise<Opened> {
   // Made before the log calls back, filled when it is open.
   const history = shallowRef<History>()
+  let open: OpenLog | undefined
   const deps: LogDeps<Problem> = {
     server,
     outbox,
     who,
-    onHistory: (next) => (history.value = next),
+    onHistory: (next) => {
+      history.value = next
+      if (open) onShown?.(next, open)
+    },
     onProblem,
     newId: () => crypto.randomUUID(),
     wait: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
   }
   const log = await openCoreLog(deps)
+  open = log
   history.value = log.history
   return { log, history: history as ShallowRef<History> }
 }

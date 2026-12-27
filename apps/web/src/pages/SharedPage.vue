@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
 import { keepName, keptName } from '../collab/name'
 import { JoinFailed } from '../collab/sharing'
+import { Unsent } from '../collab/unsent'
 import { useCoreCard } from '../composables/useCoreCard'
 import { showError } from '../composables/useErrors'
 import { openSharedStore } from '../composables/useWorkspaceStore'
@@ -36,10 +37,10 @@ const WHY: Record<Why, { title: string; text: string }> = {
     text: 'Your browser and theirs could not connect to each other. Some networks do not let two browsers talk directly.',
   },
   unreachable: { title: 'The meeting point does not answer', text: 'Browsers find each other through this site. Check the connection, then try again.' },
-  bye: { title: 'This session is over', text: 'The one who shared the workspace stopped sharing it. It is still theirs, with everything you did together.' },
+  bye: { title: 'This session is over', text: 'The one who shared the workspace stopped sharing it. It is still theirs, with everything that reached them.' },
   lost: {
     title: 'This session is over',
-    text: 'The connection to the one who shares is gone: they closed the workspace, or a network dropped out. What was done until then is in their browser.',
+    text: 'The connection to the one who shares is gone: they closed the workspace, or a network dropped out. What had reached them by then is in their browser.',
   },
 }
 
@@ -48,6 +49,14 @@ const store = shallowRef<WorkspaceStore>()
 const joining = ref(false)
 /** Why there is no session, when one was asked for. */
 const why = ref<Why>()
+/** What this guest did that the one who shares is not known to have: held here, and nowhere else. */
+const unsent = new Unsent()
+/** The same in words, for a page without a session. `by`: who did it; `ended`: the one who shares stopped, and no way leads back. */
+const notReached = shallowRef<{ changes: string[]; by: string; ended: boolean }>()
+const one = computed(() => notReached.value?.changes.length === 1)
+/** What was not kept, on a card that waits until it was read: the next change does not take it away. */
+const listed = (said: string, changes: string[]) => showError([said, ...changes.map((change) => `• ${change}`)].join('\n'), undefined, true)
+const ofYours = (changes: string[]) => `${changes.length} of your changes ${changes.length === 1 ? 'was' : 'were'}`
 /** The core every workspace opens on did not load, and nobody was joined; or it cannot read this one, or broke. */
 const { missing: coreMissing, isMissing: isCoreMissing, isOfCore, anew: forgetCard, tryAgain: tryCoreAgain } = useCoreCard(() => void join(), () => {
   leave()
@@ -59,14 +68,23 @@ const stopped = computed(() => (coreMissing.value instanceof CoreNotLoaded ? und
 
 function said(problem: Problem) {
   if (isOfCore(problem)) return
-  if (problem === 'conflict') showError('Somebody else changed the workspace at the same moment. It is shown as it is now; your last change was not kept.')
-  else if (problem === 'tooLarge') showError(TOO_LARGE)
-  else if (problem === 'readOnly') showError('Only the one who shares the workspace can do that. Your change was taken back.')
+  // Not made at all: nothing that waits went with it.
+  if (problem === 'tooLarge') {
+    showError(TOO_LARGE)
+    return
+  }
+  const lost = unsent.lost()
+  // None: the log has them all, only the answer was lost.
+  if (lost.length === 0) return
+  if (problem === 'conflict') listed(`Somebody else changed the workspace meanwhile. It is shown as it is now; ${ofYours(lost)} not kept:`, lost)
+  else if (problem === 'readOnly') listed(`Only the one who shares the workspace can do that. ${ofYours(lost)} taken back:`, lost)
 }
 
 function ended(reason: 'bye' | 'lost') {
   store.value = undefined
   why.value = reason
+  const changes = unsent.changes()
+  notReached.value = changes.length > 0 ? { changes, by: unsent.by!, ended: reason === 'bye' } : undefined
 }
 
 async function join() {
@@ -75,11 +93,14 @@ async function join() {
   forgetCard()
   try {
     // After the "#" of the link: the key of the session, which this browser tells no server.
-    const ready = await openSharedStore(props.room, route.hash.slice(1), keepName(name.value), said, ended)
+    const ready = await openSharedStore(props.room, route.hash.slice(1), keepName(name.value), said, ended, unsent)
     // Or its log is over already, before the editor was here to show it.
     if (left || coreMissing.value) return ready.sharing.stop()
     store.value = ready
     why.value = undefined
+    const by = notReached.value?.by
+    notReached.value = undefined
+    if (ready.dropped.length > 0) listed(`${ready.dropped.length} ${ready.dropped.length === 1 ? 'change' : 'changes'} ${by} made ${ready.dropped.length === 1 ? 'was' : 'were'} not passed on, as somebody else joined:`, ready.dropped)
   } catch (failure) {
     if (!left && !isCoreMissing(failure)) why.value = failure instanceof JoinFailed ? failure.why : 'unreachable'
   } finally {
@@ -114,6 +135,18 @@ useEventListener(window, 'pagehide', leave)
         <template v-else-if="why">
           <h2 class="text-lg font-semibold tracking-tight">{{ WHY[why].title }}</h2>
           <p role="status" class="text-muted-foreground text-sm leading-snug">{{ WHY[why].text }}</p>
+          <div v-if="notReached" class="flex flex-col gap-2 text-sm leading-snug">
+            <p>
+              As far as this browser knows, {{ notReached.changes.length }} of your changes did not reach them.
+              <template v-if="notReached.ended">This link does not lead back to them. Ask for a new link and make {{ one ? 'it' : 'them' }} again there:</template>
+              <template v-else>
+                {{ one ? 'It waits' : 'They wait' }} here only while this page is open: "Try again" as {{ notReached.by }} passes {{ one ? 'it' : 'them' }} on. If they do not come back, make {{ one ? 'it' : 'them' }} again in a new session:
+              </template>
+            </p>
+            <ul aria-label="Changes that did not reach them" class="text-muted-foreground max-h-48 list-disc overflow-y-auto pl-5">
+              <li v-for="(change, at) in notReached.changes" :key="at">{{ change }}</li>
+            </ul>
+          </div>
         </template>
         <template v-else>
           <h2 class="text-lg font-semibold tracking-tight">Join a shared workspace</h2>

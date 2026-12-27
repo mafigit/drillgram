@@ -1673,6 +1673,8 @@ Project started 2026-11-03.
   instead, which passes on what they encrypted with a key that only the link has, after its
   "#" (`src/collab/relay.ts`): free, where TURN needs a payment method. How it is built:
   `architecture.md` ("Working together"). The session lasts while the one who shares has the workspace open.
+  What a guest did as the connection broke waits on their page, and "Try again" passes it on; what
+  could not be kept is named.
   Not yet: two changes at the same moment (the later one is not kept), undo of one's own
   changes only, a session that outlives the tab of who shares (or, with a server, a restart
   of it: its rooms are in its memory).

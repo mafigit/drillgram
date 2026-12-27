@@ -133,6 +133,7 @@ for (const course of COURSES) {
 }
 describe("the web app's own specs of the courses, on the core", async () => {
   await import('../../../../apps/web/src/tutorials/__tests__/fixture.spec')
+  await import('../../../../apps/web/src/tutorials/__tests__/c4EveryModule.spec')
   await import('../../../../apps/web/src/tutorials/__tests__/c4Modules0to4.spec')
   await import('../../../../apps/web/src/tutorials/__tests__/c4Modules5to9.spec')
   await import('../../../../apps/web/src/tutorials/__tests__/c4Modules10to13.spec')

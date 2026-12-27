@@ -65,7 +65,9 @@ A module's checks must fail at the start of its step whatever the modules before
 so they ask for what is new in it, never for what an earlier module may have built already. Each
 module's spec plays it from the model `parts.ts` gives the modules before it, too
 (`__tests__/c4Modules5to9.spec.ts`), so a module holds together before the ones in front of it are
-written.
+written. What holds for every module of the C4 course, how many steps, a text for each, nothing drawn on
+another, is one loop over all of them (`__tests__/c4EveryModule.spec.ts`): a new module is in it by
+itself, and an exception is named there.
 - A module's `.ts` takes each step's text from its `.md` (`import markdown from './m10.md?raw'` and `stepTexts` of `c4/lesson.ts`), so the prose is in one place. Hints, quizzes and what to remember stay in the `.ts`.
 - A check of the key reads the key of the open view; the integrity test hands it the one the workspace says (`tutorialKey`, `keyOf`). A check of a setting of the browser reads `nav`: the colour-vision preview is `nav.preview` (module 13), which "Do it for me" can set; the lesson turns a preview it set off
 again when it goes to another step, so the rest of the course is not grey.

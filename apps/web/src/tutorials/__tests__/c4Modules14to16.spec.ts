@@ -4,14 +4,12 @@ import { ROOT_VIEW_ID, applyEvent, composeDrift, emptyWorkspace, gradeQuiz, open
 import type { CheckStatus, DoStep, FixStep, Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { stepProblems } from '@drillgram/model/tutorial-integrity'
 import { tutorialKey } from '../../export/viewKey'
-import { SHOW_ME_ANCHORS } from '../anchors'
 import { OWNER, boxId, inside } from '../c4/bikeShare'
 import { DEVELOPMENT_COMPOSE } from '../c4/compose'
 import { MODEL_BY_MODULE, modelBefore } from '../c4/parts'
 import { c4Tutorial } from '../c4/course'
 import { SCOOTER_CONTENT_FAULTS, SCOOTER_FAULTS, START } from '../c4/seeds'
 import { layoutProblems } from './arranged'
-import { lintCourse } from './textLint'
 
 // The C4 course's modules 14 to 16 (Tutorial 10/11): working at scale, the review of Scooter
 // Share and the learner's own system. The integrity test (c4Course.spec.ts) proves that each
@@ -320,18 +318,6 @@ describe('module 16, your turn', () => {
   })
 })
 
-describe('the text of modules 14 to 16', () => {
-  it('keeps to the text rules, and each module says what to remember in 3 to 5 lines', () => {
-    const mine = { ...c4Tutorial, modules: c4Tutorial.modules.slice(14) }
-    expect(lintCourse('c4', mine, { anchors: new Set(SHOW_ME_ANCHORS) })).toEqual([])
-    for (const module of mine.modules) {
-      const lines = (module.remember ?? '').split('\n').filter((line) => line.trim() !== '')
-      expect(lines.length, module.id).toBeGreaterThanOrEqual(3)
-      expect(lines.length, module.id).toBeLessThanOrEqual(5)
-    }
-  })
-})
-
 /** Every view as it is opened, brought up to date. */
 function openViews(ws: Workspace): Workspace {
   return ws.views.reduce((made, view) => openView(made, view.id), ws)
@@ -355,14 +341,3 @@ describe('modules 14 to 16 after the model of modules 0 to 13', () => {
   }
 })
 
-describe('modules 14 to 16 as the course plays them', () => {
-  for (const one of walked.filter((step) => step.module >= 14)) {
-    it(`module ${one.module}, step "${one.step.id}" begins drawn with no card on another`, () => {
-      expect(layoutProblems(one.before)).toEqual([])
-    })
-  }
-  it('ends the review and the learner’s own system drawn with no card on another', () => {
-    expect(layoutProblems(after('review-content'))).toEqual([])
-    expect(layoutProblems(after('own-containers'))).toEqual([])
-  })
-})

@@ -1,16 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { applyEvent, deriveCheckpoints, emptyWorkspace, runChecks, walkCourse } from '@drillgram/model'
-import type { Check, Module, Solution, StateCheck, Step, Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Check, Module, StateCheck, Step, Tutorial, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { stepProblems } from '@drillgram/model/tutorial-integrity'
-import { SHOW_ME_ANCHORS } from '../anchors'
 import { UNLOCK_FLOW, boxId, flowOf, inside, lineId } from '../c4/bikeShare'
 import type { BoxKey } from '../c4/bikeShare'
 import { c4Tutorial } from '../c4/course'
 import { code, components, containers, fleetContainers, nesting, systemContext, unlockFlow } from '../c4/parts'
 import { START, fleetFeaturesSeed, pollingSeed } from '../c4/seeds'
 import { layoutProblems } from './arranged'
-import { lintCourse } from './textLint'
 
 // Modules 5 to 9 of the C4 course (Tutorial 8/11): containers, the same-process test, components,
 // code and one feature at runtime. The course's integrity test (c4Course.spec.ts) plays them after
@@ -18,19 +16,9 @@ import { lintCourse } from './textLint'
 // 4 build, and checks what each of them must leave behind for the modules after it.
 
 const MINE = [5, 6, 7, 8, 9] as const
-const files = import.meta.glob<string>('../c4/modules/*.md', { query: '?raw', import: 'default', eager: true })
 const moduleOf = (m: number): Module => c4Tutorial.modules[m]!
 /** The course played step by step, once: a walk of all its modules takes over a second. */
 const COURSE = walkCourse(c4Tutorial)
-const mdOf = (m: number) => files[`../c4/modules/m0${m}.md`]
-
-/** The `##` sections of a module's Markdown: the id each is headed by, and its text. */
-function sections(markdown: string): [string, string][] {
-  const parts = markdown.split(/^## +(.*)$/m)
-  const found: [string, string][] = []
-  for (let i = 1; i < parts.length; i += 2) found.push([parts[i]!.trim(), (parts[i + 1] ?? '').trim()])
-  return found
-}
 
 const checkpoints = deriveCheckpoints(c4Tutorial)
 /** The workspace after module `m`, as the course makes it. */
@@ -44,39 +32,6 @@ const checkOf = (stepId: string, checkId: string): Check | undefined => {
   return step && (step.kind === 'do' || step.kind === 'fix') ? step.checks.find((check) => check.id === checkId) : undefined
 }
 const stateTest = (check: Check | undefined) => (ws: Workspace) => (check as StateCheck).test(ws, { view: 'root' }, [])
-const played = (ws: Workspace, solve: Solution) => solve(ws).reduce(applyEvent, ws)
-
-describe('modules 5 to 9 of the C4 course', () => {
-  for (const m of MINE) {
-    describe(`module ${m} "${moduleOf(m).title}"`, () => {
-      it('has 5 to 10 steps and a card of 3 to 5 lines to remember', () => {
-        expect(stepsOf(m).length).toBeGreaterThanOrEqual(5)
-        expect(stepsOf(m).length).toBeLessThanOrEqual(10)
-        const lines = (moduleOf(m).remember ?? '').split('\n').filter((line) => line.trim() !== '')
-        expect(lines.length).toBeGreaterThanOrEqual(3)
-        expect(lines.length).toBeLessThanOrEqual(5)
-      })
-
-      it('takes the text of each step from its section of the Markdown, in order', () => {
-        const markdown = mdOf(m)
-        expect(markdown, `m0${m}.md`).toBeDefined()
-        const found = sections(markdown ?? '')
-        expect(found.map(([id]) => id)).toEqual(stepsOf(m).map((step) => step.id))
-        for (const [id, text] of found) expect(stepsOf(m).find((step) => step.id === id)?.text, id).toBe(text)
-      })
-
-      it('has steps to do or fix, and quizzes', () => {
-        expect(stepsOf(m).some((step) => step.kind === 'do' || step.kind === 'fix')).toBe(true)
-        expect(stepsOf(m).some((step) => step.kind === 'quiz')).toBe(true)
-      })
-    })
-  }
-
-  it('keeps to the text rules in steps, hints, quizzes and what to remember', () => {
-    const mine: Tutorial = { ...c4Tutorial, modules: MINE.map(moduleOf) }
-    expect(lintCourse('c4', mine, { anchors: new Set(SHOW_ME_ANCHORS) })).toEqual([])
-  })
-})
 
 describe('module 5, containers', () => {
   it('fixes the locks that ask the Ride API every two seconds, from its seed: they talk to the Lock Gateway alone', () => {
@@ -215,25 +170,6 @@ describe('modules 5 to 9 after the model of modules 0 to 4', () => {
   }
 })
 
-describe('modules 5 to 9 as the course plays them', () => {
-  for (const walked of COURSE.filter((one) => (MINE as readonly number[]).includes(one.module))) {
-    it(`module ${walked.module}, step "${walked.step.id}" begins drawn with no card on another`, () => {
-      expect(layoutProblems(walked.before)).toEqual([])
-    })
-  }
-  it('ends module 9 drawn with no card on another', () => {
-    expect(layoutProblems(after(9))).toEqual([])
-  })
-
-  it('makes each seed of a fix step from scratch too, drawn with no card on another', () => {
-    for (const step of MINE.flatMap(stepsOf)) {
-      if (step.kind !== 'fix') continue
-      const ws = played(START.reduce(applyEvent, emptyWorkspace()), step.seed)
-      expect(layoutProblems(ws), step.id).toEqual([])
-    }
-  })
-})
-
 describe('module 5 as the course plays it', () => {
   const walked = (id: string) => COURSE.find((one) => one.step.id === id)!
 
@@ -275,14 +211,6 @@ function textsOf(m: number): string[] {
 }
 
 const lineAt = (ws: Workspace, key: Parameters<typeof lineId>[1]) => ws.model.connections.find((c) => c.id === lineId(ws, key))!
-
-describe('modules 5 to 9 name other modules by their title', () => {
-  for (const m of MINE) {
-    it(`module ${m} names no module by its number`, () => {
-      for (const text of textsOf(m)) expect(text).not.toMatch(/\bmodules? \d/i)
-    })
-  }
-})
 
 describe('module 5, the learner\'s findings', () => {
   it('flags a second Rider App drawn beside the one the sketch made', () => {

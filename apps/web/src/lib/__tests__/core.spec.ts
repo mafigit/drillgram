@@ -216,6 +216,8 @@ describe("the model's reducer", () => {
       'export/viewKey.ts',
       'lib/modelBeside.ts',
       'lib/tried.ts',
+      // A part of the reference of the log, as the next: no page loads them.
+      'lib/withoutChange.ts',
       'lib/workspaceLog.ts',
       'session/memoryStore.ts',
       'tutorials',

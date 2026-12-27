@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ROOT_VIEW_ID } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
-import { api } from '../../lib/api'
+import { ApiError, api } from '../../lib/api'
+import { HOLDS_TOO_LARGE } from '../../lib/largeChange'
 import { withLog } from '../useWorkspaces'
 
 // `withLog` is exported for the tutorials (Tutorial 1/11): a course opens in a workspace of its
@@ -40,5 +41,16 @@ describe('withLog', () => {
     const removed = vi.spyOn(api, 'delete').mockResolvedValue(undefined as never)
     await expect(withLog('C4 course', [entry('a', 'Ride Platform')])).rejects.toThrow('refused')
     expect(removed).toHaveBeenCalledWith('/workspaces/w2')
+  })
+
+  it('says of a log that holds more than the server takes at once what is wrong with it (J197)', async () => {
+    vi.spyOn(api, 'post').mockImplementation(async (path: string) => {
+      if (path === '/workspaces') return { id: 'w3', name: 'Plan', role: 'owner' } as never
+      // As a proxy in front says it: in no words of ours.
+      throw new ApiError(413, 'The server answered with 413.')
+    })
+    const removed = vi.spyOn(api, 'delete').mockResolvedValue(undefined as never)
+    await expect(withLog('Plan', [entry('a', 'Drawing')])).rejects.toMatchObject({ status: 413, message: HOLDS_TOO_LARGE })
+    expect(removed).toHaveBeenCalledWith('/workspaces/w3')
   })
 })

@@ -5,6 +5,7 @@ import { ROOT_VIEW_ID } from '@drillgram/model'
 import type { History, LogEntry, WorkspaceEvent } from '@drillgram/model'
 import type * as Core from '../core'
 import type * as Log from '../coreLog'
+import { LARGEST_CHANGE, TOO_LARGE, weightOf } from '../largeChange'
 import type { LogDeps, Problem, ServerEntry } from '../workspaceLog'
 
 // The log of the open workspace on the core in Rust (lib/coreLog.ts): what the app adds to the
@@ -213,6 +214,23 @@ describe('what the core cannot do', () => {
     expect(() => log.dispatchSaved(STRANGE, AT, 'agent')).toThrow(coreLog.CHANGE_REFUSED)
     expect(problems).toEqual([])
     expect(await log.dispatchSaved(add('Shop'), AT)).toBe(true)
+  })
+
+  it('a change that is too large is not made: said on a card to who edits, and to an agent or a dialog as the error of what it asked (J197)', async () => {
+    const { deps, entries, problems } = page()
+    const log = await coreLog.openCoreLog(deps)
+    // The app's own limit, to the byte, in letters of one and of two.
+    const weighing = (weight: number): WorkspaceEvent => add('é' + 'x'.repeat(weight - weightOf(add('é'))))
+    expect(weightOf(weighing(LARGEST_CHANGE + 1))).toBe(16_000_001)
+    const before = log.history
+    expect(() => log.dispatchSaved(weighing(LARGEST_CHANGE + 1), AT, 'agent')).toThrow(TOO_LARGE)
+    expect(problems).toEqual([])
+    log.dispatch(weighing(LARGEST_CHANGE + 1), AT)
+    expect(problems).toEqual(['tooLarge'])
+    expect(log.history).toBe(before)
+    expect(await log.dispatchSaved(weighing(LARGEST_CHANGE), AT, 'agent')).toBe(true)
+    expect(entries).toHaveLength(1)
+    expect(problems).toEqual(['tooLarge'])
   })
 
   it('a change that is only tried is not made: what it would do is said, and one it refuses is left to be refused when it is made', async () => {

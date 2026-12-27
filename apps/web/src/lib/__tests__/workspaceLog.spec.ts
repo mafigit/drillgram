@@ -8,6 +8,9 @@ import type { LogDeps, LogServer, Problem, ServerEntry } from '../workspaceLog'
 const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
 const AT = '2026-01-01T09:00:00.000Z'
 
+/** What something weighs as it is sent. */
+const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value), 'utf8')
+
 /** A server's log of one workspace, in memory, that can be made slow, deaf or busy with somebody else. */
 class FakeServer implements LogServer {
   entries: ServerEntry[] = []
@@ -19,6 +22,8 @@ class FakeServer implements LogServer {
   gate: Promise<void> | undefined
   /** Appends reach the log, but their answers get lost. */
   loseAnswers = false
+  /** The most an append may weigh, in bytes: a heavier one is refused, by the server or a proxy in front (J197). */
+  takes = Infinity
   /** What happens right after an append reached the log, before it is answered. */
   afterAppend: (() => void) | undefined
 
@@ -33,6 +38,7 @@ class FakeServer implements LogServer {
     if (this.gate) await this.gate
     const failure = this.failures.shift()
     if (failure !== undefined) throw failure
+    if (bytes({ after, entries }) > this.takes) throw { status: 413 }
     let rest = entries
     if (after !== this.head) {
       // Sent again, and the log holds the first of them right after `after`: those taken, the
@@ -69,7 +75,7 @@ class FakeOutbox {
   }
 }
 
-async function open(server = new FakeServer(), outbox = new FakeOutbox(), who?: string) {
+async function open(server = new FakeServer(), outbox = new FakeOutbox(), who?: string, more: Partial<LogDeps> = {}) {
   const problems: Problem[] = []
   let made = 0
   const log = await WorkspaceLog.open({
@@ -80,6 +86,7 @@ async function open(server = new FakeServer(), outbox = new FakeOutbox(), who?: 
     onProblem: (problem) => problems.push(problem),
     newId: () => `local-${++made}`,
     wait: async () => {},
+    ...more,
   })
   const names = () => log.history.states[log.history.cursor]!.model.objects.map((o) => o.name)
   return { log, server, outbox, problems, names }
@@ -1098,5 +1105,226 @@ describe('WorkspaceLog when a request fails or an answer comes late (#121)', () 
     await server.fail('read')
     await server.answer('read')
     expect(names()).toEqual(['Bank'])
+  })
+})
+
+// Held to less than the app is, so that no test has to move megabytes about (largeChange.ts). What
+// stays when a change is taken back is withoutChange.spec.ts's.
+describe('WorkspaceLog with a change that is large (J197)', () => {
+  const LIMITS = { largest: 4000, least: 500 }
+  /** A change that weighs so much, of letters of two bytes each: half as many letters. */
+  const weighing = (weight: number, name = 'L'): WorkspaceEvent => {
+    const rest = weight - bytes(add(name))
+    return add(name + ' '.repeat(rest % 2) + 'é'.repeat(Math.floor(rest / 2)))
+  }
+  const short = (names: string[]) => names.map((name) => name.replace(/[ é]+$/, ''))
+  const large = (server = new FakeServer(), outbox = new FakeOutbox(), more: Partial<LogDeps> = {}) => open(server, outbox, undefined, { limits: LIMITS, wait: () => new Promise((resolve) => setTimeout(resolve)), ...more })
+  const rename = (object: string, name: string): WorkspaceEvent => ({ type: 'objectRenamed', object, name })
+  const idOf = (log: { history: { states: readonly { model: { objects: { id: string; name: string }[] } }[]; cursor: number } }, name: string) => log.history.states[log.history.cursor]!.model.objects.find((o) => o.name.startsWith(name))!.id
+
+  it('makes none that weighs more than one may, in bytes as sent, says so, and goes on', async () => {
+    const { log, server, names, problems, outbox } = await large()
+    const before = log.history
+    log.dispatch(weighing(4001), AT)
+    expect(log.history).toBe(before)
+    expect(problems).toEqual(['tooLarge'])
+    expect(outbox.kept).toBeUndefined()
+    expect(await log.dispatchSaved(weighing(4001), AT)).toBe(false)
+    expect(server.appends).toEqual([])
+    // As large as one may be, and one after it.
+    log.dispatch(weighing(4000), AT)
+    log.dispatch(add('Shop'), AT)
+    await log.settled()
+    expect(problems).toEqual(['tooLarge', 'tooLarge'])
+    expect(short(names())).toEqual(['L', 'Shop'])
+    expect(server.entries).toHaveLength(2)
+  })
+
+  it('says nothing of one that would change nothing', async () => {
+    const { log, problems } = await large()
+    log.dispatch(rename('nowhere', 'é'.repeat(4000)), AT)
+    expect(problems).toEqual([])
+  })
+
+  it('opens a log that holds a larger one, which is shown, changed, undone and made again as any', async () => {
+    const server = new FakeServer()
+    server.write([{ id: 'old', type: 'change', at: AT, event: weighing(9000) }])
+    const { log, names, problems } = await large(server)
+    expect(short(names())).toEqual(['L'])
+    log.dispatch(rename(idOf(log, 'L'), 'Drawing'), AT)
+    expect(names()).toEqual(['Drawing'])
+    log.goTo(0)
+    expect(names()).toEqual([])
+    log.goTo(2)
+    await log.settled()
+    expect(names()).toEqual(['Drawing'])
+    expect((await large(server)).names()).toEqual(['Drawing'])
+    expect(problems).toEqual([])
+  })
+
+  it('brings a workspace that holds a larger one, which was made before', async () => {
+    const { log, server, names, problems } = await large()
+    log.bring(record(startHistory(emptyWorkspace()), weighing(9000), AT))
+    await log.settled()
+    expect(short(names())).toEqual(['L'])
+    expect(server.entries).toHaveLength(1)
+    expect(problems).toEqual([])
+  })
+
+  it('sends no more at once than weighs as much as one change may, in order', async () => {
+    const { log, server } = await large()
+    server.gate = new Promise((resolve) => setTimeout(resolve, 5))
+    const sent = Array.from({ length: 12 }, (_, n) => weighing(n % 5 === 4 ? 3900 : 900, `N${n} `))
+    for (const event of sent) log.dispatch(event, AT)
+    await log.settled()
+    expect(server.entries.map(({ entry }) => (entry as { event: WorkspaceEvent }).event)).toEqual(sent)
+    for (const { entries } of server.appends) if (entries.length > 1) expect(entries.reduce((sum, entry) => sum + bytes(entry), 0)).toBeLessThanOrEqual(LIMITS.largest)
+    // And no less than fits: seven requests for what weighs 25 kB.
+    expect(server.appends.length).toBeLessThanOrEqual(8)
+  })
+
+  it('sends in smaller pieces what was refused together, and says no word', async () => {
+    const { log, server, problems } = await large()
+    server.takes = 1500
+    server.gate = new Promise((resolve) => setTimeout(resolve, 5))
+    const sent = Array.from({ length: 9 }, (_, n) => weighing(700, `N${n} `))
+    for (const event of sent) log.dispatch(event, AT)
+    await log.settled()
+    expect(server.entries.map(({ entry }) => (entry as { event: WorkspaceEvent }).event)).toEqual(sent)
+    expect(problems).toEqual([])
+    // What was found to be too much is not tried again and again.
+    const pieces = server.appends.length
+    server.gate = undefined
+    for (let n = 0; n < 6; n++) log.dispatch(weighing(700, `M${n} `), AT)
+    await log.settled()
+    expect(server.appends.slice(pieces).every(({ entries }) => bytes(entries) <= server.takes)).toBe(true)
+  })
+
+  it('takes one back that is refused alone, keeps what was done after it, and says so', async () => {
+    const { log, server, names, problems, outbox } = await large()
+    server.takes = 1500
+    server.gate = new Promise((resolve) => setTimeout(resolve, 5))
+    log.dispatch(add('Shop'), AT)
+    const refused = log.dispatchSaved(weighing(3000), AT)
+    const kept = log.dispatchSaved(add('Bank'), AT)
+    log.goTo(2)
+    log.goTo(3)
+    await log.settled()
+    expect(await refused).toBe(false)
+    expect(await kept).toBe(true)
+    expect(names()).toEqual(['Shop', 'Bank'])
+    expect(problems).toEqual(['takenBack'])
+    expect(outbox.kept).toBeUndefined()
+    expect((await large(server)).names()).toEqual(['Shop', 'Bank'])
+    // It is no step to undo either.
+    log.goTo(log.history.cursor - 1)
+    expect(names()).toEqual(['Shop'])
+  })
+
+  it('says so when some of what was done after it needed it, and went too', async () => {
+    const { log, server, names, problems } = await large()
+    server.takes = 1500
+    server.gate = new Promise((resolve) => setTimeout(resolve, 5))
+    log.dispatch(weighing(3000), AT)
+    const more = log.dispatchSaved(rename(idOf(log, 'L'), 'Drawing'), AT)
+    log.dispatch(add('Bank'), AT)
+    await log.settled()
+    expect(await more).toBe(false)
+    expect(names()).toEqual(['Bank'])
+    expect(problems).toEqual(['takenBackWithMore'])
+  })
+
+  it('takes each back that is refused, one after the other, and no other', async () => {
+    const { log, server, names, problems } = await large()
+    server.takes = 1500
+    server.gate = new Promise((resolve) => setTimeout(resolve, 5))
+    for (const event of [weighing(3000, 'one'), add('Shop'), weighing(2000, 'two'), add('Bank')]) log.dispatch(event, AT)
+    await log.settled()
+    expect(names()).toEqual(['Shop', 'Bank'])
+    expect(problems).toEqual(['takenBack', 'takenBack'])
+  })
+
+  it('takes no small change back that is refused for its size: such a server is not well, and is asked again', async () => {
+    const { log, server, names, problems, outbox } = await large()
+    server.takes = 0
+    log.dispatch(add('Shop'), AT)
+    log.dispatch(add('Bank'), AT)
+    const settled = log.settled()
+    await expect.poll(() => server.appends.length).toBeGreaterThan(3)
+    expect(names()).toEqual(['Shop', 'Bank'])
+    expect(problems).toEqual(['offline'])
+    expect(outbox.kept?.entries).toHaveLength(2)
+    server.takes = Infinity
+    await settled
+    expect(server.entries).toHaveLength(2)
+    expect(problems).toEqual(['offline', 'online'])
+  })
+
+  it('never takes more back than the large ones from a server that refuses everything', async () => {
+    const { log, server, names, problems } = await large()
+    server.takes = 0
+    log.dispatch(weighing(3000), AT)
+    log.dispatch(add('Shop'), AT)
+    await expect.poll(() => problems.length).toBe(2)
+    expect(problems).toEqual(['takenBack', 'offline'])
+    expect(names()).toEqual(['Shop'])
+    server.takes = Infinity
+    await log.settled()
+    expect(server.entries).toHaveLength(1)
+  })
+
+  it('writes what waited since a release that waited for the server for ever, where the server takes it now', async () => {
+    // As the release before left it: a change the server did not take, and all that was done since.
+    const outbox = new FakeOutbox()
+    const waiting: LogEntry[] = [
+      { id: 'w1', type: 'change', at: AT, event: weighing(3900) },
+      { id: 'w2', type: 'change', at: AT, event: add('Shop') },
+    ]
+    outbox.kept = { after: 0, entries: waiting }
+    const { log, server, names, problems } = await large(new FakeServer(), outbox)
+    await log.settled()
+    expect(server.entries.map(({ entry }) => entry)).toEqual(waiting)
+    expect(short(names())).toEqual(['L', 'Shop'])
+    expect(problems).toEqual([])
+    expect(outbox.kept).toBeUndefined()
+  })
+
+  it('takes back what waited since such a release, larger than any may be now, and writes the rest', async () => {
+    const outbox = new FakeOutbox()
+    outbox.kept = {
+      after: 0,
+      entries: [
+        { id: 'w1', type: 'change', at: AT, event: add('Shop') },
+        { id: 'w2', type: 'change', at: AT, event: weighing(9000) },
+        { id: 'w3', type: 'change', at: AT, event: add('Bank') },
+      ],
+    }
+    const server = new FakeServer()
+    server.takes = 4200
+    const { log, names, problems } = await large(server, outbox)
+    expect(short(names())).toEqual(['Shop', 'L', 'Bank'])
+    await log.settled()
+    expect(names()).toEqual(['Shop', 'Bank'])
+    expect(server.entries.map(({ entry }) => entry.id)).toEqual(['w1', 'w3'])
+    expect(problems).toEqual(['takenBack'])
+    expect(outbox.kept).toBeUndefined()
+  })
+
+  it('takes one back on top of a change of somebody else, which stays', async () => {
+    const { log, server, names, kept, problems } = await openHeld([], { limits: LIMITS })
+    log.tentative(0, [{ id: 'hers', type: 'change', at: AT, event: add('Hers') }])
+    log.dispatch(weighing(3000), AT)
+    log.dispatch(add('Mine'), AT)
+    await ran()
+    server.log.write([{ id: 'hers', type: 'change', at: AT, event: add('Hers') }])
+    log.received(1, server.log.entries)
+    await ran()
+    await server.fail('append', { status: 413 })
+    await server.fail('append', { status: 413 })
+    expect(names()).toEqual(['Hers', 'Mine'])
+    await server.answer('append')
+    await log.settled()
+    expect(kept()).toEqual(['hers', 'local-2'])
+    expect(problems).toEqual(['takenBack'])
   })
 })

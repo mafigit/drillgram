@@ -22,6 +22,8 @@ describe('batches', () => {
     // Three entries of 600,000 characters each: no two of them in one request.
     const entries = [1, 2, 3].map((id) => entry(id, 'x'.repeat(600_000)))
     expect(batches(entries).map((batch) => batch.length)).toEqual([1, 1, 1])
+    // In bytes, as they are sent: letters of two.
+    expect(batches([1, 2, 3].map((id) => entry(id, 'é'.repeat(300_000)))).map((batch) => batch.length)).toEqual([1, 1, 1])
     // One entry larger than a request should be still goes, alone.
     expect(batches([entry(1, 'x'.repeat(3_000_000)), entry(2)]).map((batch) => batch.length)).toEqual([1, 1])
   })

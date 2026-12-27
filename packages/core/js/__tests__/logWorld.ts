@@ -139,6 +139,12 @@ const FAILURES: readonly (() => unknown)[] = [
   () => ({ status: 401 }),
   () => ({ status: 404 }),
 ]
+/**
+ * A world with large changes (J197): what a page is held to there, and the most a proxy in front of
+ * its server takes, in bytes; a change weighs up to 2,000. So some are not made, some are refused
+ * alone, some only together, and now and then one is refused that weighs next to nothing.
+ */
+const LARGE = { largest: 1500, least: 400, takes: 900 }
 const NAMES = ['Shop', 'Bank', 'Mail', 'Café', 'Order Service', ' ', '😀 Desk']
 
 export class World {
@@ -165,6 +171,7 @@ export class World {
   constructor(
     private open: Open,
     writers: number,
+    private large = false,
   ) {
     for (let index = 0; index < writers; index++) {
       const writer: Writer = { index, page: 0, opening: false, outbox: undefined, words: [], missed: false, clears: 0, cleared: 0, told: -1, after: 0, before: 0, heard: new Map(), said: [], armed: [], ids: 0 }
@@ -265,6 +272,7 @@ export class World {
         },
       },
       ...(writer.index === 1 && { who: 'Ada' }),
+      ...(this.large && { limits: { largest: LARGE.largest, least: LARGE.least } }),
       onHistory: (history) => {
         if (!alive()) return
         this.tell(writer, 'show', shownOf(history))
@@ -367,6 +375,10 @@ export class World {
       return this.kept(before)
     }
     const { after, entries } = request
+    if (this.large && Buffer.byteLength(JSON.stringify({ after, entries })) > LARGE.takes) {
+      request.refused = { status: 413 }
+      return
+    }
     if (entries.length === 0 || entries.length > 500) {
       request.refused = { status: 400 }
       return
@@ -410,7 +422,9 @@ export class World {
     const pick = <T>(list: readonly T[], roll: number): T => list[Math.floor(roll * list.length)]!
     const { objects, connections } = log.history.states[log.history.cursor]!.model
     const kind = Math.floor(r[2]! * 10)
-    if (kind < 4 || objects.length === 0) return { type: 'objectAdded', view: 'landscape', kind: 'softwareSystem', name: pick(NAMES, r[3]!) }
+    // One in three weighs something, in letters of two bytes.
+    const weight = this.large && r[0]! < 0.33 ? 'é'.repeat(Math.floor(r[3]! * 900)) : ''
+    if (kind < 4 || objects.length === 0) return { type: 'objectAdded', view: 'landscape', kind: 'softwareSystem', name: pick(NAMES, r[3]!) + weight }
     if (kind < 7) return { type: 'objectRenamed', object: pick(objects, r[1]!).id, name: pick(NAMES, r[3]!) }
     if (kind < 9 && objects.length > 1) {
       const newest = connections.at(-1)
@@ -476,7 +490,7 @@ export class World {
         const request = pick(this.openRequests(), r[0]!)
         if (!request) return false
         if (what === 'lose' && !request.reached) this.reach(request)
-        this.fail(request, what === 'fail' ? pick(FAILURES, r[1]!)!() : offline())
+        this.fail(request, what !== 'fail' ? offline() : this.large && r[2]! < 0.2 ? { status: 413 } : pick(FAILURES, r[1]!)!())
         return true
       }
       case 'waited': {
@@ -666,9 +680,10 @@ function standing(world: World, whole: boolean): string[] {
 /**
  * Plays steps on a world of the reference and one of the core; the first difference, with the step it
  * came at. `meanwhile`: what happens to the core alone, in the same task as each step, before it.
+ * `large`: with large changes (J197).
  */
-export async function compared(reference: Open, core: Open, steps: Iterable<Step>, writers: number, counts: Record<string, number> = {}, meanwhile?: () => void): Promise<string | undefined> {
-  const [theirs, ours] = [new World(reference, writers), new World(core, writers)]
+export async function compared(reference: Open, core: Open, steps: Iterable<Step>, writers: number, counts: Record<string, number> = {}, meanwhile?: () => void, large = false): Promise<string | undefined> {
+  const [theirs, ours] = [new World(reference, writers, large), new World(core, writers, large)]
   let at = 0
   let found: string | undefined
   const play = async (world: World, step: Step) => {

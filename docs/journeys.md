@@ -6776,10 +6776,23 @@ at any text size and turned; the table is dimmed (the core here does not size a 
 
 ## J197 A large change
 
-Test: `apps/web/e2e/j197-a-large-change.spec.ts`
+Test: `apps/web/e2e/j197-a-large-change.spec.ts`. Also on the project `browser-only`.
 
 1. Import an Excalidraw drawing (J181) that has one image as large as a drawing may have: 8 million
-   characters, some 6 MB of a file. Add a person.
-2. Open the workspace in another browser.
+   characters, some 6 MB of a file. Add a person. Open the workspace in another browser.
+2. Import a drawing of three images of 6 million characters each. Then one with a small image, in the
+   same dialog, and add a person.
+3. A proxy in front of the server takes a megabyte at most and is slow. Import a drawing of 2 million
+   characters; while it is on its way rename its box, add a person and rename a box from before.
+4. A browser of an earlier release waits with such a drawing and a person made since, which the server did
+   not take. Load the page again; and once more, with the proxy in front.
+5. Import a workspace file that holds a change of 18 MB, from before there was a limit.
 
-Expected: the other browser has the image, whole, and the person. Nobody is told that the server does not answer.
+Expected: 1. The other browser has the image, whole, and the person. Nobody is told that the server
+does not answer. 2. The dialog says that this is too large for one change, which may be 16 MB at most, that nothing was
+changed, and to use smaller images; the small one comes in, and it and the person are kept. 3. The drawing goes, and the
+new name of its box with it; a card says that this server does not take a change as large, that it was taken back
+with what needs it, and that the rest is kept: the person and the other new name are there, an undo takes back the
+last of them, and another browser has both. 4. What waited is written, in the other browser too; behind the
+proxy the drawing is taken back with a card and the person is written. 5. Without a server it opens whole, is changed, undone
+and exported with all its images; a server does not take it, says so on a card, and no half of it is left.

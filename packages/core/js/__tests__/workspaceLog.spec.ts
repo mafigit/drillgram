@@ -66,20 +66,25 @@ async function blocksOfReference(run: () => Promise<void>): Promise<Map<string, 
 
 describe('the log in the core against the reference, side by side', () => {
   it('does the same in the same order, whatever comes when', { timeout: LONGEST }, async () => {
-    const counts: Record<string, number> = {}
+    const [counts, large]: Record<string, number>[] = [{}, {}]
     let blocks = new Map<string, number>()
     const wrong: string[] = []
     blocks = await blocksOfReference(async () => {
-      for (let seed = 1; seed <= SEEDS(540) && wrong.length === 0; seed++) {
-        const { steps, writers } = scheduleOf(seed, 120)
-        const found = await compared(REFERENCE, CORE, steps, writers, counts)
-        if (!found) continue
-        const fewest = await shortest(steps, async (fewer) => (await compared(REFERENCE, CORE, fewer, writers)) !== undefined)
-        wrong.push(`seed ${seed}, ${writers} writers, ${found}\nthe shortest schedule: ${JSON.stringify(fewest)}\n${await compared(REFERENCE, CORE, fewest, writers)}`)
+      const play = async (seed: number, counts: Record<string, number>, large: boolean) => {
+        const { steps, writers: some } = scheduleOf(seed, 120)
+        // With large changes never one alone: what others wrote meanwhile matters to what is taken back.
+        const writers = large ? 2 + (seed % 2) : some
+        const found = await compared(REFERENCE, CORE, steps, writers, counts, undefined, large)
+        if (!found) return
+        const fewest = await shortest(steps, async (fewer) => (await compared(REFERENCE, CORE, fewer, writers, {}, undefined, large)) !== undefined)
+        wrong.push(`seed ${seed}, ${writers} writers${large ? ', large' : ''}, ${found}\nthe shortest schedule: ${JSON.stringify(fewest)}\n${await compared(REFERENCE, CORE, fewest, writers, {}, undefined, large)}`)
       }
+      for (let seed = 1; seed <= SEEDS(540) && wrong.length === 0; seed++) await play(seed, counts, false)
+      for (let seed = 40_001; seed <= 40_000 + SEEDS(420) && wrong.length === 0; seed++) await play(seed, large, true)
     })
     if (process.env.LOG_COUNTS) {
       console.info(`side by side: ${JSON.stringify(Object.fromEntries(Object.entries(counts).sort()), null, 1)}`)
+      console.info(`with large changes: ${JSON.stringify(Object.fromEntries(Object.entries(large).sort()), null, 1)}`)
       console.info([...blocks].map(([block, count]) => `${String(count).padStart(7)}  ${block}`).join('\n'))
     }
     expect(wrong.join('\n')).toBe('')
@@ -93,7 +98,10 @@ describe('the log in the core against the reference, side by side', () => {
       saved: 1050, declined: 2100, settled: 660, pulled: 1750, cleared: 290, 'not cleared': 85, opened: 1000, 'not opened': 100, refused: 200,
     }
     expect(Object.entries(floors).filter(([what, floor]) => (counts[what] ?? 0) < floor)).toEqual([])
-    const WRITING = /^(flush|answered|met|late|knows|wrote|lookAhead|catchUp|reload|confirm|stop|clear):/
+    // With large changes (J197), half of what these came to.
+    const ofLarge = { 'problem tooLarge': 150, 'problem takenBack': 90, 'problem takenBackWithMore': 30, 'problem offline': 450 }
+    expect(Object.entries(ofLarge).filter(([what, floor]) => (large[what] ?? 0) < floor)).toEqual([])
+    const WRITING = /^(flush|batch|held|takeBack|answered|met|late|knows|wrote|lookAhead|catchUp|reload|confirm|stop|clear):/
     // Every branch of the reference was taken, but the one for an entry of a request without an id, which it always gives.
     expect([...blocks].filter(([, count]) => count === 0).map(([block]) => block)).toEqual(['confirm: continue;'])
     expect([...blocks].filter(([block, count]) => WRITING.test(block) && count > 0 && count < 15)).toEqual([])
@@ -171,8 +179,8 @@ async function settled(world: World): Promise<string | undefined> {
 }
 
 /** Plays steps on the core alone and says which law is broken, if one is. */
-async function broken(steps: readonly Step[], writers: number, counts: Record<string, number> = {}): Promise<string | undefined> {
-  const world = new World(CORE, writers)
+async function broken(steps: readonly Step[], writers: number, counts: Record<string, number> = {}, large = false): Promise<string | undefined> {
+  const world = new World(CORE, writers, large)
   const count = (what: string, by = 1) => (counts[what] = (counts[what] ?? 0) + by)
   const waiting = new Map<string, Made>()
   let [made, told] = [0, 0]
@@ -185,6 +193,9 @@ async function broken(steps: readonly Step[], writers: number, counts: Record<st
     const problems = world.problems.slice(told)
     told = world.problems.length
     const needless = problems.find((said) => said.needless)
+    /** Taken back for its size (J197): one change for each word, unless the word says that more went. */
+    const back = new Map<number, number>()
+    for (const { writer, problem } of problems) if (problem === 'takenBack' || problem === 'takenBackWithMore') back.set(writer, (back.get(writer) ?? 0) + (problem === 'takenBack' ? 1 : Infinity))
     if (needless) return `${at}: writer ${needless.writer} is told of a conflict, though the log had nothing it did not know`
     for (const [id, entry] of waiting) {
       // The clear its maker asked for before is no reason: it was to be written after that.
@@ -203,7 +214,11 @@ async function broken(steps: readonly Step[], writers: number, counts: Record<st
         // Who clears the workspace clears what waited by then too.
         (writer.cleared > entry.clears ? 'cleared' : undefined) ??
         // Of a walk along the timeline only the end is written.
-        (entry.type === 'wentTo' && [...waiting.values()].some((other) => other.writer === writer.index && other.type === 'wentTo') ? 'walked on' : undefined)
+        (entry.type === 'wentTo' && [...waiting.values()].some((other) => other.writer === writer.index && other.type === 'wentTo') ? 'walked on' : undefined) ??
+        // A step along the timeline to what was taken back goes without a word: nothing is lost by it.
+        (back.has(writer.index) && (entry.type === 'wentTo' || entry.type === 'restored') ? 'no step any more' : undefined) ??
+        ((back.get(writer.index) ?? 0) > 0 ? 'takenBack' : undefined)
+      if (reason === 'takenBack') back.set(writer.index, back.get(writer.index)! - 1)
       count(`dropped: ${reason}`)
       if (reason === undefined) return `${at}: ${id} (${entry.type}) of writer ${writer.index} is lost, and nobody told`
     }
@@ -235,19 +250,21 @@ describe('what holds whatever comes when, on the core alone', () => {
   it('writes nothing twice, loses nothing without a word nor for a conflict that is none, and in the end shows everybody the log of the server', { timeout: LONGEST }, async () => {
     const counts: Record<string, number> = {}
     const wrong: string[] = []
-    for (let seed = 1; seed <= SEEDS(1500); seed++) {
+    for (let seed = 1; seed <= SEEDS(1900); seed++) {
       const { steps, writers } = scheduleOf(seed, 60)
-      const law = await broken(steps, writers, counts)
+      // One in five with large changes.
+      const large = seed % 5 === 0
+      const law = await broken(steps, writers, counts, large)
       if (!law) continue
-      const fewest = await shortest(steps, async (fewer) => (await broken(fewer, writers)) !== undefined)
-      wrong.push(`seed ${seed}, ${writers} writers: ${await broken(fewest, writers)}\n${fewest.map((step) => step.map((move) => `${move.do} ${move.r.map((r) => r.toFixed(2)).join(' ')}`).join(' + ')).join('\n')}`)
+      const fewest = await shortest(steps, async (fewer) => (await broken(fewer, writers, {}, large)) !== undefined)
+      wrong.push(`seed ${seed}, ${writers} writers${large ? ', large' : ''}: ${await broken(fewest, writers, {}, large)}\n${fewest.map((step) => step.map((move) => `${move.do} ${move.r.map((r) => r.toFixed(2)).join(' ')}`).join(' + ')).join('\n')}`)
     }
     if (process.env.LOG_COUNTS) console.info(`laws: ${JSON.stringify(counts, null, 1)}`)
     expect(wrong.join('\n\n')).toBe('')
     if (process.env.LOG_SEEDS) return
     const floors = {
       written: 6800, moves: 51_000,
-      'dropped: conflict': 3900, 'dropped: cleared': 670, 'dropped: readOnly': 110, 'dropped: walked on': 100,
+      'dropped: conflict': 3900, 'dropped: cleared': 670, 'dropped: readOnly': 110, 'dropped: walked on': 100, 'dropped: takenBack': 150, 'dropped: no step any more': 10,
     }
     expect(Object.entries(floors).filter(([what, floor]) => (counts[what] ?? 0) < floor)).toEqual([])
   })

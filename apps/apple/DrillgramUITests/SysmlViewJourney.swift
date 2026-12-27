@@ -76,6 +76,27 @@ import XCTest
     keep("doc and aliases")
   }
 
+  /// What it is and what it is a view of (J147), the core's choices: "Is a" says why "view def"
+  /// waits; "A view of" moves it to the Overview, said in the history's words.
+  func testAViewIsMovedAndWhatItIsWaitsWhereItMust() {
+    importCar()
+    viewItem("Car: hazards")
+    XCTAssertTrue(card("horn").waitForExistence(timeout: Journey.patience))
+    sysmlView()
+    XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Is a' AND label CONTAINS 'view'")).firstMatch.exists, "what it is")
+    let waits = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "view def waits: A view def exposes nothing in SysML 2.0")).firstMatch
+    XCTAssertTrue(waits.exists, "why view def waits, the core's words")
+    let home = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'A view of'")).firstMatch
+    XCTAssertTrue(home.exists && home.label.contains("Car"), "a view of Car: \(home.label)")
+    home.tap()
+    let overview = app.buttons.matching(NSPredicate(format: "label == 'The Overview'")).firstMatch
+    XCTAssertTrue(overview.waitForExistence(timeout: Journey.patience))
+    overview.tap()
+    app.buttons["Save the view"].tap()
+    XCTAssertTrue(saidLast(app, #"Moved the view "hazards" to the Overview"#), lastSaid(app))
+    keep("moved")
+  }
+
   func field(_ name: String) -> XCUIElement { app.textViews[name].exists ? app.textViews[name] : app.textFields[name] }
 
   /// The file "Car" imported as SysML v2, then the view inside its package opened.

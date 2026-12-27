@@ -46,4 +46,25 @@ import Testing
     let now = cleared.workspace.views.first { $0.id == hazards.id }?.sysml
     #expect((now?.doc ?? "").isEmpty && (now?.aliases ?? []).isEmpty, "taken away: \(String(describing: now))")
   }
+
+  /// What it is and what it is a view of (J147), the core's choices: "view def" waits and says
+  /// why; moved to the Overview, said in the history's words, and the form then picks that.
+  @Test func aViewIsMovedAndWhatItIsWaitsWhereItMust() async throws {
+    let session = try await Session.open(Session.new(named: "Car"))
+    _ = try await session.lock(false)
+    #expect(try await session.sysmlViewChoices() == nil, "no SysML view open")
+    let imported = try await session.importSysml(text: Self.car)
+    let car = try #require(imported.shown.workspace.model.objects.first { $0.name == "Car" })
+    let hazards = try #require(try await session.open(inside: car.id).workspace.views.first { $0.name == "hazards" })
+    _ = try await session.open(view: hazards.id)
+    let choices = try #require(try await session.sysmlViewChoices())
+    #expect(choices.metaclasses.map(\.label) == ["view", "view def"] && choices.metaclasses.first?.picked == true)
+    #expect(choices.metaclasses.last?.problem?.hasPrefix("A view def exposes nothing in SysML 2.0") == true)
+    #expect(choices.homes.first == .init(id: nil, name: "The Overview", picked: false))
+    #expect(choices.homes.first { $0.picked }?.id == "Car")
+    let moved = try await session.saveSysmlView(hazards.id, filters: [], viewpoints: [], home: "")
+    #expect(moved.titles[hazards.id] == "Overview: hazards")
+    #expect(try await session.history().last?.text == #"Moved the view "hazards" to the Overview"#)
+    #expect(try #require(try await session.sysmlViewChoices()).homes.first?.picked == true)
+  }
 }

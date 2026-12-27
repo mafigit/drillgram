@@ -111,6 +111,30 @@ test('J197 A drawing whose text is too long for the field is named in the dialog
   expect(consoleErrors).toEqual([])
 })
 
+test('J197 A drawing pasted whose text is too long for the field is named in the dialog too, which answers a press at once', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const field = await editor.openImport('Excalidraw')
+  await page.keyboard.insertText('typed before')
+  // Another program's copy: what the page says is copied goes to the browser's clipboard, and the keys paste it.
+  await page.evaluate((text) => {
+    document.addEventListener('copy', (event) => (event.preventDefault(), event.stopImmediatePropagation(), event.clipboardData!.setData('text/plain', text)), { capture: true, once: true })
+  }, drawing([image(6_000_000), image(6_000_000), image(6_000_000)]))
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+c')
+  const began = Date.now()
+  await page.keyboard.press('ControlOrMeta+v')
+  const dialog = page.getByRole('dialog', { name: 'Import Excalidraw' })
+  await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  expect(Date.now() - began, 'the page stood still after the paste').toBeLessThan(PRESS_ANSWERED)
+
+  const text = dialog.getByRole('list', { name: 'Text' }).getByRole('listitem')
+  await expect(dialog.getByRole('alert')).toContainText('too large for one change')
+  await expect(text).toHaveText(/^Pasted text\s*18 MB$/)
+  await dialog.getByRole('button', { name: 'Paste text instead' }).click()
+  await expect(field).toHaveValue('typed before')
+  expect(consoleErrors).toEqual([])
+})
+
 test('J197 A drawing that is too large for one change is refused in the dialog, and what is done after it is saved', async ({ editor, page, server, account, browserOf, consoleErrors }) => {
   await editor.open()
   await importDrawing(page, editor, [image(6_000_000), image(6_000_000), image(6_000_000)])

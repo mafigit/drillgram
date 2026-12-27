@@ -189,6 +189,67 @@ describe('a file opened in the import dialog (J197)', () => {
   })
 })
 
+// A long text pasted is laid out by the field as a file's is: it is named too, where it is all the field would hold.
+describe('a long text pasted into the import dialog (J197)', () => {
+  const LONGEST_SHOWN = 50_000
+  const field = () => document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')
+  const named = () => document.querySelector('[role="dialog"] ul[aria-label="Text"]')?.textContent?.replace(/\s+/g, ' ').trim()
+  const alert = () => document.querySelector('[role="alert"]')?.textContent
+  /** The dialog of a format open, with this typed into its field. */
+  async function dialogOf(key: string, typed = '', props: Record<string, unknown> = {}) {
+    wrapper = mount(ImportMenu, { props: { bring: vi.fn(async () => {}), bringSysml: async () => [], ...props }, attachTo: document.body })
+    ;(wrapper.vm as unknown as { entries: MenuEntry[] }).entries.find((entry) => entry.key === key)!.select!()
+    await nextTick()
+    await flushPromises()
+    field()!.value = typed
+    field()!.dispatchEvent(new Event('input'))
+    await nextTick()
+  }
+  /** Pastes over what is selected; answers whether the field takes the text itself. */
+  async function paste(text: string, from: number, to: number): Promise<boolean> {
+    field()!.setSelectionRange(from, to)
+    const event = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData: { getData: (type: string) => (type === 'text/plain' ? text : '') } })
+    const taken = field()!.dispatchEvent(event)
+    await nextTick()
+    return taken
+  }
+  const long = '{"type":"excalidraw"'.padEnd(1_234_567, 'x')
+
+  it('is named with its size in place of an empty field, and imported whole', async () => {
+    const bringExcalidraw = vi.fn(async () => 'Came in.')
+    await dialogOf('excalidraw', '', { bringExcalidraw })
+    expect(await paste(long, 0, 0)).toBe(false)
+    expect(named()).toBe('Pasted text 1.2 MB')
+    expect(field()).toBeNull()
+    document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit()
+    await vi.waitFor(() => expect(bringExcalidraw).toHaveBeenCalledWith(long), 4_000)
+  })
+
+  it('is named where it goes over all of the text, which is back when it is taken out', async () => {
+    await dialogOf('mermaid', 'typed before')
+    expect(await paste(long, 0, 'typed before'.length)).toBe(false)
+    expect(named()).toBe('Pasted text 1.2 MB')
+    ;[...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((one) => one.textContent?.trim() === 'Paste text instead')!.click()
+    await nextTick()
+    expect(field()!.value).toBe('typed before')
+  })
+
+  it('goes into the field where it is put into other text, or is no longer than the field shows', async () => {
+    await dialogOf('mermaid', 'typed before')
+    expect(await paste(long, 5, 5)).toBe(true)
+    expect(await paste(long, 0, 5)).toBe(true)
+    expect(await paste('x'.repeat(LONGEST_SHOWN), 0, 'typed before'.length)).toBe(true)
+    expect(named()).toBeUndefined()
+  })
+
+  it('that does not read says the line, and that the text is to be mended', async () => {
+    await dialogOf('sysml', '', { bringSysml: async () => Promise.reject(new Error('Line 3, column 19: a name is expected here.')) })
+    await paste('package Robots {\n'.padEnd(LONGEST_SHOWN + 1, 'x'), 0, 0)
+    document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit()
+    await vi.waitFor(() => expect(alert()).toBe('Pasted text, line 3, column 19: a name is expected here. Nothing was imported: mend the text and import it again.'), 4_000)
+  })
+})
+
 // What the menu and its dialog say of the formats is a list of its own (lib/importFormats.ts), which the
 // native apps have from the core: here, that the menu shows it as it is.
 describe('the menu of "Import" (J162)', () => {

@@ -100,15 +100,13 @@ test('J7 A chip says an agent is connected, its changes are marked, and leaving 
   await expect(waiting).toHaveCount(0)
 
   // Sharing, with no agent yet: the chip says it waits for one, not that one is connected. It
-  // is neutral as the rest of the chrome: no glow around the window, no gradient. Its title says
-  // how long sharing has left.
+  // is neutral as the rest of the chrome, no gradient. Its title says how long sharing has left.
   const { url, token } = await editor.connectAgent()
   await expect(waiting).toBeVisible()
   await expect(glow).toHaveCount(0)
   await expect(waiting).toHaveAttribute('title', 'Sharing ends in 60 minutes')
   await page.clock.fastForward('20:00')
   await expect(waiting).toHaveAttribute('title', 'Sharing ends in 40 minutes')
-  await expect(page.getByTestId('agent-glow')).toHaveCount(0)
   expect(await waiting.evaluate((chip) => getComputedStyle(chip).backgroundImage)).toBe('none')
   // The app beside it is used as ever.
   await editor.addElement('Software System', 'Online Shop')

@@ -578,7 +578,7 @@ exported, four state invariants.
 While the workspace is shared and no agent has called yet, a neutral chip over the canvas says
 "Sharing · waiting for an agent", also once a client has connected but called no tool; from the
 agent's first tool call on it says "Agent connected" (with "working" while a tool call runs; no
-glow, no gradient). It is a status for who cannot see it, and its title says how long sharing has
+gradient). It is a status for who cannot see it, and its title says how long sharing has
 left ("Sharing ends in 60 minutes", 40 after twenty). When the hour is up, sharing ends: the chip
 goes, the button is "Connect agent" again, the relay refuses the token, and a card says "Agent
 sharing ended after an hour. Start sharing again to let the agent back in." With "Let agents in"

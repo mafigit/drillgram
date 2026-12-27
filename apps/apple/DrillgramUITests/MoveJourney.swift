@@ -137,7 +137,7 @@ import XCTest
     let ad = card("Ad Network")
     ad.tap()
     let was = relative(ad)
-    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, writes: "UIKeyInputRightArrow", in: app) { moved(ad, from: was) }
+    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, in: app) { moved(ad, from: was) }
     if !went { attachKeys(app, "⇧→, the card stayed") }
     XCTAssertTrue(went, "⇧→ moved the card")
     XCTAssertGreaterThan(relative(ad).minX, was.minX)
@@ -162,7 +162,7 @@ import XCTest
     XCTAssertTrue(canvasHoldsKeys(app), "selected: the canvas holds the keys")
     app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: [])
     let was = relative(ad)
-    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, writes: "UIKeyInputRightArrow", in: app) { moved(ad, from: was) }
+    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, in: app) { moved(ad, from: was) }
     if !went { attachKeys(app, "⇧→ after a plain →, the card stayed") }
     XCTAssertTrue(went, "⇧→ after a plain → moved the card")
   }
@@ -185,7 +185,7 @@ import XCTest
     if !back { attachKeys(app, "the name left") }
     XCTAssertTrue(back, "the name left with Return: the canvas holds the keys")
     let was = relative(ad)
-    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, writes: "UIKeyInputRightArrow", in: app) { moved(ad, from: was) }
+    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, in: app) { moved(ad, from: was) }
     if !went { attachKeys(app, "⇧→ after the name was left, the card stayed") }
     XCTAssertTrue(went, "⇧→ after the name was left")
     app.buttons["Lock"].tap()

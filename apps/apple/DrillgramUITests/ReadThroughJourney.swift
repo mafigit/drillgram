@@ -141,7 +141,7 @@ import XCTest
     app.launchArguments += ["-DrillgramKeysReport"]
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
-    let opened = press("k", holding: .command, writes: "k", in: app) { app.textFields["Search"].waitForExistence(timeout: Journey.patience) }
+    let opened = press("k", holding: .command, in: app) { app.textFields["Search"].waitForExistence(timeout: Journey.patience) }
     if !opened { attachKeys(app, "⌘K, no search") }
     XCTAssertTrue(opened, "⌘K opened the search")
   }

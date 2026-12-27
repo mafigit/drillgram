@@ -651,9 +651,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   not only with the key. Held so, XCUITest returns some seconds after the key, past the status's
   few seconds: MoveJourney reads the move's words from its undo. Not seen to fail here on iOS 26.5
   or 27.2 (Xcode 27.3) either way, so only GitHub's next run tells whether it mends it there.
-  It did not: held so too, ⌘K came as a bare "k" now and then. So a key is pressed again only where
-  the keys report shows it at the canvas without its modifier, three presses at most, each said in
-  the log (`press(_:holding:writes:in:until:)`); one that came with it and did nothing stays red.
+  It did not: held so too, ⌘K came as a bare "k" now and then. A key is pressed once
+  (`press(_:holding:in:until:)`); no journey presses it again until it works
+  ([verification](verification.md), "Flaky tests"): a lost one fails with the keys report attached,
+  and its cause is still to be found.
 - Every journey launches with `-DrillgramTouchesReport` (a debug build alone reads it): an element,
   "touches report", says each touch that reached a window, its phases (began, ended, CANCELLED)
   and when, the view it hit and the control round it, and the recognisers that fired on it
@@ -664,11 +665,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   here). "Hide sticky notes" on GitHub: the tap reached the UISwitch 3 s after its sheet came, its
   own recognisers took it and the value stayed; a tap that turns it shows its two long presses
   after those, the failed one none. In UIKit, not seen here (iOS 26.5, three runs; a tap and a
-  press of 0.1 s turned it 20 of 20 each). It came back on another switch, so LensJourney's `flip`
-  taps again only where the report shows that: the tap on the switch, none of its long presses.
-  A tap on "Edit" 3 s after a drill-in was lost on GitHub on the bar's scroll pocket, no control
-  named; here the bar stands still after a drill (its buttons sampled for 4 s, iOS 26.5). So
-  AddJourney's "Edit" goes through `tapBar`, which taps again only on that evidence.
+  press of 0.1 s turned it 20 of 20 each). It came back on another switch; LensJourney's `flip`
+  taps once and fails with the last touch. A tap on "Edit" 3 s after a drill-in was lost on GitHub
+  on the bar's scroll pocket, no control named; here the bar stands still after a drill (its
+  buttons sampled for 4 s, iOS 26.5). No journey taps again until it works: a lost tap fails with
+  the touches report attached, and its cause is still to be found.
   A plain arrow handed on from the canvas went to the focus system, which moved the focus and made
   the canvas resign (`_syncResponderWithFocusUpdate`) with something else holding the keys for a
   moment, then nothing for good (iPadOS 27.2, 2026-12-27): ⇧→ after it moved nothing. The canvas

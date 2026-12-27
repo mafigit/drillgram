@@ -43,13 +43,14 @@ const change = (id: string, event: WorkspaceEvent): LogEntry => ({ id, type: 'ch
 const STRANGE = { type: 'exampleLoaded', edition: '2' } as unknown as WorkspaceEvent
 const names = (history: History) => history.states[history.cursor]!.model.objects.map(({ name }) => name)
 
-/** A page on a server's log that others write to with `write`; `waiting`: what its outbox holds. */
+/** A page on a server's log that others write to with `write`; `waiting`: what its outbox holds, `sent`: what the server was asked to append, by the ids. */
 function page(waiting?: { after: number; entries: LogEntry[] }) {
   const entries: ServerEntry[] = []
   const reads: number[] = []
   const problems: Problem[] = []
   const shown: History[] = []
   const saves: unknown[] = []
+  const sent: string[][] = []
   let made = 0
   const head = () => entries.length
   const write = (...more: LogEntry[]) => {
@@ -61,11 +62,12 @@ function page(waiting?: { after: number; entries: LogEntry[] }) {
         reads.push(after)
         return { head: head(), entries: entries.filter(({ seq }) => seq > after) }
       },
-      append: async (after, sent) => {
+      append: async (after, more) => {
+        sent.push(more.map(({ id }) => id!))
         // Answered later, as every server does.
         await new Promise((resolve) => setTimeout(resolve))
         if (after !== head()) return { ok: false, head: head() }
-        write(...sent)
+        write(...more)
         return { ok: true, head: head() }
       },
       clear: async () => ({ head: head() }),
@@ -76,7 +78,7 @@ function page(waiting?: { after: number; entries: LogEntry[] }) {
     newId: () => `here-${++made}`,
     wait: async () => {},
   }
-  return { deps, entries, reads, problems, shown, saves, write }
+  return { deps, entries, reads, problems, shown, saves, sent, write }
 }
 const thrownBy = (opening: Promise<unknown>) =>
   opening.then(
@@ -104,10 +106,12 @@ describe('a log that is opened on the core', () => {
   it('is asked for once where the core was there', async () => {
     come()
     await core.coreThere()
-    const { deps, reads, write } = page()
+    const { deps, entries, reads, write } = page()
     write(change('a', add('Shop')))
-    await coreLog.openCoreLog(deps)
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    const log = await coreLog.openCoreLog(deps)
+    // A log that asks again does so as it opens: before it writes what is made on it then.
+    log.dispatch(add('Bank'), AT)
+    await vi.waitFor(() => expect(entries).toHaveLength(2))
     expect(reads).toEqual([0])
   })
 
@@ -127,7 +131,8 @@ describe('a log that is opened on the core', () => {
     const refused = { status: 404 }
     deps.server.read = () => Promise.reject(refused)
     const opening = thrownBy(coreLog.openCoreLog(deps))
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    // Node tells of a refusal that nobody took before it goes on to the next turn of its loop.
+    await new Promise((resolve) => setImmediate(resolve))
     come()
     expect(await opening).toBe(refused)
     expect(unheard).not.toHaveBeenCalled()
@@ -160,7 +165,7 @@ describe('what the core cannot do', () => {
 
   it('an entry of somebody else that it cannot read ends the log, and what waits stays', async () => {
     noise()
-    const { deps, entries, problems, saves, write } = page()
+    const { deps, entries, problems, saves, sent, write } = page()
     const log = await coreLog.openCoreLog(deps)
     log.dispatch(add('Shop'), AT)
     // It reaches the server first, so the server does not take the change, and the log is read again.
@@ -169,7 +174,9 @@ describe('what the core cannot do', () => {
     // What is still made before the page closes the editor waits as well.
     log.dispatch(add('Bank'), AT)
     expect(await log.dispatchSaved(add('Mail'), AT, 'agent')).toBe(false)
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    // The server answers in the order it is asked: by the time it answers this, it has answered all the log asked of it.
+    await deps.server.append(0, [])
+    expect(sent).toEqual([['here-1'], []])
     expect(problems).toEqual(['unreadable'])
     expect(entries).toHaveLength(1)
     expect(names(log.history)).toEqual(['Shop', 'Bank'])

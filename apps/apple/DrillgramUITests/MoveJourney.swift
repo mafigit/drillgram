@@ -80,8 +80,7 @@ import XCTest
     ad.tap()
     let was = relative(ad)
     drag(ad, from: CGVector(dx: 0.5, dy: 0.5), by: CGVector(dx: 0, dy: 160))
-    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(status.label, #"Moved "Ad Network""#, "said in the history's words")
+    XCTAssertTrue(saidLast(app, #"Moved "Ad Network""#), "said in the history's words: \(lastSaid(app))")
     XCTAssertTrue(moved(ad, from: was), "the card stands where it landed")
     XCTAssertGreaterThan(relative(ad).minY, was.minY)
     XCTAssertEqual(app.staticTexts["selection"].label, "Selected: Ad Network", "a drag is no tap: the card stays selected")
@@ -114,8 +113,7 @@ import XCTest
     // Longer than the 10 points a pan waits for before it begins: one of 10 began or not as the
     // moves came grouped.
     drag(ad, from: CGVector(dx: 1, dy: 1), by: CGVector(dx: 20, dy: 8))
-    XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(status.label, #"Resized "Ad Network""#)
+    XCTAssertTrue(saidLast(app, #"Resized "Ad Network""#), lastSaid(app))
     XCTAssertTrue(moved(ad, from: was))
     XCTAssertGreaterThan(relative(ad).width, was.width)
     XCTAssertEqual(relative(ad).minX, was.minX, accuracy: 0.01, "the left side stays")
@@ -149,6 +147,22 @@ import XCTest
     XCTAssertEqual(XCTWaiter().wait(for: [words], timeout: Journey.patience), .completed, "the undo says the move")
     XCTAssertTrue(moved(ad, from: after), "one undo takes it back")
     XCTAssertEqual(relative(ad).minX, was.minX, accuracy: 0.01)
+  }
+
+  /// A plain arrow with a card selected is handed on, and the canvas keeps the keys: ⇧→ after it
+  /// still moves the card. iPadOS 27.2 took them from it at the press's end, and nothing asked for
+  /// them again: the first responder was none for good (2026-12-27).
+  func testThePlainArrowLeavesTheCanvasItsKeys() throws {
+    try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "on the iPhone the inspector's sheet holds the keys")
+    edit()
+    let ad = card("Ad Network")
+    ad.tap()
+    XCTAssertTrue(canvasHoldsKeys(app), "selected: the canvas holds the keys")
+    app.typeKey(XCUIKeyboardKey.rightArrow.rawValue, modifierFlags: [])
+    let was = relative(ad)
+    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, writes: "UIKeyInputRightArrow", in: app) { moved(ad, from: was) }
+    if !went { attachKeys(app, "⇧→ after a plain →, the card stayed") }
+    XCTAssertTrue(went, "⇧→ after a plain → moved the card")
   }
 
   /// What held the keys lets them go, and the canvas takes them again: after the card's name is

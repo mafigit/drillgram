@@ -22,6 +22,8 @@ import Testing
     let pin = try #require(here.pins.first { $0.comments.first?.text == "Who owns this?" })
     #expect(pin.comments.first?.author == "Ada")
     #expect(pin.place == Session.Point(x: on.x, y: on.y))
+    #expect(pin.card?.object == "WebShop", "on its card")
+    #expect(here.pins.first { $0.comments.first?.text == "Is payment missing?" }?.card == nil, "on the canvas")
     _ = try await session.lock(false)
     _ = try await session.change("move_boxes", Arguments(["moves": [["box_id": "WebShop", "x": Double(shop.x + 100), "y": Double(shop.y)]]]))
     let moved = try #require(try await session.comments().pins.first { $0.id == pin.id })

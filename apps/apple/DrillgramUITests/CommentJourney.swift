@@ -92,6 +92,28 @@ import XCTest
     XCTAssertFalse(app.staticTexts["The shop team."].exists, "not in the thread")
   }
 
+  /// A pin says where it is, for VoiceOver: on its card, or on the canvas; and how many comments it
+  /// holds once there is a reply.
+  func testAPinSaysWhereItIs() {
+    comment(tapping: { card("Web Shop").tap() }, "Who owns this?", name: "Ada")
+    let onCard = pin("Comment by Ada: Who owns this?")
+    XCTAssertTrue(onCard.waitForExistence(timeout: Journey.patience))
+    XCTAssertEqual(onCard.value as? String, "On Web Shop")
+    comment(tapping: { app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.75)).tap() }, "Is payment missing?")
+    let onCanvas = pin("Comment by Ada: Is payment missing?")
+    XCTAssertTrue(onCanvas.waitForExistence(timeout: Journey.patience))
+    XCTAssertEqual(onCanvas.value as? String, "On the canvas")
+    onCard.tap()
+    let reply = app.textFields["Reply"]
+    XCTAssertTrue(reply.waitForExistence(timeout: Journey.patience))
+    reply.tap()
+    reply.typeText("The shop team.\n")
+    XCTAssertTrue(app.staticTexts["The shop team."].waitForExistence(timeout: Journey.patience))
+    app.buttons["Done"].tap()
+    let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '2 comments, on Web Shop'"), object: onCard)
+    XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: Journey.patience), .completed, "said: \(String(describing: onCard.value))")
+  }
+
   func testAThreadIsRepliedResolvedReopenedAndDeleted() {
     let empty = app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.75))
     comment(tapping: { empty.tap() }, "Is payment missing?", name: "Ada")

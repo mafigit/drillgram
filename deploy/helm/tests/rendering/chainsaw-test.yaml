@@ -78,7 +78,7 @@ spec:
               grep -q 'value: "https://drillgram.example.org"' https.yaml
               kubectl -n "$NAMESPACE" apply --dry-run=server -f https.yaml
               rm https.yaml
-    - name: keeps WebSockets open behind ingress-nginx, one replica
+    - name: keeps WebSockets open and takes a large change behind ingress-nginx, one replica
       try:
         - script:
             content: |
@@ -86,6 +86,7 @@ spec:
               helm template drillgram "$CHART" --set ingress.enabled=true --set ingress.host=drillgram.example.org >ingress.yaml
               grep -q 'nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"' ingress.yaml
               grep -q 'nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"' ingress.yaml
+              grep -q 'nginx.ingress.kubernetes.io/proxy-body-size: "16m"' ingress.yaml
               grep -q 'replicas: 1$' ingress.yaml
               rm ingress.yaml
     - name: takes the name and Service port a platform expects, which the cluster takes

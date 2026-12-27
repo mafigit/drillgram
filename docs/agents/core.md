@@ -1744,11 +1744,23 @@ client copies neither a rule nor words. By `do`:
   and asks no tool; else `import_sysml` is asked for `sysml` and `import_diagram` with `as` for the
   others. Ask it first: `import_diagram` alone takes no SysML, takes a file of draw.io's before
   PlantUML, and asks in another order than the dialog.
-- `{"do":"sysmlRefused","said","text"}` → `{"says": words}`: what the field says where `import_sysml`
-  refused with `said` (J153, J175); without `text`, of files.
+- `{"do":"sysmlRefused","said","text","name","file"}` → `{"says": words}`: what the field says where `import_sysml`
+  refused with `said` (J153, J175); without `text`, of files; with `name`, of a text named in place of
+  the field, its line by that name; with `file`, the text is a named file's: it is read to tell whether
+  it starts SysML, and the file is what is to be mended.
+- `{"do":"shown","text","name","bytes"}` → `{"field": true}` or `{"named": {says, list, name, size}}`
+  (J197): a text of up to 50,000 UTF-16 units goes into the field; a longer one is named in its place
+  and read whole, a file by `name` and its `bytes` on disk, a paste (without both) as "Pasted text"
+  by its units. The size is by 1000: whole KB, at least 1, below 999,500; MB with one decimal from
+  there, without ".0". `{"do":"fieldAtMost"}` → `{"units"}`, the 50,000, against which a client holds
+  a paste over its whole field before it is laid out.
+- `{"do":"named","said","name"}` → `{"says"}`: a refusal of a named text, its leading "Line N" as
+  "shop.puml, line N"; words without a line stay.
 
 The web keeps its own copy in TypeScript, for its dialog loads no core; a change to a format, a sign or
-a word is made on both sides, and `importRules.spec.ts` fails until it is.
+a word is made on both sides, and `importRules.spec.ts` fails until it is. `shown`, `fieldAtMost` and `named` are
+held to the web's `lib/openedFile.ts` by `importShown.spec.ts`; the words above the name stand in
+ImportMenu.vue's template and are written out there.
 
 `src/import/` reads what the tool `import_diagram` is given: text in, diagram and report out
 (`core.imports.read(format, text)`, `import_read` through the boundary). The diagram is what the

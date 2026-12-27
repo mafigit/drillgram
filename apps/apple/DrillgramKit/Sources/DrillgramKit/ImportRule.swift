@@ -2,8 +2,8 @@ import Foundation
 
 /// What an import asks beside the readers (`import_rule`, the core's src/import/menu.rs): the menu's
 /// formats with their words, which SysML v2 files of a folder or a pick are read and in what order,
-/// what a text is read as whichever format was chosen, and why SysML v2 did not come in, in the
-/// web's words. The app copies none of it.
+/// what a text is read as whichever format was chosen, why SysML v2 did not come in, and a text too
+/// long to show in the field (J197), in the web's words. The app copies none of it.
 public enum ImportRule {
   /// A format of the menu (J162): `accept` the endings of its files, `example` for the empty field.
   public struct Format: Decodable, Sendable, Hashable, Identifiable {
@@ -62,11 +62,57 @@ public enum ImportRule {
     try JSONDecoder().decode(Reading.self, from: ask(["do": "readAs", "format": format, "text": text]))
   }
 
-  /// What the field says where `import_sysml` refused with `said`; without `text`, of files.
-  public static func sysmlRefused(_ said: String, text: String?) -> String {
-    struct Answer: Decodable { let says: String }
-    var asked: [String: Any] = ["do": "sysmlRefused", "said": said]
+  /// What the field says where `import_sysml` refused with `said`; without `text`, of files. `name`:
+  /// of a text named in place of the field; `file`: the text is a named file's, which is to be mended.
+  public static func sysmlRefused(_ said: String, text: String?, name: String? = nil, file: Bool = false) -> String {
+    var asked: [String: Any] = ["do": "sysmlRefused", "said": said, "file": file]
     if let text { asked["text"] = text }
-    return (try? JSONDecoder().decode(Answer.self, from: ask(asked)))?.says ?? said
+    if let name { asked["name"] = name }
+    return says(asked) ?? said
+  }
+
+  /// A text read for the field (J197): into it, or named in its place with its size.
+  public enum Shown: Equatable, Sendable {
+    case field
+    case named(Named)
+  }
+
+  /// A text named in place of the field: `says` above a list called `list` of one row, its name and size.
+  public struct Named: Decodable, Equatable, Sendable {
+    public let says: String
+    public let list: String
+    public let name: String
+    public let size: String
+    public init(says: String, list: String, name: String, size: String) {
+      self.says = says
+      self.list = list
+      self.name = name
+      self.size = size
+    }
+  }
+
+  /// A file by its name and its bytes on disk; without one, a paste.
+  public static func shown(_ text: String, file: (name: String, bytes: Int)?) throws -> Shown {
+    struct Answer: Decodable { let named: Named? }
+    var asked: [String: Any] = ["do": "shown", "text": text]
+    if let file { asked["name"] = file.name; asked["bytes"] = file.bytes }
+    return try JSONDecoder().decode(Answer.self, from: ask(asked)).named.map { .named($0) } ?? .field
+  }
+
+  /// The most UTF-16 units `shown` puts into the field: a paste over the whole field is held
+  /// against it before it is laid out.
+  public static func fieldAtMost() throws -> Int {
+    struct Answer: Decodable { let units: Int }
+    return try JSONDecoder().decode(Answer.self, from: ask(["do": "fieldAtMost"])).units
+  }
+
+  /// What a refusal of a text named in place of the field says: its line by that name.
+  public static func named(_ said: String, name: String) -> String {
+    says(["do": "named", "said": said, "name": name]) ?? said
+  }
+
+  private static func says(_ asked: [String: Any]) -> String? {
+    struct Answer: Decodable { let says: String }
+    return (try? JSONDecoder().decode(Answer.self, from: ask(asked)))?.says
   }
 }

@@ -1347,6 +1347,30 @@ struct WorkspaceScreen: View {
           imported = asSysml ? try await session.importSysml(text: text) : try await session.importDiagram(reading.readAs, text: text)
         case .files(let files):
           imported = try await session.importSysml(files: files.map { (name: $0.name, text: $0.text) })
+        case .named(let named):
+          // Read whole, as the field's text is; a line it does not read is said by its name (J197).
+          let text = named.text, name = named.shown.name
+          let reading = try await Task.detached { try ImportRule.readAs(format.id, text: text) }.value
+          if let refused = reading.refused {
+            importProblem = await Task.detached { ImportRule.named(refused, name: name) }.value
+            return (session, try await session.shown(), nil)
+          }
+          from = reading.name
+          asSysml = reading.readAs == "sysml"
+          do {
+            if asSysml && named.file {
+              imported = try await session.importSysml(files: [(name: name, text: text)])
+            } else {
+              imported = asSysml ? try await session.importSysml(text: text) : try await session.importDiagram(reading.readAs, text: text)
+            }
+          } catch CoreError.refused(let words) {
+            let file = named.file
+            importProblem = await Task.detached {
+              // A file's is named by the reader, which read it as a file.
+              asSysml ? ImportRule.sysmlRefused(words, text: text, name: file ? nil : name, file: file) : ImportRule.named(words, name: name)
+            }.value
+            return (session, try await session.shown(), nil)
+          }
         }
         importing = nil
         if let report = imported.report { importReport = ImportReport(from: from, text: report) }
@@ -3236,10 +3260,19 @@ struct Field: View {
   }
 }
 
-/// What the import form reads: the text in its field, or SysML v2 files picked together (J150).
+/// What the import form reads: the text in its field, SysML v2 files picked together (J150), or a
+/// text too long to show named in place of the field (J197): a file by its name, or a paste.
 enum ImportInput {
   case text(String)
   case files([ImportFiles.Picked])
+  case named(Named)
+
+  /// A text named in place of the field, read whole; `file` whether it is a file's.
+  struct Named {
+    let shown: ImportRule.Named
+    let text: String
+    let file: Bool
+  }
 }
 
 /// What an import brought and left out, said after it (J182): "Imported from draw.io".
@@ -3256,6 +3289,9 @@ struct ImportReport: Identifiable {
 /// are listed as the core reads them (which, and in what order) and read as one model. The journeys
 /// give the file by its path (`DRILLGRAM_IMPORT_FILE`), SysML v2's files by theirs, one a line
 /// (`DRILLGRAM_IMPORT_FILES`), and a folder by its path (`DRILLGRAM_IMPORT_FOLDER`), as the picker would.
+/// A text too long to show (J197), a file's or one pasted over the whole field, is named in place of
+/// the field with its size, as the core says, and read whole; "Paste text instead" brings back what
+/// was typed before.
 struct ImportForm: View {
   let format: ImportRule.Format
   @Binding var problem: String?
@@ -3263,6 +3299,9 @@ struct ImportForm: View {
   let run: (ImportInput) -> Void
   @State private var text = ""
   @State private var files: [ImportFiles.Picked]?
+  @State private var named: ImportInput.Named?
+  /// The most the field takes, the core's; a paste over its whole text past it is named.
+  @State private var fieldAtMost = Int.max
   @State private var picking = false
   /// What the picker is asked for: a folder (SysML v2, J150), several files, or one.
   @State private var pickingFolder = false
@@ -3287,13 +3326,13 @@ struct ImportForm: View {
           let picked = try await ImportFiles.sysml(urls, folder: folder)
           guard !Task.isCancelled else { return }
           switch picked {
-          case .field(let read): files = nil; text = read
-          case .files(let read): files = read
+          case .field(let read): opened(read)
+          case .files(let read): files = read; named = nil
           case .refused(let words): problem = words
           }
         } else {
           let read = try await ImportFiles.text(of: first, drawio: drawio)
-          if !Task.isCancelled { files = nil; text = read }
+          if !Task.isCancelled { opened(read) }
         }
       } catch CoreError.refused(let words) {
         if !Task.isCancelled { problem = words }
@@ -3301,6 +3340,27 @@ struct ImportForm: View {
         if !Task.isCancelled {
           problem = sysml && (folder || urls.count > 1) ? "Drillgram could not read the files: \(error.localizedDescription)" : "The file did not open: \(error.localizedDescription)"
         }
+      }
+    }
+  }
+
+  /// A file for the field: into it, or named in its place (J197).
+  private func opened(_ read: ImportFiles.Opened) {
+    files = nil
+    switch read.shown {
+    case .field: named = nil; text = read.text
+    case .named(let shown): named = ImportInput.Named(shown: shown, text: read.text, file: true)
+    }
+  }
+
+  /// A paste over the whole field past what it takes (J197): named as the core says, off the main thread.
+  private func pasted(_ pasted: String) {
+    problem = nil
+    Task {
+      let shown = await Task.detached { try? ImportRule.shown(pasted, file: nil) }.value
+      switch shown {
+      case .named(let shown): files = nil; named = ImportInput.Named(shown: shown, text: pasted, file: false)
+      case .field, nil: text = pasted
       }
     }
   }
@@ -3330,14 +3390,19 @@ struct ImportForm: View {
               Text(file.name).font(.system(.footnote, design: .monospaced))
             }
             Button("Paste text instead") { self.files = nil; problem = nil }
+          } else if let named {
+            Text(named.shown.says).foregroundStyle(.secondary)
+            HStack {
+              Text(named.shown.name).font(.system(.footnote, design: .monospaced))
+              Spacer()
+              Text(named.shown.size).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(named.shown.list)
+            Button("Paste text instead") { self.named = nil; problem = nil }
           } else {
-            TextField(format.name, text: $text, prompt: Text(format.example), axis: .vertical)
-              .font(.system(.footnote, design: .monospaced))
-              .lineLimit(8...16)
-              .autocorrectionDisabled()
-              .textInputAutocapitalization(.never)
+            ImportField(text: $text, name: format.name, prompt: format.example, atMost: fieldAtMost) { pasted($0) }
               .onChange(of: text) { problem = nil }
-              .accessibilityIdentifier("Diagram to import")
           }
           if reading != nil {
             ProgressView().accessibilityLabel("Opening the file")
@@ -3361,8 +3426,8 @@ struct ImportForm: View {
           if working {
             ProgressView().accessibilityLabel("Importing")
           } else {
-            Button(sysml ? "Import model" : "Import diagram") { run(files.map { .files($0) } ?? .text(text)) }
-              .disabled(reading != nil || files == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(sysml ? "Import model" : "Import diagram") { run(files.map { .files($0) } ?? named.map { .named($0) } ?? .text(text)) }
+              .disabled(reading != nil || files == nil && named == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           }
         }
       }
@@ -3374,7 +3439,91 @@ struct ImportForm: View {
       }
     }
     .onDisappear { reading?.cancel() }
+    .task { fieldAtMost = await Task.detached { (try? ImportRule.fieldAtMost()) ?? Int.max }.value }
     .presentationDetents([.large])
+  }
+}
+
+/// The import's field: a text view whose paste over its whole text, or into it empty, past `atMost`
+/// UTF-16 units is handed to `tooLong` before it is laid out (J197), as laying out a longer one held
+/// the screen still for seconds. Monospaced, 8 to 16 lines high, then it scrolls.
+struct ImportField: UIViewRepresentable {
+  @Binding var text: String
+  let name: String
+  let prompt: String
+  let atMost: Int
+  let tooLong: (String) -> Void
+
+  func makeUIView(context: Context) -> UITextView {
+    let view = UITextView()
+    view.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 13, weight: .regular))
+    view.adjustsFontForContentSizeCategory = true
+    view.autocorrectionType = .no
+    view.autocapitalizationType = .none
+    view.smartQuotesType = .no
+    view.smartDashesType = .no
+    view.spellCheckingType = .no
+    view.backgroundColor = .clear
+    view.textContainerInset = .zero
+    view.textContainer.lineFragmentPadding = 0
+    view.accessibilityIdentifier = "Diagram to import"
+    view.accessibilityLabel = name
+    view.delegate = context.coordinator
+    view.text = text
+    return view
+  }
+
+  func updateUIView(_ view: UITextView, context: Context) {
+    context.coordinator.field = self
+    if view.text != text { view.text = text }
+    context.coordinator.placeholder(in: view)
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, uiView view: UITextView, context: Context) -> CGSize? {
+    let width = proposal.width ?? 320
+    let line = view.font?.lineHeight ?? 16
+    let fits = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+    return CGSize(width: width, height: min(max(fits, line * 8), line * 16))
+  }
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+  final class Coordinator: NSObject, UITextViewDelegate {
+    var field: ImportField
+    private let shown = UILabel()
+
+    init(_ field: ImportField) { self.field = field }
+
+    func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText words: String) -> Bool {
+      let whole = range.location == 0 && range.length == (view.text as NSString).length
+      guard whole, words.utf16.count > field.atMost else { return true }
+      field.tooLong(words)
+      return false
+    }
+
+    func textViewDidChange(_ view: UITextView) {
+      field.text = view.text
+      placeholder(in: view)
+    }
+
+    /// The format's example in the empty field, as a prompt.
+    func placeholder(in view: UITextView) {
+      if shown.superview == nil {
+        shown.numberOfLines = 0
+        shown.textColor = .placeholderText
+        shown.isAccessibilityElement = false
+        shown.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(shown)
+        NSLayoutConstraint.activate([
+          shown.topAnchor.constraint(equalTo: view.topAnchor),
+          shown.leadingAnchor.constraint(equalTo: view.frameLayoutGuide.leadingAnchor),
+          shown.trailingAnchor.constraint(equalTo: view.frameLayoutGuide.trailingAnchor),
+        ])
+      }
+      shown.font = view.font
+      shown.text = field.prompt
+      shown.isHidden = !view.text.isEmpty
+    }
   }
 }
 

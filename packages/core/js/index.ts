@@ -537,8 +537,14 @@ export interface CoreImports {
    * text is; the tool is not asked then. Else the tool is, with `as`.
    */
   readAs(format: string, text: string): { as: string; name: string; refused?: string } | { unported: string }
-  /** What the field says where SysML v2 did not come in (J153, J175), of what the tool `said` and the `text`; without one, of files. */
-  sysmlRefused(said: string, text?: string): string
+  /** What the field says where SysML v2 did not come in (J153, J175), of what the tool `said` and the `text`; without one, of files. `name`: of a text named in place of the field (`shown`); `file`: the text is a named file's, which is what is to be mended. */
+  sysmlRefused(said: string, text?: string, name?: string, file?: boolean): string
+  /** Whether a text read for the field goes into it, or is named in its place with its size (J197): a `file` by its name and bytes on disk, else a paste. */
+  shown(text: string, file?: { name: string; bytes: number }): { field: true } | { named: { says: string; list: string; name: string; size: string } }
+  /** The most UTF-16 units `shown` puts into the field: a paste over the whole field is held against it before it is laid out. */
+  fieldAtMost(): number
+  /** What a refusal of a text named in place of the field says: its line by the text's name. */
+  named(said: string, name: string): string
   /**
    * What the tool `import_diagram` makes of a text named as a format (`readDiagramText`, and
    * `readPlantUml` for a text named `plantuml` or that opens with `@start…`): the diagram as
@@ -1463,7 +1469,10 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       formats: () => answered<{ formats: ImportFormatOffered[] }>(ask(core.import_rule, { do: 'formats' })).formats,
       sysmlFiles: (names, folder) => answered(ask(core.import_rule, { do: 'sysmlFiles', names, folder })),
       readAs: (format, said) => answered(ask(core.import_rule, { do: 'readAs', format, text: said })),
-      sysmlRefused: (said, of) => answered<{ says: string }>(ask(core.import_rule, { do: 'sysmlRefused', said, text: of })).says,
+      sysmlRefused: (said, of, name, file) => answered<{ says: string }>(ask(core.import_rule, { do: 'sysmlRefused', said, text: of, name, file })).says,
+      shown: (said, file) => answered(ask(core.import_rule, { do: 'shown', text: said, ...file })),
+      fieldAtMost: () => answered<{ units: number }>(ask(core.import_rule, { do: 'fieldAtMost' })).units,
+      named: (said, name) => answered<{ says: string }>(ask(core.import_rule, { do: 'named', said, name })).says,
       xmi: (said, interaction) => answered(ask(core.import_xmi, { text: said, interaction })),
       drawioOfPng: (png) => answered(ask(core.import_drawio_png, png)),
       xml: (said) => answered(ask(core.import_xml, said)),

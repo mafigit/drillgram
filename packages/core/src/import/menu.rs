@@ -2,7 +2,8 @@
 //! web's dialog goes by it (apps/web `components/ImportMenu.vue`): the formats its menu offers
 //! (`lib/importFormats.ts`), which files of a folder or a pick are read as SysML v2
 //! (`lib/sysmlImport.ts`), what a text is read as whichever format was chosen, and why SysML v2 did
-//! not come in (`lib/pastedKind.ts`), all in the web's words.
+//! not come in (`lib/pastedKind.ts`), and a text too long to show in the field (J197), all in the
+//! web's words.
 
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -190,19 +191,73 @@ fn text_read_as(chosen: &str, text: &str) -> Value {
 }
 
 /// `sysmlRefused`: why SysML v2 did not come in, for the field, after what its reader `said`;
-/// without `text`, of files.
-fn sysml_refused(said: &str, text: Option<&str>) -> Value {
+/// without `text`, of files. A text named in place of the field (`shown`) by its `name`; `file`: the
+/// text is a file's, read to tell whether it starts SysML, and the file is what is to be mended.
+fn sysml_refused(said: &str, text: Option<&str>, name: Option<&str>, file: bool) -> Value {
     if text.is_some_and(|text| !sniff::is_sysml(text)) {
         return json!({ "says": "This does not read as SysML v2: a model starts with a package or a definition, as \"package Robots {\" or \"part def Arm;\" do. Nothing was imported." });
     }
-    let what = if text.is_some() { "text" } else { "file" };
+    let what = if text.is_some() && !file {
+        "text"
+    } else {
+        "file"
+    };
+    let said = name.map_or_else(|| said.to_string(), |name| line_named(said, name));
     json!({ "says": format!("{said} Nothing was imported: mend the {what} and import it again.") })
+}
+
+/// Past this many UTF-16 units a text is not put into the field (J197): it is named in its place and
+/// read whole, as a longer one held the screen still while it was laid out.
+const SHOWN_AT_MOST: usize = 50_000;
+
+/// `shown`: a text read for the field goes into it, or is named in its place with its size: a file
+/// by its `name` and its `bytes` on disk, a paste as "Pasted text" by its UTF-16 units.
+fn shown(text: &str, file: Option<(&str, u64)>) -> Value {
+    let units = text.encode_utf16().count();
+    if units <= SHOWN_AT_MOST {
+        return json!({ "field": true });
+    }
+    let named = match file {
+        Some((name, bytes)) => {
+            json!({ "says": "This file is read whole. Its text is too long to show here:", "list": "File", "name": name, "size": size(bytes) })
+        }
+        None => {
+            json!({ "says": "This text is read whole. It is too long to show here:", "list": "Text", "name": "Pasted text", "size": size(units as u64) })
+        }
+    };
+    json!({ "named": named })
+}
+
+/// A size by 1000: whole KB, at least 1, below 999,500; from there MB with one decimal, without
+/// ".0". Halves go up.
+fn size(bytes: u64) -> String {
+    if bytes < 999_500 {
+        return format!("{} KB", ((bytes + 500) / 1000).max(1));
+    }
+    let tenths = (bytes + 50_000) / 100_000;
+    match tenths % 10 {
+        0 => format!("{} MB", tenths / 10),
+        tenth => format!("{}.{tenth} MB", tenths / 10),
+    }
+}
+
+/// What a named text's refusal says: a leading "Line N" says its name, as "shop.puml, line 3: …";
+/// words without a line stay as they are.
+fn line_named(said: &str, name: &str) -> String {
+    match said.strip_prefix("Line ") {
+        Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => {
+            format!("{name}, line {rest}")
+        }
+        _ => said.to_string(),
+    }
 }
 
 /// What an import asks, by `do`: `formats` → `{formats: [{id, name, group, hint, accept, example}]}`;
 /// `sysmlFiles` `{names, folder}` → `{read: places}`, `{field: place}` or `{refused: words}`; `readAs`
-/// `{format, text}` → `{as, name, refused?}`; `sysmlRefused` `{said, text?}` → `{says}`. `{unported:
-/// why}` for a text the core cannot tell.
+/// `{format, text}` → `{as, name, refused?}`; `sysmlRefused` `{said, text?, name?, file?}` → `{says}`; `shown`
+/// `{text, name?, bytes?}` → `{field: true}` or `{named: {says, list, name, size}}`; `named` `{said,
+/// name}` → `{says}`; `fieldAtMost` → `{units}`, the most `shown` puts into the field. `{unported: why}`
+/// for a text the core cannot tell.
 pub fn rule_json(input: &str) -> String {
     #[derive(Deserialize)]
     struct Asked {
@@ -212,6 +267,9 @@ pub fn rule_json(input: &str) -> String {
         format: Option<String>,
         text: Option<String>,
         said: Option<String>,
+        name: Option<String>,
+        bytes: Option<u64>,
+        file: Option<bool>,
     }
     let asked: Asked = match asked(input) {
         Ok(asked) => asked,
@@ -220,6 +278,7 @@ pub fn rule_json(input: &str) -> String {
     begin();
     let answer = match (asked.r#do.as_str(), &asked) {
         ("formats", _) => formats(),
+        ("fieldAtMost", _) => json!({ "units": SHOWN_AT_MOST }),
         (
             "sysmlFiles",
             Asked {
@@ -241,9 +300,42 @@ pub fn rule_json(input: &str) -> String {
             Asked {
                 said: Some(said),
                 text,
+                name,
+                file,
                 ..
             },
-        ) => sysml_refused(said, text.as_deref()),
+        ) => sysml_refused(
+            said,
+            text.as_deref(),
+            name.as_deref(),
+            file.unwrap_or(false),
+        ),
+        (
+            "shown",
+            Asked {
+                text: Some(text),
+                name: Some(name),
+                bytes: Some(bytes),
+                ..
+            },
+        ) => shown(text, Some((name, *bytes))),
+        (
+            "shown",
+            Asked {
+                text: Some(text),
+                name: None,
+                bytes: None,
+                ..
+            },
+        ) => shown(text, None),
+        (
+            "named",
+            Asked {
+                said: Some(said),
+                name: Some(name),
+                ..
+            },
+        ) => json!({ "says": line_named(said, name) }),
         (asked, _) => json!({ "error": format!("an import asks no {asked} like this") }),
     };
     match given_up() {

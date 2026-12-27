@@ -11,19 +11,36 @@ public enum ImportFiles {
     public let text: String
   }
 
-  /// One file's text: for draw.io as the core reads its bytes (a `.drawio.png`'s diagram), else UTF-8.
-  public static func text(of url: URL, drawio: Bool) async throws -> String {
+  /// A file opened for the field: its name, its text, and whether that goes into the field or is
+  /// named in its place by its bytes on disk (J197, `ImportRule.shown`).
+  public struct Opened: Equatable, Sendable {
+    public let name: String
+    public let text: String
+    public let shown: ImportRule.Shown
+    public init(name: String, text: String, shown: ImportRule.Shown) {
+      self.name = name
+      self.text = text
+      self.shown = shown
+    }
+  }
+
+  /// One file: for draw.io its text as the core reads its bytes (a `.drawio.png`'s diagram), else UTF-8.
+  public static func text(of url: URL, drawio: Bool) async throws -> Opened {
     try await Task.detached {
       let bytes = try read(url)
-      return drawio ? try Core.drawioFileText(bytes) : try text(bytes)
+      return try opened(url.lastPathComponent, bytes, drawio ? try Core.drawioFileText(bytes) : try text(bytes))
     }.value
+  }
+
+  private static func opened(_ name: String, _ bytes: Data, _ text: String) throws -> Opened {
+    Opened(name: name, text: text, shown: try ImportRule.shown(text, file: (name: name, bytes: bytes.count)))
   }
 
   /// SysML v2's files picked (J150), or a folder: which are read, and in what order, the core says
   /// (`ImportRule.sysmlFiles`), by their names, a folder's by their paths in it, its name first.
   public enum Sysml: Equatable, Sendable {
     /// The one picked alone, for the field.
-    case field(String)
+    case field(Opened)
     case files([Picked])
     case refused(String)
   }
@@ -36,7 +53,9 @@ public enum ImportFiles {
       defer { if scoped { root?.stopAccessingSecurityScopedResource() } }
       let found: [(name: String, url: URL)] = try root.map(files(in:)) ?? urls.map { ($0.lastPathComponent, $0) }
       switch try ImportRule.sysmlFiles(found.map(\.name), folder: folder) {
-      case .field(let at): return .field(try text(read(found[at].url)))
+      case .field(let at):
+        let bytes = try read(found[at].url)
+        return .field(try opened(found[at].name, bytes, text(bytes)))
       case .read(let places): return .files(try places.map { Picked(name: found[$0].name, text: try text(read(found[$0].url))) })
       case .refused(let words): return .refused(words)
       }

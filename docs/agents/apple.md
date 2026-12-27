@@ -334,7 +334,19 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   rest are listed, each with an id of its own, and read as one model (`files`); one that does not
   read is named at the field by its path, two of one name in the core's words. The journeys give
   them by their paths, one a line (`DRILLGRAM_IMPORT_FILES`), and a folder by its path
-  (`DRILLGRAM_IMPORT_FOLDER`). Not yet: Miro, examples and other workspaces (the core answers for
+  (`DRILLGRAM_IMPORT_FOLDER`). A text too long to show (J197, the core's `shown`: over 50,000 UTF-16
+  units) is named in place of the field with its size, a file's (one picked alone too) by its bytes
+  on disk, a paste over the whole field as "Pasted text", and read whole; "Paste text instead" brings
+  back what was typed before. A line it does not read is said by its name (`named`; a SysML v2 file
+  is read as a file, which names it, and asks for the file to be mended, or, starting no SysML, says
+  so as the field does). The field is a `UITextView`
+  (`ImportField`) for its delegate sees a paste before it is laid out: one past `fieldAtMost` over
+  the whole field is not inserted but named. A 4 MB file in a `TextField` held the main thread
+  14.5 s; 50,000 units of text with spaces on one line, 61 ms, as much as 200 (one word of 50,000
+  letters, 103 ms). The journeys paste by the field's edit menu: XCUITest's ⌘V was lost once
+  per field on iPadOS 27.2 and asked about by the system on 26.5, and text typed by its keys turns
+  the keyboard to a hardware one's bar, which the next touch turns back, moving the sheet under it.
+  Not yet: Miro, examples and other workspaces (the core answers for
   both now). Every file opened is read off the main thread (`ImportFiles`), its security scope (a
   folder's for all its files) held until it is read, a folder with a part that cannot be opened
   refused ("Drillgram could not read the files: …"), never read in part, the button spinning from then on: a second

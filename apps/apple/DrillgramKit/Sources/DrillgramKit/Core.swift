@@ -14,6 +14,24 @@ public enum Core {
     }
   }
 
+  /// The answer of the core's function `name` to bytes of any kind (apps/apple/core, `dg_ask_bytes`).
+  public static func ask(_ name: String, bytes request: Data) -> Data {
+    request.withUnsafeBytes { bytes in
+      var length = 0
+      let answer = dg_ask_bytes(name, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &length)!
+      defer { dg_free(answer, length) }
+      return Data(bytes: answer, count: length)
+    }
+  }
+
+  /// A file opened for draw.io (J182): the diagram a `.drawio.png` carries, else the file's text;
+  /// a PNG that holds none is refused in the core's words.
+  public static func drawioFileText(_ file: Data) throws -> String {
+    let said = try said(ask("drawio_file", bytes: file))
+    if let read = said["read"] as? String { return read }
+    throw CoreError(said)
+  }
+
   /// The workspace after an event, as the reducer gives it.
   public static func apply(_ event: Event, to workspace: Workspace) throws -> Workspace {
     var request = Data(#"{"workspace":"#.utf8)

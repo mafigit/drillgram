@@ -1,11 +1,12 @@
 //! The core for the Apple apps: `packages/core` linked in as a static library.
 //!
-//! One C function, `dg_ask`: a function of the core by name and its request as UTF-8 JSON in, its
-//! answer as UTF-8 JSON out, as the web asks the WebAssembly module (`packages/core/js/index.ts`).
-//! The answer is the caller's to give back with `dg_free`. Pointers here are 64 bits wide, so the
+//! `dg_ask`: a function of the core by name and its request as UTF-8 JSON in, its answer as UTF-8
+//! JSON out, as the web asks the WebAssembly module (`packages/core/js/index.ts`). `dg_ask_bytes`:
+//! the same with bytes in, for a file that need not be text (a `.drawio.png`). The answer is the
+//! caller's to give back with `dg_free`. Pointers here are 64 bits wide, so the
 //! module's own `apply` and friends, which pack a pointer and a length into one `u64`, are not used.
 
-use drillgram_core::{canvas, deleting, display, histories, keeping, session, text, tutorial, wasm};
+use drillgram_core::{canvas, deleting, display, histories, import, keeping, session, text, tutorial, wasm};
 use serde_json::json;
 
 /// The answer to `request` from the function of the core called `name`.
@@ -63,6 +64,23 @@ pub fn ask(name: &str, request: &str) -> String {
     function(request)
 }
 
+/// The answer to `bytes` from the function of the core called `name`, for what is no text.
+pub fn ask_bytes(name: &str, bytes: &[u8]) -> String {
+    match name {
+        "drawio_file" => drawio_file(bytes),
+        _ => json!({ "error": format!("no function {name}") }).to_string(),
+    }
+}
+
+/// A file opened for draw.io (the web's `drawioFileText`, J182): the diagram a PNG carries
+/// (`drawioOfPng`), else the file's text, `{read: text}`.
+fn drawio_file(bytes: &[u8]) -> String {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return import::drawio_of_png_json(bytes);
+    }
+    json!({ "read": String::from_utf8_lossy(bytes) }).to_string()
+}
+
 /// Asks the core: `name` a C string, `request` `len` bytes of UTF-8 JSON. Writes the answer's
 /// length to `answer_len` and returns the answer, never null, to give back with [`dg_free`].
 ///
@@ -83,7 +101,22 @@ pub unsafe extern "C" fn dg_ask(name: *const std::ffi::c_char, request: *const u
     ptr
 }
 
-/// Gives an answer of [`dg_ask`] back.
+/// Asks the core with bytes: as [`dg_ask`], `request` any `len` bytes.
+///
+/// # Safety
+/// `name` is a C string, `request` points to `len` readable bytes, `answer_len` to a `usize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dg_ask_bytes(name: *const std::ffi::c_char, request: *const u8, len: usize, answer_len: *mut usize) -> *mut u8 {
+    let name = unsafe { std::ffi::CStr::from_ptr(name) }.to_string_lossy();
+    let bytes = if len == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(request, len) } };
+    let mut answer = ask_bytes(&name, bytes).into_bytes().into_boxed_slice();
+    unsafe { *answer_len = answer.len() };
+    let ptr = answer.as_mut_ptr();
+    std::mem::forget(answer);
+    ptr
+}
+
+/// Gives an answer of [`dg_ask`] or [`dg_ask_bytes`] back.
 ///
 /// # Safety
 /// `answer` and `len` come from one call of [`dg_ask`], and are given back once.

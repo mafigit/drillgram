@@ -3232,11 +3232,29 @@ struct ImportForm: View {
   @State private var text = ""
   @State private var files: [ImportInput.File]?
   @State private var picking = false
+  /// While a file opened is read: its button spins.
+  @State private var reading = false
   @Environment(\.dismiss) private var dismiss
 
   private func open(_ url: URL) {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    if format.id == "drawio" {
+      // A `.drawio.png` carries its diagram (J182): the core reads the bytes, off the main thread.
+      guard let bytes = try? Data(contentsOf: url) else { problem = "The file did not open."; return }
+      reading = true
+      Task {
+        defer { reading = false }
+        do {
+          text = try await Task.detached { try Core.drawioFileText(bytes) }.value
+        } catch CoreError.refused(let words) {
+          problem = words
+        } catch {
+          problem = "The file did not open: \(error.localizedDescription)"
+        }
+      }
+      return
+    }
     do { text = try String(contentsOf: url, encoding: .utf8) } catch { problem = "The file did not open: \(error.localizedDescription)" }
   }
 
@@ -3287,8 +3305,12 @@ struct ImportForm: View {
               .onChange(of: text) { problem = nil }
               .accessibilityIdentifier("Diagram to import")
           }
-          Button(format.isSysml ? "Open files" : "Open a file", systemImage: "folder") { pick() }
-            .disabled(working)
+          if reading {
+            ProgressView().accessibilityLabel("Opening the file")
+          } else {
+            Button(format.isSysml ? "Open files" : "Open a file", systemImage: "folder") { pick() }
+              .disabled(working)
+          }
         } footer: {
           if let problem { Text(problem).foregroundStyle(.red).accessibilityIdentifier("import problem") }
         }

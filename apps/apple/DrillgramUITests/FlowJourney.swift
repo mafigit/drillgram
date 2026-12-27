@@ -24,9 +24,26 @@ import XCTest
 
   func openTheFlow() {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
-    app.buttons["View"].tap()
-    app.buttons["view: Shop API: Checkout"].tap()
+    viewItem("Shop API: Checkout")
     XCTAssertTrue(card("Basket").waitForExistence(timeout: Journey.patience))
+  }
+
+  /// A view picked under View, by its words: in the bar, or under "More" where the bar is compact
+  /// (the phone), where an item carries no identifier.
+  func viewItem(_ label: String) {
+    let inBar = app.buttons["View"]
+    if inBar.exists, inBar.isHittable {
+      inBar.tap()
+    } else {
+      app.buttons["More"].tap()
+      let found = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", ["View", "More"])).firstMatch
+      XCTAssertTrue(found.waitForExistence(timeout: Journey.patience))
+      if found.label == "More" { found.tap() }
+      app.collectionViews.buttons["View"].tap()
+    }
+    let item = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+    XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "\(label) under View")
+    item.tap()
   }
 
   /// As the web fits a flow beside its list of steps: no card under the list.
@@ -82,11 +99,12 @@ import XCTest
     openTheFlow()
     app.buttons["Play flow"].tap()
     XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
+    // The way back out: on the phone behind "Trail".
+    if !app.buttons["crumb: Overview"].exists { app.buttons["Trail"].tap() }
     app.buttons["crumb: Overview"].tap()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(app.buttons["Play flow"].exists, "no flow, no steps")
-    app.buttons["View"].tap()
-    app.buttons["view: Shop API: Checkout"].tap()
+    viewItem("Shop API: Checkout")
     XCTAssertTrue(app.buttons["Play flow"].waitForExistence(timeout: Journey.patience))
     XCTAssertFalse(status.exists, "back on the flow, it is not playing")
   }

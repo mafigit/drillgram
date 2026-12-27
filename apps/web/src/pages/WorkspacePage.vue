@@ -45,11 +45,15 @@ function signInAgain() {
 }
 
 // What the change log has to say while the editor is open (lib/workspaceLog.ts).
+/** Closes the card that says that changes wait to be written: nothing else on the page says it, so it stays while it is so. */
+let written = () => {}
 function said(problem: Problem) {
+  // Answered again, or nothing is tried any more. A change the core refused says nothing of those that wait.
+  if (problem !== 'offline' && problem !== 'refused') written()
   if (isOfCore(problem)) return
   const ofWeight = saidOfWeight(problem)
   if (ofWeight !== undefined) showError(ofWeight)
-  else if (problem === 'offline') showError(NO_ANSWER.waiting)
+  else if (problem === 'offline') written = showError(NO_ANSWER.waiting, undefined, true)
   else if (problem === 'signInEnded') showError(SIGN_IN_ENDED.waiting)
   else if (problem === 'conflict') showError('This workspace was changed somewhere else. It is shown as it is now; your last change was not kept.')
   else if (problem === 'readOnly') showError('You can look at this workspace, not change it. Your change was taken back.')

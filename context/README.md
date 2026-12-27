@@ -324,6 +324,7 @@ Project started 2026-11-03.
 - Error cards (J50): what went wrong (a refused connection, "Arrange" without a layout, an
   export without a file) is a card in the top right corner, which goes by itself after 8 seconds,
   on "Close" or with the next change (`composables/useErrors.ts`, `ErrorCards.vue` in `App.vue`).
+  One that says that work is lost, or not saved yet, stays until it is closed or no longer so.
   The import dialog keeps its message at its field.
 - No connection outside the frame (J49): inside a box, cards connect inside the frame and across
   it; a drag between two cards that both stand outside it draws nothing and a note says where

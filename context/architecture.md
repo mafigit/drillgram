@@ -301,7 +301,7 @@ The web app needs it: see "The web app and the server" below.
   (`src/lib/withoutChange.ts`), and the rest stays and is written. Rules and reasons: [core.md](../docs/agents/core.md), "The log
   of a workspace". What is in a log already may be larger: it opens, and a server that does not take it from a file says so.
 - **What the log cannot say** is said on a card (`WorkspacePage.vue`, `said`): the server does
-  not answer (it is tried again), the workspace was changed elsewhere, the user may only look,
+  not answer (it is tried again; this card stays until it does), the workspace was changed elsewhere, the user may only look,
   the workspace is gone, a change was too large or was taken back for its size; a session that ended leads to the sign-in page. What only the core's log
   says (a change refused, a log it cannot read, a core that broke) `composables/useCoreCard.ts` does.
 - **Before the server** the app kept one workspace in the browser (`drillgram.workspace.v1`,

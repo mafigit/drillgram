@@ -247,7 +247,11 @@ import XCTest
     // Dragged about a third of the way: where XCUITest lets go varies by a step, so the frame is
     // held to what the slider then says, in its form, its store and its paint.
     shown(app.sliders["Opacity"]).adjust(toNormalizedSliderPosition: 0.3)
-    let opacity = app.staticTexts["Opacity value"].label
+    // The value follows the slider a moment later: read on a slow Mac at once, it still said "Usual".
+    let value = app.staticTexts["Opacity value"]
+    let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH %@", "%"), object: value)
+    XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: Journey.patience), .completed, "a percentage once the slider moved: \(value.label)")
+    let opacity = value.label
     let percent = try XCTUnwrap(Int(opacity.dropLast()), "a percentage: \(opacity)")
     XCTAssertTrue(opacity.hasSuffix("%") && (5...95).contains(percent), opacity)
     app.buttons["Group these"].tap()

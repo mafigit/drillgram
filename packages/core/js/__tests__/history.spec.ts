@@ -5,11 +5,11 @@
 // restores, comments with awkward text, clears, a label typed right after a line was drawn, and
 // entries no version wrote. Every state of the history is compared, not only the last: `replay` and
 // `parseHistory` answer the one at the cursor, the others are asked of a history the core keeps.
-import { applyEvent, emptyWorkspace, parseHistory, replay, serializeHistory, startHistory, undoFloor } from '@drillgram/model'
-import type { History, Workspace, WorkspaceEvent } from '@drillgram/model'
+import { applyEvent, changeEntry, commentEntry, emptyWorkspace, moveEntry, parseHistory, replay, restoreEntry, serializeHistory, startHistory, undoFloor } from '@drillgram/model'
+import type { CommentEvent, History, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { canonical, firstDifference } from '../canonical'
-import type { CoreHistory, SmallCore } from '../index'
+import type { CoreHistory, HistoryOperation, SmallCore } from '../index'
 import { loadBuild } from './builds'
 import { chains } from './corpus'
 import type { Chain } from './corpus'
@@ -202,6 +202,71 @@ describe('the history in the core against the reference', () => {
     expect(counts.unported).toBeLessThan(counts.compared / 20)
     expect(counts.joined).toBeGreaterThan(50)
     expect(counts.comments).toBeGreaterThan(300)
+  })
+
+  it('does each thing on a history it keeps as the reference does: a change by someone, a comment, a move, a restore', () => {
+    const counts = { change: 0, comment: 0, move: 0, restore: 0, nothing: 0 }
+    const wrong: string[] = []
+    // One chain in ten: what each entry does to a workspace is compared above.
+    for (const chain of found.filter((_, i) => i % 10 === 0)) {
+      const random = drawnFor(`kept ${chain.name}`)
+      let kept = core.histories.open(chain.base)
+      let reference = startHistory(chain.base)
+      const threads: string[] = []
+      const events = chain.events.slice(0, 12)
+      try {
+        for (let step = 0; events.length > 0 && step < 40; step++) {
+          const [roll, at, id] = [random(), `t${step}`, `e${step}`]
+          let operation: HistoryOperation
+          let made: { history: History; entry?: unknown }
+          if (roll < 0.35) {
+            const event = events.shift()!
+            const by = random() < 0.3 ? ({ by: 'agent' } as const) : {}
+            const who = random() < 0.5 ? { who: 'Ann' } : {}
+            operation = { op: 'change', event, at, id, ...by, ...who }
+            made = changeEntry(reference, event as WorkspaceEvent, at, id, by.by, who.who)
+          } else if (roll < 0.65) {
+            const event = commentEvent(random, threads) as { thread?: unknown }
+            if (typeof event.thread === 'string') threads.push(event.thread)
+            operation = { op: 'comment', event, at, id }
+            made = commentEntry(reference, event as unknown as CommentEvent, at, id)
+          } else if (roll < 0.85) {
+            // Now and then where the log has no place: the entry says where that led.
+            const position = [-1, 1.5, reference.log.length + 3][Math.floor(random() * 12)] ?? Math.floor(random() * (reference.log.length + 1))
+            operation = { op: 'move', position, id }
+            made = moveEntry(reference, position, id)
+          } else {
+            operation = { op: 'restore', id }
+            made = restoreEntry(reference, id)
+          }
+          // Done on a copy: the one it came from stays as it was.
+          const before = kept
+          kept = core.histories.fork(before)
+          const answer = core.histories.apply(kept, operation)
+          const { cursor, length } = core.histories.view(before, reference.log.length)
+          core.histories.free(before)
+          if ('unported' in answer) break
+          const stayed = cursor === reference.cursor && length === reference.log.length
+          const wrote = 'odd' in answer ? answer : answer.entry
+          reference = made.history
+          counts[made.entry === undefined ? 'nothing' : (operation.op as 'change')]++
+          const view = core.histories.view(kept)
+          let difference = differsAlone(reference, { ...view, base: reference.base })
+          if (view.length !== reference.log.length) difference = `length: ${reference.log.length} ≠ ${view.length}`
+          if (canonical(wrote) !== canonical(made.entry)) difference = `the entry: ${firstDifference(made.entry, wrote)}`
+          if (!stayed) difference = 'the history it was copied from changed too'
+          if (difference) {
+            if (wrong.length < 5) wrong.push(`${chain.file}, ${operation.op} at ${step}: ${difference}`)
+            break
+          }
+        }
+      } finally {
+        core.histories.free(kept)
+      }
+    }
+    console.info(`kept: ${JSON.stringify(counts)}`)
+    expect(wrong).toEqual([])
+    for (const [what, times] of Object.entries(counts)) expect(times, what).toBeGreaterThan(50)
   })
 
   it('keeps no more than the most changes a log keeps, the older ones in the base', () => {

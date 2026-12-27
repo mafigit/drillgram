@@ -35,8 +35,8 @@ The build that is shipped leaves it out: the branch that loads it is dead there.
 **The log in TypeScript** (`src/lib/workspaceLog.ts`, with `tried.ts`) is in no build any more. It stays as
 the reference that the core's log is held against: packages/core's `workspaceLog*.spec.ts`,
 `logHandover.spec.ts` and `goingBack.spec.ts`. Its own spec in apps/web is played there once more on the
-core's log (`workspaceLogReference.spec.ts`), and with the histories the core keeps by handle beside the
-model's, each operation on both (`logBeside.spec.ts`, `historiesBeside.ts`).
+core's log (`workspaceLogReference.spec.ts`). What is done on a history the core keeps by its handle, a
+comment and a restore too, `history.spec.ts` holds against the model's own functions, each on a copy.
 
 ## Loading it in the web app (#119)
 
@@ -898,7 +898,9 @@ compile in `between.rs` until it is told there.
 where each starts from what the one before left) made into logs, seeded, with moves, restores,
 comments with awkward text, clears, lines labelled right after they were drawn and entries no
 version wrote between the changes; both replay each log and every state is compared, asked for one by
-one of a history the core keeps. Logs past
+one of a history the core keeps. On such a one, chains by seed do what a person does: a change by
+someone, a comment, a move and a restore, each on a copy, and what it wrote and made is what the
+model's function of it does. Logs past
 `MAX_LOG`, the floor of undo after an example, and saved histories, broken ones too, have tests of
 their own.
 

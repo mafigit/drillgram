@@ -100,6 +100,16 @@ function peer(deps: PeerDeps, offers: boolean): Peer {
   let over = false
   let fail = () => {}
 
+  async function begin(): Promise<void> {
+    // The offer is asked for first: that waits for the browser's certificate. Chromium told to
+    // begin without one refuses at times, and the two would talk through the server for nothing.
+    const offer = await connection.createOffer()
+    // Given up or left meanwhile: there is nothing to begin.
+    if (connection.connectionState === 'closed') return fail()
+    await connection.setLocalDescription(offer)
+    deps.signal({ description: connection.localDescription!.toJSON() } satisfies Handshake)
+  }
+
   const link = new Promise<Link>((resolve, reject) => {
     fail = () => {
       if (over) return
@@ -127,10 +137,7 @@ function peer(deps: PeerDeps, offers: boolean): Peer {
     connection.onicecandidate = (event) => event.candidate && deps.signal({ candidate: event.candidate.toJSON() } satisfies Handshake)
     if (offers) {
       use(connection.createDataChannel('drillgram'))
-      void connection
-        .setLocalDescription()
-        .then(() => deps.signal({ description: connection.localDescription!.toJSON() } satisfies Handshake))
-        .catch(fail)
+      void begin().catch(fail)
     } else {
       connection.ondatachannel = (event) => use(event.channel)
     }

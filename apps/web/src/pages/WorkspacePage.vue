@@ -16,7 +16,7 @@ import { useWorkspaces } from '../composables/useWorkspaces'
 import { ApiError, NO_ANSWER, SIGN_IN_ENDED, SignInEnded } from '../lib/api'
 import { keptIn } from '../lib/folder'
 import { saidOfWeight } from '../lib/largeChange'
-import { notKept } from '../lib/unsent'
+import { listed, notKept } from '../lib/unsent'
 import type { Problem } from '../lib/workspaceLog'
 import type { MemberRole } from '../collab/mesh'
 
@@ -55,8 +55,8 @@ function said(problem: Problem, lost: string[]) {
   if (problem !== 'refused' && problem !== 'tooLarge') written()
   if (isOfCore(problem)) return
   const ofWeight = saidOfWeight(problem)
-  // One that says that work went stays until it was read.
-  if (ofWeight !== undefined) showError(ofWeight, undefined, problem !== 'tooLarge')
+  // One that says that work went names it, and stays until it was read. Of a change that was not made nothing went.
+  if (ofWeight !== undefined) showError(problem === 'tooLarge' ? ofWeight : listed(ofWeight, lost), undefined, problem !== 'tooLarge')
   else if (problem === 'offline') written = showError(() => NO_ANSWER.waiting(several()), undefined, true)
   else if (problem === 'signInEnded') written = showError(() => SIGN_IN_ENDED.waiting(several()), { label: 'Sign in again', press: signInAgainAtTheDoor, busy: () => signingIn.value }, true)
   // What was lost is named until it was read. None: the log has all, only an answer was lost.

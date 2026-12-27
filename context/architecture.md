@@ -298,8 +298,8 @@ The web app needs it: see "The web app and the server" below.
 - **A large change** (J197, `src/lib/largeChange.ts`): one that weighs over 16,000,000 bytes is not made,
   with or without a server, and who asked is told: on a card, in the import's dialog, or an agent as the error of its tool.
   One made that the server or a proxy in front refuses for its size (413) is taken back with what needs it
-  (`src/lib/withoutChange.ts`), and the rest stays and is written; the card stays until it is closed, and to a guest of
-  a shared session it names what went. Rules and reasons: [core.md](../docs/agents/core.md), "The log
+  (`src/lib/withoutChange.ts`), and the rest stays and is written; the card names what went and stays until it is closed,
+  to a guest of a shared session too. Rules and reasons: [core.md](../docs/agents/core.md), "The log
   of a workspace". What is in a log already may be larger: it opens, and a server that does not take it from a file says so.
 - **What the log cannot say** is said on a card (`WorkspacePage.vue`, `said`): the server does
   not answer, or the sign-in in front of it ran out (J138; both are tried again, the log says which it is

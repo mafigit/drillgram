@@ -92,7 +92,7 @@ export interface WorkspaceStore {
   name?: string
 }
 
-/** Hears what the change log has to say. `lost`: with `conflict` and `readOnly`, the changes that were dropped, in words; none where the log has them all. */
+/** Hears what the change log has to say. `lost`: with `conflict`, `readOnly`, `takenBack` and `takenBackWithMore`, the changes that were dropped, in words; none where the log has them all. */
 export type OnProblem = (problem: Problem, lost: string[]) => void
 
 const STORE: InjectionKey<WorkspaceStore> = Symbol('workspace store')

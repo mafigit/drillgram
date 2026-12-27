@@ -3205,9 +3205,8 @@ extension ImportFormat {
 
 /// What the import form reads: the text in its field, or SysML v2 files picked together (J150).
 enum ImportInput {
-  struct File: Hashable { let name: String; let text: String }
   case text(String)
-  case files([File])
+  case files([ImportFiles.Picked])
 }
 
 /// What an import brought and left out, said after it (J182): "Imported from draw.io".
@@ -3230,57 +3229,48 @@ struct ImportForm: View {
   let working: Bool
   let run: (ImportInput) -> Void
   @State private var text = ""
-  @State private var files: [ImportInput.File]?
+  @State private var files: [ImportFiles.Picked]?
   @State private var picking = false
-  /// While a file opened is read: its button spins.
-  @State private var reading = false
+  /// The file or files being read: their button spins meanwhile, and a second press starts nothing.
+  /// The form closed, what comes late is dropped.
+  @State private var reading: Task<Void, Never>?
   @Environment(\.dismiss) private var dismiss
 
-  private func open(_ url: URL) {
-    let scoped = url.startAccessingSecurityScopedResource()
-    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-    if format.id == "drawio" {
-      // A `.drawio.png` carries its diagram (J182): the core reads the bytes, off the main thread.
-      guard let bytes = try? Data(contentsOf: url) else { problem = "The file did not open."; return }
-      reading = true
-      Task {
-        defer { reading = false }
-        do {
-          text = try await Task.detached { try Core.drawioFileText(bytes) }.value
-        } catch CoreError.refused(let words) {
-          problem = words
-        } catch {
-          problem = "The file did not open: \(error.localizedDescription)"
+  /// Files picked (J150, J182), read off the main thread (`ImportFiles`): one into the field, as the
+  /// core reads its bytes for draw.io (a `.drawio.png`'s diagram); SysML v2's several listed in the
+  /// order `import_sysml` reads them. What does not open is said at the field.
+  private func open(_ urls: [URL]) {
+    guard reading == nil, let first = urls.first else { return }
+    problem = nil
+    let several = format.isSysml && urls.count > 1
+    let drawio = format.id == "drawio"
+    reading = Task {
+      defer { reading = nil }
+      do {
+        if several {
+          let picked = try await ImportFiles.texts(of: urls)
+          if !Task.isCancelled { files = picked }
+        } else {
+          let read = try await ImportFiles.text(of: first, drawio: drawio)
+          if !Task.isCancelled { files = nil; text = read }
+        }
+      } catch CoreError.refused(let words) {
+        if !Task.isCancelled { problem = words }
+      } catch {
+        if !Task.isCancelled {
+          problem = several ? "Drillgram could not read the files: \(error.localizedDescription)" : "The file did not open: \(error.localizedDescription)"
         }
       }
-      return
-    }
-    do { text = try String(contentsOf: url, encoding: .utf8) } catch { problem = "The file did not open: \(error.localizedDescription)" }
-  }
-
-  /// SysML v2's files picked (J150): one alone into the field; several listed by their names in the
-  /// order `import_sysml` reads them, by their UTF-16 code units.
-  private func open(_ urls: [URL]) {
-    problem = nil
-    if urls.count == 1 { files = nil; open(urls[0]); return }
-    do {
-      let read = try urls.map { url in
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        return ImportInput.File(name: url.lastPathComponent, text: try String(contentsOf: url, encoding: .utf8))
-      }
-      files = read.sorted { $0.name.utf16.lexicographicallyPrecedes($1.name.utf16) }
-    } catch {
-      problem = "Drillgram could not read the files: \(error.localizedDescription)"
     }
   }
 
   private func pick() {
+    guard reading == nil else { return }
     let given = ProcessInfo.processInfo.environment
     if format.isSysml, let paths = given["DRILLGRAM_IMPORT_FILES"] {
       open(paths.split(separator: "\n").map { URL(fileURLWithPath: String($0)) })
     } else if !format.isSysml, let path = given["DRILLGRAM_IMPORT_FILE"] {
-      open(URL(fileURLWithPath: path))
+      open([URL(fileURLWithPath: path)])
     } else {
       picking = true
     }
@@ -3292,7 +3282,7 @@ struct ImportForm: View {
         Section {
           if let files {
             Text("These \(files.count) files are read as one model, in this order:").foregroundStyle(.secondary)
-            ForEach(files, id: \.name) { file in
+            ForEach(files) { file in
               Text(file.name).font(.system(.footnote, design: .monospaced))
             }
             Button("Paste text instead") { self.files = nil; problem = nil }
@@ -3305,7 +3295,7 @@ struct ImportForm: View {
               .onChange(of: text) { problem = nil }
               .accessibilityIdentifier("Diagram to import")
           }
-          if reading {
+          if reading != nil {
             ProgressView().accessibilityLabel("Opening the file")
           } else {
             Button(format.isSysml ? "Open files" : "Open a file", systemImage: "folder") { pick() }
@@ -3324,18 +3314,18 @@ struct ImportForm: View {
             ProgressView().accessibilityLabel("Importing")
           } else {
             Button(format.isSysml ? "Import model" : "Import diagram") { run(files.map { .files($0) } ?? .text(text)) }
-              .disabled(files == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+              .disabled(reading != nil || files == nil && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           }
         }
       }
       .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: format.isSysml) { picked in
         switch picked {
-        case .success(let urls) where format.isSysml: open(urls)
-        case .success(let urls): if let url = urls.first { open(url) }
+        case .success(let urls): open(urls)
         case .failure(let error): problem = "The file did not open: \(error.localizedDescription)"
         }
       }
     }
+    .onDisappear { reading?.cancel() }
     .presentationDetents([.large])
   }
 }

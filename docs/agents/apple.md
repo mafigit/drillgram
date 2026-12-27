@@ -326,14 +326,16 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   the web's "Nothing was imported: mend the text and import it again." Its "Open files" (J150)
   picks several, as a tablet picks a model's files where the web opens a folder: one goes into the
   field, several are listed in the order `import_sysml` reads them (by UTF-16 code units, as
-  `read_files` sorts) and read as one model (`files`); one that does not read is named at the
-  field with its line and column. The journeys give them by their paths, one a line
+  `read_files` sorts), each with an id of its own, and read as one model (`files`); one that does
+  not read is named at the field with its line and column, two of one name in the core's words. The journeys give them by their paths, one a line
   (`DRILLGRAM_IMPORT_FILES`). Not yet: a folder (which of its files are read, `isSysmlFileName`, is
   the model's and not the core's), the plain words for a text that starts no SysML (J175: the web decides
   that in TypeScript, `isSysmlText`, the core does not say it), SysML or PlantUML pasted under
-  another format, Miro, examples and other workspaces. A file opened for draw.io is read by the
-  core as bytes (`Core.drawioFileText`, off the main thread, its button spinning): a `.drawio.png`
-  puts the diagram it carries into the field, a PNG that holds none is said at the field.
+  another format, Miro, examples and other workspaces. Every file opened is read off the main
+  thread (`ImportFiles`), its security scope held until it is read, the button spinning from then
+  on: a second press starts nothing, and the form closed drops what comes late. One opened for
+  draw.io is read by the core as bytes (`Core.drawioFileText`): a `.drawio.png` puts the diagram it
+  carries into the field, a PNG that holds none is said at the field.
 - Views (the web's J51, J94), under "View" while editing: "New view…" asks a title and "Start
   with the cards of this view" (on, as the web has it) and opens the view at once (`create_view`);
   an added view is renamed ("Rename this view…", `rename_view`) and deleted at once, said with

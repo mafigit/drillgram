@@ -58,7 +58,8 @@ test.describe('a browser the tour was never shown to', () => {
     await welcome.getByRole('button', { name: 'Not now' }).click()
     await expect(welcome).toHaveCount(0)
     await page.reload()
-    await expect(home.heading).toHaveText('Home')
+    // The welcome comes with the workspaces, once they are read: with them there, it is not on its way.
+    await expect(home.row(home.recent, 'My workspace')).toBeVisible()
     await expect(welcome).toHaveCount(0)
   })
 
@@ -73,5 +74,7 @@ test.describe('a browser the tour was never shown to', () => {
 test('J160 A browser that has seen the tour is not welcomed again', async ({ page }) => {
   const home = new Home(page)
   await home.open()
+  // Where the welcome comes, it comes with the workspaces, once they are read.
+  await expect(home.row(home.recent, 'My workspace')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Welcome' })).toHaveCount(0)
 })

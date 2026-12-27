@@ -51,7 +51,21 @@ test('J70 The text of a filled card is dark ink in the dark theme too', async ({
 test('J70 A locked workspace offers no colours', async ({ editor }) => {
   await editor.open()
   const checkout = await editor.addElement('Box', 'Checkout')
-  await editor.toggleLock()
+  const colour = checkout.getByRole('button', { name: 'Colour' })
+  // Unlocked, the same card has it once it is selected.
   await checkout.click()
-  await expect(checkout.getByRole('button', { name: 'Colour' })).toHaveCount(0)
+  await editor.expectSelected(checkout)
+  await expect(colour).toBeVisible()
+
+  await editor.toggleLock()
+  await editor.clickCanvas()
+  await editor.expectSelected(checkout, false)
+  // A selected card has its tools from the moment it is seen to be selected: none comes later.
+  await checkout.click()
+  await editor.expectSelected(checkout)
+  await expect(colour).toHaveCount(0)
+
+  await editor.toggleLock()
+  await editor.expectSelected(checkout)
+  await expect(colour).toBeVisible()
 })

@@ -97,9 +97,23 @@ test('J68 A sign smaller than any card grows with the first step of a pull', asy
 test('J68 A locked workspace offers no resizing', async ({ editor }) => {
   await editor.open()
   const notes = await editor.addElement('Box', 'Notes')
-  await editor.toggleLock()
+  const corners = notes.getByTestId(/^resize-/)
+  // Unlocked, the same card has them once it is selected.
   await notes.click()
-  await expect(notes.getByTestId('resize-bottom-right')).toHaveCount(0)
+  await editor.expectSelected(notes)
+  await expect(corners).toHaveCount(4)
+
+  await editor.toggleLock()
+  await editor.clickCanvas()
+  await editor.expectSelected(notes, false)
+  // A selected card has its corners from the moment it is seen to be selected: none comes later.
+  await notes.click()
+  await editor.expectSelected(notes)
+  await expect(corners).toHaveCount(0)
+
+  await editor.toggleLock()
+  await editor.expectSelected(notes)
+  await expect(corners).toHaveCount(4)
 })
 
 test('J68 A selected card still connects from its right side', async ({ editor }) => {

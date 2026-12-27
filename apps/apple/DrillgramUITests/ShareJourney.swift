@@ -20,15 +20,29 @@ import XCTest
   /// Shared as `format`, the sheet up; the file's bytes.
   func share(_ format: String) throws -> Data {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
-    app.buttons["Share"].tap()
-    XCTAssertTrue(app.buttons[format].waitForExistence(timeout: Journey.patience))
-    app.buttons[format].tap()
+    // In the bar, or under "More" where the bar is compact (the phone).
+    let inBar = app.buttons["Share"]
+    if inBar.exists, inBar.isHittable { inBar.tap() } else { more("Share") }
+    // By its identifier, or under More, where an item carries none, by its words.
+    let item = app.buttons.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@", format, format)).firstMatch
+    XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "\(format) to share")
+    item.tap()
     let sheet = app.otherElements["ActivityListView"]
     XCTAssertTrue(sheet.waitForExistence(timeout: Journey.patience), "the share sheet comes up")
     let unsaid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'could not be made'")).firstMatch
     XCTAssertFalse(unsaid.exists, unsaid.exists ? unsaid.label : "")
     keep(format)
     return try Data(contentsOf: shared)
+  }
+
+  /// An item of "More". Where the bar is narrow the system's own overflow menu is "More", and the
+  /// app's is an item in it.
+  func more(_ item: String) {
+    app.buttons["More"].tap()
+    let found = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", [item, "More"])).firstMatch
+    XCTAssertTrue(found.waitForExistence(timeout: Journey.patience), "\(item) or More in the menu")
+    if found.label == "More" { found.tap() }
+    app.collectionViews.buttons[item].tap()
   }
 
   func testThePNGIsShared() throws {

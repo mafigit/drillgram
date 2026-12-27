@@ -130,6 +130,94 @@ import XCTest
     XCTAssertFalse(app.buttons["Import diagram"].isEnabled, "nothing to import")
   }
 
+  /// A file too long to show (over 50,000 UTF-16 units of text, J197) is named with its size in
+  /// place of the field and read whole; "Paste text instead" brings back what was typed before.
+  func testAFileTooLongToShowIsNamedWithItsSizeAndReadWhole() throws {
+    let long = String(repeating: "x", count: 60_000)
+    app.launchEnvironment["DRILLGRAM_IMPORT_FILE"] = try Self.file("plan.mmd", "C4Context\n%% \(long)\n  System(billing, \"Billing\")\n")
+    launch()
+    importing("Mermaid")
+    paste("C4Context")
+    XCTAssertTrue(field.waitForValue(["C4Context"]), "in the field before")
+    app.buttons["Open a file"].tap()
+    XCTAssertTrue(app.staticTexts["This file is read whole. Its text is too long to show here:"].waitForExistence(timeout: Journey.patience), "named")
+    let row = app.descendants(matching: .any)["File"]
+    XCTAssertTrue(row.staticTexts["plan.mmd"].exists && row.staticTexts["60 KB"].exists, "its name and size: \(row.debugDescription)")
+    XCTAssertFalse(field.exists, "in place of the field")
+    keep("named")
+    app.buttons["Paste text instead"].tap()
+    XCTAssertTrue(field.waitForExistence(timeout: Journey.patience), "the field again")
+    XCTAssertEqual(field.value as? String, "C4Context", "what was in it before")
+    XCTAssertFalse(row.exists, "the file gone")
+    app.buttons["Open a file"].tap()
+    XCTAssertTrue(row.waitForExistence(timeout: Journey.patience), "named again")
+    app.buttons["Import diagram"].tap()
+    XCTAssertTrue(card("Billing").waitForExistence(timeout: Journey.patience), "read whole")
+  }
+
+  /// A named file that does not read says its name and line under its row, which stays; "Paste
+  /// text instead" takes the words away with it.
+  func testANamedFileThatDoesNotReadSaysItsNameAndLine() throws {
+    let long = String(repeating: "x", count: 60_000)
+    app.launchEnvironment["DRILLGRAM_IMPORT_FILE"] = try Self.file("shop.puml", "@startuml\n' \(long)\nrectangle {\n@enduml\n")
+    launch()
+    importing("PlantUML")
+    app.buttons["Open a file"].tap()
+    let row = app.descendants(matching: .any)["File"]
+    XCTAssertTrue(row.waitForExistence(timeout: Journey.patience), "named")
+    app.buttons["Import diagram"].tap()
+    let problem = app.staticTexts["import problem"]
+    XCTAssertTrue(problem.waitForExistence(timeout: Journey.patience), "said")
+    XCTAssertEqual(problem.label, "shop.puml, line 3: Cannot read this line of a PlantUML diagram: rectangle {")
+    XCTAssertTrue(row.exists, "the row stays")
+    keep("named refused")
+    app.buttons["Paste text instead"].tap()
+    XCTAssertTrue(field.waitForExistence(timeout: Journey.patience), "the field again")
+    XCTAssertFalse(problem.exists, "the words gone")
+  }
+
+  /// A paste too long to show, into the empty field, is named "Pasted text" with its size by its
+  /// UTF-16 units, and a line it does not read is said by that name.
+  func testAPasteTooLongToShowIsNamedPastedText() {
+    launch()
+    importing("PlantUML")
+    paste("@startuml\n' \(String(repeating: "x", count: 60_000))\nrectangle {\n@enduml\n")
+    XCTAssertTrue(app.staticTexts["This text is read whole. It is too long to show here:"].waitForExistence(timeout: Journey.patience), "named")
+    let row = app.descendants(matching: .any)["Text"]
+    XCTAssertTrue(row.staticTexts["Pasted text"].exists && row.staticTexts["60 KB"].exists, "its name and size: \(row.debugDescription)")
+    XCTAssertFalse(field.exists, "in place of the field")
+    app.buttons["Import diagram"].tap()
+    let problem = app.staticTexts["import problem"]
+    XCTAssertTrue(problem.waitForExistence(timeout: Journey.patience), "said")
+    XCTAssertEqual(problem.label, "Pasted text, line 3: Cannot read this line of a PlantUML diagram: rectangle {")
+    app.buttons["Paste text instead"].tap()
+    XCTAssertTrue(field.waitForExistence(timeout: Journey.patience), "the field again")
+    XCTAssertEqual(field.value as? String ?? "", "", "empty, as before the paste")
+  }
+
+  /// The text pasted into the empty field by its edit menu, as a person without a keyboard does.
+  /// Not ⌘V from XCUITest's keys: on iPadOS 27.2 the first one into the field was lost (the second
+  /// pasted), on 26.5 the system asked first about a paste from the test runner; and text typed by
+  /// those keys turns the keyboard to a hardware one's bar, which the next touch turns back, moving
+  /// the sheet under it (2026-12-28).
+  func paste(_ text: String) {
+    UIPasteboard.general.string = text
+    field.tap()
+    field.press(forDuration: 1.2)
+    let item = app.menuItems["Paste"]
+    XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "the field's menu")
+    item.tap()
+  }
+
+  /// A file of this name, in a folder of its own; its path, as the picker answers.
+  static func file(_ name: String, _ text: String) throws -> String {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let file = folder.appendingPathComponent(name)
+    try Data(text.utf8).write(to: file)
+    return file.path
+  }
+
   /// A PNG of our own: its signature, a `tEXt` "mxfile" with the diagram as a URI component where
   /// one is given, as draw.io writes it, and its end; no check is read.
   static func png(carrying diagram: String?) -> Data {

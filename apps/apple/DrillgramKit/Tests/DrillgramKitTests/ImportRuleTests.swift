@@ -48,4 +48,31 @@ import Testing
     let said = "g/a.sysml, line 2, column 19: expected a type."
     #expect(ImportRule.sysmlRefused(said, text: nil) == "\(said) Nothing was imported: mend the file and import it again.", "of files, the file blamed")
   }
+
+  @Test func aTextTooLongToShowIsNamedInPlaceOfTheField() throws {
+    #expect(try ImportRule.shown(String(repeating: "x", count: 50_000), file: nil) == .field)
+    #expect(try ImportRule.shown(String(repeating: "\u{1F600}", count: 25_000), file: nil) == .field, "by UTF-16 units")
+    #expect(try ImportRule.shown(String(repeating: "x", count: 50_001), file: nil)
+      == .named(ImportRule.Named(says: "This text is read whole. It is too long to show here:", list: "Text", name: "Pasted text", size: "50 KB")))
+    #expect(try ImportRule.shown(String(repeating: "x", count: 60_000), file: (name: "plan.excalidraw", bytes: 4_194_304))
+      == .named(ImportRule.Named(says: "This file is read whole. Its text is too long to show here:", list: "File", name: "plan.excalidraw", size: "4.2 MB")))
+    #expect(try ImportRule.shown("C4Context", file: (name: "plan.png", bytes: 18_000_000)) == .field, "by its text, not its bytes")
+  }
+
+  @Test func theMostTheFieldTakesIsTheCores() throws {
+    let most = try ImportRule.fieldAtMost()
+    #expect(try ImportRule.shown(String(repeating: "x", count: most), file: nil) == .field)
+    #expect(try ImportRule.shown(String(repeating: "x", count: most + 1), file: nil) != .field)
+  }
+
+  @Test func theLineANamedTextDoesNotReadIsSaidByItsName() {
+    #expect(ImportRule.named("Line 3: Cannot read this line of a PlantUML diagram: rectangle {", name: "shop.puml")
+      == "shop.puml, line 3: Cannot read this line of a PlantUML diagram: rectangle {")
+    #expect(ImportRule.named("This PNG holds no draw.io diagram.", name: "a.png") == "This PNG holds no draw.io diagram.", "no line, no name")
+    #expect(ImportRule.sysmlRefused("Line 3, column 19: Expected an expression, found ';'.", text: "package Robots {\n  part arm : Arm [;\n}\n", name: "Pasted text")
+      == "Pasted text, line 3, column 19: Expected an expression, found ';'. Nothing was imported: mend the text and import it again.")
+    let ofFile = "robots.sysml, line 3, column 19: Expected an expression, found ';'."
+    #expect(ImportRule.sysmlRefused(ofFile, text: "package Robots {\n  part arm : Arm [;\n}\n", file: true) == "\(ofFile) Nothing was imported: mend the file and import it again.")
+    #expect(ImportRule.sysmlRefused(ofFile, text: "Hello world, this is my robot.", file: true).hasPrefix("This does not read as SysML v2:"), "a named file that starts no SysML")
+  }
 }

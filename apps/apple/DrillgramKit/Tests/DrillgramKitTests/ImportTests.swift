@@ -105,8 +105,31 @@ import Testing
     let xml = "<mxfile><diagram name=\"Page-1\"/></mxfile>"
     let png = DrawioFileTests.png([("tEXt", Data("mxfile\0\(xml.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)".utf8))])
     let urls = try written([("a.txt", Data("package A;".utf8)), ("b.drawio.png", png)])
-    #expect(try await ImportFiles.text(of: urls[0], drawio: false) == "package A;")
-    #expect(try await ImportFiles.text(of: urls[1], drawio: true) == xml)
+    #expect(try await ImportFiles.text(of: urls[0], drawio: false) == ImportFiles.Opened(name: "a.txt", text: "package A;", shown: .field))
+    #expect(try await ImportFiles.text(of: urls[1], drawio: true) == ImportFiles.Opened(name: "b.drawio.png", text: xml, shown: .field))
+  }
+
+  /// Too long to show (J197): named by its bytes on disk, as the core says.
+  @Test func aFileTooLongToShowIsNamedByItsBytesOnDisk() async throws {
+    let long = "@startuml\n' \(String(repeating: "x", count: 60_000))\n@enduml\n"
+    let urls = try written([("shop.puml", Data(long.utf8))])
+    let opened = try await ImportFiles.text(of: urls[0], drawio: false)
+    #expect(opened.name == "shop.puml" && opened.text == long)
+    #expect(opened.shown == .named(ImportRule.Named(says: "This file is read whole. Its text is too long to show here:", list: "File", name: "shop.puml", size: "60 KB")))
+  }
+
+  /// A `.drawio.png` is measured by the diagram it carries and named by the picture's bytes.
+  @Test func aDrawioPngIsMeasuredByWhatItCarriesAndSizedByThePicture() async throws {
+    let picture = ("IDAT", Data(count: 1_900_000))
+    func png(_ xml: String) -> Data {
+      DrawioFileTests.png([("tEXt", Data("mxfile\0\(xml.addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)".utf8)), picture])
+    }
+    let long = "<mxfile><diagram name=\"\(String(repeating: "x", count: 60_000))\"/></mxfile>"
+    let urls = try written([("big.drawio.png", png(long)), ("small.drawio.png", png("<mxfile><diagram name=\"Page-1\"/></mxfile>"))])
+    let big = try await ImportFiles.text(of: urls[0], drawio: true)
+    #expect(big.text == long)
+    #expect(big.shown == .named(ImportRule.Named(says: "This file is read whole. Its text is too long to show here:", list: "File", name: "big.drawio.png", size: "2 MB")))
+    #expect(try await ImportFiles.text(of: urls[1], drawio: true).shown == .field, "a large picture of a short diagram goes into the field")
   }
 
   @Test func aFileThatIsNotThereOrNoTextIsRefused() async throws {
@@ -142,7 +165,7 @@ import Testing
 
   @Test func onePickedAloneGoesIntoTheFieldWhateverItsName() async throws {
     let urls = try written([("notes.txt", Data("package A;".utf8))])
-    #expect(try await ImportFiles.sysml(urls, folder: false) == .field("package A;"))
+    #expect(try await ImportFiles.sysml(urls, folder: false) == .field(ImportFiles.Opened(name: "notes.txt", text: "package A;", shown: .field)))
   }
 
   @Test func severalComeInTheOrderTheCoreReadsThemEachItsOwn() async throws {

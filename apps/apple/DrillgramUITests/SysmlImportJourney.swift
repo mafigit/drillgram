@@ -121,6 +121,24 @@ import XCTest
     XCTAssertFalse(card("Car").exists, "nothing came in")
   }
 
+  /// A file picked alone that is too long to show (J197) is named with its size in place of the
+  /// field; a line it does not read is said by its name, with the file to mend.
+  func testAFileTooLongToShowIsNamedAndItsLineSaidByItsName() throws {
+    let long = String(repeating: "x", count: 60_000)
+    app.launchEnvironment["DRILLGRAM_IMPORT_FILES"] = try files(["robots.sysml": "package Robots {\n  // \(long)\n  part arm : Arm [;\n}\n"])
+    launch()
+    importingSysml()
+    app.buttons["Open files"].tap()
+    XCTAssertTrue(app.staticTexts["This file is read whole. Its text is too long to show here:"].waitForExistence(timeout: Journey.patience), "named")
+    let row = app.descendants(matching: .any)["File"]
+    XCTAssertTrue(row.staticTexts["robots.sysml"].exists && row.staticTexts["60 KB"].exists, "its name and size: \(row.debugDescription)")
+    app.buttons["Import model"].tap()
+    let problem = app.staticTexts["import problem"]
+    XCTAssertTrue(problem.waitForExistence(timeout: Journey.patience), "said")
+    XCTAssertEqual(problem.label, "robots.sysml, line 3, column 19: Expected an expression, found ';'. Nothing was imported: mend the file and import it again.")
+    XCTAssertTrue(row.exists, "the row stays")
+  }
+
   /// A folder chosen (J150): its `.sysml` files and those of its folders listed by their paths in the
   /// order they are read, its README left out, and read as one model, one undo taking all back.
   func testAFolderComesInAsOneModelItsOtherFilesLeftOut() throws {

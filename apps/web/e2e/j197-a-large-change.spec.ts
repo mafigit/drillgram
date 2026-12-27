@@ -77,6 +77,40 @@ async function smallProxy(page: Page): Promise<{ open: () => void; refused: () =
   return { open, refused: () => refused }
 }
 
+/**
+ * How long a press may take while the dialog has a file of 18 MB, in milliseconds: far from what it takes,
+ * and from the 21 s it took in WebKit while the field laid the file's text out (43 s for a paste, 0.2 s since).
+ * Chromium took less than 3 s: there the journey fails on the name that is not there.
+ */
+const PRESS_ANSWERED = 5_000
+
+test('J197 A drawing whose text is too long for the field is named in the dialog, which answers a press at once', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const field = await editor.openImport('Excalidraw')
+  await page.keyboard.insertText('typed before')
+  const dialog = page.getByRole('dialog', { name: 'Import Excalidraw' })
+  const large = { name: 'plan.excalidraw', mimeType: 'application/json', buffer: Buffer.from(drawing([image(6_000_000), image(6_000_000), image(6_000_000)])) }
+  await dialog.getByLabel('Open a file').setInputFiles(large)
+  const began = Date.now()
+  await dialog.getByRole('button', { name: 'Import diagram' }).click()
+  const took = Date.now() - began
+  expect(took, 'the page stood still after the file was opened').toBeLessThan(PRESS_ANSWERED)
+
+  // Named with its size in place of its text, and still there with what became of it.
+  const file = dialog.getByRole('list', { name: 'File' }).getByRole('listitem')
+  await expect(dialog.getByRole('alert')).toContainText('too large for one change')
+  await expect(file).toHaveText(/^plan\.excalidraw\s*18 MB$/)
+  await expect(field).toHaveCount(0)
+
+  // Taken out again: the field has what was typed before, and takes what is typed.
+  await dialog.getByRole('button', { name: 'Paste text instead' }).click()
+  await expect(file).toHaveCount(0)
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(field).toHaveValue('typed before')
+  await editor.expectCursorStaysIn(field)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J197 A drawing that is too large for one change is refused in the dialog, and what is done after it is saved', async ({ editor, page, server, account, browserOf, consoleErrors }) => {
   await editor.open()
   await importDrawing(page, editor, [image(6_000_000), image(6_000_000), image(6_000_000)])

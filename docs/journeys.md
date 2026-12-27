@@ -6833,6 +6833,8 @@ Test: `apps/web/e2e/j197-a-large-change.spec.ts`. Also on the project `browser-o
 4. A browser of an earlier release waits with such a drawing and a person made since, which the server did
    not take. Load the page again; and once more, with the proxy in front.
 5. Import a workspace file that holds a change of 18 MB, from before there was a limit.
+6. Type something into the dialog of "Excalidraw", open the drawing of step 2 there and press "Import diagram" at
+   once. Then press "Paste text instead".
 
 Expected: 1. The other browser has the image, whole, and the person. Nobody is told that the server
 does not answer. 2. The dialog says that this is too large for one change, which may be 16 MB at most, that nothing was
@@ -6842,6 +6844,10 @@ with what needs it, each named, and that the rest is kept: the person and the ot
 last of them, and another browser has both; the card stays until it is closed. 4. What waited is written, in the other browser too; behind the
 proxy the drawing is taken back with a card and the person is written. 5. Without a server it opens whole, is changed, undone
 and exported with all its images; a server does not take it, says so on a card, and no half of it is left.
+6. The dialog names the file and its size ("plan.excalidraw", "18 MB") where the field was, as the text of a file goes into the field
+only up to 50,000 characters, in every format; the press is answered at once, and the file stays named under what is said of it, which
+says file and line ("robots.sysml, line 3, column 19: …") where it does not read, as there is no text for the cursor to stand in.
+"Paste text instead" takes it out: the field has what was typed before.
 
 ## J198 Drillgram drawn in Drillgram
 

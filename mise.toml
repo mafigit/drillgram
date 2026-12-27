@@ -9,7 +9,7 @@ pnpm = "10.34.9"
 # the same version (apps/web/e2e/Dockerfile).
 rust = { version = "1.99.1", targets = "wasm32-unknown-unknown" }
 # The server (apps/server) is Go. The image of the checks uses the same version.
-go = "1.27.4"
+go = "1.27.5"
 
 # `mise run dev` starts what work on the app needs, side by side: the server with its database
 # and the app's dev server. Ctrl-C stops both. `mise tasks` lists these.

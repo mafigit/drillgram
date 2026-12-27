@@ -41,7 +41,7 @@ RUN cargo metadata --format-version 1 --locked --offline > /core-crates.json
 # The server: its format, `go vet` and its tests against a PostgreSQL of its own, then the
 # program and the list of its modules with their licences, for the licence gate. Go matches
 # mise.toml, PostgreSQL the image in bin/with-postgres.
-FROM golang:1.27.4-bookworm AS server
+FROM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS server
 # PostgreSQL from its own package repository: Debian's own is older.
 RUN apt-get update && apt-get install -y --no-install-recommends postgresql-common ca-certificates \
   && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \

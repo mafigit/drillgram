@@ -66,7 +66,7 @@ COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/ti
 RUN pnpm --filter @drillgram/web run build-only
 
 # The server, and the licence texts of the modules that are in it: they go where the program goes.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS server
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS server
 WORKDIR /src/apps/server
 COPY apps/server/go.mod apps/server/go.sum ./
 RUN go mod download

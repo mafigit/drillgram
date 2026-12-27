@@ -3,6 +3,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRea
 import type { ResizeGrip } from '@drillgram/core'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 import type { Pen } from '../../export/itemElement'
+import type { Arrowhead } from '../../scene/display'
 import { UNLIT } from '../../scene/farPlaces'
 import type { Lit, Sight } from '../../scene/farPlaces'
 import type { Box, Piece } from '../../scene/picture'
@@ -90,6 +91,8 @@ const pen: Pen = {
   marker: ({ head, paint }) => `${id}-${head}-${typeof paint === 'object' ? Object.values(paint)[0] : paint}`.replace(/[^\w-]/g, '_'),
   icon: (name) => props.icon(name),
 }
+/** The arrowhead of a line without a colour while the line is drawn in ink (`is-chosen`, `is-touched` in assets/main.css): a marker takes no colour from the line it ends. */
+const IN_INK: Arrowhead = { head: 'closed', paint: { token: 'foreground' } }
 let painter: Painter | undefined
 /** All there is, in the picture's order, as it is drawn near: what stands over the painting (CanvasThings.vue). */
 const things = shallowRef<readonly Piece[]>([])
@@ -101,7 +104,7 @@ watch(things, (now) => standingThings.show(now), { flush: 'sync' })
 function show(inPieces = false) {
   if (!painter) return
   try {
-    markers.value?.replaceChildren(...markersIn(document, painter.show(inPieces), pen))
+    markers.value?.replaceChildren(...markersIn(document, [...painter.show(inPieces), IN_INK], pen))
   } finally {
     painting.value = painter.waits ? 'places' : 'nothing'
   }
@@ -822,7 +825,7 @@ useEventListener(
 
 <template>
   <!-- Clipped, not hidden: a hidden overflow scrolls to what takes the focus, beside the camera. -->
-  <div ref="root" :data-movable="movable || undefined" :data-draws="draws || undefined" :data-moves="moving && (moving.by === 'history' ? 'travelling' : moving.how)" class="display-canvas relative size-full overflow-clip">
+  <div ref="root" :style="{ '--arrowhead-in-ink': `url(#${pen.marker(IN_INK)})` }" :data-movable="movable || undefined" :data-draws="draws || undefined" :data-moves="moving && (moving.by === 'history' ? 'travelling' : moving.how)" class="display-canvas relative size-full overflow-clip">
     <span :id="`${id}-keys`" hidden>{{ CARD_KEYS }}</span>
     <div
       ref="pane"

@@ -676,6 +676,16 @@
     stroke: var(--foreground);
   }
 
+  /* The ends of such a line too: all else that is grey of it is the signs of UML and SysML, and an arrowhead
+     has another marker (canvas/DisplayCanvas.vue). */
+  &[data-of='line']:is(.is-chosen, .is-touched):not([data-colour]) {
+    --muted-foreground: var(--foreground);
+
+    > path[marker-end] {
+      marker-end: var(--arrowhead-in-ink);
+    }
+  }
+
   /* Chosen it is twice as wide too, whatever has the focus: a coloured line keeps its colour, and one to the
      frame is in ink at rest (J40). With the focus it has at least the focus's 3 px of the screen. */
   &:is([data-of='line'], [data-of='frameLine']).is-chosen > path:first-of-type {

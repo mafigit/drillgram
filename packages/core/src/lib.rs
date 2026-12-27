@@ -100,6 +100,8 @@ pub mod tags;
 #[cfg(feature = "canvas")]
 pub mod text;
 pub mod timing;
+#[cfg(feature = "full")]
+pub mod together;
 #[cfg(feature = "canvas")]
 pub mod tutorial;
 pub mod uml;

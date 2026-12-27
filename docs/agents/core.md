@@ -1160,6 +1160,28 @@ change would take 105 ms.
 refused stays shown to the others until the log goes on, for only its writer knows it was
 refused. A fault mended in the reference is mended here in the same change.
 
+## Two logs that went apart
+
+`src/together/` brings two logs of one workspace together that went apart, a server's and a git file's
+or a device's: `bringTogether` of the model (`diagram/bringTogether.ts`) in Rust, a file for each of the
+reference's (`facts.rs`, `ids.rs`, `effect.rs`). Through the boundary as `bring_together` (`{first, second,
+synced?}`), in js/index.ts `core.bringTogether(first, second, synced)`; in the full build alone, for nothing
+in the web app asks it yet. What the caller hands in, what it does with the answer and why it never
+loops is said at the reference's function. The rule is all or nothing: the first side's log stays as it is,
+and each entry of the second's goes after it if it does the same there as on its own side; one that does
+not is named with its reason, its thing and both values, as data, and there stay two workspaces.
+
+- **A new kind of event** says in `together/ids.ts` where it names things by their ids (the compiler asks
+  for it) and in `ids.rs` the same. One that is not in the table is one this version cannot read, and no log
+  with it is brought together.
+- **A new field of a workspace** that holds an id is read in `facts.ts` and `facts.rs` as what it names
+  (`refer`, `hold`); any other is a fact by itself. One forgotten is compared as text: then two sides that
+  made the same id for two things do not fit, where they could.
+- `js/__tests__/bringTogether.spec.ts` holds the core to the reference, answer for answer: two people drawn at
+  random (`packages/model/src/diagram/testing/twoSides.ts`), what the model's own tests do shared out to
+  two, start over, and logs over the 1,000 changes that are kept. The first thing that does not fit is the one
+  told, so both walk a workspace in one order.
+
 ## Workspaces kept without a server (#120, stage 2.5)
 
 `src/keeping/` answers the app's requests where there is no server, in the server's statuses and

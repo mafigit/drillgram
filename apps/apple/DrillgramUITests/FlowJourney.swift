@@ -90,12 +90,25 @@ import XCTest
     XCTAssertFalse(status.exists, "back on the flow, it is not playing")
   }
 
-  func testAFlowPlayedInTheDark() {
+  /// In the dark the step stands out as in the light: its cards drawn in the dark theme (its card
+  /// colour, its ink), the rest stepped back, fainter.
+  func testAFlowPlayedInTheDark() throws {
     openTheFlow()
     app.buttons["Play flow"].tap()
     app.buttons["Next step"].tap()
     XCTAssertTrue(status.waitForExistence(timeout: Journey.patience))
+    XCTAssertEqual(status.label, "Step 2 of 5. Loads the basket [RESP]. Basket to Basket Cache")
+    XCTAssertEqual(card("Basket").value as? String, "In step 2")
+    XCTAssertEqual(card("Basket Cache").value as? String, "In step 2")
+    XCTAssertNotEqual(card("Payments").value as? String, "In step 2")
     keep("step 2, dark")
+    let shot = Pixels(app.screenshot().image)
+    let ink = { (name: String) in try XCTUnwrap(shot.extreme(in: self.card(name).frame.insetBy(dx: 6, dy: 6), lightest: true), "\(name) has no pixels") }
+    let paper = try XCTUnwrap(shot[CGPoint(x: card("Basket").frame.minX + 8, y: card("Basket").frame.maxY - 5)])
+    let (inStep, back) = (try ink("Basket"), try ink("Payments"))
+    XCTAssertLessThan(Pixels.luminance(paper), 0.03, "the step's card on the dark theme's card: \(paper)")
+    XCTAssertTrue(inStep.near(0xfa, 0xfa, 0xfa, by: 14), "the step's card in the dark ink: \(inStep)")
+    XCTAssertLessThan(Pixels.luminance(back), Pixels.luminance(inStep) * 0.8, "the rest stepped back: \(back) beside \(inStep)")
   }
 
   func keep(_ name: String) {

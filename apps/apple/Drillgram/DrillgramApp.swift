@@ -2087,6 +2087,10 @@ struct WorkspaceScreen: View {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent(name)
         try data.write(to: file)
+        #if DEBUG
+        // The journeys read what is shared from the path they give (ShareJourney).
+        if let path = ProcessInfo.processInfo.environment["DRILLGRAM_SHARED_FILE"] { try? data.write(to: URL(fileURLWithPath: path)) }
+        #endif
         ShareSheet.present(file)
       } catch {
         failed = "The \(format.uppercased()) could not be made: \(said(error))"

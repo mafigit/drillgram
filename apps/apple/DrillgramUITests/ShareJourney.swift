@@ -1,18 +1,24 @@
 import XCTest
 
 /// Sharing the view open (#105, stage 4.2) as PNG, PDF or SVG through the system's share sheet:
-/// the button says it works at once, and the sheet comes up with the file.
+/// the button says it works at once, and the sheet comes up with the file, of the kind asked for:
+/// its first bytes say it. The app copies what it shares to the path the journey gives
+/// (`DRILLGRAM_SHARED_FILE`), as the sheet itself is not read here.
 @MainActor final class ShareJourney: XCTestCase {
   let app = XCUIApplication.journey()
 
+  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+
+  let shared = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+
   override func setUp() async throws {
     continueAfterFailure = false
+    app.launchEnvironment["DRILLGRAM_SHARED_FILE"] = shared.path
     app.launch()
   }
 
-  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
-
-  func share(_ format: String) {
+  /// Shared as `format`, the sheet up; the file's bytes.
+  func share(_ format: String) throws -> Data {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Share"].tap()
     XCTAssertTrue(app.buttons[format].waitForExistence(timeout: Journey.patience))
@@ -22,11 +28,22 @@ import XCTest
     let unsaid = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'could not be made'")).firstMatch
     XCTAssertFalse(unsaid.exists, unsaid.exists ? unsaid.label : "")
     keep(format)
+    return try Data(contentsOf: shared)
   }
 
-  func testThePNGIsShared() { share("PNG") }
-  func testThePDFIsShared() { share("PDF") }
-  func testTheSVGIsShared() { share("SVG") }
+  func testThePNGIsShared() throws {
+    let start = try share("PNG").prefix(8)
+    XCTAssertEqual(start, Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), "a PNG: \(start.map { String(format: "%02x", $0) }.joined())")
+  }
+
+  func testThePDFIsShared() throws {
+    XCTAssertEqual(String(decoding: try share("PDF").prefix(5), as: UTF8.self), "%PDF-", "a PDF")
+  }
+
+  func testTheSVGIsShared() throws {
+    let text = String(decoding: try share("SVG").prefix(400), as: UTF8.self)
+    XCTAssertTrue(text.contains("<svg"), "an SVG: \(text.prefix(80))")
+  }
 
   func keep(_ name: String) {
     let shot = XCTAttachment(screenshot: app.screenshot())

@@ -6,7 +6,7 @@ import { MAX_LOG } from '../history'
 import { replay } from '../log'
 import type { LogEntry } from '../log'
 import { AT, Side } from '../testing/twoSides'
-import { ROOT_VIEW_ID as ROOT, emptyWorkspace } from '../workspace'
+import { CARD, ROOT_VIEW_ID as ROOT, emptyWorkspace } from '../workspace'
 
 // Two logs of one workspace that went apart, brought together (../bringTogether.ts): the rule row by
 // row. What holds for any two logs is in bringTogetherAny.spec.ts.
@@ -49,8 +49,8 @@ const nothing: Work = () => undefined
 describe('what the two have', () => {
   it('is the log of the one that went on, where the other did not', () => {
     const { first, second } = sides(nothing, (g) => g.do(add('Store')))
-    expect(bringTogether(first.entries, second.entries)).toEqual({ fits: true, entries: second.entries, write: { first: true, second: false }, overwritten: [], redoGone: [] })
-    expect(bringTogether(second.entries, first.entries)).toEqual({ fits: true, entries: second.entries, write: { first: false, second: true }, overwritten: [], redoGone: [] })
+    expect(bringTogether(first.entries, second.entries)).toEqual({ fits: true, entries: second.entries, write: { first: true, second: false }, overwritten: [], landed: [], redoGone: [] })
+    expect(bringTogether(second.entries, first.entries)).toEqual({ fits: true, entries: second.entries, write: { first: false, second: true }, overwritten: [], landed: [], redoGone: [] })
   })
 
   it('is nothing to write, where both are the same', () => {
@@ -62,7 +62,7 @@ describe('what the two have', () => {
   it('keeps the first log as it is, and what only the second has after it, in its order', () => {
     const { first, second } = sides((f) => f.do(add('Store'), move('Shop', 2000)), (g) => g.do(rename('Mail', 'Post'), add('Queue')))
     const answer = bringTogether(first.entries, second.entries)
-    expect(answer).toMatchObject({ fits: true, write: { first: true, second: true }, overwritten: [], redoGone: [] })
+    expect(answer).toMatchObject({ fits: true, write: { first: true, second: true }, overwritten: [], landed: [], redoGone: [] })
     expect((answer as Together).entries.map((e) => e.id)).toEqual(['s1', 's2', 's3', 's4', 'f1', 'f2', 'g1', 'g2'])
     expect((answer as Together).entries.slice(0, 6)).toEqual(first.entries)
   })
@@ -82,7 +82,7 @@ describe('what the two have', () => {
     const apartFirst = sides((f) => f.do(rename('Shop', 'Store')), (g) => g.do(rename('Bank', 'Safe')))
     const swapped = (log: LogEntry[]) => [...log.slice(0, 4), log[5]!, log[4]!]
     const log = (bringTogether(apartFirst.first.entries, apartFirst.second.entries) as Together).entries
-    expect(bringTogether(log, swapped(log))).toEqual({ fits: true, entries: log, write: { first: false, second: false }, same: true, overwritten: [], redoGone: [] })
+    expect(bringTogether(log, swapped(log))).toEqual({ fits: true, entries: log, write: { first: false, second: false }, same: true, overwritten: [], landed: [], redoGone: [] })
     const both = sides((f) => f.do(rename('Shop', 'Store')), (g) => g.do(rename('Shop', 'Kiosk')))
     const one = (bringTogether(both.first.entries, both.second.entries) as Together).entries
     expect(bringTogether(one, swapped(one))).toMatchObject({ fits: true, entries: one, write: { first: false, second: false }, same: false })
@@ -279,6 +279,90 @@ describe('ids both made', () => {
   })
 })
 
+describe('a place that is taken by now', () => {
+  const put = (name: string, x: number, y = 0): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT, kind: 'box', name, at: { x, y } })
+  const shown = { id: ROOT }
+  const FAR: Work = (s) => s.do(put('Shop', 0), put('Bank', 0, 1000))
+  /** The cards of the Overview, none of which may be closer to another than the gap between two. */
+  const placesOf = (ws: ReturnType<typeof emptyWorkspace>) => {
+    const view = ws.views[0]!
+    const cards = Object.entries(view.positions).map(([id, at]) => ({ id, ...at, ...(view.sizes?.[id] ?? CARD) }))
+    for (const a of cards) for (const b of cards) if (a.id < b.id) expect(a.x >= b.x + b.width + 20 || b.x >= a.x + a.width + 20 || a.y >= b.y + b.height + 20 || b.y >= a.y + a.height + 20, `${a.id} and ${b.id}`).toBe(true)
+    return view.positions
+  }
+
+  it('is one nearby for the card that comes second, and that is told', () => {
+    const { ws, landed, overwritten, entries } = brought((f) => f.do(put('Store', 2000)), (g) => g.do(move('Shop', 2000)), FAR)
+    const { Shop, Store } = placesOf(ws)
+    expect(Store).toEqual({ x: 2000, y: 0 })
+    expect(Math.hypot(Shop!.x - 2000, Shop!.y)).toBeLessThanOrEqual(160)
+    expect(landed).toEqual([{ entry: 'g1', thing: { kind: 'object', id: 'Shop', name: 'Shop', view: shown }, wanted: { x: 2000, y: 0 }, place: Shop }])
+    expect(overwritten).toEqual([])
+    // The log says where it went: whoever plays it needs no rule for it.
+    expect(entries.at(-1)).toMatchObject({ id: 'g1', event: { moves: [{ object: 'Shop', to: Shop }] } })
+  })
+
+  it('is told where both moved one card too, with the place it came to', () => {
+    const { ws, landed, overwritten } = brought((f) => f.do(move('Shop', 900), move('Bank', 2000)), (g) => g.do(move('Shop', 2000)), FAR)
+    const { Shop } = placesOf(ws)
+    expect(landed).toMatchObject([{ entry: 'g1', wanted: { x: 2000, y: 0 }, place: Shop }])
+    expect(overwritten).toMatchObject([{ entry: 'g1', field: 'place', first: { x: 900, y: 0 }, second: Shop }])
+  })
+
+  it('is one nearby for each card of an arrangement that needs one, the others where they were put', () => {
+    const cards = ['Shop', 'Bank'].map((object, i) => ({ object, to: { x: 2000 + i * 400, y: 0 }, size: { width: 220, height: 120 } }))
+    const { ws, landed } = brought((f) => f.do(put('Store', 2000)), (g) => g.do({ type: 'viewArranged', view: ROOT, cards }), FAR)
+    expect(placesOf(ws)).toMatchObject({ Store: { x: 2000, y: 0 }, Bank: { x: 2400, y: 0 } })
+    expect(landed).toMatchObject([{ entry: 'g1', thing: { id: 'Shop' }, wanted: { x: 2000, y: 0 } }])
+  })
+
+  it('is one with room for a card made larger, in its form too', () => {
+    const size = { width: 600, height: 120 }
+    for (const event of [{ type: 'cardResized', view: ROOT, object: 'Shop', size }, { ...edit('Shop', 'Shop', { description: 'Sells' }), card: { view: ROOT, size } }] as WorkspaceEvent[]) {
+      const { ws, landed } = brought((f) => f.do(put('Store', 300)), (g) => g.do(event), FAR)
+      expect(ws.views[0]!.sizes!.Shop).toEqual(size)
+      expect(landed).toMatchObject([{ entry: 'g1', thing: { id: 'Shop' }, wanted: { x: 0, y: 0 }, place: placesOf(ws).Shop }])
+    }
+  })
+
+  it('is found within a change that makes several', () => {
+    const both: WorkspaceEvent = { type: 'changesApplied', label: 'Two', events: [put('Queue', 3000), move('Shop', 2000)] }
+    const { ws, landed } = brought((f) => f.do(put('Store', 2000)), (g) => g.do(both), FAR)
+    expect(landed).toMatchObject([{ entry: 'g1', thing: { id: 'Shop' }, wanted: { x: 2000, y: 0 }, place: placesOf(ws).Shop }])
+  })
+
+  it('is told no more, where the card went on, was taken off or the move was undone', () => {
+    for (const after of [(g: Side) => g.do(move('Shop', 4000)), (g: Side) => g.do(remove('Shop')), (g: Side) => g.undo()]) {
+      expect(brought((f) => f.do(put('Store', 2000)), (g) => after(g.do(move('Shop', 2000))), FAR).landed).toEqual([])
+    }
+  })
+
+  it('stays the one it is, as each goes on with its own log', () => {
+    const { first, second } = sides((f) => f.do(put('Store', 2000)), (g) => g.do(move('Shop', 2000)), FAR)
+    const file = (bringTogether(first.entries, second.entries) as Together).entries
+    second.do(rename('Shop', 'Kiosk'))
+    const again = bringTogether(file, second.entries) as Together
+    expect(again).toMatchObject({ fits: true, write: { first: true } })
+    expect(again.entries.slice(0, -1)).toEqual(file)
+    // And where the one that had the card first goes first.
+    const server = bringTogether(second.entries, again.entries) as Together
+    expect(server).toMatchObject({ fits: true, write: { first: true, second: false } })
+    expect(bringTogether(server.entries, again.entries)).toMatchObject({ fits: true, write: { first: false, second: false } })
+  })
+
+  it('is none for a card the first took off the diagram: moving it does not fit', () => {
+    const off: Work = (f) => f.do({ type: 'cardsRemoved', view: 'view-1', objects: ['Shop'] })
+    const moved: Work = (g) => g.do({ type: 'objectsMoved', view: 'view-1', moves: [{ object: 'Shop', to: { x: 2000, y: 0 } }] })
+    const twice: Work = (s) => FAR(s) && s.do({ type: 'viewAdded', view: ROOT, name: 'Plan', copy: true })
+    expect(apart(off, moved, twice)).toMatchObject({ reason: 'otherEffect', entry: 'g1', thing: { id: 'Shop' } })
+  })
+
+  it('does not fit where there is no room anywhere near', () => {
+    const wide: Work = (f) => f.do(put('Store', 20000), { type: 'cardResized', view: ROOT, object: 'Store', size: { width: 9000, height: 9000 } })
+    expect(apart(wide, (g) => g.do(move('Shop', 24000, 4000)), FAR)).toMatchObject({ reason: 'otherEffect', entry: 'g1', field: 'place', second: { x: 24000, y: 4000 } })
+  })
+})
+
 describe('undo, redo and restore', () => {
   it('stay within what the second did, their places counted anew', () => {
     const { names, entries } = brought((f) => f.do(add('Store'), add('Cart')), (g) => g.do(add('Queue'), add('Ledger')).undo(2).redo())
@@ -348,7 +432,7 @@ describe('starting over', () => {
 
   it('is taken, where the other is as it was synced last', () => {
     const fresh = over((o) => o.do(add('Kiosk')))
-    expect(bringTogether(fresh, shared.entries, shared.entries)).toEqual({ fits: true, entries: fresh, write: { first: false, second: true }, startedOver: 'first', overwritten: [], redoGone: [] })
+    expect(bringTogether(fresh, shared.entries, shared.entries)).toEqual({ fits: true, entries: fresh, write: { first: false, second: true }, startedOver: 'first', overwritten: [], landed: [], redoGone: [] })
     expect(bringTogether(shared.entries, fresh, shared.entries)).toMatchObject({ fits: true, entries: fresh, write: { first: true, second: false }, startedOver: 'second' })
   })
 

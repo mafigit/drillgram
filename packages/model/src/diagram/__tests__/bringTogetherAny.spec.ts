@@ -103,6 +103,36 @@ describe('two logs that went apart', { timeout: 60_000 }, () => {
     if (only === undefined) expect(told).toBeGreaterThan(10)
   })
 
+  it('put each card where its own side did, or near, and that is told', () => {
+    const counts = { there: 0, near: 0 }
+    const moving = { add: 3, nudge: 4, move: 4, resize: 2, arrange: 1, rename: 1 }
+    each(2500, (random, seed) => {
+      const { shared, first, second } = seed % 2 ? drawn(random, seed) : twoSides(random, { habits: moving })
+      const answer = bringTogether(first.entries, second.entries)
+      if (!answer.fits) return
+      const now = shown(replay(answer.entries))
+      for (const { thing, wanted, place } of answer.landed) {
+        counts.near++
+        const view = now.views.find((v) => v.id === thing.view!.id)!
+        expect(view.positions[thing.id]).toEqual(place)
+        expect(place).not.toEqual(wanted)
+      }
+      // Of moves alone, each card moved last by the second is where it says, or it is told.
+      if (seed % 2) return
+      const [was, own] = [shown(shared.history), shown(second.history)]
+      for (const view of was.views) {
+        const [mine, there] = [own, now].map((ws) => ws.views.find((v) => v.id === view.id))
+        for (const id of Object.keys(view.positions)) {
+          if (!mine || !there || JSON.stringify(mine.positions[id]) === JSON.stringify(view.positions[id])) continue
+          if (answer.landed.some((one) => one.thing.id === id)) continue
+          counts.there++
+          expect(there.positions[id]).toEqual(mine.positions[id])
+        }
+      }
+    })
+    if (only === undefined) expect(Math.min(counts.there, counts.near)).toBeGreaterThan(100)
+  })
+
   it('change nothing more when brought together with either side again', () => {
     each(2000, (random, seed) => {
       const { first, second } = drawn(random, seed)

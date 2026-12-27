@@ -248,6 +248,14 @@ export const ACTS = {
   },
   redo: (side) => void side.redo(),
   restore: (side) => void side.restore(),
+  /** A card pulled larger or smaller at a corner, now and then the one at the top left. */
+  resize: (side, random) => {
+    const view = viewWith(side, random, 1)
+    if (!view) return
+    const object = pick(random, cardsOf(view))!
+    const from = view.positions[object]!
+    return { type: 'cardResized', view: view.id, object, size: { width: 200 + Math.floor(random() * 12) * 40, height: 120 + Math.floor(random() * 8) * 40 }, ...(random() < 0.3 && { to: { x: from.x - 40, y: from.y - 40 } }) }
+  },
 } satisfies Record<string, Act>
 
 export type Habits = Partial<Record<keyof typeof ACTS, number>>

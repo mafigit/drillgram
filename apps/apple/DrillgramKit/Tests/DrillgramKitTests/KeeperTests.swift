@@ -92,7 +92,7 @@ import Testing
   }
 
   @Test func aFileOfANewerVersionIsNotWritten() async throws {
-    let newer = Self.shop.replacingOccurrences(of: #""version":1"#, with: #""version":2"#)
+    let newer = Self.shop.replacingOccurrences(of: #""version":1"#, with: #""version":3"#)
     let url = try file(newer)
     let keeper = Keeper(url: url, read: try Data(contentsOf: url))
     await #expect(throws: Keeper.Failure.refused("This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.")) {

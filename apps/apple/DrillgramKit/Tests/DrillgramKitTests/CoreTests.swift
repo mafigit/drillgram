@@ -79,7 +79,7 @@ import Testing
 
   @Test func aFileOfANewerVersionIsRefusedInTheReferencesWords() {
     #expect(throws: CoreError.refused("This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.")) {
-      try Core.readWorkspaceFile(Data(#"{"format":"drillgram-workspace","version":2,"entries":[]}"#.utf8))
+      try Core.readWorkspaceFile(Data(#"{"format":"drillgram-workspace","version":3,"entries":[]}"#.utf8))
     }
   }
 

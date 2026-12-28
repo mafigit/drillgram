@@ -303,10 +303,15 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   A row of the folder has a star ("Favourites" lists the starred, the core's order and words) and
   "More for …" with Duplicate and Delete (J132 step 3, J165, the core's `rowWords` and `copyName`):
   a copy goes beside it in the folder, its log with ids of its own, said with "Open"; a delete asks
-  first, takes the row off at once and deletes for good only when its note goes, five seconds counted
-  while the app is active, "Undo" on it bringing it back meanwhile, also once Home is closed
-  (`HomeNotes`). The workspace open is not offered for deleting; a file of Files is only taken off
-  Recent, never deleted.
+  first, takes the row off at once and deletes for good only when its own note goes (each note its
+  own five seconds, one above the other), counted while the app is active, "Undo" on it bringing it
+  back meanwhile, also once Home is closed (`HomeNotes`, in the Kit with its clock given, one for all
+  the app's windows); carried out, it stays off the lists. A workspace open in any window of the app
+  is not offered for deleting, and not deleted if it is open when its note goes: it comes back and a
+  card says so (`OpenWorkspaces`). A failure is said on Home while it is open, each time. The app
+  ended by iOS before a note went deletes nothing: the workspace is still there at the next start, the
+  safe side. A copy is one at a time, says it is working, and waits for the writing of what it copies.
+  A file of Files is only taken off Recent, never deleted.
   "Home" under More lists "Recent": the folder's workspaces and the workspaces' files opened from
   Files or saved there, the one opened last first, each with when it was opened, both the core's
   (`home_ask`, `HomeLists`); a row opens its workspace. A file is on Recent by a bookmark, which

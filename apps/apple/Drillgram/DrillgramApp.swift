@@ -369,8 +369,9 @@ struct WorkspaceScreen: View {
   @State private var inFile = false
   @State private var homeShown = false
   /// Home's note after a copy or a delete, also while Home is closed (J165).
-  @State private var homeNotes = HomeNotes()
-  @State private var homeOpenId: String?
+  @State private var homeNotes = HomeNotes.home
+  /// This window, for the workspaces open in the app's windows (none is deleted while open in one).
+  @State private var window = UUID()
   @Environment(\.scenePhase) private var scenePhase
   private var inThisAppOnly: Bool { inApp || (unsaved && !inFile) }
   /// What waits for the question whether to save the changes first.
@@ -498,8 +499,8 @@ struct WorkspaceScreen: View {
     }
     // Home's note: its seconds counted while the app is active; a delete that failed, said.
     .onChange(of: scenePhase) { homeNotes.active(scenePhase == .active) }
-    .onChange(of: homeNotes.failed) { if let words = homeNotes.failed { failed = words } }
-    .overlay(alignment: .bottom) { if !homeShown, homeNotes.shown != nil { HomeNoteView(notes: homeNotes).padding(.bottom, 80) } }
+    .overlay(alignment: .bottom) { if !homeShown { HomeNoteView(notes: homeNotes).padding(.bottom, 80) } }
+    .onDisappear { OpenWorkspaces.shared.hold(nil, in: window) }
     // One card after the other: none of them folded into another.
     .onChange(of: keptFailures.count) { nextFailure() }
     .onChange(of: failed) {
@@ -654,7 +655,7 @@ struct WorkspaceScreen: View {
       }
       // Home (J132): Recent, a row opening its workspace.
       .sheet(isPresented: $homeShown) {
-        HomeSheet(notes: homeNotes, openId: homeOpenId) { chosen in
+        HomeSheet(notes: homeNotes) { chosen in
           homeShown = false
           switch chosen {
           case .row(let row):
@@ -1124,13 +1125,7 @@ struct WorkspaceScreen: View {
             .accessibilityIdentifier("Share")
         }
         // Home (J132): the workspaces the app keeps, the one opened last first.
-        Button("Home", systemImage: "house") {
-          let kept = kept
-          Task {
-            homeOpenId = await kept?.id
-            homeShown = true
-          }
-        }
+        Button("Home", systemImage: "house") { homeShown = true }
           .disabled(opening != nil)
           .accessibilityIdentifier("Home")
         Button("New workspace", systemImage: "square.and.pencil") { replace { typedName = ""; askingName = .new } }
@@ -1825,12 +1820,23 @@ struct WorkspaceScreen: View {
   }
 
   private func show(_ keeping: Keeping) {
+    hold(keeping.kept)
     kept = keeping.kept
     inApp = keeping.inApp
     inFolder = keeping.inFolder
     inFile = keeping.inFile
     unsaved = keeping.unsaved
     notKept = nil
+  }
+
+  /// What this window has open, for every window of the app: its id once its file is made.
+  private func hold(_ kept: Kept) {
+    let window = window
+    Task {
+      await kept.settled()
+      if kept === self.kept { OpenWorkspaces.shared.hold(await kept.id, in: window) }
+    }
+    OpenWorkspaces.shared.hold(nil, in: window)
   }
 
   /// The entries of the log the changes just made (`session_noted`), given to what writes the
@@ -1843,6 +1849,7 @@ struct WorkspaceScreen: View {
       // The first change of one in no file: kept in the app's folder from now on, said in the bar.
       inApp = true
       keepings[session]?.inApp = true
+      hold(keeping.kept)
       AccessibilityNotification.Announcement("\(name) is kept in this app only, until it is saved to Files.").post()
     }
   }
@@ -3820,9 +3827,9 @@ struct HomeSheet: View {
     case example(Examples.Example)
   }
   let notes: HomeNotes
-  /// The workspace open: not offered for deleting.
-  let openId: String?
   let open: (Chosen) -> Void
+  /// The row being copied: one at a time, and it says so.
+  @State private var copying: String?
   @State private var favourites: [Row] = []
   @State private var favouritesNone = ""
   @State private var deleting: Row?
@@ -3861,7 +3868,7 @@ struct HomeSheet: View {
           if part == "start" { startSection } else { favouritesSection; recentSection }
         }
       }
-      .overlay(alignment: .bottom) { if notes.shown != nil { HomeNoteView(notes: notes).padding() } }
+      .overlay(alignment: .bottom) { HomeNoteView(notes: notes).padding() }
       .alert(deleting?.words?.ask.title ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { row in
         Button(row.words?.ask.confirm ?? "", role: .destructive) { delete(row) }
         Button(row.words?.ask.cancel ?? "", role: .cancel) {}
@@ -3981,11 +3988,12 @@ struct HomeSheet: View {
             .buttonStyle(.borderless)
             .accessibilityValue(row.starred ? "1" : "0")
         }
+        if copying == row.id { ProgressView().accessibilityLabel(words.duplicate) }
         Menu(words.more, systemImage: "ellipsis.circle") {
-          Button(words.duplicate) { duplicate(row) }
+          Button(words.duplicate) { duplicate(row) }.disabled(copying != nil)
           if let fileId = row.fileId ?? (row.file != nil ? row.id : nil), row.file != nil {
             Button(removeLabel) { remove(String(fileId.dropFirst("file:".count))) }
-          } else if row.id != openId {
+          } else if !OpenWorkspaces.shared.isOpen(row.id) {
             Button(words.delete, role: .destructive) { deleting = row }
           }
         }
@@ -4006,11 +4014,16 @@ struct HomeSheet: View {
     }
   }
 
-  /// A copy beside it in the app's folder, said with "Open" (J165).
+  /// A copy beside it in the app's folder, said with "Open" (J165): one at a time, of what it holds
+  /// with its last changes (its writing waited for first).
   private func duplicate(_ row: Row) {
-    let url = row.file ?? FolderServer.inThisApp.file(of: row.id)
+    guard copying == nil else { return }
+    copying = row.id
+    let url = row.file ?? FolderServer.inThisApp.file(of: row.id), inFolder = row.file == nil, id = row.id
     Task {
+      defer { copying = nil }
       do {
+        if inFolder { await FolderServer.inThisApp.settled(for: id) } else { await Kept.settled(at: url) }
         let made = try await Task.detached { () -> FolderServer.Listed in
           let scoped = url.startAccessingSecurityScopedResource()
           defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -4019,7 +4032,7 @@ struct HomeSheet: View {
         await read()
         let words = try HomeLists.rowWords(made.name)
         let copy = Row(id: made.id, name: made.name, said: "")
-        notes.show(HomeNotes.Note(says: words.copied.says, action: words.copied.open, run: { open(.row(copy)) }, gone: {}))
+        notes.say(words.copied.says, action: words.copied.open) { open(.row(copy)) }
       } catch {
         notes.fail("\(row.words?.copyFailed ?? row.name) \(Self.said(error))")
       }
@@ -4027,18 +4040,10 @@ struct HomeSheet: View {
   }
 
   /// Gone from Recent at once; deleted for good when its note goes, "Undo" on it bringing it back
-  /// meanwhile, also once Home is closed (J165).
+  /// meanwhile, also once Home is closed (J165); not where it is open in a window by then.
   private func delete(_ row: Row) {
     guard let words = row.words else { return }
-    let notes = notes, id = row.id
-    notes.show(HomeNotes.Note(says: words.deleted.says, action: words.deleted.undo, run: { notes.unhide(id) }, gone: {
-      Task {
-        do { try await FolderServer.inThisApp.remove(id) } catch {
-          notes.fail("\(words.deleteFailed) \(HomeSheet.said(error))")
-        }
-        notes.unhide(id)
-      }
-    }), hiding: id)
+    notes.deleteSoon(row.id, says: words.deleted.says, undo: words.deleted.undo, failed: words.deleteFailed)
   }
 
   nonisolated static func said(_ error: Error) -> String {
@@ -4137,75 +4142,28 @@ struct HomeSheet: View {
   }
 }
 
-/// The note on Home after a copy or a delete (J165), shared by Home and the screen under it: a
-/// delete waits for its note to go, its five seconds counted while the app is active only, and its
-/// action takes it back meanwhile, also once Home is closed. A failure of what it did is said.
-@MainActor @Observable final class HomeNotes {
-  struct Note: Identifiable {
-    let id = UUID()
-    let says: String
-    let action: String
-    let run: @MainActor () -> Void
-    let gone: @MainActor () -> Void
-  }
-  private(set) var shown: Note?
-  /// Deleted, its note still standing: not listed meanwhile.
-  private(set) var hidden: Set<String> = []
-  private(set) var failed: String?
-  private var timer: Task<Void, Never>?
-  private var isActive = true
-
-  func show(_ note: Note, hiding id: String? = nil) {
-    finish()
-    if let id { hidden.insert(id) }
-    shown = note
-    count()
-  }
-
-  /// Its action pressed: done, and what waited for its note to go never happens.
-  func act() {
-    guard let note = shown else { return }
-    timer?.cancel()
-    shown = nil
-    note.run()
-  }
-
-  func unhide(_ id: String) { hidden.remove(id) }
-  func fail(_ words: String) { failed = words }
-
-  func active(_ now: Bool) {
-    isActive = now
-    if now { count() } else { timer?.cancel() }
-  }
-
-  private func count() {
-    timer?.cancel()
-    guard isActive, let note = shown else { return }
-    timer = Task {
-      try? await Task.sleep(for: .seconds(5))
-      guard !Task.isCancelled, shown?.id == note.id else { return }
-      finish()
-    }
-  }
-
-  private func finish() {
-    timer?.cancel()
-    guard let note = shown else { return }
-    shown = nil
-    note.gone()
-  }
-}
-
+/// Home's notes, one above the other, each with its action, and each failure said with its Close:
+/// on Home while it is open, on the screen under it once it is closed.
 struct HomeNoteView: View {
   let notes: HomeNotes
   var body: some View {
-    if let note = notes.shown {
-      HStack(spacing: 12) {
-        Text(note.says).font(.callout)
-        Button(note.action) { notes.act() }.accessibilityIdentifier("note action")
+    VStack(spacing: 8) {
+      ForEach(notes.failures) { failure in
+        HStack(spacing: 12) {
+          Text(failure.words).font(.callout)
+          Button("Close", systemImage: "xmark") { notes.close(failure.id) }.labelStyle(.iconOnly)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
       }
-      .padding(.horizontal, 14).padding(.vertical, 8)
-      .background(.regularMaterial, in: Capsule())
+      ForEach(notes.shown) { note in
+        HStack(spacing: 12) {
+          Text(note.says).font(.callout)
+          Button(note.action) { notes.act(note.id) }.accessibilityIdentifier("note action")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(.regularMaterial, in: Capsule())
+      }
     }
   }
 }

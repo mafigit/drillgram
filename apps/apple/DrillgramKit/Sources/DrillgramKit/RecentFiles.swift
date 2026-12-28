@@ -29,7 +29,7 @@ public actor RecentFiles {
     }
   }
 
-  fileprivate struct Kept: Codable, Sendable {
+  private struct Kept: Codable {
     var id: String
     var name: String
     var bookmark: Data
@@ -97,24 +97,9 @@ public actor RecentFiles {
     return all.firstIndex { (try? access.resolve($0.bookmark))?.standardizedFileURL.path == path }
   }
 
-  /// What was taken off Recent, to bring back as it was (Undo).
-  public struct Removed: Sendable {
-    fileprivate let kept: Kept
-  }
-
   /// Taken off Recent: its bookmark goes, the file stays as it is.
-  @discardableResult public func remove(_ id: String) throws -> Removed? {
-    let all = try read()
-    guard let gone = all.first(where: { $0.id == id }) else { return nil }
-    try write(all.filter { $0.id != id })
-    return Removed(kept: gone)
-  }
-
-  /// Back on Recent, as it was.
-  public func restore(_ removed: Removed) throws {
-    let all = try read()
-    guard !all.contains(where: { $0.id == removed.kept.id }) else { return }
-    try write(all + [removed.kept])
+  public func remove(_ id: String) throws {
+    try write(read().filter { $0.id != id })
   }
 
   /// The list: none where it is not there; one that is there and does not read is thrown, so that

@@ -92,6 +92,11 @@ Before each upgrade and rollback a Job of the chart dumps the database (`pg_dump
 claim `<release>-backups` and keeps `backup.keep` dumps; the upgrade stops when it fails. It is on
 with the bundled database and off with an external one unless `backup.enabled` says so. The
 server migrates at its start (`docs/agents/server.md`), while the old pod still serves.
+Any release may be upgraded to any later one directly, without the ones between (`docs/agents/server.md`,
+"Every jump"). On 2026-12-28 each of the 217 releases from 0.1.0 to 0.155.1 was started from its published image,
+filled over HTTP and upgraded to the server with migration 0006: every row was as before. The chart's names, selectors, volume claims
+and PostgreSQL's major version (17) have been the same in all of them; another major version does not start on
+the old data by itself.
 The external mode takes a PostgreSQL connection URL from a Kubernetes Secret. The app it runs
 has everything the server has: agent sharing over MCP (`/mcp`, "Connect an MCP client" below)
 and shared sessions (`/signal/<room>`), both WebSockets the server keeps in memory. So the chart

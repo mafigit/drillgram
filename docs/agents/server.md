@@ -17,7 +17,7 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 | `internal/gitsync` | Keeps a workspace and its file in a git repository the same, with the module of `packages/sync` in wazero ([git.md](git.md), "The server's side"). A server built without the module does not start with `DRILLGRAM_GIT_SECRET`. |
 | `internal/agent` | The relay of an agent's MCP calls to the tab that shares (J7), and `tools.json`, the tools the Worker lists. No HTTP framework. |
 | `internal/rooms` | The rooms of shared sessions (J19): `rooms.ts` of the web app in Go, pure. |
-| `internal/testdb` | A database of its own for each test. |
+| `internal/testdb` | A database of its own for each test, empty or as an earlier release left it (`Before`). |
 | `internal/testgit` | A git host of its own for a test: an SSH server on 127.0.0.1 and this machine's `git` behind it. |
 
 ## Rules
@@ -47,6 +47,10 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   the old one in the same migration, written to both while the old one is read, and the old
   one dropped later. A migration that changes rows (a backfill) is tested on rows of the old
   shape, written by the migrations before it, not on an empty database.
+- **Every jump from any release to any later one is supported, directly and without loss** (owner's call,
+  2026-12-28). `upgrades_test.go` in `internal/store` and in `internal/api` holds it, from every number of
+  migrations there has been to every larger one; a new migration is in it by itself, and fails there until
+  `internal/testdb/before/<its name>.sql` has rows for the columns it made.
 - **What people were given stays valid across an upgrade:** the tokens of view and invite links
   (`workspace_links`, J137) and the ids in addresses (`/w/<id>`). A migration never changes or
   drops them. The chart's `upgrade` test makes them with the last release and opens them after

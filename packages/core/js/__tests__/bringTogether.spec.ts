@@ -38,6 +38,7 @@ function compare(name: string, first: readonly LogEntry[], second: readonly LogE
   const notice = broughtNotice(second, wanted)
   if (notice) counts.noticed++
   expect(core.broughtNotice(second, wanted), name).toEqual(notice)
+  expect(core.broughtNotice(second, wanted, true), `${name}, the reader's own`).toEqual(broughtNotice(second, wanted, true))
   return wanted
 }
 

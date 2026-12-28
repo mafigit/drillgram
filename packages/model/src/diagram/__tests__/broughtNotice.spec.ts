@@ -13,12 +13,12 @@ const rename = (object: string, name: string): WorkspaceEvent => ({ type: 'objec
 const remove = (object: string): WorkspaceEvent => ({ type: 'objectsRemoved', objects: [object] })
 const connect = (from: string, to: string, label?: string): WorkspaceEvent => ({ type: 'connected', view: ROOT, from, to, ...(label !== undefined && { label }) })
 
-function noticed(first: (side: Side) => unknown, second: (side: Side) => unknown, more: WorkspaceEvent[] = []) {
+function noticed(first: (side: Side) => unknown, second: (side: Side) => unknown, more: WorkspaceEvent[] = [], own?: boolean) {
   const shared = new Side('s').do(add('Shop'), add('Bank'), add('Mail'), ...more)
   const [one, other] = [new Side('f', shared.entries), new Side('g', shared.entries)]
   first(one)
   second(other)
-  return broughtNotice(other.entries, bringTogether(one.entries, other.entries) as Together)
+  return broughtNotice(other.entries, bringTogether(one.entries, other.entries) as Together, own)
 }
 
 describe('the notice after two logs were brought together', () => {
@@ -64,6 +64,22 @@ describe('the notice after two logs were brought together', () => {
     expect(why((f) => f.do(rename('Shop', 'Store')), (g) => g.do({ type: 'objectEdited', object: 'Shop', name: 'Shop', details: { description: 'Sells' } }))).toEqual(['It would put back an old value of "Store", which was changed here.'])
     expect(why((f) => f.do(add('Store')), (g) => g.undo())).toEqual(['It goes back past what was changed here.'])
     expect(why((f) => f.do(remove('Shop')), (g) => g.do(add('Till', 'inside-Shop'), rename('Till', 'Desk')))[1]).toBe('It needs another change that was left out.')
+  })
+
+  // On a device what came from the repository goes first, so the changes left out are the reader's own.
+  it('says to who made the second side that their own changes were left out, for what the repository has', () => {
+    const own = (first: (side: Side) => unknown, second: (side: Side) => unknown, start?: WorkspaceEvent[]) => noticed(first, second, start, true)!
+    const why = (...sides: Parameters<typeof own>) => own(...sides).leftOut.map((one) => one.why)
+    expect(own((f) => f.do(remove('Shop')), (g) => g.do(rename('Shop', 'Store'), add('Queue')))).toEqual({
+      title: '1 change was left out',
+      says: 'It did not fit what was changed in the repository in the meantime. The copy of this workspace as it was still has it.',
+      leftOut: [{ entry: 'g1', says: 'Renamed "Shop" to "Store"', why: 'It is about "Store", which was deleted in the repository.' }],
+      open: 'Open as a workspace',
+    })
+    expect(own((f) => f.do(rename('Bank', 'Vault')), (g) => g.do(rename('Bank', 'Safe'))).says).toBe('Both sides changed them. What was changed here counts, and the history has both.')
+    expect(why((f) => f.do(connect('Mail', 'Shop', 'Sends')), (g) => g.do(remove('Shop')))).toEqual(['It would delete what was changed in the repository: the line "Sends".'])
+    expect(why((f) => f.do(rename('Shop', 'Store')), (g) => g.do({ type: 'objectEdited', object: 'Shop', name: 'Shop', details: { description: 'Sells' } }))).toEqual(['It would put back an old value of "Store", which was changed in the repository.'])
+    expect(why((f) => f.do(add('Store')), (g) => g.undo())).toEqual(['It goes back past what was changed in the repository.'])
   })
 
   it('names steps in the history and comments as such', () => {

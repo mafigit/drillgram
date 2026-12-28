@@ -32,6 +32,8 @@ import Observation
 
   private let seconds: Duration
   private let sleep: Sleep
+  /// Waits for the last writes of a workspace, before it is asked whether it is open and removed.
+  private let settle: @Sendable (String) async -> Void
   private let isOpen: @Sendable (String) async -> Bool
   private let delete: @Sendable (String) async throws -> Void
   private var runs: [UUID: @MainActor () -> Void] = [:]
@@ -45,9 +47,11 @@ import Observation
   private var isActive: Bool { windows.isEmpty || windows.values.contains(true) }
 
   public init(seconds: Duration = .seconds(5), sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
+              settle: @escaping @Sendable (String) async -> Void = { _ in },
               isOpen: @escaping @Sendable (String) async -> Bool, delete: @escaping @Sendable (String) async throws -> Void) {
     self.seconds = seconds
     self.sleep = sleep
+    self.settle = settle
     self.isOpen = isOpen
     self.delete = delete
   }
@@ -134,8 +138,10 @@ import Observation
     shown.removeAll { $0.id == note.id }
     runs.removeValue(forKey: note.id)
     guard let id = note.deleting else { return }
-    let isOpen = isOpen, delete = delete
+    let settle = settle, isOpen = isOpen, delete = delete
     run { [weak self] in
+      // Its last writes first; then asked whether it is open, right before it is removed.
+      await settle(id)
       if await isOpen(id) {
         await self?.back(id, "\(note.failed) It is open in a window of this app.")
         return
@@ -155,15 +161,13 @@ import Observation
 extension HomeNotes {
   /// The app's notes, one for all its windows: what the folder of workspaces deletes, not where it is
   /// open in a window.
-  public static let home = HomeNotes(seconds: .seconds(5), sleep: sleepFor, isOpen: openInAWindow, delete: deleteFromFolder)
+  public static let home = HomeNotes(seconds: .seconds(5), sleep: sleepFor, settle: settleInFolder, isOpen: openInAWindow, delete: deleteFromFolder)
 
   nonisolated private static func sleepFor(_ time: Duration) async throws { try await Task.sleep(for: time) }
   nonisolated private static func openInAWindow(_ id: String) async -> Bool { OpenWorkspaces.shared.isOpen(id) }
-  /// After the last writes of one just left, which would make its file again.
-  nonisolated private static func deleteFromFolder(_ id: String) async throws {
-    await FolderServer.inThisApp.settled(for: id)
-    try await FolderServer.inThisApp.remove(id)
-  }
+  /// The last writes of one just left, which would make its file again after it.
+  nonisolated private static func settleInFolder(_ id: String) async { await FolderServer.inThisApp.settled(for: id) }
+  nonisolated private static func deleteFromFolder(_ id: String) async throws { try await FolderServer.inThisApp.remove(id) }
 }
 
 /// The workspaces open in the app's windows, by window: one open in any is not deleted.

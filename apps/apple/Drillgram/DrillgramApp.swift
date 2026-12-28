@@ -1651,8 +1651,8 @@ struct WorkspaceScreen: View {
                    inApp: true, inFolder: true), for: session)
       return (session, shown, file.name)
     } catch {
-      // Not opened: what this window still has open is held again.
-      if let kept { hold(kept) }
+      // Not opened: what this window still has open is held again, or nothing.
+      if let kept { hold(kept) } else { OpenWorkspaces.shared.hold(nil, in: window) }
       guard atLaunch else { throw error }
       guard id == nil else {
         let opened = try await exampleOpened()

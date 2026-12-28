@@ -117,6 +117,17 @@ import Testing
     #expect(notes.failures.first?.words == "\"A\" could not be deleted. There is no such workspace.")
   }
 
+  /// Opened while its last writes were waited for: asked again right before the removal, not deleted.
+  @Test func openedWhileItsWritesAreWaitedForIsNotDeleted() async {
+    let clock = Clock(), deleted = Deleted(), opened = Deleted()
+    let notes = HomeNotes(sleep: clock.sleep, settle: { id in opened.add(id) }, isOpen: { opened.all.contains($0) }, delete: { deleted.add($0) })
+    notes.deleteSoon("a", says: "Deleted \"A\".", undo: "Undo", failed: "\"A\" could not be deleted.")
+    await settle(clock, sleeping: 1)
+    clock.pass()
+    await notes.idle()
+    #expect(deleted.all.isEmpty && !notes.hidden.contains("a"), "back, not deleted")
+  }
+
   @Test func inactiveTheTimeIsNotCounted() async {
     let clock = Clock(), (notes, deleted) = notes(clock)
     let window = UUID()

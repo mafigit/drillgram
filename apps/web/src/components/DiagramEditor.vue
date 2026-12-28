@@ -57,7 +57,6 @@ import {
   portSide,
   framePorts,
   boxesAround,
-  moveTargets,
   kindChangeProblem,
   exampleNamed,
   groupable,
@@ -262,6 +261,7 @@ import type { Importing } from '../session/imports'
 import type { Readers } from '../session/readers'
 import { copyPlacements as copyPlacementsOf, freePlaceNear as freePlaceNearOf } from '../session/places'
 import type { Opened } from '../session/places'
+import { moveMenu } from '../session/boxMenus'
 import { examplesMenu, gatherOffered, gatherSaid } from '../session/bringMenus'
 import { connectionOffer, interactionMenu, notationMenu, stepOffers, sysmlViewMenu } from '../session/menus'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
@@ -1672,17 +1672,7 @@ function connectTo(to: string) {
 // "Move into…" (a card's actions, J121): the box goes into another box of the model, or out to the
 // top, as one change; its card leaves this view when this view no longer holds it.
 const movingBox = ref<string>()
-const moveBox = computed(() => {
-  const id = movingBox.value
-  return id === undefined ? undefined : { id, name: objectName(id) }
-})
-const moveTop = computed(() => movingBox.value !== undefined && workspace.value.model.objects.find((o) => o.id === movingBox.value)?.parent !== undefined)
-const movePlaces = computed(() => {
-  const id = movingBox.value
-  if (id === undefined) return []
-  const ws = workspace.value
-  return moveTargets(ws, id).map((o) => ({ id: o.id, name: o.name, kind: o.kind, within: boxesAround(ws, o.id).map((around) => around.name) }))
-})
+const moveOffered = computed(() => (movingBox.value === undefined ? undefined : moveMenu(workspace.value, movingBox.value)))
 function moveInto(into: string | undefined) {
   const object = movingBox.value
   movingBox.value = undefined
@@ -5025,7 +5015,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <!-- What the keys do on a line with the focus (J37), for a screen reader. -->
       <p id="line-keys" hidden>Enter opens its form, Delete deletes it.</p>
       <ConnectToDialog :from="connectFrom" :cards="connectTargets" @pick="connectTo" @close="connectingFrom = undefined" />
-      <MoveIntoDialog :box="moveBox" :top="moveTop" :places="movePlaces" @pick="moveInto" @close="movingBox = undefined" />
+      <MoveIntoDialog :menu="moveOffered" @pick="moveInto" @close="movingBox = undefined" />
       <ChangeKindDialog :box="kindBox" :libraries="kindChoices" @pick="changeKindTo" @close="kindOfBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="examplesHere.here" :adding="addingExample" @add="addExample" />
       <TutorialCatalogue v-if="!guest && !readOnly && !viewer" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />

@@ -498,9 +498,17 @@ struct WorkspaceScreen: View {
       comments = shown == nil ? nil : try? await session?.comments()
     }
     // Home's note: its seconds counted while the app is active; a delete that failed, said.
-    .onChange(of: scenePhase) { homeNotes.active(scenePhase == .active) }
-    .overlay(alignment: .bottom) { if !homeShown { HomeNoteView(notes: homeNotes).padding(.bottom, 80) } }
-    .onDisappear { OpenWorkspaces.shared.hold(nil, in: window) }
+    .onChange(of: scenePhase) { homeNotes.active(scenePhase == .active, window: window) }
+    .overlay(alignment: .bottom) { if !homeShown { HomeNotesView(notes: homeNotes).padding(.bottom, 80) } }
+    .overlay(alignment: .topTrailing) { if !homeShown { HomeFailuresView(notes: homeNotes) } }
+    .onAppear {
+      homeNotes.active(scenePhase == .active, window: window)
+      if let kept { hold(kept) }
+    }
+    .onDisappear {
+      homeNotes.active(false, window: window)
+      OpenWorkspaces.shared.hold(nil, in: window)
+    }
     // One card after the other: none of them folded into another.
     .onChange(of: keptFailures.count) { nextFailure() }
     .onChange(of: failed) {
@@ -1618,6 +1626,8 @@ struct WorkspaceScreen: View {
   /// place of before is put aside, as the next change would write over it. A file of the folder
   /// stays where it is: nothing writes over it there, and another program may be writing it.
   private func keptOpened(_ place: URL, id: String?, named listed: String? = nil, atLaunch: Bool) async throws -> (Session, Session.Shown, String?) {
+    // Open in this window from when it begins to open: no window deletes it meanwhile.
+    if let id { OpenWorkspaces.shared.hold(id, in: window) }
     // Opened again while its writes still go on (left a moment ago, or the open one): read after them.
     if let id { await FolderServer.inThisApp.settled(for: id) }
     do {
@@ -1641,6 +1651,8 @@ struct WorkspaceScreen: View {
                    inApp: true, inFolder: true), for: session)
       return (session, shown, file.name)
     } catch {
+      // Not opened: what this window still has open is held again.
+      if let kept { hold(kept) }
       guard atLaunch else { throw error }
       guard id == nil else {
         let opened = try await exampleOpened()
@@ -1829,14 +1841,19 @@ struct WorkspaceScreen: View {
     notKept = nil
   }
 
-  /// What this window has open, for every window of the app: its id once its file is made.
+  /// What this window has open, for every window of the app: at once where its id is known (one of
+  /// the folder), else once its file is made.
   private func hold(_ kept: Kept) {
     let window = window
     Task {
+      if let id = await kept.id {
+        OpenWorkspaces.shared.hold(id, in: window)
+        return
+      }
+      OpenWorkspaces.shared.hold(nil, in: window)
       await kept.settled()
       if kept === self.kept { OpenWorkspaces.shared.hold(await kept.id, in: window) }
     }
-    OpenWorkspaces.shared.hold(nil, in: window)
   }
 
   /// The entries of the log the changes just made (`session_noted`), given to what writes the
@@ -3868,7 +3885,8 @@ struct HomeSheet: View {
           if part == "start" { startSection } else { favouritesSection; recentSection }
         }
       }
-      .overlay(alignment: .bottom) { HomeNoteView(notes: notes).padding() }
+      .overlay(alignment: .bottom) { HomeNotesView(notes: notes).padding() }
+      .overlay(alignment: .topTrailing) { HomeFailuresView(notes: notes) }
       .alert(deleting?.words?.ask.title ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { row in
         Button(row.words?.ask.confirm ?? "", role: .destructive) { delete(row) }
         Button(row.words?.ask.cancel ?? "", role: .cancel) {}
@@ -4142,20 +4160,11 @@ struct HomeSheet: View {
   }
 }
 
-/// Home's notes, one above the other, each with its action, and each failure said with its Close:
-/// on Home while it is open, on the screen under it once it is closed.
-struct HomeNoteView: View {
+/// Home's notes, one above the other, each with its action; each announced for VoiceOver.
+struct HomeNotesView: View {
   let notes: HomeNotes
   var body: some View {
     VStack(spacing: 8) {
-      ForEach(notes.failures) { failure in
-        HStack(spacing: 12) {
-          Text(failure.words).font(.callout)
-          Button("Close", systemImage: "xmark") { notes.close(failure.id) }.labelStyle(.iconOnly)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
-      }
       ForEach(notes.shown) { note in
         HStack(spacing: 12) {
           Text(note.says).font(.callout)
@@ -4164,6 +4173,24 @@ struct HomeNoteView: View {
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(.regularMaterial, in: Capsule())
       }
+    }
+    .onChange(of: notes.shown.count) { old, now in
+      if now > old, let said = notes.shown.last?.says { AccessibilityNotification.Announcement(said).post() }
+    }
+  }
+}
+
+/// What went wrong on Home, a card each, top right (design.md), each announced for VoiceOver.
+struct HomeFailuresView: View {
+  let notes: HomeNotes
+  var body: some View {
+    VStack(alignment: .trailing, spacing: 0) {
+      ForEach(notes.failures) { failure in
+        ErrorCard(text: failure.words) { notes.close(failure.id) }
+      }
+    }
+    .onChange(of: notes.failures.count) { old, now in
+      if now > old, let said = notes.failures.last?.words { AccessibilityNotification.Announcement(said).post() }
     }
   }
 }

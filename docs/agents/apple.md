@@ -304,11 +304,14 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   "More for …" with Duplicate and Delete (J132 step 3, J165, the core's `rowWords` and `copyName`):
   a copy goes beside it in the folder, its log with ids of its own, said with "Open"; a delete asks
   first, takes the row off at once and deletes for good only when its own note goes (each note its
-  own five seconds, one above the other), counted while the app is active, "Undo" on it bringing it
+  own five seconds, one above the other), counted while a window of the app is active (going inactive
+  ends the count, coming back starts the full time anew), "Undo" on it bringing it
   back meanwhile, also once Home is closed (`HomeNotes`, in the Kit with its clock given, one for all
   the app's windows); carried out, it stays off the lists. A workspace open in any window of the app
   is not offered for deleting, and not deleted if it is open when its note goes: it comes back and a
-  card says so (`OpenWorkspaces`). A failure is said on Home while it is open, each time. The app
+  card says so (`OpenWorkspaces`). A failure is said on a card at the top right of Home while it is open (else of the screen), each
+  time, in the core's words; notes and failures are announced for VoiceOver. A delete waits for the
+  last writes of the workspace first. The app
   ended by iOS before a note went deletes nothing: the workspace is still there at the next start, the
   safe side. A copy is one at a time, says it is working, and waits for the writing of what it copies.
   A file of Files is only taken off Recent, never deleted.

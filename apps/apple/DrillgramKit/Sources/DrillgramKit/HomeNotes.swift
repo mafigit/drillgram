@@ -35,9 +35,14 @@ import Observation
   private let isOpen: @Sendable (String) async -> Bool
   private let delete: @Sendable (String) async throws -> Void
   private var runs: [UUID: @MainActor () -> Void] = [:]
-  private var asleep: Set<UUID> = []
-  private var tasks: [Task<Void, Never>] = []
-  private var isActive = true
+  /// The number of each note's newest count: the end of an older one (begun before the app went
+  /// inactive) counts for nothing.
+  private var counts: [UUID: Int] = [:]
+  /// What is still going, by its own id: dropped when done.
+  private var tasks: [UUID: Task<Void, Never>] = [:]
+  /// Each window, active or not: active is when any is, and while none has said.
+  private var windows: [UUID: Bool] = [:]
+  private var isActive: Bool { windows.isEmpty || windows.values.contains(true) }
 
   public init(seconds: Duration = .seconds(5), sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
               isOpen: @escaping @Sendable (String) async -> Bool, delete: @escaping @Sendable (String) async throws -> Void) {
@@ -68,18 +73,29 @@ import Observation
   public func fail(_ words: String) { failures.append(Failure(words: words)) }
   public func close(_ id: UUID) { failures.removeAll { $0.id == id } }
 
-  /// The app active or not: inactive, no note's time is counted.
-  public func active(_ now: Bool) {
-    isActive = now
-    if now { for note in shown where !asleep.contains(note.id) { count(note) } }
+  /// A window active or not. Once none is, every note's count ends; once one is again, each starts
+  /// its full time anew. A window gone says false.
+  public func active(_ now: Bool, window: UUID) {
+    let was = isActive
+    windows[window] = now
+    guard isActive != was else { return }
+    for note in shown {
+      counts[note.id, default: 0] += 1
+      if isActive { count(note) }
+    }
   }
 
-  /// Once what was started is done: for tests.
-  func idle() async {
-    while !tasks.isEmpty {
-      let all = tasks
-      tasks = []
-      for task in all { await task.value }
+  /// Once what was started is done but `sleeping` counts still asleep: for tests.
+  func idle(sleeping: Int = 0) async {
+    while tasks.count > sleeping { await Task.yield() }
+  }
+
+  /// The words of what went wrong: a refusal's own, else the system's.
+  public nonisolated static func said(_ error: Error) -> String {
+    switch error {
+    case let refused as FolderServer.Refused: refused.words
+    case CoreError.refused(let words): words
+    default: error.localizedDescription
     }
   }
 
@@ -91,31 +107,43 @@ import Observation
 
   private func count(_ note: Note) {
     guard isActive else { return }
-    asleep.insert(note.id)
+    counts[note.id, default: 0] += 1
+    let number = counts[note.id] ?? 0
     let sleep = sleep, seconds = seconds
-    tasks.append(Task { [weak self] in
+    run { [weak self] in
       try? await sleep(seconds)
-      self?.woke(note)
-    })
+      await self?.woke(note, count: number)
+    }
   }
 
-  private func woke(_ note: Note) {
-    asleep.remove(note.id)
-    // Undone meanwhile, or the app not active: its time is not over.
-    guard shown.contains(where: { $0.id == note.id }), isActive else { return }
+  /// A task kept until it is done.
+  private func run(_ work: @escaping @Sendable () async -> Void) {
+    let id = UUID()
+    tasks[id] = Task { [weak self] in
+      await work()
+      await self?.done(id)
+    }
+  }
+
+  private func done(_ id: UUID) { tasks[id] = nil }
+
+  private func woke(_ note: Note, count number: Int) {
+    // Undone meanwhile, the app not active, or an older count: its time is not over.
+    guard shown.contains(where: { $0.id == note.id }), isActive, counts[note.id] == number else { return }
+    counts[note.id] = nil
     shown.removeAll { $0.id == note.id }
     runs.removeValue(forKey: note.id)
     guard let id = note.deleting else { return }
     let isOpen = isOpen, delete = delete
-    tasks.append(Task { [weak self] in
+    run { [weak self] in
       if await isOpen(id) {
-        self?.back(id, "\(note.failed) It is open in a window of this app.")
+        await self?.back(id, "\(note.failed) It is open in a window of this app.")
         return
       }
       do { try await delete(id) } catch {
-        self?.back(id, "\(note.failed) \(error.localizedDescription)")
+        await self?.back(id, "\(note.failed) \(HomeNotes.said(error))")
       }
-    })
+    }
   }
 
   private func back(_ id: String, _ words: String) {
@@ -131,7 +159,11 @@ extension HomeNotes {
 
   nonisolated private static func sleepFor(_ time: Duration) async throws { try await Task.sleep(for: time) }
   nonisolated private static func openInAWindow(_ id: String) async -> Bool { OpenWorkspaces.shared.isOpen(id) }
-  nonisolated private static func deleteFromFolder(_ id: String) async throws { try await FolderServer.inThisApp.remove(id) }
+  /// After the last writes of one just left, which would make its file again.
+  nonisolated private static func deleteFromFolder(_ id: String) async throws {
+    await FolderServer.inThisApp.settled(for: id)
+    try await FolderServer.inThisApp.remove(id)
+  }
 }
 
 /// The workspaces open in the app's windows, by window: one open in any is not deleted.

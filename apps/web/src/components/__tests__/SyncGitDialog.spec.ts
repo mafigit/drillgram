@@ -135,7 +135,7 @@ describe('with a token', () => {
     expect([token.type, token.autocomplete, token.required]).toEqual(['password', 'off', true])
     expect([field('Branch')!.value, field('File')!.value]).toEqual(['main', 'my-workspace.drillgram.json'])
     expect(button('Next')).toBeUndefined()
-    for (const words of ['stays in this browser', 'goes only to the host', 'write this one repository', "all your projects: take a project's token", "the comments with their authors' names"]) expect(text()).toContain(words)
+    for (const words of ['stays in this browser', 'goes only to the host', 'GitHub: "Contents", read and write, for this one repository', 'GitLab: the scope "api" and the role Developer', "all your projects: take a project's token", "the comments with their authors' names"]) expect(text()).toContain(words)
 
     await type('Repository', ' https://git.example.org/team/diagrams.git ')
     await type('Token', 'a made up token')

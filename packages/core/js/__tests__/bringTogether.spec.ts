@@ -185,3 +185,33 @@ it('counts places as the reference does where a log is longer than what is kept'
     if (both) compare(`${f} and ${g}, again`, both.entries, second.entries)
   }
 })
+
+describe('what is left out', () => {
+  const change = (id: string, event: unknown): LogEntry => ({ id, type: 'change', at: AT, event }) as LogEntry
+  const add = (name: string): unknown => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name })
+  const rename = (object: string, name: string): unknown => ({ type: 'objectRenamed', object, name })
+  const remove = (object: string): unknown => ({ type: 'objectsRemoved', objects: [object] })
+
+  it('is told with its effect, though it is older than the changes a log keeps', { timeout: 300_000 }, () => {
+    const shared = [change('a', add('Shop')), change('b', add('Till'))]
+    const later = Array.from({ length: MAX_LOG + 2 }, (_, i) => change(`r${i}`, rename('Shop', `Shop ${i}`)))
+    const both = compare('an old one', [...shared, change('gone', remove('Till'))], [...shared, change('old', rename('Till', 'Counter')), ...later])
+    expect(both!.leftOut.map(({ entry, noEffect }) => [entry, noEffect])).toEqual([['old', undefined]])
+  })
+
+  it('takes no comment along: a card with one goes after it as on its own side', () => {
+    const shared = [change('a', add('Till'))]
+    const said = { type: 'started', thread: 't', comment: 'c', view: ROOT_VIEW_ID, at: { x: 0, y: 0 }, card: { object: 'Shop', offset: { x: 1, y: 1 } }, author: 'Ada', text: 'Whose?' }
+    const second = [change('s', add('Shop')), { id: 'c', type: 'comment', at: AT, event: said } as LogEntry, change('till', rename('Till', 'Counter')), change('d', remove('Shop'))]
+    const both = compare('a card with a comment', [...shared, change('f', add('Shop')), change('g', remove('Till'))], [...shared, ...second])
+    expect(both!.leftOut.map(({ entry }) => entry)).toEqual(['till'])
+  })
+
+  it('is said on one line, cut at the same letter as in the reference', () => {
+    const shared = [change('a', add('Till'))]
+    for (let length = 60; length < 90; length++) {
+      const name = `${'x'.repeat(length - 2)}  \n😀`
+      compare(`${length} letters`, [...shared, change('g', remove('Till'))], [...shared, change('till', rename('Till', name))])
+    }
+  })
+})

@@ -12,7 +12,7 @@ SECONDS = {
     'HistoryJourney': 115, 'MoveJourney': 115, 'FramesJourney': 111, 'CommentJourney': 128,
     'CanvasJourney': 96, 'ChangesJourney': 89, 'LensJourney': 83, 'ReadThroughJourney': 81,
     'FlowChangeJourney': 80, 'SysmlViewJourney': 120, 'SequenceJourney': 140, 'ViewJourney': 74, 'FlowJourney': 60,
-    'NotationJourney': 59, 'SaveJourney': 55, 'ImportJourney': 175, 'SysmlImportJourney': 175, 'ExamplesJourney': 60, 'HomeJourney': 110,
+    'NotationJourney': 59, 'SaveJourney': 55, 'ImportJourney': 175, 'SysmlImportJourney': 175, 'ExamplesJourney': 60, 'HomeJourney': 150,
     'DragJourney': 52, 'DrillJourney': 49, 'MinimapJourney': 36, 'SearchJourney': 34,
     'ShareJourney': 31, 'IconJourney': 30, 'FileJourney': 24, 'KeyJourney': 20, 'ItemJourney': 18,
     'BarJourney': 16, 'ThemeJourney': 16, 'PixelsTests': 1,

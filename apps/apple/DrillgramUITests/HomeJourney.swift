@@ -83,6 +83,41 @@ import XCTest
     XCTAssertTrue(app.collectionViews["Recent"].buttons["Bookshop"].waitForExistence(timeout: Journey.patience), "listed")
   }
 
+  /// A workspace's file opened from Files is on Home too (3b), by a bookmark that follows it, and
+  /// opens again from its row.
+  func testAFileOpenedIsOnHomeAndOpensFromThere() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    try Data(SaveJourney.bookshop.utf8).write(to: file)
+    app.launchEnvironment["DRILLGRAM_OPEN_FILE"] = file.path
+    app.launch()
+    XCTAssertTrue(workspace.waitForLabel("Bookshop"))
+    new("Harbour map")
+    more("Home")
+    let bookshop = app.collectionViews["Recent"].buttons["Bookshop"]
+    XCTAssertTrue(bookshop.waitForExistence(timeout: Journey.patience), "the file's workspace, on Home")
+    bookshop.tap()
+    XCTAssertTrue(workspace.waitForLabel("Bookshop"), "opened from its file again")
+  }
+
+  /// A file that is gone says so on its row in the core's words, opens nothing, and can be taken off
+  /// Recent; the file itself is never touched.
+  func testAFileGoneSaysSoAndIsTakenOffRecent() throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    try Data(SaveJourney.bookshop.utf8).write(to: file)
+    app.launchEnvironment["DRILLGRAM_OPEN_FILE"] = file.path
+    app.launch()
+    XCTAssertTrue(workspace.waitForLabel("Bookshop"))
+    new("Harbour map")
+    try FileManager.default.removeItem(at: file)
+    more("Home")
+    let gone = app.collectionViews["Recent"].staticTexts["Not found: deleted, or moved where Drillgram cannot follow it."]
+    XCTAssertTrue(gone.waitForExistence(timeout: Journey.patience), "said on its row")
+    keep("gone")
+    app.collectionViews["Recent"].buttons["Remove from Recent"].tap()
+    XCTAssertTrue(gone.waitForNonExistence(timeout: Journey.patience), "off Recent")
+    XCTAssertEqual(workspace.label, "Harbour map", "nothing else opened")
+  }
+
   func new(_ typed: String) {
     more("New workspace")
     let asked = app.alerts["New workspace"]

@@ -427,6 +427,61 @@ public actor Session {
     return try JSONDecoder().decode(ExamplesMenu.self, from: answer)
   }
 
+  /// What "From other workspaces" offers on the open view (J99, `session_editor`'s `gather`, the
+  /// web's `gatherMenu`): none but on the Overview; the other workspaces listed, those gathered
+  /// before marked, the sources, and what to say where there is none.
+  public struct GatherMenu: Decodable, Sendable, Equatable {
+    public struct Listed: Decodable, Sendable, Equatable { public let id: String; public let name: String; public let gathered: Bool }
+    public struct None: Decodable, Sendable, Equatable { public let says: String; public let make: String }
+    public struct Source: Decodable, Sendable, Equatable { public let workspace: String; public let name: String; public let now: String }
+    public struct Words: Decodable, Sendable, Equatable { public let workspaces, gathered, sources, update, gather, unlisted: String }
+    public let entry: ExamplesMenu.Entry
+    public let title: String
+    public let says: String
+    public let workspaces: [Listed]
+    public let none: None?
+    public let sources: [Source]
+    public let words: Words
+  }
+
+  public func gatherMenu(current: String?, workspaces: [(id: String, name: String)]) throws -> GatherMenu? {
+    let listed = try JSONSerialization.data(withJSONObject: workspaces.map { ["id": $0.id, "name": $0.name] })
+    let answer = try editor("gather", [("guest", Data("false".utf8)), ("current", Core.text(current ?? "")), ("workspaces", listed)])
+    if String(decoding: answer, as: UTF8.self) == "null" { return nil }
+    return try JSONDecoder().decode(GatherMenu.self, from: answer)
+  }
+
+  /// What is said after a gather (`gatherSaid`): a card for each way a workspace was not read, and
+  /// the problem where none was.
+  public struct GatherSaid: Decodable, Sendable, Equatable {
+    public let cards: [String]
+    public let problem: String?
+  }
+
+  public func gatherSaid(read: Int, unread: [String], later: [String], broken: [String]) throws -> GatherSaid {
+    let list = { (names: [String]) in try JSONSerialization.data(withJSONObject: names) }
+    // As the web asks it: a list of none is left out, as `later` and `broken` given say a card.
+    var asked = [("read", Data("\(read)".utf8)), ("unread", try list(unread))]
+    if !later.isEmpty { asked.append(("later", try list(later))) }
+    if !broken.isEmpty { asked.append(("broken", try list(broken))) }
+    let answer = try editor("gatherSaid", asked)
+    return try JSONDecoder().decode(GatherSaid.self, from: answer)
+  }
+
+  /// A tool asked with what the client gives it (`client.rs`): its answer, or what it wants of the
+  /// client, to be asked again with it.
+  func call(_ name: String, _ arguments: Data, client: [(String, Data)]) throws -> (answer: Data?, wants: Data?) {
+    let at = ISO8601DateFormatter.withFractionalSeconds.string(from: Date())
+    let answer = try Core.measured("session_tool", [
+      it, ("name", Core.text(name)), ("arguments", arguments), ("at", Core.text(at)),
+    ] + client, measure: Core.measuredWith(Faces.bundled))
+    if let answered = RawJSON.member("answer", of: answer) { return (answered, nil) }
+    if let wants = RawJSON.member("wants", of: answer) { return (nil, wants) }
+    let said = try Core.said(answer)
+    if let words = said["refused"] as? String { throw CoreError.refused(words) }
+    throw CoreError(said)
+  }
+
   /// An example of the catalogue brought in as one change (`load_example`): it fills an empty
   /// workspace, else comes onto the open view beside what is there.
   public func loadExample(_ id: String) throws -> Shown {

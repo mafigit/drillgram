@@ -161,6 +161,17 @@ public actor Session {
     return Core.WorkspaceFile(name: "Example", entries: Data("[".utf8) + entry + Data("]".utf8))
   }
 
+  /// A workspace made from an example of the catalogue (J175 step 1): a file of one entry, the
+  /// change that loads it, where it starts: undo does not take it back.
+  public static func fromExample(_ id: String, named name: String, edition: Double?, at: Date = Date()) -> Core.WorkspaceFile {
+    let stamp = ISO8601DateFormatter.withFractionalSeconds.string(from: at)
+    var event: [String: Any] = ["type": "exampleLoaded", "example": id, "start": true]
+    if let edition { event["edition"] = edition }
+    let loaded = (try? JSONSerialization.data(withJSONObject: event)) ?? Data("{}".utf8)
+    let entry = Core.object([("id", Core.text(UUID().uuidString.lowercased())), ("type", Core.text("change")), ("at", Core.text(stamp)), ("event", loaded)])
+    return Core.WorkspaceFile(name: name, entries: Data("[".utf8) + entry + Data("]".utf8))
+  }
+
   /// A workspace from nothing (J58): a file of no entries, named so; it opens at its empty Overview.
   public static func new(named name: String) -> Core.WorkspaceFile {
     Core.WorkspaceFile(name: name, entries: Data("[]".utf8))

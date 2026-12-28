@@ -288,6 +288,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   next change would write over it). A file of the folder that does not open stays where it is: at
   launch the example opens meanwhile, from Home the open workspace stays, and a card says why. A
   folder or a note that cannot be read is said, not taken for none.
+  Home has "Start something new" (J160, J164, the core's `example_rule` `start`): on a first visit
+  its tiles first and Recent last, once a workspace was opened Recent first and the tiles folded to
+  "Blank workspace", three examples and "All examples"; "Blank workspace" asks nothing and makes
+  "Untitled" (the core's `untitled`), an example's tile a workspace of it, which starts there, Undo
+  off (J175 step 1, `Session.fromExample`); both kept in the folder at once.
   "Home" under More lists "Recent": the folder's workspaces and the workspaces' files opened from
   Files or saved there, the one opened last first, each with when it was opened, both the core's
   (`home_ask`, `HomeLists`); a row opens its workspace. A file is on Recent by a bookmark, which

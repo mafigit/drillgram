@@ -646,9 +646,14 @@ struct WorkspaceScreen: View {
       }
       // Home (J132): Recent, a row opening its workspace.
       .sheet(isPresented: $homeShown) {
-        HomeSheet { row in
+        HomeSheet { chosen in
           homeShown = false
-          if let url = row.file { replace { open(file: url) } } else { replace { openKept(FolderServer.inThisApp.file(of: row.id), id: row.id, named: row.name) } }
+          switch chosen {
+          case .row(let row):
+            if let url = row.file { replace { open(file: url) } } else { replace { openKept(FolderServer.inThisApp.file(of: row.id), id: row.id, named: row.name) } }
+          case .blank(let name): replace { create(named: name) }
+          case .example(let example): replace { create(from: example) }
+          }
         }
       }
       // The catalogue of examples (J90): its words at once, its pictures as they are drawn.
@@ -1692,6 +1697,27 @@ struct WorkspaceScreen: View {
       }
       keep(keeping, for: session)
       return (session, shown, name)
+    }
+  }
+
+  /// A workspace made from an example of the catalogue on Home (J175 step 1), kept in the app's
+  /// folder at once: it starts there, Undo off.
+  private func create(from example: Examples.Example) {
+    ask(failing: { "\(example.name) could not be made: \(said($0))" }) {
+      let file = Session.fromExample(example.id, named: example.name, edition: example.edition)
+      let session = try await Session.open(file)
+      let shown = try await session.lock(false)
+      let kept = Kept(newIn: FolderServer.inThisApp, named: example.name, entries: Keeper.entries(of: file), failed: keptFailures.told)
+      var keeping = Keeping(kept: kept, inFolder: true)
+      do {
+        try await kept.makeNow()
+        keeping.inApp = true
+      } catch {
+        keeping.unsaved = true
+        failed = "\(example.name) is not kept, not even in this app: \(said(error)) Save it to Files to keep it."
+      }
+      keep(keeping, for: session)
+      return (session, shown, example.name)
     }
   }
 
@@ -3773,7 +3799,13 @@ struct KeptFailure: @unchecked Sendable {
 /// opened last first and when each was opened, both the core's (`home_ask`); read off the main
 /// thread, and said meanwhile in the web's words.
 struct HomeSheet: View {
-  let open: (Row) -> Void
+  /// What was chosen on Home: a row of Recent, "Blank workspace" with the name it gets, an example.
+  enum Chosen {
+    case row(Row)
+    case blank(String)
+    case example(Examples.Example)
+  }
+  let open: (Chosen) -> Void
   /// A row of Recent: a workspace of the app's folder, or a file by its bookmark (`file`, where it
   /// is found and opens); one that does not open says why (`unable`) and offers to go off Recent.
   struct Row: Sendable {
@@ -3788,39 +3820,18 @@ struct HomeSheet: View {
   @State private var unread: String?
   @State private var removeLabel = "Remove from Recent"
   @State private var filesUnread: String?
+  /// "Start something new", the core's, and the catalogue's examples by their ids.
+  @State private var start: Examples.Start?
+  @State private var catalogue: [String: Examples.Example] = [:]
+  @State private var untitled = "Untitled"
+  @State private var listed: [FolderServer.Listed] = []
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
     NavigationStack {
       List {
-        Section("Recent") {
-          if let rows {
-            ForEach(rows, id: \.id) { row in
-              if let unable = row.unable, let fileId = row.fileId {
-                VStack(alignment: .leading, spacing: 4) {
-                  Text(row.name)
-                  Text(unable).font(.footnote).foregroundStyle(.secondary)
-                  Button(removeLabel) { remove(fileId) }.font(.footnote)
-                }
-              } else {
-                Button { open(row) } label: {
-                  VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name)
-                    Text(row.said).font(.footnote).foregroundStyle(.secondary)
-                  }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(row.name)
-                .accessibilityValue(row.said)
-                .accessibilityAddTraits(.isButton)
-              }
-            }
-          } else if let unread {
-            Text(unread).foregroundStyle(.red)
-          } else {
-            ProgressView("Loading your workspaces")
-          }
-          if let filesUnread { Text(filesUnread).foregroundStyle(.red) }
+        ForEach(start?.order ?? ["recent"], id: \.self) { part in
+          if part == "start" { startSection } else { recentSection }
         }
       }
       .accessibilityIdentifier("Recent")
@@ -3831,11 +3842,78 @@ struct HomeSheet: View {
     }
   }
 
+  @ViewBuilder private var startSection: some View {
+    if let start {
+      Section(start.title) {
+        tile(start.blank.label, start.blank.hint) { open(.blank(untitled)) }
+        ForEach(start.examples, id: \.id) { shown in
+          if let example = catalogue[shown.id] {
+            tile(example.name, "\(example.brief) · \(shown.tag)") { open(.example(example)) }
+          }
+        }
+        if let more = start.more {
+          tile(more.label, more.hint) { unfold() }
+        }
+      }
+    }
+  }
+
+  private func tile(_ label: String, _ hint: String, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(label)
+        Text(hint).font(.footnote).foregroundStyle(.secondary)
+      }
+    }
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(label)
+    .accessibilityValue(hint)
+    .accessibilityAddTraits(.isButton)
+  }
+
+  /// "All examples": every one, for this visit.
+  private func unfold() {
+    let listed = listed
+    Task { start = try? await Task.detached { try Examples.start(workspaces: listed, unfolded: true) }.value }
+  }
+
+  @ViewBuilder private var recentSection: some View {
+    Section("Recent") {
+      if let rows {
+        ForEach(rows, id: \.id) { row in
+          if let unable = row.unable, let fileId = row.fileId {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(row.name)
+              Text(unable).font(.footnote).foregroundStyle(.secondary)
+              Button(removeLabel) { remove(fileId) }.font(.footnote)
+            }
+          } else {
+            Button { open(.row(row)) } label: {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(row.name)
+                Text(row.said).font(.footnote).foregroundStyle(.secondary)
+              }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.name)
+            .accessibilityValue(row.said)
+            .accessibilityAddTraits(.isButton)
+          }
+        }
+      } else if let unread {
+        Text(unread).foregroundStyle(.red)
+      } else {
+        ProgressView("Loading your workspaces")
+      }
+      if let filesUnread { Text(filesUnread).foregroundStyle(.red) }
+    }
+  }
+
   /// The folder's workspaces and the files on Recent, the one opened last first (the core's), off
   /// the main thread.
   private func read() async {
     do {
-      (rows, removeLabel, filesUnread) = try await Task.detached {
+      (rows, removeLabel, filesUnread, start, catalogue, untitled, listed) = try await Task.detached {
         let now = Date()
         // The one left a moment ago, its file perhaps still being made, listed too.
         await FolderServer.inThisApp.settled(for: nil)
@@ -3848,6 +3926,9 @@ struct HomeSheet: View {
         }
         let byId = Dictionary(uniqueKeysWithValues: files.map { ("file:\($0.id)", $0) })
         let listed = try await FolderServer.inThisApp.workspaces() + files.map(\.listed)
+        let start = try Examples.start(workspaces: listed)
+        let catalogue = Dictionary(uniqueKeysWithValues: try Examples.catalogue().flatMap(\.examples).map { ($0.id, $0) })
+        let untitled = try HomeLists.untitled(taken: listed.map(\.name))
         let rows = try HomeLists.recent(listed).map { one -> Row in
           let said = try HomeLists.openedSaid(one.openedAt, now: now)
           guard let file = byId[one.id] else { return Row(id: one.id, name: one.name, said: said) }
@@ -3856,7 +3937,7 @@ struct HomeSheet: View {
           case .gone, .closed: return Row(id: one.id, name: one.name, said: said, unable: try HomeLists.fileSaid(file.state), fileId: file.id)
           }
         }
-        return (rows, try HomeLists.removeFromRecent(), filesUnread)
+        return (rows, try HomeLists.removeFromRecent(), filesUnread, start, catalogue, untitled, listed)
       }.value
     } catch {
       let why: String = switch error {

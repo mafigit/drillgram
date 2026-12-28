@@ -15,6 +15,8 @@ public enum Examples {
     public let name: String
     public let about: String
     public let brief: String
+    /// Which build of it the catalogue makes, for the change that loads it.
+    public let edition: Double?
     public let views: [String]
     public let icons: [String]
     public let says: Says
@@ -43,6 +45,39 @@ public enum Examples {
     public let y: Double
     public let width: Double
     public let height: Double
+  }
+
+  /// A tile of "Start something new": its words.
+  public struct Tile: Decodable, Sendable, Equatable {
+    public let label: String
+    public let hint: String
+    public init(label: String, hint: String) { self.label = label; self.hint = hint }
+  }
+
+  /// An example on a tile, by its id, and what it says under its name ("Example · AWS").
+  public struct Shown: Decodable, Sendable, Equatable {
+    public let id: String
+    public let tag: String
+    public init(id: String, tag: String) { self.id = id; self.tag = tag }
+  }
+
+  /// "Start something new" on Home (J160, J164), the core's (`start`): its title, the order of Home's
+  /// sections, the Blank tile, the examples shown and "All examples" where they are folded.
+  public struct Start: Decodable, Sendable, Equatable {
+    public let title: String
+    public let order: [String]
+    public let blank: Tile
+    public let examples: [Shown]
+    public let more: Tile?
+  }
+
+  /// What "Start something new" shows, as of the workspaces listed; `unfolded`: all the examples.
+  public static func start(workspaces: [FolderServer.Listed], unfolded: Bool = false) throws -> Start {
+    let listed = try JSONSerialization.jsonObject(with: RawJSON.array(workspaces.map(\.json)))
+    let answer = Core.ask("example_rule", try JSONSerialization.data(withJSONObject: ["do": "start", "workspaces": listed, "unfolded": unfolded]))
+    let said = try Core.said(answer)
+    if said["error"] != nil { throw CoreError(said) }
+    return try JSONDecoder().decode(Start.self, from: answer)
   }
 
   /// The catalogue in its groups and order. The core builds every example for it: ask it off the

@@ -146,6 +146,13 @@ extension HomeLists {
     try fileWords(state).said
   }
 
+  /// A blank workspace's name: "Untitled", or "Untitled 2" and on where one of that name is `taken`.
+  public static func untitled(taken names: [String]) throws -> String {
+    let said = try Core.said(Core.ask("home_ask", JSONSerialization.data(withJSONObject: ["op": "untitled", "names": names])))
+    guard let name = said["name"] as? String else { throw CoreError(said) }
+    return name
+  }
+
   /// What such a row offers: "Remove from Recent".
   public static func removeFromRecent() throws -> String {
     try fileWords(.gone).remove

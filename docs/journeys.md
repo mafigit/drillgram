@@ -5891,7 +5891,7 @@ open ("Open What kind of box?"), the next course ("Start The C4 model") and a li
 
 ## J160 Home shows diagrams
 
-Test: `apps/web/e2e/j160-home-shows-diagrams.spec.ts`. Also on the project `phone`.
+Test: `apps/web/e2e/j160-home-shows-diagrams.spec.ts`. Also on the project `phone`. iPad and iPhone (the tiles of "Start something new", folded; no pictures yet, no keyboard): `apps/apple/DrillgramUITests/HomeJourney.swift`
 
 1. Open Home. Look at the sidebar and the tiles under "Start something new".
 2. Move between the tiles with the arrow keys; press Tab, then Shift+Tab.
@@ -5961,7 +5961,7 @@ is open (`aria-expanded`). The Import menu stays on the screen. No console error
 
 ## J164 Home for coming back
 
-Test: `apps/web/e2e/j164-home-for-coming-back.spec.ts`. Also on the project `phone`.
+Test: `apps/web/e2e/j164-home-for-coming-back.spec.ts`. Also on the project `phone`. iPad and iPhone (the tiles of "Start something new", folded; no pictures yet, no keyboard): `apps/apple/DrillgramUITests/HomeJourney.swift`
 
 1. Open Home in a new browser. Look at "Recent" and "Start something new"; focus the first tile and
    press the down arrow, then the up arrow.
@@ -6133,7 +6133,7 @@ card. Enter on the bar's "Open" opens "Web Shop". No console errors.
 
 ## J175 An import and an undo say what they did
 
-Test: `apps/web/e2e/j175-an-import-and-an-undo-say-what-they-did.spec.ts`; iPad and iPhone (step 2: `apps/apple/DrillgramUITests/ExamplesJourney.swift`; step 3: `SysmlImportJourney.swift`; the app has no Home yet)
+Test: `apps/web/e2e/j175-an-import-and-an-undo-say-what-they-did.spec.ts`; iPad and iPhone (step 1 as far as Undo: `apps/apple/DrillgramUITests/HomeJourney.swift`; step 2: `ExamplesJourney.swift`; step 3: `SysmlImportJourney.swift`)
 
 1. On Home, make a workspace from the "Bookshop" example. Press Undo, and Ctrl+Z on the canvas.
    Add a software system; undo.

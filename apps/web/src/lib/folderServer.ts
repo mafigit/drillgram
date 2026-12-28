@@ -1,4 +1,4 @@
-import { readWorkspaceFile, tableOf, WorkspaceFileError, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
+import { readFolderFile, tableOf, WorkspaceFileError, workspaceFileName, writeFolderFile } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
 import { heldAlready, LONG_AGO, NO_STAR, openedNow, starOf } from './browserServer'
 import type { Answer } from './browserServer'
@@ -11,7 +11,8 @@ import type { Answer } from './browserServer'
 // The app counts entries by number and only goes forward. A file that grows is its log going
 // on. A file written anew from outside (shorter, or with other entries) is a log that starts
 // again, as after "Start over": a "cleared" entry, then the file's entries, numbered after
-// what was there. The browser remembers how far each file was counted (`logs`), so every tab
+// what was there. One of version 2, which a git repository keeps in step with others, stays
+// whole, with every entry of it (`readFolderFile`). The browser remembers how far each file was counted (`logs`), so every tab
 // and every reload counts the same.
 //
 // What the user marks on a workspace for Home (J132), when it was made, opened last and whether
@@ -41,6 +42,8 @@ interface Mark {
   opened?: string
   starred?: boolean
 }
+
+type FolderFile = ReturnType<typeof readFolderFile>
 
 /** How far a file was counted: the number of its "cleared" entry (0: none) and the ids after it. */
 interface Counted {
@@ -179,17 +182,17 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
   }
 
   /** The file of a workspace: undefined when there is none. Throws `WorkspaceFileError`. */
-  async function readFile(id: string): Promise<{ name: string; entries: LogEntry[] } | undefined> {
+  async function readFile(id: string): Promise<FolderFile | undefined> {
     const text = await textIn(folder, `${id}${SUFFIX}`)
-    return text === undefined ? undefined : readWorkspaceFile(text)
+    return text === undefined ? undefined : readFolderFile(text)
   }
 
-  async function writeFile(id: string, name: string, entries: readonly LogEntry[], create = false): Promise<void> {
+  async function writeFile(id: string, { name, entries, whole }: FolderFile, create = false): Promise<void> {
     const handle = await folder.getFileHandle(`${id}${SUFFIX}`, { create })
     // The time of the last change, not of the writing: the same log is the same file.
     const at = [...entries].reverse().find((entry) => entry.type === 'change')
     const writing = await handle.createWritable()
-    await writing.write(writeWorkspaceFile(name, entries, at && 'at' in at ? at.at : '1970-01-01T00:00:00.000Z'))
+    await writing.write(writeFolderFile(name, entries, { whole, at: at && 'at' in at ? at.at : '1970-01-01T00:00:00.000Z' }))
     await writing.close()
   }
 
@@ -220,7 +223,7 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
   })
 
   /** Work on the file of one workspace. */
-  const withFile = (id: string, work: (file: { name: string; entries: LogEntry[] }, kept: Counted) => Promise<Answer>) =>
+  const withFile = (id: string, work: (file: FolderFile, kept: Counted) => Promise<Answer>) =>
     locks(async () => {
       let file
       try {
@@ -266,7 +269,7 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
       const stem = workspaceFileName(name).slice(0, -SUFFIX.length)
       let id = stem
       for (let n = 2; (await readFile(id).catch(() => ({}))) !== undefined; n++) id = `${stem}-${n}`
-      await writeFile(id, name, [], true)
+      await writeFile(id, { name, entries: [], whole: false }, true)
       const kept = { id, start: 0, ids: [] }
       await count(kept, id)
       // A file of that name gone from outside left its marks: the new one starts without them.
@@ -280,7 +283,7 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
     withFile(id, async (file, kept) => {
       const name = nameOf(body)
       if (name === undefined) return NO_NAME
-      await writeFile(id, name, file.entries)
+      await writeFile(id, { ...file, name })
       return { status: 200, data: view(id, name, kept, (await marks())[id]) }
     })
 
@@ -335,7 +338,7 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
       }
       if (rest.length > 0) {
         const all = [...file.entries, ...rest]
-        await writeFile(id, file.name, all)
+        await writeFile(id, { ...file, entries: all })
         await count({ ...kept, ids: all.map((entry) => entry.id ?? '') }, id)
       }
       return { status: 200, data: { head: after + entries.length } }
@@ -344,7 +347,7 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
   /** The file keeps its name and loses its entries; the count goes on after a "cleared". */
   const clear = (id: string) =>
     withFile(id, async (file, kept) => {
-      await writeFile(id, file.name, [])
+      await writeFile(id, { ...file, entries: [] })
       const next = { id, start: head(kept) + 1, ids: [] }
       await count(next, id)
       return { status: 200, data: { head: next.start } }

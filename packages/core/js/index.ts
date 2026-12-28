@@ -1,6 +1,6 @@
 // The JavaScript side of the core (src/boundary.rs and src/wasm.rs are the other): requests and
 // answers travel as JSON text through the WebAssembly module's memory, as the layout engine's do.
-import type { Apart, CommentThread, GatheredSource, LogEntry, Point, Together, View, Workspace, WorkspaceEvent } from '@drillgram/model'
+import type { Apart, BroughtNotice, CommentThread, GatheredSource, LogEntry, Point, Together, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
 import { TEXT_ROUNDS, canvasCore, measuredRuns, textRounds, tooMany } from './canvasCore'
@@ -416,6 +416,8 @@ export interface Core extends CanvasCore {
    * answer); `{unported}` for a log with a change the core does not apply yet.
    */
   bringTogether(first: readonly LogEntry[], second: readonly LogEntry[], synced?: readonly LogEntry[]): Together | Apart | { unported: string }
+  /** What a person is told of that, in words (`broughtNotice`); nothing where there is nothing to tell. `second`: the log handed in as that. */
+  broughtNotice(second: readonly LogEntry[], together: Together): BroughtNotice | undefined
   /**
    * A workspace's whole log as a file, version 2 (`writeLogFile`, `readLogFile` of `@drillgram/model`):
    * the same log is the same text, whichever client wrote it. Refused in the reference's words.
@@ -1315,6 +1317,7 @@ export type WorkspaceFileAnswer = { name: string; entries: unknown[] } | { refus
 /** The functions of the full build's module: those and src/wasm/full.rs's. */
 interface CoreExports extends CanvasExports {
   bring_together(pointer: number, length: number): bigint
+  brought_notice(pointer: number, length: number): bigint
   log_file(pointer: number, length: number): bigint
   keep_ask(pointer: number, length: number): bigint
   keep_rule(pointer: number, length: number): bigint
@@ -1376,6 +1379,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
   return {
     ...canvas,
     bringTogether: (first, second, synced) => answered(ask(core.bring_together, { first, second, synced })),
+    broughtNotice: (second, { leftOut, overwritten }) => answered<BroughtNotice | null>(ask(core.brought_notice, { second, leftOut, overwritten })) ?? undefined,
     logFile: {
       write: (name, entries) => answered(ask(core.log_file, { op: 'write', name, entries })),
       read: (text) => answered(ask(core.log_file, { op: 'read', text })),

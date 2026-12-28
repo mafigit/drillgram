@@ -6,7 +6,7 @@ use std::rc::Rc;
 use serde_json::{Map, Value, json};
 
 use super::facts::{Fact, Facts, Shot, key_of, thing_of};
-use crate::quick::{HashSet, IndexMap, IndexSet};
+use crate::quick::{HashMap, HashSet, IndexMap, IndexSet};
 
 pub struct Change<'a> {
     pub before: &'a Shot,
@@ -22,7 +22,12 @@ pub struct Known<'a> {
     pub theirs: &'a Overwriting,
 }
 
-type Misfit = Map<String, Value>;
+/// What does not fit, as it is told, and the fact that differs, by its key: of a thing that is not
+/// here, that it is there.
+pub struct Misfit {
+    pub told: Map<String, Value>,
+    pub about: String,
+}
 
 /// Facts of a card that a view says itself wherever a change does not.
 fn is_place(fact: &Fact) -> bool {
@@ -40,6 +45,7 @@ fn field_of(fact: &Fact) -> &str {
 }
 
 fn misfit(
+    about: String,
     reason: &str,
     thing: Option<Value>,
     field: &str,
@@ -59,7 +65,7 @@ fn misfit(
             said.insert(key.into(), raw.clone());
         }
     }
-    Some(said)
+    Some(Misfit { told: said, about })
 }
 
 fn things_in(facts: &Facts) -> HashSet<&str> {
@@ -69,8 +75,12 @@ fn things_in(facts: &Facts) -> HashSet<&str> {
         .map(|fact| fact.value.as_str())
         .collect()
 }
-fn key_of_thing(origin: &str) -> String {
+/// The key of the fact that a thing is there, by its origin.
+pub fn key_of_thing(origin: &str) -> String {
     format!("{origin}\n\n\n\n")
+}
+fn key_of_order(list: &str) -> String {
+    format!("order\n{list}")
 }
 /// The key of the card a fact is about.
 fn card_of<'a>(key: &'a str, fact: &Fact) -> &'a str {
@@ -130,11 +140,18 @@ pub fn misfit_of(own: &Change, joint: &Change, known: &Known) -> Option<Misfit> 
                 (_, Some(there)) => Some(thing_of(there, own.before)),
                 _ => None,
             };
-            return misfit("deleted", thing, field_of(fact), None, None);
+            return misfit(gone, "deleted", thing, field_of(fact), None, None);
         }
         let thing = Some(thing_of(fact, own.after));
         let first = now.or(there).map(Rc::as_ref);
-        return misfit("otherEffect", thing, field_of(fact), first, Some(fact));
+        return misfit(
+            key.clone(),
+            "otherEffect",
+            thing,
+            field_of(fact),
+            first,
+            Some(fact),
+        );
     }
     for (key, fact) in &was.all {
         if is.all.contains_key(key) || passes(fact) {
@@ -145,7 +162,14 @@ pub fn misfit_of(own: &Change, joint: &Change, known: &Known) -> Option<Misfit> 
                 continue;
             }
             let thing = Some(thing_of(now, joint.after));
-            return misfit("otherEffect", thing, field_of(now), Some(now), None);
+            return misfit(
+                key.clone(),
+                "otherEffect",
+                thing,
+                field_of(now),
+                Some(now),
+                None,
+            );
         }
         let Some(there) = had.all.get(key) else {
             continue;
@@ -157,7 +181,14 @@ pub fn misfit_of(own: &Change, joint: &Change, known: &Known) -> Option<Misfit> 
             && !has_things.contains(there.names[0].as_str())
         {
             let thing = Some(thing_of(there, joint.before));
-            return misfit("takesAlong", thing, field_of(there), Some(there), None);
+            return misfit(
+                key.clone(),
+                "takesAlong",
+                thing,
+                field_of(there),
+                Some(there),
+                None,
+            );
         }
     }
     let brought_up = |fact: &Fact| {
@@ -193,13 +224,27 @@ pub fn misfit_of(own: &Change, joint: &Change, known: &Known) -> Option<Misfit> 
                 Some(there) => thing_of(there, joint.before),
                 None => thing_of(now, joint.after),
             });
-            return misfit("writesBack", thing, field_of(now), there, Some(now));
+            return misfit(
+                key.clone(),
+                "writesBack",
+                thing,
+                field_of(now),
+                there,
+                Some(now),
+            );
         }
         if there.is_none() && brought_up(now) {
             continue;
         }
         let thing = Some(thing_of(now, joint.after));
-        return misfit("otherEffect", thing, field_of(now), there, Some(now));
+        return misfit(
+            key.clone(),
+            "otherEffect",
+            thing,
+            field_of(now),
+            there,
+            Some(now),
+        );
     }
     for (key, there) in &had.all {
         let mine = is.all.contains_key(key);
@@ -224,7 +269,14 @@ pub fn misfit_of(own: &Change, joint: &Change, known: &Known) -> Option<Misfit> 
             (false, false) => "writesBack",
         };
         let thing = Some(thing_of(there, joint.before));
-        return misfit(reason, thing, field_of(there), Some(there), None);
+        return misfit(
+            key.clone(),
+            reason,
+            thing,
+            field_of(there),
+            Some(there),
+            None,
+        );
     }
     other_order([was, is, had, has], joint.after)
 }
@@ -274,7 +326,14 @@ fn other_order([was, is, had, has]: [&Facts; 4], after: &Shot) -> Option<Misfit>
             continue;
         }
         let at = made.first().map(|(_, one)| *one).or(joint.first());
-        return misfit("otherEffect", thing_at(at, has, after), "order", None, None);
+        return misfit(
+            key_of_order(list),
+            "otherEffect",
+            thing_at(at, has, after),
+            "order",
+            None,
+            None,
+        );
     }
     None
 }
@@ -334,7 +393,7 @@ impl Overwriting {
         differences(before, after, |difference| {
             let key = match difference {
                 Difference::Fact(key, ..) if facts.contains_key(key) => key.to_string(),
-                Difference::Order(list) if orders.contains(list) => format!("order\n{list}"),
+                Difference::Order(list) if orders.contains(list) => key_of_order(list),
                 _ => return,
             };
             by.insert(key, entry.map(str::to_string));
@@ -383,13 +442,36 @@ impl Overwriting {
             }
             let at = two.iter().find(|origin| one.contains(origin));
             if let Some(thing) = thing_at(at, has, end) {
-                tell(&format!("order\n{list}"), thing, "order", [None, None]);
+                tell(&key_of_order(list), thing, "order", [None, None]);
             }
         }
         told
     }
 }
 
+/// `Missing`: what the entries that were left out made and changed on their own side.
+#[derive(Default)]
+pub struct Missing(HashMap<String, String>);
+
+impl Missing {
+    /// An entry of this id is left out.
+    pub fn left(&mut self, before: &Shot, after: &Shot, entry: &str) {
+        differences(before, after, |difference| {
+            let key = match difference {
+                Difference::Fact(key, ..) => key.to_string(),
+                Difference::Order(list) => key_of_order(list),
+            };
+            self.0.insert(key, entry.to_string());
+        });
+    }
+
+    /// The entry left out that made or changed what a misfit is about.
+    pub fn needed(&self, reason: &str, about: &str) -> Option<&String> {
+        self.0.get(about).filter(|_| reason != "takesAlong")
+    }
+}
+
+/// What the facts and the lists of two moments differ in.
 fn differences(before: &Shot, after: &Shot, mut each: impl FnMut(Difference)) {
     if std::ptr::eq(before, after) {
         return;

@@ -103,4 +103,5 @@ interpreter (`wasmi`). The check does that while its image is built (`apps/web/e
 - **The form that connects a workspace to a repository says before "Connect" that the repository gets the
   comments with their authors' names.** The file of a log leaves out who made an entry, but the author of a
   comment is part of what the comment says ([core.md](core.md), Two logs that went apart).
-- "Open a file" and folders have to know the file's version 2 first (there too).
+- That form is also where what was left out is shown: the notice and the copy of the other side to open are
+  there as data and words, without a screen ([core.md](core.md), there too).

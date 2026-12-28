@@ -1689,7 +1689,9 @@ Project started 2026-11-03.
   that are there, and opens it: as it was left, with its history (`fromFile` in
   `useWorkspaces.ts`: a new workspace, the entries appended in pieces the server takes, with
   ids of their own; nothing stays when the server does not take all). With and without a
-  server alike, through the same API, so a workspace also goes from the one to the other.
+  server alike, through the same API, so a workspace also goes from the one to the other. A file of
+  version 2 opens as well (2026-12-28): the whole log of a workspace kept in step with others, in which a
+  `leftOut` says that a change was left out. An export of such a log says version 2 too.
 - On a phone (J65, 2026-11-26; project `phone` in Playwright): the top bar takes two rows
   ("Connect agent" in the first, beside "More": `AppHeader.vue`'s slot `status`); below a
   wide screen (a tablet) the name "Drillgram" gives its room to the breadcrumb, and the page's

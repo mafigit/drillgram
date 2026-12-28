@@ -7,11 +7,7 @@ use serde_json::{Value, json};
 use super::facts::{canonical, text};
 use super::without_who;
 use crate::js;
-use crate::workspace_file::{Unread, WORKSPACE_FILE, name_of};
-
-const LOG_FILE_VERSION: f64 = 2.0;
-/// What a file may say. `exported` is version 1's.
-const MEMBERS: [&str; 5] = ["format", "version", "name", "exported", "entries"];
+use crate::workspace_file::{LOG_FILE_MEMBERS, LOG_FILE_VERSION, Unread, WORKSPACE_FILE, name_of};
 
 fn refused<T>(why: &str) -> Result<T, Unread> {
     Err(Unread::Refused(why.to_string()))
@@ -65,7 +61,7 @@ pub fn read_log_file(input: &str) -> Result<(String, Vec<Value>), Unread> {
     if !(version == Some(1.0) || version == Some(LOG_FILE_VERSION))
         || file
             .keys()
-            .any(|member| !MEMBERS.contains(&member.as_str()))
+            .any(|member| !LOG_FILE_MEMBERS.contains(&member.as_str()))
     {
         return refused(
             "This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.",

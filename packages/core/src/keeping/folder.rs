@@ -12,13 +12,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::file::{SUFFIX, changed_at, stem, written};
+use super::file::{SUFFIX, read_in_folder, stem, written_in_folder};
 use super::{
     LONG_AGO, Request, Taken, Wanted, answer, begun, id_of, missed, moment, name_of, no_name,
     no_star, not_there, number, opened_now, refused, sent, star_of, taken,
 };
 use crate::steps::{Client, Done, Stop};
-use crate::workspace_file::{Unread, WorkspaceFile, read_workspace_file};
+use crate::workspace_file::{Unread, WorkspaceFile};
 
 /// A file is looked up and read so often while another program writes it anew: a probe that wrote
 /// one 400 times and read it meanwhile failed at most twice in a row (2026-12-03).
@@ -73,7 +73,8 @@ enum Read {
     Missing,
     /// A file that is no workspace, in words fit to be shown.
     NoWorkspace(String),
-    Workspace(WorkspaceFile),
+    /// And whether it is kept whole (`readFolderFile`).
+    Workspace(WorkspaceFile, bool),
 }
 
 /// The marks of Home on every workspace, by id.
@@ -126,19 +127,31 @@ impl Folder<'_> {
         let Some(text) = self.text(id).await? else {
             return Ok(Read::Missing);
         };
-        match read_workspace_file(&text) {
-            Ok(file) => Ok(Read::Workspace(file)),
+        match read_in_folder(&text) {
+            Ok((file, whole)) => Ok(Read::Workspace(file, whole)),
             Err(Unread::Refused(why)) => Ok(Read::NoWorkspace(why)),
             Err(Unread::Unported(why)) => Err(Stop::Unported(why)),
         }
     }
 
-    async fn write(&self, id: &str, name: &str, entries: &[Value], create: bool) {
+    async fn write(&self, id: &str, name: &str, entries: &[Value], whole: bool) -> Done<()> {
+        self.put(id, name, entries, whole, false).await
+    }
+
+    async fn put(
+        &self,
+        id: &str,
+        name: &str,
+        entries: &[Value],
+        whole: bool,
+        create: bool,
+    ) -> Done<()> {
         let file = format!("{id}{SUFFIX}");
-        let text = written(name, entries, changed_at(entries));
+        let text = written_in_folder(name, entries, whole).map_err(|_| Stop::Failed)?;
         self.0
             .ask(json!({ "do": "writeFile", "file": file, "text": text, "create": create }))
             .await;
+        Ok(())
     }
 
     async fn count(&self, counted: &Counted) {
@@ -196,7 +209,7 @@ impl Folder<'_> {
             };
             // Not a workspace: left out, as any other file of the folder.
             let file = match self.read(id).await {
-                Ok(Read::Workspace(file)) => file,
+                Ok(Read::Workspace(file, _)) => file,
                 Ok(_) => continue,
                 // A file the core cannot read hides no other: it is said beside the list.
                 Err(Stop::Unported(why)) => {
@@ -259,7 +272,7 @@ impl Folder<'_> {
                 Err(why) => return Err(why),
             }
         }
-        self.write(&id, &name, &[], true).await;
+        self.put(&id, &name, &[], false, true).await?;
         let counted = Counted {
             id: id.clone(),
             start: 0.0,
@@ -278,7 +291,7 @@ impl Folder<'_> {
     async fn append(
         &self,
         request: &Request,
-        file: WorkspaceFile,
+        (file, whole): (WorkspaceFile, bool),
         counted: Counted,
     ) -> Done<Value> {
         let sent = sent(&request.body)?;
@@ -300,7 +313,7 @@ impl Folder<'_> {
         if from < sent.entries.len() {
             let mut all = file.entries;
             all.extend_from_slice(&sent.entries[from..]);
-            self.write(&request.id, &file.name, &all, false).await;
+            self.write(&request.id, &file.name, &all, whole).await?;
             self.count(&Counted {
                 ids: ids_of(&all),
                 ..counted
@@ -336,10 +349,10 @@ pub(super) async fn answered(client: &Client, request: Request) -> Done<Value> {
         _ => {}
     }
     let id = request.id.as_str();
-    let file = match folder.read(id).await? {
+    let (file, whole) = match folder.read(id).await? {
         Read::Missing => return Ok(not_there()),
         Read::NoWorkspace(why) => return Ok(refused(422, &why)),
-        Read::Workspace(file) => file,
+        Read::Workspace(file, whole) => (file, whole),
     };
     let counted = folder.counted(id, &file.entries).await?;
     match request.wanted {
@@ -347,7 +360,7 @@ pub(super) async fn answered(client: &Client, request: Request) -> Done<Value> {
             let Some(name) = name_of(&request.body) else {
                 return Ok(no_name());
             };
-            folder.write(id, &name, &file.entries, false).await;
+            folder.write(id, &name, &file.entries, whole).await?;
             Ok(answer(
                 200,
                 view(id, &name, &counted, &folder.marks().await?),
@@ -382,10 +395,10 @@ pub(super) async fn answered(client: &Client, request: Request) -> Done<Value> {
             Ok(answer(200, json!({ "starred": starred })))
         }
         Wanted::Read => Ok(answer(200, log_after(file, &counted, request.after))),
-        Wanted::Append => folder.append(&request, file, counted).await,
+        Wanted::Append => folder.append(&request, (file, whole), counted).await,
         // The file keeps its name and loses its entries; the count goes on after a "cleared".
         Wanted::Clear => {
-            folder.write(id, &file.name, &[], false).await;
+            folder.write(id, &file.name, &[], whole).await?;
             let next = Counted {
                 id: id.to_string(),
                 start: counted.head() + 1.0,

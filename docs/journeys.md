@@ -2230,7 +2230,8 @@ Test: `apps/web/e2e/j64-workspace-file.spec.ts`. Also on the project `browser-on
 3. In another browser, open the workspace menu, press "Import workspace" and choose the file.
 4. Open "Online Shop", redo, open the history. Reload.
 
-Also: choose a file that is no workspace, twice; choose a workspace file of a later version.
+Also: choose a file that is no workspace, twice; choose a workspace file of a later version. Choose one of
+version 2, the whole log of a workspace that is kept in step with others, where a change was left out.
 And: while the server is slow to take a new card and its undo, press "Export workspace" (not on
 `browser-only`, which has no server to be slow).
 
@@ -2242,7 +2243,8 @@ the box, and the undone change still there to redo, with the whole history. It h
 of the workspace it came from, or that name with "(imported)" where a workspace has it
 already. It stays over a reload. A file that is no workspace is refused on a card ("This
 file is not a workspace of Drillgram"), the same file again too, and one of a later version
-with the advice to reload the app; nothing is made of them. The workspace menu is the file's one
+with the advice to reload the app; nothing is made of them. One of version 2 opens as a workspace of its
+own, without the change that was left out. The workspace menu is the file's one
 place: the File menu does not list it a second time (J178).
 A change still on its way to the server is in the file all the same, as the editor shows it.
 
@@ -2505,7 +2507,8 @@ Expected: the folder holds a file a workspace, in the format of J64
 browser kept before is copied in. "About this site" says "Kept in the folder diagrams". A
 file put into the folder is a workspace in the menu and opens with its cards. A change made
 to a file from outside shows within seconds, without a reload; a file written anew (shorter,
-or with other changes) is the workspace from then on, as after "Start over". Where the
+or with other changes) is the workspace from then on, as after "Start over". One of version 2, a
+whole log somebody keeps in a repository, stays whole when the app writes to it. Where the
 browser asks again, the app says that the diagrams are in "diagrams" and opens them after
 "Open the folder". "Keep in this browser instead" brings back what the browser kept, as it
 was; the folder's files stay. A browser that cannot open folders offers no "Keep in a

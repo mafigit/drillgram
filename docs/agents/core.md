@@ -1167,9 +1167,25 @@ or a device's: `bringTogether` of the model (`diagram/bringTogether.ts`) in Rust
 reference's (`facts.rs`, `ids.rs`, `places.rs`, `effect.rs`). Through the boundary as `bring_together` (`{first, second,
 synced?}`), in js/index.ts `core.bringTogether(first, second, synced)`; in the full build alone, for nothing
 in the web app asks it yet. What the caller hands in, what it does with the answer and why it never
-loops is said at the reference's function. The rule is all or nothing: the first side's log stays as it is,
-and each entry of the second's goes after it if it does the same there as on its own side; one that does
-not is named with its reason, its thing and both values, as data, and there stay two workspaces.
+loops is said at the reference's function. The first side's log stays as it is, and each entry of the
+second's goes after it if it does the same there as on its own side. One that does not is left out, with what
+needs it, and is told with its reason, its thing and both values, as data. Two workspaces they stay only where
+there is no rest to bring in: nothing in common, started over, an entry that says two things, cannot be read,
+or does not fit and has no id to name it by.
+
+- **What was left out says so in the log**: `{ id: "left <id>", type: "leftOut", entry: "<id>" }` in the place
+  the entry would have had. It follows from the entry alone, so whoever writes it writes the same bytes. The entry
+  never comes in again: not from its own side, not from a third that has it, and not once what was in its way
+  is gone. `replay` passes over it, and a server, which reads no entry, keeps it like any other.
+- **The same two logs are the same answer** whoever asks, how often and however they are stored. Which of them is
+  `first` counts: its order stays and the second's entries are left out. So a file has one server at most, and
+  two devices that push in the other order can come to another log, on which both then agree.
+- **The notice** (`src/together/notice.rs`, `brought_notice`, `core.broughtNotice`; `broughtNotice` of the
+  model) says it in words: what was left out and why, the button that opens the copy of the other side, what was
+  written over, folded away. No screen shows it yet: that comes with the form that connects a workspace to a
+  repository.
+- **To take an entry back** `Joint` keeps the side as it was some entries ago and plays on from there. A copy of it
+  for each entry would be the whole log each time.
 
 - **A new kind of event** says in `together/ids.ts` where it names things by their ids (the compiler asks
   for it) and in `ids.rs` the same. One that is not in the table is one this version cannot read, and no log
@@ -1185,12 +1201,14 @@ not is named with its reason, its thing and both values, as data, and there stay
   are read. Both once after each entry, 3,000 entries on 355 boxes took 1.9 s in Go by wazero; now 0.4 s.
 - `js/__tests__/bringTogether.spec.ts` holds the core to the reference, answer for answer: two people drawn at
   random (`packages/model/src/diagram/testing/twoSides.ts`), what the model's own tests do shared out to
-  two, start over, and logs over the 1,000 changes that are kept. The first thing that does not fit is the one
-  told, so both walk a workspace in one order.
+  two, start over, a third party that still has what was left out, the notice, and logs over the 1,000 changes that
+  are kept. Of an entry that does not fit the first thing found is the one told, so both walk a workspace in one order.
 
 **The file such a log is kept in** (`src/together/file.rs`, `log_file`, `core.logFile.write` and `read`):
 `writeLogFile` and `readLogFile` of the model (`diagram/logFile.ts`), version 2 of the workspace's file. It
-is not the export (`writeWorkspaceFile`, version 1, `src/workspace_file.rs`), which stays as it is.
+is not the export (`writeWorkspaceFile`, `src/workspace_file.rs`), which says version 1 and stays as it is, but for
+a log with a `leftOut` in it: that one says version 2, so that an older app refuses it in words and does not drop
+the entry silently.
 
 - Every entry is kept, `cleared` and those this version does not know too. The export and its reader leave
   both out.
@@ -1204,10 +1222,12 @@ is not the export (`writeWorkspaceFile`, version 1, `src/workspace_file.rs`), wh
   (`js/__tests__/logFile.spec.ts`).
 - What a later version has to add is a new kind of entry, which needs no version 3. A new member beside
   `entries` does: this version refuses a file with one it does not know.
-- `readWorkspaceFile` refuses a version 2 in words ("saved by a newer version"), in this app as in an older
-  one: whoever writes it back as version 1, as a folder does, would lose what version 1 leaves out. "Reload
-  the app" is no help there, so before anything writes the first such file, "Open a file" has to take one,
-  as a workspace of its own, and a folder has to refuse it in words that say why.
+- `readWorkspaceFile` takes version 2 like version 1, as a workspace of its own: since the last `cleared`, and
+  only the kinds of entries it knows. Version 3, or a version 2 with a member it does not know, it refuses in words.
+- A folder keeps a version 2 whole (`readFolderFile`, `writeFolderFile`; `read_in_folder` in
+  `src/keeping/file.rs`): a file somebody checked out of a repository is read and written with every entry, and
+  so do `append` and `rename` of the Apple apps. Version 1 would leave some out. An app from before refuses the
+  file and leaves it as it is.
 
 ## Workspaces kept without a server (#120, stage 2.5)
 
@@ -1408,7 +1428,8 @@ tests). `person`: the changes are logged as nobody's, not as the agent's (`by`).
 reference in apps/web, whose editor writes its own entries (`changeEntry`); nothing the web calls
 changes. `keep_rule`'s `append` `{text, entries, at}` adds entries to a workspace's file as it was
 read, every member and entry kept, written as `writeWorkspaceFile` writes one (`file::appended`):
-`{text}`, or `{refused}` in the reader's words for a file that is none or of a later version. Its
+`{text}`, or `{refused}` in the reader's words for a file that is none or of a later version; a whole
+log (version 2) stays one. Its
 `rename` `{text, name, at}` gives the file another name in the same way (`file::renamed`), a name
 that is none refused as the browser's own store refuses it.
 

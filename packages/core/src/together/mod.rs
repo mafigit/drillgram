@@ -1,16 +1,17 @@
-//! Two logs of one workspace that went apart, brought together, or the entry that does not fit and
-//! why: `bringTogether` of the model (diagram/bringTogether.ts), which says the rule, what the caller
+//! Two logs of one workspace that went apart, brought together, with what does not fit left out and
+//! told: `bringTogether` of the model (diagram/bringTogether.ts), which says the rule, what the caller
 //! hands in and what it does with the answer. A pure function of the two: no git, no network.
 //!
 //! [`facts`] is what a workspace says, of things known by the entry that made them; [`ids`] where an
 //! event names things by their ids; [`places`] where a card goes whose place is taken by now;
 //! [`effect`] whether an entry does the same on both sides. [`file`] is the file a log is kept in where
-//! others write it too.
+//! others write it too, [`notice`] what a person is told of it all.
 
 mod effect;
 mod facts;
 mod file;
 mod ids;
+mod notice;
 mod places;
 
 use std::borrow::Cow;
@@ -25,13 +26,16 @@ use crate::from_text::from_text;
 use crate::history::{AGENT, History, MAX_LOG};
 use crate::model::{Point, Workspace};
 use crate::quick::{HashMap, HashSet, IndexMap, IndexSet};
-use effect::{Change, Known, Overwriting, misfit_of};
+use crate::workspace_file::is_left_out;
+use effect::{Change, Known, Missing, Overwriting, key_of_thing, misfit_of};
 use facts::{
     Fact, Here, Origins, Shot, canonical, key_of as thing_key, origins_after, same_things, text,
     thing_of,
 };
 pub use file::log_file_json;
+pub(crate) use file::{read_log_file, write_log_file};
 use ids::{is_known_change, is_known_comment, placed_by, renamed};
+pub use notice::brought_notice_json;
 use places::{Moved, Sides, landed, without_places};
 
 /// Why there is no log of both: the misfit, or what the core does not apply yet.
@@ -125,6 +129,7 @@ fn alone(entries: &[Value], write: (bool, bool)) -> Value {
         "fits": true,
         "entries": entries,
         "write": { "first": write.0, "second": write.1 },
+        "leftOut": [],
         "overwritten": [],
         "landed": [],
         "redoGone": [],
@@ -184,18 +189,119 @@ struct Run<'a> {
     wrong: Option<(&'a Value, &'static str)>,
 }
 
-impl Run<'_> {
-    /// What was wrong with the steps, now that they are over.
-    fn ended(self, now: &IndexSet<String>) -> Fits<()> {
-        if let Some((entry, reason)) = self.wrong {
-            return apart(reason, Some(entry));
+/// Why an entry is left out, as it is told; `about`: the fact that differs, where it is one.
+struct Why {
+    told: Map<String, Value>,
+    about: Option<String>,
+}
+
+impl Why {
+    fn of(reason: &str) -> Why {
+        let mut told = Map::new();
+        told.insert("reason".into(), json!(reason));
+        Why { told, about: None }
+    }
+}
+
+/// The log of both as it is made, and as it was some entries ago (`before`, without `since`): to take
+/// an entry back is to go on from there. A copy for every entry would be the whole log each time.
+struct Joint {
+    now: Side,
+    before: Side,
+    since: Vec<Value>,
+}
+
+impl Joint {
+    /// The entry played last does not count: as it was at this moment.
+    fn take_back(&mut self, shot: &Rc<Shot>) -> Fits<()> {
+        for entry in self.since.drain(..) {
+            self.before.play(&entry)?;
         }
-        let Some((entry, there)) = self.held else {
+        // The very same moment: what is known of it is, and its threads are those of the shots before.
+        self.before.threads = shot.threads.clone();
+        self.before.seen = Some(shot.clone());
+        self.now = self.before.clone();
+        Ok(())
+    }
+
+    /// An entry that is not here: steps back and forth pass over it.
+    fn forget(&mut self, key: &str) {
+        self.now.idle.insert(key.to_string());
+        self.before.idle.insert(key.to_string());
+    }
+}
+
+/// What comes after the first side's log, and what of the second is not in it.
+struct Rest {
+    joint: Joint,
+    added: Vec<Value>,
+    left_out: Vec<Map<String, Value>>,
+    missing: Missing,
+    /// What was left out before: it does not come in again.
+    gone: Keys,
+    /// The entries of the second side that are not in the log of both, those left out before too.
+    without: Keys,
+}
+
+impl Rest {
+    /// `leave`: leaves an entry out, which its own side made between these two moments; `joint` is as
+    /// if it had never been.
+    fn leave(&mut self, entry: &Value, before: &Shot, after: &Shot, why: Why) -> Fits<()> {
+        let mut said = named(entry);
+        // Without an id nothing can say that it was left out.
+        let Some(id) = text(entry, "id") else {
+            said.extend(why.told);
+            return Err(Apart::Misfit(said));
+        };
+        let reason = why.told["reason"].as_str().unwrap_or_default();
+        let needs = why
+            .about
+            .and_then(|about| self.missing.needed(reason, &about).cloned());
+        let key = key_of(entry);
+        self.joint.forget(&key);
+        self.missing.left(before, after, id);
+        let told_before = self.gone.contains(&key);
+        self.without.insert(key);
+        if told_before {
+            return Ok(());
+        }
+        said.extend(why.told);
+        if let Some(needs) = needs {
+            said.insert("needs".into(), json!(needs));
+        }
+        self.left_out.push(said);
+        let mark = json!({ "id": format!("left {id}"), "type": "leftOut", "entry": id });
+        self.added.push(mark);
+        Ok(())
+    }
+
+    /// `ended`: what was wrong with a row of steps, now that it is over.
+    fn ended(&mut self, run: Option<Run>, own: &mut Side) -> Fits<()> {
+        let Some(run) = run else { return Ok(()) };
+        // Those from the first wrong one on went nowhere in `joint`: a mark in the place of each.
+        if let Some((from, reason)) = run.wrong {
+            let same = |entry: &Value| entry.get("id") == from.get("id");
+            let at = self.added.iter().position(same);
+            let steps = self.added.split_off(at.unwrap_or(self.added.len()));
+            let shot = own.shot();
+            for step in steps {
+                if is_left_out(&step) {
+                    self.added.push(step);
+                } else {
+                    self.leave(&step, &shot, &shot, Why::of(reason))?;
+                }
+            }
+        }
+        let Some((entry, there)) = run.held else {
             return Ok(());
         };
-        // Their places are each log's own: what they undid and did again is what counts.
-        let undone = self.own.difference(now).all(|key| !there.contains(key));
-        let redone = now.difference(&self.own).all(|key| there.contains(key));
+        // `steppedAlike`: their places are each log's own, what they undid and did again is what
+        // counts, but for what is not there.
+        let now = own.applied();
+        let undone = run.own.difference(&now).all(|key| !there.contains(key));
+        let redone = now
+            .difference(&run.own)
+            .all(|key| there.contains(key) || self.without.contains(key));
         if undone && redone {
             Ok(())
         } else {
@@ -217,7 +323,13 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
     if shared == second.len() {
         return Ok(alone(first, (false, first.len() > shared)));
     }
-    if shared == first.len() {
+    let gone: Keys = first
+        .iter()
+        .filter(|entry| is_left_out(entry))
+        .filter_map(|entry| text(entry, "entry").map(|id| format!("id {id}")))
+        .collect();
+    let comes_again = |entry: &Value| gone.contains(&key_of(entry));
+    if shared == first.len() && !second[shared..].iter().any(comes_again) {
         let both = [first, &second[shared..]].concat();
         return Ok(alone(&both, (true, false)));
     }
@@ -259,7 +371,18 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
     theirs.settle(&start);
     let end = joint.shot();
 
-    let mut added: Vec<Value> = Vec::new();
+    let mut rest = Rest {
+        joint: Joint {
+            before: joint.clone(),
+            now: joint,
+            since: Vec::new(),
+        },
+        added: Vec::new(),
+        left_out: Vec::new(),
+        missing: Missing::default(),
+        gone,
+        without: Keys::default(),
+    };
     let mut redo_gone: Vec<String> = Vec::new();
     // The cards that went elsewhere, by view and box as their origins.
     let mut elsewhere: IndexMap<(String, String), (&Value, Point)> = IndexMap::default();
@@ -270,19 +393,28 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
         if there.is_none() && has.contains(&key) {
             return apart("otherContent", Some(entry));
         }
+        if is_left_out(entry) {
+            own.play(entry)?;
+            match there {
+                Some(there) if !same_entry(entry, there.entry) => {
+                    return apart("otherContent", Some(entry));
+                }
+                Some(_) => {}
+                None => rest.added.push(entry.clone()),
+            }
+            continue;
+        }
         let moves = is_move(entry);
         // A row ends with another entry, and where what the first has of it already ends.
         let held = run.as_ref().is_some_and(|run| run.held.is_some());
-        if (!moves || (held && there.is_none()))
-            && let Some(over) = run.take()
-        {
-            over.ended(&own.applied())?;
+        if !moves || (held && there.is_none()) {
+            rest.ended(run.take(), &mut own)?;
         }
         let before = own.shot();
         if moves && run.is_none() {
             run = Some(Run {
                 own: own.applied(),
-                joint: joint.applied(),
+                joint: rest.joint.now.applied(),
                 held: None,
                 wrong: None,
             });
@@ -299,58 +431,59 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
             }
             continue;
         }
+        let own_after = own.shot();
+        if rest.gone.contains(&key) {
+            rest.ended(run.take(), &mut own)?;
+            rest.leave(entry, &before, &own_after, Why::of("otherEffect"))?;
+            continue;
+        }
         let mut lost = Vec::new();
         let mut moved: Vec<Moved> = Vec::new();
-        let own_after = own.shot();
         let mut now = entry.clone();
-        if let Some(run) = &mut run {
-            let place = match joint.place_of(run, &own.applied()) {
+        let joint_before = rest.joint.now.shot();
+        if let Some(steps) = &mut run {
+            let place = match rest.joint.now.place_of(steps, &own.applied()) {
                 Ok(place) => {
-                    run.wrong = None;
+                    steps.wrong = None;
                     place
                 }
+                Err(reason) if type_of(entry) == "restored" => {
+                    let reason = steps.wrong.map_or(reason, |(_, first)| first);
+                    rest.ended(run.take(), &mut own)?;
+                    rest.leave(entry, &before, &own_after, Why::of(reason))?;
+                    continue;
+                }
                 Err(reason) => {
-                    let (at, reason) = *run.wrong.get_or_insert((entry, reason));
-                    if type_of(entry) == "restored" {
-                        return apart(reason, Some(at));
-                    }
-                    joint.history.cursor()
+                    steps.wrong.get_or_insert((entry, reason));
+                    rest.joint.now.history.cursor()
                 }
             };
             now["position"] = json!(place);
         } else {
-            let shot = joint.shot();
             now["event"] = if type_of(entry) == "change" {
                 let from = From {
                     before: &before,
                     after: Some(&own_after),
-                    there: &shot,
+                    there: &joint_before,
                 };
                 renamed_change(&entry["event"], &from, &mut lost, &mut moved, "")
             } else {
-                renamed(&entry["event"], &before, &shot, &mut lost)
+                renamed(&entry["event"], &before, &joint_before, &mut lost)
             };
         }
 
-        let joint_before = joint.shot();
-        let dropped = match joint.play(&now) {
+        let dropped = match rest.joint.now.play(&now) {
             Ok(dropped) => dropped,
-            Err(Apart::Misfit(_)) => return apart("otherEffect", Some(entry)),
+            Err(Apart::Misfit(_)) => {
+                rest.joint.take_back(&joint_before)?;
+                let mut why = Why::of("otherEffect");
+                why.about = lost.first().map(|origin| key_of_thing(origin));
+                rest.leave(entry, &before, &own_after, why)?;
+                continue;
+            }
             Err(unported) => return Err(unported),
         };
-        added.push(now);
-        for one in dropped {
-            if !cut.contains(&one)
-                && let Some(id) = one.strip_prefix("id ")
-            {
-                redo_gone.push(id.to_string());
-            }
-        }
-        let joint_after = joint.shot();
-        theirs.wrote(&joint_before, &joint_after, text(entry, "id"));
-        if moves {
-            continue;
-        }
+        let joint_after = rest.joint.now.shot();
         let mut placed: HashSet<String> = if type_of(entry) == "change" {
             let boxes = placed_by(&entry["event"]).into_iter();
             boxes
@@ -359,47 +492,79 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
         } else {
             HashSet::default()
         };
+        let mut elsewhere_here = Vec::new();
         for one in moved {
             let origin = |kind: &str, id: &str| own_after.origins.get(&thing_key(kind, id, ""));
             if let (Some(on), Some(of)) = (origin("view", &one.view), origin("object", &one.object))
             {
                 placed.remove(of);
-                elsewhere.insert((on.clone(), of.clone()), (entry, one.wanted));
+                elsewhere_here.push(((on.clone(), of.clone()), (entry, one.wanted)));
             }
         }
-        let misfit = misfit_of(
-            &Change {
-                before: &before,
-                after: &own_after,
-            },
-            &Change {
-                before: &joint_before,
-                after: &joint_after,
-            },
-            &Known {
-                lost: &lost,
-                placed: &placed,
-                theirs: &theirs,
-            },
-        );
-        if let Some(misfit) = misfit {
-            let mut said = named(entry);
-            said.extend(misfit);
-            return Err(Apart::Misfit(said));
+        let own_change = Change {
+            before: &before,
+            after: &own_after,
+        };
+        let joint_change = Change {
+            before: &joint_before,
+            after: &joint_after,
+        };
+        let known = Known {
+            lost: &lost,
+            placed: &placed,
+            theirs: &theirs,
+        };
+        if !moves && let Some(misfit) = misfit_of(&own_change, &joint_change, &known) {
+            rest.joint.take_back(&joint_before)?;
+            let why = Why {
+                told: misfit.told,
+                about: Some(misfit.about),
+            };
+            rest.leave(entry, &before, &own_after, why)?;
+            continue;
+        }
+        rest.joint.since.push(now.clone());
+        rest.added.push(now);
+        for one in dropped {
+            if !cut.contains(&one)
+                && let Some(id) = one.strip_prefix("id ")
+            {
+                redo_gone.push(id.to_string());
+            }
+        }
+        theirs.wrote(&joint_before, &joint_after, text(entry, "id"));
+        elsewhere.extend(elsewhere_here);
+    }
+    rest.ended(run, &mut own)?;
+
+    let Rest {
+        mut joint,
+        mut added,
+        mut left_out,
+        without,
+        ..
+    } = rest;
+    let in_effect = own.applied();
+    let changes: HashSet<&str> = second
+        .iter()
+        .filter(|entry| type_of(entry) == "change")
+        .filter_map(|entry| text(entry, "id"))
+        .collect();
+    for one in &mut left_out {
+        let id = one["entry"].as_str().unwrap_or_default();
+        let key = format!("id {id}");
+        if changes.contains(id) && !in_effect.contains(&key) && !own.old.contains(&key) {
+            one.insert("noEffect".into(), json!(true));
         }
     }
-    if let Some(over) = run {
-        over.ended(&own.applied())?;
-    }
-
-    let (mine, now) = (own.shot(), joint.shot());
+    let (mine, now) = (own.shot(), joint.now.shot());
     let landings = elsewhere.iter();
     let landed: Vec<Value> = landings
         .filter_map(|((view, object), (entry, wanted))| {
             landing((view, object), entry, *wanted, &mine, &now)
         })
         .collect();
-    let lacks = first.iter().any(|entry| !has_too.contains(&key_of(entry)));
+    let lacks = !without.is_empty() || first.iter().any(|entry| !has_too.contains(&key_of(entry)));
     let writes = !added.is_empty();
     let mut entries = first.to_vec();
     entries.append(&mut added);
@@ -407,6 +572,7 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
         "fits": true,
         "entries": entries,
         "write": { "first": writes, "second": lacks },
+        "leftOut": left_out,
         "overwritten": theirs.told(&end, &now),
         "landed": landed,
         "redoGone": redo_gone,
@@ -597,7 +763,7 @@ struct Side {
     /// The threads, and their origins: no undo reaches them.
     threads: Rc<Vec<Value>>,
     thread_origins: Rc<Origins>,
-    /// The changes that did nothing, and those older than the log keeps.
+    /// The changes that did nothing or are not here, and those older than the log keeps.
     idle: HashSet<String>,
     old: HashSet<String>,
     seen: Option<Rc<Shot>>,
@@ -654,6 +820,7 @@ impl Side {
                 *self = Side::new();
                 Ok(Vec::new())
             }
+            "leftOut" if text(entry, "entry").is_some() => Ok(Vec::new()),
             "wentTo" | "restored" => {
                 if !entry.get("position").is_some_and(Value::is_number) {
                     return unreadable();

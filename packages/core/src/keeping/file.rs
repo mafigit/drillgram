@@ -6,14 +6,16 @@ use serde_json::{Map, Value, json};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::js;
+use crate::together::{read_log_file, write_log_file};
 use crate::workspace_file::{
-    Unread, WORKSPACE_FILE, WORKSPACE_FILE_VERSION, kept_entries, read_workspace_file,
+    LOG_FILE_VERSION, Unread, WORKSPACE_FILE, WORKSPACE_FILE_VERSION, WorkspaceFile, is_left_out,
+    kept_entries, read_versioned,
 };
 
 pub(super) const SUFFIX: &str = ".drillgram.json";
 
 /// The time of the last change of a log, not of the writing: the same log is the same file.
-pub(super) fn changed_at(entries: &[Value]) -> Value {
+fn changed_at(entries: &[Value]) -> Value {
     entries
         .iter()
         .rev()
@@ -27,7 +29,13 @@ pub(super) fn changed_at(entries: &[Value]) -> Value {
 pub(super) fn written(name: &str, entries: &[Value], at: Value) -> String {
     let mut head: Map<String, Value> = Map::new();
     head.insert("format".into(), json!(WORKSPACE_FILE));
-    head.insert("version".into(), json!(WORKSPACE_FILE_VERSION));
+    let left_out = kept_entries(entries).any(is_left_out);
+    let version = if left_out {
+        LOG_FILE_VERSION
+    } else {
+        WORKSPACE_FILE_VERSION
+    };
+    head.insert("version".into(), json!(version));
     head.insert("name".into(), json!(name));
     head.insert("exported".into(), at);
     let mut out = js::stringify(&Value::Object(head));
@@ -43,11 +51,35 @@ pub(super) fn written(name: &str, entries: &[Value], at: Value) -> String {
     out
 }
 
+/// `readFolderFile`: the file of a workspace in a folder, and whether it is kept whole, every entry of it.
+pub(super) fn read_in_folder(text: &str) -> Result<(WorkspaceFile, bool), Unread> {
+    let (file, whole) = read_versioned(text)?;
+    if !whole {
+        return Ok((file, false));
+    }
+    let (name, entries) = read_log_file(text)?;
+    Ok((WorkspaceFile { name, entries }, true))
+}
+
+/// `writeFolderFile`: whole where it was read so, or says what was left out.
+pub(super) fn written_in_folder(
+    name: &str,
+    entries: &[Value],
+    whole: bool,
+) -> Result<String, Unread> {
+    if whole || entries.iter().any(is_left_out) {
+        write_log_file(Some(&json!(name)), entries)
+    } else {
+        Ok(written(name, entries, changed_at(entries)))
+    }
+}
+
 /// A workspace's file with entries added to its log, for a client that keeps changes in the file
 /// it opened (the Apple apps, #105): every member and every entry of the file stays as it was read,
 /// unknown ones too, `exported` says `at`, and the file is written as `written` writes one, so a
 /// file the web app wrote comes out as `written` would write it with the entries added. A file
-/// that is none, or of a later version, is refused in the reader's words and never written.
+/// that is none, or of a later version, is refused in the reader's words and never written. A whole
+/// log (version 2) stays one: the same bytes whoever writes it, without a time.
 pub(crate) fn appended(text: &str, entries: &[Value], at: Value) -> Result<String, Unread> {
     rewritten(text, None, entries, at)
 }
@@ -63,7 +95,12 @@ fn rewritten(
     entries: &[Value],
     at: Value,
 ) -> Result<String, Unread> {
-    read_workspace_file(text)?;
+    let (_, whole) = read_versioned(text)?;
+    if whole {
+        let (was, mut kept) = read_log_file(text)?;
+        kept.extend_from_slice(entries);
+        return write_log_file(Some(&json!(name.unwrap_or(&was))), &kept);
+    }
     let Ok(Value::Object(file)) = js::parse(text) else {
         return Err(Unread::Unported(
             "a file that reads otherwise a second time".into(),
@@ -126,6 +163,7 @@ pub(super) fn stem(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::together::write_log_file;
+    use crate::workspace_file::read_workspace_file;
 
     fn change(id: &str, name: &str) -> Value {
         json!({ "id": id, "type": "change", "at": "2026-12-22T10:00:00.000Z",

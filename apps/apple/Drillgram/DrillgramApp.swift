@@ -428,6 +428,10 @@ struct WorkspaceScreen: View {
       // iPadOS 26.5 gave their fields no keys (`@FocusState` set and nothing focused).
       forms(stage)
         .overlay(alignment: compact ? .bottom : .topTrailing) { flowPanel }
+        // Over a flow's steps and a sequence's messages too: an error stands on top, top right.
+        .overlay(alignment: .topTrailing) {
+          if let failed { ErrorCard(text: failed, copy: failed == notKept ? { if inApp { saveToFiles() } else { saveCopy() } } : nil) { self.failed = nil } }
+        }
         .coordinateSpace(.named("canvas"))
         // Where the bar is narrow, the menu of the crumbs says it instead.
         .navigationTitle(compact ? "" : title)
@@ -702,7 +706,6 @@ struct WorkspaceScreen: View {
       }
       if let opening { ProgressView("Opening \(opening)").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity) }
       if arranging { ProgressView("Arranging").padding().background(.background, in: RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityIdentifier("Arranging") }
-      if let failed { ErrorCard(text: failed, copy: failed == notKept ? { if inApp { saveToFiles() } else { saveCopy() } } : nil) { self.failed = nil } }
       if let from = connecting { connectingCard(from) }
       if commenting { commentingCard }
       if viewingPast, let place = shown?.place { pastBar(place) }

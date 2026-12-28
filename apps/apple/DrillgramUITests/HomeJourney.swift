@@ -118,6 +118,33 @@ import XCTest
     XCTAssertEqual(workspace.label, "Harbour map", "nothing else opened")
   }
 
+  /// "Start something new" (J160, J164, J175 step 1): on a first visit its tiles come first; "Blank
+  /// workspace" asks nothing and opens "Untitled"; then Recent comes first and the tiles are folded
+  /// to Blank, three examples and "All examples", which shows all seven; an example's tile makes a
+  /// workspace of it, which starts there: Undo is off.
+  func testStartSomethingNewMakesABlankWorkspaceAndOneFromAnExample() {
+    launch()
+    more("Home")
+    let start = app.collectionViews["Recent"].staticTexts["Start something new"]
+    XCTAssertTrue(start.waitForExistence(timeout: Journey.patience), "its tiles")
+    XCTAssertFalse(app.collectionViews["Recent"].buttons["All examples"].exists, "a first visit: all of them, unfolded")
+    app.collectionViews["Recent"].buttons["Blank workspace"].tap()
+    XCTAssertTrue(workspace.waitForLabel("Untitled"), "asked nothing")
+    more("Home")
+    let all = app.collectionViews["Recent"].buttons["All examples"]
+    XCTAssertTrue(all.waitForExistence(timeout: Journey.patience), "folded once one was opened")
+    XCTAssertEqual(all.value as? String, "7 examples")
+    XCTAssertLessThan(app.collectionViews["Recent"].buttons["Untitled"].frame.minY, all.frame.minY, "Recent first")
+    keep("folded")
+    all.tap()
+    let pipeline = app.collectionViews["Recent"].buttons["Analytics pipeline"]
+    XCTAssertTrue(pipeline.waitForExistence(timeout: Journey.patience), "all seven")
+    app.collectionViews["Recent"].buttons["Three-tier web app"].tap()
+    XCTAssertTrue(workspace.waitForLabel("Three-tier web app"))
+    XCTAssertTrue(card("Application Load Balancer").waitForExistence(timeout: Journey.patience))
+    XCTAssertFalse(app.buttons.matching(identifier: "Undo").firstMatch.isEnabled, "it starts there: Undo is off")
+  }
+
   func new(_ typed: String) {
     more("New workspace")
     let asked = app.alerts["New workspace"]

@@ -276,7 +276,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   What is to be written of a workspace belongs to its writing, not to the screen (`Kept`: its file,
   the entries not yet written, its file made or not): another workspace taking its place asks
   nothing and leaves it to finish, and the one left is on Home; a failure is told to it alone, its
-  card naming it with "Save a copy" of every change. Only one the app could not keep asks first
+  card naming it with "Save a copy" of every change, one card after the other. A session and what
+  writes it are set together (`Keeping`): a change writes into the workspace it was made in, also
+  when it ends after a switch. One of the folder opened again, and Home's list, wait for what is
+  still being written of it (`FolderServer.settled(for:)`). A rename waits for its writes too, and
+  one kept nowhere yet is made with the new name: never a second file. Only one the app could not keep asks first
   ("Save to Files", "Don't Save"). "Save to Files" keeps it in the file saved from then on; its copy
   in the folder goes once its writes are done and that file holds every change, else it stays and
   that is said. What the app kept in its one place before Home (`Keeper.inThisApp`) is moved into

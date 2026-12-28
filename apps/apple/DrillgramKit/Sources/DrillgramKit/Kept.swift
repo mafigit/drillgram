@@ -11,7 +11,8 @@ public actor Kept {
   /// A file saved of it that does not hold every change: its copy in the folder stays.
   public struct NotWhole: Error, Equatable {}
 
-  public nonisolated let name: String
+  /// Its name: the one its file is made with, where none is made yet.
+  public private(set) var name: String
   private let folder: FolderServer?
   private var keeper: Keeper?
   /// Its id in the folder, once its file is there.
@@ -32,6 +33,7 @@ public actor Kept {
     everything = entries
     waiting = entries
     self.failed = failed
+    folder.writers.add(self)
   }
 
   /// One whose file is there: a file of the person's, or one of the folder (`id`). `entries`: its
@@ -44,6 +46,7 @@ public actor Kept {
     everything = entries
     waiting = []
     self.failed = failed
+    folder?.writers.add(self)
   }
 
   /// Its file, where there is one.
@@ -74,10 +77,12 @@ public actor Kept {
   public var made: Bool { keeper != nil }
 
   /// Its name changed in its file, once its writes are done (`keep_rule`'s `rename`).
+  /// Where none is made yet, it is made with the new name: never a second file.
   public func rename(to name: String) async throws {
     await settled()
     if let failure { throw failure }
-    try await keeper?.rename(to: name)
+    if let keeper { try await keeper.rename(to: name) }
+    self.name = name
   }
 
   /// Kept in the file `saved` from now on: once its writes are done, and only where that file holds
@@ -85,8 +90,9 @@ public actor Kept {
   /// the copy stays.
   public func leave(for saved: URL) async throws {
     await settled()
-    if let failure { throw failure }
+    // Nothing of it in the folder: nothing to leave there, nothing to say of a copy.
     guard let id, let folder else { return }
+    if let failure { throw failure }
     let scoped = saved.startAccessingSecurityScopedResource()
     defer { if scoped { saved.stopAccessingSecurityScopedResource() } }
     let held = Keeper.entries(of: try Core.readWorkspaceFile(Data(contentsOf: saved)))

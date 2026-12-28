@@ -88,7 +88,15 @@ public actor Keeper {
   /// under a name of its own (when, then which of that second): nothing written in its place later
   /// touches it, and the app opens without it.
   public static func putAside(_ place: URL, at: Date = Date()) throws -> URL {
-    let folder = asideFolder(of: place)
+    try putAside(place, into: asideFolder(of: place), at: at)
+  }
+
+  /// Where the app puts what it kept that does not open: beside its folder of workspaces, not in it,
+  /// so that nothing keeping the folder in step takes it for a workspace.
+  public static var asides: URL { asideFolder(of: inThisApp) }
+
+  /// What the app kept at `place` that does not open, moved as it is into `folder`.
+  public static func putAside(_ place: URL, into folder: URL, at: Date = Date()) throws -> URL {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let stamp = asideStamp.string(from: at)
     var aside = folder.appendingPathComponent("\(stamp) \(place.lastPathComponent)")
@@ -103,7 +111,11 @@ public actor Keeper {
 
   /// What was put aside of `place`, the newest first.
   public static func putAside(near place: URL) -> [URL] {
-    let folder = asideFolder(of: place)
+    putAside(in: asideFolder(of: place)).filter { $0.lastPathComponent.hasSuffix(place.lastPathComponent) }
+  }
+
+  /// Everything put aside in `folder`, the newest first.
+  public static func putAside(in folder: URL) -> [URL] {
     let found = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
     // "2026-12-26 10-37-05 …", "2026-12-26 10-37-05.2 …": by the time, then by the count.
     func order(_ url: URL) -> (String, Int) {
@@ -113,8 +125,7 @@ public actor Keeper {
       guard rest.first == "." else { return (stamp, 1) }
       return (stamp, Int(rest.dropFirst().prefix { $0.isNumber }) ?? 1)
     }
-    let mine = found.filter { $0.lastPathComponent.hasSuffix(place.lastPathComponent) }
-    return mine.sorted { order($0) > order($1) }
+    return found.sorted { order($0) > order($1) }
   }
 
   private static func asideFolder(of place: URL) -> URL {

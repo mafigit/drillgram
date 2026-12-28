@@ -47,6 +47,8 @@ import UniformTypeIdentifiers
   init() {
     if Self.forgetKept {
       try? Keeper.forget(Keeper.inThisApp)
+      try? Keeper.forget(FolderServer.inThisApp.folder)
+      try? Keeper.forget(FolderServer.inThisApp.notes)
       UserDefaults.standard.removeObject(forKey: "DrillgramCommentName")
     }
     #if DEBUG
@@ -348,7 +350,7 @@ struct WorkspaceScreen: View {
   /// The copy being saved is where the workspace is kept from then on: it was in no file.
   @State private var toFiles = false
   /// What the app kept that did not open, put aside, the newest first: offered to Files under More.
-  @State private var asides = Keeper.putAside(near: Keeper.inThisApp)
+  @State private var asides = Keeper.putAside(in: Keeper.asides)
   /// The one put aside on its way to Files.
   @State private var savingAside: URL?
   /// Changes to a workspace in no file (a new one, the example) that the app could not keep itself.
@@ -357,6 +359,11 @@ struct WorkspaceScreen: View {
   /// so that they outlive the app being ended: said in the bar, and another workspace asks first
   /// (`replacing`).
   @State private var inApp = false
+  /// Its id in the app's folder of workspaces (Home), where it is kept there.
+  @State private var keptId: String?
+  /// Its file in the folder on its way: changes meanwhile wait for it.
+  @State private var keptStarting = false
+  @State private var homeShown = false
   private var inThisAppOnly: Bool { inApp || (unsaved && keeper == nil) }
   /// What waits for the question whether to save the changes first.
   @State private var replacing: Replacing?
@@ -625,6 +632,13 @@ struct WorkspaceScreen: View {
       // The web's import (J162): the text or a file, read by the core; what it is not said at the field.
       .sheet(item: $importing) { format in
         ImportForm(format: format, problem: $importProblem, working: importWorking) { input in importDiagram(input, as: format) }
+      }
+      // Home (J132): Recent, a row opening its workspace.
+      .sheet(isPresented: $homeShown) {
+        HomeSheet { id in
+          homeShown = false
+          replace { openKept(FolderServer.inThisApp.file(of: id), id: id) }
+        }
       }
       // The catalogue of examples (J90): its words at once, its pictures as they are drawn.
       .sheet(isPresented: $examplesShown) {
@@ -1085,6 +1099,10 @@ struct WorkspaceScreen: View {
             .disabled(sharing != nil || scene == nil)
             .accessibilityIdentifier("Share")
         }
+        // Home (J132): the workspaces the app keeps, the one opened last first.
+        Button("Home", systemImage: "house") { homeShown = true }
+          .disabled(opening != nil)
+          .accessibilityIdentifier("Home")
         Button("New workspace", systemImage: "square.and.pencil") { replace { typedName = ""; askingName = .new } }
           .disabled(opening != nil)
           .accessibilityIdentifier("New workspace")
@@ -1523,44 +1541,63 @@ struct WorkspaceScreen: View {
   }
 
   /// The example of the catalogue, in a session of its own.
+  /// At launch: what the app kept in its one place before Home, then the workspace of the folder
+  /// opened last (Home's first), else the example.
   private func open() {
-    if FileManager.default.fileExists(atPath: Keeper.inThisApp.path) { return openKept() }
+    if FileManager.default.fileExists(atPath: Keeper.inThisApp.path) { return openKept(Keeper.inThisApp, id: nil) }
+    // Asked first, as a file given at launch is asked after it and takes its place.
     ask(failing: { "The example did not open: \($0). Restart the app to try again." }) {
-      let example = Session.example()
-      let session = try await Session.open(example)
-      let shown = try await session.lock(true)
-      keep(in: nil, entries: Keeper.entries(of: example))
-      return (session, shown, "Example")
+      let last = try? await Task.detached { try HomeLists.recent(await FolderServer.inThisApp.workspaces()).first }.value
+      if let last { return try await keptOpened(FolderServer.inThisApp.file(of: last.id), id: last.id) }
+      return try await exampleOpened()
     }
   }
 
-  /// The workspace in no file the app kept when it was ended, open for editing as it was left.
+  private func exampleOpened() async throws -> (Session, Session.Shown, String?) {
+    let example = Session.example()
+    let session = try await Session.open(example)
+    let shown = try await session.lock(true)
+    keep(in: nil, entries: Keeper.entries(of: example))
+    return (session, shown, "Example")
+  }
+
+  /// A workspace in no file the app kept, open for editing as it was left: one of its folder (`id`),
+  /// or the one of its one place before Home, moved into the folder once it opened. Marked opened.
   /// One that does not open is put aside as it is, before anything is written in its place, and
   /// offered to Files; the example opens instead, so no launch is stuck on it.
-  private func openKept() {
-    let place = Keeper.inThisApp
+  private func openKept(_ place: URL, id: String?) {
     ask(failing: { "The workspace kept in this app did not open: \(said($0)). It is still kept; restart the app to try again." }) {
-      do {
-        let (read, file) = try await Task.detached { () -> (Data, Core.WorkspaceFile) in
-          let read = try Data(contentsOf: place)
-          return (read, try Core.readWorkspaceFile(read))
-        }.value
-        let session = try await Session.open(file)
-        let shown = try await session.lock(false)
+      try await keptOpened(place, id: id)
+    }
+  }
+
+  private func keptOpened(_ place: URL, id: String?) async throws -> (Session, Session.Shown, String?) {
+    do {
+      let (read, file) = try await Task.detached { () -> (Data, Core.WorkspaceFile) in
+        let read = try Data(contentsOf: place)
+        return (read, try Core.readWorkspaceFile(read))
+      }.value
+      let session = try await Session.open(file)
+      let shown = try await session.lock(false)
+      let folder = FolderServer.inThisApp
+      var kept = id
+      // The one place of before moved into the folder; where that fails it stays kept there.
+      if kept == nil { kept = try? await folder.takeIn(place) }
+      guard let kept else {
         keep(in: Keeper(url: place, read: read), entries: Keeper.entries(of: file), inApp: true)
         return (session, shown, file.name)
-      } catch {
-        // Not put aside, it stays where it is, and nothing opens that could write over it.
-        let aside = try Keeper.putAside(place)
-        asides = Keeper.putAside(near: place)
-        let example = Session.example()
-        let session = try await Session.open(example)
-        let shown = try await session.lock(true)
-        keep(in: nil, entries: Keeper.entries(of: example))
-        let why = said(error)
-        failed = "The workspace kept in this app did not open: \(why.hasSuffix(".") ? why : why + ".") It is put aside as it was, as \u{201C}\(Self.asideName(aside))\u{201D}: \u{201C}Save what did not open\u{201D} under More gives it to Files."
-        return (session, shown, "Example")
       }
+      try? await folder.opened(kept)
+      keep(in: Keeper(url: folder.file(of: kept), read: read), entries: Keeper.entries(of: file), inApp: true, kept: kept)
+      return (session, shown, file.name)
+    } catch {
+      // Not put aside, it stays where it is, and nothing opens that could write over it.
+      let aside = try Keeper.putAside(place, into: Keeper.asides)
+      asides = Keeper.putAside(in: Keeper.asides)
+      let opened = try await exampleOpened()
+      let why = said(error)
+      failed = "The workspace kept in this app did not open: \(why.hasSuffix(".") ? why : why + ".") It is put aside as it was, as \u{201C}\(Self.asideName(aside))\u{201D}: \u{201C}Save what did not open\u{201D} under More gives it to Files."
+      return opened
     }
   }
 
@@ -1591,7 +1628,7 @@ struct WorkspaceScreen: View {
 
   private func savedAside(_ aside: URL) {
     try? Keeper.forget(aside)
-    asides = Keeper.putAside(near: Keeper.inThisApp)
+    asides = Keeper.putAside(in: Keeper.asides)
     say("Saved what did not open to Files")
   }
 
@@ -1633,7 +1670,8 @@ struct WorkspaceScreen: View {
 
   /// `then`, once the changes kept in this app only are saved, or left on purpose.
   private func replace(_ then: @escaping () -> Void) {
-    if inThisAppOnly { replacing = Replacing(then: then) } else { then() }
+    // Kept in the folder, a workspace stays on Home: only one the app could not keep asks.
+    if unsaved && keeper == nil { replacing = Replacing(then: then) } else { then() }
   }
 
   /// Another view of the workspace, opened by the session, nothing selected in it.
@@ -1680,10 +1718,10 @@ struct WorkspaceScreen: View {
   }
 
   /// From now on the changes are kept in this file (or, for the example, nowhere).
-  private func keep(in keeper: Keeper?, entries: [Data], inApp: Bool = false) {
-    // What the app kept goes once another workspace, or the file saved of it, takes its place.
-    if self.inApp && !inApp { try? Keeper.forget(Keeper.inThisApp) }
+  private func keep(in keeper: Keeper?, entries: [Data], inApp: Bool = false, kept: String? = nil) {
     self.inApp = inApp
+    keptId = kept
+    keptStarting = false
     self.keeper = keeper
     self.entries = entries
     unkept = []
@@ -1696,12 +1734,27 @@ struct WorkspaceScreen: View {
     guard session === self.session, let fresh = try? await session.noted(), !fresh.isEmpty else { return }
     entries += fresh
     guard keeper != nil else {
-      // The first change of one in no file: kept by the app from now on, said in the bar.
+      unkept += fresh
+      guard !keptStarting else { return }
+      // The first change of one in no file: kept in the app's folder from now on, said in the bar.
+      keptStarting = true
       AccessibilityNotification.Announcement("\(name) is kept in this app only, until it is saved to Files.").post()
       do {
-        keeper = try Keeper.start(at: Keeper.inThisApp, named: name, entries: entries)
+        let folder = FolderServer.inThisApp
+        let made = try await folder.create(named: name)
+        try await folder.opened(made.id)
+        let place = folder.file(of: made.id)
+        let read = try await Task.detached { try Data(contentsOf: place) }.value
+        guard session === self.session else { return }
+        keeper = Keeper(url: place, read: read)
+        keptId = made.id
         inApp = true
+        // All its entries so far, those of changes made meanwhile too.
+        unkept = entries
+        keptStarting = false
+        saves.run { await save() }
       } catch {
+        keptStarting = false
         unsaved = true
         failed = "\(name) is not kept, not even in this app: \(said(error)). Save it to Files to keep it."
       }
@@ -1758,7 +1811,10 @@ struct WorkspaceScreen: View {
     let scoped = url.startAccessingSecurityScopedResource()
     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
     do {
+      let left = keptId
       keep(in: Keeper(url: url, read: try Data(contentsOf: url)), entries: entries)
+      // Kept in a file of the person's from now on: its copy in the app's folder goes from Home.
+      if let left { Task { try? await FolderServer.inThisApp.remove(left) } }
       savedThen?()
     } catch {
       failed = "The workspace was saved, but is not kept in its file: \(error.localizedDescription)"
@@ -3562,6 +3618,58 @@ struct ImportField: UIViewRepresentable {
       shown.font = view.font
       shown.text = field.prompt
       shown.isHidden = !view.text.isEmpty
+    }
+  }
+}
+
+/// Home (J132, as far as the iPad has it): the workspaces of the app's folder under "Recent", the one
+/// opened last first and when each was opened, both the core's (`home_ask`); read off the main
+/// thread, and said meanwhile in the web's words.
+struct HomeSheet: View {
+  let open: (String) -> Void
+  struct Row: Sendable { let id: String; let name: String; let said: String }
+  @State private var rows: [Row]?
+  @State private var unread: String?
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section("Recent") {
+          if let rows {
+            ForEach(rows, id: \.id) { row in
+              Button { open(row.id) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(row.name)
+                  Text(row.said).font(.footnote).foregroundStyle(.secondary)
+                }
+              }
+              .accessibilityElement(children: .ignore)
+              .accessibilityLabel(row.name)
+              .accessibilityValue(row.said)
+              .accessibilityAddTraits(.isButton)
+            }
+          } else if let unread {
+            Text(unread).foregroundStyle(.red)
+          } else {
+            ProgressView("Loading your workspaces")
+          }
+        }
+      }
+      .accessibilityIdentifier("Recent")
+      .navigationTitle("Home")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+      .task {
+        do {
+          rows = try await Task.detached {
+            let now = Date()
+            return try HomeLists.recent(await FolderServer.inThisApp.workspaces()).map { Row(id: $0.id, name: $0.name, said: try HomeLists.openedSaid($0.openedAt, now: now)) }
+          }.value
+        } catch {
+          unread = "Your workspaces could not be read: \(error)."
+        }
+      }
     }
   }
 }

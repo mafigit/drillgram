@@ -4895,7 +4895,7 @@ without it, the agent's Arrange follows the tick.
 
 ## J132 A home for one's workspaces
 
-Test: `apps/web/e2e/j132-home.spec.ts`. Also on the projects `phone` and `browser-only`.
+Test: `apps/web/e2e/j132-home.spec.ts`. Also on the projects `phone` and `browser-only`. iPad and iPhone (steps 1 and 2, Home under More): `apps/apple/DrillgramUITests/HomeJourney.swift`
 
 1. Open the app's own address: Home. Make two workspaces, "Harbour map" and "Tram network", with
    "New workspace" in the sidebar, each time back to Home from the editor's top bar.

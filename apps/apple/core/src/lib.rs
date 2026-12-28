@@ -6,7 +6,7 @@
 //! caller's to give back with `dg_free`. Pointers here are 64 bits wide, so the
 //! module's own `apply` and friends, which pack a pointer and a length into one `u64`, are not used.
 
-use drillgram_core::{canvas, catalogue, deleting, display, histories, import, keeping, session, text, tutorial, wasm};
+use drillgram_core::{canvas, catalogue, deleting, display, histories, import, keeping, session, steps, text, tutorial, wasm};
 use serde_json::json;
 
 /// The answer to `request` from the function of the core called `name`.
@@ -46,6 +46,11 @@ pub fn ask(name: &str, request: &str) -> String {
         "canvas_rule" => canvas::rule_json,
         "session_noted" => session::noted_json,
         "keep_rule" => keeping::rule_json,
+        // Workspaces kept in a folder of the device, a step at a time (the folder server, J132).
+        "keep_ask" => keeping::ask_json,
+        "home_ask" => keeping::home_json,
+        "work_give" => steps::give_json,
+        "work_free" => steps::free_json,
         "tutorial_step" => tutorial::ask::step_json,
         "session_event" => session::event_json,
         "session_editor" => session::editor::editor_json,

@@ -788,3 +788,36 @@ impl Side {
         Ok(place)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::work::tests::work_of;
+
+    /// A log is mostly changes that make nothing: playing one costs what the change is large, not what
+    /// the workspace is. With every thing walked after each, 3,000 entries took 2.4 s in the server.
+    #[test]
+    fn a_change_that_makes_nothing_walks_no_workspace() {
+        const BOXES: usize = 60;
+        let entry = |id: String, event: Value| json!({ "id": id, "type": "change", "at": "t", "event": event });
+        let add = |name: String| json!({ "type": "objectAdded", "view": "landscape", "kind": "box", "name": name });
+        let cost = |renames: usize| {
+            let mut log: Vec<Value> = (0..BOXES)
+                .map(|i| entry(format!("s{i}"), add(format!("Box{i}"))))
+                .collect();
+            log.extend((0..renames).map(|i| {
+                let object = format!("Box{}", i % BOXES);
+                entry(format!("r{i}"), json!({ "type": "objectRenamed", "object": object, "name": format!("Name {i}") }))
+            }));
+            let [mut first, mut second] = [log.clone(), log];
+            first.push(entry("f".into(), add("Shop".into())));
+            second.push(entry("g".into(), add("Bank".into())));
+            work_of(|| assert_eq!(bring_together(&first, &second, None)["fits"], true))
+        };
+        let more = cost(240) - cost(40);
+        assert!(
+            more < 200 * BOXES / 4,
+            "{more} things looked at for 200 changes that make none"
+        );
+    }
+}

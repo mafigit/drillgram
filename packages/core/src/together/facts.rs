@@ -264,6 +264,7 @@ fn things_of(ws: &Value, threads: &[Value]) -> Vec<Here> {
     for thread in threads {
         put("thread", id_of(thread), "");
     }
+    crate::work::did(all.len());
     all
 }
 

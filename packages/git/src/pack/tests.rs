@@ -5,9 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-#[path = "../../tests/support/mod.rs"]
-mod support;
-use support::{Numbers, Server, id};
+use crate::support::{Numbers, Server, id};
 
 fn git(at: &Path, words: &[&str], input: &[u8]) -> Vec<u8> {
     let mut child = Command::new("git")
@@ -382,4 +380,39 @@ fn stops_at_the_limit_before_it_takes_the_memory() {
         ),
         Ok(())
     );
+}
+
+#[test]
+fn counts_what_a_great_many_small_objects_take() {
+    let many: Vec<Object> = (0..50_000)
+        .map(|n: u32| (Kind::Blob, n.to_string().into_bytes()))
+        .collect();
+    let pack = write(&many);
+    let limit = 4_000_000;
+    let (read_it, most) = crate::counted::most(|| read(&pack, &mut Objects::new(), limit));
+    assert_eq!(
+        read_it,
+        Err(Fail::TooLarge {
+            what: "the repository".into(),
+            limit
+        })
+    );
+    assert!(most < 2 * limit, "{most}");
+    assert_eq!(read(&pack, &mut Objects::new(), 20_000_000), Ok(()));
+}
+
+#[test]
+fn counts_what_is_here_already() {
+    let base = vec![5; 60_000];
+    let mut here = Objects::from([(id_of(Kind::Blob, &base), (Kind::Blob, base))]);
+    let pack = write(&[(Kind::Blob, vec![6; 50_000])]);
+    let limit = 100_000;
+    assert_eq!(
+        read(&pack, &mut here, limit),
+        Err(Fail::TooLarge {
+            what: "the repository".into(),
+            limit
+        })
+    );
+    assert_eq!(read(&pack, &mut here, 120_000), Ok(()));
 }

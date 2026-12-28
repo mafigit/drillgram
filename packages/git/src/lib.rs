@@ -15,6 +15,11 @@ mod wire;
 // The tests in here use the same server as those beside, which knows the crate by its name.
 #[cfg(test)]
 extern crate self as drillgram_git;
+#[cfg(test)]
+mod counted;
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
 
 pub use place::{Author, Place};
 pub use ssh::{Key, Session};

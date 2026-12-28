@@ -363,3 +363,6 @@ fn lines(mut report: &[u8]) -> Vec<String> {
     }
     lines
 }
+
+#[cfg(test)]
+mod tests;

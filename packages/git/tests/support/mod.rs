@@ -66,12 +66,22 @@ pub enum Silent {
     Connection,
 }
 
+/// What the server does in the middle of a push, once it has read so many bytes of it.
+#[derive(Clone)]
+pub enum Midway {
+    /// Closes the command, having said this.
+    Close(Vec<u8>),
+    /// Says this and that it says nothing more, and reads no further. It closes when the client has ended.
+    Eof(Vec<u8>),
+}
+
 /// What the server does besides git's own.
 #[derive(Default)]
 struct Odd {
     /// Runs once, when the client's part of a push arrives: after it was told where the branch is.
     between: Option<Between>,
     silent: Silent,
+    midway: Option<(usize, Midway)>,
     /// In place of git: these bytes, whatever is asked.
     says: Option<Vec<u8>>,
 }
@@ -82,6 +92,8 @@ pub struct Server {
     odd: Arc<Mutex<Odd>>,
     commands: Arc<Mutex<Vec<String>>>,
     sent: Arc<AtomicUsize>,
+    /// Changes how the server is set up, for connections from here on.
+    pub setup: fn(&mut server::Config),
 }
 
 const HOST: u8 = 7;
@@ -104,6 +116,7 @@ impl Server {
             odd: Default::default(),
             commands: Default::default(),
             sent: Default::default(),
+            setup: |_| {},
         }
     }
 
@@ -120,12 +133,14 @@ impl Server {
         let mut config = server::Config::default();
         config.keys = vec![self.host.clone()];
         config.auth_rejection_time = Default::default();
+        (self.setup)(&mut config);
         let on = Connection {
             root: self.root.clone(),
             odd: self.odd.clone(),
             commands: self.commands.clone(),
             sent: self.sent.clone(),
             running: HashMap::new(),
+            read: 0,
         };
         tokio::spawn(async move {
             if let Ok(session) = server::run_stream(Arc::new(config), there, on).await {
@@ -133,6 +148,63 @@ impl Server {
             }
         });
         here
+    }
+
+    /// As `stream`, through something that counts the server's bytes and closes both ways: once so many came
+    /// from the server, or once so many went to it and what the client still sent was lost.
+    pub fn relayed(&self, up: usize, down: usize) -> (DuplexStream, Arc<AtomicUsize>) {
+        let (here, there) = tokio::io::duplex(64 << 10);
+        let (mut from_client, mut to_client) = tokio::io::split(there);
+        let (mut from_server, mut to_server) = tokio::io::split(self.stream());
+        let came = Arc::new(AtomicUsize::new(0));
+        let count = came.clone();
+        tokio::spawn(async move {
+            let upwards = async {
+                let mut left = up;
+                let mut buffer = vec![0; 16 << 10];
+                while left > 0 {
+                    let most = left.min(buffer.len());
+                    let Ok(n @ 1..) = from_client.read(&mut buffer[..most]).await else {
+                        return;
+                    };
+                    if to_server.write_all(&buffer[..n]).await.is_err() {
+                        return;
+                    }
+                    left -= n;
+                }
+                // The client sends as much as it was let: only then the connection ends.
+                let quiet = std::time::Duration::from_millis(200);
+                while let Ok(Ok(1..)) =
+                    tokio::time::timeout(quiet, from_client.read(&mut buffer)).await
+                {
+                }
+            };
+            let downwards = async {
+                let mut left = down;
+                let mut buffer = vec![0; 16 << 10];
+                while left > 0 {
+                    let most = left.min(buffer.len());
+                    let Ok(n @ 1..) = from_server.read(&mut buffer[..most]).await else {
+                        return;
+                    };
+                    count.fetch_add(n, Ordering::SeqCst);
+                    if to_client.write_all(&buffer[..n]).await.is_err() {
+                        return;
+                    }
+                    left -= n;
+                }
+            };
+            tokio::select! { () = upwards => {}, () = downwards => {} }
+        });
+        (here, came)
+    }
+
+    pub async fn over(&self, stream: DuplexStream) -> Result<Session, Fail> {
+        Session::connect(stream, "git", &mut key(MINE), Some(&self.fingerprint())).await
+    }
+
+    pub fn midway(&self, after: usize, does: Midway) {
+        self.odd.lock().unwrap().midway = Some((after, does));
     }
 
     pub async fn session(&self) -> Session {
@@ -302,6 +374,8 @@ struct Connection {
     commands: Arc<Mutex<Vec<String>>>,
     sent: Arc<AtomicUsize>,
     running: HashMap<ChannelId, mpsc::UnboundedSender<Vec<u8>>>,
+    /// The bytes of a push so far.
+    read: usize,
 }
 
 impl server::Handler for Connection {
@@ -388,6 +462,9 @@ impl server::Handler for Connection {
         tokio::spawn(async move {
             let mut buffer = vec![0; 32 << 10];
             while let Ok(n @ 1..) = stdout.read(&mut buffer).await {
+                if push && answers.load(Ordering::SeqCst) && odd.lock().unwrap().midway.is_some() {
+                    return;
+                }
                 let silent = odd.lock().unwrap().silent;
                 if push && answers.load(Ordering::SeqCst) && silent != Silent::No {
                     let _ = child.wait().await;
@@ -431,8 +508,26 @@ impl server::Handler for Connection {
         &mut self,
         channel: ChannelId,
         data: &[u8],
-        _: &mut server::Session,
+        session: &mut server::Session,
     ) -> Result<(), Self::Error> {
+        self.read += data.len();
+        let midway = self.odd.lock().unwrap().midway.clone();
+        if let Some((after, does)) = midway.filter(|(after, _)| self.read > *after) {
+            // What git was given stays open: it has nothing to say about it.
+            if self.read - data.len() <= after {
+                match does {
+                    Midway::Close(says) => {
+                        session.data(channel, says)?;
+                        session.close(channel)?;
+                    }
+                    Midway::Eof(says) => {
+                        session.data(channel, says)?;
+                        session.eof(channel)?;
+                    }
+                }
+            }
+            return Ok(());
+        }
         if let Some(to) = self.running.get(&channel) {
             let _ = to.send(data.to_vec());
         }
@@ -442,9 +537,13 @@ impl server::Handler for Connection {
     async fn channel_eof(
         &mut self,
         channel: ChannelId,
-        _: &mut server::Session,
+        session: &mut server::Session,
     ) -> Result<(), Self::Error> {
         self.running.remove(&channel);
+        if matches!(self.odd.lock().unwrap().midway, Some((after, Midway::Eof(_))) if self.read > after)
+        {
+            session.close(channel)?;
+        }
         Ok(())
     }
 }

@@ -161,3 +161,6 @@ fn written(mut entries: Vec<Entry>) -> Vec<u8> {
         .flat_map(|entry| [&entry.mode[..], b" ", &entry.name, b"\0", &entry.id.0].concat())
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,7 +1,7 @@
 //! Fetch and push against git itself.
 mod support;
 use drillgram_git::{Author, Change, Fail, Held, Limits, Place, Pushed, Session, fetch, push, tip};
-use support::{MINE, Numbers, Repository, Server, Silent, git, id, key};
+use support::{MINE, Midway, Numbers, Repository, Server, Silent, git, id, key};
 
 fn place(repository: &str, file: &str) -> Place {
     Place::new(repository, "main", file).unwrap()
@@ -853,6 +853,10 @@ fn takes_only_names_that_can_be_a_file_a_repository_and_an_author() {
         "git~1",
         "a/GIT~1/x",
         ".g\u{200c}it",
+        ".git::$INDEX_ALLOCATION/config",
+        ".git:x",
+        "a/GIT~1::$DATA",
+        ".git .:x",
         "a\\b",
         "a\nb",
         "a\0b",
@@ -1042,13 +1046,14 @@ async fn takes_a_file_of_several_megabytes_both_ways() {
 }
 
 #[tokio::test]
-async fn stops_taking_more_than_it_lets_in_while_it_comes() {
+async fn takes_no_more_than_it_lets_in_and_what_was_on_its_way() {
     let server = Server::new();
     let repository = some(&server);
     let mut numbers = Numbers(78);
     let large: Vec<u8> = (0..10_000_000).map(|_| numbers.next() as u8).collect();
     repository.commit(&[("large.bin", &large)]);
-    let session = server.session().await;
+    let (stream, came) = server.relayed(usize::MAX, usize::MAX);
+    let session = server.over(stream).await.unwrap();
     let limits = Limits {
         file: 1_000,
         all: 100_000,
@@ -1064,10 +1069,327 @@ async fn stops_taking_more_than_it_lets_in_while_it_comes() {
             limit: 100_000
         })
     );
-    assert!(server.sent() < 5_000_000);
-    // The connection is as good as before.
+    // The connection is as good as before, and by then the server has heard that no more is wanted.
+    for _ in 0..3 {
+        assert_eq!(
+            tip(&session, &place("some.git", FILE)).await,
+            Ok(Some(id(&repository.tip())))
+        );
+    }
+    // A server may send 2 MB before it is let send more.
+    let came = came.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(came < 2_400_000, "{came}");
+}
+
+/// Nothing here takes long: what does waits for ever.
+async fn soon<T>(work: impl Future<Output = T>) -> T {
+    let limit = std::time::Duration::from_secs(20);
+    tokio::time::timeout(limit, work)
+        .await
+        .expect("it waits for something that does not come")
+}
+
+fn noise(seed: u64, size: usize) -> Vec<u8> {
+    let mut numbers = Numbers(seed);
+    (0..size).map(|_| numbers.next() as u8).collect()
+}
+
+#[tokio::test]
+async fn a_push_ends_when_the_connection_does_in_the_middle_of_it() {
+    let server = Server::new();
+    let repository = some(&server);
+    let before = repository.tip();
+    for up in [100_000, 2_100_000, 3_000_000] {
+        let (stream, _) = server.relayed(up, usize::MAX);
+        let session = server.over(stream).await.unwrap();
+        let mut held = get(&session, &place("some.git", FILE)).await;
+        let pushed = soon(put(&session, &mut held, &noise(5, 5_000_000))).await;
+        assert!(
+            matches!(pushed, Err(Fail::Unsure { .. })),
+            "{up}: {pushed:?}"
+        );
+        assert_eq!(repository.tip(), before);
+    }
+}
+
+#[tokio::test]
+async fn a_push_ends_when_the_server_ends_the_command_in_the_middle_of_it() {
+    let server = Server::new();
+    let repository = some(&server);
+    let line = |text: &str| format!("{:04x}{text}", text.len() + 4);
+    let report = line("unpack index-pack abnormal exit\n")
+        + &line("ng refs/heads/main unpacker error\n")
+        + "0000";
+    let said = line("\u{2}The disk is full.\n") + &line(&format!("\u{1}{report}")) + "0000";
+    let no = Pushed::Refused {
+        why: "unpacker error".into(),
+        words: "The disk is full.".into(),
+    };
+    for (does, refused) in [
+        (Midway::Close(vec![]), false),
+        (Midway::Eof(vec![]), false),
+        (Midway::Close(said.clone().into_bytes()), true),
+        (Midway::Eof(said.into_bytes()), true),
+    ] {
+        let session = server.session().await;
+        let mut held = get(&session, &place("some.git", FILE)).await;
+        server.midway(1_000_000, does);
+        let pushed = soon(put(&session, &mut held, &noise(6, 5_000_000))).await;
+        match refused {
+            true => assert_eq!(pushed, Ok(no.clone())),
+            false => assert!(matches!(pushed, Err(Fail::Unsure { .. })), "{pushed:?}"),
+        }
+        assert_eq!(held.commit(), Some(id(&repository.tip())));
+    }
+}
+
+#[tokio::test]
+async fn does_not_say_that_a_file_is_so_already_when_it_may_have_changed_it() {
+    let server = Server::new();
+    let repository = some(&server);
+    let session = server.session().await;
+    let mut held = get(&session, &place("some.git", FILE)).await;
+    server.go_silent(Silent::Connection);
+    let pushed = put(&session, &mut held, b"new").await;
+    let Err(Fail::Unsure { commit }) = pushed else {
+        panic!("{pushed:?}")
+    };
+    server.go_silent(Silent::No);
+    // It did arrive: the file is not as it was.
+    let session = server.session().await;
+    let moved = Ok(Pushed::MovedOn { now: Some(commit) });
+    assert_eq!(put(&session, &mut held, b"{\"a\":1}\n").await, moved);
+    // Nor is it after the word that somebody else changed it.
+    assert_eq!(put(&session, &mut held, b"{\"a\":1}\n").await, moved);
+    // The same again is the commit that is there.
     assert_eq!(
-        tip(&session, &place("some.git", FILE)).await,
-        Ok(Some(id(&repository.tip())))
+        put(&session, &mut held, b"new").await,
+        Ok(Pushed::Done(commit))
     );
+    assert_eq!(put(&session, &mut held, b"new").await, Ok(Pushed::Same));
+    assert_eq!(repository.tip(), commit.to_string());
+}
+
+#[tokio::test]
+async fn asks_whether_a_file_is_so_already_when_it_does_not_know_and_then_makes_no_commit() {
+    let server = Server::new();
+    let repository = some(&server);
+    let before = repository.tip();
+    let (stream, _) = server.relayed(1_000_000, usize::MAX);
+    let mut held = get(
+        &server.over(stream).await.unwrap(),
+        &place("some.git", FILE),
+    )
+    .await;
+    let (stream, _) = server.relayed(1_000_000, usize::MAX);
+    let lost = server.over(stream).await.unwrap();
+    let pushed = soon(put(&lost, &mut held, &noise(8, 3_000_000))).await;
+    assert!(matches!(pushed, Err(Fail::Unsure { .. })), "{pushed:?}");
+    // It did not arrive.
+    let session = server.session().await;
+    let asked = server.commands().len();
+    assert_eq!(
+        put(&session, &mut held, b"{\"a\":1}\n").await,
+        Ok(Pushed::Same)
+    );
+    assert_eq!(server.commands().len(), asked + 1, "it asked");
+    assert_eq!(
+        put(&session, &mut held, b"{\"a\":1}\n").await,
+        Ok(Pushed::Same)
+    );
+    assert_eq!(server.commands().len(), asked + 1, "and knows from then on");
+    assert_eq!(repository.tip(), before);
+}
+
+#[tokio::test]
+async fn a_push_given_up_on_may_have_arrived_too() {
+    let server = Server::new();
+    let repository = some(&server);
+    // The server takes it and is slow to say so.
+    repository.hook("post-receive", "touch arrived; sleep 3");
+    let session = server.session().await;
+    let mut held = get(&session, &place("some.git", FILE)).await;
+    let arrived = async {
+        while !repository.bare.join("arrived").exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::select! {
+        pushed = put(&session, &mut held, b"new") => panic!("{pushed:?}"),
+        () = soon(arrived) => {}
+    }
+    let now = Some(id(&repository.tip()));
+    let session = server.session().await;
+    assert_eq!(
+        put(&session, &mut held, b"{\"a\":1}\n").await,
+        Ok(Pushed::MovedOn { now })
+    );
+}
+
+#[tokio::test]
+async fn a_connection_that_is_lost_while_it_signs_in_is_no_refusal() {
+    let server = Server::new();
+    let (stream, came) = server.relayed(usize::MAX, usize::MAX);
+    server.over(stream).await.unwrap();
+    let whole = came.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(whole > 600, "{whole}");
+    let mut lost = 0;
+    for down in (0..whole).step_by(whole / 60) {
+        let (stream, _) = server.relayed(usize::MAX, down);
+        match soon(server.over(stream)).await.err() {
+            Some(Fail::Connection(_)) => lost += 1,
+            None => {}
+            other => panic!("after {down} of {whole} bytes: {other:?}"),
+        }
+    }
+    assert!(lost > 50, "{lost}");
+}
+
+#[tokio::test]
+async fn a_refusal_that_names_no_other_way_in_is_one() {
+    let mut server = Server::new();
+    server.setup = |config| config.methods = [russh::MethodKind::PublicKey].as_slice().into();
+    for _ in 0..20 {
+        let print = server.fingerprint();
+        let refused = server.connect(&mut key(2), Some(&print)).await.err();
+        assert_eq!(refused, Some(Fail::NotLetIn));
+    }
+}
+
+#[tokio::test]
+async fn a_connection_that_is_lost_while_it_fetches_is_no_answer_of_the_servers() {
+    let server = Server::new();
+    let repository = some(&server);
+    repository.commit(&[("large.bin", &noise(9, 1_000_000))]);
+    for down in [3_000, 100_000, 900_000] {
+        let (stream, _) = server.relayed(usize::MAX, down);
+        let failed = match server.over(stream).await {
+            Ok(session) => soon(fetch(
+                &session,
+                &place("some.git", FILE),
+                None,
+                Limits::default(),
+            ))
+            .await
+            .err(),
+            Err(why) => Some(why),
+        };
+        assert!(
+            matches!(failed, Some(Fail::Connection(_))),
+            "{down}: {failed:?}"
+        );
+    }
+}
+
+/// A commit of these entries (mode, name, id), as somebody's old program wrote them.
+fn raw_commit(repository: &Repository, entries: &[(&str, &str, &str)]) -> String {
+    let tree = raw_tree(repository, entries);
+    let commit = repository.git(&["commit-tree", "-m", "Old", &tree]);
+    repository.git(&["update-ref", "refs/heads/main", &commit]);
+    commit
+}
+
+fn raw_tree(repository: &Repository, entries: &[(&str, &str, &str)]) -> String {
+    let bytes: Vec<u8> = entries
+        .iter()
+        .flat_map(|(mode, name, hex)| {
+            [mode.as_bytes(), b" ", name.as_bytes(), b"\0", &id(hex).0].concat()
+        })
+        .collect();
+    let file = repository.bare.join("raw-tree");
+    std::fs::write(&file, bytes).unwrap();
+    repository.git(&[
+        "hash-object",
+        "-t",
+        "tree",
+        "--literally",
+        "-w",
+        file.to_str().unwrap(),
+    ])
+}
+
+#[tokio::test]
+async fn takes_a_folder_for_one_as_old_programs_wrote_them() {
+    let server = Server::new();
+    let repository = some(&server);
+    let file = repository.git(&["rev-parse", "main:README.md"]);
+    let inner = raw_tree(&repository, &[("100644", "w.json", &file)]);
+    let before = raw_commit(
+        &repository,
+        &[
+            ("100644", "a.b", &file),
+            ("040000", "a", &inner),
+            ("100644", "z", &file),
+        ],
+    );
+    let session = server.session().await;
+    let mut held = get(&session, &place("some.git", "a/w.json")).await;
+    assert_eq!(held.file(), Some(&b"# Some\n"[..]));
+    done(put(&session, &mut held, b"{}\n").await);
+    assert_eq!(
+        repository.git(&["diff", "--name-status", &before, "main"]),
+        "M\ta/w.json"
+    );
+    let raw = std::process::Command::new("git")
+        .args(["cat-file", "tree", "main^{tree}"])
+        .current_dir(&repository.bare)
+        .output()
+        .unwrap()
+        .stdout;
+    let names: Vec<&[u8]> = [&b"100644 a.b\0"[..], b"040000 a\0", b"100644 z\0"].to_vec();
+    let mut at = 0;
+    for name in names {
+        assert_eq!(&raw[at..][..name.len()], name);
+        at += name.len() + 20;
+    }
+
+    let hidden = raw_tree(&repository, &[("160000", "lib", &before)]);
+    raw_commit(
+        &repository,
+        &[("040000", "a", &hidden), ("100644", "z", &file)],
+    );
+    let refused = fetch(&session, &place("some.git", "z"), None, Limits::default())
+        .await
+        .err();
+    assert_eq!(refused, Some(Fail::Submodule("a/lib".into())));
+}
+
+#[tokio::test]
+async fn fetches_anew_where_what_is_new_is_more_than_all_there_is() {
+    let server = Server::new();
+    let repository = some(&server);
+    let session = server.session().await;
+    let limits = Limits {
+        file: 1_000,
+        all: 100_000,
+    };
+    let at = place("some.git", FILE);
+    let held = fetch(&session, &at, None, limits).await.unwrap();
+    // A large file that came and went again: only what goes from commit to commit has it.
+    repository.commit(&[("large.bin", &noise(10, 200_000))]);
+    std::fs::remove_file(repository.work.join("large.bin")).unwrap();
+    let now = repository.commit(&[(FILE, b"{\"a\":9}\n")]);
+    assert!(fetch(&session, &at, None, limits).await.is_ok());
+    let held = fetch(&session, &at, Some(held), limits).await.unwrap();
+    assert_eq!(
+        (held.commit(), held.file()),
+        (Some(id(&now)), Some(&b"{\"a\":9}\n"[..]))
+    );
+}
+
+#[tokio::test]
+async fn goes_on_when_the_keys_are_exchanged_again() {
+    let mut server = Server::new();
+    server.setup = |config| {
+        config.limits.rekey_write_limit = 200_000;
+        config.limits.rekey_read_limit = 200_000;
+    };
+    let repository = some(&server);
+    let (first, second) = (noise(11, 1_500_000), noise(12, 1_500_000));
+    repository.commit(&[(FILE, &first)]);
+    let session = server.session().await;
+    let mut held = get(&session, &place("some.git", FILE)).await;
+    assert!(held.file() == Some(&first));
+    let commit = done(soon(put(&session, &mut held, &second)).await);
+    assert_eq!(repository.tip(), commit);
 }

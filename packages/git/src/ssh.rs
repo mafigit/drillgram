@@ -228,3 +228,6 @@ impl Running {
         self.at = 0;
     }
 }
+
+#[cfg(test)]
+mod tests;

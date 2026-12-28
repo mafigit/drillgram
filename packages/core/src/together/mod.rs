@@ -3,11 +3,13 @@
 //! hands in and what it does with the answer. A pure function of the two: no git, no network.
 //!
 //! [`facts`] is what a workspace says, of things known by the entry that made them; [`ids`] where an
-//! event names things by their ids; [`effect`] whether an entry does the same on both sides.
+//! event names things by their ids; [`places`] where a card goes whose place is taken by now;
+//! [`effect`] whether an entry does the same on both sides.
 
 mod effect;
 mod facts;
 mod ids;
+mod places;
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -19,10 +21,14 @@ use crate::event::NotApplied;
 use crate::events::apply_event;
 use crate::from_text::from_text;
 use crate::history::{AGENT, History, MAX_LOG};
-use crate::quick::{HashMap, HashSet, IndexSet};
+use crate::model::Point;
+use crate::quick::{HashMap, HashSet, IndexMap, IndexSet};
 use effect::{Change, Known, Overwriting, misfit_of};
-use facts::{Origins, Shot, canonical, key_of as thing_key, origins_after, text};
+use facts::{
+    Fact, Here, Origins, Shot, canonical, key_of as thing_key, origins_after, text, thing_of,
+};
 use ids::{is_known_change, is_known_comment, placed_by, renamed};
+use places::{Moved, Sides, landed, without_places};
 
 /// Why there is no log of both: the misfit, or what the core does not apply yet.
 enum Apart {
@@ -112,6 +118,7 @@ fn alone(entries: &[Value], write: (bool, bool)) -> Value {
         "entries": entries,
         "write": { "first": write.0, "second": write.1 },
         "overwritten": [],
+        "landed": [],
         "redoGone": [],
     });
     if write == (false, false) {
@@ -245,6 +252,8 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
 
     let mut added: Vec<Value> = Vec::new();
     let mut redo_gone: Vec<String> = Vec::new();
+    // The cards that went elsewhere, by view and box as their origins.
+    let mut elsewhere: IndexMap<(String, String), (&Value, Point)> = IndexMap::default();
     let mut run: Option<Run> = None;
     for entry in &second[shared..] {
         let key = key_of(entry);
@@ -282,6 +291,8 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
             continue;
         }
         let mut lost = Vec::new();
+        let mut moved: Vec<Moved> = Vec::new();
+        let own_after = own.shot();
         let mut now = entry.clone();
         if let Some(run) = &mut run {
             let place = match joint.place_of(run, &own.applied()) {
@@ -301,7 +312,12 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
         } else {
             let shot = joint.shot();
             now["event"] = if type_of(entry) == "change" {
-                renamed_change(&entry["event"], &before, &shot, &mut lost, "")
+                let from = From {
+                    before: &before,
+                    after: Some(&own_after),
+                    there: &shot,
+                };
+                renamed_change(&entry["event"], &from, &mut lost, &mut moved, "")
             } else {
                 renamed(&entry["event"], &before, &shot, &mut lost)
             };
@@ -321,12 +337,12 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
                 redo_gone.push(id.to_string());
             }
         }
-        let (own_after, joint_after) = (own.shot(), joint.shot());
+        let joint_after = joint.shot();
         theirs.wrote(&joint_before, &joint_after, text(entry, "id"));
         if moves {
             continue;
         }
-        let placed = if type_of(entry) == "change" {
+        let mut placed: HashSet<String> = if type_of(entry) == "change" {
             let boxes = placed_by(&entry["event"]).into_iter();
             boxes
                 .filter_map(|id| own_after.origins.get(&thing_key("object", id, "")).cloned())
@@ -334,6 +350,14 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
         } else {
             HashSet::default()
         };
+        for one in moved {
+            let origin = |kind: &str, id: &str| own_after.origins.get(&thing_key(kind, id, ""));
+            if let (Some(on), Some(of)) = (origin("view", &one.view), origin("object", &one.object))
+            {
+                placed.remove(of);
+                elsewhere.insert((on.clone(), of.clone()), (entry, one.wanted));
+            }
+        }
         let misfit = misfit_of(
             &Change {
                 before: &before,
@@ -359,6 +383,13 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
         over.ended(&own.applied())?;
     }
 
+    let (mine, now) = (own.shot(), joint.shot());
+    let landings = elsewhere.iter();
+    let landed: Vec<Value> = landings
+        .filter_map(|((view, object), (entry, wanted))| {
+            landing((view, object), entry, *wanted, &mine, &now)
+        })
+        .collect();
     let lacks = first.iter().any(|entry| !has_too.contains(&key_of(entry)));
     let writes = !added.is_empty();
     let mut entries = first.to_vec();
@@ -367,52 +398,135 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
         "fits": true,
         "entries": entries,
         "write": { "first": writes, "second": lacks },
-        "overwritten": theirs.told(&end, &joint.shot()),
+        "overwritten": theirs.told(&end, &now),
+        "landed": landed,
         "redoGone": redo_gone,
     });
     if !writes && !lacks {
-        together["same"] = json!(alike(&own.shot(), &joint.shot()));
+        together["same"] = json!(alike(&mine, &now));
     }
     Ok(together)
 }
 
+/// `landing`: what is to be told of a card that went elsewhere: nothing where its own side did not
+/// leave it at that place, or it is there after all.
+fn landing(
+    (view, object): (&str, &str),
+    entry: &Value,
+    wanted: Point,
+    own: &Shot,
+    joint: &Shot,
+) -> Option<Value> {
+    let at = |shot: &Shot| {
+        let on = shot.id_of("view", view)?.to_string();
+        let id = shot.id_of("object", object)?.to_string();
+        let place = *shot
+            .ws
+            .views
+            .iter()
+            .find(|v| v.id == on)?
+            .positions
+            .get(&id)?;
+        Some((place, on, id))
+    };
+    let ((mine, _, _), (now, on, id)) = (at(own)?, at(joint)?);
+    if mine != wanted || now == wanted {
+        return None;
+    }
+    let card = Fact {
+        about: Here {
+            kind: "object",
+            id,
+            within: String::new(),
+        },
+        field: String::new(),
+        value: String::new(),
+        raw: None,
+        view: Some(on),
+        names: Vec::new(),
+    };
+    let mut told = json!({ "thing": thing_of(&card, joint), "wanted": wanted, "place": now });
+    if let Some(id) = text(entry, "id") {
+        told["entry"] = json!(id);
+    }
+    Some(told)
+}
+
 /// `heldAlike`: whether a change or a comment both have says the same on both sides, each with the ids
-/// of its own workspace.
+/// and the places of its own workspace.
 fn held_alike(entry: &Value, before: &Shot, there: &Played) -> bool {
     let mut now = entry.clone();
     now["event"] = match type_of(entry) {
-        "change" => renamed_change(&entry["event"], before, &there.before, &mut Vec::new(), ""),
+        "change" => {
+            let from = From {
+                before,
+                after: None,
+                there: &there.before,
+            };
+            let event = &entry["event"];
+            let event = renamed_change(event, &from, &mut Vec::new(), &mut Vec::new(), "");
+            now["event"] = without_places(&event);
+            let mut held = there.entry.clone();
+            held["event"] = without_places(&held["event"]);
+            return same_entry(&now, &held);
+        }
         "comment" => renamed(&entry["event"], before, &there.before, &mut Vec::new()),
         _ => return false,
     };
     same_entry(&now, there.entry)
 }
 
-/// `renamedChange`: a change with its ids said as those of another workspace; of several in one, each
-/// may name what those before it made.
+/// The workspace a change was made in, the one after it where its places are to be free ones, and the
+/// one it comes to.
+struct From<'a> {
+    before: &'a Shot,
+    after: Option<&'a Shot>,
+    there: &'a Shot,
+}
+
+/// `renamedChange`: a change with its ids said as those of another workspace, and its places as the
+/// free ones there; of several in one, each may name what those before it made.
 fn renamed_change(
     event: &Value,
-    here: &Shot,
-    there: &Shot,
+    from: &From,
     lost: &mut Vec<String>,
+    moved: &mut Vec<Moved>,
     maker: &str,
 ) -> Value {
+    let From {
+        before,
+        after,
+        there,
+    } = *from;
     let several = (text(event, "type") == Some("changesApplied"))
         .then(|| event.get("events").and_then(Value::as_array))
         .flatten();
     let Some(events) = several else {
-        return renamed(event, here, there, lost);
+        let now = renamed(event, before, there, lost);
+        let Some(after) = after else { return now };
+        let sides = Sides {
+            own: &before.ws,
+            done: &after.ws,
+            there: &there.ws,
+        };
+        return landed(event, now, sides, moved);
     };
     let (mut own, mut other): (Option<Shot>, Option<Shot>) = (None, None);
     let mut all = Vec::with_capacity(events.len());
     for (i, one) in events.iter().enumerate() {
         let maker = format!("{maker}{i}.");
-        let mine = own.as_ref().unwrap_or(here);
+        let mine = own.as_ref().unwrap_or(before);
         let theirs = other.as_ref().unwrap_or(there);
-        let now = renamed_change(one, mine, theirs, lost, &maker);
-        let after = (changed(mine, one, &maker), changed(theirs, &now, &maker));
-        own = after.0.or(own);
-        other = after.1.or(other);
+        let done = changed(mine, one, &maker);
+        let from = From {
+            before: mine,
+            after: after.map(|_| done.as_ref().unwrap_or(mine)),
+            there: theirs,
+        };
+        let now = renamed_change(one, &from, lost, moved, &maker);
+        let then = changed(theirs, &now, &maker);
+        own = done.or(own);
+        other = then.or(other);
         all.push(now);
     }
     let mut event = event.clone();

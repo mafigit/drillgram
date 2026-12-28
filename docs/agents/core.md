@@ -1164,7 +1164,7 @@ refused. A fault mended in the reference is mended here in the same change.
 
 `src/together/` brings two logs of one workspace together that went apart, a server's and a git file's
 or a device's: `bringTogether` of the model (`diagram/bringTogether.ts`) in Rust, a file for each of the
-reference's (`facts.rs`, `ids.rs`, `effect.rs`). Through the boundary as `bring_together` (`{first, second,
+reference's (`facts.rs`, `ids.rs`, `places.rs`, `effect.rs`). Through the boundary as `bring_together` (`{first, second,
 synced?}`), in js/index.ts `core.bringTogether(first, second, synced)`; in the full build alone, for nothing
 in the web app asks it yet. What the caller hands in, what it does with the answer and why it never
 loops is said at the reference's function. The rule is all or nothing: the first side's log stays as it is,
@@ -1177,6 +1177,9 @@ not is named with its reason, its thing and both values, as data, and there stay
 - **A new field of a workspace** that holds an id is read in `facts.ts` and `facts.rs` as what it names
   (`refer`, `hold`); any other is a fact by itself. One forgotten is compared as text: then two sides that
   made the same id for two things do not fit, where they could.
+- **A new change that gives a card a place or a size**, and is refused where another card is, says so in
+  `placedBy` (`ids.ts`, `ids.rs`) and in `landed` and `withoutPlaces` (`places.ts`, `places.rs`): its card then
+  goes to the free place nearest, and the answer tells it. Else a place taken by now does not fit.
 - `js/__tests__/bringTogether.spec.ts` holds the core to the reference, answer for answer: two people drawn at
   random (`packages/model/src/diagram/testing/twoSides.ts`), what the model's own tests do shared out to
   two, start over, and logs over the 1,000 changes that are kept. The first thing that does not fit is the one

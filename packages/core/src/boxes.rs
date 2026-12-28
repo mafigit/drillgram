@@ -33,6 +33,9 @@ pub const STICKY_NOTE: Size = Size {
 };
 const COLUMNS: usize = 4;
 const NOTE_REACH: i32 = 20;
+/// How far a card looks whose place was taken while its side was apart (`together/`).
+#[cfg(feature = "full")]
+const CARD_REACH: i32 = 100;
 const MAX_ICONS: usize = 1;
 const MAX_ICON_NAME: usize = 80;
 const MAX_INSTANCES: usize = 20;
@@ -568,14 +571,42 @@ pub(crate) fn notes_on(view: &View, id: &str) -> Vec<String> {
         .collect()
 }
 
-/// The free place nearest to a wanted one, on a grid of `CARD_GAP` around it.
+/// `freePlaceNear`: the free place on a view nearest to a wanted one, for a card of a size; none
+/// anywhere near.
+#[cfg(feature = "full")]
+pub(crate) fn free_place_near(
+    ws: &Workspace,
+    view: &View,
+    id: &str,
+    wanted: Point,
+    size: Size,
+) -> Option<Point> {
+    if is_attached(view, id) {
+        return Some(wanted);
+    }
+    let nested = crate::nesting::nested_with(ws, view, id);
+    let mut except: Vec<&str> = vec![id];
+    except.extend(nested.iter().map(String::as_str));
+    nearest_free_of(view, wanted, size, &except, CARD_REACH)
+}
+
 fn nearest_free(view: &View, id: &str, wanted: Point) -> Option<Point> {
-    let size = card_size(view, id);
-    let fits = |at: Point| is_free_of(view, at, size, &[id]);
+    nearest_free_of(view, wanted, card_size(view, id), &[id], NOTE_REACH)
+}
+
+/// `nearestFree`: the free place nearest to a wanted one, on a grid of `CARD_GAP` around it.
+fn nearest_free_of(
+    view: &View,
+    wanted: Point,
+    size: Size,
+    except: &[&str],
+    reach: i32,
+) -> Option<Point> {
+    let fits = |at: Point| is_free_of(view, at, size, except);
     if fits(wanted) {
         return Some(wanted);
     }
-    for ring in 1..=NOTE_REACH {
+    for ring in 1..=reach {
         let mut around: Vec<Point> = Vec::new();
         for dy in -ring..=ring {
             for dx in -ring..=ring {

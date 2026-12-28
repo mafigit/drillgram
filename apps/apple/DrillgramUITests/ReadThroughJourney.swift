@@ -136,6 +136,36 @@ import XCTest
     XCTAssertTrue(colourWhole, "the colour's row was read whole")
   }
 
+  /// Home's words are dark enough to read, its rows' second lines too, in light and in dark (J132).
+  func testHomeIsReadableInLight() throws { try homeIsReadable(dark: false) }
+  func testHomeIsReadableInDark() throws { try homeIsReadable(dark: true) }
+
+  func homeIsReadable(dark: Bool) throws {
+    if dark { app.launchArguments += ["-DrillgramAppearance", "dark"] }
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    app.buttons["More"].tap()
+    let new = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", ["New workspace", "More"])).firstMatch
+    XCTAssertTrue(new.waitForExistence(timeout: Journey.patience))
+    if new.label == "More" { new.tap() }
+    app.collectionViews.buttons["New workspace"].tap()
+    let asked = app.alerts["New workspace"]
+    XCTAssertTrue(asked.textFields.firstMatch.waitForKeys())
+    asked.textFields.firstMatch.typeText("Harbour map")
+    asked.buttons["Create"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled())
+    app.buttons["More"].tap()
+    let home = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", ["Home", "More"])).firstMatch
+    XCTAssertTrue(home.waitForExistence(timeout: Journey.patience))
+    if home.label == "More" { home.tap() }
+    app.collectionViews.buttons["Home"].tap()
+    let recent = app.collectionViews["Recent"]
+    XCTAssertTrue(recent.buttons["Harbour map"].waitForExistence(timeout: Journey.patience))
+    keep(dark ? "home, dark" : "home, light")
+    let sheet = recent.frame
+    XCTAssertEqual(try audit(.contrast, of: { sheet.contains($0.frame) && $0.frame.width > 0 }), [])
+  }
+
   /// ⌘K on a keyboard opens the search, its field ready to type in.
   func testCommandKOpensTheSearch() {
     app.launchArguments += ["-DrillgramKeysReport"]

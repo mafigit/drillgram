@@ -160,6 +160,39 @@ import XCTest
     keep("pictures")
   }
 
+  /// A star, a copy and a delete from a row (J132 step 3, J165): the starred one is under
+  /// Favourites; the copy is said with "Open"; a delete asks first, goes from Recent at once, and
+  /// "Undo" on its note brings it back; not undone, it is gone for good when the note goes.
+  func testStarCopyAndDeleteFromARow() {
+    launch()
+    new("Tram network")
+    new("Harbour map")
+    more("Home")
+    let home = app.collectionViews["Recent"]
+    home.buttons["Star Tram network"].tap()
+    XCTAssertTrue(home.staticTexts["Favourites"].waitForExistence(timeout: Journey.patience))
+    XCTAssertEqual(home.buttons["Star Tram network"].value as? String, "1", "starred")
+    home.buttons["More for Tram network"].tap()
+    app.buttons["Duplicate"].tap()
+    XCTAssertTrue(app.staticTexts["Copied as \"Tram network (copy)\"."].waitForExistence(timeout: Journey.patience), "said")
+    XCTAssertEqual(app.buttons["note action"].label, "Open", "with Open")
+    let copy = home.buttons["Tram network (copy)"]
+    XCTAssertTrue(copy.waitForExistence(timeout: Journey.patience), "beside it on Recent")
+    home.buttons["More for Tram network (copy)"].tap()
+    app.buttons["Delete"].tap()
+    let asked = app.alerts["Delete the workspace?"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience), "asked first")
+    asked.buttons["Delete workspace"].tap()
+    XCTAssertTrue(copy.waitForNonExistence(timeout: Journey.patience), "gone from Recent at once")
+    // The note's own button: the bar has an Undo of its own.
+    let undo = app.buttons["note action"]
+    XCTAssertTrue(app.staticTexts["Deleted \"Tram network (copy)\"."].waitForExistence(timeout: Journey.patience))
+    keep("deleted")
+    XCTAssertEqual(undo.label, "Undo")
+    undo.tap()
+    XCTAssertTrue(copy.waitForExistence(timeout: Journey.patience), "Undo brings it back")
+  }
+
   func new(_ typed: String) {
     more("New workspace")
     let asked = app.alerts["New workspace"]

@@ -1071,6 +1071,12 @@ export interface CoreSessions extends CanvasSessions {
    * icons where the core has not had them.
    */
   iconsOffered(handle: number, box: string, asked?: IconsAsked): IconsOffered | IconsWanted | null | { refused: string } | { unported: string }
+  /**
+   * What the key asks where an entry's meaning is written (J92; apps/web session/keyMenu.ts, `keyMenu`): what C4
+   * means by a kind, `about` by the ids `read_diagram` gives the key's entries, and what it `asks` for any other.
+   * The same for every view and workspace.
+   */
+  keyAsked(handle: number): { about: Record<string, string>; asks: string } | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
@@ -1578,6 +1584,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       shapesFound: (handle, query, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapesFound', query })),
       kindsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'kinds', box })),
       iconsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'icons', box })),
+      keyAsked: (handle) => answered(ask(core.session_editor, { handle, do: 'key' })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),

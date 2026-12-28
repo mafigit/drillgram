@@ -2,6 +2,7 @@
 // (`session_editor`, src/session/editor.rs, #105), against what the web's editor shows and does:
 // the notations "Notation" offers, the connections "Add step" offers, and what the panel of an
 // interaction and the form of a SysML view offer (apps/web session/menus.ts),
+// what the key asks where an entry's meaning is written (J92, session/keyMenu.ts),
 // the comments of the open diagram with their pins' places (session/commentsHere.ts), a person's
 // comment (useComments.ts through `applyComment`), and "Restore this version" (`restore`, J149).
 // On views of the corpus drawn by each case's own name, and by hand.
@@ -10,13 +11,18 @@ import { readFile } from 'node:fs/promises'
 import { VIEW_NOTATIONS, applyComment, applyEvent, emptyWorkspace, openView } from '@drillgram/model'
 import type { CommentEvent, CommentThread, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { keyList } from '../../../../apps/web/src/export/key'
+import { viewKey } from '../../../../apps/web/src/export/viewKey'
 import { cardUnder, commentsHere } from '../../../../apps/web/src/session/commentsHere'
+import { keyMenu, keyPlaceholder } from '../../../../apps/web/src/session/keyMenu'
 import { interactionMenu, notationMenu, stepOffers, sysmlViewMenu } from '../../../../apps/web/src/session/menus'
 import { canonical, firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
 import { among, drawnFor } from './byName'
 import { corpusCases, namesAlone } from './corpus'
+import { clientCounting } from './coreMeasure'
+import { measured } from './sessionWorld'
 
 let core: Core
 
@@ -233,6 +239,57 @@ function begun() {
   }
   return { handle, tool }
 }
+
+describe('what the key asks where a meaning is written (J92, #105)', () => {
+  /** The core's words for an entry, as a native app finds them. */
+  const askedFor = (menu: ReturnType<Core['sessions']['keyAsked']>, id: string) => ('about' in menu ? (menu.about[id] ?? menu.asks) : menu)
+
+  it('is the web’s placeholder for every entry of the keys of the corpus', () => {
+    const { handle } = begun()
+    const menu = core.sessions.keyAsked(handle)
+    core.sessions.free(handle)
+    expect(JSON.stringify(menu)).toBe(JSON.stringify(keyMenu()))
+    const counts = { kinds: 0, others: 0 }
+    const kinds = new Set<string>()
+    for (const { file, ws } of workspaces(0.2)) {
+      for (const { id: view } of ws.views) {
+        for (const entry of keyList(viewKey(ws, view))) {
+          const theirs = keyPlaceholder(entry)
+          if (askedFor(menu, entry.id) !== theirs) expect.fail(`${file}, view ${view}, ${entry.id}: ${JSON.stringify(askedFor(menu, entry.id))} ≠ ${theirs}`)
+          if (entry.sign.type === 'kind') kinds.add(entry.id)
+          counts[theirs === keyMenu().asks ? 'others' : 'kinds']++
+        }
+      }
+    }
+    if (process.env['MENU_COUNTS']) writeFileSync(`${process.env['MENU_COUNTS']}.key`, JSON.stringify({ ...counts, seen: kinds.size }))
+    expect(kinds.size).toBe(8)
+    // Half of the 4,664 entries of a kind and 2,691 others on 2026-12-29.
+    expect(counts.kinds).toBeGreaterThan(2300)
+    expect(counts.others).toBeGreaterThan(1300)
+  })
+
+  it('goes by the ids the key of the open view has, a shape of a kind is no kind', async () => {
+    const { handle, tool } = begun()
+    try {
+      tool('add_box', { name: 'Ada', kind: 'person' })
+      tool('add_box', { name: 'Shop', kind: 'softwareSystem' })
+      tool('add_box', { name: 'Archive', kind: 'softwareSystem', shape: 'cylinder' })
+      tool('add_box', { name: 'Anything' })
+      const read = await core.sessions.toolLater(handle, 'read_diagram', {}, { at: AT }, clientCounting(measured).measure, {})
+      if (!('answer' in read)) throw new Error(JSON.stringify(read))
+      const menu = core.sessions.keyAsked(handle)
+      const asked = Object.fromEntries((read.answer['key'] as { id: string }[]).map(({ id }) => [id, askedFor(menu, id)]))
+      expect(asked).toEqual({
+        'kind:box': 'What it means',
+        'kind:person': 'A user, actor or role',
+        'kind:softwareSystem': 'Something one team builds and owns; opens into its containers',
+        'shape:softwareSystem:cylinder': 'What it means',
+      })
+    } finally {
+      core.sessions.free(handle)
+    }
+  })
+})
 
 describe('comments of a person (J17, #105)', () => {
   it('starts, answers, resolves and opens threads as the web does, on a card, beside it and while locked', () => {

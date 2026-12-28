@@ -271,7 +271,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   its first change on, in its folder of workspaces (Home, J132: `Application Support/Workspaces`,
   a file `<id>.drillgram.json` each, made and listed by the core's folder server, `keep_ask` and
   its steps, `FolderServer`; the notes of how far each file was counted and when it was opened in
-  `Workspace notes` beside it, not in it, so that git or a sync tool keeps the diagrams alone), so
+  `Workspace notes` beside it, not in it, so that git or a sync tool keeps the diagrams alone; a
+  file the core does not read is no row, left as it is, and named with why on one card of Home,
+  once, until the words change or it reads: `FolderServer.unread`, `unreadSaid`,
+  `HomeNotes.nameUnread`, the web's `nameUnread`), so
   that it outlives iPadOS ending the app; a new one is kept there at once, as the web keeps it
   (J165); the one opened last opens again at the next launch, and the bar says "In this app only".
   What is to be written of a workspace belongs to its writing, not to the screen (`Kept`: its file,

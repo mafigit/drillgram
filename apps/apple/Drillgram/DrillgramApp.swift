@@ -4159,6 +4159,8 @@ struct HomeSheet: View {
       var rows: [Row]?
       var unread: String?
       var filesUnread: String?
+      /// The folder's files that are no workspace of the list, in words; none where it did not read.
+      var notShown: String?
       var listed: [FolderServer.Listed] = []
       var start: Examples.Start?
       var startUnread: String?
@@ -4177,6 +4179,7 @@ struct HomeSheet: View {
         // The one left a moment ago, its file perhaps still being made, listed too.
         await FolderServer.inThisApp.settled(for: nil)
         listed = try await FolderServer.inThisApp.workspaces()
+        read.notShown = FolderServer.unreadSaid(await FolderServer.inThisApp.unread)
         do { files = try await RecentFiles.inThisApp.listed() } catch {
           read.filesUnread = "The files on Recent could not be read: \(error.localizedDescription)"
         }
@@ -4209,6 +4212,7 @@ struct HomeSheet: View {
     }.value
     rows = read.rows
     unread = read.unread
+    if let notShown = read.notShown { notes.nameUnread(notShown) }
     filesUnread = read.filesUnread
     listed = read.listed
     start = read.start ?? start

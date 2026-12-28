@@ -29,6 +29,8 @@ import Observation
   public private(set) var hidden: Set<String> = []
   /// Each failure said, until it is closed.
   public private(set) var failures: [Failure] = []
+  /// What `nameUnread` said last, and its card.
+  private var named: (words: String, card: UUID?) = ("", nil)
 
   private let seconds: Duration
   private let sleep: Sleep
@@ -75,6 +77,17 @@ import Observation
   }
 
   public func fail(_ words: String) { failures.append(Failure(words: words)) }
+  /// The folder's files not shown, on one card, once (useWorkspaces.ts, `nameUnread`): said again
+  /// only when the words change, the card before closed; "" closes it.
+  public func nameUnread(_ words: String) {
+    guard words != named.words else { return }
+    if let id = named.card { close(id) }
+    named = (words, nil)
+    guard !words.isEmpty else { return }
+    let card = Failure(words: words)
+    failures.append(card)
+    named.card = card.id
+  }
   public func close(_ id: UUID) { failures.removeAll { $0.id == id } }
 
   /// A window active or not. Once none is, every note's count ends; once one is again, each starts

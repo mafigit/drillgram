@@ -36,8 +36,16 @@ public actor FolderServer {
     public let words: String
   }
 
+  /// A file of the folder that is not among its workspaces, and why (core.md, "Said, not guessed").
+  public struct Unread: Sendable, Equatable {
+    public let file: String
+    public let why: String
+  }
+
   public nonisolated let folder: URL
   public nonisolated let notes: URL
+  /// The files the list left out when it was read last, as the web's folder.ts keeps them.
+  public private(set) var unread: [Unread] = []
   private static let thread = CoreThread(name: "drillgram.workspaces")
   public nonisolated var unownedExecutor: UnownedSerialExecutor { Self.thread.asUnownedSerialExecutor() }
 
@@ -63,6 +71,13 @@ public actor FolderServer {
   public nonisolated func file(of id: String) -> URL { folder.appendingPathComponent("\(id).drillgram.json") }
 
   // MARK: Requests
+
+  /// The files not shown, in the web's words (useWorkspaces.ts, `nameUnread`); none: "".
+  public nonisolated static func unreadSaid(_ unread: [Unread]) -> String {
+    guard let first = unread.first else { return "" }
+    if unread.count == 1 { return "\"\(first.file)\" in the folder is not shown. \(first.why)" }
+    return "\(unread.count) files of the folder are not shown:\n" + unread.map { "• \($0.file): \($0.why)" }.joined(separator: "\n")
+  }
 
   public func workspaces() throws -> [Listed] {
     guard let all = try ok(request("GET", "/workspaces")) as? [[String: Any]] else { throw CoreError.refused("The folder's list is no list.") }
@@ -127,6 +142,9 @@ public actor FolderServer {
     if let body { asked["body"] = body }
     let last = try through(Core.ask("keep_ask", JSONSerialization.data(withJSONObject: asked)), act)
     guard let status = last["status"] as? Int else { throw CoreError(last) }
+    if method == "GET", path == "/workspaces" {
+      unread = (last["unread"] as? [[String: Any]] ?? []).map { Unread(file: $0["file"] as? String ?? "", why: $0["why"] as? String ?? "") }
+    }
     return (status, last["data"])
   }
 

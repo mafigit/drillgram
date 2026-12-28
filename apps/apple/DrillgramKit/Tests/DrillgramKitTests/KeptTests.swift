@@ -54,8 +54,8 @@ import Testing
     try Data().write(to: blocked)
     let broken = FolderServer(folder: blocked.appendingPathComponent("Workspaces"), notes: blocked.appendingPathComponent("Workspace notes"))
     let told = Told()
-    let kept = Kept(newIn: broken, named: "Harbour map", entries: [entry("a")]) { kept, _ in await told.add(kept.name) }
-    let other = Kept(newIn: server(), named: "Tram network", entries: []) { kept, _ in await told.add(kept.name) }
+    let kept = Kept(newIn: broken, named: "Harbour map", entries: [entry("a")]) { kept, _ in await told.add(await kept.name) }
+    let other = Kept(newIn: server(), named: "Tram network", entries: []) { kept, _ in await told.add(await kept.name) }
     await kept.take([entry("b")])
     await other.take([entry("t")])
     await kept.take([entry("c")])
@@ -87,6 +87,65 @@ import Testing
     try Keeper.file(named: "Harbour map", entries: [entry("a"), entry("b")]).write(to: whole)
     try await kept.leave(for: whole)
     #expect(try await server.workspaces().isEmpty, "its copy in the folder gone once its writes are done")
+  }
+}
+
+extension KeptTests {
+  @Test func aRenameWhileItsFileIsMadeMakesOneFileOfTheNewName() async throws {
+    let server = server()
+    let kept = Kept(newIn: server, named: "Untitled", entries: [])
+    await kept.take([entry("a")])
+    try await kept.rename(to: "Harbour map")
+    await kept.settled()
+    #expect(try await server.workspaces().map(\.name) == ["Harbour map"], "one file, its new name")
+  }
+
+  @Test func aRenameBeforeAnyFileKeepsTheNameForMakingIt() async throws {
+    let server = server()
+    let kept = Kept(newIn: server, named: "Example", entries: [entry("a")])
+    try await kept.rename(to: "Harbour map")
+    #expect(try await server.workspaces().isEmpty, "kept nowhere yet")
+    await kept.take([entry("b")])
+    await kept.settled()
+    #expect(try await server.workspaces().map(\.name) == ["Harbour map"])
+  }
+
+  /// Opened again at once, while the writes of the one left still go on: both changes kept.
+  @Test func comingStraightBackLosesNothing() async throws {
+    let server = server()
+    let id = try await server.create(named: "Harbour map").id
+    let place = server.file(of: id)
+    let left = Kept(keeper: Keeper(url: place, read: try Data(contentsOf: place)), named: "Harbour map", entries: [], id: id, folder: server)
+    await left.take([entry("b")])
+    // Opened again: first what is still being written of it.
+    await server.settled(for: id)
+    let again = Kept(keeper: Keeper(url: place, read: try Data(contentsOf: place)), named: "Harbour map", entries: [entry("b")], id: id, folder: server)
+    await again.take([entry("c")])
+    await again.settled()
+    #expect(await again.failure == nil, "not taken for changed elsewhere")
+    #expect(try ids(server, id) == ["b", "c"])
+  }
+
+  /// Home's list right after leaving one whose file is being made has it.
+  @Test func homeListsTheOneLeftWhileItsFileIsMade() async throws {
+    let server = server()
+    let kept = Kept(newIn: server, named: "Harbour map", entries: [])
+    await kept.take([entry("a")])
+    await server.settled(for: nil)
+    #expect(try await server.workspaces().map(\.name) == ["Harbour map"])
+  }
+
+  /// After a failure, a file saved of it says nothing of a copy in the folder where there is none.
+  @Test func leftAfterAFailureWithNoCopyInTheFolder() async throws {
+    let blocked = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try Data().write(to: blocked)
+    let kept = Kept(newIn: FolderServer(folder: blocked.appendingPathComponent("W"), notes: blocked.appendingPathComponent("N")), named: "Harbour map", entries: [])
+    await kept.take([entry("a")])
+    await kept.settled()
+    #expect(await kept.failure != nil)
+    let saved = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    try Keeper.file(named: "Harbour map", entries: [entry("a")]).write(to: saved)
+    try await kept.leave(for: saved)
   }
 }
 

@@ -2,7 +2,7 @@ import type { GitRow } from '../browserDatabase'
 import { FieldError, GitFailure, orOffline, whyOf } from './failure'
 import type { Why } from './failure'
 import { hostOf } from './hosts'
-import { Ended, placeOf, Taken } from './kept'
+import { Ended, placeOf } from './kept'
 import { fetched, sync } from './sync'
 import type { SyncDeps } from './sync'
 
@@ -25,8 +25,6 @@ export type Said =
   | { went: 'field'; field: FieldError['field']; message: string }
   /** It is not connected any more. */
   | { went: 'ended' }
-  /** Another workspace is kept in the file. */
-  | { went: 'taken' }
 
 export async function work(deps: SyncDeps, asked: Asked): Promise<Said> {
   try {
@@ -44,7 +42,6 @@ export async function work(deps: SyncDeps, asked: Asked): Promise<Said> {
     return { went: 'well', text }
   } catch (failure) {
     if (failure instanceof Ended) return { went: 'ended' }
-    if (failure instanceof Taken) return { went: 'taken' }
     if (failure instanceof FieldError) return { went: 'field', field: failure.field, message: failure.message }
     if (!(failure instanceof GitFailure)) console.error('A repository was not asked.', failure)
     return { went: 'wrong', why: whyOf(orOffline(failure instanceof GitFailure ? failure : new GitFailure('failed'), deps.online())) }

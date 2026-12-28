@@ -4,7 +4,7 @@ import { tellGit } from '../browserDatabase'
 import { fit, GitFailure, orOffline } from './failure'
 import { hostOf, LARGEST_FILE } from './hosts'
 import type { Host, Tip } from './hosts'
-import { begin, bring, done, Ended, failed, headOf, logOf, placeOf, Stale, stillOwn, syncedFile, Taken } from './kept'
+import { begin, bring, done, Ended, failed, headOf, logOf, placeOf, Stale, stillOwn, syncedFile } from './kept'
 import type { Job, OwnLog, Synced } from './kept'
 
 // One sync of a workspace and its file (J200): what the branch has, the log, the two brought together by the
@@ -47,7 +47,7 @@ export interface Failed {
 
 /**
  * Brings a workspace and its file together now, and notes how it went: nothing where it came through. Throws
- * `Ended` where there is nothing to sync any more, and `Taken`.
+ * `Ended` where there is nothing to sync any more.
  */
 export async function sync(deps: SyncDeps, workspace: string): Promise<Failed | undefined> {
   let run: string | undefined
@@ -57,7 +57,7 @@ export async function sync(deps: SyncDeps, workspace: string): Promise<Failed | 
     await done(deps.database, job, await together(deps, job), deps.now())
     return undefined
   } catch (failure) {
-    if (failure instanceof Ended || failure instanceof Taken) throw failure
+    if (failure instanceof Ended) throw failure
     if (!(failure instanceof GitFailure)) console.error('A workspace was not synced with its repository.', failure)
     const why = orOffline(failure instanceof GitFailure ? failure : new GitFailure(deps.signal.aborted ? 'tooLong' : 'failed'), deps.online())
     try {

@@ -17,8 +17,6 @@ export const COPIES = 64 * 2 ** 20
 
 /** The sync is not this one's any more: the workspace was disconnected or is gone, or another one took it up. Nothing was written. */
 export class Ended extends Error {}
-/** Another workspace of this browser is kept in the file. */
-export class Taken extends Error {}
 /** Somebody wrote to the workspace meanwhile. Nothing was written. */
 export class Stale extends Error {}
 
@@ -96,7 +94,7 @@ export const begin = (database: IDBDatabase, workspace: string): Promise<Job> =>
     if (token === undefined) throw new GitFailure('notLetIn', '', { stops: true })
     if (row.syncedAt === undefined) {
       const all = (await got(transaction.objectStore(GIT).getAll())) as GitRow[]
-      if (all.some((other) => other.workspace !== workspace && other.syncedAt !== undefined && samePlace(other, row))) throw new Taken()
+      if (all.some((other) => other.workspace !== workspace && other.syncedAt !== undefined && samePlace(other, row))) throw new GitFailure('taken')
     }
     const run = crypto.randomUUID()
     transaction.objectStore(GIT).put({ ...row, run } satisfies GitRow)

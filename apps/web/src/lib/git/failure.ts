@@ -18,6 +18,7 @@ const SENTENCES = {
   gone: 'The file is not in the repository any more. It is not written anew: bring it back there, or disconnect.',
   unreadable: 'The file in the repository cannot be read.',
   another: 'This file is another workspace.',
+  taken: 'Another workspace of this browser is kept in this file already.',
   apart: 'The file and this workspace went apart, and cannot be brought together.',
   refused: 'HOST did not take the change.',
   unsure: 'HOST did not say whether it took the change. It is looked up at the next try.',

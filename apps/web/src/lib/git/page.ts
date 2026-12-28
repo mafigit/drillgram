@@ -245,9 +245,8 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
     // The host asked to be left alone.
     if ((there.until ?? 0) > now()) return stands(workspace)
     let late: ReturnType<typeof setTimeout> | undefined
-    const said = await Promise.race([sync(workspace, 'asked'), new Promise<undefined>((resolve) => (late = setTimeout(() => resolve(undefined), ANSWERS_WITHIN)))])
+    await Promise.race([sync(workspace, 'asked'), new Promise<undefined>((resolve) => (late = setTimeout(() => resolve(undefined), ANSWERS_WITHIN)))])
     clearTimeout(late)
-    if (said?.went === 'taken') return says(409, 'Another workspace of this browser is kept in this file already.')
     return stands(workspace)
   }
 

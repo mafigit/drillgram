@@ -2,10 +2,10 @@ import XCTest
 
 /// A workspace from nothing (J58, J161): "New workspace" under "More" asks its name and opens an
 /// empty Overview to edit; "Rename workspace" changes the name. One in no file (a new one, the
-/// example) is kept in this app only, which the bar says from its first change on, and the app asks
-/// before another workspace takes its place. "Save to Files" keeps it in a file from then on. Where
-/// to save comes by its path (`DRILLGRAM_SAVE_FILE`), as the picker would answer: Files' picker is
-/// not driven here.
+/// example) is kept in this app from its first change on, which the bar says, in the app's folder of
+/// workspaces: another workspace taking its place asks nothing, the one left is on Home. "Save to
+/// Files" keeps it in a file from then on. Where to save comes by its path (`DRILLGRAM_SAVE_FILE`),
+/// as the picker would answer: Files' picker is not driven here.
 @MainActor final class WorkspaceJourney: XCTestCase {
   let app = XCUIApplication.journey()
 
@@ -85,7 +85,7 @@ import XCTest
     XCTAssertTrue(workspace.waitForLabel("Harbour map"))
   }
 
-  func testItsFirstChangeSaysWhereItIsKeptAndAnotherWorkspaceAsksFirst() {
+  func testItsFirstChangeSaysWhereItIsKeptAndAnotherWorkspaceLeavesItOnHome() {
     launch()
     new("Bookshop")
     XCTAssertTrue(app.buttons["Add"].waitForEnabled())
@@ -93,31 +93,22 @@ import XCTest
     XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience), "the bar says it is kept in this app only")
     XCTAssertEqual(kept.label, "In this app only")
     keep("kept in this app only")
-    more("New workspace")
-    let asked = app.alerts["Save the changes to \u{201C}Bookshop\u{201D}?"]
-    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience), "asked before another takes its place")
-    XCTAssertTrue(asked.buttons["Save to Files"].exists)
-    asked.buttons["Cancel"].tap()
-    XCTAssertTrue(card("Box").exists, "it stays")
-    XCTAssertEqual(workspace.label, "Bookshop")
-    more("New workspace")
-    asked.buttons["Don\u{2019}t Save"].tap()
-    name("New workspace", button: "Create", "Second")
-    XCTAssertTrue(workspace.waitForLabel("Second"))
+    new("Second")
     XCTAssertFalse(card("Box").exists)
-    XCTAssertFalse(kept.exists)
+    XCTAssertFalse(kept.exists, "the new one is in no file and has no change yet")
+    more("Home")
+    XCTAssertTrue(app.collectionViews["Recent"].buttons["Bookshop"].waitForExistence(timeout: Journey.patience), "the one left is on Home")
   }
 
-  func testTheExampleChangedAsksToo() {
+  func testTheExampleChangedIsKeptOnHomeToo() {
     launch()
     app.buttons["Edit"].tap()
     XCTAssertTrue(app.buttons["Add"].waitForEnabled())
     addBox()
     XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience))
-    more("New workspace")
-    XCTAssertTrue(app.alerts["Save the changes to \u{201C}Example\u{201D}?"].waitForExistence(timeout: Journey.patience))
-    app.alerts.buttons["Cancel"].tap()
-    XCTAssertTrue(card("Customer").exists)
+    new("Second")
+    more("Home")
+    XCTAssertTrue(app.collectionViews["Recent"].buttons["Example"].waitForExistence(timeout: Journey.patience), "kept, on Home")
   }
 
   func testSavedToFilesItsChangesAreKeptThere() throws {
@@ -175,14 +166,11 @@ import XCTest
     XCTAssertTrue(kept.exists, "still said")
     XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "open for editing, as it was left")
     keep("kept after the end")
-    more("New workspace")
-    app.alerts["Save the changes to \u{201C}Bookshop\u{201D}?"].buttons["Don\u{2019}t Save"].tap()
-    name("New workspace", button: "Create", "Second")
-    XCTAssertTrue(workspace.waitForLabel("Second"))
+    new("Second")
     app.terminate()
     app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience), "nothing kept: the example")
-    XCTAssertFalse(kept.exists)
+    XCTAssertTrue(workspace.waitForLabel("Bookshop"), "the one worked on last: Second has no change, so is kept nowhere")
+    XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience))
   }
 
   /// What the app kept that does not open (`DRILLGRAM_KEPT_FILE` puts it there before launch) is put

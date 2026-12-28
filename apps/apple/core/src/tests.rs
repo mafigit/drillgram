@@ -17,7 +17,7 @@ fn apply_loads_an_example_as_the_web_does() {
 
 #[test]
 fn every_function_of_the_web_is_there() {
-    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step", "kind_details", "deletion_impact", "impact_text", "session_event", "session_editor", "picture_keep", "picture_pieces", "picture_hit", "picture_held", "picture_free", "picture_kept", "import_rule", "example_rule"] {
+    for name in ["apply", "roundtrip", "replay", "parse_history", "ported", "history_open", "history_adopt", "history_fork", "history_free", "history_do", "history_view", "history_kept", "drill_down", "breadcrumb", "read_workspace_file", "scene_of_view", "lines_of_view", "box_shape", "text_layout", "text_roles", "display_list", "plain_lines", "session_open", "session_set", "session_state", "session_shown", "session_look", "session_tool", "session_tools", "session_kept", "session_free", "canvas_rule", "session_noted", "keep_rule", "tutorial_step", "kind_details", "deletion_impact", "impact_text", "session_event", "session_editor", "picture_keep", "picture_pieces", "picture_hit", "picture_held", "picture_free", "picture_kept", "import_rule", "example_rule", "keep_ask", "home_ask", "work_give", "work_free"] {
         let answer: Value = serde_json::from_str(&ask(name, "{}")).unwrap_or(Value::Null);
         assert!(answer.is_object() || answer.is_array(), "{name} answers JSON");
         assert_ne!(answer.get("error").and_then(Value::as_str), Some(&*format!("no function {name}")), "{name} is known");
@@ -334,4 +334,14 @@ fn example_rule_answers_as_the_core_does() {
     for asked in [r#"{"do":"catalogue"}"#, r#"{"do":"nothing"}"#] {
         assert_eq!(ask("example_rule", asked), drillgram_core::catalogue::rule_json(asked), "{asked}");
     }
+}
+
+#[test]
+fn a_folder_s_request_goes_step_by_step_on_this_thread() {
+    let first: Value = serde_json::from_str(&ask("keep_ask", r#"{"in":"folder","method":"GET","path":"/workspaces","id":"x"}"#)).unwrap();
+    assert_eq!(first["do"], "begin", "{first}");
+    let work = first["work"].clone();
+    let files: Value = serde_json::from_str(&ask("work_give", &json!({ "work": work, "given": { "now": 0 } }).to_string())).unwrap();
+    assert!(files.get("work").is_some(), "{files}");
+    assert_eq!(ask("work_free", &json!({ "work": work }).to_string()), "{}");
 }

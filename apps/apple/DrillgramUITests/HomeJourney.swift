@@ -1,0 +1,96 @@
+import XCTest
+
+/// Home (J132 steps 1–2 as far as the iPad has them): every workspace in no file is kept in the
+/// app's folder of workspaces, a file each, as the core's folder server keeps them; "Home" under
+/// More lists them under "Recent", the one opened last first, each with when it was opened in the
+/// core's words, and a row opens its workspace. Another workspace taking its place asks nothing:
+/// the one left is on Home. The app still opens at launch where it was left.
+@MainActor final class HomeJourney: XCTestCase {
+  let app = XCUIApplication.journey()
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+  }
+
+  func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
+  var workspace: XCUIElement { app.staticTexts["workspace"] }
+
+  func launch() {
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+  }
+
+  func testRecentListsTheWorkspacesKeptTheOneOpenedLastFirstAndOpensOne() {
+    launch()
+    new("Harbour map")
+    addBox()
+    new("Tram network")
+    addBox()
+    more("Home")
+    let recent = app.collectionViews["Recent"]
+    XCTAssertTrue(recent.waitForExistence(timeout: Journey.patience), "Home, its Recent")
+    let tram = recent.buttons["Tram network"], harbour = recent.buttons["Harbour map"]
+    XCTAssertTrue(tram.waitForExistence(timeout: Journey.patience) && harbour.exists, "both kept: \(recent.debugDescription)")
+    XCTAssertLessThan(tram.frame.minY, harbour.frame.minY, "the one opened last first")
+    XCTAssertEqual(harbour.value as? String, "Opened just now", "when, in the core's words")
+    keep("home")
+    harbour.tap()
+    XCTAssertTrue(workspace.waitForLabel("Harbour map"), "it opened")
+    XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience), "with what it holds")
+    more("Home")
+    XCTAssertTrue(recent.buttons["Harbour map"].waitForExistence(timeout: Journey.patience))
+    XCTAssertLessThan(recent.buttons["Harbour map"].frame.minY, recent.buttons["Tram network"].frame.minY, "now opened last")
+  }
+
+  /// What the app kept in its one place before Home (`DRILLGRAM_KEPT_FILE`) comes into the list at
+  /// launch, whole, and opens as before.
+  func testWhatWasKeptBeforeHomeIsListed() throws {
+    let planted = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    try Data(#"{"format":"drillgram-workspace","version":1,"name":"Bookshop","entries":[]}"#.utf8).write(to: planted)
+    app.launchEnvironment["DRILLGRAM_KEPT_FILE"] = planted.path
+    app.launch()
+    XCTAssertTrue(workspace.waitForLabel("Bookshop"), "opened as before")
+    more("Home")
+    XCTAssertTrue(app.collectionViews["Recent"].buttons["Bookshop"].waitForExistence(timeout: Journey.patience), "listed")
+  }
+
+  func new(_ typed: String) {
+    more("New workspace")
+    let asked = app.alerts["New workspace"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience), "asked its name, nothing else")
+    XCTAssertTrue(asked.textFields.firstMatch.waitForKeys())
+    asked.textFields.firstMatch.typeText(typed)
+    asked.buttons["Create"].tap()
+    XCTAssertTrue(workspace.waitForLabel(typed))
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "open for editing")
+  }
+
+  /// A box added and named: the workspace's first change, which keeps it.
+  func addBox() {
+    app.buttons["Add"].tap()
+    app.buttons["add: Box"].tap()
+    XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience))
+    let field = app.textFields["Name"]
+    XCTAssertTrue(field.waitForKeys())
+    field.typeText("\n")
+    XCTAssertTrue(app.staticTexts["kept"].waitForExistence(timeout: Journey.patience), "kept in this app")
+  }
+
+  func more(_ item: String) {
+    app.buttons["More"].tap()
+    let found = app.collectionViews.buttons.matching(NSPredicate(format: "label IN %@", [item, "More"])).firstMatch
+    XCTAssertTrue(found.waitForExistence(timeout: Journey.patience), "\(item) or More in the menu")
+    if found.label == "More" {
+      found.tap()
+      XCTAssertTrue(app.collectionViews.buttons[item].waitForExistence(timeout: Journey.patience), "\(item) under More")
+    }
+    app.collectionViews.buttons[item].tap()
+  }
+
+  func keep(_ name: String) {
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = name
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+}

@@ -166,16 +166,6 @@ import XCTest
     XCTAssertEqual(try audit(.contrast, of: { sheet.contains($0.frame) && $0.frame.width > 0 }), [])
   }
 
-  /// ⌘K on a keyboard opens the search, its field ready to type in.
-  func testCommandKOpensTheSearch() {
-    app.launchArguments += ["-DrillgramKeysReport"]
-    app.launch()
-    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
-    let opened = press("k", holding: .command, in: app) { app.textFields["Search"].waitForExistence(timeout: Journey.patience) }
-    if !opened { attachKeys(app, "⌘K, no search") }
-    XCTAssertTrue(opened, "⌘K opened the search")
-  }
-
   /// A workspace of 500 boxes opens, every box a card one can find, and the view pans.
   func testFiveHundredBoxesOpenAndPan() throws {
     let entries = (0..<500).map { i in

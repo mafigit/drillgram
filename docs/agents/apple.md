@@ -738,7 +738,7 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   one, a field ends its typing, or a panel over it goes (the search, a popover, a sheet; the app's
   `Canvas.keysBack`), never from a field being typed in, on the phone never from under a sheet.
   Before, after a field was left nothing held them until the next tap. MoveJourney holds that.
-- The journeys that press keys (ReadThroughJourney's ⌘K, MoveJourney) launch with
+- The journeys that press keys (MoveJourney) launch with
   `-DrillgramKeysReport` (a debug build alone reads it): an element, "keys report", says what holds
   the keys, whether the window is the key one, and which keys reached the canvas and how long after
   the launch (`KeysReport`, `CanvasView.pressesSeen`); a journey attaches it when a key did not come
@@ -761,8 +761,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   long after the launch), and a probe there (probe/keys, 2026-12-27: the bare app in 4 of its 5
   launches, read from the times, Drillgram in 1 of 2; the first launch of each job lost none, which
   nothing explains yet). So before each launch's first modified key the modifier is pressed and let
-  go alone (`typeKey(_:holding:)`, the launch marked by `JourneyApp`), once. This Mac never lost
-  one: GitHub's run is the proof.
+  go alone (`typeKey(_:holding:)`, the launch marked by `JourneyApp`), once. It was not enough:
+  the Apple run of 2d2e1eb0 lost both again. The test tool sends the key as an event of its own that
+  has no modifiers and is not merged with those held; with its modifier said too, held as before,
+  five keyboard tests failed here (iPadOS 27.2). So no journey presses ⌘K any more, nor ⇧→ after a name was
+  left (the owner, 2026-12-28): nothing but a person's hand checks that ⌘K opens the search. That ⇧→
+  moves the card two tests of MoveJourney still hold, and EditJourney ⌘Z: if GitHub loses the
+  modifier of one of those, it is this.
 - Every journey launches with `-DrillgramTouchesReport` (a debug build alone reads it): an element,
   "touches report", says each touch that reached a window, its phases (began, ended, CANCELLED)
   and when, the view it hit and the control round it, and the recognisers that fired on it

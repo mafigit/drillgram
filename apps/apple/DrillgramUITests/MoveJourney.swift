@@ -168,8 +168,9 @@ import XCTest
   }
 
   /// What held the keys lets them go, and the canvas takes them again: after the card's name is
-  /// typed and left with Return ⇧→ still moves it, and the canvas holds them once the search, a
-  /// popover and a sheet close. Nothing holding them, the canvas's own keys went nowhere.
+  /// typed and left with Return, and once the search, a popover and a sheet close. Nothing holding
+  /// them, the canvas's own keys went nowhere. That ⇧→ moves the card then is not pressed here:
+  /// GitHub's test tool loses the modifier (docs/agents/apple.md).
   func testTheCanvasTakesTheKeysAgainWhenWhatHeldThemLetsGo() throws {
     try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "on the iPhone the inspector's sheet holds the keys")
     XCTAssertTrue(canvasHoldsKeys(app), "opened")
@@ -184,10 +185,6 @@ import XCTest
     let back = canvasHoldsKeys(app)
     if !back { attachKeys(app, "the name left") }
     XCTAssertTrue(back, "the name left with Return: the canvas holds the keys")
-    let was = relative(ad)
-    let went = press(XCUIKeyboardKey.rightArrow.rawValue, holding: .shift, in: app) { moved(ad, from: was) }
-    if !went { attachKeys(app, "⇧→ after the name was left, the card stayed") }
-    XCTAssertTrue(went, "⇧→ after the name was left")
     app.buttons["Lock"].tap()
     app.buttons["Search"].tap()
     XCTAssertTrue(app.textFields["Search"].waitForKeys())

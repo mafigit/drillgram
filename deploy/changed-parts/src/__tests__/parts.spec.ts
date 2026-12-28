@@ -28,12 +28,17 @@ describe('what a change can turn red', () => {
     expect(planFor(['apps/web/src/lib/__tests__/coreLog.spec.ts'])).toEqual(unit)
     expect(planFor(['packages/model/src/__tests__/a.spec.ts'])).toEqual(unit)
     expect(planFor(['deploy/licences/src/cli.ts'])).toEqual(unit)
-    // The git client, which nothing calls yet: its own tests run while the image is built.
-    for (const file of ['packages/git/src/sync.rs', 'packages/git/Cargo.lock', 'packages/git/tests/sync.rs']) expect(planFor([file]), file).toEqual(unit)
     // The licence texts of the core's crates: for the Apple app, the web app has its own list.
     expect(planFor(['packages/core/crates.txt'])).toEqual(unit)
     // What can be told of the Apple apps without a Mac.
     for (const file of ['apps/apple/core/Cargo.lock', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Palette.swift', 'apps/apple/DrillgramKit/Sources/DrillgramKit/Theme.swift', 'apps/apple/DrillgramKit/Tests/DrillgramKitTests/PainterTests.swift']) expect(planFor([file]), file).toEqual(unit)
+  })
+
+  // Their own tests run while the image is built.
+  it('is the journey that keeps a workspace in a git repository for what the server does that with', () => {
+    const journey = 'j199-sync-with-git.spec.ts'
+    expect(readdirSync(join(root, 'apps/web/e2e'))).toContain(journey)
+    for (const file of ['packages/git/src/sync.rs', 'packages/git/Cargo.lock', 'packages/git/tests/sync.rs', 'packages/sync/src/lib.rs', 'packages/sync/Cargo.lock', 'packages/core/src/together/mod.rs']) expect(planFor([file]), file).toEqual({ unit: true, projects: [], specs: [journey] })
   })
 
   it('is Chromium too for the core that runs beside the model in the journeys, and draws and moves what is on the canvas', () => {

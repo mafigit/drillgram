@@ -1,0 +1,40 @@
+[package]
+name = "drillgram-sync"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "What the server needs to keep a workspace in a git repository, as one WebAssembly module: the rule that brings two logs together, the file they are kept in and the git client"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The tests that run the module bin/build made (tests/module.rs): it has to be there.
+module = []
+
+[dependencies]
+# The rule alone, and none of the core's own exports: they would be the module's too.
+drillgram-core = { path = "../core", default-features = false, features = ["together"] }
+# Its exports are the module's (its src/wasm.rs).
+drillgram-git = { path = "../git" }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+# Runs the module in the tests.
+wasmi = { version = "1", default-features = false, features = ["std"] }
+
+[[test]]
+name = "module"
+required-features = ["module"]
+
+# As in packages/git: a patch holds only for the manifest that is built.
+[patch.crates-io]
+russh-util = { path = "../git/russh-util" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

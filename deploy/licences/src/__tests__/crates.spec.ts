@@ -22,6 +22,20 @@ describe('the crates in a program', () => {
   it('are those its code needs when it runs, through others too: no macro, nothing for building or tests, not itself', () => {
     expect(linked(METADATA).map(({ name, version }) => `${name} ${version}`)).toEqual(['both 1.0.0', 'memchr 2.8.3', 'serde 1.0.0'])
   })
+
+  it('are none of our own, whose licence is the repository\'s, but what those link', () => {
+    const module: Metadata = {
+      packages: [crate('drillgram-sync', '0.1.0'), crate('drillgram-git', '0.1.0'), crate('russh', '0.67.1')],
+      resolve: {
+        root: 'drillgram-sync@0.1.0',
+        nodes: [
+          { id: 'drillgram-sync@0.1.0', deps: [uses('drillgram-git@0.1.0', null)] },
+          { id: 'drillgram-git@0.1.0', deps: [uses('russh@0.67.1', null)] },
+        ],
+      },
+    }
+    expect(linked(module).map(({ name }) => name)).toEqual(['russh'])
+  })
 })
 
 describe('the licence files to pass on', () => {

@@ -3721,6 +3721,38 @@ export class DiagramEditor {
     return field.inputValue()
   }
 
+  /** What "Sync with git…" in the File menu opens (J199). */
+  get gitDialog(): Locator {
+    return this.page.getByRole('dialog', { name: 'Sync with git' })
+  }
+
+  /** Opens "Sync with git…", unless it is open. */
+  async openGit(): Promise<Locator> {
+    if (!(await this.gitDialog.isVisible())) await this.fileMenu(['Sync with git'])
+    await expect(this.gitDialog).toBeVisible()
+    return this.gitDialog
+  }
+
+  /** The first step of "Sync with git…": says which repository, branch and file, and goes on to the key. */
+  async nameRepository(address: string, file?: string): Promise<void> {
+    const dialog = await this.openGit()
+    await dialog.getByRole('textbox', { name: 'Repository' }).fill(address)
+    if (file !== undefined) await dialog.getByRole('textbox', { name: 'File' }).fill(file)
+    await dialog.getByRole('button', { name: 'Next' }).click()
+  }
+
+  /** "Sync now", to its end. */
+  async syncNow(): Promise<void> {
+    const button = (await this.openGit()).getByRole('button', { name: 'Sync now' })
+    await button.click()
+    await expect(button).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 })
+  }
+
+  /** The cards that say what was left out or written over as a git file was brought in (J199). */
+  get broughtNotices(): Locator {
+    return this.page.getByRole('status').filter({ hasText: /left out|written over/ })
+  }
+
   /** The toolbar at the foot of the canvas. */
   get toolbar(): Locator {
     return this.page.getByRole('toolbar', { name: 'Diagram tools' })

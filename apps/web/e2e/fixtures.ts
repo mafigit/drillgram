@@ -1,6 +1,8 @@
 import { test as base, expect } from '@playwright/test'
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { DiagramEditor } from './pages/editor.ts'
+import { gitServer } from './support/gitServer.ts'
+import type { GitServer } from './support/gitServer.ts'
 
 /** The admin the server of the tests starts with (e2e/serve). */
 export const ADMIN = { email: 'admin@example.org', password: 'the admin of the tests' }
@@ -115,6 +117,8 @@ type Fixtures = Options & {
    * Without a server nobody signs in: it is a browser that never ran the app.
    */
   browserOf: (account: Account) => Promise<Browser>
+  /** A git host of this test alone, on this machine, with one empty repository (J199). */
+  gitHost: GitServer
   /** Console errors and uncaught page errors seen during the test. */
   consoleErrors: string[]
   /** Page object for the diagram editor. */
@@ -235,6 +239,12 @@ export const test = base.extend<Fixtures>({
       return { page, editor: new DiagramEditor(page), context }
     })
     for (const context of opened) await context.close()
+  },
+
+  gitHost: async ({}, use) => {
+    const host = await gitServer()
+    await use(host)
+    await host.close()
   },
 
   consoleErrors: async ({ page }, use) => {

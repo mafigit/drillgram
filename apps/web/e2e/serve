@@ -28,5 +28,9 @@ export DRILLGRAM_ADMIN_EMAIL=admin@example.org DRILLGRAM_ADMIN_PASSWORD='the adm
 export DRILLGRAM_STUN_URL=none
 # A proxy in front that signs people in (J57): the browser of a test sends its header itself.
 export DRILLGRAM_AUTH_PROXY_ENABLED=true DRILLGRAM_AUTH_PROXY_TRUSTED='127.0.0.1/32 ::1/128'
+# Workspaces kept in a git repository (J199): a secret for this run, and the git servers of the tests, which
+# are on this machine.
+DRILLGRAM_GIT_SECRET=$(head -c 32 /dev/urandom | base64 -w 0)
+export DRILLGRAM_GIT_SECRET DRILLGRAM_GIT_PRIVATE_ADDRESSES='127.0.0.1/32'
 # with-postgres says where its database is in DRILLGRAM_TEST_DATABASE_URL.
 exec ../../bin/with-postgres sh -c 'DRILLGRAM_DATABASE_URL=$DRILLGRAM_TEST_DATABASE_URL exec "$0"' "$server"

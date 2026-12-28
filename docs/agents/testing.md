@@ -39,6 +39,10 @@ Every change is test-driven. No production code without a failing test that dema
   `test.use({ signedIn: false })` starts signed out; `newAccount()` makes one more user;
   `browserOf(account)` opens one more browser, signed in: another device, or another person.
   Anything a test makes that other tests could see (a user's address) is one of a kind.
+- A git host is the fixture `gitHost` (`e2e/support/gitServer.ts`, J199): OpenSSH's server on a port of its
+  own of 127.0.0.1, with git and one empty repository behind it, all in a folder of the test's own. Its keys
+  are made for the test. `letIn` lets a key in, `clone` is somebody who works with git alone, `changeKey` is a
+  host that shows another key. It needs `sshd` and `git`: the check's image has both.
 - A first visit starts the tour (J63) over the empty workspace. The browser of a test has
   seen it (the fixtures note that in its storage before the app starts);
   `test.use({ tour: true })` is a browser that has not. Below 1024 px the key starts folded

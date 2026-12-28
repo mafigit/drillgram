@@ -83,6 +83,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends postgresql-comm
   && apt-get install -y --no-install-recommends postgresql-17 \
   && rm -rf /var/lib/apt/lists/*
 
+# The git host of J199 (apps/web/e2e/support/gitServer.ts): OpenSSH's server, which needs its folder in
+# /run where root starts it, and git. Each test starts one of its own, with keys made for it: the keys the
+# package makes for the machine go, so that no image has one.
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-server \
+  && mkdir -p /run/sshd && rm -f /etc/ssh/ssh_host_* && rm -rf /var/lib/apt/lists/*
+
 # The engine and the core are built: their bin/build only checks that they are there.
 ENV CI=1 TIDY_LAYOUT_PREBUILT=1 DRILLGRAM_CORE_PREBUILT=1
 WORKDIR /src

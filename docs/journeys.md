@@ -6878,3 +6878,29 @@ opens into a diagram is drawn as a stack of sheets, and the key says so. Nothing
 ways to run Drillgram are tabs beside the context, a deployment view each; in a node stands the container
 itself, which opens into its components from there too. 4. Each opens the diagram it shows: the same title and
 the same boxes.
+
+## J199 A workspace kept in a git repository
+
+Test: `apps/web/e2e/j199-sync-with-git.spec.ts`, with a server only. The git host is OpenSSH's server and
+git on the same machine, one for each test (`apps/web/e2e/support/gitServer.ts`).
+
+1. Draw two boxes. Open "Sync with git…" in the File menu, give the repository's SSH address and press "Next".
+   Press "Connect" before the key is let in, then let it in and press again. Add a box and press "Sync now", twice.
+2. Somebody without an account commits a new box to the file and pushes. Press "Sync now".
+3. The same person renames a box in the file, while it is deleted in the app. Press "Sync now". Load the page
+   again, press "Open as a workspace" on the notice, go back and close the notice.
+4. The git host shows another key than the one accepted. Add a box and press "Sync now"; an editor of the
+   workspace opens "Sync with git…"; then the owner presses "Accept the new key", and "Disconnect".
+5. Give an address of the web (`https://…`), and one in a private network. Then connect a second workspace to the
+   file of the first.
+
+Expected: 1. The dialog shows the key to let in, which is the workspace's own, and the fingerprint the host
+shows, and says that the repository gets the comments with their authors' names. Nothing is sent before
+"Connect", and nothing where the key is not let in, which the dialog says. Then the whole log is the first
+commit, the new box the second, and a sync with nothing new makes none. 2. The box is there in the open page,
+and the history says "by git". 3. The box stays deleted. A notice says that one change was left out, which and
+why; it is there after the page was loaded again, too. The copy of the other side opens as a workspace of its
+own and has the new name. The closed notice stays closed, and the dialog still lists it. 4. Nothing is sent. The dialog shows both fingerprints;
+the editor reads that an owner has to accept the new one, and has no button. Accepted, the box is sent.
+Disconnected, the file stays in the repository. 5. Both are refused at the field, in words. The file of
+the first workspace is left as it is, and the dialog offers to open it as a workspace of its own.

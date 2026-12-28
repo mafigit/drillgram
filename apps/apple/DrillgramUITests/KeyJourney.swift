@@ -65,6 +65,20 @@ import XCTest
     XCTAssertFalse(app.staticTexts["A reader of the shop"].exists, "undone")
   }
 
+  /// An entry takes a press anywhere in its row of 44 points, not only on its words.
+  func testAnEntryTakesAPressAcrossItsWholeRow() {
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    app.buttons["Key"].tap()
+    let person = app.buttons.matching(NSPredicate(format: "label == 'What Person means'")).firstMatch
+    XCTAssertTrue(person.waitForExistence(timeout: Journey.patience))
+    XCTAssertGreaterThanOrEqual(person.frame.height, 44, "\(person.frame)")
+    // Near its top edge and its right end: above the words, beside nothing.
+    person.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.06)).tap()
+    XCTAssertTrue(app.alerts["Meaning of Person"].waitForExistence(timeout: Journey.patience), "the row took the press")
+  }
+
   func testTheKeyIsDrawnInTheDark() {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Key"].tap()

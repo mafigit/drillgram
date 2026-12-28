@@ -3828,13 +3828,9 @@ struct HomeSheet: View {
   @State private var catalogue: [String: Examples.Example] = [:]
   @State private var untitled = "Untitled"
   @State private var listed: [FolderServer.Listed] = []
-  /// The pictures of Recent's rows and of the examples' tiles, by row or example id, as they are drawn.
-  @State private var pictures: [String: Pictures.Drawn] = [:]
   @Environment(\.dismiss) private var dismiss
-  @Environment(\.displayScale) private var scale
-  @Environment(\.colorScheme) private var scheme
   /// The size of a picture on a row: no larger is drawn.
-  static let picture = CGSize(width: 96, height: 48)
+  nonisolated static let picture = CGSize(width: 96, height: 48)
 
   var body: some View {
     NavigationStack {
@@ -3858,7 +3854,7 @@ struct HomeSheet: View {
         ForEach(start.examples, id: \.id) { shown in
           if let example = catalogue[shown.id] {
             HStack {
-              pictured(shown.id)
+              ExamplePicture(example: example)
               tile(example.name, "\(example.brief) · \(shown.tag)") { open(.example(example)) }
             }
           }
@@ -3884,41 +3880,6 @@ struct HomeSheet: View {
     .accessibilityLabel(label)
     .accessibilityValue(hint)
     .accessibilityAddTraits(.isButton)
-  }
-
-  /// A row's picture where it is drawn; none where it is not (yet, or at all): nothing in the way.
-  @ViewBuilder private func pictured(_ id: String) -> some View {
-    if let drawn = pictures[id] {
-      Image(drawn.image, scale: scale, label: Text(drawn.says))
-        .frame(width: Self.picture.width, height: Self.picture.height)
-    }
-  }
-
-  /// The pictures, off the main thread: each row's workspace read from its file (a file of Files
-  /// with access to it started) and drawn by the store, which keeps a limited number; the examples'
-  /// from the catalogue. One that cannot be drawn is left out.
-  private func draw() async {
-    let rows = rows ?? [], examples = Array(catalogue.values), scale = scale, theme = Theme.canvas(dark: scheme == .dark), size = Self.picture
-    let drawn = await Task.detached { () -> [String: Pictures.Drawn] in
-      var drawn: [String: Pictures.Drawn] = [:]
-      for example in examples {
-        if let image = Examples.picture(of: example, size: size, scale: scale, theme: theme) {
-          drawn[example.id] = Pictures.Drawn(image: image, says: example.says.preview)
-        }
-      }
-      for row in rows where row.unable == nil {
-        let url = row.file ?? FolderServer.inThisApp.file(of: row.id)
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        // What it is of: the file as it is now, so that a changed one is drawn anew.
-        let stamp = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
-        drawn[row.id] = await Pictures.home.picture(key: "\(row.id)@\(stamp)", named: row.name, size: size, scale: scale, theme: theme) {
-          try Data(contentsOf: url)
-        }
-      }
-      return drawn
-    }.value
-    pictures = drawn
   }
 
   /// "All examples": every one, for this visit; what is shown stays where that fails, and it is said.
@@ -3947,7 +3908,7 @@ struct HomeSheet: View {
             }
           } else {
             HStack {
-              pictured(row.id)
+              RowPicture(id: row.id, name: row.name, url: row.file ?? FolderServer.inThisApp.file(of: row.id))
               Button { open(.row(row)) } label: {
                 VStack(alignment: .leading, spacing: 2) {
                   Text(row.name)
@@ -4043,7 +4004,6 @@ struct HomeSheet: View {
     } catch {
       startUnread = "The examples could not be read: \(Self.said(error))"
     }
-    await draw()
   }
 
   /// Off Recent: its bookmark goes, the file stays.
@@ -4056,6 +4016,68 @@ struct HomeSheet: View {
         unread = "It could not be taken off Recent: \(error.localizedDescription)"
       }
     }
+  }
+}
+
+/// The picture of a row of Recent (J160): asked for when the row appears, by its id and the colour
+/// scheme, shown as it is drawn, gone with the row (its task cancelled: nothing more read or drawn).
+/// A file not on the device gets none, and nothing is fetched for it; one that cannot be drawn
+/// leaves the row without one. The store (`Pictures.home`) keeps them, with its limit.
+struct RowPicture: View {
+  let id: String
+  let name: String
+  let url: URL
+  @State private var drawn: Pictures.Drawn?
+  @Environment(\.displayScale) private var scale
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    Group {
+      if let drawn {
+        Image(drawn.image, scale: scale, label: Text(drawn.says))
+          .frame(width: HomeSheet.picture.width, height: HomeSheet.picture.height)
+      }
+    }
+    .task(id: "\(id)|\(scheme)") {
+      drawn = await Self.picture(id: id, name: name, url: url, scale: scale, theme: Theme.canvas(dark: scheme == .dark))
+    }
+  }
+
+  /// Off the main thread: access to the file started (one of Files), its stamp the key, so that a
+  /// changed one is drawn anew.
+  nonisolated static func picture(id: String, name: String, url: URL, scale: CGFloat, theme: Theme) async -> Pictures.Drawn? {
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    guard !Task.isCancelled, Pictures.onDevice(url) else { return nil }
+    let stamp = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
+    return await Pictures.home.picture(key: "\(id)@\(stamp)", named: name, size: HomeSheet.picture, scale: scale, theme: theme) {
+      try Data(contentsOf: url)
+    }
+  }
+}
+
+/// The picture of an example's tile, from the catalogue's, drawn when the tile appears.
+struct ExamplePicture: View {
+  let example: Examples.Example
+  @State private var drawn: Pictures.Drawn?
+  @Environment(\.displayScale) private var scale
+  @Environment(\.colorScheme) private var scheme
+
+  var body: some View {
+    Group {
+      if let drawn {
+        Image(drawn.image, scale: scale, label: Text(drawn.says))
+          .frame(width: HomeSheet.picture.width, height: HomeSheet.picture.height)
+      }
+    }
+    .task(id: "\(example.id)|\(scheme)") {
+      drawn = await Self.picture(example, scale: scale, theme: Theme.canvas(dark: scheme == .dark))
+    }
+  }
+
+  nonisolated static func picture(_ example: Examples.Example, scale: CGFloat, theme: Theme) async -> Pictures.Drawn? {
+    guard !Task.isCancelled, let image = Examples.picture(of: example, size: HomeSheet.picture, scale: scale, theme: theme) else { return nil }
+    return Pictures.Drawn(image: image, says: example.says.preview)
   }
 }
 

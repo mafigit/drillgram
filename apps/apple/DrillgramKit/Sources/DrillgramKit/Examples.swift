@@ -81,14 +81,17 @@ public enum Examples {
   }
 
   /// The catalogue, built once and kept for as long as the app runs (it builds every example).
-  public static func kept() async throws -> [Group] { try await Kept.shared.groups() }
+  public static func kept() async throws -> [Group] { try await KeptCatalogue.shared.groups() }
 
-  private actor Kept {
-    static let shared = Kept()
+  /// A catalogue built once by `build` and kept.
+  public actor KeptCatalogue {
+    static let shared = KeptCatalogue { try Examples.catalogue() }
+    private let build: @Sendable () throws -> [Group]
     private var built: [Group]?
-    func groups() throws -> [Group] {
+    public init(build: @escaping @Sendable () throws -> [Group]) { self.build = build }
+    public func groups() throws -> [Group] {
       if let built { return built }
-      let groups = try Examples.catalogue()
+      let groups = try build()
       built = groups
       return groups
     }

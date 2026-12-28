@@ -45,4 +45,56 @@ import Testing
     _ = await pictures.picture(key: "c", named: "Shop", size: size, scale: 1, theme: .light, read: read)
     #expect(await pictures.kept.sorted() == ["a", "c"], "b, the least used, went")
   }
+
+  /// A slow file (not on the device yet, or very large) holds up no other picture: reading is done
+  /// outside the store, which only keeps them.
+  @Test func aSlowFileHoldsUpNoOther() async throws {
+    let pictures = Pictures(limit: 4)
+    let file = try file([example])
+    let order = Order()
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask {
+        _ = await pictures.picture(key: "slow", named: "Shop", size: size, scale: 1, theme: .light) {
+          Thread.sleep(forTimeInterval: 0.5)
+          return try Data(contentsOf: file)
+        }
+        await order.add("slow")
+      }
+      group.addTask {
+        try? await Task.sleep(for: .milliseconds(50))
+        _ = await pictures.picture(key: "quick", named: "Shop", size: size, scale: 1, theme: .light) { try Data(contentsOf: file) }
+        await order.add("quick")
+      }
+    }
+    #expect(await order.names == ["quick", "slow"])
+  }
+
+  /// Gone with its row: nothing read, nothing drawn.
+  @Test func aCancelledPictureReadsNothing() async throws {
+    let pictures = Pictures(limit: 4)
+    let read = Order()
+    let task = Task {
+      await pictures.picture(key: "a", named: "Shop", size: size, scale: 1, theme: .light) {
+        Task { await read.add("read") }
+        return Data()
+      }
+    }
+    task.cancel()
+    #expect(await task.value == nil)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(await read.names.isEmpty, "not read once cancelled")
+  }
+
+  /// A file whose content is not on the device gets no picture: Home fetches nothing for one.
+  @Test func noDownloadForAPicture() {
+    #expect(Pictures.onDevice(ubiquitous: nil, status: nil), "a file of the device")
+    #expect(Pictures.onDevice(ubiquitous: true, status: .current))
+    #expect(!Pictures.onDevice(ubiquitous: true, status: .notDownloaded))
+    #expect(!Pictures.onDevice(ubiquitous: true, status: .downloaded), "an older copy is no picture of it now")
+  }
+}
+
+actor Order {
+  var names: [String] = []
+  func add(_ name: String) { names.append(name) }
 }

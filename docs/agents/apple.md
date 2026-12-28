@@ -776,6 +776,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   For now it also says the Name field's life (made, set from which answer, keys taken, each text)
   and the keyboard's own events with its height: GitHub's "Billing" stops at "Bil" every time,
   and the next failure is to tell the app from the test tool. They go once that is answered.
+  A one-finger touch's end also names every recogniser it met when it began with its state then,
+  and the scroll view under it with its offset, zoom and pan's state (CanvasJourney:109 on GitHub's
+  iPad Pro, iPadOS 26.4.1: no pan began after three pinches; not seen here, where a near level
+  answered at the drag's start does not stop the pan either).
   An end says how often the touch moved: a drag that ends elsewhere after no move never reached the
   app as one (CanvasJourney's drag after the pinches: no pan began on GitHub, 27 moves and a pan
   here). "Hide sticky notes" on GitHub: the tap reached the UISwitch 3 s after its sheet came, its

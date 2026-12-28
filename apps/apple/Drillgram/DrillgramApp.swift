@@ -204,7 +204,7 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     seen.isEmpty ? "touches: none" : "touches: " + seen.suffix(80).joined(separator: "; ")
   }
 
-  private func note(_ phase: String, _ touches: Set<UITouch>) {
+  private func note(_ phase: String, _ touches: Set<UITouch>, alone: Bool = false) {
     for touch in touches {
       let at = touch.location(in: nil)
       var line = String(format: "%@ (%.0f, %.0f) at %.1f s", phase, at.x, at.y, Date().timeIntervalSince(KeysReport.launched))
@@ -217,6 +217,19 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
         while let one = control, !(one is UIControl) { control = one.superview }
         if let control { line += ", control \(type(of: control))" }
       }
+      // At a one-finger touch's end, every recogniser the touch met when it began with its state now, and the
+      // scroll view it went down in: its offset, zoom and pan (CanvasJourney:109 on GitHub's iPad
+      // Pro, 2026-12-28). Met when it began: at its end a touch has no view, and fewer recognisers.
+      let key = ObjectIdentifier(touch)
+      if phase == "began" {
+        let scroll = sequence(first: touch.view, next: { $0?.superview }).compactMap({ $0 as? UIScrollView }).first
+        met[key] = ((touch.gestureRecognizers ?? []).filter { $0 !== self }.map { Weak(it: $0) }, scroll.map { Weak(it: $0) })
+      } else if let (recognisers, scroll) = met.removeValue(forKey: key), alone {
+        line += "; met: " + recognisers.compactMap(\.it).map { "\(type(of: $0)) \(TouchWatch.said($0))" }.joined(separator: ", ")
+        if let scroll = scroll?.it {
+          line += String(format: "; scroll offset (%.0f, %.0f), zoom %.2f, pan %@", scroll.contentOffset.x, scroll.contentOffset.y, scroll.zoomScale, TouchWatch.said(scroll.panGestureRecognizer))
+        }
+      }
       TouchWatch.seen.append(line)
       // Which recognisers take it: each the touch meets says so when it fires (`fired`).
       for recogniser in touch.gestureRecognizers ?? [] where recogniser !== self && TouchWatch.followed.insert(ObjectIdentifier(recogniser)).inserted {
@@ -226,6 +239,23 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
   }
 
   private static var followed: Set<ObjectIdentifier> = []
+  /// What each touch met when it began: its recognisers and the scroll view under it.
+  private struct Weak<T: AnyObject> { weak var it: T? }
+  private var met: [ObjectIdentifier: ([Weak<UIGestureRecognizer>], Weak<UIScrollView>?)] = [:]
+
+  /// A recogniser's state, and "off" where it is not enabled.
+  static func said(_ recogniser: UIGestureRecognizer) -> String {
+    let state = switch recogniser.state {
+    case .possible: "possible"
+    case .began: "began"
+    case .changed: "changed"
+    case .ended: "ended"
+    case .cancelled: "cancelled"
+    case .failed: "failed"
+    @unknown default: "state \(recogniser.state.rawValue)"
+    }
+    return recogniser.isEnabled ? state : state + " off"
+  }
 
   @objc static func fired(_ recogniser: UIGestureRecognizer) {
     guard [.began, .ended].contains(recogniser.state) else { return }
@@ -240,11 +270,11 @@ final class TouchWatch: UIGestureRecognizer, UIGestureRecognizerDelegate {
     for touch in touches { moves[ObjectIdentifier(touch), default: 0] += 1 }
   }
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-    note("ended", touches)
+    note("ended", touches, alone: event.allTouches?.count == 1)
     if numberOfTouches == touches.count { state = .failed }
   }
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
-    note("CANCELLED", touches)
+    note("CANCELLED", touches, alone: event.allTouches?.count == 1)
     if numberOfTouches == touches.count { state = .failed }
   }
 

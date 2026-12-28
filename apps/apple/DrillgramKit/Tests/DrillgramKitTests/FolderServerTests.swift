@@ -117,4 +117,22 @@ import Testing
     _ = try await server.workspaces()
     #expect(await server.unread.isEmpty && FolderServer.unreadSaid([]) == "", "none named once they are gone")
   }
+
+  /// A file of a later version and a damaged one are named beside the list too, each with the
+  /// core's why, and left as they are.
+  @Test func aFileOfALaterVersionAndADamagedOneAreNamedToo() async throws {
+    let (server, folder, _) = try server()
+    _ = try await server.create(named: "Harbour map")
+    let later = Data(#"{"format":"drillgram-workspace","version":9,"name":"Later","entries":[]}"#.utf8)
+    let damaged = Data(#"{"format":"drillgram-workspace","version":1,"name":"#.utf8)
+    try later.write(to: folder.appendingPathComponent("later.drillgram.json"))
+    try damaged.write(to: folder.appendingPathComponent("damaged.drillgram.json"))
+    #expect(try await server.workspaces().map(\.name) == ["Harbour map"])
+    let unread = await server.unread
+    #expect(Set(unread.map(\.file)) == ["later.drillgram.json", "damaged.drillgram.json"], "\(unread)")
+    #expect(unread.allSatisfy { !$0.why.isEmpty }, "\(unread)")
+    #expect(FolderServer.unreadSaid(unread).hasPrefix("2 files of the folder are not shown:\n• "))
+    #expect(try Data(contentsOf: folder.appendingPathComponent("later.drillgram.json")) == later, "left as it is")
+    #expect(try Data(contentsOf: folder.appendingPathComponent("damaged.drillgram.json")) == damaged)
+  }
 }

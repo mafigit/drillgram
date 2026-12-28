@@ -35,10 +35,13 @@ describe('what a change can turn red', () => {
   })
 
   // Their own tests run while the image is built.
-  it('is the journey that keeps a workspace in a git repository for what the server does that with', () => {
-    const journey = 'j199-sync-with-git.spec.ts'
-    expect(readdirSync(join(root, 'apps/web/e2e'))).toContain(journey)
-    for (const file of ['packages/git/src/sync.rs', 'packages/git/Cargo.lock', 'packages/git/tests/sync.rs', 'packages/sync/src/lib.rs', 'packages/sync/Cargo.lock', 'packages/core/src/together/mod.rs']) expect(planFor([file]), file).toEqual({ unit: true, projects: [], specs: [journey] })
+  it('is the journey that keeps a workspace in a git repository for what the server does that with, and the one without a server too for the rule both have', () => {
+    const [journey, alone] = ['j199-sync-with-git.spec.ts', 'j200-sync-without-a-server.spec.ts']
+    expect(readdirSync(join(root, 'apps/web/e2e'))).toEqual(expect.arrayContaining([journey, alone]))
+    expect(planFor(['packages/core/src/together/mod.rs'])).toEqual({ unit: true, projects: [], specs: [journey, alone] })
+    // How a page asks it, which the core that opens workspaces has as well.
+    for (const file of ['packages/core/src/together_wasm.rs', 'packages/core/js/together.ts']) expect(planFor([file]), file).toEqual({ unit: true, projects: ['chromium'], specs: [alone] })
+    for (const file of ['packages/git/src/sync.rs', 'packages/git/Cargo.lock', 'packages/git/tests/sync.rs', 'packages/sync/src/lib.rs', 'packages/sync/Cargo.lock']) expect(planFor([file]), file).toEqual({ unit: true, projects: [], specs: [journey] })
   })
 
   it('is Chromium too for the core that runs beside the model in the journeys, and draws and moves what is on the canvas', () => {
@@ -105,13 +108,17 @@ describe('the parts of the core the journeys cannot see', () => {
   it('are used by no module of the rest but the session and the boundary', () => {
     const folders = UNCALLED.join('|')
     const uses = code('packages/core/src', /\.rs$/)
-      .filter((path) => !new RegExp(`src/(${folders}|session|wasm)/`).test(path) && !/src\/(wasm|lib)\.rs$/.test(path))
+      .filter((path) => !new RegExp(`src/(${folders}|session|wasm)/`).test(path) && !/src\/(wasm|lib|together_wasm)\.rs$/.test(path))
       .filter((path) => new RegExp(`\\b(crate|super)::(\\{[^}]*\\b)?(${folders})\\b`).test(read(path)))
     expect(uses).toEqual([])
   })
 
   it('are not called by the web app: it keeps logs in the core, reads others there, and on the canvas that paints its diagram has a picture and a session', () => {
-    const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core/.test(read(path)))
+    // The rule for two logs is asked in a build of its own, by the part that syncs with a repository (J200), and nothing else is there.
+    const together = code('apps/web/src', /\.(ts|vue)$/).filter((path) => /['"]@drillgram\/core\/together/.test(read(path)))
+    expect(together.sort()).toEqual(['apps/web/src/lib/git/sync.ts', 'apps/web/src/workers/gitSync.worker.ts'])
+    for (const path of together) expect(read(path), path).not.toMatch(/['"]@drillgram\/core(?!\/together)/)
+    const users = code('apps/web/src', /\.(ts|vue)$/).filter((path) => !together.includes(path) && /['"]@drillgram\/core/.test(read(path)))
     const canvas = ['CanvasThings.vue', 'cardsInHand.ts', 'coreView.ts', 'DisplayCanvas.vue', 'editorCanvas.ts', 'grip.ts', 'itemInHand.ts', 'lineInHand.ts', 'PaintedCanvas.vue', 'sizeInHand.ts', 'viewPicture.ts'].map((name) => `apps/web/src/components/canvas/${name}`)
     expect(users.sort()).toEqual([...canvas, 'apps/web/src/lib/canvasFile.ts', 'apps/web/src/lib/core.ts', 'apps/web/src/lib/coreCanvas.ts', 'apps/web/src/lib/coreFile.ts', 'apps/web/src/lib/modelBeside.ts', 'apps/web/src/lib/onCanvas.ts'].sort())
     // Those that start one of their own: for a landscape, and for what a browser kept from before the server.

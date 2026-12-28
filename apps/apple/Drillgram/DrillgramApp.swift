@@ -1344,7 +1344,8 @@ struct WorkspaceScreen: View {
         .accessibilityIdentifier("Key")
         .popover(isPresented: $keying) {
           if let session, let shown {
-            KeyPanel(session: session, draw: { try? await exportPicture(shown) }, asked: "\(shown.view)\u{0}\(shown.lens)") { failed = $0 }
+            KeyPanel(session: session, draw: { try? await exportPicture(shown) }, asked: "\(shown.view)\u{0}\(shown.lens)\u{0}\(shown.place.cursor)",
+                     mean: editing ? { entry, said in change("set_key_meaning", ["entry_id": entry.id, "meaning": said], words: true) } : nil) { failed = $0 }
           }
         }
     }
@@ -2808,11 +2809,17 @@ struct KeyPanel: View {
   let session: Session
   /// The view as the export draws it, which holds the key's signs; the live canvas has no key.
   let draw: () async -> Picture?
-  /// The view and the lens the key is of: read again when either changes.
+  /// The view, the lens and the place in the history the key is of: read again when one changes.
   let asked: String
+  /// Says what an entry means (J92, `set_key_meaning`; empty words take it off); none where the
+  /// workspace is looked at, not changed: the entries are no buttons then.
+  var mean: ((Session.KeyEntry, String) -> Void)? = nil
   let fail: (String) -> Void
   @State private var entries: [Session.KeyEntry]?
   @State private var picture: Picture?
+  /// The entry whose meaning is asked for, and what is typed (CanvasKey.vue's `start`).
+  @State private var meaning: Session.KeyEntry?
+  @State private var typed = ""
 
   var body: some View {
     NavigationStack {
@@ -2821,15 +2828,13 @@ struct KeyPanel: View {
           Text("This view has no key.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let entries {
           List(entries) { entry in
-            HStack(alignment: .center, spacing: 12) {
-              sign(of: entry.id).frame(width: signSize, height: signSize).accessibilityHidden(true)
-              VStack(alignment: .leading, spacing: 2) {
-                Text(entry.label)
-                if let meaning = entry.meaning { Text(meaning).font(.footnote).foregroundStyle(.secondary) }
-              }
+            if let mean {
+              editable(entry, mean: mean)
+            } else {
+              row(of: entry, pencil: false)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("key: \(entry.label)")
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("key: \(entry.label)")
           }
           .listStyle(.plain)
         } else {
@@ -2852,6 +2857,41 @@ struct KeyPanel: View {
         fail("The key could not be read: \(error)")
       }
     }
+  }
+
+  /// A press says what the entry means, as the web's key: its words with a pencil after them.
+  func editable(_ entry: Session.KeyEntry, mean: @escaping (Session.KeyEntry, String) -> Void) -> some View {
+    let asking = Binding(get: { meaning == entry }, set: { if !$0 { meaning = nil } })
+    return Button { typed = entry.meaning ?? ""; meaning = entry } label: { row(of: entry, pencil: true) }
+      .buttonStyle(.plain)
+      .accessibilityLabel("What \(entry.label) means")
+      .accessibilityValue(entry.meaning ?? "")
+      .accessibilityIdentifier("key: \(entry.label)")
+      .alert("Meaning of \(entry.label)", isPresented: asking) {
+        TextField("What it means", text: $typed)
+        Button("Cancel", role: .cancel) {}
+        Button("Keep") {
+          let said = typed.trimmingCharacters(in: .whitespaces)
+          if said != (entry.meaning ?? "") { mean(entry, said) }
+        }
+      }
+  }
+
+  /// An entry: its sign, its words and what the workspace says it means.
+  func row(of entry: Session.KeyEntry, pencil: Bool) -> some View {
+    HStack(alignment: .center, spacing: 12) {
+      sign(of: entry.id).frame(width: signSize, height: signSize).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 4) {
+          Text(entry.label)
+          if pencil { Image(systemName: "pencil").font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true) }
+        }
+        if let meaning = entry.meaning { Text(meaning).font(.footnote).foregroundStyle(.secondary) }
+      }
+      Spacer(minLength: 0)
+    }
+    .contentShape(Rectangle())
+    .frame(minHeight: 44)
   }
 
   /// The entry's sign painted in the canvas's theme, fitted into its square.

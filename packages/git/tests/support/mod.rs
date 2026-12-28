@@ -10,7 +10,7 @@ use russh::{Channel, ChannelId};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
 use tokio::sync::mpsc;
@@ -20,6 +20,7 @@ pub struct TestKey {
     key: SigningKey,
     pub asked: usize,
     pub signs: bool,
+    pub length: usize,
 }
 
 pub fn key(seed: u8) -> TestKey {
@@ -27,6 +28,7 @@ pub fn key(seed: u8) -> TestKey {
         key: SigningKey::from_bytes(&[seed; 32]),
         asked: 0,
         signs: true,
+        length: 64,
     }
 }
 
@@ -37,7 +39,7 @@ impl Key for TestKey {
     async fn sign(&mut self, data: Vec<u8>) -> Result<Vec<u8>, String> {
         self.asked += 1;
         match self.signs {
-            true => Ok(self.key.sign(&data).to_bytes().to_vec()),
+            true => Ok(self.key.sign(&data).to_bytes()[..self.length].to_vec()),
             false => Err("the key is locked".into()),
         }
     }
@@ -53,13 +55,23 @@ fn pair(seed: u8) -> PrivateKey {
 
 type Between = Box<dyn FnOnce() + Send>;
 
+/// Whether the server says how a push went.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Silent {
+    #[default]
+    No,
+    /// It ends the command without a word.
+    Command,
+    /// It ends the connection.
+    Connection,
+}
+
 /// What the server does besides git's own.
 #[derive(Default)]
 struct Odd {
     /// Runs once, when the client's part of a push arrives: after it was told where the branch is.
     between: Option<Between>,
-    /// Takes the push and goes without a word.
-    silent: bool,
+    silent: Silent,
     /// In place of git: these bytes, whatever is asked.
     says: Option<Vec<u8>>,
 }
@@ -146,7 +158,7 @@ impl Server {
         self.odd.lock().unwrap().between = Some(Box::new(does));
     }
 
-    pub fn go_silent(&self, silent: bool) {
+    pub fn go_silent(&self, silent: Silent) {
         self.odd.lock().unwrap().silent = silent;
     }
 
@@ -300,7 +312,8 @@ impl server::Handler for Connection {
         user: &str,
         key: server::VerifiedPublicKey<'_>,
     ) -> Result<Auth, Self::Error> {
-        let mine = PublicKey::from(pair(MINE).public_key().clone());
+        let mine = pair(MINE);
+        let mine: &PublicKey = mine.public_key();
         let same = key.public_key.key_data() == mine.key_data() && user == "git";
         Ok(if same { Auth::Accept } else { Auth::reject() })
     }
@@ -352,8 +365,12 @@ impl server::Handler for Connection {
             child.stderr.take().unwrap(),
         );
         let (odd, push) = (self.odd.clone(), command.starts_with("git-receive-pack"));
+        // Once anything came from the client, what git says is no longer where the branches are.
+        let answers = Arc::new(AtomicBool::new(false));
+        let asked = answers.clone();
         tokio::spawn(async move {
             while let Some(data) = from.recv().await {
+                asked.store(true, Ordering::SeqCst);
                 let between = if push {
                     odd.lock().unwrap().between.take()
                 } else {
@@ -370,21 +387,23 @@ impl server::Handler for Connection {
         let (odd, sent) = (self.odd.clone(), self.sent.clone());
         tokio::spawn(async move {
             let mut buffer = vec![0; 32 << 10];
-            let mut pushed = false;
             while let Ok(n @ 1..) = stdout.read(&mut buffer).await {
-                // The first of a push is where the branches are; the rest is the answer, which stays out.
-                if push && pushed && odd.lock().unwrap().silent {
+                let silent = odd.lock().unwrap().silent;
+                if push && answers.load(Ordering::SeqCst) && silent != Silent::No {
                     let _ = child.wait().await;
-                    let _ = handle
-                        .disconnect(
-                            russh::Disconnect::ByApplication,
-                            String::new(),
-                            String::new(),
-                        )
-                        .await;
+                    let _ = match silent {
+                        Silent::Connection => handle
+                            .disconnect(
+                                russh::Disconnect::ByApplication,
+                                String::new(),
+                                String::new(),
+                            )
+                            .await
+                            .is_ok(),
+                        _ => handle.close(channel).await.is_ok(),
+                    };
                     return;
                 }
-                pushed = true;
                 sent.fetch_add(n, Ordering::SeqCst);
                 if handle.data(channel, buffer[..n].to_vec()).await.is_err() {
                     return;

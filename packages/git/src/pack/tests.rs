@@ -156,6 +156,24 @@ fn reads_a_change_that_comes_before_its_base_or_whose_base_is_here() {
     ));
 }
 
+#[test]
+fn a_piece_of_no_length_is_one_of_65536_bytes() {
+    let base: Vec<u8> = (0..70_000).map(|n| (n / 256) as u8).collect();
+    let name = id_of(Kind::Blob, &base);
+    // From byte 3 on, with no length named.
+    let change = [number(70_000), number(65_536), vec![0x81, 3]].concat();
+    let entry = [
+        &[0x70 | change.len() as u8][..],
+        &name.0,
+        &deflated(&change),
+    ]
+    .concat();
+    let pack = summed([b"PACK\0\0\0\x02\0\0\0\x01", &entry[..]].concat());
+    let mut objects = Objects::from([(name, (Kind::Blob, base.clone()))]);
+    read(&pack, &mut objects, MUCH).unwrap();
+    assert!(objects.contains_key(&id_of(Kind::Blob, &base[3..][..65_536])));
+}
+
 fn deflated(data: &[u8]) -> Vec<u8> {
     let mut to = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::default());
     to.write_all(data).unwrap();
@@ -232,33 +250,88 @@ fn a_damaged_pack_is_refused_or_read_and_never_a_crash() {
     assert!(refused > 2_900, "{refused}");
 }
 
-#[test]
-fn a_changes_every_damage_is_refused_or_read_too() {
-    // Damage inside the packed data is mostly found while unpacking: here the change itself is damaged.
-    let base: Vec<u8> = (0..=255).collect();
-    let name = id_of(Kind::Blob, &base);
-    let mut numbers = Numbers(31);
-    let (mut read_well, mut refused) = (0, 0);
-    for _ in 0..20_000 {
-        let mut delta = vec![0x80, 0x02, numbers.below(128) as u8];
-        for _ in 0..numbers.below(12) {
-            delta.push(numbers.next() as u8);
+/// Bytes of a number, seven bits each.
+fn number(mut n: usize) -> Vec<u8> {
+    let mut bytes = vec![];
+    while n > 127 {
+        bytes.push(n as u8 | 128);
+        n >>= 7;
+    }
+    bytes.push(n as u8);
+    bytes
+}
+
+/// A change made at random and what it makes of the base.
+fn some_change(base: &[u8], numbers: &mut Numbers) -> (Vec<u8>, Vec<u8>) {
+    let (mut pieces, mut made) = (vec![], vec![]);
+    for _ in 0..1 + numbers.below(8) {
+        if numbers.below(2) == 0 {
+            let from = numbers.below(base.len());
+            let len = 1 + numbers.below((base.len() - from).min(0xffffff));
+            let bytes = [
+                from,
+                from >> 8,
+                from >> 16,
+                from >> 24,
+                len,
+                len >> 8,
+                len >> 16,
+            ]
+            .map(|byte| byte as u8);
+            // What is nothing is left out, or not.
+            let named: Vec<usize> = (0..7)
+                .filter(|at| bytes[*at] != 0 || numbers.below(4) == 0)
+                .collect();
+            pieces.push(named.iter().fold(128, |what, at| what | 1 << at));
+            pieces.extend(named.iter().map(|at| bytes[*at]));
+            made.extend(&base[from..][..len]);
+        } else {
+            let own: Vec<u8> = (0..1 + numbers.below(127))
+                .map(|_| numbers.next() as u8)
+                .collect();
+            pieces.push(own.len() as u8);
+            pieces.extend(&own);
+            made.extend(own);
         }
-        let mut entry = vec![0x70 | delta.len() as u8];
+    }
+    (
+        [number(base.len()), number(made.len()), pieces].concat(),
+        made,
+    )
+}
+
+#[test]
+fn a_change_makes_what_it_says_and_damaged_it_is_refused_or_read() {
+    let mut numbers = Numbers(31);
+    let base: Vec<u8> = (0..70_000).map(|_| numbers.next() as u8).collect();
+    let name = id_of(Kind::Blob, &base);
+    let objects = || Objects::from([(name, (Kind::Blob, base.clone()))]);
+    let pack = |change: &[u8]| {
+        let mut entry = vec![0xf0 | (change.len() & 15) as u8];
+        entry.extend(number(change.len() >> 4));
         entry.extend(name.0);
-        entry.extend(deflated(&delta));
-        let pack = summed([b"PACK\0\0\0\x02\0\0\0\x01", &entry[..]].concat());
-        match read(
-            &pack,
-            &mut Objects::from([(name, (Kind::Blob, base.clone()))]),
-            MUCH,
-        ) {
+        entry.extend(deflated(change));
+        summed([b"PACK\0\0\0\x02\0\0\0\x01", &entry[..]].concat())
+    };
+    let (mut read_well, mut refused) = (0, 0);
+    for _ in 0..1_000 {
+        let (mut change, made) = some_change(&base, &mut numbers);
+        let mut here = objects();
+        read(&pack(&change), &mut here, MUCH).unwrap();
+        assert!(here.get(&id_of(Kind::Blob, &made)) == Some(&(Kind::Blob, made)));
+
+        let at = numbers.below(change.len());
+        change[at] = numbers.next() as u8;
+        if numbers.below(4) == 0 {
+            change.truncate(at);
+        }
+        match read(&pack(&change), &mut objects(), MUCH) {
             Ok(()) => read_well += 1,
-            Err(Fail::Git(_)) => refused += 1,
+            Err(Fail::Git(_) | Fail::TooLarge { .. }) => refused += 1,
             Err(other) => panic!("{other:?}"),
         }
     }
-    assert!(read_well > 100 && refused > 10_000, "{read_well} {refused}");
+    assert!(read_well > 100 && refused > 100, "{read_well} {refused}");
 }
 
 #[test]

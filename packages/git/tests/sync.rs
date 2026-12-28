@@ -1,7 +1,7 @@
 //! Fetch and push against git itself.
 mod support;
 use drillgram_git::{Author, Change, Fail, Held, Limits, Place, Pushed, Session, fetch, push, tip};
-use support::{MINE, Numbers, Repository, Server, git, id, key};
+use support::{MINE, Numbers, Repository, Server, Silent, git, id, key};
 
 fn place(repository: &str, file: &str) -> Place {
     Place::new(repository, "main", file).unwrap()
@@ -235,12 +235,15 @@ async fn is_told_that_somebody_was_there_first_and_goes_on_top_of_them() {
     let session = server.session().await;
     let mut held = get(&session, &place("some.git", FILE)).await;
     let theirs = repository.commit(&[(FILE, b"{\"theirs\":1}\n")]);
+    let asked = server.commands().len();
     assert_eq!(
         put(&session, &mut held, b"{\"a\":2}\n").await,
         Ok(Pushed::MovedOn {
             now: Some(id(&theirs))
         })
     );
+    // It saw so before it sent anything.
+    assert_eq!(server.commands().len(), asked + 1);
     assert_eq!(repository.tip(), theirs);
 
     let mut held = fetch(
@@ -340,17 +343,29 @@ async fn says_that_it_does_not_know_when_the_answer_does_not_come() {
     let repository = some(&server);
     let session = server.session().await;
     let mut held = get(&session, &place("some.git", FILE)).await;
-    server.go_silent(true);
+    server.go_silent(Silent::Connection);
     let pushed = put(&session, &mut held, b"{\"a\":2}\n").await;
     let Err(Fail::Unsure { commit }) = pushed else {
         panic!("{pushed:?}")
     };
-    server.go_silent(false);
+    server.go_silent(Silent::No);
     assert_eq!(
         tip(&server.session().await, &place("some.git", FILE)).await,
         Ok(Some(commit))
     );
     assert_eq!(repository.tip(), commit.to_string());
+}
+
+#[tokio::test]
+async fn asks_where_the_branch_is_when_only_the_answer_is_lost() {
+    let server = Server::new();
+    let repository = some(&server);
+    let session = server.session().await;
+    let mut held = get(&session, &place("some.git", FILE)).await;
+    server.go_silent(Silent::Command);
+    let commit = done(put(&session, &mut held, b"{\"a\":2}\n").await);
+    assert_eq!(repository.tip(), commit);
+    assert_eq!(held.commit(), Some(id(&commit)));
 }
 
 #[tokio::test]
@@ -522,6 +537,13 @@ async fn says_who_is_not_let_in_and_who_did_not_sign() {
     assert_eq!(
         server.connect(&mut key(2), Some(&print)).await.err(),
         Some(Fail::NotLetIn)
+    );
+    let mut short = key(MINE);
+    short.length = 63;
+    let cut = Fail::Sign("a signature of 63 bytes".into());
+    assert_eq!(
+        server.connect(&mut short, Some(&print)).await.err(),
+        Some(cut)
     );
     let mut locked = key(MINE);
     locked.signs = false;
@@ -997,4 +1019,55 @@ async fn makes_the_trees_git_makes_of_the_same_files() {
         git(&repository.work, &["write-tree"])
     );
     repository.sound();
+}
+
+#[tokio::test]
+async fn takes_a_file_of_several_megabytes_both_ways() {
+    let server = Server::new();
+    let repository = some(&server);
+    let mut numbers = Numbers(77);
+    let mut large = || {
+        (0..5_000_000)
+            .map(|_| numbers.next() as u8)
+            .collect::<Vec<u8>>()
+    };
+    let (first, second) = (large(), large());
+    repository.commit(&[(FILE, &first)]);
+    let session = server.session().await;
+    let mut held = get(&session, &place("some.git", FILE)).await;
+    assert!(held.file() == Some(&first));
+    let commit = done(put(&session, &mut held, &second).await);
+    assert_eq!(repository.tip(), commit);
+    assert!(get(&session, &place("some.git", FILE)).await.file() == Some(&second));
+}
+
+#[tokio::test]
+async fn stops_taking_more_than_it_lets_in_while_it_comes() {
+    let server = Server::new();
+    let repository = some(&server);
+    let mut numbers = Numbers(78);
+    let large: Vec<u8> = (0..10_000_000).map(|_| numbers.next() as u8).collect();
+    repository.commit(&[("large.bin", &large)]);
+    let session = server.session().await;
+    let limits = Limits {
+        file: 1_000,
+        all: 100_000,
+    };
+    let refused = fetch(&session, &place("some.git", FILE), None, limits)
+        .await
+        .err();
+    let what = "the repository".to_string();
+    assert_eq!(
+        refused,
+        Some(Fail::TooLarge {
+            what,
+            limit: 100_000
+        })
+    );
+    assert!(server.sent() < 5_000_000);
+    // The connection is as good as before.
+    assert_eq!(
+        tip(&session, &place("some.git", FILE)).await,
+        Ok(Some(id(&repository.tip())))
+    );
 }

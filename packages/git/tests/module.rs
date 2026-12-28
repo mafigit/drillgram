@@ -2,7 +2,7 @@
 //! `cargo test --features module`. What fetch and push do is tests/sync.rs; here, that the module does it.
 mod support;
 use drillgram_git::Key;
-use support::{MINE, Server, TestKey, key};
+use support::{MINE, Server, Silent, TestKey, key};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use wasmi::{Caller, Engine, Extern, Instance, Linker, Module, Store};
@@ -344,7 +344,7 @@ async fn says_what_is_wrong_in_words_a_host_can_tell_apart() {
         host.fetch("empty.git", "b").await,
         ["fetched", "", "none", ""]
     );
-    server.go_silent(true);
+    server.go_silent(Silent::Connection);
     let unsure = host.push("first").await;
     assert_eq!(
         unsure,

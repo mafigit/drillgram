@@ -199,6 +199,7 @@ async function openOwnStore(workspaceId: string, onProblem: OnProblem): Promise<
     if (news.workspace !== workspaceId || !('brought' in news)) return
     void opened.log.pull()
     sharing?.moved(news.brought)
+    void loadNotices(workspaceId)
   })
   return storeOf(opened, sharing)
 }

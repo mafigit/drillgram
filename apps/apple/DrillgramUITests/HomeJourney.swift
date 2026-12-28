@@ -93,7 +93,8 @@ import XCTest
     XCTAssertTrue(workspace.waitForLabel("Bookshop"))
     new("Harbour map")
     more("Home")
-    let bookshop = app.collectionViews["Recent"].buttons["Bookshop"]
+    // The row, not the example's tile of the same name: a row says when it was opened.
+    let bookshop = app.collectionViews["Recent"].buttons.matching(NSPredicate(format: "label == 'Bookshop' AND value BEGINSWITH 'Opened'")).firstMatch
     XCTAssertTrue(bookshop.waitForExistence(timeout: Journey.patience), "the file's workspace, on Home")
     bookshop.tap()
     XCTAssertTrue(workspace.waitForLabel("Bookshop"), "opened from its file again")
@@ -136,9 +137,12 @@ import XCTest
     XCTAssertEqual(all.value as? String, "7 examples")
     XCTAssertLessThan(app.collectionViews["Recent"].buttons["Untitled"].frame.minY, all.frame.minY, "Recent first")
     keep("folded")
+    // Below the sheet's edge: tapped there, the tap would land outside the sheet and close it.
+    app.collectionViews["Recent"].swipeUp()
+    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: all)], timeout: Journey.patience), .completed, "in sight")
     all.tap()
-    let pipeline = app.collectionViews["Recent"].buttons["Analytics pipeline"]
-    XCTAssertTrue(pipeline.waitForExistence(timeout: Journey.patience), "all seven")
+    // Unfolded: "All examples" gone (the last of the seven is below, made as it comes into sight).
+    XCTAssertTrue(all.waitForNonExistence(timeout: Journey.patience), "all seven")
     app.collectionViews["Recent"].buttons["Three-tier web app"].tap()
     XCTAssertTrue(workspace.waitForLabel("Three-tier web app"))
     XCTAssertTrue(card("Application Load Balancer").waitForExistence(timeout: Journey.patience))
@@ -171,15 +175,20 @@ import XCTest
     let home = app.collectionViews["Recent"]
     home.buttons["Star Tram network"].tap()
     XCTAssertTrue(home.staticTexts["Favourites"].waitForExistence(timeout: Journey.patience))
-    XCTAssertEqual(home.buttons["Star Tram network"].value as? String, "1", "starred")
-    home.buttons["More for Tram network"].tap()
+    // Starred, it stands under Favourites and under Recent: its star and its menu are there twice.
+    let star = home.buttons.matching(identifier: "star.fill").matching(NSPredicate(format: "label == 'Star Tram network'"))
+    XCTAssertTrue(star.firstMatch.waitForExistence(timeout: Journey.patience), "starred")
+    XCTAssertEqual(star.count, 2, "under Favourites and under Recent")
+    XCTAssertEqual(star.firstMatch.value as? String, "1")
+    home.buttons.matching(NSPredicate(format: "label == 'More for Tram network'")).firstMatch.tap()
     app.buttons["Duplicate"].tap()
     XCTAssertTrue(app.staticTexts["Copied as \"Tram network (copy)\"."].waitForExistence(timeout: Journey.patience), "said")
     XCTAssertEqual(app.buttons["note action"].label, "Open", "with Open")
     let copy = home.buttons["Tram network (copy)"]
     XCTAssertTrue(copy.waitForExistence(timeout: Journey.patience), "beside it on Recent")
     home.buttons["More for Tram network (copy)"].tap()
-    app.buttons["Delete"].tap()
+    // The menu's, not the bar's Delete of a card.
+    app.collectionViews.buttons["Delete"].tap()
     let asked = app.alerts["Delete the workspace?"]
     XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience), "asked first")
     asked.buttons["Delete workspace"].tap()
@@ -193,7 +202,8 @@ import XCTest
     XCTAssertTrue(copy.waitForExistence(timeout: Journey.patience), "Undo brings it back")
     // Not undone: gone for good when its note goes, also once Home is opened again.
     home.buttons["More for Tram network (copy)"].tap()
-    app.buttons["Delete"].tap()
+    // The menu's, not the bar's Delete of a card.
+    app.collectionViews.buttons["Delete"].tap()
     app.alerts["Delete the workspace?"].buttons["Delete workspace"].tap()
     let note = app.staticTexts["Deleted \"Tram network (copy)\"."]
     XCTAssertTrue(note.waitForExistence(timeout: Journey.patience))

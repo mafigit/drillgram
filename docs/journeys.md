@@ -6911,8 +6911,8 @@ that it is looking, and shows the form once it is there, with the cursor in it.
 ## J200 A workspace kept on GitHub or GitLab without a server
 
 Test: `apps/web/e2e/j200-sync-without-a-server.spec.ts`, without a server only. The two hosts are stand-ins on the
-same machine, one for each test (`apps/web/e2e/support/gitHosts.ts`). Until "Sync with git…" is built there, the test
-asks the app what the dialog will ask, and the dialog's own test waits (`fixme`).
+same machine, one for each test (`apps/web/e2e/support/gitHosts.ts`). One test goes through "Sync with git…"; the others
+ask the app what the dialog asks.
 
 1. Draw two boxes. Give a repository's address (`https://github.com/…`, then the same with a GitLab), a branch, a file
    and a token the host does not know; then one it knows, and connect.
@@ -6925,9 +6925,13 @@ asks the app what the dialog will ask, and the dialog's own test waits (`fixme`)
 7. Have the workspace open in two tabs while somebody commits.
 8. Look for the token in all the browser keeps, in the exported workspace, in what an agent reads and in what a guest of
    a shared session gets.
+9. Do it all in "Sync with git…": connect with a wrong token, then with a right one. Have the host take it no more, press
+   "Sync now", close the dialog, open the File menu, and replace the token. Disconnect.
 
 Expected: 1. The unknown token is refused at its field, and nothing is sent. Nothing of git was loaded before. Then the whole log is the first
 commit, by "Drillgram". 2. The box is the next commit. 3. It is there in the open page. 4. The box stays deleted. A
-notice says that one change was left out, which and why, once, and has the workspace as it was. The new box goes
+card says that one change was left out, which and why, though nobody pressed anything, and has the workspace as it was. The new box goes
 out. 5. Nothing more is sent, the file stays, and the token is gone from the browser. 6. Nothing is lost, and the change is one commit.
 7. One tab asks the host, and both show the box. 8. It is in one store of the browser's database, and nowhere else.
+9. It is one step, which says beside the token which right it needs. The wrong token is refused at its field. The dialog says that the
+host does not take the token any more, and the File menu that it needs a new one; with that it syncs again.

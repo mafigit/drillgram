@@ -7,8 +7,8 @@ import type { Host } from './support/gitHosts.ts'
 
 // J200 A workspace kept in GitHub or GitLab without a server: docs/journeys.md#j200-a-workspace-kept-on-github-or-gitlab-without-a-server
 //
-// The hosts are stand-ins on this machine (support/gitHosts.ts). "Sync with git…" of the app without a server
-// is not built yet: what it will ask, these tests ask themselves, and its own test waits below.
+// The hosts are stand-ins on this machine (support/gitHosts.ts). The last test goes through "Sync with git…"; the
+// others ask the app what the dialog asks.
 
 const FILE = 'my-workspace.drillgram.json'
 const TOKEN = 'pat-of-this-journey'
@@ -206,27 +206,53 @@ test('J200 The token is in one place of the browser, and nowhere else', async ({
   expect(JSON.stringify(host.repository.commits().map(({ message, files }) => [message, ...files.values()]))).not.toContain(TOKEN)
 })
 
-// "Sync with git…" in the app without a server is built by itself (the dialog of J199, with a token for the key).
-test.fixme('J200 The dialog takes a token, connects, says what is wrong and disconnects', async ({ page, context, editor }) => {
+test('J200 The dialog takes a token, connects, says what is wrong, takes another token and disconnects', async ({ page, context, editor, consoleErrors }) => {
   const host = await gitHost(context, 'GitHub')
+  host.repository.tokens.clear()
   host.repository.tokens.set(TOKEN, 'write')
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.waitUntilSaved()
-  await editor.nameRepository(host.repository.address)
-  const dialog = editor.gitDialog
+
+  // One step: where to, and the token, with the right it needs beside it. No key to let in.
+  const dialog = await editor.openGit()
   const token = dialog.getByLabel('Token')
-  await expect(token).toHaveAccessibleDescription(/Give a token for github.com/)
+  await dialog.getByRole('textbox', { name: 'Repository' }).fill(host.repository.address)
+  await expect(dialog.getByRole('textbox', { name: 'File' })).toHaveValue(FILE)
+  await expect(dialog.getByRole('button', { name: 'Next' })).toHaveCount(0)
+  await expect(token).toHaveAccessibleDescription(/GitHub: "Contents", read and write.*GitLab: the scope "api" and the role Developer/)
   await token.fill('wrong')
-  await dialog.getByRole('button', { name: 'Next' }).click()
+  await dialog.getByRole('button', { name: 'Connect' }).click()
   await expect(token).toHaveAccessibleDescription(/does not take this token/)
+  expect(host.repository.writes()).toEqual([])
   await token.fill(TOKEN)
-  await dialog.getByRole('button', { name: 'Next' }).click()
   await dialog.getByRole('button', { name: 'Connect' }).click()
   await expect(dialog).toContainText(/Last synced .*, commit [0-9a-f]{7}/)
   expect(drawn(host)).toEqual(['Online Shop'])
+
+  // The host takes the token no more: the dialog says so, and the menu once it is closed.
+  host.repository.tokens.clear()
+  await dialog.getByRole('button', { name: 'Sync now' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('github.com does not take the token any more. Give a new one.')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.getByRole('button', { name: 'File', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: /^Sync with git/ })).toContainText('Needs a new token')
+  await page.keyboard.press('Escape')
+  host.repository.tokens.set('the-next-token', 'write')
+  await editor.openGit()
+  await dialog.getByRole('button', { name: 'Replace token' }).click()
+  await dialog.getByLabel('New token').fill('the-next-token')
+  await dialog.getByRole('button', { name: 'Replace token' }).click()
+  await expect(dialog).toContainText(/Last synced .*, commit [0-9a-f]{7}/)
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+
+  // Asked once more, and then it is as before; the file stays.
   await dialog.getByRole('button', { name: 'Disconnect' }).click()
   await dialog.getByRole('button', { name: 'Disconnect' }).click()
   await expect(dialog.getByRole('textbox', { name: 'Repository' })).toBeVisible()
-  await expect(page.getByText(TOKEN)).toHaveCount(0)
+  expect(drawn(host)).toEqual(['Online Shop'])
+  expect(await page.content()).not.toMatch(new RegExp(`${TOKEN}|the-next-token`))
+  // The refused tokens are what the browser itself says of an answer, not the app.
+  expect(consoleErrors.filter((said) => !said.startsWith('Failed to load resource'))).toEqual([])
 })

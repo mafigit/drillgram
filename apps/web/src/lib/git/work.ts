@@ -1,6 +1,6 @@
 import type { GitRow } from '../browserDatabase'
-import { FieldError, GitFailure } from './failure'
-import type { Code } from './failure'
+import { FieldError, GitFailure, orOffline, whyOf } from './failure'
+import type { Why } from './failure'
 import { hostOf } from './hosts'
 import { Ended, placeOf, Taken } from './kept'
 import { fetched, sync } from './sync'
@@ -18,14 +18,6 @@ export type Asked =
   /** The file as it is now. */
   | { do: 'file'; place: Kept; token: string }
 
-/** `GitFailure` as data. */
-export interface Why {
-  code: Code
-  words: string
-  wait?: number
-  stops: boolean
-}
-
 export type Said =
   | { went: 'well'; text?: string }
   /** `noted`: it is kept with the workspace already. */
@@ -36,15 +28,12 @@ export type Said =
   /** Another workspace is kept in the file. */
   | { went: 'taken' }
 
-export const whyOf = ({ code, words, wait, stops }: GitFailure): Why => ({ code, words, stops, ...(wait !== undefined && { wait }) })
-
 export async function work(deps: SyncDeps, asked: Asked): Promise<Said> {
   try {
     if (asked.do === 'sync') {
       const failed = await sync(deps, asked.workspace)
       return failed ? { went: 'wrong', why: whyOf(failed.failure), noted: failed.noted } : { went: 'well' }
     }
-    if (!deps.online()) throw new GitFailure('offline')
     const host = hostOf(placeOf(asked.place), { token: asked.token, fetch: deps.fetch, signal: deps.signal, now: deps.now })
     if (asked.do === 'check') {
       await host.check()
@@ -58,6 +47,6 @@ export async function work(deps: SyncDeps, asked: Asked): Promise<Said> {
     if (failure instanceof Taken) return { went: 'taken' }
     if (failure instanceof FieldError) return { went: 'field', field: failure.field, message: failure.message }
     if (!(failure instanceof GitFailure)) console.error('A repository was not asked.', failure)
-    return { went: 'wrong', why: whyOf(failure instanceof GitFailure ? failure : new GitFailure('failed')) }
+    return { went: 'wrong', why: whyOf(orOffline(failure instanceof GitFailure ? failure : new GitFailure('failed'), deps.online())) }
   }
 }

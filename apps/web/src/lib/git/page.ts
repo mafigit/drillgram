@@ -2,9 +2,10 @@ import type { Answer } from '../browserServer'
 import { GIT, GIT_COPIES, GIT_NOTICES, GIT_TOKENS, got, hearGit, LONGEST, openWithGit, QUIET, rowsAfter, tellGit, WORKSPACES } from '../browserDatabase'
 import type { GitRow, NoticeRow } from '../browserDatabase'
 import { goodBranch, goodFile, parseRepository } from './address'
-import { FieldError, GitFailure, LONGEST_WAIT, say } from './failure'
+import { FieldError, GitFailure, LONGEST_WAIT, orOffline, say, whyOf } from './failure'
 import { Connected, disconnect, Ended, failed, keptOf, LONGEST_RETRY, NoToken, placeOf, prepare, rowOf, tokenOf, within } from './kept'
-import type { Asked, Said, Why } from './work'
+import type { Why } from './failure'
+import type { Asked, Said } from './work'
 
 // Workspaces kept in a repository, as the page has them (J200): what is asked under `/workspaces/:id/git`,
 // in the words of the server (apps/server/internal/api/git.go), and when each is synced. The work itself is a
@@ -76,6 +77,12 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
   }
   const row = (workspace: string) => reading([GIT], (transaction) => rowOf(transaction, workspace))
 
+  /** Has a worker do it. One whose file did not come says nothing of the connection itself. */
+  async function asked(what: Asked, within: number): Promise<Said> {
+    const said = await ask(what, within)
+    return said.went === 'wrong' ? { ...said, why: whyOf(orOffline(new GitFailure(said.why.code, said.why.words, said.why), online())) } : said
+  }
+
   // --- When ---
 
   /** When a workspace is to be synced by itself; never before it is connected, and where a person has to act first. */
@@ -129,7 +136,7 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
     mine.went = alone(workspace, async (): Promise<Said> => {
       // Another tab may have done it while this one waited for the lock.
       if (!wanted(await row(workspace), mine.asked ? 'asked' : reason)) return { went: 'well' }
-      const turn = before.then((): Said | Promise<Said> => (online() ? ask({ do: 'sync', workspace }, SYNC_WITHIN) : { went: 'wrong', why: { code: 'offline', words: '', stops: false } }))
+      const turn = before.then(() => asked({ do: 'sync', workspace }, SYNC_WITHIN))
       before = turn
       const said = await turn
       if (said.went === 'wrong' && !said.noted) await note(workspace, said.why)
@@ -216,7 +223,7 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
     // A token goes to the host it was given for, and to no other.
     const used = token ?? (row && placeOf(row).repository.host === host ? kept : undefined)
     if (used === undefined) return wrongField(new FieldError('token', `Give a token for ${host}.`))
-    const said = await ask({ do: 'check', place, token: used }, ASK_WITHIN)
+    const said = await asked({ do: 'check', place, token: used }, ASK_WITHIN)
     if (said.went === 'field') return wrongField(said)
     if (said.went === 'wrong') return wrongField({ field: 'repository', message: say(said.why.code, said.why.words, host, said.why.wait) })
     try {
@@ -256,7 +263,7 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
   async function fileNow(workspace: string): Promise<Answer> {
     const [row, token] = await reading([GIT, GIT_TOKENS], async (transaction) => [await rowOf(transaction, workspace), await tokenOf(transaction, workspace)] as const)
     if (!row || token === undefined) return NOT_IN_GIT
-    const said = await ask({ do: 'file', place: row, token }, ASK_WITHIN)
+    const said = await asked({ do: 'file', place: row, token }, ASK_WITHIN)
     const { host } = placeOf(row).repository
     if (said.went === 'well') return dataOf(said.text ?? '', says(409, say('unreadable', '', host)))
     const why: Why = said.went === 'wrong' ? said.why : { code: 'failed', words: '', stops: false }

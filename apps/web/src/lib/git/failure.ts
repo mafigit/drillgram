@@ -62,6 +62,24 @@ export class GitFailure extends Error {
   }
 }
 
+/** `GitFailure` as data. */
+export interface Why {
+  code: Code
+  words: string
+  wait?: number
+  stops: boolean
+}
+
+export const whyOf = ({ code, words, wait, stops }: GitFailure): Why => ({ code, words, stops, ...(wait !== undefined && { wait }) })
+
+/**
+ * The same, said to be of the browser where that knows of no connection. It is asked only after something
+ * failed: a browser may say so and be wrong (behind some VPNs), and would never sync.
+ */
+export function orOffline(failure: GitFailure, online: boolean): GitFailure {
+  return !online && ['noAnswer', 'notLoaded'].includes(failure.code) ? new GitFailure('offline') : failure
+}
+
 /** The most seconds a host is believed that asks to be left alone: a clock may be wrong. */
 export const LONGEST_WAIT = 86_400
 

@@ -11,7 +11,7 @@ import { memoryFolder } from './memoryFolder'
 
 const git = { answer: vi.fn<GitPage['answer']>(async () => ({ status: 200, data: 'by git' })), start: vi.fn<() => void>(), stop: vi.fn<() => void>() }
 const loaded = vi.fn<() => void>()
-vi.mock('../git/start', () => {
+vi.mock('../git/gitStart', () => {
   loaded()
   return { git }
 })

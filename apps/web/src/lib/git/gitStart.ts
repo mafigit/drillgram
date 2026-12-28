@@ -1,6 +1,7 @@
 import { updatedSince } from '../partArriving'
 import { gitPage } from './page'
-import type { Asked, Said, Why } from './work'
+import type { Why } from './failure'
+import type { Asked, Said } from './work'
 
 // The page's side of workspaces in git (page.ts) in a real browser. It comes by itself, once a workspace is
 // connected or somebody asks to (lib/folder.ts).

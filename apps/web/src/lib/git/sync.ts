@@ -1,7 +1,7 @@
 import type { BroughtNotice, LogEntry } from '@drillgram/model'
 import type { TogetherCore } from '@drillgram/core/together'
 import { tellGit } from '../browserDatabase'
-import { fit, GitFailure } from './failure'
+import { fit, GitFailure, orOffline } from './failure'
 import { hostOf, LARGEST_FILE } from './hosts'
 import type { Host, Tip } from './hosts'
 import { begin, bring, done, Ended, failed, headOf, logOf, placeOf, Stale, stillOwn, syncedFile, Taken } from './kept'
@@ -59,7 +59,7 @@ export async function sync(deps: SyncDeps, workspace: string): Promise<Failed | 
   } catch (failure) {
     if (failure instanceof Ended || failure instanceof Taken) throw failure
     if (!(failure instanceof GitFailure)) console.error('A workspace was not synced with its repository.', failure)
-    const why = failure instanceof GitFailure ? failure : new GitFailure(deps.signal.aborted ? 'tooLong' : 'failed')
+    const why = orOffline(failure instanceof GitFailure ? failure : new GitFailure(deps.signal.aborted ? 'tooLong' : 'failed'), deps.online())
     try {
       await failed(deps.database, workspace, why, deps.now(), run)
       return { failure: why, noted: true }
@@ -73,7 +73,6 @@ export async function sync(deps: SyncDeps, workspace: string): Promise<Failed | 
 async function together(deps: SyncDeps, job: Job): Promise<Synced> {
   const { database } = deps
   const { row } = job
-  if (!deps.online()) throw new GitFailure('offline')
   const host = hostOf(placeOf(row), { token: job.token, fetch: deps.fetch, signal: deps.signal, now: deps.now })
   const first = row.syncedAt === undefined
   const known: Tip = { ...(row.commit !== undefined && { commit: row.commit }), ...(row.etag !== undefined && { etag: row.etag }) }

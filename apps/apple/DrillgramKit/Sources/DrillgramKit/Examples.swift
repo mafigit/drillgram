@@ -80,6 +80,20 @@ public enum Examples {
     return try JSONDecoder().decode(Start.self, from: answer)
   }
 
+  /// The catalogue, built once and kept for as long as the app runs (it builds every example).
+  public static func kept() async throws -> [Group] { try await Kept.shared.groups() }
+
+  private actor Kept {
+    static let shared = Kept()
+    private var built: [Group]?
+    func groups() throws -> [Group] {
+      if let built { return built }
+      let groups = try Examples.catalogue()
+      built = groups
+      return groups
+    }
+  }
+
   /// The catalogue in its groups and order. The core builds every example for it: ask it off the
   /// main thread.
   public static func catalogue() throws -> [Group] {

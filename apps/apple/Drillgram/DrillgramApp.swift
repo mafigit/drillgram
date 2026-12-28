@@ -3820,8 +3820,11 @@ struct HomeSheet: View {
   @State private var unread: String?
   @State private var removeLabel = "Remove from Recent"
   @State private var filesUnread: String?
-  /// "Start something new", the core's, and the catalogue's examples by their ids.
+  /// "Start something new", the core's, and the catalogue's examples by their ids (kept by the app).
   @State private var start: Examples.Start?
+  @State private var startUnread: String?
+  /// "All examples" pressed: all of them for this visit.
+  @State private var unfolded = false
   @State private var catalogue: [String: Examples.Example] = [:]
   @State private var untitled = "Untitled"
   @State private var listed: [FolderServer.Listed] = []
@@ -3830,7 +3833,7 @@ struct HomeSheet: View {
   var body: some View {
     NavigationStack {
       List {
-        ForEach(start?.order ?? ["recent"], id: \.self) { part in
+        ForEach(start?.order ?? ["start", "recent"], id: \.self) { part in
           if part == "start" { startSection } else { recentSection }
         }
       }
@@ -3854,7 +3857,10 @@ struct HomeSheet: View {
         if let more = start.more {
           tile(more.label, more.hint) { unfold() }
         }
+        if let startUnread { Text(startUnread).foregroundStyle(.red) }
       }
+    } else if let startUnread {
+      Section { Text(startUnread).foregroundStyle(.red) }
     }
   }
 
@@ -3871,10 +3877,18 @@ struct HomeSheet: View {
     .accessibilityAddTraits(.isButton)
   }
 
-  /// "All examples": every one, for this visit.
+  /// "All examples": every one, for this visit; what is shown stays where that fails, and it is said.
   private func unfold() {
     let listed = listed
-    Task { start = try? await Task.detached { try Examples.start(workspaces: listed, unfolded: true) }.value }
+    Task {
+      do {
+        start = try await Task.detached { try Examples.start(workspaces: listed, unfolded: true) }.value
+        unfolded = true
+        startUnread = nil
+      } catch {
+        startUnread = "All the examples could not be shown: \(Self.said(error))"
+      }
+    }
   }
 
   @ViewBuilder private var recentSection: some View {
@@ -3909,27 +3923,45 @@ struct HomeSheet: View {
     }
   }
 
-  /// The folder's workspaces and the files on Recent, the one opened last first (the core's), off
-  /// the main thread.
+  nonisolated static func said(_ error: Error) -> String {
+    switch error {
+    case let refused as FolderServer.Refused: refused.words
+    case CoreError.refused(let words): words
+    default: error.localizedDescription
+    }
+  }
+
+  /// Off the main thread, each part by itself, each failing in its own place: the folder's
+  /// workspaces and the files (Recent), then "Start something new" (asked even where the folder does
+  /// not read, so "Blank workspace" stays), shown at once; the catalogue's examples after, kept by the
+  /// app.
   private func read() async {
-    do {
-      (rows, removeLabel, filesUnread, start, catalogue, untitled, listed) = try await Task.detached {
-        let now = Date()
+    struct Read: Sendable {
+      var rows: [Row]?
+      var unread: String?
+      var filesUnread: String?
+      var listed: [FolderServer.Listed] = []
+      var start: Examples.Start?
+      var startUnread: String?
+      var untitled = "Untitled"
+      var remove = "Remove from Recent"
+    }
+    let unfolded = unfolded
+    let read = await Task.detached { () -> Read in
+      var read = Read()
+      let now = Date()
+      var listed: [FolderServer.Listed] = []
+      var files: [RecentFiles.Entry] = []
+      do {
         // The one left a moment ago, its file perhaps still being made, listed too.
         await FolderServer.inThisApp.settled(for: nil)
-        // The files' part that does not read takes nothing else down: the folder's are shown.
-        var filesUnread: String?
-        let files: [RecentFiles.Entry]
+        listed = try await FolderServer.inThisApp.workspaces()
         do { files = try await RecentFiles.inThisApp.listed() } catch {
-          files = []
-          filesUnread = "The files on Recent could not be read: \(error.localizedDescription)"
+          read.filesUnread = "The files on Recent could not be read: \(error.localizedDescription)"
         }
         let byId = Dictionary(uniqueKeysWithValues: files.map { ("file:\($0.id)", $0) })
-        let listed = try await FolderServer.inThisApp.workspaces() + files.map(\.listed)
-        let start = try Examples.start(workspaces: listed)
-        let catalogue = Dictionary(uniqueKeysWithValues: try Examples.catalogue().flatMap(\.examples).map { ($0.id, $0) })
-        let untitled = try HomeLists.untitled(taken: listed.map(\.name))
-        let rows = try HomeLists.recent(listed).map { one -> Row in
+        listed += files.map(\.listed)
+        read.rows = try HomeLists.recent(listed).map { one -> Row in
           let said = try HomeLists.openedSaid(one.openedAt, now: now)
           guard let file = byId[one.id] else { return Row(id: one.id, name: one.name, said: said) }
           switch file.state {
@@ -3937,15 +3969,32 @@ struct HomeSheet: View {
           case .gone, .closed: return Row(id: one.id, name: one.name, said: said, unable: try HomeLists.fileSaid(file.state), fileId: file.id)
           }
         }
-        return (rows, try HomeLists.removeFromRecent(), filesUnread, start, catalogue, untitled, listed)
-      }.value
-    } catch {
-      let why: String = switch error {
-      case let refused as FolderServer.Refused: refused.words
-      case CoreError.refused(let words): words
-      default: error.localizedDescription
+        read.remove = try HomeLists.removeFromRecent()
+      } catch {
+        read.unread = "Your workspaces could not be read: \(HomeSheet.said(error))"
       }
-      unread = "Your workspaces could not be read: \(why)"
+      read.listed = listed
+      do {
+        read.start = try Examples.start(workspaces: listed, unfolded: unfolded)
+        read.untitled = try HomeLists.untitled(taken: listed.map(\.name))
+      } catch {
+        read.startUnread = "Start something new could not be read: \(HomeSheet.said(error))"
+      }
+      return read
+    }.value
+    rows = read.rows
+    unread = read.unread
+    filesUnread = read.filesUnread
+    listed = read.listed
+    start = read.start ?? start
+    startUnread = read.startUnread
+    untitled = read.untitled
+    removeLabel = read.remove
+    // The examples' names and words: the catalogue, built once for as long as the app runs.
+    do {
+      catalogue = Dictionary(uniqueKeysWithValues: try await Examples.kept().flatMap(\.examples).map { ($0.id, $0) })
+    } catch {
+      startUnread = "The examples could not be read: \(Self.said(error))"
     }
   }
 

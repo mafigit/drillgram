@@ -109,6 +109,12 @@ describe('two people at work', () => {
         compare(`seed ${seed}`, shared.entries, fresh.entries, synced)
         compare(`seed ${seed}`, [{ type: 'cleared' }], fresh.entries, synced)
       }
+      // One entry says something else since, under the same id.
+      const rewritten = structuredClone([...shared.entries])
+      const one = rewritten.findLast((entry) => entry.type === 'change')
+      if (one) one.at = '2026-01-09T09:00:00.000Z'
+      compare(`seed ${seed}, rewritten`, fresh.entries, rewritten, shared.entries)
+      compare(`seed ${seed}, rewritten`, rewritten, fresh.entries, shared.entries)
       compare(`seed ${seed}`, first.entries.slice(1), second.entries)
     }
   })

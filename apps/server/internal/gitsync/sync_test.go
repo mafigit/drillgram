@@ -421,6 +421,63 @@ func TestWhatDoesNotFitIsToldOnceWithTheOtherSidesFile(t *testing.T) {
 	b.is("the file kept", kept, theirs)
 }
 
+// Nothing of the other side comes in, and the file is written without it: it is told before that, and
+// not again where the file is not taken.
+func TestWhatIsLeftOutIsToldOnceThoughNothingComesInAndThePushFails(t *testing.T) {
+	b := begin(t)
+	b.draw(b.id, box("a1", "Shop"))
+	b.connect(b.id)
+	b.host.Commit(file, adding(renamed("b1", "Shop", "Web shop")))
+	theirs := b.host.Read(file)
+	b.draw(b.id, gone("a2", "Shop"))
+	b.host.Hook("pre-receive", "exit 1")
+	for range 2 {
+		b.fails(b.id, "refused")
+		if all := b.notices(b.id); !slices.Equal(all, []string{"1 change was left out, with a file"}) {
+			t.Fatalf("notices: %v", all)
+		}
+	}
+	b.commits(2)
+	b.host.Hook("pre-receive", "exit 0")
+	b.synced(b.id)
+	b.synced(b.id)
+	b.commits(3)
+	b.is("the log", b.logged(b.id), "a1 a2 left b1*")
+	if all := b.notices(b.id); len(all) != 1 {
+		t.Fatalf("notices: %v", all)
+	}
+	var kept string
+	b.ok(b.sql.QueryRow(context.Background(), "SELECT file FROM workspace_git_left").Scan(&kept))
+	b.is("the file kept", kept, theirs)
+}
+
+// Started over here, while the file has something new: it is not written over. New is also an entry that
+// says something else under the same id.
+func TestStartingOverHereTakesNothingAwayThatIsNew(t *testing.T) {
+	for what, change := range map[string]func(string) string{
+		"one more":      adding(box("b1", "Payments")),
+		"one rewritten": func(text string) string { return strings.Replace(text, `"Orders"`, `"Payments"`, 1) },
+	} {
+		b := begin(t)
+		b.draw(b.id, box("a1", "Shop"), box("a2", "Orders"))
+		b.connect(b.id)
+		b.host.Commit(file, change)
+		theirs := b.host.Read(file)
+		if !strings.Contains(theirs, "Payments") {
+			t.Fatal(theirs)
+		}
+		_, err := b.db.ClearLog(context.Background(), b.id, b.user)
+		b.ok(err)
+		if err := b.sync.Sync(context.Background(), b.id); err == nil {
+			t.Errorf("%s: it was taken away without a word; notices: %v; the file: %s", what, b.notices(b.id), b.inFile())
+			continue
+		}
+		b.fails(b.id, "apart")
+		b.is(what+": the file", b.host.Read(file), theirs)
+		b.is(what+": the log", b.logged(b.id), "cleared")
+	}
+}
+
 // Everybody who opens the workspace gets the notice, and others make it as long as they like.
 func TestANoticeIsShortWhateverWasLeftOut(t *testing.T) {
 	b := begin(t)
@@ -779,6 +836,119 @@ func TestAWorkspaceTooLargeForAFileIsNotSent(t *testing.T) {
 	b.draw(b.id, box("a2", strings.Repeat("x", 1000)))
 	b.fails(b.id, "tooLarge")
 	b.commits(1)
+}
+
+// Only syncs wait for syncs: one slow host does not keep everybody else from connecting.
+func TestWhereToIsAskedWhileASyncIsHeld(t *testing.T) {
+	b := begin(t)
+	b.draw(b.id, box("a1", "Shop"))
+	b.connect(b.id)
+	held, goOn := make(chan struct{}), make(chan struct{})
+	first := true
+	b.host.Before(func(string) {
+		if first {
+			first = false
+			close(held)
+			<-goOn
+		}
+	})
+	ended := make(chan error, 1)
+	go func() { ended <- b.sync.Sync(context.Background(), b.id) }()
+	<-held
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	place, err := b.sync.Place(ctx, b.host.Address(), "main", "other.json")
+	if err == nil {
+		_, err = b.sync.HostKey(ctx, place)
+	}
+	short, end := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer end()
+	_, waits := b.sync.File(short, b.id)
+	close(goOn)
+	b.ok(<-ended)
+	b.ok(err)
+	if !errors.Is(waits, context.DeadlineExceeded) {
+		t.Fatalf("a file, which may be large, is read beside a sync: %v", waits)
+	}
+}
+
+// A sync that did not begin leaves a word too: who asked for it may have their answer by then.
+func TestWhyASyncDidNotBeginIsKept(t *testing.T) {
+	b := begin(t)
+	b.draw(b.id, box("a1", "Shop"))
+	b.connect(b.id)
+	other := b.workspace("Orders")
+	b.next(other, b.host.Address(), file)
+	b.fails(other, "taken")
+	if state := b.state(other); state.Connected || state.FailingSince == nil {
+		t.Fatalf("%+v", state)
+	}
+	if said := gitsync.Say("taken", "", b.host.Address()); said != "Another workspace of this server is kept in this file already." {
+		t.Fatal(said)
+	}
+	b.commits(1)
+
+	// Another server is at it, and longer than anybody waits.
+	b.next(other, b.host.Address(), "other.json")
+	b.exec("UPDATE workspace_git SET leased_by = gen_random_uuid(), leased_until = now() + interval '1 minute' WHERE workspace_id = $1", other)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	isFailure(t, b.sync.Sync(ctx, other), "crowded")
+	if state := b.state(other); state.Error != "" {
+		t.Fatalf("noted beside the one that works on it: %+v", state)
+	}
+	b.exec("UPDATE workspace_git SET leased_until = now() - interval '1 minute' WHERE workspace_id = $1", other)
+	held, goOn := make(chan struct{}), make(chan struct{})
+	first := true
+	b.host.Before(func(string) {
+		if first {
+			first = false
+			close(held)
+			<-goOn
+		}
+	})
+	ended := make(chan error, 1)
+	go func() { ended <- b.sync.Sync(context.Background(), b.id) }()
+	<-held
+	ctx, end := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer end()
+	err := b.sync.Sync(ctx, other)
+	state := b.state(other)
+	close(goOn)
+	b.ok(<-ended)
+	isFailure(t, err, "crowded")
+	if state.Error != "crowded" || state.Connected {
+		t.Fatalf("%+v", state)
+	}
+	// The server ends: nobody's failure.
+	ctx, stop := context.WithCancel(context.Background())
+	stop()
+	b.next(other, b.host.Address(), "other.json")
+	if err := b.sync.Sync(ctx, other); !errors.Is(err, context.Canceled) || b.state(other).Error != "" {
+		t.Fatalf("%v: %+v", err, b.state(other))
+	}
+}
+
+// The module is ours, and what it says is checked all the same: a panic would end the server.
+func TestAnAnswerThatIsNoneIsAnError(t *testing.T) {
+	word := func(text string) string { return string([]byte{byte(len(text)), 0, 0, 0}) + text }
+	for what, answer := range map[string]string{
+		"nothing":            "",
+		"half a length":      word("tip") + "\x01\x00",
+		"a word cut short":   "\x04\x00\x00\x00tip",
+		"a length too large": word("tip") + "\xff\xff\xff\xffabc",
+		"a tip of nothing":   word("tip"),
+		"no file said":       word("fetched") + word("c1"),
+		"no file":            word("fetched") + word("c1") + word("file"),
+		"done, and no word":  word("done"),
+	} {
+		if words, err := gitsync.Answered([]byte(answer)); err == nil {
+			t.Errorf("%s: %q", what, words)
+		}
+	}
+	if words, err := gitsync.Answered([]byte(word("fetched") + word("c1") + word("file") + word("{}"))); err != nil || len(words) != 4 {
+		t.Fatal(words, err)
+	}
 }
 
 func TestAFileCanBeHadWithoutConnecting(t *testing.T) {

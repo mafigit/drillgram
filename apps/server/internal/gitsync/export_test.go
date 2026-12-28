@@ -36,3 +36,6 @@ func ShortNotice(text string) (string, error) {
 	short, err := notice.short()
 	return string(short), err
 }
+
+// Answered reads an answer of the git client.
+func Answered(answer []byte) ([]string, error) { return answered(answer) }

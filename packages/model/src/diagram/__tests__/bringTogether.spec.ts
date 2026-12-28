@@ -529,6 +529,14 @@ describe('starting over', () => {
     expect(bringTogether(shared.entries, over())).toMatchObject({ fits: false, misfit: { reason: 'startedOver' } })
   })
 
+  it('does not take away what somebody changed in an entry since, under the same id', () => {
+    const rewritten = structuredClone([...shared.entries])
+    const last = rewritten.findLast((entry) => entry.type === 'change')!
+    last.event = add('Rewritten')
+    expect(bringTogether(over(), rewritten, shared.entries)).toMatchObject({ fits: false, misfit: { reason: 'startedOver' } })
+    expect(bringTogether(rewritten, over(), shared.entries)).toMatchObject({ fits: false, misfit: { reason: 'startedOver' } })
+  })
+
   it('is seen where the workspace had been started over before', () => {
     const synced = over((o) => o.do(add('Kiosk')))
     expect(bringTogether([{ type: 'cleared' }], synced, synced)).toMatchObject({ fits: true, entries: [{ type: 'cleared' }], startedOver: 'first' })

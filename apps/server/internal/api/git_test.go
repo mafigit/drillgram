@@ -296,8 +296,13 @@ func TestAFileThatIsTakenIsRefusedWithoutSayingByWhom(t *testing.T) {
 	draws(ada, hers, drawn("a1", "Shop"))
 	connects(ada, hers, host)
 	host.LetIn(viewOf(eve.put(gitPath(his), toRepository(host))).Git.PublicKey)
-	if got := eve.post(gitPath(his)+"/sync", nil).is(http.StatusConflict).body; got != `{"error":"Another workspace of this server is kept in this file already."}` {
-		t.Fatalf("Eve is told %s", got)
+	eve.post(gitPath(his)+"/sync", nil).is(http.StatusOK)
+	// It stands there for the next look too, where the answer went out before it was known.
+	body := eve.get(gitPath(his)).is(http.StatusOK).body
+	got := gitState(eve, his).Git
+	if got.Connected || got.Error == nil || got.Error.Code != "taken" || got.Error.Message != "Another workspace of this server is kept in this file already." || got.Error.Words != "" ||
+		strings.Contains(body, hers) || strings.Contains(body, "ada") {
+		t.Fatalf("Eve is told %s", body)
 	}
 }
 
@@ -488,9 +493,13 @@ func TestALongSyncIsAnsweredBeforeItsEnd(t *testing.T) {
 	if !gitState(ada, id).Git.Syncing {
 		t.Fatal("nothing says that a sync is under way")
 	}
-	// Somebody else's "Next" does not wait for ever for it.
+	// Somebody else's "Next" does not wait for it. A file does, which may be large, and not for ever.
 	eve := s.user("eve@example.org")
-	eve.put(gitPath(workspaces(eve)[0].ID), toRepository(host)).is(http.StatusServiceUnavailable)
+	his := workspaces(eve)[0].ID
+	*api.GitAsksWithin = 5 * time.Second
+	eve.put(gitPath(his), toRepository(host)).is(http.StatusOK)
+	*api.GitAsksWithin = 200 * time.Millisecond
+	eve.post(gitPath(his)+"/file", nil).is(http.StatusServiceUnavailable)
 	release()
 	for end := time.Now().Add(10 * time.Second); gitState(ada, id).Git.Syncing; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(end) {

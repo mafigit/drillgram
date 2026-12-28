@@ -33,6 +33,11 @@ const workIn = (entries: readonly LogEntry[]) => entries.flatMap((e) => (e.type 
 const drawn = (random: Random, seed: number) =>
   twoSides(random, { start: Math.floor(random() * 12), first: 1 + Math.floor(random() * 6), second: 1 + Math.floor(random() * 6), habits: seed % 2 ? AN_HOUR : ANYTHING })
 
+/** Where the first's log is not written nobody is told anything: so there is nothing to tell. Who keeps the notice relies on it (apps/server/internal/gitsync, `together`). */
+const silent = ({ write, leftOut, overwritten, landed }: Together) => {
+  if (!write.first) expect({ leftOut, overwritten, landed }).toEqual({ leftOut: [], overwritten: [], landed: [] })
+}
+
 describe('two logs that went apart', { timeout: 60_000 }, () => {
   it('come together with every entry of both, or it is said which was left out and why', () => {
     const counts = { whole: 0, left: 0, needing: 0, gone: 0 }
@@ -50,6 +55,7 @@ describe('two logs that went apart', { timeout: 60_000 }, () => {
       const left = answer.leftOut.map((one) => one.entry)
       counts[left.length > 0 ? 'left' : 'whole']++
       expect(answer.write.second || left.length === 0).toBe(true)
+      silent(answer)
       expect(leftIn(answer.entries)).toEqual(left)
       // In the second's order, each there or said to be left out where it stood.
       expect(answer.entries.slice(first.entries.length).map((e) => (e.type === 'leftOut' ? e.entry : e.id))).toEqual(idsOf(second.entries.slice(shared.entries.length)))
@@ -160,10 +166,16 @@ describe('two logs that went apart', { timeout: 60_000 }, () => {
       const again = (one: readonly LogEntry[]) => {
         const { fits, entries, write, leftOut } = bringTogether(answer.entries, one) as Together
         expect({ fits, entries, write: write?.first, leftOut }).toEqual({ fits: true, entries: answer.entries, write: false, leftOut: [] })
+        silent(bringTogether(answer.entries, one) as Together)
       }
       again(first.entries)
       again(second.entries)
       again(answer.entries)
+      // The same work in another order, as where both were the first.
+      const other = bringTogether(second.entries, first.entries)
+      if (!other.fits) return
+      const crossed = bringTogether(answer.entries, other.entries)
+      if (crossed.fits) silent(crossed)
     })
   })
 })

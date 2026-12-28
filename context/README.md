@@ -85,7 +85,7 @@ Project started 2026-11-03.
   `droppedByKindChange` in `workspace.ts`; the event `objectKindChanged`, which carries a
   `BoxKind`: kind, outline, UML metaclass and pseudostate, a code shape's technology, a cloud's
   icon). What the new kind cannot carry goes and the history names it. A course's solution uses
-  `ensureKind` (`tutorial/solve.ts`) or `kindChangedEvent`. An agent: `change_box_kind`.
+  `ensureKind` (`tutorial/solve.ts`) or `kindChangedEvent`. An agent: `change_box_kind` (its `icon` a cloud's).
 - A device shape (2026-12-05, #51): hardware with software of its own (a smart lock), drawn by us
   (`shapes.ts`: a casing with a chip on its top band), in the Basic library as a box and in C4 as
   a container; the key lists it as any shape ("Container, Device shape").

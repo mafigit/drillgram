@@ -1769,7 +1769,9 @@ Ported in slice 4c (`icon_tools.rs`, `src/svg_icon.rs`, `src/locale.rs`): `searc
 the same text. Sets are listed as ICU's root order has their names: `locale.rs` knows it for
 ASCII and passes accents over, and what it cannot decide is `{unported}`, never guessed. Also
 `{unported}`: a set whose JSON says a number or a text JavaScript reads otherwise, and a picture
-nested more than 500 deep.
+nested more than 500 deep. `add_box` takes `icons` and `change_box_kind` an `icon` (J76: a shape of a
+cloud's library), one of the app's (wanted once, as `set_box_icons` wants them) or a custom one the
+workspace holds: only `set_box_icons` brings one in from a library.
 
 Ported in slice 4d (`compose_tool.rs`, `src/compose.rs`, `src/yaml.rs`): `compare_with_compose`,
 with no crate for YAML. `yaml.rs` reads the part of YAML Compose files are written in: maps and

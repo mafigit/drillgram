@@ -286,6 +286,9 @@ const details = {
   sysml: sysmlBox.nullable().optional(),
 }
 
+/** An icon's name: one of the app's, or a custom one as prefix:name. */
+const iconName = z.string().regex(/^(?:[a-z0-9][a-z0-9-]*:)?[a-z0-9][a-z0-9-]*$/).max(200)
+
 type Effect = 'read' | 'add' | 'edit' | 'navigate'
 function tool<S extends z.ZodType>(description: string, schema: S, effect: Effect = 'edit') {
   return { description, schema, effect }
@@ -329,8 +332,9 @@ export const agentTools = {
   add_box: tool('Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode '
     + '(C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. '
     + 'A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box '
-    + 'deploys an existing container, software system or UML artifact on the view inside it.',
-    z.object({ name, kind: z.enum(ELEMENT_KINDS).default('box'), ...details, at: position.optional() }), 'add'),
+    + 'deploys an existing container, software system or UML artifact on the view inside it. '
+    + 'icons: the icon it starts with, a name from search_icons of the app or this workspace; with shape icon it is drawn large, as the shapes of the clouds\' libraries are.',
+    z.object({ name, kind: z.enum(ELEMENT_KINDS).default('box'), ...details, icons: z.array(iconName).max(MAX_ICONS).optional(), at: position.optional() }), 'add'),
   edit_box: tool('Change a box by ID. Omit details to keep them. Empty text, an empty shape, or an empty column list clears that field; '
     + 'uml replaces what it is in UML as a whole, null makes it nothing in UML; sysml so in SysML v2.',
     z.object({ box_id: id, name: name.optional(), ...details })),
@@ -402,7 +406,7 @@ export const agentTools = {
     z.object({ query: name, limit: z.number().int().min(1).max(50).default(20) }), 'read'),
   set_box_icons: tool('Set the icon on a box using a name from search_icons. An empty list clears it. A custom icon (prefix:name) '
     + 'of a library comes into the workspace with it, in the same change.',
-    z.object({ box_id: id, icons: z.array(z.string().regex(/^(?:[a-z0-9][a-z0-9-]*:)?[a-z0-9][a-z0-9-]*$/).max(200)).max(MAX_ICONS) })),
+    z.object({ box_id: id, icons: z.array(iconName).max(MAX_ICONS) })),
   import_icons: tool('Bring custom icons straight into the workspace as one set: SVG texts by name, or one set in Iconify\'s JSON form. '
     + 'They are cleaned: scripts, event handlers and anything loaded from elsewhere are left out. Give the set\'s prefix, name, licence '
     + 'and author (an Iconify set may say them itself). At most 256 KB a call. Name its icons prefix:name in set_box_icons.',
@@ -820,7 +824,7 @@ export const agentTools = {
     + 'outline of the new kind (none: the plain one). What the new kind cannot carry goes, and dropped lists it in words: a technology on a '
     + 'kind without one, external on what is no person or software system, instances on what is no deploymentNode, columns on what is no '
     + 'table, UML or SysML data the new metaclass has not; a kind without uml (or sysml) has no UML (or SysML) data. technology: what code is in now ("Rust struct"); else the box keeps its own where the new '
-    + 'kind has one. The views follow: a deployment node that is one no more deploys nothing. Refused where the model forbids it, in words: '
+    + 'kind has one. icon: the icon it shows, a name from search_icons of the app or this workspace; with shape icon it is a shape of a cloud\'s library; else it keeps its own. The views follow: a deployment node that is one no more deploys nothing. Refused where the model forbids it, in words: '
     + 'the kind it is already, a box gathered from another workspace, a sticky note or port that would hold parts, a port that stands in no '
     + 'box. C4 hints may warn about the result (check_diagram); they never refuse it. The change can be undone.',
     z.object({
@@ -830,6 +834,7 @@ export const agentTools = {
       uml: z.object({ metaclass: z.enum(UML_METACLASSES), kind: z.enum(PSEUDOSTATE_KINDS).optional().describe('The kind of a Pseudostate, which needs one.') }).optional(),
       sysml: z.object({ metaclass: z.enum(SYSML_METACLASSES) }).optional(),
       technology: short.optional(),
+      icon: iconName.optional(),
     })),
 } as const
 

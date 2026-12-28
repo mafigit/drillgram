@@ -12,6 +12,7 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
+use super::icon_tools::{icon_known, icon_name, icon_names};
 use super::places::{SNAP_GRID, free_place_near, place_for_size};
 use super::schema::{Schema, id, ids, moves, object, parse_args, position};
 use super::{Answered, Fault, ROOT_VIEW_ID, Session, refused};
@@ -461,14 +462,22 @@ fn add_box(session: &mut Session, args: Option<&Value>, at: &str, measure: &Meas
         ),
     ];
     fields.extend(details());
+    fields.push(("icons", icon_names().optional()));
     fields.push(("at", position().optional()));
     let args = parse_args("add_box", &object(fields), args)?;
     let opened = session.opened()?;
     let view = opened.view();
     uml_names_known(&opened.workspace, args.get("uml"))?;
+    let icons = args.get("icons").and_then(Value::as_array);
+    for icon in icons.into_iter().flatten().filter_map(Value::as_str) {
+        icon_known(&opened.workspace, icon)?;
+    }
     let given = text(&args, "name").unwrap_or_default().to_string();
     let kind = text(&args, "kind").unwrap_or("box").to_string();
     let mut details = details_given(&args);
+    if let Some(icons) = args.get("icons") {
+        details.insert("icons".into(), icons.clone());
+    }
     // What it is in UML and in SysML v2 (J140), where it is anything (`uml && { uml }`).
     for key in ["uml", "sysml"] {
         if let Some(typed) = args.get(key).filter(|t| t.is_object()) {
@@ -1866,12 +1875,16 @@ fn change_box_kind(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
             .optional(),
         ),
         ("technology", Schema::text(None, 200.0).optional()),
+        ("icon", icon_name().optional()),
     ]);
     let args = parse_args("change_box_kind", &schema, args)?;
     let (uml, sysml) = (args.get("uml"), args.get("sysml"));
     let ws = session.opened()?.workspace;
     let object_id = text(&args, "box_id").unwrap_or_default();
     let was = box_of(&ws, object_id)?.clone();
+    if let Some(icon) = text(&args, "icon") {
+        icon_known(&ws, icon)?;
+    }
     let metaclass = uml.as_ref().and_then(|u| u.get("metaclass")).cloned();
     let pseudostate = uml.as_ref().and_then(|u| u.get("kind")).cloned();
     let system = sysml.as_ref().and_then(|s| s.get("metaclass")).cloned();
@@ -1880,7 +1893,7 @@ fn change_box_kind(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
         shape: args.get("shape"),
         pseudostate: pseudostate.as_ref(),
         technology: args.get("technology"),
-        icon: None,
+        icon: args.get("icon"),
         uml: metaclass.as_ref(),
         sysml: system.as_ref(),
     };
@@ -1896,6 +1909,7 @@ fn change_box_kind(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
         ("pseudostate", pseudostate),
         ("sysml", system),
         ("technology", args.get("technology").cloned()),
+        ("icon", args.get("icon").cloned()),
     ]);
     if !session.commit(&change, at)? {
         return Ok(changed(false));
@@ -1911,6 +1925,7 @@ fn change_box_kind(session: &mut Session, args: Option<&Value>, at: &str) -> Ans
         ("uml", now.uml.clone()),
         ("sysml", now.sysml.clone()),
         ("technology", now.technology.clone().map(Value::String)),
+        ("icon", now.icons.iter().flatten().next().map(|i| json!(i))),
         (
             "dropped",
             Some(json!(crate::boxes::dropped_by_kind_change(&was, now))),

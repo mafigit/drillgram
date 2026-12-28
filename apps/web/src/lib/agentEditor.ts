@@ -13,6 +13,7 @@ import {
   canMoveInto,
   kindChangeProblem,
   kindChangedEvent,
+  mayCarryIcon,
   droppedByKindChange,
   tagsOf,
   contextViewOf,
@@ -427,6 +428,21 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
   const umlNamesKnown = (uml: { interaction?: string } | null | undefined) => {
     if (uml?.interaction !== undefined) knownInteraction(uml.interaction)
   }
+  const unknownIcon = () => new Error('Unknown icon. Use search_icons to find its name.')
+  /** Icons without a prefix are the app's own: each has to be one it has. */
+  const appIconsKnown = async (icons: readonly string[]) => {
+    const builtIn = icons.filter((name) => !name.includes(':'))
+    if (builtIn.length === 0) return
+    const { default: library } = await import('virtual:tech-icons')
+    if (builtIn.some((name) => !library.some((icon) => icon.name === name))) throw unknownIcon()
+    if (editor.workspace() !== workspace) throw new Error('The diagram changed. Try again.')
+  }
+  /** The icons a box is added or becomes another kind with (J76): the app's, or custom ones the workspace holds. */
+  const iconsKnown = async (icons: readonly string[]) => {
+    const missing = icons.find((name) => name.includes(':') && !mayCarryIcon(workspace, name))
+    if (missing !== undefined) throw new Error(`This workspace holds no icon ${missing}. set_box_icons brings one in from a library.`)
+    await appIconsKnown(icons)
+  }
   const fragmentNow = (id: string) => interactionOf(editor.view())?.fragments.find((item) => item.id === id) ?? {}
   /** An operation a message names: one the editor offers for its receiver (its class's, an object's classifier's, with those inherited), said with the ones there are when it is none. */
   const operationOf = (receiver: string, operation: string | undefined) => {
@@ -548,6 +564,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'add_box': {
       const { kind, name, at, uml, sysml, ...rest } = tool.args
       umlNamesKnown(uml)
+      if (rest.icons?.length) await iconsKnown(rest.icons)
       const before = new Set(Object.keys(view.positions))
       // What it is in UML, and in SysML v2 (J140), is tidied as the model keeps it (false flags, empty lists left out).
       const details: ObjectDetails = { ...rest, ...(uml && { uml: uml as UmlElement }), ...(sysml && { sysml: sysml as SysmlElement }) }
@@ -732,21 +749,16 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     case 'set_box_icons': {
       const { box_id: id, icons } = tool.args
       box(id)
-      const unknown = () => new Error('Unknown icon. Use search_icons to find its name.')
-      const builtIn = icons.filter((name) => !name.includes(':'))
-      if (builtIn.length) {
-        const { default: library } = await import('virtual:tech-icons')
-        if (builtIn.some((name) => !library.some((icon) => icon.name === name))) throw unknown()
-      }
+      await appIconsKnown(icons)
       // A custom icon the workspace does not hold comes in from its library in the same change.
       const brought = icons.find((name) => name.includes(':') && !editor.workspace().iconSets?.some((set) => name.startsWith(`${set.prefix}:`) && Object.hasOwn(set.icons, name.slice(set.prefix.length + 1))))
       let from: { svg: string; details: IconSetDetails } | undefined
       if (brought) {
-        if (!editor.icons) throw unknown()
+        if (!editor.icons) throw unknownIcon()
         await editor.icons.refresh()
         const svg = await editor.icons.picture(brought)
         const details = editor.icons.details(brought.slice(0, brought.indexOf(':')))
-        if (svg === undefined || !details) throw unknown()
+        if (svg === undefined || !details) throw unknownIcon()
         from = { svg, details }
       }
       if (editor.workspace() !== workspace) throw new Error('The diagram changed. Try again.')
@@ -1496,14 +1508,16 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
     }
     case 'change_box_kind': {
       // Another kind, keeping its ID, name, parts and relationships (#58, J122).
-      const { box_id: id, kind, shape, uml, sysml, technology } = tool.args
+      const { box_id: id, kind, shape, uml, sysml, technology, icon } = tool.args
       const was = box(id)
+      if (icon !== undefined) await iconsKnown([icon])
       const to = {
         kind,
         ...(shape !== undefined && { shape }),
         ...(uml !== undefined && { uml: uml.metaclass, ...(uml.kind !== undefined && { pseudostate: uml.kind }) }),
         ...(sysml !== undefined && { sysml: sysml.metaclass }),
         ...(technology !== undefined && { technology }),
+        ...(icon !== undefined && { icon }),
       }
       const problem = kindChangeProblem(workspace, id, to)
       if (problem !== undefined) throw new Error(`Box ${id} cannot change its kind: ${problem}`)
@@ -1516,6 +1530,7 @@ export async function runAgentTool(tool: AgentTool, editor: AgentEditor, signal:
           ...(now.uml !== undefined && { uml: now.uml }),
           ...(now.sysml !== undefined && { sysml: now.sysml }),
           ...(now.technology !== undefined && { technology: now.technology }),
+          ...(now.icons?.[0] !== undefined && { icon: now.icons[0] }),
           dropped: droppedByKindChange(was, now),
         }
       })

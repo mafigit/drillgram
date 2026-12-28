@@ -196,37 +196,71 @@ const ICON_PART: &str = "^[a-z0-9][a-z0-9-]*$";
 /// The most icons a box carries (`MAX_ICONS`).
 const MAX_ICONS: f64 = 1.0;
 
-fn set_box_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> Answered {
-    let name = Schema::Matching {
+/// An icon's name as a tool takes it.
+pub(super) fn icon_name() -> Schema {
+    Schema::Matching {
         trim: false,
         pattern: (is_icon_name, ICON_NAME),
         max: Some(200.0),
-    };
-    let icons = Schema::Array {
-        item: Box::new(name),
+    }
+}
+
+/// The icons a tool takes for a box.
+pub(super) fn icon_names() -> Schema {
+    Schema::Array {
+        item: Box::new(icon_name()),
         min: None,
         max: Some(MAX_ICONS),
         refines: Vec::new(),
-    };
-    let schema = object(vec![("box_id", id()), ("icons", icons)]);
+    }
+}
+
+/// Whether the workspace holds a custom icon.
+fn holds(ws: &Workspace, prefix: &str, name: &str) -> bool {
+    let mut sets = ws.icon_sets.iter().flatten();
+    sets.any(|set| set.prefix == prefix && set.icons.contains_key(name))
+}
+
+fn unknown_icon<T>() -> Result<T, Fault> {
+    let said = "Unknown icon. Use search_icons to find its name.";
+    Err(Fault::Refused(said.into()))
+}
+
+/// `appIconsKnown`: an icon without a prefix has to be one of the app's.
+fn app_icon_known(icon: &str) -> Result<(), Fault> {
+    let app = wanted(app_icons(), want_app_icons())?;
+    if app.iter().any(|known| known.name == icon) {
+        Ok(())
+    } else {
+        unknown_icon()
+    }
+}
+
+/// `iconsKnown`: the icon a box is added or becomes another kind with (J76), one of the app's or a
+/// custom one the workspace holds.
+pub(super) fn icon_known(ws: &Workspace, icon: &str) -> Result<(), Fault> {
+    match icon.split_once(':') {
+        None => app_icon_known(icon),
+        Some((prefix, name)) if holds(ws, prefix, name) => Ok(()),
+        Some(_) => Err(Fault::Refused(format!(
+            "This workspace holds no icon {icon}. set_box_icons brings one in from a library."
+        ))),
+    }
+}
+
+fn set_box_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> Answered {
+    let schema = object(vec![("box_id", id()), ("icons", icon_names())]);
     let args = parse_args("set_box_icons", &schema, args)?;
     let id = text(&args, "box_id").unwrap_or("");
     let icons = texts(&args, "icons");
     let ws = session.opened()?.workspace;
     box_of(&ws, id)?;
-    let unknown = || refused("Unknown icon. Use search_icons to find its name.");
     let set = json!({ "type": "objectIconsSet", "object": id, "icons": icons });
     let icon = icons.first().map_or("", String::as_str);
-    let brought = icon.split_once(':').filter(|(prefix, name)| {
-        let mut sets = ws.icon_sets.iter().flatten();
-        !sets.any(|set| set.prefix == *prefix && set.icons.contains_key(*name))
-    });
+    let brought = (icon.split_once(':')).filter(|(prefix, name)| !holds(&ws, prefix, name));
     let Some((prefix, name)) = brought else {
         if !icon.is_empty() && !icon.contains(':') {
-            let app = wanted(app_icons(), want_app_icons())?;
-            if !app.iter().any(|known| known.name == icon) {
-                return unknown();
-            }
+            app_icon_known(icon)?;
         }
         return Ok(changed(session.commit(&set, given.at)?));
     };
@@ -235,14 +269,14 @@ fn set_box_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> 
     let sets = catalogue_sets(&ws, libraries.as_deref().unwrap_or_default());
     let from = sets.iter().find(|set| set.prefix == prefix);
     let Some(from) = from.filter(|set| set.names.iter().any(|known| known == name)) else {
-        return unknown();
+        return unknown_icon();
     };
     let picture = given.client.icon_pictures.get(icon);
     let in_space = from.places.iter().any(|place| place == "space");
     let place = if in_space { "space" } else { "browser" };
     let want = json!({ "want": "iconPicture", "place": place, "prefix": prefix, "name": name });
     let Some(svg) = wanted(picture, want)? else {
-        return unknown();
+        return unknown_icon();
     };
     let (details, icons) = (from.details(), json!({ name: svg }));
     if let Some(problem) = import_problem(&ws, &details, &icons) {

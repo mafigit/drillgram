@@ -125,7 +125,7 @@
   },
   {
     "name": "add_box",
-    "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box deploys an existing container, software system or UML artifact on the view inside it.",
+    "description": "Add a box to the visible diagram. Use an empty shape to select the default outline. An infrastructureNode (C4: DNS, load balancer, firewall) belongs on deployment views: it stands only on views it is added to or placed on. A deploymentNode (C4: server, VM, Docker container) opens like any box: add its nodes inside it, and place_box deploys an existing container, software system or UML artifact on the view inside it. icons: the icon it starts with, a name from search_icons of the app or this workspace; with shape icon it is drawn large, as the shapes of the clouds' libraries are.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1100,6 +1100,15 @@
               "type": "null"
             }
           ]
+        },
+        "icons": {
+          "maxItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^(?:[a-z0-9][a-z0-9-]*:)?[a-z0-9][a-z0-9-]*$"
+          }
         },
         "at": {
           "type": "object",
@@ -6185,7 +6194,7 @@
   },
   {
     "name": "change_box_kind",
-    "description": "Change what kind a box is (kind, and its outline as shape, what it is in UML as uml, or in SysML v2 as sysml), e.g. a plain box of a sketch into a softwareSystem or a person, or a box an import kept as drawn (svg, J181) into a shape of ours, which drops its drawing. It keeps its ID, name, description, tags, decisions, parts and relationships; shape is the outline of the new kind (none: the plain one). What the new kind cannot carry goes, and dropped lists it in words: a technology on a kind without one, external on what is no person or software system, instances on what is no deploymentNode, columns on what is no table, UML or SysML data the new metaclass has not; a kind without uml (or sysml) has no UML (or SysML) data. technology: what code is in now (\"Rust struct\"); else the box keeps its own where the new kind has one. The views follow: a deployment node that is one no more deploys nothing. Refused where the model forbids it, in words: the kind it is already, a box gathered from another workspace, a sticky note or port that would hold parts, a port that stands in no box. C4 hints may warn about the result (check_diagram); they never refuse it. The change can be undone.",
+    "description": "Change what kind a box is (kind, and its outline as shape, what it is in UML as uml, or in SysML v2 as sysml), e.g. a plain box of a sketch into a softwareSystem or a person, or a box an import kept as drawn (svg, J181) into a shape of ours, which drops its drawing. It keeps its ID, name, description, tags, decisions, parts and relationships; shape is the outline of the new kind (none: the plain one). What the new kind cannot carry goes, and dropped lists it in words: a technology on a kind without one, external on what is no person or software system, instances on what is no deploymentNode, columns on what is no table, UML or SysML data the new metaclass has not; a kind without uml (or sysml) has no UML (or SysML) data. technology: what code is in now (\"Rust struct\"); else the box keeps its own where the new kind has one. icon: the icon it shows, a name from search_icons of the app or this workspace; with shape icon it is a shape of a cloud's library; else it keeps its own. The views follow: a deployment node that is one no more deploys nothing. Refused where the model forbids it, in words: the kind it is already, a box gathered from another workspace, a sticky note or port that would hold parts, a port that stands in no box. C4 hints may warn about the result (check_diagram); they never refuse it. The change can be undone.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -6422,6 +6431,11 @@
         "technology": {
           "type": "string",
           "maxLength": 200
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(?:[a-z0-9][a-z0-9-]*:)?[a-z0-9][a-z0-9-]*$"
         }
       },
       "required": [

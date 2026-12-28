@@ -18,6 +18,13 @@ import Testing
     return file
   }
 
+  /// Where a file is, by its path: the URL given back is the resolved one, compared by its path only.
+  func path(_ state: RecentFiles.State?) -> String? {
+    guard case .here(let url)? = state else { return nil }
+    return path(of: url)
+  }
+  func path(of url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+
   @Test func aFileOpenedTwiceIsListedOnceOpenedLast() async throws {
     let recent = recent(), file = try file()
     try await recent.opened(file, named: "Bookshop")
@@ -26,7 +33,7 @@ import Testing
     let listed = try await recent.listed()
     #expect(listed.count == 1 && listed[0].id == first.id)
     #expect((listed[0].openedAt ?? "") >= (first.openedAt ?? ""))
-    #expect(listed[0].state == .here(file.standardizedFileURL))
+    #expect(path(listed[0].state) == path(of: file))
   }
 
   @Test func aFileMovedIsFollowed() async throws {
@@ -35,7 +42,7 @@ import Testing
     let moved = file.deletingLastPathComponent().appendingPathComponent("moved.drillgram.json")
     try FileManager.default.moveItem(at: file, to: moved)
     let listed = try await recent.listed()
-    #expect(listed.first?.state == .here(moved.standardizedFileURL), "by its bookmark")
+    #expect(path(listed.first?.state) == path(of: moved), "by its bookmark")
   }
 
   @Test func aFileGoneSaysSoAndIsTakenOffWithoutTouchingAnything() async throws {
@@ -61,4 +68,60 @@ import Testing
     let both = try HomeLists.recent(try await server.workspaces() + recent.listed().map(\.listed))
     #expect(both.map(\.name) == ["Bookshop", "Harbour map"])
   }
+
+  /// A file outside the app is asked nothing before access to it starts, and the URL given back is
+  /// the one the bookmark resolved to, which carries the permission (never seen on a device here:
+  /// the system's part behind this seam is the device's).
+  @Test func nothingIsAskedOfAFileBeforeAccessStartsAndTheResolvedURLIsGivenBack() async throws {
+    let resolved = URL(fileURLWithPath: "/private/var/mobile/Library/Mobile Documents/x/../shop.drillgram.json")
+    let access = Watched(resolves: .success(resolved))
+    let recent = RecentFiles(list: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("r.json"), access: access)
+    try await recent.opened(resolved, named: "Bookshop")
+    access.calls.removeAll()
+    let listed = try await recent.listed()
+    #expect(listed.first?.state == .here(resolved), "the resolved URL itself, not one made from it")
+    let asked = access.calls
+    #expect(asked.first == "resolve" && asked.dropFirst().first == "start", "access starts first: \(asked)")
+    #expect(asked.last == "stop" && asked.contains("exists") && asked.contains("readable"), "\(asked)")
+  }
+
+  /// Gone only where the file is not there; a bookmark that does not resolve for another reason (a
+  /// provider offline, the permission lost) is a file that does not open from here.
+  @Test func goneOnlyForNoSuchFileElseClosed() async throws {
+    let list = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("r.json")
+    let file = URL(fileURLWithPath: "/elsewhere/shop.drillgram.json")
+    let offline = Watched(resolves: .failure(NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError)))
+    try await RecentFiles(list: list, access: offline).opened(file, named: "Bookshop")
+    #expect(try await RecentFiles(list: list, access: offline).listed().first?.state == .closed)
+    let missing = Watched(resolves: .failure(NSError(domain: NSCocoaErrorDomain, code: NSFileReadNoSuchFileError)))
+    #expect(try await RecentFiles(list: list, access: missing).listed().first?.state == .gone)
+  }
+
+  /// A workspace in a file renamed in the app has its new name on Recent.
+  @Test func aRenameIsOnRecentAtOnce() async throws {
+    let recent = recent(), file = try file()
+    try await recent.opened(file, named: "Bookshop")
+    try await recent.renamed(file, to: "Harbour map")
+    #expect(try await recent.listed().first?.name == "Harbour map")
+  }
+}
+
+/// The system's part of a file's access, watched: each call in its order, and a resolve that gives
+/// what it is told to.
+final class Watched: FileAccess, @unchecked Sendable {
+  private let lock = NSLock()
+  private var said: [String] = []
+  let resolves: Result<URL, Error>
+  init(resolves: Result<URL, Error>) { self.resolves = resolves }
+  var calls: [String] {
+    get { lock.withLock { said } }
+    set { lock.withLock { said = newValue } }
+  }
+  private func note(_ call: String) { lock.withLock { said.append(call) } }
+  func bookmark(_ url: URL) throws -> Data { note("bookmark"); return Data(url.path.utf8) }
+  func resolve(_ bookmark: Data) throws -> URL { note("resolve"); return try resolves.get() }
+  func start(_ url: URL) -> Bool { note("start"); return true }
+  func stop(_ url: URL) { note("stop") }
+  func exists(_ url: URL) -> Bool { note("exists"); return true }
+  func readable(_ url: URL) -> Bool { note("readable"); return true }
 }

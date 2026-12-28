@@ -149,6 +149,23 @@ extension KeptTests {
   }
 }
 
+extension KeptTests {
+  /// A file of the person's opened again while its last write goes on: by its URL, both changes kept.
+  @Test func aFileOpenedAgainWaitsForItsWritesByItsURL() async throws {
+    let place = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    try Keeper.file(named: "Bookshop", entries: []).write(to: place)
+    let left = Kept(keeper: Keeper(url: place, read: try Data(contentsOf: place)), named: "Bookshop", entries: [])
+    await left.take([entry("b")])
+    await Kept.settled(at: place)
+    let again = Kept(keeper: Keeper(url: place, read: try Data(contentsOf: place)), named: "Bookshop", entries: [entry("b")])
+    await again.take([entry("c")])
+    await again.settled()
+    #expect(await again.failure == nil)
+    let file = try Core.readWorkspaceFile(Data(contentsOf: place))
+    #expect(Keeper.entries(of: file).count == 2)
+  }
+}
+
 actor Told {
   var names: [String] = []
   func add(_ name: String) { names.append(name) }

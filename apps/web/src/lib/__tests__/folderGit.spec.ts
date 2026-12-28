@@ -24,6 +24,7 @@ const settled = async () => {
 describe('a page without a server', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.stubEnv('VITE_BROWSER_ONLY', '1')
     vi.resetModules()
     globalThis.indexedDB = new IDBFactory()
     delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker

@@ -44,8 +44,11 @@ async function store(folder: Folder | undefined): Promise<void> {
   else await got(place.delete(KEY))
 }
 
-/** What syncs the browser's workspaces with their repositories (J200): loaded once one has any, or somebody asks. */
-const gitPart = part(async () => (git = (await import('./git/start')).git))
+/** What syncs the browser's workspaces with their repositories (J200): loaded once one has any, or somebody asks. A build for a server has none of it. */
+const gitPart = part(async () => {
+  if (import.meta.env.VITE_BROWSER_ONLY !== '1') throw new Error('A server syncs its workspaces itself.')
+  return (git = (await import('./git/start')).git)
+})
 let git: GitPage | undefined
 /** Whether the browser's workspaces are those the app has open: they are in step with no repository while a folder's are. */
 let syncs = false

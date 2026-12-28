@@ -99,8 +99,9 @@ export default defineConfig({
         navigateFallback: null,
         directoryIndex: '',
         // The icon library is thousands of files: only the icons a diagram shows are kept for
-        // offline use, as they are fetched.
-        globIgnores: ['tech-icons/**'],
+        // offline use, as they are fetched. What syncs a workspace with its repository (J200) has
+        // nothing to do without a network, and most people never load it.
+        globIgnores: ['tech-icons/**', 'assets/gitSync.worker-*.js', 'assets/drillgram_together-*.wasm'],
         // The core's canvas build is past the 2 MiB a file may have by itself: a diagram is edited by it.
         maximumFileSizeToCacheInBytes: 5 * 2 ** 20,
         runtimeCaching: [

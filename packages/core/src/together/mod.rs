@@ -4,10 +4,12 @@
 //!
 //! [`facts`] is what a workspace says, of things known by the entry that made them; [`ids`] where an
 //! event names things by their ids; [`places`] where a card goes whose place is taken by now;
-//! [`effect`] whether an entry does the same on both sides.
+//! [`effect`] whether an entry does the same on both sides. [`file`] is the file a log is kept in where
+//! others write it too.
 
 mod effect;
 mod facts;
+mod file;
 mod ids;
 mod places;
 
@@ -27,6 +29,7 @@ use effect::{Change, Known, Overwriting, misfit_of};
 use facts::{
     Fact, Here, Origins, Shot, canonical, key_of as thing_key, origins_after, text, thing_of,
 };
+pub use file::log_file_json;
 use ids::{is_known_change, is_known_comment, placed_by, renamed};
 use places::{Moved, Sides, landed, without_places};
 

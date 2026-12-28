@@ -43,6 +43,13 @@ pub unsafe extern "C" fn bring_together(ptr: *const u8, len: usize) -> u64 {
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn log_file(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::together::log_file_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn work_give(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::steps::give_json) }
 }

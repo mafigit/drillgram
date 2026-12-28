@@ -29,7 +29,7 @@ const written = (name: string, entries: readonly unknown[]) => writeLogFile(name
 describe('a log as a file', () => {
   it('is the reference’s, byte for byte, and read as it does, for what people do', () => {
     let entries = 0
-    for (let seed = 0; seed < 200; seed++) {
+    for (let seed = 0; seed < 300; seed++) {
       const { first } = twoSides(streamOf(seed * 7907 + 11), { start: 10, habits: AN_HOUR })
       const text = written(`Workspace ${seed}`, first.entries)
       expect(core.logFile.write(`Workspace ${seed}`, first.entries)).toEqual({ text })
@@ -57,7 +57,7 @@ describe('a log as a file', () => {
       const name = text()
       const entries = Array.from({ length: Math.floor(random() * 5) }, () => (random() < 0.5 ? { type: pick(['cleared', 'leftOut', 'change']), ...fields(0) } : fields(0)))
       const one = written(name, entries)
-      const answer = core.logFile.write(name, entries)
+      const answer = core.logFile.write(name, entries as LogEntry[])
       if (!('text' in answer) || answer.text !== one) expect(answer).toEqual({ text: one })
       expect(core.logFile.read(one)).toEqual(JSON.parse(JSON.stringify(readLogFile(one))))
     }

@@ -416,6 +416,14 @@ export interface Core extends CanvasCore {
    * answer); `{unported}` for a log with a change the core does not apply yet.
    */
   bringTogether(first: readonly LogEntry[], second: readonly LogEntry[], synced?: readonly LogEntry[]): Together | Apart | { unported: string }
+  /**
+   * A workspace's whole log as a file, version 2 (`writeLogFile`, `readLogFile` of `@drillgram/model`):
+   * the same log is the same text, whichever client wrote it. Refused in the reference's words.
+   */
+  logFile: {
+    write(name: string, entries: readonly LogEntry[]): { text: string } | { refused: string } | { unported: string }
+    read(text: string): WorkspaceFileAnswer
+  }
   /** Workspaces kept without a server (`browserServer`, `folderServer`, #120); js/keeping.ts has them on top. */
   keeping: CoreKeeping
   /** Working together: who is told what, and which way (`liveSharing`, `hostSharing`, `joinSharing`, the room; #120); js/room.ts has them on top. */
@@ -1307,6 +1315,7 @@ export type WorkspaceFileAnswer = { name: string; entries: unknown[] } | { refus
 /** The functions of the full build's module: those and src/wasm/full.rs's. */
 interface CoreExports extends CanvasExports {
   bring_together(pointer: number, length: number): bigint
+  log_file(pointer: number, length: number): bigint
   keep_ask(pointer: number, length: number): bigint
   keep_rule(pointer: number, length: number): bigint
   keep_copy(pointer: number, length: number): bigint
@@ -1367,6 +1376,10 @@ export async function loadCore(source: CoreSource): Promise<Core> {
   return {
     ...canvas,
     bringTogether: (first, second, synced) => answered(ask(core.bring_together, { first, second, synced })),
+    logFile: {
+      write: (name, entries) => answered(ask(core.log_file, { op: 'write', name, entries })),
+      read: (text) => answered(ask(core.log_file, { op: 'read', text })),
+    },
     keeping: {
       ask: (request) => answered<WorkStep>(ask(core.keep_ask, request)),
       first: (start) => answered(ask(core.keep_rule, { op: 'first', ...start })),

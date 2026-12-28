@@ -106,16 +106,20 @@ pub fn read_workspace_file(input: &str) -> Result<WorkspaceFile, Unread> {
             "This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.",
         ));
     }
-    let typed =
-        text(file.get("name")).map_or(String::new(), |name| js::clip(js::trim(name), MAX_NAME));
     Ok(WorkspaceFile {
-        name: if typed.is_empty() {
-            "Workspace".to_string()
-        } else {
-            typed
-        },
+        name: name_of(file.get("name")),
         entries: kept_entries(entries).cloned().collect(),
     })
+}
+
+/// `workspaceNameOf`: the name a file gives a workspace, or one where it gives none.
+pub(crate) fn name_of(name: Option<&Value>) -> String {
+    let typed = text(name).map_or(String::new(), |name| js::clip(js::trim(name), MAX_NAME));
+    if typed.is_empty() {
+        "Workspace".to_string()
+    } else {
+        typed
+    }
 }
 
 /// The entries of a file that says it is a workspace's.

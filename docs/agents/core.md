@@ -1185,6 +1185,21 @@ not is named with its reason, its thing and both values, as data, and there stay
   two, start over, and logs over the 1,000 changes that are kept. The first thing that does not fit is the one
   told, so both walk a workspace in one order.
 
+**The file such a log is kept in** (`src/together/file.rs`, `log_file`, `core.logFile.write` and `read`):
+`writeLogFile` and `readLogFile` of the model (`diagram/logFile.ts`), version 2 of the workspace's file. It
+is not the export (`writeWorkspaceFile`, version 1, `src/workspace_file.rs`), which stays as it is.
+
+- Every entry is kept as it is, `cleared` and those this version does not know too. The export and its
+  reader leave both out.
+- The same log is the same bytes: no time, the fields of every object sorted (`canonical`), for `jsonb`
+  gives them back in an order of its own. Both sides are held to each other byte for byte
+  (`js/__tests__/logFile.spec.ts`).
+- What a later version has to add is a new kind of entry, which needs no version 3. A new member beside
+  `entries` does: this version refuses a file with one it does not know.
+- `readWorkspaceFile` refuses a version 2 in words ("saved by a newer version"), in this app as in an older
+  one: whoever writes it back as version 1, as a folder does, would lose what version 1 leaves out. Before
+  the app writes the first such file, opening one has to be settled, for "Reload the app" is no help there.
+
 ## Workspaces kept without a server (#120, stage 2.5)
 
 `src/keeping/` answers the app's requests where there is no server, in the server's statuses and

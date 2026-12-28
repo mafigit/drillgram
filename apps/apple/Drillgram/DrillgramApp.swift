@@ -3905,7 +3905,7 @@ struct HomeSheet: View {
 
   @ViewBuilder private var startSection: some View {
     if let start {
-      Section(start.title) {
+      Section {
         tile(start.blank.label, start.blank.hint) { open(.blank(untitled)) }
         ForEach(start.examples, id: \.id) { shown in
           if let example = catalogue[shown.id] {
@@ -3919,19 +3919,29 @@ struct HomeSheet: View {
           tile(more.label, more.hint) { unfold() }
         }
         if let startUnread { Text(startUnread).foregroundStyle(.red) }
-      }
+      } header: { header(start.title) }
     } else if let startUnread {
       Section { Text(startUnread).foregroundStyle(.red) }
     }
   }
 
+  /// A second line on Home, dark enough to read in light and in dark (4.5 : 1 and more on its pixels).
+  static let second = Color.primary.opacity(0.68)
+
+  /// A section's title on Home, in the second lines' colour: the list's own grey reads 3.3 : 1.
+  private func header(_ title: String) -> some View { Text(title).foregroundStyle(Self.second) }
+
   private func tile(_ label: String, _ hint: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(label)
-        Text(hint).font(.footnote).foregroundStyle(.secondary)
+        Text(label).foregroundStyle(.primary)
+        Text(hint).font(.footnote).foregroundStyle(Self.second)
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .contentShape(Rectangle())
     }
+    // Plain: the tint would colour its words too light to read.
+    .buttonStyle(.plain)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(label)
     .accessibilityValue(hint)
@@ -3954,21 +3964,21 @@ struct HomeSheet: View {
 
   @ViewBuilder private var favouritesSection: some View {
     if rows != nil {
-      Section("Favourites") {
-        if favourites.isEmpty { Text(favouritesNone).foregroundStyle(.secondary) }
+      Section {
+        if favourites.isEmpty { Text(favouritesNone).foregroundStyle(Self.second) }
         ForEach(favourites.filter { !notes.hidden.contains($0.id) }, id: \.id) { row in rowView(row) }
-      }
+      } header: { header("Favourites") }
     }
   }
 
   @ViewBuilder private var recentSection: some View {
-    Section("Recent") {
+    Section {
       if let rows {
         ForEach(rows.filter { !notes.hidden.contains($0.id) }, id: \.id) { row in
           if let unable = row.unable, let fileId = row.fileId {
             VStack(alignment: .leading, spacing: 4) {
               Text(row.name)
-              Text(unable).font(.footnote).foregroundStyle(.secondary)
+              Text(unable).font(.footnote).foregroundStyle(Self.second)
               Button(removeLabel) { remove(fileId) }.font(.footnote)
             }
           } else {
@@ -3981,7 +3991,7 @@ struct HomeSheet: View {
         ProgressView("Loading your workspaces")
       }
       if let filesUnread { Text(filesUnread).foregroundStyle(.red) }
-    }
+    } header: { header("Recent") }
   }
 
   /// A row that opens: its picture, its name and when it was opened; its star (a workspace of the
@@ -3992,10 +4002,13 @@ struct HomeSheet: View {
       RowPicture(id: row.id, name: row.name, url: row.file ?? FolderServer.inThisApp.file(of: row.id))
       Button { open(.row(row)) } label: {
         VStack(alignment: .leading, spacing: 2) {
-          Text(row.name)
-          Text(row.said).font(.footnote).foregroundStyle(.secondary)
+          Text(row.name).foregroundStyle(.primary)
+          Text(row.said).font(.footnote).foregroundStyle(Self.second)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
       }
+      .buttonStyle(.plain)
       .accessibilityElement(children: .ignore)
       .accessibilityLabel(row.name)
       .accessibilityValue(row.said)
@@ -4211,7 +4224,9 @@ struct RowPicture: View {
 
   var body: some View {
     // Always there, the picture's size: its task starts, and the name beside it does not move.
-    Color.clear
+    // A faint frame where there is no picture (yet, or an empty Overview): the name does not look
+    // indented for nothing.
+    RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary)
       .frame(width: HomeSheet.picture.width, height: HomeSheet.picture.height)
       .overlay { if let drawn { Image(drawn.image, scale: scale, label: Text(drawn.says)) } }
       .task(id: "\(id)|\(name)|\(scheme)") {
@@ -4240,7 +4255,9 @@ struct ExamplePicture: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    Color.clear
+    // A faint frame where there is no picture (yet, or an empty Overview): the name does not look
+    // indented for nothing.
+    RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary)
       .frame(width: HomeSheet.picture.width, height: HomeSheet.picture.height)
       .overlay { if let drawn { Image(drawn.image, scale: scale, label: Text(drawn.says)) } }
       .task(id: "\(example.id)|\(example.name)|\(scheme)") {

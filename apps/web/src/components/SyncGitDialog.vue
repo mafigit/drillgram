@@ -94,7 +94,8 @@ onBeforeUnmount(() => {
 const entry = computed(() => {
   if (!answer.value?.available) return undefined
   const { connected, error } = git.value ?? {}
-  return { open, ahead: () => void gitDialog().catch(() => {}), hint: !connected ? undefined : error?.code === 'hostKey' ? 'Needs an owner' : error ? 'Not synced' : 'On' }
+  const newToken = answer.value.with === 'token' && /^(notLetIn|mayNot)/.test(error?.code ?? '')
+  return { open, ahead: () => void gitDialog().catch(() => {}), hint: !connected ? undefined : error?.code === 'hostKey' ? 'Needs an owner' : newToken ? 'Needs a new token' : error ? 'Not synced' : 'On' }
 })
 defineExpose({ entry })
 </script>

@@ -1189,16 +1189,21 @@ not is named with its reason, its thing and both values, as data, and there stay
 `writeLogFile` and `readLogFile` of the model (`diagram/logFile.ts`), version 2 of the workspace's file. It
 is not the export (`writeWorkspaceFile`, version 1, `src/workspace_file.rs`), which stays as it is.
 
-- Every entry is kept as it is, `cleared` and those this version does not know too. The export and its
-  reader leave both out.
+- Every entry is kept, `cleared` and those this version does not know too. The export and its reader leave
+  both out.
+- One thing of an entry is not in it: `who`, the name of the account that made it, or its address. The file
+  may be public, and the server says the name itself (`vouched`), so one that comes from a file is not
+  believed either. The server keeps it in its own log: what two logs have alike stays in the answer as the
+  first has it. The `author` of a comment is said by the comment and is in the file.
 - The same log is the same bytes: no time, the fields of every object sorted (`canonical`), for `jsonb`
   gives them back in an order of its own. Both sides are held to each other byte for byte
   (`js/__tests__/logFile.spec.ts`).
 - What a later version has to add is a new kind of entry, which needs no version 3. A new member beside
   `entries` does: this version refuses a file with one it does not know.
 - `readWorkspaceFile` refuses a version 2 in words ("saved by a newer version"), in this app as in an older
-  one: whoever writes it back as version 1, as a folder does, would lose what version 1 leaves out. Before
-  the app writes the first such file, opening one has to be settled, for "Reload the app" is no help there.
+  one: whoever writes it back as version 1, as a folder does, would lose what version 1 leaves out. "Reload
+  the app" is no help there, so before anything writes the first such file, "Open a file" has to take one,
+  as a workspace of its own, and a folder has to refuse it in words that say why.
 
 ## Workspaces kept without a server (#120, stage 2.5)
 

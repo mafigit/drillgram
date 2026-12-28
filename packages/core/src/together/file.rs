@@ -1,10 +1,11 @@
 //! A workspace's whole log as a file, version 2 of the workspace's: `writeLogFile` and `readLogFile`
-//! of the model (diagram/logFile.ts), which says what it is for. Nothing is left out, and the same
-//! log is the same bytes, whichever client wrote it.
+//! of the model (diagram/logFile.ts), which says what it is for. Every entry is kept, without the name
+//! of the account that made it, and the same log is the same bytes, whichever client wrote it.
 
 use serde_json::{Value, json};
 
 use super::facts::{canonical, text};
+use super::without_who;
 use crate::js;
 use crate::workspace_file::{Unread, WORKSPACE_FILE, name_of};
 
@@ -34,13 +35,13 @@ pub fn write_log_file(name: Option<&Value>, entries: &[Value]) -> Result<String,
     );
     for (at, entry) in entries.iter().enumerate() {
         out.push_str(if at > 0 { ",\n" } else { "\n" });
-        out.push_str(&canonical(entry));
+        out.push_str(&canonical(&without_who(entry)));
     }
     out.push_str(if entries.is_empty() { "]}\n" } else { "\n]}\n" });
     Ok(out)
 }
 
-/// `readLogFile`: the name and every entry.
+/// `readLogFile`: the name and every entry, none believed about who made it.
 pub fn read_log_file(input: &str) -> Result<(String, Vec<Value>), Unread> {
     let file = match js::parse(input) {
         Ok(file) => file,
@@ -75,7 +76,8 @@ pub fn read_log_file(input: &str) -> Result<(String, Vec<Value>), Unread> {
             "This file is not a workspace of Drillgram: it holds something that is no change.",
         );
     }
-    Ok((name_read_again(file.get("name")), entries))
+    let entries = entries.iter().map(|entry| without_who(entry).into_owned());
+    Ok((name_read_again(file.get("name")), entries.collect()))
 }
 
 /// `{op: "write", name, entries}` → `{text}`, `{op: "read", text}` → `{name, entries}`; either

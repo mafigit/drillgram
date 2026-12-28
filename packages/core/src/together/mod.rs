@@ -47,15 +47,19 @@ fn key_of(entry: &Value) -> String {
         None => said(entry),
     }
 }
-/// What an entry says; not the name of its writer, which a server puts there itself.
-fn said(entry: &Value) -> String {
+/// `withoutWho`: an entry without the name of its writer, which a server puts there itself.
+fn without_who(entry: &Value) -> Cow<'_, Value> {
     let mut entry = Cow::Borrowed(entry);
     if entry.get("who").is_some()
         && let Some(fields) = entry.to_mut().as_object_mut()
     {
         fields.shift_remove("who");
     }
-    canonical(&entry)
+    entry
+}
+/// What an entry says.
+fn said(entry: &Value) -> String {
+    canonical(&without_who(entry))
 }
 fn same_entry(a: &Value, b: &Value) -> bool {
     a == b || said(a) == said(b)
@@ -213,7 +217,8 @@ fn brought(first: &[Value], second: &[Value], synced: Option<&[Value]>) -> Fits<
         return Ok(alone(first, (false, first.len() > shared)));
     }
     if shared == first.len() {
-        return Ok(alone(second, (true, false)));
+        let both = [first, &second[shared..]].concat();
+        return Ok(alone(&both, (true, false)));
     }
     let mut apart_since = first[shared..].iter().chain(&second[shared..]);
     if apart_since.any(|entry| type_of(entry) == "cleared") {

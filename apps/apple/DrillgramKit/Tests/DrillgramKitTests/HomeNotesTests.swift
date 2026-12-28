@@ -166,4 +166,26 @@ import Testing
     #expect(!notes.hidden.contains("a"))
     #expect(notes.failures.count == 2, "said each time")
   }
+
+  /// The folder's files that are not shown are named on one card, once (useWorkspaces.ts,
+  /// `nameUnread`): the same words again add none; other words close it and say those; none
+  /// closes it.
+  @Test func theFilesNotShownAreNamedOnceUntilTheyChange() {
+    let (notes, _) = notes(Clock())
+    notes.nameUnread("\"a.drillgram.json\" in the folder is not shown. Why.")
+    notes.nameUnread("\"a.drillgram.json\" in the folder is not shown. Why.")
+    #expect(notes.failures.map(\.words) == ["\"a.drillgram.json\" in the folder is not shown. Why."], "once")
+    notes.fail("Another failure.")
+    notes.nameUnread("2 files of the folder are not shown:\n• a: Why.\n• b: Why.")
+    #expect(notes.failures.map(\.words) == ["Another failure.", "2 files of the folder are not shown:\n• a: Why.\n• b: Why."], "the old card closed, the other kept")
+    notes.nameUnread("")
+    #expect(notes.failures.map(\.words) == ["Another failure."], "readable again: the card goes")
+    let closed = notes.failures.first!.id
+    notes.close(closed)
+    notes.nameUnread("\"a.drillgram.json\" in the folder is not shown. Why.")
+    let shown = notes.failures.first!.id
+    notes.close(shown)
+    notes.nameUnread("\"a.drillgram.json\" in the folder is not shown. Why.")
+    #expect(notes.failures.isEmpty, "closed by the user, not said again while the words stay")
+  }
 }

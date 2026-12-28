@@ -91,4 +91,30 @@ import Testing
     _ = try await server.opened(made.id)
     #expect(try await server.workspaces().first?.openedAt != nil, "started anew")
   }
+
+  /// A file the core does not read (a number beyond a double) is left as it is and out of the list,
+  /// named with why beside it (core.md, "Said, not guessed"), in the web's words (useWorkspaces.ts,
+  /// `nameUnread`); once it reads, nothing is named.
+  @Test func aFileTheCoreDoesNotReadIsNamedWithWhyAndLeftAsItIs() async throws {
+    let (server, folder, _) = try server()
+    _ = try await server.create(named: "Harbour map")
+    let huge = Data(#"{"format":"drillgram-workspace","version":1,"name":"Huge","entries":[{"id":"a","type":"change","at":"2026-12-28T10:00:00.000Z","event":{"type":"objectAdded","view":"landscape","kind":"box","name":"A","at":{"x":1e400,"y":0}}}]}"#.utf8)
+    let place = folder.appendingPathComponent("huge.drillgram.json")
+    try huge.write(to: place)
+    #expect(try await server.workspaces().map(\.name) == ["Harbour map"], "not listed")
+    let unread = await server.unread
+    #expect(unread.map(\.file) == ["huge.drillgram.json"])
+    let why = try #require(unread.first?.why)
+    #expect(!why.isEmpty)
+    #expect(FolderServer.unreadSaid(unread) == "\"huge.drillgram.json\" in the folder is not shown. \(why)")
+    #expect(try Data(contentsOf: place) == huge, "left as it is")
+    try huge.write(to: folder.appendingPathComponent("more.drillgram.json"))
+    _ = try await server.workspaces()
+    let both = await server.unread
+    #expect(FolderServer.unreadSaid(both) == "2 files of the folder are not shown:\n" + both.map { "• \($0.file): \($0.why)" }.joined(separator: "\n"))
+    try FileManager.default.removeItem(at: place)
+    try FileManager.default.removeItem(at: folder.appendingPathComponent("more.drillgram.json"))
+    _ = try await server.workspaces()
+    #expect(await server.unread.isEmpty && FolderServer.unreadSaid([]) == "", "none named once they are gone")
+  }
 }

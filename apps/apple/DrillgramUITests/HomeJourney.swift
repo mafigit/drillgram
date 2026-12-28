@@ -20,6 +20,26 @@ import XCTest
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
   }
 
+  /// A file of the folder the core does not read (a number beyond a double) is no row: a card on
+  /// Home names it and says why, once, and the file stays as it is (core.md, "Said, not guessed").
+  func testAFileTheCoreDoesNotReadIsNamedOnHomeOnce() throws {
+    let huge = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    try Data(#"{"format":"drillgram-workspace","version":1,"name":"Huge","entries":[{"id":"a","type":"change","at":"2026-12-28T10:00:00.000Z","event":{"type":"objectAdded","view":"landscape","kind":"box","name":"Huge box","at":{"x":1e400,"y":0}}}]}"#.utf8).write(to: huge)
+    app.launchEnvironment["DRILLGRAM_FOLDER_FILES"] = huge.path
+    launch()
+    more("Home")
+    let named = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", ".drillgram.json\" in the folder is not shown. ")).firstMatch
+    XCTAssertTrue(named.waitForExistence(timeout: Journey.patience), "named, with why")
+    XCTAssertFalse(app.collectionViews["Recent"].buttons["Huge"].exists, "no row")
+    keep("named")
+    // A card goes by itself after its seconds.
+    XCTAssertTrue(named.waitForNonExistence(timeout: Journey.patience), "gone")
+    app.navigationBars["Home"].buttons["Close"].tap()
+    more("Home")
+    XCTAssertTrue(app.collectionViews["Recent"].waitForExistence(timeout: Journey.patience))
+    XCTAssertFalse(named.waitForExistence(timeout: 3), "once: not said again while the file stays as it is")
+  }
+
   func testRecentListsTheWorkspacesKeptTheOneOpenedLastFirstAndOpensOne() {
     launch()
     new("Harbour map")

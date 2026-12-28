@@ -5,7 +5,7 @@ import CanvasPanel from './CanvasPanel.vue'
 import { useMedia } from '../../composables/useTouch'
 import { ChevronUpIcon, LightbulbIcon, PencilIcon, ScrollTextIcon, SquareSquareIcon, TagsIcon } from '@lucide/vue'
 import { FILL_COLOUR_HEX } from '@drillgram/model'
-import { KIND_ABOUT, KIND_ICON } from './kinds'
+import { KIND_ICON } from './kinds'
 import { LIFTED_DASHES, LINE_DASHES } from './lineStyles'
 import { boxShape } from './shapes'
 import { activityKeyParts } from './activityNodes'
@@ -15,6 +15,7 @@ import { useIconPictures } from '../../composables/useIconPictures'
 import type { KeyEntry, KeySign, UmlKeyRelationship } from '../../export/key'
 import { sysmlKeyParts } from '../../export/key'
 import { LIFELINE_DASHES } from '../../export/svg'
+import { keyAbout, keyPlaceholder } from '../../session/keyMenu'
 
 // C4 asks every diagram for a key that explains its notation (c4model.com/diagrams/notation):
 // every colour, shape, icon, border and line (J92). It lists only what is on the diagram
@@ -35,9 +36,6 @@ const props = defineProps<{
   /** Looked at, not changed (J66): a name in the note shows nothing again. */
   locked?: boolean
 }>()
-
-/** What C4 means by a kind, said before any words of the workspace's own (they replace it). */
-const builtIn = (entry: KeyEntry) => (entry.sign.type === 'kind' && entry.sign.kind !== 'box' ? KIND_ABOUT[entry.sign.kind] : undefined)
 
 const emit = defineEmits<{
   /** Say what an entry means; empty words take the meaning off. */
@@ -403,7 +401,7 @@ function cancel() {
               data-testid="key-words"
               :aria-label="`What ${entry.words} means`"
               class="group/key hover:decoration-muted-foreground cursor-text text-left underline-offset-2 hover:underline hover:decoration-dotted"
-              :title="meanings[entry.id] ? `What ${entry.words} means: press to change it` : builtIn(entry) ? `${builtIn(entry)}. Press to say it in your words` : `Say what ${entry.words} means`"
+              :title="meanings[entry.id] ? `What ${entry.words} means: press to change it` : keyAbout(entry) ? `${keyAbout(entry)}. Press to say it in your words` : `Say what ${entry.words} means`"
               @click="start(entry)"
             >{{ entry.words }}<!-- That it can be changed shows on hover and focus; always where nothing hovers (a touch screen). --><PencilIcon
                 data-testid="key-pencil"
@@ -418,7 +416,7 @@ function cancel() {
               type="text"
               maxlength="300"
               :aria-label="`Meaning of ${entry.words}`"
-              :placeholder="builtIn(entry) ?? 'What it means'"
+              :placeholder="keyPlaceholder(entry)"
               class="border-input bg-background mt-1 w-full rounded-md border px-1.5 py-0.5 text-xs outline-none focus-visible:ring-1"
               @keydown.enter.prevent="save(entry)"
               @keydown.escape.prevent.stop="cancel"

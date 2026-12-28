@@ -53,6 +53,8 @@ const fields = computed(() => [
   { name: 'branch' as const, hint: undefined },
   { name: 'file' as const, hint: 'Where the workspace is kept in the repository' },
 ])
+/** What a token needs, no more; of both hosts, as the host is known only once its address was typed. */
+const RIGHTS = 'What it needs at GitHub: "Contents", read and write, for this one repository; at GitLab: the scope "api" and the role Developer.'
 const describedBy = (field: GitField, hint: boolean) => [wrong.value?.field === field && `git-${field}-wrong`, hint && `git-${field}-hint`].filter(Boolean).join(' ') || undefined
 </script>
 
@@ -98,8 +100,7 @@ const describedBy = (field: GitField, hint: boolean) => [wrong.value?.field === 
         />
         <p v-if="wrong?.field === 'token'" id="git-token-wrong" role="alert" class="text-destructive">{{ wrong.text }}</p>
         <p id="git-token-hint" class="text-muted-foreground text-xs leading-snug">
-          It stays in this browser and goes only to the host. It needs the right to write this one repository, nothing more. A personal token of GitLab reaches all your
-          projects: take a project's token where you can.
+          It stays in this browser and goes only to the host. {{ RIGHTS }} A personal token of GitLab reaches all your projects: take a project's token where you can.
         </p>
       </div>
       <p class="leading-snug">The repository gets the whole workspace: its diagrams, its history, and the comments with their authors' names. Whoever may read the repository reads them.</p>
@@ -156,7 +157,7 @@ const describedBy = (field: GitField, hint: boolean) => [wrong.value?.field === 
         :aria-describedby="describedBy('token', true)"
       />
       <p v-if="wrong?.field === 'token'" id="git-token-wrong" role="alert" class="text-destructive">{{ wrong.text }}</p>
-      <p id="git-token-hint" class="text-muted-foreground text-xs leading-snug">It stays in this browser, goes only to the host, and takes the place of the one before.</p>
+      <p id="git-token-hint" class="text-muted-foreground text-xs leading-snug">It stays in this browser, goes only to the host, and takes the place of the one before. {{ RIGHTS }}</p>
     </form>
   </div>
 

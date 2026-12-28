@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import { ApiError, api } from '../lib/api'
-import { loadNotices } from './useBroughtNotices'
+import { leavesOwnOut, loadNotices } from './useBroughtNotices'
 
 // How the open workspace stands with its git repository (J199), and what its owner asks for: the server says it
 // (apps/server/internal/api/git.go), or without one the browser in its place, in the same words.
@@ -48,6 +48,7 @@ export function useGitSync(workspace: string, came: () => void) {
     if (mine !== asked) return stands
     const before = git.value
     answer.value = now
+    if (now.available) leavesOwnOut.value = now.with === 'token'
     // Or one that nobody asked for here came to its end.
     if (synced || (before && stands && ((before.syncing && !stands.syncing) || before.commit !== stands.commit))) {
       came()

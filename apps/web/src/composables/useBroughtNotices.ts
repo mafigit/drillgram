@@ -31,6 +31,8 @@ function closedBefore(): string[] {
 /** The workspace that is open, where it may have notices. */
 let open: string | undefined
 const notices = shallowRef<readonly GitNotice[]>([])
+/** What is left out is this workspace's own, not the file's: with a token, on a device, where the file goes first. */
+export const leavesOwnOut = shallowRef(false)
 const closed = shallowRef<readonly string[]>(closedBefore())
 let asked = 0
 

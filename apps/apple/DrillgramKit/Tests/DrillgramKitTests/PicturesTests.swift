@@ -47,42 +47,36 @@ import Testing
   }
 
   /// A slow file (not on the device yet, or very large) holds up no other picture: reading is done
-  /// outside the store, which only keeps them.
+  /// outside the store, which only keeps them. The slow read waits for the quick one to be done.
   @Test func aSlowFileHoldsUpNoOther() async throws {
     let pictures = Pictures(limit: 4)
     let file = try file([example])
-    let order = Order()
-    await withTaskGroup(of: Void.self) { group in
-      group.addTask {
-        _ = await pictures.picture(key: "slow", named: "Shop", size: size, scale: 1, theme: .light) {
-          Thread.sleep(forTimeInterval: 0.5)
-          return try Data(contentsOf: file)
-        }
-        await order.add("slow")
-      }
-      group.addTask {
-        try? await Task.sleep(for: .milliseconds(50))
-        _ = await pictures.picture(key: "quick", named: "Shop", size: size, scale: 1, theme: .light) { try Data(contentsOf: file) }
-        await order.add("quick")
-      }
+    let quickDone = DispatchSemaphore(value: 0)
+    let waited = Count()
+    async let slow = pictures.picture(key: "slow", named: "Shop", size: size, scale: 1, theme: .light) {
+      // Long as a failure only: the quick one, not held up, signals at once.
+      if quickDone.wait(timeout: .now() + 30) == .success { waited.add() }
+      return try Data(contentsOf: file)
     }
-    #expect(await order.names == ["quick", "slow"])
+    _ = await pictures.picture(key: "quick", named: "Shop", size: size, scale: 1, theme: .light) { try Data(contentsOf: file) }
+    quickDone.signal()
+    _ = await slow
+    #expect(waited.count == 1, "the quick one was done while the slow one was reading")
   }
 
   /// Gone with its row: nothing read, nothing drawn.
   @Test func aCancelledPictureReadsNothing() async throws {
     let pictures = Pictures(limit: 4)
-    let read = Order()
-    let task = Task {
-      await pictures.picture(key: "a", named: "Shop", size: size, scale: 1, theme: .light) {
-        Task { await read.add("read") }
+    let reads = Count()
+    let task = Task { () -> Pictures.Drawn? in
+      withUnsafeCurrentTask { $0?.cancel() }
+      return await pictures.picture(key: "a", named: "Shop", size: size, scale: 1, theme: .light) {
+        reads.add()
         return Data()
       }
     }
-    task.cancel()
     #expect(await task.value == nil)
-    try await Task.sleep(for: .milliseconds(50))
-    #expect(await read.names.isEmpty, "not read once cancelled")
+    #expect(reads.count == 0, "not read once cancelled")
   }
 
   /// A file whose content is not on the device gets no picture: Home fetches nothing for one.
@@ -94,7 +88,10 @@ import Testing
   }
 }
 
-actor Order {
-  var names: [String] = []
-  func add(_ name: String) { names.append(name) }
+/// A count kept under a lock, in the closure itself.
+final class Count: @unchecked Sendable {
+  private let lock = NSLock()
+  private var counted = 0
+  func add() { lock.withLock { counted += 1 } }
+  var count: Int { lock.withLock { counted } }
 }

@@ -43,12 +43,11 @@ import Testing
   /// The catalogue is built once and kept for as long as the app runs: Home does not wait for it
   /// again. Counted, not timed.
   @Test func theCatalogueIsKeptOnceBuilt() async throws {
-    let builds = Order()
-    let kept = Examples.KeptCatalogue { Task { await builds.add("built") }; return try Examples.catalogue() }
+    let builds = Count()
+    let kept = Examples.KeptCatalogue { builds.add(); return try Examples.catalogue() }
     let first = try await kept.groups()
     let again = try await kept.groups()
     #expect(again == first)
-    try await Task.sleep(for: .milliseconds(20))
-    #expect(await builds.names.count == 1, "built once")
+    #expect(builds.count == 1, "built once")
   }
 }

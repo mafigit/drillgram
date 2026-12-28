@@ -325,14 +325,16 @@ type logEntryView struct {
 	At  time.Time `json:"at"`
 	By  string    `json:"by"`
 	// Name says who By is, for the history (#87): the server's word, not what the entry says.
-	Name  string          `json:"name"`
+	Name string `json:"name"`
+	// Git: it came from the file in a git repository (J199), and By and Name are empty.
+	Git   bool            `json:"git,omitempty"`
 	Entry json.RawMessage `json:"entry"`
 }
 
 func viewLogEntries(entries []store.LogEntry) []logEntryView {
 	views := make([]logEntryView, len(entries))
 	for i, entry := range entries {
-		views[i] = logEntryView{Seq: entry.Seq, At: entry.At, By: entry.By, Name: entry.Name, Entry: entry.Entry}
+		views[i] = logEntryView{Seq: entry.Seq, At: entry.At, By: entry.By, Name: entry.Name, Git: entry.FromGit, Entry: entry.Entry}
 	}
 	return views
 }

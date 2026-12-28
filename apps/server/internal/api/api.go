@@ -35,10 +35,16 @@ type server struct {
 	meeting *meetingPoint
 	// live are the rooms of the workspaces that somebody has open (J134), in memory too.
 	live *liveRooms
+	// git keeps workspaces in git repositories (J199); nil without the setting. running is the
+	// server's own context, for a sync that goes on after its request.
+	git      *gitsync.Syncer
+	gitSyncs gitSyncs
+	running  context.Context
 }
 
 // New makes the server's app over a database that is migrated, and makes the first admin when
-// the configuration names one and there is no user yet.
+// the configuration names one and there is no user yet. Until ctx ends it syncs the workspaces
+// that are kept in git.
 func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, error) {
 	if err := gitsync.Ready(cfg.Git, gitsync.Module()); err != nil {
 		return nil, err
@@ -50,6 +56,7 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 		agents:  agent.NewRelay(cfg.AgentLife, cfg.AgentTimeout),
 		meeting: newMeetingPoint(cfg.StunURL),
 		live:    newLiveRooms(cfg.StunURL),
+		running: ctx,
 	}
 	if cfg.JWT.Enabled {
 		s.tokens = auth.NewTokens(cfg.JWT)
@@ -59,6 +66,13 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	}
 	if err := s.makeFirstAdmin(ctx); err != nil {
 		return nil, err
+	}
+
+	if cfg.Git.On() {
+		var err error
+		if s.git, err = gitsync.New(cfg.Git, db, func(workspace string, after int64) { s.live.kept(ctx, db, workspace, after) }); err != nil {
+			return nil, err
+		}
 	}
 
 	app := fiber.New(fiber.Config{
@@ -115,6 +129,15 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 	api.Delete("/workspaces/:id/links/:kind", signedIn, s.dropLink)
 	api.Post("/links/:token", signedIn, s.followLink)
 
+	api.Get("/workspaces/:id/git", signedIn, s.getGit)
+	api.Put("/workspaces/:id/git", signedIn, s.prepareGit)
+	api.Delete("/workspaces/:id/git", signedIn, s.disconnectGit)
+	api.Post("/workspaces/:id/git/sync", signedIn, s.syncGit)
+	api.Post("/workspaces/:id/git/host-key", signedIn, s.acceptHostKey)
+	api.Post("/workspaces/:id/git/file", signedIn, s.fetchGitFile)
+	api.Get("/workspaces/:id/git/notices", signedIn, s.listGitNotices)
+	api.Get("/workspaces/:id/git/notices/:notice/file", signedIn, s.getGitNoticeFile)
+
 	api.Get("/spaces", signedIn, s.listSpaces)
 	api.Post("/spaces", signedIn, s.createSpace)
 	api.Get("/spaces/:id", signedIn, s.getSpace)
@@ -143,6 +166,9 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 		if err := serveWeb(app, cfg.WebDir); err != nil {
 			return nil, err
 		}
+	}
+	if s.git != nil {
+		go s.git.Run(ctx)
 	}
 	return app, nil
 }

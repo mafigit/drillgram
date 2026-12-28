@@ -471,9 +471,9 @@ func TestALongSyncIsAnsweredBeforeItsEnd(t *testing.T) {
 	draws(ada, id, drawn("a2", "Orders"))
 	host.Commands()
 
-	was := *api.GitAnswersWithin
-	*api.GitAnswersWithin = 200 * time.Millisecond
-	t.Cleanup(func() { *api.GitAnswersWithin = was })
+	answers, asks := *api.GitAnswersWithin, *api.GitAsksWithin
+	*api.GitAnswersWithin, *api.GitAsksWithin = 200*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { *api.GitAnswersWithin, *api.GitAsksWithin = answers, asks })
 	goOn := make(chan struct{})
 	var once sync.Once
 	release := func() { once.Do(func() { close(goOn) }) }
@@ -488,6 +488,9 @@ func TestALongSyncIsAnsweredBeforeItsEnd(t *testing.T) {
 	if !gitState(ada, id).Git.Syncing {
 		t.Fatal("nothing says that a sync is under way")
 	}
+	// Somebody else's "Next" does not wait for ever for it.
+	eve := s.user("eve@example.org")
+	eve.put(gitPath(workspaces(eve)[0].ID), toRepository(host)).is(http.StatusServiceUnavailable)
 	release()
 	for end := time.Now().Add(10 * time.Second); gitState(ada, id).Git.Syncing; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(end) {
@@ -497,7 +500,7 @@ func TestALongSyncIsAnsweredBeforeItsEnd(t *testing.T) {
 	if got := gitState(ada, id).Git; got.Error != nil || got.Commit != host.Tip() || host.Commits() != 2 {
 		t.Fatalf("after it: %+v", got)
 	}
-	if ran := strings.Join(host.Commands(), " "); strings.Count(ran, "git-receive-pack") != 1 {
+	if ran := strings.Join(host.Commands(), " "); ran != "git-upload-pack git-upload-pack git-receive-pack" {
 		t.Fatalf("the host ran %s", ran)
 	}
 }

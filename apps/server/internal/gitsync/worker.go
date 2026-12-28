@@ -6,13 +6,24 @@ import (
 	"time"
 )
 
+// tidyEvery is how often the keys that were never connected are looked for.
+const tidyEvery = time.Hour
+
 // tick is how often it is looked for what is due.
 var tick = 5 * time.Second
 
 // Run syncs what is due, one workspace after the other, until the context ends. When a sync is due
-// the store says: after a change, every few minutes, and ever more seldom while it fails.
+// the store says: after a change, every few minutes, and ever more seldom while it fails. It also
+// takes away the keys that were shown and never connected.
 func (s *Syncer) Run(ctx context.Context) {
+	var tidied time.Time
 	for {
+		if time.Since(tidied) > tidyEvery {
+			tidied = time.Now()
+			if err := s.store.DeleteOldGitKeys(ctx); err != nil && ctx.Err() == nil {
+				slog.Warn("old keys for git could not be removed", "error", err)
+			}
+		}
 		for s.next(ctx) {
 		}
 		select {

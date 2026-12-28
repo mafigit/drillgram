@@ -14,5 +14,8 @@ const (
 // holds somebody's way there while something else happens.
 var LiveMoment = &liveMoment
 
-// GitAnswersWithin is how long the answer to "Sync now" waits for the sync (git.go).
-var GitAnswersWithin = &gitAnswersWithin
+// How long the answers to "Sync now" and to "Next" wait (git.go).
+var (
+	GitAnswersWithin = &gitAnswersWithin
+	GitAsksWithin    = &gitAsksWithin
+)

@@ -424,35 +424,26 @@ func TestWhatDoesNotFitIsToldOnceWithTheOtherSidesFile(t *testing.T) {
 // Everybody who opens the workspace gets the notice, and others make it as long as they like.
 func TestANoticeIsShortWhateverWasLeftOut(t *testing.T) {
 	b := begin(t)
-	b.draw(b.id, box("a1", "Shop"), box("a2", "Orders"))
+	b.draw(b.id, box("a1", "Shop"))
 	b.connect(b.id)
 	theirs := []string{}
 	for i := range 150 {
-		theirs = append(theirs, renamed(fmt.Sprintf("s%d", i), "Shop", fmt.Sprintf("%d%s", i, strings.Repeat("é", 2000))))
-		theirs = append(theirs, renamed(fmt.Sprintf("o%d", i), "Orders", fmt.Sprintf("%d%s", i, strings.Repeat("é", 2000))))
+		theirs = append(theirs, renamed(fmt.Sprintf("s%d", i), "Shop", fmt.Sprintf("Shop %d", i)))
 	}
 	b.host.Commit(file, adding(theirs...))
-	b.draw(b.id, gone("a3", "Shop"), renamed("a4", "Orders", strings.Repeat("ö", 2000)))
+	b.draw(b.id, gone("a2", "Shop"))
 	b.synced(b.id)
-	var text string
-	b.ok(b.sql.QueryRow(context.Background(), "SELECT notice FROM workspace_git_left").Scan(&text))
-	var notice struct {
-		Title       string
-		LeftOut     []struct{ Entry, Says, Why string }
-		Overwritten struct {
-			Title string
-			Says  []string
-		}
-	}
-	b.ok(json.Unmarshal([]byte(text), &notice))
-	b.is("the notice", fmt.Sprintf("%s, %d of them; %s, %d of them", notice.Title, len(notice.LeftOut), notice.Overwritten.Title, len(notice.Overwritten.Says)),
-		"150 changes were left out, 100 of them; 1 value was written over, 1 of them")
-	if first := notice.LeftOut[0]; first.Entry != "s0" || !strings.HasPrefix(first.Says, `Renamed "Shop" to "0é`) || !strings.HasSuffix(first.Says, "…") || first.Why == "" {
-		t.Fatalf("it begins with %+v", first)
-	}
-	if len(text) > 200_000 {
-		t.Fatalf("the notice has %d bytes", len(text))
-	}
+	var said string
+	b.ok(b.sql.QueryRow(context.Background(), "SELECT notice->>'title' || ': ' || json_array_length(notice->'leftOut') || ' from ' || (notice->'leftOut'->0->>'entry') FROM workspace_git_left").Scan(&said))
+	b.is("the notice", said, "150 changes were left out: 100 from s0")
+
+	long := strings.Repeat("é", 2000)
+	short, err := gitsync.ShortNotice(fmt.Sprintf(`{"title":"T","says":"S","open":"O","leftOut":[%s],"overwritten":{"title":"W","says":[%s]}}`,
+		strings.Repeat(fmt.Sprintf(`{"entry":"1%[1]s","says":"2%[1]s","why":"3%[1]s"},`, long), 120)+`{"entry":"last"}`, strings.Repeat(`"4`+long+`",`, 120)+`"last"`))
+	b.ok(err)
+	cut := strings.Repeat("é", store.LongestGitWords-2) + "…"
+	b.is("the short one", short, fmt.Sprintf(`{"title":"T","says":"S","leftOut":[%s],"open":"O","overwritten":{"title":"W","says":[%s]}}`,
+		strings.TrimSuffix(strings.Repeat(fmt.Sprintf(`{"entry":"1%[1]s","says":"2%[1]s","why":"3%[1]s"},`, cut), 100), ","), strings.TrimSuffix(strings.Repeat(`"4`+cut+`",`, 100), ",")))
 }
 
 func TestWhatWasWrittenOverIsToldWithoutAFile(t *testing.T) {
@@ -811,7 +802,7 @@ func TestAFileCanBeHadWithoutConnecting(t *testing.T) {
 	b.host.Commit(file, func(string) string { return "{}" })
 	_, err = b.sync.File(ctx, other)
 	isFailure(t, err, "unreadable")
-	b.ran("rwrrr")
+	b.ran("rr") // Since it was connected.
 	if state := b.state(other); state.Connected || state.Error != "" {
 		t.Fatalf("it left %+v", state)
 	}

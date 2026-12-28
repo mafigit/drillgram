@@ -3,8 +3,8 @@
 `packages/git` (`drillgram-git`, Rust, Apache-2.0): one file of a git repository over SSH. It reads the
 file with the commit it is of, writes it as one commit and pushes that. For a workspace kept in a
 repository: natively for the Apple apps, as a WebAssembly module for the browser and for the server (Go,
-through wazero, with the core's rule in a module of its own: "The server's module" below). **The server's
-`internal/gitsync` calls it, and nothing calls that yet.**
+through wazero, with the core's rule in a module of its own: "The server's module" below). The server's
+`internal/gitsync` calls it, and its API that; the web app has no form for it yet.
 
 ## What it does
 
@@ -123,6 +123,26 @@ runs the module, `sync.go` is one sync, `address.go` the address, `words.go` wha
 - **One sync at a time in a server**, as one may take 1 GiB for a moment, and one server at a time for a workspace
   (a lease in its row). It is given up after 5 minutes: a file could be made to take hours. The module ends with
   its context for that, which makes the rule take some four times as long.
+
+- **A notice is kept short**: every page that opens the workspace gets it, and others decide how much was left out. It
+  names 100 at most, its title counts all.
+
+What the dialog asks for (`apps/server/internal/api/git.go`), under `/api/workspaces/:id/git`:
+
+| Request | What |
+| --- | --- |
+| `GET` | `{"available": false}` where there is nothing to know, else `git`: how it stands, or null. Neither files nor notices are read for it. |
+| `PUT` repository, branch, file | "Next": the key to let in and the host's fingerprint. What is wrong with a field is 400 with `field`. |
+| `POST …/sync` | "Connect" and "Sync now". **A sync that failed is no failed request**: 200, with `git.error`. The answer waits 25 s; after that `syncing` says that it goes on. |
+| `POST …/host-key` `accept` | The fingerprint the owner saw. The host shows another one by now: 409. |
+| `DELETE` | "Disconnect": the key, the notices and their files go, the file in the repository stays. |
+| `POST …/file` | The file as it is in the repository now, where it is another workspace's: to open as one of its own. |
+| `GET …/notices`, `GET …/notices/:notice/file` | The last notices, and the other side's file of one. |
+
+- **Members see it, owners change it, and a guest by a view link gets no word of it** (`store.IsMember`): the
+  repository's address is private. A guest is answered as on a server without the setting. What an owner has not
+  connected yet no other member sees.
+- **A file that another workspace of the server is kept in is refused without a word of which or whose.**
 
 ## Tests
 

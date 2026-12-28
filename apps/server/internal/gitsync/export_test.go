@@ -1,6 +1,7 @@
 package gitsync
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -25,3 +26,13 @@ func Tick(t *testing.T, d time.Duration) { set(t, &tick, d) }
 
 // LargestFile is the most bytes of a file that is written.
 func LargestFile(t *testing.T, bytes int) { set(t, &largestFile, bytes) }
+
+// ShortNotice is a notice of the core's as it is kept.
+func ShortNotice(text string) (string, error) {
+	var notice told
+	if err := json.Unmarshal([]byte(text), &notice); err != nil {
+		return "", err
+	}
+	short, err := notice.short()
+	return string(short), err
+}

@@ -74,14 +74,18 @@ func (s *Store) CreateWorkspace(ctx context.Context, ownerID, name, spaceID stri
 // rankOf is what a role may do as a number, each more than the one before.
 const rankOf = `CASE role WHEN 'owner' THEN 3 WHEN 'editor' THEN 2 ELSE 1 END`
 
+// memberships are the workspaces a user ($1) is a member of (id) with the role that gives them: of
+// the workspace itself, and of its space (J133).
+const memberships = `SELECT workspace_id AS id, role FROM workspace_members WHERE user_id = $1
+		UNION ALL
+		SELECT w.id, s.role FROM space_members s JOIN workspaces w ON w.space_id = s.space_id WHERE s.user_id = $1`
+
 // access is every workspace a user ($1) may open (id), with their role in it (role): the highest
 // of what the workspace gives them as a member of its own, what its space gives them (J133) and
 // what its view link gives them (J137). The one place that says where a role comes from: the
 // list, one workspace and Role read it.
 const access = `(SELECT id, (array_agg(role ORDER BY ` + rankOf + ` DESC))[1] AS role FROM (
-		SELECT workspace_id AS id, role FROM workspace_members WHERE user_id = $1
-		UNION ALL
-		SELECT w.id, s.role FROM space_members s JOIN workspaces w ON w.space_id = s.space_id WHERE s.user_id = $1
+		` + memberships + `
 		UNION ALL
 		SELECT l.workspace_id, l.role FROM workspace_link_viewers v JOIN workspace_links l ON l.id = v.link_id WHERE v.user_id = $1
 	) given GROUP BY id)`
@@ -114,6 +118,14 @@ func (s *Store) Role(ctx context.Context, workspaceID, userID string) (string, e
 	var role string
 	err := s.pool.QueryRow(ctx, "SELECT m.role FROM "+access+" m WHERE m.id = $2", userID, workspaceID).Scan(&role)
 	return role, notFound(err)
+}
+
+// IsMember says whether a user is a member of a workspace or of its space, and not only somebody
+// who opened its view link (J137).
+func (s *Store) IsMember(ctx context.Context, workspaceID, userID string) (bool, error) {
+	var member bool
+	err := s.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM ("+memberships+") m WHERE m.id = $2)", userID, workspaceID).Scan(&member)
+	return member, notFound(err)
 }
 
 // Workspace gives a workspace to whoever may open it, with their role (Role): ErrNotFound for

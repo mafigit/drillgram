@@ -91,6 +91,7 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   would be an error in the browser's console at every visit of somebody new.
 - **A request that changes something must come from the app's own pages** (`sameSite`). A new
   way to reach the API from a browser must not get around it.
+- **What only members may know asks `store.IsMember` too**: who opened a view link (J137) has the role viewer.
 - **Who a request is from is decided in one place**, `identify` in `internal/api/auth.go`: a
   token in a header, then the proxy's header, then the session cookie.
 - **An answer never carries a password hash**; `viewUser` is the only way a user leaves the API.

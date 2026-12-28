@@ -272,33 +272,87 @@ func inTime(ctx context.Context, err error) error {
 	return err
 }
 
+// key is the private key of a job; old: it is sealed with the secret before this one.
+func (s *Syncer) key(job store.GitJob) (key ed25519.PrivateKey, old bool, err error) {
+	seed, old, err := s.box.Open(job.WorkspaceID, job.Private)
+	if err != nil || len(seed) != ed25519.SeedSize {
+		return nil, false, fails("secret", "")
+	}
+	return ed25519.NewKeyFromSeed(seed), old, nil
+}
+
+// enter connects to the host of a job with its key, and gives the place there as the git client asks for it.
+func (s *Syncer) enter(i *instance, job store.GitJob, key ed25519.PrivateKey) ([]string, error) {
+	address, err := ParseAddress(job.Address)
+	if err != nil {
+		return nil, err
+	}
+	i.key = key
+	if err := s.connect(i, job.Address, job.Public, job.HostKey); err != nil {
+		return nil, err
+	}
+	return []string{address.Path, job.Branch, job.File}, nil
+}
+
+// File is the file as it is in the repository now, one that can be read. Nothing is noted, and the
+// workspace need not be connected: the file may be another workspace's.
+func (s *Syncer) File(ctx context.Context, workspaceID string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, askWithin)
+	defer cancel()
+	job, err := s.store.GitToRead(ctx, workspaceID)
+	if err != nil {
+		return "", err
+	}
+	key, _, err := s.key(job)
+	if err != nil {
+		return "", err
+	}
+	done, err := s.alone(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer done()
+	i, err := s.engine.start(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer i.close()
+	place, err := s.enter(i, job, key)
+	if err != nil {
+		return "", inTime(ctx, err)
+	}
+	there, err := i.fetch(place)
+	if err != nil {
+		return "", inTime(ctx, err)
+	}
+	if there.file == nil {
+		return "", fails("gone", "")
+	}
+	return string(there.file), nil
+}
+
 // bring is one sync: what the branch has, the log, the two brought together, and each written
 // where it lacks something. Where somebody else was faster, it begins again.
 func (s *Syncer) bring(ctx context.Context, job store.GitJob) (store.GitSynced, error) {
 	none := store.GitSynced{}
-	seed, old, err := s.box.Open(job.WorkspaceID, job.Private)
-	if err != nil || len(seed) != ed25519.SeedSize {
-		return none, fails("secret", "")
-	}
-	if old {
-		if err := s.store.ResealGit(ctx, job, s.box.Seal(job.WorkspaceID, seed)); err != nil {
-			return none, err
-		}
-	}
-	address, err := ParseAddress(job.Address)
+	key, old, err := s.key(job)
 	if err != nil {
 		return none, err
+	}
+	if old {
+		if err := s.store.ResealGit(ctx, job, s.box.Seal(job.WorkspaceID, key.Seed())); err != nil {
+			return none, err
+		}
 	}
 	i, err := s.engine.start(ctx)
 	if err != nil {
 		return none, err
 	}
 	defer i.close()
-	i.key = ed25519.NewKeyFromSeed(seed)
-	if err := s.connect(i, job.Address, job.Public, job.HostKey); err != nil {
+	place, err := s.enter(i, job, key)
+	if err != nil {
 		return none, err
 	}
-	place := []string{address.Path, job.Branch, job.File}
 
 	// Most of the time nothing is new.
 	if job.Commit != "" {
@@ -530,6 +584,45 @@ func (s *Syncer) together(ctx context.Context, i *instance, job store.GitJob, lo
 	return log, both.Write.Second, nil
 }
 
+// longestList is how many of what was left out or written over a notice names. Its title counts all.
+const longestList = 100
+
+// told is a notice as the core says it (brought_notice).
+type told struct {
+	Title       string       `json:"title"`
+	Says        string       `json:"says"`
+	LeftOut     []toldLeft   `json:"leftOut"`
+	Open        string       `json:"open,omitempty"`
+	Overwritten *toldWritten `json:"overwritten,omitempty"`
+}
+
+type toldLeft struct {
+	Entry string `json:"entry"`
+	Says  string `json:"says,omitempty"`
+	Why   string `json:"why"`
+}
+
+type toldWritten struct {
+	Title string   `json:"title"`
+	Says  []string `json:"says"`
+}
+
+// short is a notice that can be shown: every page that opens the workspace gets it, and what is
+// named in it others wrote, as many and as long as they like.
+func (t told) short() (json.RawMessage, error) {
+	t.LeftOut = t.LeftOut[:min(len(t.LeftOut), longestList)]
+	for i, one := range t.LeftOut {
+		t.LeftOut[i] = toldLeft{fit(one.Entry), fit(one.Says), fit(one.Why)}
+	}
+	if t.Overwritten != nil {
+		t.Overwritten.Says = t.Overwritten.Says[:min(len(t.Overwritten.Says), longestList)]
+		for i, says := range t.Overwritten.Says {
+			t.Overwritten.Says[i] = fit(says)
+		}
+	}
+	return json.Marshal(t)
+}
+
 const wordless = `{"title":"Changes were left out or written over","says":"This version cannot say which. The copy of the other side has all of them.","leftOut":[],"open":"Open as a workspace"}`
 
 // notice is what a person is told of what was left out or written over, and the other side's file
@@ -545,17 +638,21 @@ func (i *instance) notice(second, leftOut, overwritten []json.RawMessage, file [
 	if string(said) == "null" {
 		return nil, "", nil
 	}
-	var notice struct{ Title, Open, Unported, Error string }
+	var notice struct {
+		told
+		Unported, Error string
+	}
 	if err := json.Unmarshal(said, &notice); err != nil {
 		return nil, "", err
 	}
 	if notice.Title == "" {
 		// A change it has no words for: that something was left out is told all the same.
 		slog.Error("what git brought is not told in words", "error", notice.Unported+notice.Error)
-		said, notice.Open = json.RawMessage(wordless), "yes"
+		return json.RawMessage(wordless), string(file), nil
 	}
-	if notice.Open == "" {
-		return said, "", nil
+	said, err := notice.short()
+	if err != nil || notice.Open == "" {
+		return said, "", err
 	}
 	return said, string(file), nil
 }

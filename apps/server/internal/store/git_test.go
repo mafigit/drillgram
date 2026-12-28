@@ -370,6 +370,35 @@ func TestWhatFailsIsTriedAgainEverMoreSeldomAndAChangedHostNever(t *testing.T) {
 	k.isDue(k.id, 300)
 }
 
+func TestAHostKeyIsAcceptedAsItWasSeen(t *testing.T) {
+	ctx := context.Background()
+	k := keep(t)
+	if err := k.db.AcceptGitHostKey(ctx, k.id, "SHA256:new"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal(err)
+	}
+	failed := store.GitFailure{Code: "hostKey", Words: "x", OtherHostKey: "SHA256:new"}
+	accepted := func() {
+		t.Helper()
+		k.ok(k.db.GitFailed(ctx, k.lease(k.id), failed))
+		if err := k.db.AcceptGitHostKey(ctx, k.id, "SHA256:old"); !errors.Is(err, store.ErrStale) {
+			t.Fatal(err)
+		}
+		k.ok(k.db.AcceptGitHostKey(ctx, k.id, "SHA256:new"))
+		if state := k.state(k.id); state.HostKey != "SHA256:new" || state.OtherHostKey != "" || state.Error != "" || state.ErrorWords != "" || state.Tries != 0 || state.FailingSince != nil {
+			t.Fatalf("accepted: %+v", state)
+		}
+	}
+	// Before it is connected no sync is due: "Connect" is a person's to press.
+	k.next(k.id, place)
+	accepted()
+	if due := k.due(k.id); due != -1 {
+		t.Fatalf("a sync is due in %d s", due)
+	}
+	k.connected(k.id, place)
+	accepted()
+	k.isDue(k.id, 0)
+}
+
 func TestAFirstSyncThatFailsLeavesItUnconnected(t *testing.T) {
 	ctx := context.Background()
 	k := keep(t)

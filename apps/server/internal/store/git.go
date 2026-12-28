@@ -81,15 +81,17 @@ type Git struct {
 	ErrorWords   string
 	Tries        int
 	FailingSince *time.Time
+	// Syncing: a server works on it.
+	Syncing bool
 }
 
 const gitColumns = `address, branch, file, public_key, host_key, coalesce(other_host_key, ''), synced_at IS NOT NULL, synced_at, coalesce(synced_commit, ''),
-	coalesce(error, ''), coalesce(error_words, ''), tries, failing_since`
+	coalesce(error, ''), coalesce(error_words, ''), tries, failing_since, coalesce(leased_until > now(), false)`
 
 func scanGit(row pgx.Row) (Git, error) {
 	var git Git
 	err := row.Scan(&git.Address, &git.Branch, &git.File, &git.PublicKey, &git.HostKey, &git.OtherHostKey, &git.Connected, &git.SyncedAt, &git.Commit,
-		&git.Error, &git.ErrorWords, &git.Tries, &git.FailingSince)
+		&git.Error, &git.ErrorWords, &git.Tries, &git.FailingSince, &git.Syncing)
 	return git, notFound(err)
 }
 
@@ -115,6 +117,58 @@ func (s *Store) PrepareGit(ctx context.Context, workspaceID string, place GitPla
 	return git, err
 }
 
+// AcceptGitHostKey accepts the key a host shows since: the one a person saw, by its fingerprint.
+// Where the workspace is connected, a sync is due. ErrStale: the host shows that key no more.
+func (s *Store) AcceptGitHostKey(ctx context.Context, workspaceID, seen string) error {
+	changed, err := s.pool.Exec(ctx, `UPDATE workspace_git SET host_key = other_host_key, other_host_key = NULL,
+		failing_since = NULL, tries = 0, error = NULL, error_words = NULL, next_at = CASE WHEN synced_at IS NOT NULL THEN now() END
+		WHERE workspace_id = $1 AND other_host_key = $2`, workspaceID, seen)
+	if err != nil || changed.RowsAffected() > 0 {
+		return err
+	}
+	if _, err := s.Git(ctx, workspaceID); err != nil {
+		return err
+	}
+	return ErrStale
+}
+
+// DisconnectGit takes away all that is kept of a workspace's repository: its key, the last sync's
+// file, the notices. A sync that is under way ends with ErrGitLeaseLost.
+func (s *Store) DisconnectGit(ctx context.Context, workspaceID string) error {
+	changed, err := s.pool.Exec(ctx, "DELETE FROM workspace_git WHERE workspace_id = $1", workspaceID)
+	if err == nil && changed.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+// GitNotice is what a sync left out or wrote over, in words.
+type GitNotice struct {
+	ID     string
+	At     time.Time
+	Notice json.RawMessage
+	// HadFile: something is missing here, and the other side's file was kept; HasFile: it still is.
+	HadFile bool
+	HasFile bool
+}
+
+// GitNotices are the notices of a workspace, the newest first, without their files, which may be large.
+func (s *Store) GitNotices(ctx context.Context, workspaceID string) ([]GitNotice, error) {
+	rows, err := s.pool.Query(ctx, `SELECT id::text, at, notice, file_bytes IS NOT NULL, file IS NOT NULL
+		FROM workspace_git_left WHERE workspace_id = $1 ORDER BY at DESC, id`, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[GitNotice])
+}
+
+// GitNoticeFile is the other side's file of a notice; ErrNotFound: it has none, or none any more.
+func (s *Store) GitNoticeFile(ctx context.Context, workspaceID, id string) (string, error) {
+	var file string
+	err := s.pool.QueryRow(ctx, "SELECT file FROM workspace_git_left WHERE workspace_id = $1 AND id = $2 AND file IS NOT NULL", workspaceID, id).Scan(&file)
+	return file, notFound(err)
+}
+
 // DeleteOldGitKeys takes away the keys that were shown and never connected.
 func (s *Store) DeleteOldGitKeys(ctx context.Context) error {
 	_, err := s.pool.Exec(ctx, "DELETE FROM workspace_git WHERE connected_at IS NULL AND asked_at < now() - $1::interval", gitKeyLife)
@@ -134,7 +188,7 @@ type GitJob struct {
 	Name   string
 }
 
-const gitJobColumns = `workspace_id::text, leased_by::text, address, branch, file, public_key, private_key, host_key,
+const gitJobColumns = `workspace_id::text, coalesce(leased_by::text, ''), address, branch, file, public_key, private_key, host_key,
 	coalesce(synced_commit, ''), coalesce(synced_head, 0), coalesce(synced_name, '')`
 
 func scanGitJob(row pgx.Row) (GitJob, error) {
@@ -176,6 +230,13 @@ func (s *Store) LeaseGit(ctx context.Context, workspaceID string) (GitJob, error
 		}
 		return GitJob{}, ErrGitBusy
 	}
+	return job, notFound(err)
+}
+
+// GitToRead is a workspace's repository and key to read from it, connected or not. It is no sync,
+// and is nobody's: nothing can be noted with it.
+func (s *Store) GitToRead(ctx context.Context, workspaceID string) (GitJob, error) {
+	job, err := scanGitJob(s.pool.QueryRow(ctx, "SELECT "+gitJobColumns+" FROM workspace_git WHERE workspace_id = $1", workspaceID))
 	return job, notFound(err)
 }
 

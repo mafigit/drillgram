@@ -552,7 +552,7 @@ that cannot work stops the start with the reason.
 | `AUTH_JWT_ISSUER`, `AUTH_JWT_AUDIENCE` | none | What the token's `iss` and `aud` must be, where set. |
 | `AUTH_JWT_EMAIL_CLAIM`, `AUTH_JWT_NAME_CLAIM` | `email`, `name` | The claims that say who the user is. |
 | `AUTH_JWT_AUTO_SIGN_UP` | `true` | Make a user for somebody new. |
-| `GIT_SECRET` | none | For workspaces kept in a git repository, which are being built: read and checked, and of no other effect yet. 32 bytes in base64, as `openssl rand -base64 32` writes them. It seals the private key each workspace has for its repository in the database: a copy of the database alone opens none, and without the secret none opens. |
+| `GIT_SECRET` | none | Switches on workspaces kept in a git repository (J199), which the web app has no form for yet. 32 bytes in base64, as `openssl rand -base64 32` writes them. It seals the private key each workspace has for its repository in the database: a copy of the database alone opens none, and without the secret none opens. |
 | `GIT_SECRET_OLD` | none | While the secret is changed: the one before, which still opens what it sealed. |
 | `GIT_PRIVATE_ADDRESSES` | none | The private addresses or ranges a git host may have, with commas or spaces between. Any other private address is refused, as whoever connects a workspace names the host. |
 | `GIT_AUTHOR_EMAIL` | `drillgram@noreply.invalid` | The author's address in the commits. The default belongs to nobody: a repository may be public. |

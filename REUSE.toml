@@ -19,6 +19,7 @@ path = [
   "deploy/**",
   "docs/**",
   "packages/core/**",
+  "packages/git/**",
   "packages/model/**",
   "packages/viewer/**",
   "apps/server/**",
@@ -117,6 +118,12 @@ SPDX-License-Identifier = "ISC"
 path = "packages/core/src/markdown/names.txt"
 SPDX-FileCopyrightText = "2015 Google Inc. (pulldown-cmark, https://github.com/pulldown-cmark/pulldown-cmark)"
 SPDX-License-Identifier = "MIT"
+
+# russh-util 0.66.0 changed so that the git client runs in WebAssembly without wasm-bindgen.
+[[annotations]]
+path = "packages/git/russh-util/**"
+SPDX-FileCopyrightText = ["The authors of russh (russh-util, https://github.com/warp-tech/russh)", "2026 Maximilian Fischer"]
+SPDX-License-Identifier = "Apache-2.0"
 
 # The licence texts of the crates compiled into the layout engine and into the core, collected by
 # `pnpm licences:crates` (deploy/licences/src/crates.ts), each under its crate's name.

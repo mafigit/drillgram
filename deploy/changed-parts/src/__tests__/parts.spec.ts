@@ -28,6 +28,8 @@ describe('what a change can turn red', () => {
     expect(planFor(['apps/web/src/lib/__tests__/coreLog.spec.ts'])).toEqual(unit)
     expect(planFor(['packages/model/src/__tests__/a.spec.ts'])).toEqual(unit)
     expect(planFor(['deploy/licences/src/cli.ts'])).toEqual(unit)
+    // The git client, which nothing calls yet: its own tests run while the image is built.
+    for (const file of ['packages/git/src/sync.rs', 'packages/git/Cargo.lock', 'packages/git/tests/sync.rs']) expect(planFor([file]), file).toEqual(unit)
     // The licence texts of the core's crates: for the Apple app, the web app has its own list.
     expect(planFor(['packages/core/crates.txt'])).toEqual(unit)
     // What can be told of the Apple apps without a Mac.

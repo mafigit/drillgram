@@ -1,0 +1,50 @@
+[package]
+name = "drillgram-git"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "One file of a git repository, fetched and pushed over SSH, natively and in WebAssembly"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# The tests that run the module bin/build made (tests/module.rs): it has to be there.
+module = []
+
+[dependencies]
+# SSH. `ring` for its ciphers: the other choice, aws-lc-rs, does not build for WebAssembly.
+russh = { version = "=0.67.1", default-features = false, features = ["ring"] }
+tokio = { version = "1", default-features = false, features = ["io-util", "sync"] }
+flate2 = "1"
+sha1 = "0.11"
+
+# What stands in for an operating system in WebAssembly without wasm-bindgen (src/wasm.rs).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
+# Both the versions the crates above take their random numbers from.
+getrandom = "0.4"
+getrandom02 = { package = "getrandom", version = "0.2", features = ["custom"] }
+russh-util = "0.66"
+
+[dev-dependencies]
+ed25519-dalek = "3"
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt", "time"] }
+# Runs the module in the tests.
+wasmi = { version = "1", default-features = false, features = ["std"] }
+
+[[test]]
+name = "module"
+required-features = ["module"]
+
+# russh's own needs wasm-bindgen for its clock and its tasks (russh-util/src/lib.rs).
+[patch.crates-io]
+russh-util = { path = "russh-util" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

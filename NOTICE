@@ -34,6 +34,10 @@ Parts of this repository and of the app built from it are under other terms:
   list; it is in every build of the core that reads Markdown: Copyright 2015 Google Inc., MIT License
   (LICENSES/MIT.txt).
 
+- packages/git/russh-util, the crate russh-util 0.66.0 (https://github.com/warp-tech/russh), changed so
+  that it runs in WebAssembly without wasm-bindgen; it is linked into the git client (packages/git),
+  which no build of the app has yet: Copyright the authors of russh, Apache License 2.0 (see LICENSE).
+
 - patches/d3-zoom@3.0.1.patch, one line changed in the npm package d3-zoom
   (https://github.com/d3/d3-zoom), which every build of the web app has in it: Copyright 2010-2026
   Mike Bostock, ISC License (LICENSES/ISC.txt).

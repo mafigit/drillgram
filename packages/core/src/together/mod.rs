@@ -23,11 +23,12 @@ use crate::event::NotApplied;
 use crate::events::apply_event;
 use crate::from_text::from_text;
 use crate::history::{AGENT, History, MAX_LOG};
-use crate::model::Point;
+use crate::model::{Point, Workspace};
 use crate::quick::{HashMap, HashSet, IndexMap, IndexSet};
 use effect::{Change, Known, Overwriting, misfit_of};
 use facts::{
-    Fact, Here, Origins, Shot, canonical, key_of as thing_key, origins_after, text, thing_of,
+    Fact, Here, Origins, Shot, canonical, key_of as thing_key, origins_after, same_things, text,
+    thing_of,
 };
 pub use file::log_file_json;
 use ids::{is_known_change, is_known_comment, placed_by, renamed};
@@ -547,10 +548,9 @@ fn changed(shot: &Shot, event: &Value, maker: &str) -> Option<Shot> {
     let Ok(Cow::Owned(ws)) = apply_event(&shot.ws, event) else {
         return None;
     };
-    let json = serde_json::to_value(&ws).expect("a workspace is JSON");
     let maker = format!("within {maker}");
-    let origins = origins_after(&shot.origins, &json, &shot.threads, &maker);
-    Some(Shot::new(ws.into(), json, shot.threads.clone(), origins))
+    let origins = origins_after(&shot.origins, &ws, &shot.threads, &maker);
+    Some(Shot::new(ws.into(), shot.threads.clone(), origins))
 }
 
 /// `alike`: whether two workspaces say the same, their steps, messages and lifelines in the same order.
@@ -606,8 +606,7 @@ struct Side {
 impl Side {
     fn new() -> Side {
         let mut history = History::empty();
-        let json = serde_json::to_value(history.now()).expect("a workspace is JSON");
-        let origins = origins_after(&Rc::default(), &json, &[], "");
+        let origins = origins_after(&Rc::default(), history.now(), &[], "");
         Side {
             history,
             steps: Vec::new(),
@@ -626,11 +625,6 @@ impl Side {
             return seen.clone();
         }
         let ws = self.history.shared(self.history.cursor());
-        let json = serde_json::to_value(&*ws).expect("a workspace is JSON");
-        self.look(ws, json)
-    }
-
-    fn look(&mut self, ws: std::sync::Arc<crate::model::Workspace>, json: Value) -> Rc<Shot> {
         let origins = &self.origins[self.history.cursor()];
         let origins = if self.thread_origins.is_empty() {
             origins.clone()
@@ -639,7 +633,7 @@ impl Side {
             let all = origins.iter().chain(threads);
             Rc::new(all.map(|(key, one)| (key.clone(), one.clone())).collect())
         };
-        let shot = Rc::new(Shot::new(ws, json, self.threads.clone(), origins));
+        let shot = Rc::new(Shot::new(ws, self.threads.clone(), origins));
         self.seen = Some(shot.clone());
         shot
     }
@@ -675,7 +669,8 @@ impl Side {
                 }
                 if self.replay(entry)? {
                     self.threads = Rc::new(self.history.comments().to_vec());
-                    let nothing = json!({ "model": {}, "views": [] });
+                    let mut nothing = Workspace::empty();
+                    nothing.views.clear();
                     self.thread_origins = origins_after(
                         &self.thread_origins,
                         &nothing,
@@ -704,6 +699,7 @@ impl Side {
         let key = key_of(entry);
         let cursor = self.history.cursor();
         let by = text(entry, "by").filter(|by| *by == AGENT);
+        let was = self.history.shared(cursor);
         match self.history.record(event, at, by, None) {
             Ok(true) => {}
             Ok(false) => {
@@ -737,15 +733,19 @@ impl Side {
             self.origins.last().expect("the state before a change")
         };
         let ws = self.history.shared(self.history.cursor());
-        let json = serde_json::to_value(&*ws).expect("a workspace is JSON");
-        let origins = origins_after(from, &json, &[], &step.maker);
+        // The label's line is made again: `was` has it, and the origins gone on from do not.
+        let origins = if !joined && !replaces(event) && same_things(&was, &ws) {
+            from.clone()
+        } else {
+            origins_after(from, &ws, &[], &step.maker)
+        };
         self.steps.push(step);
         self.origins.push(origins);
         if self.steps.len() > MAX_LOG {
             self.old.extend(self.steps.remove(0).keys);
             self.origins.remove(0);
         }
-        self.look(ws, json);
+        self.seen = None;
         Ok(dropped)
     }
 

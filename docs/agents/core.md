@@ -1180,6 +1180,9 @@ not is named with its reason, its thing and both values, as data, and there stay
 - **A new change that gives a card a place or a size**, and is refused where another card is, says so in
   `placedBy` (`ids.ts`, `ids.rs`) and in `landed` and `withoutPlaces` (`places.ts`, `places.rs`): its card then
   goes to the free place nearest, and the answer tells it. Else a place taken by now does not fit.
+- **Playing a log walks no workspace** where a change makes and takes away nothing (`same_things`): most do
+  not, and the origins stay those of before. A state is written as JSON (`Shot::json`) only where its facts
+  are read. Both once after each entry, 3,000 entries on 355 boxes took 1.9 s in Go by wazero; now 0.4 s.
 - `js/__tests__/bringTogether.spec.ts` holds the core to the reference, answer for answer: two people drawn at
   random (`packages/model/src/diagram/testing/twoSides.ts`), what the model's own tests do shared out to
   two, start over, and logs over the 1,000 changes that are kept. The first thing that does not fit is the one

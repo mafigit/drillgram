@@ -235,7 +235,7 @@ pub fn renamed(event: &Value, here: &Shot, there: &Shot, lost: &mut Vec<String>)
     let kind = text(event, "type").unwrap_or_default();
     let fields = of_change(kind).or_else(|| of_comment(kind)).unwrap_or(&[]);
     let view = text(event, "view").unwrap_or_default();
-    let interaction = list(&here.json, "views")
+    let interaction = list(here.json(), "views")
         .iter()
         .find(|one| text(one, "id") == Some(view))
         .and_then(|one| text(one, "interaction"))

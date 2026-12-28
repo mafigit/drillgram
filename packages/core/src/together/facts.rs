@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 
 use crate::js;
-use crate::model::{ROOT_VIEW_ID, Workspace};
+use crate::model::{FlowStep, ROOT_VIEW_ID, View, ViewGroup, Workspace};
 use crate::quick::{HashMap, HashSet, IndexMap};
 use crate::weight::number_text;
 
@@ -42,10 +42,9 @@ pub fn inside_of(view: &str) -> Option<&str> {
 /// The state of one side at one moment.
 pub struct Shot {
     pub ws: Arc<Workspace>,
-    /// The workspace as JSON: the facts are read from it.
-    pub json: Value,
     pub threads: Rc<Vec<Value>>,
     pub origins: Rc<Origins>,
+    json: OnceCell<Value>,
     facts: OnceCell<Facts>,
     ids: OnceCell<HashMap<String, String>>,
 }
@@ -72,20 +71,22 @@ pub struct Facts {
 }
 
 impl Shot {
-    pub fn new(
-        ws: Arc<Workspace>,
-        json: Value,
-        threads: Rc<Vec<Value>>,
-        origins: Rc<Origins>,
-    ) -> Shot {
+    pub fn new(ws: Arc<Workspace>, threads: Rc<Vec<Value>>, origins: Rc<Origins>) -> Shot {
         Shot {
             ws,
-            json,
             threads,
             origins,
+            json: OnceCell::new(),
             facts: OnceCell::new(),
             ids: OnceCell::new(),
         }
+    }
+
+    /// The workspace as JSON, which the facts are read from: made for a state that is looked at, not
+    /// for each one a log goes through.
+    pub fn json(&self) -> &Value {
+        self.json
+            .get_or_init(|| serde_json::to_value(&*self.ws).expect("a workspace is JSON"))
     }
 
     /// `factsOf`.
@@ -200,72 +201,107 @@ fn kind_of_fragment(fragment: &Value) -> Kind {
 }
 
 /// `thingsOf`: every thing of a workspace, a thing before what is named by it.
-fn things_of(ws: &Value, threads: &[Value]) -> Vec<Here> {
+fn things_of(ws: &Workspace, threads: &[Value]) -> Vec<Here> {
     let mut all = Vec::new();
-    let mut put = |kind: Kind, id: String, within: &str| {
+    let mut put = |kind: Kind, id: &str, within: &str| {
         all.push(Here {
             kind,
-            id,
+            id: id.to_string(),
             within: within.to_string(),
         });
     };
-    let model = &ws["model"];
-    for object in list(model, "objects") {
-        put("object", id_of(object), "");
+    for object in &ws.model.objects {
+        put("object", &object.id, "");
     }
-    for connection in list(model, "connections") {
-        put("connection", id_of(connection), "");
+    for connection in &ws.model.connections {
+        put("connection", &connection.id, "");
     }
-    for view in list(ws, "views") {
-        let id = id_of(view);
-        put("view", id.clone(), "");
-        for frame in list(view, "groups") {
-            put("frame", id_of(frame), &id);
+    for view in &ws.views {
+        put("view", &view.id, "");
+        for frame in view.groups.iter().flatten() {
+            put("frame", &frame.id, &view.id);
         }
-        for step in view.get("flow").map_or(&[][..], |flow| list(flow, "steps")) {
-            put("step", id_of(step), &id);
+        for step in view.flow.iter().flat_map(|flow| &flow.steps) {
+            put("step", &step.id, &view.id);
         }
     }
-    for group in list(ws, "tags") {
-        put("tagGroup", id_of(group), "");
-        for tag in list(group, "tags") {
-            put("tag", id_of(tag), "");
+    for group in ws.tags.iter().flatten() {
+        put("tagGroup", &group.id, "");
+        for tag in &group.tags {
+            put("tag", &tag.id, "");
         }
     }
-    for decision in list(ws, "decisions") {
-        put(
-            "decision",
-            number(decision, "number").unwrap_or_default(),
-            "",
-        );
+    for decision in ws.decisions.iter().flatten() {
+        put("decision", &js::number_string(decision.number), "");
     }
-    for (id, interaction) in record(ws, "interactions") {
-        put("interaction", id.clone(), "");
+    for (id, interaction) in ws.interactions.iter().flatten() {
+        put("interaction", id, "");
         for Placed { fragment, .. } in fragments_of(interaction) {
-            put(kind_of_fragment(fragment), id_of(fragment), id);
+            put(kind_of_fragment(fragment), &id_of(fragment), id);
         }
         for change in list(interaction, "stateChanges") {
-            put("stateChange", id_of(change), id);
+            put("stateChange", &id_of(change), id);
         }
         for constraint in list(interaction, "timeConstraints") {
-            put("timeConstraint", id_of(constraint), id);
+            put("timeConstraint", &id_of(constraint), id);
         }
     }
-    for source in list(ws, "sysmlSources") {
-        put("source", id_of(source), "");
+    for source in ws.sysml_sources.iter().flatten() {
+        put("source", &id_of(source), "");
     }
-    for set in list(ws, "iconSets") {
-        put(
-            "iconSet",
-            text(set, "prefix").unwrap_or_default().to_string(),
-            "",
-        );
+    for set in ws.icon_sets.iter().flatten() {
+        put("iconSet", &set.prefix, "");
     }
     for thread in threads {
-        put("thread", id_of(thread), "");
+        put("thread", &id_of(thread), "");
     }
     crate::work::did(all.len());
     all
+}
+
+/// Whether two workspaces have the same things in the same order: then each has the origins of the
+/// other. Most changes make nothing and take nothing away, and what they left alone is shared.
+pub fn same_things(a: &Workspace, b: &Workspace) -> bool {
+    fn alike<T>(a: &[T], b: &[T], same: impl Fn(&T, &T) -> bool) -> bool {
+        a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same(a, b))
+    }
+    fn either<T>(a: &Option<Vec<T>>, b: &Option<Vec<T>>, same: impl Fn(&T, &T) -> bool) -> bool {
+        alike(
+            a.as_deref().unwrap_or_default(),
+            b.as_deref().unwrap_or_default(),
+            same,
+        )
+    }
+    fn frames(view: &View) -> &[ViewGroup] {
+        view.groups.as_ref().map_or(&[], |groups| groups)
+    }
+    fn steps(view: &View) -> &[FlowStep] {
+        view.flow.as_ref().map_or(&[], |flow| &flow.steps)
+    }
+    let (one, other) = (&a.model, &b.model);
+    (one.objects.same(&other.objects)
+        || alike(&one.objects, &other.objects, |a, b| {
+            a.same(b) || a.id == b.id
+        }))
+        && (one.connections.same(&other.connections)
+            || alike(&one.connections, &other.connections, |a, b| {
+                a.same(b) || a.id == b.id
+            }))
+        && alike(&a.views, &b.views, |a, b| {
+            a.same(b)
+                || (a.id == b.id
+                    && alike(frames(a), frames(b), |a, b| a.id == b.id)
+                    && alike(steps(a), steps(b), |a, b| a.id == b.id))
+        })
+        && either(&a.tags, &b.tags, |a, b| {
+            a.id == b.id && alike(&a.tags, &b.tags, |a, b| a.id == b.id)
+        })
+        && either(&a.decisions, &b.decisions, |a, b| a.number == b.number)
+        && a.interactions == b.interactions
+        && either(&a.sysml_sources, &b.sysml_sources, |a, b| {
+            id_of(a) == id_of(b)
+        })
+        && either(&a.icon_sets, &b.icon_sets, |a, b| a.prefix == b.prefix)
 }
 
 fn folded(name: &str) -> String {
@@ -310,7 +346,7 @@ impl Made<'_> {
 /// its kind; what is made of the ids it stands for is known by those.
 pub fn origins_after(
     before: &Rc<Origins>,
-    ws: &Value,
+    ws: &Workspace,
     threads: &[Value],
     maker: &str,
 ) -> Rc<Origins> {
@@ -322,16 +358,8 @@ pub fn origins_after(
     };
     let mut given: Option<HashSet<String>> = None;
     let mut same = true;
-    let model = &ws["model"];
-    // Where the first box and the first line of an id stand: only what is new is looked for.
-    let first = |items: &str, id: &str| {
-        list(model, items)
-            .iter()
-            .find(|one| text(one, "id") == Some(id))
-            .and_then(|one| deep(one, &["sysml", "inherited"]))
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    };
+    // What the first box or the first line of an id has from its definition: asked of what is new alone.
+    let inherited = |sysml: Option<&Value>| Some(text(sysml?, "inherited")?.to_string());
     for Here { kind, id, within } in things_of(ws, threads) {
         let key = key_of(kind, &id, &within);
         if let Some(known) = before.get(&key) {
@@ -340,32 +368,30 @@ pub fn origins_after(
         }
         same = false;
         let member = match kind {
-            "object" => first("objects", &id),
-            "connection" => first("connections", &id),
+            "object" => {
+                let found = ws.model.objects.iter().find(|one| one.id == id);
+                found.and_then(|one| inherited(one.sysml.as_ref()))
+            }
+            "connection" => {
+                let found = ws.model.connections.iter().find(|one| one.id == id);
+                found.and_then(|one| inherited(one.sysml.as_ref()))
+            }
             _ => None,
         };
         let origin = if kind == "view" && id == ROOT_VIEW_ID {
             "root".to_string()
         } else if kind == "tagGroup" || kind == "tag" {
             // Given by their names (`objectTagged`): one of a name, whoever made it.
-            let group = list(ws, "tags")
-                .iter()
-                .find(|group| {
-                    text(group, "id") == Some(&id)
-                        || list(group, "tags")
-                            .iter()
-                            .any(|t| text(t, "id") == Some(&id))
-                })
+            let mut groups = ws.tags.iter().flatten();
+            let group = groups
+                .find(|group| group.id == id || group.tags.iter().any(|t| t.id == id))
                 .expect("the group of a tag that is there");
             let named = if kind == "tagGroup" {
-                format!("named\n{}", folded(text(group, "name").unwrap_or_default()))
+                format!("named\n{}", folded(&group.name))
             } else {
-                let tag = list(group, "tags")
-                    .iter()
-                    .find(|t| text(t, "id") == Some(&id))
-                    .and_then(|t| text(t, "name"))
-                    .unwrap_or_default();
-                let of = made.origin_of("tagGroup", text(group, "id").unwrap_or_default());
+                let tag = group.tags.iter().find(|t| t.id == id);
+                let tag = tag.map_or("", |t| t.name.as_str());
+                let of = made.origin_of("tagGroup", &group.id);
                 format!("named\n{of}\n{}", folded(tag))
             };
             let given = given.get_or_insert_with(|| before.values().cloned().collect());
@@ -548,7 +574,7 @@ impl Reading<'_> {
             shot,
             facts: Facts::default(),
         };
-        let ws = &shot.json;
+        let ws = shot.json();
         reading.whole(ws);
         for object in list(&ws["model"], "objects") {
             reading.object(ws, object);
@@ -859,7 +885,7 @@ impl Reading<'_> {
 
 /// `thingOf`: the thing of a fact as a person knows it, in the workspace it was read from.
 pub fn thing_of(fact: &Fact, shot: &Shot) -> Value {
-    let ws = &shot.json;
+    let ws = shot.json();
     let Here { kind, id, within } = &fact.about;
     let by_id = |items: &'_ [Value], id: &str| -> Option<Value> {
         items

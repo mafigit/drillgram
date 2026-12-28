@@ -246,7 +246,7 @@ The web app needs it: see "The web app and the server" below.
   `workers/gitSync.worker.ts`, and writes to each what it lacks. What it keeps is in the database `drillgram`, whose
   layout is `lib/browserDatabase.ts`: `git` (how each workspace stands and when it is due), `gitTokens`, `gitFiles` (the
   file of the last sync), `gitNotices` and `gitCopies`, made when somebody first connects (version 2). What came shows
-  in the open workspace at once (`hearGit` in `useWorkspaceStore.ts`). The web app has no form for it yet. The rest is
+  in the open workspace at once (`hearGit` in `useWorkspaceStore.ts`). The dialog and the cards are those of the app with a server. The rest is
   in [git.md](../docs/agents/git.md), "Without a server".
 - **In a folder** (J71, Chromium only): `src/lib/folder.ts` decides where `api.ts` asks, the
   browser's database or `src/lib/folderServer.ts`, which answers from a folder the user chose

@@ -157,7 +157,7 @@ over `composables/useBroughtNotices.ts`.
 - **The page has the dialog's frame only**: the menu's entry, how it stands, and a dialog that is open at the press. What is
   in it (`SyncGitForms.vue`, and `composables/useGitDialog.ts` with what a press does) is a part of its own, `lib/gitDialog.ts`,
   which comes as the File menu is opened (J195 holds the page to its size). One that does not come is said in the dialog.
-- **It asks `with` once, for its first form, and nothing else asks where it runs.** `key` is the server: the place, then
+- **It asks `with` once, for its first form and for whose the changes of a notice were (`leavesOwnOut`), and nothing else asks where it runs.** `key` is the server: the place, then
   the key to let in and the host's fingerprint. `token` is an app without a server, where the browser answers in the
   server's place (`lib/browserServer.ts`): one step, whose `PUT` has the place and a `token`, and whose `git` has
   `hasToken` in place of `publicKey` and `hostKey`. A new token while it is connected is the same `PUT` with the same
@@ -216,10 +216,11 @@ What differs from the server's requests above:
 | `GET` | `"with": "token"` beside `available`. `git` has `hasToken`, no `publicKey` and no host key. |
 | `PUT` repository, branch, file, `token` | Asks the host whether both are there and the token may write; what is wrong is 400 with `field`, which may be `token`. Without a token the one there stays. While connected the same place with a new token is taken; another place is 409. |
 | `POST …/host-key` | Not there. |
+| `POST …/sync` | A file that another workspace of this browser is kept in is `taken`, as on the server, and stays so until the next press. |
 | `GET …/notices/:notice/file` | This workspace as it was. |
 
 More `error.code`s than the server's: `offline`, `later`, `mayNotRead`, `mayNotWrite`, `moved`, `full`, `noLocks`, `notLoaded`,
-`updated`. `notLetIn`, `mayNotRead` and `mayNotWrite` want another token.
+`updated`. `notLetIn`, `mayNotRead` and `mayNotWrite` want another token, and the File menu says so.
 
 ### What each host is asked
 

@@ -29,8 +29,11 @@ export DRILLGRAM_STUN_URL=none
 # A proxy in front that signs people in (J57): the browser of a test sends its header itself.
 export DRILLGRAM_AUTH_PROXY_ENABLED=true DRILLGRAM_AUTH_PROXY_TRUSTED='127.0.0.1/32 ::1/128'
 # Workspaces kept in a git repository (J199): a secret for this run, and the git servers of the tests, which
-# are on this machine.
-DRILLGRAM_GIT_SECRET=$(head -c 32 /dev/urandom | base64 -w 0)
-export DRILLGRAM_GIT_SECRET DRILLGRAM_GIT_PRIVATE_ADDRESSES='127.0.0.1/32'
+# are on this machine. Not for a server built here without its module (packages/sync/bin/build), which would
+# not start with it: J199 alone fails then.
+if [ -n "${DRILLGRAM_SERVER_BIN:-}" ] || [ -f ../server/internal/gitsync/module/drillgram_sync.wasm ]; then
+  DRILLGRAM_GIT_SECRET=$(head -c 32 /dev/urandom | base64 -w 0)
+  export DRILLGRAM_GIT_SECRET DRILLGRAM_GIT_PRIVATE_ADDRESSES='127.0.0.1/32'
+fi
 # with-postgres says where its database is in DRILLGRAM_TEST_DATABASE_URL.
 exec ../../bin/with-postgres sh -c 'DRILLGRAM_DATABASE_URL=$DRILLGRAM_TEST_DATABASE_URL exec "$0"' "$server"

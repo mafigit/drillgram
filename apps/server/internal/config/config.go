@@ -3,8 +3,10 @@
 package config
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -54,6 +56,7 @@ type Config struct {
 	OIDC     OIDC
 	Proxy    Proxy
 	JWT      JWT
+	Git      Git
 }
 
 // Password is sign-in with e-mail and password.
@@ -106,6 +109,27 @@ type JWT struct {
 	AutoSignUp bool
 }
 
+// Git is about workspaces kept in a git repository (J199); on when Secret is set.
+type Git struct {
+	// Secret seals the private keys of the workspaces in the database (internal/seal): 32 bytes.
+	// SecretOld opens what was sealed before it was changed; none: it never was.
+	Secret    []byte
+	SecretOld []byte
+	// PrivateAddresses are the addresses the server may connect to although they are private:
+	// its own machine's or a network's inside. Who connects a workspace names the host, and
+	// would else reach with the server what they cannot reach themselves.
+	PrivateAddresses []*net.IPNet
+	// AuthorEmail is the address in the commits. The repository may be public, so by default it
+	// belongs to nobody and says nothing of the server.
+	AuthorEmail string
+}
+
+// On says whether workspaces can be kept in git.
+func (git Git) On() bool { return git.Secret != nil }
+
+// gitSecretSize is what seal.SecretSize is: the configuration uses no other package of the server.
+const gitSecretSize = 32
+
 // Default is the configuration with nothing set.
 func Default() Config {
 	return Config{
@@ -119,6 +143,7 @@ func Default() Config {
 		OIDC:                OIDC{Scopes: []string{"openid", "email", "profile"}, Name: "Single sign-on", AutoSignUp: true},
 		Proxy:               Proxy{Header: "X-WEBAUTH-USER", AutoSignUp: true},
 		JWT:                 JWT{Header: "X-JWT-Assertion", EmailClaim: "email", NameClaim: "name", AutoSignUp: true},
+		Git:                 Git{AuthorEmail: "drillgram@noreply.invalid"},
 	}
 }
 
@@ -168,6 +193,11 @@ func FromEnv(get func(string) string) (Config, error) {
 	read.text("AUTH_JWT_NAME_CLAIM", &cfg.JWT.NameClaim)
 	read.flag("AUTH_JWT_AUTO_SIGN_UP", &cfg.JWT.AutoSignUp)
 
+	read.secret("GIT_SECRET", &cfg.Git.Secret)
+	read.secret("GIT_SECRET_OLD", &cfg.Git.SecretOld)
+	read.networks("GIT_PRIVATE_ADDRESSES", &cfg.Git.PrivateAddresses)
+	read.text("GIT_AUTHOR_EMAIL", &cfg.Git.AuthorEmail)
+
 	if read.err != nil {
 		return Config{}, read.err
 	}
@@ -201,6 +231,13 @@ func (cfg Config) Check() error {
 	}
 	if cfg.JWT.Enabled && cfg.JWT.JWKSURL == "" {
 		return fmt.Errorf("DRILLGRAM_AUTH_JWT_ENABLED needs DRILLGRAM_AUTH_JWT_JWKS_URL: where the keys are")
+	}
+	if cfg.Git.SecretOld != nil && cfg.Git.Secret == nil {
+		return fmt.Errorf("DRILLGRAM_GIT_SECRET_OLD is set without DRILLGRAM_GIT_SECRET, the one in use now")
+	}
+	// As it is written into a commit, between < and >.
+	if address, err := mail.ParseAddress(cfg.Git.AuthorEmail); err != nil || address.Address != cfg.Git.AuthorEmail || strings.ContainsAny(cfg.Git.AuthorEmail, "<> \t\r\n") {
+		return fmt.Errorf("DRILLGRAM_GIT_AUTHOR_EMAIL is no e-mail address: %q", cfg.Git.AuthorEmail)
 	}
 	return nil
 }
@@ -268,6 +305,18 @@ func (r *reader) duration(name string, into *time.Duration) {
 func (r *reader) list(name string, into *[]string) {
 	if value, ok := r.value(name); ok {
 		*into = strings.Fields(strings.ReplaceAll(value, ",", " "))
+	}
+}
+
+// secret reads 32 bytes in base64. It never says what it read.
+func (r *reader) secret(name string, into *[]byte) {
+	if value, ok := r.value(name); ok {
+		secret, err := base64.StdEncoding.DecodeString(value)
+		if err != nil || len(secret) != gitSecretSize {
+			r.fail(name, fmt.Errorf("it is no %d bytes in base64, as openssl rand -base64 %d writes them", gitSecretSize, gitSecretSize))
+			return
+		}
+		*into = secret
 	}
 }
 

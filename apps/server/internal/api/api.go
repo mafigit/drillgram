@@ -17,6 +17,7 @@ import (
 	"github.com/mafigit/drillgram/apps/server/internal/agent"
 	"github.com/mafigit/drillgram/apps/server/internal/auth"
 	"github.com/mafigit/drillgram/apps/server/internal/config"
+	"github.com/mafigit/drillgram/apps/server/internal/gitsync"
 	"github.com/mafigit/drillgram/apps/server/internal/store"
 )
 
@@ -39,6 +40,9 @@ type server struct {
 // New makes the server's app over a database that is migrated, and makes the first admin when
 // the configuration names one and there is no user yet.
 func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, error) {
+	if err := gitsync.Ready(cfg.Git, gitsync.Module()); err != nil {
+		return nil, err
+	}
 	s := &server{
 		cfg:     cfg,
 		store:   db,

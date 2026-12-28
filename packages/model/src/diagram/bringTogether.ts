@@ -6,7 +6,7 @@ import { replay } from './log'
 import type { LogEntry } from './log'
 import { Missing, Overwriting, keyOfThing, misfitOf } from './together/effect'
 import type { EffectMisfit, EffectReason } from './together/effect'
-import { canonical, factsOf, keyOf as thingKey, originsAfter, thingOf, withoutWho } from './together/facts'
+import { canonical, cutFrom, factsOf, keyOf as thingKey, originsAfter, thingOf, withoutWho } from './together/facts'
 import type { Origins, Shot, Thing } from './together/facts'
 import { idIn, isKnownChange, isKnownComment, placedBy, renamed } from './together/ids'
 import type { Lost } from './together/ids'
@@ -216,8 +216,7 @@ export function bringTogether(first: readonly LogEntry[], second: readonly LogEn
     // Those from the first wrong one on went nowhere in `joint`: a mark in the place of each.
     if (over?.wrong) {
       const { entry: from, reason } = over.wrong
-      const steps = added.splice(added.findIndex((entry) => entry.id === from.id))
-      for (const step of steps) {
+      for (const step of cutFrom(added, from.id)) {
         const wrong = step.type === 'leftOut' ? void added.push(step) : leave(step, own.shot, { reason })
         if (wrong) return wrong
       }

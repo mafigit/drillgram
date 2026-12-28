@@ -1,4 +1,5 @@
 import type { CommentThread } from '../comments'
+import type { LogEntry } from '../log'
 import type { CombinedFragment, InteractionFragment } from '../../uml/interaction'
 import { ROOT_VIEW_ID } from '../workspace'
 import type { View, Workspace } from '../workspace'
@@ -71,6 +72,13 @@ export function canonical(value: unknown): string {
 
 /** An entry without the name of its writer: a server puts that there itself, and no file is believed about it. */
 export const withoutWho = <T>(entry: T): T => (isObject(entry) && Object.hasOwn(entry, 'who') ? (Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'who')) as T) : entry)
+
+/** Cuts the entry of this id and all after it off a log, and gives them: none where it is not there. */
+export function cutFrom(log: LogEntry[], id: LogEntry['id']): LogEntry[] {
+  const at = log.findIndex((entry) => entry.id === id)
+  // `splice(-1)` would take the last one.
+  return at < 0 ? [] : log.splice(at)
+}
 
 /** Every thing of a workspace, a thing before what is named by it. */
 function* thingsOf(ws: Workspace, threads: readonly CommentThread[]): Generator<Here> {

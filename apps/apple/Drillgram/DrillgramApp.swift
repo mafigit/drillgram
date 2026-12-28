@@ -348,6 +348,8 @@ struct WorkspaceScreen: View {
   @State private var failedCopy: (kept: Kept, said: String)?
   /// What a `Kept` that failed told, on the main thread.
   @State private var keptFailures = KeptFailures()
+  /// A failure taken for a card, its words on their way: no other is taken until that card closes.
+  @State private var failureShown = false
   @State private var copy: WorkspaceDocument?
   /// The copy being saved is where the workspace is kept from then on: it was in no file.
   @State private var toFiles = false
@@ -492,7 +494,11 @@ struct WorkspaceScreen: View {
     }
     // One card after the other: none of them folded into another.
     .onChange(of: keptFailures.count) { nextFailure() }
-    .onChange(of: failed) { if failed == nil { nextFailure() } }
+    .onChange(of: failed) {
+      guard failed == nil else { return }
+      failureShown = false
+      nextFailure()
+    }
     // Asked again as the view or the history changes: a pick is a change of the history.
     .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)") {
       notations = shown == nil ? nil : try? await session?.notations()
@@ -1818,7 +1824,9 @@ struct WorkspaceScreen: View {
   }
 
   private func nextFailure() {
-    guard failed == nil, let next = keptFailures.next() else { return }
+    guard failed == nil, !failureShown, let next = keptFailures.next() else { return }
+    // Marked at once, on the main thread: its card's words come after awaits.
+    failureShown = true
     keptFailed(next)
   }
 

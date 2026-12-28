@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -21,31 +22,90 @@ const (
 	closeWithin = 3 * time.Second
 )
 
-// socket is a WebSocket of a browser: one writer at a time, closed once.
+// socket is a WebSocket of a browser. Everything the server writes to one goes through it, as whoever
+// holds a socket (a room, an agent's session, a timer, the pings) may still do so when the browser is gone:
+// the connection is fasthttp's again once its handler returns, which gives it to the next browser. So a
+// socket that is gone writes nothing, and the handler returns only when no write is under way (end).
 type socket struct {
 	conn *websocket.Conn
-	mu   sync.Mutex
-	shut bool
+	// writing is held by the one text that is being written, for as long as the browser takes for it.
+	writing sync.Mutex
+
+	// mu is never held while something is written.
+	mu sync.Mutex
+	// shut: it was told goodbye. gone: its handler is over.
+	shut, gone bool
+	// underWay counts the writes that began before it was gone.
+	underWay sync.WaitGroup
+}
+
+var errGone = errors.New("the browser is gone")
+
+// begin says whether a write may begin; when it may, underWay.Done ends it.
+func (s *socket) begin() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gone {
+		return false
+	}
+	s.underWay.Add(1)
+	return true
+}
+
+// end is the last thing its handler does with it: no write begins after, and none is under way.
+func (s *socket) end() {
+	s.mu.Lock()
+	s.gone = true
+	s.mu.Unlock()
+	// Nobody reads any more: a write that waits for the browser ends now, and not at its own deadline.
+	_ = s.conn.NetConn().SetDeadline(time.Now())
+	s.underWay.Wait()
 }
 
 func (s *socket) Send(text []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	if !s.begin() {
+		return errGone
+	}
+	defer s.underWay.Done()
+	s.writing.Lock()
+	defer s.writing.Unlock()
 	_ = s.conn.SetWriteDeadline(time.Now().Add(writeLimit))
 	return s.conn.WriteMessage(websocket.TextMessage, text)
 }
 
+// ping asks whether the browser is there.
+func (s *socket) ping() error {
+	if !s.begin() {
+		return errGone
+	}
+	defer s.underWay.Done()
+	return s.conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeLimit))
+}
+
 // Close says goodbye with a code and a reason, and lets the reading end once the browser has
-// answered, or after closeWithin.
+// answered, or after closeWithin: also where the browser takes nothing, and so no goodbye.
 func (s *socket) Close(code int, reason string) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.shut {
+	if s.shut || s.gone {
+		s.mu.Unlock()
 		return
 	}
 	s.shut = true
-	_ = s.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), time.Now().Add(writeLimit))
-	_ = s.conn.SetReadDeadline(time.Now().Add(closeWithin))
+	s.underWay.Add(1)
+	defer s.underWay.Done()
+	deadline := time.Now().Add(closeWithin)
+	_ = s.conn.SetReadDeadline(deadline)
+	s.mu.Unlock()
+	_ = s.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), deadline)
+}
+
+// heard gives the browser its time anew: it said something, or answered a ping.
+func (s *socket) heard() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.shut {
+		_ = s.conn.SetReadDeadline(time.Now().Add(pongWithin))
+	}
 }
 
 // isUpgrade says whether a request asks for a WebSocket.
@@ -65,17 +125,12 @@ func (s *server) upgrade(c fiber.Ctx, protocols []string, limit int64, opened fu
 		defer conn.Close()
 		browser := &socket{conn: conn}
 		conn.SetReadLimit(limit)
-		_ = conn.SetReadDeadline(time.Now().Add(pongWithin))
+		browser.heard()
 		conn.SetPongHandler(func(string) error {
-			browser.mu.Lock()
-			defer browser.mu.Unlock()
-			if !browser.shut {
-				_ = conn.SetReadDeadline(time.Now().Add(pongWithin))
-			}
+			browser.heard()
 			return nil
 		})
 		stop := make(chan struct{})
-		defer close(stop)
 		go func() {
 			ticker := time.NewTicker(s.cfg.PingEvery)
 			defer ticker.Stop()
@@ -84,7 +139,7 @@ func (s *server) upgrade(c fiber.Ctx, protocols []string, limit int64, opened fu
 				case <-stop:
 					return
 				case <-ticker.C:
-					if conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeLimit)) != nil {
+					if browser.ping() != nil {
 						return
 					}
 				}
@@ -92,17 +147,16 @@ func (s *server) upgrade(c fiber.Ctx, protocols []string, limit int64, opened fu
 		}()
 		opened(browser)
 		defer closed()
+		// First of all: what the server does as somebody leaves may wait for who is writing to them.
+		defer browser.end()
+		defer close(stop)
 		for {
 			kind, data, err := conn.ReadMessage()
 			if err != nil {
 				return
 			}
 			// Any message is a sign of life, as a pong is.
-			browser.mu.Lock()
-			if !browser.shut {
-				_ = conn.SetReadDeadline(time.Now().Add(pongWithin))
-			}
-			browser.mu.Unlock()
+			browser.heard()
 			if kind == websocket.TextMessage {
 				text(browser, data)
 			} else if binary != nil {

@@ -95,6 +95,17 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 - **The relay and the rooms answer as the Worker does** (`apps/web/worker/`), so that one web
   app works with both: a change is a case in `internal/api/testdata/mcp.json` or a scenario in
   `rooms.json` first, which the web app's tests play on the Worker's code too.
+- **A WebSocket is written to through `socket` only** (`internal/api/sockets.go`), never through
+  its connection, and a new write there starts with `begin`. Once a WebSocket's handler returns,
+  fasthttp takes the connection back and gives it to the next browser, while a room, the relay, a
+  timer or the pings may still hold the socket. So a socket that is gone writes nothing, and its
+  handler returns only when no write is under way (`end`). Every write has a deadline, and `mu`
+  is never held during one.
+- **A panic in any goroutine ends the server**, for everybody on it: only Go's own `net/http`
+  catches one, and this server is not built on it. There is no `recover` on purpose, as it would
+  hide the fault; a goroutine or timer that outlives its handler needs a test that ends the
+  handler first. Run what concerns goroutines with `-race` too
+  (`bin/with-postgres go test -race ./internal/api`).
 - `gofmt` and `go vet` must be clean; the check's image fails otherwise.
 
 ## Sign-in, the four ways

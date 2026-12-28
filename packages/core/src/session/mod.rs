@@ -14,6 +14,8 @@ mod about;
 mod args;
 mod arrange;
 mod blocks;
+#[cfg(feature = "full")]
+mod box_menus;
 mod bring;
 mod bring_diagram;
 #[cfg(feature = "full")]

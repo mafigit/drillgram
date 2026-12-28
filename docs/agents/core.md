@@ -2211,8 +2211,8 @@ writes the counts), and by hand.
 
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
-own code, `apps/web/src/session/menus.ts`, `bringMenus.ts` and `commentsHere.ts`, which its editor
-shows and the core is compared with.
+own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts` and `commentsHere.ts`, which
+its editor shows and the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
   "Any shapes" or "As around it: …" and C4, then UML's and SysML's in groups, `used` where the
@@ -2257,6 +2257,14 @@ shows and the core is compared with.
   it could. So a client reads each log with `landscape_of` (under the name it has `now`), gives
   `session_event` `{type: "workspacesGathered", view: "landscape", sources, update?}` where there
   are any, `update: true` for "Update from sources", and then says these words.
+- `moveInto` `{box}` (`moveMenu`, `session/box_menus.rs`): what "Move into…" on a card shows for its box
+  (J121): `title`, `says`; `top` only where the box stands in one; `places`: every box it may go into, in
+  the model's order, each with its `id`, `name`, `kind`, `within` (the names of the boxes around it, the
+  outermost first), `says` (what the web lists, searches and reads out: "API, in Ride Platform") and
+  `about`, its kind in words; `words` of the search and the list. `null` for a sticky note and a port, whose
+  card has no such action; a box the workspace does not have is refused. Picking one is the tool
+  `move_box_into` with the place's `id` as `into_box_id`, the top without it. While locked the web does not
+  offer it. The model is gone over once, its ids looked up in a map.
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2278,6 +2286,11 @@ the tools that take it. `MENU_COUNTS=<file>` writes the counts.
 same way, as JSON text: on views of the corpus, their boxes and lines given sources by seed, with lists of
 workspaces made by seed (some renamed, some gone, the open one among them), and on every mix of what
 could not be read. `BRING_COUNTS=<file>` writes the counts.
+
+`js/__tests__/boxMenus.spec.ts` holds `moveInto` to apps/web's `session/boxMenus.ts`, as JSON text too: for
+up to six boxes each of a fifth of the corpus's workspaces, most of them nested deeper by seed, with a note
+and a port now and then, and by hand that the tool takes every place offered (9,519 boxes on
+2026-12-28, 7,848 with places to go to, 971 that do not move). `BOX_MENU_COUNTS=<file>` writes the counts.
 
 **The catalogue of examples** (`example_rule`, `src/catalogue.rs`, #105; `core.examples`; no session: Home
 shows it too), by `do`:

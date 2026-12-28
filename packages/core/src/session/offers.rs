@@ -20,9 +20,20 @@ pub(crate) struct Offer {
     pub place: String,
 }
 
-/// `boxesAround` by names: the boxes an object stands inside, the outermost first; the model looked
-/// up once, by id, as `objectById` finds an id: the first object that has it.
-fn around(by_id: &HashMap<&str, &ModelObject>, object: &ModelObject) -> Vec<String> {
+/// The model's boxes looked up by id, as `objectById` finds an id: the first object that has it.
+pub(super) fn by_id(ws: &Workspace) -> HashMap<&str, &ModelObject> {
+    let mut found: HashMap<&str, &ModelObject> = HashMap::new();
+    for object in &ws.model.objects {
+        found.entry(object.id.as_str()).or_insert(object);
+    }
+    found
+}
+
+/// `boxesAround`: the boxes an object stands inside, the outermost first.
+pub(super) fn stands_in<'w>(
+    by_id: &HashMap<&str, &'w ModelObject>,
+    object: &'w ModelObject,
+) -> Vec<&'w ModelObject> {
     let mut chain: Vec<&ModelObject> = vec![object];
     let mut at = object.parent.as_deref();
     while let Some(id) = at {
@@ -36,19 +47,18 @@ fn around(by_id: &HashMap<&str, &ModelObject>, object: &ModelObject) -> Vec<Stri
         chain.push(found);
         at = found.parent.as_deref();
     }
-    chain.iter().skip(1).rev().map(|o| o.name.clone()).collect()
+    chain.into_iter().skip(1).rev().collect()
 }
 
 /// `placeableOffers`: every box of the model the view can take, the Overview's first.
 pub(crate) fn placeable(ws: &Workspace, view: &View) -> Vec<Offer> {
-    let mut by_id: HashMap<&str, &ModelObject> = HashMap::new();
-    for object in &ws.model.objects {
-        by_id.entry(object.id.as_str()).or_insert(object);
-    }
+    let by_id = by_id(ws);
     let offers: Vec<Offer> = (ws.model.objects.iter())
         .filter(|object| placeable_object(ws, view, object))
         .map(|object| {
-            let around = around(&by_id, object);
+            let around: Vec<&str> = (stands_in(&by_id, object).iter())
+                .map(|above| above.name.as_str())
+                .collect();
             Offer {
                 id: object.id.clone(),
                 name: object.name.clone(),

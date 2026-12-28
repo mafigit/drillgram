@@ -52,7 +52,7 @@ describe('a log as a file', () => {
       if (deep > 3) return {}
       return roll < 0.75 ? Array.from({ length: Math.floor(random() * 4) }, () => value(deep + 1)) : fields(deep)
     }
-    const fields = (deep: number): object => Object.fromEntries(Array.from({ length: Math.floor(random() * 6) }, () => [pick([text(), String(Math.floor(random() * 30)), '01', '-1', '4294967295', '🙂', '\uffee']), value(deep + 1)]))
+    const fields = (deep: number): object => Object.fromEntries(Array.from({ length: Math.floor(random() * 6) }, () => [pick([text(), String(Math.floor(random() * 30)), '01', 'who', '-1', '4294967295', '🙂', '\uffee']), value(deep + 1)]))
     for (let n = 0; n < 3000; n++) {
       const name = text()
       const entries = Array.from({ length: Math.floor(random() * 5) }, () => (random() < 0.5 ? { type: pick(['cleared', 'leftOut', 'change']), ...fields(0) } : fields(0)))
@@ -82,6 +82,7 @@ describe('a log as a file', () => {
     ['no name', file({ name: 7 })],
     ['an endless name', file({ name: `${'x'.repeat(199)} y` })],
     ['an exported one', writeWorkspaceFile('Shop', [{ type: 'cleared' }, { id: 'a', type: 'wentTo', position: 0 }], AT)],
+    ['the names of accounts', file({ entries: [{ id: 'a', type: 'change', who: 'Ann', event: { who: 'x' } }, { type: 'cleared', who: 7 }] })],
     ['the first version with a clear', file({ version: 1, entries: [{ id: 'a', type: 'later' }, { type: 'cleared' }, {}] })],
   ])('with %s is read or refused as the reference does', (_what, text) => {
     expect(core.logFile.read(text)).toEqual(byModel(text))

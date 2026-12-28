@@ -46,6 +46,12 @@ describe('two people at work', () => {
       if (!both) continue
       compare(`seed ${seed}, the file and the second`, both.entries, second.entries)
       compare(`seed ${seed}, the second and the file`, second.entries, both.entries)
+      // A server's log names who made each change, a file's does not.
+      if (seed % 10 === 0) {
+        const named = first.entries.map((entry) => ({ ...entry, who: 'Ann' })) as LogEntry[]
+        compare(`seed ${seed}, named`, named, second.entries)
+        compare(`seed ${seed}, named, the file ahead`, named, both.entries)
+      }
       // The second worked on while its sync ran.
       work(second, random, 2, AN_HOUR)
       compare(`seed ${seed}, the second went on`, both.entries, second.entries)

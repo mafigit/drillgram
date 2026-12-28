@@ -1053,6 +1053,17 @@ export interface CoreSessions extends CanvasSessions {
    * sticky note and a port, which are not offered it. Picking a place is the tool `move_box_into`.
    */
   moveOffered(handle: number, box: string): MoveOffered | null | { refused: string } | { unported: string }
+  /**
+   * What "Add shape" offers on the open view (J53, J76, J89, J117; apps/web session/shapeMenus.ts, `shapeMenu`):
+   * every library with its shapes, the one shown `first` and those with a tab. `asked`: the libraries this
+   * reader picked before, and the app's icons where the core has not had them (`wants`): the clouds' libraries
+   * are made of them. A shape's `add` is what the tool `add_box` takes, beside a name.
+   */
+  shapes(handle: number, asked?: ShapesPicked & AppIconsGiven): ShapesOffered | IconsWanted | { unported: string }
+  /** The shapes a search finds in every library, in the order it shows them (`shapesFound`). */
+  shapesFound(handle: number, query: string, asked?: AppIconsGiven): { shapes: (OfferedShape & { library: string })[] } | IconsWanted | { refused: string } | { unported: string }
+  /** What "Change kind…" on a card offers for its box (J122, `kindMenu`), `null` for a sticky note and a port. A kind's `to` is what the tool `change_box_kind` takes, beside the box. */
+  kindsOffered(handle: number, box: string, asked?: AppIconsGiven): KindsOffered | IconsWanted | null | { refused: string } | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
@@ -1095,6 +1106,57 @@ export interface MoveOffered {
   top?: { name: string; says: string; about: string }
   places: { id: string; name: string; kind: string; within: string[]; says: string; about: string }[]
   words: { search: string; list: string; none: string }
+}
+
+/** The app's icons, given once: the core keeps them for every session. */
+export interface AppIconsGiven {
+  appIcons?: readonly AppIcon[]
+}
+export interface IconsWanted {
+  wants: [{ want: 'appIcons' }]
+}
+
+/** The libraries of shapes a reader picked before, as the client keeps them. */
+export interface ShapesPicked {
+  /** The one picked last; without it the first of `recent`. */
+  last?: string
+  /** The latest first. */
+  recent?: readonly string[]
+  /** Those picked since "Add shape" was opened. */
+  here?: readonly string[]
+}
+
+/** A shape of a library: shown as its `icon` of the app's library, else its outline `shape`, else the sign of its `kind`. */
+export interface LibraryShape {
+  kind: string
+  label: string
+  about: string
+  technology?: string
+  icon?: string
+  /** What it is found by too, each a technology of its own: "trait". */
+  variants?: { word: string; technology: string }[]
+  uml?: string
+  pseudostate?: string
+  sysml?: string
+  pin?: 'in' | 'out'
+  shape?: string
+}
+/** A shape as "Add shape" offers it: what its button is called and what `add_box` takes for it. */
+export type OfferedShape = LibraryShape & { says: string; add: Record<string, unknown> }
+
+export interface ShapesOffered {
+  libraries: { name: string; about: string; shapes: OfferedShape[] }[]
+  first: string
+  tabs: string[]
+  words: { title: string; search: string; more: string; none: string }
+}
+
+export interface KindsOffered {
+  title: string
+  says: string
+  /** `now`: what the box is, which picks nothing; `problem`: why it cannot become it, said when it is picked; `to`: what `change_box_kind` takes for it. */
+  groups: { name: string; shapes: (LibraryShape & { says: string; now: boolean; problem?: string; to: Record<string, unknown> })[] }[]
+  words: { search: string; list: string; now: string; none: string }
 }
 
 /** What "Notation" offers on a view: any shapes or as around it, C4, then a language's in a group, unfolded where it is `used`. */
@@ -1482,6 +1544,9 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       gatherOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gather' })),
       gatherSaid: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gatherSaid' })),
       moveOffered: (handle, box) => answered(ask(core.session_editor, { handle, do: 'moveInto', box })),
+      shapes: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapes' })),
+      shapesFound: (handle, query, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapesFound', query })),
+      kindsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'kinds', box })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),

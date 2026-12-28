@@ -1,18 +1,24 @@
-// What a card's actions offer to pick from for its box (`session_editor`, src/session/box_menus.rs,
-// #105, #119), against what the web's dialogs show (apps/web session/boxMenus.ts): the places of
-// "Move into…" (J121). For boxes of the corpus's workspaces drawn by each case's own name, and by hand.
+// What a card's actions and "Add shape" offer to pick from (`session_editor`, src/session/box_menus.rs
+// and shape_menus.rs, #105, #119), against what the web's dialogs show (apps/web session/boxMenus.ts and
+// shapeMenus.ts): the places of "Move into…" (J121), the libraries of shapes with the search over them
+// (J53, J76, J89, J117), the kinds of "Change kind…" (J122). For boxes of the corpus's workspaces drawn by each case's own name, and by hand.
 // `BOX_MENU_COUNTS=<file>` writes what was compared there, from which the floors are set.
 import { appendFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import type { ModelObject, Workspace } from '@drillgram/model'
+import techIcons from 'virtual:tech-icons'
+import { VIEW_NOTATIONS } from '@drillgram/model'
+import type { ModelObject, View, Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { moveMenu } from '../../../../apps/web/src/session/boxMenus'
+import { kindMenu, shapeLibraries, shapeMenu, shapesFound } from '../../../../apps/web/src/session/shapeMenus'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
 import type { Core } from '../index'
-import { among, drawnFor, fewOf } from './byName'
+import { among, drawnFor, fewOf, numberOf } from './byName'
 import type { Random } from './byName'
 import { corpusCases, namesAlone } from './corpus'
+import { clientCounting } from './coreMeasure'
+import { measured } from './sessionWorld'
 
 let core: Core
 
@@ -120,6 +126,191 @@ describe('where "Move into…" can put a box (J121)', () => {
   })
 })
 
+/** Some of each cloud's icons, and some of no library of shapes. */
+const FEW_ICONS = techIcons.filter((icon) => numberOf(icon.name) % 40 === 0)
+const pick = <T,>(random: Random, all: readonly T[]): T => all[Math.floor(random() * all.length)]!
+
+/** Shapes that make what another one does: code of no language of the library starts as Go's most usual thing, and the internet is the cloud. */
+const SAME_AS: Record<string, string> = { Other: 'Go', Internet: 'Cloud' }
+
+describe('what "Add shape" offers (J53, J76, J89, J117)', () => {
+  const names = shapeLibraries(techIcons).map((library) => library.name)
+
+  it('is the web’s, for views of the corpus in every notation and for what a reader picked before', () => {
+    const counts: Counts = { views: 0, notated: 0, picked: 0, firsts: 0 }
+    const firsts = new Set<string>()
+    for (const { file, name, ws } of workspaces(0.1)) {
+      const random = drawnFor(`shapes ${name}`)
+      const drawn = { ...ws, views: ws.views.map((view): View => (random() < 0.5 ? { ...view, notation: pick(random, VIEW_NOTATIONS) } : view)) }
+      inSession(drawn, (handle) => {
+        const shown = core.sessions.shown(handle).workspace as Workspace
+        for (const { id } of fewOf(shown.views, 3, (view) => view.id)) {
+          if (!('answer' in core.sessions.tool(handle, 'open_view', { view_id: id }, { at: AT }))) continue
+          const some = () => (random() < 0.4 ? [] : Array.from({ length: 1 + Math.floor(random() * 4) }, () => (random() < 0.05 ? 'Gone' : pick(random, names))))
+          const picked = { ...(random() < 0.3 && { last: pick(random, names) }), ...(random() < 0.8 && { recent: some() }), ...(random() < 0.4 && { here: some() }) }
+          const now = core.sessions.shown(handle).workspace as Workspace
+          const theirs = shapeMenu(now, id, FEW_ICONS, picked)
+          const difference = same(core.sessions.shapes(handle, { ...picked, appIcons: FEW_ICONS }), theirs)
+          if (difference) expect.fail(`${file}, view ${id}, ${JSON.stringify(picked)}: ${difference}`)
+          counts['views']!++
+          if (now.views.find((view) => view.id === id)?.notation) counts['notated']!++
+          if (picked.last !== undefined || picked.recent?.length) counts['picked']!++
+          firsts.add(theirs.first)
+        }
+      })
+    }
+    counts['firsts'] = firsts.size
+    expectFloors('shapes', counts, SHAPE_FLOORS)
+  })
+
+  it('has every shape of the app’s own icons, and finds what the web finds, in its order', () => {
+    const counts: Counts = { queries: 0, found: 0, nothing: 0, variants: 0, clouds: 0 }
+    inSession({ model: { objects: [], connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] }, (handle) => {
+      const ws = core.sessions.shown(handle).workspace as Workspace
+      const menu = shapeMenu(ws, 'landscape', techIcons)
+      expect(same(core.sessions.shapes(handle, { appIcons: techIcons }), menu)).toBeUndefined()
+      const texts = menu.libraries.flatMap((library) => library.shapes.flatMap((shape) => [shape.label, shape.about, library.name, ...(shape.variants ?? []).map((variant) => variant.word)]))
+      const random = drawnFor('shapes searched')
+      const word = () => {
+        const text = pick(random, texts)
+        const one = pick(random, text.split(' '))
+        const from = Math.floor(random() * one.length)
+        return pick(random, [text, one, one.toUpperCase(), one.slice(from, from + 1 + Math.floor(random() * 4)), one.slice(0, 3)])
+      }
+      const queries = ['trait', 'TABLE', '  ', '', 'rust  trait', '\u00a0go\tstruct ', 'İ', '«part', 'nothing has this', 'uml', 'c4 person', 'function sql', ...Array.from({ length: 400 }, () => (random() < 0.4 ? `${word()} ${word()}` : word()))]
+      for (const query of queries) {
+        const theirs = shapesFound(techIcons, query)
+        const difference = same(core.sessions.shapesFound(handle, query), { shapes: theirs })
+        if (difference) expect.fail(`"${query}": ${difference}`)
+        counts['queries']!++
+        counts[theirs.length === 0 ? 'nothing' : 'found']!++
+        if (theirs.some((shape) => shape.kind === 'code' && shape.label.includes(' '))) counts['variants']!++
+        if (theirs.some((shape) => shape.shape === 'icon' && shape.icon)) counts['clouds']!++
+      }
+      const ask = core.sessions.shapesFound as (handle: number, query?: unknown) => unknown
+      expect(ask(handle)).toHaveProperty('refused')
+    })
+    expectFloors('searches', counts, SEARCH_FLOORS)
+  })
+
+  it('wants the app’s icons where it has not had them, once, and says of each shape what add_box takes', async () => {
+    const fresh = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+    const wants = { wants: [{ want: 'appIcons' }] }
+    const objects = [{ id: 'cloud', kind: 'box', name: 'Lambda', shape: 'icon' }, { id: 'plain', kind: 'box', name: 'Plain' }]
+    const [without, withIcon] = [[objects[1]!], objects].map((some) => fresh.sessions.open({ base: { model: { objects: some, connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] } as never }) as number)
+    expect(fresh.sessions.shapes(without!)).toEqual(wants)
+    expect(fresh.sessions.shapesFound(without!, 'box')).toEqual(wants)
+    // A cloud's kinds are offered only where one of its icons is on a box.
+    expect(fresh.sessions.kindsOffered(without!, 'plain')).toHaveProperty('groups')
+    expect(fresh.sessions.kindsOffered(withIcon!, 'plain')).toEqual(wants)
+    const offered = fresh.sessions.shapes(without!, { appIcons: FEW_ICONS })
+    if (!('libraries' in offered)) throw new Error('not offered')
+    expect(fresh.sessions.shapes(withIcon!)).toEqual(offered)
+    // Each shape added as the tool takes it is a box of that very kind.
+    const measure = clientCounting(measured).measure
+    for (const library of offered.libraries) {
+      for (const shape of library.shapes) {
+        const handle = fresh.sessions.open() as number
+        const said = await fresh.sessions.toolLater(handle, 'add_box', { name: 'It', ...shape.add }, { at: AT }, measure, {})
+        if (!('answer' in said)) throw new Error(`${library.name}, ${shape.label}: ${JSON.stringify(said)}`)
+        const kinds = fresh.sessions.kindsOffered(handle, said.answer['id'] as string)
+        // A SysML port has no "Change kind…", a pin is of no kind that is offered.
+        if (kinds === null) expect(shape.sysml ?? shape.uml, shape.label).toMatch(/^PortUsage$|^ItemUsage$/)
+        else if ('groups' in kinds) {
+          const now = kinds.groups.flatMap((group) => group.shapes.filter((one) => one.now))
+          expect(now.map((one) => one.label), `${library.name}, ${shape.label}`).toContain(SAME_AS[shape.label] ?? shape.label)
+        } else throw new Error(JSON.stringify(kinds))
+        fresh.sessions.free(handle)
+      }
+    }
+  })
+})
+
+describe('what "Change kind…" offers (J122)', () => {
+  const kinds = shapeMenu({ model: { objects: [], connections: [] }, views: [] } as unknown as Workspace, 'landscape', FEW_ICONS).libraries.flatMap((library) => library.shapes)
+  /** Boxes made what a shape of any library makes, a note, a port or a pin among them, some in the one before them, some gathered or as drawn. */
+  const ofKinds = (ws: Workspace, random: Random): Workspace => ({
+    ...ws,
+    model: {
+      ...ws.model,
+      objects: ws.model.objects.map((o, at): ModelObject => {
+        const before = ws.model.objects[at - 1]
+        if (random() < 0.4) return o
+        const { name, id, parent } = o
+        const add = pick(random, kinds).add
+        return {
+          id, name, ...(parent !== undefined && { parent }), ...(parent === undefined && before && random() < 0.3 && { parent: before.id }), ...add,
+          ...(random() < 0.05 && { shape: 'stickyNote' }),
+          ...(random() < 0.05 && { svg: { body: '<path/>', width: 9, height: 9 } }),
+          ...(random() < 0.05 && { sources: [{ workspace: 'w1', workspaceName: 'Payments', id: 'x', name: 'It' }] }),
+          ...(random() < 0.05 && add.kind === 'code' && { technology: 'Zig comptime fn' }),
+        } as ModelObject
+      }),
+    },
+  })
+
+  it('is the web’s, for boxes of the corpus made of any kind', () => {
+    const counts: Counts = { boxes: 0, none: 0, now: 0, problems: 0, clouds: 0, drawn: 0 }
+    for (const { file, name, ws } of workspaces(0.08)) {
+      const random = drawnFor(`kinds ${name}`)
+      const drawn = random() < 0.8 ? ofKinds(ws, random) : ws
+      inSession(drawn, (handle) => {
+        const shown = core.sessions.shown(handle).workspace as Workspace
+        for (const box of fewOf(shown.model.objects, 4, (o) => o.id)) {
+          const theirs = kindMenu(shown, core.sessions.state(handle).view, box, () => FEW_ICONS) ?? null
+          const difference = same(core.sessions.kindsOffered(handle, box.id, { appIcons: FEW_ICONS }), theirs)
+          if (difference) expect.fail(`${file}, box ${box.id}: ${difference}`)
+          counts['boxes']!++
+          const all = theirs?.groups.flatMap((group) => group.shapes) ?? []
+          if (theirs === null) counts['none']!++
+          if (all.some((shape) => shape.now)) counts['now']!++
+          if (all.some((shape) => shape.problem !== undefined)) counts['problems']!++
+          if (all.some((shape) => shape.shape === 'icon' && shape.icon)) counts['clouds']!++
+          if (theirs?.title.startsWith('Convert')) counts['drawn']!++
+        }
+      })
+    }
+    expectFloors('kinds', counts, KIND_FLOORS)
+    expect(core.sessions.kept()).toBe(0)
+  })
+
+  it('says what the tool then takes, or why it refuses', () => {
+    const objects = [
+      { id: 'shop', kind: 'softwareSystem', name: 'Shop' }, { id: 'api', kind: 'container', name: 'API', technology: 'Go', parent: 'shop' }, { id: 'note', kind: 'box', name: 'n', shape: 'stickyNote' },
+      ...kinds.map((shape, at) => ({ id: `o${at}`, name: `o${at}`, ...shape.add })),
+    ]
+    const ws = { model: { objects, connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] }
+    for (const box of ['shop', 'api']) {
+      const menu = inSession(ws, (handle) => core.sessions.kindsOffered(handle, box, { appIcons: FEW_ICONS }))
+      if (!menu || !('groups' in menu)) throw new Error(JSON.stringify(menu))
+      const all = menu.groups.flatMap((group) => group.shapes)
+      expect(all.length).toBeGreaterThan(190)
+      expect(all.filter((shape) => shape.problem !== undefined).length).toBe(box === 'shop' ? 1 : 0)
+      inSession(ws, (handle) => {
+        for (const { now, problem, to, says } of all) {
+          if (now) continue
+          const answer = core.sessions.tool(handle, 'change_box_kind', { box_id: box, ...to }, { at: AT })
+          if (problem !== undefined) expect(answer, says).toEqual({ refused: `Box ${box} cannot change its kind: ${problem}` })
+          else expect(answer, says).toHaveProperty('answer')
+          if (problem === undefined) core.sessions.tool(handle, 'move_history', { action: 'undo' }, { at: AT })
+        }
+      })
+    }
+    inSession(ws, (handle) => {
+      expect(core.sessions.kindsOffered(handle, 'note')).toBeNull()
+      expect(core.sessions.kindsOffered(handle, 'gone')).toEqual({ refused: 'There is no box gone.' })
+    })
+  })
+})
+
+// Measured on 2026-12-28, about half of it each: 1,853 views, 1,072 with a notation of their own, 1,185 with
+// libraries picked before; each of the 20 libraries was first somewhere.
+const SHAPE_FLOORS: Counts = { views: 920, notated: 530, picked: 590, firsts: 15 }
+// 412 searches, 338 that found something, 28 a thing of a language, 325 an icon of a cloud.
+const SEARCH_FLOORS: Counts = { queries: 412, found: 170, nothing: 37, variants: 14, clouds: 160 }
+// 2,948 boxes: 169 notes and ports, 2,675 of a kind that is offered, 1,184 that cannot become some, 1,322 with
+// a cloud's kinds, 62 kept as drawn.
+const KIND_FLOORS: Counts = { boxes: 1470, none: 84, now: 1330, problems: 590, clouds: 660, drawn: 31 }
 // Measured on 2026-12-28: 9,519 boxes, 971 that do not move, 2,439 that can go to the top, 7,848 with places
 // to go to, 700 with none, 2,697 with a place two boxes deep or more. About half of that.
 const MOVE_FLOORS: Counts = { boxes: 4700, none: 480, top: 1200, places: 3900, nowhere: 350, deep: 1300 }

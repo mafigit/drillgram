@@ -145,6 +145,21 @@ import XCTest
     XCTAssertFalse(app.buttons.matching(identifier: "Undo").firstMatch.isEnabled, "it starts there: Undo is off")
   }
 
+  /// Pictures on Home (J160): an example's tile shows its diagram ("Bookshop: its Overview"); a
+  /// workspace with something on its Overview shows its picture on Recent, one with nothing none.
+  func testHomeShowsPicturesOfTheDiagrams() {
+    launch()
+    new("Harbour map")
+    addBox()
+    new("Tram network")
+    more("Home")
+    let recent = app.collectionViews["Recent"]
+    XCTAssertTrue(recent.images["Bookshop: its Overview"].waitForExistence(timeout: Journey.patience), "an example's picture")
+    XCTAssertTrue(recent.images["Harbour map: its Overview"].waitForExistence(timeout: Journey.patience), "a workspace's picture")
+    XCTAssertFalse(recent.images["Tram network: its Overview"].exists, "nothing on its Overview: no picture")
+    keep("pictures")
+  }
+
   func new(_ typed: String) {
     more("New workspace")
     let asked = app.alerts["New workspace"]

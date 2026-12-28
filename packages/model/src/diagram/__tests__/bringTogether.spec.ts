@@ -6,6 +6,7 @@ import { MAX_LOG } from '../history'
 import { replay } from '../log'
 import type { LogEntry } from '../log'
 import { AT, Side } from '../testing/twoSides'
+import { cutFrom } from '../together/facts'
 import { CARD, ROOT_VIEW_ID as ROOT, emptyWorkspace } from '../workspace'
 
 // Two logs of one workspace that went apart, brought together (../bringTogether.ts): the rule row by
@@ -555,5 +556,22 @@ describe('more changes than a log keeps', () => {
   it('does not fit where an undo leads out of what is left', () => {
     const misfit = left((f) => long(f.do(add('Store')), 10), (g) => long(g.do(add('Queue')), MAX_LOG - 4).undo(MAX_LOG), (s) => s.do(...START))
     expect(misfit).toMatchObject({ reason: 'undoesShared' })
+  })
+})
+
+describe('Steps taken back out of the log of both', () => {
+  const step = (id: string): LogEntry => ({ id, type: 'wentTo', position: 0 })
+
+  it('are the one named and all after it', () => {
+    const log = ['a', 'b', 'c'].map(step)
+    expect(cutFrom(log, 'b').map((entry) => entry.id)).toEqual(['b', 'c'])
+    expect(log.map((entry) => entry.id)).toEqual(['a'])
+  })
+
+  // No two logs are known that come to this: it is here so that the model does as the core.
+  it('are none where the one named is not there', () => {
+    const log = ['a', 'b'].map(step)
+    expect(cutFrom(log, 'z')).toEqual([])
+    expect(log).toHaveLength(2)
   })
 })

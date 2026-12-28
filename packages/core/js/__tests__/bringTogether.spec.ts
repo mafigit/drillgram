@@ -20,7 +20,7 @@ beforeAll(async () => {
 
 const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 
-const counts = { same: 0, fit: 0, unported: 0 }
+const counts = { same: 0, fit: 0, unported: 0, landed: 0 }
 /** The core's answer is the reference's, and the log it comes to the same history. */
 function compare(name: string, first: readonly LogEntry[], second: readonly LogEntry[], synced?: readonly LogEntry[]): Together | undefined {
   const wanted = bringTogether(first, second, synced)
@@ -33,6 +33,7 @@ function compare(name: string, first: readonly LogEntry[], second: readonly LogE
   counts.same++
   if (!wanted.fits) return undefined
   counts.fit++
+  counts.landed += wanted.landed.length
   return wanted
 }
 
@@ -55,6 +56,18 @@ describe('two people at work', () => {
     }
     expect(counts.unported).toBe(0)
     expect(counts.fit).toBeGreaterThan(1000)
+  })
+
+  it('put cards where the other has one by now, and they go nearby, as in the reference', { timeout: 300_000 }, () => {
+    const before = counts.landed
+    const moving = { add: 3, nudge: 3, move: 5, resize: 3, arrange: 2, frame: 1, addView: 1, rename: 1, undo: 0.5 }
+    for (let seed = 0; seed < 1500; seed++) {
+      const random = streamOf(seed * 15485863 + 5)
+      const { first, second } = twoSides(random, { start: 10, first: 5, second: 5, habits: moving })
+      const both = compare(`seed ${seed}`, first.entries, second.entries)
+      if (both) compare(`seed ${seed}, the second and the file`, second.entries, both.entries)
+    }
+    expect(counts.landed - before).toBeGreaterThan(100)
   })
 
   it('start over, or have nothing in common, as in the reference', () => {

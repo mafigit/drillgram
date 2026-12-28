@@ -71,6 +71,9 @@ describe('what the two have', () => {
     const { first, second } = sides(nothing, (g) => g.do(add('Store')))
     const written = first.entries.map((entry) => Object.fromEntries(Object.entries({ ...entry, who: 'ann@example.org' }).reverse()) as unknown as LogEntry)
     expect(bringTogether(written, second.entries)).toMatchObject({ fits: true, write: { first: true, second: false } })
+    // What both have stays as the first has it, the name too.
+    expect((bringTogether(written, second.entries) as Together).entries).toEqual([...written, second.entries.at(-1)])
+    expect((bringTogether(first.entries, written) as Together).entries).toEqual(first.entries)
   })
 
   it('has nothing to go by where they do not start alike', () => {

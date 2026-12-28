@@ -20,6 +20,14 @@ const turned = (value: unknown): unknown =>
   Array.isArray(value) ? value.map(turned) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).reverse().map(([key, one]) => [key, turned(one)])) : value
 
 describe('a log as a file', () => {
+  it('leaves the names of the accounts to the server, which has them in its own log', () => {
+    const { first, second } = twoSides(streamOf(3), { habits: { add: 1 } })
+    const server = first.entries.map((entry) => ({ ...entry, who: 'Ann' })) as LogEntry[]
+    const answer = bringTogether(server, readLogFile(writeLogFile('W', [...server, ...second.entries.slice(-2)])).entries)
+    expect(answer).toMatchObject({ fits: true, write: { first: true, second: false } })
+    expect((answer as { entries: LogEntry[] }).entries).toEqual([...server, ...second.entries.slice(-2)])
+  })
+
   it('holds every entry: what says that all before was deleted, and what this version does not know', () => {
     const entries = [change('old', 'Old'), ...LOG, ...LATER]
     expect(readLogFile(writeLogFile('Bookshop', entries))).toEqual({ name: 'Bookshop', entries })
@@ -43,6 +51,16 @@ describe('a log as a file', () => {
   it('is the same bytes for the same log, in whatever order a store gives the fields back', () => {
     const entries = [...LOG, ...LATER]
     expect(writeLogFile('W', turned(entries) as LogEntry[])).toBe(writeLogFile('W', entries))
+  })
+
+  it('names no account: neither says it who made a change, nor is a file believed that does', () => {
+    const named = LOG.map((entry) => (entry.type === 'change' ? { ...entry, who: 'ann@example.org' } : entry))
+    expect(writeLogFile('W', named)).toBe(writeLogFile('W', LOG))
+    // One written by hand, and one somebody exported.
+    for (const version of [1, 2]) expect(readLogFile(file({ version, entries: named })).entries).toEqual(LOG)
+    // What the change itself says stays.
+    const said = [{ id: 's', type: 'comment', at: AT, event: { type: 'started', author: 'Ann', who: 'x' } }] as unknown as LogEntry[]
+    expect(readLogFile(writeLogFile('W', said)).entries).toEqual(said)
   })
 
   it('goes on where it ended: what was there stays, line for line', () => {
@@ -85,7 +103,7 @@ describe('a log as a file', () => {
       fc.property(fc.oneof(fc.string(), fc.string({ minLength: 195, maxLength: 205 }), fc.constant(`${'x'.repeat(199)} y`)), fc.array(entry, { maxLength: 8 }), (name, entries) => {
         const text = writeLogFile(name, entries)
         const read = readLogFile(text)
-        expect(read.entries).toEqual(JSON.parse(JSON.stringify(entries)))
+        expect(read.entries).toEqual(JSON.parse(JSON.stringify(entries.map((one) => Object.fromEntries(Object.entries(one).filter(([key]) => key !== 'who'))))))
         expect(writeLogFile(read.name, read.entries)).toBe(text)
         expect(writeLogFile(name, turned(entries) as LogEntry[])).toBe(text)
       }),

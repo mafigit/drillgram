@@ -288,8 +288,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   next change would write over it). A file of the folder that does not open stays where it is: at
   launch the example opens meanwhile, from Home the open workspace stays, and a card says why. A
   folder or a note that cannot be read is said, not taken for none.
-  "Home" under More lists "Recent": the folder's workspaces, the one opened last first, each with
-  when it was opened, both the core's (`home_ask`, `HomeLists`); a row opens its workspace.
+  "Home" under More lists "Recent": the folder's workspaces and the workspaces' files opened from
+  Files or saved there, the one opened last first, each with when it was opened, both the core's
+  (`home_ask`, `HomeLists`); a row opens its workspace. A file is on Recent by a bookmark, which
+  follows it where it is moved (`RecentFiles`, `Recent files.json` beside the folder); one its
+  bookmark finds no more, or no longer readable, says so on its row in the core's words
+  (`home_ask`'s `fileSaid`) and offers "Remove from Recent", which takes the bookmark and never the
+  file.
   The journeys give the place to save by its path in `DRILLGRAM_SAVE_FILE`, as the picker would
   answer, and start with nothing kept (`-DrillgramForgetKept`, a debug build alone). What the app
   kept that does not open is put aside as it was (`Keeper.putAside`, into "Did not open" beside

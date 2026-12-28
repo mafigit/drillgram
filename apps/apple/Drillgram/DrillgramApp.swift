@@ -646,9 +646,9 @@ struct WorkspaceScreen: View {
       }
       // Home (J132): Recent, a row opening its workspace.
       .sheet(isPresented: $homeShown) {
-        HomeSheet { id in
+        HomeSheet { row in
           homeShown = false
-          replace { openKept(FolderServer.inThisApp.file(of: id.id), id: id.id, named: id.name) }
+          if let url = row.file { replace { open(file: url) } } else { replace { openKept(FolderServer.inThisApp.file(of: row.id), id: row.id, named: row.name) } }
         }
       }
       // The catalogue of examples (J90): its words at once, its pictures as they are drawn.
@@ -1548,6 +1548,7 @@ struct WorkspaceScreen: View {
       // Its changes are kept in it from now on (#105, stage 4.4).
       let base = Keeper.entries(of: file)
       keep(Keeping(kept: Kept(keeper: Keeper(url: url, read: read), named: file.name, entries: base, failed: keptFailures.told), inFile: true), for: session)
+      onRecent(url, named: file.name)
       return (session, shown, file.name)
     } done: { opening = nil }
   }
@@ -1885,6 +1886,16 @@ struct WorkspaceScreen: View {
     }
   }
 
+  /// A workspace's file opened or saved, on Home's Recent by its bookmark (3b); where that fails, it
+  /// is said: the file is open all the same.
+  private func onRecent(_ url: URL, named name: String) {
+    Task {
+      do { try await RecentFiles.inThisApp.opened(url, named: name) } catch {
+        failed = "\(name) is open, but is not on Home: \(said(error))"
+      }
+    }
+  }
+
   /// The file just saved keeps the changes from now on, as one opened does.
   private func keepIn(_ url: URL) {
     toFiles = false
@@ -1897,6 +1908,7 @@ struct WorkspaceScreen: View {
       if let session {
         keep(Keeping(kept: Kept(keeper: Keeper(url: url, read: read), named: name, entries: saved, failed: keptFailures.told), inFile: true), for: session)
       }
+      onRecent(url, named: name)
       // Kept in a file of the person's from now on: its copy in the app's folder goes from Home once
       // its writes are done and the file saved holds them all; else it stays, and that is said.
       Task {
@@ -3758,9 +3770,19 @@ struct KeptFailure: @unchecked Sendable {
 /// thread, and said meanwhile in the web's words.
 struct HomeSheet: View {
   let open: (Row) -> Void
-  struct Row: Sendable { let id: String; let name: String; let said: String }
+  /// A row of Recent: a workspace of the app's folder, or a file by its bookmark (`file`, where it
+  /// is found and opens); one that does not open says why (`unable`) and offers to go off Recent.
+  struct Row: Sendable {
+    let id: String
+    let name: String
+    let said: String
+    var file: URL? = nil
+    var unable: String? = nil
+    var fileId: String? = nil
+  }
   @State private var rows: [Row]?
   @State private var unread: String?
+  @State private var removeLabel = "Remove from Recent"
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -3769,16 +3791,24 @@ struct HomeSheet: View {
         Section("Recent") {
           if let rows {
             ForEach(rows, id: \.id) { row in
-              Button { open(row) } label: {
-                VStack(alignment: .leading, spacing: 2) {
+              if let unable = row.unable, let fileId = row.fileId {
+                VStack(alignment: .leading, spacing: 4) {
                   Text(row.name)
-                  Text(row.said).font(.footnote).foregroundStyle(.secondary)
+                  Text(unable).font(.footnote).foregroundStyle(.secondary)
+                  Button(removeLabel) { remove(fileId) }.font(.footnote)
                 }
+              } else {
+                Button { open(row) } label: {
+                  VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name)
+                    Text(row.said).font(.footnote).foregroundStyle(.secondary)
+                  }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(row.name)
+                .accessibilityValue(row.said)
+                .accessibilityAddTraits(.isButton)
               }
-              .accessibilityElement(children: .ignore)
-              .accessibilityLabel(row.name)
-              .accessibilityValue(row.said)
-              .accessibilityAddTraits(.isButton)
             }
           } else if let unread {
             Text(unread).foregroundStyle(.red)
@@ -3791,22 +3821,49 @@ struct HomeSheet: View {
       .navigationTitle("Home")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-      .task {
-        do {
-          rows = try await Task.detached {
-            let now = Date()
-            // The one left a moment ago, its file perhaps still being made, listed too.
-            await FolderServer.inThisApp.settled(for: nil)
-            return try HomeLists.recent(await FolderServer.inThisApp.workspaces()).map { Row(id: $0.id, name: $0.name, said: try HomeLists.openedSaid($0.openedAt, now: now)) }
-          }.value
-        } catch {
-          let why: String = switch error {
-          case let refused as FolderServer.Refused: refused.words
-          case CoreError.refused(let words): words
-          default: error.localizedDescription
+      .task { await read() }
+    }
+  }
+
+  /// The folder's workspaces and the files on Recent, the one opened last first (the core's), off
+  /// the main thread.
+  private func read() async {
+    do {
+      (rows, removeLabel) = try await Task.detached {
+        let now = Date()
+        // The one left a moment ago, its file perhaps still being made, listed too.
+        await FolderServer.inThisApp.settled(for: nil)
+        let files = try await RecentFiles.inThisApp.listed()
+        let byId = Dictionary(uniqueKeysWithValues: files.map { ("file:\($0.id)", $0) })
+        let listed = try await FolderServer.inThisApp.workspaces() + files.map(\.listed)
+        let rows = try HomeLists.recent(listed).map { one -> Row in
+          let said = try HomeLists.openedSaid(one.openedAt, now: now)
+          guard let file = byId[one.id] else { return Row(id: one.id, name: one.name, said: said) }
+          switch file.state {
+          case .here(let url): return Row(id: one.id, name: one.name, said: said, file: url)
+          case .gone, .closed: return Row(id: one.id, name: one.name, said: said, unable: try HomeLists.fileSaid(file.state), fileId: file.id)
           }
-          unread = "Your workspaces could not be read: \(why)"
         }
+        return (rows, try HomeLists.removeFromRecent())
+      }.value
+    } catch {
+      let why: String = switch error {
+      case let refused as FolderServer.Refused: refused.words
+      case CoreError.refused(let words): words
+      default: error.localizedDescription
+      }
+      unread = "Your workspaces could not be read: \(why)"
+    }
+  }
+
+  /// Off Recent: its bookmark goes, the file stays.
+  private func remove(_ id: String) {
+    Task {
+      do {
+        try await RecentFiles.inThisApp.remove(id)
+        rows?.removeAll { $0.fileId == id }
+      } catch {
+        unread = "It could not be taken off Recent: \(error.localizedDescription)"
       }
     }
   }

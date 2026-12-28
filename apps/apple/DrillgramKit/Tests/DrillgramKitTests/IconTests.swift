@@ -57,6 +57,17 @@ func pixels(of icon: Icon, size: Int, in rect: CGRect? = nil) -> (Int, Int) -> (
     #expect(Icons.notice(in: folder) == notice)
   }
 
+  /// What the core is given of the app's icons (`appIcons`): each one's name, title, set and
+  /// licence, as the web's library has them, one for each icon the app carries.
+  @Test func theAppCarriesWhatTheCoreIsGivenOfItsIcons() throws {
+    struct Given: Decodable { let name, title, set, licence: String }
+    let given = try JSONDecoder().decode([Given].self, from: try #require(library.catalogue()))
+    #expect(given.count == 6068 && Set(given.map(\.name)) == library.names, "every icon, once")
+    let r2 = try #require(given.first { $0.name == "cf-r2" })
+    #expect(r2.set == "cloudflare" && r2.licence == "CC-BY-4.0", "\(r2)")
+    #expect(given.allSatisfy { !$0.title.isEmpty && !$0.set.isEmpty && !$0.licence.isEmpty })
+  }
+
   @Test func aCardsIconsAreDrawnInTheirBoxesFromTheDisplayList() throws {
     let drawn = try painted()
     let card = try frame("Shop")

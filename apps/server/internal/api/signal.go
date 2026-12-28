@@ -65,7 +65,7 @@ func (s *server) signal(c fiber.Ctx) error {
 	}
 	var r *room
 	var me *seated
-	return upgrade(c, nil, signalMessageLimit,
+	return s.upgrade(c, nil, signalMessageLimit,
 		func(conn *socket) { r, me = s.meeting.enter(name, conn) },
 		func(conn *socket, text []byte) {
 			// A browser says "ping" now and then to keep its connection.

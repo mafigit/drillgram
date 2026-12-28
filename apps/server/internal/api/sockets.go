@@ -11,11 +11,11 @@ import (
 )
 
 // How the server keeps a WebSocket: it says "ping" (a control frame, which every browser
-// answers by itself) this often, so that a proxy in front sees traffic and does not cut a
-// quiet connection, and takes a connection that does not answer for twice as long as gone.
+// answers by itself) every 25 seconds (Config.PingEvery), so that a proxy in front sees traffic and
+// does not cut a quiet connection, and takes a connection that does not answer for twice as long as
+// gone.
 const (
-	pingEvery  = 25 * time.Second
-	pongWithin = 2 * pingEvery
+	pongWithin = 50 * time.Second
 	writeLimit = 10 * time.Second
 	// closeWithin is how long a socket that was closed waits for the other side's word.
 	closeWithin = 3 * time.Second
@@ -55,7 +55,7 @@ func isUpgrade(c fiber.Ctx) bool {
 
 // upgrade takes a request as a WebSocket and reads its messages until it closes: text gets
 // each text message, binary (when given) each other one. Answers to pings keep it open.
-func upgrade(c fiber.Ctx, protocols []string, limit int64, opened func(*socket), text func(*socket, []byte), binary func(*socket), closed func()) error {
+func (s *server) upgrade(c fiber.Ctx, protocols []string, limit int64, opened func(*socket), text func(*socket, []byte), binary func(*socket), closed func()) error {
 	upgrader := websocket.FastHTTPUpgrader{
 		Subprotocols: protocols,
 		// Whether the page may connect was decided before: the origin is the server's own.
@@ -63,13 +63,13 @@ func upgrade(c fiber.Ctx, protocols []string, limit int64, opened func(*socket),
 	}
 	return upgrader.Upgrade(c.RequestCtx(), func(conn *websocket.Conn) {
 		defer conn.Close()
-		s := &socket{conn: conn}
+		browser := &socket{conn: conn}
 		conn.SetReadLimit(limit)
 		_ = conn.SetReadDeadline(time.Now().Add(pongWithin))
 		conn.SetPongHandler(func(string) error {
-			s.mu.Lock()
-			defer s.mu.Unlock()
-			if !s.shut {
+			browser.mu.Lock()
+			defer browser.mu.Unlock()
+			if !browser.shut {
 				_ = conn.SetReadDeadline(time.Now().Add(pongWithin))
 			}
 			return nil
@@ -77,7 +77,7 @@ func upgrade(c fiber.Ctx, protocols []string, limit int64, opened func(*socket),
 		stop := make(chan struct{})
 		defer close(stop)
 		go func() {
-			ticker := time.NewTicker(pingEvery)
+			ticker := time.NewTicker(s.cfg.PingEvery)
 			defer ticker.Stop()
 			for {
 				select {
@@ -90,7 +90,7 @@ func upgrade(c fiber.Ctx, protocols []string, limit int64, opened func(*socket),
 				}
 			}
 		}()
-		opened(s)
+		opened(browser)
 		defer closed()
 		for {
 			kind, data, err := conn.ReadMessage()
@@ -98,15 +98,15 @@ func upgrade(c fiber.Ctx, protocols []string, limit int64, opened func(*socket),
 				return
 			}
 			// Any message is a sign of life, as a pong is.
-			s.mu.Lock()
-			if !s.shut {
+			browser.mu.Lock()
+			if !browser.shut {
 				_ = conn.SetReadDeadline(time.Now().Add(pongWithin))
 			}
-			s.mu.Unlock()
+			browser.mu.Unlock()
 			if kind == websocket.TextMessage {
-				text(s, data)
+				text(browser, data)
 			} else if binary != nil {
-				binary(s)
+				binary(browser)
 			}
 		}
 	})

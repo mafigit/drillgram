@@ -61,7 +61,7 @@ func (s *server) agentSocket(c fiber.Ctx) error {
 	if !ok {
 		return plain(c, fiber.StatusConflict, "A tab is already sharing this session.")
 	}
-	err := upgrade(c, []string{agent.Protocol}, agentMessageLimit,
+	err := s.upgrade(c, []string{agent.Protocol}, agentMessageLimit,
 		func(tab *socket) { session.Open(tab) },
 		func(_ *socket, text []byte) { session.Receive(text) },
 		nil,

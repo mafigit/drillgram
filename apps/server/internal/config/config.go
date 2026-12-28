@@ -42,6 +42,9 @@ type Config struct {
 	// environment; the tests make them shorter.
 	AgentLife    time.Duration
 	AgentTimeout time.Duration
+	// PingEvery is how often the server says "ping" to each WebSocket (api/sockets.go). No setting
+	// either; the tests make it shorter.
+	PingEvery time.Duration
 	// AgentHelp is how an agent reaches this deployment, in its own words (Markdown), shown in
 	// "Connect agent" in place of the app's steps: where something in front of the server (an
 	// MCP portal) changes how agents connect. None: the app's steps.
@@ -111,6 +114,7 @@ func Default() Config {
 		LoginTriesPerMinute: 10,
 		AgentLife:           time.Hour,
 		AgentTimeout:        30 * time.Second,
+		PingEvery:           25 * time.Second,
 		Password:            Password{Enabled: true},
 		OIDC:                OIDC{Scopes: []string{"openid", "email", "profile"}, Name: "Single sign-on", AutoSignUp: true},
 		Proxy:               Proxy{Header: "X-WEBAUTH-USER", AutoSignUp: true},

@@ -111,7 +111,7 @@ func (s *server) enterLive(c fiber.Ctx) error {
 	}
 	workspace, asking, err := s.workspace(c, store.RoleViewer)
 	if errors.Is(err, store.ErrNotFound) {
-		return turnedAway(c)
+		return s.turnedAway(c)
 	}
 	if err != nil {
 		return err
@@ -123,7 +123,7 @@ func (s *server) enterLive(c fiber.Ctx) error {
 	seat := liveSeat{ID: uuid.NewString(), User: asking.user.ID, Name: name, Role: workspace.Role}
 	var r *liveRoom
 	var me *liveSeated
-	return upgrade(c, nil, liveMessageLimit,
+	return s.upgrade(c, nil, liveMessageLimit,
 		func(conn *socket) {
 			liveMoment(liveChecked, seat.User)
 			if r, me = s.enterRoom(workspace.ID, seat, conn); me == nil {
@@ -181,8 +181,8 @@ func (s *server) enterRoom(workspace string, seat liveSeat, conn *socket) (*live
 // said before: a page never learns why a WebSocket was refused, only why one was closed, and would
 // take the refusal for a network that fails and try again for ever. The store tells a workspace of
 // somebody else and one that is not there apart no more than this does.
-func turnedAway(c fiber.Ctx) error {
-	return upgrade(c, nil, liveMessageLimit,
+func (s *server) turnedAway(c fiber.Ctx) error {
+	return s.upgrade(c, nil, liveMessageLimit,
 		func(conn *socket) { conn.Close(liveGone, notInRoom) },
 		func(*socket, []byte) {}, nil, func() {})
 }

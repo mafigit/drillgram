@@ -94,6 +94,8 @@ pub struct Server {
     sent: Arc<AtomicUsize>,
     /// Changes how the server is set up, for connections from here on.
     pub setup: fn(&mut server::Config),
+    /// How much is on its way at most, each way.
+    pub on_its_way: usize,
 }
 
 const HOST: u8 = 7;
@@ -117,6 +119,7 @@ impl Server {
             commands: Default::default(),
             sent: Default::default(),
             setup: |_| {},
+            on_its_way: 64 << 10,
         }
     }
 
@@ -129,7 +132,7 @@ impl Server {
 
     /// The other end of a connection to it. Within a tokio runtime.
     pub fn stream(&self) -> DuplexStream {
-        let (here, there) = tokio::io::duplex(64 << 10);
+        let (here, there) = tokio::io::duplex(self.on_its_way);
         let mut config = server::Config::default();
         config.keys = vec![self.host.clone()];
         config.auth_rejection_time = Default::default();

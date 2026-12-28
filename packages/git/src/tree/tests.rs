@@ -12,14 +12,14 @@ fn add(objects: &mut Objects, data: Vec<u8>) -> Id {
     id
 }
 
-const FILE: Id = Id([9; 20]);
+const SOME: Id = Id([9; 20]);
 
 /// One folder with a long name, and in it many small ones.
 fn wide(name: usize, many: usize, last: Option<Vec<u8>>) -> (Objects, Id) {
     let mut objects = Objects::new();
     let mut folders = vec![];
     for n in 0..many {
-        let small = add(&mut objects, entry("100644", &format!("f{n}"), FILE));
+        let small = add(&mut objects, entry("100644", &format!("f{n}"), SOME));
         folders.extend(entry("40000", &format!("d{n}"), small));
     }
     folders.extend(last.unwrap_or_default());
@@ -54,7 +54,7 @@ fn stops_at_the_first_folder_that_did_not_come() {
 
 #[test]
 fn names_a_submodule_by_its_path_and_a_long_one_by_its_end() {
-    let submodule = || Some(entry("160000", "lib", FILE));
+    let submodule = || Some(entry("160000", "lib", SOME));
     let (objects, root) = wide(3, 2, submodule());
     assert_eq!(
         all(&objects, root).err(),
@@ -82,9 +82,9 @@ fn takes_a_mode_for_the_number_it_is() {
         ("0100755", false),
     ] {
         let mut objects = Objects::new();
-        let inner = add(&mut objects, entry("100644", "f", FILE));
+        let inner = add(&mut objects, entry("100644", "f", SOME));
         // Where a folder stands: after "a.b", as if it were "a/". A file: before it.
-        let (first, second) = (entry("100644", "a.b", FILE), entry(mode, "a", inner));
+        let (first, second) = (entry("100644", "a.b", SOME), entry(mode, "a", inner));
         let right = if folder {
             [first, second].concat()
         } else {
@@ -92,7 +92,7 @@ fn takes_a_mode_for_the_number_it_is() {
         };
         let root = add(
             &mut objects,
-            [&right[..], &entry("100644", "z", FILE)].concat(),
+            [&right[..], &entry("100644", "z", SOME)].concat(),
         );
         let made = with_file(&objects, Some(root), "z", Id([8; 20])).unwrap();
         let wanted = [&right[..], &entry("100644", "z", Id([8; 20]))].concat();
@@ -108,7 +108,7 @@ fn takes_a_mode_for_the_number_it_is() {
     // What git itself takes for a submodule: whatever is no file, folder or link.
     for mode in ["160000", "0160000", "160755", "0", "20000"] {
         let mut objects = Objects::new();
-        let root = add(&mut objects, entry(mode, "lib", FILE));
+        let root = add(&mut objects, entry(mode, "lib", SOME));
         assert_eq!(
             all(&objects, root).err(),
             Some(Fail::Submodule("lib".into())),
@@ -117,7 +117,7 @@ fn takes_a_mode_for_the_number_it_is() {
     }
     for mode in ["", "4000x", "8", "-1", "+40000", "77777777777777777777"] {
         let mut objects = Objects::new();
-        let root = add(&mut objects, entry(mode, "a", FILE));
+        let root = add(&mut objects, entry(mode, "a", SOME));
         assert!(matches!(all(&objects, root), Err(Fail::Git(_))), "{mode}");
     }
 }

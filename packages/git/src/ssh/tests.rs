@@ -60,3 +60,17 @@ async fn holds_the_hosts_key_against_the_accepted_one_every_time() {
     };
     assert!(refused.await, "the connection goes on");
 }
+
+#[tokio::test]
+async fn stops_writing_to_a_command_that_only_talks() {
+    let mut server = Server::new();
+    // russh does not read while it writes, on either side: with less than it may send both would wait.
+    server.on_its_way = 8 << 20;
+    let session = server.session().await;
+    let mut running = session.run("yes").await.unwrap();
+    running.write(vec![0; 60_000_000]).await;
+    let came = running.out.waits();
+    // What came at once is one piece: as much as the server may send before it is let send more.
+    assert!(came > AHEAD && came < AHEAD + (2 << 20), "{came}");
+    running.close().await;
+}

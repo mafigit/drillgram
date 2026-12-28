@@ -1076,6 +1076,7 @@ async fn takes_no_more_than_it_lets_in_and_what_was_on_its_way() {
             Ok(Some(id(&repository.tip())))
         );
     }
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     // A server may send 2 MB before it is let send more.
     let came = came.load(std::sync::atomic::Ordering::SeqCst);
     assert!(came < 2_400_000, "{came}");
@@ -1197,8 +1198,63 @@ async fn asks_whether_a_file_is_so_already_when_it_does_not_know_and_then_makes_
         put(&session, &mut held, b"{\"a\":1}\n").await,
         Ok(Pushed::Same)
     );
-    assert_eq!(server.commands().len(), asked + 1, "and knows from then on");
-    assert_eq!(repository.tip(), before);
+    // What was sent before may still arrive: it asks each time.
+    assert_eq!(server.commands().len(), asked + 2);
+    // From this commit on there is nothing that could.
+    done(put(&session, &mut held, b"2").await);
+    let asked = server.commands().len();
+    assert_eq!(put(&session, &mut held, b"2").await, Ok(Pushed::Same));
+    assert_eq!(server.commands().len(), asked);
+    assert_eq!(repository.git(&["rev-parse", "main^"]), before);
+}
+
+#[tokio::test]
+async fn a_push_given_up_on_may_arrive_after_others_and_after_a_fetch() {
+    let server = Server::new();
+    let repository = some(&server);
+    let before = Some(id(&repository.tip()));
+    let script = "mkdir first || exit 1; while [ ! -e go ]; do sleep 0.02; done";
+    repository.hook("pre-receive", script);
+    let there = |name: &'static str| {
+        let path = repository.bare.join(name);
+        async move {
+            while !path.exists() {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        }
+    };
+    let session = server.session().await;
+    let mut held = get(&session, &place("some.git", FILE)).await;
+    tokio::select! {
+        pushed = put(&session, &mut held, b"new") => panic!("{pushed:?}"),
+        () = soon(there("first")) => {}
+    }
+    let session = server.session().await;
+    let refused = put(&session, &mut held, b"other").await;
+    assert!(matches!(refused, Ok(Pushed::Refused { .. })), "{refused:?}");
+    let mut held = fetch(
+        &session,
+        &place("some.git", FILE),
+        Some(held),
+        Limits::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(held.commit(), before);
+    let old = b"{\"a\":1}\n";
+    assert_eq!(put(&session, &mut held, old).await, Ok(Pushed::Same));
+    std::fs::write(repository.bare.join("go"), "").unwrap();
+    soon(async {
+        while Some(id(&repository.tip())) == before {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    let now = Some(id(&repository.tip()));
+    assert_eq!(
+        put(&session, &mut held, old).await,
+        Ok(Pushed::MovedOn { now })
+    );
 }
 
 #[tokio::test]

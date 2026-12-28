@@ -2214,7 +2214,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`,
-`iconMenu.ts` and `commentsHere.ts`, which its editor shows and the core is compared with.
+`iconMenu.ts`, `keyMenu.ts` and `commentsHere.ts`, which its editor shows and the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
   "Any shapes" or "As around it: …" and C4, then UML's and SysML's in groups, `used` where the
@@ -2302,6 +2302,10 @@ own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shap
   It is asked at every key: 0.3 to 0.6 ms with the app's 6,068 icons, 5 ms with a library of 10,000 beside them,
   3 to 21 KB, however big the workspace, for it opens no view (2026-12-28). Given for the first time, the
   app's icons take 11 to 21 ms.
+- `key` (`keyMenu`): what the key asks where the meaning of an entry is written (J92). `about`: what C4 means by
+  a kind, by the entry's id (`kind:person`) as `read_diagram`'s `key` has it, which the web's field shows until
+  the workspace says it in its own words; `asks` ("What it means") for every entry without. So an entry's field
+  shows `about[id] ?? asks`. The same on every view: asked once. The agents' `read_diagram` does not say it.
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2313,7 +2317,8 @@ own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shap
 
 `js/__tests__/editorMenus.spec.ts` compares them on a fifth of the corpus's workspaces, their views
 given a notation now and then (4,986 views on 2026-12-26, 657 with a notation taken on, 191 flows
-with steps to offer, 73 with some elsewhere), pins on a twentieth, and by hand. The two panels on the
+with steps to offer, 73 with some elsewhere), pins on a twentieth, and by hand; `key` for each entry of the keys of
+a fifth (4,664 of a kind and 2,691 others on 2026-12-29). The two panels on the
 same views with a drawing changed, operations given and a view made a SysML one now and then (196
 interactions on 2026-12-27, 94 with operations to call, 32 with another for a `ref`; 377 SysML views,
 165 with a view def that waits), the order of the names on awkward ones, and what each offers given to

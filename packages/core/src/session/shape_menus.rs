@@ -12,7 +12,7 @@ use super::Fault;
 use super::box_menus::box_asked;
 use super::client::{AppIcon, app_icons, want_app_icons, wanted};
 use super::shape_table::{BOX, LIBRARIES, Library, Shape};
-use crate::boxes::{BoxKind, is_sticky_note, kind_change_problem};
+use crate::boxes::{BoxKind, ELEMENT_KINDS, is_sticky_note, kind_change_problem};
 use crate::model::{ModelObject, View, Workspace};
 use crate::sysml::nearest_notation;
 use crate::uml::is_port;
@@ -383,6 +383,25 @@ pub(super) fn shapes_found(asked: &Value) -> Result<Value, Fault> {
     }
     by_name.append(&mut others);
     Ok(json!({ "shapes": by_name }))
+}
+
+/// `keyMenu`: what the key asks where an entry's meaning is written (J92): `about`, what C4 means by a
+/// kind, by the entry's id, and what it `asks` for any other. The words are the library's.
+pub(super) fn key() -> Value {
+    let c4 = (LIBRARIES.iter()).filter(|(name, _, _)| *name == "C4");
+    let c4: Vec<&Shape> = c4.flat_map(|(_, _, shapes)| shapes.iter()).collect();
+    let about: Map<String, Value> = (ELEMENT_KINDS.iter())
+        .filter(|kind| **kind != "box")
+        .filter_map(|kind| {
+            let words = match *kind {
+                // Its library has its languages, none of them the kind itself.
+                "code" => "A piece of code: a class, an interface, a function, a table",
+                kind => c4.iter().find(|one| one.kind == kind)?.about,
+            };
+            Some((format!("kind:{kind}"), json!(words)))
+        })
+        .collect();
+    json!({ "about": about, "asks": "What it means" })
 }
 
 /// `kindMenu`: the kinds of the libraries the workspace uses, by library, with what the box is now and

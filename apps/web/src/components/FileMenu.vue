@@ -33,7 +33,7 @@ const props = defineProps<{
   /** Working together (J19), where the app has it. `members`: with a server, "Share" is the workspace's members (J134). */
   share?: { on: boolean; open: () => void; members?: boolean }
   /** Kept in a git repository as well (J199); none where the server, or the browser in its place, keeps none. */
-  git?: { hint?: string; open: () => void }
+  git?: { hint?: string; open: () => void; ahead: () => void }
   /** Start over; none for a guest. */
   clear?: { disabled: boolean; ask: () => void }
 }>()
@@ -49,8 +49,12 @@ const importGroups = computed(() => {
   return groups
 })
 
-/** What reads and writes the formats comes as the menu opens, to be there once one is chosen; whoever needs it says if it does not come. */
-const ahead = (open: boolean) => open && void otherFormats().catch(() => {})
+/** What reads and writes the formats, and what is in "Sync with git…", comes as the menu opens, to be there once it is chosen; whoever needs it says if it does not come. */
+function ahead(open: boolean) {
+  if (!open) return
+  void otherFormats().catch(() => {})
+  props.git?.ahead()
+}
 
 /** The entry chosen opens a dialog or a panel: the closing menu leaves the cursor to it. */
 const toDialog = ref(false)

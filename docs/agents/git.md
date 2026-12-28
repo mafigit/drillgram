@@ -154,6 +154,9 @@ What the dialog asks for (`apps/server/internal/api/git.go`), under `/api/worksp
 `SyncGitDialog.vue`, opened from the File menu, over `composables/useGitSync.ts`; the cards are `BroughtNotices.vue`
 over `composables/useBroughtNotices.ts`.
 
+- **The page has the dialog's frame only**: the menu's entry, how it stands, and a dialog that is open at the press. What is
+  in it (`SyncGitForms.vue`, and `composables/useGitDialog.ts` with what a press does) is a part of its own, `lib/gitDialog.ts`,
+  which comes as the File menu is opened (J195 holds the page to its size). One that does not come is said in the dialog.
 - **It asks `with` once, for its first form, and nothing else asks where it runs.** `key` is the server: the place, then
   the key to let in and the host's fingerprint. `token` is an app without a server, where the browser answers in the
   server's place (`lib/browserServer.ts`): one step, whose `PUT` has the place and a `token`, and whose `git` has

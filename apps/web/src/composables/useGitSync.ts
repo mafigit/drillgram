@@ -31,6 +31,8 @@ export interface GitState extends GitPlace {
 /** `with`: what lets Drillgram in at the host, a key it makes (the server) or a token it is given (a browser alone). */
 export type GitAnswer = { available: false } | { available: true; with: 'key' | 'token'; git: GitState | null }
 
+export type GitSync = ReturnType<typeof useGitSync>
+
 /** `came`: a sync came to its end, so that the log may have something new. */
 export function useGitSync(workspace: string, came: () => void) {
   const path = `/workspaces/${workspace}/git`

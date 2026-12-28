@@ -812,7 +812,15 @@ mod tests {
             let [mut first, mut second] = [log.clone(), log];
             first.push(entry("f".into(), add("Shop".into())));
             second.push(entry("g".into(), add("Bank".into())));
-            work_of(|| assert_eq!(bring_together(&first, &second, None)["fits"], true))
+            // What recording the log looks at itself, such as whether a name is taken, comes on top.
+            let recorded = work_of(|| {
+                let mut history = History::empty();
+                for entry in &first {
+                    history.replay_one(entry).expect("a change");
+                }
+            });
+            let brought = || assert_eq!(bring_together(&first, &second, None)["fits"], true);
+            work_of(brought) - recorded
         };
         let more = cost(240) - cost(40);
         assert!(

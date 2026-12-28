@@ -89,14 +89,12 @@ const FLOORS: Record<'database' | 'folder', Counts> = {
 }
 /**
  * What of the reference no schedule reaches: a database that does not open, fails or is replaced by
- * a later version's, where the client only says so. The last three are played by hand below.
+ * a later version's, where the client only says so. The last three before git's are played by hand below.
  */
 const LEFT_OUT = [
-  'browserServer.ts request.onerror',
   'browserServer.ts keep',
   'browserServer.ts opened.onversionchange',
   'browserServer.ts : (failure) => { // Asked again',
-  'browserServer.ts transaction.onabort',
   'folderServer.ts request.onerror',
   // After a loop that ends with a return or a throw.
   'folderServer.ts textIn:  ',
@@ -104,6 +102,18 @@ const LEFT_OUT = [
   'folderServer.ts textIn:  throw failure',
   'browserServer.ts view: ?? LONG_AGO',
   'folderServer.ts : continue;',
+  // Kept in a repository without a server (J200): the browser's own, in apps/web/src/lib/git, which has its specs
+  // there. The core keeps no workspace in git, and no schedule connects one.
+  'browserServer.ts knowsGit',
+  'browserServer.ts changing: (0,__vite_ssr_import_0__.tellGit)',
+  'browserServer.ts : waits = await (0,__vite_ssr_import_0__.gitWaits)',
+  'browserServer.ts : (0,__vite_ssr_import_0__.forgetGit)',
+  'browserServer.ts : && { git }',
+  'browserServer.ts : && top === "workspaces"',
+  'browserServer.ts : && git',
+  'browserServer.ts : { if (method === "GET" && !await knowsGit())',
+  'browserServer.ts : () => ({ status: 200, data: more[0] === "notices"',
+  'folderServer.ts : return { status: 200, data: more.length === 0 ? { available: false }',
 ]
 
 describe('workspaces kept in the core against the reference, side by side', () => {

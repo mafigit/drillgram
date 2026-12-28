@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, it, expect } from 'vitest'
-import { readWorkspaceFile } from '@drillgram/model'
+import { readWorkspaceFile, writeLogFile } from '@drillgram/model'
+import type { LogEntry } from '@drillgram/model'
 import { folderServer, localLocks } from '../folderServer'
 import type { FolderHandle } from '../folderServer'
 
@@ -219,6 +220,29 @@ describe('folderServer', () => {
       { seq: 9, entry: change('More') },
       { seq: 10, entry: change('Most') },
     ])
+  })
+
+  it('keeps a file that is kept in step with others whole: what was deleted, what nobody here knows and what was left out', async () => {
+    const { ask, tab, files } = setUp()
+    const path = '/workspaces/shop/log'
+    const entries = [change('Old'), { type: 'cleared' }, change('Shop'), { id: 'p', type: 'pinned' }, { id: 'left x', type: 'leftOut', entry: 'x' }] as LogEntry[]
+    files.set('shop.drillgram.json', writeLogFile('Shop', entries))
+    expect((await ask('GET', `${path}?after=0`)).data).toEqual({ head: 5, entries: entries.map((entry, at) => ({ seq: at + 1, entry })) })
+    expect(await ask('POST', path, { after: 5, entries: [change('Mail')] })).toEqual({ status: 200, data: { head: 6 } })
+    expect((await ask('PATCH', '/workspaces/shop', { name: 'Store' })).status).toBe(200)
+    expect(files.get('shop.drillgram.json')).toBe(writeLogFile('Store', [...entries, change('Mail') as LogEntry]))
+    expect(((await tab()('GET', `${path}?after=5`)).data as Log).entries).toEqual([{ seq: 6, entry: change('Mail') }])
+  })
+
+  it('takes what was left out into a file that had none, and does not count it as written anew', async () => {
+    const { ask, tab, files } = setUp()
+    await ask('POST', '/workspaces', { name: 'Shop' })
+    const path = '/workspaces/shop/log'
+    const left = { id: 'left x', type: 'leftOut', entry: 'x' } as LogEntry
+    expect(await ask('POST', path, { after: 0, entries: [change('Shop'), left] })).toEqual({ status: 200, data: { head: 2 } })
+    // Of version 2: an older app refuses it in words, where it would drop what it does not know.
+    expect(JSON.parse(files.get('shop.drillgram.json')!)).toMatchObject({ version: 2, entries: [change('Shop'), left] })
+    expect((await tab()('GET', `${path}?after=0`)).data).toEqual({ head: 2, entries: [{ seq: 1, entry: change('Shop') }, { seq: 2, entry: left }] })
   })
 
   it('clears a log: the file has no entries, and the count goes on', async () => {

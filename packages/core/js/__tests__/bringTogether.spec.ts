@@ -2,7 +2,7 @@
 // against the reference's (packages/model, bringTogether.ts), word for word: on two people's work
 // drawn at random, on what the model's own tests do, which name everything a workspace can hold, and on
 // logs longer than what is kept. What the rule has to do is held by the reference's own specs.
-import { MAX_LOG, ROOT_VIEW_ID, bringTogether, replay } from '@drillgram/model'
+import { MAX_LOG, ROOT_VIEW_ID, bringTogether, broughtNotice, replay } from '@drillgram/model'
 import type { LogEntry, Together } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ANYTHING, AN_HOUR, AT, Side, streamOf, twoSides, work } from '../../../model/src/diagram/testing/twoSides'
@@ -20,7 +20,7 @@ beforeAll(async () => {
 
 const asJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 
-const counts = { same: 0, fit: 0, unported: 0, landed: 0 }
+const counts = { same: 0, fit: 0, unported: 0, landed: 0, left: 0, noticed: 0 }
 /** The core's answer is the reference's, and the log it comes to the same history. */
 function compare(name: string, first: readonly LogEntry[], second: readonly LogEntry[], synced?: readonly LogEntry[]): Together | undefined {
   const wanted = bringTogether(first, second, synced)
@@ -34,6 +34,10 @@ function compare(name: string, first: readonly LogEntry[], second: readonly LogE
   if (!wanted.fits) return undefined
   counts.fit++
   counts.landed += wanted.landed.length
+  if (wanted.leftOut.length > 0) counts.left++
+  const notice = broughtNotice(second, wanted)
+  if (notice) counts.noticed++
+  expect(core.broughtNotice(second, wanted), name).toEqual(notice)
   return wanted
 }
 
@@ -62,6 +66,25 @@ describe('two people at work', () => {
     }
     expect(counts.unported).toBe(0)
     expect(counts.fit).toBeGreaterThan(1000)
+    expect(Math.min(counts.left, counts.noticed)).toBeGreaterThan(200)
+  })
+
+  it('bring nothing back that was left out, as in the reference, though a third has it and what was in the way is gone', { timeout: 300_000 }, () => {
+    let late = 0
+    for (let seed = 0; seed < 900; seed++) {
+      const random = streamOf(seed * 32452843 + 7)
+      const habits = { ...AN_HOUR, deleteBox: 5, edit: 12, undo: 1 }
+      const { first, second } = twoSides(random, { start: 9, first: 4, second: 5, habits })
+      const third = work(new Side('h', second.entries), random, 4, habits)
+      const both = compare(`seed ${seed}`, first.entries, second.entries)
+      if (!both || both.leftOut.length === 0) continue
+      late++
+      const undone = new Side('u', both.entries).undo(1 + (seed % 4)).entries
+      const again = compare(`seed ${seed}, the third`, undone, third.entries)
+      if (again) compare(`seed ${seed}, the third again`, again.entries, third.entries)
+      compare(`seed ${seed}, the file against the old log`, third.entries, undone)
+    }
+    expect(late).toBeGreaterThan(100)
   })
 
   it('put cards where the other has one by now, and they go nearby, as in the reference', { timeout: 300_000 }, () => {
@@ -112,11 +135,8 @@ it('comes to the same on everything a workspace can hold', { timeout: 600_000 },
   for (const chain of chains()) {
     const { first, second } = sidesOf(chain)
     const both = compare(chain.file, first, second)
-    if (!both) {
-      const wanted = bringTogether(first, second)
-      if (!wanted.fits) reasons.add(wanted.misfit.reason)
-      continue
-    }
+    if (!both) continue
+    for (const { reason } of both.leftOut) reasons.add(reason)
     const again = compare(`${chain.file}, again`, both.entries, second)
     expect(again, `${chain.file}, again`).toMatchObject({ fits: true, entries: asJson(both.entries), write: { first: false } })
   }
@@ -131,17 +151,24 @@ it('says of what it cannot read, or not apply, what the reference says', () => {
   const add = (name: string): unknown => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name })
   const shared = [change('a', add('Shop'))]
   const more = change('b', add('Bank'))
-  const strange = [
+  const strange: LogEntry[] = [
     change('s', { type: 'fromLater', object: 'Shop' }),
     change('s', { type: 'changesApplied', label: 'Two', events: [add('Kiosk'), { type: 'fromLater' }] }),
     change('s', { type: 'objectsMoved', view: ROOT_VIEW_ID, moves: null }),
     change('s', { type: 'objectRenamed', object: 'nobody', name: 'Nobody' }),
     change('s', { type: 'objectRenamed', object: 'Shop' }),
     { id: 's', type: 'fromLater' } as unknown as LogEntry,
+    { id: 's', type: 'leftOut' } as unknown as LogEntry,
+    { id: 's', type: 'leftOut', entry: 'b' },
+    { id: 's', type: 'leftOut', entry: 'nobody' },
+    // Without an id nothing can say that it was left out.
+    { type: 'change', at: AT, event: { type: 'objectsRemoved', objects: ['Shop'] } } as unknown as LogEntry,
+    { type: 'wentTo', position: 0 } as unknown as LogEntry,
   ]
   for (const [n, entry] of strange.entries()) {
     compare(`${n} on the second's side`, [...shared, more], [...shared, entry])
     compare(`${n} on the first's side`, [...shared, entry], [...shared, more])
+    compare(`${n} against a change of the same`, [...shared, change('n', { type: 'objectRenamed', object: 'Shop', name: 'Store' })], [...shared, entry, more])
     compare(`${n} before they went apart`, [...shared, entry, more], [...shared, entry])
   }
   expect(counts.unported).toBe(0)

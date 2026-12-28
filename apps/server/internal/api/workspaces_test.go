@@ -220,11 +220,12 @@ func TestTheLogOfAWorkspaceIsAppendedToAndReadInOrder(t *testing.T) {
 	if got.field("head") != float64(2) {
 		t.Fatalf("the head after two entries is %s", got.body)
 	}
-	ada.post("/api/workspaces/"+id+"/log", obj{"after": 2, "entries": []obj{{"type": "wentTo", "position": 1}}}).is(http.StatusOK)
+	// What says that an entry was left out where two logs were brought together is one as any other.
+	ada.post("/api/workspaces/"+id+"/log", obj{"after": 2, "entries": []obj{{"type": "wentTo", "position": 1}, {"id": "left x", "type": "leftOut", "entry": "x"}}}).is(http.StatusOK)
 
 	var log logView
 	ada.get("/api/workspaces/" + id + "/log").is(http.StatusOK).into(&log)
-	if log.Head != 3 || len(log.Entries) != 3 {
+	if log.Head != 4 || len(log.Entries) != 4 {
 		t.Fatalf("the log is %+v", log)
 	}
 	for i, entry := range log.Entries {
@@ -242,10 +243,10 @@ func TestTheLogOfAWorkspaceIsAppendedToAndReadInOrder(t *testing.T) {
 
 	var rest logView
 	ada.get("/api/workspaces/" + id + "/log?after=2").is(http.StatusOK).into(&rest)
-	if rest.Head != 3 || len(rest.Entries) != 1 || rest.Entries[0].Seq != 3 {
+	if rest.Head != 4 || len(rest.Entries) != 2 || rest.Entries[0].Seq != 3 {
 		t.Fatalf("the log after 2 is %+v", rest)
 	}
-	if got := ada.get("/api/workspaces/" + id).field("head"); got != float64(3) {
+	if got := ada.get("/api/workspaces/" + id).field("head"); got != float64(4) {
 		t.Fatalf("the workspace's head is %v", got)
 	}
 }

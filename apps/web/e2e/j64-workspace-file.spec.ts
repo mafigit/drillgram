@@ -94,6 +94,40 @@ test('J64 A change still on its way to the server is in the file as the editor s
   expect(consoleErrors).toEqual([])
 })
 
+test('J64 The file of a workspace that is kept in step with others opens as a workspace of its own', async ({ page, editor, consoleErrors }, testInfo) => {
+  await editor.open()
+  // As a Git repository has it (version 2): what was deleted before, an entry left out where two logs
+  // were brought together, and one of a kind this version does not know.
+  const added = (id: string, name: string) => ({ id, type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'objectAdded', view: 'landscape', kind: 'person', name } })
+  const file = testInfo.outputPath('shop.drillgram.json')
+  await writeFile(file, JSON.stringify({ format: 'drillgram-workspace', version: 2, name: 'Shop', entries: [added('a', 'Nobody'), { type: 'cleared' }, added('b', 'Customer'), { id: 'left x', type: 'leftOut', entry: 'x' }, { id: 'p', type: 'pinned' }, added('c', 'Clerk')] }))
+  const importing = async () => {
+    await editor.workspace.click()
+    const choosing = page.waitForEvent('filechooser')
+    await page.getByRole('menuitem', { name: 'Import workspace' }).click()
+    await (await choosing).setFiles(file)
+  }
+  await importing()
+  await expect(editor.workspace).toContainText('Shop')
+  await expect(editor.element('Customer')).toBeVisible()
+  await expect(editor.element('Clerk')).toBeVisible()
+  await expect(editor.element('Nobody')).toHaveCount(0)
+
+  // Exported again it still says what was left out, and so that it is of version 2: an app of before
+  // refuses that in words, and does not lose it.
+  await editor.workspace.click()
+  const saving = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'Export workspace' }).click()
+  await (await saving).saveAs(file)
+  const saved = JSON.parse(await readFile(file, 'utf8')) as { version: number; entries: { type: string; entry?: string }[] }
+  expect(saved.version).toBe(2)
+  expect(saved.entries.map((entry) => entry.entry ?? entry.type)).toEqual(['change', 'x', 'change'])
+  await importing()
+  await expect(editor.workspace).toContainText('Shop (imported)')
+  await expect(editor.element('Clerk')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})
+
 test('J64 A file that is no workspace is refused in words, and nothing is made of it', async ({ page, editor, consoleErrors }, testInfo) => {
   await editor.open()
   await editor.addElement('Person', 'Customer')

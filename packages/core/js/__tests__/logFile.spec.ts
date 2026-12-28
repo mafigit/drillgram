@@ -88,10 +88,23 @@ describe('a log as a file', () => {
     expect(core.logFile.read(text)).toEqual(byModel(text))
   })
 
-  it('is refused in words by what reads an exported file', () => {
-    const text = written('W', [{ type: 'cleared' }])
-    expect(() => readWorkspaceFile(text)).toThrow(/newer version/)
-    expect(core.readWorkspaceFile(text)).toEqual({ refused: expect.stringMatching(/newer version/) as string })
+  it.each([
+    ['the whole log of one kept in step', written('W', [{ id: 'o', type: 'wentTo', position: 0 }, { type: 'cleared' }, { id: 'a', type: 'wentTo', position: 0 }, { id: 'l', type: 'leftOut', entry: 'x' }, { id: 'l', type: 'leftOut' }, { id: 'p', type: 'pinned' }])],
+    ['one exported with what was left out', writeWorkspaceFile('Shop', [{ id: 'l', type: 'leftOut', entry: 'x' }], AT)],
+    ['a later version', file({ version: 3 })],
+    ['half a version', file({ version: 1.5 })],
+    ['a member of a later one', file({ later: 1 })],
+    ['a member nobody knows, in version 1', file({ version: 1, later: 1 })],
+    ['what is no entry', file({ entries: [null, 7] })],
+  ])('opens as an exported one does, or is refused, as in the reference: %s', (_what, text) => {
+    const byModel = () => {
+      try {
+        return readWorkspaceFile(text)
+      } catch (error) {
+        return { refused: (error as Error).message }
+      }
+    }
+    expect(core.readWorkspaceFile(text)).toEqual(byModel())
   })
 
   it('is not written with what is no entry, and says what the core cannot hold', () => {

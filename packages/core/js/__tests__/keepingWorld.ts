@@ -41,6 +41,7 @@ function entry(id: string, r: number): LogEntry {
   const at = pick(AT, more(r))
   if (r < 0.62) return { id, type: 'change', at, event: { type: 'objectAdded', view: 'landscape', kind: 'person', name: `Zoë "${id}" `, x: r } } as unknown as LogEntry
   if (r < 0.7) return { id, type: 'comment', at, event: { type: 'resolved', thread: id } } as unknown as LogEntry
+  if (r < 0.72) return { id, type: 'leftOut', entry: `${id}, elsewhere` }
   if (r < 0.77) return { id, type: 'wentTo', position: Math.floor(more(r) * 9) }
   if (r < 0.82) return { id, type: 'restored', position: 1 }
   // What a file does not keep: no id, no time, no event, a kind nobody knows.
@@ -61,7 +62,12 @@ const DAMAGED: readonly ((text: string, r: number) => string)[] = [
   () => '{"format":"other","version":1,"name":"Shop","entries":[]}',
   () => '{"format":"drillgram-workspace","version":1,"name":"Shop"}',
   () => '{"format":"drillgram-workspace","version":1,"name":"Shop","entries":{}}',
-  () => fileOf('Newer', [], 2),
+  () => fileOf('Newer', [], 3),
+  () => '{"format":"drillgram-workspace","version":2,"name":"Newer","entries":[],"later":1}',
+  () => fileOf('Of no entries', [7], 2),
+  // Kept in step with others: every entry of it stays, what is of no kind anybody knows too.
+  () => fileOf('In step ', [entry('gone', 0.1), { type: 'cleared' }, { ...entry('kept', 0.1), who: 'Ann' }, { id: 'pinned', type: 'pinned' }, { id: 'left x', type: 'leftOut', entry: 'x' }], 2),
+  (text) => text.replace('"version":1', '"version":2'),
   () => fileOf('Newer', [], '1'),
   () => fileOf('Older', [], 0),
   () => fileOf('   ', []),
@@ -238,7 +244,7 @@ export class Device {
         if (!file) return undefined
         const kept = readable(this.files.get(file)!)
         if (!kept) return undefined
-        this.files.set(file, fileOf(kept.name, [...kept.entries, ...entries(1 + Math.floor(b * 2), c)]))
+        this.files.set(file, fileOf(kept.name, [...kept.entries, ...entries(1 + Math.floor(b * 2), c)], kept.version))
         return `${file} grown`
       }
       case 'anew': {
@@ -324,9 +330,9 @@ export class Device {
   }
 }
 
-function readable(text: string): { name: unknown; entries: unknown[] } | undefined {
+function readable(text: string): { name: unknown; version: unknown; entries: unknown[] } | undefined {
   try {
-    const file = JSON.parse(text) as { name: unknown; entries: unknown[] } | null
+    const file = JSON.parse(text) as { name: unknown; version: unknown; entries: unknown[] } | null
     return Array.isArray(file?.entries) ? file : undefined
   } catch {
     return undefined

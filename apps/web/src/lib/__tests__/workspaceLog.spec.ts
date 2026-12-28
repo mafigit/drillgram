@@ -172,6 +172,19 @@ describe('WorkspaceLog', () => {
     expect(server.entries).toHaveLength(3)
   })
 
+  it('passes over what says that an entry was left out at a sync, and goes on after it', async () => {
+    const { log, server, names } = await open()
+    log.dispatch(add('Shop'), AT)
+    await log.settled()
+    server.write([{ id: 'left x', type: 'leftOut', entry: 'x' }, { id: 'other', type: 'change', at: AT, event: add('Bank') }])
+    await log.pull()
+    expect(names()).toEqual(['Shop', 'Bank'])
+    log.dispatch(add('Mail'), AT)
+    await log.settled()
+    expect(server.entries.map(({ entry }) => entry.type)).toEqual(['change', 'leftOut', 'change', 'change'])
+    expect((await open(server)).names()).toEqual(['Shop', 'Bank', 'Mail'])
+  })
+
   it('restores a version (J149): the later changes go, in this browser and for the next one that reads the log', async () => {
     const { log, server, names } = await open()
     log.dispatch(add('Shop'), AT)

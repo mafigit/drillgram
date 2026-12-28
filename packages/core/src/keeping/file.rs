@@ -125,6 +125,7 @@ pub(super) fn stem(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::together::write_log_file;
 
     fn change(id: &str, name: &str) -> Value {
         json!({ "id": id, "type": "change", "at": "2026-12-22T10:00:00.000Z",
@@ -154,6 +155,26 @@ mod tests {
                 Ok(written("Shop", &all, at))
             );
         }
+    }
+
+    /// A whole log as a file (version 2) is the same bytes whoever writes it: no time, sorted fields.
+    #[test]
+    fn a_whole_log_appended_to_is_the_whole_log_written() {
+        let old = vec![
+            json!({ "type": "cleared" }),
+            change("e1", "Shop"),
+            json!({ "id": "left x", "type": "leftOut", "entry": "x" }),
+        ];
+        let text = write_log_file(Some(&json!("Shop")), &old).expect("a log");
+        let all: Vec<Value> = old.iter().cloned().chain([change("e2", "Bank")]).collect();
+        assert_eq!(
+            appended(&text, &all[3..], json!("now")),
+            write_log_file(Some(&json!("Shop")), &all)
+        );
+        assert_eq!(
+            renamed(&text, "Store", json!("now")),
+            write_log_file(Some(&json!("Store")), &old)
+        );
     }
 
     /// What this version does not know stays: members, entries of kinds it passes over, what
@@ -231,7 +252,7 @@ mod tests {
             serde_json::from_str::<Value>(&named).expect("JSON")["name"],
             "Store"
         );
-        let later = r#"{"format":"drillgram-workspace","version":2,"name":"Shop","entries":[]}"#;
+        let later = r#"{"format":"drillgram-workspace","version":3,"name":"Shop","entries":[]}"#;
         let asked = |name: &str| -> Value {
             let rule = json!({ "op": "rename", "text": text, "name": name, "at": at });
             serde_json::from_str(&crate::keeping::rule_json(&rule.to_string())).expect("JSON")
@@ -257,7 +278,7 @@ mod tests {
     /// A file that is none, or of a later version, is refused in the reader's words: not written.
     #[test]
     fn a_file_of_a_later_version_is_not_written() {
-        let later = r#"{"format":"drillgram-workspace","version":2,"name":"Shop","entries":[]}"#;
+        let later = r#"{"format":"drillgram-workspace","version":3,"name":"Shop","entries":[]}"#;
         assert_eq!(
             appended(later, &[change("e1", "A")], json!("now")),
             Err(Unread::Refused("This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.".into()))

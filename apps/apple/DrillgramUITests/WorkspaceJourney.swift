@@ -78,7 +78,7 @@ import XCTest
     XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "open for editing")
     XCTAssertFalse(card("Customer").exists, "empty")
     XCTAssertTrue(app.navigationBars["Overview"].exists || app.buttons["Trail"].label.contains("Overview"), "at its Overview")
-    XCTAssertFalse(kept.exists, "nothing to lose yet")
+    XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience), "kept in this app at once, as the web keeps a new one")
     keep("new")
     more("Rename workspace")
     name("Rename the workspace", button: "Rename", "Harbour map")
@@ -95,7 +95,7 @@ import XCTest
     keep("kept in this app only")
     new("Second")
     XCTAssertFalse(card("Box").exists)
-    XCTAssertFalse(kept.exists, "the new one is in no file and has no change yet")
+    XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience), "the new one is kept at once too")
     more("Home")
     XCTAssertTrue(app.collectionViews["Recent"].buttons["Bookshop"].waitForExistence(timeout: Journey.patience), "the one left is on Home")
   }
@@ -169,8 +169,8 @@ import XCTest
     new("Second")
     app.terminate()
     app.launch()
-    XCTAssertTrue(workspace.waitForLabel("Bookshop"), "the one worked on last: Second has no change, so is kept nowhere")
-    XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(workspace.waitForLabel("Second"), "the one opened last: Second, kept at once")
+    XCTAssertFalse(card("Box").exists)
   }
 
   /// What the app kept that does not open (`DRILLGRAM_KEPT_FILE` puts it there before launch) is put

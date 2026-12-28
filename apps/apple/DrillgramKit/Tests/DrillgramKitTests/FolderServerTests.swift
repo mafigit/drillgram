@@ -65,4 +65,30 @@ import Testing
     #expect(try HomeLists.openedSaid(recent[0].openedAt, now: Date()) == "Opened just now")
     #expect(try HomeLists.openedSaid(nil, now: Date()) == "Not opened yet")
   }
+
+  /// Only a folder that is not there is an empty one; one that cannot be read is said, not taken
+  /// for a Home with nothing in it.
+  @Test func aFolderThatCannotBeReadIsSaidNotEmpty() async throws {
+    let (server, folder, _) = try server()
+    _ = try await server.create(named: "Harbour map")
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: folder.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+    await #expect(throws: (any Error).self) { try await server.workspaces() }
+  }
+
+  /// A note that is there and cannot be read is said, and nothing is written over it; one that reads
+  /// and is no JSON starts anew.
+  @Test func aNoteThatCannotBeReadIsNotWrittenOver() async throws {
+    let (server, _, notes) = try server()
+    let made = try await server.create(named: "Harbour map")
+    let marks = notes.appendingPathComponent("marks.json")
+    let before = try Data(contentsOf: marks)
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: marks.path)
+    await #expect(throws: (any Error).self) { try await server.opened(made.id) }
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: marks.path)
+    #expect(try Data(contentsOf: marks) == before, "not written over")
+    try Data("not JSON".utf8).write(to: marks)
+    _ = try await server.opened(made.id)
+    #expect(try await server.workspaces().first?.openedAt != nil, "started anew")
+  }
 }

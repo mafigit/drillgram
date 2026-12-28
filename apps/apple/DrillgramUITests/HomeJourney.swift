@@ -42,6 +42,35 @@ import XCTest
     XCTAssertLessThan(recent.buttons["Harbour map"].frame.minY, recent.buttons["Tram network"].frame.minY, "now opened last")
   }
 
+  /// A change made right before another workspace takes its place is on Home with it: what is to be
+  /// written belongs to its writing, not to the screen.
+  func testAChangeMadeRightBeforeASwitchIsOnHome() {
+    launch()
+    new("Harbour map")
+    app.buttons["Add"].tap()
+    app.buttons["add: Box"].tap()
+    XCTAssertTrue(card("Box").waitForExistence(timeout: Journey.patience))
+    app.textFields["Name"].typeText("Quay\n")
+    XCTAssertTrue(card("Quay").waitForExistence(timeout: Journey.patience))
+    // At once, without waiting for it to be written.
+    new("Tram network")
+    more("Home")
+    let harbour = app.collectionViews["Recent"].buttons["Harbour map"]
+    XCTAssertTrue(harbour.waitForExistence(timeout: Journey.patience))
+    harbour.tap()
+    XCTAssertTrue(workspace.waitForLabel("Harbour map"))
+    XCTAssertTrue(card("Quay").waitForExistence(timeout: Journey.patience), "its last change too")
+  }
+
+  /// A workspace just named is kept at once, without a change, as the web keeps it (J165).
+  func testANewWorkspaceWithoutAChangeIsOnHome() {
+    launch()
+    new("Harbour map")
+    new("Tram network")
+    more("Home")
+    XCTAssertTrue(app.collectionViews["Recent"].buttons["Harbour map"].waitForExistence(timeout: Journey.patience), "kept at once")
+  }
+
   /// What the app kept in its one place before Home (`DRILLGRAM_KEPT_FILE`) comes into the list at
   /// launch, whole, and opens as before.
   func testWhatWasKeptBeforeHomeIsListed() throws {

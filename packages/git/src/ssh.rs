@@ -4,22 +4,17 @@ use russh::client::{AuthResult, DisconnectReason, RekeyServerKey};
 use russh::keys::agent::AgentIdentity;
 use russh::keys::ssh_key::public::Ed25519PublicKey;
 use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
-use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf, client};
-use std::pin::pin;
+use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf, Disconnect, client};
+use std::pin::{Pin, pin};
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncRead, AsyncWrite};
+use std::task::{Context, Poll};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 /// Signs with the Ed25519 key of the one who connects. (`Send`, as russh asks for it.)
 pub trait Key: Send {
     fn public(&self) -> [u8; 32];
     /// The signature, 64 bytes, or why there is none.
     fn sign(&mut self, data: Vec<u8>) -> impl Future<Output = Result<Vec<u8>, String>> + Send;
-}
-
-impl From<russh::Error> for Fail {
-    fn from(why: russh::Error) -> Fail {
-        Fail::Connection(why.to_string())
-    }
 }
 
 /// russh's side of `Key`.
@@ -78,8 +73,51 @@ struct Host {
 struct Told {
     /// The fingerprint of the key the server showed.
     print: Option<String>,
-    /// The server let us not in and named no other way.
+    /// The server let us not in and ended the connection, or named no other way, where russh ends it.
     refused: bool,
+    /// What the server said as it ended the connection, and its reason.
+    words: String,
+    reason: Option<Disconnect>,
+}
+
+impl Told {
+    /// Why the connection is over. `why`: what is known of it where the server did not say.
+    fn over(&self, why: String) -> Fail {
+        Fail::Connection(match &self.reason {
+            Some(reason) => format!("the server ended it: {} ({reason:?})", self.words),
+            None => why,
+        })
+    }
+}
+
+/// The caller's stream. Where its end cannot be told to the server any more, nothing is lost, but russh would
+/// go without saying why the connection ended.
+struct Stream<S>(S);
+
+impl<S: AsyncRead + Unpin> AsyncRead for Stream<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        to: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_read(cx, to)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Stream<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write(cx, data)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_flush(cx)
+    }
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_shutdown(cx).map(|_| Ok(()))
+    }
 }
 
 impl Host {
@@ -116,8 +154,20 @@ impl client::Handler for Host {
         &mut self,
         why: DisconnectReason<russh::Error>,
     ) -> Result<(), russh::Error> {
-        if let DisconnectReason::Error(russh::Error::NoAuthMethod) = why {
-            self.told.lock().expect("nobody fails with it").refused = true;
+        let mut told = self.told.lock().expect("nobody fails with it");
+        match why {
+            DisconnectReason::Error(russh::Error::NoAuthMethod) => told.refused = true,
+            DisconnectReason::ReceivedDisconnect(why) => {
+                told.refused = matches!(
+                    why.reason_code,
+                    Disconnect::NoMoreAuthMethodsAvailable | Disconnect::IllegalUserName
+                );
+                let mut words = vec![];
+                hear(&mut words, why.message.as_bytes());
+                told.words = heard(&words);
+                told.reason = Some(why.reason_code);
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -126,6 +176,7 @@ impl client::Handler for Host {
 /// A connection the server let us in on.
 pub struct Session {
     handle: client::Handle<Host>,
+    told: Arc<Mutex<Told>>,
 }
 
 impl Session {
@@ -147,37 +198,41 @@ impl Session {
             told: told.clone(),
         };
         let connected =
-            client::connect_stream(Arc::new(client::Config::default()), stream, host).await;
+            client::connect_stream(Arc::new(client::Config::default()), Stream(stream), host).await;
         let mut handle = connected.map_err(|why| {
-            match (why, told.lock().expect("nobody fails with it").print.take()) {
+            let mut told = told.lock().expect("nobody fails with it");
+            match (why, told.print.take()) {
                 (russh::Error::UnknownKey, Some(seen)) => Fail::HostKey { seen },
-                (why, _) => why.into(),
+                (why, _) => told.over(why.to_string()),
             }
         })?;
         let public = PublicKey::from(Ed25519PublicKey(key.public()));
-        match handle
+        let over = match handle
             .authenticate_publickey_with(user, public, None, &mut Signing(key))
             .await
         {
-            Ok(AuthResult::Success) => Ok(Session { handle }),
+            Ok(AuthResult::Success) => return Ok(Session { handle, told }),
             // Without another way in named, russh ends the connection itself. It says the same when the
             // connection went before there was an answer: why it ended tells the two apart.
             Ok(AuthResult::Failure {
                 remaining_methods, ..
-            }) if remaining_methods.is_empty() => {
-                let _ = handle.await;
-                match told.lock().expect("nobody fails with it").refused {
-                    true => Err(Fail::NotLetIn {
-                        said: String::new(),
-                    }),
-                    false => Err(Fail::Connection("it went while it signed in".into())),
-                }
+            }) if remaining_methods.is_empty() => "it went while it signed in".into(),
+            Ok(_) => {
+                return Err(Fail::NotLetIn {
+                    said: String::new(),
+                });
             }
-            Ok(_) => Err(Fail::NotLetIn {
-                said: String::new(),
-            }),
-            Err(NotSigned(why)) => Err(why),
-        }
+            Err(NotSigned(Fail::Connection(why))) => why,
+            Err(NotSigned(why)) => return Err(why),
+        };
+        let _ = handle.await;
+        let told = told.lock().expect("nobody fails with it");
+        Err(match told.refused {
+            true => Fail::NotLetIn {
+                said: told.words.clone(),
+            },
+            false => told.over(over),
+        })
     }
 
     pub async fn close(self) {
@@ -188,11 +243,15 @@ impl Session {
     }
 
     pub(crate) async fn run(&self, command: &str) -> Result<Running<'_>, Fail> {
-        let channel = self.handle.channel_open_session().await?;
-        channel.exec(true, command).await?;
+        let over = |why: russh::Error| {
+            let told = self.told.lock().expect("nobody fails with it");
+            told.over(why.to_string())
+        };
+        let channel = self.handle.channel_open_session().await.map_err(over)?;
+        channel.exec(true, command).await.map_err(over)?;
         let (from, to) = channel.split();
         Ok(Running {
-            handle: &self.handle,
+            session: self,
             from,
             to,
             out: Out::default(),
@@ -220,7 +279,7 @@ const AHEAD: usize = 1 << 20;
 /// A command that runs over there. Whoever is done with it closes it, whatever came of it: of one only
 /// dropped, the server still sends all it has.
 pub(crate) struct Running<'a> {
-    handle: &'a client::Handle<Host>,
+    session: &'a Session,
     from: ChannelReadHalf,
     to: ChannelWriteHalf<client::Msg>,
     out: Out,
@@ -315,8 +374,9 @@ impl Running<'_> {
 
     fn why_ended(&self) -> Fail {
         match self.out.exit {
-            None if self.handle.is_closed() => {
-                Fail::Connection("it went before the answer was whole".into())
+            None if self.session.handle.is_closed() => {
+                let told = self.session.told.lock().expect("nobody fails with it");
+                told.over("it went before the answer was whole".into())
             }
             exit => Fail::Ended {
                 said: heard(&self.out.said),

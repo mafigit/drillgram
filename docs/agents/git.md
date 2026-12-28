@@ -25,7 +25,9 @@ through wazero). **Nothing calls it yet.**
   what we changed is on both sides.
 - **A push without an answer may still arrive later**, also one whose future was dropped. `Held` keeps that in
   mind until a push from the same commit got through: the same file is then not `Same` before the server
-  said that the branch is still at the commit held.
+  said that the branch is still at the commit held. **A new module or a new `Held` knows nothing of it**: after
+  `unsure`, or a module given up on during a push, the host fetches in the new one and goes by what came. As
+  long as the commit without an answer is not in the branch, it asks `tip` before it takes `same` for an answer.
 - **It has no clock for giving up.** The end of the connection or of the command ends every wait. But a server
   that stays and says nothing, talks for ever or takes nothing is waited for: whoever calls it drops the
   future, or the module, when it takes too long, and the `Session` too, since of a command given up on the
@@ -52,7 +54,7 @@ the file needs a second fetch by its name, which not every server allows.
 
 ## The module
 
-`bin/build` makes `pkg/drillgram_git.wasm`: 680 kB, 218 kB with Brotli. It needs `clang` and `llvm-ar`,
+`bin/build` makes `pkg/drillgram_git.wasm`: 683 kB, 219 kB with Brotli. It needs `clang` and `llvm-ar`,
 for the C in `ring`; the stage `git` of the check's image has them. No wasm-bindgen: `src/wasm.rs` says
 which five functions the host gives (`send`, `sign`, `answer`, `now`, `random`) and which it calls. One
 connection to a module, one question at a time.
@@ -68,7 +70,7 @@ written in decimals. Nothing stands for "none".
 | `push` file, author's name, author's address, message, seconds since 1970 | `done` commit; `same`; `movedOn` commit; `refused` why, words |
 | `close` | `closed` |
 
-What failed is a word in place of these: `hostKey` seen; `notLetIn`; `sign` why; `connection` why; `ended`
+What failed is a word in place of these: `hostKey` seen; `notLetIn` words; `sign` why; `connection` why; `ended`
 words, exit; `noBranch` name; `notAFile` path; `submodule` path; `tooLarge` what, limit; `name` what, name;
 `git` why; `unsure` commit; `misuse` why (the host's own mistake).
 

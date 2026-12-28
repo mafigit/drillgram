@@ -62,6 +62,19 @@ impl Room {
             .ok_or(too_large)?;
         Ok(())
     }
+
+    /// Memory for as many bytes, counted. Where the limit is more than there is, that is told too.
+    fn make(&mut self, size: usize) -> Result<Vec<u8>, Fail> {
+        self.take(size)?;
+        let mut data = vec![];
+        // One byte more, so that unpacking reaches the end with the last byte, or passes it.
+        data.try_reserve_exact(size.saturating_add(1))
+            .map_err(|_| Fail::TooLarge {
+                what: ALL.into(),
+                limit: self.limit,
+            })?;
+        Ok(data)
+    }
 }
 
 /// Bytes read one after another.
@@ -118,11 +131,10 @@ impl<'a> Reader<'a> {
         Ok(back)
     }
 
-    fn unpack(&mut self, size: usize) -> Result<Vec<u8>, Fail> {
+    /// `data`: empty, with room for one byte more than `size`.
+    fn unpack(&mut self, size: usize, mut data: Vec<u8>) -> Result<Vec<u8>, Fail> {
         let from = &self.bytes[self.at..];
         let mut unpacking = flate2::Decompress::new(true);
-        // One byte more than it says, so that the end is reached with the last byte, or passed.
-        let mut data = Vec::with_capacity(size + 1);
         loop {
             let before = (unpacking.total_in(), unpacking.total_out());
             let rest = &from[before.0 as usize..];
@@ -154,8 +166,7 @@ fn changed(base: &[u8], change: &[u8], room: &mut Room) -> Result<Vec<u8>, Fail>
         return Err(broken("a change of another base"));
     }
     let size = change.number()?;
-    room.take(size)?;
-    let mut made = Vec::with_capacity(size);
+    let mut made = room.make(size)?;
     while change.at < change.bytes.len() {
         let what = change.next()?;
         let piece = if what & 128 != 0 {
@@ -242,8 +253,7 @@ pub fn read(pack: &[u8], objects: &mut Objects, limit: usize) -> Result<(), Fail
                 .expect("twenty bytes")))),
             _ => return Err(broken("an object of no kind")),
         };
-        room.take(size)?;
-        let data = reader.unpack(size)?;
+        let data = reader.unpack(size, room.make(size)?)?;
         let made = match kind {
             Ok(kind) => (kind, data),
             Err(base) => {

@@ -270,9 +270,9 @@ async fn pack_of(
     if !said.starts_with(b"NAK") && !said.starts_with(b"ACK ") {
         return Err(wire::unexpected(&said));
     }
-    let (mut pack, mut words) = (vec![], vec![]);
+    let (mut pack, mut words) = (Vec::<u8>::new(), vec![]);
     while let Some(data) = wire::banded(from, &mut words).await? {
-        if pack.len() + data.len() > limits.all {
+        if pack.len() + data.len() > limits.all || pack.try_reserve(data.len()).is_err() {
             return Err(Fail::TooLarge {
                 what: ALL.into(),
                 limit: limits.all,

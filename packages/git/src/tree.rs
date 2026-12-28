@@ -5,7 +5,7 @@ use crate::{Fail, Id};
 use std::collections::HashSet;
 
 struct Entry<'a> {
-    /// As it is written, which is how it is written back: old programs put a 0 before a folder's.
+    /// As it was written: old programs put a 0 before a folder's.
     mode: &'a [u8],
     kind: u32,
     name: &'a [u8],
@@ -38,6 +38,15 @@ impl<'a> Entry<'a> {
     /// Whatever is nothing else, as git has it.
     fn is_submodule(&self) -> bool {
         !matches!(self.kind, FOLDER | FILE | LINK)
+    }
+    /// The mode as git writes it, also of what stays as it is. A tree with another one is a new object that a
+    /// server may refuse (`receive.fsckObjects`).
+    fn written_mode(&self) -> &'a [u8] {
+        let zeros = self.mode.iter().take_while(|byte| **byte == b'0').count();
+        match self.kind {
+            FOLDER => b"40000",
+            _ => &self.mode[zeros..],
+        }
     }
     /// Git sorts a folder as if its name ended in a slash.
     fn sorted_as(&self) -> impl Iterator<Item = &u8> {
@@ -193,7 +202,7 @@ fn written(mut entries: Vec<Entry>) -> Vec<u8> {
     entries.sort_by(|one, other| one.sorted_as().cmp(other.sorted_as()));
     let mut tree = vec![];
     for entry in entries {
-        for part in [entry.mode, b" ", entry.name, b"\0", &entry.id.0] {
+        for part in [entry.written_mode(), b" ", entry.name, b"\0", &entry.id.0] {
             tree.extend(part);
         }
     }

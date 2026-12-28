@@ -11,6 +11,12 @@ func env(values map[string]string) func(string) string {
 	return func(name string) string { return values[name] }
 }
 
+// gitSecret and oldGitSecret are 32 bytes, as `openssl rand -base64 32` writes them: made up here.
+const (
+	gitSecret    = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	oldGitSecret = "Hx4dHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA="
+)
+
 func TestTheDatabaseIsAllTheServerNeeds(t *testing.T) {
 	cfg, err := FromEnv(env(map[string]string{"DRILLGRAM_DATABASE_URL": "postgres://db/drillgram"}))
 	if err != nil {
@@ -72,6 +78,13 @@ func TestWhatCannotWorkIsRefusedAtTheStart(t *testing.T) {
 		"a range that is none":                {"DRILLGRAM_AUTH_PROXY_ENABLED": "true", "DRILLGRAM_AUTH_PROXY_TRUSTED": "the proxy"},
 		"a life that is no duration":          {"DRILLGRAM_SESSION_LIFE": "long"},
 		"a STUN server that is none":          {"DRILLGRAM_STUN_URL": "https://stun.example.org"},
+		"a secret that is no base64":          {"DRILLGRAM_GIT_SECRET": "not a secret!"},
+		"a secret too short":                  {"DRILLGRAM_GIT_SECRET": "c2hvcnQ="},
+		"an old secret too short":             {"DRILLGRAM_GIT_SECRET": gitSecret, "DRILLGRAM_GIT_SECRET_OLD": "c2hvcnQ="},
+		"an old secret without a new one":     {"DRILLGRAM_GIT_SECRET_OLD": gitSecret},
+		"private addresses that are none":     {"DRILLGRAM_GIT_SECRET": gitSecret, "DRILLGRAM_GIT_PRIVATE_ADDRESSES": "git.example.org"},
+		"an author's address that is none":    {"DRILLGRAM_GIT_SECRET": gitSecret, "DRILLGRAM_GIT_AUTHOR_EMAIL": "Drillgram"},
+		"an author's address with more in it": {"DRILLGRAM_GIT_SECRET": gitSecret, "DRILLGRAM_GIT_AUTHOR_EMAIL": "a@example.org> 0 +0000\ntree"},
 	} {
 		values := map[string]string{}
 		for key, value := range base {
@@ -131,5 +144,44 @@ func TestTheHelpToConnectAnAgentIsTheDeploymentsOwnWhenTold(t *testing.T) {
 	help := "Your agent reaches Drillgram through the [MCP portal](https://portal.example.org).\n\n1. Add the portal once.\n2. Tick the box below."
 	if got := read(help); got != help {
 		t.Errorf("the help is %q", got)
+	}
+}
+
+func TestWorkspacesInGitAreOffUntilThereIsASecret(t *testing.T) {
+	base := map[string]string{"DRILLGRAM_DATABASE_URL": "postgres://db/drillgram"}
+	cfg, err := FromEnv(env(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Git.On() || len(cfg.Git.PrivateAddresses) != 0 {
+		t.Fatalf("without a word about git it is %+v", cfg.Git)
+	}
+	// The repository may be public: its commits name nobody's address and no host of ours.
+	if cfg.Git.AuthorEmail != "drillgram@noreply.invalid" {
+		t.Fatalf("a commit's author is %q", cfg.Git.AuthorEmail)
+	}
+
+	cfg, err = FromEnv(env(map[string]string{
+		"DRILLGRAM_DATABASE_URL":          "postgres://db/drillgram",
+		"DRILLGRAM_GIT_SECRET":            gitSecret,
+		"DRILLGRAM_GIT_SECRET_OLD":        oldGitSecret,
+		"DRILLGRAM_GIT_PRIVATE_ADDRESSES": "192.0.2.7, 198.51.100.0/24",
+		"DRILLGRAM_GIT_AUTHOR_EMAIL":      "diagrams@example.org",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Git.On() || len(cfg.Git.Secret) != 32 || cfg.Git.Secret[1] != 1 || len(cfg.Git.SecretOld) != 32 || cfg.Git.SecretOld[0] != 31 {
+		t.Fatal("the secrets were not read")
+	}
+	if len(cfg.Git.PrivateAddresses) != 2 || !cfg.Git.PrivateAddresses[1].Contains(net.ParseIP("198.51.100.200")) || cfg.Git.AuthorEmail != "diagrams@example.org" {
+		t.Fatalf("read %+v", cfg.Git.PrivateAddresses)
+	}
+}
+
+func TestASecretThatIsRefusedIsNotSaid(t *testing.T) {
+	_, err := FromEnv(env(map[string]string{"DRILLGRAM_DATABASE_URL": "postgres://db/drillgram", "DRILLGRAM_GIT_SECRET": "bm90LWxvbmctZW5vdWdo"}))
+	if err == nil || strings.Contains(err.Error(), "bm90") || !strings.Contains(err.Error(), "DRILLGRAM_GIT_SECRET") {
+		t.Fatalf("said %v", err)
 	}
 }

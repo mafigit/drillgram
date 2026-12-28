@@ -1,12 +1,20 @@
-import { ended, forgetGit, got, GIT, GIT_COPIES, GIT_FILES, GIT_NOTICES, GIT_TOKENS, LOG, LONGEST, QUIET, rowsAfter, WORKSPACES } from '../browserDatabase'
-import type { GitRow, Kept, LogRow, NoticeRow } from '../browserDatabase'
+import { ended, forget, got, GIT, GIT_COPIES, GIT_FILES, GIT_NOTICES, GIT_TOKENS, LOG, rowsAfter, WORKSPACES } from '../browserDatabase'
+import type { Databases, GitRow, Kept, LogRow, NoticeRow } from '../browserDatabase'
 import { parseRepository } from './address'
 import type { Place } from './address'
 import { GitFailure } from './failure'
 
-// What the browser keeps of a workspace's repository, and each step of a sync that writes there: whole, or
-// not at all, so that a page closed in between leaves nothing half done. The server's is
+// What the browser keeps of a workspace's repository, and each step of a sync that writes there. The server's is
 // apps/server/internal/store/git.go.
+//
+// The log and what is kept of git are in two databases, and no transaction has both. So each step writes to one,
+// whole or not at all, and what is in the other is read so that a page closed between two steps leaves nothing half
+// done: a notice counts by what its workspace's row says (`bring`), a change that is to go out is known by the log's
+// head (`note`), and what is kept of a workspace that is gone goes too (`sweep`).
+
+/** A change goes out this long after the last one, and at the latest that long after the first that waits; the branch is asked that often too. */
+export const QUIET = 30_000
+export const LONGEST = 5 * 60_000
 
 /** After a failure: `RETRY`, and twice as long after each further one, up to `LONGEST_RETRY`. */
 const RETRY = 60_000
@@ -20,14 +28,23 @@ export class Ended extends Error {}
 /** Somebody wrote to the workspace meanwhile. Nothing was written. */
 export class Stale extends Error {}
 
+/** How a workspace stands with its repository, and the workspace. */
+export interface Stands {
+  row: GitRow
+  there: Kept
+}
+
 /** The workspace is connected with another repository, branch or file already. */
 export class Connected extends Error {}
 /** No token is there for this host. */
 export class NoToken extends Error {}
 
-/** Work on what is kept: whole, or not at all. `full` where the browser has no room for it. */
-export async function within<T>(database: IDBDatabase, mode: IDBTransactionMode, stores: string[], work: (transaction: IDBTransaction) => Promise<T>): Promise<T> {
-  const transaction = database.transaction(stores, mode)
+/**
+ * Work on what one database keeps: whole, or not at all. `full` where the browser has no room for it. `strict`: on
+ * the disk before the next step, which counts on it, even where the power goes.
+ */
+export async function within<T>(database: IDBDatabase, mode: IDBTransactionMode, stores: string[], work: (transaction: IDBTransaction) => Promise<T>, durability: IDBTransactionDurability = 'default'): Promise<T> {
+  const transaction = database.transaction(stores, mode, { durability })
   const [worked, over] = await Promise.allSettled([
     work(transaction).catch((failure: unknown) => {
       try {
@@ -47,8 +64,16 @@ export async function within<T>(database: IDBDatabase, mode: IDBTransactionMode,
 }
 
 export const rowOf = async (transaction: IDBTransaction, workspace: string) => (await got(transaction.objectStore(GIT).get(workspace))) as GitRow | undefined
-export const keptOf = async (transaction: IDBTransaction, workspace: string) => (await got(transaction.objectStore(WORKSPACES).get(workspace))) as Kept | undefined
+const keptOf = async (transaction: IDBTransaction, workspace: string) => (await got(transaction.objectStore(WORKSPACES).get(workspace))) as Kept | undefined
 export const tokenOf = async (transaction: IDBTransaction, workspace: string) => ((await got(transaction.objectStore(GIT_TOKENS).get(workspace))) as { token: string } | undefined)?.token
+
+/** The workspace's row; none where it is gone. */
+export const workspaceOf = ({ workspaces }: Databases, workspace: string) => within(workspaces, 'readonly', [WORKSPACES], (transaction) => keptOf(transaction, workspace))
+async function thereOf(kept: Databases, workspace: string): Promise<Kept> {
+  const there = await workspaceOf(kept, workspace)
+  if (!there) throw new Ended()
+  return there
+}
 
 /** Where the row says the file is; the address was checked before it was kept. */
 export function placeOf({ repository, branch, file }: Pick<GitRow, 'repository' | 'branch' | 'file'>): Place {
@@ -71,9 +96,9 @@ const samePlace = (a: Pick<GitRow, 'repository' | 'branch' | 'file'>, b: Pick<Gi
  * Keeps where a workspace is to be, with a token; none given: the one there stays, for the same host alone.
  * One that is connected takes a new token only, and is synced with it next.
  */
-export const prepare = (database: IDBDatabase, workspace: string, place: Pick<GitRow, 'repository' | 'branch' | 'file'>, token: string | undefined, now: number): Promise<void> =>
-  within(database, 'readwrite', [WORKSPACES, GIT, GIT_TOKENS], async (transaction) => {
-    if (!(await keptOf(transaction, workspace))) throw new Ended()
+export async function prepare(kept: Databases, workspace: string, place: Pick<GitRow, 'repository' | 'branch' | 'file'>, token: string | undefined, now: number): Promise<void> {
+  await thereOf(kept, workspace)
+  await within(kept.git, 'readwrite', [GIT, GIT_TOKENS], async (transaction) => {
     const [was, had] = [await rowOf(transaction, workspace), await tokenOf(transaction, workspace)]
     const connected = was?.syncedAt !== undefined
     if (connected && !samePlace(was, place)) throw new Connected()
@@ -85,10 +110,26 @@ export const prepare = (database: IDBDatabase, workspace: string, place: Pick<Gi
       transaction.objectStore(GIT).put({ ...row, tries: 0, nextAt: Math.max(now, row.until ?? 0) } satisfies GitRow)
     }
   })
+}
+
+/**
+ * Takes away what is kept of workspaces that are gone: deleted by an app of before there was git, or by a page that
+ * was closed in the middle. Gives the rows of the others, each with its workspace.
+ */
+export async function sweep(kept: Databases): Promise<Stands[]> {
+  // In this order: a workspace is there before git knows of it, and never comes back.
+  const rows = (await within(kept.git, 'readonly', [GIT], (transaction) => got(transaction.objectStore(GIT).getAll()))) as GitRow[]
+  if (rows.length === 0) return []
+  const all = (await within(kept.workspaces, 'readonly', [WORKSPACES], (transaction) => got(transaction.objectStore(WORKSPACES).getAll()))) as Kept[]
+  const still = new Map(all.map((there) => [there.id, there]))
+  for (const { workspace } of rows) if (!still.has(workspace)) await forget(kept.git, workspace)
+  return rows.flatMap((row) => (still.has(row.workspace) ? [{ row, there: still.get(row.workspace)! }] : []))
+}
 
 /** Takes a workspace's sync. Whoever had it before ends: the page sees to it that nobody has (Web Locks). */
-export const begin = (database: IDBDatabase, workspace: string): Promise<Job> =>
-  within(database, 'readwrite', [GIT, GIT_TOKENS], async (transaction) => {
+export async function begin(kept: Databases, workspace: string): Promise<Job> {
+  await sweep(kept)
+  return within(kept.git, 'readwrite', [GIT, GIT_TOKENS], async (transaction) => {
     const [row, token] = [await rowOf(transaction, workspace), await tokenOf(transaction, workspace)]
     if (!row) throw new Ended()
     if (token === undefined) throw new GitFailure('notLetIn', '', { stops: true })
@@ -100,6 +141,7 @@ export const begin = (database: IDBDatabase, workspace: string): Promise<Job> =>
     transaction.objectStore(GIT).put({ ...row, run } satisfies GitRow)
     return { workspace, run, row, token }
   })
+}
 
 /** The row of a sync that is still one's own. */
 async function own(transaction: IDBTransaction, { workspace, run }: Job): Promise<GitRow> {
@@ -108,15 +150,10 @@ async function own(transaction: IDBTransaction, { workspace, run }: Job): Promis
   return row
 }
 
-export const stillOwn = (database: IDBDatabase, job: Job): Promise<unknown> => within(database, 'readonly', [GIT], (transaction) => own(transaction, job))
+export const stillOwn = ({ git }: Databases, job: Job): Promise<unknown> => within(git, 'readonly', [GIT], (transaction) => own(transaction, job))
 
 /** The workspace's name and how far its log is. */
-export const headOf = (database: IDBDatabase, { workspace }: Job): Promise<Kept> =>
-  within(database, 'readonly', [WORKSPACES], async (transaction) => {
-    const kept = await keptOf(transaction, workspace)
-    if (!kept) throw new Ended()
-    return kept
-  })
+export const headOf = (kept: Databases, { workspace }: Job): Promise<Kept> => thereOf(kept, workspace)
 
 export interface OwnLog {
   name: string
@@ -125,8 +162,8 @@ export interface OwnLog {
 }
 
 /** The whole log, as it goes to a file: without what only tells the tabs that it was written anew. */
-export const logOf = (database: IDBDatabase, { workspace }: Job): Promise<OwnLog> =>
-  within(database, 'readonly', [WORKSPACES, LOG], async (transaction) => {
+export const logOf = ({ workspaces }: Databases, { workspace }: Job): Promise<OwnLog> =>
+  within(workspaces, 'readonly', [WORKSPACES, LOG], async (transaction) => {
     const kept = await keptOf(transaction, workspace)
     if (!kept) throw new Ended()
     const rows = (await got(transaction.objectStore(LOG).getAll(rowsAfter(workspace, 0)))) as LogRow[]
@@ -134,8 +171,8 @@ export const logOf = (database: IDBDatabase, { workspace }: Job): Promise<OwnLog
   })
 
 /** The file as it was in the last sync that came through; none before the first. */
-export const syncedFile = (database: IDBDatabase, { workspace }: Job): Promise<string | undefined> =>
-  within(database, 'readonly', [GIT_FILES], async (transaction) => ((await got(transaction.objectStore(GIT_FILES).get(workspace))) as { text: string } | undefined)?.text)
+export const syncedFile = ({ git }: Databases, { workspace }: Job): Promise<string | undefined> =>
+  within(git, 'readonly', [GIT_FILES], async (transaction) => ((await got(transaction.objectStore(GIT_FILES).get(workspace))) as { text: string } | undefined)?.text)
 
 /** An entry known again: by its id, or by what it says where it has none (`cleared`). */
 function keyOf(entry: unknown): string {
@@ -154,14 +191,21 @@ export interface Brought {
 /**
  * Writes what a sync brought into the log, in the place of `was`, and keeps the notice with it: both or
  * neither, as what was left out is told once. Gives the log as it is then. `Stale` where the log has more.
+ *
+ * The notice first, as one that waits; then the log, and in the same transaction, on the workspace's row, which
+ * notice came with it. That is the moment it counts from: `noticesOf` goes by it at once, and `settle` clears up.
  */
-export const bring = (database: IDBDatabase, job: Job, was: OwnLog, { entries, notice }: Brought, now: number): Promise<OwnLog> =>
-  within(database, 'readwrite', [WORKSPACES, LOG, GIT, GIT_NOTICES, GIT_COPIES], async (transaction) => {
-    const { workspace } = job
-    await own(transaction, job)
-    const kept = await keptOf(transaction, workspace)
-    if (!kept) throw new Ended()
-    if (kept.head !== was.head) throw new Stale()
+export async function bring(kept: Databases, job: Job, was: OwnLog, { entries, notice }: Brought, now: number): Promise<OwnLog> {
+  const { workspace } = job
+  let brought: string | undefined
+  if (notice) {
+    await settle(kept, workspace)
+    brought = await keepNotice(kept, job, notice, now)
+  } else await stillOwn(kept, job)
+  const log = await within(kept.workspaces, 'readwrite', [WORKSPACES, LOG], async (transaction) => {
+    const there = await keptOf(transaction, workspace)
+    if (!there) throw new Ended()
+    if (there.head !== was.head) throw new Stale()
     const log = transaction.objectStore(LOG)
     let { head } = was
     let same = 0
@@ -178,25 +222,61 @@ export const bring = (database: IDBDatabase, job: Job, was: OwnLog, { entries, n
       return { workspace, seq: ++head, entry, ...((!known || known.git) && { git: true }) }
     })
     for (const row of added) log.add(row)
-    transaction.objectStore(WORKSPACES).put({ ...kept, head } satisfies Kept)
-    if (notice) await keepNotice(transaction, workspace, notice, now)
+    transaction.objectStore(WORKSPACES).put({ ...there, head, ...(brought !== undefined && { brought }) } satisfies Kept)
     return { name: was.name, head, rows: goesOn ? [...was.rows, ...added] : added }
-  })
+  }, 'strict')
+  // The log has it: without room for this, or closed here, the next sync does it.
+  if (notice) await settle(kept, workspace).catch(() => {})
+  return log
+}
 
-/** Keeps a notice, and of those before it the newest, with as many of their copies as fit. */
-async function keepNotice(transaction: IDBTransaction, workspace: string, { says, copy }: NonNullable<Brought['notice']>, now: number): Promise<void> {
-  const [notices, copies] = [transaction.objectStore(GIT_NOTICES), transaction.objectStore(GIT_COPIES)]
-  const all = (await got(notices.getAll(rowsAfter(workspace, -1)))) as NoticeRow[]
-  const n = (all.at(-1)?.n ?? 0) + 1
-  const row: NoticeRow = { workspace, n, id: crypto.randomUUID(), at: now, notice: says, ...(copy !== undefined && { bytes: new TextEncoder().encode(copy).length }) }
-  notices.add(row)
-  if (copy !== undefined) copies.add({ workspace, n, text: copy })
-  let together = 0
-  for (const [at, one] of [...all, row].reverse().entries()) {
-    together += one.bytes ?? 0
-    if (at >= NOTICES) notices.delete([workspace, one.n])
-    if (at >= NOTICES || together > COPIES) copies.delete([workspace, one.n])
-  }
+/** Keeps a notice that waits for its log to be written; gives its id. */
+const keepNotice = (kept: Databases, job: Job, { says, copy }: NonNullable<Brought['notice']>, now: number): Promise<string> =>
+  within(kept.git, 'readwrite', [GIT, GIT_NOTICES, GIT_COPIES], async (transaction) => {
+    await own(transaction, job)
+    const { workspace } = job
+    const notices = transaction.objectStore(GIT_NOTICES)
+    const all = (await got(notices.getAll(rowsAfter(workspace, -1)))) as NoticeRow[]
+    const [n, id] = [(all.at(-1)?.n ?? 0) + 1, crypto.randomUUID()]
+    notices.add({ workspace, n, id, at: now, notice: says, ...(copy !== undefined && { bytes: new TextEncoder().encode(copy).length }), waits: true } satisfies NoticeRow)
+    if (copy !== undefined) transaction.objectStore(GIT_COPIES).add({ workspace, n, text: copy })
+    return id
+  }, 'strict')
+
+/** The notices of a workspace, the oldest first: of those that wait the one whose log was written. */
+export async function noticesOf(kept: Databases, workspace: string): Promise<NoticeRow[]> {
+  const all = (await within(kept.git, 'readonly', [GIT_NOTICES], (transaction) => got(transaction.objectStore(GIT_NOTICES).getAll(rowsAfter(workspace, -1))))) as NoticeRow[]
+  if (!all.some(({ waits }) => waits)) return all
+  const there = await workspaceOf(kept, workspace)
+  return all.filter(({ waits, id }) => !waits || id === there?.brought)
+}
+
+/**
+ * Finishes what a sync that broke off left: a notice whose log was written stays, any other goes; and of all of them
+ * the newest are kept, with as many of their copies as fit. Gives how far the log is where one was finished. For
+ * whoever has the workspace's lock: a sync under way has one that waits.
+ */
+export async function settle(kept: Databases, workspace: string): Promise<number | undefined> {
+  const there = await workspaceOf(kept, workspace)
+  return within(kept.git, 'readwrite', [GIT_NOTICES, GIT_COPIES], async (transaction) => {
+    const [notices, copies] = [transaction.objectStore(GIT_NOTICES), transaction.objectStore(GIT_COPIES)]
+    const all = (await got(notices.getAll(rowsAfter(workspace, -1)))) as NoticeRow[]
+    const waiting = all.filter(({ waits }) => waits)
+    if (waiting.length === 0) return undefined
+    const real = (row: NoticeRow) => !row.waits || row.id === there?.brought
+    for (const { n } of all.filter((row) => !real(row))) {
+      notices.delete([workspace, n])
+      copies.delete([workspace, n])
+    }
+    let together = 0
+    for (const [at, { waits, ...row }] of all.filter(real).reverse().entries()) {
+      together += row.bytes ?? 0
+      if (at >= NOTICES) notices.delete([workspace, row.n])
+      else if (waits) notices.put(row satisfies NoticeRow)
+      if (at >= NOTICES || together > COPIES) copies.delete([workspace, row.n])
+    }
+    return waiting.some(real) ? there?.head : undefined
+  })
 }
 
 /** What both sides had when a sync came through. */
@@ -209,33 +289,52 @@ export interface Synced {
 }
 
 /** Notes that a sync came through, and when the next one is due: soon, where the workspace was changed meanwhile. */
-export const done = (database: IDBDatabase, job: Job, { head, place, text, name }: Synced, now: number): Promise<void> =>
-  within(database, 'readwrite', [WORKSPACES, GIT, GIT_FILES], async (transaction) => {
-    const { workspace } = job
-    const { run: _, error: __, until: ___, waitingSince: ____, commit, version, etag, ...row } = await own(transaction, job)
-    const kept = await keptOf(transaction, workspace)
-    if (!kept) throw new Ended()
-    const synced = name ?? row.name
-    const more = kept.head > head || kept.name !== synced
-    transaction.objectStore(GIT).put({
-      ...row,
-      ...(place ?? { commit, version, etag }),
-      ...(synced !== undefined && { name: synced }),
-      syncedAt: now,
-      head,
-      tries: 0,
-      nextAt: now + (more ? QUIET : LONGEST),
-      ...(more && { waitingSince: now }),
-    } satisfies GitRow)
+export async function done(kept: Databases, job: Job, { head, place, text, name }: Synced, now: number): Promise<void> {
+  const { workspace } = job
+  await within(kept.workspaces, 'readwrite', [WORKSPACES], async (transaction) => {
+    const there = await keptOf(transaction, workspace)
+    if (!there) throw new Ended()
+    // Written once more where the log went on, for `strict`: a log that a power cut took back behind what is noted here as synced would pass for one that was started over.
+    if (there.head !== job.row.head) transaction.objectStore(WORKSPACES).put(there)
+  }, 'strict')
+  const row = await within(kept.git, 'readwrite', [GIT, GIT_FILES], async (transaction) => {
+    const { run: _, error: __, until: ___, waitingSince: ____, commit, version, etag, ...was } = await own(transaction, job)
+    const synced = name ?? was.name
+    const row = { ...was, ...(place ?? { commit, version, etag }), ...(synced !== undefined && { name: synced }), syncedAt: now, head, tries: 0, nextAt: now + LONGEST } satisfies GitRow
+    transaction.objectStore(GIT).put(row)
     if (text !== undefined) transaction.objectStore(GIT_FILES).put({ workspace, text })
+    return row
   })
+  // Read after that is written: a change from now on finds the row as it is. The sync came through whatever becomes of this.
+  try {
+    await note(kept, { row, there: await thereOf(kept, workspace) }, now)
+  } catch {
+    // The next look at the workspace finds the change all the same.
+  }
+}
+
+/** Notes that a workspace was changed, and is to go to its repository soon. While syncs fail the next try stays when it is. */
+export const waits = ({ git }: Databases, workspace: string, now: number, atLatest = Infinity): Promise<void> =>
+  within(git, 'readwrite', [GIT], async (transaction) => {
+    const row = await rowOf(transaction, workspace)
+    if (row?.syncedAt === undefined || row.tries > 0) return
+    const waitingSince = row.waitingSince ?? now
+    transaction.objectStore(GIT).put({ ...row, waitingSince, nextAt: Math.min(now + QUIET, waitingSince + LONGEST, atLatest) } satisfies GitRow)
+  })
+
+/** The same for one that has something the last sync did not, where nobody noted it: an app of before there was git changed it, or a page that was closed then. */
+export async function note(kept: Databases, { row, there }: Stands, now: number): Promise<boolean> {
+  const unnoted = row.syncedAt !== undefined && row.waitingSince === undefined && row.tries === 0 && (row.head !== there.head || row.name !== there.name)
+  if (unnoted) await waits(kept, row.workspace, now, row.nextAt)
+  return unnoted
+}
 
 /**
  * Notes why a sync did not come through, and when it is tried again. Before the first that did, and where a
  * person has to do something, it is not. `run`: only where the sync is still that one.
  */
-export const failed = (database: IDBDatabase, workspace: string, failure: GitFailure, now: number, run?: string): Promise<void> =>
-  within(database, 'readwrite', [GIT], async (transaction) => {
+export const failed = ({ git }: Databases, workspace: string, failure: GitFailure, now: number, run?: string): Promise<void> =>
+  within(git, 'readwrite', [GIT], async (transaction) => {
     const was = await rowOf(transaction, workspace)
     if (!was || (run !== undefined && was.run !== run)) throw new Ended()
     const { run: _, until: __, nextAt: ___, ...row } = was
@@ -250,10 +349,9 @@ export const failed = (database: IDBDatabase, workspace: string, failure: GitFai
     } satisfies GitRow)
   })
 
-/** Takes away all that is kept of a workspace's repository; whether there was any. A sync under way ends. */
-export const disconnect = (database: IDBDatabase, workspace: string): Promise<boolean> =>
-  within(database, 'readwrite', [GIT, GIT_TOKENS, GIT_FILES, GIT_NOTICES, GIT_COPIES], async (transaction) => {
-    const there = (await rowOf(transaction, workspace)) !== undefined
-    forgetGit(transaction, workspace)
-    return there
-  })
+/** Takes away all that is kept of a workspace's repository; whether there was any. A sync under way writes nothing more here. */
+export async function disconnect({ git }: Databases, workspace: string): Promise<boolean> {
+  const there = await within(git, 'readonly', [GIT], (transaction) => rowOf(transaction, workspace))
+  await forget(git, workspace)
+  return there !== undefined
+}

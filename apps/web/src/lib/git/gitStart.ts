@@ -8,8 +8,8 @@ import type { Asked, Said } from './work'
 
 const wrong = (code: Why['code']): Said => ({ went: 'wrong', why: { code, words: '', stops: false } })
 
-/** Has a new worker do it, and ends that with it, or when it takes too long. */
-function ask(asked: Asked, within: number): Promise<Said> {
+/** Has a new worker do it, and ends that with it, when it takes too long, or when it is told to. */
+function ask(asked: Asked, within: number, ends?: AbortSignal): Promise<Said> {
   return new Promise((resolve) => {
     const worker = new Worker(new URL('../../workers/gitSync.worker.ts', import.meta.url), { type: 'module' })
     const end = (said: Said) => {
@@ -19,6 +19,7 @@ function ask(asked: Asked, within: number): Promise<Said> {
     }
     // The worker ends what it waits for itself; this is for one that says nothing any more.
     const late = setTimeout(() => end(wrong('tooLong')), within + 10_000)
+    ends?.addEventListener('abort', () => end({ went: 'ended' }), { once: true })
     worker.onmessage = ({ data }: MessageEvent<Said>) => end(data)
     worker.onerror = async (event) => {
       event.preventDefault()

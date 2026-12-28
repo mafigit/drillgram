@@ -1,5 +1,9 @@
-// The database a browser keeps its workspaces in, for the app without a server (browserServer.ts), and beside
-// them what it knows of their repositories (lib/git/, J200). A worker opens it too.
+// The two databases of a browser, for the app without a server: the one it keeps its workspaces in
+// (browserServer.ts), and the one with what it knows of their repositories (lib/git/, J200). A worker opens them too.
+//
+// The first stays at version 1, with its two stores, for good. Tabs run an app from before for weeks, and a site may
+// go back to one: a database of a later version opens in none of those, and what waited there would be lost. They keep
+// the fields of a row that they do not know. What needs another store goes into a database of its own.
 
 /** A workspace as the browser keeps it. */
 export interface Kept {
@@ -15,6 +19,8 @@ export interface Kept {
   opened?: string
   /** A favourite (Home, J132). */
   starred?: boolean
+  /** The notice (its `id`) that came with what a sync wrote into the log last. */
+  brought?: string
 }
 
 /** An entry of a log. */
@@ -69,12 +75,15 @@ export interface NoticeRow {
   notice: unknown
   /** The size of the copy that was kept with it, where something is missing here. */
   bytes?: number
+  /** Kept before the log was written: it counts once its workspace names it (`brought`), and else never happened. */
+  waits?: true
 }
 
-export const DATABASE = 'drillgram'
+const DATABASE = 'drillgram'
 export const WORKSPACES = 'workspaces'
 /** The entries of every log, under `[workspace, seq]`. */
 export const LOG = 'log'
+const GIT_DATABASE = 'drillgram-git'
 export const GIT = 'git'
 /** `{workspace, token}` */
 export const GIT_TOKENS = 'gitTokens'
@@ -83,14 +92,6 @@ export const GIT_FILES = 'gitFiles'
 export const GIT_NOTICES = 'gitNotices'
 /** `{workspace, n, text}`: the workspace as it was, of a notice. */
 export const GIT_COPIES = 'gitCopies'
-const GIT_STORES = [GIT, GIT_TOKENS, GIT_FILES, GIT_NOTICES, GIT_COPIES]
-
-/**
- * The version with the stores for git. A browser gets it when a workspace is first connected with a
- * repository, not before: a tab that still runs an app from before it cannot open the database any more.
- */
-const WITH_GIT = 2
-
 /** A new browser starts with this workspace, as a new user of the server does. */
 const FIRST_WORKSPACE = 'My workspace'
 
@@ -108,21 +109,11 @@ export const ended = (transaction: IDBTransaction): Promise<void> =>
     transaction.onabort = () => reject(transaction.error ?? new Error('The browser did not keep the change.'))
   })
 
-/** The database as it is, or a new one. `version`: at least that. */
-export function openDatabase(storage: IDBFactory, version?: number): Promise<IDBDatabase> {
+/** A database, at version 1; `make`: what is in a new one. */
+function opened(storage: IDBFactory, name: string, make: (database: IDBDatabase, transaction: IDBTransaction) => void): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = version === undefined ? storage.open(DATABASE) : storage.open(DATABASE, version)
-    request.onupgradeneeded = ({ oldVersion }) => {
-      const database = request.result
-      if (oldVersion < 1) {
-        const first: Kept = { id: crypto.randomUUID(), name: FIRST_WORKSPACE, head: 0, made: 1, created: new Date().toISOString() }
-        database.createObjectStore(WORKSPACES, { keyPath: 'id' }).add(first)
-        database.createObjectStore(LOG, { keyPath: ['workspace', 'seq'] })
-      }
-      if (database.version < WITH_GIT) return
-      for (const name of [GIT, GIT_TOKENS, GIT_FILES]) database.createObjectStore(name, { keyPath: 'workspace' })
-      for (const name of [GIT_NOTICES, GIT_COPIES]) database.createObjectStore(name, { keyPath: ['workspace', 'n'] })
-    }
+    const request = storage.open(name, 1)
+    request.onupgradeneeded = () => make(request.result, request.transaction!)
     request.onsuccess = () => {
       const database = request.result
       // Another tab is about to change it: this one lets go, and opens it again when it is next needed.
@@ -133,56 +124,70 @@ export function openDatabase(storage: IDBFactory, version?: number): Promise<IDB
   })
 }
 
-export const hasGit = (database: IDBDatabase) => database.objectStoreNames.contains(GIT)
+/** The database with the workspaces as it is, or a new one. */
+export const openDatabase = (storage: IDBFactory): Promise<IDBDatabase> =>
+  opened(storage, DATABASE, (database) => {
+    const first: Kept = { id: crypto.randomUUID(), name: FIRST_WORKSPACE, head: 0, made: 1, created: new Date().toISOString() }
+    database.createObjectStore(WORKSPACES, { keyPath: 'id' }).add(first)
+    database.createObjectStore(LOG, { keyPath: ['workspace', 'seq'] })
+  })
 
-/** The database with the stores for git. */
-export async function openWithGit(storage: IDBFactory): Promise<IDBDatabase> {
-  const database = await openDatabase(storage)
-  if (hasGit(database)) return database
-  database.close()
-  return openDatabase(storage, WITH_GIT)
+/** Both databases. */
+export interface Databases {
+  workspaces: IDBDatabase
+  git: IDBDatabase
 }
 
-/** Whether any workspace has a repository, or is about to. */
-export async function anyInGit(storage: IDBFactory): Promise<boolean> {
-  const database = await openDatabase(storage)
+/** Both, for git's part: the second is made where there is none yet. */
+export async function openBoth(storage: IDBFactory): Promise<Databases> {
+  const workspaces = await openDatabase(storage)
+  const git = await opened(storage, GIT_DATABASE, (database) => {
+    for (const name of [GIT, GIT_TOKENS, GIT_FILES]) database.createObjectStore(name, { keyPath: 'workspace' })
+    for (const name of [GIT_NOTICES, GIT_COPIES]) database.createObjectStore(name, { keyPath: ['workspace', 'n'] })
+  })
+  return { workspaces, git }
+}
+
+/** Something done with git's database where there is one; to look for it makes none. */
+async function whereGit<T>(storage: IDBFactory, work: (database: IDBDatabase) => Promise<T>): Promise<T | undefined> {
+  let database: IDBDatabase
   try {
-    return hasGit(database) && (await got(database.transaction(GIT).objectStore(GIT).count())) > 0
+    database = await opened(storage, GIT_DATABASE, (_, transaction) => transaction.abort())
+  } catch (failure) {
+    if ((failure as { name?: string } | null)?.name === 'AbortError') return undefined
+    throw failure
+  }
+  try {
+    return await work(database)
   } finally {
     database.close()
   }
 }
 
+/** Whether any workspace has a repository, or is about to. */
+export const anyInGit = async (storage: IDBFactory): Promise<boolean> => ((await whereGit(storage, (database) => got(database.transaction(GIT).objectStore(GIT).count()))) ?? 0) > 0
+
 /** Everything of one workspace in a store whose keys begin with it, after the one numbered `after`. */
 export const rowsAfter = (workspace: string, after: number) => IDBKeyRange.bound([workspace, after], [workspace, Infinity], true)
 
-/** The stores a change of a workspace may write to. */
-export const storesOf = (database: IDBDatabase): string[] => [WORKSPACES, LOG, ...(hasGit(database) ? GIT_STORES : [])]
-
 /** Takes away all that is kept of a workspace's repository: the token, the notices and their copies too. */
-export function forgetGit(transaction: IDBTransaction, workspace: string): void {
+export async function forget(database: IDBDatabase, workspace: string): Promise<void> {
+  const transaction = database.transaction([GIT, GIT_TOKENS, GIT_FILES, GIT_NOTICES, GIT_COPIES], 'readwrite')
+  const over = ended(transaction)
   for (const name of [GIT, GIT_TOKENS, GIT_FILES]) transaction.objectStore(name).delete(workspace)
   for (const name of [GIT_NOTICES, GIT_COPIES]) transaction.objectStore(name).delete(rowsAfter(workspace, -1))
+  await over
 }
 
-/** A change goes out this long after the last one, and at the latest that long after the first that waits; the branch is asked that often too. */
-export const QUIET = 30_000
-export const LONGEST = 5 * 60_000
-
-/** Notes, with a change of a workspace, that it is to go to its repository soon; whether it is. While syncs fail the next try stays when it is. */
-export async function gitWaits(transaction: IDBTransaction, workspace: string, now: number): Promise<boolean> {
-  const rows = transaction.objectStore(GIT)
-  const row = (await got(rows.get(workspace))) as GitRow | undefined
-  if (row?.syncedAt === undefined || row.tries > 0) return false
-  const waitingSince = row.waitingSince ?? now
-  rows.put({ ...row, waitingSince, nextAt: Math.min(now + QUIET, waitingSince + LONGEST) } satisfies GitRow)
-  return true
-}
+/** The same, for a workspace that was deleted. */
+export const forgetGit = (storage: IDBFactory, workspace: string) => whereGit(storage, (database) => forget(database, workspace))
 
 /** What the tabs of a browser and its workers tell each other of workspaces in git. */
 export type GitNews =
-  /** A change waits, or how it stands with the repository changed: the times are to be read again. */
-  | { workspace: string; stands: true }
+  /** It was changed here, and what was changed is to go out. */
+  | { workspace: string; changed: true }
+  /** How it stands with the repository changed: the times are to be read again. `ends`: a sync under way ends now. */
+  | { workspace: string; stands: true; ends?: true }
   /** Its log has more, up to `head`. */
   | { workspace: string; brought: number }
 

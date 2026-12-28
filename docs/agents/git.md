@@ -183,7 +183,7 @@ call, 2026-12-28). A page cannot open a socket, and the two hosts let a page of 
 | `address.ts` | `https://github.com/owner/repo` is GitHub; any other https host is taken for a GitLab at that address, groups in groups. Nothing but https, no name or password in it. Branch and file as above. |
 | `hosts.ts` | One file of one branch on each: `tip`, `read`, `write`, `check`. |
 | `failure.ts` | Why something did not go, and the words for it: the server's where it is the same. |
-| `kept.ts` | What the browser keeps, each step of a sync that writes there in one transaction. The stores are in `lib/browserDatabase.ts`. |
+| `kept.ts` | What the browser keeps, and each step of a sync that writes there. The stores are in `lib/browserDatabase.ts`. |
 | `sync.ts`, `work.ts` | One sync, and what else the worker does (`workers/gitSync.worker.ts`). |
 | `page.ts`, `gitStart.ts` | What is asked under `/git`, and when each workspace is synced. |
 
@@ -192,7 +192,7 @@ call, 2026-12-28). A page cannot open a socket, and the two hosts let a page of 
   that is missing. The log then begins with what came. A log that is written anew starts with a `cleared` that only
   tells the open tabs so (`anew`): it is in no file.
 - **The log is written before the file.** Closed in between, the next sync finds a file that lacks something and
-  writes it. The rule tells nothing twice, so the notice is kept in the transaction that writes the log, and once.
+  writes it. The rule tells nothing twice, so the notice is to come with the log or not at all, and once: see the two databases below.
 - **A write names what it follows** and is refused when that moved on; then the sync begins again, five times. A
   host says why it refused in words alone, so after any refusal the file is looked at once more.
 - **A sync is a worker's**, with a build of the core that has the rule alone (`drillgram_together.wasm`,
@@ -205,8 +205,23 @@ call, 2026-12-28). A page cannot open a socket, and the two hosts let a page of 
 - **The token is in the store `gitTokens`** and goes to the host it was given for, in a header, and nowhere else. No
   redirect is followed. No answer has it (`hasToken`), what a host says is searched for it, and another host needs
   another one. `page.spec.ts` and J200 look for it everywhere else.
-- **The database gets its stores for git (version 2) when somebody first connects**, not with an update: a tab with
-  an older app could not open it any more.
+- **What is kept of git is in a database of its own, `drillgram-git`**, made when somebody first connects. `drillgram`,
+  with the workspaces, stays at version 1 with its two stores for good: a tab with an app of before, or a site that went
+  back to one, opens no later version, and what waited in that tab was lost (tried with 0.1.0 to 0.155.1 in a browser,
+  2026-12-28). Those apps keep fields of a row that they do not know.
+- **No transaction has both databases**, so what one says is judged by the other:
+  - *What was left out* (`bring`): the notice and its copy are kept first, as `waits`; then the log, and in its transaction
+    the notice's id on the workspace's row (`brought`). A notice that waits counts if its workspace names it
+    (`noticesOf`), from that moment; the next sync and the next page finish it or drop it (`settle`). Nothing else has to
+    be undone, as git's row is only written once a sync came through.
+  - *What is to go out*: a change is told to git's part, which notes when (`waits`). Where nobody noted it, as an older app
+    made it or the page was closed, the log's head or the name differs from what was synced, and it is noted then (`note`).
+  - *A workspace that is gone*, deleted by an older app too, takes its row, token, file and notices with it at the
+    next look (`sweep`): the start of a page, of each sync, and every five minutes.
+  - The notice, then the log, then what says "synced" are on the disk in this order (`strict`), so that a power cut leaves no
+    log behind what is noted as synced: it would pass for one that was started over.
+- **"Disconnect" takes all of it away at once, ends a sync under way in whichever tab, and is answered when that is over**
+  (`ended`, by the workspace's lock). A workspace that is deleted needs no lock: without its row no step writes anything.
 - A folder (J71) is kept in git by git: there `GET` says `{"available": false}`, and nothing is synced.
 
 What differs from the server's requests above:

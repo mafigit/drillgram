@@ -309,7 +309,7 @@ with `index.html`.
   one is connected or about to be. The first two are not in the offline copy. The first load holds 1 kB of it (with gzip).
 - **A site with a Content-Security-Policy** has to let the page connect to `https://api.github.com` and to each GitLab
   that is used (`connect-src`). Ours sends none. The host has to let pages of other sites ask its API: GitHub and gitlab.com do.
-- The token somebody gives for a repository is in their browser's database and goes to that host alone. Nothing of it
+- The token somebody gives for a repository is in their browser's database `drillgram-git` and goes to that host alone. Nothing of it
   reaches this site or Cloudflare. Clearing the site's data deletes it; the host's settings end it.
 - What a first visit fetches, and when: `node apps/web/scripts/first-visit.mjs <folder of a build>…`.
 - A static host sees requests for files. The Cloudflare build also supports optional agent

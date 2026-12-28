@@ -4,7 +4,7 @@
 // a change log that is the truth about it (apps/server, internal/store/workspaces.go). There
 // is one user, who is whoever has the browser. What it keeps is laid out in browserDatabase.ts; a
 // workspace's repository (`/git`, J200) is answered by lib/git/, which comes when it is asked for.
-import { ended, forgetGit, gitWaits, got, hasGit, LOG, openDatabase, rowsAfter, storesOf, tellGit, WORKSPACES } from './browserDatabase'
+import { anyInGit, ended, forgetGit, got, LOG, openDatabase, rowsAfter, tellGit, WORKSPACES } from './browserDatabase'
 import type { Kept, LogRow } from './browserDatabase'
 
 /** An answer as the server gives it: its HTTP status and what it says. */
@@ -117,32 +117,23 @@ export function browserServer(
    * One piece of work on the database, whole or not at all, and one after the other for all
    * tabs: what the row lock of a workspace is on the server.
    */
-  async function within(mode: IDBTransactionMode, work: (workspaces: IDBObjectStore, log: IDBObjectStore, transaction: IDBTransaction) => Promise<Answer>): Promise<Answer> {
-    const opened = await database()
-    const transaction = opened.transaction(mode === 'readwrite' ? storesOf(opened) : [WORKSPACES, LOG], mode)
-    const [answer] = await Promise.all([work(transaction.objectStore(WORKSPACES), transaction.objectStore(LOG), transaction), ended(transaction)])
+  async function within(mode: IDBTransactionMode, work: (workspaces: IDBObjectStore, log: IDBObjectStore) => Promise<Answer>): Promise<Answer> {
+    const transaction = (await database()).transaction([WORKSPACES, LOG], mode)
+    const [answer] = await Promise.all([work(transaction.objectStore(WORKSPACES), transaction.objectStore(LOG)), ended(transaction)])
     return answer
   }
 
-  /** Whether what is asked of a workspace's repository can be anything but nothing. */
-  const knowsGit = async () => hasGit(await database())
-
   /** Work on one workspace; for one that is not kept it is not there. */
-  const withWorkspace = (mode: IDBTransactionMode, id: string, work: (workspace: Kept, workspaces: IDBObjectStore, log: IDBObjectStore, transaction: IDBTransaction) => Promise<Answer> | Answer) =>
-    within(mode, async (workspaces, log, transaction) => {
+  const withWorkspace = (mode: IDBTransactionMode, id: string, work: (workspace: Kept, workspaces: IDBObjectStore, log: IDBObjectStore) => Promise<Answer> | Answer) =>
+    within(mode, async (workspaces, log) => {
       const workspace = (await got(workspaces.get(id))) as Kept | undefined
-      return workspace ? work(workspace, workspaces, log, transaction) : NOT_THERE
+      return workspace ? work(workspace, workspaces, log) : NOT_THERE
     })
 
-  /** The same for a change that is to go to the workspace's repository too, where it has one. */
+  /** The same for a change that is to go to the workspace's repository too, where it has one: told to what syncs it, which finds it by itself later where nobody hears. */
   async function changing(id: string, work: (workspace: Kept, workspaces: IDBObjectStore, log: IDBObjectStore) => Promise<Answer> | Answer): Promise<Answer> {
-    let waits = false
-    const answer = await withWorkspace('readwrite', id, async (workspace, workspaces, log, transaction) => {
-      const answer = await work(workspace, workspaces, log)
-      if (answer.status < 400 && hasGit(transaction.db)) waits = await gitWaits(transaction, id, Date.now())
-      return answer
-    })
-    if (waits) tellGit({ workspace: id, stands: true })
+    const answer = await withWorkspace('readwrite', id, work)
+    if (answer.status < 400) tellGit({ workspace: id, changed: true })
     return answer
   }
 
@@ -170,13 +161,18 @@ export function browserServer(
       return { status: 200, data: view({ ...workspace, name }) }
     })
 
-  const remove = (id: string) =>
-    withWorkspace('readwrite', id, (_, workspaces, log, transaction) => {
+  async function remove(id: string): Promise<Answer> {
+    const answer = await withWorkspace('readwrite', id, (_, workspaces, log) => {
       workspaces.delete(id)
       log.delete(rowsAfter(id, 0))
-      if (hasGit(transaction.db)) forgetGit(transaction, id)
       return { status: 204, data: undefined }
     })
+    if (answer.status !== 204) return answer
+    // Without its workspace a sync under way writes nothing more. Broken off here, the next start of git's part does it.
+    await forgetGit(storage, id).catch((failure: unknown) => console.error('What was kept of a repository is still there.', failure))
+    tellGit({ workspace: id, stands: true, ends: true })
+    return answer
+  }
 
   /** The user opened it now (Home, J132). */
   const markOpened = (id: string) =>
@@ -243,7 +239,7 @@ export function browserServer(
     const [, top, id, part, ...more] = route.split('/')
     const asked = `${method} ${top}${id === undefined ? '' : '/:id'}${part === undefined ? '' : `/${part}`}`
     if (part === 'git' && top === 'workspaces' && git) {
-      if (method === 'GET' && !(await knowsGit())) {
+      if (method === 'GET' && !(await anyInGit(storage))) {
         const there = await withWorkspace('readonly', id!, () => ({ status: 200, data: more[0] === 'notices' ? [] : { available: true, with: 'token', git: null } }))
         if (more.length === 0 || (more.length === 1 && more[0] === 'notices') || there.status !== 200) return there
       }

@@ -64,13 +64,14 @@ let git: GitPage | undefined
 /** Whether the browser's workspaces are those the app has open: they are in step with no repository while a folder's are. */
 let syncs = false
 
-/** Goes on syncing the browser's workspaces that are kept in a repository, where there is one. Nothing waits for it. */
+/** Goes on syncing the browser's workspaces that are kept in a repository, where there is one, and sees to what is kept of them. Nothing waits for it. */
 async function goOnWithGit(): Promise<void> {
   await afterFirstLoad()
-  if (!syncs || !(await anyInGit(indexedDB))) return
+  if (!(await anyInGit(indexedDB))) return
   try {
-    const { start } = await gitPart()
+    const { start, tidy } = await gitPart()
     if (syncs) start()
+    else await tidy()
   } catch {
     // It did not load. Whoever opens the dialog is told; else it comes with the next connection.
     window.addEventListener('online', () => void goOnWithGit().catch(() => {}), { once: true })
@@ -94,6 +95,7 @@ let waitingFolder: Folder | undefined
 async function start(): Promise<Server> {
   const folder = canKeepInFolder() ? await stored().catch(() => undefined) : undefined
   if (!folder) return inTheBrowser()
+  void goOnWithGit().catch(() => {})
   if ((await folder.queryPermission?.(READWRITE)) !== 'granted') {
     waitingFolder = folder
     askingFor.value = { name: folder.name }

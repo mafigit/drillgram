@@ -2,7 +2,7 @@
 // and is ended then: with it goes the core it loaded, and what it read.
 import { loadTogether } from '@drillgram/core/together'
 import coreUrl from '@drillgram/core/together.wasm?url'
-import { openWithGit } from '../lib/browserDatabase'
+import { openBoth } from '../lib/browserDatabase'
 import { GitFailure } from '../lib/git/failure'
 import { work } from '../lib/git/work'
 import type { Asked } from '../lib/git/work'
@@ -24,7 +24,7 @@ addEventListener('message', async ({ data: { asked, now, within } }: MessageEven
   postMessage(
     await work(
       {
-        database: await openWithGit(indexedDB),
+        kept: await openBoth(indexedDB),
         core,
         fetch: (input, init) => fetch(input, init),
         signal: AbortSignal.timeout(within),

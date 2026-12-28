@@ -225,7 +225,7 @@ The web app needs it: see "The web app and the server" below.
   words. What is sent may outlive the page (`keepalive`), so a change is not cut off by a reload.
 - **Without a server** (`build:browser` sets `VITE_BROWSER_ONLY=1`; `browserOnly` in `api.ts`):
   a request does not leave the browser. `src/lib/browserServer.ts` answers it in the server's
-  place, with the server's statuses and words, from IndexedDB (database `drillgram`: the store
+  place, with the server's statuses and words, from IndexedDB (database `drillgram`, at version 1 for good: the store
   `workspaces`, and `log` with every entry under `[workspace, seq]`). One transaction is one
   piece of work for all tabs, as the row lock of a workspace is on the server, so an append
   after an entry that is not the newest gets its 409 there too (and entries sent again are
@@ -243,9 +243,9 @@ The web app needs it: see "The web app and the server" below.
 - **In git, without a server** (J200): `browserServer.ts` answers `/:id/git` as the server does (J199), but with a token in
   the key's place, by `src/lib/git/`, a part of its own that is loaded once a workspace is connected or somebody asks to.
   It talks to GitHub's and GitLab's REST APIs itself, brings the file and the log together by the core's rule in
-  `workers/gitSync.worker.ts`, and writes to each what it lacks. What it keeps is in the database `drillgram`, whose
+  `workers/gitSync.worker.ts`, and writes to each what it lacks. What it keeps is in a database of its own, `drillgram-git`, whose
   layout is `lib/browserDatabase.ts`: `git` (how each workspace stands and when it is due), `gitTokens`, `gitFiles` (the
-  file of the last sync), `gitNotices` and `gitCopies`, made when somebody first connects (version 2). What came shows
+  file of the last sync), `gitNotices` and `gitCopies`, made when somebody first connects. `drillgram` stays at version 1, which apps of before open too; how the two are kept in step is in git.md. What came shows
   in the open workspace at once (`hearGit` in `useWorkspaceStore.ts`). The dialog and the cards are those of the app with a server. The rest is
   in [git.md](../docs/agents/git.md), "Without a server".
 - **In a folder** (J71, Chromium only): `src/lib/folder.ts` decides where `api.ts` asks, the

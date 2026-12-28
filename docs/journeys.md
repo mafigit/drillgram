@@ -955,7 +955,8 @@ Test: `apps/web/e2e/j17-comments.spec.ts`; iPad and iPhone: `apps/apple/Drillgra
 3. Comment on the empty canvas beside the card: "Is payment missing?".
 4. Resolve "Who owns this?". Open "Comments" in the top bar and reopen it. Delete "Is payment
    missing?".
-5. With a server: comment as the user who is signed in; lock the workspace and comment again.
+5. With a server: comment as the user who is signed in; lock the workspace and comment again. The same as
+   somebody whose account has no name, and once more with the account's address for a name.
 6. Share the workspace as "Ada"; Ben joins and comments on "Online Shop"; Ada replies.
 
 Expected: a comment is a pin on the canvas, a speech bubble with the first letter of its
@@ -968,7 +969,9 @@ workspace's log all the same: they survive a reload, go along in a workspace fil
 the others in a shared session at once. A resolved comment leaves the canvas and is in
 "Comments" under "Resolved" only, where it can be reopened; a deleted one is gone. With a
 server the author is the user who is signed in, and in a shared session the name somebody
-shares or joins with: nobody is asked. A locked workspace still takes comments. Escape lets go
+shares or joins with: nobody is asked. The address of the account is never the author: who has no
+other name there goes by the one the browser keeps, or is asked for one like without a server.
+Comments written before stay as they are. A locked workspace still takes comments. Escape lets go
 of the comment being placed or read and of nothing else: "Comments" beside it stays open, and
 the next Escape closes it.
 

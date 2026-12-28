@@ -1802,7 +1802,8 @@ Project started 2026-11-03.
   (off the canvas, into "Comments" in the top bar under "Resolved", where it is reopened) and
   "Delete". The author is the name somebody shares or joined with in a shared session, the
   signed-in user with a server, else the name the browser keeps (`drillgram.name`, the one
-  "Share" starts with), asked for with the first comment. Comments are `comment` entries of the
+  "Share" starts with), asked for with the first comment; never the address of the account, which a live
+  room says of somebody without a name (`commentAuthor`, 2026-12-28; the comments of before keep theirs). Comments are `comment` entries of the
   workspace's log (`CommentEvent`, `History.comments`): kept and shared like changes, in a
   workspace file too, but no change of the diagram: undo, redo and the timeline leave them alone,
   the history does not list them, and a locked workspace still takes them. Not yet: editing a

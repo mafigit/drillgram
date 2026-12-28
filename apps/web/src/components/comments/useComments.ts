@@ -46,6 +46,7 @@ export function useComments(store: WorkspaceStore, workspace: ComputedRef<Worksp
     commentAuthor({
       session: sharing?.state.value === 'on' ? sharing.people.value.find((person) => person.id === sharing.you.value)?.name : undefined,
       user: browserOnly ? undefined : (user.value?.name ?? undefined),
+      email: browserOnly ? undefined : user.value?.email,
       kept: kept.value,
     }),
   )

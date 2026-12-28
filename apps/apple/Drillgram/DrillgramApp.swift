@@ -49,6 +49,7 @@ import UniformTypeIdentifiers
       try? Keeper.forget(Keeper.inThisApp)
       try? Keeper.forget(FolderServer.inThisApp.folder)
       try? Keeper.forget(FolderServer.inThisApp.notes)
+      try? Keeper.forget(RecentFiles.inThisApp.list)
       UserDefaults.standard.removeObject(forKey: "DrillgramCommentName")
     }
     #if DEBUG
@@ -3885,6 +3886,8 @@ struct HomeSheet: View {
           if part == "start" { startSection } else { favouritesSection; recentSection }
         }
       }
+      // The list's own: on the notes over it, it would cover their buttons' identifiers.
+      .accessibilityIdentifier("Recent")
       .overlay(alignment: .bottom) { HomeNotesView(notes: notes).padding() }
       .overlay(alignment: .topTrailing) { HomeFailuresView(notes: notes) }
       .alert(deleting?.words?.ask.title ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { row in
@@ -3893,7 +3896,6 @@ struct HomeSheet: View {
       } message: { row in
         Text(row.words?.ask.says ?? "")
       }
-      .accessibilityIdentifier("Recent")
       .navigationTitle("Home")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }

@@ -1,9 +1,104 @@
 import { readFile } from 'node:fs/promises'
 import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
 
 // J91 One deployment diagram per environment:
 // docs/journeys.md#j91-one-deployment-diagram-per-environment
-test('J91 The same containers are deployed in Development and in Live, each drawn with its own instances', async ({ editor, page, consoleErrors }) => {
+// Each environment is drawn by hand once; what else is asked of them starts from a workspace's file.
+
+/** The platform's containers and "Development", as a workspace's file holds them once drawn by hand; `live`: "Live" too. */
+function platform({ live }: { live: boolean }) {
+  const node = (id: string, name: string, technology: string, parent?: string) => ({ id, kind: 'deploymentNode', name, technology, ...(parent && { parent }) })
+  const inside = (scope: string, cards: string[], deployed: string[]) => ({
+    id: `inside-${scope}`,
+    scope,
+    positions: Object.fromEntries(cards.map((id, i) => [id, { x: 40 + i * 320, y: 40 }])),
+    connections: [],
+    ...(deployed.length > 0 && { deployed }),
+  })
+  const environment = (id: string, name: string, [left, right]: [string, string]) => ({ id, name, positions: { [left]: { x: 540, y: 280 }, [right]: { x: 860, y: 280 } }, connections: [] })
+  const objects = [
+    { id: 'RidePlatform', kind: 'softwareSystem', name: 'Ride Platform' },
+    { id: 'FleetRegistry', kind: 'softwareSystem', name: 'Fleet Registry', external: true },
+    { id: 'Backend', kind: 'container', name: 'Backend', parent: 'RidePlatform', technology: 'Java' },
+    { id: 'Database', kind: 'container', name: 'Database', parent: 'RidePlatform', technology: 'MySQL' },
+    node('DeveloperLaptop', 'Developer Laptop', 'macOS'),
+    node('registrydev', 'registry-dev', 'Ubuntu'),
+    node('Docker', 'Docker', 'Docker', 'DeveloperLaptop'),
+    ...(live
+      ? [node('AmazonWebServices', 'Amazon Web Services', 'AWS'), node('registrylive', 'registry-live', 'Ubuntu'), node('Fargate', 'Fargate', 'AWS Fargate', 'AmazonWebServices'), node('RDS', 'RDS', 'Amazon RDS', 'AmazonWebServices')]
+      : []),
+  ]
+  const connections = [
+    { id: 'c1', from: 'Backend', to: 'Database', label: 'Reads from and writes to', technology: 'SQL' },
+    { id: 'c2', from: 'Backend', to: 'FleetRegistry', label: 'Makes API requests to', technology: 'XML/HTTPS' },
+  ]
+  const views = [
+    { id: 'landscape', positions: { RidePlatform: { x: 540, y: 280 }, FleetRegistry: { x: 860, y: 280 } }, connections: [] },
+    { ...inside('RidePlatform', ['Backend', 'Database', 'FleetRegistry'], []), connections: ['c1', 'c2'] },
+    environment('view-1', 'Development', ['DeveloperLaptop', 'registrydev']),
+    inside('DeveloperLaptop', ['Docker', 'Backend'], ['Backend']),
+    inside('Docker', ['Database'], ['Database']),
+    inside('registrydev', ['FleetRegistry'], ['FleetRegistry']),
+    ...(live
+      ? [
+          environment('view-2', 'Live', ['AmazonWebServices', 'registrylive']),
+          inside('AmazonWebServices', ['Fargate', 'RDS'], []),
+          inside('Fargate', ['Backend'], ['Backend']),
+          inside('RDS', ['Database'], ['Database']),
+          inside('registrylive', ['FleetRegistry'], ['FleetRegistry']),
+        ]
+      : []),
+  ]
+  return { model: { objects, connections }, views }
+}
+
+/** Opens the app on that platform, on its Overview. */
+async function openPlatform(editor: DiagramEditor, drawn: { live: boolean }): Promise<void> {
+  await editor.open()
+  const from = editor.page.url()
+  await editor.importWorkspace('Ride Platform', [{ id: 'brought', type: 'change', at: '2026-12-28T09:00:00.000Z', event: { type: 'workspaceBrought', workspace: platform(drawn) } }])
+  await editor.page.waitForURL((now) => now.href !== from && /\/w\/[\w-]+$/.test(now.pathname))
+  await expect(editor.element('Ride Platform')).toBeVisible()
+}
+
+const tab = (editor: DiagramEditor, name: string) => editor.views.filter({ hasText: name })
+
+/** From the Overview: "Live" and the inside of its "Amazon Web Services" draw the instances of Live alone. */
+async function expectLive(editor: DiagramEditor): Promise<void> {
+  await tab(editor, 'Live').click()
+  await expect(editor.heading).toHaveText('Overview: Live')
+  await expect(editor.relationships).toHaveAccessibleName('Amazon Web Services to registry-live: Makes API requests to [XML/HTTPS]')
+  await editor.drillDown('Amazon Web Services')
+  // Around the frame what Live's instances are connected to; nothing of Development.
+  await expect(editor.element('registry-live')).toBeVisible()
+  await expect(editor.element('registry-dev')).toHaveCount(0)
+  await expect(editor.element('Developer Laptop')).toHaveCount(0)
+  await expect(editor.relationship('Reads from and writes to')).toHaveAccessibleName('Fargate to RDS: Reads from and writes to [SQL]')
+  await expect(editor.relationship('Makes API requests to')).toHaveAccessibleName('Fargate to registry-live: Makes API requests to [XML/HTTPS]')
+}
+
+/** From anywhere below the Overview: "Development" and the inside of its "Developer Laptop" draw the instances of Development alone. */
+async function expectDevelopment(editor: DiagramEditor): Promise<void> {
+  await editor.backTo('Overview')
+  await tab(editor, 'Development').click()
+  await expect(editor.heading).toHaveText('Overview: Development')
+  await expect(editor.relationships).toHaveAccessibleName('Developer Laptop to registry-dev: Makes API requests to [XML/HTTPS]')
+  await editor.drillDown('Developer Laptop')
+  await expect(editor.element('Backend')).toBeVisible()
+  expect(await editor.insideBoundary('Backend')).toBe(true)
+  await expect(editor.relationship('Reads from and writes to')).toHaveAccessibleName('Backend to Docker: Reads from and writes to [SQL]')
+  await expect(editor.relationship('Makes API requests to')).toHaveAccessibleName('Backend to registry-dev: Makes API requests to [XML/HTTPS]')
+  await expect(editor.element('registry-live')).toHaveCount(0)
+  await expect(editor.element('Fargate')).toHaveCount(0)
+}
+
+/** "Where used" of the selected card lists these nodes it is deployed in. */
+async function expectDeployedIn(editor: DiagramEditor, name: string, nodes: string[]): Promise<void> {
+  await expect(editor.usages(name).getByRole('list', { name: 'Deployment' }).getByRole('listitem')).toHaveText(nodes)
+}
+
+test('J91 The containers of a system are deployed in the nodes of an environment, drawn by hand and kept', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Ride Platform')
   await editor.addElement('Software System', 'Fleet Registry', { external: true })
@@ -27,7 +122,16 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   await editor.backTo('Overview: Development')
   await editor.drillDown('registry-dev')
   await editor.addExisting('Fleet Registry')
-  await editor.backTo('Overview: Development')
+  await expectDevelopment(editor)
+
+  // Kept as it was.
+  await page.reload()
+  await expectDevelopment(editor)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J91 The same containers are deployed in Development and in Live, each drawn with its own instances', async ({ editor, page, consoleErrors }) => {
+  await openPlatform(editor, { live: false })
 
   // Live: the same containers, on AWS; registry-live.
   await editor.addView('Live', { empty: true })
@@ -47,67 +151,52 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   await editor.drillDown('registry-live')
   await editor.addExisting('Fleet Registry')
   await editor.backTo('Overview: Live')
-
-  const tab = (name: string) => editor.views.filter({ hasText: name })
-  const live = async () => {
-    await tab('Live').click()
-    await expect(editor.heading).toHaveText('Overview: Live')
-    await expect(editor.relationships).toHaveAccessibleName('Amazon Web Services to registry-live: Makes API requests to [XML/HTTPS]')
-    await editor.drillDown('Amazon Web Services')
-    // Around the frame what Live's instances are connected to; nothing of Development.
-    await expect(editor.element('registry-live')).toBeVisible()
-    await expect(editor.element('registry-dev')).toHaveCount(0)
-    await expect(editor.element('Developer Laptop')).toHaveCount(0)
-    await expect(editor.relationship('Reads from and writes to')).toHaveAccessibleName('Fargate to RDS: Reads from and writes to [SQL]')
-    await expect(editor.relationship('Makes API requests to')).toHaveAccessibleName('Fargate to registry-live: Makes API requests to [XML/HTTPS]')
-  }
-  const development = async () => {
-    await editor.backTo('Overview')
-    await tab('Development').click()
-    await expect(editor.heading).toHaveText('Overview: Development')
-    await expect(editor.relationships).toHaveAccessibleName('Developer Laptop to registry-dev: Makes API requests to [XML/HTTPS]')
-    await editor.drillDown('Developer Laptop')
-    await expect(editor.element('Backend')).toBeVisible()
-    expect(await editor.insideBoundary('Backend')).toBe(true)
-    await expect(editor.relationship('Reads from and writes to')).toHaveAccessibleName('Backend to Docker: Reads from and writes to [SQL]')
-    await expect(editor.relationship('Makes API requests to')).toHaveAccessibleName('Backend to registry-dev: Makes API requests to [XML/HTTPS]')
-    await expect(editor.element('registry-live')).toHaveCount(0)
-    await expect(editor.element('Fargate')).toHaveCount(0)
-  }
-  await live()
-  await development()
+  await expectLive(editor)
+  await expectDevelopment(editor)
 
   // Where used lists every node a container is deployed in.
   await editor.backTo('Overview')
   await editor.views.nth(0).click()
   await editor.drillDown('Ride Platform')
   await editor.whereUsed('Backend')
-  const deployment = editor.usages('Backend').getByRole('list', { name: 'Deployment' }).getByRole('listitem')
-  await expect(deployment).toHaveText(['Developer Laptop', 'Fargate'])
+  await expectDeployedIn(editor, 'Backend', ['Developer Laptop', 'Fargate'])
   await editor.usages('Backend').getByRole('button', { name: 'Close' }).click()
 
-  // Delete takes the one instance off Fargate; Development keeps its own. Undo brings it back.
+  // Kept as it was.
+  await page.reload()
   await editor.backTo('Overview')
-  await live()
+  await expectLive(editor)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J91 Delete takes the one instance off its node, the other environment keeps its own; undone and kept', async ({ editor, page, consoleErrors }) => {
+  await openPlatform(editor, { live: true })
+  await expectLive(editor)
   await editor.drillDown('Fargate')
   await editor.delete('Backend')
   await expect(editor.element('Backend')).toHaveCount(0)
   await editor.backTo('Amazon Web Services')
   await expect(editor.relationships).toHaveCount(0)
-  await development()
+  await expectDevelopment(editor)
+
+  // Undo brings it back.
   await editor.undo()
   await editor.backTo('Overview')
-  await live()
+  await expectLive(editor)
 
   // Kept as it was.
   await page.reload()
   await editor.backTo('Overview')
-  await live()
-  await development()
+  await expectLive(editor)
+  await expectDevelopment(editor)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J91 An environment is exported as a deployment diagram, and its Mermaid read back deploys the same containers once more', async ({ editor, consoleErrors }) => {
+  await openPlatform(editor, { live: true })
 
   // Export the Live diagram: Mermaid's C4Deployment, the nodes nested, the instances in them.
-  await editor.backTo('Overview')
-  await tab('Live').click()
+  await tab(editor, 'Live').click()
   const mermaid = await readFile(await (await editor.exportAs('Mermaid')).path(), 'utf8')
   expect(mermaid).toMatch(/^C4Deployment\n/)
   // Titled with its name: the workspace is drawn in no notation (J93).
@@ -130,6 +219,6 @@ test('J91 The same containers are deployed in Development and in Live, each draw
   await expect(editor.element('Backend')).toBeVisible()
   expect(await editor.insideBoundary('Backend')).toBe(true)
   await editor.whereUsed('Backend')
-  await expect(deployment).toHaveText(['Developer Laptop', 'Fargate', 'Fargate'])
+  await expectDeployedIn(editor, 'Backend', ['Developer Laptop', 'Fargate', 'Fargate'])
   expect(consoleErrors).toEqual([])
 })

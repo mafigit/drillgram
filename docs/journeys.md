@@ -3092,7 +3092,9 @@ connection left to a frame, and nothing said wrong. An agent loads any of them b
 
 ## J91 One deployment diagram per environment
 
-Test: `apps/web/e2e/j91-deployment-environments.spec.ts`
+Test: `apps/web/e2e/j91-deployment-environments.spec.ts`, in four tests: "Development" drawn by hand (steps 1, 2 and
+4) and "Live" beside it (steps 3 and 4), each kept over a reload; one instance deleted (step 5); export and import (step 6).
+But for the first, each starts from a workspace's file that holds what the steps before it draw.
 
 1. Open the app, add the software system "Ride Platform" and the external software
    system "Fleet Registry". Open "Ride Platform", add the containers "Backend"
@@ -3124,7 +3126,7 @@ registry-live", with nothing of "Development" around the frame; inside "Develope
 "Backend to Docker" and "Backend to registry-dev", with nothing of "Live". "Where used" lists
 both nodes "Backend" is deployed in. Delete takes the one instance off "Fargate": "Amazon Web
 Services" then has no line, "Developer Laptop" keeps its own; undo puts it back, and all is kept
-over the reload. The Mermaid export is a `C4Deployment`, titled "Deployment View: Overview - Live" (J93): each node a `Deployment_Node` with its
+over the reload. The Mermaid export is a `C4Deployment`, titled "Overview: Live" as the workspace is drawn in no notation (J93): each node a `Deployment_Node` with its
 technology, nested as they are, the instances inside them as `Container` and `System_Ext`, the
 relationships between the instances of that environment (none of "registry-dev"). D2 writes
 the cards of the view, as before. Imported onto "Read back", the Mermaid gives new nodes with the

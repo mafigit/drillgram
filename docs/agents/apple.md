@@ -167,6 +167,10 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   "Show all": the web says its empty view's "Nothing here yet. Add something from the bar below."
   there, which is not true of it. The search finds a box the lens hides, as the web's does
   (`searchable` reads where a box stands, not the lens); its view opens with nothing selected.
+  Editing, the panel renames and deletes a tag or a group ("Rename the tag Shop", "Delete the tag
+  group Team", TagsPanel.vue's words; the tools `rename_tag`, `delete_tag`, `rename_tag_group`,
+  `delete_tag_group`), each a change said in the history's words; a delete asks nothing, as undo
+  takes it back. Locked, neither is offered (J66).
 - The key ("Key" below) is the core's key of the view open as the reader sees it, read through
   the session (`read_diagram`'s `key`, `Session.key`) when it opens and again for another view or
   lens: each entry's words and what the workspace says it means, an element each, `key: <words>`.

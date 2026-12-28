@@ -1298,7 +1298,8 @@ struct WorkspaceScreen: View {
         }
         .popover(isPresented: $lensing) {
           if let shown {
-            LensPanel(groups: shown.workspace.tags, lens: shown.lens, count: { shown.workspace.boxes(taggedWith: $0) }) { look($0) }
+            LensPanel(groups: shown.workspace.tags, lens: shown.lens, count: { shown.workspace.boxes(taggedWith: $0) },
+                      edit: editing ? { tool, arguments in change(tool, arguments, words: true) } : nil) { look($0) }
           }
         }
     }
@@ -2643,14 +2644,20 @@ struct Trail: View {
 
 /// How the reader looks (the web's "Tags and perspectives", J12, and its sticky notes, J69): a
 /// perspective of a group of tags, one at most, and sticky notes hidden. The session's, not the
-/// workspace's.
+/// workspace's. Editing, a tag or a group is renamed or deleted there, a change of the workspace
+/// (TagsPanel.vue: the tools `rename_tag`, `delete_tag`, `rename_tag_group`, `delete_tag_group`).
 struct LensPanel: View {
   @Environment(\.dismiss) private var dismiss
   let groups: [Workspace.TagGroup]
   @State var lens: Lens
   /// How many boxes have a tag.
   let count: (String) -> Int
+  /// A tool of the workspace's tags asked; none where it is looked at, not changed (J66).
+  var edit: ((String, [String: Any]) -> Void)? = nil
   let set: (Lens) -> Void
+  /// A tag or a group being renamed: its form's title, the tool and its id's key, and the name typed.
+  @State private var renaming: (title: String, tool: String, key: String, id: String)?
+  @State private var typed = ""
 
   var body: some View {
     NavigationStack {
@@ -2673,8 +2680,23 @@ struct LensPanel: View {
               row(of: tag)
             }
           } header: {
-            Text(group.name)
+            HStack {
+              Text(group.name)
+              Spacer()
+              if edit != nil {
+                changes(name: group.name, rename: ("Rename the tag group \(group.name)", "rename_tag_group", "group_id", group.id),
+                        delete: ("Delete the tag group \(group.name)", "Deletes the group and its tags.", "delete_tag_group", "group_id", group.id))
+              }
+            }
           }
+        }
+      }
+      .alert(renaming?.title ?? "", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { asked in
+        TextField("Name", text: $typed)
+        Button("Cancel", role: .cancel) {}
+        Button("Rename") {
+          let name = typed.trimmingCharacters(in: .whitespaces)
+          if !name.isEmpty { edit?(asked.tool, [asked.key: asked.id, "name": name]) }
         }
       }
       .navigationTitle("Tags and perspectives")
@@ -2718,6 +2740,29 @@ struct LensPanel: View {
       .accessibilityLabel("Hide \(tag.name)")
       .accessibilityHint("Hides the boxes tagged \(tag.name).")
       .accessibilityAddTraits(hidden ? .isSelected : [])
+      if edit != nil {
+        changes(name: tag.name, rename: ("Rename the tag \(tag.name)", "rename_tag", "tag_id", tag.id),
+                delete: ("Delete the tag \(tag.name)", "Deletes the tag, from every box.", "delete_tag", "tag_id", tag.id))
+      }
+    }
+  }
+
+  /// "Rename" and "Delete" of a tag or a group, in the web's words; a delete is one change, which
+  /// undo takes back, so nothing is asked first.
+  func changes(name: String, rename: (label: String, tool: String, key: String, id: String),
+               delete: (label: String, hint: String, tool: String, key: String, id: String)) -> some View {
+    HStack(spacing: 8) {
+      Button { typed = name; renaming = (rename.label, rename.tool, rename.key, rename.id) } label: {
+        Image(systemName: "pencil").padding(6)
+      }
+      .buttonStyle(.borderless)
+      .accessibilityLabel(rename.label)
+      Button(role: .destructive) { edit?(delete.tool, [delete.key: delete.id]) } label: {
+        Image(systemName: "trash").padding(6)
+      }
+      .buttonStyle(.borderless)
+      .accessibilityLabel(delete.label)
+      .accessibilityHint(delete.hint)
     }
   }
 }

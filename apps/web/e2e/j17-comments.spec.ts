@@ -123,6 +123,40 @@ test('J17 With a server the author is the user who is signed in, also in a locke
   expect(consoleErrors).toEqual([])
 })
 
+test('J17 With a server somebody without a name is asked for one: the address of the account is on no comment', async ({ page, editor, server, account, consoleErrors }) => {
+  test.skip(!server, 'Without a server nobody has an account.')
+  const { email } = account
+  await page.request.patch('/api/me', { data: { name: '' } })
+  await editor.open()
+  const shop = await editor.addElement('Software System', 'Online Shop')
+
+  await editor.startComment(shop)
+  await editor.commentThread.getByRole('textbox', { name: 'Your name' }).fill('Ada')
+  await editor.commentThread.getByRole('textbox', { name: 'Comment' }).fill('Who owns this?')
+  await editor.commentThread.getByRole('button', { name: 'Post' }).click()
+  await expect(editor.commentPin('Who owns this?')).toHaveAccessibleName('Comment by Ada: Who owns this?')
+
+  // A sign-in in front of the app can give the address as the name. The browser knows a better one.
+  await page.request.patch('/api/me', { data: { name: email } })
+  await page.reload()
+  await editor.commentPin('Who owns this?').click()
+  await expect(editor.commentThread.getByRole('textbox', { name: 'Your name' })).toHaveCount(0)
+  await editor.commentThread.getByRole('textbox', { name: 'Reply' }).fill('The shop team.')
+  await editor.commentThread.getByRole('button', { name: 'Reply', exact: true }).click()
+  await expect(editor.threadComments).toHaveCount(2)
+  await expect(editor.threadComments.nth(1)).toContainText('Ada')
+  await expect(editor.commentThread).not.toContainText(email)
+
+  // Nor is it in what the server keeps of them.
+  const workspace = new URL(page.url()).pathname.split('/')[2]
+  const comments = async () => {
+    const { entries } = (await (await page.request.get(`/api/workspaces/${workspace}/log`)).json()) as { entries: { entry: { type: string; event: { author: string } } }[] }
+    return entries.filter(({ entry }) => entry.type === 'comment').map(({ entry }) => entry.event.author)
+  }
+  await expect.poll(comments).toEqual(['Ada', 'Ada'])
+  expect(consoleErrors).toEqual([])
+})
+
 test('J17 In a shared session the comments carry the names people share and join with', async ({ page, editor, browserOf, account, newAccount, server, consoleErrors }) => {
   // With a server the names are those of the accounts (J134): Ada's workspace, Ben a member.
   if (server) await page.request.patch('/api/me', { data: { name: 'Ada' } })

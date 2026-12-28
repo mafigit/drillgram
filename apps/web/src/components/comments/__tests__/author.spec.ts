@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { PEOPLE_COLOURS } from '../../../collab/session'
+import { PEOPLE_COLOURS, tidyName } from '../../../collab/session'
 import { commentAuthor, initialOf, pinColour } from '../author'
 
 describe('commentAuthor (J17)', () => {
@@ -16,6 +16,22 @@ describe('commentAuthor (J17)', () => {
     expect(commentAuthor({ kept: 'Ada' })).toBe('Ada')
     expect(commentAuthor({ kept: '' })).toBeUndefined()
     expect(commentAuthor({ kept: '   ' })).toBeUndefined()
+  })
+
+  it('is never the address of the account: a room and a sign-in in front give it for a name', () => {
+    const email = 'ada@example.org'
+    expect(commentAuthor({ session: email, user: '', email, kept: 'Ada' })).toBe('Ada')
+    expect(commentAuthor({ session: email, user: 'Ada B.', email, kept: 'Ada' })).toBe('Ada B.')
+    expect(commentAuthor({ user: ' Ada@Example.org ', email, kept: '' })).toBeUndefined()
+    expect(commentAuthor({ user: '', email, kept: email })).toBeUndefined()
+    // Another name is a name, whatever it looks like.
+    expect(commentAuthor({ session: 'ben@example.org', email, kept: 'Ada' })).toBe('ben@example.org')
+  })
+
+  it('is not a long address either, which a session and the browser keep cut to what a name may have', () => {
+    const email = `${'a'.repeat(50)}@example.org`
+    expect(commentAuthor({ session: tidyName(email), email, kept: 'Ada' })).toBe('Ada')
+    expect(commentAuthor({ user: email, email, kept: tidyName(email) })).toBeUndefined()
   })
 })
 

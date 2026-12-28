@@ -6,7 +6,7 @@ import { replay } from './log'
 import type { LogEntry } from './log'
 import { Overwriting, misfitOf } from './together/effect'
 import type { EffectReason } from './together/effect'
-import { canonical, factsOf, keyOf as thingKey, originsAfter, thingOf } from './together/facts'
+import { canonical, factsOf, keyOf as thingKey, originsAfter, thingOf, withoutWho } from './together/facts'
 import type { Origins, Shot, Thing } from './together/facts'
 import { idIn, isKnownChange, isKnownComment, placedBy, renamed } from './together/ids'
 import type { Lost } from './together/ids'
@@ -106,10 +106,8 @@ export interface Apart {
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** An entry known again: by its id, or by what it says where it has none (`cleared`). */
-const keyOf = (entry: LogEntry): string => (typeof entry.id === 'string' ? `id ${entry.id}` : canonical(said(entry)))
-/** What an entry says; not the name of its writer, which a server puts there itself. */
-const said = (entry: LogEntry): unknown => (isObject(entry) ? Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'who')) : entry)
-const sameEntry = (a: LogEntry, b: LogEntry): boolean => a === b || canonical(said(a)) === canonical(said(b))
+const keyOf = (entry: LogEntry): string => (typeof entry.id === 'string' ? `id ${entry.id}` : canonical(withoutWho(entry)))
+const sameEntry = (a: LogEntry, b: LogEntry): boolean => a === b || canonical(withoutWho(a)) === canonical(withoutWho(b))
 
 /**
  * Brings two logs of one workspace together.
@@ -138,7 +136,7 @@ export function bringTogether(first: readonly LogEntry[], second: readonly LogEn
   while (shared < first.length && shared < second.length && sameEntry(first[shared]!, second[shared]!)) shared++
   const alone = (entries: readonly LogEntry[], write: Together['write']): Together => ({ fits: true, entries: [...entries], write, ...(!write.first && !write.second && { same: true }), overwritten: [], landed: [], redoGone: [] })
   if (shared === second.length) return alone(first, { first: false, second: first.length > shared })
-  if (shared === first.length) return alone(second, { first: true, second: false })
+  if (shared === first.length) return alone([...first, ...second.slice(shared)], { first: true, second: false })
   const cleared = [...first.slice(shared), ...second.slice(shared)].find((entry) => entry?.type === 'cleared')
   if (cleared) return apart('startedOver', second[shared]!)
   if (shared === 0) return apart('noSharedStart')

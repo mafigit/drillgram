@@ -69,6 +69,9 @@ export function canonical(value: unknown): string {
   return `{${fields.sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
 }
 
+/** An entry without the name of its writer: a server puts that there itself, and no file is believed about it. */
+export const withoutWho = <T>(entry: T): T => (isObject(entry) && Object.hasOwn(entry, 'who') ? (Object.fromEntries(Object.entries(entry).filter(([key]) => key !== 'who')) as T) : entry)
+
 /** Every thing of a workspace, a thing before what is named by it. */
 function* thingsOf(ws: Workspace, threads: readonly CommentThread[]): Generator<Here> {
   for (const { id } of ws.model.objects) yield { kind: 'object', id, within: '' }

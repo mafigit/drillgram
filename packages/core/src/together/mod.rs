@@ -160,10 +160,17 @@ fn start_over(
         together["startedOver"] = json!(side);
         Ok(Some(together))
     };
-    if one && *second.1 == knew {
+    // Each entry as it was, too: one that says something else since under the same id would be gone
+    // without a word.
+    let was: HashMap<String, &Value> = synced.iter().map(|one| (key_of(one), one)).collect();
+    let unchanged = |(entries, keys): (&[Value], &Keys)| {
+        let same = |one: &Value| was.get(&key_of(one)).is_some_and(|it| same_entry(one, it));
+        keys.len() == was.len() && entries.iter().all(same)
+    };
+    if one && unchanged(second) {
         return taken(first.0, (false, true), "first");
     }
-    if other && *first.1 == knew {
+    if other && unchanged(first) {
         return taken(second.0, (true, false), "second");
     }
     // Both on the same log that was started over: as any two.

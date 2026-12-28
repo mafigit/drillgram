@@ -123,6 +123,11 @@ runs the module, `sync.go` is one sync, `address.go` the address, `words.go` wha
 - **One sync at a time in a server**, as one may take 1 GiB for a moment, and one server at a time for a workspace
   (a lease in its row). It is given up after 5 minutes: a file could be made to take hours. The module ends with
   its context for that, which makes the rule take some four times as long.
+- **What a person waits for that takes little has a slot of its own** (`Place` and `HostKey`, "Next"): only syncs, and
+  the file they fetch, wait for syncs.
+- **A sync that did not begin is noted too** (`notBegun`): the file is another workspace's here (`taken`), or others
+  were being synced all the time (`crowded`). Its answer may have gone out before, so the dialog's next look has it.
+- **The module's answers are checked before they are taken apart** (`answered`): a panic would end the server.
 
 - **A notice is kept short**: every page that opens the workspace gets it, and others decide how much was left out. It
   names 100 at most, its title counts all.
@@ -142,7 +147,7 @@ What the dialog asks for (`apps/server/internal/api/git.go`), under `/api/worksp
 - **Members see it, owners change it, and a guest by a view link gets no word of it** (`store.IsMember`): the
   repository's address is private. A guest is answered as on a server without the setting. What an owner has not
   connected yet no other member sees.
-- **A file that another workspace of the server is kept in is refused without a word of which or whose.**
+- **A file that another workspace of the server is kept in is refused without a word of which or whose**, as `git.error` with the code `taken`.
 
 ## Tests
 

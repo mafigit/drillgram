@@ -233,6 +233,14 @@ func (s *Store) LeaseGit(ctx context.Context, workspaceID string) (GitJob, error
 	return job, notFound(err)
 }
 
+// GitNotBegun notes why a sync that somebody asked for did not begin. It counts as no try: when the
+// next one is due stays. Where a server works on the workspace, that one says how it went.
+func (s *Store) GitNotBegun(ctx context.Context, workspaceID, code string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE workspace_git SET error = $2, error_words = NULL, failing_since = coalesce(failing_since, now())
+		WHERE workspace_id = $1 AND (leased_until IS NULL OR leased_until < now())`, workspaceID, code)
+	return err
+}
+
 // GitToRead is a workspace's repository and key to read from it, connected or not. It is no sync,
 // and is nobody's: nothing can be noted with it.
 func (s *Store) GitToRead(ctx context.Context, workspaceID string) (GitJob, error) {

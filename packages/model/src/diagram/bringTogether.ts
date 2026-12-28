@@ -346,10 +346,12 @@ const apart = (reason: MisfitReason, entry?: LogEntry): Apart => ({ fits: false,
 function startOver(first: readonly LogEntry[], second: readonly LogEntry[], has: ReadonlySet<string>, hasToo: ReadonlySet<string>, synced: readonly LogEntry[]): Together | Apart | undefined {
   const knew = synced.map(keyOf)
   const anew = (entries: readonly LogEntry[], keys: ReadonlySet<string>) => entries.some((entry) => entry?.type === 'cleared') && knew.some((key) => !keys.has(key))
-  const unchanged = (keys: ReadonlySet<string>) => keys.size === new Set(knew).size && knew.every((key) => keys.has(key))
+  // Each entry as it was, too: one that says something else since under the same id would be gone without a word.
+  const was = new Map(synced.map((entry, i) => [knew[i]!, entry]))
+  const unchanged = (entries: readonly LogEntry[], keys: ReadonlySet<string>) => keys.size === was.size && entries.every((entry) => was.has(keyOf(entry)) && sameEntry(entry, was.get(keyOf(entry))!))
   const [one, other] = [anew(first, has), anew(second, hasToo)]
-  if (one && unchanged(hasToo)) return { fits: true, entries: [...first], write: { first: false, second: true }, startedOver: 'first', leftOut: [], overwritten: [], landed: [], redoGone: [] }
-  if (other && unchanged(has)) return { fits: true, entries: [...second], write: { first: true, second: false }, startedOver: 'second', leftOut: [], overwritten: [], landed: [], redoGone: [] }
+  if (one && unchanged(second, hasToo)) return { fits: true, entries: [...first], write: { first: false, second: true }, startedOver: 'first', leftOut: [], overwritten: [], landed: [], redoGone: [] }
+  if (other && unchanged(first, has)) return { fits: true, entries: [...second], write: { first: true, second: false }, startedOver: 'second', leftOut: [], overwritten: [], landed: [], redoGone: [] }
   // Both on the same log that was started over: as any two.
   const together = first.length > 0 && second.length > 0 && sameEntry(first[0]!, second[0]!) && one && other
   return (one || other) && !together ? apart('startedOver', second[0]) : undefined

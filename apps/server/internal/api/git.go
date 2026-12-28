@@ -19,7 +19,7 @@ import (
 // gitWaitsWithin is how long a sync somebody asked for waits for others before it is given up.
 const gitWaitsWithin = 10 * time.Minute
 
-// gitAsksWithin is how long "Next" and the file of a host may take, waiting for other syncs too.
+// gitAsksWithin is how long "Next" and the file of a host may take, waiting for others too.
 var gitAsksWithin = 45 * time.Second
 
 // gitAnswersWithin is how long the answer to "Sync now" waits for the sync, which goes on after it:
@@ -62,7 +62,7 @@ func ago(at *time.Time) *int {
 var (
 	errNoGit       = refuse(fiber.StatusNotFound, "This server keeps no workspace in git.")
 	errNotInGit    = refuse(fiber.StatusNotFound, "This workspace is not connected with a repository.")
-	errGitBusy     = refuse(fiber.StatusServiceUnavailable, "Other workspaces are being synced. Try it again in a moment.")
+	errGitBusy     = refuse(fiber.StatusServiceUnavailable, "The server is busy with other repositories. Try it again in a moment.")
 	errNoOtherCopy = refuse(fiber.StatusNotFound, "The copy of the other side is not there any more.")
 )
 
@@ -177,10 +177,7 @@ func gitRefusal(err error) error {
 		return errNotInGit
 	case errors.Is(err, store.ErrExists):
 		return refuse(fiber.StatusConflict, "This workspace is connected already. Disconnect it first.")
-	case errors.Is(err, store.ErrGitFileTaken):
-		// Not which one, nor whose: who asks may not be allowed to know.
-		return refuse(fiber.StatusConflict, "Another workspace of this server is kept in this file already.")
-	case errors.Is(err, store.ErrGitBusy), errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, context.DeadlineExceeded):
 		return errGitBusy
 	}
 	return err

@@ -313,16 +313,23 @@ func (i *instance) send() error {
 // answered reads an answer of the git client: the word it begins with says whether something failed.
 func answered(answer []byte) ([]string, error) {
 	var words []string
-	for len(answer) >= 4 {
-		length := binary.LittleEndian.Uint32(answer)
-		words = append(words, string(answer[4:4+length]))
-		answer = answer[4+length:]
+	for rest := answer; len(rest) > 0; {
+		// A panic would end the server, whatever the module says.
+		if len(rest) < 4 || uint64(binary.LittleEndian.Uint32(rest)) > uint64(len(rest)-4) {
+			return nil, fmt.Errorf("the git client: an answer of %d bytes that ends in the middle of a word", len(answer))
+		}
+		end := 4 + int(binary.LittleEndian.Uint32(rest))
+		words = append(words, string(rest[4:end]))
+		rest = rest[end:]
 	}
 	word := func(at int) string {
 		if at < len(words) {
 			return words[at]
 		}
 		return ""
+	}
+	if few := map[string]int{"tip": 2, "fetched": 3, "done": 2}[word(0)]; len(words) < few || word(0) == "fetched" && word(2) != "none" && len(words) < 4 {
+		return nil, unasked(words)
 	}
 	switch word(0) {
 	case "connected", "tip", "fetched", "done", "same", "movedOn", "closed":

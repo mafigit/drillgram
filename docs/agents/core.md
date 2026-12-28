@@ -1172,6 +1172,8 @@ second's goes after it if it does the same there as on its own side. One that do
 needs it, and is told with its reason, its thing and both values, as data. Two workspaces they stay only where
 there is no rest to bring in: nothing in common, started over, an entry that says two things, cannot be read,
 or does not fit and has no id to name it by.
+One side alone started over: the other goes along where each of its entries is still as it was synced, also what
+an entry says under its old id. Else they stay two, as its change would be gone without a word.
 
 - **What was left out says so in the log**: `{ id: "left <id>", type: "leftOut", entry: "<id>" }` in the place
   the entry would have had. It follows from the entry alone, so whoever writes it writes the same bytes. The entry

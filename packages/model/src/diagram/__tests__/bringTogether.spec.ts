@@ -531,7 +531,7 @@ describe('starting over', () => {
 
   it('does not take away what somebody changed in an entry since, under the same id', () => {
     const rewritten = structuredClone([...shared.entries])
-    const last = rewritten.findLast((entry) => entry.type === 'change')!
+    const last = rewritten.filter((entry) => entry.type === 'change').at(-1)!
     last.event = add('Rewritten')
     expect(bringTogether(over(), rewritten, shared.entries)).toMatchObject({ fits: false, misfit: { reason: 'startedOver' } })
     expect(bringTogether(rewritten, over(), shared.entries)).toMatchObject({ fits: false, misfit: { reason: 'startedOver' } })

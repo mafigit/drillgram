@@ -52,8 +52,9 @@ type Syncer struct {
 	box    *seal.Box
 	kept   func(workspace string, after int64)
 	engine engine
-	// one: a sync takes much memory for a moment, so there is one at a time.
-	one chan struct{}
+	// syncs: a sync takes much memory for a moment, so there is one at a time. asks: what a person
+	// waits for that takes little, so that it does not wait for others' syncs.
+	syncs, asks slot
 }
 
 // New makes a Syncer. kept is told, after something came from git into a workspace, after which
@@ -63,7 +64,7 @@ func New(cfg config.Git, db *store.Store, kept func(workspace string, after int6
 	if err != nil {
 		return nil, err
 	}
-	s := &Syncer{cfg: cfg, store: db, box: box, kept: kept, one: make(chan struct{}, 1)}
+	s := &Syncer{cfg: cfg, store: db, box: box, kept: kept, syncs: make(slot, 1), asks: make(slot, 1)}
 	if cfg.CacheDir != "" {
 		if s.engine.cache, err = wazero.NewCompilationCacheWithDir(cfg.CacheDir); err != nil {
 			return nil, fmt.Errorf("DRILLGRAM_GIT_CACHE_DIR: %w", err)
@@ -75,11 +76,14 @@ func New(cfg config.Git, db *store.Store, kept func(workspace string, after int6
 // Close gives back what the module holds. No sync may be under way.
 func (s *Syncer) Close() { s.engine.close() }
 
-// alone waits until no other sync is under way; the function it gives lets the next one begin.
-func (s *Syncer) alone(ctx context.Context) (func(), error) {
+// slot is held by one at a time.
+type slot chan struct{}
+
+// alone waits until nobody else has the slot; the function it gives lets the next one in.
+func (s slot) alone(ctx context.Context) (func(), error) {
 	select {
-	case s.one <- struct{}{}:
-		return func() { <-s.one }, nil
+	case s <- struct{}{}:
+		return func() { <-s }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -110,7 +114,7 @@ func (s *Syncer) Place(ctx context.Context, repository, branch, file string) (st
 			return store.GitPlace{}, &FieldError{one.field, "This is too long."}
 		}
 	}
-	done, err := s.alone(ctx)
+	done, err := s.asks.alone(ctx)
 	if err != nil {
 		return store.GitPlace{}, err
 	}
@@ -140,7 +144,7 @@ func (s *Syncer) Place(ctx context.Context, repository, branch, file string) (st
 func (s *Syncer) HostKey(ctx context.Context, place store.GitPlace) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, askWithin)
 	defer cancel()
-	done, err := s.alone(ctx)
+	done, err := s.asks.alone(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -193,12 +197,12 @@ func (s *Syncer) connect(i *instance, address string, public []byte, accepted st
 }
 
 // Sync brings one workspace and its file together now: the first time, which connects it, or as
-// somebody asked for it. A *Failure is kept as well; store.ErrNotFound and store.ErrGitFileTaken
-// are as the store says them. It waits where another sync is under way.
+// somebody asked for it. A *Failure is kept as well, also of one that did not begin: who asked may
+// have their answer by then. It waits where another sync is under way, as long as ctx lets it.
 func (s *Syncer) Sync(ctx context.Context, workspaceID string) error {
-	done, err := s.alone(ctx)
+	done, err := s.syncs.alone(ctx)
 	if err != nil {
-		return err
+		return s.notBegun(ctx, workspaceID, err)
 	}
 	defer done()
 	for {
@@ -208,15 +212,35 @@ func (s *Syncer) Sync(ctx context.Context, workspaceID string) error {
 			return s.work(context.WithoutCancel(ctx), job)
 		}
 		if !errors.Is(err, store.ErrGitBusy) {
-			return err
+			return s.notBegun(ctx, workspaceID, err)
 		}
 		// Another server's.
 		select {
 		case <-time.After(500 * time.Millisecond):
 		case <-ctx.Done():
-			return err
+			return s.notBegun(ctx, workspaceID, ctx.Err())
 		}
 	}
+}
+
+// notBegun notes why a sync did not begin, where that is for a person to know.
+func (s *Syncer) notBegun(ctx context.Context, workspaceID string, err error) error {
+	var failure *Failure
+	switch {
+	case errors.Is(err, store.ErrGitFileTaken):
+		// Not which workspace, nor whose: who asks may not be allowed to know.
+		failure = fails("taken", "")
+	case errors.Is(err, context.DeadlineExceeded):
+		failure = fails("crowded", "")
+	default:
+		return err
+	}
+	note, end := context.WithTimeout(context.WithoutCancel(ctx), noteWithin)
+	defer end()
+	if err := s.store.GitNotBegun(note, workspaceID, failure.Code); err != nil {
+		return err
+	}
+	return failure
 }
 
 // work does a sync and notes how it went.
@@ -307,7 +331,7 @@ func (s *Syncer) File(ctx context.Context, workspaceID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	done, err := s.alone(ctx)
+	done, err := s.syncs.alone(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -565,7 +589,13 @@ func (s *Syncer) together(ctx context.Context, i *instance, job store.GitJob, lo
 	case !both.Fits:
 		return log, false, fails("apart", "")
 	case !both.Write.First:
+		// Nobody is told anything here, and there is nothing to tell: whatever is left out leaves a mark
+		// in the log, and only an entry that comes in writes a value over, so both write the first side.
+		// Where the log was started over here, the file is as it was synced last, entry by entry, or the
+		// two do not fit. bringTogetherAny.spec.ts holds that for any two logs.
 		return log, both.Write.Second, nil
+	case len(both.Entries) < len(log.Entries) && both.StartedOver != "second":
+		return log, false, errors.New("bring_together: the log has fewer entries than before")
 	}
 	from := store.FromGit{Entries: both.Entries, Replace: both.StartedOver == "second"}
 	if !from.Replace {

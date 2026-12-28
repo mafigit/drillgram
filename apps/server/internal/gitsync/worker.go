@@ -36,7 +36,7 @@ func (s *Syncer) Run(ctx context.Context) {
 
 // next does the sync that is due the longest, and says whether there was one.
 func (s *Syncer) next(ctx context.Context) bool {
-	done, err := s.alone(ctx)
+	done, err := s.syncs.alone(ctx)
 	if err != nil {
 		return false
 	}

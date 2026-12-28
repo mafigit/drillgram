@@ -104,14 +104,11 @@ const LEFT_OUT = [
   'folderServer.ts : continue;',
   // Kept in a repository without a server (J200): the browser's own, in apps/web/src/lib/git, which has its specs
   // there. The core keeps no workspace in git, and no schedule connects one.
-  'browserServer.ts knowsGit',
-  'browserServer.ts changing: (0,__vite_ssr_import_0__.tellGit)',
-  'browserServer.ts : waits = await (0,__vite_ssr_import_0__.gitWaits)',
-  'browserServer.ts : (0,__vite_ssr_import_0__.forgetGit)',
+  'browserServer.ts : (failure) => console.error("What was kept of a repository',
   'browserServer.ts : && { git }',
   'browserServer.ts : && top === "workspaces"',
   'browserServer.ts : && git',
-  'browserServer.ts : { if (method === "GET" && !await knowsGit())',
+  'browserServer.ts : { if (method === "GET" && !await (0,__vite_ssr_import_0__.anyInGit)(storage))',
   'browserServer.ts : () => ({ status: 200, data: more[0] === "notices"',
   'folderServer.ts : return { status: 200, data: more.length === 0 ? { available: false }',
 ]

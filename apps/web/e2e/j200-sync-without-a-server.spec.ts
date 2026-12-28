@@ -130,6 +130,34 @@ test('J200 A page that is closed while a change is on its way loses nothing and 
   expect((await askGit(page, 'GET', 'notices')).data).toEqual([])
 })
 
+test('J200 An app of before there was git opens what the browser keeps, and a workspace it deletes takes its token with it', async ({ page, context, editor }) => {
+  const host = await gitHost(context, 'GitHub')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  /** What such an app does: it opens version 1, or nothing, and knows two stores. */
+  const older = (remove?: string) =>
+    page.evaluate(async (remove) => {
+      const got = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => ((request.onsuccess = () => resolve(request.result)), (request.onerror = () => reject(request.error))))
+      const database = await got(indexedDB.open('drillgram', 1))
+      const stores = [...database.objectStoreNames]
+      if (remove) {
+        const transaction = database.transaction(['workspaces', 'log'], 'readwrite')
+        await Promise.all([got(transaction.objectStore('workspaces').delete(remove)), got(transaction.objectStore('log').delete(IDBKeyRange.bound([remove, 0], [remove, Infinity])))])
+      }
+      database.close()
+      return { stores, databases: (await indexedDB.databases()).map(({ name, version }) => `${name} ${version}`).filter((name) => /^drillgram(-git)? /.test(name)).sort() }
+    }, remove)
+  // To look whether there is a repository made nothing for one.
+  expect(await older()).toEqual({ stores: ['log', 'workspaces'], databases: ['drillgram 1'] })
+  await connect(editor, host)
+  expect(await older(/\/w\/([^/?#]+)/.exec(page.url())![1])).toEqual({ stores: ['log', 'workspaces'], databases: ['drillgram 1', 'drillgram-git 1'] })
+  expect((await keptIn(page)).tokens).toContain(TOKEN)
+  await page.goto(new URL('/', page.url()).href)
+  await expect.poll(async () => (await keptIn(page)).tokens).toBe('[]')
+  expect((await keptIn(page)).rest).not.toContain(host.repository.address)
+})
+
 test('J200 Two tabs: one syncs, both show what came', async ({ page, context, editor }) => {
   const host = await gitHost(context, 'GitLab')
   await editor.open()

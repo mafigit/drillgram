@@ -1,15 +1,16 @@
 // @vitest-environment node
 import { IDBKeyRange, IDBObjectStore } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hearGit, openDatabase } from '../../browserDatabase'
+import { hearGit } from '../../browserDatabase'
 import type { GitNews } from '../../browserDatabase'
 import { browserServer } from '../../browserServer'
 import type { Answer } from '../../browserServer'
 import { gitPage } from '../page'
 import type { GitPage, PageDeps } from '../page'
 import { work } from '../work'
-import type { Asked } from '../work'
-import { box, boxesIn, Browser, FILE, goOn, objectOf } from './browsers'
+import type { Asked, Said } from '../work'
+import type { SyncDeps } from '../sync'
+import { box, boxesIn, broken, Browser, FILE, goOn, objectOf } from './browsers'
 import { GitHub, GitLab } from './standIns'
 
 vi.stubGlobal('IDBKeyRange', IDBKeyRange)
@@ -50,6 +51,14 @@ interface Tab {
   close: () => void
 }
 
+/** A worker, which can be ended: from then on it does nothing more. */
+function worker(deps: SyncDeps, asked: Asked, ends?: AbortSignal): Promise<Said> {
+  const alive = (database: IDBDatabase) => ({ transaction: (...all: Parameters<IDBDatabase['transaction']>) => (ends?.aborted ? { objectStore: () => ({ get: () => ({}), getAll: () => ({}), getAllKeys: () => ({}) }) } : database.transaction(...all)) }) as unknown as IDBDatabase
+  const kept = { workspaces: alive(deps.kept.workspaces), git: alive(deps.kept.git) }
+  const ended = new Promise<Said>((resolve) => ends?.addEventListener('abort', () => resolve({ went: 'ended' })))
+  return Promise.race([ended, work({ ...deps, kept, fetch: (...sent) => (ends?.aborted ? new Promise(() => {}) : deps.fetch(...sent)) }, asked)])
+}
+
 /** Lets everything go on that waits for nothing but the database. */
 async function settled(): Promise<void> {
   for (let turn = 0; turn < 120; turn++) await new Promise((resolve) => setImmediate(resolve))
@@ -68,9 +77,9 @@ describe('a workspace in git, as the page has it', () => {
     const tab = { asked: [], visible: true } as unknown as Tab
     tab.page = gitPage({
       storage: browser.storage,
-      ask: async (asked) => {
+      ask: async (asked, _, ends) => {
         tab.asked.push(asked)
-        return work(await browser.deps(), asked)
+        return worker(await browser.deps(), asked, ends)
       },
       locks: locks.of(closed),
       now: () => browser.now,
@@ -133,9 +142,7 @@ describe('a workspace in git, as the page has it', () => {
       expect(await ask('GET', at('/notices'))).toEqual({ status: 200, data: [] })
       expect((await ask('GET', '/workspaces/none/git')).status).toBe(404)
       expect(load).not.toHaveBeenCalled()
-      const database = await openDatabase(browser.storage)
-      expect(database.version).toBe(1)
-      database.close()
+      expect((await browser.storage.databases()).map(({ name }) => name)).toEqual(['drillgram'])
     })
 
     it('says that a part of the app did not load', async () => {
@@ -439,6 +446,109 @@ describe('a workspace in git, as the page has it', () => {
       expect(await browser.boxes()).toContain('Mail')
     })
   })
+
+  describe('beside the app of before there was git', () => {
+    it('sends what that one changed with the next due sync, though nobody looks at the page', async () => {
+      const tab = open()
+      await connected(tab)
+      const older = await browser.older()
+      tab.visible = false
+      await older.rename(browser.workspace, 'Bookshop')
+      await pass(5 * MINUTE)
+      await pass(5 * MINUTE)
+      expect(there.tip()!.message).toBe('Update Bookshop')
+      const writes = there.writes().length
+      await pass(5 * MINUTE)
+      await pass(5 * MINUTE)
+      expect(there.writes()).toHaveLength(writes)
+      await older.startOver(browser.workspace)
+      tab.close()
+      browser.now += MINUTE
+      open().page.start()
+      await settled()
+      expect(boxesIn(there)).toEqual([])
+    })
+
+    it.each(['while a page is open', 'before the next one starts'])('forgets the token and all else of a workspace that one deleted, %s', async (when) => {
+      const tab = open()
+      await connected(tab)
+      await browser.work((side) => side.do({ type: 'objectRenamed', object: objectOf(side, 'Shop'), name: 'Old' }))
+      goOn(there, (side) => side.do({ type: 'objectsRemoved', objects: [objectOf(side, 'Shop')] }))
+      await tab.ask('POST', at('/sync'), {})
+      expect((await browser.everything()).gitCopies).toContain('Old')
+      if (when.startsWith('before')) tab.close()
+      await (await browser.older()).remove(browser.workspace)
+      if (when.startsWith('before')) open().page.start()
+      else await pass(5 * MINUTE)
+      await settled()
+      const { workspaces, log, ...git } = await browser.everything()
+      expect([workspaces, log]).toEqual(['[]', '[]'])
+      expect(git).toEqual({ git: '[]', gitTokens: '[]', gitFiles: '[]', gitNotices: '[]', gitCopies: '[]' })
+    })
+  })
+
+  it('"Disconnect" ends a sync that hangs in another tab, and one that waits for its turn, and is answered', async () => {
+    const other = open()
+    await connected(other)
+    const { id } = (await other.ask('POST', '/workspaces', { name: 'Second' })).data as { id: string }
+    await other.ask('PUT', `/workspaces/${id}/git`, place({ file: 'second.json' }))
+    let hangs = 0
+    const tab = open({ ask: (_, __, ends) => new Promise((resolve) => (hangs++, ends!.addEventListener('abort', () => resolve({ went: 'ended' })))) })
+    void tab.ask('POST', at('/sync'), {})
+    await settled()
+    void tab.ask('POST', `/workspaces/${id}/git/sync`, {})
+    await settled()
+    expect(hangs).toBe(1)
+    expect((await other.ask('DELETE', `/workspaces/${id}/git`)).status).toBe(204)
+    expect((await other.ask('DELETE', at())).status).toBe(204)
+    expect(hangs).toBe(1)
+    expect(await browser.everything()).toMatchObject({ git: '[]', gitTokens: '[]' })
+  })
+
+  /** A tab syncs, as something came that this workspace's own change does not fit, and stops before one step after the other. */
+  it.each(['Disconnect', 'the workspace is deleted'])('nothing on its way is written after "%s" was answered, wherever the sync is', async (what) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let steps = 0
+    for (let last = 0; last <= steps; last++) {
+      there = new GitHub()
+      there.commit('README.md', 'Diagrams')
+      browser = new Browser(there)
+      browser.workspace = ((await browser.ask('GET', '/workspaces')).data as { id: string }[])[0]!.id
+      await browser.work((side) => side.do(box(side, 'Shop'), box(side, 'Bank')))
+      const other = open()
+      await connected(other)
+      await browser.work((side) => side.do({ type: 'objectRenamed', object: objectOf(side, 'Shop'), name: 'Old' }))
+      goOn(there, (side) => side.do({ type: 'objectsRemoved', objects: [objectOf(side, 'Shop')] }))
+      // The one that syncs is another tab than the one that is asked, and is ended or, every second time, says nothing of it.
+      let answered: Promise<[Answer, Record<string, string>]> | undefined
+      let run: ReturnType<typeof broken> | undefined
+      const tab = open({
+        ask: async (asked, _, ends) => {
+          run = broken(await browser.deps(), last, async () => {
+            // And all that is kept as it is answered.
+            answered = other.ask('DELETE', what === 'Disconnect' ? at() : `/workspaces/${browser.workspace}`).then(async (answer) => [answer, await browser.everything()])
+            await settled()
+          })
+          return worker(run.deps, asked, last % 2 === 0 ? ends : undefined)
+        },
+      })
+      void tab.ask('POST', at('/sync'), {})
+      await settled()
+      await settled()
+      steps = Math.max(steps, run!.steps())
+      if (answered === undefined) continue
+      const [answer, before] = await answered
+      expect(answer, `at step ${last}`).toEqual({ status: 204, data: undefined })
+      expect([before.git, before.gitTokens, before.gitFiles, before.gitNotices, before.gitCopies], `at step ${last}`).toEqual(['[]', '[]', '[]', '[]', '[]'])
+      const sent = there.commits().length
+      await settled()
+      await pass(6 * MINUTE)
+      expect(await browser.everything(), `at step ${last}`).toEqual(before)
+      expect(there.commits()).toHaveLength(sent)
+      tabs.forEach((one) => one.close())
+    }
+    expect(steps).toBeGreaterThan(12)
+  }, 60_000)
 
   describe('says what the browser lacks, and loses nothing', () => {
     it('without Web Locks: nothing is synced', async () => {

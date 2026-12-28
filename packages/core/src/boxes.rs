@@ -34,7 +34,7 @@ pub const STICKY_NOTE: Size = Size {
 const COLUMNS: usize = 4;
 const NOTE_REACH: i32 = 20;
 /// How far a card looks whose place was taken while its side was apart (`together/`).
-#[cfg(feature = "full")]
+#[cfg(feature = "together")]
 const CARD_REACH: i32 = 100;
 const MAX_ICONS: usize = 1;
 const MAX_ICON_NAME: usize = 80;
@@ -573,7 +573,7 @@ pub(crate) fn notes_on(view: &View, id: &str) -> Vec<String> {
 
 /// `freePlaceNear`: the free place on a view nearest to a wanted one, for a card of a size; none
 /// anywhere near.
-#[cfg(feature = "full")]
+#[cfg(feature = "together")]
 pub(crate) fn free_place_near(
     ws: &Workspace,
     view: &View,

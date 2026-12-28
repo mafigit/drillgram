@@ -29,7 +29,7 @@ command -v cargo >/dev/null || { echo "bin/build: cargo not found; run 'mise ins
 # The canvas build is the full one's code: its tests are the same.
 if [ "$asked" = test ]; then
   cargo test --locked
-  cargo test --locked --no-default-features
+  cargo test --locked --no-default-features --features wasm-exports
 fi
 
 # A panic's place names its file: without the folders of the machine it is built on, which are nobody's
@@ -54,7 +54,7 @@ for build in $builds; do
   # one for 1 % of its speed, 2 % less of the canvas's, which draws and lays out, at a bound less tight. Not
   # among the flags above: cargo compiles every crate anew when those change, so the builds would do so in turns.
   case "$build" in
-    small) cargo rustc --lib --release --locked --target wasm32-unknown-unknown --no-default-features -- -Cllvm-args=-inline-threshold=10 ;;
+    small) cargo rustc --lib --release --locked --target wasm32-unknown-unknown --no-default-features --features wasm-exports -- -Cllvm-args=-inline-threshold=10 ;;
     canvas) cargo rustc --lib --release --locked --target wasm32-unknown-unknown --no-default-features --features canvas -- -Cllvm-args=-inline-threshold=25 ;;
     core) cargo build --release --locked --target wasm32-unknown-unknown ;;
   esac

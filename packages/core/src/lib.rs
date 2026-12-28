@@ -16,6 +16,7 @@
 #![cfg_attr(not(feature = "full"), allow(dead_code))]
 
 pub(crate) mod between;
+#[cfg(feature = "wasm-exports")]
 pub mod boundary;
 pub mod boxes;
 pub(crate) mod by_place;
@@ -100,7 +101,7 @@ pub mod tags;
 #[cfg(feature = "canvas")]
 pub mod text;
 pub mod timing;
-#[cfg(feature = "full")]
+#[cfg(feature = "together")]
 pub mod together;
 #[cfg(feature = "canvas")]
 pub mod tutorial;

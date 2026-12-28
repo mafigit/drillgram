@@ -33,6 +33,8 @@ use facts::{
     thing_of,
 };
 pub use file::log_file_json;
+// For what a folder keeps (keeping/).
+#[cfg(feature = "full")]
 pub(crate) use file::{read_log_file, write_log_file};
 use ids::{is_known_change, is_known_comment, placed_by, renamed};
 pub use notice::brought_notice_json;

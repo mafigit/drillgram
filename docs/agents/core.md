@@ -2008,12 +2008,12 @@ with 30 2.6 s, 40 with 48 15 s, the core within 2 % of the engine's own module.
 
 ## Three builds
 
-The core is built three times (`bin/build`), from one source with two Cargo features; `full`, which
+The core is built three times (`bin/build`), from one source with Cargo features; `full`, which
 has `canvas` in it, is on unless left out:
 
 | | `cargo build …` | In it | whole, about | gzip, about |
 |---|---|---|---|---|
-| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features` | events applied, histories, a workspace's log, its files, what a change did in words, what it gives a landscape, drilling and the breadcrumb | 1.65 MB | 540 kB |
+| `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features --features wasm-exports` | events applied, histories, a workspace's log, its files, what a change did in words, what it gives a landscape, drilling and the breadcrumb | 1.65 MB | 540 kB |
 | `pkg/drillgram_canvas.wasm` (`loadCanvasCore`, `@drillgram/core/canvas.wasm`) | `--no-default-features --features canvas` | that, and pictures of a view kept and changed, sessions looked at and worked on by hand, the canvas's rules, text | 4.4 MB | 1.4 MB |
 | `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 11 MB | 3.3 MB |
 
@@ -2025,7 +2025,7 @@ is drawn ([Loading it](#what-a-canvas-needs-after-the-diagram-is-drawn)) and has
 
 - **What is where.** A module with `#[cfg(feature = "canvas")]` in `src/lib.rs` is not in the small
   build, one with `"full"` in the full one alone; one without is in all, so it may use none that has it:
-  `cargo check --no-default-features` says so. The canvas build compiles nearly all of the full one, for the
+  `cargo check --no-default-features --features wasm-exports` says so. The canvas build compiles nearly all of the full one, for the
   session's modules use each other; what is in its file its exported functions decide, as the linker
   leaves out what none of them reaches. `src/boundary.rs` holds the crossing and the functions of all
   builds, `src/wasm.rs` those of the canvas build, `src/wasm/full.rs` those of the full one alone; in
@@ -2035,8 +2035,12 @@ is drawn ([Loading it](#what-a-canvas-needs-after-the-diagram-is-drawn)) and has
   words of a change (24 kB of the gzip) are in the small one because the first delete, undo or look
   at the history needs them, with the states only the core has then.
 - **A crate** the small build does not use is `optional`, and named in `canvas`.
-- Clippy for all: `cargo clippy --all-targets --locked`, again with `--no-default-features`, and with
-  `--no-default-features --features canvas`.
+- Clippy for all: `cargo clippy --all-targets --locked`, again with `--no-default-features` and one of
+  `--features wasm-exports`, `--features canvas` and `--features together`.
+- **A crate that links the core into a module of its own** leaves `wasm-exports` out, and has none of the
+  functions of `src/boundary.rs`: exported from that module too, they would keep all they reach in it. The
+  server's module (`packages/sync`, [git.md](git.md)) takes `together` alone, so what `src/together/` uses is in
+  that build as well.
 
 **Why a third build.** What a canvas needs beside the small build, measured on 2026-12-23 by building it
 with one group of functions more each time (kB, about):

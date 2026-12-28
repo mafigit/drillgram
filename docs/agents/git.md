@@ -140,7 +140,7 @@ What the dialog asks for (`apps/server/internal/api/git.go`), under `/api/worksp
 | `PUT` repository, branch, file | "Next": the key to let in and the host's fingerprint. What is wrong with a field is 400 with `field`. |
 | `POST …/sync` | "Connect" and "Sync now". **A sync that failed is no failed request**: 200, with `git.error`. The answer waits 25 s; after that `syncing` says that it goes on. |
 | `POST …/host-key` `accept` | The fingerprint the owner saw. The host shows another one by now: 409. |
-| `DELETE` `seen` | "Disconnect": the key, the notices and their files go, the file in the repository stays. `seen` are the ids of the notices the page shows. **With another one there it is 409 and nothing goes**: a sync of another person's, or one that nobody pressed, left something out meanwhile, and that is told nowhere else. No `seen` is none. |
+| `DELETE` `seen` | "Disconnect": the key, the notices and their files go, the file in the repository stays. `seen` are the ids of the notices that whoever presses has seen. **With another one there it is 409 and nothing goes**: a sync of another person's, or one that nobody pressed, left something out meanwhile, and that is told nowhere else. No `seen` is none. |
 | `POST …/file` | The file as it is in the repository now, where it is another workspace's: to open as one of its own. |
 | `GET …/notices`, `GET …/notices/:notice/file` | The last notices, and the other side's file of one. |
 
@@ -165,6 +165,9 @@ over `composables/useBroughtNotices.ts`.
   words as above, and entries of the log that came from git have `git: true`; after a sync that nobody pressed it calls `loadNotices`.
 - **The dialog says its own errors**, as it lies over the cards; a press whose dialog was closed meanwhile is answered on
   a card. An answer with `syncing` is followed until the sync ends, and the button is busy as long.
+- **A notice counts as seen (`seen` of "Disconnect") if it stood there as the question was opened, or stands in it for a
+  second** (`useGitDialog.ts`): a press that was on its way as one appeared does not take it away. It is refused in words
+  like any other that was not seen, and the button is never held back.
 - **What the other side wrote is text, in a frame that says so**: the host's words, the names in a notice.
 - **A notice is closed for this browser alone** (its id in `localStorage`); the dialog lists the last ones still. Three
   cards at most stand at once. Its copy comes from the database: the git host is not asked for it.
@@ -209,6 +212,10 @@ call, 2026-12-28). A page cannot open a socket, and the two hosts let a page of 
   with the workspaces, stays at version 1 with its two stores for good: a tab with an app of before, or a site that went
   back to one, opens no later version, and what waited in that tab was lost (tried with 0.1.0 to 0.155.1 in a browser,
   2026-12-28). Those apps keep fields of a row that they do not know.
+- **Whoever writes a workspace's row keeps the fields it does not know**: `{ ...workspace, name }`, never a row made of the
+  known ones, here and in every later version (the core's copy does it too, `src/keeping/database.rs`). A tab of today is the older app one day. Without `brought` a notice
+  that waits is taken for one that never happened, and without `dropped` a log is written whose notice is gone: either way a change is lost and nobody told. `sync.spec.ts`
+  holds every write there is to it; a new one goes in there.
 - **No transaction has both databases**, so what one says is judged by the other:
   - *What was left out* (`bring`): the notice and its copy are kept first, as `waits`; then the log, and in its transaction
     the notice's id on the workspace's row (`brought`). A notice that waits counts if its workspace names it

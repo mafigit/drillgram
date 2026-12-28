@@ -245,7 +245,7 @@ The web app needs it: see "The web app and the server" below.
   It talks to GitHub's and GitLab's REST APIs itself, brings the file and the log together by the core's rule in
   `workers/gitSync.worker.ts`, and writes to each what it lacks. What it keeps is in a database of its own, `drillgram-git`, whose
   layout is `lib/browserDatabase.ts`: `git` (how each workspace stands and when it is due), `gitTokens`, `gitFiles` (the
-  file of the last sync), `gitNotices` and `gitCopies`, made when somebody first connects. `drillgram` stays at version 1, which apps of before open too; how the two are kept in step is in git.md. What came shows
+  file of the last sync), `gitNotices` and `gitCopies`, made when somebody first connects. `drillgram` stays at version 1, which apps of before open too; how the two are kept in step, and why every write of a workspace's row keeps the fields it does not know, is in git.md. What came shows
   in the open workspace at once (`hearGit` in `useWorkspaceStore.ts`). The dialog and the cards are those of the app with a server. The rest is
   in [git.md](../docs/agents/git.md), "Without a server".
 - **In a folder** (J71, Chromium only): `src/lib/folder.ts` decides where `api.ts` asks, the

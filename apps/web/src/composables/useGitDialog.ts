@@ -1,9 +1,9 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 import type { Router } from 'vue-router'
 import { WorkspaceFileError, workspaceFileName } from '@drillgram/model'
 import { ApiError, failureText } from '../lib/api'
-import { loadNotices } from './useBroughtNotices'
+import { loadNotices, useBroughtNotices } from './useBroughtNotices'
 import { showError } from './useErrors'
 import type { GitState, GitSync } from './useGitSync'
 import { useWorkspaces } from './useWorkspaces'
@@ -27,6 +27,9 @@ export interface GitFrame {
   /** A sync pressed here goes on after its answer: where the dialog is closed, its end is said on a card. */
   unsaid: Ref<boolean>
 }
+
+/** So long (ms) a notice stands in the question before a press counts as one by somebody who saw it. */
+const A_MOMENT = 1000
 
 export type GitDialog = ReturnType<typeof useGitDialog>
 
@@ -119,9 +122,18 @@ export function useGitDialog({ workspace, owner, router, sync: { answer, git, lo
       replacing.value = false
       return sync()
     })
+  /** Since when each notice stands in the question "Disconnect?": those it was opened with were there before. */
+  const { notices } = useBroughtNotices()
+  const since = new Map<string, number>()
+  watch([asking, notices], ([asks], [asked]) => {
+    if (!asks) return
+    if (!asked) since.clear()
+    for (const { id } of notices.value) if (!since.has(id)) since.set(id, asked ? performance.now() : -Infinity)
+  })
+  const seen = () => notices.value.map(({ id }) => id).filter((id) => performance.now() - (since.get(id) ?? Infinity) >= A_MOMENT)
   const leave = () =>
     press('disconnect', async () => {
-      await disconnect()
+      await disconnect(seen())
       asking.value = false
       atPlace.value = true
     })

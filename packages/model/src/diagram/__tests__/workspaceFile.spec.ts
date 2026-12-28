@@ -55,8 +55,21 @@ describe('a workspace as a file', () => {
   })
 
   it('refuses a file of a later version rather than guess at it', () => {
-    const text = JSON.stringify({ format: 'drillgram-workspace', version: 2, name: 'W', entries: [] })
-    expect(() => readWorkspaceFile(text)).toThrow(/newer version/)
+    const file = (more: object) => JSON.stringify({ format: 'drillgram-workspace', version: 3, name: 'W', entries: [], ...more })
+    // Of version 2 one that says more than this version knows.
+    for (const more of [{}, { version: 1.5 }, { version: '1' }, { version: 2, later: 1 }]) expect(() => readWorkspaceFile(file(more)), JSON.stringify(more)).toThrow(/newer version/)
+  })
+
+  it('keeps what was left out at a sync, and then says version 2, which an older app refuses in words and not writes back without it', () => {
+    const left: LogEntry = { id: 'left x', type: 'leftOut', entry: 'x' }
+    const text = writeWorkspaceFile('W', [...LOG, left], AT)
+    expect(JSON.parse(text)).toMatchObject({ version: 2, exported: AT })
+    expect(readWorkspaceFile(text)).toEqual({ name: 'W', entries: [...LOG, left] })
+    expect(replay([...LOG, left])).toEqual(replay(LOG))
+    // Without it, or with one from before everything was deleted, it is the file it always was.
+    expect(JSON.parse(writeWorkspaceFile('W', [left, { type: 'cleared' }, ...LOG], AT))).toMatchObject({ version: 1 })
+    // One that names nothing is none.
+    expect(JSON.parse(writeWorkspaceFile('W', [{ id: 'l', type: 'leftOut' }], AT))).toMatchObject({ version: 1, entries: [] })
   })
 
   it('gives a workspace without a name one, and cuts an endless one', () => {
@@ -77,6 +90,7 @@ describe('a workspace as a file', () => {
       fc.record({ id: fc.uuid(), type: fc.constant('change' as const), at: fc.constant(AT), event: fc.string().map((name) => add(name)) }),
       fc.record({ id: fc.uuid(), type: fc.constant('wentTo' as const), position: fc.nat(50) }),
       fc.record({ id: fc.uuid(), type: fc.constant('restored' as const), position: fc.nat(50) }),
+      fc.record({ id: fc.uuid(), type: fc.constant('leftOut' as const), entry: fc.uuid() }),
     )
     fc.assert(
       fc.property(fc.string(), fc.array(entry, { maxLength: 30 }), (name, entries) => {

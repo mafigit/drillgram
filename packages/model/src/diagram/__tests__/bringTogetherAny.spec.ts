@@ -5,8 +5,10 @@ import { MAX_LOG, record } from '../history'
 import type { History } from '../history'
 import { replay } from '../log'
 import type { LogEntry } from '../log'
+import { readLogFile, writeLogFile } from '../logFile'
 import { ANYTHING, AN_HOUR, Side, streamOf, twoSides, work } from '../testing/twoSides'
 import type { Random } from '../testing/twoSides'
+import { ROOT_VIEW_ID } from '../workspace'
 import type { Workspace } from '../workspace'
 
 // What holds for any two logs of one workspace that went apart (../bringTogether.ts), on two sides
@@ -24,28 +26,45 @@ function each(seeds: number, check: (random: Random, seed: number) => void) {
 }
 const shown = (history: History): Workspace => history.states[history.cursor]!
 const idsOf = (entries: readonly LogEntry[]) => entries.map((e) => e.id)
+/** The ids of what a log says was left out. */
+const leftIn = (entries: readonly LogEntry[]) => entries.flatMap((e) => (e.type === 'leftOut' ? [e.entry] : []))
+/** The ids of a log's entries, but for those that say so. */
+const workIn = (entries: readonly LogEntry[]) => entries.flatMap((e) => (e.type === 'leftOut' ? [] : [e.id]))
 const drawn = (random: Random, seed: number) =>
   twoSides(random, { start: Math.floor(random() * 12), first: 1 + Math.floor(random() * 6), second: 1 + Math.floor(random() * 6), habits: seed % 2 ? AN_HOUR : ANYTHING })
 
 describe('two logs that went apart', { timeout: 60_000 }, () => {
-  it('come together with every entry of both, or it is said which does not fit', () => {
-    const counts = { fit: 0, not: 0 }
-    each(3000, (random, seed) => {
+  it('come together with every entry of both, or it is said which was left out and why', () => {
+    const counts = { whole: 0, left: 0, needing: 0, gone: 0 }
+    each(4000, (random, seed) => {
       const { shared, first, second } = drawn(random, seed)
       const [before, beforeToo] = [structuredClone(first.entries), structuredClone(second.entries)]
       const answer = bringTogether(first.entries, second.entries)
       expect([first.entries, second.entries]).toEqual([before, beforeToo])
       if (!answer.fits) {
-        counts.not++
-        // Two that do not start alike have no entry to blame.
-        if (shared.entries.length > 0) expect(idsOf(second.entries)).toContain(answer.misfit.entry)
+        // Two that do not start alike are not one workspace's: nothing else keeps these apart.
+        expect([answer.misfit.reason, shared.entries.length]).toEqual(['noSharedStart', 0])
         return
       }
-      counts.fit++
       expect(answer.entries.slice(0, first.entries.length)).toEqual(first.entries)
-      expect(idsOf(answer.entries)).toEqual([...idsOf(first.entries), ...idsOf(second.entries.slice(shared.entries.length))])
+      const left = answer.leftOut.map((one) => one.entry)
+      counts[left.length > 0 ? 'left' : 'whole']++
+      expect(answer.write.second || left.length === 0).toBe(true)
+      expect(leftIn(answer.entries)).toEqual(left)
+      // In the second's order, each there or said to be left out where it stood.
+      expect(answer.entries.slice(first.entries.length).map((e) => (e.type === 'leftOut' ? e.entry : e.id))).toEqual(idsOf(second.entries.slice(shared.entries.length)))
+      for (const one of answer.leftOut) {
+        if (one.needs !== undefined) {
+          counts.needing++
+          expect(left.slice(0, left.indexOf(one.entry))).toContain(one.needs)
+        }
+        if (one.noEffect) counts.gone++
+      }
     })
-    if (only === undefined) expect(Math.min(counts.fit, counts.not)).toBeGreaterThan(200)
+    if (only === undefined) {
+      expect(Math.min(counts.whole, counts.left)).toBeGreaterThan(200)
+      expect(Math.min(counts.needing, counts.gone)).toBeGreaterThan(5)
+    }
   })
 
   it('come to a log no change of which is refused, but one both made', () => {
@@ -60,7 +79,7 @@ describe('two logs that went apart', { timeout: 60_000 }, () => {
       }
       // Every box and line the second has beside what both had is there, but what the first deleted.
       const had = new Set(shown(shared.history).model.objects.map((o) => o.id))
-      const made = shown(second.history).model.objects.filter((o) => !had.has(o.id)).map((o) => o.name)
+      const made = answer.leftOut.length > 0 ? [] : shown(second.history).model.objects.filter((o) => !had.has(o.id)).map((o) => o.name)
       const names = shown(history).model.objects.map((o) => o.name)
       for (const name of made) expect(names).toContain(name)
       // And everything the first has, but what the second deleted of what both had; where it deleted, an id may be another thing's by now.
@@ -80,7 +99,7 @@ describe('two logs that went apart', { timeout: 60_000 }, () => {
     each(2000, (random, seed) => {
       const { shared, first, second } = seed % 2 ? drawn(random, seed) : twoSides(random, { habits: naming })
       const answer = bringTogether(first.entries, second.entries)
-      if (!answer.fits) return
+      if (!answer.fits || answer.leftOut.length > 0) return
       const [was, one, other, now] = [shared.history, first.history, second.history, replay(answer.entries)].map(shown) as [Workspace, Workspace, Workspace, Workspace]
       const named = (ws: Workspace, id: string) => ws.model.objects.find((o) => o.id === id)
       for (const before of was.model.objects) {
@@ -118,7 +137,7 @@ describe('two logs that went apart', { timeout: 60_000 }, () => {
         expect(place).not.toEqual(wanted)
       }
       // Of moves alone, each card moved last by the second is where it says, or it is told.
-      if (seed % 2) return
+      if (seed % 2 || answer.leftOut.length > 0) return
       const [was, own] = [shown(shared.history), shown(second.history)]
       for (const view of was.views) {
         const [mine, there] = [own, now].map((ws) => ws.views.find((v) => v.id === view.id))
@@ -139,8 +158,8 @@ describe('two logs that went apart', { timeout: 60_000 }, () => {
       const answer = bringTogether(first.entries, second.entries)
       if (!answer.fits) return
       const again = (one: readonly LogEntry[]) => {
-        const { fits, entries, write } = bringTogether(answer.entries, one) as Together
-        expect({ fits, entries, write: write?.first }).toEqual({ fits: true, entries: answer.entries, write: false })
+        const { fits, entries, write, leftOut } = bringTogether(answer.entries, one) as Together
+        expect({ fits, entries, write: write?.first, leftOut }).toEqual({ fits: true, entries: answer.entries, write: false, leftOut: [] })
       }
       again(first.entries)
       again(second.entries)
@@ -150,88 +169,107 @@ describe('two logs that went apart', { timeout: 60_000 }, () => {
 })
 
 describe('any number of parties and one file', { timeout: 60_000 }, () => {
-  /** One turn of a party: what it writes to the file, and whether it did; it leaves where it does not fit. */
   interface Party {
     side: Side
-    /** A server's own log only grows; a device takes the file's. */
+    /** A server's own log only grows, and the file becomes it; a device takes the file's. One server a file at most. */
     server: boolean
-    left?: boolean
   }
-  function turn(file: LogEntry[], party: Party): { file: LogEntry[]; wrote: boolean } {
-    const joined = bringTogether(file, party.side.entries)
-    if (!joined.fits) {
-      party.left = true
-      return { file, wrote: false }
-    }
-    if (party.server) {
-      const own = bringTogether(party.side.entries, file)
-      if (!own.fits) {
-        party.left = true
-        return { file, wrote: false }
-      }
-      party.side.take(own.entries)
-    } else party.side.take(joined.entries)
-    return { file: joined.entries, wrote: joined.write.first }
+  /** One turn of a party: what it writes to the file, and whether it did. */
+  function turn(file: LogEntry[], { side, server }: Party): { file: LogEntry[]; wrote: boolean; left: string[] } {
+    const joined = server ? bringTogether(side.entries, file) : bringTogether(file, side.entries)
+    if (!joined.fits) throw new Error(joined.misfit.reason)
+    side.take(joined.entries)
+    return { file: joined.entries, wrote: server ? joined.write.second : joined.write.first, left: joined.leftOut.map((one) => one.entry) }
   }
 
-  it('stop writing: each writes once at most, in the first round, and from the third on nothing changes', () => {
-    let stayed = 0
-    each(500, (random, seed) => {
-      const habits = { ...AN_HOUR, deleteBox: 0.5, edit: 2 }
-      const start = work(new Side('s'), random, 6, habits)
+  it('stop writing: each writes once at most, in the first round, all come to the same bytes, and nothing comes back', () => {
+    const counts = { left: 0, takenBack: 0 }
+    each(1500, (random, seed) => {
+      const habits = { ...AN_HOUR, deleteBox: 4, edit: 12 }
+      const start = work(new Side('s').do({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Shop' }), random, 6, habits)
       let file: LogEntry[] = [...start.entries]
-      const parties: Party[] = Array.from({ length: 2 + (seed % 4) }, (_, i) => ({ side: work(new Side('abcde'[i]!, start.entries), random, 1 + Math.floor(random() * 3), habits), server: random() < 0.5 }))
-      const logs = () => JSON.stringify([file, parties.map((p) => [p.left, p.side.entries])])
-      let before = ''
+      const parties: Party[] = Array.from({ length: 2 + (seed % 4) }, (_, i) => ({ side: work(new Side('abcde'[i]!, start.entries), random, 2 + Math.floor(random() * 4), habits), server: false }))
+      if (seed % 3 > 0) parties[Math.floor(random() * parties.length)]!.server = true
+      const work0 = new Set([start, ...parties.map((p) => p.side)].flatMap((side) => idsOf(side.entries)))
+      const left = new Set<string>()
+      const bytes = () => [file, ...parties.map((p) => p.side.entries)].map((entries) => writeLogFile('W', entries))
       for (let round = 1; round <= 4; round++) {
-        before = logs()
+        const before = bytes()
         for (const party of parties) {
-          if (party.left) continue
           const done = turn(file, party)
           file = done.file
-          if (round > 1) expect(done.wrote).toBe(false)
+          for (const entry of done.left) {
+            // What was left out once is told once.
+            expect(left.has(entry)).toBe(false)
+            left.add(entry)
+          }
+          if (round > 1) expect([done.wrote, done.left]).toEqual([false, []])
         }
-        if (round > 2) expect(logs()).toBe(before)
+        if (round > 2) expect(bytes()).toEqual(before)
       }
-      // Every device is where the file is; a server holds the same entries in its own order.
-      for (const { side, server, left } of parties) {
-        if (left) continue
-        stayed++
-        if (server) expect(new Set(idsOf(side.entries))).toEqual(new Set(idsOf(file)))
-        else expect(side.entries).toEqual(file)
+      counts.left += left.size
+      // One log for all, byte for byte, which has everything that anybody did, or says that it was left out.
+      expect(new Set(bytes()).size).toBe(1)
+      expect(new Set(leftIn(file))).toEqual(left)
+      expect(new Set([...workIn(file), ...left])).toEqual(work0)
+      expect(workIn(file).filter((id) => left.has(id!))).toEqual([])
+      // Nor does it come back where a party still has its old log, and what was in the way is taken back.
+      const undone = new Side('u', file).undo(3).entries
+      for (const { side } of parties) {
+        const old = new Side('o', [...start.entries, ...side.entries.filter((e) => work0.has(e.id) && !start.entries.includes(e))])
+        const late = bringTogether(undone, old.entries)
+        if (!late.fits) continue
+        counts.takenBack++
+        for (const id of workIn(late.entries)) expect(left.has(id!)).toBe(false)
       }
     })
-    if (only === undefined) expect(stayed).toBeGreaterThan(400)
+    if (only === undefined) expect(Math.min(counts.left, counts.takenBack)).toBeGreaterThan(300)
   })
 
-  it('go on working while they sync: the file ends with what every one of them did', () => {
+  it('come to the same bytes from the same two logs, whoever starts the sync and however often, and however a store writes them down', () => {
+    each(1000, (random, seed) => {
+      const { first: server, second: device } = drawn(random, seed)
+      const stored = (entries: readonly LogEntry[]) => entries.map((entry) => Object.fromEntries(Object.entries({ ...entry, who: 'Ann' }).reverse()) as unknown as LogEntry)
+      const one = bringTogether(server.entries, device.entries)
+      if (!one.fits) return
+      const bytes = writeLogFile('W', one.entries)
+      // Started from the file that changed, or from the server that did; read from a database, or from the file.
+      for (const [a, b] of [[stored(server.entries), device.entries], [server.entries, stored(device.entries)], [readLogFile(writeLogFile('W', server.entries)).entries, readLogFile(writeLogFile('W', device.entries)).entries]] as const) {
+        const other = bringTogether(a, b) as Together
+        expect(writeLogFile('W', other.entries)).toBe(bytes)
+        expect(other.leftOut).toEqual(one.leftOut)
+      }
+      // The device takes it first or the server does, and once more: nothing moves.
+      for (const [a, b] of [[one.entries, device.entries], [one.entries, server.entries], [server.entries, one.entries], [one.entries, one.entries]] as const) {
+        expect(writeLogFile('W', (bringTogether(a, b) as Together).entries)).toBe(bytes)
+      }
+    })
+  })
+
+  it('go on working while they sync: the file ends with what every one of them did, or says what was left out', () => {
     let entries = 0
     each(300, (random) => {
       const habits = { add: 4, connect: 3, label: 3, rename: 2, move: 2, addInside: 1, comment: 1, undo: 0.3 }
-      const start = work(new Side('s'), random, 5, habits)
+      const start = work(new Side('s').do({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name: 'Shop' }), random, 5, habits)
       let file: LogEntry[] = [...start.entries]
-      const devices = ['a', 'b', 'c'].map((name) => ({ side: work(new Side(name, start.entries), random, 2, habits), left: false }))
+      const devices = ['a', 'b', 'c'].map((name) => ({ side: work(new Side(name, start.entries), random, 2, habits) }))
+      const did = new Set<string | undefined>()
       for (let round = 0; round < 6; round++) {
         for (const device of devices) {
-          if (device.left) continue
           const answer = bringTogether(file, device.side.entries)
-          if (!answer.fits) {
-            device.left = true
-            continue
-          }
+          if (!answer.fits) throw new Error(answer.misfit.reason)
+          for (const id of idsOf(device.side.entries)) did.add(id)
           file = answer.entries
           // While the sync ran somebody worked on: then the device keeps its own log for this time.
           if (round < 5 && random() < 0.5) work(device.side, random, 1, habits)
           else device.side.take(file)
         }
       }
-      for (const { side, left } of devices) {
-        if (left) continue
-        for (const id of idsOf(side.entries)) expect(idsOf(file)).toContain(id)
-        entries += side.entries.length
-      }
+      const there = new Set([...idsOf(file), ...leftIn(file)])
+      for (const id of did) expect(there.has(id!)).toBe(true)
+      entries += file.length
     })
-    if (only === undefined) expect(entries).toBeGreaterThan(5000)
+    if (only === undefined) expect(entries).toBeGreaterThan(3000)
   })
 })
 
@@ -252,7 +290,8 @@ describe('logs longer than what is kept', () => {
       const answer = bringTogether(first.entries, second.entries)
       if (!answer.fits) return
       over.fit++
-      expect(idsOf(answer.entries).slice(first.entries.length)).toEqual(idsOf(second.entries.slice(long.entries.length)))
+      expect(answer.entries.slice(first.entries.length).map((e) => (e.type === 'leftOut' ? e.entry : e.id))).toEqual(idsOf(second.entries.slice(long.entries.length)))
+      if (answer.leftOut.length > 0) return
       const [ws, own] = [shown(replay(answer.entries)), shown(second.history)]
       // What the second named last is named so.
       for (const { id, name } of own.model.objects) {

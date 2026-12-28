@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { bringTogether } from '../bringTogether'
-import { readLogFile, writeLogFile } from '../logFile'
+import { readFolderFile, readLogFile, writeFolderFile, writeLogFile } from '../logFile'
 import type { LogEntry } from '../log'
 import { AN_HOUR, AT, Side, streamOf, twoSides, work } from '../testing/twoSides'
 import { ROOT_VIEW_ID } from '../workspace'
@@ -12,7 +12,9 @@ import { WorkspaceFileError, readWorkspaceFile, writeWorkspaceFile } from '../wo
 const change = (id: string, name: string): LogEntry => ({ id, type: 'change', at: AT, event: { type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'box', name } })
 const LOG: LogEntry[] = [{ type: 'cleared' }, change('a', 'Shop'), change('b', 'Bank'), { id: 'c', type: 'wentTo', position: 1 }]
 /** Entries this version does not know: of a kind to come, with a field to come, and none it could play. */
-const LATER = [{ id: 'l', type: 'leftOut', entries: ['x', 'y'] }, { id: 'p', type: 'pinned', deep: [{ b: 1, a: null }] }, { ...change('q', 'Mail'), later: true }, { id: 'w', type: 'wentTo', position: -1 }, {}] as unknown as LogEntry[]
+const LATER = [{ id: 'l', type: 'setAside', entries: ['x', 'y'] }, { id: 'p', type: 'pinned', deep: [{ b: 1, a: null }] }, { ...change('q', 'Mail'), later: true }, { id: 'w', type: 'wentTo', position: -1 }, {}] as unknown as LogEntry[]
+/** What says that an entry was left out where logs were brought together. */
+const LEFT: LogEntry = { id: 'left x', type: 'leftOut', entry: 'x' }
 const file = (more: object) => JSON.stringify({ format: 'drillgram-workspace', version: 2, name: 'W', entries: [], ...more })
 
 /** The same value with the fields of every object the other way round, as a database may give them back. */
@@ -69,9 +71,23 @@ describe('a log as a file', () => {
     expect(after[before.length - 3]).toBe(`${before.at(-3)},`)
   })
 
-  it('is refused in words by an app that reads files of version 1 alone', () => {
-    expect(() => readWorkspaceFile(writeLogFile('W', LOG))).toThrow(WorkspaceFileError)
-    expect(() => readWorkspaceFile(writeLogFile('W', LOG))).toThrow(/saved by a newer version of Drillgram/)
+  it('opens as a file somebody exported does: what makes the workspace of today', () => {
+    // An app from before version 2 refuses it in words, as this one refuses version 3.
+    expect(readWorkspaceFile(writeLogFile('W', [change('old', 'Old'), ...LOG, LEFT, ...LATER]))).toEqual({ name: 'W', entries: [...LOG.slice(1), LEFT, { ...change('q', 'Mail'), later: true }] })
+  })
+
+  it('is kept whole in a folder, where an exported one stays one until something is left out', () => {
+    const entries = [change('old', 'Old'), ...LOG, LEFT, ...LATER]
+    const whole = readFolderFile(writeLogFile('W', entries))
+    expect(whole).toEqual({ name: 'W', entries, whole: true })
+    expect(writeFolderFile('W', [...entries, change('n', 'New')], { whole: true, at: AT })).toBe(writeLogFile('W', [...entries, change('n', 'New')]))
+    // It stays so with nothing in it.
+    expect(readFolderFile(writeFolderFile('W', [], { whole: true, at: AT }))).toMatchObject({ whole: true })
+    const exported = writeWorkspaceFile('W', LOG, AT)
+    expect(readFolderFile(exported)).toEqual({ name: 'W', entries: LOG.slice(1), whole: false })
+    expect(writeFolderFile('W', LOG, { whole: false, at: AT })).toBe(exported)
+    expect(readFolderFile(writeFolderFile('W', [...LOG.slice(1), LEFT], { whole: false, at: AT }))).toEqual({ name: 'W', entries: [...LOG.slice(1), LEFT], whole: true })
+    for (const text of ['{', file({ version: 3 }), file({ later: 1 }), file({ entries: [null] })]) expect(() => readFolderFile(text), text).toThrow(WorkspaceFileError)
   })
 
   it('may be a file somebody exported, its log whole', () => {

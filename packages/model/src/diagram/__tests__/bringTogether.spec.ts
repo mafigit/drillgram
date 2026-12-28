@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bringTogether } from '../bringTogether'
-import type { Apart, Together } from '../bringTogether'
+import type { LeftOut, Together } from '../bringTogether'
 import type { WorkspaceEvent } from '../events'
 import { MAX_LOG } from '../history'
 import { replay } from '../log'
@@ -38,19 +38,23 @@ function brought(first: Work, second: Work, start?: Work): Together & { ws: Retu
   const ws = history.states[history.cursor]!
   return { ...answer, ws, names: ws.model.objects.map((o) => o.name) }
 }
-function apart(first: Work, second: Work, start?: Work): Apart['misfit'] {
-  const two = sides(first, second, start)
-  const answer = bringTogether(two.first.entries, two.second.entries)
-  if (answer.fits) throw new Error('fits')
-  return answer.misfit
+/** The first of what was left out; `apart` has no other test than those that call `bringTogether` themselves. */
+function left(first: Work, second: Work, start?: Work): LeftOut {
+  const { leftOut, entries } = brought(first, second, start)
+  if (leftOut.length === 0) throw new Error('nothing was left out')
+  for (const { entry } of leftOut) {
+    expect(entries.map((e) => e.id)).not.toContain(entry)
+    expect(entries).toContainEqual({ id: `left ${entry}`, type: 'leftOut', entry })
+  }
+  return leftOut[0]!
 }
 const nothing: Work = () => undefined
 
 describe('what the two have', () => {
   it('is the log of the one that went on, where the other did not', () => {
     const { first, second } = sides(nothing, (g) => g.do(add('Store')))
-    expect(bringTogether(first.entries, second.entries)).toEqual({ fits: true, entries: second.entries, write: { first: true, second: false }, overwritten: [], landed: [], redoGone: [] })
-    expect(bringTogether(second.entries, first.entries)).toEqual({ fits: true, entries: second.entries, write: { first: false, second: true }, overwritten: [], landed: [], redoGone: [] })
+    expect(bringTogether(first.entries, second.entries)).toEqual({ fits: true, entries: second.entries, write: { first: true, second: false }, leftOut: [], overwritten: [], landed: [], redoGone: [] })
+    expect(bringTogether(second.entries, first.entries)).toEqual({ fits: true, entries: second.entries, write: { first: false, second: true }, leftOut: [], overwritten: [], landed: [], redoGone: [] })
   })
 
   it('is nothing to write, where both are the same', () => {
@@ -62,7 +66,7 @@ describe('what the two have', () => {
   it('keeps the first log as it is, and what only the second has after it, in its order', () => {
     const { first, second } = sides((f) => f.do(add('Store'), move('Shop', 2000)), (g) => g.do(rename('Mail', 'Post'), add('Queue')))
     const answer = bringTogether(first.entries, second.entries)
-    expect(answer).toMatchObject({ fits: true, write: { first: true, second: true }, overwritten: [], landed: [], redoGone: [] })
+    expect(answer).toMatchObject({ fits: true, write: { first: true, second: true }, leftOut: [], overwritten: [], landed: [], redoGone: [] })
     expect((answer as Together).entries.map((e) => e.id)).toEqual(['s1', 's2', 's3', 's4', 'f1', 'f2', 'g1', 'g2'])
     expect((answer as Together).entries.slice(0, 6)).toEqual(first.entries)
   })
@@ -85,7 +89,7 @@ describe('what the two have', () => {
     const apartFirst = sides((f) => f.do(rename('Shop', 'Store')), (g) => g.do(rename('Bank', 'Safe')))
     const swapped = (log: LogEntry[]) => [...log.slice(0, 4), log[5]!, log[4]!]
     const log = (bringTogether(apartFirst.first.entries, apartFirst.second.entries) as Together).entries
-    expect(bringTogether(log, swapped(log))).toEqual({ fits: true, entries: log, write: { first: false, second: false }, same: true, overwritten: [], landed: [], redoGone: [] })
+    expect(bringTogether(log, swapped(log))).toEqual({ fits: true, entries: log, write: { first: false, second: false }, same: true, leftOut: [], overwritten: [], landed: [], redoGone: [] })
     const both = sides((f) => f.do(rename('Shop', 'Store')), (g) => g.do(rename('Shop', 'Kiosk')))
     const one = (bringTogether(both.first.entries, both.second.entries) as Together).entries
     expect(bringTogether(one, swapped(one))).toMatchObject({ fits: true, entries: one, write: { first: false, second: false }, same: false })
@@ -172,37 +176,37 @@ describe('what fits', () => {
 
 describe('what does not fit', () => {
   it('is a form that writes the old value over what the first changed', () => {
-    expect(apart((f) => f.do(rename('Shop', 'Store')), (g) => g.do(edit('Shop', 'Shop', { description: 'Sells' })))).toEqual({
+    expect(left((f) => f.do(rename('Shop', 'Store')), (g) => g.do(edit('Shop', 'Shop', { description: 'Sells' })))).toEqual({
       reason: 'writesBack', entry: 'g1', change: 'objectEdited', thing: { kind: 'object', id: 'Shop', name: 'Store' }, field: 'name', first: 'Store', second: 'Shop',
     })
   })
 
   it('is a change of what the first deleted', () => {
-    expect(apart((f) => f.do(remove('Shop')), (g) => g.do(rename('Shop', 'Store')))).toMatchObject({ reason: 'deleted', entry: 'g1', change: 'objectRenamed', thing: { kind: 'object', id: 'Shop', name: 'Store' } })
-    expect(apart((f) => f.do(remove('Shop')), (g) => g.do(connect('Mail', 'Shop')))).toMatchObject({ reason: 'deleted', entry: 'g1' })
+    expect(left((f) => f.do(remove('Shop')), (g) => g.do(rename('Shop', 'Store')))).toMatchObject({ reason: 'deleted', entry: 'g1', change: 'objectRenamed', thing: { kind: 'object', id: 'Shop', name: 'Store' } })
+    expect(left((f) => f.do(remove('Shop')), (g) => g.do(connect('Mail', 'Shop')))).toMatchObject({ reason: 'deleted', entry: 'g1' })
   })
 
   it('is a change of what the first deleted, where another thing has its id now', () => {
-    expect(apart((f) => f.do(remove('Shop'), add('Shop')), (g) => g.do(rename('Shop', 'Store')))).toMatchObject({ reason: 'deleted', entry: 'g1' })
+    expect(left((f) => f.do(remove('Shop'), add('Shop')), (g) => g.do(rename('Shop', 'Store')))).toMatchObject({ reason: 'deleted', entry: 'g1' })
   })
 
   it("is a deletion that takes the first's work along", () => {
-    expect(apart((f) => f.do(connect('Mail', 'Shop', 'Sends')), (g) => g.do(remove('Shop')))).toMatchObject({ reason: 'takesAlong', entry: 'g1', change: 'objectsRemoved', thing: { kind: 'connection', from: 'Mail', to: 'Shop', name: 'Sends' } })
-    expect(apart((f) => f.do(rename('Shop', 'Store')), (g) => g.do(remove('Shop')))).toMatchObject({ reason: 'takesAlong', entry: 'g1', thing: { kind: 'object', id: 'Shop', name: 'Store' } })
+    expect(left((f) => f.do(connect('Mail', 'Shop', 'Sends')), (g) => g.do(remove('Shop')))).toMatchObject({ reason: 'takesAlong', entry: 'g1', change: 'objectsRemoved', thing: { kind: 'connection', from: 'Mail', to: 'Shop', name: 'Sends' } })
+    expect(left((f) => f.do(rename('Shop', 'Store')), (g) => g.do(remove('Shop')))).toMatchObject({ reason: 'takesAlong', entry: 'g1', thing: { kind: 'object', id: 'Shop', name: 'Store' } })
   })
 
   it("is a deletion of what the second wrote over the first's work before", () => {
-    expect(apart((f) => f.do(rename('Shop', 'Store')), (g) => g.do(rename('Shop', 'Kiosk'), remove('Shop')))).toMatchObject({ reason: 'takesAlong', entry: 'g2' })
+    expect(left((f) => f.do(rename('Shop', 'Store')), (g) => g.do(rename('Shop', 'Kiosk'), remove('Shop')))).toMatchObject({ reason: 'takesAlong', entry: 'g2' })
   })
 
   it("is a whole workspace loaded over the first's work, on either side", () => {
     const kept = new Side('k').do(add('Kiosk')).ws
     const checkpoint: WorkspaceEvent = { type: 'checkpointLoaded', tutorial: 'c4', module: 1, workspace: kept }
-    expect(apart((f) => f.do(add('Store')), (g) => g.do(checkpoint))).toMatchObject({ reason: 'takesAlong', entry: 'g1', change: 'checkpointLoaded', thing: { kind: 'object', name: 'Store' } })
-    expect(apart((f) => f.do(checkpoint), (g) => g.do(rename('Shop', 'Store')))).toMatchObject({ reason: 'deleted' })
+    expect(left((f) => f.do(add('Store')), (g) => g.do(checkpoint))).toMatchObject({ reason: 'takesAlong', entry: 'g1', change: 'checkpointLoaded', thing: { kind: 'object', name: 'Store' } })
+    expect(left((f) => f.do(checkpoint), (g) => g.do(rename('Shop', 'Store')))).toMatchObject({ reason: 'deleted' })
     // An example and a workspace of before are brought into an empty one alone: with the first's work in it, they would not come at all.
     for (const event of [{ type: 'exampleLoaded' }, { type: 'workspaceBrought', workspace: kept }] as WorkspaceEvent[]) {
-      expect(apart((f) => f.do(add('Store')), (g) => g.do(event), (s) => s.do(add('Shop'), remove('Shop')))).toMatchObject({ reason: 'otherEffect', entry: 'g1', change: event.type })
+      expect(left((f) => f.do(add('Store')), (g) => g.do(event), (s) => s.do(add('Shop'), remove('Shop')))).toMatchObject({ reason: 'otherEffect', entry: 'g1', change: event.type })
     }
   })
 
@@ -225,6 +229,85 @@ describe('what does not fit', () => {
     expect(bringTogether(first.entries, [...second.entries, broken])).toMatchObject({ fits: false, misfit: { reason: 'unreadable', entry: 'odd', change: 'objectsMoved' } })
     const kind = { id: 'later', type: 'fromLater' } as unknown as LogEntry
     expect(bringTogether(first.entries, [...second.entries, kind])).toMatchObject({ fits: false, misfit: { reason: 'unreadable', entry: 'later' } })
+  })
+})
+
+describe('what is left out', () => {
+  const ids = (entries: readonly LogEntry[]) => entries.map((e) => e.id)
+  /** The second renames what the first deleted, says more of it, and does something of its own. */
+  const both = () => sides((f) => f.do(remove('Shop')), (g) => g.do(rename('Shop', 'Store'), add('Queue'), connect('Shop', 'Queue'), rename('Bank', 'Safe')))
+
+  it('is what does not fit, and what needs it; all else comes in', () => {
+    const { first, second } = both()
+    const answer = bringTogether(first.entries, second.entries) as Together
+    expect(ids(answer.entries)).toEqual(['s1', 's2', 's3', 's4', 'f1', 'left g1', 'g2', 'left g3', 'g4'])
+    expect(answer.leftOut).toMatchObject([{ entry: 'g1', reason: 'deleted', change: 'objectRenamed' }, { entry: 'g3', reason: 'deleted', change: 'connected' }])
+    expect(answer.write).toEqual({ first: true, second: true })
+    expect(replay(answer.entries).states.at(-1)!.model.objects.map((o) => o.name)).toEqual(['Safe', 'Mail', 'Queue'])
+  })
+
+  it('says which entry it needs, where that was left out too', () => {
+    // The first deleted the box the second puts another in, and that one is renamed.
+    const { leftOut } = brought((f) => f.do(remove('Shop')), (g) => g.do(add('Till', 'inside-Shop'), rename('Till', 'Desk')))
+    expect(leftOut).toMatchObject([{ entry: 'g1' }, { entry: 'g2', reason: 'deleted', needs: 'g1' }])
+    expect(leftOut[0]).not.toHaveProperty('needs')
+  })
+
+  it('is nobody\'s loss, where the second had undone it itself', () => {
+    const { leftOut } = brought((f) => f.do(remove('Shop')), (g) => g.do(rename('Shop', 'Store')).undo().do(add('Queue')))
+    expect(leftOut).toMatchObject([{ entry: 'g1', noEffect: true }])
+    expect(left((f) => f.do(remove('Shop')), (g) => g.do(rename('Shop', 'Store')))).not.toHaveProperty('noEffect')
+  })
+
+  it('does not come back: not from the side that made it, nor after the first took back what was in its way', () => {
+    const { first, second } = both()
+    const file = (bringTogether(first.entries, second.entries) as Together).entries
+    // The second has not taken the file yet, and works on.
+    second.do(rename('Mail', 'Post'))
+    const again = bringTogether(file, second.entries) as Together
+    expect(ids(again.entries)).toEqual([...ids(file), 'g5'])
+    expect(again.leftOut).toEqual([])
+    // The deletion is undone: the box is there again, and the change would fit now.
+    const undone = [...file, { id: 'u', type: 'wentTo', position: 4 } as LogEntry]
+    const late = bringTogether(undone, second.entries) as Together
+    expect(ids(late.entries)).toEqual([...ids(undone), 'g5'])
+    expect(late.write).toEqual({ first: true, second: true })
+  })
+
+  it('does not come back from a third that had it in its log, whose own work stays', () => {
+    const { first, second } = both()
+    const third = new Side('h', second.entries).do(rename('Mail', 'Post'), rename('Shop', 'Kiosk'))
+    const file = (bringTogether(first.entries, second.entries) as Together).entries
+    const answer = bringTogether(file, third.entries) as Together
+    expect(ids(answer.entries)).toEqual([...ids(file), 'h1', 'left h2'])
+    // What was told before is not told again.
+    expect(answer.leftOut).toMatchObject([{ entry: 'h2', reason: 'deleted' }])
+  })
+
+  it('does not come back where the other log alone went on, and is written away there', () => {
+    const { first, second } = both()
+    const file = (bringTogether(first.entries, second.entries) as Together).entries
+    const old = [...file, { ...second.entries.find((e) => e.id === 'g1')! }]
+    expect(bringTogether(file, old)).toMatchObject({ fits: true, entries: file, write: { first: false, second: true }, leftOut: [] })
+  })
+
+  it('is written the same by whoever writes it, and once', () => {
+    const { first, second } = both()
+    const one = (bringTogether(first.entries, second.entries) as Together).entries
+    const [a, b] = [[...one, { id: 'a', type: 'wentTo', position: 0 }], [...one, { id: 'b', type: 'wentTo', position: 0 }]] as LogEntry[][]
+    expect(ids((bringTogether(a!, b!) as Together).entries).filter((id) => id?.startsWith('left'))).toEqual(['left g1', 'left g3'])
+    expect(bringTogether(one, structuredClone(one))).toMatchObject({ same: true, leftOut: [] })
+    // One that says two things is no mark of the same.
+    const forged = [...one, { id: 'c', type: 'wentTo', position: 0 }].map((e) => (e.id === 'left g1' ? { ...e, entry: 'g2' } : e)) as LogEntry[]
+    expect(bringTogether([...one.slice(0, -1), { id: 'd', type: 'wentTo', position: 0 }], forged)).toMatchObject({ fits: false, misfit: { reason: 'otherContent' } })
+    // Nor is one that names nothing.
+    expect(bringTogether(first.entries, [...second.entries, { id: 'x', type: 'leftOut' } as unknown as LogEntry])).toMatchObject({ fits: false, misfit: { reason: 'unreadable', entry: 'x' } })
+  })
+
+  it('is no reason for two workspaces, but an entry without an id cannot be named', () => {
+    const { first, second } = both()
+    const nameless = second.entries.map((entry) => (entry.id === 'g1' ? (({ id: _, ...rest }) => rest)(entry as { id: string }) : entry)) as LogEntry[]
+    expect(bringTogether(first.entries, nameless)).toMatchObject({ fits: false, misfit: { reason: 'deleted' } })
   })
 })
 
@@ -357,12 +440,12 @@ describe('a place that is taken by now', () => {
     const off: Work = (f) => f.do({ type: 'cardsRemoved', view: 'view-1', objects: ['Shop'] })
     const moved: Work = (g) => g.do({ type: 'objectsMoved', view: 'view-1', moves: [{ object: 'Shop', to: { x: 2000, y: 0 } }] })
     const twice: Work = (s) => FAR(s) && s.do({ type: 'viewAdded', view: ROOT, name: 'Plan', copy: true })
-    expect(apart(off, moved, twice)).toMatchObject({ reason: 'otherEffect', entry: 'g1', thing: { id: 'Shop' } })
+    expect(left(off, moved, twice)).toMatchObject({ reason: 'otherEffect', entry: 'g1', thing: { id: 'Shop' } })
   })
 
   it('does not fit where there is no room anywhere near', () => {
     const wide: Work = (f) => f.do(put('Store', 20000), { type: 'cardResized', view: ROOT, object: 'Store', size: { width: 9000, height: 9000 } })
-    expect(apart(wide, (g) => g.do(move('Shop', 24000, 4000)), FAR)).toMatchObject({ reason: 'otherEffect', entry: 'g1', field: 'place', second: { x: 24000, y: 4000 } })
+    expect(left(wide, (g) => g.do(move('Shop', 24000, 4000)), FAR)).toMatchObject({ reason: 'otherEffect', entry: 'g1', field: 'place', second: { x: 24000, y: 4000 } })
   })
 })
 
@@ -374,9 +457,9 @@ describe('undo, redo and restore', () => {
   })
 
   it('do not reach back into what both had', () => {
-    expect(apart((f) => f.do(add('Store')), (g) => g.undo())).toEqual({ reason: 'undoesShared', entry: 'g1' })
-    expect(apart((f) => f.do(add('Store')), (g) => g.do(add('Queue')).undo(2).do(add('Cart')))).toMatchObject({ reason: 'undoesShared', entry: 'g2' })
-    expect(apart((f) => f.do(add('Store')), (g) => g.undo().restore())).toMatchObject({ reason: 'undoesShared' })
+    expect(left((f) => f.do(add('Store')), (g) => g.undo())).toEqual({ reason: 'undoesShared', entry: 'g1' })
+    expect(left((f) => f.do(add('Store')), (g) => g.do(add('Queue')).undo(2).do(add('Cart')))).toMatchObject({ reason: 'undoesShared', entry: 'g2' })
+    expect(left((f) => f.do(add('Store')), (g) => g.undo().restore())).toMatchObject({ reason: 'undoesShared' })
   })
 
   it('may go there and back, with nothing changed between', () => {
@@ -417,10 +500,10 @@ describe('comments', () => {
 
   it('do not fit where the card or the thread is gone', () => {
     const start: Work = (s) => s.do(...START).say(said('t', 'Shop'))
-    expect(apart((f) => f.do(remove('Shop')), (g) => g.say(said('u', 'Shop')))).toMatchObject({ reason: 'deleted', entry: 'g1' })
-    expect(apart((f) => f.do(remove('Shop'), add('Shop')), (g) => g.say(said('u', 'Shop')))).toMatchObject({ reason: 'deleted', entry: 'g1' })
-    expect(apart((f) => f.say({ type: 'deleted', thread: 't' }), (g) => g.say({ type: 'replied', thread: 't', comment: 'y', author: 'Bob', text: 'No.' }), start)).toMatchObject({ reason: 'deleted', thing: { kind: 'thread', id: 't' } })
-    expect(apart((f) => f.say({ type: 'replied', thread: 't', comment: 'y', author: 'Ann', text: 'No.' }), (g) => g.say({ type: 'deleted', thread: 't' }), start)).toMatchObject({ reason: 'takesAlong', entry: 'g1', thing: { kind: 'thread', id: 't' } })
+    expect(left((f) => f.do(remove('Shop')), (g) => g.say(said('u', 'Shop')))).toMatchObject({ reason: 'deleted', entry: 'g1' })
+    expect(left((f) => f.do(remove('Shop'), add('Shop')), (g) => g.say(said('u', 'Shop')))).toMatchObject({ reason: 'deleted', entry: 'g1' })
+    expect(left((f) => f.say({ type: 'deleted', thread: 't' }), (g) => g.say({ type: 'replied', thread: 't', comment: 'y', author: 'Bob', text: 'No.' }), start)).toMatchObject({ reason: 'deleted', thing: { kind: 'thread', id: 't' } })
+    expect(left((f) => f.say({ type: 'replied', thread: 't', comment: 'y', author: 'Ann', text: 'No.' }), (g) => g.say({ type: 'deleted', thread: 't' }), start)).toMatchObject({ reason: 'takesAlong', entry: 'g1', thing: { kind: 'thread', id: 't' } })
   })
 })
 
@@ -435,7 +518,7 @@ describe('starting over', () => {
 
   it('is taken, where the other is as it was synced last', () => {
     const fresh = over((o) => o.do(add('Kiosk')))
-    expect(bringTogether(fresh, shared.entries, shared.entries)).toEqual({ fits: true, entries: fresh, write: { first: false, second: true }, startedOver: 'first', overwritten: [], landed: [], redoGone: [] })
+    expect(bringTogether(fresh, shared.entries, shared.entries)).toEqual({ fits: true, entries: fresh, write: { first: false, second: true }, startedOver: 'first', leftOut: [], overwritten: [], landed: [], redoGone: [] })
     expect(bringTogether(shared.entries, fresh, shared.entries)).toMatchObject({ fits: true, entries: fresh, write: { first: true, second: false }, startedOver: 'second' })
   })
 
@@ -470,7 +553,7 @@ describe('more changes than a log keeps', () => {
   })
 
   it('does not fit where an undo leads out of what is left', () => {
-    const misfit = apart((f) => long(f.do(add('Store')), 10), (g) => long(g.do(add('Queue')), MAX_LOG - 4).undo(MAX_LOG), (s) => s.do(...START))
+    const misfit = left((f) => long(f.do(add('Store')), 10), (g) => long(g.do(add('Queue')), MAX_LOG - 4).undo(MAX_LOG), (s) => s.do(...START))
     expect(misfit).toMatchObject({ reason: 'undoesShared' })
   })
 })

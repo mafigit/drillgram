@@ -3,7 +3,8 @@ import XCTest
 /// "From other workspaces" (J99 as far as the iPad has it): under More's "Import" on the Overview,
 /// a sheet that lists the other workspaces of the app's folder, not the open one; those ticked and
 /// gathered come onto the Overview as one change, said in the history's words, and one undo takes
-/// them back. With no other workspace the sheet says so, and "New workspace" asks for one's name.
+/// them back. A source changed is brought again by "Update from sources", what changed as one
+/// change. With no other workspace the sheet says so, and "New workspace" asks for one's name.
 /// The teams' workspaces are planted in the folder before launch (`DRILLGRAM_FOLDER_FILES`).
 @MainActor final class GatherJourney: XCTestCase {
   let app = XCUIApplication.journey()
@@ -11,6 +12,7 @@ import XCTest
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
   func line(_ said: String) -> XCUIElement { app.descendants(matching: .any)["line: \(said)"] }
   var status: XCUIElement { app.staticTexts["change"] }
+  var nameField: XCUIElement { app.textFields["Name"] }
   var undo: XCUIElement { app.buttons.matching(identifier: "Undo").firstMatch }
 
   /// A team's workspace file: its boxes on the Overview, and the lines between them by the boxes' ids
@@ -90,6 +92,51 @@ import XCTest
     XCTAssertFalse(card("Fleet Registry").exists)
   }
 
+  /// J99 step 5: in "Payments team" a box renamed and one added; "Update from sources" brings both
+  /// as one change, the renamed box the same card with its line, said in the history's words.
+  func testAnUpdateFromSourcesBringsWhatChangedAsOneChange() throws {
+    let payments = try team("Payments team", [("person", "Customer"), ("softwareSystem", "Ride Platform")], [("Customer", "RidePlatform", "Uses")])
+    let core = try team("Core team", [("softwareSystem", "Fleet Registry")])
+    launch(planting: [payments, core])
+    new("Bike Share landscape")
+    gather()
+    let pay = app.switches["gather: Payments team"]
+    XCTAssertTrue(pay.waitForExistence(timeout: Journey.patience))
+    pay.switches.firstMatch.tap()
+    app.switches["gather: Core team"].switches.firstMatch.tap()
+    app.buttons["Gather"].tap()
+    XCTAssertTrue(card("Ride Platform").waitForExistence(timeout: Journey.patience), "gathered")
+    // The team changes its own workspace.
+    open("Payments team")
+    XCTAssertTrue(card("Ride Platform").waitForExistence(timeout: Journey.patience))
+    card("Ride Platform").tap()
+    XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
+    retype(nameField, "Bike Rentals")
+    XCTAssertTrue(card("Bike Rentals").waitForExistence(timeout: Journey.patience), "renamed")
+    app.buttons["Add"].tap()
+    app.buttons["add: Software System"].tap()
+    XCTAssertTrue(nameField.waitForValue(["Software System"]))
+    XCTAssertTrue(nameField.waitForKeys(), "the name takes the keys")
+    app.typeText("Docking Station\n")
+    XCTAssertTrue(card("Docking Station").waitForExistence(timeout: Journey.patience), "added")
+    open("Bike Share landscape")
+    XCTAssertTrue(card("Ride Platform").waitForExistence(timeout: Journey.patience), "as gathered before")
+    gather()
+    let update = app.buttons["Update from sources"]
+    XCTAssertTrue(update.waitForExistence(timeout: Journey.patience), "under Sources")
+    keep("sources")
+    update.tap()
+    XCTAssertTrue(card("Bike Rentals").waitForExistence(timeout: Journey.patience), "the rename came")
+    XCTAssertTrue(card("Docking Station").exists, "the new system came")
+    XCTAssertFalse(card("Ride Platform").exists)
+    XCTAssertTrue(line("Customer → Bike Rentals").exists, "the same box: its line kept")
+    XCTAssertEqual(status.label, "Updated from 2 workspaces: 1 added, 1 changed")
+    keep("updated")
+    undo.tap()
+    XCTAssertTrue(card("Ride Platform").waitForExistence(timeout: Journey.patience), "one undo takes the update back")
+    XCTAssertFalse(card("Docking Station").exists)
+  }
+
   func testWithNoOtherWorkspaceItSaysSoAndOffersANewOne() {
     launch()
     new("Bike Share landscape")
@@ -98,6 +145,23 @@ import XCTest
     XCTAssertTrue(text(says).waitForExistence(timeout: Journey.patience), "says so")
     app.buttons["New workspace"].tap()
     XCTAssertTrue(app.alerts["New workspace"].waitForExistence(timeout: Journey.patience), "asks for its name")
+  }
+
+  /// Another workspace of the folder opened from Home, open for editing as it was left.
+  func open(_ name: String) {
+    more("Home")
+    let row = app.collectionViews["Recent"].buttons[name]
+    XCTAssertTrue(row.waitForExistence(timeout: Journey.patience), "\(name) on Home")
+    row.tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "\(name) open for editing")
+  }
+
+  /// Types into a field anew (EditJourney's `retype`): the cursor at its end, what it held deleted.
+  func retype(_ field: XCUIElement, _ text: String) {
+    field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.9)).tap()
+    let held = field.value as? String ?? ""
+    XCTAssertTrue(field.waitForKeys(), "\(field.identifier) takes the keys")
+    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: held.count) + text + "\n")
   }
 
   func more(_ item: String) {

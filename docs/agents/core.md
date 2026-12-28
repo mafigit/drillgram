@@ -1306,7 +1306,7 @@ lost when the storage is full.
 **Said, not guessed.** A file with a number beyond a double, half a surrogate or values nested more
 than 128 deep the reference reads and the core does not. Such a file is left as it is: a request about
 it is `unported`, and the folder's list leaves it out and names it in `unread` `{file, why}` beside the
-answer. A client shows it. A search in Home lower-cases as the root language does (Turkish has its
+answer, as it does, with the reference, a file of a later version and a damaged one. A client shows it. A search in Home lower-cases as the root language does (Turkish has its
 own dotless i).
 
 **Known and left**, in both: an entry a file does not keep (no id, an unknown type) is answered 200 and

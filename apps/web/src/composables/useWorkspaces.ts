@@ -5,6 +5,8 @@ import { ApiError, api } from '../lib/api'
 import type { WorkspaceInfo } from '../lib/api'
 import { recent } from '../lib/homeLists'
 import { HOLDS_TOO_LARGE, weightOf } from '../lib/largeChange'
+import { unread } from '../lib/folder'
+import { showError } from './useErrors'
 import { onSignedOut } from './useSession'
 
 // The workspaces of the signed-in user: one list for the whole app (the menu, Home).
@@ -22,9 +24,27 @@ const starring = shallowRef<ReadonlySet<string>>(new Set())
 /** Workspaces deleted a moment ago, to be deleted for good when their undo has passed (J165). */
 const leaving = new Map<string, { flush: () => Promise<void> }>()
 
+/** The files of the folder (J71) that were named last, in words, and what closes their card. */
+let named = ''
+let closeNamed = () => {}
+/** Names the files of the folder that are no workspace of the list, once, until others are or they can be read. */
+function nameUnread(): void {
+  const [first, ...more] = unread.value
+  const words = !first
+    ? ''
+    : more.length === 0
+      ? `"${first.file}" in the folder is not shown. ${first.why}`
+      : `${unread.value.length} files of the folder are not shown:\n${unread.value.map(({ file, why }) => `• ${file}: ${why}`).join('\n')}`
+  if (words === named) return
+  closeNamed()
+  named = words
+  closeNamed = words === '' ? () => {} : showError(words, undefined, true)
+}
+
 async function load(): Promise<WorkspaceInfo[]> {
   await Promise.allSettled([...marking])
   const all = await api.get<WorkspaceInfo[]>('/workspaces')
+  nameUnread()
   // One deleted a moment ago is gone from the list, though the server has it until its undo has passed (J165).
   workspaces.value = all.filter((known) => !leaving.has(known.id))
   return workspaces.value

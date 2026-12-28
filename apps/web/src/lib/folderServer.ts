@@ -238,6 +238,7 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
   const list = () =>
     locks(async () => {
       const all: ReturnType<typeof view>[] = []
+      const unread: NonNullable<Answer['unread']> = []
       const marked = await marks()
       // A file put into the folder from outside was made, for all the browser knows, when it
       // first saw it.
@@ -254,12 +255,13 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
           }
           all.push(view(id, file.name, await countFile(id, file.entries), marked[id]))
         } catch (failure) {
-          // Not a workspace: left out, as any other file of the folder.
+          // One of a later version, or a damaged one: it stays as it is, and is named.
           if (!(failure instanceof WorkspaceFileError)) throw failure
+          unread.push({ file: key, why: failure.message })
         }
       }
       if (seen) await keepMarks(marked)
-      return { status: 200, data: all.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)) }
+      return { status: 200, data: all.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)), ...(unread.length > 0 && { unread }) }
     })
 
   const create = (body: unknown) =>

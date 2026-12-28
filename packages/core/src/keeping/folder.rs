@@ -207,12 +207,12 @@ impl Folder<'_> {
             let Some(id) = file.strip_suffix(SUFFIX) else {
                 continue;
             };
-            // Not a workspace: left out, as any other file of the folder.
             let file = match self.read(id).await {
                 Ok(Read::Workspace(file, _)) => file,
-                Ok(_) => continue,
-                // A file the core cannot read hides no other: it is said beside the list.
-                Err(Stop::Unported(why)) => {
+                Ok(Read::Missing) => continue,
+                // One of a later version, a damaged one, or one the core cannot read hides no other: it is
+                // said beside the list.
+                Ok(Read::NoWorkspace(why)) | Err(Stop::Unported(why)) => {
                     unread.push(json!({ "file": file, "why": why }));
                     continue;
                 }

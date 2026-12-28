@@ -11,6 +11,8 @@ import type { Kept, LogRow } from './browserDatabase'
 export interface Answer {
   status: number
   data: unknown
+  /** Beside the list of a folder (folderServer.ts): the workspace files that are not in it, as they cannot be read, and why. */
+  unread?: { file: string; why: string }[]
 }
 
 const MAX_NAME_LENGTH = 200

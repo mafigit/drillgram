@@ -12,7 +12,7 @@ import type { Outbox } from './workspaceLog'
 export interface Answer {
   status: number
   data: unknown
-  /** Beside a folder's list: the files the core cannot read, and why (a number beyond a double). */
+  /** Beside a folder's list: the workspace files that cannot be read, and why (a later version, a number beyond a double). */
   unread?: { file: string; why: string }[]
 }
 

@@ -29,6 +29,17 @@ export const keptIn = shallowRef<{ name: string }>()
 /** The folder the browser must be allowed to open again before anything is read. */
 export const askingFor = shallowRef<{ name: string }>()
 
+/** The files of the folder that are not among its workspaces, as it was listed last, and why. */
+export const unread = shallowRef<NonNullable<Answer['unread']>>([])
+function serverOf(folder: Folder): Server {
+  const ask = folderServer(folder)
+  return async (method, path, body) => {
+    const answer = await ask(method, path, body)
+    if (method === 'GET' && path === '/workspaces') unread.value = answer.unread ?? []
+    return answer
+  }
+}
+
 /** Only Chromium's browsers let a page keep files in a folder. */
 export const canKeepInFolder = () => typeof window !== 'undefined' && typeof (window as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
 
@@ -95,7 +106,7 @@ async function start(): Promise<Server> {
     }
   }
   keptIn.value = { name: folder.name }
-  return folderServer(folder)
+  return serverOf(folder)
 }
 
 /** Where requests of the app without a server go: the folder, or the browser's database. */
@@ -120,6 +131,7 @@ export async function keepInBrowser(): Promise<void> {
   }
   await store(undefined)
   keptIn.value = undefined
+  unread.value = []
   current = Promise.resolve(inTheBrowser())
 }
 
@@ -136,7 +148,7 @@ function sinceCleared(entries: LogEntry[]): LogEntry[] {
  */
 export async function chooseFolder(open?: string): Promise<string | undefined> {
   const folder = await (window as unknown as { showDirectoryPicker(options: object): Promise<Folder> }).showDirectoryPicker({ id: 'drillgram', mode: 'readwrite' })
-  const into = folderServer(folder)
+  const into = serverOf(folder)
   const from = browser()
   let openThere: string | undefined
   const kept = (await from('GET', '/workspaces')).data as { id: string; name: string; head: number }[]

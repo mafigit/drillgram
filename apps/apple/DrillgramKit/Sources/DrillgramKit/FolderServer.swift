@@ -80,6 +80,31 @@ public actor FolderServer {
     return at
   }
 
+  /// A favourite, or no longer one (J132).
+  public func star(_ id: String, _ starred: Bool) throws {
+    _ = try ok(request("PUT", "/workspaces/\(id)/starred", body: ["starred": starred]))
+  }
+
+  /// A copy beside it of the workspace whose file is `file` (J165): named apart as the core names a
+  /// copy, its log with ids of its own; made whole or not at all.
+  public func duplicate(of file: Data) throws -> Listed {
+    let read = try Core.readWorkspaceFile(file)
+    let name = try HomeLists.copyName(read.name, taken: workspaces().map(\.name))
+    let entries: [Any] = try Keeper.entries(of: read).map { entry in
+      guard var object = try JSONSerialization.jsonObject(with: entry) as? [String: Any] else { throw CoreError.refused("An entry of the log is no object.") }
+      object["id"] = UUID().uuidString.lowercased()
+      return object
+    }
+    let made = try create(named: name)
+    if !entries.isEmpty {
+      do { _ = try ok(request("POST", "/workspaces/\(made.id)/log", body: ["after": 0, "entries": entries])) } catch {
+        try? remove(made.id)
+        throw error
+      }
+    }
+    return made
+  }
+
   /// The workspace's file gone from the folder, and its notes.
   public func remove(_ id: String) throws {
     _ = try ok(request("DELETE", "/workspaces/\(id)"))

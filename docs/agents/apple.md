@@ -300,6 +300,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   do), nothing more read or drawn once its row is gone; a file whose content is not on the device
   gets none, and nothing is fetched for it; one that cannot be drawn leaves its row without one. Recent and the tiles show as
   soon as the folder is read, each part failing in its own place, the catalogue after (built once).
+  A row of the folder has a star ("Favourites" lists the starred, the core's order and words) and
+  "More for …" with Duplicate and Delete (J132 step 3, J165, the core's `rowWords` and `copyName`):
+  a copy goes beside it in the folder, its log with ids of its own, said with "Open"; a delete asks
+  first, takes the row off at once and deletes for good only when its note goes, five seconds counted
+  while the app is active, "Undo" on it bringing it back meanwhile, also once Home is closed
+  (`HomeNotes`). The workspace open is not offered for deleting; a file of Files is only taken off
+  Recent, never deleted.
   "Home" under More lists "Recent": the folder's workspaces and the workspaces' files opened from
   Files or saved there, the one opened last first, each with when it was opened, both the core's
   (`home_ask`, `HomeLists`); a row opens its workspace. A file is on Recent by a bookmark, which

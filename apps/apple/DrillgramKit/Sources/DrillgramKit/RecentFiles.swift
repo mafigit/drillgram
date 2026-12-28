@@ -29,7 +29,7 @@ public actor RecentFiles {
     }
   }
 
-  private struct Kept: Codable {
+  fileprivate struct Kept: Codable, Sendable {
     var id: String
     var name: String
     var bookmark: Data
@@ -97,9 +97,24 @@ public actor RecentFiles {
     return all.firstIndex { (try? access.resolve($0.bookmark))?.standardizedFileURL.path == path }
   }
 
+  /// What was taken off Recent, to bring back as it was (Undo).
+  public struct Removed: Sendable {
+    fileprivate let kept: Kept
+  }
+
   /// Taken off Recent: its bookmark goes, the file stays as it is.
-  public func remove(_ id: String) throws {
-    try write(read().filter { $0.id != id })
+  @discardableResult public func remove(_ id: String) throws -> Removed? {
+    let all = try read()
+    guard let gone = all.first(where: { $0.id == id }) else { return nil }
+    try write(all.filter { $0.id != id })
+    return Removed(kept: gone)
+  }
+
+  /// Back on Recent, as it was.
+  public func restore(_ removed: Removed) throws {
+    let all = try read()
+    guard !all.contains(where: { $0.id == removed.kept.id }) else { return }
+    try write(all + [removed.kept])
   }
 
   /// The list: none where it is not there; one that is there and does not read is thrown, so that
@@ -151,6 +166,50 @@ extension HomeLists {
     let said = try Core.said(Core.ask("home_ask", JSONSerialization.data(withJSONObject: ["op": "untitled", "names": names])))
     guard let name = said["name"] as? String else { throw CoreError(said) }
     return name
+  }
+
+  /// What a row of Home says of what it does, and what is said after (`rowWords`).
+  public struct RowWords: Decodable, Sendable, Equatable {
+    public struct Ask: Decodable, Sendable, Equatable { public let title, says, confirm, cancel: String }
+    public struct Copied: Decodable, Sendable, Equatable { public let says, open: String }
+    public struct Deleted: Decodable, Sendable, Equatable { public let says, undo: String }
+    public let star, more, duplicate, delete: String
+    public let ask: Ask
+    public let copied: Copied
+    public let deleted: Deleted
+    public let copyFailed, deleteFailed: String
+  }
+
+  public static func rowWords(_ name: String) throws -> RowWords {
+    let answer = Core.ask("home_ask", try JSONSerialization.data(withJSONObject: ["op": "rowWords", "name": name]))
+    let said = try Core.said(answer)
+    if said["error"] != nil { throw CoreError(said) }
+    return try JSONDecoder().decode(RowWords.self, from: answer)
+  }
+
+  /// A copy's name, apart from those `taken`.
+  public static func copyName(_ name: String, taken names: [String]) throws -> String {
+    let said = try Core.said(Core.ask("home_ask", JSONSerialization.data(withJSONObject: ["op": "copyName", "name": name, "names": names])))
+    guard let made = said["name"] as? String else { throw CoreError(said) }
+    return made
+  }
+
+  /// What Favourites says with none in it.
+  public static func favouritesNone() throws -> String {
+    let said = try Core.said(Core.ask("home_ask", Data(#"{"op":"favouritesNone"}"#.utf8)))
+    guard let words = said["said"] as? String else { throw CoreError(said) }
+    return words
+  }
+
+  /// "Favourites": the starred ones, as the core orders them.
+  public static func favourites(_ workspaces: [FolderServer.Listed]) throws -> [FolderServer.Listed] {
+    let listed = try JSONSerialization.jsonObject(with: RawJSON.array(workspaces.map(\.json)))
+    let said = try FolderServer.through(Core.ask("home_ask", JSONSerialization.data(withJSONObject: ["op": "favourites", "workspaces": listed]))) { step in
+      guard step["do"] as? String == "rank" else { throw CoreError.refused("Favourites ask for what this app does not know.") }
+      return ranks(step["texts"] as? [String] ?? [], like: step["like"] as? String)
+    }
+    guard let places = said["places"] as? [Int] else { throw CoreError(said) }
+    return places.map { workspaces[$0] }
   }
 
   /// What such a row offers: "Remove from Recent".

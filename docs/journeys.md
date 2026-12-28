@@ -4895,7 +4895,7 @@ without it, the agent's Arrange follows the tick.
 
 ## J132 A home for one's workspaces
 
-Test: `apps/web/e2e/j132-home.spec.ts`. Also on the projects `phone` and `browser-only`. iPad and iPhone (steps 1 and 2, Home under More): `apps/apple/DrillgramUITests/HomeJourney.swift`
+Test: `apps/web/e2e/j132-home.spec.ts`. Also on the projects `phone` and `browser-only`. iPad and iPhone (steps 1 to 3, Home under More; Favourites a section of Home): `apps/apple/DrillgramUITests/HomeJourney.swift`
 
 1. Open the app's own address: Home. Make two workspaces, "Harbour map" and "Tram network", with
    "New workspace" in the sidebar, each time back to Home from the editor's top bar.
@@ -5976,7 +5976,7 @@ new" folded to one row (Blank, three examples and "All examples", "7 examples"),
 
 ## J165 Workspaces said and undone
 
-Test: `apps/web/e2e/j165-workspaces-said-and-undone.spec.ts`
+Test: `apps/web/e2e/j165-workspaces-said-and-undone.spec.ts`; iPad and iPhone (steps 2 and 3, from a row's "More for …"; no reload): `apps/apple/DrillgramUITests/HomeJourney.swift`
 
 1. Open Home and press "New workspace" in the sidebar. Add a person, go back to Home.
 2. Duplicate "Untitled" from its row.

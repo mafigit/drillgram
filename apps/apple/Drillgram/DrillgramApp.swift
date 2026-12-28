@@ -368,6 +368,10 @@ struct WorkspaceScreen: View {
   /// Kept in a file of the person's.
   @State private var inFile = false
   @State private var homeShown = false
+  /// Home's note after a copy or a delete, also while Home is closed (J165).
+  @State private var homeNotes = HomeNotes()
+  @State private var homeOpenId: String?
+  @Environment(\.scenePhase) private var scenePhase
   private var inThisAppOnly: Bool { inApp || (unsaved && !inFile) }
   /// What waits for the question whether to save the changes first.
   @State private var replacing: Replacing?
@@ -492,6 +496,10 @@ struct WorkspaceScreen: View {
     .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)|\(commentsDone)") {
       comments = shown == nil ? nil : try? await session?.comments()
     }
+    // Home's note: its seconds counted while the app is active; a delete that failed, said.
+    .onChange(of: scenePhase) { homeNotes.active(scenePhase == .active) }
+    .onChange(of: homeNotes.failed) { if let words = homeNotes.failed { failed = words } }
+    .overlay(alignment: .bottom) { if !homeShown, homeNotes.shown != nil { HomeNoteView(notes: homeNotes).padding(.bottom, 80) } }
     // One card after the other: none of them folded into another.
     .onChange(of: keptFailures.count) { nextFailure() }
     .onChange(of: failed) {
@@ -646,7 +654,7 @@ struct WorkspaceScreen: View {
       }
       // Home (J132): Recent, a row opening its workspace.
       .sheet(isPresented: $homeShown) {
-        HomeSheet { chosen in
+        HomeSheet(notes: homeNotes, openId: homeOpenId) { chosen in
           homeShown = false
           switch chosen {
           case .row(let row):
@@ -1116,7 +1124,13 @@ struct WorkspaceScreen: View {
             .accessibilityIdentifier("Share")
         }
         // Home (J132): the workspaces the app keeps, the one opened last first.
-        Button("Home", systemImage: "house") { homeShown = true }
+        Button("Home", systemImage: "house") {
+          let kept = kept
+          Task {
+            homeOpenId = await kept?.id
+            homeShown = true
+          }
+        }
           .disabled(opening != nil)
           .accessibilityIdentifier("Home")
         Button("New workspace", systemImage: "square.and.pencil") { replace { typedName = ""; askingName = .new } }
@@ -3805,7 +3819,13 @@ struct HomeSheet: View {
     case blank(String)
     case example(Examples.Example)
   }
+  let notes: HomeNotes
+  /// The workspace open: not offered for deleting.
+  let openId: String?
   let open: (Chosen) -> Void
+  @State private var favourites: [Row] = []
+  @State private var favouritesNone = ""
+  @State private var deleting: Row?
   /// A row of Recent: a workspace of the app's folder, or a file by its bookmark (`file`, where it
   /// is found and opens); one that does not open says why (`unable`) and offers to go off Recent.
   struct Row: Sendable {
@@ -3815,6 +3835,8 @@ struct HomeSheet: View {
     var file: URL? = nil
     var unable: String? = nil
     var fileId: String? = nil
+    var starred = false
+    var words: HomeLists.RowWords? = nil
   }
   @State private var rows: [Row]?
   @State private var unread: String?
@@ -3836,8 +3858,15 @@ struct HomeSheet: View {
     NavigationStack {
       List {
         ForEach(start?.order ?? ["start", "recent"], id: \.self) { part in
-          if part == "start" { startSection } else { recentSection }
+          if part == "start" { startSection } else { favouritesSection; recentSection }
         }
+      }
+      .overlay(alignment: .bottom) { if notes.shown != nil { HomeNoteView(notes: notes).padding() } }
+      .alert(deleting?.words?.ask.title ?? "", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { row in
+        Button(row.words?.ask.confirm ?? "", role: .destructive) { delete(row) }
+        Button(row.words?.ask.cancel ?? "", role: .cancel) {}
+      } message: { row in
+        Text(row.words?.ask.says ?? "")
       }
       .accessibilityIdentifier("Recent")
       .navigationTitle("Home")
@@ -3896,10 +3925,19 @@ struct HomeSheet: View {
     }
   }
 
+  @ViewBuilder private var favouritesSection: some View {
+    if rows != nil {
+      Section("Favourites") {
+        if favourites.isEmpty { Text(favouritesNone).foregroundStyle(.secondary) }
+        ForEach(favourites.filter { !notes.hidden.contains($0.id) }, id: \.id) { row in rowView(row) }
+      }
+    }
+  }
+
   @ViewBuilder private var recentSection: some View {
     Section("Recent") {
       if let rows {
-        ForEach(rows, id: \.id) { row in
+        ForEach(rows.filter { !notes.hidden.contains($0.id) }, id: \.id) { row in
           if let unable = row.unable, let fileId = row.fileId {
             VStack(alignment: .leading, spacing: 4) {
               Text(row.name)
@@ -3907,19 +3945,7 @@ struct HomeSheet: View {
               Button(removeLabel) { remove(fileId) }.font(.footnote)
             }
           } else {
-            HStack {
-              RowPicture(id: row.id, name: row.name, url: row.file ?? FolderServer.inThisApp.file(of: row.id))
-              Button { open(.row(row)) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                  Text(row.name)
-                  Text(row.said).font(.footnote).foregroundStyle(.secondary)
-                }
-              }
-              .accessibilityElement(children: .ignore)
-              .accessibilityLabel(row.name)
-              .accessibilityValue(row.said)
-              .accessibilityAddTraits(.isButton)
-            }
+            rowView(row)
           }
         }
       } else if let unread {
@@ -3929,6 +3955,90 @@ struct HomeSheet: View {
       }
       if let filesUnread { Text(filesUnread).foregroundStyle(.red) }
     }
+  }
+
+  /// A row that opens: its picture, its name and when it was opened; its star (a workspace of the
+  /// folder) and "More for …" with Duplicate and Delete (not for the one open; a file of Files is
+  /// only taken off Recent there), in the core's words.
+  private func rowView(_ row: Row) -> some View {
+    HStack {
+      RowPicture(id: row.id, name: row.name, url: row.file ?? FolderServer.inThisApp.file(of: row.id))
+      Button { open(.row(row)) } label: {
+        VStack(alignment: .leading, spacing: 2) {
+          Text(row.name)
+          Text(row.said).font(.footnote).foregroundStyle(.secondary)
+        }
+      }
+      .accessibilityElement(children: .ignore)
+      .accessibilityLabel(row.name)
+      .accessibilityValue(row.said)
+      .accessibilityAddTraits(.isButton)
+      Spacer(minLength: 0)
+      if let words = row.words {
+        if row.file == nil {
+          Button(words.star, systemImage: row.starred ? "star.fill" : "star") { star(row) }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .accessibilityValue(row.starred ? "1" : "0")
+        }
+        Menu(words.more, systemImage: "ellipsis.circle") {
+          Button(words.duplicate) { duplicate(row) }
+          if let fileId = row.fileId ?? (row.file != nil ? row.id : nil), row.file != nil {
+            Button(removeLabel) { remove(String(fileId.dropFirst("file:".count))) }
+          } else if row.id != openId {
+            Button(words.delete, role: .destructive) { deleting = row }
+          }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+      }
+    }
+  }
+
+  private func star(_ row: Row) {
+    Task {
+      do {
+        try await FolderServer.inThisApp.star(row.id, !row.starred)
+        await read()
+      } catch {
+        notes.fail(Self.said(error))
+      }
+    }
+  }
+
+  /// A copy beside it in the app's folder, said with "Open" (J165).
+  private func duplicate(_ row: Row) {
+    let url = row.file ?? FolderServer.inThisApp.file(of: row.id)
+    Task {
+      do {
+        let made = try await Task.detached { () -> FolderServer.Listed in
+          let scoped = url.startAccessingSecurityScopedResource()
+          defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+          return try await FolderServer.inThisApp.duplicate(of: Data(contentsOf: url))
+        }.value
+        await read()
+        let words = try HomeLists.rowWords(made.name)
+        let copy = Row(id: made.id, name: made.name, said: "")
+        notes.show(HomeNotes.Note(says: words.copied.says, action: words.copied.open, run: { open(.row(copy)) }, gone: {}))
+      } catch {
+        notes.fail("\(row.words?.copyFailed ?? row.name) \(Self.said(error))")
+      }
+    }
+  }
+
+  /// Gone from Recent at once; deleted for good when its note goes, "Undo" on it bringing it back
+  /// meanwhile, also once Home is closed (J165).
+  private func delete(_ row: Row) {
+    guard let words = row.words else { return }
+    let notes = notes, id = row.id
+    notes.show(HomeNotes.Note(says: words.deleted.says, action: words.deleted.undo, run: { notes.unhide(id) }, gone: {
+      Task {
+        do { try await FolderServer.inThisApp.remove(id) } catch {
+          notes.fail("\(words.deleteFailed) \(HomeSheet.said(error))")
+        }
+        notes.unhide(id)
+      }
+    }), hiding: id)
   }
 
   nonisolated static func said(_ error: Error) -> String {
@@ -3953,6 +4063,8 @@ struct HomeSheet: View {
       var startUnread: String?
       var untitled = "Untitled"
       var remove = "Remove from Recent"
+      var favourites: [Row] = []
+      var favouritesNone = ""
     }
     let unfolded = unfolded
     let read = await Task.detached { () -> Read in
@@ -3969,14 +4081,18 @@ struct HomeSheet: View {
         }
         let byId = Dictionary(uniqueKeysWithValues: files.map { ("file:\($0.id)", $0) })
         listed += files.map(\.listed)
-        read.rows = try HomeLists.recent(listed).map { one -> Row in
+        func row(_ one: FolderServer.Listed) throws -> Row {
           let said = try HomeLists.openedSaid(one.openedAt, now: now)
-          guard let file = byId[one.id] else { return Row(id: one.id, name: one.name, said: said) }
+          let words = try HomeLists.rowWords(one.name)
+          guard let file = byId[one.id] else { return Row(id: one.id, name: one.name, said: said, starred: one.starred, words: words) }
           switch file.state {
-          case .here(let url): return Row(id: one.id, name: one.name, said: said, file: url)
+          case .here(let url): return Row(id: one.id, name: one.name, said: said, file: url, fileId: one.id, words: words)
           case .gone, .closed: return Row(id: one.id, name: one.name, said: said, unable: try HomeLists.fileSaid(file.state), fileId: file.id)
           }
         }
+        read.rows = try HomeLists.recent(listed).map(row)
+        read.favourites = try HomeLists.favourites(listed.filter { byId[$0.id] == nil }).map(row)
+        read.favouritesNone = try HomeLists.favouritesNone()
         read.remove = try HomeLists.removeFromRecent()
       } catch {
         read.unread = "Your workspaces could not be read: \(HomeSheet.said(error))"
@@ -3998,6 +4114,8 @@ struct HomeSheet: View {
     startUnread = read.startUnread
     untitled = read.untitled
     removeLabel = read.remove
+    favourites = read.favourites
+    favouritesNone = read.favouritesNone
     // The examples' names and words: the catalogue, built once for as long as the app runs.
     do {
       catalogue = Dictionary(uniqueKeysWithValues: try await Examples.kept().flatMap(\.examples).map { ($0.id, $0) })
@@ -4015,6 +4133,79 @@ struct HomeSheet: View {
       } catch {
         unread = "It could not be taken off Recent: \(error.localizedDescription)"
       }
+    }
+  }
+}
+
+/// The note on Home after a copy or a delete (J165), shared by Home and the screen under it: a
+/// delete waits for its note to go, its five seconds counted while the app is active only, and its
+/// action takes it back meanwhile, also once Home is closed. A failure of what it did is said.
+@MainActor @Observable final class HomeNotes {
+  struct Note: Identifiable {
+    let id = UUID()
+    let says: String
+    let action: String
+    let run: @MainActor () -> Void
+    let gone: @MainActor () -> Void
+  }
+  private(set) var shown: Note?
+  /// Deleted, its note still standing: not listed meanwhile.
+  private(set) var hidden: Set<String> = []
+  private(set) var failed: String?
+  private var timer: Task<Void, Never>?
+  private var isActive = true
+
+  func show(_ note: Note, hiding id: String? = nil) {
+    finish()
+    if let id { hidden.insert(id) }
+    shown = note
+    count()
+  }
+
+  /// Its action pressed: done, and what waited for its note to go never happens.
+  func act() {
+    guard let note = shown else { return }
+    timer?.cancel()
+    shown = nil
+    note.run()
+  }
+
+  func unhide(_ id: String) { hidden.remove(id) }
+  func fail(_ words: String) { failed = words }
+
+  func active(_ now: Bool) {
+    isActive = now
+    if now { count() } else { timer?.cancel() }
+  }
+
+  private func count() {
+    timer?.cancel()
+    guard isActive, let note = shown else { return }
+    timer = Task {
+      try? await Task.sleep(for: .seconds(5))
+      guard !Task.isCancelled, shown?.id == note.id else { return }
+      finish()
+    }
+  }
+
+  private func finish() {
+    timer?.cancel()
+    guard let note = shown else { return }
+    shown = nil
+    note.gone()
+  }
+}
+
+struct HomeNoteView: View {
+  let notes: HomeNotes
+  var body: some View {
+    if let note = notes.shown {
+      HStack(spacing: 12) {
+        Text(note.says).font(.callout)
+        Button(note.action) { notes.act() }.accessibilityIdentifier("note action")
+      }
+      .padding(.horizontal, 14).padding(.vertical, 8)
+      .background(.regularMaterial, in: Capsule())
     }
   }
 }

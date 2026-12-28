@@ -82,6 +82,28 @@ import Testing
     #expect(done.said?.cards == ["Payments team holds a change that this version of Drillgram cannot read. What came from it stays as it was."])
   }
 
+  /// Offered: the folder's workspaces and the files on Recent that are found; one gone is not.
+  @Test func theOthersAreTheFolderAndTheFilesFoundOnRecent() async throws {
+    let server = server()
+    let payments = try await team(server, "Payments team", [("person", "Customer")])
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let (core, gone) = (folder.appendingPathComponent("core.drillgram.json"), folder.appendingPathComponent("gone.drillgram.json"))
+    let entry = Data(#"{"id":"c1","type":"change","at":"2026-12-28T10:00:00.000Z","event":{"type":"objectAdded","view":"landscape","kind":"softwareSystem","name":"Fleet Registry","at":{"x":0,"y":0}}}"#.utf8)
+    try Keeper.file(named: "Core team", entries: [entry]).write(to: core)
+    try Keeper.file(named: "Old team", entries: []).write(to: gone)
+    let recent = RecentFiles(list: folder.appendingPathComponent("Recent files.json"))
+    try await recent.opened(core, named: "Core team")
+    try await recent.opened(gone, named: "Old team")
+    try FileManager.default.removeItem(at: gone)
+    let others = try await Gathering.others(folder: server, recent: recent)
+    #expect(others.map(\.name) == ["Payments team", "Core team"])
+    #expect(others.first?.id == payments && others.last?.id.hasPrefix("file:") == true)
+    let session = try await landscape()
+    let done = try await Gathering.gather(into: session, chosen: others.map(\.id), from: others)
+    #expect(Set(try #require(done.shown).workspace.model.objects.map(\.name)) == ["Customer", "Fleet Registry"])
+  }
+
   @Test func noneReadIsAProblemAndNothingChanges() async throws {
     let session = try await landscape()
     let gone = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")

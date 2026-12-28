@@ -1,0 +1,27 @@
+package gitsync
+
+import (
+	"testing"
+	"time"
+)
+
+func set[T any](t *testing.T, one *T, to T) {
+	was := *one
+	*one = to
+	t.Cleanup(func() { *one = was })
+}
+
+// Moment is called after the log was read and before anything is brought into it.
+func Moment(t *testing.T, does func()) { set(t, &logRead, does) }
+
+// Silence is how long a host may say nothing.
+func Silence(t *testing.T, d time.Duration) { set(t, &silence, d) }
+
+// Within is the longest a sync may take.
+func Within(t *testing.T, d time.Duration) { set(t, &syncWithin, d) }
+
+// Tick is how often the worker looks for what is due.
+func Tick(t *testing.T, d time.Duration) { set(t, &tick, d) }
+
+// LargestFile is the most bytes of a file that is written.
+func LargestFile(t *testing.T, bytes int) { set(t, &largestFile, bytes) }

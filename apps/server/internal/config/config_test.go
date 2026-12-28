@@ -167,6 +167,7 @@ func TestWorkspacesInGitAreOffUntilThereIsASecret(t *testing.T) {
 		"DRILLGRAM_GIT_SECRET_OLD":        oldGitSecret,
 		"DRILLGRAM_GIT_PRIVATE_ADDRESSES": "192.0.2.7, 198.51.100.0/24",
 		"DRILLGRAM_GIT_AUTHOR_EMAIL":      "diagrams@example.org",
+		"DRILLGRAM_GIT_CACHE_DIR":         "/var/cache/drillgram",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -174,8 +175,9 @@ func TestWorkspacesInGitAreOffUntilThereIsASecret(t *testing.T) {
 	if !cfg.Git.On() || len(cfg.Git.Secret) != 32 || cfg.Git.Secret[1] != 1 || len(cfg.Git.SecretOld) != 32 || cfg.Git.SecretOld[0] != 31 {
 		t.Fatal("the secrets were not read")
 	}
-	if len(cfg.Git.PrivateAddresses) != 2 || !cfg.Git.PrivateAddresses[1].Contains(net.ParseIP("198.51.100.200")) || cfg.Git.AuthorEmail != "diagrams@example.org" {
-		t.Fatalf("read %+v", cfg.Git.PrivateAddresses)
+	if len(cfg.Git.PrivateAddresses) != 2 || !cfg.Git.PrivateAddresses[1].Contains(net.ParseIP("198.51.100.200")) || cfg.Git.AuthorEmail != "diagrams@example.org" ||
+		cfg.Git.CacheDir != "/var/cache/drillgram" {
+		t.Fatalf("read %+v, %s, %s", cfg.Git.PrivateAddresses, cfg.Git.AuthorEmail, cfg.Git.CacheDir)
 	}
 }
 

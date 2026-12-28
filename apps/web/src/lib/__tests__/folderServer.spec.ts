@@ -222,6 +222,27 @@ describe('folderServer', () => {
     ])
   })
 
+  it('names the workspace files it cannot read beside the list, with why, and leaves them as they are', async () => {
+    const { handle, files } = folder()
+    const ask = folderServer(handle, new IDBFactory(), localLocks())
+    files.set('notes.txt', 'not a workspace')
+    files.set('later.drillgram.json', '{"format":"drillgram-workspace","version":99,"name":"Later","entries":[]}')
+    files.set('broken.drillgram.json', '<<<<<<< HEAD')
+    const was = [...files]
+    expect(await ask('GET', '/workspaces')).toEqual({
+      status: 200,
+      data: [],
+      unread: [
+        { file: 'later.drillgram.json', why: 'This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.' },
+        { file: 'broken.drillgram.json', why: 'This file is not a workspace of Drillgram: it cannot be read.' },
+      ],
+    })
+    expect([...files]).toEqual(was)
+    files.delete('later.drillgram.json')
+    files.delete('broken.drillgram.json')
+    expect(await ask('GET', '/workspaces')).toEqual({ status: 200, data: [] })
+  })
+
   it('keeps a file that is kept in step with others whole: what was deleted, what nobody here knows and what was left out', async () => {
     const { ask, tab, files } = setUp()
     const path = '/workspaces/shop/log'

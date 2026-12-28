@@ -126,6 +126,36 @@ test('J71 The workspaces are files in a folder, and what changes there shows in 
   expect(consoleErrors).toEqual([])
 })
 
+test('J71 A file the app cannot read is named, with why, and stays as it is', async ({ page, editor }) => {
+  await pickerChooses(page)
+  await editor.open()
+  await keepInFolder(page)
+  const later = { format: 'drillgram-workspace', version: 99, name: 'Later', entries: [] }
+  await writeFile(page, 'later.drillgram.json', later)
+  await editor.workspace.click()
+  await expect(page.getByRole('menuitemradio')).toHaveText(['My workspace'])
+  await page.keyboard.press('Escape')
+  const card = page.getByRole('alert')
+  await expect(card).toContainText('later.drillgram.json')
+  await expect(card).toContainText('saved by a newer version of Drillgram')
+  expect(await readFile(page, 'later.drillgram.json')).toEqual(later)
+
+  // Closed, it does not come back for the same file; and it goes by itself once the file can be read.
+  await card.getByRole('button', { name: 'Close' }).click()
+  await editor.workspace.click()
+  await expect(page.getByRole('menuitemradio')).toHaveText(['My workspace'])
+  await page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await writeFile(page, 'broken.drillgram.json', 'broken')
+  await editor.workspace.click()
+  await expect(card).toContainText('2 files of the folder are not shown')
+  await page.keyboard.press('Escape')
+  for (const file of ['later', 'broken']) await writeFile(page, `${file}.drillgram.json`, { ...later, version: 1, name: file })
+  await editor.workspace.click()
+  await expect(page.getByRole('menuitemradio')).toHaveText(['broken', 'later', 'My workspace'])
+  await expect(card).toHaveCount(0)
+})
+
 test('J71 A browser that asks again for the folder opens it after a press', async ({ page, editor }) => {
   await pickerChooses(page)
   await editor.open()

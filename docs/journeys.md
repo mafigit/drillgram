@@ -2500,7 +2500,8 @@ a sync tool, another machine) is what the app shows.
    folder".
 6. Open "About this site" and press "Keep in this browser instead".
 
-Also: a browser that cannot open folders (Safari, Firefox).
+Also: a file of a later version, or one that cannot be read, in the folder; a browser that cannot open folders
+(Safari, Firefox).
 
 Expected: the folder holds a file a workspace, in the format of J64
 (`my-workspace.drillgram.json`), with every change in its log as soon as it is made; what the
@@ -2511,7 +2512,8 @@ or with other changes) is the workspace from then on, as after "Start over". One
 whole log somebody keeps in a repository, stays whole when the app writes to it. Where the
 browser asks again, the app says that the diagrams are in "diagrams" and opens them after
 "Open the folder". "Keep in this browser instead" brings back what the browser kept, as it
-was; the folder's files stay. A browser that cannot open folders offers no "Keep in a
+was; the folder's files stay. A file the app cannot read stays as it is and is no workspace in the menu: a card
+names it and says why, once, until it can be read. A browser that cannot open folders offers no "Keep in a
 folder".
 
 ## J72 The app opens after an update

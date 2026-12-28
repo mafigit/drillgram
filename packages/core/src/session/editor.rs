@@ -3,16 +3,16 @@
 //! and the connections "Add step" offers, what the panel of an interaction (J107) and the form of a
 //! SysML view (J147) offer (apps/web `session/menus.ts`), what "Examples" and "From other workspaces"
 //! say (`bring_menus.rs`), where "Move into…" can put a box (`box_menus.rs`), what "Add shape" and
-//! "Change kind…" offer (`shape_menus.rs`), the comments of the open
-//! diagram with their pins' places (`session/commentsHere.ts`), a person's comment, and "Restore
-//! this version" (J149). In the full build alone: the web app has these in its own code.
+//! "Change kind…" offer (`shape_menus.rs`), what the icon picker of a card finds (`icon_menu.rs`),
+//! the comments of the open diagram with their pins' places (`session/commentsHere.ts`), a person's
+//! comment, and "Restore this version" (J149). In the full build alone: the web app has these in its own code.
 
 use std::collections::{HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
-use super::{Fault, Session, box_menus, bring_menus, client, error, shape_menus, with};
+use super::{Fault, Session, box_menus, bring_menus, client, error, icon_menu, shape_menus, with};
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
 use crate::event::truthy;
@@ -325,6 +325,10 @@ fn placed(view: &View, event: &Value) -> Value {
 }
 
 fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
+    // Asked at every key pressed: a box's icons hang on no view, so none is opened for it.
+    if asked["do"] == "icons" {
+        return icon_menu::icons(session.history.now(), asked);
+    }
     let opened = session.opened()?;
     let (ws, view) = (&opened.workspace, opened.view());
     Ok(match asked["do"].as_str() {
@@ -367,8 +371,8 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "comments" | "comment" | "restore", …}` → what it
-/// offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
+/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "comments" | "comment" | "restore", …}` →
+/// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view, `{wants}` where it needs the app's icons:
 /// they are given as `appIcons` with any question, once.

@@ -2213,8 +2213,8 @@ writes the counts), and by hand.
 
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
-own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts` and
-`commentsHere.ts`, which its editor shows and the core is compared with.
+own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`,
+`iconMenu.ts` and `commentsHere.ts`, which its editor shows and the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
   "Any shapes" or "As around it: …" and C4, then UML's and SysML's in groups, `used` where the
@@ -2287,6 +2287,21 @@ own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shap
   on a box): they are given as `appIcons` with any of the editor's questions, once, and kept for every
   session. With 1,729 clouds' icons all shapes are 450 KB in 13 ms (43 KB without), a search 3 to 12 ms, the
   kinds in a workspace of 2,000 boxes 16 ms (2026-12-28). They change with the notation and the picks alone.
+- `icons` `{box, text?, set?, iconSets?}` (`iconMenu`, `session/icon_menu.rs`): what the icon picker of a card
+  offers for its box (J36, J76, #104). `tabs`, each `{set?, name}`: all, which has no key, the app's own sets,
+  then the custom ones by name, `custom:<prefix>`. `set`, the tab shown: the one asked for, all (no `set`) where
+  that is a custom set there is no more; a custom one also as `chosen`: `prefix`, what it `says` of its name,
+  licence and author, and the `places` it can be taken out of. `count` icons have every word of `text` in their
+  title or name; `icons` are the first 72: what the box has, then what starts with the text, else in the order
+  given, custom ones last. Each has its `name`, `title`, `set`, `short` (what stands under it: the set's name left
+  off where that set is chosen), `said` (name, set and licence), `custom`, `attached`, and **`to`: what
+  `set_box_icons` takes as `icons` once it is pressed**, none where the box has it. `more` says how many are not
+  shown; `words` are the picker's. `iconSets` are the client's libraries, as it gives them to the tools; the
+  workspace's own sets are in it without. The app's icons are wanted and given as above. `null` for a sticky note.
+  An agent searches with `search_icons`, which orders and answers otherwise.
+  It is asked at every key: 0.3 to 0.6 ms with the app's 6,068 icons, 5 ms with a library of 10,000 beside them,
+  3 to 21 KB, however big the workspace, for it opens no view (2026-12-28). Given for the first time, the
+  app's icons take 11 to 21 ms.
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2317,7 +2332,10 @@ It holds `shapes`, `shapesFound` and `kinds` to `session/shapeMenus.ts` so: 1,85
 picks by seed, 412 searches over the app's own icons, 2,948 boxes made of any kind; every shape's `add` gives a
 box of its kind, every `to` is taken or refused for the `problem` said. That `add` makes what the web's form
 saves is apps/web's `session/__tests__/shapeMenus.spec.ts`. **A shape added to a library of
-`canvas/kinds.ts` is a row in `shape_table.rs`.**
+`canvas/kinds.ts` is a row in `shape_table.rs`.** And `icons` to `session/iconMenu.ts`: 3,001 boxes with icons,
+sets in the workspace and in the libraries, a text and a tab by seed, over all the app's icons; and by hand that
+`set_box_icons` takes what each says. **A set of the app's icons added to `ICON_SETS` is a row in
+`icon_menu.rs` too.**
 
 **The catalogue of examples** (`example_rule`, `src/catalogue.rs`, #105; `core.examples`; no session: Home
 shows it too), by `do`:

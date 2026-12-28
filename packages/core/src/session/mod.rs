@@ -31,6 +31,8 @@ mod drag;
 mod edit;
 #[cfg(feature = "full")]
 pub mod editor;
+#[cfg(feature = "full")]
+mod icon_menu;
 mod icon_tools;
 mod import_diagram;
 mod import_sysml;

@@ -40,16 +40,16 @@ pub(crate) fn run(
 
 /// A set of custom icons wherever it is (`CatalogueSet`): the workspace's details before those of
 /// a library, this browser's before the space's.
-struct CatalogueSet {
-    prefix: String,
-    name: String,
-    licence: String,
+pub(super) struct CatalogueSet {
+    pub prefix: String,
+    pub name: String,
+    pub licence: String,
     author: Option<String>,
-    names: Vec<String>,
+    pub names: Vec<String>,
     /// The names the workspace holds.
     held: Vec<String>,
     /// The libraries that have the set, in the order the client gives them.
-    places: Vec<String>,
+    pub places: Vec<String>,
 }
 
 impl CatalogueSet {
@@ -63,14 +63,14 @@ impl CatalogueSet {
         ])
     }
 
-    fn author(&self) -> Option<&str> {
+    pub fn author(&self) -> Option<&str> {
         self.author.as_deref().filter(|author| !author.is_empty())
     }
 }
 
 /// `catalogueSets`, before they are put in order: the sets of the workspace and of the libraries,
 /// one per prefix.
-fn catalogue_sets(ws: &Workspace, libraries: &[Library]) -> Vec<CatalogueSet> {
+pub(super) fn catalogue_sets(ws: &Workspace, libraries: &[Library]) -> Vec<CatalogueSet> {
     let mut sets: Vec<CatalogueSet> = Vec::new();
     for set in ws.icon_sets.iter().flatten() {
         let names: Vec<String> = set.icons.keys().cloned().collect();

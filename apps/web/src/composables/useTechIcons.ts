@@ -11,16 +11,6 @@ export interface TechIcon {
   ratio?: number
 }
 
-export const ICON_SETS: Record<string, string> = {
-  brands: 'Brands and tools',
-  community: 'Community',
-  aws: 'AWS',
-  azure: 'Azure',
-  gcp: 'Google Cloud',
-  k8s: 'Kubernetes',
-  cloudflare: 'Cloudflare',
-}
-
 /** Where an icon's picture is. It is shown as it is: never recoloured, cropped or redrawn. */
 export const iconUrl = (name: string) => `${import.meta.env.BASE_URL}tech-icons/${name}.svg`
 

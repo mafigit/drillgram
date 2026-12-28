@@ -4032,13 +4032,11 @@ struct RowPicture: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    Group {
-      if let drawn {
-        Image(drawn.image, scale: scale, label: Text(drawn.says))
-          .frame(width: HomeSheet.picture.width, height: HomeSheet.picture.height)
-      }
-    }
-    .task(id: "\(id)|\(scheme)") {
+    // Always there, the picture's size: its task starts, and the name beside it does not move.
+    Color.clear
+      .frame(width: HomeSheet.picture.width, height: HomeSheet.picture.height)
+      .overlay { if let drawn { Image(drawn.image, scale: scale, label: Text(drawn.says)) } }
+      .task(id: "\(id)|\(name)|\(scheme)") {
       drawn = await Self.picture(id: id, name: name, url: url, scale: scale, theme: Theme.canvas(dark: scheme == .dark))
     }
   }
@@ -4064,13 +4062,10 @@ struct ExamplePicture: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    Group {
-      if let drawn {
-        Image(drawn.image, scale: scale, label: Text(drawn.says))
-          .frame(width: HomeSheet.picture.width, height: HomeSheet.picture.height)
-      }
-    }
-    .task(id: "\(example.id)|\(scheme)") {
+    Color.clear
+      .frame(width: HomeSheet.picture.width, height: HomeSheet.picture.height)
+      .overlay { if let drawn { Image(drawn.image, scale: scale, label: Text(drawn.says)) } }
+      .task(id: "\(example.id)|\(example.name)|\(scheme)") {
       drawn = await Self.picture(example, scale: scale, theme: Theme.canvas(dark: scheme == .dark))
     }
   }

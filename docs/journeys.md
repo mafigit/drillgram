@@ -3421,7 +3421,7 @@ kind and description ("Software system · Lets customers browse and buy books.")
 
 ## J99 A landscape gathered from the workspaces of its teams
 
-Test: `apps/web/e2e/j99-gathered-landscape.spec.ts`. Also on the project `browser-only`.
+Test: `apps/web/e2e/j99-gathered-landscape.spec.ts`. Also on the project `browser-only`. iPad and iPhone: `apps/apple/DrillgramUITests/GatherJourney.swift` (steps 1 and 3: the sheet with none and with two teams, Gather, one undo).
 
 C4's maturity level 5: each team keeps its own workspace, and the organisation's landscape is
 gathered from them, not drawn again.

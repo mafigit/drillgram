@@ -20,6 +20,17 @@ public enum Gathering {
     }
   }
 
+  /// What is offered: the workspaces of the folder, then the files on Recent that are found; one
+  /// gone, or closed for now, is not. A file's id is Recent's, told apart from the folder's.
+  public static func others(folder: FolderServer = .inThisApp, recent: RecentFiles = .inThisApp) async throws -> [Other] {
+    let kept = try await folder.workspaces().map { Other(id: $0.id, name: $0.name, file: folder.file(of: $0.id), folder: folder) }
+    let files = try await recent.listed().compactMap { entry -> Other? in
+      guard case .here(let url) = entry.state else { return nil }
+      return Other(id: "file:\(entry.id)", name: entry.name, file: url, folder: nil)
+    }
+    return kept + files
+  }
+
   public struct Done: Sendable {
     /// The session after it; none where nothing came in.
     public let shown: Session.Shown?

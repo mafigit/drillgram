@@ -404,8 +404,7 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   letters, 103 ms). The journeys paste by the field's edit menu: XCUITest's ⌘V was lost once
   per field on iPadOS 27.2 and asked about by the system on 26.5, and text typed by its keys turns
   the keyboard to a hardware one's bar, which the next touch turns back, moving the sheet under it.
-  Not yet: Miro, and "From other workspaces" in the menu (the Kit
-  gathers, `Gathering`, below). Examples (J90, J175 step 2): "Examples" under "Import" where
+  Not yet: Miro. Examples (J90, J175 step 2): "Examples" under "Import" where
   the core offers it (`session_editor`'s `examples`, `Session.examples`), a sheet with the core's
   words at once and then the catalogue in its groups (`example_rule`, `Examples.catalogue`, read off
   the main thread), each example's name, what it shows, its views and the picture of its Overview,
@@ -426,7 +425,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   broke; what reads comes in as one change, the rest is said by name, and where none reads nothing
   changes (`Gathering`). The tool refuses unread names, so they are said by `gatherSaid` and left
   out of what it is given; `later` and `broken` are left out when empty, as the core says a card
-  for each given.
+  for each given. In the app it is under "Import" on the Overview: a sheet that lists the folder's
+  workspaces and the files on Recent that are found as it opens (`Gathering.others`), "Gather"
+  spinning while they are read; each card said is shown after the one before (`cardsWaiting`), the
+  problem stays in the sheet. `DRILLGRAM_FOLDER_FILES` (paths, a line each) puts workspaces in the
+  folder before launch, for the journeys.
 - Views (the web's J51, J94), under "View" while editing: "New view…" asks a title and "Start
   with the cards of this view" (on, as the web has it) and opens the view at once (`create_view`);
   an added view is renamed ("Rename this view…", `rename_view`) and deleted at once, said with

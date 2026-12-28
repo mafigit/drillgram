@@ -58,6 +58,12 @@ import UniformTypeIdentifiers
       try? FileManager.default.createDirectory(at: Keeper.inThisApp.deletingLastPathComponent(), withIntermediateDirectories: true)
       try? planted.write(to: Keeper.inThisApp)
     }
+    // Workspaces put in the app's folder, as if made in it, one path a line (J99's teams).
+    for path in (ProcessInfo.processInfo.environment["DRILLGRAM_FOLDER_FILES"] ?? "").split(separator: "\n") {
+      guard let planted = try? Data(contentsOf: URL(fileURLWithPath: String(path))) else { continue }
+      try? FileManager.default.createDirectory(at: FolderServer.inThisApp.folder, withIntermediateDirectories: true)
+      try? planted.write(to: FolderServer.inThisApp.file(of: UUID().uuidString.lowercased()))
+    }
     #endif
     if Self.still { UIView.setAnimationsEnabled(false) }
     #if DEBUG
@@ -409,6 +415,14 @@ struct WorkspaceScreen: View {
   @State private var examplesMenu: Session.ExamplesMenu?
   @State private var examplesShown = false
   @State private var catalogue: [Examples.Group]?
+  /// "From other workspaces" (J99), the core's entry on the Overview; its sheet, the button spinning
+  /// while the workspaces are read, and the core's problem where none could be.
+  @State private var gatherEntry: Session.GatherMenu?
+  @State private var gatherShown = false
+  @State private var gathering = false
+  @State private var gatherProblem: String?
+  /// Cards said at once beyond the one shown (J99's, a card each), shown one after the other.
+  @State private var cardsWaiting: [String] = []
   /// "New sequence diagram…" (J107): its form is up, for UML's or SysML's.
   @State private var addingSequence: SequenceAsk?
   /// "SysML view…" (J147): the form of the SysML view open is up.
@@ -514,6 +528,10 @@ struct WorkspaceScreen: View {
     .onChange(of: keptFailures.count) { nextFailure() }
     .onChange(of: failed) {
       guard failed == nil else { return }
+      if !cardsWaiting.isEmpty {
+        failed = cardsWaiting.removeFirst()
+        return
+      }
       failureShown = false
       nextFailure()
     }
@@ -521,6 +539,7 @@ struct WorkspaceScreen: View {
     .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)") {
       notations = shown == nil ? nil : try? await session?.notations()
       examplesMenu = shown == nil ? nil : try? await session?.examples()
+      gatherEntry = shown == nil ? nil : try? await session?.gatherMenu(current: nil, workspaces: [])
     }
     // Now reached again, by Redo or another workspace: the past is no longer viewed (J149).
     .onChange(of: shown?.place) { _, place in if let place, place.cursor == place.length { viewingPast = false } }
@@ -680,6 +699,16 @@ struct WorkspaceScreen: View {
           ExamplesSheet(menu: examplesMenu, catalogue: $catalogue) { id in
             examplesShown = false
             addExample(id)
+          }
+        }
+      }
+      // The other workspaces (J99): listed as the sheet opens, gathered onto the Overview.
+      .sheet(isPresented: $gatherShown) {
+        if let session {
+          GatherSheet(session: session, current: { [kept] in await kept?.id }, problem: gatherProblem, working: gathering, gather: gather) {
+            gatherShown = false
+            typedName = ""
+            askingName = .new
           }
         }
       }
@@ -1180,6 +1209,13 @@ struct WorkspaceScreen: View {
                 .accessibilityIdentifier("import: \(examplesMenu.entry.label)")
             }
           }
+          // The landscape of other workspaces (J99), in the core's words, on the Overview only.
+          if let gatherEntry {
+            Section(gatherEntry.entry.group) {
+              Button { gatherProblem = nil; gatherShown = true } label: { Text(gatherEntry.entry.label); Text(gatherEntry.entry.hint) }
+                .accessibilityIdentifier("import: \(gatherEntry.entry.label)")
+            }
+          }
         }
         .disabled(!editing || changes.waiting > 0)
         .task { if importFormats.isEmpty { importFormats = (try? await Task.detached { try ImportRule.formats() }.value) ?? [] } }
@@ -1474,6 +1510,33 @@ struct WorkspaceScreen: View {
       if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
       return (session, now, nil)
     }
+  }
+
+  /// The workspaces ticked gathered onto the Overview (`update`: those gathered before read again)
+  /// as one change, said in the history's words; each that did not read is a card of its own, and
+  /// where none read the core's problem stays in the sheet and nothing changes.
+  private func gather(_ chosen: [String], from others: [Gathering.Other], update: Bool) {
+    guard let session, editing, !gathering else { return }
+    gathering = true
+    gatherProblem = nil
+    ask(failing: { said($0) }, keep: true, {
+      let done = try await Gathering.gather(into: session, chosen: chosen, from: others, update: update)
+      if let problem = done.said?.problem {
+        gatherProblem = problem
+        return (session, try await session.shown(), nil)
+      }
+      gatherShown = false
+      show(cards: done.said?.cards ?? [])
+      guard let now = done.shown else { return (session, try await session.shown(), nil) }
+      if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+      return (session, now, nil)
+    }, done: { gathering = false })
+  }
+
+  /// Cards said at once, one after the other.
+  private func show(cards: [String]) {
+    cardsWaiting += cards
+    if failed == nil, !cardsWaiting.isEmpty { failed = cardsWaiting.removeFirst() }
   }
 
   /// The menu's groups of the formats (J162), in the order they first come.
@@ -4268,6 +4331,85 @@ struct ExamplePicture: View {
   nonisolated static func picture(_ example: Examples.Example, scale: CGFloat, theme: Theme) async -> Pictures.Drawn? {
     guard !Task.isCancelled, let image = Examples.picture(of: example, size: HomeSheet.picture, scale: scale, theme: theme) else { return nil }
     return Pictures.Drawn(image: image, says: example.says.preview)
+  }
+}
+
+/// "From other workspaces" (J99), as the web's dialog: the core's words, the other workspaces read
+/// as it opens (the folder's and the files on Recent that are found, not the open one), each ticked
+/// to be gathered and marked where it was before, the sources with "Update from sources", and where
+/// there is none what a landscape needs and "New workspace". "Gather" spins while they are read.
+struct GatherSheet: View {
+  let session: Session
+  let current: () async -> String?
+  let problem: String?
+  let working: Bool
+  let gather: (_ chosen: [String], _ from: [Gathering.Other], _ update: Bool) -> Void
+  let newWorkspace: () -> Void
+  @State private var menu: Session.GatherMenu?
+  @State private var others: [Gathering.Other] = []
+  @State private var unlisted = false
+  @State private var ticked: Set<String> = []
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    NavigationStack {
+      List {
+        if let menu {
+          Section { Text(menu.says).foregroundStyle(.secondary) }
+          if unlisted {
+            Text(menu.words.unlisted).foregroundStyle(.red)
+          } else if let none = menu.none {
+            Section {
+              Text(none.says)
+              Button(none.make) { newWorkspace() }
+            }
+          } else {
+            Section(menu.words.workspaces) {
+              ForEach(menu.workspaces, id: \.id) { one in
+                Toggle(isOn: Binding(get: { ticked.contains(one.id) }, set: { if $0 { ticked.insert(one.id) } else { ticked.remove(one.id) } })) {
+                  Text(one.name)
+                  if one.gathered { Text(menu.words.gathered) }
+                }
+                .accessibilityIdentifier("gather: \(one.name)")
+              }
+            }
+          }
+          if !menu.sources.isEmpty {
+            Section(menu.words.sources) {
+              ForEach(menu.sources, id: \.workspace) { source in Text(source.now) }
+              Button(menu.words.update) { gather([], others, true) }.disabled(working)
+            }
+          }
+          if let problem { Text(problem).foregroundStyle(.red) }
+        } else {
+          ProgressView().accessibilityLabel("Reading the workspaces")
+        }
+      }
+      .navigationTitle(menu?.title ?? "")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          if working {
+            ProgressView().accessibilityLabel(menu?.words.gather ?? "")
+          } else if let menu, menu.none == nil, !unlisted {
+            Button(menu.words.gather) { gather(Array(ticked), others, false) }.disabled(ticked.isEmpty)
+          }
+        }
+      }
+      .task { await read() }
+    }
+  }
+
+  /// The other workspaces and the core's menu of them; where they cannot be listed, the menu of none
+  /// with the core's words for that in their place.
+  private func read() async {
+    let listed = try? await Gathering.others()
+    let id = await current()
+    guard let read = try? await session.gatherMenu(current: id, workspaces: (listed ?? []).map { ($0.id, $0.name) }) else { return dismiss() }
+    others = listed ?? []
+    unlisted = listed == nil
+    menu = read
   }
 }
 

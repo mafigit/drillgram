@@ -120,6 +120,11 @@ that is done; the old pod serves until then. Workspaces, their history and view 
 (`/join/…`) stay as they were, and so do the addresses of workspaces (`/w/…`). Shared sessions
 and agents that were connected end, as with any restart.
 
+You can go from any version to any later one directly. To keep the values you set before, give the same
+`-f` and `--set` again, or `--reset-then-reuse-values`. Not `--reuse-values`: it leaves out the
+defaults of settings the newer chart has, and Helm stops with `nil pointer evaluating`, before anything
+changed.
+
 When a migration fails, the new pod does not start, nothing in the database changes and the old
 pod goes on serving: `helm upgrade --wait` fails, and the new pod's log says why. `helm rollback`
 goes back to the version before.

@@ -1,0 +1,27 @@
+# The values of the first chart, 0.1.0, as they were: what an upgrade with --reuse-values from there still has.
+# older-values.sh renders today's chart with them. Never changed, as that release is not.
+image:
+  repository: ghcr.io/mafigit/drillgram
+  tag: ""
+imagePullSecrets: []
+admin:
+  existingSecret: drillgram-admin
+publicUrl: ""
+envFrom: []
+resources: {}
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tlsSecret: ""
+postgresql:
+  enabled: true
+  image: postgres:17-bookworm
+  existingSecret: drillgram-postgresql
+  storageSize: 8Gi
+  storageClass: ""
+  resources: {}
+externalDatabase:
+  existingSecret: ""
+  caSecret: ""

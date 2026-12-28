@@ -12,6 +12,10 @@ spec:
       try:
         - script:
             content: helm lint "$CHART" --strict
+    - name: takes the values of every chart before it, as an upgrade with --reuse-values gives them
+      try:
+        - script:
+            content: ../older-values.sh first-values.yaml
     - name: refuses an external database without its Secret
       try:
         - script:

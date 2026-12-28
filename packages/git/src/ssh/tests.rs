@@ -1,6 +1,6 @@
 //! The host's key when the keys are exchanged again.
 use super::*;
-use crate::support::{MINE, Server, key};
+use crate::support::{MINE, Midway, Server, key};
 use russh::client::RekeyServerKey;
 
 /// russh's server cannot change its key within a connection. So here what was accepted changes after the
@@ -65,9 +65,13 @@ async fn stops_writing_to_a_command_that_only_talks() {
     let mut server = Server::new();
     // russh does not read while it writes, on either side: with less than it may send both would wait.
     server.on_its_way = 8 << 20;
+    // Nor does it let the client send all: however late the talk begins, only that ends the write.
+    server.midway(usize::MAX, Midway::Close(vec![]));
     let session = server.session().await;
-    let mut running = session.run("yes").await.unwrap();
-    running.write(vec![0; 60_000_000]).await;
+    let mut running = session.run("sleep 0.5; yes").await.unwrap();
+    let limit = std::time::Duration::from_secs(20);
+    let writing = running.write(vec![0; 4_000_000]);
+    tokio::time::timeout(limit, writing).await.expect("an end");
     let came = running.out.waits();
     // What came at once is one piece: as much as the server may send before it is let send more.
     assert!(came > AHEAD && came < AHEAD + (2 << 20), "{came}");

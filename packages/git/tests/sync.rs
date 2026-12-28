@@ -543,7 +543,7 @@ async fn says_who_is_not_let_in_and_who_did_not_sign() {
     let print = server.fingerprint();
     assert_eq!(
         server.connect(&mut key(2), Some(&print)).await.err(),
-        Some(Fail::NotLetIn)
+        Some(not_let_in(""))
     );
     let mut short = key(MINE);
     short.length = 63;
@@ -560,7 +560,7 @@ async fn says_who_is_not_let_in_and_who_did_not_sign() {
     );
     let stranger =
         Session::connect(server.stream(), "somebody", &mut key(MINE), Some(&print)).await;
-    assert_eq!(stranger.err(), Some(Fail::NotLetIn));
+    assert_eq!(stranger.err(), Some(not_let_in("")));
 }
 
 #[tokio::test]
@@ -1310,6 +1310,10 @@ async fn a_connection_that_is_lost_while_it_signs_in_is_no_refusal() {
     assert!(lost > 50, "{lost}");
 }
 
+fn not_let_in(said: &str) -> Fail {
+    Fail::NotLetIn { said: said.into() }
+}
+
 #[tokio::test]
 async fn a_refusal_is_one_whatever_way_in_it_names_and_when_the_server_hangs_up_after_it() {
     let mut server = Server::new();
@@ -1321,20 +1325,46 @@ async fn a_refusal_is_one_whatever_way_in_it_names_and_when_the_server_hangs_up_
     for setup in sets {
         server.setup = setup;
         let refused = server.connect(&mut key(2), Some(&print)).await.err();
-        assert_eq!(refused, Some(Fail::NotLetIn));
+        assert_eq!(refused, Some(not_let_in("")));
+    }
+    for setup in sets {
+        server.setup = setup;
+        let stream = support::NoGoodbye(server.stream());
+        let refused = Session::connect(stream, "git", &mut key(2), Some(&print)).await;
+        assert_eq!(refused.err(), Some(not_let_in("")));
     }
     // It closes the connection right after the last byte of its answer.
     for setup in sets {
         server.setup = setup;
         let (stream, came) = server.relayed(usize::MAX, usize::MAX);
         let refused = Session::connect(stream, "git", &mut key(2), Some(&print)).await;
-        assert_eq!(refused.err(), Some(Fail::NotLetIn));
+        assert_eq!(refused.err(), Some(not_let_in("")));
         let whole = came.load(std::sync::atomic::Ordering::SeqCst);
         for _ in 0..20 {
             let (stream, _) = server.relayed(usize::MAX, whole);
             let refused = Session::connect(stream, "git", &mut key(2), Some(&print)).await;
-            assert_eq!(refused.err(), Some(Fail::NotLetIn));
+            assert_eq!(refused.err(), Some(not_let_in("")));
         }
+    }
+}
+
+#[tokio::test]
+async fn passes_on_why_the_server_hung_up_in_place_of_an_answer() {
+    let mut server = Server::new();
+    let ended = |said: &str| Fail::Connection(format!("the server ended it: {said}"));
+    let words = "Too many\nof you";
+    for (reason, why) in [
+        (14, not_let_in(words)),
+        (15, not_let_in(words)),
+        (2, ended("Too many\nof you (ProtocolError)")),
+        (12, ended("Too many\nof you (TooManyConnections)")),
+    ] {
+        server.hangs_up = Some((reason, words));
+        assert_eq!(server.over(server.stream()).await.err(), Some(why.clone()));
+        let print = server.fingerprint();
+        let stream = support::NoGoodbye(server.stream());
+        let refused = Session::connect(stream, "git", &mut key(MINE), Some(&print)).await;
+        assert_eq!(refused.err(), Some(why));
     }
 }
 
@@ -1401,9 +1431,12 @@ async fn takes_a_folder_for_one_as_old_programs_wrote_them() {
         &[
             ("100644", "a.b", &file),
             ("040000", "a", &inner),
+            ("040000", "untouched", &inner),
             ("100644", "z", &file),
         ],
     );
+    // It looks at what is new as strictly as git can.
+    repository.git(&["config", "receive.fsckObjects", "true"]);
     let session = server.session().await;
     let mut held = get(&session, &place("some.git", "a/w.json")).await;
     assert_eq!(held.file(), Some(&b"# Some\n"[..]));
@@ -1418,7 +1451,14 @@ async fn takes_a_folder_for_one_as_old_programs_wrote_them() {
         .output()
         .unwrap()
         .stdout;
-    let names: Vec<&[u8]> = [&b"100644 a.b\0"[..], b"040000 a\0", b"100644 z\0"].to_vec();
+    // As git writes them itself.
+    let names: Vec<&[u8]> = [
+        &b"100644 a.b\0"[..],
+        b"40000 a\0",
+        b"40000 untouched\0",
+        b"100644 z\0",
+    ]
+    .to_vec();
     let mut at = 0;
     for name in names {
         assert_eq!(&raw[at..][..name.len()], name);

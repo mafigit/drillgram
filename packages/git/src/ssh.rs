@@ -167,11 +167,15 @@ impl Session {
             }) if remaining_methods.is_empty() => {
                 let _ = handle.await;
                 match told.lock().expect("nobody fails with it").refused {
-                    true => Err(Fail::NotLetIn),
+                    true => Err(Fail::NotLetIn {
+                        said: String::new(),
+                    }),
                     false => Err(Fail::Connection("it went while it signed in".into())),
                 }
             }
-            Ok(_) => Err(Fail::NotLetIn),
+            Ok(_) => Err(Fail::NotLetIn {
+                said: String::new(),
+            }),
             Err(NotSigned(why)) => Err(why),
         }
     }

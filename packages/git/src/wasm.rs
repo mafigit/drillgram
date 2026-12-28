@@ -386,7 +386,7 @@ impl Desk {
 fn failed(why: Fail) -> Words {
     let said: Vec<String> = match why {
         Fail::HostKey { seen } => vec!["hostKey".into(), seen],
-        Fail::NotLetIn => vec!["notLetIn".into()],
+        Fail::NotLetIn { said } => vec!["notLetIn".into(), said],
         Fail::Sign(why) => vec!["sign".into(), why],
         Fail::Connection(why) => vec!["connection".into(), why],
         Fail::Ended { said, exit } => vec![

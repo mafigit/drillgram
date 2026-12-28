@@ -2,6 +2,7 @@
 //! `cargo test --features module`. What fetch and push do is tests/sync.rs; here, that the module does it.
 mod support;
 use drillgram_git::Key;
+use sha1::{Digest, Sha1};
 use support::{MINE, Server, Silent, TestKey, key};
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, ReadHalf};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -300,7 +301,7 @@ async fn says_what_is_wrong_in_words_a_host_can_tell_apart() {
     assert_eq!(Host::new(&server).connect("").await, ["hostKey", &print]);
     let mut stranger = Host::new(&server);
     stranger.key = key(2);
-    assert_eq!(stranger.connect(&print).await, ["notLetIn"]);
+    assert_eq!(stranger.connect(&print).await, ["notLetIn", ""]);
     let mut locked = Host::new(&server);
     locked.key.signs = false;
     assert_eq!(locked.connect(&print).await[0], "sign");
@@ -344,6 +345,21 @@ async fn says_what_is_wrong_in_words_a_host_can_tell_apart() {
         host.fetch("empty.git", "b").await,
         ["fetched", "", "none", ""]
     );
+    // The module counts its memory in 32 bits: an object that says it has 3 GB, let in by the limit.
+    server.say(large_by_its_word());
+    let all = u32::MAX.to_string();
+    let large = host
+        .ask(&[b"fetch", b"some.git", b"main", b"b", b"", all.as_bytes()])
+        .await;
+    assert_eq!(large, ["tooLarge", "the repository", &all]);
+
+    let mut host = Host::new(&server);
+    server.say_nothing_of_its_own();
+    assert_eq!(host.connect(&print).await, ["connected"]);
+    assert_eq!(
+        host.fetch("empty.git", "b").await,
+        ["fetched", "", "none", ""]
+    );
     server.go_silent(Silent::Connection);
     let unsure = host.push("first").await;
     assert_eq!(
@@ -353,4 +369,31 @@ async fn says_what_is_wrong_in_words_a_host_can_tell_apart() {
             &support::git(&server.root.join("empty.git"), &["rev-parse", "main"])
         ]
     );
+}
+
+/// What a server says to a fetch whose pack has one object, of 3 GB by its own word.
+fn large_by_its_word() -> Vec<u8> {
+    let line = |text: &[u8]| [format!("{:04x}", text.len() + 4).as_bytes(), text].concat();
+    let mut pack = b"PACK\0\0\0\x02\0\0\0\x01".to_vec();
+    let mut size = 3_000_000_000_u32 >> 4;
+    let mut byte = 3 << 4;
+    while size > 0 {
+        pack.push(byte | 128);
+        byte = (size & 127) as u8;
+        size >>= 7;
+    }
+    pack.push(byte);
+    pack.extend([0; 20]);
+    let sum = Sha1::digest(&pack);
+    pack.extend(&sum[..]);
+    [
+        line(b"1111111111111111111111111111111111111111 refs/heads/main\0shallow side-band-64k ofs-delta\n"),
+        b"0000".to_vec(),
+        line(b"shallow 1111111111111111111111111111111111111111\n"),
+        b"0000".to_vec(),
+        line(b"NAK\n"),
+        line(&[b"\x01", &pack[..]].concat()),
+        b"0000".to_vec(),
+    ]
+    .concat()
 }

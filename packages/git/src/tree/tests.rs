@@ -73,32 +73,33 @@ fn names_a_submodule_by_its_path_and_a_long_one_by_its_end() {
 
 #[test]
 fn takes_a_mode_for_the_number_it_is() {
-    for (mode, folder) in [
-        ("40000", true),
-        ("040000", true),
-        ("0040000", true),
-        ("40755", true),
-        ("100644", false),
-        ("0100755", false),
+    for (mode, folder, as_written) in [
+        ("40000", true, "40000"),
+        ("040000", true, "40000"),
+        ("0040000", true, "40000"),
+        ("40755", true, "40000"),
+        ("100644", false, "100644"),
+        ("0100755", false, "100755"),
+        ("00120000", false, "120000"),
     ] {
         let mut objects = Objects::new();
         let inner = add(&mut objects, entry("100644", "f", SOME));
         // Where a folder stands: after "a.b", as if it were "a/". A file: before it.
-        let (first, second) = (entry("100644", "a.b", SOME), entry(mode, "a", inner));
-        let right = if folder {
-            [first, second].concat()
-        } else {
-            [second, first].concat()
+        let with = |mode, z| {
+            let (first, second) = (entry("100644", "a.b", SOME), entry(mode, "a", inner));
+            let z = entry("100644", "z", z);
+            match folder {
+                true => [first, second, z].concat(),
+                false => [second, first, z].concat(),
+            }
         };
-        let root = add(
-            &mut objects,
-            [&right[..], &entry("100644", "z", SOME)].concat(),
-        );
+        let root = add(&mut objects, with(mode, SOME));
         let made = with_file(&objects, Some(root), "z", Id([8; 20])).unwrap();
-        let wanted = [&right[..], &entry("100644", "z", Id([8; 20]))].concat();
+        let wanted = with(as_written, Id([8; 20]));
         assert_eq!(made, [(Kind::Tree, wanted)], "{mode}");
         assert_eq!(find(&objects, root, "a/f").is_ok(), folder, "{mode}");
-        assert_eq!(find(&objects, root, "a").is_ok(), !folder, "{mode}");
+        let file = as_written.starts_with("100");
+        assert_eq!(find(&objects, root, "a").is_ok(), file, "{mode}");
         assert_eq!(
             all(&objects, root).unwrap().len(),
             if folder { 2 } else { 1 },

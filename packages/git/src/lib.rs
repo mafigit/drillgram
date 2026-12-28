@@ -61,7 +61,8 @@ pub enum Fail {
     /// fingerprint ("SHA256:…"), for a person to compare. Nothing was signed or sent.
     HostKey { seen: String },
     /// The server knows the key of the one who connects not, or not for this user.
-    NotLetIn,
+    /// `said`: its words, where it had any.
+    NotLetIn { said: String },
     /// The caller did not sign.
     Sign(String),
     /// The connection could not be made or went.

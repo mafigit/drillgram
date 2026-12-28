@@ -9,10 +9,12 @@ use russh::server::{self, Auth, Msg};
 use russh::{Channel, ChannelId};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream};
+use std::task::{Context, Poll};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf};
 use tokio::sync::mpsc;
 
 /// A key made up for the tests: whoever holds it signs with it.
@@ -96,6 +98,8 @@ pub struct Server {
     pub setup: fn(&mut server::Config),
     /// How much is on its way at most, each way.
     pub on_its_way: usize,
+    /// Ends every connection with this reason and these words as soon as the keys are exchanged.
+    pub hangs_up: Option<(u32, &'static str)>,
 }
 
 const HOST: u8 = 7;
@@ -120,6 +124,7 @@ impl Server {
             sent: Default::default(),
             setup: |_| {},
             on_its_way: 64 << 10,
+            hangs_up: None,
         }
     }
 
@@ -146,8 +151,17 @@ impl Server {
             read: 0,
             unread: vec![],
         };
+        let hangs_up = self.hangs_up;
         tokio::spawn(async move {
             if let Ok(session) = server::run_stream(Arc::new(config), there, on).await {
+                if let Some((reason, words)) = hangs_up {
+                    let reason = reason.try_into().unwrap();
+                    let words = words.to_string();
+                    let _ = session
+                        .handle()
+                        .disconnect(reason, words, String::new())
+                        .await;
+                }
                 let _ = session.await;
             }
         });
@@ -240,6 +254,11 @@ impl Server {
 
     pub fn say(&self, bytes: impl Into<Vec<u8>>) {
         self.odd.lock().unwrap().says = Some(bytes.into());
+    }
+
+    /// git answers again.
+    pub fn say_nothing_of_its_own(&self) {
+        self.odd.lock().unwrap().says = None;
     }
 
     /// The commands asked for so far.
@@ -369,6 +388,35 @@ impl Repository {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// A stream whose end cannot be told to the other side, as a socket's that is gone already.
+pub struct NoGoodbye(pub DuplexStream);
+
+impl AsyncRead for NoGoodbye {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        to: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_read(cx, to)
+    }
+}
+
+impl AsyncWrite for NoGoodbye {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        data: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Pin::new(&mut self.0).poll_write(cx, data)
+    }
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Pin::new(&mut self.0).poll_flush(cx)
+    }
+    fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Err(std::io::ErrorKind::NotConnected.into()))
     }
 }
 

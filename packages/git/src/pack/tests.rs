@@ -416,3 +416,14 @@ fn counts_what_is_here_already() {
     );
     assert_eq!(read(&pack, &mut here, 120_000), Ok(()));
 }
+
+#[test]
+fn refuses_a_size_no_memory_holds_whatever_the_limit() {
+    // Sixty-four gigabytes, it says, and has none of them.
+    let mut pack = b"PACK\0\0\0\x02\0\0\0\x01".to_vec();
+    pack.extend([0xbf, 0xff, 0xff, 0xff, 0xff, 0x0f]);
+    pack.extend([0; 20]);
+    let sum = Sha1::digest(&pack);
+    pack.extend(&sum[..]);
+    assert!(read(&pack, &mut Objects::new(), usize::MAX).is_err());
+}

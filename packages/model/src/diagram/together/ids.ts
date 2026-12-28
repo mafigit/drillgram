@@ -143,7 +143,7 @@ const PLAYED: ReadonlySet<ThingKind> = new Set(['message', 'fragment', 'stateCha
 
 const byOrigin = new WeakMap<object, ReadonlyMap<string, string>>()
 /** The id of a thing by its kind and origin. */
-function idIn({ origins }: Shot, kind: ThingKind, origin: string): string | undefined {
+export function idIn({ origins }: Shot, kind: ThingKind, origin: string): string | undefined {
   let ids = byOrigin.get(origins)
   if (!ids) {
     const found = new Map<string, string>()

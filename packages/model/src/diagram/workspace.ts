@@ -1244,15 +1244,26 @@ export function notesOn(view: View, objectId: string): string[] {
 /** How far a note looks for a free place around the one it is wanted at, in steps of `CARD_GAP`. */
 const NOTE_REACH = 20
 
+/** How far a card looks whose place was taken while its side was apart (bringTogether.ts): a large card further than a note. */
+const CARD_REACH = 100
+
+/** The free place on a view nearest to a wanted one, for a card of a size: its own unless said; none anywhere near. */
+export function freePlaceNear(ws: Workspace, viewId: string, objectId: string, wanted: Point, size?: Size): Point | undefined {
+  const view = findView(ws, viewId)
+  if (!view || !Number.isFinite(wanted.x) || !Number.isFinite(wanted.y)) return undefined
+  if (stuckTo(view, objectId) !== undefined) return wanted
+  return nearestFree(view, objectId, wanted, { size, except: nestedWith(ws, view, objectId), reach: CARD_REACH })
+}
+
 /**
  * The free place for a card nearest to a wanted one, on a grid of `CARD_GAP` around it, nearest
- * first, then from the top left; none within `NOTE_REACH` steps.
+ * first, then from the top left; none within `reach` steps.
  */
-function nearestFree(view: View, objectId: string, wanted: Point): Point | undefined {
-  const size = cardSize(view, objectId)
-  const fits = (at: Point) => isFreeOf(view, at, size, new Set([objectId]))
+function nearestFree(view: View, objectId: string, wanted: Point, { size = cardSize(view, objectId), except = [], reach = NOTE_REACH }: { size?: Size; except?: Iterable<string>; reach?: number } = {}): Point | undefined {
+  const own = new Set([objectId, ...except])
+  const fits = (at: Point) => isFreeOf(view, at, size, own)
   if (fits(wanted)) return wanted
-  for (let ring = 1; ring <= NOTE_REACH; ring++) {
+  for (let ring = 1; ring <= reach; ring++) {
     const around: Point[] = []
     for (let dy = -ring; dy <= ring; dy++) {
       for (let dx = -ring; dx <= ring; dx++) {

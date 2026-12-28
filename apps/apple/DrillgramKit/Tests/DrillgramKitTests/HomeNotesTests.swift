@@ -16,6 +16,8 @@ import Testing
     var waiting: Int { lock.withLock { sleeping.count } }
     /// The time of every note asleep now passes.
     func pass() { lock.withLock { let all = sleeping; sleeping = []; return all }.forEach { $0.resume() } }
+    /// Only the oldest sleep ends.
+    func passOldest() { lock.withLock { sleeping.isEmpty ? nil : sleeping.removeFirst() }?.resume() }
   }
 
   final class Deleted: @unchecked Sendable {
@@ -25,10 +27,10 @@ import Testing
     var all: [String] { lock.withLock { ids } }
   }
 
-  func notes(_ clock: Clock, open: Set<String> = [], fails: Bool = false) -> (HomeNotes, Deleted) {
+  func notes(_ clock: Clock, open: Set<String> = [], fails: Error? = nil) -> (HomeNotes, Deleted) {
     let deleted = Deleted()
     let notes = HomeNotes(sleep: clock.sleep, isOpen: { open.contains($0) }, delete: { id in
-      if fails { throw CocoaError(.fileWriteNoPermission) }
+      if let fails { throw fails }
       deleted.add(id)
     })
     return (notes, deleted)
@@ -72,15 +74,60 @@ import Testing
     #expect(deleted.all.sorted() == ["a", "b"])
   }
 
-  @Test func inactiveTheTimeIsNotCounted() async {
+  /// Inactive and active again before the first sleep is over: that sleep's end deletes nothing,
+  /// the full time starts anew, and only its end deletes.
+  @Test func comingBackStartsTheFullTimeAnew() async {
     let clock = Clock(), (notes, deleted) = notes(clock)
+    let window = UUID()
+    notes.active(true, window: window)
     notes.deleteSoon("a", says: "Deleted \"A\".", undo: "Undo", failed: "x")
     await settle(clock, sleeping: 1)
-    notes.active(false)
+    notes.active(false, window: window)
+    notes.active(true, window: window)
+    await settle(clock, sleeping: 2)
+    clock.passOldest()
+    await notes.idle(sleeping: 1)
+    #expect(deleted.all.isEmpty && notes.shown.count == 1, "the old sleep's end deletes nothing")
+    clock.pass()
+    await notes.idle()
+    #expect(deleted.all == ["a"])
+  }
+
+  /// Active is when any window is: one going to the background stops nothing for another.
+  @Test func activeWhileAnyWindowIs() async {
+    let clock = Clock(), (notes, deleted) = notes(clock)
+    let one = UUID(), two = UUID()
+    notes.active(true, window: one)
+    notes.active(true, window: two)
+    notes.deleteSoon("a", says: "Deleted \"A\".", undo: "Undo", failed: "x")
+    await settle(clock, sleeping: 1)
+    notes.active(false, window: two)
+    clock.pass()
+    await notes.idle()
+    #expect(deleted.all == ["a"], "window one stayed active")
+  }
+
+  /// A failure says the core's words, not the system's "could not be completed".
+  @Test func aFailureSaysTheCoresWords() async {
+    let clock = Clock(), (notes, _) = notes(clock, fails: FolderServer.Refused(status: 404, words: "There is no such workspace."))
+    notes.deleteSoon("a", says: "Deleted \"A\".", undo: "Undo", failed: "\"A\" could not be deleted.")
+    await settle(clock, sleeping: 1)
+    clock.pass()
+    await notes.idle()
+    #expect(notes.failures.first?.words == "\"A\" could not be deleted. There is no such workspace.")
+  }
+
+  @Test func inactiveTheTimeIsNotCounted() async {
+    let clock = Clock(), (notes, deleted) = notes(clock)
+    let window = UUID()
+    notes.active(true, window: window)
+    notes.deleteSoon("a", says: "Deleted \"A\".", undo: "Undo", failed: "x")
+    await settle(clock, sleeping: 1)
+    notes.active(false, window: window)
     clock.pass()
     await notes.idle()
     #expect(deleted.all.isEmpty && notes.shown.count == 1, "its time stood still")
-    notes.active(true)
+    notes.active(true, window: window)
     await settle(clock, sleeping: 1)
     clock.pass()
     await notes.idle()
@@ -98,7 +145,7 @@ import Testing
   }
 
   @Test func aFailedDeleteIsBackAndSaidEachTime() async {
-    let clock = Clock(), (notes, _) = notes(clock, fails: true)
+    let clock = Clock(), (notes, _) = notes(clock, fails: CocoaError(.fileWriteNoPermission))
     for _ in 0..<2 {
       notes.deleteSoon("a", says: "Deleted \"A\".", undo: "Undo", failed: "\"A\" could not be deleted.")
       await settle(clock, sleeping: 1)

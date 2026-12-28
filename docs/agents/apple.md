@@ -271,11 +271,19 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   a file `<id>.drillgram.json` each, made and listed by the core's folder server, `keep_ask` and
   its steps, `FolderServer`; the notes of how far each file was counted and when it was opened in
   `Workspace notes` beside it, not in it, so that git or a sync tool keeps the diagrams alone), so
-  that it outlives iPadOS ending the app; the one opened last opens again at the next launch, and
-  the bar says "In this app only". Another workspace taking its place asks nothing: the one left is
-  on Home; only one the app could not keep asks first ("Save to Files", "Don't Save"). "Save to
-  Files" keeps it in the file saved from then on, and its copy in the folder goes. What the app kept
-  in its one place before Home (`Keeper.inThisApp`) is moved into the folder whole once it opened.
+  that it outlives iPadOS ending the app; a new one is kept there at once, as the web keeps it
+  (J165); the one opened last opens again at the next launch, and the bar says "In this app only".
+  What is to be written of a workspace belongs to its writing, not to the screen (`Kept`: its file,
+  the entries not yet written, its file made or not): another workspace taking its place asks
+  nothing and leaves it to finish, and the one left is on Home; a failure is told to it alone, its
+  card naming it with "Save a copy" of every change. Only one the app could not keep asks first
+  ("Save to Files", "Don't Save"). "Save to Files" keeps it in the file saved from then on; its copy
+  in the folder goes once its writes are done and that file holds every change, else it stays and
+  that is said. What the app kept in its one place before Home (`Keeper.inThisApp`) is moved into
+  the folder whole once it opened; that one place alone is put aside when it does not open (the
+  next change would write over it). A file of the folder that does not open stays where it is: at
+  launch the example opens meanwhile, from Home the open workspace stays, and a card says why. A
+  folder or a note that cannot be read is said, not taken for none.
   "Home" under More lists "Recent": the folder's workspaces, the one opened last first, each with
   when it was opened, both the core's (`home_ask`, `HomeLists`); a row opens its workspace.
   The journeys give the place to save by its path in `DRILLGRAM_SAVE_FILE`, as the picker would

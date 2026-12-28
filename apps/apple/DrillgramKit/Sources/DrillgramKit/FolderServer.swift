@@ -138,10 +138,11 @@ public actor FolderServer {
     case "begin":
       return ["now": (Date().timeIntervalSince1970 * 1000).rounded()]
     case "files":
-      return (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+      // Only a folder that is not there is empty: one that does not read is said.
+      do { return try FileManager.default.contentsOfDirectory(atPath: folder.path) } catch where Self.notThere(error) { return [String]() }
     case "readFile":
-      guard let file, let read = try? Data(contentsOf: file) else { return "missing" }
-      return ["text": String(decoding: read, as: UTF8.self)]
+      guard let file else { return "missing" }
+      do { return ["text": String(decoding: try Data(contentsOf: file), as: UTF8.self)] } catch where Self.notThere(error) { return "missing" }
     case "writeFile":
       guard let file, let text = step["text"] as? String else { throw CoreError.refused("A file to write without its text.") }
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -151,14 +152,14 @@ public actor FolderServer {
       if let file { try FileManager.default.removeItem(at: file) }
       return NSNull()
     case "counted":
-      return note("counted")[step["id"] as? String ?? ""] ?? NSNull()
+      return try note("counted")[step["id"] as? String ?? ""] ?? NSNull()
     case "count":
-      var counted = note("counted")
+      var counted = try note("counted")
       counted[step["id"] as? String ?? ""] = step["counted"] is NSNull ? nil : step["counted"]
       try keep(counted, as: "counted")
       return NSNull()
     case "marks":
-      return FileManager.default.fileExists(atPath: notePlace("marks").path) ? note("marks") : NSNull()
+      return FileManager.default.fileExists(atPath: notePlace("marks").path) ? try note("marks") : NSNull()
     case "keepMarks":
       try keep(step["marks"] as? [String: Any] ?? [:], as: "marks")
       return NSNull()
@@ -171,9 +172,20 @@ public actor FolderServer {
 
   private func notePlace(_ name: String) -> URL { notes.appendingPathComponent("\(name).json") }
 
-  private func note(_ name: String) -> [String: Any] {
-    guard let read = try? Data(contentsOf: notePlace(name)) else { return [:] }
+  /// A note: none where it is not there; one that is there and does not read is thrown, so that
+  /// nothing is written over it; one that reads and is no JSON starts anew.
+  private func note(_ name: String) throws -> [String: Any] {
+    let read: Data
+    do { read = try Data(contentsOf: notePlace(name)) } catch where Self.notThere(error) { return [:] }
     return (try? JSONSerialization.jsonObject(with: read)) as? [String: Any] ?? [:]
+  }
+
+  /// Whether what failed is that the file or folder is not there.
+  static func notThere(_ error: Error) -> Bool {
+    let error = error as NSError
+    if error.domain == NSCocoaErrorDomain, [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(error.code) { return true }
+    if let posix = error.userInfo[NSUnderlyingErrorKey] as? NSError, posix.domain == NSPOSIXErrorDomain, posix.code == Int(ENOENT) { return true }
+    return error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT)
   }
 
   private func keep(_ note: [String: Any], as name: String) throws {

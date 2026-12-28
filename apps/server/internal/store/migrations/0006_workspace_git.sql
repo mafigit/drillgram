@@ -40,11 +40,12 @@ CREATE TABLE workspace_git (
   leased_until timestamptz,
 
   -- What went wrong last: since when, how often in a row, what (a word of ours) and the other side's own words:
-  -- anybody's text, made fit to show and cut before it comes here.
+  -- anybody's text, made fit to show and cut to 500 characters before it comes here. In bytes, as a database that is
+  -- not in UTF-8 counts each byte as a character.
   failing_since timestamptz,
   tries integer NOT NULL DEFAULT 0,
   error text,
-  error_words text CHECK (char_length(error_words) <= 500)
+  error_words text CHECK (octet_length(error_words) <= 2000)
 );
 CREATE INDEX workspace_git_next ON workspace_git (next_at) WHERE next_at IS NOT NULL;
 -- A file has one workspace of this server: two would each take their own log for the one that stays.

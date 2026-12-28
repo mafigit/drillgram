@@ -216,7 +216,7 @@ func TestTheDatabaseTakesNoPlaceLongerThanItsIndexNorWordsWithoutEnd(t *testing.
 		refused(what, prepare(longer))
 	}
 	k.connected(k.id, place)
-	refused("words", k.db.GitFailed(context.Background(), k.lease(k.id), store.GitFailure{Code: "refused", Words: strings.Repeat("é", store.LongestGitWords+1)}))
+	refused("words", k.db.GitFailed(context.Background(), k.lease(k.id), store.GitFailure{Code: "refused", Words: strings.Repeat("🙂", store.LongestGitWords+1)}))
 }
 
 // noise cannot be made smaller, as PostgreSQL would before it puts it into an index.

@@ -24,7 +24,7 @@ var (
 	ErrGitLeaseLost = errors.New("the sync is not this one's any more")
 )
 
-// The longest that the database takes: of a place in bytes, of words in characters.
+// The longest that the database takes: of a place in bytes, of words in characters of up to 4 bytes.
 const (
 	LongestGitAddress = 1000
 	LongestGitBranch  = 250

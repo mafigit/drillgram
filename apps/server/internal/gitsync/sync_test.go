@@ -421,6 +421,40 @@ func TestWhatDoesNotFitIsToldOnceWithTheOtherSidesFile(t *testing.T) {
 	b.is("the file kept", kept, theirs)
 }
 
+// Everybody who opens the workspace gets the notice, and others make it as long as they like.
+func TestANoticeIsShortWhateverWasLeftOut(t *testing.T) {
+	b := begin(t)
+	b.draw(b.id, box("a1", "Shop"), box("a2", "Orders"))
+	b.connect(b.id)
+	theirs := []string{}
+	for i := range 150 {
+		theirs = append(theirs, renamed(fmt.Sprintf("s%d", i), "Shop", fmt.Sprintf("%d%s", i, strings.Repeat("é", 2000))))
+		theirs = append(theirs, renamed(fmt.Sprintf("o%d", i), "Orders", fmt.Sprintf("%d%s", i, strings.Repeat("é", 2000))))
+	}
+	b.host.Commit(file, adding(theirs...))
+	b.draw(b.id, gone("a3", "Shop"), renamed("a4", "Orders", strings.Repeat("ö", 2000)))
+	b.synced(b.id)
+	var text string
+	b.ok(b.sql.QueryRow(context.Background(), "SELECT notice FROM workspace_git_left").Scan(&text))
+	var notice struct {
+		Title       string
+		LeftOut     []struct{ Entry, Says, Why string }
+		Overwritten struct {
+			Title string
+			Says  []string
+		}
+	}
+	b.ok(json.Unmarshal([]byte(text), &notice))
+	b.is("the notice", fmt.Sprintf("%s, %d of them; %s, %d of them", notice.Title, len(notice.LeftOut), notice.Overwritten.Title, len(notice.Overwritten.Says)),
+		"150 changes were left out, 100 of them; 1 value was written over, 1 of them")
+	if first := notice.LeftOut[0]; first.Entry != "s0" || !strings.HasPrefix(first.Says, `Renamed "Shop" to "0é`) || !strings.HasSuffix(first.Says, "…") || first.Why == "" {
+		t.Fatalf("it begins with %+v", first)
+	}
+	if len(text) > 200_000 {
+		t.Fatalf("the notice has %d bytes", len(text))
+	}
+}
+
 func TestWhatWasWrittenOverIsToldWithoutAFile(t *testing.T) {
 	b := begin(t)
 	b.draw(b.id, box("a1", "Shop"))
@@ -754,6 +788,58 @@ func TestAWorkspaceTooLargeForAFileIsNotSent(t *testing.T) {
 	b.draw(b.id, box("a2", strings.Repeat("x", 1000)))
 	b.fails(b.id, "tooLarge")
 	b.commits(1)
+}
+
+func TestAFileCanBeHadWithoutConnecting(t *testing.T) {
+	b := begin(t)
+	b.draw(b.id, box("a1", "Shop"))
+	other := b.workspace("Orders")
+	ctx := context.Background()
+	if _, err := b.sync.File(ctx, other); !errors.Is(err, store.ErrNotFound) {
+		t.Fatal(err)
+	}
+	line := gitsync.PublicLine(b.next(other, b.host.Address(), file).PublicKey)
+	_, err := b.sync.File(ctx, other)
+	isFailure(t, err, "notLetIn")
+	b.host.LetIn(line)
+	_, err = b.sync.File(ctx, other)
+	isFailure(t, err, "gone")
+	b.connect(b.id)
+	got, err := b.sync.File(ctx, other)
+	b.ok(err)
+	b.is("the file", got, b.host.Read(file))
+	b.host.Commit(file, func(string) string { return "{}" })
+	_, err = b.sync.File(ctx, other)
+	isFailure(t, err, "unreadable")
+	b.ran("rwrrr")
+	if state := b.state(other); state.Connected || state.Error != "" {
+		t.Fatalf("it left %+v", state)
+	}
+}
+
+func TestAKeyThatWasNeverConnectedGoesByItself(t *testing.T) {
+	b := begin(t)
+	other := b.workspace("Orders")
+	b.next(b.id, b.host.Address(), file)
+	b.next(other, b.host.Address(), file)
+	b.exec("UPDATE workspace_git SET asked_at = now() - interval '8 days' WHERE workspace_id = $1", b.id)
+	ctx, stop := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		b.sync.Run(ctx)
+	}()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := b.db.Git(ctx, b.id); errors.Is(err, store.ErrNotFound) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the old key stays")
+		}
+	}
+	stop()
+	<-ended
+	b.state(other)
 }
 
 func TestWhatIsDueIsSyncedByItself(t *testing.T) {

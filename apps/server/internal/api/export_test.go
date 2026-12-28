@@ -13,3 +13,6 @@ const (
 // LiveMoment is told of each moment: a test puts its own there before it starts a server, and
 // holds somebody's way there while something else happens.
 var LiveMoment = &liveMoment
+
+// GitAnswersWithin is how long the answer to "Sync now" waits for the sync (git.go).
+var GitAnswersWithin = &gitAnswersWithin

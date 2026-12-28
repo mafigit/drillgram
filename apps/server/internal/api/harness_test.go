@@ -59,7 +59,10 @@ func startWith(t *testing.T, cfg config.Config) *server {
 	if err := db.Migrate(ctx); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	app, err := api.New(ctx, cfg, db)
+	// The server ends before its database does.
+	running, stop := context.WithCancel(ctx)
+	t.Cleanup(stop)
+	app, err := api.New(running, cfg, db)
 	if err != nil {
 		t.Fatalf("start the API: %v", err)
 	}

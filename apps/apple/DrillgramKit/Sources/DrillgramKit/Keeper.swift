@@ -167,6 +167,12 @@ public actor Keeper {
     try rewrite { try Self.renamed($0, to: name, at: at) }
   }
 
+  /// The file written anew with the workspace's name and no entry, as the core writes a file (J43);
+  /// if it is still as it was known, else nothing is written.
+  public func clear(named name: String, at: Date = Date()) throws {
+    try rewrite { _ in try Self.file(named: name, entries: [], at: at) }
+  }
+
   /// The file as `change` writes it anew, if it is still as it was known; else nothing is written.
   private func rewrite(_ change: (Data) throws -> Data) throws {
     var failure: Error?

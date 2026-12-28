@@ -274,8 +274,13 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   The journeys hand a file over by its path in `DRILLGRAM_OPEN_FILE`, the way "Open in" does:
   Files' picker is not driven, only that it comes up.
 - A workspace from nothing (the web's J58, J161): "New workspace" under "More" asks its name in
-  the web's words and opens an empty Overview, unlocked (`Session.new(named:)`). "Rename workspace"
-  changes it; one in a file has it changed there (`keep_rule`'s `rename`, `Keeper.rename`), the
+  the web's words and opens an empty Overview, unlocked (`Session.new(named:)`). "Clear workspace",
+  apart at the end of More (J43), greyed as the web greys it (a change in the log, an object or a
+  connection), asks first in the web's words ("Export workspace" makes a copy), for a file of Files
+  saying that the file itself is emptied; then `Kept.clear()` empties its file once its writes are
+  done (the folder's `DELETE …/log`, a person's file written anew by `keep_rule`'s `file`), and a
+  session of nothing under the same name takes the place of the open one, written by the same.
+  "Rename workspace" changes it; one in a file has it changed there (`keep_rule`'s `rename`, `Keeper.rename`), the
   file's own name in Files kept. One in no file (a new one, the example) is kept by the app from
   its first change on, in its folder of workspaces (Home, J132: `Application Support/Workspaces`,
   a file `<id>.drillgram.json` each, made and listed by the core's folder server, `keep_ask` and

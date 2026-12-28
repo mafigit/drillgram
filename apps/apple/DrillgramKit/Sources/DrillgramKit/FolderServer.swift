@@ -84,6 +84,11 @@ public actor FolderServer {
     return try all.map(Listed.init)
   }
 
+  /// The workspace's log emptied, its name kept (J43: the folder's `DELETE …/log`).
+  public func clear(_ id: String) throws {
+    _ = try ok(request("DELETE", "/workspaces/\(id)/log"))
+  }
+
   public func create(named name: String) throws -> Listed {
     guard let made = try ok(request("POST", "/workspaces", body: ["name": name])) as? [String: Any] else { throw CoreError.refused("A workspace made without its row.") }
     return try Listed(made)

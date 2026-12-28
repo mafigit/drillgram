@@ -106,6 +106,24 @@ public actor Kept {
     self.name = name
   }
 
+  /// Everything of it gone (J43), once its writes are done: its file in the folder emptied by the
+  /// folder's own Clear, a person's file written anew with its name and no entry (`keep_rule`'s
+  /// `file`), one not made yet left unmade. Its name stays; what comes after is written after nothing.
+  public func clear() async throws {
+    await settled()
+    if let failure { throw failure }
+    everything = []
+    waiting = []
+    guard let keeper else { return }
+    if let folder, let id {
+      try await folder.clear(id)
+      let place = folder.file(of: id)
+      self.keeper = Keeper(url: place, read: try Data(contentsOf: place))
+    } else {
+      try await keeper.clear(named: name)
+    }
+  }
+
   /// Kept in the file `saved` from now on: once its writes are done, and only where that file holds
   /// every entry, its copy in the folder goes. A failure, or a file without them all, is thrown and
   /// the copy stays.

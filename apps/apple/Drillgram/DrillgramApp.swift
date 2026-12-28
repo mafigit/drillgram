@@ -453,6 +453,8 @@ struct WorkspaceScreen: View {
   @State private var gatherProblem: String?
   /// Cards said at once beyond the one shown (J99's, a card each), shown one after the other.
   @State private var cardsWaiting: [String] = []
+  /// "Clear workspace" (J43) asks first.
+  @State private var clearing = false
   /// "New sequence diagram…" (J107): its form is up, for UML's or SysML's.
   @State private var addingSequence: SequenceAsk?
   /// "SysML view…" (J147): the form of the SysML view open is up.
@@ -741,6 +743,14 @@ struct WorkspaceScreen: View {
             askingName = .new
           }
         }
+      }
+      // "Clear workspace" (J43): what goes, first, in the web's words.
+      .alert("Clear the workspace?", isPresented: $clearing) {
+        Button("Export workspace") { saveCopy() }
+        Button("Cancel", role: .cancel) {}
+        Button("Clear everything", role: .destructive) { clearWorkspace() }
+      } message: {
+        Text(clearSaid)
       }
       // What came and what was left out, in the web's words (J182).
       .alert("Imported from \(importReport?.from ?? "")", isPresented: Binding(get: { importReport != nil }, set: { if !$0 { importReport = nil } }), presenting: importReport) { _ in
@@ -1261,6 +1271,12 @@ struct WorkspaceScreen: View {
           .accessibilityIdentifier("Comments")
         Button("Notices", systemImage: "info.circle") { notices = true }
           .accessibilityIdentifier("Notices")
+        // The web's "Clear workspace" (J43), apart at the end as in its File menu.
+        Section {
+          Button("Clear workspace", systemImage: "trash", role: .destructive) { clearing = true }
+            .disabled(!editing || !clearable)
+            .accessibilityIdentifier("Clear workspace")
+        }
       }
       .accessibilityIdentifier("More")
     }
@@ -1569,6 +1585,36 @@ struct WorkspaceScreen: View {
   private func show(cards: [String]) {
     cardsWaiting += cards
     if failed == nil, !cardsWaiting.isEmpty { failed = cardsWaiting.removeFirst() }
+  }
+
+  /// Whether there is anything to clear: greyed as the web greys it (DiagramEditor.vue, `canClear`:
+  /// a change in the log, an object or a connection), which is when the entry is offered, not a rule
+  /// of the model.
+  private var clearable: Bool {
+    guard let shown else { return false }
+    return shown.place.length > 0 || !shown.workspace.model.objects.isEmpty || !shown.workspace.model.connections.isEmpty
+  }
+
+  /// What "Clear workspace" says first, in the web's words (ClearWorkspace.vue); for a file of
+  /// Files, that the file itself is emptied.
+  private var clearSaid: String {
+    let goes = "Every diagram, object and connection of this workspace is deleted, and the change log with them. This cannot be undone. Export first what you want to keep."
+    return inFile ? goes + " The file itself is emptied, where it is in Files." : goes
+  }
+
+  /// Everything of the workspace gone (J43): its file emptied by what writes it, once its writes are
+  /// done, and a session of nothing under the same name in its place, written by the same; the
+  /// workspace stays, on its Overview, with nothing to undo.
+  private func clearWorkspace() {
+    guard let session, editing else { return }
+    let keeping = keepings[session], name = name
+    ask(failing: { "The workspace was not cleared. \(said($0))" }) {
+      try await keeping?.kept.clear()
+      let fresh = try await Session.open(Session.new(named: name))
+      let now = try await fresh.lock(false)
+      if let keeping { keep(keeping, for: fresh) }
+      return (fresh, now, name)
+    }
   }
 
   /// The menu's groups of the formats (J162), in the order they first come.

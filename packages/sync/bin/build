@@ -1,0 +1,31 @@
+#!/bin/sh
+# `bin/build` compiles the server's module to WebAssembly, pkg/drillgram_sync.wasm, and puts it where the
+# server takes it in (apps/server/internal/gitsync/module). `bin/build test` runs its tests too, which run
+# that module. Plain sh, and clang and llvm-ar beside Rust, as packages/git/bin/build says. On a machine without:
+#   docker build -f apps/web/e2e/Dockerfile --target sync -o apps/server/internal/gitsync/module .
+set -eu
+cd "$(dirname "$0")/.."
+
+asked=${1:-build}
+case "$asked" in
+  build | test) ;;
+  *) echo "usage: bin/build [build|test]" >&2; exit 2 ;;
+esac
+for program in cargo clang llvm-ar; do
+  command -v "$program" >/dev/null || { echo "bin/build: $program not found (see the top of this file)" >&2; exit 1; }
+done
+
+# The flags are those of packages/git/bin/build.
+root=$(cd ../.. && pwd)
+registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
+std=$(rustc --print sysroot)/lib/rustlib/src/rust
+commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
+flags=$(printf '%s\037' '--cfg' 'getrandom_backend="custom"' "--remap-path-prefix=$registry=" "--remap-path-prefix=$root=" "--remap-path-prefix=$std=/rustc/$commit")
+CARGO_ENCODED_RUSTFLAGS=${flags%?} AR_wasm32_unknown_unknown=llvm-ar CC_wasm32_unknown_unknown=clang \
+  cargo rustc --lib --crate-type cdylib --release --locked --target wasm32-unknown-unknown
+mkdir -p pkg
+cp "${CARGO_TARGET_DIR:-target}"/wasm32-unknown-unknown/release/drillgram_sync.wasm pkg/
+server=$root/apps/server/internal/gitsync/module
+if [ -d "$server" ]; then cp pkg/drillgram_sync.wasm "$server/"; fi
+
+if [ "$asked" = test ]; then cargo test --locked --features module --test module; fi

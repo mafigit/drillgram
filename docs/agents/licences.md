@@ -6,7 +6,7 @@ checks keep that true; `bin/ci-check` runs them all.
 | What | Check | Its list |
 | --- | --- | --- |
 | Every file of the repository | `deploy/licences/reuse` (`reuse lint`, [reuse.software](https://reuse.software)) | `REUSE.toml`, texts in `LICENSES/` |
-| npm packages, the crates of the engine, of the core and of the git client, and the server's Go modules | `pnpm licences` (`deploy/licences`) | `deploy/licences/licences.allow.json` |
+| npm packages, the crates of the engine, of the core, of the git client and of the server's module, and the server's Go modules | `pnpm licences` (`deploy/licences`) | `deploy/licences/licences.allow.json` |
 | Icons a card can carry | tests in `apps/web/src/__tests__/tech-icons.spec.ts`; the iPad's copy in `IconTests` (`apps/apple/bin/check`) | [icon-licences.md](../icon-licences.md) |
 
 ## A new file
@@ -34,8 +34,8 @@ licence that is not on the list of `licences.allow.json`.
 - An exception that no package needs any more fails the check too: take it out.
 
 The licences come from the package managers: `pnpm licenses list` and `cargo metadata` (in the
-check's image from the lists written while the three were built, `DRILLGRAM_CRATES`,
-`DRILLGRAM_CORE_CRATES` and `DRILLGRAM_GIT_CRATES`). A Go module
+check's image from the lists written while the four were built, `DRILLGRAM_CRATES`,
+`DRILLGRAM_CORE_CRATES`, `DRILLGRAM_GIT_CRATES` and `DRILLGRAM_SYNC_CRATES`). A Go module
 states no licence in a manifest: `go-licenses` reads each module's licence file and names it
 (`DRILLGRAM_GO_MODULES` in the check's image). Only modules that are in the server count, not
 those its tests alone use.
@@ -44,9 +44,12 @@ those its tests alone use.
 their texts with every copy. `pnpm licences:crates` (needs cargo) collects them, with those of
 Rust's standard library, into `apps/web/engine-crates.txt`, which every build of the web app
 carries in `THIRD-PARTY-NOTICES.txt`, and `packages/core/crates.txt`, for the Apple app and every
-build of the web app that holds the core (`coreNotices` in `apps/web/licences.vite.ts`). Run it when
+build of the web app that holds the core (`coreNotices` in `apps/web/licences.vite.ts`), and
+`packages/sync/crates.txt`, for the server's image, with what is linked for WebAssembly alone. `pnpm
+licences:crates sync` writes that one only. russh and russh-cryptovec come without a licence file: theirs is taken
+from `packages/git/russh-util`, of the same repository (`ELSEWHERE` in `crates-write.ts`). Run it when
 a crate or Rust itself is taken in another version: `pnpm licences` compares the names and versions
-in the two files with what is linked and fails when they differ. On Apple's systems Rust's standard
+in the three files with what is linked and fails when they differ. On Apple's systems Rust's standard
 library also links addr2line, adler2, miniz_oxide and object (a crash's addresses), which Rust's
 page of notices leaves out: for `packages/core/crates.txt` the command takes their texts from their
 sources, in the versions the library's own lock file takes (`ON_APPLE`, `onApple`), so it needs

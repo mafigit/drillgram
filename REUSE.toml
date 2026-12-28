@@ -21,6 +21,7 @@ path = [
   "packages/core/**",
   "packages/git/**",
   "packages/model/**",
+  "packages/sync/**",
   "packages/viewer/**",
   "apps/server/**",
   "apps/apple/**",
@@ -125,7 +126,7 @@ path = "packages/git/russh-util/**"
 SPDX-FileCopyrightText = ["The authors of russh (russh-util, https://github.com/warp-tech/russh)", "2026 Maximilian Fischer"]
 SPDX-License-Identifier = "Apache-2.0"
 
-# The licence texts of the crates compiled into the layout engine and into the core, collected by
+# The licence texts of the crates compiled into the layout engine, into the core and into the server's module, collected by
 # `pnpm licences:crates` (deploy/licences/src/crates.ts), each under its crate's name.
 [[annotations]]
 path = "apps/web/engine-crates.txt"
@@ -136,6 +137,11 @@ SPDX-License-Identifier = "MIT AND Unicode-3.0"
 path = "packages/core/crates.txt"
 SPDX-FileCopyrightText = "The authors of the crates, named in the file"
 SPDX-License-Identifier = "MIT AND Unicode-3.0 AND Zlib AND MPL-2.0 AND BSD-3-Clause"
+
+[[annotations]]
+path = "packages/sync/crates.txt"
+SPDX-FileCopyrightText = "The authors of the crates, named in the file"
+SPDX-License-Identifier = "MIT AND Unicode-3.0 AND Zlib AND BSD-3-Clause AND Apache-2.0 AND ISC"
 
 # Static instances of Geist and Geist Mono at the weights the app writes, made by
 # packages/core/bin/fonts from @fontsource-variable/geist and geist-mono (outlines left out).

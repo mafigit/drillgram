@@ -34,6 +34,27 @@ COPY packages/core/fonts fonts
 COPY packages/core/src src
 RUN bin/build canvas && mv pkg /pkg
 
+# The module the server keeps workspaces in git repositories with (packages/sync): the core's rule and the git
+# client. clang and llvm-ar compile the C of `ring` for it.
+FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS sync
+RUN rustup target add wasm32-unknown-unknown \
+  && apt-get update && apt-get install -y --no-install-recommends clang llvm && rm -rf /var/lib/apt/lists/*
+WORKDIR /src/packages/sync
+# The core's manifest names the layout engine, which is not compiled for this.
+COPY packages/layout/Cargo.toml /src/packages/layout/
+COPY packages/layout/src /src/packages/layout/src
+COPY packages/core/Cargo.toml packages/core/Cargo.lock /src/packages/core/
+COPY packages/core/src /src/packages/core/src
+COPY packages/git/Cargo.toml packages/git/Cargo.lock /src/packages/git/
+COPY packages/git/russh-util /src/packages/git/russh-util
+COPY packages/git/src /src/packages/git/src
+COPY packages/sync/Cargo.toml packages/sync/Cargo.lock packages/sync/rust-toolchain.toml ./
+COPY packages/sync/bin/build bin/
+COPY packages/sync/src src
+# Its manifest names them.
+COPY packages/sync/tests tests
+RUN bin/build
+
 # The web app.
 FROM --platform=$BUILDPLATFORM node:26.13.0-bookworm-slim AS web
 # The engine and the core are built: their packages only check that they are there.
@@ -71,6 +92,7 @@ WORKDIR /src/apps/server
 COPY apps/server/go.mod apps/server/go.sum ./
 RUN go mod download
 COPY apps/server .
+COPY --from=sync /src/packages/sync/pkg/drillgram_sync.wasm internal/gitsync/module/
 RUN go run github.com/google/go-licenses/v2@v2.0.1 save ./... --ignore github.com/mafigit/drillgram --save_path /licences/go
 # The one step that differs from platform to platform.
 ARG TARGETOS TARGETARCH
@@ -82,6 +104,7 @@ COPY --from=server /drillgram /drillgram
 COPY --from=web /src/apps/web/dist /web
 COPY LICENSE NOTICE /licences/
 COPY --from=server /licences/go /licences/go
+COPY packages/sync/crates.txt /licences/sync-crates.txt
 ENV DRILLGRAM_LISTEN=:8080 DRILLGRAM_WEB_DIR=/web
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=4s --start-period=20s CMD ["/drillgram", "health"]

@@ -1,5 +1,6 @@
 // The licence texts of the crates that are compiled into a program of ours: the layout engine's
-// go into every build of the web app, the core's into the Apple app. `pnpm licences:crates`
+// go into every build of the web app, the core's into the Apple app, those of the server's module into
+// its image. `pnpm licences:crates`
 // writes them to a file each (crates-write.ts), which is in the repository, for a build has no
 // cargo and no sources of crates; `pnpm licences` fails when a file no longer names what is linked.
 
@@ -15,7 +16,7 @@ export interface Crate {
   manifest: string
 }
 
-/** What is in the program: the crates its own code needs when it runs, on any target. Not itself, and nothing that runs only while building (macros, build scripts, tests). */
+/** What is in the program: the crates its own code needs when it runs, on any target. Not itself nor another of ours, and nothing that runs only while building (macros, build scripts, tests). */
 export function linked(metadata: Metadata): Crate[] {
   const packages = new Map(metadata.packages.map((one) => [one.id, one]))
   const nodes = new Map((metadata.resolve?.nodes ?? []).map((node) => [node.id, node]))
@@ -28,7 +29,7 @@ export function linked(metadata: Metadata): Crate[] {
       const one = packages.get(pkg)
       if (!one || seen.has(pkg) || !dep_kinds.some((dep) => dep.kind === null) || one.targets.some((target) => target.kind.includes('proc-macro'))) continue
       seen.add(pkg)
-      found.push({ name: one.name, version: one.version, licence: one.license ?? 'no licence stated', manifest: one.manifest_path })
+      if (!one.name.startsWith('drillgram-')) found.push({ name: one.name, version: one.version, licence: one.license ?? 'no licence stated', manifest: one.manifest_path })
     }
   }
   return found.sort((a, b) => a.name.localeCompare(b.name, 'en') || a.version.localeCompare(b.version, 'en'))
@@ -143,9 +144,4 @@ export function onApple(sources: readonly Source[]): string[] {
     if (texts.length === 0) throw new Error(`${name} ${version} comes without a licence file: find its text and take it in by hand`)
     return `${name}-${version}, in ${STANDARD_LIBRARY} on Apple's systems:\n\n${texts.join('\n\n')}`
   })
-}
-
-/** What the Apple app's wrapper of the core (apps/apple/core) links: the core's crates, the core left out. */
-export function linkedByApple(metadata: Metadata): Crate[] {
-  return linked(metadata).filter((crate) => crate.name !== 'drillgram-core')
 }

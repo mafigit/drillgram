@@ -39,8 +39,8 @@ RUN bin/build && rm -rf target
 RUN cargo metadata --format-version 1 --locked --offline > /core-crates.json
 
 # The git client (packages/git): its tests, against git itself, natively and through the WebAssembly
-# module, and its crates for the licence gate. clang and llvm-ar compile the C of `ring` for that module.
-# Nothing uses the module yet: it stays in here.
+# module, and its crates for the licence gate. clang and llvm-ar compile the C of `ring` for that module,
+# which stays in here: the server has the client in a module of its own (the stage below).
 FROM rust:1.99.1-slim AS git
 RUN rustup target add wasm32-unknown-unknown \
   && apt-get update && apt-get install -y --no-install-recommends git clang llvm && rm -rf /var/lib/apt/lists/*
@@ -53,6 +53,25 @@ COPY packages/git/bin/build bin/
 RUN bin/build test && rm -rf target
 # Not --offline as above: it names crates of other systems too, which nothing here has fetched.
 RUN cargo metadata --format-version 1 --locked > /git-crates.json
+
+# The server's module (packages/sync): the git client and the core's rule that brings two logs together, its
+# tests, and its crates for the licence gate.
+FROM git AS sync-build
+# The core's manifest names the layout engine, which is not compiled for this.
+COPY packages/layout/Cargo.toml /src/packages/layout/
+COPY packages/layout/src /src/packages/layout/src
+COPY packages/core/Cargo.toml packages/core/Cargo.lock /src/packages/core/
+COPY packages/core/src /src/packages/core/src
+WORKDIR /src/packages/sync
+COPY packages/sync/Cargo.toml packages/sync/Cargo.lock packages/sync/rust-toolchain.toml ./
+COPY packages/sync/src src
+COPY packages/sync/tests tests
+COPY packages/sync/bin/build bin/
+RUN bin/build test && rm -rf target
+RUN cargo metadata --format-version 1 --locked --filter-platform wasm32-unknown-unknown > /sync-crates.json
+# The module alone, for a machine without clang (packages/sync/bin/build).
+FROM scratch AS sync
+COPY --from=sync-build /src/packages/sync/pkg/drillgram_sync.wasm /
 
 # The server: its format, `go vet` and its tests against a PostgreSQL of its own, then the
 # program and the list of its modules with their licences, for the licence gate. Go matches
@@ -68,6 +87,7 @@ COPY apps/server/go.mod apps/server/go.sum ./
 RUN go mod download
 COPY bin/with-postgres /src/bin/
 COPY apps/server .
+COPY --from=sync /drillgram_sync.wasm internal/gitsync/module/
 RUN unformatted=$(gofmt -l .) && [ -z "$unformatted" ] || { echo "gofmt: not formatted: $unformatted" >&2; exit 1; }
 RUN go vet ./... && /src/bin/with-postgres go test ./... && CGO_ENABLED=0 go build -o /drillgram ./cmd/drillgram
 # The check's image has no Go.
@@ -114,7 +134,8 @@ COPY --from=engine /crates.json /crates.json
 COPY --from=core /src/packages/core/pkg packages/core/pkg
 COPY --from=core /core-crates.json /core-crates.json
 COPY --from=git /git-crates.json /git-crates.json
-ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json DRILLGRAM_GIT_CRATES=/git-crates.json
+COPY --from=sync-build /sync-crates.json /sync-crates.json
+ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json DRILLGRAM_GIT_CRATES=/git-crates.json DRILLGRAM_SYNC_CRATES=/sync-crates.json
 COPY --from=server /go-modules.tsv /go-modules.tsv
 ENV DRILLGRAM_GO_MODULES=/go-modules.tsv
 # The server is built: e2e/serve starts this one.

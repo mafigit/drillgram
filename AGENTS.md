@@ -20,7 +20,7 @@ task touches.
 | Layout engine | [docs/agents/layout-engine.md](docs/agents/layout-engine.md) | Rust port of TALA in `packages/layout`, MPL-2.0; record TALA's answers before porting |
 | Apple apps | [docs/agents/apple.md](docs/agents/apple.md) | `apps/apple`: Swift on the core linked in natively; `apps/apple/bin/check` on a Mac before a push there |
 | Core | [docs/agents/core.md](docs/agents/core.md) | `packages/core`: the workspace in Rust, checked against `packages/model` on a recorded corpus and random logs; the model decides |
-| Git client | [docs/agents/git.md](docs/agents/git.md) | `packages/git`: one file of a repository over SSH, fetched and pushed; natively and as a WebAssembly module; nothing calls it yet |
+| Git client | [docs/agents/git.md](docs/agents/git.md) | `packages/git`: one file of a repository over SSH, fetched and pushed; natively and as a WebAssembly module; with the core's rule in the server's module (`packages/sync`); nothing calls it yet |
 | User journeys | [docs/journeys.md](docs/journeys.md) | J1 to J199 (J103 unused), each with an e2e test; journey test first |
 | Workflow | [docs/agents/workflow.md](docs/agents/workflow.md) | Issue is the spec, PR lists tests, leave issues still in design alone; every diagram feature is an MCP tool too |
 | Cleaning up | [docs/agents/cleaning-up.md](docs/agents/cleaning-up.md) | Once GitHub's run is green: your worktrees, branches, builds, images and other leftovers go; what is not yours is asked about |

@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ON_APPLE, linked, lockedIn, onApple, standardLibrary, toPassOn, written } from './crates.ts'
 import type { Metadata, Notice } from './crates.ts'
-import { NOTICES, rustVersion } from './crates-files.ts'
+import { NOTICES, metadataArgs, rustVersion } from './crates-files.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const run = (command: string, args: string[]) => execFileSync(command, args, { cwd: join(root, 'packages/core'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
@@ -31,11 +31,22 @@ function onAppleToo(notice: Notice): Notice {
   return { ...notice, texts: [...notice.texts, ...onApple(sources)] }
 }
 
-for (const { manifest, file, about } of Object.values(NOTICES)) {
-  const metadata = JSON.parse(run('cargo', ['metadata', '--format-version', '1', '--locked', '--manifest-path', join(root, manifest)])) as Metadata
+/** Crates that come without a licence file, and where the text of theirs is: russh's have the Apache licence of their repository, as russh-util has. */
+const ELSEWHERE: Record<string, string> = { russh: 'packages/git/russh-util/LICENSE', 'russh-cryptovec': 'packages/git/russh-util/LICENSE' }
+
+// Those named on the command line (`pnpm licences:crates sync`), or all: the core's alone needs rust-src.
+const named = process.argv.slice(2)
+const unknown = named.filter((name) => !Object.hasOwn(NOTICES, name))
+if (unknown.length > 0) throw new Error(`there is no program ${unknown.join(', ')}: ${Object.keys(NOTICES).join(', ')}`)
+for (const [name, notice] of Object.entries(NOTICES)) {
+  if (named.length > 0 && !named.includes(name)) continue
+  const { manifest, file, about } = notice
+  const metadata = JSON.parse(run('cargo', [...metadataArgs(notice), '--manifest-path', join(root, manifest)])) as Metadata
   const crates = linked(metadata).map(({ name, version, licence, manifest }) => {
     const folder = dirname(manifest)
-    const texts = toPassOn(readdirSync(folder)).map((one) => readFileSync(join(folder, one), 'utf8'))
+    const own = toPassOn(readdirSync(folder)).map((one) => join(folder, one))
+    const elsewhere = ELSEWHERE[name]
+    const texts = (own.length === 0 && elsewhere !== undefined ? [join(root, elsewhere)] : own).map((one) => readFileSync(one, 'utf8'))
     if (texts.length === 0) throw new Error(`${name} ${version} comes without a licence file: find its text and take it in by hand`)
     return { title: `${name} ${version} (${licence})`, texts }
   })

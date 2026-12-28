@@ -3,7 +3,7 @@
 `packages/git` (`drillgram-git`, Rust, Apache-2.0): one file of a git repository over SSH. It reads the
 file with the commit it is of, writes it as one commit and pushes that. For a workspace kept in a
 repository: natively for the Apple apps, as a WebAssembly module for the browser and for the server (Go,
-through wazero). **Nothing calls it yet.**
+through wazero, with the core's rule in a module of its own: "The server's module" below). **Nothing calls it yet.**
 
 ## What it does
 
@@ -82,6 +82,25 @@ words, exit; `noBranch` name; `notAFile` path; `submodule` path; `tooLarge` what
   that links this one for WebAssembly names it too. Natively the original does as well. When russh is taken
   in another version, compare the two.
 
+## The server's module
+
+`packages/sync` (`drillgram-sync`) links this crate and the core's rule for two logs
+([core.md](core.md), "Two logs that went apart") into one module, `pkg/drillgram_sync.wasm`: 2.3 MB, 856 kB
+with gzip. One, as the two share their memory and Rust's library. `bin/build` makes it and puts it into
+`apps/server/internal/gitsync/module`, where the server is compiled with it in (`gitsync.Module`). A server
+that was compiled without it has none, and keeps no workspace in git. Without `clang`:
+`docker build -f apps/web/e2e/Dockerfile --target sync -o apps/server/internal/gitsync/module .`
+
+- The git client's functions are those above. The rule's are `bring_together`, `brought_notice` and
+  `log_file`: JSON at a place `room` gave, which they free, and an answer in JSON whose place is in the upper
+  and whose length is in the lower 32 bits. The host reads it and gives it back with `free`.
+- **Nothing else of the core is in it**: the core is linked with its feature `together` alone. Without
+  `wasm-exports` its own functions (`src/boundary.rs`) are not exported from this module too, which would keep all
+  they reach in it. `tests/module.rs` names the module's functions one by one.
+- **Its lock file has the versions of the two others.** Take a crate in another version in all of them.
+- Its crates' texts are in `packages/sync/crates.txt` (`pnpm licences:crates sync`), which the server's image
+  has in `/licences`.
+
 ## Tests
 
 `cargo test` in `packages/git`: `tests/sync.rs` and the `tests.rs` beside the sources, against a git
@@ -97,8 +116,8 @@ interpreter (`wasmi`). The check does that while its image is built (`apps/web/e
 
 - `LICENSE` and `NOTICE` lie in the crate and in `russh-util/`, so that `cargo package` takes them in. Whoever
   gives the module alone to others adds them.
-- Its crates' licences are in the gate (`DRILLGRAM_GIT_CRATES`), but the texts are in no notices yet: add it
-  to `NOTICES` in `deploy/licences/src/crates-files.ts` ([licences.md](licences.md)). `ring` has its own in
+- This is for the client by itself; the server's module has its texts. Its crates' licences are in the gate
+  (`DRILLGRAM_GIT_CRATES`), but the texts are in no notices yet: add it to `NOTICES` in `deploy/licences/src/crates-files.ts` ([licences.md](licences.md)). `ring` has its own in
   three files.
 - **The form that connects a workspace to a repository says before "Connect" that the repository gets the
   comments with their authors' names.** The file of a log leaves out who made an entry, but the author of a

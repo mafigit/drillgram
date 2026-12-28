@@ -62,6 +62,10 @@ const RULES: readonly Rule[] = [
   // The licence texts of the core's crates: the Apple app shows them (its own check builds it), and
   // the web app's notices carry them as they are (`coreNotices` in apps/web/licences.vite.ts).
   { files: /^packages\/core\/crates\.txt$/, ...UNIT },
+  // What the server keeps a workspace in a git repository with, in one module: the rule of the core and the
+  // git client. Their tests run while the check's image is built, and one journey sees them. Before the
+  // rule for the parts of the core the web app does not call, which `together` is one of.
+  { files: /^packages\/(git|sync)\/|^packages\/core\/src\/together\//, unit: true, projects: [], specs: ['j199-sync-with-git.spec.ts'] },
   // The parts of the core the web app does not call: it keeps the log of the open workspace in the
   // core (apps/web/src/lib/coreLog.ts), reads in it the logs of other workspaces and what an old version
   // kept (landscapes.ts, localWorkspace.ts), and has a picture and what a hand does on it
@@ -72,8 +76,6 @@ const RULES: readonly Rule[] = [
   // difference, and draws the picture of the open view and moves what a hand has there. It is the same
   // WebAssembly in every browser: Chromium says it all.
   { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium'] },
-  // The git client: nothing calls it yet, and its tests run while the check's image is built.
-  { files: /^packages\/git\//, ...UNIT },
   // The build without a server has none.
   { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone'] },
 ]

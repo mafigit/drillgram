@@ -7,6 +7,8 @@ coverage
 test-results
 playwright-report
 target
+# The server's module, which packages/sync/bin/build puts there.
+apps/server/internal/gitsync/module/*.wasm
 # What the public repository must not say (docs/agents/publishing.md).
 context/private/
 # What compose.yaml is told on this machine: passwords among it.

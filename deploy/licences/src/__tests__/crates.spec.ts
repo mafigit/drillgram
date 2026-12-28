@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ON_APPLE, linked, linkedByApple, lockedIn, onApple, outdated, standardLibrary, toPassOn, written } from '../crates.ts'
+import { ON_APPLE, linked, lockedIn, onApple, outdated, standardLibrary, toPassOn, written } from '../crates.ts'
 import type { Metadata } from '../crates.ts'
 
 const crate = (name: string, version: string, kind = 'lib') => ({ id: `${name}@${version}`, name, version, license: 'MIT', manifest_path: `/${name}/Cargo.toml`, targets: [{ kind: [kind] }] })
@@ -147,6 +147,6 @@ describe("what the Apple app's wrapper links", () => {
         ],
       },
     }
-    expect(linkedByApple(wrapper).map(({ name }) => name)).toEqual(['memchr', 'serde_json'])
+    expect(linked(wrapper).map(({ name }) => name)).toEqual(['memchr', 'serde_json'])
   })
 })

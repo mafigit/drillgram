@@ -217,7 +217,17 @@ describe('a workspace in git, as the page has it', () => {
       await connected(tab)
       const { id } = (await tab.ask('POST', '/workspaces', { name: 'Second' })).data as { id: string }
       await tab.ask('PUT', `/workspaces/${id}/git`, place())
-      expect(await tab.ask('POST', `/workspaces/${id}/git/sync`, {})).toEqual({ status: 409, data: { error: 'Another workspace of this browser is kept in this file already.' } })
+      const taken = { status: 200, data: { git: { connected: false, error: { code: 'taken', message: 'Another workspace of this browser is kept in this file already.', words: '' } } } }
+      expect(await tab.ask('POST', `/workspaces/${id}/git/sync`, {})).toMatchObject(taken)
+      // It stands there for the next look too, in another tab as well, and nothing is tried by itself.
+      expect(await open().ask('GET', `/workspaces/${id}/git`)).toMatchObject(taken)
+      there.seen.length = 0
+      await pass(6 * MINUTE)
+      expect(await tab.ask('GET', `/workspaces/${id}/git`)).toMatchObject(taken)
+      expect(there.writes()).toEqual([])
+      // Let go of by the first, it is this one's at the next press: an empty workspace takes what is there.
+      await tab.ask('DELETE', at())
+      expect(await tab.ask('POST', `/workspaces/${id}/git/sync`, {})).toMatchObject({ status: 200, data: { git: { connected: true, error: null } } })
     })
 
     it('gives the file as it is now, and says why it cannot', async () => {

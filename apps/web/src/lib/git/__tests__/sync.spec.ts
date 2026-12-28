@@ -5,7 +5,7 @@ import type { LogEntry } from '@drillgram/model'
 import { ANYTHING, streamOf, work } from '../../../../../../packages/model/src/diagram/testing/twoSides'
 import { openWithGit } from '../../browserDatabase'
 import { LARGEST_FILE } from '../hosts'
-import { begin, bring, COPIES, disconnect, Ended, logOf, prepare, Taken } from '../kept'
+import { begin, bring, COPIES, disconnect, Ended, logOf, prepare } from '../kept'
 import { sync } from '../sync'
 import { box, boxesIn, Browser, core, FILE, goOn, objectOf } from './browsers'
 import { GitHub, GitLab } from './standIns'
@@ -309,7 +309,8 @@ describe.each([['GitHub', () => new GitHub()], ['GitLab', () => new GitLab()]] a
     const { data } = await browser.ask('POST', '/workspaces', { name: 'Second' })
     const second = (data as { id: string }).id
     await prepare(await openWithGit(browser.storage), second, { repository: there.address.replace('team', 'Team'), branch: 'main', file: FILE }, 'the-token', browser.now)
-    await expect(sync(await browser.deps(), second)).rejects.toThrow(Taken)
+    expect(await sync(await browser.deps(), second)).toMatchObject({ failure: { code: 'taken' }, noted: true })
+    expect(there.writes()).toEqual([])
   })
 
   it('does not send a workspace whose file would be too large, and says so before anything is written', async () => {

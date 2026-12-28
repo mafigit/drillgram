@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { writeWorkspaceFile } from '@drillgram/model'
+import BroughtNotices from '../BroughtNotices.vue'
 import SyncGitDialog from '../SyncGitDialog.vue'
 import { clearErrors, useErrors } from '../../composables/useErrors'
 import { gitDialog } from '../../lib/gitDialogArriving'
@@ -367,6 +368,22 @@ describe('whatever lets it in', () => {
     expect(alerts()[0]).toMatch(/does not (answer|open)/)
     expect(field('Repository')!.value).toBe('x')
     expect(button('Connect')!.disabled).toBe(false)
+  })
+
+  // A device leaves out what is its own, a server what the file has: the one is given a token, the other makes a key.
+  it.each([
+    ['key', 'Left out, from the git file', 'Written over by the git file', 'The copy of the other side made room for newer ones.'],
+    ['token', 'Left out, from this workspace', 'Written over by this workspace', 'The copy of this workspace as it was made room for newer ones.'],
+  ] as const)('says whose the changes of a notice were, with a %s', async (by, leftOut, over, copy) => {
+    const one = { id: 'n1', ago: 60, file: 'gone', notice: { title: '1 change was left out', says: 'It did not fit.', leftOut: [{ entry: 'b1', says: 'Renamed "A"', why: 'Why.' }], open: 'Open as a workspace', overwritten: { title: '1 value was written over', says: ['The name of "B"'] } } }
+    server.answers[`GET ${PATH}/notices`] = () => [one]
+    await opened(said(state(CONNECTED), by))
+    const cards = mount(BroughtNotices)
+    for (const [where, element] of [['the dialog', dialog()], ['a card', cards.element as HTMLElement]] as const) {
+      expect([...element.querySelectorAll('ul[aria-label]')].map((list) => list.getAttribute('aria-label')), where).toEqual(expect.arrayContaining([leftOut, over]))
+      expect(element.textContent, where).toContain(copy)
+    }
+    cards.unmount()
   })
 
   it('lists the last notices, closed or not, with the way to the copy', async () => {

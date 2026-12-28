@@ -81,7 +81,14 @@ The web app needs it: see "The web app and the server" below.
   `workspace_members`) and go with the access: `forgetMarks` takes them where a change of the
   members, a move or a deleted space ends it. `space_icon_sets` and `space_icons` (#104,
   `0005_space_icons.sql`): a space's library of icon sets, each icon's sanitised SVG by set and
-  name; they go with the set, and both with the space.
+  name; they go with the set, and both with the space. `workspace_git` and `workspace_git_left`
+  (J199, `0006_workspace_git.sql`; nothing uses them yet): where a workspace is kept in git, its
+  sealed key, the host's key, the last sync and when the next is due, and the last 10 notices of
+  what was left out, with 64 MB of files at most. A change of a workspace makes its sync due 30 s
+  later (`gitWaits`), at the latest 5 minutes after the first; a failure puts it off up to an hour,
+  another host key until an owner accepts it. One server at a time has a sync: a lease in the row,
+  which runs out. `workspace_log.from_git` marks the entries that came from git: they are nobody's
+  of the server, and this column says so, never a name.
 - **Who a request is from** (`identify`): a signed token in a header, else the header of the
   proxy in front when the request comes from the proxy's address, else the session cookie
   (`drillgram_session`, HTTP-only, `SameSite=Lax`, for HTTPS only when `DRILLGRAM_PUBLIC_URL` is

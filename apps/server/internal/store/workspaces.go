@@ -179,8 +179,12 @@ func (s *Store) Star(ctx context.Context, userID, workspaceID string, starred bo
 }
 
 func (s *Store) RenameWorkspace(ctx context.Context, id, name string) error {
-	_, err := s.pool.Exec(ctx, "UPDATE workspaces SET name = $2 WHERE id = $1", id, name)
-	return err
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "UPDATE workspaces SET name = $2 WHERE id = $1", id, name); err != nil {
+			return err
+		}
+		return gitWaits(ctx, tx, id)
+	})
 }
 
 // DeleteWorkspace takes a workspace away, with its log and its members.
@@ -253,11 +257,13 @@ func (s *Store) SetMemberRole(ctx context.Context, workspaceID, userID, role str
 type LogEntry struct {
 	Seq int64
 	At  time.Time
-	// By is the user who wrote it; empty when that user is gone.
+	// By is the user who wrote it; empty when that user is gone, or it came from git.
 	By string
 	// Name is what that user is called now: their name, else their address; empty when they are gone.
 	Name  string
 	Entry json.RawMessage
+	// FromGit: it came from the file in a git repository (J199). This says so, never the name.
+	FromGit bool
 }
 
 // Log reads the entries of a workspace's log that come after the one numbered after, in
@@ -268,7 +274,7 @@ func (s *Store) Log(ctx context.Context, workspaceID string, after int64) (head 
 		if err := tx.QueryRow(ctx, "SELECT head FROM workspaces WHERE id = $1", workspaceID).Scan(&head); err != nil {
 			return notFound(err)
 		}
-		rows, err := tx.Query(ctx, `SELECT l.seq, l.at, coalesce(l.user_id::text, ''), coalesce(nullif(u.name, ''), u.email, ''), l.entry
+		rows, err := tx.Query(ctx, `SELECT l.seq, l.at, coalesce(l.user_id::text, ''), coalesce(nullif(u.name, ''), u.email, ''), l.entry, l.from_git
 			FROM workspace_log l LEFT JOIN users u ON u.id = l.user_id
 			WHERE l.workspace_id = $1 AND l.seq > $2 ORDER BY l.seq`, workspaceID, after)
 		if err != nil {
@@ -325,7 +331,10 @@ func (s *Store) Append(ctx context.Context, workspaceID, userID string, after in
 			// pgx sends []byte as bytea, which jsonb refuses.
 			batch.Queue("INSERT INTO workspace_log (workspace_id, seq, user_id, entry) VALUES ($1, $2, $3, $4)", workspaceID, from+int64(i)+1, userID, string(entry))
 		}
-		return tx.SendBatch(ctx, batch).Close()
+		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
+			return err
+		}
+		return gitWaits(ctx, tx, workspaceID)
 	})
 	return head, kept, err
 }
@@ -372,8 +381,10 @@ func (s *Store) ClearLog(ctx context.Context, workspaceID, userID string) (int64
 		if _, err := tx.Exec(ctx, "DELETE FROM workspace_log WHERE workspace_id = $1", workspaceID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO workspace_log (workspace_id, seq, user_id, entry) VALUES ($1, $2, $3, '{"type": "cleared"}')`, workspaceID, head, userID)
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO workspace_log (workspace_id, seq, user_id, entry) VALUES ($1, $2, $3, '{"type": "cleared"}')`, workspaceID, head, userID); err != nil {
+			return err
+		}
+		return gitWaits(ctx, tx, workspaceID)
 	})
 	return head, err
 }

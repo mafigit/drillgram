@@ -42,6 +42,10 @@ mod offers;
 pub(crate) mod places;
 pub(crate) mod read;
 mod schema;
+#[cfg(feature = "full")]
+mod shape_menus;
+#[cfg(feature = "full")]
+mod shape_table;
 mod story;
 pub mod svg;
 mod typed;

@@ -205,7 +205,7 @@ const shaped = (shape: BoxShape): Shape => ({ kind: 'box', label: SHAPE_ABOUT[sh
  * overview its interaction uses and inline interactions with the activity's control nodes), UML state
  * the vertices of a state machine, UML activity the nodes of an activity; Network the devices of
  * a network drawing. They are all boxes: any of them stands anywhere, holds any other and can be
- * opened.
+ * opened. The core has the same table for the native apps (packages/core/src/session/shape_table.rs).
  */
 export const SHAPE_LIBRARIES: ShapeLibrary[] = [
   {

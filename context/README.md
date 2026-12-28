@@ -80,7 +80,7 @@ Project started 2026-11-03.
   card onto a box to move it there.
 - Changing a box's kind (J122, 2026-12-05, #58): "Change kind…" in a card's "More actions"
   (`ChangeKindDialog.vue`; the libraries offered by `kindLibraries`, what a box is now by
-  `isKindOf` in `canvas/kinds.ts`) makes a box another kind as one change, keeping its id, name,
+  `isKindOf` in `canvas/kinds.ts`, its words by `session/shapeMenus.ts`) makes a box another kind as one change, keeping its id, name,
   description, tags, decisions, parts and connections (`changeKind`, `kindChangeProblem`,
   `droppedByKindChange` in `workspace.ts`; the event `objectKindChanged`, which carries a
   `BoxKind`: kind, outline, UML metaclass and pseudostate, a code shape's technology, a cloud's

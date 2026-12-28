@@ -146,6 +146,14 @@ pub(crate) fn app_icons() -> Option<Rc<Vec<AppIcon>>> {
     APP_ICONS.with_borrow(Clone::clone)
 }
 
+/// Keeps the app's icons for this question and all after it.
+#[cfg(feature = "full")]
+pub(super) fn give_app_icons(icons: &Value) -> Result<(), String> {
+    let icons = crate::js::read(icons).ok_or("these are no icons of the app's")?;
+    APP_ICONS.set(Some(Rc::new(icons)));
+    Ok(())
+}
+
 impl FromClient {
     /// Keeps the app's icons for this call and all after it.
     pub(crate) fn keep_app_icons(&mut self) {

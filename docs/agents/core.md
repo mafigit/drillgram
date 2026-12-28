@@ -2213,8 +2213,8 @@ writes the counts), and by hand.
 
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
-own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts` and `commentsHere.ts`, which
-its editor shows and the core is compared with.
+own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts` and
+`commentsHere.ts`, which its editor shows and the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
   "Any shapes" or "As around it: …" and C4, then UML's and SysML's in groups, `used` where the
@@ -2267,6 +2267,26 @@ its editor shows and the core is compared with.
   card has no such action; a box the workspace does not have is refused. Picking one is the tool
   `move_box_into` with the place's `id` as `into_box_id`, the top without it. While locked the web does not
   offer it. The model is gone over once, its ids looked up in a map.
+- `shapes` `{last?, recent?, here?}` (`shapeMenu`, `session/shape_menus.rs`; its table of shapes
+  `shape_table.rs`): what "Add shape" offers on the open view (J53, J76, J89, J117). `libraries`, in order:
+  `name`, `about` and `shapes`, each with its `kind`, `label` and `about`, the `icon` of the app's library or
+  the outline (`shape`) to show, `technology`, `variants`, `uml`, `pseudostate`, `sysml` and `pin` where it
+  starts with them, what its button `says`, and **`add`: what the tool `add_box` takes for it beside a name**.
+  `first` is the library shown, `tabs` those with a tab, the rest wait under `words.more`; both hang on the
+  view's notation and on what this reader picked, which the client keeps: the `last` library, the `recent`
+  ones (three), those since it was opened (`here`). Every shape goes on every diagram.
+- `shapesFound` `{query}` (`shapesFound`): `shapes`, what the search finds in every library, in its order,
+  each with its `library`; "trait" is Code's "Rust trait".
+- `kinds` `{box}` (`kindMenu`): what "Change kind…" offers for a box (J122): `title`, `says`, `groups` (the
+  libraries the workspace uses, by name) of `shapes`, each with what the list `says` ("Container (C4)"),
+  `now` for what the box is, the `problem` a person is told who picks one it cannot become (the tool's
+  refusal is an agent's), and **`to`: what `change_box_kind` takes for it beside the box**. `null` for a
+  sticky note and a port.
+- These three make the clouds' libraries of the app's icons (`{name, title, set, licence}`). Where the core
+  has not had them it answers `{wants: [{want: "appIcons"}]}`, as a tool does (`kinds` only where an icon is
+  on a box): they are given as `appIcons` with any of the editor's questions, once, and kept for every
+  session. With 1,729 clouds' icons all shapes are 450 KB in 13 ms (43 KB without), a search 3 to 12 ms, the
+  kinds in a workspace of 2,000 boxes 16 ms (2026-12-28). They change with the notation and the picks alone.
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2293,6 +2313,11 @@ could not be read. `BRING_COUNTS=<file>` writes the counts.
 up to six boxes each of a fifth of the corpus's workspaces, most of them nested deeper by seed, with a note
 and a port now and then, and by hand that the tool takes every place offered (9,519 boxes on
 2026-12-28, 7,848 with places to go to, 971 that do not move). `BOX_MENU_COUNTS=<file>` writes the counts.
+It holds `shapes`, `shapesFound` and `kinds` to `session/shapeMenus.ts` so: 1,853 views in notations and with
+picks by seed, 412 searches over the app's own icons, 2,948 boxes made of any kind; every shape's `add` gives a
+box of its kind, every `to` is taken or refused for the `problem` said. That `add` makes what the web's form
+saves is apps/web's `session/__tests__/shapeMenus.spec.ts`. **A shape added to a library of
+`canvas/kinds.ts` is a row in `shape_table.rs`.**
 
 **The catalogue of examples** (`example_rule`, `src/catalogue.rs`, #105; `core.examples`; no session: Home
 shows it too), by `do`:

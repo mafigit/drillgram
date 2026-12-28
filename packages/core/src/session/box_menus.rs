@@ -12,7 +12,7 @@ use crate::scene::frames::kind_label;
 use crate::uml::is_port;
 
 /// The box asked about, by its id.
-fn box_asked<'w>(ws: &'w Workspace, asked: &Value) -> Result<&'w ModelObject, Fault> {
+pub(super) fn box_asked<'w>(ws: &'w Workspace, asked: &Value) -> Result<&'w ModelObject, Fault> {
     let Some(id) = asked["box"].as_str() else {
         return Err(Fault::Refused("This is asked with box, its id.".into()));
     };

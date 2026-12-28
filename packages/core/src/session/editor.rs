@@ -2,7 +2,8 @@
 //! tool (#105), as the web's editor has it in its menus and panels: the notations "Notation" offers
 //! and the connections "Add step" offers, what the panel of an interaction (J107) and the form of a
 //! SysML view (J147) offer (apps/web `session/menus.ts`), what "Examples" and "From other workspaces"
-//! say (`bring_menus.rs`), where "Move into…" can put a box (`box_menus.rs`), the comments of the open
+//! say (`bring_menus.rs`), where "Move into…" can put a box (`box_menus.rs`), what "Add shape" and
+//! "Change kind…" offer (`shape_menus.rs`), the comments of the open
 //! diagram with their pins' places (`session/commentsHere.ts`), a person's comment, and "Restore
 //! this version" (J149). In the full build alone: the web app has these in its own code.
 
@@ -11,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
-use super::{Fault, Session, box_menus, bring_menus, error, with};
+use super::{Fault, Session, box_menus, bring_menus, client, error, shape_menus, with};
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
 use crate::event::truthy;
@@ -335,6 +336,9 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         Some("gather") => bring_menus::gather(ws, view, asked)?,
         Some("gatherSaid") => bring_menus::gather_said(asked)?,
         Some("moveInto") => box_menus::move_into(ws, asked)?,
+        Some("shapes") => shape_menus::shapes(ws, view, asked)?,
+        Some("shapesFound") => shape_menus::shapes_found(asked)?,
+        Some("kinds") => shape_menus::kinds(ws, view, asked)?,
         Some("comments") => comments(session.history.comments(), ws, view),
         // Also while the workspace is locked, as on the web: it is looked at, and talked about.
         Some("comment") => {
@@ -363,22 +367,28 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "comments" | "comment" | "restore", …}` → what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
+/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "comments" | "comment" | "restore", …}` → what it
+/// offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
-/// words, `{unported}` where the core does not open the view.
+/// words, `{unported}` where the core does not open the view, `{wants}` where it needs the app's icons:
+/// they are given as `appIcons` with any question, once.
 pub fn editor_json(input: &str) -> String {
-    let asked: Value = match from_text(input) {
+    let mut asked: Value = match from_text(input) {
         Ok(asked) => asked,
         Err(why) => return error(format!("nothing an editor asks: {why}")),
     };
     let Some(handle) = asked["handle"].as_u64() else {
         return error("no handle");
     };
+    let icons = asked.as_object_mut().and_then(|a| a.remove("appIcons"));
+    if let Some(Err(why)) = icons.as_ref().map(client::give_app_icons) {
+        return error(why);
+    }
     with(handle as usize, |session| match answered(session, &asked) {
         Ok(answer) => answer.to_string(),
         Err(Fault::Refused(words)) => json!({ "refused": words }).to_string(),
         Err(Fault::Unported(why)) => json!({ "unported": why }).to_string(),
-        Err(fault) => error(format!("{fault:?}")),
+        Err(Fault::Wants(wants)) => json!({ "wants": wants }).to_string(),
     })
     .unwrap_or_else(|| error(format!("no session {handle}")))
 }

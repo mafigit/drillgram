@@ -64,8 +64,13 @@ export function readWorkspaceFile(text: string): { name: string; entries: LogEnt
   if (typeof file.version !== 'number' || file.version > WORKSPACE_FILE_VERSION) {
     throw new WorkspaceFileError('This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.')
   }
-  const typed = typeof file.name === 'string' ? [...file.name.trim()].slice(0, MAX_NAME).join('') : ''
-  return { name: typed === '' ? 'Workspace' : typed, entries: sinceCleared(file.entries).flatMap((entry) => entryOf(entry) ?? []) }
+  return { name: workspaceNameOf(file.name), entries: sinceCleared(file.entries).flatMap((entry) => entryOf(entry) ?? []) }
+}
+
+/** The name a file gives a workspace: without spaces around it and cut where it is endless, or one where it gives none. */
+export function workspaceNameOf(name: unknown): string {
+  const typed = typeof name === 'string' ? [...name.trim()].slice(0, MAX_NAME).join('') : ''
+  return typed === '' ? 'Workspace' : typed
 }
 
 /** The name of a workspace's file: its name as an address would write it, and what it is. */

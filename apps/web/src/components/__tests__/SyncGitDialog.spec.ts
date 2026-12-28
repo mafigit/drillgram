@@ -120,11 +120,17 @@ describe('its entry in the File menu', () => {
       [state(CONNECTED), 'On'],
       [state({ ...CONNECTED, error: failed('hostKey', '') }), 'Needs an owner'],
       [state({ ...CONNECTED, error: failed('noAnswer', '') }), 'Not synced'],
+      [state({ ...CONNECTED, error: failed('notLetIn', '') }), 'Needs a new token'],
+      [state({ ...CONNECTED, error: failed('mayNotRead', '') }), 'Needs a new token'],
+      [state({ ...CONNECTED, error: failed('mayNotWrite', '') }), 'Needs a new token'],
     ] as const) {
       await started(said(git))
       expect(entry()!.hint).toBe(hint)
       wrapper!.unmount()
     }
+    // A server has a key: there is no token to give it.
+    await started(said(state({ ...CONNECTED, error: failed('notLetIn', '') }), 'key'))
+    expect(entry()!.hint).toBe('Not synced')
   })
 })
 

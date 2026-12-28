@@ -1,0 +1,330 @@
+import type { Answer } from '../browserServer'
+import { GIT, GIT_COPIES, GIT_NOTICES, GIT_TOKENS, got, hearGit, LONGEST, openWithGit, QUIET, rowsAfter, tellGit, WORKSPACES } from '../browserDatabase'
+import type { GitRow, NoticeRow } from '../browserDatabase'
+import { goodBranch, goodFile, parseRepository } from './address'
+import { FieldError, GitFailure, LONGEST_WAIT, say } from './failure'
+import { Connected, disconnect, Ended, failed, keptOf, LONGEST_RETRY, NoToken, placeOf, prepare, rowOf, tokenOf, within } from './kept'
+import type { Asked, Said, Why } from './work'
+
+// Workspaces kept in a repository, as the page has them (J200): what is asked under `/workspaces/:id/git`,
+// in the words of the server (apps/server/internal/api/git.go), and when each is synced. The work itself is a
+// worker's (work.ts), one at a time, and one tab's: whoever holds the workspace's lock.
+
+/** The longest a sync may take, and any other question to a host. */
+const SYNC_WITHIN = 5 * 60_000
+const ASK_WITHIN = 45_000
+/** How long the answer to "Sync now" waits for the sync, which goes on after it. */
+const ANSWERS_WITHIN = 25_000
+/** How long a token that was never connected with is kept. */
+const TOKEN_LIFE = 7 * 24 * 60 * 60_000
+
+export interface PageDeps {
+  storage: IDBFactory
+  /** Has a worker do it, and gives it up after so many ms. Always answers. */
+  ask: (asked: Asked, within: number) => Promise<Said>
+  /** `navigator.locks`; not every browser has them. */
+  locks: Pick<LockManager, 'request' | 'query'> | undefined
+  now: () => number
+  online: () => boolean
+  visible: () => boolean
+  /** Calls back when the page becomes visible, or the browser is online again, until the function it gives is called. */
+  on: (event: 'visible' | 'online', then: () => void) => () => void
+}
+
+/** Why a sync is asked for: a person does, its time has come, the page is looked at again, or the browser is online again. */
+type Reason = 'asked' | 'due' | 'visible' | 'online'
+
+/** What another connection, or another moment, may mend. */
+const OF_THE_LINE = ['offline', 'noAnswer', 'unsure', 'notLoaded']
+
+const says = (status: number, error: string, more: object = {}): Answer => ({ status, data: { error, ...more } })
+const NOT_THERE = says(404, 'There is no such workspace.')
+const NOT_IN_GIT = says(404, 'This workspace is not connected with a repository.')
+const NO_COPY = says(404, 'The copy of the workspace is not there any more.')
+
+const lockOf = (workspace: string) => `drillgram-git:${workspace}`
+
+export interface GitPage {
+  answer: (method: string, workspace: string, rest: string[], body?: unknown) => Promise<Answer>
+  /** Syncs what is due from now on, until `stop`. */
+  start: () => void
+  stop: () => void
+}
+
+export function gitPage({ storage, ask, locks, now, online, visible, on }: PageDeps): GitPage {
+  /** What went wrong and could not be kept, as the browser keeps nothing any more: known to this page alone. */
+  const unkept = new Map<string, { why: Why; since: number; tries: number; nextAt: number }>()
+  /** The syncs this page waits for or does. */
+  const under = new Map<string, { asked: boolean; went: Promise<Said> }>()
+  let before: Promise<unknown> = Promise.resolve()
+
+  async function reading<T>(stores: string[], work: (transaction: IDBTransaction) => Promise<T>): Promise<T> {
+    const database = await openWithGit(storage)
+    try {
+      return await within(database, 'readonly', stores, work)
+    } finally {
+      database.close()
+    }
+  }
+  async function writing<T>(work: (database: IDBDatabase) => Promise<T>): Promise<T> {
+    const database = await openWithGit(storage)
+    try {
+      return await work(database)
+    } finally {
+      database.close()
+    }
+  }
+  const row = (workspace: string) => reading([GIT], (transaction) => rowOf(transaction, workspace))
+
+  // --- When ---
+
+  /** When a workspace is to be synced by itself; never before it is connected, and where a person has to act first. */
+  function dueAt(row: GitRow): number | undefined {
+    if (row.syncedAt === undefined || row.nextAt === undefined) return undefined
+    // Nobody looks, and nothing waits to go out.
+    if (!visible() && row.waitingSince === undefined) return undefined
+    // Later than a sync ever says it: the clock was put back since.
+    const at = row.nextAt > now() + (row.until === undefined ? LONGEST_RETRY : LONGEST_WAIT * 1000) ? now() : row.nextAt
+    return Math.max(at, unkept.get(row.workspace)?.nextAt ?? 0)
+  }
+
+  function wanted(row: GitRow | undefined, reason: Reason): boolean {
+    if (!row) return false
+    if (reason === 'asked') return true
+    const due = dueAt(row)
+    if (due === undefined) return false
+    if (due <= now()) return true
+    if (reason === 'due' || row.until !== undefined) return false
+    if (reason === 'online' && OF_THE_LINE.includes(unkept.get(row.workspace)?.why.code ?? row.error?.code ?? '')) return true
+    return row.tries === 0 && now() - row.syncedAt! >= QUIET
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let planned = 0
+  let stops: (() => void)[] | undefined
+
+  /** Begins what is due, or what the reason makes so, and comes again when the next one is. */
+  async function plan(reason: Reason = 'due'): Promise<void> {
+    if (!stops) return
+    const mine = ++planned
+    const rows = await reading([GIT], async (transaction) => (await got(transaction.objectStore(GIT).getAll())) as GitRow[]).catch(() => [])
+    if (!stops) return
+    for (const row of rows) if (!under.has(row.workspace) && wanted(row, reason)) void sync(row.workspace, reason)
+    if (mine !== planned) return
+    clearTimeout(timer)
+    const next = rows.flatMap((row) => (under.has(row.workspace) ? [] : [dueAt(row) ?? Infinity]))
+    timer = setTimeout(() => void plan(), Math.min(LONGEST, Math.max(0, Math.min(...next) - now())))
+  }
+
+  // --- A sync ---
+
+  function sync(workspace: string, reason: Reason): Promise<Said> {
+    const one = under.get(workspace)
+    if (one) {
+      one.asked ||= reason === 'asked'
+      return one.went
+    }
+    const mine = { asked: reason === 'asked', went: undefined as unknown as Promise<Said> }
+    under.set(workspace, mine)
+    mine.went = alone(workspace, async (): Promise<Said> => {
+      // Another tab may have done it while this one waited for the lock.
+      if (!wanted(await row(workspace), mine.asked ? 'asked' : reason)) return { went: 'well' }
+      const turn = before.then((): Said | Promise<Said> => (online() ? ask({ do: 'sync', workspace }, SYNC_WITHIN) : { went: 'wrong', why: { code: 'offline', words: '', stops: false } }))
+      before = turn
+      const said = await turn
+      if (said.went === 'wrong' && !said.noted) await note(workspace, said.why)
+      else unkept.delete(workspace)
+      return said
+    })
+      .catch(async (failure: unknown): Promise<Said> => {
+        console.error('A workspace was not synced with its repository.', failure)
+        const why: Why = { code: failure instanceof GitFailure ? failure.code : 'failed', words: '', stops: false }
+        await note(workspace, why)
+        return { went: 'wrong', why }
+      })
+      .finally(() => {
+        under.delete(workspace)
+        tellGit({ workspace, stands: true })
+        void plan()
+      })
+    return mine.went
+  }
+
+  async function alone(workspace: string, does: () => Promise<Said>): Promise<Said> {
+    if (!locks) throw new GitFailure('noLocks')
+    return (await locks.request(lockOf(workspace), does)) as Said
+  }
+
+  /** Keeps why a sync did not come through; in the page alone where the browser keeps nothing any more. */
+  async function note(workspace: string, why: Why): Promise<void> {
+    try {
+      await writing((database) => failed(database, workspace, new GitFailure(why.code, why.words, why), now()))
+      unkept.delete(workspace)
+    } catch (failure) {
+      if (failure instanceof Ended) return void unkept.delete(workspace)
+      const { tries, since } = unkept.get(workspace) ?? { tries: 0, since: now() }
+      unkept.set(workspace, { why, since, tries: tries + 1, nextAt: now() + Math.min(QUIET * 2 ** (tries + 1), LONGEST_RETRY) })
+    }
+  }
+
+  // --- What is asked ---
+
+  const ago = (at: number | undefined) => (at === undefined ? null : Math.max(0, Math.floor((now() - at) / 1000)))
+
+  async function stands(workspace: string): Promise<Answer> {
+    const held = (await locks?.query())?.held?.some(({ name }) => name === lockOf(workspace)) ?? false
+    const [there, row, hasToken] = await reading([WORKSPACES, GIT, GIT_TOKENS], async (transaction) => [await keptOf(transaction, workspace), await rowOf(transaction, workspace), (await tokenOf(transaction, workspace)) !== undefined] as const)
+    if (!there) return NOT_THERE
+    if (!row) return { status: 200, data: { available: true, with: 'token', git: null } }
+    const { repository, branch, file, syncedAt, commit = '', until = 0 } = row
+    const { host } = placeOf(row).repository
+    const here = unkept.get(workspace)
+    const error = here ? { ...here.why, since: here.since } : row.error
+    return {
+      status: 200,
+      data: {
+        available: true,
+        with: 'token',
+        git: {
+          ...{ repository, branch, file, hasToken, connected: syncedAt !== undefined, syncing: held || under.has(workspace), syncedAgo: ago(syncedAt), commit },
+          error: error ? { code: error.code, message: say(error.code, error.words, host, (until - now()) / 1000), words: error.words, sinceAgo: ago(error.since) } : null,
+        },
+      },
+    }
+  }
+
+  /** What was typed, in the form it is kept in. */
+  function placeIn(body: unknown): { place: Pick<GitRow, 'repository' | 'branch' | 'file'>; token?: string } {
+    const sent = (body ?? {}) as Record<string, unknown>
+    const [address, branch, file, token] = ['repository', 'branch', 'file', 'token'].map((field) => (typeof sent[field] === 'string' ? sent[field].trim() : ''))
+    const repository = parseRepository(address!)
+    if (!repository) throw new FieldError('repository', 'Give the address of the repository on the web, like https://github.com/team/diagrams.')
+    if (!goodBranch(branch!)) throw new FieldError('branch', 'This is no name of a branch.')
+    if (!goodFile(file!)) throw new FieldError('file', 'Give the path of a file in the repository, like diagrams/shop.drillgram.json.')
+    // What a header can carry. The token itself is in no answer, not even in this one.
+    if (!/^[\x21-\x7e]{0,1000}$/.test(token!)) throw new FieldError('token', 'This is no token.')
+    return { place: { repository: repository.address, branch: branch!, file: file! }, ...(token && { token }) }
+  }
+
+  const wrongField = ({ field, message }: { field: string; message: string }) => says(400, message, { field })
+
+  async function put(workspace: string, body: unknown): Promise<Answer> {
+    const { place, token } = placeIn(body)
+    const { host } = placeOf(place).repository
+    const [there, row, kept] = await reading([WORKSPACES, GIT, GIT_TOKENS], async (transaction) => [await keptOf(transaction, workspace), await rowOf(transaction, workspace), await tokenOf(transaction, workspace)] as const)
+    if (!there) return NOT_THERE
+    // A token goes to the host it was given for, and to no other.
+    const used = token ?? (row && placeOf(row).repository.host === host ? kept : undefined)
+    if (used === undefined) return wrongField(new FieldError('token', `Give a token for ${host}.`))
+    const said = await ask({ do: 'check', place, token: used }, ASK_WITHIN)
+    if (said.went === 'field') return wrongField(said)
+    if (said.went === 'wrong') return wrongField({ field: 'repository', message: say(said.why.code, said.why.words, host, said.why.wait) })
+    try {
+      await writing((database) => prepare(database, workspace, place, token, now()))
+    } catch (failure) {
+      if (failure instanceof Connected) return says(409, 'This workspace is connected already. Disconnect it first.')
+      if (failure instanceof NoToken) return wrongField(new FieldError('token', `Give a token for ${host}.`))
+      throw failure
+    }
+    unkept.delete(workspace)
+    tellGit({ workspace, stands: true })
+    void plan()
+    return stands(workspace)
+  }
+
+  async function syncNow(workspace: string): Promise<Answer> {
+    const there = await row(workspace)
+    if (!there) return NOT_IN_GIT
+    // The host asked to be left alone.
+    if ((there.until ?? 0) > now()) return stands(workspace)
+    let late: ReturnType<typeof setTimeout> | undefined
+    const said = await Promise.race([sync(workspace, 'asked'), new Promise<undefined>((resolve) => (late = setTimeout(() => resolve(undefined), ANSWERS_WITHIN)))])
+    clearTimeout(late)
+    if (said?.went === 'taken') return says(409, 'Another workspace of this browser is kept in this file already.')
+    return stands(workspace)
+  }
+
+  /** What is in a file, as whoever asks the server gets it. */
+  function dataOf(text: string, otherwise: Answer): Answer {
+    try {
+      return { status: 200, data: JSON.parse(text) as unknown }
+    } catch {
+      return otherwise
+    }
+  }
+
+  async function fileNow(workspace: string): Promise<Answer> {
+    const [row, token] = await reading([GIT, GIT_TOKENS], async (transaction) => [await rowOf(transaction, workspace), await tokenOf(transaction, workspace)] as const)
+    if (!row || token === undefined) return NOT_IN_GIT
+    const said = await ask({ do: 'file', place: row, token }, ASK_WITHIN)
+    const { host } = placeOf(row).repository
+    if (said.went === 'well') return dataOf(said.text ?? '', says(409, say('unreadable', '', host)))
+    const why: Why = said.went === 'wrong' ? said.why : { code: 'failed', words: '', stops: false }
+    return says(409, say(why.code, why.words, host, why.wait))
+  }
+
+  const notices = (workspace: string): Promise<Answer> =>
+    reading([GIT_NOTICES, GIT_COPIES], async (transaction) => {
+      const all = (await got(transaction.objectStore(GIT_NOTICES).getAll(rowsAfter(workspace, -1)))) as NoticeRow[]
+      const copies = new Set((await got(transaction.objectStore(GIT_COPIES).getAllKeys(rowsAfter(workspace, -1)))).map((key) => (key as [string, number])[1]))
+      return { status: 200, data: all.reverse().map(({ id, n, at, notice, bytes }) => ({ id, ago: ago(at), notice, file: copies.has(n) ? 'kept' : bytes === undefined ? '' : 'gone' })) }
+    })
+
+  const copyOf = (workspace: string, id: string): Promise<Answer> =>
+    reading([GIT_NOTICES, GIT_COPIES], async (transaction) => {
+      const all = (await got(transaction.objectStore(GIT_NOTICES).getAll(rowsAfter(workspace, -1)))) as NoticeRow[]
+      const one = all.find((notice) => notice.id === id)
+      const copy = one && ((await got(transaction.objectStore(GIT_COPIES).get([workspace, one.n]))) as { text: string } | undefined)
+      return copy ? dataOf(copy.text, NO_COPY) : NO_COPY
+    })
+
+  async function drop(workspace: string): Promise<Answer> {
+    const there = await writing((database) => disconnect(database, workspace))
+    unkept.delete(workspace)
+    tellGit({ workspace, stands: true })
+    return there ? { status: 204, data: undefined } : NOT_IN_GIT
+  }
+
+  async function answer(method: string, workspace: string, rest: string[], body?: unknown): Promise<Answer> {
+    start()
+    const asked = [method, ...rest.map((part, at) => (at === 1 ? ':notice' : part))].join(' ')
+    try {
+      if (asked === 'PUT') return await put(workspace, body)
+      if (asked === 'GET') return await stands(workspace)
+      if (!(await reading([WORKSPACES], (transaction) => keptOf(transaction, workspace)))) return NOT_THERE
+      if (asked === 'DELETE') return await drop(workspace)
+      if (asked === 'POST sync') return await syncNow(workspace)
+      if (asked === 'POST file') return await fileNow(workspace)
+      if (asked === 'GET notices') return await notices(workspace)
+      if (asked === 'GET notices :notice file') return await copyOf(workspace, rest[1]!)
+    } catch (failure) {
+      if (failure instanceof FieldError) return wrongField(failure)
+      if (failure instanceof GitFailure) return says(507, say(failure.code, failure.words, 'The host'))
+      throw failure
+    }
+    return says(404, 'This app runs without a server: there is nothing here.')
+  }
+
+  /** Tokens that were given and never connected with go after a while. */
+  async function tidy(): Promise<void> {
+    const rows = await reading([GIT], async (transaction) => (await got(transaction.objectStore(GIT).getAll())) as GitRow[])
+    for (const { workspace, syncedAt, asked } of rows) if (syncedAt === undefined && now() - asked > TOKEN_LIFE) await writing((database) => disconnect(database, workspace))
+  }
+
+  function start(): void {
+    if (stops) return
+    stops = [hearGit((news) => 'stands' in news && void plan()), on('visible', () => void plan('visible')), on('online', () => void plan('online'))]
+    void tidy().catch(() => {})
+    void plan('visible')
+  }
+
+  return {
+    answer,
+    start,
+    stop() {
+      stops?.forEach((stop) => stop())
+      stops = undefined
+      clearTimeout(timer)
+    },
+  }
+}

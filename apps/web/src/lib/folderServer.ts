@@ -357,6 +357,8 @@ export function folderServer(folder: FolderHandle, storage: IDBFactory = indexed
     const [route = '', query = ''] = path.split('?')
     const [, top, id, part, ...more] = route.split('/')
     const asked = `${method} ${top}${id === undefined ? '' : '/:id'}${part === undefined ? '' : `/${part}`}`
+    // A folder is kept in git by git itself (J71).
+    if (asked === 'GET workspaces/:id/git') return { status: 200, data: more.length === 0 ? { available: false } : [] }
     if (more.length === 0) {
       if (asked === 'GET session') return { status: 200, data: { user: USER } }
       if (asked === 'GET workspaces') return list()

@@ -23,7 +23,7 @@ const ASKED_FOR = 4000
  * Whether the site has another build than this page is of: a file of this one may be gone then. An
  * address keeps its file for ever, so the page's own script names its build.
  */
-async function updatedSince(): Promise<boolean> {
+export async function updatedSince(): Promise<boolean> {
   const own = typeof document === 'undefined' ? undefined : document.querySelector('script[type="module"][src]')?.getAttribute('src')
   if (!own) return false
   try {

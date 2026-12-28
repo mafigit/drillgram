@@ -1,9 +1,13 @@
 import { shallowRef } from 'vue'
 import type { LogEntry } from '@drillgram/model'
+import { afterFirstLoad } from './afterFirstLoad'
+import { anyInGit } from './browserDatabase'
 import { browserServer } from './browserServer'
 import type { Answer } from './browserServer'
 import { folderServer, got, openFolderDatabase, PLACE } from './folderServer'
 import type { FolderHandle } from './folderServer'
+import type { GitPage } from './git/page'
+import { part } from './partArriving'
 
 // Where the app without a server keeps its workspaces (J71): the browser's own database, or a
 // folder of the device that its user chose. The browser remembers the folder; it may ask its
@@ -40,8 +44,33 @@ async function store(folder: Folder | undefined): Promise<void> {
   else await got(place.delete(KEY))
 }
 
+/** What syncs the browser's workspaces with their repositories (J200): loaded once one has any, or somebody asks. */
+const gitPart = part(async () => (git = (await import('./git/start')).git))
+let git: GitPage | undefined
+/** Whether the browser's workspaces are those the app has open: they are in step with no repository while a folder's are. */
+let syncs = false
+
+/** Goes on syncing the browser's workspaces that are kept in a repository, where there is one. Nothing waits for it. */
+async function goOnWithGit(): Promise<void> {
+  await afterFirstLoad()
+  if (!syncs || !(await anyInGit(indexedDB))) return
+  try {
+    const { start } = await gitPart()
+    if (syncs) start()
+  } catch {
+    // It did not load. Whoever opens the dialog is told; else it comes with the next connection.
+    window.addEventListener('online', () => void goOnWithGit().catch(() => {}), { once: true })
+  }
+}
+
 let inBrowser: Server | undefined
-const browser = () => (inBrowser ??= browserServer())
+const browser = () => (inBrowser ??= browserServer(indexedDB, undefined, async () => (await gitPart()).answer))
+/** The browser's workspaces, as those the app has open from now on. */
+function inTheBrowser(): Server {
+  syncs = true
+  void goOnWithGit().catch(() => {})
+  return browser()
+}
 
 let current: Promise<Server> | undefined
 /** Waits for the answer to "Open the folder". */
@@ -50,7 +79,7 @@ let waitingFolder: Folder | undefined
 
 async function start(): Promise<Server> {
   const folder = canKeepInFolder() ? await stored().catch(() => undefined) : undefined
-  if (!folder) return browser()
+  if (!folder) return inTheBrowser()
   if ((await folder.queryPermission?.(READWRITE)) !== 'granted') {
     waitingFolder = folder
     askingFor.value = { name: folder.name }
@@ -59,7 +88,7 @@ async function start(): Promise<Server> {
     waitingFolder = undefined
     if (!allowed) {
       await store(undefined)
-      return browser()
+      return inTheBrowser()
     }
   }
   keptIn.value = { name: folder.name }
@@ -88,7 +117,7 @@ export async function keepInBrowser(): Promise<void> {
   }
   await store(undefined)
   keptIn.value = undefined
-  current = Promise.resolve(browser())
+  current = Promise.resolve(inTheBrowser())
 }
 
 /** The entries that make a log today: after the last "cleared". */
@@ -126,6 +155,9 @@ export async function chooseFolder(open?: string): Promise<string | undefined> {
     openThere = (made.data as { id: string }).id
   }
   await store(folder)
+  // The browser's own stay as they are now, and in step with no repository: nobody works in them.
+  syncs = false
+  git?.stop()
   keptIn.value = { name: folder.name }
   current = Promise.resolve(into)
   return openThere

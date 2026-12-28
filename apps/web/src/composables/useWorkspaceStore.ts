@@ -10,6 +10,7 @@ import type { HostSharing, Sharing } from '../collab/sharing'
 import type { GuestUnsent } from '../collab/unsent'
 import { api, ApiError, browserOnly } from '../lib/api'
 import type { SpaceRef, WorkspaceInfo } from '../lib/api'
+import { hearGit } from '../lib/browserDatabase'
 import type { Brought } from '../lib/localWorkspace'
 import { coreThere } from '../lib/core'
 import { openCoreLog } from '../lib/coreLog'
@@ -160,6 +161,9 @@ async function openLiveStore(workspaceId: string, onProblem: OnProblem, onRole: 
   return { ...storeOf(opened, live), role: info.role, space: info.space ?? null }
 }
 
+/** Stops hearing what git brings into the workspace that was open before. */
+let deafToGit = () => {}
+
 /** Without a server: the browser keeps the workspace, and shares it under a link (J19). */
 async function openOwnStore(workspaceId: string, onProblem: OnProblem): Promise<WorkspaceStore> {
   const own = serverLog(workspaceId)
@@ -188,6 +192,13 @@ async function openOwnStore(workspaceId: string, onProblem: OnProblem): Promise<
     server: own,
     workspace: () => workspaces.value.find((known) => known.id === workspaceId)?.name ?? 'Workspace',
     pull: () => void opened.log.pull(),
+  })
+  // Kept in a repository (J200): what a sync brought is in the browser's log, and shows here and at the guests.
+  deafToGit()
+  deafToGit = hearGit((news) => {
+    if (news.workspace !== workspaceId || !('brought' in news)) return
+    void opened.log.pull()
+    sharing?.moved(news.brought)
   })
   return storeOf(opened, sharing)
 }

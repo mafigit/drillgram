@@ -43,6 +43,9 @@ Every change is test-driven. No production code without a failing test that dema
   own of 127.0.0.1, with git and one empty repository behind it, all in a folder of the test's own. Its keys
   are made for the test. `letIn` lets a key in, `clone` is somebody who works with git alone, `changeKey` is a
   host that shows another key. It needs `sshd` and `git`: the check's image has both.
+- GitHub and GitLab for the app without a server are `gitHost(context, name)` of `e2e/support/gitHosts.ts` (J200): the
+  stand-ins of the unit specs behind Playwright's routes. `hold` keeps a write waiting, to close the page in it.
+  `askGit` asks the app's own part for git in the built page, as nothing goes over the network for `/api` there.
 - A first visit starts the tour (J63) over the empty workspace. The browser of a test has
   seen it (the fixtures note that in its storage before the app starts);
   `test.use({ tour: true })` is a browser that has not. Below 1024 px the key starts folded
@@ -71,7 +74,7 @@ Every change is test-driven. No production code without a failing test that dema
   `browserServer.ts` and `folderServer.ts`; and what a user marks on their workspaces for Home
   (J132: opened, starred), `home.json`, played by `homeScenarios.spec.ts`.
 - A fourth project, `browser-only`, runs against the app built without a server
-  (`e2e/serve-browser`): J62, J71 and the journeys named in `playwright.config.ts`. Wrangler runs
+  (`e2e/serve-browser`): J62, J71, J200 and the journeys named in `playwright.config.ts`. Wrangler runs
   the Cloudflare worker locally. There the option
   `server` is off: `account` makes nobody and signs nobody in, `newAccount` refuses. A journey
   that needs somebody else skips itself there (`test.skip(!server, …)`). A journey about what

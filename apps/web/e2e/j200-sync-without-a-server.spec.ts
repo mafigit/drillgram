@@ -1,0 +1,228 @@
+import { readFile } from 'node:fs/promises'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
+import { askGit, gitHost, HOSTS, keptIn } from './support/gitHosts.ts'
+import type { Host } from './support/gitHosts.ts'
+
+// J200 A workspace kept in GitHub or GitLab without a server: docs/journeys.md#j200-a-workspace-kept-on-github-or-gitlab-without-a-server
+//
+// The hosts are stand-ins on this machine (support/gitHosts.ts). "Sync with git…" of the app without a server
+// is not built yet: what it will ask, these tests ask themselves, and its own test waits below.
+
+const FILE = 'my-workspace.drillgram.json'
+const TOKEN = 'pat-of-this-journey'
+const [SECOND, MINUTE] = [1000, 60_000]
+
+type LogFile = { version: number; name: string; entries: { id: string; type: string; at: string; event?: { type: string; [field: string]: unknown } }[] }
+type Stands = { git: { connected: boolean; syncing: boolean; commit: string; error: { code: string; message: string } | null } | null }
+
+const fileOf = ({ repository }: Host) => JSON.parse(repository.read(FILE)!) as LogFile
+const drawn = (host: Host) => fileOf(host).entries.flatMap(({ event }) => (event?.type === 'objectAdded' ? [event.name] : []))
+/** Somebody without Drillgram adds entries at the end of the file's log. */
+function commit({ repository }: Host, ...events: { type: string; [field: string]: unknown }[]): void {
+  const file = JSON.parse(repository.read(FILE)!) as LogFile
+  const more = events.map((event, i) => ({ id: `ben-${file.entries.length + i}`, type: 'change', at: '2026-01-01T10:00:00.000Z', event }))
+  repository.commit(FILE, JSON.stringify({ ...file, entries: [...file.entries, ...more] }))
+}
+
+const place = ({ repository }: Host) => ({ repository: repository.address, branch: 'main', file: FILE, token: TOKEN })
+
+/** Connects the open workspace with the repository. */
+async function connect(editor: DiagramEditor, host: Host): Promise<void> {
+  host.repository.tokens.clear()
+  host.repository.tokens.set(TOKEN, 'write')
+  expect((await askGit(editor.page, 'PUT', '', place(host))).status).toBe(200)
+  const { data } = await askGit(editor.page, 'POST', 'sync')
+  expect((data as Stands).git).toMatchObject({ connected: true, error: null })
+}
+
+for (const name of Object.keys(HOSTS) as (keyof typeof HOSTS)[]) {
+  test(`J200 On ${name} a change goes out as a commit, a commit comes in as a change, and what does not fit is told and kept`, async ({ page, context, editor, consoleErrors }) => {
+    const host = await gitHost(context, name)
+    const loaded: string[] = []
+    page.on('request', (request) => loaded.push(request.url()))
+    await editor.open()
+    await editor.addElement('Software System', 'Online Shop')
+    await editor.addElement('Person', 'Customer')
+    await editor.waitUntilSaved()
+
+    // 1. Nothing of it is loaded, and nobody asked, before somebody wants it.
+    expect(loaded.filter((url) => /gitStart|gitSync|drillgram_together/.test(url))).toEqual([])
+    expect(host.repository.seen).toEqual([])
+    host.repository.tokens.clear()
+    expect(await askGit(page, 'PUT', '', place(host))).toMatchObject({ status: 400, data: { field: 'token' } })
+    expect(host.repository.writes()).toEqual([])
+    await connect(editor, host)
+    expect(fileOf(host)).toMatchObject({ version: 2, name: 'My workspace' })
+    expect(drawn(host)).toEqual(['Online Shop', 'Customer'])
+    expect(host.repository.tip()).toMatchObject({ message: 'Add My workspace', author: { name: 'Drillgram', email: 'drillgram@noreply.invalid' } })
+
+    // 2. Half a minute after the last change it goes out by itself.
+    await editor.addElement('Software System', 'Mail')
+    await editor.waitUntilSaved()
+    await page.clock.fastForward(31 * SECOND)
+    await expect.poll(() => drawn(host)).toEqual(['Online Shop', 'Customer', 'Mail'])
+
+    // 3. What Ben commits shows in the page that is open, without a reload.
+    commit(host, { type: 'objectAdded', view: 'landscape', kind: 'softwareSystem', name: 'Payments' })
+    await page.clock.fastForward(5 * MINUTE + SECOND)
+    await expect(editor.element('Payments')).toBeVisible()
+    expect(await askGit(page, 'GET', 'notices')).toEqual({ status: 200, data: [] })
+
+    // 4. He deletes a card while she gives it another name.
+    commit(host, { type: 'objectsRemoved', objects: ['OnlineShop'] })
+    await editor.rename('Online Shop', 'Web Shop')
+    await editor.waitUntilSaved()
+    await page.clock.fastForward(31 * SECOND)
+    await expect(editor.element('Web Shop')).toHaveCount(0)
+    await expect(editor.element('Payments')).toBeVisible()
+    const { data } = await askGit(page, 'GET', 'notices')
+    expect(data).toMatchObject([{ file: 'kept', notice: { title: '1 change was left out', leftOut: [{ says: expect.stringContaining('Web Shop') }] } }])
+    const [{ id }] = data as [{ id: string }]
+    expect(JSON.stringify((await askGit(page, 'GET', `notices/${id}/file`)).data)).toContain('Web Shop')
+
+    // After a reload all of it is there, and it goes on.
+    await page.reload()
+    await expect(editor.element('Payments')).toBeVisible()
+    await editor.addElement('Person', 'Clerk')
+    await editor.waitUntilSaved()
+    await page.clock.fastForward(31 * SECOND)
+    await expect.poll(() => drawn(host)).toContain('Clerk')
+    expect((await askGit(page, 'GET', 'notices')).data).toHaveLength(1)
+
+    // 5. Disconnected, the file stays, and nothing more is sent; the token is gone.
+    expect((await askGit(page, 'DELETE')).status).toBe(204)
+    expect((await keptIn(page)).tokens).toBe('[]')
+    const commits = host.repository.commits().length
+    await editor.addElement('Person', 'Guest')
+    await editor.waitUntilSaved()
+    await page.clock.fastForward(6 * MINUTE)
+    expect(host.repository.commits()).toHaveLength(commits)
+    // The refused token is what the browser itself says of an answer, not the app.
+    expect(consoleErrors.filter((said) => !said.startsWith('Failed to load resource'))).toEqual([])
+  })
+}
+
+test('J200 A page that is closed while a change is on its way loses nothing and sends nothing twice', async ({ page, context, editor }) => {
+  const host = await gitHost(context, 'GitHub')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  await connect(editor, host)
+  await editor.addElement('Software System', 'Mail')
+  await editor.waitUntilSaved()
+
+  const { asked, release } = host.hold()
+  await page.clock.fastForward(31 * SECOND)
+  await asked
+  await page.reload()
+  release()
+  await expect.poll(() => drawn(host)).toEqual(['Online Shop', 'Mail'])
+  await expect(editor.element('Mail')).toBeVisible()
+  await page.clock.fastForward(5 * MINUTE + SECOND)
+  await expect.poll(async () => ((await askGit(page, 'GET')).data as Stands).git).toMatchObject({ commit: host.repository.tip()!.id, error: null })
+  expect(host.repository.commits().filter(({ message }) => message.startsWith('Update'))).toHaveLength(1)
+  expect((await askGit(page, 'GET', 'notices')).data).toEqual([])
+})
+
+test('J200 Two tabs: one syncs, both show what came', async ({ page, context, editor }) => {
+  const host = await gitHost(context, 'GitLab')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  await connect(editor, host)
+  const tab = await context.newPage()
+  await tab.goto(page.url())
+  await expect(tab.getByRole('heading', { level: 2 })).toBeVisible()
+
+  commit(host, { type: 'objectAdded', view: 'landscape', kind: 'softwareSystem', name: 'Payments' })
+  await page.clock.fastForward(5 * MINUTE + SECOND)
+  await expect(editor.element('Payments')).toBeVisible()
+  const other = new (editor.constructor as new (page: typeof tab) => DiagramEditor)(tab)
+  await expect(other.element('Payments')).toBeVisible()
+  expect(host.repository.writes().filter((write) => write.includes('commits'))).toHaveLength(1)
+})
+
+test('J200 The token is in one place of the browser, and nowhere else', async ({ page, context, editor, browserOf, account }, testInfo) => {
+  const said: string[] = []
+  context.on('console', (message) => said.push(message.text()))
+  const elsewhere: string[] = []
+  context.on('request', async (request) => {
+    if (new URL(request.url()).hostname !== 'api.github.com') elsewhere.push(`${request.url()} ${JSON.stringify(request.headers())} ${request.postData()}`)
+  })
+  const host = await gitHost(context, 'GitHub')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  await connect(editor, host)
+  host.repository.before = () => new Response(JSON.stringify({ message: `${TOKEN} may not` }), { status: 403 })
+  await askGit(page, 'POST', 'sync')
+  const answers = JSON.stringify([await askGit(page, 'GET'), await askGit(page, 'POST', 'file'), await askGit(page, 'GET', 'notices')])
+
+  // Kept, for the next sync, in the store that is there for it.
+  const kept = await keptIn(page)
+  expect(kept.tokens).toContain(TOKEN)
+  expect(kept.rest).not.toContain(TOKEN)
+  expect(answers).toContain('mayNot')
+  expect(answers).not.toContain(TOKEN)
+
+  // Exported.
+  await editor.workspace.click()
+  const saving = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'Export workspace' }).click()
+  const file = testInfo.outputPath(FILE)
+  await (await saving).saveAs(file)
+  const exported = await readFile(file, 'utf8')
+  expect(exported).toContain('Online Shop')
+  expect(exported).not.toContain(TOKEN)
+
+  // Read by an agent.
+  const { url, token } = await editor.connectAgent()
+  const client = new Client({ name: 'drillgram-journey', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  const read = JSON.stringify([await client.callTool({ name: 'read_workspace' }), await client.callTool({ name: 'read_diagram' }), await client.listTools()])
+  await client.close()
+  expect(read).toContain('Online Shop')
+  expect(read).not.toContain(TOKEN)
+
+  // Shared with a guest.
+  const link = await editor.share('Ada')
+  expect(link).not.toContain(TOKEN)
+  const ben = await browserOf(account)
+  await ben.page.goto(link)
+  await ben.editor.join('Ben')
+  await expect(ben.editor.element('Online Shop')).toBeVisible()
+  const his = await keptIn(ben.page)
+  expect(his.rest).toContain('Online Shop')
+  expect(his.tokens + his.rest).not.toContain(TOKEN)
+
+  expect(said.join()).not.toContain(TOKEN)
+  expect(elsewhere.join()).not.toContain(TOKEN)
+  expect(JSON.stringify(host.repository.commits().map(({ message, files }) => [message, ...files.values()]))).not.toContain(TOKEN)
+})
+
+// "Sync with git…" in the app without a server is built by itself (the dialog of J199, with a token for the key).
+test.fixme('J200 The dialog takes a token, connects, says what is wrong and disconnects', async ({ page, context, editor }) => {
+  const host = await gitHost(context, 'GitHub')
+  host.repository.tokens.set(TOKEN, 'write')
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  await editor.nameRepository(host.repository.address)
+  const dialog = editor.gitDialog
+  const token = dialog.getByLabel('Token')
+  await expect(token).toHaveAccessibleDescription(/Give a token for github.com/)
+  await token.fill('wrong')
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await expect(token).toHaveAccessibleDescription(/does not take this token/)
+  await token.fill(TOKEN)
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await dialog.getByRole('button', { name: 'Connect' }).click()
+  await expect(dialog).toContainText(/Last synced .*, commit [0-9a-f]{7}/)
+  expect(drawn(host)).toEqual(['Online Shop'])
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(dialog.getByRole('textbox', { name: 'Repository' })).toBeVisible()
+  await expect(page.getByText(TOKEN)).toHaveCount(0)
+})

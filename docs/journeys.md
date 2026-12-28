@@ -6907,3 +6907,27 @@ Disconnected, the file stays in the repository. 5. Both are refused at the field
 the first workspace is left as it is, and the dialog offers to open it as a workspace of its own. 6. The part is
 not asked for before the File menu is opened. The dialog is open at once: it says that a part did not load, then
 that it is looking, and shows the form once it is there, with the cursor in it.
+
+## J200 A workspace kept on GitHub or GitLab without a server
+
+Test: `apps/web/e2e/j200-sync-without-a-server.spec.ts`, without a server only. The two hosts are stand-ins on the
+same machine, one for each test (`apps/web/e2e/support/gitHosts.ts`). Until "Sync with git…" is built there, the test
+asks the app what the dialog will ask, and the dialog's own test waits (`fixme`).
+
+1. Draw two boxes. Give a repository's address (`https://github.com/…`, then the same with a GitLab), a branch, a file
+   and a token the host does not know; then one it knows, and connect.
+2. Add a box and wait half a minute.
+3. Somebody commits a new box to the file. Wait five minutes.
+4. The same person deletes a box in the file, while it gets another name in the app. Wait half a minute, load the page
+   again, and add a box.
+5. Disconnect, and add a box.
+6. Close the page while a change is on its way to the host, and open it again.
+7. Have the workspace open in two tabs while somebody commits.
+8. Look for the token in all the browser keeps, in the exported workspace, in what an agent reads and in what a guest of
+   a shared session gets.
+
+Expected: 1. The unknown token is refused at its field, and nothing is sent. Nothing of git was loaded before. Then the whole log is the first
+commit, by "Drillgram". 2. The box is the next commit. 3. It is there in the open page. 4. The box stays deleted. A
+notice says that one change was left out, which and why, once, and has the workspace as it was. The new box goes
+out. 5. Nothing more is sent, the file stays, and the token is gone from the browser. 6. Nothing is lost, and the change is one commit.
+7. One tab asks the host, and both show the box. 8. It is in one store of the browser's database, and nowhere else.

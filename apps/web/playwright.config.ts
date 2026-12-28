@@ -8,7 +8,7 @@ const baseURL = `http://localhost:${port}`
 const browserOnlyPort = 4174
 const browserOnlyURL = `http://127.0.0.1:${browserOnlyPort}`
 /** Journeys that only run in the browser-only build. */
-const WITHOUT_A_SERVER = /j(62-without-a-server|71-folder)\.spec\.ts$/
+const WITHOUT_A_SERVER = /j(62-without-a-server|71-folder|200-sync-without-a-server)\.spec\.ts$/
 /** A journey's time in WebKit: three times the 30 s of Chromium (see `projects`). */
 const WEBKIT_TIMEOUT = 90_000
 /**

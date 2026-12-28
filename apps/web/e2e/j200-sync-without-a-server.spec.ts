@@ -77,6 +77,10 @@ for (const name of Object.keys(HOSTS) as (keyof typeof HOSTS)[]) {
     await page.clock.fastForward(31 * SECOND)
     await expect(editor.element('Web Shop')).toHaveCount(0)
     await expect(editor.element('Payments')).toBeVisible()
+    // Nobody pressed anything: a card says so by itself.
+    const card = page.getByRole('list', { name: 'From git' })
+    await expect(card).toContainText('1 change was left out')
+    await expect(card.getByRole('button', { name: 'Open as a workspace' })).toBeVisible()
     const { data } = await askGit(page, 'GET', 'notices')
     expect(data).toMatchObject([{ file: 'kept', notice: { title: '1 change was left out', leftOut: [{ says: expect.stringContaining('Web Shop') }] } }])
     const [{ id }] = data as [{ id: string }]

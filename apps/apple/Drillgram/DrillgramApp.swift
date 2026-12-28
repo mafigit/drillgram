@@ -388,6 +388,10 @@ struct WorkspaceScreen: View {
   @State private var restoring = false
   /// What "Notation" offers on the view open (J89, J117), the core's; none on a flow or a sequence.
   @State private var notations: Session.NotationMenu?
+  /// What "Examples" offers on the open view (J90), the core's; its sheet, and the catalogue once read.
+  @State private var examplesMenu: Session.ExamplesMenu?
+  @State private var examplesShown = false
+  @State private var catalogue: [Examples.Group]?
   /// "New sequence diagram…" (J107): its form is up, for UML's or SysML's.
   @State private var addingSequence: SequenceAsk?
   /// "SysML view…" (J147): the form of the SysML view open is up.
@@ -480,6 +484,7 @@ struct WorkspaceScreen: View {
     // Asked again as the view or the history changes: a pick is a change of the history.
     .task(id: "\(shown?.view ?? "")|\(shown?.place.cursor ?? -1)|\(shown?.place.length ?? -1)") {
       notations = shown == nil ? nil : try? await session?.notations()
+      examplesMenu = shown == nil ? nil : try? await session?.examples()
     }
     // Now reached again, by Redo or another workspace: the past is no longer viewed (J149).
     .onChange(of: shown?.place) { _, place in if let place, place.cursor == place.length { viewingPast = false } }
@@ -620,6 +625,15 @@ struct WorkspaceScreen: View {
       // The web's import (J162): the text or a file, read by the core; what it is not said at the field.
       .sheet(item: $importing) { format in
         ImportForm(format: format, problem: $importProblem, working: importWorking) { input in importDiagram(input, as: format) }
+      }
+      // The catalogue of examples (J90): its words at once, its pictures as they are drawn.
+      .sheet(isPresented: $examplesShown) {
+        if let examplesMenu {
+          ExamplesSheet(menu: examplesMenu, catalogue: $catalogue) { id in
+            examplesShown = false
+            addExample(id)
+          }
+        }
       }
       // What came and what was left out, in the web's words (J182).
       .alert("Imported from \(importReport?.from ?? "")", isPresented: Binding(get: { importReport != nil }, set: { if !$0 { importReport = nil } }), presenting: importReport) { _ in
@@ -1107,6 +1121,13 @@ struct WorkspaceScreen: View {
               }
             }
           }
+          // The examples (J90), in the core's words.
+          if let examplesMenu {
+            Section(examplesMenu.entry.group) {
+              Button { examplesShown = true } label: { Text(examplesMenu.entry.label); Text(examplesMenu.entry.hint) }
+                .accessibilityIdentifier("import: \(examplesMenu.entry.label)")
+            }
+          }
         }
         .disabled(!editing || changes.waiting > 0)
         .task { if importFormats.isEmpty { importFormats = (try? await Task.detached { try ImportRule.formats() }.value) ?? [] } }
@@ -1386,6 +1407,21 @@ struct WorkspaceScreen: View {
         return (session, try await session.shown(), nil)
       }
     }, done: { importWorking = false })
+  }
+
+  /// An example of the catalogue brought in as one change (`load_example`, J90), said in the
+  /// history's words; where none can come onto this view, the core's words on a card and no tool.
+  private func addExample(_ id: String) {
+    guard let session, editing else { return }
+    if let refused = examplesMenu?.refused {
+      failed = refused
+      return
+    }
+    ask(failing: { said($0) }, keep: true) {
+      let now = try await session.loadExample(id)
+      if let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
+      return (session, now, nil)
+    }
   }
 
   /// The menu's groups of the formats (J162), in the order they first come.
@@ -3527,6 +3563,86 @@ struct ImportField: UIViewRepresentable {
       shown.text = field.prompt
       shown.isHidden = !view.text.isEmpty
     }
+  }
+}
+
+/// The catalogue of examples (J90), as the web's dialog shows it: the core's words at once, then its
+/// groups, each example's name, what it shows, its views and a picture of its Overview, and "Add".
+/// The catalogue is read and the pictures drawn off the main thread; until a picture is drawn its
+/// place stands empty.
+struct ExamplesSheet: View {
+  let menu: Session.ExamplesMenu
+  @Binding var catalogue: [Examples.Group]?
+  let add: (String) -> Void
+  @State private var pictures: [String: CGImage] = [:]
+  @State private var unread: String?
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.displayScale) private var scale
+  @Environment(\.colorScheme) private var scheme
+
+  static let picture = CGSize(width: 160, height: 80)
+
+  /// The pictures drawn, handed back from where they were drawn.
+  struct Drawn: @unchecked Sendable { let images: [String: CGImage] }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section { Text(menu.says).foregroundStyle(.secondary) }
+        if let catalogue {
+          ForEach(catalogue, id: \.group) { group in
+            Section(group.group) {
+              ForEach(group.examples) { example in row(example) }
+            }
+          }
+        } else if let unread {
+          Text(unread).foregroundStyle(.red)
+        } else {
+          ProgressView().accessibilityLabel("Reading the examples")
+        }
+      }
+      .navigationTitle(menu.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+      .task(id: scheme) { await read() }
+    }
+  }
+
+  private func row(_ example: Examples.Example) -> some View {
+    HStack(alignment: .top, spacing: 12) {
+      Group {
+        if let image = pictures[example.id] {
+          Image(image, scale: scale, label: Text(example.says.preview))
+        } else {
+          RoundedRectangle(cornerRadius: 8).fill(.quaternary).accessibilityHidden(true)
+        }
+      }
+      .frame(width: Self.picture.width, height: Self.picture.height)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(example.name).font(.headline)
+        Text(example.about).font(.subheadline)
+        Text(example.says.views).font(.footnote).foregroundStyle(.secondary)
+      }
+      Spacer(minLength: 0)
+      Button("Add") { add(example.id) }
+        .buttonStyle(.bordered)
+        .accessibilityLabel(example.says.add)
+    }
+  }
+
+  /// The catalogue, read once, then its pictures in the canvas's theme.
+  private func read() async {
+    if catalogue == nil {
+      do { catalogue = try await Task.detached { try Examples.catalogue() }.value } catch { unread = "The examples could not be read: \(error)." }
+    }
+    guard let catalogue else { return }
+    let examples = catalogue.flatMap(\.examples), scale = scale, theme = Theme.canvas(dark: scheme == .dark), size = Self.picture
+    let drawn = await Task.detached {
+      var images: [String: CGImage] = [:]
+      for example in examples { images[example.id] = Examples.picture(of: example, size: size, scale: scale, theme: theme) }
+      return Drawn(images: images)
+    }.value
+    pictures = drawn.images
   }
 }
 

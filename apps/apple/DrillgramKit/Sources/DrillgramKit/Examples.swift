@@ -1,0 +1,93 @@
+import CoreGraphics
+import Foundation
+
+/// The catalogue of examples (J90), the core's (`example_rule`, src/catalogue.rs): its groups, and of
+/// each example what it shows, its views, its words and the small picture of its Overview. The app
+/// copies none of it; it draws the picture.
+public enum Examples {
+  public struct Group: Decodable, Sendable, Equatable {
+    public let group: String
+    public let examples: [Example]
+  }
+
+  public struct Example: Decodable, Sendable, Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    public let about: String
+    public let brief: String
+    public let views: [String]
+    public let icons: [String]
+    public let says: Says
+    public let preview: Preview?
+    public let frame: Frame?
+  }
+
+  /// The words beside an example: its views, its picture's name, its button's.
+  public struct Says: Decodable, Sendable, Equatable {
+    public let views: String
+    public let preview: String
+    public let add: String
+  }
+
+  /// An Overview, small: a box for each card (x, y, width, height) and a line from middle to middle.
+  public struct Preview: Decodable, Sendable, Equatable {
+    public let width: Double
+    public let height: Double
+    public let boxes: [[Double]]
+    public let lines: [[Double]]
+  }
+
+  /// The part of the plane the picture shows.
+  public struct Frame: Decodable, Sendable, Equatable {
+    public let x: Double
+    public let y: Double
+    public let width: Double
+    public let height: Double
+  }
+
+  /// The catalogue in its groups and order. The core builds every example for it: ask it off the
+  /// main thread.
+  public static func catalogue() throws -> [Group] {
+    let answer = Core.ask("example_rule", Data(#"{"do":"catalogue"}"#.utf8))
+    let said = try Core.said(answer)
+    if said["error"] != nil { throw CoreError(said) }
+    struct Answer: Decodable { let groups: [Group] }
+    return try JSONDecoder().decode(Answer.self, from: answer).groups
+  }
+
+  /// The picture of an example's Overview, `size` points at `scale`, as the web's DiagramPreview
+  /// draws it: its frame fitted in the middle, the lines in ink at 35%, the cards in the card's
+  /// colour, outlined in ink at 55%, corners of 14, strokes 1.25 points whatever the scale. None
+  /// where it has no picture.
+  public static func picture(of example: Example, size: CGSize, scale: CGFloat, theme: Theme) -> CGImage? {
+    guard let preview = example.preview, let frame = example.frame, size.width > 0, size.height > 0 else { return nil }
+    let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
+    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    // Top down, in points.
+    context.translateBy(x: 0, y: CGFloat(height))
+    context.scaleBy(x: scale, y: -scale)
+    let fit = min(size.width / frame.width, size.height / frame.height)
+    context.translateBy(x: (size.width - frame.width * fit) / 2, y: (size.height - frame.height * fit) / 2)
+    context.scaleBy(x: fit, y: fit)
+    context.translateBy(x: -frame.x, y: -frame.y)
+    let stroke = 1.25 / fit
+    let ink = theme.ink
+    context.setLineWidth(stroke)
+    context.setStrokeColor(ink.copy(alpha: 0.35) ?? ink)
+    for line in preview.lines where line.count == 4 {
+      context.move(to: CGPoint(x: line[0], y: line[1]))
+      context.addLine(to: CGPoint(x: line[2], y: line[3]))
+    }
+    context.strokePath()
+    context.setFillColor(theme.colour(of: .token("card")) ?? theme.paper)
+    context.setStrokeColor(ink.copy(alpha: 0.55) ?? ink)
+    for box in preview.boxes where box.count == 4 {
+      let rect = CGRect(x: box[0], y: box[1], width: box[2], height: box[3])
+      let corner = min(14, rect.width / 2, rect.height / 2)
+      context.addPath(CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil))
+      context.drawPath(using: .fillStroke)
+    }
+    return context.makeImage()
+  }
+}

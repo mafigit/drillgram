@@ -390,6 +390,38 @@ public actor Session {
     return try JSONDecoder().decode(NotationMenu.self, from: answer)
   }
 
+  /// What "Examples" offers on the open view (J90, `session_editor`'s `examples`, the web's
+  /// `examplesMenu`), in the web's words: its entry under "Import", the sheet's title and words,
+  /// whether an example fills the workspace (`here`: it is empty), and why none can come onto this
+  /// view (`refused`), which no tool is asked about.
+  public struct ExamplesMenu: Decodable, Sendable, Equatable {
+    public struct Entry: Decodable, Sendable, Equatable {
+      public let label: String
+      public let hint: String
+      public let group: String
+    }
+    public let entry: Entry
+    public let title: String
+    public let says: String
+    public let here: Bool
+    public let refused: String?
+  }
+
+  public func examples() throws -> ExamplesMenu {
+    // Its `refused` is part of the menu, not a refusal of the question, as `editor` takes it.
+    let answer = Core.ask("session_editor", Core.object([it, ("do", Core.text("examples"))]))
+    let said = try Core.said(answer)
+    if let why = said["unported"] as? String { throw CoreError.unported(why) }
+    if said["error"] != nil { throw CoreError(said) }
+    return try JSONDecoder().decode(ExamplesMenu.self, from: answer)
+  }
+
+  /// An example of the catalogue brought in as one change (`load_example`): it fills an empty
+  /// workspace, else comes onto the open view beside what is there.
+  public func loadExample(_ id: String) throws -> Shown {
+    try change("load_example", Arguments(["example": id])).shown
+  }
+
   /// The open view's notation picked (`set_view_notation`); nil: none of its own.
   public func setNotation(_ notation: String?) throws -> Shown {
     try change("set_view_notation", Arguments(["notation": notation ?? "none"])).shown

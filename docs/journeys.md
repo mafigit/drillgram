@@ -3052,7 +3052,7 @@ more for it: no card is taller and no row is lost.
 
 ## J90 Start from an example of the catalogue
 
-Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser-only`.
+Test: `apps/web/e2e/j90-example-catalogue.spec.ts`. Also on the project `browser-only`. iPad and iPhone (steps 1 to 3, and a flow refused; no reload): `apps/apple/DrillgramUITests/ExamplesJourney.swift`
 
 1. Open the app; in the File menu press "Import", then "Examples".
 2. Look at the catalogue; press "Add" on "Three-tier web app" (AWS).
@@ -6130,7 +6130,7 @@ card. Enter on the bar's "Open" opens "Web Shop". No console errors.
 
 ## J175 An import and an undo say what they did
 
-Test: `apps/web/e2e/j175-an-import-and-an-undo-say-what-they-did.spec.ts`; iPad and iPhone (step 3; the app has no Home and no examples yet): `apps/apple/DrillgramUITests/SysmlImportJourney.swift`
+Test: `apps/web/e2e/j175-an-import-and-an-undo-say-what-they-did.spec.ts`; iPad and iPhone (step 2: `apps/apple/DrillgramUITests/ExamplesJourney.swift`; step 3: `SysmlImportJourney.swift`; the app has no Home yet)
 
 1. On Home, make a workspace from the "Bookshop" example. Press Undo, and Ctrl+Z on the canvas.
    Add a software system; undo.

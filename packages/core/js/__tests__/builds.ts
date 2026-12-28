@@ -4,9 +4,9 @@ import { readFile } from 'node:fs/promises'
 import { loadSmallCore } from '../index'
 import type { SmallCore } from '../index'
 
-export type Build = 'full' | 'canvas' | 'small'
+export type Build = 'full' | 'canvas' | 'small' | 'together'
 
-const FILES = { full: 'drillgram_core.wasm', canvas: 'drillgram_canvas.wasm', small: 'drillgram_small.wasm' }
+const FILES = { full: 'drillgram_core.wasm', canvas: 'drillgram_canvas.wasm', small: 'drillgram_small.wasm', together: 'drillgram_together.wasm' }
 
 /** The module of a build, as bin/build wrote it. */
 export const moduleOf = (build: Build) => readFile(new URL(`../../pkg/${FILES[build]}`, import.meta.url))

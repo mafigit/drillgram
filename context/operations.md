@@ -556,6 +556,7 @@ that cannot work stops the start with the reason.
 | `GIT_SECRET_OLD` | none | While the secret is changed: the one before, which still opens what it sealed. |
 | `GIT_PRIVATE_ADDRESSES` | none | The private addresses or ranges a git host may have, with commas or spaces between. Any other private address is refused, as whoever connects a workspace names the host. |
 | `GIT_AUTHOR_EMAIL` | `drillgram@noreply.invalid` | The author's address in the commits. The default belongs to nobody: a repository may be public. |
+| `GIT_CACHE_DIR` | none | A folder the server may write to, where the compiled git client stays for the next start. Without it the server compiles it anew, about a second, when it is first needed. One that cannot be made stops the start. |
 
 Behind a proxy that signs people in: a header that names a user wins over a session cookie, and
 the proxy must take away such a header when a request brings one from outside.

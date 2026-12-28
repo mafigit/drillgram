@@ -122,6 +122,9 @@ type Git struct {
 	// AuthorEmail is the address in the commits. The repository may be public, so by default it
 	// belongs to nobody and says nothing of the server.
 	AuthorEmail string
+	// CacheDir is a folder of the server's own where what it compiles of the git client stays for
+	// its next start; none: it compiles that anew when it is first needed after a start.
+	CacheDir string
 }
 
 // On says whether workspaces can be kept in git.
@@ -197,6 +200,7 @@ func FromEnv(get func(string) string) (Config, error) {
 	read.secret("GIT_SECRET_OLD", &cfg.Git.SecretOld)
 	read.networks("GIT_PRIVATE_ADDRESSES", &cfg.Git.PrivateAddresses)
 	read.text("GIT_AUTHOR_EMAIL", &cfg.Git.AuthorEmail)
+	read.text("GIT_CACHE_DIR", &cfg.Git.CacheDir)
 
 	if read.err != nil {
 		return Config{}, read.err

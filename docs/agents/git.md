@@ -3,7 +3,8 @@
 `packages/git` (`drillgram-git`, Rust, Apache-2.0): one file of a git repository over SSH. It reads the
 file with the commit it is of, writes it as one commit and pushes that. For a workspace kept in a
 repository: natively for the Apple apps, as a WebAssembly module for the browser and for the server (Go,
-through wazero, with the core's rule in a module of its own: "The server's module" below). **Nothing calls it yet.**
+through wazero, with the core's rule in a module of its own: "The server's module" below). **The server's
+`internal/gitsync` calls it, and nothing calls that yet.**
 
 ## What it does
 
@@ -100,6 +101,28 @@ that was compiled without it has none, and keeps no workspace in git. Without `c
 - **Its lock file has the versions of the two others.** Take a crate in another version in all of them.
 - Its crates' texts are in `packages/sync/crates.txt` (`pnpm licences:crates sync`), which the server's image
   has in `/licences`.
+
+## The server's side
+
+`apps/server/internal/gitsync`: `Syncer.Sync` for one workspace now, `Syncer.Run` for all that are due. `run.go`
+runs the module, `sync.go` is one sync, `address.go` the address, `words.go` what a person reads.
+
+- **A sync**: ask where the branch is; where nothing is new, that is all. Else fetch, bring the file together
+  with the log (the log is `first`), write into the log what it lacks, push what the file lacks. Where somebody else
+  was faster, here or there, it begins again. What each side lacks the rule says (`write`), which compares what the logs
+  say: the order of fields is another one in `jsonb` and in files others wrote, and makes no commit.
+- **The other side's file is refused as a whole** where it cannot be read or holds U+0000, which `jsonb` does not take,
+  before anything of it is written. It is tried again, and goes on once the file is mended.
+- **Only our name for the workspace goes into the file**, and only when it changed here since the last sync. A name
+  changed in the file is left alone and does not come in: two servers with one file would else write it in turns.
+- **A file that is gone is not written anew**, as somebody took it away.
+- **The address that is dialled is checked** (`onlyAllowed`), not the name: private ones only as
+  `DRILLGRAM_GIT_PRIVATE_ADDRESSES` says.
+- **What the other side says is made fit to show** (`fit`): one line, no signs that steer a screen, 500 characters. It
+  is text, never HTML. Our own word for what failed is the `Code`, its sentence is `Say`.
+- **One sync at a time in a server**, as one may take 1 GiB for a moment, and one server at a time for a workspace
+  (a lease in its row). It is given up after 5 minutes: a file could be made to take hours. The module ends with
+  its context for that, which makes the rule take some four times as long.
 
 ## Tests
 

@@ -14,10 +14,11 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 | `internal/auth` | Password hashes, tokens of a header, single sign-on. No HTTP, no SQL. |
 | `internal/api` | Routes and handlers, and the tests of everything through HTTP (WebSockets on a port of its own: `listen` in `sockets_test.go`). |
 | `internal/seal` | Seals a secret of a workspace for the database with `DRILLGRAM_GIT_SECRET`, bound to the workspace's id: moved to another row it does not open. |
-| `internal/gitsync` | Takes in the module that keeps workspaces in git (`packages/sync`, [git.md](git.md)). A server built without it does not start with `DRILLGRAM_GIT_SECRET`. |
+| `internal/gitsync` | Keeps a workspace and its file in a git repository the same, with the module of `packages/sync` in wazero ([git.md](git.md), "The server's side"). A server built without the module does not start with `DRILLGRAM_GIT_SECRET`. |
 | `internal/agent` | The relay of an agent's MCP calls to the tab that shares (J7), and `tools.json`, the tools the Worker lists. No HTTP framework. |
 | `internal/rooms` | The rooms of shared sessions (J19): `rooms.ts` of the web app in Go, pure. |
 | `internal/testdb` | A database of its own for each test. |
+| `internal/testgit` | A git host of its own for a test: an SSH server on 127.0.0.1 and this machine's `git` behind it. |
 
 ## Rules
 

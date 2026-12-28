@@ -1999,9 +1999,9 @@ Project started 2026-11-03.
   workspace and the ported families of events, checked against `packages/model`, not used by the
   app yet ([core](../docs/agents/core.md)).
 - **`packages/git`**: the git client in Rust, one file of a repository over SSH, natively and in
-  WebAssembly; not used yet ([git](../docs/agents/git.md)).
+  WebAssembly; used by the module below ([git](../docs/agents/git.md)).
 - **`packages/sync`**: that client and the core's rule for two logs in one WebAssembly module, compiled into the
-  server, which does not call it yet ([git](../docs/agents/git.md)).
+  server, whose `internal/gitsync` runs it; no route calls that yet ([git](../docs/agents/git.md)).
 - **`apps/apple`**: the app for iPad and iPhone in Swift, on the core linked in natively, its
   canvas in Core Graphics tiles ([apple](../docs/agents/apple.md)).
 - **`deploy/licences`** (`@drillgram/licences`): the licence gate and the check of every file's licence.

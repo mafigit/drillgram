@@ -165,6 +165,8 @@ do without the core in Rust, nor with another canvas (#119; both could up to 0.1
   kind of change, and `workspaceLog.spec.ts` with pages of both on one workspace. Only a change of a kind the older
   version does not know is not read by it: a card says that this workspace needs a newer Drillgram, and nothing is
   written (J191).
+- **A file exported while a release without the git sync (0.155.1 or older) is back** has no note of what a sync left
+  out (`leftOut`): brought into a workspace later, it can bring that back.
 
 ## The Apple apps
 

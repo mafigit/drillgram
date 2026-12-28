@@ -2751,14 +2751,15 @@ struct LensPanel: View {
   /// undo takes back, so nothing is asked first.
   func changes(name: String, rename: (label: String, tool: String, key: String, id: String),
                delete: (label: String, hint: String, tool: String, key: String, id: String)) -> some View {
-    HStack(spacing: 8) {
+    // Each a finger's size, 44 points both ways, side by side and apart.
+    HStack(spacing: 0) {
       Button { typed = name; renaming = (rename.label, rename.tool, rename.key, rename.id) } label: {
-        Image(systemName: "pencil").padding(6)
+        Image(systemName: "pencil").frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .buttonStyle(.borderless)
       .accessibilityLabel(rename.label)
       Button(role: .destructive) { edit?(delete.tool, [delete.key: delete.id]) } label: {
-        Image(systemName: "trash").padding(6)
+        Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
       }
       .buttonStyle(.borderless)
       .accessibilityLabel(delete.label)

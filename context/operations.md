@@ -99,12 +99,16 @@ runs one replica, and a new release (a new pod) ends the sessions that were open
 gives WebSockets an hour with ingress-nginx's annotations (the defaults of
 `ingress.annotations`); another controller needs its own (the chart's README). `stunUrl` is
 `DRILLGRAM_STUN_URL`. For a platform that expects a fixed Service, `nameOverride` and `service.port`
-rename the label and the Service port; the pod keeps 8080.
+rename the label and the Service port; the pod keeps 8080. `git.existingSecret` switches on workspaces kept in
+git (J199; `git.authorEmail`, `git.privateAddresses`), with an `emptyDir` for the compiled git client, as the
+container's root is read only; `networkPolicy.enabled` adds a NetworkPolicy, off by default. Memory for a sync,
+and how the secret is changed: the chart's README.
 
 The chart's tests are [Chainsaw](https://kyverno.github.io/chainsaw) tests in
 `deploy/helm/tests`, a folder each, each in a namespace of its own: `rendering` (lint, the
 settings the chart refuses, an HTTPS setup the cluster takes, the Ingress's timeouts, one
-replica, `stunUrl`, `nameOverride` and `service.port`, the backup Job before an upgrade), `bundled` (the admin signs in; the app's files, `/sw.js` asked for anew
+replica, `stunUrl`, `nameOverride` and `service.port`, the backup Job before an upgrade, the settings for git, the
+NetworkPolicy), `bundled` (the admin signs in; the app's files, `/sw.js` asked for anew
 each time and no app page for a missing `/assets/` file; a WebSocket to the agent's socket and
 to a room; `/mcp` refuses who has no token (`app-check.sh`); a workspace survives a restart of
 the PostgreSQL pod) and `external` (a PostgreSQL in another namespace; no StatefulSet or volume
@@ -112,7 +116,8 @@ claim of the chart's, the app's users are in that database) and `upgrade` (the l
 from GitHub Releases, with its own image from GitHub's registry, keeps a workspace with a view
 and an invite link; after the upgrade to this chart and image the workspace, its log and the
 links are there and open it for somebody new (`kept.sh`), and the backup the upgrade took
-restores into a database of its own (`backups.sh`); a second upgrade keeps `backup.keep` dumps).
+restores into a database of its own (`backups.sh`); a second upgrade keeps `backup.keep` dumps; then a workspace is kept in a git repository on a host
+in the cluster, and still is after an upgrade that changes the secret (`git-host.sh`)).
 `upgrade` needs the network, and a release to start from (`PREVIOUS_CHART`, default the latest
 one). The Helm workflow runs on a pull
 request that changes the chart, the image's build, the server or the web app. `bin/helm-check [chart] [image]` runs them against the cluster kubectl points at,

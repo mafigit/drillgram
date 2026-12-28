@@ -198,6 +198,55 @@ A dump at any time, without the chart:
 kubectl -n drillgram exec drillgram-postgres-0 -- pg_dump -U drillgram --format=custom drillgram > drillgram.dump
 ```
 
+## Workspaces in git
+
+An owner can keep a workspace as a file in a git repository as well, over SSH: "Sync with git…" in the
+File menu. It is there once the server has a secret, which seals the key each workspace has for its
+repository:
+
+```sh
+kubectl -n drillgram create secret generic drillgram-git --from-literal=secret="$(openssl rand -base64 32)"
+```
+
+```yaml
+git:
+  existingSecret: drillgram-git
+```
+
+- **Keep that secret.** Without it no workspace's key can be opened, and each has to be connected again. It is
+  not in the backups. To change it, make a Secret with the new one as `secret` and the one before as
+  `old-secret`, and name it in `git.existingSecret`. A key is sealed anew when its workspace is synced;
+  leave out `old-secret` once all were.
+- **Outgoing connections.** The server connects to the hosts the owners of workspaces name, on port 22 or the
+  port of the address: let it out where a firewall or an egress policy stands in between. It is the only thing the
+  server connects to that a user names, so it refuses private addresses. A git host in your own network needs its
+  address or range in `git.privateAddresses`.
+- **Commits** have the author `drillgram@noreply.invalid`, an address nobody has. `git.authorEmail` sets another.
+- **Memory.** One workspace is synced at a time, and its history is in memory for that moment. The part of the
+  server that does it takes 1 GiB at most. With a history of 28 MB, close to the largest a file may have, the whole
+  server took 1.8 GB. A usual workspace takes far less. If you set a memory limit in `resources`, leave 2Gi for
+  large histories: a pod that goes over its limit is restarted, and everybody's shared sessions end.
+
+## NetworkPolicy
+
+`networkPolicy.enabled=true` adds a NetworkPolicy for the app. The cluster's network plugin has to enforce
+such policies. The app may then be reached on its port alone, and may itself reach DNS, the bundled database
+and, with `git.existingSecret`, port 22 anywhere. `networkPolicy.from` says who may reach it, and
+`networkPolicy.egress` what else it needs: an external database, an OpenID Connect provider, a git host on another
+port.
+
+```yaml
+networkPolicy:
+  enabled: true
+  from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+  egress:
+    - ports:
+        - port: 443
+```
+
 ## Large changes
 
 One change of a workspace can carry a drawing's images: the server takes 16 MiB in one request
@@ -229,8 +278,8 @@ An agent connects to `<public address>/mcp` with the bearer token the tab shows;
 connect Claude, Codex or Claude Code](https://github.com/mafigit/drillgram/blob/main/context/operations.md#connect-an-mcp-client).
 Whoever opens a tab that shares, or the link of a shared session, signs in to Drillgram first.
 
-Nothing of Drillgram calls outside your infrastructure: not the server, and by default not the
-browsers either. Browsers of a shared session on one network connect directly; the others
+Nothing of Drillgram calls outside your infrastructure by itself: not the server, but for the git hosts
+that owners connect once `git.existingSecret` is set, and by default not the browsers either. Browsers of a shared session on one network connect directly; the others
 talk through Drillgram after 3 seconds, encrypted. Set `stunUrl` to a STUN server (your own,
 or a public one such as `stun:stun.cloudflare.com:3478`) so browsers on different networks
 connect directly. The browsers then ask it for their public address: it learns that address

@@ -22,6 +22,29 @@ publicUrl: ""
 # your infrastructure. A STUN server of your own (stun:stun.example.org:3478), or a public one
 # such as stun:stun.cloudflare.com:3478, lets browsers on different networks connect directly.
 stunUrl: ""
+
+# Workspaces kept in a git repository over SSH as well ("Sync with git…" in the File menu). Off
+# without the Secret. What it needs of memory and network: the chart's README.
+git:
+  # Key: secret, 32 bytes in base64 (openssl rand -base64 32). It seals the key each workspace has
+  # for its repository. While it is changed also old-secret: the one before.
+  existingSecret: ""
+  # The author's address in the commits. Empty keeps the server's: drillgram@noreply.invalid, nobody's.
+  authorEmail: ""
+  # Private addresses or ranges (CIDR) a git host may have. The server refuses any other private address.
+  privateAddresses: []
+
+# What may reach the app and what it may reach. Off: nothing is held back. It needs a cluster
+# whose network plugin enforces NetworkPolicies.
+networkPolicy:
+  enabled: false
+  # Who may reach the app: a list of NetworkPolicyPeer. Empty: everybody.
+  from: []
+  # What the app may reach beside DNS, the bundled database and, with git.existingSecret, port 22
+  # anywhere: a list of NetworkPolicyEgressRule. An external database, a sign-in provider and a git
+  # host on another port have to be here.
+  egress: []
+
 # Import extra DRILLGRAM_* variables from ConfigMaps or Secrets.
 envFrom: []
 resources: {}

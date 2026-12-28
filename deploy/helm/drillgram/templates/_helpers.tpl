@@ -75,6 +75,25 @@ app.kubernetes.io/component: postgresql
 {{- end -}}
 {{- end -}}
 
+{{- /* What the app has beside that: a place for the compiled git client, as its root is read only. A new pod
+compiles it anew, a second's work. */ -}}
+{{- define "drillgram.appMounts" -}}
+{{ include "drillgram.databaseCaMount" . }}
+{{- if .Values.git.existingSecret }}
+- name: git-cache
+  mountPath: /var/cache/drillgram
+{{- end }}
+{{- end -}}
+
+{{- define "drillgram.appVolumes" -}}
+{{ include "drillgram.databaseCaVolume" . }}
+{{- if .Values.git.existingSecret }}
+- name: git-cache
+  emptyDir:
+    sizeLimit: 256Mi
+{{- end }}
+{{- end -}}
+
 {{- /* Whether to back up the database before an upgrade: "true" or empty. backup.enabled left
 empty: with the bundled PostgreSQL only. */ -}}
 {{- define "drillgram.backupEnabled" -}}

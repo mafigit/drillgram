@@ -1,0 +1,50 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- if and (not .Values.postgresql.enabled) (not .Values.networkPolicy.egress) }}
+{{- fail "Set networkPolicy.egress to a rule that lets the app reach the external database" }}
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+  labels:
+    {{- include "drillgram.appSelector" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "drillgram.appSelector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        # The pod's port, whatever the Service's is.
+        - protocol: TCP
+          port: 8080
+      {{- with .Values.networkPolicy.from }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  egress:
+    # DNS
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- if .Values.postgresql.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "drillgram.postgresqlSelector" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 5432
+    {{- end }}
+    {{- if .Values.git.existingSecret }}
+    # The git hosts: the server itself refuses private addresses it was not told of.
+    - ports:
+        - protocol: TCP
+          port: 22
+    {{- end }}
+    {{- with .Values.networkPolicy.egress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

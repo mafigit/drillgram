@@ -144,6 +144,7 @@ impl Server {
             sent: self.sent.clone(),
             running: HashMap::new(),
             read: 0,
+            unread: vec![],
         };
         tokio::spawn(async move {
             if let Ok(session) = server::run_stream(Arc::new(config), there, on).await {
@@ -379,6 +380,8 @@ struct Connection {
     running: HashMap<ChannelId, mpsc::UnboundedSender<Vec<u8>>>,
     /// The bytes of a push so far.
     read: usize,
+    /// Channels nobody reads from: the client is not let send more than the first 2 MB.
+    unread: Vec<Channel<Msg>>,
 }
 
 impl server::Handler for Connection {
@@ -397,10 +400,13 @@ impl server::Handler for Connection {
 
     async fn channel_open_session(
         &mut self,
-        _: Channel<Msg>,
+        channel: Channel<Msg>,
         reply: server::ChannelOpenHandle,
         _: &mut server::Session,
     ) -> Result<(), Self::Error> {
+        if self.odd.lock().unwrap().midway.is_some() {
+            self.unread.push(channel);
+        }
         reply.accept().await;
         Ok(())
     }

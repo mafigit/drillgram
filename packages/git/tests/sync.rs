@@ -245,6 +245,13 @@ async fn is_told_that_somebody_was_there_first_and_goes_on_top_of_them() {
     // It saw so before it sent anything.
     assert_eq!(server.commands().len(), asked + 1);
     assert_eq!(repository.tip(), theirs);
+    // What is held is known to be old: the file as it was is not so already.
+    assert_eq!(
+        put(&session, &mut held, b"{\"a\":1}\n").await,
+        Ok(Pushed::MovedOn {
+            now: Some(id(&theirs))
+        })
+    );
 
     let mut held = fetch(
         &session,
@@ -1121,7 +1128,8 @@ async fn a_push_ends_when_the_server_ends_the_command_in_the_middle_of_it() {
     let report = line("unpack index-pack abnormal exit\n")
         + &line("ng refs/heads/main unpacker error\n")
         + "0000";
-    let said = line("\u{2}The disk is full.\n") + &line(&format!("\u{1}{report}")) + "0000";
+    let cut_off = line("\u{2}The disk is full.\n") + &line(&format!("\u{1}{report}"));
+    let said = cut_off.clone() + "0000";
     let no = Pushed::Refused {
         why: "unpacker error".into(),
         words: "The disk is full.".into(),
@@ -1129,6 +1137,7 @@ async fn a_push_ends_when_the_server_ends_the_command_in_the_middle_of_it() {
     for (does, refused) in [
         (Midway::Close(vec![]), false),
         (Midway::Eof(vec![]), false),
+        (Midway::Close(cut_off.into_bytes()), true),
         (Midway::Close(said.clone().into_bytes()), true),
         (Midway::Eof(said.into_bytes()), true),
     ] {
@@ -1302,13 +1311,30 @@ async fn a_connection_that_is_lost_while_it_signs_in_is_no_refusal() {
 }
 
 #[tokio::test]
-async fn a_refusal_that_names_no_other_way_in_is_one() {
+async fn a_refusal_is_one_whatever_way_in_it_names_and_when_the_server_hangs_up_after_it() {
     let mut server = Server::new();
-    server.setup = |config| config.methods = [russh::MethodKind::PublicKey].as_slice().into();
-    for _ in 0..20 {
-        let print = server.fingerprint();
+    let print = server.fingerprint();
+    let sets: [fn(&mut russh::server::Config); 2] = [
+        |config| config.methods = [russh::MethodKind::PublicKey].as_slice().into(),
+        |config| config.methods = [].as_slice().into(),
+    ];
+    for setup in sets {
+        server.setup = setup;
         let refused = server.connect(&mut key(2), Some(&print)).await.err();
         assert_eq!(refused, Some(Fail::NotLetIn));
+    }
+    // It closes the connection right after the last byte of its answer.
+    for setup in sets {
+        server.setup = setup;
+        let (stream, came) = server.relayed(usize::MAX, usize::MAX);
+        let refused = Session::connect(stream, "git", &mut key(2), Some(&print)).await;
+        assert_eq!(refused.err(), Some(Fail::NotLetIn));
+        let whole = came.load(std::sync::atomic::Ordering::SeqCst);
+        for _ in 0..20 {
+            let (stream, _) = server.relayed(usize::MAX, whole);
+            let refused = Session::connect(stream, "git", &mut key(2), Some(&print)).await;
+            assert_eq!(refused.err(), Some(Fail::NotLetIn));
+        }
     }
 }
 

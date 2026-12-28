@@ -118,6 +118,7 @@ fn takes_a_mode_for_the_number_it_is() {
     for mode in ["", "4000x", "8", "-1", "+40000", "77777777777777777777"] {
         let mut objects = Objects::new();
         let root = add(&mut objects, entry(mode, "a", SOME));
-        assert!(matches!(all(&objects, root), Err(Fail::Git(_))), "{mode}");
+        let broken = Some(Fail::Git("a broken tree".into()));
+        assert_eq!(all(&objects, root).err(), broken, "{mode}");
     }
 }

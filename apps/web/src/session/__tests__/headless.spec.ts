@@ -65,6 +65,27 @@ describe('a session with no editor (#114)', () => {
     expect(read['key']).toEqual(expect.arrayContaining([expect.objectContaining({ label: 'Person' }), expect.objectContaining({ label: 'Software System' })]))
   })
 
+  it('adds a box with the icon a shape of a cloud\'s library starts with, and makes a box one (J76, J122)', async () => {
+    const { store, call } = headless()
+    const said = (name: string) => store.workspace.value.model.objects.find((object) => object.name === name)
+    await call('add_box', { name: 'Orders', shape: 'icon', icons: ['aws-aws-lambda'] })
+    expect(said('Orders')).toMatchObject({ kind: 'box', shape: 'icon', icons: ['aws-aws-lambda'] })
+    const files = (await call('add_box', { name: 'Files' }))['id'] as string
+    expect(await call('change_box_kind', { box_id: files, kind: 'box', shape: 'icon', icon: 'aws-aws-lambda' })).toMatchObject({ id: files, shape: 'icon', icon: 'aws-aws-lambda', dropped: [] })
+    // The same outline with another icon is another kind; with the same one it is that already.
+    await call('change_box_kind', { box_id: files, kind: 'box', shape: 'icon', icon: 'postgresql' })
+    expect(said('Files')).toMatchObject({ shape: 'icon', icons: ['postgresql'] })
+    await expect(call('change_box_kind', { box_id: files, kind: 'box', shape: 'icon', icon: 'postgresql' })).rejects.toThrow('already')
+    // An icon nobody has, and a custom one the workspace does not hold: nothing changes.
+    const before = store.workspace.value
+    for (const icon of ['nope', 'constructor']) {
+      await expect(call('add_box', { name: 'No', icons: [icon] })).rejects.toThrow('Unknown icon. Use search_icons to find its name.')
+      await expect(call('change_box_kind', { box_id: files, kind: 'box', shape: 'icon', icon })).rejects.toThrow('Unknown icon. Use search_icons to find its name.')
+    }
+    await expect(call('add_box', { name: 'No', icons: ['acme:vault'] })).rejects.toThrow('This workspace holds no icon acme:vault. set_box_icons brings one in from a library.')
+    expect(store.workspace.value).toBe(before)
+  })
+
   it('reads of the history what is asked for, and has no other change put in words', async () => {
     const asked: number[][] = []
     const store = memoryStore(emptyWorkspace())

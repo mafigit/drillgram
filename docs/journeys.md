@@ -628,7 +628,8 @@ person and the container "Backend" (Go) a software system, each with its ID, its
 between them, as `read_workspace` shows; the answer gives the new kind and `dropped`, what the new
 kind could not carry, in words (`its technology "Go"`). With `shape` it takes that outline (a
 container drawn as a cylinder), with `uml` a metaclass (a UML class), with `sysml` a SysML
-metaclass (a part def, «part def» on its card; its UML goes). A box at the top made a
+metaclass (a part def, «part def» on its card; its UML goes), with the shape `icon` and an `icon`
+a shape of a cloud's library (AWS Lambda, J76), as `add_box` adds one with `icons`. A box at the top made a
 port is refused in words: a port stands on the border of a box.
 
 An agent's import of MagicDraw's gates (#45) answers with the report "… 1 message skipped: on a

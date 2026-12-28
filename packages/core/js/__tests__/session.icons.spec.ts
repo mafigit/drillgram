@@ -57,6 +57,12 @@ const ICONS = {
     }
     if (roll < 0.84) return { name: 'move_history', args: { action: random() < 0.7 ? 'undo' : 'redo' } }
     if (roll < 0.88) return { name: 'read_diagram', args: {} }
+    if (roll < 0.91) {
+      const icon = pick(random, [pick(random, APP_ICONS), pick(random, APP_ICONS), pick(random, held.length > 0 ? held : listed), 'nope'])
+      const shape = random() < 0.8 ? 'icon' : pick(random, ['cylinder', 'stickyNote'])
+      if (random() < 0.5) return { name: 'add_box', args: { name: 'Orders', shape, ...(random() < 0.9 && { icons: [icon] }) } }
+      return { name: 'change_box_kind', args: { box_id: around(random, ws, open).box(), kind: 'box', shape, ...(random() < 0.9 && { icon }) } }
+    }
     return earlier(random, ws, open, length, reference)
   },
 } satisfies Record<string, FamilyOf>
@@ -213,6 +219,25 @@ describe('each tool of slice 4c by hand, with its refusals (#119)', () => {
     expect(refusedAs(said[7])).toBe('Unknown icon. Use search_icons to find its name.')
   })
 
+  it('adds a box with an icon and makes a box one, of the app\'s icons and those the workspace holds (J76, J122)', async () => {
+    const outside = { icons: libraries() }
+    const events = [...box, importSet(libraries().browser[0]!, ['billing'])]
+    const add = (icons: unknown) => ({ name: 'add_box', args: { name: 'Orders', shape: 'icon', icons } })
+    const make = (icon: unknown, box_id = Shop) => ({ name: 'change_box_kind', args: { box_id, kind: 'box', shape: 'icon', icon } })
+    const said = await inBoth(emptyWorkspace(), events, [
+      add(['postgresql']), add(['acme:billing']), add([]), make('postgresql'), make('acme:billing'), { name: 'read_workspace', args: {} },
+      make('acme:billing'), add(['nope']), make('nope'), add(['acme:ledger']), make('zoo:lion'), make('nope', 'nobody'), add(['a', 'b']), add(['A']), make('A'), make(['a']), { name: 'edit_box', args: { box_id: Shop, icons: ['postgresql'] } },
+    ], outside)
+    expect(said.slice(0, 6).every((one) => 'answer' in one)).toBe(true)
+    expect(said[3]).toEqual({ answer: { id: Shop, kind: 'box', shape: 'icon', icon: 'postgresql', dropped: [] } })
+    expect(said.slice(6, 12).map(refusedAs)).toEqual([
+      expect.stringContaining('already'), ...Array(2).fill('Unknown icon. Use search_icons to find its name.'),
+      'This workspace holds no icon acme:ledger. set_box_icons brings one in from a library.', 'This workspace holds no icon zoo:lion. set_box_icons brings one in from a library.',
+      expect.stringContaining('nobody'),
+    ])
+    expect(said.slice(12, 16).every((one) => 'refused' in one)).toBe(true)
+  })
+
   it('sets and imports icons on a view that opening completes', async () => {
     const inside = { name: 'open_view', args: { inside_box_id: Shop } }
     const files = { name: 'import_icons', args: { set: mine, icons: [{ name: 'a', svg: path }] } }
@@ -327,6 +352,7 @@ describe('each tool of slice 4c by hand, with its refusals (#119)', () => {
       expect(asked('set_box_icons', { box_id: 'nobody', icons: ['zoo:lion'] })).toHaveProperty('refused')
       expect(core.sessions.state(handle).length).toBe(before)
       expect(asked('set_box_icons', { box_id: Shop, icons: ['lion'] })).toEqual({ answer: { changed: true } })
+      expect(asked('add_box', { name: 'Zoo', shape: 'icon', icons: ['lion'] })).toHaveProperty('answer')
       expect(asked('set_box_icons', { box_id: Shop, icons: ['zoo:lion'] }, { iconSets, iconPictures: { 'zoo:lion': null } })).toHaveProperty('refused')
       expect(asked('set_box_icons', { box_id: Shop, icons: ['zoo:lion'] }, { iconSets, iconPictures: { 'zoo:lion': path } })).toEqual({ answer: { changed: true } })
     } finally {

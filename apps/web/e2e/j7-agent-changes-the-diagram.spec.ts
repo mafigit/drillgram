@@ -3108,6 +3108,11 @@ test("J7 An agent changes a box's kind, keeping its ID, name and relationships, 
     // Or as a SysML part def: its UML goes, as a kind without UML has none.
     expect(await call('change_box_kind', { box_id: backend.id, kind: 'box', sysml: { metaclass: 'PartDefinition' } })).toMatchObject({ kind: 'box', sysml: { metaclass: 'PartDefinition' }, dropped: [] })
     await expect(editor.element('Backend').getByTestId('sysml-keyword')).toHaveText('«part def»')
+    // Or as a shape of a cloud's library (J76): its icon, large; a box is added as one too.
+    expect(await call('change_box_kind', { box_id: backend.id, kind: 'box', shape: 'icon', icon: 'aws-aws-lambda' })).toMatchObject({ kind: 'box', shape: 'icon', icon: 'aws-aws-lambda' })
+    await expect(editor.element('Backend').getByRole('img', { name: 'AWS Lambda' })).toBeVisible()
+    await call('add_box', { name: 'Files', shape: 'icon', icons: ['aws-amazon-simple-storage-service'] })
+    await expect(editor.element('Files').getByRole('img')).toBeVisible()
     // Refused where the model forbids it, in words: a port stands on the border of a box.
     const refused = await client.callTool({ name: 'change_box_kind', arguments: { box_id: staff.id, kind: 'box', uml: { metaclass: 'Port' } } })
     expect(refused.isError).toBe(true)

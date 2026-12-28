@@ -1536,6 +1536,8 @@ struct WorkspaceScreen: View {
       if case CoreError.refused(let words) = error { return words }
       return "\(url.lastPathComponent) did not open: \(error)"
     }) {
+      // Opened again while its last write goes on (or the open one): read after it.
+      await Kept.settled(at: url)
       let (read, file) = try await Task.detached {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -1707,6 +1709,8 @@ struct WorkspaceScreen: View {
           // Its file renamed once its writes are done, or, kept nowhere yet, made with the new name.
           try await kept.rename(to: typed)
           if kept === self.kept { name = typed }
+          // A file's row on Recent has the new name at once.
+          if let url = await kept.url, inFile { try? await RecentFiles.inThisApp.renamed(url, to: typed) }
         } catch {
           let file = await kept.url?.lastPathComponent ?? typed
           failed = switch error {
@@ -3783,6 +3787,7 @@ struct HomeSheet: View {
   @State private var rows: [Row]?
   @State private var unread: String?
   @State private var removeLabel = "Remove from Recent"
+  @State private var filesUnread: String?
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
@@ -3815,6 +3820,7 @@ struct HomeSheet: View {
           } else {
             ProgressView("Loading your workspaces")
           }
+          if let filesUnread { Text(filesUnread).foregroundStyle(.red) }
         }
       }
       .accessibilityIdentifier("Recent")
@@ -3829,11 +3835,17 @@ struct HomeSheet: View {
   /// the main thread.
   private func read() async {
     do {
-      (rows, removeLabel) = try await Task.detached {
+      (rows, removeLabel, filesUnread) = try await Task.detached {
         let now = Date()
         // The one left a moment ago, its file perhaps still being made, listed too.
         await FolderServer.inThisApp.settled(for: nil)
-        let files = try await RecentFiles.inThisApp.listed()
+        // The files' part that does not read takes nothing else down: the folder's are shown.
+        var filesUnread: String?
+        let files: [RecentFiles.Entry]
+        do { files = try await RecentFiles.inThisApp.listed() } catch {
+          files = []
+          filesUnread = "The files on Recent could not be read: \(error.localizedDescription)"
+        }
         let byId = Dictionary(uniqueKeysWithValues: files.map { ("file:\($0.id)", $0) })
         let listed = try await FolderServer.inThisApp.workspaces() + files.map(\.listed)
         let rows = try HomeLists.recent(listed).map { one -> Row in
@@ -3844,7 +3856,7 @@ struct HomeSheet: View {
           case .gone, .closed: return Row(id: one.id, name: one.name, said: said, unable: try HomeLists.fileSaid(file.state), fileId: file.id)
           }
         }
-        return (rows, try HomeLists.removeFromRecent())
+        return (rows, try HomeLists.removeFromRecent(), filesUnread)
       }.value
     } catch {
       let why: String = switch error {

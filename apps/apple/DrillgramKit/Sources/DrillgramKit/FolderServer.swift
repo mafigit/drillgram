@@ -51,22 +51,10 @@ public actor FolderServer {
     folder: URL.applicationSupportDirectory.appendingPathComponent("Workspaces", isDirectory: true),
     notes: URL.applicationSupportDirectory.appendingPathComponent("Workspace notes", isDirectory: true))
 
-  /// The writings of its workspaces (`Kept`), so that one opened again, or Home's list, waits for
-  /// what is still being written: else its file is read before that write, and the next is taken
-  /// for a change made elsewhere. Held weakly; registered as each is made, so none is missed.
-  final class Writers: @unchecked Sendable {
-    private let lock = NSLock()
-    private var all: [Weak] = []
-    struct Weak { weak var kept: Kept? }
-    func add(_ kept: Kept) { lock.withLock { all = all.filter { $0.kept != nil } + [Weak(kept: kept)] } }
-    var kept: [Kept] { lock.withLock { all.compactMap(\.kept) } }
-  }
-  nonisolated let writers = Writers()
-
   /// Once what is still being written of the workspace `id` is done; nil: of every workspace, those
   /// whose file is being made too.
   public func settled(for id: String?) async {
-    for kept in writers.kept {
+    for kept in Kept.writers.kept where await kept.isIn(self) {
       if id == nil { await kept.settled() } else if await kept.id == id { await kept.settled() }
     }
   }

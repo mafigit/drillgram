@@ -33,7 +33,7 @@ public actor Kept {
     everything = entries
     waiting = entries
     self.failed = failed
-    folder.writers.add(self)
+    Self.writers.add(self)
   }
 
   /// One whose file is there: a file of the person's, or one of the folder (`id`). `entries`: its
@@ -46,8 +46,29 @@ public actor Kept {
     everything = entries
     waiting = []
     self.failed = failed
-    folder?.writers.add(self)
+    Self.writers.add(self)
   }
+
+  /// The writings of every workspace, so that one opened again, by its folder's id or a file's URL,
+  /// and Home's list wait for what is still being written: else its file is read before that write,
+  /// and the next is taken for a change made elsewhere. Held weakly; registered as each is made.
+  final class Writers: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: [Weak] = []
+    struct Weak { weak var kept: Kept? }
+    func add(_ kept: Kept) { lock.withLock { all = all.filter { $0.kept != nil } + [Weak(kept: kept)] } }
+    var kept: [Kept] { lock.withLock { all.compactMap(\.kept) } }
+  }
+  static let writers = Writers()
+
+  /// Once what is still being written into the file at `url` is done.
+  public static func settled(at url: URL) async {
+    let path = url.standardizedFileURL.path
+    for kept in writers.kept where await kept.url?.standardizedFileURL.path == path { await kept.settled() }
+  }
+
+  /// Whether it is kept in `folder`.
+  func isIn(_ folder: FolderServer) -> Bool { self.folder === folder }
 
   /// Its file, where there is one.
   public var url: URL? { keeper?.url }

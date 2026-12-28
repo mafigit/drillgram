@@ -294,7 +294,14 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   follows it where it is moved (`RecentFiles`, `Recent files.json` beside the folder); one its
   bookmark finds no more, or no longer readable, says so on its row in the core's words
   (`home_ask`'s `fileSaid`) and offers "Remove from Recent", which takes the bookmark and never the
-  file.
+  file. Gone only where the file is not there; a bookmark that does not resolve otherwise (a provider
+  offline, the permission lost) does not open from here. A bookmark is resolved without UI and
+  without mounting, nothing is asked of the file before access to it starts, and it opens by the URL
+  the bookmark resolved to, which carries the permission (`FileAccess`, the tests hold the order of
+  the calls). **Never seen on a device**: files outside the app (iCloud Drive, On My iPad) on Recent
+  are untried until somebody opens them there. A file opened again waits for its last write, by its
+  URL (`Kept.settled(at:)`); a rename shows on its row at once; a list of files that does not read is
+  said, and the folder's workspaces are shown all the same.
   The journeys give the place to save by its path in `DRILLGRAM_SAVE_FILE`, as the picker would
   answer, and start with nothing kept (`-DrillgramForgetKept`, a debug build alone). What the app
   kept that does not open is put aside as it was (`Keeper.putAside`, into "Did not open" beside

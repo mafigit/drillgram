@@ -1,3 +1,5 @@
+{{- /* A value that came after the first chart (deploy/helm/tests/rendering/first-values.yaml) is read with its
+default, and its group in brackets: after `helm upgrade --reuse-values` it is not there. */ -}}
 {{- define "drillgram.name" -}}
 {{- default .Chart.Name .Values.nameOverride -}}
 {{- end -}}
@@ -79,7 +81,7 @@ app.kubernetes.io/component: postgresql
 compiles it anew, a second's work. */ -}}
 {{- define "drillgram.appMounts" -}}
 {{ include "drillgram.databaseCaMount" . }}
-{{- if .Values.git.existingSecret }}
+{{- if (.Values.git).existingSecret }}
 - name: git-cache
   mountPath: /var/cache/drillgram
 {{- end }}
@@ -87,7 +89,7 @@ compiles it anew, a second's work. */ -}}
 
 {{- define "drillgram.appVolumes" -}}
 {{ include "drillgram.databaseCaVolume" . }}
-{{- if .Values.git.existingSecret }}
+{{- if (.Values.git).existingSecret }}
 - name: git-cache
   emptyDir:
     sizeLimit: 256Mi
@@ -97,7 +99,7 @@ compiles it anew, a second's work. */ -}}
 {{- /* Whether to back up the database before an upgrade: "true" or empty. backup.enabled left
 empty: with the bundled PostgreSQL only. */ -}}
 {{- define "drillgram.backupEnabled" -}}
-{{- $enabled := .Values.backup.enabled -}}
+{{- $enabled := dig "enabled" "" (.Values.backup | default dict) -}}
 {{- if eq (toString $enabled) "" -}}
 {{- $enabled = .Values.postgresql.enabled -}}
 {{- end -}}

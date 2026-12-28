@@ -15,12 +15,12 @@ metadata:
     helm.sh/resource-policy: keep
 spec:
   accessModes: [ReadWriteOnce]
-  {{- with .Values.backup.storageClass }}
+  {{- with (.Values.backup).storageClass }}
   storageClassName: {{ . | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ .Values.backup.storageSize | quote }}
+      storage: {{ (.Values.backup).storageSize | default "8Gi" | quote }}
 ---
 {{- end }}
 # Before the new version starts, migrates and serves: a dump of the database as the release
@@ -60,11 +60,11 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backup
-          image: {{ default .Values.postgresql.image .Values.backup.image | quote }}
+          image: {{ default .Values.postgresql.image (.Values.backup).image | quote }}
           env:
             {{- include "drillgram.databaseEnv" . | trim | nindent 12 }}
             - name: KEEP
-              value: {{ .Values.backup.keep | int | toString | quote }}
+              value: {{ dig "keep" 5 (.Values.backup | default dict) | int | toString | quote }}
             - name: REVISION
               value: {{ .Release.Revision | toString | quote }}
           command:
@@ -84,7 +84,7 @@ spec:
             capabilities:
               drop: [ALL]
             readOnlyRootFilesystem: true
-          {{- with .Values.backup.resources }}
+          {{- with (.Values.backup).resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}

@@ -1,4 +1,4 @@
-{{- if .Values.networkPolicy.enabled }}
+{{- if (.Values.networkPolicy).enabled }}
 {{- if and (not .Values.postgresql.enabled) (not .Values.networkPolicy.egress) }}
 {{- fail "Set networkPolicy.egress to a rule that lets the app reach the external database" }}
 {{- end }}
@@ -38,7 +38,7 @@ spec:
         - protocol: TCP
           port: 5432
     {{- end }}
-    {{- if .Values.git.existingSecret }}
+    {{- if (.Values.git).existingSecret }}
     # The git hosts: the server itself refuses private addresses it was not told of.
     - ports:
         - protocol: TCP

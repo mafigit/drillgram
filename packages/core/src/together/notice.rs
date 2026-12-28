@@ -16,7 +16,10 @@ use crate::quick::{HashMap, HashSet};
 /// `OPEN_THE_COPY`: what opens the copy of the other side.
 const OPEN_THE_COPY: &str = "Open as a workspace";
 
-/// `{second, leftOut, overwritten}` → `BroughtNotice`, `null` where there is nothing to tell,
+/// Where the first side was changed, for a reader who made the second.
+const IN_THE_REPOSITORY: &str = "in the repository";
+
+/// `{second, leftOut, overwritten, own?}` → `BroughtNotice`, `null` where there is nothing to tell,
 /// `{unported: why}` for a log with a change the core does not say in words, or `{error}`.
 pub fn brought_notice_json(input: &str) -> String {
     let asked: Value = match from_text(input) {
@@ -32,7 +35,8 @@ pub fn brought_notice_json(input: &str) -> String {
     else {
         return json!({ "error": "the request is nothing brought together" }).to_string();
     };
-    match brought_notice(second, left_out, overwritten) {
+    let own = asked.get("own") == Some(&json!(true));
+    match brought_notice(second, left_out, overwritten, own) {
         Ok(notice) => notice.unwrap_or_default().to_string(),
         Err(NotApplied::Unported(why) | NotApplied::Odd(why)) => {
             json!({ "unported": why }).to_string()
@@ -44,6 +48,7 @@ fn brought_notice(
     second: &[Value],
     left_out: &[Value],
     overwritten: &[Value],
+    own: bool,
 ) -> Applied<Option<Value>> {
     let missed: Vec<&Value> = left_out
         .iter()
@@ -57,7 +62,7 @@ fn brought_notice(
         return Ok((!overwritten.is_empty()).then(|| {
             json!({
                 "title": over["title"],
-                "says": "Both sides changed them. What the other side says counts, and the history has both.",
+                "says": format!("Both sides changed them. What {} counts, and the history has both.", if own { "was changed here" } else { "the other side says" }),
                 "leftOut": [],
                 "overwritten": over,
             })
@@ -70,6 +75,11 @@ fn brought_notice(
     } else {
         ("They", "them")
     };
+    let (here, copy) = if own {
+        (IN_THE_REPOSITORY, "this workspace as it was")
+    } else {
+        ("here", "the other side")
+    };
     let listed: Vec<Value> = missed
         .iter()
         .map(|one| {
@@ -79,13 +89,13 @@ fn brought_notice(
             if let Some(says) = says.get(id) {
                 said.insert("says".into(), json!(says));
             }
-            said.insert("why".into(), json!(reason_words(one)));
+            said.insert("why".into(), json!(reason_words(one, own)));
             Value::Object(said)
         })
         .collect();
     let mut notice = json!({
         "title": counted(missed.len(), ["change was", "changes were"], "left out"),
-        "says": format!("{they} did not fit what was changed here in the meantime. The copy of the other side still has {them}."),
+        "says": format!("{they} did not fit what was changed {here} in the meantime. The copy of {copy} still has {them}."),
         "leftOut": listed,
         "open": OPEN_THE_COPY,
     });
@@ -129,22 +139,27 @@ fn other_words(kind: &str, event: Option<&Value>) -> String {
     }
 }
 
-fn reason_words(one: &Value) -> String {
+fn reason_words(one: &Value, own: bool) -> String {
     if one.get("needs").is_some() {
         return "It needs another change that was left out.".into();
     }
+    let here = if own { IN_THE_REPOSITORY } else { "here" };
     let what = one.get("thing").map(thing_words);
     match (text(one, "reason").unwrap_or_default(), what) {
-        ("deleted", None) => "It is about something that was deleted here.".into(),
-        ("deleted", Some(what)) => format!("It is about {what}, which was deleted here."),
-        ("takesAlong", None) => "It would delete what was changed here.".into(),
-        ("takesAlong", Some(what)) => format!("It would delete what was changed here: {what}."),
+        ("deleted", None) => format!("It is about something that was deleted {here}."),
+        ("deleted", Some(what)) => format!("It is about {what}, which was deleted {here}."),
+        ("takesAlong", None) => format!("It would delete what was changed {here}."),
+        ("takesAlong", Some(what)) => format!("It would delete what was changed {here}: {what}."),
         ("writesBack", None) => "It would put back an old value.".into(),
         ("writesBack", Some(what)) => {
-            format!("It would put back an old value of {what}, which was changed here.")
+            format!("It would put back an old value of {what}, which was changed {here}.")
         }
-        ("undoesShared", _) => "It goes back past what was changed here.".into(),
-        ("redoesDropped", _) => "What it does again is out of reach here.".into(),
+        ("undoesShared", _) => format!("It goes back past what was changed {here}."),
+        ("redoesDropped", _) => format!(
+            "What it does again is out of reach {}.",
+            if own { "by now" } else { "here" }
+        ),
+        _ if own => "It would do something else in the repository than it did here.".into(),
         _ => "It would do something else here than it did there.".into(),
     }
 }

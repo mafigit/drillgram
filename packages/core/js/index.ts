@@ -416,8 +416,8 @@ export interface Core extends CanvasCore {
    * answer); `{unported}` for a log with a change the core does not apply yet.
    */
   bringTogether(first: readonly LogEntry[], second: readonly LogEntry[], synced?: readonly LogEntry[]): Together | Apart | { unported: string }
-  /** What a person is told of that, in words (`broughtNotice`); nothing where there is nothing to tell. `second`: the log handed in as that. */
-  broughtNotice(second: readonly LogEntry[], together: Together): BroughtNotice | undefined
+  /** What a person is told of that, in words (`broughtNotice`); nothing where there is nothing to tell. `second`: the log handed in as that; `own`: the reader made it. */
+  broughtNotice(second: readonly LogEntry[], together: Together, own?: boolean): BroughtNotice | undefined
   /**
    * A workspace's whole log as a file, version 2 (`writeLogFile`, `readLogFile` of `@drillgram/model`):
    * the same log is the same text, whichever client wrote it. Refused in the reference's words.
@@ -1379,7 +1379,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
   return {
     ...canvas,
     bringTogether: (first, second, synced) => answered(ask(core.bring_together, { first, second, synced })),
-    broughtNotice: (second, { leftOut, overwritten }) => answered<BroughtNotice | null>(ask(core.brought_notice, { second, leftOut, overwritten })) ?? undefined,
+    broughtNotice: (second, { leftOut, overwritten }, own) => answered<BroughtNotice | null>(ask(core.brought_notice, { second, leftOut, overwritten, ...(own && { own }) })) ?? undefined,
     logFile: {
       write: (name, entries) => answered(ask(core.log_file, { op: 'write', name, entries })),
       read: (text) => answered(ask(core.log_file, { op: 'read', text })),

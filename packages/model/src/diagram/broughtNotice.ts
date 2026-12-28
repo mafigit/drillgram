@@ -26,22 +26,26 @@ export interface BroughtNotice {
 
 /**
  * The notice, from the second side's log and what came of the two; none where there is nothing to
- * tell. What the second side had undone itself is not in it: nobody misses that.
+ * tell. What the second side had undone itself is not in it: nobody misses that. `own`: the reader made
+ * the second side, as on a device, where what a repository has goes first: what was left out is theirs,
+ * and the copy is of their own workspace as it was.
  */
-export function broughtNotice(second: readonly LogEntry[], { leftOut, overwritten }: Together): BroughtNotice | undefined {
+export function broughtNotice(second: readonly LogEntry[], { leftOut, overwritten }: Together, own = false): BroughtNotice | undefined {
   const missed = leftOut.filter((one) => !one.noEffect)
   if (missed.length === 0 && overwritten.length === 0) return undefined
   const over = overwritten.length > 0 ? { title: counted(overwritten.length, 'value was', 'values were', 'written over'), says: overwritten.map(overwrittenWords) } : undefined
-  if (missed.length === 0) return { title: over!.title, says: 'Both sides changed them. What the other side says counts, and the history has both.', leftOut: [], overwritten: over! }
+  if (missed.length === 0) return { title: over!.title, says: `Both sides changed them. What ${own ? 'was changed here' : 'the other side says'} counts, and the history has both.`, leftOut: [], overwritten: over! }
   const says = entryWords(second, new Set(missed.map((one) => one.entry)))
   return {
     title: counted(missed.length, 'change was', 'changes were', 'left out'),
-    says: `${missed.length === 1 ? 'It' : 'They'} did not fit what was changed here in the meantime. The copy of the other side still has ${missed.length === 1 ? 'it' : 'them'}.`,
-    leftOut: missed.map((one) => ({ entry: one.entry, says: says.get(one.entry)!, why: reasonWords(one) })),
+    says: `${missed.length === 1 ? 'It' : 'They'} did not fit what was changed ${own ? IN_THE_REPOSITORY : 'here'} in the meantime. The copy of ${own ? 'this workspace as it was' : 'the other side'} still has ${missed.length === 1 ? 'it' : 'them'}.`,
+    leftOut: missed.map((one) => ({ entry: one.entry, says: says.get(one.entry)!, why: reasonWords(one, own) })),
     open: OPEN_THE_COPY,
     ...(over && { overwritten: over }),
   }
 }
+
+const IN_THE_REPOSITORY = 'in the repository'
 
 const counted = (count: number, one: string, more: string, what: string) => `${count} ${count === 1 ? one : more} ${what}`
 
@@ -61,22 +65,23 @@ function otherWords(entry: LogEntry): string {
   return entry.type === 'restored' ? 'A version restored' : 'A step in the history'
 }
 
-function reasonWords({ reason, needs, thing }: LeftOut): string {
+function reasonWords({ reason, needs, thing }: LeftOut, own: boolean): string {
   if (needs !== undefined) return 'It needs another change that was left out.'
+  const here = own ? IN_THE_REPOSITORY : 'here'
   const what = thing && thingWords(thing)
   switch (reason) {
     case 'deleted':
-      return what === undefined ? 'It is about something that was deleted here.' : `It is about ${what}, which was deleted here.`
+      return what === undefined ? `It is about something that was deleted ${here}.` : `It is about ${what}, which was deleted ${here}.`
     case 'takesAlong':
-      return what === undefined ? 'It would delete what was changed here.' : `It would delete what was changed here: ${what}.`
+      return what === undefined ? `It would delete what was changed ${here}.` : `It would delete what was changed ${here}: ${what}.`
     case 'writesBack':
-      return what === undefined ? 'It would put back an old value.' : `It would put back an old value of ${what}, which was changed here.`
+      return what === undefined ? 'It would put back an old value.' : `It would put back an old value of ${what}, which was changed ${here}.`
     case 'undoesShared':
-      return 'It goes back past what was changed here.'
+      return `It goes back past what was changed ${here}.`
     case 'redoesDropped':
-      return 'What it does again is out of reach here.'
+      return `What it does again is out of reach ${own ? 'by now' : 'here'}.`
     default:
-      return 'It would do something else here than it did there.'
+      return own ? 'It would do something else in the repository than it did here.' : 'It would do something else here than it did there.'
   }
 }
 

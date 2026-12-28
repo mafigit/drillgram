@@ -91,6 +91,44 @@ import XCTest
     XCTAssertEqual(app.buttons["Tags"].label, "Tags and perspectives")
   }
 
+  /// J12 step 7: in the panel a tag renamed and a group deleted, each a change of the workspace said
+  /// in the history's words and taken back by undo; locked, the panel offers neither (J66).
+  func testATagRenamedAndAGroupDeletedInThePanelAreChangesUndone() throws {
+    try launchTagged()
+    app.buttons["Tags"].tap()
+    XCTAssertTrue(app.staticTexts["Shop"].waitForExistence(timeout: Journey.patience))
+    XCTAssertFalse(app.buttons["Rename the tag Shop"].exists, "locked: looked at, not changed")
+    XCTAssertFalse(app.buttons["Delete the tag group Team"].exists)
+    app.buttons["Done"].tap()
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    app.buttons["Tags"].tap()
+    let rename = app.buttons["Rename the tag Shop"]
+    XCTAssertTrue(rename.waitForExistence(timeout: Journey.patience))
+    rename.tap()
+    let asked = app.alerts["Rename the tag Shop"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience))
+    let field = asked.textFields.firstMatch
+    XCTAssertTrue(field.waitForKeys(), "the name takes the keys")
+    // Letters added to the name, no delete key: that key from XCUITest turns the keyboard to a
+    // hardware one's bar, and the next touch, meant for "Rename", only turns it back
+    // (ImportJourney's `paste`).
+    field.typeText(" front")
+    asked.buttons["Rename"].tap()
+    XCTAssertTrue(app.staticTexts["Shop front"].waitForExistence(timeout: Journey.patience), "renamed in the panel")
+    XCTAssertFalse(app.staticTexts["Shop"].exists)
+    XCTAssertEqual(app.staticTexts["change"].label, "Renamed the tag Shop to \"Shop front\"")
+    keep("renamed")
+    app.buttons["Delete the tag group Team"].tap()
+    XCTAssertTrue(app.staticTexts["No tags yet."].waitForExistence(timeout: Journey.patience), "the group and its tags gone")
+    XCTAssertEqual(app.staticTexts["change"].label, "Deleted the tag group Team")
+    app.buttons["Done"].tap()
+    app.buttons.matching(identifier: "Undo").firstMatch.tap()
+    app.buttons["Tags"].tap()
+    XCTAssertTrue(app.staticTexts["Shop front"].waitForExistence(timeout: Journey.patience), "undo brings the group back")
+    XCTAssertTrue(app.staticTexts["Logistics"].exists)
+  }
+
   /// Every card left out: the view says so, and "Show all" there brings them back.
   func testAViewWhoseEveryCardIsHiddenSaysSo() throws {
     try launchTagged()

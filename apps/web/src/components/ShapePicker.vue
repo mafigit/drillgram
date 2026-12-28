@@ -7,18 +7,19 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { iconUrl, useTechIcons } from '../composables/useTechIcons'
 import { Input } from '@/components/ui/input'
-import { KIND_ICON, NOTATION_LIBRARY, SHAPE_LIBRARIES, iconLibraries, isModellingLibrary, searchShapes } from './canvas/kinds'
+import { KIND_ICON, searchShapes } from './canvas/kinds'
 import type { FoundShape } from './canvas/kinds'
 import { rememberShape } from './canvas/recentShapes'
+import { RECENT_TABS, SHAPE_WORDS, addsShape, shapeLibraries, shapeTabs } from '../session/shapeMenus'
 import ShapeGlyph from './canvas/ShapeGlyph.vue'
 import { useTouch } from '../composables/useTouch'
 import { startToolDrag } from '../composables/useToolDrag'
 
 // "Add shape": the shapes of every library, one tab per library, and a search over all of them.
-// Every shape goes on every diagram.
+// Every shape goes on every diagram: a box of any kind may stand anywhere, in any other box; no
+// kind says what lives in what. Which libraries, in which order, with a tab or not, and the
+// words are session/shapeMenus.ts's, which the core has too, for the native apps.
 const props = defineProps<{
-  /** The shapes the open diagram can hold. */
-  kinds: ElementKind[]
   /** The notation of the open view (J89): it opens on that notation's library. */
   notation?: ViewNotation
   /** Asked to open from elsewhere (N or /, the empty workspace); `byKey`: from the keyboard. A new object each time. */
@@ -29,16 +30,12 @@ const props = defineProps<{
 const emit = defineEmits<{ pick: [kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out'] }>()
 
 const open = ref(false)
-/** The library of the view's notation, while no other tab was picked since the picker opened. */
-const notationTab = ref<string>()
 // The clouds' libraries (J76) are made from the icon library, which is large: it loads when the
 // picker is first opened, and the libraries are there as soon as it has.
 const opened = ref(false)
 const cloudIcons = computed(() => (opened.value ? useTechIcons().value : new Map()))
 watch(open, (now) => {
   if (now) opened.value = true
-  // A view drawn in a notation opens on its library; another tab picked is taken from then on.
-  if (now) notationTab.value = props.notation && NOTATION_LIBRARY[props.notation]
 })
 // With a finger the search waits for a tap: a keyboard that came by itself would cover the shapes.
 const touch = useTouch()
@@ -53,12 +50,7 @@ watch(
     open.value = true
   },
 )
-// UML's and SysML's libraries last, after the clouds': C4 and free drawing come first (J117, J140).
-const libraries = computed(() =>
-  [...SHAPE_LIBRARIES.filter((library) => !isModellingLibrary(library.name)), ...iconLibraries(cloudIcons.value.values()), ...SHAPE_LIBRARIES.filter((library) => isModellingLibrary(library.name))].map((library) => ({ ...library, shapes: library.shapes.filter((shape) => props.kinds.includes(shape.kind)) })).filter(
-    (library) => library.shapes.length > 0,
-  ),
-)
+const libraries = computed(() => shapeLibraries(cloudIcons.value.values()))
 /** The tab shown first: the library last picked from, kept in the browser. */
 const TAB_KEY = 'drillgram.shapeLibrary'
 function storedTab(): string | undefined {
@@ -80,20 +72,16 @@ function storedRecent(): string[] {
   }
 }
 const recent = ref(storedRecent())
-// UML's and SysML's tabs not on a C4 view (J117, J140): there one picked last time is no tab of
-// its own, nor the tab the picker opens on, unless picked under "More libraries" since the picker
-// opened. Free drawing, in no notation, keeps the tabs picked last, as before.
-const modellingView = computed(() => props.notation !== 'c4')
-const pickedHere = ref(new Set<string>())
-watch(open, (now) => now && (pickedHere.value = new Set()))
-const inUse = (name: string | undefined) => name !== undefined && (!isModellingLibrary(name) || modellingView.value || pickedHere.value.has(name))
+/** The libraries picked since the picker opened. */
+const pickedHere = ref<string[]>([])
+watch(open, (now) => now && (pickedHere.value = []))
+const tabs = computed(() => shapeTabs(libraries.value, props.notation, { last: chosen.value, recent: recent.value, here: pickedHere.value }))
 const tab = computed({
-  get: () => libraries.value.find((library) => library.name === (notationTab.value ?? (inUse(chosen.value) ? chosen.value : undefined)))?.name ?? libraries.value[0]?.name ?? '',
+  get: () => tabs.value.first,
   set: (name: string) => {
-    pickedHere.value = new Set([...pickedHere.value, name])
-    notationTab.value = undefined
+    pickedHere.value = [...pickedHere.value, name]
     chosen.value = name
-    recent.value = [name, ...recent.value.filter((other) => other !== name)].slice(0, 3)
+    recent.value = [name, ...recent.value.filter((other) => other !== name)].slice(0, RECENT_TABS)
     try {
       window.localStorage.setItem(TAB_KEY, name)
       window.localStorage.setItem(RECENT_KEY, JSON.stringify(recent.value))
@@ -104,14 +92,9 @@ const tab = computed({
 })
 // Seventeen libraries made six rows of tabs: on them Basic and C4, the view's notation's, the one
 // open and the three picked from last; the others under "More libraries".
-const ALWAYS = ['Basic', 'C4']
 const allLibraries = ref(false)
 watch(open, (now) => now && (allLibraries.value = false))
-const shownLibraries = computed(() => {
-  if (allLibraries.value) return libraries.value
-  const near = new Set([...ALWAYS, tab.value, ...recent.value.filter(inUse), ...(props.notation ? [NOTATION_LIBRARY[props.notation]] : [])])
-  return libraries.value.filter((library) => near.has(library.name))
-})
+const shownLibraries = computed(() => (allLibraries.value ? libraries.value : libraries.value.filter((library) => tabs.value.tabs.includes(library.name))))
 // Shown while it has libraries to show, and while they are shown, to take them away again.
 const moreLibraries = computed(() => allLibraries.value || shownLibraries.value.length < libraries.value.length)
 
@@ -126,12 +109,6 @@ function pick(shape: FoundShape) {
   rememberShape(shape)
   emit('pick', shape.kind, shape.technology, shape.shape, shape.icon, shape.uml, shape.pseudostate, shape.sysml, shape.pin)
 }
-
-/**
- * What a shape found is called. One of a cloud's library (J76) says its library: the clouds
- * share names with each other and with ours (Azure's "Table" beside the Basic table).
- */
-const foundName = (shape: FoundShape) => (shape.shape === 'icon' && shape.icon ? `Add ${shape.label} (${shape.library})` : `Add ${shape.label}`)
 
 /** Enter in the search takes the first shape found. */
 function pickFirst() {
@@ -150,18 +127,18 @@ function pickFirst() {
         <span class="tool-word" aria-hidden="true">Shape</span>
       </Button>
     </PopoverTrigger>
-    <PopoverContent side="top" class="w-80 p-0" aria-label="Shapes" @open-auto-focus="(event: Event) => touch && !keyed && event.preventDefault()">
+    <PopoverContent side="top" class="w-80 p-0" :aria-label="SHAPE_WORDS.title" @open-auto-focus="(event: Event) => touch && !keyed && event.preventDefault()">
       <div class="border-b p-1.5">
-        <Input v-model="query" type="search" aria-label="Search shapes" placeholder="Search shapes" class="h-8" @keydown.enter.prevent="pickFirst" />
+        <Input v-model="query" type="search" :aria-label="SHAPE_WORDS.search" :placeholder="SHAPE_WORDS.search" class="h-8" @keydown.enter.prevent="pickFirst" />
       </div>
       <div v-if="searching" role="list" aria-label="Shapes found" class="flex max-h-80 flex-col gap-0.5 overflow-y-auto p-1.5">
-        <p v-if="found.length === 0" role="status" class="text-muted-foreground px-2 py-3 text-center text-sm">No shape found.</p>
+        <p v-if="found.length === 0" role="status" class="text-muted-foreground px-2 py-3 text-center text-sm">{{ SHAPE_WORDS.none }}</p>
         <button
           v-for="shape in found"
           :key="`${shape.library} ${shape.icon ?? shape.label}`"
           type="button"
           role="listitem"
-          :aria-label="foundName(shape)"
+          :aria-label="addsShape(shape)"
           class="hover:bg-accent focus-visible:bg-accent flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none"
           @click="pick(shape)"
         >
@@ -196,7 +173,7 @@ function pickFirst() {
             class="text-muted-foreground hover:text-foreground hover:bg-accent flex items-center gap-1 rounded-md px-2.5 py-1 text-sm font-medium"
             @click="allLibraries = !allLibraries"
           >
-            More libraries
+            {{ SHAPE_WORDS.more }}
             <ChevronDownIcon class="size-3.5 transition-transform" :class="{ 'rotate-180': allLibraries }" aria-hidden="true" />
           </button>
         </div>
@@ -206,7 +183,7 @@ function pickFirst() {
             v-for="shape in library.shapes"
             :key="shape.icon ?? shape.label"
             type="button"
-            :aria-label="`Add ${shape.label}`"
+            :aria-label="addsShape(shape)"
             class="hover:bg-accent focus-visible:bg-accent flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none"
             @click="pick({ ...shape, library: library.name })"
           >

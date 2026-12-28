@@ -43,7 +43,6 @@ import {
 } from '@lucide/vue'
 import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuSeparator } from 'reka-ui'
 import {
-  ELEMENT_KINDS,
   ROOT_VIEW_ID,
   NOTATION_LABEL,
   INTERACTION_DIAGRAM,
@@ -122,10 +121,9 @@ import {
 } from '@drillgram/model'
 import type { DriftEntry } from '@drillgram/model'
 import type { BorderSide, BoxShape, Connection, Diagram, DiagramFile, DiagramLayout, ElementKind, FrameLook, GroupStyle, Hint, ObjectDetails, Point, PseudostateKind, SequenceNotation, Size, SysmlConnection, SysmlConnectionMetaclass, SysmlMetaclass, SysmlViewChange, UmlConnection, UmlMetaclass, WorkspaceEvent } from '@drillgram/model'
-import { emptyUmlForm, endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
-import type { EndsForm, RelationshipKind, UmlForm } from './canvas/umlForm'
-import { emptySysmlForm, sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
-import type { SysmlForm } from './canvas/sysmlForm'
+import { endsFormOf, relationshipKindOf, umlFormOf, umlOfForm, umlOfKind } from './canvas/umlForm'
+import type { EndsForm, RelationshipKind } from './canvas/umlForm'
+import { sysmlFormOf, sysmlOfForm } from './canvas/sysmlForm'
 import { sysmlLineFieldsOf, sysmlLineFormOf, sysmlOfLineForm } from './canvas/sysmlLineForm'
 import type { SysmlLineForm } from './canvas/sysmlLineForm'
 import { MAX_ZOOM } from './canvas/camera'
@@ -225,7 +223,6 @@ import CommentsPanel from './comments/CommentsPanel.vue'
 import DecisionsPanel from './decisions/DecisionsPanel.vue'
 import { useComments } from './comments/useComments'
 import type { QuickMenuItem } from './canvas/CanvasQuickMenu.vue'
-import type { ColumnRow } from './canvas/columns'
 import { CARD } from './canvas/geometry'
 import { newCardPlace } from './canvas/cardPlace'
 import type { SeenPlace } from './canvas/cardPlace'
@@ -277,7 +274,9 @@ import { useNotesHidden } from '../composables/useNotesHidden'
 import { startToolDrag } from '../composables/useToolDrag'
 import type { DragTool } from '../composables/useToolDrag'
 import { useNarrow, useTouch } from '../composables/useTouch'
-import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES, cardType, iconLibraries, kindLibraries } from './canvas/kinds'
+import { boxFormOf } from './canvas/boxForm'
+import { kindMenu, kindOfShape } from '../session/shapeMenus'
+import { KIND_ICON, KIND_LABEL, SHAPE_LIBRARIES, cardType } from './canvas/kinds'
 import type { Shape } from './canvas/kinds'
 import { MOD } from './canvas/shortcuts'
 import { recentShapes, rememberShape } from './canvas/recentShapes'
@@ -338,12 +337,6 @@ import type { CourseEntry } from '../tutorials/catalogue'
 
 /** The view to show, from the address; the Overview when absent or unknown. */
 const props = defineProps<{ viewId?: string }>()
-
-/**
- * The shapes "Add shape" offers, on every diagram alike: a box of any kind may stand anywhere, in
- * any other box. C4's elements are shapes like the plain box; no kind says what lives in what.
- */
-const KINDS: ElementKind[] = [...ELEMENT_KINDS]
 
 // Every change goes through `dispatch`, which logs it: that is what undo, redo and the timeline
 // step through.
@@ -458,7 +451,6 @@ function tagBox(group: string, tag: string) {
 // Left off this view (J94): what the open view leaves off, named in a note beside the key.
 const leftOff = computed(() => (view.value.leftOff ?? []).map((id) => ({ id, name: objectName(id) })))
 
-const kinds = computed(() => KINDS)
 const trail = computed(() => breadcrumb(workspace.value, viewId.value))
 const title = computed(() => viewTitle(workspace.value, viewId.value))
 // The room the breadcrumb needs for the open box's name, and whether the bar has it (#70).
@@ -774,7 +766,7 @@ const interactionChoices = computed(() => namedInteractions(workspace.value))
 // does, its technology (containers and components) and whether it is ours (people and systems).
 const addingKind = ref<ElementKind | null>(null)
 const newName = ref('')
-const newDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm; sysml: SysmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm(), sysml: emptySysmlForm() })
+const newDetails = ref(boxFormOf({ kind: 'box' }))
 
 /** Where the next card is wanted: the point the quick menu was opened at. The usual place without. */
 const addingAt = ref<Point>()
@@ -828,10 +820,7 @@ function startAdding(kind: ElementKind, at?: Point, technology = '', shape: BoxS
   addingIcon.value = shape === 'icon' ? icon : undefined
   droppedAt.value = undefined
   newName.value = ''
-  // Code starts as Go's most usual thing unless a language was picked: the form says which.
-  // A pin of the library "SysML action" (#103): a parameter of its action, in or out.
-  const sysmlForm = pin === undefined ? emptySysmlForm(sysml) : { ...emptySysmlForm(sysml), direction: pin, isParameter: true }
-  newDetails.value = { description: '', technology: technology || (kind === 'code' ? 'Go struct' : ''), instances: '', external: false, shape, columns: [], uml: emptyUmlForm(uml, pseudostate), sysml: sysmlForm }
+  newDetails.value = boxFormOf({ kind, technology, shape, uml, pseudostate, sysml, pin })
 }
 
 /** The card that was just put on the diagram, so the canvas can bring it into view. */
@@ -1683,26 +1672,15 @@ function moveInto(into: string | undefined) {
 // its id, name, parts and lines. The kinds offered are those of the libraries the workspace uses;
 // a cloud's only when its icons are on a box, since its library is the large icon library.
 const kindOfBox = ref<string>()
-const kindBox = computed(() => workspace.value.model.objects.find((o) => o.id === kindOfBox.value))
-const kindChoices = computed(() => {
-  if (kindOfBox.value === undefined) return []
-  const ws = workspace.value
-  const clouds = ws.model.objects.some((o) => o.shape === 'icon') ? iconLibraries(useTechIcons().value.values()) : []
-  return kindLibraries(ws, drawnIn.value, [...SHAPE_LIBRARIES, ...clouds])
+const kindsOffered = computed(() => {
+  const box = workspace.value.model.objects.find((o) => o.id === kindOfBox.value)
+  return box && kindMenu(workspace.value, viewId.value, box, () => useTechIcons().value.values())
 })
 function changeKindTo(shape: Shape) {
   const object = kindOfBox.value
   kindOfBox.value = undefined
   if (object === undefined) return
-  const to = {
-    kind: shape.kind,
-    ...(shape.shape !== undefined && { shape: shape.shape }),
-    ...(shape.uml !== undefined && { uml: shape.uml }),
-    ...(shape.pseudostate !== undefined && { pseudostate: shape.pseudostate }),
-    ...(shape.sysml !== undefined && { sysml: shape.sysml }),
-    ...(shape.technology !== undefined && { technology: shape.technology }),
-    ...(shape.shape === 'icon' && shape.icon !== undefined && { icon: shape.icon }),
-  }
+  const to = kindOfShape(shape)
   // What the model refuses is said in words; else one change, which one undo takes back.
   const problem = kindChangeProblem(workspace.value, object, to)
   if (problem !== undefined) showError(problem)
@@ -1844,7 +1822,7 @@ function lineKey(id: string, key: 'enter' | 'delete') {
 // corner. Saving is one change.
 const editing = ref<{ id: string; kind: ElementKind; at: Point }>()
 const editName = ref('')
-const editDetails = ref<{ description: string; technology: string; instances: string; external: boolean; shape: BoxShape | ''; columns: ColumnRow[]; uml: UmlForm; sysml: SysmlForm }>({ description: '', technology: '', instances: '', external: false, shape: '', columns: [], uml: emptyUmlForm(), sysml: emptySysmlForm() })
+const editDetails = ref(boxFormOf({ kind: 'box' }))
 
 function startEditing(objectId: string, at: Point) {
   if (frozen.value) return
@@ -5016,7 +4994,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
       <p id="line-keys" hidden>Enter opens its form, Delete deletes it.</p>
       <ConnectToDialog :from="connectFrom" :cards="connectTargets" @pick="connectTo" @close="connectingFrom = undefined" />
       <MoveIntoDialog :menu="moveOffered" @pick="moveInto" @close="movingBox = undefined" />
-      <ChangeKindDialog :box="kindBox" :libraries="kindChoices" @pick="changeKindTo" @close="kindOfBox = undefined" />
+      <ChangeKindDialog :menu="kindsOffered" @pick="changeKindTo" @close="kindOfBox = undefined" />
       <ExampleCatalogue v-model:open="showCatalogue" :here="examplesHere.here" :adding="addingExample" @add="addExample" />
       <TutorialCatalogue v-if="!guest && !readOnly && !viewer" v-model:open="learning" :starting="lesson.starting.value" @start="startCourse" @resume="resumeCourse" />
       <TourGuide
@@ -5198,7 +5176,6 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         <template v-else>
           <ShapePicker
             :ask="shapesAsked"
-            :kinds="kinds"
             :notation="drawnIn"
             :disabled="viewingPast ? PAST : undefined"
             @pick="(kind: ElementKind, technology?: string, shape?: BoxShape, icon?: string, uml?: UmlMetaclass, pseudostate?: PseudostateKind, sysml?: SysmlMetaclass, pin?: 'in' | 'out') => startAdding(kind, undefined, technology, shape, icon, uml, pseudostate, sysml, pin)"

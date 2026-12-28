@@ -1,5 +1,5 @@
 import type { Place, Repository } from './address'
-import { FieldError, GitFailure } from './failure'
+import { FieldError, GitFailure, LONGEST_WAIT } from './failure'
 
 // One file of one branch on GitHub or GitLab, through their REST APIs, straight from the browser. Which call
 // is taken for what, and the pages that say how each answers: docs/agents/git.md.
@@ -15,9 +15,8 @@ const LARGEST_ANSWER = Math.ceil((LARGEST_FILE * 4) / 3) * 1.05 + 100_000
 const DRILLGRAM = { name: 'Drillgram', email: 'drillgram@noreply.invalid' }
 /** What GitHub calls the API this was written for. */
 const GITHUB_VERSION = '2026-03-10'
-/** Seconds to leave a host alone that does not say for how long, and the most it is believed: a clock may be wrong. */
+/** Seconds to leave a host alone that does not say for how long. */
 const WAIT = 60
-const LONGEST_WAIT = 86_400
 
 export interface Access {
   token: string

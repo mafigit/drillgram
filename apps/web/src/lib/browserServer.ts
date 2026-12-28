@@ -2,7 +2,10 @@
 // answers what the app asks of `/api` (lib/api.ts) from the browser's own database, in the
 // server's words, so everything above it works as with a server: several workspaces, each with
 // a change log that is the truth about it (apps/server, internal/store/workspaces.go). There
-// is one user, who is whoever has the browser.
+// is one user, who is whoever has the browser. What it keeps is laid out in browserDatabase.ts; a
+// workspace's repository (`/git`, J200) is answered by lib/git/, which comes when it is asked for.
+import { ended, forgetGit, gitWaits, got, hasGit, LOG, openDatabase, rowsAfter, storesOf, tellGit, WORKSPACES } from './browserDatabase'
+import type { Kept, LogRow } from './browserDatabase'
 
 /** An answer as the server gives it: its HTTP status and what it says. */
 export interface Answer {
@@ -10,29 +13,6 @@ export interface Answer {
   data: unknown
 }
 
-/** A workspace as the browser keeps it. */
-interface Kept {
-  id: string
-  name: string
-  /** The number of the newest entry of its log. */
-  head: number
-  /** Workspaces are listed in the order they were made. */
-  made: number
-  /** When it was made; none for a workspace made before Home (J132). */
-  created?: string
-  /** When it was opened last; none while it never was (Home, J132). */
-  opened?: string
-  /** A favourite (Home, J132). */
-  starred?: boolean
-}
-
-const DATABASE = 'drillgram'
-const WORKSPACES = 'workspaces'
-/** The entries of every log, under `[workspace, seq]`. */
-const LOG = 'log'
-
-/** A new browser starts with this workspace, as a new user of the server does. */
-const FIRST_WORKSPACE = 'My workspace'
 const MAX_NAME_LENGTH = 200
 
 /** Who is signed in: always somebody, never an admin (there are no users to manage). */
@@ -89,52 +69,33 @@ export function heldAlready(held: readonly (string | undefined)[], entries: read
   return same ? held.length : 0
 }
 
-function got<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
-function open(storage: IDBFactory): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = storage.open(DATABASE, 1)
-    request.onupgradeneeded = () => {
-      const database = request.result
-      const first: Kept = { id: crypto.randomUUID(), name: FIRST_WORKSPACE, head: 0, made: 1, created: new Date().toISOString() }
-      database.createObjectStore(WORKSPACES, { keyPath: 'id' }).add(first)
-      database.createObjectStore(LOG, { keyPath: ['workspace', 'seq'] })
-    }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
-/** Every entry of one workspace's log after the one numbered `after`. */
-const entriesAfter = (workspace: string, after: number) => IDBKeyRange.bound([workspace, after], [workspace, Infinity], true)
-
 function nameOf(body: unknown): string | undefined {
   const sent = (body as { name?: unknown } | undefined)?.name
   const name = typeof sent === 'string' ? sent.trim() : ''
   return name === '' || [...name].length > MAX_NAME_LENGTH ? undefined : name
 }
 
+/** Answers what is asked under `/workspaces/:id/git` (lib/git/page.ts): `rest` is what comes after that. */
+export type GitAnswers = (method: string, workspace: string, rest: string[], body?: unknown) => Promise<Answer>
+
 /**
  * The server of one browser: what it is asked comes as a request to the server would, and it
  * answers as the server would. Tabs of the browser share the database; each asks through its own.
- * `keep` asks the browser not to throw the database away when its disk runs full.
+ * `keep` asks the browser not to throw the database away when its disk runs full. `git` loads what
+ * answers for the repositories of workspaces; without it nothing is known of any.
  */
 export function browserServer(
   storage: IDBFactory = indexedDB,
   keep: () => void = () => void navigator.storage?.persist?.(),
+  git?: () => Promise<GitAnswers>,
 ): (method: string, path: string, body?: unknown) => Promise<Answer> {
   let opening: Promise<IDBDatabase> | undefined
   let kept = false
 
   function database(): Promise<IDBDatabase> {
-    opening ??= open(storage).then(
+    opening ??= openDatabase(storage).then(
       (opened) => {
-        // A later version of the app wants to change the database: this tab must let go of it.
+        // Another tab wants to change the database: this one must let go of it.
         opened.onversionchange = () => {
           opened.close()
           opening = undefined
@@ -154,22 +115,34 @@ export function browserServer(
    * One piece of work on the database, whole or not at all, and one after the other for all
    * tabs: what the row lock of a workspace is on the server.
    */
-  async function within(mode: IDBTransactionMode, work: (workspaces: IDBObjectStore, log: IDBObjectStore) => Promise<Answer>): Promise<Answer> {
-    const transaction = (await database()).transaction([WORKSPACES, LOG], mode)
-    const done = new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve()
-      transaction.onabort = () => reject(transaction.error ?? new Error('The browser did not keep the change.'))
-    })
-    const [answer] = await Promise.all([work(transaction.objectStore(WORKSPACES), transaction.objectStore(LOG)), done])
+  async function within(mode: IDBTransactionMode, work: (workspaces: IDBObjectStore, log: IDBObjectStore, transaction: IDBTransaction) => Promise<Answer>): Promise<Answer> {
+    const opened = await database()
+    const transaction = opened.transaction(mode === 'readwrite' ? storesOf(opened) : [WORKSPACES, LOG], mode)
+    const [answer] = await Promise.all([work(transaction.objectStore(WORKSPACES), transaction.objectStore(LOG), transaction), ended(transaction)])
     return answer
   }
 
+  /** Whether what is asked of a workspace's repository can be anything but nothing. */
+  const knowsGit = async () => hasGit(await database())
+
   /** Work on one workspace; for one that is not kept it is not there. */
-  const withWorkspace = (mode: IDBTransactionMode, id: string, work: (workspace: Kept, workspaces: IDBObjectStore, log: IDBObjectStore) => Promise<Answer> | Answer) =>
-    within(mode, async (workspaces, log) => {
+  const withWorkspace = (mode: IDBTransactionMode, id: string, work: (workspace: Kept, workspaces: IDBObjectStore, log: IDBObjectStore, transaction: IDBTransaction) => Promise<Answer> | Answer) =>
+    within(mode, async (workspaces, log, transaction) => {
       const workspace = (await got(workspaces.get(id))) as Kept | undefined
-      return workspace ? work(workspace, workspaces, log) : NOT_THERE
+      return workspace ? work(workspace, workspaces, log, transaction) : NOT_THERE
     })
+
+  /** The same for a change that is to go to the workspace's repository too, where it has one. */
+  async function changing(id: string, work: (workspace: Kept, workspaces: IDBObjectStore, log: IDBObjectStore) => Promise<Answer> | Answer): Promise<Answer> {
+    let waits = false
+    const answer = await withWorkspace('readwrite', id, async (workspace, workspaces, log, transaction) => {
+      const answer = await work(workspace, workspaces, log)
+      if (answer.status < 400 && hasGit(transaction.db)) waits = await gitWaits(transaction, id, Date.now())
+      return answer
+    })
+    if (waits) tellGit({ workspace: id, stands: true })
+    return answer
+  }
 
   const list = () =>
     within('readonly', async (workspaces) => {
@@ -188,7 +161,7 @@ export function browserServer(
     })
 
   const rename = (id: string, body: unknown) =>
-    withWorkspace('readwrite', id, (workspace, workspaces) => {
+    changing(id, (workspace, workspaces) => {
       const name = nameOf(body)
       if (name === undefined) return NO_NAME
       workspaces.put({ ...workspace, name })
@@ -196,9 +169,10 @@ export function browserServer(
     })
 
   const remove = (id: string) =>
-    withWorkspace('readwrite', id, (_, workspaces, log) => {
+    withWorkspace('readwrite', id, (_, workspaces, log, transaction) => {
       workspaces.delete(id)
-      log.delete(entriesAfter(id, 0))
+      log.delete(rowsAfter(id, 0))
+      if (hasGit(transaction.db)) forgetGit(transaction, id)
       return { status: 204, data: undefined }
     })
 
@@ -222,18 +196,18 @@ export function browserServer(
 
   const read = (id: string, after: number) =>
     withWorkspace('readonly', id, async (workspace, _, log) => {
-      const entries = (await got(log.getAll(entriesAfter(id, after)))) as { seq: number; entry: unknown }[]
-      return { status: 200, data: { head: workspace.head, entries: entries.map(({ seq, entry }) => ({ seq, entry })) } }
+      const entries = (await got(log.getAll(rowsAfter(id, after)))) as LogRow[]
+      return { status: 200, data: { head: workspace.head, entries: entries.map(({ seq, entry, git }) => ({ seq, entry, ...(git && { git }) })) } }
     })
 
   async function append(id: string, body: unknown): Promise<Answer> {
     const { after, entries } = body as { after: number; entries: unknown[] }
-    const answer = await withWorkspace('readwrite', id, async (workspace, workspaces, log) => {
+    const answer = await changing(id, async (workspace, workspaces, log) => {
       let rest = entries
       if (workspace.head !== after) {
         // Sent again: what the log holds is taken, the rest appended, and the answer is as the
         // first time. The sender learns of what came since as ever.
-        const next = (await got(log.getAll(entriesAfter(id, after), entries.length))) as { seq: number; entry: unknown }[]
+        const next = (await got(log.getAll(rowsAfter(id, after), entries.length))) as LogRow[]
         const held = heldAlready(next.map(({ seq, entry }, at) => (seq === after + 1 + at ? idOf(entry) : undefined)), entries)
         // The sender reads what it missed and decides what to do with its own.
         if (held === 0) return { status: 409, data: { error: 'The log has entries you have not seen.', head: workspace.head } }
@@ -254,9 +228,9 @@ export function browserServer(
 
   /** Every entry goes and one in their place says so. The numbers go on: nobody appends after an entry that is gone. */
   const clear = (id: string) =>
-    withWorkspace('readwrite', id, (workspace, workspaces, log) => {
+    changing(id, (workspace, workspaces, log) => {
       const head = workspace.head + 1
-      log.delete(entriesAfter(id, 0))
+      log.delete(rowsAfter(id, 0))
       log.add({ workspace: id, seq: head, entry: { type: 'cleared' } })
       workspaces.put({ ...workspace, head })
       return { status: 200, data: { head } }
@@ -266,6 +240,19 @@ export function browserServer(
     const [route = '', query = ''] = path.split('?')
     const [, top, id, part, ...more] = route.split('/')
     const asked = `${method} ${top}${id === undefined ? '' : '/:id'}${part === undefined ? '' : `/${part}`}`
+    if (part === 'git' && top === 'workspaces' && git) {
+      if (method === 'GET' && !(await knowsGit())) {
+        const there = await withWorkspace('readonly', id!, () => ({ status: 200, data: more[0] === 'notices' ? [] : { available: true, with: 'token', git: null } }))
+        if (more.length === 0 || (more.length === 1 && more[0] === 'notices') || there.status !== 200) return there
+      }
+      let answers: GitAnswers
+      try {
+        answers = await git()
+      } catch (failure) {
+        return { status: 503, data: { error: failure instanceof Error ? failure.message : String(failure) } }
+      }
+      return answers(method, id!, more, body)
+    }
     if (more.length === 0) {
       if (asked === 'GET session') return { status: 200, data: { user: USER } }
       if (asked === 'GET workspaces') return list()

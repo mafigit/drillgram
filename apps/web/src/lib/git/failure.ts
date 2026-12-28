@@ -62,6 +62,9 @@ export class GitFailure extends Error {
   }
 }
 
+/** The most seconds a host is believed that asks to be left alone: a clock may be wrong. */
+export const LONGEST_WAIT = 86_400
+
 /** What was typed cannot be used: which field, and why. */
 export class FieldError extends Error {
   constructor(

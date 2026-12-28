@@ -91,6 +91,54 @@ enum Asked {
     /// The name of a blank workspace (the web's useBlankWorkspace.ts, J161): "Untitled", or
     /// "Untitled 2" and on where one of that name is.
     Untitled { names: Vec<String> },
+    /// What a row of Home says of what it does, and what is said after (the web's WorkspaceRows.vue,
+    /// J132, J165), for a native app.
+    RowWords { name: String },
+    /// A copy's name (the web's useWorkspaces.ts `duplicate`): "Name (copy)", or "(copy 2)" and on
+    /// where that is taken, no longer than a name may be.
+    CopyName { name: String, names: Vec<String> },
+    /// What Favourites says with none in it (the web's HomePage.vue).
+    FavouritesNone,
+}
+
+/// The longest a workspace's name may be (`MAX_NAME` of the web's useWorkspaces.ts), in characters.
+const MAX_NAME: usize = 200;
+
+/// `duplicate`'s name: the name cut, by code points, to leave room for the mark, as the web's
+/// `[...name].slice(0, MAX_NAME - mark.length)` does.
+fn copy_name(name: &str, names: &[String]) -> String {
+    (1..)
+        .map(|n| {
+            let mark = if n == 1 {
+                " (copy)".to_string()
+            } else {
+                format!(" (copy {n})")
+            };
+            let room = MAX_NAME.saturating_sub(js::length(&mark));
+            name.chars().take(room).collect::<String>() + &mark
+        })
+        .find(|made| !names.iter().any(|one| one == made))
+        .unwrap_or_default()
+}
+
+fn row_words(name: &str) -> Value {
+    json!({
+        "do": "said",
+        "star": format!("Star {name}"),
+        "more": format!("More for {name}"),
+        "duplicate": "Duplicate",
+        "delete": "Delete",
+        "ask": {
+            "title": "Delete the workspace?",
+            "says": format!("\"{name}\" goes with every diagram, object and connection in it, and its change log, for everybody it is shared with. Undo, on the note that says it went, brings it back for a few seconds."),
+            "confirm": "Delete workspace",
+            "cancel": "Cancel",
+        },
+        "copied": { "says": format!("Copied as \"{name}\"."), "open": "Open" },
+        "deleted": { "says": format!("Deleted \"{name}\"."), "undo": "Undo" },
+        "copyFailed": format!("\"{name}\" could not be copied."),
+        "deleteFailed": format!("\"{name}\" could not be deleted."),
+    })
 }
 
 /// Why a file on Recent does not open: `gone`, its bookmark finds it no more; `closed`, it is found
@@ -330,6 +378,13 @@ async fn answered(client: Client, asked: Asked) -> Done<Value> {
             Ok(json!({ "do": "said", "said": said }))
         }
         Asked::FileSaid { state } => Ok(file_said(&state)),
+        Asked::RowWords { name } => Ok(row_words(&name)),
+        Asked::CopyName { name, names } => {
+            Ok(json!({ "do": "said", "name": copy_name(&name, &names) }))
+        }
+        Asked::FavouritesNone => Ok(
+            json!({ "do": "said", "said": "No favourites yet. Star a workspace to find it here." }),
+        ),
         Asked::Untitled { names } => {
             let taken = |name: &str| names.iter().any(|one| one == name);
             let name = std::iter::once("Untitled".to_string())
@@ -352,6 +407,66 @@ pub fn home_json(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_says_its_actions_and_what_they_did_as_the_web_does() {
+        let said: Value =
+            from_text(&home_json(r#"{"op":"rowWords","name":"Tram network"}"#)).unwrap();
+        assert_eq!(said["star"], "Star Tram network");
+        assert_eq!(said["more"], "More for Tram network");
+        assert_eq!(said["duplicate"], "Duplicate");
+        assert_eq!(said["delete"], "Delete");
+        assert_eq!(said["ask"]["title"], "Delete the workspace?");
+        assert_eq!(said["ask"]["confirm"], "Delete workspace");
+        assert!(
+            said["ask"]["says"]
+                .as_str()
+                .unwrap()
+                .starts_with("\"Tram network\" goes with every diagram")
+        );
+        assert_eq!(
+            said["copied"],
+            json!({ "says": "Copied as \"Tram network\".", "open": "Open" })
+        );
+        assert_eq!(
+            said["deleted"],
+            json!({ "says": "Deleted \"Tram network\".", "undo": "Undo" })
+        );
+        assert_eq!(said["copyFailed"], "\"Tram network\" could not be copied.");
+        assert_eq!(
+            said["deleteFailed"],
+            "\"Tram network\" could not be deleted."
+        );
+        let none: Value = from_text(&home_json(r#"{"op":"favouritesNone"}"#)).unwrap();
+        assert_eq!(
+            none["said"],
+            "No favourites yet. Star a workspace to find it here."
+        );
+    }
+
+    #[test]
+    fn a_copy_is_named_after_what_it_copies_and_kept_apart() {
+        let named = |name: &str, names: &str| -> String {
+            let said: Value = from_text(&home_json(&format!(
+                r#"{{"op":"copyName","name":{},"names":{names}}}"#,
+                json!(name)
+            )))
+            .unwrap();
+            said["name"].as_str().unwrap().to_string()
+        };
+        assert_eq!(named("Shop", "[]"), "Shop (copy)");
+        assert_eq!(named("Shop", r#"["Shop (copy)"]"#), "Shop (copy 2)");
+        let long = "x".repeat(199);
+        assert_eq!(
+            named(&long, "[]").chars().count(),
+            200,
+            "no longer than a name may be"
+        );
+        assert!(
+            named(&"😀".repeat(199), "[]").ends_with(" (copy)"),
+            "cut by code points"
+        );
+    }
 
     #[test]
     fn a_blank_workspace_is_untitled_or_untitled_and_a_number() {

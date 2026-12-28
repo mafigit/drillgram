@@ -1211,7 +1211,11 @@ zone is ahead at that moment. `{op: "fileSaid", state: "gone"|"closed"}` → `{s
 row of a file on a native app's Recent says that does not open from its bookmark (gone, or no longer
 readable), and "Remove from Recent"; the web lists no files, so these words are the core's own.
 `{op: "untitled", names}` → `{name}`: a blank workspace's name, "Untitled" or "Untitled 2" and on
-(the web's useBlankWorkspace.ts). `example_rule` `{do: "start", workspaces, unfolded?}` → Home's
+(the web's useBlankWorkspace.ts). `{op: "rowWords", name}` → what a row of Home says of starring,
+duplicating and deleting, the question before a delete, and the notes after a copy and a delete
+(WorkspaceRows.vue, J132, J165); `{op: "copyName", name, names}` → a copy's name, "(copy)" or
+"(copy 2)" and on, cut by code points to 200 (useWorkspaces.ts); `{op: "favouritesNone"}` → what
+Favourites says empty (HomePage.vue). The web keeps its copy of these in those files, by hand. `example_rule` `{do: "start", workspaces, unfolded?}` → Home's
 "Start something new" for a native app (J160, J164): its title, the order of Home's sections (the
 tiles first until a workspace was opened), the Blank tile's words, the examples shown with their tags
 (folded to the first three once one was opened) and "All examples"; the web's copy of these is in

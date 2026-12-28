@@ -21,6 +21,8 @@ public actor Kept {
   public private(set) var everything: [Data]
   private var waiting: [Data]
   private var wantMade = false
+  /// While its file is being emptied: nothing else is written into it.
+  private var clearing = false
   public private(set) var failure: Error?
   private var writing: Task<Void, Never>?
   private let failed: Failed
@@ -109,19 +111,27 @@ public actor Kept {
   /// Everything of it gone (J43), once its writes are done: its file in the folder emptied by the
   /// folder's own Clear, a person's file written anew with its name and no entry (`keep_rule`'s
   /// `file`), one not made yet left unmade. Its name stays; what comes after is written after nothing.
+  /// The entries go only once the file is emptied: a clear that fails takes nothing away, and what
+  /// comes in while it waits is written after it, into the emptied file.
   public func clear() async throws {
     await settled()
     if let failure { throw failure }
-    everything = []
-    waiting = []
-    guard let keeper else { return }
-    if let folder, let id {
-      try await folder.clear(id)
-      let place = folder.file(of: id)
-      self.keeper = Keeper(url: place, read: try Data(contentsOf: place))
-    } else {
-      try await keeper.clear(named: name)
+    let before = everything.count
+    clearing = true
+    defer {
+      clearing = false
+      write()
     }
+    if let keeper {
+      if let folder, let id {
+        try await folder.clear(id)
+        let place = folder.file(of: id)
+        self.keeper = Keeper(url: place, read: try Data(contentsOf: place))
+      } else {
+        try await keeper.clear(named: name)
+      }
+    }
+    everything.removeFirst(before)
   }
 
   /// Kept in the file `saved` from now on: once its writes are done, and only where that file holds
@@ -144,7 +154,7 @@ public actor Kept {
   }
 
   private func write() {
-    guard writing == nil, failure == nil else { return }
+    guard writing == nil, failure == nil, !clearing else { return }
     writing = Task { await run() }
   }
 

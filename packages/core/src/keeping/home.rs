@@ -85,6 +85,30 @@ enum Asked {
     /// `openedSaid`.
     #[serde(rename_all = "camelCase")]
     OpenedSaid { opened_at: Option<String>, now: f64 },
+    /// A file of a workspace on Recent that does not open from there (a native app's, by a bookmark):
+    /// what its row says, and the one thing it offers.
+    FileSaid { state: FileState },
+}
+
+/// Why a file on Recent does not open: `gone`, its bookmark finds it no more; `closed`, it is found
+/// and the app may not read it any more.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum FileState {
+    Gone,
+    Closed,
+}
+
+/// What the row of a file on Recent says that does not open, and what it offers: the file itself is
+/// never touched.
+fn file_said(state: &FileState) -> Value {
+    let said = match state {
+        FileState::Gone => "Not found: deleted, or moved where Drillgram cannot follow it.",
+        FileState::Closed => {
+            "Drillgram may no longer open it: open it again with \u{201C}Open a file\u{201D}."
+        }
+    };
+    json!({ "do": "said", "said": said, "remove": "Remove from Recent" })
 }
 
 /// Where each text comes among them all, those alike at the same place: `like` a list of `names`
@@ -302,6 +326,7 @@ async fn answered(client: Client, asked: Asked) -> Done<Value> {
             let said = opened_said(&client, opened_at, now).await?;
             Ok(json!({ "do": "said", "said": said }))
         }
+        Asked::FileSaid { state } => Ok(file_said(&state)),
     }
 }
 
@@ -310,5 +335,26 @@ pub fn home_json(input: &str) -> String {
     match from_text::<Asked>(input) {
         Ok(asked) => steps::begin(|client| answered(client, asked)).to_string(),
         Err(why) => json!({ "error": format!("no list of Home: {why}") }).to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_does_not_open_says_why_and_offers_to_be_taken_off() {
+        let gone: Value = from_text(&home_json(r#"{"op":"fileSaid","state":"gone"}"#)).unwrap();
+        assert_eq!(
+            gone["said"],
+            "Not found: deleted, or moved where Drillgram cannot follow it."
+        );
+        assert_eq!(gone["remove"], "Remove from Recent");
+        let closed: Value = from_text(&home_json(r#"{"op":"fileSaid","state":"closed"}"#)).unwrap();
+        assert_eq!(
+            closed["said"],
+            "Drillgram may no longer open it: open it again with \u{201C}Open a file\u{201D}."
+        );
+        assert!(home_json(r#"{"op":"fileSaid","state":"lost"}"#).contains("error"));
     }
 }

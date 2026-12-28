@@ -95,8 +95,10 @@ for (const name of Object.keys(HOSTS) as (keyof typeof HOSTS)[]) {
     await expect.poll(() => drawn(host)).toContain('Clerk')
     expect((await askGit(page, 'GET', 'notices')).data).toHaveLength(1)
 
-    // 5. Disconnected, the file stays, and nothing more is sent; the token is gone.
-    expect((await askGit(page, 'DELETE')).status).toBe(204)
+    // 5. Not before the notice was seen. Disconnected, the file stays, and nothing more is sent; the token is gone.
+    expect(await askGit(page, 'DELETE', '', { seen: [] })).toEqual({ status: 409, data: { error: 'A sync left something out that you have not seen yet. Look at it, then disconnect.' } })
+    expect((await askGit(page, 'GET', 'notices')).data).toMatchObject([{ id, file: 'kept' }])
+    expect((await askGit(page, 'DELETE', '', { seen: [id] })).status).toBe(204)
     expect((await keptIn(page)).tokens).toBe('[]')
     const commits = host.repository.commits().length
     await editor.addElement('Person', 'Guest')

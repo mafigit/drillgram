@@ -6896,6 +6896,7 @@ git on the same machine, one for each test (`apps/web/e2e/support/gitServer.ts`)
 5. Give an address of the web (`https://…`), and one in a private network. Then connect the workspace, disconnect
    it, and connect a second workspace to the file the first one left in the repository.
 6. Open "Sync with git…" while its part of the app does not come, then press "Try again" on a slow line.
+7. Press "Disconnect" while a sync that is under way leaves one more change out. Press it again.
 
 Expected: 1. The dialog shows the key to let in, which is the workspace's own, and the fingerprint the host
 shows, and says that the repository gets the comments with their authors' names. Nothing is sent before
@@ -6908,7 +6909,8 @@ the editor reads that an owner has to accept the new one, and has no button. Acc
 Disconnected, the file stays in the repository. 5. Both are refused at the field, in words. The file of
 the first workspace is left as it is, and the dialog offers to open it as a workspace of its own. 6. The part is
 not asked for before the File menu is opened. The dialog is open at once: it says that a part did not load, then
-that it is looking, and shows the form once it is there, with the cursor in it.
+that it is looking, and shows the form once it is there, with the cursor in it. 7. It stays connected: the dialog
+says that something was left out that nobody saw yet, and shows it. The second press disconnects.
 
 ## J200 A workspace kept on GitHub or GitLab without a server
 
@@ -6922,7 +6924,7 @@ ask the app what the dialog asks.
 3. Somebody commits a new box to the file. Wait five minutes.
 4. The same person deletes a box in the file, while it gets another name in the app. Wait half a minute, load the page
    again, and add a box.
-5. Disconnect, and add a box.
+5. Disconnect without having seen the notice, then having seen it, and add a box.
 6. Close the page while a change is on its way to the host, and open it again.
 7. Have the workspace open in two tabs while somebody commits.
 8. Look for the token in all the browser keeps, in the exported workspace, in what an agent reads and in what a guest of
@@ -6935,7 +6937,7 @@ ask the app what the dialog asks.
 Expected: 1. The unknown token is refused at its field, and nothing is sent. Nothing of git was loaded before. Then the whole log is the first
 commit, by "Drillgram". 2. The box is the next commit. 3. It is there in the open page. 4. The box stays deleted. A
 card says that one change was left out, which and why, though nobody pressed anything, and has the workspace as it was. The new box goes
-out. 5. Nothing more is sent, the file stays, and the token is gone from the browser. 6. Nothing is lost, and the change is one commit.
+out. 5. The first is refused, and the notice stays. Then nothing more is sent, the file stays, and the token is gone from the browser. 6. Nothing is lost, and the change is one commit.
 7. One tab asks the host, and both show the box. 8. It is in one store of the browser's databases, and nowhere else.
 9. It opens both times, with nothing new in it. The token and all else of the repository go with the workspace.
 10. It is one step, which says beside the token which right it needs. The wrong token is refused at its field. The dialog says that the

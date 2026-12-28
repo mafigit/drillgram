@@ -151,6 +151,16 @@ func gitNotices(c *client, workspace string) []gitNotice {
 	return all
 }
 
+// disconnects presses "Disconnect" with these notices before one.
+func disconnects(c *client, workspace string, before ...gitNotice) *reply {
+	c.s.t.Helper()
+	seen := []string{}
+	for _, one := range before {
+		seen = append(seen, one.ID)
+	}
+	return c.call(http.MethodDelete, gitPath(workspace), obj{"seen": seen})
+}
+
 func TestAnOwnerConnectsAWorkspaceWithARepository(t *testing.T) {
 	s, host := start(t, withGit), testgit.New(t)
 	ada := s.user("ada@example.org")
@@ -388,7 +398,7 @@ func TestDisconnectedTheFileStaysAndTheNoticesGo(t *testing.T) {
 	connects(ada, id, host)
 	leavesOut(ada, id, host)
 	commits := host.Commits()
-	ada.delete(gitPath(id)).is(http.StatusNoContent)
+	disconnects(ada, id, gitNotices(ada, id)...).is(http.StatusNoContent)
 	if got := gitState(ada, id); !got.Available || got.Git != nil || len(gitNotices(ada, id)) != 0 {
 		t.Fatalf("disconnected: %+v", got.Git)
 	}
@@ -400,6 +410,38 @@ func TestDisconnectedTheFileStaysAndTheNoticesGo(t *testing.T) {
 	}
 	// Connected again, it has another key.
 	connects(ada, id, host)
+}
+
+// A sync that somebody else asked for, or nobody, may leave something out while an owner has the question before them.
+func TestDisconnectTakesNoNoticeAwayThatNobodySaw(t *testing.T) {
+	s, host := start(t, withGit), testgit.New(t)
+	ada := s.user("ada@example.org")
+	id := workspaces(ada)[0].ID
+	draws(ada, id, drawn("a1", "Shop"), drawn("a2", "Orders"))
+	connects(ada, id, host)
+	leavesOut(ada, id, host)
+	before := gitNotices(ada, id)
+	adds(host, gitEntry("b2", `"type":"objectRenamed","object":"Orders","name":"Order Desk"`))
+	draws(ada, id, gitEntry("a4", `"type":"objectsRemoved","objects":["Orders"]`))
+	syncs(ada, id, host)
+
+	// A page that does not say what it showed counts as one that showed nothing.
+	for what, got := range map[string]*reply{"with the first alone": disconnects(ada, id, before...), "without a word of them": ada.delete(gitPath(id)), "with none": disconnects(ada, id)} {
+		if said := got.is(http.StatusConflict).field("error"); said != "A sync left something out that you have not seen yet. Look at it, then disconnect." {
+			t.Fatalf("%s: %v", what, said)
+		}
+	}
+	now := gitNotices(ada, id)
+	if got := gitState(ada, id); len(now) != 2 || now[0].File != "kept" || now[1].ID != before[0].ID || !got.Git.Connected || got.Git.Error != nil {
+		t.Fatalf("refused, it has %+v and %+v", got.Git, now)
+	}
+	ada.get(gitPath(id) + "/notices/" + now[0].ID + "/file").is(http.StatusOK)
+	syncs(ada, id, host)
+
+	disconnects(ada, id, now...).is(http.StatusNoContent)
+	if got := gitState(ada, id); got.Git != nil || len(gitNotices(ada, id)) != 0 {
+		t.Fatalf("disconnected: %+v", got.Git)
+	}
 }
 
 func TestTheNoticesSayWhetherTheOtherSidesFileIsThere(t *testing.T) {

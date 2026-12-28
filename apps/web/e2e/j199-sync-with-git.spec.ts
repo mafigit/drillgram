@@ -122,7 +122,31 @@ test('J199 A change arrives as a commit, a commit as a change, and what does not
   await expect(editor.element('Payments')).toBeVisible()
   await expect(notice).toHaveCount(0)
   await expect(await editor.openGit()).toContainText('1 change was left out')
-  expect(consoleErrors).toEqual([])
+
+  // 7. She disconnects; a sync that was under way leaves one more out before that arrives. Nobody saw it: it is shown first.
+  await page.keyboard.press('Escape')
+  await ben.pull()
+  await ben.commit(FILE, adding({ type: 'objectRenamed', object: 'Payments', name: 'Wallet' }))
+  await ben.push()
+  await editor.delete('Payments')
+  await editor.waitUntilSaved()
+  const git = `/api/workspaces/${/\/w\/([^/?#]+)/.exec(page.url())![1]}/git`
+  let held = false
+  await page.route(`**${git}`, async (route) => {
+    if (held || route.request().method() !== 'DELETE') return route.fallback()
+    held = true
+    expect((await page.request.post(`${git}/sync`, { data: {} })).status()).toBe(200)
+    return route.fallback()
+  })
+  await editor.openGit()
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('A sync left something out that you have not seen yet. Look at it, then disconnect.')
+  await expect(dialog).toContainText('Renamed "Payments" to "Wallet"')
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(dialog.getByRole('textbox', { name: 'Repository' })).toBeVisible()
+  // The refusal is what the browser itself says of an answer, not the app.
+  expect(consoleErrors.filter((said) => !/^Failed to load resource/.test(said))).toEqual([])
 })
 
 test('J199 A host that shows another key gets nothing until an owner accepts it', async ({ page, editor, gitHost, newAccount, browserOf }) => {

@@ -505,10 +505,59 @@ describe('a workspace in git, as the page has it', () => {
     expect(await browser.everything()).toMatchObject({ git: '[]', gitTokens: '[]' })
   })
 
+  const UNSEEN = { status: 409, data: { error: 'A sync left something out that you have not seen yet. Look at it, then disconnect.' } }
+  const notices = async (tab: Tab) => (await tab.ask('GET', at('/notices'))).data as { id: string; file: string }[]
+  /** He deletes "Shop" while it gets another name here. */
+  const apart = async (name: string) => {
+    await browser.work((side) => side.do({ type: 'objectRenamed', object: objectOf(side, 'Shop'), name }))
+    goOn(there, (side) => side.do({ type: 'objectsRemoved', objects: [objectOf(side, 'Shop')] }))
+  }
+
+  it('"Disconnect" takes no notice away that was not before who pressed it, and says so', async () => {
+    const tab = open()
+    await connected(tab)
+    await apart('Old')
+    const other = open()
+    expect(await other.ask('POST', at('/sync'), {})).toMatchObject({ data: { git: { error: null } } })
+    // With what the page showed, or from one that does not say it.
+    for (const sent of [{ seen: [] }, { seen: ['another'] }, undefined]) expect(await tab.ask('DELETE', at(), sent)).toEqual(UNSEEN)
+    const [one, ...more] = await notices(tab)
+    expect([one!.file, more]).toEqual(['kept', []])
+    expect(JSON.stringify((await tab.ask('GET', at(`/notices/${one!.id}/file`))).data)).toContain('Old')
+    // It is as connected as before.
+    await browser.work((side) => side.do(box(side, 'Till')))
+    expect(await tab.ask('POST', at('/sync'), {})).toMatchObject({ data: { git: { connected: true, error: null } } })
+    expect(boxesIn(there)).toEqual(['Bank', 'Till'])
+    expect(await tab.ask('DELETE', at(), { seen: [one!.id] })).toEqual({ status: 204, data: undefined })
+    expect(await browser.everything()).toMatchObject({ git: '[]', gitTokens: '[]', gitFiles: '[]', gitNotices: '[]', gitCopies: '[]' })
+  })
+
+  it('"Disconnect" waits ten seconds for a tab that does not answer, says so, and does nothing after that', async () => {
+    const tab = open()
+    await connected(tab)
+    let goOnThere = () => {}
+    const frozen = open({ ask: () => new Promise((resolve) => (goOnThere = () => resolve({ went: 'well' }))) })
+    void frozen.ask('POST', at('/sync'), {})
+    await settled()
+    const before = await browser.everything()
+    let answer: Answer | undefined
+    void tab.ask('DELETE', at(), { seen: [] }).then((said) => (answer = said))
+    await settled()
+    await pass(9 * SECOND)
+    expect(answer).toBeUndefined()
+    await pass(SECOND)
+    expect(answer).toEqual({ status: 503, data: { error: 'Another tab is syncing this workspace and does not answer. Look at that tab, or close it, then disconnect.' } })
+    goOnThere()
+    await settled()
+    expect(await browser.everything()).toEqual(before)
+    expect((await tab.ask('DELETE', at(), { seen: [] })).status).toBe(204)
+  })
+
   /** A tab syncs, as something came that this workspace's own change does not fit, and stops before one step after the other. */
   it.each(['Disconnect', 'the workspace is deleted'])('nothing on its way is written after "%s" was answered, wherever the sync is', async (what) => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     let steps = 0
+    const answers = new Set<number>()
     for (let last = 0; last <= steps; last++) {
       there = new GitHub()
       there.commit('README.md', 'Diagrams')
@@ -517,8 +566,7 @@ describe('a workspace in git, as the page has it', () => {
       await browser.work((side) => side.do(box(side, 'Shop'), box(side, 'Bank')))
       const other = open()
       await connected(other)
-      await browser.work((side) => side.do({ type: 'objectRenamed', object: objectOf(side, 'Shop'), name: 'Old' }))
-      goOn(there, (side) => side.do({ type: 'objectsRemoved', objects: [objectOf(side, 'Shop')] }))
+      await apart('Old')
       // The one that syncs is another tab than the one that is asked, and is ended or, every second time, says nothing of it.
       let answered: Promise<[Answer, Record<string, string>]> | undefined
       let run: ReturnType<typeof broken> | undefined
@@ -537,7 +585,17 @@ describe('a workspace in git, as the page has it', () => {
       await settled()
       steps = Math.max(steps, run!.steps())
       if (answered === undefined) continue
-      const [answer, before] = await answered
+      let [answer, before] = await answered
+      answers.add(answer.status)
+      if (answer.status === 409) {
+        // The sync had left it out by then: told, with its copy, and nothing is taken away before that was seen.
+        expect(answer, `at step ${last}`).toEqual(UNSEEN)
+        const told = await notices(other)
+        expect(told.map(({ file }) => file), `at step ${last}`).toEqual(['kept'])
+        expect(JSON.stringify((await other.ask('GET', at(`/notices/${told[0]!.id}/file`))).data), `at step ${last}`).toContain('Old')
+        answer = await other.ask('DELETE', at(), { seen: told.map(({ id }) => id) })
+        before = await browser.everything()
+      } else if (what === 'Disconnect') expect(await browser.boxes(), `at step ${last}`).toContain('Old')
       expect(answer, `at step ${last}`).toEqual({ status: 204, data: undefined })
       expect([before.git, before.gitTokens, before.gitFiles, before.gitNotices, before.gitCopies], `at step ${last}`).toEqual(['[]', '[]', '[]', '[]', '[]'])
       const sent = there.commits().length
@@ -548,6 +606,7 @@ describe('a workspace in git, as the page has it', () => {
       tabs.forEach((one) => one.close())
     }
     expect(steps).toBeGreaterThan(12)
+    expect([...answers].sort()).toEqual(what === 'Disconnect' ? [204, 409] : [204])
   }, 60_000)
 
   describe('says what the browser lacks, and loses nothing', () => {

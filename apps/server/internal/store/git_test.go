@@ -529,3 +529,43 @@ func TestANoticeIsKeptWhateverTheNamesInItAre(t *testing.T) {
 		t.Fatalf("%+v", all)
 	}
 }
+
+// The sync writes the log and the notice at the moment somebody disconnects: that waits, and then sees the notice.
+func TestDisconnectWaitsForWhatASyncIsWriting(t *testing.T) {
+	k := keep(t)
+	ctx := context.Background()
+	k.connected(k.id, place)
+	k.bring(k.lease(k.id), `{"title":"seen"}`, "")
+	var seen string
+	k.ok(k.sql.QueryRow(ctx, "SELECT id::text FROM workspace_git_left").Scan(&seen))
+
+	writes, err := k.sql.Begin(ctx)
+	k.ok(err)
+	for _, sql := range []string{"UPDATE workspace_git SET leased_until = now() + interval '1 minute'", `INSERT INTO workspace_git_left (workspace_id, notice) SELECT workspace_id, '{"title":"new"}' FROM workspace_git`} {
+		_, err := writes.Exec(ctx, sql)
+		k.ok(err)
+	}
+	answered := make(chan error, 1)
+	go func() { answered <- k.db.DisconnectGit(ctx, k.id, []string{seen}) }()
+	for waiting := false; !waiting; {
+		select {
+		case err := <-answered:
+			t.Fatalf("it did not wait: %v", err)
+		default:
+			k.ok(writes.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_locks WHERE NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) OR NOT granted AND locktype = 'transactionid')").Scan(&waiting))
+		}
+	}
+	k.ok(writes.Commit(ctx))
+	if err := <-answered; !errors.Is(err, store.ErrGitUnseen) {
+		t.Fatalf("with a notice it did not know: %v", err)
+	}
+	if all := k.notices(); len(all) != 2 {
+		t.Fatalf("%+v", all)
+	}
+	var both []string
+	k.ok(k.sql.QueryRow(ctx, "SELECT array_agg(id::text) FROM workspace_git_left").Scan(&both))
+	k.ok(k.db.DisconnectGit(ctx, k.id, append(both, "one that is gone since")))
+	if err := k.db.DisconnectGit(ctx, k.id, both); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("once more: %v", err)
+	}
+}

@@ -359,7 +359,36 @@ describe('whatever lets it in', () => {
     server.answers[`DELETE ${PATH}`] = () => undefined
     server.answers[`GET ${PATH}`] = () => said(null)
     await click('Disconnect')
-    expect(server.asked[0]).toEqual(['DELETE', PATH])
+    expect(server.asked[0]).toEqual(['DELETE', PATH, { seen: [] }])
+    expect(field('Repository')).toBeDefined()
+  })
+
+  it('says which notices it showed as it disconnects, and shows the one that came since before it does', async () => {
+    const notice = (id: string, says: string) => ({ id, ago: 5, notice: { title: '1 change was left out', says, leftOut: [] }, file: 'kept' })
+    const [first, second] = [notice('n1', 'The first.'), notice('n2', 'The second.')]
+    server.answers[`GET ${PATH}/notices`] = () => [first]
+    await opened(said(state(CONNECTED)))
+    await click('Disconnect')
+    expect(text()).toContain('The first.')
+    // A sync that nobody pressed here.
+    server.answers[`GET ${PATH}/notices`] = () => [second, first]
+    server.answers[`DELETE ${PATH}`] = () => {
+      throw new ApiError(409, 'Look at it, then disconnect.')
+    }
+    server.asked = []
+    pulled = 0
+    await click('Disconnect')
+    expect(server.asked[0]).toEqual(['DELETE', PATH, { seen: ['n1'] }])
+    expect(alerts()).toEqual(['Look at it, then disconnect.'])
+    expect(text()).toContain('The second.')
+    // What the sync brought is in the page, too.
+    expect(pulled).toBe(1)
+    server.answers[`DELETE ${PATH}`] = () => undefined
+    server.answers[`GET ${PATH}`] = () => said(null)
+    server.asked = []
+    await click('Disconnect')
+    expect(server.asked[0]).toEqual(['DELETE', PATH, { seen: ['n2', 'n1'] }])
+    expect(alerts()).toEqual([])
     expect(field('Repository')).toBeDefined()
   })
 

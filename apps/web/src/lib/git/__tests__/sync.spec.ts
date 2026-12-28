@@ -347,6 +347,43 @@ describe.each([['GitHub', () => new GitHub()], ['GitLab', () => new GitLab()]] a
     }
   })
 
+  it('takes no notice away that nobody saw, wherever the sync is as somebody disconnects', async () => {
+    let steps = 0
+    const answers = new Set<string>()
+    for (let last = 0; last <= steps; last++) {
+      there = make()
+      const browser = await apart()
+      let had: boolean | undefined
+      const run = broken(await browser.deps(), last, async () => {
+        had = (await browser.boxes()).includes('Bookshop')
+        answers.add(await disconnect(await openBoth(browser.storage), browser.workspace))
+      })
+      await sync(run.deps, browser.workspace).catch(() => {})
+      steps = Math.max(steps, run.steps())
+      if (had && !(await browser.boxes()).includes('Bookshop')) expect((await browser.notices()).map(({ copy }) => copy?.includes('Bookshop')), `at step ${last}`).toEqual([true])
+    }
+    expect(steps).toBeGreaterThan(12)
+    expect([...answers].sort()).toEqual(['done', 'unseen'])
+  }, 30_000)
+
+  it('leaves nothing out untold where another tab clears up after it, and it is not quite gone yet', async () => {
+    let steps = 0
+    for (let last = 0; last <= steps; last++) {
+      there = make()
+      const browser = await apart()
+      const run = broken(await browser.deps(), last, async () => void (await settle(await openBoth(browser.storage), browser.workspace)))
+      await sync(run.deps, browser.workspace).catch(() => {})
+      steps = Math.max(steps, run.steps())
+      const lacks = !(await browser.boxes()).includes('Bookshop')
+      expect((await browser.notices()).map(({ copy }) => copy?.includes('Bookshop')), `at step ${last}`).toEqual(lacks ? [true] : [])
+      // The next one tells it, and once.
+      await browser.sync()
+      expect(await browser.boxes(), `at step ${last}, then synced`).toEqual(['Bank'])
+      expect((await browser.notices()).map(({ copy }) => copy?.includes('Bookshop')), `at step ${last}, then synced`).toEqual([true])
+    }
+    expect(steps).toBeGreaterThan(12)
+  }, 30_000)
+
   it('sends nothing once it is disconnected, nor where it was connected again since', async () => {
     for (const again of [false, true]) {
       there = make()

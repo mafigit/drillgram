@@ -323,11 +323,11 @@ describe('a workspace in git, as the page has it', () => {
       await browser.work((side) => side.do(box(side, 'Till')))
       await settled()
       browser.online = false
+      there.before = () => 'cut'
       await pass(30 * SECOND)
       expect(await git(tab)).toMatchObject({ error: { code: 'offline' } })
-      // No worker is begun for it: its file may not be there.
-      expect(tab.asked).toEqual([])
       browser.online = true
+      there.before = () => {}
       tab.fire('online')
       await settled()
       expect(boxesIn(there)).toContain('Till')
@@ -464,6 +464,12 @@ describe('a workspace in git, as the page has it', () => {
       await tab.ask('POST', at('/sync'), {})
       expect(await browser.boxes()).toEqual(['Bank', 'Mail', 'Shop'])
       expect(await git(tab)).toMatchObject({ error: null })
+    })
+
+    it('without a connection, where the worker is not there either', async () => {
+      browser.online = false
+      const tab = open({ ask: async () => ({ went: 'wrong', why: { code: 'notLoaded', words: '', stops: false } }) })
+      expect(await tab.ask('PUT', at(), place())).toEqual({ status: 400, data: { field: 'repository', error: 'This browser is offline. The workspace is synced once there is a connection again.' } })
     })
 
     it('where the worker did not load, or was given up', async () => {

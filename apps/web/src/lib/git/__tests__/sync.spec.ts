@@ -475,11 +475,16 @@ describe.each([['GitHub', () => new GitHub()], ['GitLab', () => new GitLab()]] a
     await agree(browser, ['Shop', 'Bank', 'Till', 'Stock'])
   })
 
-  it('asks nobody while the browser is offline', async () => {
+  it('says that the browser is offline where that is why, and syncs where the browser only says so', async () => {
     const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
     browser.online = false
+    there.before = () => 'cut'
     expect((await browser.sync())!.failure.code).toBe('offline')
-    expect(there.seen).toEqual([])
+    // Behind some VPNs a browser knows of no connection and has one.
+    there.before = () => {}
+    expect(await browser.sync()).toBeUndefined()
+    await agree(browser, ['Shop', 'Bank', 'Till'])
   })
 
   it('gives the file a new name of the workspace, and leaves another one that is only there', async () => {

@@ -3828,7 +3828,13 @@ struct HomeSheet: View {
   @State private var catalogue: [String: Examples.Example] = [:]
   @State private var untitled = "Untitled"
   @State private var listed: [FolderServer.Listed] = []
+  /// The pictures of Recent's rows and of the examples' tiles, by row or example id, as they are drawn.
+  @State private var pictures: [String: Pictures.Drawn] = [:]
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.displayScale) private var scale
+  @Environment(\.colorScheme) private var scheme
+  /// The size of a picture on a row: no larger is drawn.
+  static let picture = CGSize(width: 96, height: 48)
 
   var body: some View {
     NavigationStack {
@@ -3851,7 +3857,10 @@ struct HomeSheet: View {
         tile(start.blank.label, start.blank.hint) { open(.blank(untitled)) }
         ForEach(start.examples, id: \.id) { shown in
           if let example = catalogue[shown.id] {
-            tile(example.name, "\(example.brief) · \(shown.tag)") { open(.example(example)) }
+            HStack {
+              pictured(shown.id)
+              tile(example.name, "\(example.brief) · \(shown.tag)") { open(.example(example)) }
+            }
           }
         }
         if let more = start.more {
@@ -3875,6 +3884,41 @@ struct HomeSheet: View {
     .accessibilityLabel(label)
     .accessibilityValue(hint)
     .accessibilityAddTraits(.isButton)
+  }
+
+  /// A row's picture where it is drawn; none where it is not (yet, or at all): nothing in the way.
+  @ViewBuilder private func pictured(_ id: String) -> some View {
+    if let drawn = pictures[id] {
+      Image(drawn.image, scale: scale, label: Text(drawn.says))
+        .frame(width: Self.picture.width, height: Self.picture.height)
+    }
+  }
+
+  /// The pictures, off the main thread: each row's workspace read from its file (a file of Files
+  /// with access to it started) and drawn by the store, which keeps a limited number; the examples'
+  /// from the catalogue. One that cannot be drawn is left out.
+  private func draw() async {
+    let rows = rows ?? [], examples = Array(catalogue.values), scale = scale, theme = Theme.canvas(dark: scheme == .dark), size = Self.picture
+    let drawn = await Task.detached { () -> [String: Pictures.Drawn] in
+      var drawn: [String: Pictures.Drawn] = [:]
+      for example in examples {
+        if let image = Examples.picture(of: example, size: size, scale: scale, theme: theme) {
+          drawn[example.id] = Pictures.Drawn(image: image, says: example.says.preview)
+        }
+      }
+      for row in rows where row.unable == nil {
+        let url = row.file ?? FolderServer.inThisApp.file(of: row.id)
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        // What it is of: the file as it is now, so that a changed one is drawn anew.
+        let stamp = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate?.timeIntervalSince1970) ?? 0
+        drawn[row.id] = await Pictures.home.picture(key: "\(row.id)@\(stamp)", named: row.name, size: size, scale: scale, theme: theme) {
+          try Data(contentsOf: url)
+        }
+      }
+      return drawn
+    }.value
+    pictures = drawn
   }
 
   /// "All examples": every one, for this visit; what is shown stays where that fails, and it is said.
@@ -3902,16 +3946,19 @@ struct HomeSheet: View {
               Button(removeLabel) { remove(fileId) }.font(.footnote)
             }
           } else {
-            Button { open(.row(row)) } label: {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(row.name)
-                Text(row.said).font(.footnote).foregroundStyle(.secondary)
+            HStack {
+              pictured(row.id)
+              Button { open(.row(row)) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(row.name)
+                  Text(row.said).font(.footnote).foregroundStyle(.secondary)
+                }
               }
+              .accessibilityElement(children: .ignore)
+              .accessibilityLabel(row.name)
+              .accessibilityValue(row.said)
+              .accessibilityAddTraits(.isButton)
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(row.name)
-            .accessibilityValue(row.said)
-            .accessibilityAddTraits(.isButton)
           }
         }
       } else if let unread {
@@ -3996,6 +4043,7 @@ struct HomeSheet: View {
     } catch {
       startUnread = "The examples could not be read: \(Self.said(error))"
     }
+    await draw()
   }
 
   /// Off Recent: its bookmark goes, the file stays.

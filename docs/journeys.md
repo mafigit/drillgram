@@ -5891,7 +5891,7 @@ open ("Open What kind of box?"), the next course ("Start The C4 model") and a li
 
 ## J160 Home shows diagrams
 
-Test: `apps/web/e2e/j160-home-shows-diagrams.spec.ts`. Also on the project `phone`. iPad and iPhone (the tiles of "Start something new", folded; no pictures yet, no keyboard): `apps/apple/DrillgramUITests/HomeJourney.swift`
+Test: `apps/web/e2e/j160-home-shows-diagrams.spec.ts`. Also on the project `phone`. iPad and iPhone (the tiles of "Start something new", folded, and the pictures; no keyboard): `apps/apple/DrillgramUITests/HomeJourney.swift`
 
 1. Open Home. Look at the sidebar and the tiles under "Start something new".
 2. Move between the tiles with the arrow keys; press Tab, then Shift+Tab.
@@ -5961,7 +5961,7 @@ is open (`aria-expanded`). The Import menu stays on the screen. No console error
 
 ## J164 Home for coming back
 
-Test: `apps/web/e2e/j164-home-for-coming-back.spec.ts`. Also on the project `phone`. iPad and iPhone (the tiles of "Start something new", folded; no pictures yet, no keyboard): `apps/apple/DrillgramUITests/HomeJourney.swift`
+Test: `apps/web/e2e/j164-home-for-coming-back.spec.ts`. Also on the project `phone`. iPad and iPhone (the tiles of "Start something new", folded, and the pictures; no keyboard): `apps/apple/DrillgramUITests/HomeJourney.swift`
 
 1. Open Home in a new browser. Look at "Recent" and "Start something new"; focus the first tile and
    press the down arrow, then the up arrow.

@@ -292,7 +292,12 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   its tiles first and Recent last, once a workspace was opened Recent first and the tiles folded to
   "Blank workspace", three examples and "All examples"; "Blank workspace" asks nothing and makes
   "Untitled" (the core's `untitled`), an example's tile a workspace of it, which starts there, Undo
-  off (J175 step 1, `Session.fromExample`); both kept in the folder at once.
+  off (J175 step 1, `Session.fromExample`); both kept in the folder at once. Home shows pictures
+  (J160): an example's tile its diagram, a row of Recent its workspace's Overview (the core's
+  `preview`, said by its name), read and drawn off the main thread no larger than a row shows, by a
+  store that keeps a limited number (`Pictures`, 48, the least used going first, drawn anew when its
+  file changes); one that cannot be drawn leaves its row without one. Recent and the tiles show as
+  soon as the folder is read, each part failing in its own place, the catalogue after (built once).
   "Home" under More lists "Recent": the folder's workspaces and the workspaces' files opened from
   Files or saved there, the one opened last first, each with when it was opened, both the core's
   (`home_ask`, `HomeLists`); a row opens its workspace. A file is on Recent by a bookmark, which

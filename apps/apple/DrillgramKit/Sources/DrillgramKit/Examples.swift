@@ -109,7 +109,25 @@ public enum Examples {
   /// colour, outlined in ink at 55%, corners of 14, strokes 1.25 points whatever the scale. None
   /// where it has no picture.
   public static func picture(of example: Example, size: CGSize, scale: CGFloat, theme: Theme) -> CGImage? {
-    guard let preview = example.preview, let frame = example.frame, size.width > 0, size.height > 0 else { return nil }
+    guard let preview = example.preview, let frame = example.frame else { return nil }
+    return picture(preview, in: frame, size: size, scale: scale, theme: theme)
+  }
+
+  /// The small picture of any workspace's Overview (`preview`): none where it has nothing on it.
+  public static func preview(of workspace: Workspace, named name: String) throws -> (preview: Preview, frame: Frame, says: String)? {
+    let asked = Core.object([("do", Core.text("preview")), ("workspace", workspace.json), ("name", Core.text(name))])
+    let answer = Core.ask("example_rule", asked)
+    let said = try Core.said(answer)
+    if said["error"] != nil { throw CoreError(said) }
+    struct Answer: Decodable { let preview: Preview?; let frame: Frame?; let says: String? }
+    let read = try JSONDecoder().decode(Answer.self, from: answer)
+    guard let preview = read.preview, let frame = read.frame, let says = read.says else { return nil }
+    return (preview, frame, says)
+  }
+
+  /// A picture as `picture(of:)` draws one, of a preview in its frame.
+  public static func picture(_ preview: Preview, in frame: Frame, size: CGSize, scale: CGFloat, theme: Theme) -> CGImage? {
+    guard size.width > 0, size.height > 0 else { return nil }
     let width = Int((size.width * scale).rounded(.up)), height = Int((size.height * scale).rounded(.up))
     guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }

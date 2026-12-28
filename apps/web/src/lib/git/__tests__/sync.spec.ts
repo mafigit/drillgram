@@ -1,0 +1,572 @@
+// @vitest-environment node
+import { IDBKeyRange, IDBObjectStore } from 'fake-indexeddb'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LogEntry } from '@drillgram/model'
+import { ANYTHING, streamOf, work } from '../../../../../../packages/model/src/diagram/testing/twoSides'
+import { openWithGit } from '../../browserDatabase'
+import { LARGEST_FILE } from '../hosts'
+import { begin, bring, COPIES, disconnect, Ended, logOf, prepare, Taken } from '../kept'
+import { sync } from '../sync'
+import { box, boxesIn, Browser, core, FILE, goOn, objectOf } from './browsers'
+import { GitHub, GitLab } from './standIns'
+import type { StandIn } from './standIns'
+
+vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+
+const MINUTE = 60_000
+const entriesOf = (log: { entries: { entry: LogEntry }[] }) => log.entries.map(({ entry }) => entry).filter(({ type }) => type !== 'cleared')
+
+afterEach(() => void vi.restoreAllMocks())
+
+describe.each([['GitHub', () => new GitHub()], ['GitLab', () => new GitLab()]] as const)('a sync with %s', (_, make) => {
+  let there: StandIn
+  beforeEach(() => {
+    there = make()
+    there.commit('README.md', 'Diagrams')
+  })
+  /** A workspace that is connected, with two boxes on both sides. */
+  const connected = async () => {
+    const browser = await Browser.with(there, { boxes: ['Shop', 'Bank'] })
+    expect(await browser.sync()).toBeUndefined()
+    there.seen.length = 0
+    return browser
+  }
+  /** Both sides have every one of these, the log and the file say the same, and nothing waits. */
+  const agree = async (browser: Browser, boxes: string[]) => {
+    expect(await browser.boxes()).toEqual([...boxes].sort())
+    expect(boxesIn(there)).toEqual([...boxes].sort())
+    expect((core.logFile.read(there.read(FILE)!) as { entries: LogEntry[] }).entries.map((entry) => 'id' in entry && entry.id)).toEqual(entriesOf(await browser.log()).map((entry) => 'id' in entry && entry.id))
+    expect(await browser.row()).toMatchObject({ commit: there.tip()!.id, tries: 0 })
+  }
+
+  it('adds the file, as one commit by Drillgram, and is connected then', async () => {
+    const browser = await Browser.with(there, { boxes: ['Shop'] })
+    expect((await browser.row())!.syncedAt).toBeUndefined()
+    await browser.sync()
+    await agree(browser, ['Shop'])
+    expect(there.tip()).toMatchObject({ message: 'Add My workspace', author: { name: 'Drillgram' } })
+    expect(await browser.row()).toMatchObject({ syncedAt: browser.now, nextAt: browser.now + 5 * MINUTE })
+  })
+
+  it('asks for the branch alone while nothing is new, and needs no core for it', async () => {
+    const browser = await connected()
+    const rule = vi.fn<() => Promise<typeof core>>(async () => core)
+    browser.now += MINUTE
+    await browser.sync({ core: rule })
+    expect(there.seen).toHaveLength(1)
+    expect(rule).not.toHaveBeenCalled()
+    expect(await browser.row()).toMatchObject({ syncedAt: browser.now, nextAt: browser.now + 5 * MINUTE })
+  })
+
+  it('writes what was changed here, once', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    await browser.sync()
+    await agree(browser, ['Shop', 'Bank', 'Till'])
+    expect(there.tip()!.message).toBe('Update My workspace')
+    await browser.sync()
+    expect(there.writes()).toHaveLength(1)
+  })
+
+  it('brings what was changed there, marks it as from git, and writes nothing', async () => {
+    const browser = await connected()
+    const { head } = await browser.log()
+    goOn(there, (side) => side.do(box(side, 'Mail')))
+    await browser.sync()
+    await agree(browser, ['Shop', 'Bank', 'Mail'])
+    expect(there.writes()).toEqual([])
+    // A tab that has the rest gets this alone.
+    expect((await browser.log(head)).entries.map(({ git }) => git)).toEqual([true])
+    expect((await browser.log()).entries.map(({ git }) => git)).toEqual([undefined, undefined, true])
+  })
+
+  it('puts what was changed there first where both went on, and tells an open tab to begin again', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    const { head } = await browser.log()
+    goOn(there, (side) => side.do(box(side, 'Mail')))
+    await browser.sync()
+    await agree(browser, ['Shop', 'Bank', 'Mail', 'Till'])
+    const { entries } = await browser.log(head)
+    expect(entries[0]!.entry).toEqual({ type: 'cleared' })
+    expect(entries.slice(1).map(({ entry, git }) => [(entry as { event: { name: string } }).event.name, git])).toEqual([['Shop', undefined], ['Bank', undefined], ['Mail', true], ['Till', undefined]])
+    // What came from git before is still marked so when the log is written anew again. Nor does what tells the tabs go into the file, or a third time into the log.
+    await browser.work((side) => side.do(box(side, 'Stock')))
+    goOn(there, (side) => side.do(box(side, 'Cart')))
+    await browser.sync()
+    await agree(browser, ['Shop', 'Bank', 'Mail', 'Till', 'Stock', 'Cart'])
+    expect(there.read(FILE)).not.toContain('cleared')
+    const all = (await browser.log()).entries
+    expect(all.filter(({ entry }) => entry.type === 'cleared')).toHaveLength(1)
+    expect(all.filter(({ git }) => git).map(({ entry }) => (entry as { event: { name: string } }).event.name)).toEqual(['Mail', 'Cart'])
+  })
+
+  it('takes over a file that is there already, into a workspace without a change', async () => {
+    goOn(there, (side) => side.do(box(side, 'Shop')))
+    const browser = await Browser.with(there)
+    await browser.sync()
+    await agree(browser, ['Shop'])
+    expect(there.writes()).toEqual([])
+  })
+
+  it('never writes over what somebody else wrote in between, but begins again with it', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    let times = 0
+    there.before = ({ method }) => {
+      if (method !== 'GET' && ++times <= 4) goOn(there, (side) => side.do(box(side, `Ben ${times}`)))
+    }
+    expect(await browser.sync()).toBeUndefined()
+    expect(times).toBe(5)
+    await agree(browser, ['Shop', 'Bank', 'Till', 'Ben 1', 'Ben 2', 'Ben 3', 'Ben 4'])
+  })
+
+  it('follows the file it read, not the one that is there when it writes', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    let once = true
+    const rule: typeof core = {
+      ...core,
+      bringTogether: (...sides) => {
+        if (once) goOn(there, (side) => side.do(box(side, 'Mail')))
+        once = false
+        return core.bringTogether(...sides)
+      },
+    }
+    await browser.sync({ core: async () => rule })
+    await agree(browser, ['Shop', 'Bank', 'Till', 'Mail'])
+  })
+
+  it('gives up after five rounds, says so, and loses nothing', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    let times = 0
+    there.before = ({ method }) => {
+      if (method !== 'GET') goOn(there, (side) => side.do(box(side, `Ben ${++times}`)))
+    }
+    expect((await browser.sync())!.failure.code).toBe('busy')
+    expect(times).toBe(5)
+    expect(await browser.row()).toMatchObject({ error: { code: 'busy' }, tries: 1, nextAt: browser.now + MINUTE })
+    there.before = () => {}
+    await browser.sync()
+    await agree(browser, ['Shop', 'Bank', 'Till', 'Ben 1', 'Ben 2', 'Ben 3', 'Ben 4', 'Ben 5'])
+  })
+
+  it('keeps what is changed in the workspace while the two are brought together', async () => {
+    const browser = await connected()
+    goOn(there, (side) => side.do(box(side, 'Mail')))
+    const side = await browser.side()
+    side.do(box(side, 'Stock'))
+    const deps = await browser.deps()
+    let once = true
+    const rule: typeof core = {
+      ...core,
+      bringTogether: (...sides) => {
+        if (once) {
+          // Another tab appends: before what comes of this is written.
+          const transaction = deps.database.transaction(['workspaces', 'log'], 'readwrite')
+          const workspaces = transaction.objectStore('workspaces')
+          workspaces.get(browser.workspace).onsuccess = ({ target }) => {
+            const kept = (target as IDBRequest<{ head: number }>).result
+            workspaces.put({ ...kept, head: kept.head + 1 })
+            transaction.objectStore('log').add({ workspace: browser.workspace, seq: kept.head + 1, entry: side.entries.at(-1) })
+          }
+        }
+        once = false
+        return core.bringTogether(...sides)
+      },
+    }
+    expect(await browser.sync({ core: async () => rule })).toBeUndefined()
+    await agree(browser, ['Shop', 'Bank', 'Mail', 'Stock'])
+  })
+
+  it('begins again where the workspace went on between reading and writing its log', async () => {
+    const browser = await connected()
+    goOn(there, (side) => side.do(box(side, 'Mail')))
+    const database = await openWithGit(browser.storage)
+    const job = await begin(database, browser.workspace)
+    const was = await logOf(database, job)
+    await browser.work((side) => side.do(box(side, 'Till')))
+    await expect(bring(database, job, was, { entries: [] }, browser.now)).rejects.toThrow()
+    expect(await browser.boxes()).toEqual(['Bank', 'Shop', 'Till'])
+    await browser.sync()
+    await agree(browser, ['Shop', 'Bank', 'Till', 'Mail'])
+  })
+
+  it('goes out soon again where the workspace was changed while the file was written', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    const send = there.fetch
+    await browser.sync({
+      fetch: async (...asked) => {
+        const answer = await send(...asked)
+        if (asked[1]?.method !== 'GET') await browser.work((side) => side.do(box(side, 'Stock')))
+        return answer
+      },
+    })
+    expect(boxesIn(there)).toEqual(['Bank', 'Shop', 'Till'])
+    expect(await browser.row()).toMatchObject({ waitingSince: browser.now, nextAt: browser.now + MINUTE / 2 })
+    await browser.sync()
+    await agree(browser, ['Shop', 'Bank', 'Till', 'Stock'])
+  })
+
+  /** Ada renames Shop, and Ben deletes it: Ada's change does not fit. */
+  const apart = async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do({ type: 'objectRenamed', object: objectOf(side, 'Shop'), name: 'Bookshop' }))
+    goOn(there, (side) => side.do({ type: 'objectsRemoved', objects: [objectOf(side, 'Shop')] }))
+    return browser
+  }
+
+  it('tells what of this workspace was left out, with the workspace as it was', async () => {
+    const browser = await apart()
+    await browser.sync()
+    await agree(browser, ['Bank'])
+    const [notice, ...others] = await browser.notices()
+    expect(others).toEqual([])
+    expect(notice).toMatchObject({ at: browser.now, notice: { title: '1 change was left out', open: 'Open as a workspace', leftOut: [{ says: expect.stringContaining('Bookshop') }] } })
+    const copy = core.logFile.read(notice!.copy!) as { name: string; entries: LogEntry[] }
+    expect(copy.name).toBe('My workspace')
+    expect(JSON.stringify(copy.entries)).toContain('Bookshop')
+  })
+
+  it('tells it once, though the file was not written after it, and somebody wrote in between', async () => {
+    const browser = await apart()
+    there.before = ({ method }) => (method === 'GET' ? undefined : 'cut')
+    for (let time = 0; time < 3; time++) {
+      expect((await browser.sync())!.failure.code).toBe('unsure')
+      expect(await browser.notices()).toHaveLength(1)
+    }
+    goOn(there, (side) => side.do(box(side, 'Mail')))
+    there.before = () => {}
+    await browser.sync()
+    await agree(browser, ['Bank', 'Mail'])
+    expect(await browser.notices()).toHaveLength(1)
+  })
+
+  it('tells what was written over, which the history still has', async () => {
+    const browser = await connected()
+    const named = (name: string) => (side: Parameters<typeof objectOf>[0]) => void side.do({ type: 'objectRenamed', object: objectOf(side, 'Shop'), name })
+    await browser.work(named('Bookshop'))
+    goOn(there, named('Store'))
+    await browser.sync()
+    const [notice] = await browser.notices()
+    expect(notice!.notice).toMatchObject({ title: '1 value was written over', leftOut: [] })
+    expect(notice!.copy).toBeUndefined()
+    await agree(browser, ['Bank', 'Bookshop'])
+  })
+
+  it('tells that something was left out where there are no words for it', async () => {
+    const browser = await apart()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await browser.sync({
+      core: async () => ({
+        ...core,
+        broughtNotice: () => {
+          throw new Error('A change of a later version.')
+        },
+      }),
+    })
+    const [notice] = await browser.notices()
+    expect(notice).toMatchObject({ notice: { title: 'Changes were left out or written over', leftOut: [] }, copy: expect.stringContaining('Bookshop') })
+  })
+
+  it('does not write anew a file that somebody took away', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    there.commit(FILE, undefined)
+    expect((await browser.sync())!.failure.code).toBe('gone')
+    expect(there.writes()).toEqual([])
+    expect(await browser.boxes()).toEqual(['Bank', 'Shop', 'Till'])
+  })
+
+  it('refuses the file of another workspace with its name, and one that cannot be read, and touches neither', async () => {
+    goOn(there, (side) => side.do(box(side, 'Ship')), 'Harbour')
+    const browser = await Browser.with(there, { boxes: ['Shop'] })
+    expect((await browser.sync())!.failure).toMatchObject({ code: 'another', words: 'Harbour' })
+    for (const text of ['{', '{"a":1}']) {
+      there.commit(FILE, text)
+      expect((await browser.sync())!.failure.code, text).toBe('unreadable')
+      expect(there.read(FILE)).toBe(text)
+    }
+    expect(await browser.boxes()).toEqual(['Shop'])
+    expect(there.writes()).toEqual([])
+    // It was never connected: nothing is tried by itself.
+    expect((await browser.row())!.nextAt).toBeUndefined()
+  })
+
+  it('refuses a file with a change of a later version, and keeps what it has', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    goOn(there, (side) => side.entries.push({ id: 'later', type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'fromTheFuture' } } as never))
+    expect((await browser.sync())!.failure.code).toBe('unreadable')
+    expect(there.writes()).toEqual([])
+    expect(await browser.boxes()).toEqual(['Bank', 'Shop', 'Till'])
+  })
+
+  it('is refused where another workspace of this browser is kept in the file', async () => {
+    const browser = await connected()
+    const { data } = await browser.ask('POST', '/workspaces', { name: 'Second' })
+    const second = (data as { id: string }).id
+    await prepare(await openWithGit(browser.storage), second, { repository: there.address.replace('team', 'Team'), branch: 'main', file: FILE }, 'the-token', browser.now)
+    await expect(sync(await browser.deps(), second)).rejects.toThrow(Taken)
+  })
+
+  it('does not send a workspace whose file would be too large, and says so before anything is written', async () => {
+    const browser = await apart()
+    const large = 'x'.repeat(LARGEST_FILE + 1)
+    const before = await browser.log()
+    const failed = await browser.sync({ core: async () => ({ ...core, logFile: { ...core.logFile, write: () => ({ text: large }) } }) as never })
+    expect(failed!.failure.code).toBe('tooLarge')
+    expect(await browser.log()).toEqual(before)
+    expect(await browser.notices()).toEqual([])
+  }, 20_000)
+
+  it('ends when the workspace is disconnected meanwhile, and leaves nothing of the repository', async () => {
+    for (const at of [0, 1, 2]) {
+      there = make()
+      const browser = await connected()
+      await browser.work((side) => side.do(box(side, 'Till')))
+      goOn(there, (side) => side.do(box(side, 'Mail')))
+      let asked = 0
+      const send = there.fetch
+      const syncing = browser.sync({
+        fetch: async (...sent) => {
+          const answer = await send(...sent)
+          if (asked++ === at) await disconnect(await openWithGit(browser.storage), browser.workspace)
+          return answer
+        },
+      })
+      await expect(syncing).rejects.toThrow(Ended)
+      const { git, gitTokens, gitFiles, gitNotices, gitCopies } = await browser.everything()
+      expect({ git, gitTokens, gitFiles, gitNotices, gitCopies }).toEqual({ git: '[]', gitTokens: '[]', gitFiles: '[]', gitNotices: '[]', gitCopies: '[]' })
+      expect(there.writes()).toHaveLength(at < 2 ? 0 : 1)
+      expect(await browser.boxes()).toEqual(expect.arrayContaining(['Shop', 'Bank', 'Till']))
+    }
+  })
+
+  it('sends nothing once it is disconnected, nor where it was connected again since', async () => {
+    for (const again of [false, true]) {
+      there = make()
+      const browser = await connected()
+      await browser.work((side) => side.do(box(side, 'Till')))
+      const send = there.fetch
+      const syncing = browser.sync({
+        fetch: async (...sent) => {
+          const answer = await send(...sent)
+          const database = await openWithGit(browser.storage)
+          await disconnect(database, browser.workspace)
+          if (again) await prepare(database, browser.workspace, { repository: there.address, branch: 'main', file: 'other.json' }, 'the-token', browser.now)
+          return answer
+        },
+      })
+      await expect(syncing).rejects.toThrow(Ended)
+      expect(there.writes()).toEqual([])
+      expect((await browser.row())?.file).toBe(again ? 'other.json' : undefined)
+    }
+  })
+
+  it('leaves nothing half done, wherever the page is closed', async () => {
+    let steps = 0
+    for (let last = 0; ; last++) {
+      there = make()
+      const browser = await apart()
+      await browser.work((side) => side.do(box(side, 'Till')))
+      // From this step on the page is gone: nothing it asks for is done, and nothing answers it.
+      const deps = await browser.deps()
+      let step = 0
+      let closed = () => {}
+      const gone = new Promise<'closed'>((resolve) => (closed = () => resolve('closed')))
+      const never = () => {
+        closed()
+        return new Promise<never>(() => {})
+      }
+      const transaction = deps.database.transaction.bind(deps.database)
+      const database = { transaction: (...asked: Parameters<typeof transaction>) => (step++ >= last ? (closed(), { objectStore: () => ({ get: () => ({}), getAll: () => ({}), put: () => ({}) }) }) : transaction(...asked)) } as unknown as IDBDatabase
+      // Once before the host has it, once after.
+      const send: typeof deps.fetch = async (...asked) => {
+        if (step++ >= last) return never()
+        const answer = await deps.fetch(...asked)
+        return step++ >= last ? never() : answer
+      }
+      const ended = await Promise.race([sync({ ...deps, database, fetch: send }, browser.workspace), gone])
+      expect(await browser.boxes(), `closed at step ${last}`).toEqual(expect.arrayContaining(['Bank', 'Till']))
+      await browser.sync()
+      await agree(browser, ['Bank', 'Till'])
+      const notices = await browser.notices()
+      expect(notices, `closed at step ${last}`).toHaveLength(1)
+      expect(notices[0]!.copy).toContain('Bookshop')
+      expect(there.commits().filter(({ message }) => message === 'Update My workspace')).toHaveLength(1)
+      steps = last
+      if (ended !== 'closed') break
+    }
+    expect(steps).toBeGreaterThan(10)
+  }, 30_000)
+
+  it('says that the browser has no room, wherever it runs out, and loses nothing', async () => {
+    let runs = 0
+    for (let room = 0; ; room++) {
+      there = make()
+      const browser = await apart()
+      let left = room
+      for (const write of ['add', 'put'] as const) {
+        const real = IDBObjectStore.prototype[write]
+        vi.spyOn(IDBObjectStore.prototype, write).mockImplementation(function (this: IDBObjectStore, ...record: Parameters<typeof real>) {
+          const request = real.apply(this, record)
+          const transaction = this.transaction as unknown as { _abort(name: string): void }
+          if (left-- === 0) queueMicrotask(() => transaction._abort('QuotaExceededError'))
+          return request
+        })
+      }
+      const failed = await browser.sync()
+      vi.restoreAllMocks()
+      if (failed) {
+        expect(failed.failure.code, `room for ${room}`).toBe('full')
+        expect(await browser.boxes()).toHaveLength((await browser.notices()).length === 0 ? 2 : 1)
+      }
+      await browser.sync()
+      await agree(browser, ['Bank'])
+      expect(await browser.notices()).toHaveLength(1)
+      runs = room
+      if (!failed) break
+    }
+    expect(runs).toBeGreaterThan(5)
+  }, 30_000)
+
+  it('is tried again after a minute, then twice as long each time, up to an hour', async () => {
+    const browser = await connected()
+    there.before = () => 'cut'
+    const waits: number[] = []
+    const since = browser.now
+    for (let time = 0; time < 9; time++) {
+      await browser.sync()
+      const row = (await browser.row())!
+      waits.push((row.nextAt! - browser.now) / MINUTE)
+      expect(row.error).toMatchObject({ code: 'noAnswer', since })
+      browser.now = row.nextAt!
+    }
+    expect(waits).toEqual([1, 2, 4, 8, 16, 32, 60, 60, 60])
+    there.before = () => {}
+    await browser.sync()
+    expect(await browser.row()).toMatchObject({ tries: 0, syncedAt: browser.now })
+    expect((await browser.row())!.error).toBeUndefined()
+  })
+
+  it('is not tried before the host allows it', async () => {
+    const browser = await connected()
+    there.before = () => new Response('{"message":"Slow down"}', { status: 429, headers: { 'Retry-After': '1800' } })
+    await browser.sync()
+    expect(await browser.row()).toMatchObject({ until: browser.now + 30 * MINUTE, nextAt: browser.now + 30 * MINUTE, error: { code: 'later' } })
+  })
+
+  it('is not tried again with a token that is refused, until there is another', async () => {
+    const browser = await connected()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    there.tokens.clear()
+    expect((await browser.sync())!.failure.code).toBe('notLetIn')
+    expect((await browser.row())!.nextAt).toBeUndefined()
+    // A change does not make it due either.
+    await browser.work((side) => side.do(box(side, 'Stock')))
+    expect((await browser.row())!.nextAt).toBeUndefined()
+    there.tokens.set('another-token', 'write')
+    await prepare(await openWithGit(browser.storage), browser.workspace, { repository: there.address, branch: 'main', file: FILE }, 'another-token', browser.now)
+    expect(await browser.row()).toMatchObject({ nextAt: browser.now, tries: 0 })
+    await browser.sync()
+    await agree(browser, ['Shop', 'Bank', 'Till', 'Stock'])
+  })
+
+  it('asks nobody while the browser is offline', async () => {
+    const browser = await connected()
+    browser.online = false
+    expect((await browser.sync())!.failure.code).toBe('offline')
+    expect(there.seen).toEqual([])
+  })
+
+  it('gives the file a new name of the workspace, and leaves another one that is only there', async () => {
+    const browser = await connected()
+    goOn(there, (side) => side.do(box(side, 'Mail')), 'Theirs')
+    await browser.sync()
+    await browser.work((side) => side.do(box(side, 'Till')))
+    await browser.sync()
+    const nameThere = () => (core.logFile.read(there.read(FILE)!) as { name: string }).name
+    expect(nameThere()).toBe('Theirs')
+    await browser.ask('PATCH', `/workspaces/${browser.workspace}`, { name: 'Bookshop' })
+    await browser.sync()
+    expect(nameThere()).toBe('Bookshop')
+    expect(there.tip()!.message).toBe('Update Bookshop')
+    const writes = there.writes().length
+    await browser.sync()
+    expect(there.writes()).toHaveLength(writes)
+  })
+
+  it('takes a start over from either side, and the other side goes with it', async () => {
+    const browser = await connected()
+    await browser.ask('DELETE', `/workspaces/${browser.workspace}/log`)
+    await browser.sync()
+    expect(boxesIn(there)).toEqual([])
+    await browser.work((side) => side.do(box(side, 'New')))
+    await browser.sync()
+    expect(boxesIn(there)).toEqual(['New'])
+    goOn(there, (side) => side.startOver().do(box(side, 'Newer')))
+    await browser.sync()
+    expect(await browser.boxes()).toEqual(['Newer'])
+  })
+
+  it('keeps the token in one store of the database and sends it to the host alone', async () => {
+    const browser = await apart()
+    await browser.sync()
+    there.before = () => new Response(JSON.stringify({ message: 'the-token is no good' }), { status: 403 })
+    const said = await browser.sync()
+    expect(JSON.stringify([said, said!.failure.message, said!.failure.stack])).not.toContain('the-token')
+    const { gitTokens, ...rest } = await browser.everything()
+    expect(gitTokens).toContain('the-token')
+    expect(JSON.stringify(rest)).not.toContain('the-token')
+    expect(there.commits().some(({ files, message }) => [message, ...files.values()].some((text) => text.includes('the-token')))).toBe(false)
+    expect(there.seen.some(({ url, body }) => `${url}${body}`.includes('the-token'))).toBe(false)
+  })
+
+  it('has two browsers come to the same, whatever they do and wherever it is cut', async () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const random = streamOf(seed * 7919)
+      there = make()
+      const browsers = [await Browser.with(there, { boxes: ['Shop', 'Bank'] }), await Browser.with(there, { who: 'ben' })]
+      for (const browser of browsers) expect(await browser.sync()).toBeUndefined()
+      const made = new Set<string>()
+      for (let turn = 0; turn < 8; turn++) {
+        const browser = browsers[Math.floor(random() * 2)]!
+        await browser.work((side) => {
+          const before = side.entries.length
+          work(side, random, 2, ANYTHING)
+          for (const entry of side.entries.slice(before)) if ('id' in entry) made.add(entry.id as string)
+        })
+        there.before = () => (random() < 0.15 ? 'cut' : random() < 0.15 ? 'lost' : undefined)
+        if (random() < 0.7) await browsers[Math.floor(random() * 2)]!.sync()
+      }
+      there.before = () => {}
+      for (const browser of [...browsers, ...browsers]) expect(await browser.sync(), `seed ${seed}`).toBeUndefined()
+      const [one, other] = await Promise.all(browsers.map((browser) => browser.log()))
+      expect(entriesOf(one!), `seed ${seed}`).toEqual(entriesOf(other!))
+      // Every change is in the log, or in its place that it was left out.
+      const log = JSON.stringify(one!.entries)
+      expect([...made].filter((id) => !log.includes(`"${id}"`)), `seed ${seed}`).toEqual([])
+    }
+  }, 60_000)
+})
+
+describe('the notices that are kept', () => {
+  it('are the last ten, with the newest copies that fit into 64 MB', async () => {
+    const browser = await Browser.with(new GitHub(), { boxes: ['Shop'] })
+    const database = await openWithGit(browser.storage)
+    const job = await begin(database, browser.workspace)
+    const tell = async (says: number, copy: string) => {
+      const was = await logOf(database, job)
+      await bring(database, job, was, { entries: was.rows.map(({ entry }) => entry), notice: { says, copy } }, browser.now)
+    }
+    for (let one = 1; one <= 12; one++) await tell(one, 'x')
+    expect((await browser.notices()).map(({ notice }) => notice)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+    await tell(13, 'x'.repeat(COPIES / 2))
+    await tell(14, 'x'.repeat(COPIES / 2))
+    expect((await browser.notices()).filter(({ copy }) => copy !== undefined).map(({ notice }) => notice)).toEqual([13, 14])
+    expect((await browser.notices()).filter(({ bytes }) => bytes === undefined)).toEqual([])
+  }, 20_000)
+})

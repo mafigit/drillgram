@@ -24,6 +24,14 @@ describe('HistoryPanel', () => {
     expect(items[1]!.text()).not.toContain('by')
   })
 
+  it('says of a change from the git file that it came from there, other than by somebody called so (J199)', () => {
+    const named = [{ ...entries[0]!, git: true }, { ...entries[1]!, who: 'git repository' }]
+    const items = mount(HistoryPanel, { props: { entries: named, cursor: 2 } }).findAll('li button')
+    expect(items[0]!.text()).toMatch(/^Added software system "Shop"\s*by git repository/)
+    expect(items[0]!.find('svg').exists()).toBe(true)
+    expect(items[1]!.find('svg').exists()).toBe(false)
+  })
+
   it('marks the change the diagram is at, and the ones that are undone', () => {
     const items = panel(2).findAll('li')
     expect(items.map((item) => item.find('button').attributes('aria-current'))).toEqual([undefined, 'step', undefined])

@@ -4,7 +4,7 @@ import { ROOT_VIEW_ID } from '../workspace'
 import { replay } from '../log'
 import type { LogEntry } from '../log'
 import type { WorkspaceEvent } from '../events'
-import { WorkspaceFileError, readWorkspaceFile, workspaceFileName, writeWorkspaceFile } from '../workspaceFile'
+import { WorkspaceFileError, readWorkspaceData, readWorkspaceFile, workspaceFileName, writeWorkspaceFile } from '../workspaceFile'
 
 const AT = '2026-01-01T09:00:00.000Z'
 const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
@@ -15,6 +15,8 @@ describe('a workspace as a file', () => {
   it('holds the name and the log, and opens as the workspace was left, with its history', () => {
     const file = readWorkspaceFile(writeWorkspaceFile('Bookshop', LOG, AT))
     expect(file).toEqual({ name: 'Bookshop', entries: LOG })
+    expect(readWorkspaceData(JSON.parse(writeWorkspaceFile('Bookshop', LOG, AT)))).toEqual(file)
+    expect(() => readWorkspaceData('a text')).toThrow(WorkspaceFileError)
     const history = replay(file.entries)
     expect(history.states[history.cursor]!.model.objects.map((o) => o.name)).toEqual(['Shop'])
     // The undone change is still there to redo.

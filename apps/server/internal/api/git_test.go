@@ -21,7 +21,8 @@ import (
 // in internal/gitsync; here, who may and what is said.
 
 type gitView struct {
-	Available bool `json:"available"`
+	Available bool   `json:"available"`
+	With      string `json:"with"`
 	Git       *struct {
 		Repository   string `json:"repository"`
 		Branch       string `json:"branch"`
@@ -101,7 +102,7 @@ func connects(c *client, workspace string, host *testgit.Host) {
 func syncs(c *client, workspace string, host *testgit.Host) {
 	c.s.t.Helper()
 	view := viewOf(c.post(gitPath(workspace)+"/sync", nil))
-	if view.Git == nil || !view.Git.Connected || view.Git.Syncing || view.Git.Error != nil || view.Git.Commit != host.Tip() {
+	if view.With != "key" || view.Git == nil || !view.Git.Connected || view.Git.Syncing || view.Git.Error != nil || view.Git.Commit != host.Tip() {
 		c.s.t.Fatalf("after a sync: %+v; the branch is at %s", view.Git, host.Tip())
 	}
 }
@@ -155,7 +156,7 @@ func TestAnOwnerConnectsAWorkspaceWithARepository(t *testing.T) {
 	ada := s.user("ada@example.org")
 	id := workspaces(ada)[0].ID
 	draws(ada, id, drawn("a1", "Shop"))
-	if got := gitState(ada, id); !got.Available || got.Git != nil {
+	if got := gitState(ada, id); !got.Available || got.With != "key" || got.Git != nil {
 		t.Fatalf("a workspace that is not connected: %+v", got)
 	}
 	ada.post(gitPath(id)+"/sync", nil).is(http.StatusNotFound)

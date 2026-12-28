@@ -6891,14 +6891,14 @@ git on the same machine, one for each test (`apps/web/e2e/support/gitServer.ts`)
    again, press "Open as a workspace" on the notice, go back and close the notice.
 4. The git host shows another key than the one accepted. Add a box and press "Sync now"; an editor of the
    workspace opens "Sync with git…"; then the owner presses "Accept the new key", and "Disconnect".
-5. Give an address of the web (`https://…`), and one in a private network. Then connect a second workspace to the
-   file of the first.
+5. Give an address of the web (`https://…`), and one in a private network. Then connect the workspace, disconnect
+   it, and connect a second workspace to the file the first one left in the repository.
 
 Expected: 1. The dialog shows the key to let in, which is the workspace's own, and the fingerprint the host
 shows, and says that the repository gets the comments with their authors' names. Nothing is sent before
 "Connect", and nothing where the key is not let in, which the dialog says. Then the whole log is the first
 commit, the new box the second, and a sync with nothing new makes none. 2. The box is there in the open page,
-and the history says "by git". 3. The box stays deleted. A notice says that one change was left out, which and
+and the history says "by git repository", with a sign no person's name has. 3. The box stays deleted. A notice says that one change was left out, which and
 why; it is there after the page was loaded again, too. The copy of the other side opens as a workspace of its
 own and has the new name. The closed notice stays closed, and the dialog still lists it. 4. Nothing is sent. The dialog shows both fingerprints;
 the editor reads that an owner has to accept the new one, and has no button. Accepted, the box is sent.

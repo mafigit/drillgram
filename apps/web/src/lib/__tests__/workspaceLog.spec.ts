@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { ROOT_VIEW_ID, emptyWorkspace, goTo, record, startHistory } from '@drillgram/model'
 import type { LogEntry, WorkspaceEvent } from '@drillgram/model'
 import { heldAlready } from '../browserServer'
-import { WorkspaceLog, vouched } from '../workspaceLog'
+import { FROM_GIT, WorkspaceLog, vouched } from '../workspaceLog'
 import type { LogDeps, LogServer, Problem, ServerEntry } from '../workspaceLog'
 
 const add = (name: string): WorkspaceEvent => ({ type: 'objectAdded', view: ROOT_VIEW_ID, kind: 'softwareSystem', name })
@@ -103,6 +103,16 @@ describe('vouched', () => {
     const move: LogEntry = { id: 'b', type: 'wentTo', position: 0 }
     expect(vouched({ seq: 2, name: 'Ada', entry: move }).entry).toBe(move)
     expect(vouched({ seq: 2, name: 'Ada', entry: move })).toEqual({ seq: 2, entry: move })
+  })
+
+  it('knows a change that came from git by the server\'s word alone, and no account by that name (J199)', () => {
+    const change: LogEntry = { id: 'a', type: 'change', at: AT, event: add('Shop'), who: 'Mallory' }
+    expect(vouched({ seq: 1, name: '', git: true, entry: change })).toEqual({ seq: 1, entry: { ...change, who: FROM_GIT } })
+    expect(vouched({ seq: 1, name: 'git', entry: change }).entry).toMatchObject({ who: 'git' })
+    // The database of the server takes no name with this sign in it.
+    expect(FROM_GIT).toContain('\u0000')
+    const left: LogEntry = { id: 'left b', type: 'leftOut', entry: 'b' }
+    expect(vouched({ seq: 2, name: '', git: true, entry: left })).toEqual({ seq: 2, entry: left })
   })
 })
 

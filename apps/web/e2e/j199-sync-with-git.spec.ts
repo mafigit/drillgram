@@ -7,8 +7,6 @@ import type { GitServer } from './support/gitServer.ts'
 // The git host is OpenSSH's server and git on this machine (support/gitServer.ts), a new one for each test.
 // Nothing here waits for the half minute after which changes go out by themselves: the journey presses
 // "Sync now", and the server's own tests are about the times.
-//
-// Not built yet: seen red on 2026-12-28, as the File menu has no "Sync with git…".
 
 const FILE = 'my-workspace.drillgram.json'
 
@@ -32,7 +30,7 @@ async function connect(editor: DiagramEditor, host: GitServer): Promise<void> {
   await expect(dialog).toContainText(/Last synced .*, commit [0-9a-f]{7}/, { timeout: 15_000 })
 }
 
-test.fixme('J199 A change arrives as a commit, a commit as a change, and what does not fit is told and kept', async ({ page, editor, gitHost, consoleErrors }) => {
+test('J199 A change arrives as a commit, a commit as a change, and what does not fit is told and kept', async ({ page, editor, gitHost, consoleErrors }) => {
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
   await editor.addElement('Person', 'Customer')
@@ -103,7 +101,7 @@ test.fixme('J199 A change arrives as a commit, a commit as a change, and what do
   await expect(notice).toHaveCount(1)
   await expect(notice).toContainText('1 change was left out')
   await expect(notice).toContainText('Renamed "Online Shop" to "Web Shop"')
-  await expect(notice).toContainText('It is about "Online Shop", which was deleted here.')
+  await expect(notice).toContainText('It is about "Web Shop", which was deleted here.')
   await expect(editor.element('Web Shop')).toHaveCount(0)
   await expect(editor.element('Payments')).toBeVisible()
 
@@ -127,7 +125,7 @@ test.fixme('J199 A change arrives as a commit, a commit as a change, and what do
   expect(consoleErrors).toEqual([])
 })
 
-test.fixme('J199 A host that shows another key gets nothing until an owner accepts it', async ({ page, editor, gitHost, newAccount, browserOf }) => {
+test('J199 A host that shows another key gets nothing until an owner accepts it', async ({ page, editor, gitHost, newAccount, browserOf }) => {
   const benAccount = await newAccount('Ben')
   await editor.open()
   await editor.addElement('Software System', 'Online Shop')
@@ -167,7 +165,7 @@ test.fixme('J199 A host that shows another key gets nothing until an owner accep
   expect(await gitHost.commits()).toBe(2)
 })
 
-test.fixme('J199 An address that cannot be used is said at its field, and a file of another workspace is left alone', async ({ page, editor, gitHost }) => {
+test('J199 An address that cannot be used is said at its field, and a file of another workspace is left alone', async ({ page, editor, gitHost }) => {
   await editor.open()
   await editor.addElement('Software System', 'Billing')
   await editor.waitUntilSaved()
@@ -183,8 +181,12 @@ test.fixme('J199 An address that cannot be used is said at its field, and a file
   await gitHost.letIn(await dialog.getByRole('textbox', { name: 'Public key' }).inputValue())
   await dialog.getByRole('button', { name: 'Connect' }).click()
   await expect(dialog).toContainText(/Last synced/, { timeout: 15_000 })
-  await page.keyboard.press('Escape')
   const kept = await gitHost.read(FILE)
+  // Disconnected, the file is nobody's of this server, and still the first workspace.
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await expect(repository).toBeVisible()
+  await page.keyboard.press('Escape')
 
   // Another workspace for the same file: refused, with the way to have that one.
   await editor.newWorkspace('Orders')

@@ -1209,7 +1209,14 @@ outbox holds), `fileName`, `file`. `home_ask` `{op, workspaces, …}` gives the 
 in the list that was given; its steps are `rank` and `zone` `{at}`, how many minutes the reader's
 zone is ahead at that moment. `{op: "fileSaid", state: "gone"|"closed"}` → `{said, remove}`: what the
 row of a file on a native app's Recent says that does not open from its bookmark (gone, or no longer
-readable), and "Remove from Recent"; the web lists no files, so these words are the core's own. `keep_copy` `{open?}` copies into a folder; each of its steps is a
+readable), and "Remove from Recent"; the web lists no files, so these words are the core's own.
+`{op: "untitled", names}` → `{name}`: a blank workspace's name, "Untitled" or "Untitled 2" and on
+(the web's useBlankWorkspace.ts). `example_rule` `{do: "start", workspaces, unfolded?}` → Home's
+"Start something new" for a native app (J160, J164): its title, the order of Home's sections (the
+tiles first until a workspace was opened), the Blank tile's words, the examples shown with their tags
+(folded to the first three once one was opened) and "All examples"; the web's copy of these is in
+its components (StartSomethingNew.vue, HomePage.vue), which no spec can hold, so a change is made on
+both sides by hand. `keep_copy` `{open?}` copies into a folder; each of its steps is a
 request to one of the two places.
 
 **What stays the client's**, and why: the picker, the permission and the remembered handle of a folder

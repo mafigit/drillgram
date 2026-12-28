@@ -88,6 +88,9 @@ enum Asked {
     /// A file of a workspace on Recent that does not open from there (a native app's, by a bookmark):
     /// what its row says, and the one thing it offers.
     FileSaid { state: FileState },
+    /// The name of a blank workspace (the web's useBlankWorkspace.ts, J161): "Untitled", or
+    /// "Untitled 2" and on where one of that name is.
+    Untitled { names: Vec<String> },
 }
 
 /// Why a file on Recent does not open: `gone`, its bookmark finds it no more; `closed`, it is found
@@ -327,6 +330,14 @@ async fn answered(client: Client, asked: Asked) -> Done<Value> {
             Ok(json!({ "do": "said", "said": said }))
         }
         Asked::FileSaid { state } => Ok(file_said(&state)),
+        Asked::Untitled { names } => {
+            let taken = |name: &str| names.iter().any(|one| one == name);
+            let name = std::iter::once("Untitled".to_string())
+                .chain((2..).map(|n| format!("Untitled {n}")))
+                .find(|name| !taken(name))
+                .unwrap_or_default();
+            Ok(json!({ "do": "said", "name": name }))
+        }
     }
 }
 
@@ -341,6 +352,22 @@ pub fn home_json(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blank_workspace_is_untitled_or_untitled_and_a_number() {
+        let named = |names: &str| -> Value {
+            from_text(&home_json(&format!(
+                r#"{{"op":"untitled","names":{names}}}"#
+            )))
+            .unwrap()
+        };
+        assert_eq!(named("[]")["name"], "Untitled");
+        assert_eq!(
+            named(r#"["Untitled","Untitled 2","Shop"]"#)["name"],
+            "Untitled 3"
+        );
+        assert_eq!(named(r#"["Untitled 2"]"#)["name"], "Untitled");
+    }
 
     #[test]
     fn a_file_that_does_not_open_says_why_and_offers_to_be_taken_off() {

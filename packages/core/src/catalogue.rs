@@ -4,7 +4,7 @@
 //! J160). In the full build alone; the examples themselves are `examples.rs`.
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::boxes::{card_size, find_view};
 use crate::display::answer::answer_text;
@@ -250,14 +250,43 @@ fn catalogue() -> Result<Vec<Section>, NotApplied> {
         .collect()
 }
 
+/// Folded, this many examples beside "Blank workspace" (`FOLDED` of the web's StartSomethingNew.vue).
+const FOLDED: usize = 3;
+
+/// "Start something new" on Home (J160, J164), as the web's StartSomethingNew.vue and HomePage.vue
+/// show it: the tiles first on a first visit and Recent last; once a workspace was opened, Recent
+/// first and the tiles folded to Blank, the first examples and "All examples", which `unfolded`
+/// asks for all of. The words of each tile; the examples by their ids, in the catalogue's order.
+fn start(workspaces: &[Value], unfolded: bool) -> Value {
+    let returning = workspaces.iter().any(|one| !one["openedAt"].is_null());
+    let all: Vec<Value> = (GROUPS.iter())
+        .flat_map(|(group, told)| {
+            told.iter()
+                .map(move |one| json!({ "id": one.id, "tag": format!("Example · {group}") }))
+        })
+        .collect();
+    let count = all.len();
+    let folded = returning && !unfolded && count > FOLDED;
+    json!({
+        "title": "Start something new",
+        "order": if returning { ["recent", "start"] } else { ["start", "recent"] },
+        "blank": { "label": "Blank workspace", "hint": "Empty, to draw from scratch" },
+        "examples": if folded { all[..FOLDED].to_vec() } else { all },
+        "more": if folded { json!({ "label": "All examples", "hint": format!("{count} examples") }) } else { Value::Null },
+    })
+}
+
 /// What is asked of the examples, by `do`: `catalogue` → `{groups: [{group, examples: [{id, name, about,
 /// brief, edition, views, icons, says, preview?, frame?}]}]}`; `preview` `{workspace}` → `{preview?,
-/// frame?}`, the small picture of any workspace's Overview.
+/// frame?}`, the small picture of any workspace's Overview; `start` `{workspaces, unfolded?}` → Home's
+/// "Start something new" (`start`).
 pub fn rule_json(input: &str) -> String {
     #[derive(Deserialize)]
     struct Asked {
         r#do: String,
         workspace: Option<Workspace>,
+        workspaces: Option<Vec<Value>>,
+        unfolded: Option<bool>,
     }
     #[derive(Serialize)]
     struct Catalogue {
@@ -274,6 +303,11 @@ pub fn rule_json(input: &str) -> String {
             Err(fault) => error(format!("{fault:?}")),
         },
         ("preview", Some(ws)) => answer_text(&pictured(ws)),
+        ("start", _) => start(
+            asked.workspaces.as_deref().unwrap_or_default(),
+            asked.unfolded.unwrap_or(false),
+        )
+        .to_string(),
         (other, _) => error(format!("the examples answer no {other} like this")),
     }
 }
@@ -284,6 +318,55 @@ mod tests {
     use serde_json::Value;
 
     use crate::examples::EXAMPLE_IDS;
+
+    #[test]
+    fn start_something_new_folds_once_a_workspace_was_opened() {
+        let first: Value = from_text(&rule_json(
+            r#"{"do":"start","workspaces":[{"openedAt":null}]}"#,
+        ))
+        .unwrap();
+        assert_eq!(first["title"], "Start something new");
+        assert_eq!(
+            first["order"],
+            json!(["start", "recent"]),
+            "on a first visit the tiles come first"
+        );
+        assert_eq!(
+            first["blank"],
+            json!({ "label": "Blank workspace", "hint": "Empty, to draw from scratch" })
+        );
+        assert_eq!(
+            first["examples"].as_array().unwrap().len(),
+            7,
+            "unfolded: all of them"
+        );
+        assert_eq!(
+            first["examples"][1],
+            json!({ "id": "aws-three-tier", "tag": "Example · AWS" })
+        );
+        assert!(first["more"].is_null());
+        let back: Value = from_text(&rule_json(r#"{"do":"start","workspaces":[{"openedAt":null},{"openedAt":"2026-12-28T10:00:00.000Z"}]}"#)).unwrap();
+        assert_eq!(
+            back["order"],
+            json!(["recent", "start"]),
+            "once one was opened, Recent first"
+        );
+        let ids: Vec<&str> = back["examples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            ids,
+            ["bookshop", "aws-three-tier", "aws-serverless"],
+            "folded: the first three"
+        );
+        assert_eq!(
+            back["more"],
+            json!({ "label": "All examples", "hint": "7 examples" })
+        );
+    }
 
     #[test]
     fn has_every_example_in_the_order_of_the_catalogue() {

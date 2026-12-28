@@ -163,6 +163,8 @@ describe.each([['GitHub', () => new GitHub()], ['GitLab', () => new GitLab()]] a
     expect(await later(429, { 'Retry-After': '120' })).toMatchObject({ code: 'later', wait: 120, stops: false })
     expect(await later(429, {})).toMatchObject({ code: 'later', wait: 60 })
     expect(await later(503, { 'Retry-After': '300' })).toMatchObject({ code: 'later', wait: 300 })
+    // Named so, whatever the words and the count say.
+    expect(await later(403, { 'Retry-After': '90', 'X-RateLimit-Remaining': '4000' }, 'Slow down')).toMatchObject({ code: 'later', wait: 90 })
     // A device's clock may be wrong by days: never longer than a day.
     expect((await later(429, { 'Retry-After': '99999999' })).wait).toBe(86_400)
     if (!github) return
@@ -180,6 +182,8 @@ describe.each([['GitHub', () => new GitHub()], ['GitLab', () => new GitLab()]] a
     once(() => true, new Response('Bad gateway', { status: 502 }))
     expect((await failure(host().tip())).code).toBe('noAnswer')
     const { version } = await host().read(id)
+    once(writing, new Response('Bad gateway', { status: 502 }))
+    expect((await failure(host().write({ text: 'two', message: 'm', follows: version }))).code).toBe('unsure')
     once(writing, 'lost')
     expect((await failure(host().write({ text: 'two', message: 'm', follows: version }))).code).toBe('unsure')
     expect(there.read(FILE)).toBe('two')
@@ -234,6 +238,9 @@ describe.each([['GitHub', () => new GitHub()], ['GitLab', () => new GitLab()]] a
     const met = await failure(host().tip())
     expect(met.words).toBe('No … here')
     expect(JSON.stringify({ ...met, message: met.message, stack: met.stack })).not.toContain('the-token')
+    // In an answer nothing is known of, too.
+    once(() => true, Response.json({ message: 'No the-token here' }, { status: 418 }))
+    expect(await failure(host().tip())).toMatchObject({ code: 'git', words: 'No … here' })
   })
 
   it('checks before anything is kept, and says at which field something is wrong', async () => {
@@ -282,6 +289,13 @@ describe('GitHub alone', () => {
     await expect(host(there).read(id)).rejects.toMatchObject({ code: 'notAFile' })
     there.before = () => Response.json({ type: 'symlink', target: 'x' })
     await expect(host(there).read(id)).rejects.toMatchObject({ code: 'notAFile' })
+  })
+
+  it('says that a token may not write where GitHub says no more than that nothing is there', async () => {
+    const there = new GitHub()
+    there.commit(FILE, 'one')
+    there.before = ({ method }) => (method === 'POST' ? Response.json({ message: 'Not Found' }, { status: 404 }) : undefined)
+    await expect(host(there).check()).rejects.toMatchObject({ field: 'token' })
   })
 
   it('names the version of the API it was written for', async () => {

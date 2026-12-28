@@ -177,6 +177,8 @@ func gitRefusal(err error) error {
 		return errNotInGit
 	case errors.Is(err, store.ErrExists):
 		return refuse(fiber.StatusConflict, "This workspace is connected already. Disconnect it first.")
+	case errors.Is(err, store.ErrGitUnseen):
+		return refuse(fiber.StatusConflict, "A sync left something out that you have not seen yet. Look at it, then disconnect.")
 	case errors.Is(err, context.DeadlineExceeded):
 		return errGitBusy
 	}
@@ -274,13 +276,21 @@ func (s *server) acceptHostKey(c fiber.Ctx) error {
 }
 
 // disconnectGit is DELETE /api/workspaces/:id/git. The file stays in the repository; the key, the
-// notices and their files go.
+// notices and their files go. The page says which notices it shows; one that does not shows none.
 func (s *server) disconnectGit(c fiber.Ctx) error {
 	id, err := s.gitWorkspace(c)
 	if err != nil {
 		return err
 	}
-	if err := s.store.DisconnectGit(c.Context(), id); err != nil {
+	var sent struct {
+		Seen []string `json:"seen"`
+	}
+	if len(c.Body()) > 0 {
+		if err := body(c, &sent); err != nil {
+			return err
+		}
+	}
+	if err := s.store.DisconnectGit(c.Context(), id, sent.Seen); err != nil {
 		return gitRefusal(err)
 	}
 	return c.SendStatus(fiber.StatusNoContent)

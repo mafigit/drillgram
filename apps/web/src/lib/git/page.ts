@@ -1,5 +1,5 @@
 import type { Answer } from '../browserServer'
-import { GIT, GIT_COPIES, GIT_NOTICES, GIT_TOKENS, got, hearGit, LOG, openBoth, rowsAfter, tellGit, WORKSPACES } from '../browserDatabase'
+import { forget, GIT, GIT_COPIES, GIT_NOTICES, GIT_TOKENS, got, hearGit, LOG, openBoth, rowsAfter, tellGit, WORKSPACES } from '../browserDatabase'
 import type { Databases, GitRow, NoticeRow } from '../browserDatabase'
 import { goodBranch, goodFile, parseRepository } from './address'
 import { FieldError, GitFailure, LONGEST_WAIT, orOffline, say, whyOf } from './failure'
@@ -17,6 +17,8 @@ const SYNC_WITHIN = 5 * 60_000
 const ASK_WITHIN = 45_000
 /** How long the answer to "Sync now" waits for the sync, which goes on after it. */
 const ANSWERS_WITHIN = 25_000
+/** How long "Disconnect" waits for the tab that syncs, which ends at once: longer takes only one that the browser has put to sleep. */
+const ENDS_WITHIN = 10_000
 /** How long a token that was never connected with is kept. */
 const TOKEN_LIFE = 7 * 24 * 60 * 60_000
 
@@ -42,6 +44,8 @@ const OF_THE_LINE = ['offline', 'noAnswer', 'unsure', 'notLoaded']
 const says = (status: number, error: string, more: object = {}): Answer => ({ status, data: { error, ...more } })
 const NOT_THERE = says(404, 'There is no such workspace.')
 const NOT_IN_GIT = says(404, 'This workspace is not connected with a repository.')
+const UNSEEN = says(409, 'A sync left something out that you have not seen yet. Look at it, then disconnect.')
+const ASLEEP = says(503, 'Another tab is syncing this workspace and does not answer. Look at that tab, or close it, then disconnect.')
 const NO_COPY = says(404, 'The copy of the workspace is not there any more.')
 
 const lockOf = (workspace: string) => `drillgram-git:${workspace}`
@@ -178,14 +182,18 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
     return (await locks.request(lockOf(workspace), does)) as T
   }
 
-  /** Ends a sync under way, in whichever tab, and waits until it is over: nothing of it is written after that. */
-  async function ended(workspace: string): Promise<void> {
-    under.get(workspace)?.ends.abort()
-    tellGit({ workspace, stands: true, ends: true })
-    // Without locks nothing is synced.
-    if (!locks) return
+  /** Ends a sync under way, in whichever tab, and does this once it is over: nothing of it is written after that, and none begins before this is done. */
+  function ended<T>(workspace: string, then: () => Promise<T>): Promise<T> {
     // Its last transaction may still be on its way as its worker is gone: this one comes after it.
-    await alone(workspace, () => using(({ workspaces }) => within(workspaces, 'readwrite', [WORKSPACES, LOG], async () => {})))
+    const over = async () => {
+      await using(({ workspaces }) => within(workspaces, 'readwrite', [WORKSPACES, LOG], async () => {}))
+      return then()
+    }
+    under.get(workspace)?.ends.abort()
+    // Without locks nothing is synced. The lock is asked for first: a sync that begins from here on waits for this.
+    const done = locks ? alone(workspace, over) : over()
+    tellGit({ workspace, stands: true, ends: true })
+    return done
   }
 
   /** Keeps why a sync did not come through; in the page alone where the browser keeps nothing any more. */
@@ -255,7 +263,7 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
     try {
       await using((both) => prepare(both, workspace, place, token, now()))
       // One that began with what was there before.
-      if (row) await ended(workspace)
+      if (row) await ended(workspace, async () => {})
     } catch (failure) {
       if (failure instanceof Connected) return says(409, 'This workspace is connected already. Disconnect it first.')
       if (failure instanceof NoToken) return wrongField(new FieldError('token', `Give a token for ${host}.`))
@@ -312,12 +320,33 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
       return copy ? dataOf(copy.text, NO_COPY) : NO_COPY
     })
 
-  async function drop(workspace: string): Promise<Answer> {
-    // At once, not only when the sync under way is over: that writes nothing of git from here on.
-    const there = await using((kept) => disconnect(kept, workspace))
-    unkept.delete(workspace)
-    await ended(workspace)
-    return there ? { status: 204, data: undefined } : NOT_IN_GIT
+  /**
+   * `seen`: the notices that whoever disconnects had before them; none where the page does not say. The sync is ended
+   * first: what it left out is known only then, and is told before anything goes.
+   */
+  async function drop(workspace: string, body: unknown): Promise<Answer> {
+    const { seen } = (body ?? {}) as { seen?: unknown }
+    let late: ReturnType<typeof setTimeout> | undefined
+    let gaveUp = false
+    const asleep = new Promise<Answer>((resolve) => (late = setTimeout(() => ((gaveUp = true), resolve(ASLEEP)), ENDS_WITHIN)))
+    const dropped = ended(workspace, async (): Promise<Answer> => {
+      if (gaveUp) return ASLEEP
+      clearTimeout(late)
+      return using(async (kept) => {
+        const brought = await settle(kept, workspace)
+        if (brought !== undefined) tellGit({ workspace, brought })
+        const went = await disconnect(kept, workspace, Array.isArray(seen) ? seen : [])
+        if (went === 'unseen') return UNSEEN
+        unkept.delete(workspace)
+        return went === 'done' ? { status: 204, data: undefined } : NOT_IN_GIT
+      })
+    })
+    try {
+      return await Promise.race([dropped, asleep])
+    } finally {
+      clearTimeout(late)
+      tellGit({ workspace, stands: true })
+    }
   }
 
   async function answer(method: string, workspace: string, rest: string[], body?: unknown): Promise<Answer> {
@@ -327,7 +356,7 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
       if (asked === 'PUT') return await put(workspace, body)
       if (asked === 'GET') return await stands(workspace)
       if (!(await there(workspace))) return NOT_THERE
-      if (asked === 'DELETE') return await drop(workspace)
+      if (asked === 'DELETE') return await drop(workspace, body)
       if (asked === 'POST sync') return await syncNow(workspace)
       if (asked === 'POST file') return await fileNow(workspace)
       if (asked === 'GET notices') return await notices(workspace)
@@ -343,7 +372,7 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
   /** Tokens that were given and never connected with go after a while, too. */
   async function tidy(): Promise<void> {
     await using(async (kept) => {
-      for (const { row } of await sweep(kept)) if (row.syncedAt === undefined && now() - row.asked > TOKEN_LIFE) await disconnect(kept, row.workspace)
+      for (const { row } of await sweep(kept)) if (row.syncedAt === undefined && now() - row.asked > TOKEN_LIFE) await forget(kept.git, row.workspace)
     })
     const all = await reading([GIT_NOTICES], async (transaction) => (await got(transaction.objectStore(GIT_NOTICES).getAll())) as NoticeRow[])
     for (const { workspace, waits } of all) {

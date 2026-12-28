@@ -21,6 +21,8 @@ export interface Kept {
   starred?: boolean
   /** The notice (its `id`) that came with what a sync wrote into the log last. */
   brought?: string
+  /** The one that was dropped last as its log was not written: that is not written any more. */
+  dropped?: string
 }
 
 /** An entry of a log. */
@@ -170,12 +172,18 @@ export const anyInGit = async (storage: IDBFactory): Promise<boolean> => ((await
 /** Everything of one workspace in a store whose keys begin with it, after the one numbered `after`. */
 export const rowsAfter = (workspace: string, after: number) => IDBKeyRange.bound([workspace, after], [workspace, Infinity], true)
 
-/** Takes away all that is kept of a workspace's repository: the token, the notices and their copies too. */
-export async function forget(database: IDBDatabase, workspace: string): Promise<void> {
-  const transaction = database.transaction([GIT, GIT_TOKENS, GIT_FILES, GIT_NOTICES, GIT_COPIES], 'readwrite')
-  const over = ended(transaction)
+/** The stores of git's database. */
+export const ALL_OF_GIT = [GIT, GIT_TOKENS, GIT_FILES, GIT_NOTICES, GIT_COPIES]
+
+/** Takes away all that is kept of a workspace's repository, with a transaction of all its stores: the token, the notices and their copies too. */
+export function forgetIn(transaction: IDBTransaction, workspace: string): void {
   for (const name of [GIT, GIT_TOKENS, GIT_FILES]) transaction.objectStore(name).delete(workspace)
   for (const name of [GIT_NOTICES, GIT_COPIES]) transaction.objectStore(name).delete(rowsAfter(workspace, -1))
+}
+export async function forget(database: IDBDatabase, workspace: string): Promise<void> {
+  const transaction = database.transaction(ALL_OF_GIT, 'readwrite')
+  const over = ended(transaction)
+  forgetIn(transaction, workspace)
   await over
 }
 

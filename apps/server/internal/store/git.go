@@ -22,6 +22,8 @@ var (
 	// ErrGitLeaseLost: the sync took too long and another server may have taken it up, or the
 	// workspace was disconnected meanwhile. Nothing was written.
 	ErrGitLeaseLost = errors.New("the sync is not this one's any more")
+	// ErrGitUnseen: a sync left something out that whoever disconnects was not shown. Nothing was taken away.
+	ErrGitUnseen = errors.New("there is a notice that was not seen")
 )
 
 // The longest that the database takes: of a place in bytes, of words in characters of up to 4 bytes.
@@ -133,13 +135,26 @@ func (s *Store) AcceptGitHostKey(ctx context.Context, workspaceID, seen string) 
 }
 
 // DisconnectGit takes away all that is kept of a workspace's repository: its key, the last sync's
-// file, the notices. A sync that is under way ends with ErrGitLeaseLost.
-func (s *Store) DisconnectGit(ctx context.Context, workspaceID string) error {
-	changed, err := s.pool.Exec(ctx, "DELETE FROM workspace_git WHERE workspace_id = $1", workspaceID)
-	if err == nil && changed.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return err
+// file, the notices. A sync that is under way ends with ErrGitLeaseLost. seen are the ids of the
+// notices that are known to whoever asks: with another one there it is ErrGitUnseen, as what a sync
+// left out is told nowhere else.
+func (s *Store) DisconnectGit(ctx context.Context, workspaceID string, seen []string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// A sync has this row while it writes the log and the notice (BringFromGit): what it wrote is seen below.
+		var id string
+		if err := tx.QueryRow(ctx, "SELECT workspace_id::text FROM workspace_git WHERE workspace_id = $1 FOR UPDATE", workspaceID).Scan(&id); err != nil {
+			return notFound(err)
+		}
+		var unseen bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM workspace_git_left WHERE workspace_id = $1 AND id::text <> ALL (coalesce($2, '{}'::text[])))", workspaceID, seen).Scan(&unseen); err != nil {
+			return err
+		}
+		if unseen {
+			return ErrGitUnseen
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM workspace_git WHERE workspace_id = $1", workspaceID)
+		return err
+	})
 }
 
 // GitNotice is what a sync left out or wrote over, in words.

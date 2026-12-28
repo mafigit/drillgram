@@ -140,7 +140,7 @@ What the dialog asks for (`apps/server/internal/api/git.go`), under `/api/worksp
 | `PUT` repository, branch, file | "Next": the key to let in and the host's fingerprint. What is wrong with a field is 400 with `field`. |
 | `POST …/sync` | "Connect" and "Sync now". **A sync that failed is no failed request**: 200, with `git.error`. The answer waits 25 s; after that `syncing` says that it goes on. |
 | `POST …/host-key` `accept` | The fingerprint the owner saw. The host shows another one by now: 409. |
-| `DELETE` | "Disconnect": the key, the notices and their files go, the file in the repository stays. |
+| `DELETE` `seen` | "Disconnect": the key, the notices and their files go, the file in the repository stays. `seen` are the ids of the notices the page shows. **With another one there it is 409 and nothing goes**: a sync of another person's, or one that nobody pressed, left something out meanwhile, and that is told nowhere else. No `seen` is none. |
 | `POST …/file` | The file as it is in the repository now, where it is another workspace's: to open as one of its own. |
 | `GET …/notices`, `GET …/notices/:notice/file` | The last notices, and the other side's file of one. |
 
@@ -212,7 +212,8 @@ call, 2026-12-28). A page cannot open a socket, and the two hosts let a page of 
 - **No transaction has both databases**, so what one says is judged by the other:
   - *What was left out* (`bring`): the notice and its copy are kept first, as `waits`; then the log, and in its transaction
     the notice's id on the workspace's row (`brought`). A notice that waits counts if its workspace names it
-    (`noticesOf`), from that moment; the next sync and the next page finish it or drop it (`settle`). Nothing else has to
+    (`noticesOf`), from that moment; the next sync and the next page finish it or drop it (`settle`). One that is dropped is
+    named on the workspace's row first (`dropped`), and its log is not written after that: a worker that was ended may have a moment left. Nothing else has to
     be undone, as git's row is only written once a sync came through.
   - *What is to go out*: a change is told to git's part, which notes when (`waits`). Where nobody noted it, as an older app
     made it or the page was closed, the log's head or the name differs from what was synced, and it is noted then (`note`).
@@ -220,8 +221,12 @@ call, 2026-12-28). A page cannot open a socket, and the two hosts let a page of 
     next look (`sweep`): the start of a page, of each sync, and every five minutes.
   - The notice, then the log, then what says "synced" are on the disk in this order (`strict`), so that a power cut leaves no
     log behind what is noted as synced: it would pass for one that was started over.
-- **"Disconnect" takes all of it away at once, ends a sync under way in whichever tab, and is answered when that is over**
-  (`ended`, by the workspace's lock). A workspace that is deleted needs no lock: without its row no step writes anything.
+- **"Disconnect" ends a sync under way first, in whichever tab, and does the rest once it has the workspace's lock** (`ended`,
+  `drop`): it finishes a notice that waits (`settle`), then looks whether there is one that is not in `seen`, and takes
+  all away in the same transaction, or nothing (409, as on the server). Taking git's rows away before the sync was over lost changes: `bring` had
+  kept the notice and still wrote the log. A tab that hears nothing, as a phone put it to sleep, is waited for 10 s; then it is 503,
+  nothing is taken away, and the words say to look at that tab or close it. A workspace that is deleted needs no lock: its log
+  goes too, and without its row no step writes anything.
 - A folder (J71) is kept in git by git: there `GET` says `{"available": false}`, and nothing is synced.
 
 What differs from the server's requests above:

@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 import { ApiError, api } from '../lib/api'
-import { leavesOwnOut, loadNotices } from './useBroughtNotices'
+import { leavesOwnOut, loadNotices, useBroughtNotices } from './useBroughtNotices'
 
 // How the open workspace stands with its git repository (J199), and what its owner asks for: the server says it
 // (apps/server/internal/api/git.go), or without one the browser in its place, in the same words.
@@ -36,6 +36,7 @@ export type GitSync = ReturnType<typeof useGitSync>
 /** `came`: a sync came to its end, so that the log may have something new. */
 export function useGitSync(workspace: string, came: () => void) {
   const path = `/workspaces/${workspace}/git`
+  const { notices } = useBroughtNotices()
   const answer = shallowRef<GitAnswer>()
   const git = computed(() => (answer.value?.available ? answer.value.git : null))
   let asked = 0
@@ -73,8 +74,17 @@ export function useGitSync(workspace: string, came: () => void) {
     prepare: (sent: GitPlace & { token?: string }) => ask(api.put<GitAnswer>(path, sent)),
     sync: () => ask(api.post<GitAnswer>(`${path}/sync`), true),
     acceptHostKey: (accept: string) => ask(api.post<GitAnswer>(`${path}/host-key`, { accept }), true),
+    /** With the notices that are shown: where a sync left out more since, it is refused, and that is shown. */
     async disconnect() {
-      await api.delete(path)
+      try {
+        await api.delete(path, { seen: notices.value.map(({ id }) => id) })
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 409) {
+          came()
+          await loadNotices(workspace)
+        }
+        throw failure
+      }
       await ask(api.get<GitAnswer>(path))
       void loadNotices(workspace)
     },

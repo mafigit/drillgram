@@ -1506,8 +1506,13 @@ Project started 2026-11-03.
   IndexedDB, behind the same API the server answers (`lib/browserServer.ts`), so the editor,
   several workspaces, the history and the two-tabs rule of J60 work as with a server. Not
   there: users, the same diagrams on a second device by themselves (a workspace goes there as
-  a file, J64). `mise run cloudflare` puts the build on
+  a file, J64, or is kept on GitHub or GitLab, below). `mise run cloudflare` puts the build on
   Cloudflare (Workers static assets, the free plan; `operations.md`, "Without a server").
+- Kept on GitHub or GitLab without a server (J200; the owner's call, 2026-12-28: straight from the browser, no relay): a
+  workspace and one file of a repository are kept the same through the hosts' REST APIs, with a token that stays in the
+  browser. Changes go out half a minute after the last one, what others commit comes in every five minutes and shows in
+  the open workspace, and what does not fit is told once, with the workspace as it was. The app has no form for it yet:
+  what the form will ask is answered ([git](../docs/agents/git.md), "Without a server").
 - A tour on the first visit (J63, 2026-11-26; five steps since #92, 2026-12-12): on a workspace
   nothing was ever done in, in a browser the tour was never shown to, a card welcomes and offers a
   tour (a new user lands on Home first, J132, and meets it in the workspace they open from there);

@@ -8,7 +8,7 @@ import { SMALL_FUNCTIONS, functionsOf, moduleOf, pathsIn } from './builds'
 /**
  * In kB. It was 541 and 1,647 on 2026-12-23 (584 and 1,794 that morning, 628 and 2,078 the day before): the room is for what the
  * log comes to need. `whole` may not pass 2 MiB (2,097), the most the offline copy takes of a file.
- * What made it large without need, and what is left: docs/agents/core.md, Three builds.
+ * What made it large without need, and what is left: docs/agents/core.md, Four builds.
  */
 const BUDGET = { gzip: 600, whole: 1800 }
 

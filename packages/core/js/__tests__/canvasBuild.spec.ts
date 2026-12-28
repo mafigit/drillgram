@@ -20,7 +20,7 @@ const CANVAS_FUNCTIONS = [
 
 /**
  * In kB, a little above what it was on 2026-12-23 (1,410 and 4,361). It is not in the offline copy, and no page waits
- * for it: what is in it, and what it would take to make it smaller, is in docs/agents/core.md, Three builds.
+ * for it: what is in it, and what it would take to make it smaller, is in docs/agents/core.md, Four builds.
  */
 const BUDGET = { gzip: 1450, whole: 4500 }
 

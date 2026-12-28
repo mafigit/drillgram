@@ -4,7 +4,7 @@
 file with the commit it is of, writes it as one commit and pushes that. For a workspace kept in a
 repository: natively for the Apple apps, as a WebAssembly module for the browser and for the server (Go,
 through wazero, with the core's rule in a module of its own: "The server's module" below). The server's
-`internal/gitsync` calls it, its API that, and the web app the API ("The dialog and the notices" below).
+`internal/gitsync` calls it, its API that, and the web app the API ("The dialog and the notices" below). The app without a server uses none of it: "Without a server" below.
 
 ## What it does
 
@@ -172,7 +172,81 @@ over `composables/useBroughtNotices.ts`.
   name can have, shown with an icon that no name has.
 - No tool of an agent's does any of this: the repository gets what everybody wrote, which an owner decides.
 
+## Without a server
+
+The app that runs in the browser alone (`build:browser`) keeps a workspace on GitHub or GitLab through their
+REST APIs, straight from the browser: `apps/web/src/lib/git`. No git client, no relay, no SSH there (the owner's
+call, 2026-12-28). A page cannot open a socket, and the two hosts let a page of another site ask their API.
+
+| File | What |
+| --- | --- |
+| `address.ts` | `https://github.com/owner/repo` is GitHub; any other https host is taken for a GitLab at that address, groups in groups. Nothing but https, no name or password in it. Branch and file as above. |
+| `hosts.ts` | One file of one branch on each: `tip`, `read`, `write`, `check`. |
+| `failure.ts` | Why something did not go, and the words for it: the server's where it is the same. |
+| `kept.ts` | What the browser keeps, each step of a sync that writes there in one transaction. The stores are in `lib/browserDatabase.ts`. |
+| `sync.ts`, `work.ts` | One sync, and what else the worker does (`workers/gitSync.worker.ts`). |
+| `page.ts`, `gitStart.ts` | What is asked under `/git`, and when each workspace is synced. |
+
+- **On a device the file goes first** (`first` of the rule), the log second: what is left out is the reader's own, the
+  notice says so (`own`), and the copy kept with it is **their workspace as it was**, not the file, which has nothing
+  that is missing. The log then begins with what came. A log that is written anew starts with a `cleared` that only
+  tells the open tabs so (`anew`): it is in no file.
+- **The log is written before the file.** Closed in between, the next sync finds a file that lacks something and
+  writes it. The rule tells nothing twice, so the notice is kept in the transaction that writes the log, and once.
+- **A write names what it follows** and is refused when that moved on; then the sync begins again, five times. A
+  host says why it refused in words alone, so after any refusal the file is looked at once more.
+- **A sync is a worker's**, with a build of the core that has the rule alone (`drillgram_together.wasm`,
+  [core.md](core.md#four-builds)). One worker does one thing and is ended. One tab does it, whoever holds the
+  workspace's lock (Web Locks); the others hear of it (`BroadcastChannel`). A browser without locks syncs nothing.
+- **When**: 30 s after the last change and 5 min after the first at the latest; every 5 min while the page is
+  visible; when it becomes visible, unless it was synced within 30 s; when the browser is online again. After a
+  failure in 1 min, then twice as long each time up to an hour. Not before a host allows it, "Sync now" neither. A
+  token that is refused is not tried again before a person does something.
+- **The token is in the store `gitTokens`** and goes to the host it was given for, in a header, and nowhere else. No
+  redirect is followed. No answer has it (`hasToken`), what a host says is searched for it, and another host needs
+  another one. `page.spec.ts` and J200 look for it everywhere else.
+- **The database gets its stores for git (version 2) when somebody first connects**, not with an update: a tab with
+  an older app could not open it any more.
+- A folder (J71) is kept in git by git: there `GET` says `{"available": false}`, and nothing is synced.
+
+What differs from the server's requests above:
+
+| Request | Here |
+| --- | --- |
+| `GET` | `"with": "token"` beside `available`. `git` has `hasToken`, no `publicKey` and no host key. |
+| `PUT` repository, branch, file, `token` | Asks the host whether both are there and the token may write; what is wrong is 400 with `field`, which may be `token`. Without a token the one there stays. While connected the same place with a new token is taken; another place is 409. |
+| `POST …/host-key` | Not there. |
+| `GET …/notices/:notice/file` | This workspace as it was. |
+
+More `error.code`s than the server's: `offline`, `later`, `mayNotRead`, `mayNotWrite`, `moved`, `full`, `noLocks`, `notLoaded`,
+`updated`. `notLetIn`, `mayNotRead` and `mayNotWrite` want another token.
+
+### What each host is asked
+
+Read on 2026-12-28. What a page does not say and was seen by asking is marked "seen".
+
+| | GitHub, `api.github.com`, version `2026-03-10` | GitLab, `/api/v4` |
+| --- | --- | --- |
+| Where the branch is | [`GET /git/ref/heads/…`](https://docs.github.com/en/rest/git/refs) with `If-None-Match`: a 304 [costs nothing](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api). 409: the repository is empty | [`GET /repository/branches/…`](https://docs.gitlab.com/api/branches/) |
+| Read | [`GET /contents/…`](https://docs.github.com/en/rest/repos/contents) at the commit; above 1 MB it has no content, which comes as a [blob](https://docs.github.com/en/rest/git/blobs) (100 MB at most) | [`GET /repository/files/…`](https://docs.gitlab.com/api/repository_files/) at the commit; above 10 MB five times a minute at most |
+| Write | `PUT /contents/…` with the `sha` it follows; moved on: 409, or 422 without a `sha` | [`POST /repository/commits`](https://docs.gitlab.com/api/commits/), one action, with `last_commit_id`; moved on: 400 |
+| May the token write | GitHub does not say. `permissions.push` is the person's. An empty [blob](https://docs.github.com/en/rest/git/blobs) is made, which needs ["Contents: write"](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens) and is in no commit | `can_push` of the branch is the person's; the token's `scopes` come from [`/personal_access_tokens/self`](https://docs.gitlab.com/api/personal_access_tokens/). It needs `api`: [`write_repository` is not for the API](https://docs.gitlab.com/security/tokens/access_token_scopes/) |
+| Limits | [5,000 an hour; 80 writes a minute and 500 an hour](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api): 403 or 429 with `Retry-After` or `X-RateLimit-Reset`, else a minute | [429](https://docs.gitlab.com/user/gitlab_com/rate_limits/) with `Retry-After`, which a page of another site cannot read (seen): then a minute, and longer each time |
+| Not there, or not to be seen | [404 for both](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api) | 404 for both |
+| A repository that moved | A redirect, not followed: `moved` | [A redirect](https://docs.gitlab.com/api/rest/), not followed |
+| Pages of other sites | [Allowed from any](https://docs.github.com/en/rest/using-the-rest-api/using-cors-and-jsonp-to-make-cross-origin-requests) | Allowed with `PRIVATE-TOKEN` on gitlab.com (seen); one of one's own may be set up otherwise |
+
+- **A file of 32 MB is what both take by their documents**, a third more in base64. GitHub gives up on a request [after
+  10 s](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api) and names no size for this call; nobody has tried 32 MB there yet.
+- **Who is shown.** The author is `Drillgram <drillgram@noreply.invalid>` on both. GitHub takes a committer too, the
+  same. GitLab takes none and does not say whom it names: expect the token's account. Both hosts know in their logs
+  whose token it was, whatever the commit says.
+
 ## Tests
+
+Without a server: the specs in `apps/web/src/lib/git/__tests__`, against `standIns.ts`, GitHub and GitLab in memory, which answer the
+calls above and refuse any other; a request can be refused, cut off, or done with its answer lost (`before`).
+`browsers.ts` is a browser with a workspace. J200 plays them against the built app (`e2e/support/gitHosts.ts`).
 
 `cargo test` in `packages/git`: `tests/sync.rs` and the `tests.rs` beside the sources, against a git
 server inside the test (`tests/support/mod.rs`): russh's server on a stream in memory, and behind it the machine's `git` on

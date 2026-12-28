@@ -297,6 +297,13 @@ with `index.html`.
   log goes on in it, and it moves what a hand has on the canvas. Until it is there, and where it does not come, a
   diagram is looked at, and a press that would move something says why it does not. It is in the offline copy
   (13.5 MB in all, 4.3 with gzip).
+- `assets/drillgram_together-<hash>.wasm` (1.7 MB, 563 kB with gzip) and `assets/gitSync.worker-<hash>.js` (21 kB, 8) are
+  fetched when a workspace that is kept on GitHub or GitLab is synced (J200), and `assets/gitStart-<hash>.js` (13 kB, 5) once
+  one is connected or about to be. The first two are not in the offline copy. The first load holds 1 kB of it (with gzip).
+- **A site with a Content-Security-Policy** has to let the page connect to `https://api.github.com` and to each GitLab
+  that is used (`connect-src`). Ours sends none. The host has to let pages of other sites ask its API: GitHub and gitlab.com do.
+- The token somebody gives for a repository is in their browser's database and goes to that host alone. Nothing of it
+  reaches this site or Cloudflare. Clearing the site's data deletes it; the host's settings end it.
 - What a first visit fetches, and when: `node apps/web/scripts/first-visit.mjs <folder of a build>…`.
 - A static host sees requests for files. The Cloudflare build also supports optional agent
   sharing, and shared sessions (J19): the browsers of a session meet at `/signal/<room>` of the

@@ -263,6 +263,9 @@ took its place.
 - `lib/browserServer.ts` is tested on `fake-indexeddb`, a browser's database in memory: two
   servers on one database are two tabs. What a full disk cuts off is tried there at every write a
   request makes (`roomFor` in its spec).
+- What a browser keeps goes from any release to any later one, too: `earlierStorage.spec.ts` in
+  `apps/web/src/lib/__tests__` opens each shape there has been, and fails on a shape the app writes that is not in
+  it. Add the new one there; the ones before stay.
 - A browser without room for the site (J62) is `littleRoom` in `e2e/support/storageRoom.ts`, called before
   the app opens. Chromium goes by the room it saw last for half a minute, so a smaller quota set
   later refuses nothing until the room is used up (probe 2026-12-27).

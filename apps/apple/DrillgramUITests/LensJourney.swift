@@ -129,6 +129,26 @@ import XCTest
     XCTAssertTrue(app.staticTexts["Logistics"].exists)
   }
 
+  /// "Rename" and "Delete" of a tag and of a group are each a finger's size, 44 points both ways,
+  /// and lie apart: a delete asks nothing.
+  func testRenameAndDeleteInThePanelAreAFingersSizeAndApart() throws {
+    try launchTagged()
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    app.buttons["Tags"].tap()
+    let pairs = [("Rename the tag Shop", "Delete the tag Shop"), ("Rename the tag group Team", "Delete the tag group Team")]
+    for (renaming, deleting) in pairs {
+      let (rename, delete) = (app.buttons[renaming], app.buttons[deleting])
+      XCTAssertTrue(rename.waitForExistence(timeout: Journey.patience))
+      for button in [rename, delete] {
+        XCTAssertGreaterThanOrEqual(button.frame.width, 44, "\(button.label): \(button.frame)")
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44, "\(button.label): \(button.frame)")
+      }
+      XCTAssertFalse(rename.frame.intersects(delete.frame), "\(rename.frame) \(delete.frame)")
+    }
+    keep("a finger's size")
+  }
+
   /// Every card left out: the view says so, and "Show all" there brings them back.
   func testAViewWhoseEveryCardIsHiddenSaysSo() throws {
     try launchTagged()

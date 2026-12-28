@@ -35,6 +35,36 @@ import XCTest
     XCTAssertTrue(entry("Container").waitForExistence(timeout: Journey.patience), "the key of the view inside Web Shop")
   }
 
+  /// J92: editing, an entry pressed asks what it means; the words stand under it, one change said
+  /// in the history's words and undone. Locked, an entry is no button.
+  func testAnEntrySaysWhatItMeansInTheWorkspacesWords() {
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    app.buttons["Key"].tap()
+    XCTAssertTrue(entry("Person").waitForExistence(timeout: Journey.patience))
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label == 'What Person means'")).firstMatch.exists, "locked: no button")
+    app.buttons["Done"].tap()
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    app.buttons["Key"].tap()
+    let person = app.buttons.matching(NSPredicate(format: "label == 'What Person means'")).firstMatch
+    XCTAssertTrue(person.waitForExistence(timeout: Journey.patience))
+    person.tap()
+    let asked = app.alerts["Meaning of Person"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience))
+    let field = asked.textFields.firstMatch
+    XCTAssertTrue(field.waitForKeys(), "the field takes the keys")
+    field.typeText("A reader of the shop")
+    asked.buttons["Keep"].tap()
+    XCTAssertTrue(app.staticTexts["A reader of the shop"].waitForExistence(timeout: Journey.patience), "under the entry")
+    XCTAssertEqual(app.staticTexts["change"].label, "Said \"Person\" means \"A reader of the shop\"")
+    keep("a meaning")
+    app.buttons["Done"].tap()
+    app.buttons.matching(identifier: "Undo").firstMatch.tap()
+    app.buttons["Key"].tap()
+    XCTAssertTrue(entry("Person").waitForExistence(timeout: Journey.patience))
+    XCTAssertFalse(app.staticTexts["A reader of the shop"].exists, "undone")
+  }
+
   func testTheKeyIsDrawnInTheDark() {
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     app.buttons["Key"].tap()

@@ -107,7 +107,7 @@ func (s *server) answerGit(c fiber.Ctx, workspaceID string, owner bool) error {
 	git, err := s.store.Git(c.Context(), workspaceID)
 	// Before it is connected it is only what an owner is about to do.
 	if errors.Is(err, store.ErrNotFound) || err == nil && !git.Connected && !owner {
-		return c.JSON(fiber.Map{"available": true, "git": nil})
+		return c.JSON(fiber.Map{"available": true, "with": "key", "git": nil})
 	}
 	if err != nil {
 		return err
@@ -120,7 +120,7 @@ func (s *server) answerGit(c fiber.Ctx, workspaceID string, owner bool) error {
 	if git.Error != "" {
 		view.Error = &gitError{Code: git.Error, Message: gitsync.Say(git.Error, git.ErrorWords, git.Address), Words: git.ErrorWords, SinceAgo: ago(git.FailingSince)}
 	}
-	return c.JSON(fiber.Map{"available": true, "git": view})
+	return c.JSON(fiber.Map{"available": true, "with": "key", "git": view})
 }
 
 // prepareGit is PUT /api/workspaces/:id/git, the dialog's "Next": where to, and the answer has the

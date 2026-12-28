@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue'
-import { readWorkspaceFile, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
+import { readWorkspaceData, readWorkspaceFile, workspaceFileName, writeWorkspaceFile } from '@drillgram/model'
 import type { LogEntry } from '@drillgram/model'
 import { ApiError, api } from '../lib/api'
 import type { WorkspaceInfo } from '../lib/api'
@@ -161,8 +161,11 @@ function freeName(wanted: string): string {
  * so it opens as it was left and with its history. Throws `WorkspaceFileError` for a file
  * that is no workspace; nothing is made then, nor when the server does not take all of it.
  */
-async function fromFile(text: string): Promise<WorkspaceInfo> {
-  const file = readWorkspaceFile(text)
+const fromFile = async (text: string): Promise<WorkspaceInfo> => fromWorkspace(readWorkspaceFile(text))
+/** The same from what a file holds, read as JSON already: the copy of a git file (J199). */
+const fromData = async (data: unknown): Promise<WorkspaceInfo> => fromWorkspace(readWorkspaceData(data))
+
+async function fromWorkspace(file: ReturnType<typeof readWorkspaceFile>): Promise<WorkspaceInfo> {
   // Entries of a log are told apart by their ids: in a log of their own they get their own.
   return withLog(freeName(file.name), file.entries.map((entry) => ({ ...entry, id: crypto.randomUUID() })))
 }
@@ -237,5 +240,5 @@ function first(): WorkspaceInfo | undefined {
 }
 
 export function useWorkspaces() {
-  return { workspaces, starring, load, create, move, rename, remove, removeSoon, opened, star, first, fileOf, fromFile, duplicate }
+  return { workspaces, starring, load, create, move, rename, remove, removeSoon, opened, star, first, fileOf, fromFile, fromData, duplicate }
 }

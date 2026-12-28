@@ -69,6 +69,11 @@ export function readWorkspaceFile(text: string): { name: string; entries: LogEnt
   } catch {
     throw new WorkspaceFileError('This file is not a workspace of Drillgram: it cannot be read.')
   }
+  return readWorkspaceData(file)
+}
+
+/** The same of a file that was read as JSON already. */
+export function readWorkspaceData(file: unknown): { name: string; entries: LogEntry[] } {
   if (!isObject(file) || file.format !== WORKSPACE_FILE || !Array.isArray(file.entries)) {
     throw new WorkspaceFileError('This file is not a workspace of Drillgram.')
   }

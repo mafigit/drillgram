@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChevronRightIcon, DownloadIcon, EraserIcon, FolderOpenIcon, LoaderCircleIcon, UploadIcon, UsersIcon } from '@lucide/vue'
+import { ChevronRightIcon, DownloadIcon, EraserIcon, FolderOpenIcon, GitBranchIcon, LoaderCircleIcon, UploadIcon, UsersIcon } from '@lucide/vue'
 import {
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -19,8 +19,8 @@ import type { MenuEntry } from '../lib/menuEntry'
 import { otherFormats } from '../lib/formatsArriving'
 
 // The File menu: what goes in and out of the workspace, in one place of the top bar. Import and
-// Export each a list of their formats, Share, and apart at the end Clear. The parts that do them
-// keep their dialogs (ImportMenu, ExportMenu, ShareMenu, ClearWorkspace): a menu's entries are
+// Export each a list of their formats, Share, Sync with git, and apart at the end Clear. The parts that do them
+// keep their dialogs (ImportMenu, ExportMenu, ShareMenu, SyncGitDialog, ClearWorkspace): a menu's entries are
 // gone once it closes, their dialogs stay open.
 const props = defineProps<{
   /** None: no Import (the viewer, J80). */
@@ -32,6 +32,8 @@ const props = defineProps<{
   exporting?: boolean
   /** Working together (J19), where the app has it. `members`: with a server, "Share" is the workspace's members (J134). */
   share?: { on: boolean; open: () => void; members?: boolean }
+  /** Kept in a git repository as well (J199); none where the server, or the browser in its place, keeps none. */
+  git?: { hint?: string; open: () => void }
   /** Start over; none for a guest. */
   clear?: { disabled: boolean; ask: () => void }
 }>()
@@ -130,6 +132,11 @@ const LIST = 'bg-popover text-popover-foreground ring-foreground/10 z-50 rounded
           <UsersIcon class="text-muted-foreground size-4" aria-hidden="true" />
           <span class="font-medium">Share</span>
           <span class="text-muted-foreground ml-auto text-xs">{{ share.members ? 'Who may open it' : share.on ? 'On: the link, stop' : 'Work on it together' }}</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem v-if="git" :class="ITEM" @select="choose({ dialog: true, select: git.open })">
+          <GitBranchIcon class="text-muted-foreground size-4" aria-hidden="true" />
+          <span class="font-medium">Sync with git…</span>
+          <span v-if="git.hint" class="text-muted-foreground ml-auto text-xs">{{ git.hint }}</span>
         </DropdownMenuItem>
         <template v-if="clear">
           <DropdownMenuSeparator class="bg-border -mx-1 my-1 h-px" />

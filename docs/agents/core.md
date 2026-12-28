@@ -1165,8 +1165,8 @@ refused. A fault mended in the reference is mended here in the same change.
 `src/together/` brings two logs of one workspace together that went apart, a server's and a git file's
 or a device's: `bringTogether` of the model (`diagram/bringTogether.ts`) in Rust, a file for each of the
 reference's (`facts.rs`, `ids.rs`, `places.rs`, `effect.rs`). Through the boundary as `bring_together` (`{first, second,
-synced?}`), in js/index.ts `core.bringTogether(first, second, synced)`; in the full build alone, for nothing
-in the web app asks it yet. What the caller hands in, what it does with the answer and why it never
+synced?}`), in js/index.ts `core.bringTogether(first, second, synced)`; in the full build alone, for the
+server asks it (`packages/sync`) and nothing in the web app does. What the caller hands in, what it does with the answer and why it never
 loops is said at the reference's function. The first side's log stays as it is, and each entry of the
 second's goes after it if it does the same there as on its own side. One that does not is left out, with what
 needs it, and is told with its reason, its thing and both values, as data. Two workspaces they stay only where
@@ -1184,8 +1184,7 @@ an entry says under its old id. Else they stay two, as its change would be gone 
   two devices that push in the other order can come to another log, on which both then agree.
 - **The notice** (`src/together/notice.rs`, `brought_notice`, `core.broughtNotice`; `broughtNotice` of the
   model) says it in words: what was left out and why, the button that opens the copy of the other side, what was
-  written over, folded away. No screen shows it yet: that comes with the form that connects a workspace to a
-  repository.
+  written over, folded away. The web app shows it (`BroughtNotice.vue`, [git.md](git.md)); the server makes it.
 - **To take an entry back** `Joint` keeps the side as it was some entries ago and plays on from there. A copy of it
   for each entry would be the whole log each time.
 

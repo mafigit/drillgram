@@ -4,7 +4,7 @@
 file with the commit it is of, writes it as one commit and pushes that. For a workspace kept in a
 repository: natively for the Apple apps, as a WebAssembly module for the browser and for the server (Go,
 through wazero, with the core's rule in a module of its own: "The server's module" below). The server's
-`internal/gitsync` calls it, and its API that; the web app has no form for it yet.
+`internal/gitsync` calls it, its API that, and the web app the API ("The dialog and the notices" below).
 
 ## What it does
 
@@ -136,7 +136,7 @@ What the dialog asks for (`apps/server/internal/api/git.go`), under `/api/worksp
 
 | Request | What |
 | --- | --- |
-| `GET` | `{"available": false}` where there is nothing to know, else `git`: how it stands, or null. Neither files nor notices are read for it. |
+| `GET` | `{"available": false}` where there is nothing to know, else `"with": "key"` and `git`: how it stands, or null. Neither files nor notices are read for it. |
 | `PUT` repository, branch, file | "Next": the key to let in and the host's fingerprint. What is wrong with a field is 400 with `field`. |
 | `POST …/sync` | "Connect" and "Sync now". **A sync that failed is no failed request**: 200, with `git.error`. The answer waits 25 s; after that `syncing` says that it goes on. |
 | `POST …/host-key` `accept` | The fingerprint the owner saw. The host shows another one by now: 409. |
@@ -148,6 +148,26 @@ What the dialog asks for (`apps/server/internal/api/git.go`), under `/api/worksp
   repository's address is private. A guest is answered as on a server without the setting. What an owner has not
   connected yet no other member sees.
 - **A file that another workspace of the server is kept in is refused without a word of which or whose**, as `git.error` with the code `taken`.
+
+## The dialog and the notices
+
+`SyncGitDialog.vue`, opened from the File menu, over `composables/useGitSync.ts`; the cards are `BroughtNotices.vue`
+over `composables/useBroughtNotices.ts`.
+
+- **It asks `with` once, for its first form, and nothing else asks where it runs.** `key` is the server: the place, then
+  the key to let in and the host's fingerprint. `token` is an app without a server, where the browser answers in the
+  server's place (`lib/browserServer.ts`): one step, whose `PUT` has the place and a `token`, and whose `git` has
+  `hasToken` in place of `publicKey` and `hostKey`. A new token while it is connected is the same `PUT` with the same
+  place. The token is emptied from the page as it is sent. Whatever answers there has the same requests, codes and
+  words as above, and entries of the log that came from git have `git: true`; after a sync that nobody pressed it calls `loadNotices`.
+- **The dialog says its own errors**, as it lies over the cards; a press whose dialog was closed meanwhile is answered on
+  a card. An answer with `syncing` is followed until the sync ends, and the button is busy as long.
+- **What the other side wrote is text, in a frame that says so**: the host's words, the names in a notice.
+- **A notice is closed for this browser alone** (its id in `localStorage`); the dialog lists the last ones still. Three
+  cards at most stand at once. Its copy comes from the database: the git host is not asked for it.
+- **"By git repository" in the history** is the server's word, `FROM_GIT` in `lib/workspaceLog.ts`: a sign no account's
+  name can have, shown with an icon that no name has.
+- No tool of an agent's does any of this: the repository gets what everybody wrote, which an owner decides.
 
 ## Tests
 
@@ -167,8 +187,6 @@ interpreter (`wasmi`). The check does that while its image is built (`apps/web/e
 - This is for the client by itself; the server's module has its texts. Its crates' licences are in the gate
   (`DRILLGRAM_GIT_CRATES`), but the texts are in no notices yet: add it to `NOTICES` in `deploy/licences/src/crates-files.ts` ([licences.md](licences.md)). `ring` has its own in
   three files.
-- **The form that connects a workspace to a repository says before "Connect" that the repository gets the
-  comments with their authors' names.** The file of a log leaves out who made an entry, but the author of a
-  comment is part of what the comment says ([core.md](core.md), Two logs that went apart).
-- That form is also where what was left out is shown: the notice and the copy of the other side to open are
-  there as data and words, without a screen ([core.md](core.md), there too).
+- **What connects a workspace to a repository says before "Connect" that the repository gets the
+  comments with their authors' names**, as the web app's dialog does. The file of a log leaves out who made an entry,
+  but the author of a comment is part of what the comment says ([core.md](core.md), Two logs that went apart).

@@ -19,6 +19,7 @@ import type { TryOut } from '../lib/tried'
 import { Unsent } from '../lib/unsent'
 import { vouched } from '../lib/workspaceLog'
 import type { LogDeps, LogServer, OpenLog, Problem, SentEntry } from '../lib/workspaceLog'
+import { loadNotices } from './useBroughtNotices'
 import { useWorkspaces } from './useWorkspaces'
 import { useSession } from './useSession'
 
@@ -149,7 +150,11 @@ async function openLiveStore(workspaceId: string, onProblem: OnProblem, onRole: 
     role: info.role,
     onEntered: () => void opened.log.pull(),
     onEntries: (after, entries) => opened.log.tentative(after, entries),
-    onKept: (head, entries) => opened.log.received(head, entries.map(vouched)),
+    onKept: (head, entries) => {
+      opened.log.received(head, entries.map(vouched))
+      // What did not fit left a word in the log, and a notice (J199).
+      if (entries.some((kept) => kept.git)) void loadNotices(workspaceId)
+    },
     onRole,
   })
   return { ...storeOf(opened, live), role: info.role, space: info.space ?? null }

@@ -240,6 +240,49 @@ describe('with a key', () => {
     expect(pulled).toBe(1)
   })
 
+  it('says in the dialog alone how such a sync ended, and takes what came in though there is no new commit', async () => {
+    vi.useFakeTimers()
+    await opened(said(state({ ...KEY, ...CONNECTED }), 'key'))
+    server.answers[`POST ${PATH}/sync`] = () => said(state({ ...KEY, ...CONNECTED, syncing: true }), 'key')
+    server.answers[`GET ${PATH}`] = () => said(state({ ...KEY, ...CONNECTED, error: failed('refused', 'It was not taken.') }), 'key')
+    await click('Sync now')
+    pulled = 0
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(alerts()).toEqual(['It was not taken.'])
+    expect(cards()).toEqual([])
+    expect(pulled).toBe(1)
+  })
+
+  it('keeps what was typed while it was looked how it stands, and what a press said since', async () => {
+    await started(said(null, 'key'))
+    let goOn = () => {}
+    const gate = new Promise<void>((resolve) => (goOn = resolve))
+    server.answers[`GET ${PATH}`] = async () => (await gate, said(null, 'key'))
+    entry()!.open()
+    await flushPromises()
+    await type('Repository', 'git@git.example.org:mine.git')
+    server.answers[`PUT ${PATH}`] = () => said(state({ ...KEY, repository: 'git@git.example.org:mine.git' }), 'key')
+    await submit()
+    goOn()
+    await flushPromises()
+    expect(text()).toContain('SHA256:one')
+    await click('Back')
+    expect(field('Repository')!.value).toBe('git@git.example.org:mine.git')
+  })
+
+  it('leaves what is being typed alone, where the look ends before the press', async () => {
+    await started(said(null, 'key'))
+    let goOn = () => {}
+    const gate = new Promise<void>((resolve) => (goOn = resolve))
+    server.answers[`GET ${PATH}`] = async () => (await gate, said(state({ ...KEY, repository: 'git@git.example.org:theirs.git' }), 'key'))
+    entry()!.open()
+    await flushPromises()
+    await type('Repository', 'git@git.example.org:mine.git')
+    goOn()
+    await flushPromises()
+    expect(field('Repository')!.value).toBe('git@git.example.org:mine.git')
+  })
+
   it('says on a card how a sync ended where the dialog was closed meanwhile', async () => {
     vi.useFakeTimers()
     await opened(said(state({ ...KEY, ...CONNECTED }), 'key'))

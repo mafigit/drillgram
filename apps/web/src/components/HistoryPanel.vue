@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { GitBranchIcon } from '@lucide/vue'
 
 // The change log as a timeline: drag the slider, turn the wheel over it or click a change to see
 // the diagram as it was then, viewed, not changed, until "Back to now" or "Restore this version"
 // (J149). After an undo the changes after that point stay in the log until a new change comes, and
 // the panel says so while there are any.
 const props = defineProps<{
-  /** Every change, oldest first; `who`: with a server, the account that made it (#87). */
-  entries: { text: string; at: string; who?: string }[]
+  /** Every change, oldest first; `who`: with a server, the account that made it (#87); `git`: it came from the git file (J199). */
+  entries: { text: string; at: string; who?: string; git?: boolean }[]
   /** How many of them are applied. */
   cursor: number
   /** Viewing the past (J149): a change now is no change; the bar over the canvas says what to do. */
@@ -86,6 +87,10 @@ watch(
           <span class="min-w-0 flex-1 break-words">
             {{ entry.text }}
             <span v-if="entry.who" class="text-muted-foreground block text-xs"><span class="sr-only">by </span>{{ entry.who }}</span>
+            <!-- Not as an account of that name would stand there. -->
+            <span v-else-if="entry.git" class="text-muted-foreground flex items-center gap-1 text-xs">
+              <span class="sr-only">by </span><GitBranchIcon class="size-3" aria-hidden="true" />git repository
+            </span>
           </span>
           <time :datetime="entry.at" :title="date(entry.at)" class="text-muted-foreground shrink-0 text-xs">
             {{ time(entry.at) }}

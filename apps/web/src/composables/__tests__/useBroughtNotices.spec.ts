@@ -52,6 +52,20 @@ describe('the notices of what came from git (J199)', () => {
     leaveNext()
   })
 
+  it('are as they were read last, in whatever order the answers come', async () => {
+    const leave = followNotices('w1')
+    let goOn = () => {}
+    server.waits = new Promise((resolve) => (goOn = resolve))
+    const late = loadNotices('w1')
+    server.waits = undefined
+    server.notices.w1 = [notice('new'), notice('b')]
+    await loadNotices('w1')
+    goOn()
+    await late
+    expect(ids()).toEqual(['new', 'b'])
+    leave()
+  })
+
   it('stay closed once closed, for this browser, and are listed still', async () => {
     const leave = followNotices('w1')
     await loadNotices('w1')

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { RouterView } from 'vue-router'
 import AgentPresence from './components/AgentPresence.vue'
+import BroughtNotices from './components/BroughtNotices.vue'
 import ErrorCards from './components/ErrorCards.vue'
 import FolderGate from './components/FolderGate.vue'
 import OpeningWorkspace from './components/OpeningWorkspace.vue'
@@ -35,5 +36,6 @@ void afterFirstLoad().then(() => (loaded.value = true))
   <div class="pointer-events-none fixed top-14 right-4 z-50 flex flex-col items-end gap-2 *:pointer-events-auto">
     <ReloadPrompt v-if="loaded" />
     <ErrorCards />
+    <BroughtNotices />
   </div>
 </template>

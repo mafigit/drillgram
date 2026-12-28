@@ -20,13 +20,19 @@ export interface ServerEntry {
  */
 export interface SentEntry extends ServerEntry {
   name?: string
+  /** It came from the git file the workspace is kept in as well (J199): nobody's here. */
+  git?: boolean
 }
+
+/** Who made a change that came from git, in the history: no account's name, as the server's database takes none with this sign. */
+export const FROM_GIT = '\u0000git'
 
 /**
  * The entry with the server's word on who wrote a change: its name for the writer counts, not
  * what the entry says of itself. Without that word, the entry as it is.
  */
-export function vouched({ seq, name, entry }: SentEntry): ServerEntry {
+export function vouched({ seq, name, git, entry }: SentEntry): ServerEntry {
+  if (git === true && entry.type === 'change') return { seq, entry: { ...entry, who: FROM_GIT } }
   if (name === undefined || entry.type !== 'change') return { seq, entry }
   const named: Extract<LogEntry, { type: 'change' }> = { ...entry }
   if (name) named.who = name

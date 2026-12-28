@@ -183,6 +183,7 @@ import { iconPick } from '../lib/iconPick'
 import ObjectSearch from './ObjectSearch.vue'
 import ShapePicker from './ShapePicker.vue'
 import ShareMenu from './ShareMenu.vue'
+import SyncGitDialog from './SyncGitDialog.vue'
 import TourGuide from './TourGuide.vue'
 import ViewTabs from './ViewTabs.vue'
 import ModelViewsMenu from './ModelViewsMenu.vue'
@@ -319,6 +320,7 @@ import { LARGEST_CHANGE, TOO_LARGE, weightOf } from '../lib/largeChange'
 import { BROUGHT_KEY, localHistory } from '../lib/localWorkspace'
 import type { Brought } from '../lib/localWorkspace'
 import { viewPathOf } from '../lib/viewPath'
+import { FROM_GIT } from '../lib/workspaceLog'
 import { useWorkspaces } from '../composables/useWorkspaces'
 import { TOUR_BOX, TOUR_WORKSPACE } from '../tour/steps'
 import type { TourPlace, TourScene } from '../tour/steps'
@@ -1180,6 +1182,7 @@ const gatherDialog = useTemplateRef<InstanceType<typeof GatherDialog>>('gatherDi
 const importMenu = useTemplateRef<InstanceType<typeof ImportMenu>>('importMenu')
 const exportMenu = useTemplateRef<InstanceType<typeof ExportMenu>>('exportMenu')
 const shareMenu = useTemplateRef<InstanceType<typeof ShareMenu>>('shareMenu')
+const gitDialog = useTemplateRef<InstanceType<typeof SyncGitDialog>>('gitDialog')
 const clearMenu = useTemplateRef<InstanceType<typeof ClearWorkspace>>('clearMenu')
 const mayGather = computed(() => gatherOffered(viewId.value, guest))
 const gatheredSources = computed(() => workspaceSources(store.workspace.value))
@@ -3358,7 +3361,7 @@ const showHistory = ref(false)
 function changesSaid(from: number, to: number) {
   const entries = history.value.log.slice(from, to)
   const words = store.words(from, to)
-  return entries.map(({ by, at, who }, i) => ({ text: (by === 'agent' ? 'Agent: ' : '') + words[i]!.says, at, who }))
+  return entries.map(({ by, at, who }, i) => ({ text: (by === 'agent' ? 'Agent: ' : '') + words[i]!.says, at, ...(who === FROM_GIT ? { git: true } : { who }) }))
 }
 /** All of them: the panel lists them, and nothing else asks for all. */
 const changes = computed(() => changesSaid(0, history.value.log.length))
@@ -4331,9 +4334,12 @@ function onPickPress(event: PointerEvent | MouseEvent) {
           :export-disabled="nodes.length === 0"
           :exporting="exportMenu?.working"
           :share="sharing && shareMenu ? { on: sharing.state.value === 'on', open: shareMenu.open, members: sharing.role === 'member' } : undefined"
+          :git="gitDialog?.entry"
           :clear="readOnly ? undefined : { disabled: frozen || !canClear || guest || (store.role !== undefined && store.role !== 'owner'), ask: () => clearMenu?.ask() }"
         />
         <ShareMenu v-if="sharing" ref="shareMenu" :sharing="sharing" :workspace="workspaceKey" :role="store.role" />
+        <!-- A guest under a link is in somebody else's workspace, which is theirs to keep. -->
+        <SyncGitDialog v-if="!readOnly && !guest" ref="gitDialog" :workspace="workspaceKey" :owner="store.role === undefined || store.role === 'owner'" :pull="() => void store.pull()" />
       </template>
     </AppHeader>
 

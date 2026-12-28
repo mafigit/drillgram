@@ -1073,7 +1073,7 @@ Project started 2026-11-03.
   - Left open: the bookshop's Overview (F20) keeps its hand layout; a search of the grid for fewer
     crossings gave nothing clearly better. The robot's supply line still loops round the top (see
     the decision log): the engine's visibility graph has no point in the gap, an engine change.
-- The File menu (`FileMenu.vue`) holds Import, Export, Share and Clear; each part keeps its
+- The File menu (`FileMenu.vue`) holds Import, Export, Share, Sync with git (J199) and Clear; each part keeps its
   dialogs (`ImportMenu`, `ExportMenu`, `ShareMenu`, `ClearWorkspace`) and gives the menu its
   entries (`MenuEntry`), as a menu's entries are gone once it closes.
 - Export (J5): "Export" in the File menu saves the open diagram as SVG or PNG: the whole
@@ -1657,6 +1657,19 @@ Project started 2026-11-03.
   have selected is marked on the cards, in their colour and with their name ("Selected by Ben:
   Web Shop"), on the diagram they have open; a viewer's too, as selecting changes nothing. It is
   each reader's own state: no log entry, no undo, no agent tool. Not in a session by a link (J19).
+- Kept in a git repository as well (J199, 2026-12-28; with a server that has `DRILLGRAM_GIT_SECRET`): "Sync with
+  git…" in the File menu. An owner gives the repository's SSH address, a branch and a file, lets the workspace's own
+  key in at the host, compares the host's fingerprint and connects. From then on the whole log is a file there
+  (`<name>.drillgram.json`): a change goes out as a commit some 30 seconds after the last one, at the latest after 5
+  minutes, and what others commit to the file comes in, live, with "by git repository" in the history. What was changed
+  on both sides is brought together; what does not fit is left out and told on a card, with the other side's copy to
+  open as a workspace of its own. The card stays until it is closed in this browser, and the dialog lists the last
+  ten. A failure is said in the dialog and at its entry ("Not synced", "Needs an owner"); a host that shows another
+  key gets nothing until an owner accepts it. The workspace's name goes into the file, a name changed there does not
+  come in. Members who are no owners see how it stands; a guest by a view link sees nothing of it. The repository
+  gets the comments with their authors' names, which the dialog says before "Connect". Not an agent's tool. An app
+  without a server shows the same dialog with a token in place of the key, once its browser answers for it
+  ([git](../docs/agents/git.md)).
 - Working together (J19, 2026-11-26; in the app without a server since #86): "Share" in the File menu
   shares the open workspace under a link (`/s/<room>`). Whoever opens it says their name and
   is then in the workspace with the one who shares: each sees the others' changes as they are

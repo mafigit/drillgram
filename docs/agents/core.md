@@ -1197,7 +1197,8 @@ is not the export (`writeWorkspaceFile`, version 1, `src/workspace_file.rs`), wh
 - One thing of an entry is not in it: `who`, the name of the account that made it, or its address. The file
   may be public, and the server says the name itself (`vouched`), so one that comes from a file is not
   believed either. The server keeps it in its own log: what two logs have alike stays in the answer as the
-  first has it. The `author` of a comment is said by the comment and is in the file.
+  first has it. The `author` of a comment is part of what the comment says and is in the file: the form that
+  connects a workspace to a repository has to say so before "Connect" ([git.md](git.md)).
 - The same log is the same bytes: no time, the fields of every object sorted (`canonical`), for `jsonb`
   gives them back in an order of its own. Both sides are held to each other byte for byte
   (`js/__tests__/logFile.spec.ts`).

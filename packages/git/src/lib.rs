@@ -7,6 +7,10 @@ mod pack;
 mod place;
 mod ssh;
 mod sync;
+mod tree;
+#[cfg(target_arch = "wasm32")]
+mod wasm;
+mod wire;
 
 // The tests in here use the same server as those beside, which knows the crate by its name.
 #[cfg(test)]
@@ -19,6 +23,19 @@ pub use sync::{Change, Held, Limits, Pushed, fetch, push, tip};
 /// The name git gives an object: the SHA-1 of what it holds.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Id(pub [u8; 20]);
+
+impl Id {
+    fn parse(hex: &[u8]) -> Option<Id> {
+        let mut id = [0; 20];
+        if hex.len() != 40 || !hex.iter().all(u8::is_ascii_hexdigit) {
+            return None;
+        }
+        for (byte, two) in id.iter_mut().zip(hex.chunks(2)) {
+            *byte = u8::from_str_radix(std::str::from_utf8(two).ok()?, 16).ok()?;
+        }
+        Some(Id(id))
+    }
+}
 
 impl std::fmt::Display for Id {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

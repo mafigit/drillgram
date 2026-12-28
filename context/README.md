@@ -1996,6 +1996,8 @@ Project started 2026-11-03.
 - **`packages/core`** (`@drillgram/core`): the core in Rust, compiled to WebAssembly; the
   workspace and the ported families of events, checked against `packages/model`, not used by the
   app yet ([core](../docs/agents/core.md)).
+- **`packages/git`**: the git client in Rust, one file of a repository over SSH, natively and in
+  WebAssembly; not used yet ([git](../docs/agents/git.md)).
 - **`apps/apple`**: the app for iPad and iPhone in Swift, on the core linked in natively, its
   canvas in Core Graphics tiles ([apple](../docs/agents/apple.md)).
 - **`deploy/licences`** (`@drillgram/licences`): the licence gate and the check of every file's licence.

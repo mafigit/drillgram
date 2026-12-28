@@ -72,6 +72,8 @@ const RULES: readonly Rule[] = [
   // difference, and draws the picture of the open view and moves what a hand has there. It is the same
   // WebAssembly in every browser: Chromium says it all.
   { files: /^packages\/core\/(src|js)\/|^packages\/core\/Cargo\.(toml|lock)$/, unit: true, projects: ['chromium'] },
+  // The git client: nothing calls it yet, and its tests run while the check's image is built.
+  { files: /^packages\/git\//, ...UNIT },
   // The build without a server has none.
   { files: /^apps\/server\//, unit: true, projects: ['chromium', 'webkit', 'tablet', 'phone'] },
 ]

@@ -1,0 +1,92 @@
+# The git client
+
+`packages/git` (`drillgram-git`, Rust, Apache-2.0): one file of a git repository over SSH. It reads the
+file with the commit it is of, writes it as one commit and pushes that. For a workspace kept in a
+repository: natively for the Apple apps, as a WebAssembly module for the browser and for the server (Go,
+through wazero). **Nothing calls it yet.**
+
+## What it does
+
+| Function | What |
+| --- | --- |
+| `Session::connect(stream, user, key, accepted)` | SSH over a stream the caller gives (a socket, a WebSocket). The caller signs (`Key`): the private key is never in here. |
+| `tip(session, place)` | Where the branch is, nothing fetched. None in an empty repository. |
+| `fetch(session, place, held, limits)` | The branch's newest commit and the file in it, one commit deep. With what is `held` from before only what is new comes. |
+| `push(session, held, change)` | One commit with the file on top of the one held. `Done`, `Same` (the file is so already, no commit), `MovedOn` (somebody was there first: fetch, bring together, push again) or `Refused` (the server's rules, in its words). |
+
+- A `Place` is a repository's path, **one** branch and one file, its names checked before anything is sent.
+- It never forces: the server moves the branch only from the commit held. Other branches are neither
+  fetched nor touched. Another file, or a program's right to run, stays as it is.
+- After a refusal or a lost answer it asks once more where the branch is, since servers refuse in words of
+  their own. If that cannot be told either it is `Fail::Unsure` with the commit's name: connect again and
+  ask `tip`.
+- **It has no clock for giving up.** Whoever calls it drops the future, or the module, when it takes too
+  long. `when` in a commit is the caller's too.
+
+## What it refuses
+
+| | Fail |
+| --- | --- |
+| A host key other than the accepted one, or none accepted yet. Before anything is signed; the key's fingerprint is told, for a person to compare | `HostKey` |
+| A branch's name that means more than one, or a force (`a*`, `a:b`, `+a`), as `git check-ref-format --branch` and stricter | `Name` |
+| A path out of the repository or into `.git`, also by the names a Mac or Windows takes for it | `Name` |
+| A repository with a submodule anywhere in the commit | `Submodule` |
+| A folder, a link or a submodule where the file should be, or a way through one | `NotAFile` |
+| The file above `Limits::file` (32 MB), all files together above `Limits::all` (256 MB), unpacked. Counted before the memory is taken | `TooLarge` |
+| A repository that names its objects by SHA-256; packs that are damaged | `Git` |
+
+A server whose only host key is RSA cannot be reached: russh's `rsa` feature would bring in more crates.
+
+All files of the commit come over the wire and are in memory while they are read, the pack and what is in it.
+After that only the file, the commit and its trees are kept. `filter=blob:none` would spare that, but then
+the file needs a second fetch by its name, which not every server allows.
+
+## The module
+
+`bin/build` makes `pkg/drillgram_git.wasm`: 672 kB, 216 kB with Brotli. It needs `clang` and `llvm-ar`,
+for the C in `ring`; the stage `git` of the check's image has them. No wasm-bindgen: `src/wasm.rs` says
+which five functions the host gives (`send`, `sign`, `answer`, `now`, `random`) and which it calls. One
+connection to a module, one question at a time.
+
+A question and an answer are words, each its length (4 bytes, the lowest first) and its bytes. Numbers are
+written in decimals. Nothing stands for "none".
+
+| Question | Answer |
+| --- | --- |
+| `connect` user, public key (32 bytes), accepted fingerprint | `connected` |
+| `tip` repository, branch, file | `tip` commit |
+| `fetch` repository, branch, file, limit of the file, limit of all (nothing: the usual ones) | `fetched` commit, `file` or `none`, the file |
+| `push` file, author's name, author's address, message, seconds since 1970 | `done` commit; `same`; `movedOn` commit; `refused` why, words |
+| `close` | `closed` |
+
+What failed is a word in place of these: `hostKey` seen; `notLetIn`; `sign` why; `connection` why; `ended`
+words, exit; `noBranch` name; `notAFile` path; `submodule` path; `tooLarge` what, limit; `name` what, name;
+`git` why; `unsure` commit; `misuse` why (the host's own mistake).
+
+- **`crate-type`**: with a library for Rust beside the module, cargo leaves link-time optimisation out
+  without a word (785 kB). So `bin/build` asks for `--crate-type cdylib`. For the core's small build the
+  same gives 11 % less, but 3 % more with Brotli (2026-12-28): not done there.
+- **`russh-util/`** stands in for the crate of that name (`[patch.crates-io]`): the original needs
+  wasm-bindgen for its clock and its tasks. A patch holds only for the manifest that is built, so a crate
+  that links this one for WebAssembly names it too. Natively the original does as well. When russh is taken
+  in another version, compare the two.
+
+## Tests
+
+`cargo test` in `packages/git`: `tests/sync.rs` and `src/pack/tests.rs`, against a git server inside the
+test (`tests/support/mod.rs`): russh's server on a stream in memory, and behind it the machine's `git` on
+repositories in a folder of the test's own. No socket and no network; `git` has to be there. What a push
+made git judges: `fsck --strict`, and the trees are those `git add` makes of the same files.
+
+`bin/build test` runs them, builds the module and runs `tests/module.rs`, which plays its host in an
+interpreter (`wasmi`). The check does that while its image is built (`apps/web/e2e/Dockerfile`, stage `git`).
+
+## Before something ships it
+
+- Its crates' licences are in the gate (`DRILLGRAM_GIT_CRATES`), but the texts are in no notices yet: add it
+  to `NOTICES` in `deploy/licences/src/crates-files.ts` ([licences.md](licences.md)). `ring` has its own in
+  three files.
+- **The form that connects a workspace to a repository says before "Connect" that the repository gets the
+  comments with their authors' names.** The file of a log leaves out who made an entry, but the author of a
+  comment is part of what the comment says ([core.md](core.md), Two logs that went apart).
+- "Open a file" and folders have to know the file's version 2 first (there too).

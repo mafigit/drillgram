@@ -1,5 +1,5 @@
 // `pnpm licences`: the licence gate, run by bin/ci-check. Lists the packages (npm, through pnpm),
-// the crates of the layout engine (through cargo) and the Go modules of the server (through
+// the crates of the layout engine, of the core and of the git client (through cargo) and the Go modules of the server (through
 // go-licenses), the last two from the lists the check's image was built with where there are
 // such, and fails when one is under a licence that licences.allow.json does not allow, or when
 // the licence texts of the crates in our programs (crates.ts) are not those of what is linked.
@@ -27,9 +27,10 @@ function npmPackages(): Package[] {
 }
 
 /**
- * The crates of the layout engine and of the core, each among its own, as `cargo metadata` lists
- * them. The check's image has no cargo: there the lists were written while the two were built
- * (apps/web/e2e/Dockerfile), and DRILLGRAM_CRATES and DRILLGRAM_CORE_CRATES say where.
+ * The crates of the layout engine, of the core and of the git client, each among its own, as `cargo
+ * metadata` lists them. The check's image has no cargo: there the lists were written while the three
+ * were built (apps/web/e2e/Dockerfile), and DRILLGRAM_CRATES, DRILLGRAM_CORE_CRATES and
+ * DRILLGRAM_GIT_CRATES say where.
  */
 const metadataOf = (given: string | undefined, manifest: string) => {
   const text = given && existsSync(given) ? readFileSync(given, 'utf8') : run('cargo', ['metadata', '--format-version', '1', '--locked', '--manifest-path', manifest])
@@ -37,10 +38,12 @@ const metadataOf = (given: string | undefined, manifest: string) => {
 }
 const engine = metadataOf(process.env.DRILLGRAM_CRATES, 'packages/layout/Cargo.toml')
 const core = metadataOf(process.env.DRILLGRAM_CORE_CRATES, 'packages/core/Cargo.toml')
+// In no program that ships yet: once it is, its licences' texts are to go with it (NOTICES).
+const git = metadataOf(process.env.DRILLGRAM_GIT_CRATES, 'packages/git/Cargo.toml')
 
-/** Every crate of the two; one both use counts once. */
+/** Every crate of the three; one that several use counts once. */
 function crates(): Package[] {
-  const once = new Map([...engine.packages, ...core.packages].map((crate) => [`${crate.name}@${crate.version}`, crate]))
+  const once = new Map([...engine.packages, ...core.packages, ...git.packages].map((crate) => [`${crate.name}@${crate.version}`, crate]))
   return [...once.values()].map((crate) => ({ name: crate.name, version: crate.version, licence: crate.license ?? undefined, from: 'crates' as const }))
 }
 

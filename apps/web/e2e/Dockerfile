@@ -38,6 +38,22 @@ COPY packages/core/bin/build bin/
 RUN bin/build && rm -rf target
 RUN cargo metadata --format-version 1 --locked --offline > /core-crates.json
 
+# The git client (packages/git): its tests, against git itself, natively and through the WebAssembly
+# module, and its crates for the licence gate. clang and llvm-ar compile the C of `ring` for that module.
+# Nothing uses the module yet: it stays in here.
+FROM rust:1.99.1-slim AS git
+RUN rustup target add wasm32-unknown-unknown \
+  && apt-get update && apt-get install -y --no-install-recommends git clang llvm && rm -rf /var/lib/apt/lists/*
+WORKDIR /src/packages/git
+COPY packages/git/Cargo.toml packages/git/Cargo.lock packages/git/rust-toolchain.toml ./
+COPY packages/git/russh-util russh-util
+COPY packages/git/src src
+COPY packages/git/tests tests
+COPY packages/git/bin/build bin/
+RUN bin/build test && rm -rf target
+# Not --offline as above: it names crates of other systems too, which nothing here has fetched.
+RUN cargo metadata --format-version 1 --locked > /git-crates.json
+
 # The server: its format, `go vet` and its tests against a PostgreSQL of its own, then the
 # program and the list of its modules with their licences, for the licence gate. Go matches
 # mise.toml, PostgreSQL the image in bin/with-postgres.
@@ -91,7 +107,8 @@ COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/ti
 COPY --from=engine /crates.json /crates.json
 COPY --from=core /src/packages/core/pkg packages/core/pkg
 COPY --from=core /core-crates.json /core-crates.json
-ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json
+COPY --from=git /git-crates.json /git-crates.json
+ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json DRILLGRAM_GIT_CRATES=/git-crates.json
 COPY --from=server /go-modules.tsv /go-modules.tsv
 ENV DRILLGRAM_GO_MODULES=/go-modules.tsv
 # The server is built: e2e/serve starts this one.

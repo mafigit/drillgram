@@ -6,7 +6,7 @@ checks keep that true; `bin/ci-check` runs them all.
 | What | Check | Its list |
 | --- | --- | --- |
 | Every file of the repository | `deploy/licences/reuse` (`reuse lint`, [reuse.software](https://reuse.software)) | `REUSE.toml`, texts in `LICENSES/` |
-| npm packages, the crates of the engine and of the core, and the server's Go modules | `pnpm licences` (`deploy/licences`) | `deploy/licences/licences.allow.json` |
+| npm packages, the crates of the engine, of the core and of the git client, and the server's Go modules | `pnpm licences` (`deploy/licences`) | `deploy/licences/licences.allow.json` |
 | Icons a card can carry | tests in `apps/web/src/__tests__/tech-icons.spec.ts`; the iPad's copy in `IconTests` (`apps/apple/bin/check`) | [icon-licences.md](../icon-licences.md) |
 
 ## A new file
@@ -34,8 +34,8 @@ licence that is not on the list of `licences.allow.json`.
 - An exception that no package needs any more fails the check too: take it out.
 
 The licences come from the package managers: `pnpm licenses list` and `cargo metadata` (in the
-check's image from the lists written while the engine and the core were built, `DRILLGRAM_CRATES`
-and `DRILLGRAM_CORE_CRATES`). A Go module
+check's image from the lists written while the three were built, `DRILLGRAM_CRATES`,
+`DRILLGRAM_CORE_CRATES` and `DRILLGRAM_GIT_CRATES`). A Go module
 states no licence in a manifest: `go-licenses` reads each module's licence file and names it
 (`DRILLGRAM_GO_MODULES` in the check's image). Only modules that are in the server count, not
 those its tests alone use.

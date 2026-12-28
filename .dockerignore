@@ -9,6 +9,7 @@ playwright-report
 **/target
 packages/layout/pkg
 packages/core/pkg
+packages/git/pkg
 packages/core/corpus/out
 packages/core/corpus/scenes
 context/private

@@ -7,7 +7,8 @@ description = "russh-util 0.66.0 changed: in WebAssembly without wasm-bindgen"
 publish = false
 
 [dependencies]
-tokio = { version = "1", features = ["sync"] }
+# macros: russh uses them and leaves it to this crate to ask for them.
+tokio = { version = "1", features = ["macros", "sync"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { version = "1", features = ["rt"] }

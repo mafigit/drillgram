@@ -37,7 +37,7 @@ interface Rule {
 const UNIT = { unit: true, projects: [] }
 const NOTHING = { unit: false, projects: [] }
 
-/** The folders of packages/core/src the web app does not call; `parts.spec.ts` holds it. */
+/** The folders of packages/core/src that the core of the web app's page is not asked for; `parts.spec.ts` holds it. `together` is asked in a build of its own, without a server (J200). */
 export const UNCALLED = ['import', 'keeping', 'ocl', 'room', 'sysml_text', 'together', 'tutorial']
 
 /** The first rule that names a file holds. */
@@ -65,7 +65,10 @@ const RULES: readonly Rule[] = [
   // What the server keeps a workspace in a git repository with, in one module: the rule of the core and the
   // git client. Their tests run while the check's image is built, and one journey sees them. Before the
   // rule for the parts of the core the web app does not call, which `together` is one of.
-  { files: /^packages\/(git|sync)\/|^packages\/core\/src\/together\//, unit: true, projects: [], specs: ['j199-sync-with-git.spec.ts'] },
+  { files: /^packages\/(git|sync)\//, unit: true, projects: [], specs: ['j199-sync-with-git.spec.ts'] },
+  // The app without a server has that rule too, in a build of its own.
+  { files: /^packages\/core\/src\/together\//, unit: true, projects: [], specs: ['j199-sync-with-git.spec.ts', 'j200-sync-without-a-server.spec.ts'] },
+  { files: /^packages\/core\/(src\/together_wasm\.rs|js\/together\.ts)$/, unit: true, projects: ['chromium'], specs: ['j200-sync-without-a-server.spec.ts'] },
   // The parts of the core the web app does not call: it keeps the log of the open workspace in the
   // core (apps/web/src/lib/coreLog.ts), reads in it the logs of other workspaces and what an old version
   // kept (landscapes.ts, localWorkspace.ts), and has a picture and what a hand does on it

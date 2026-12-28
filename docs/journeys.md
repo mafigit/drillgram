@@ -6896,7 +6896,8 @@ git on the same machine, one for each test (`apps/web/e2e/support/gitServer.ts`)
 5. Give an address of the web (`https://…`), and one in a private network. Then connect the workspace, disconnect
    it, and connect a second workspace to the file the first one left in the repository.
 6. Open "Sync with git…" while its part of the app does not come, then press "Try again" on a slow line.
-7. Press "Disconnect" while a sync that is under way leaves one more change out. Press it again.
+7. Press "Disconnect" while a sync that is under way leaves one more change out. Close the dialog, delete a box that
+   somebody renames in the file, and press "Disconnect" as the notice of that appears in the question. Press it again.
 
 Expected: 1. The dialog shows the key to let in, which is the workspace's own, and the fingerprint the host
 shows, and says that the repository gets the comments with their authors' names. Nothing is sent before
@@ -6910,7 +6911,8 @@ Disconnected, the file stays in the repository. 5. Both are refused at the field
 the first workspace is left as it is, and the dialog offers to open it as a workspace of its own. 6. The part is
 not asked for before the File menu is opened. The dialog is open at once: it says that a part did not load, then
 that it is looking, and shows the form once it is there, with the cursor in it. 7. It stays connected: the dialog
-says that something was left out that nobody saw yet, and shows it. The second press disconnects.
+says that something was left out that nobody saw yet, and shows it. So it does for the notice that had only just
+appeared. The last press disconnects.
 
 ## J200 A workspace kept on GitHub or GitLab without a server
 

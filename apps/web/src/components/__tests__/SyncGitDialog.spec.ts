@@ -364,6 +364,7 @@ describe('whatever lets it in', () => {
   })
 
   it('says which notices it showed as it disconnects, and shows the one that came since before it does', async () => {
+    vi.useFakeTimers()
     const notice = (id: string, says: string) => ({ id, ago: 5, notice: { title: '1 change was left out', says, leftOut: [] }, file: 'kept' })
     const [first, second] = [notice('n1', 'The first.'), notice('n2', 'The second.')]
     server.answers[`GET ${PATH}/notices`] = () => [first]
@@ -383,6 +384,14 @@ describe('whatever lets it in', () => {
     expect(text()).toContain('The second.')
     // What the sync brought is in the page, too.
     expect(pulled).toBe(1)
+    // A press on its way as it appeared says nothing of it, nor does the second of a double click: it was not read.
+    for (const ms of [0, 999]) {
+      vi.advanceTimersByTime(ms)
+      server.asked = []
+      await click('Disconnect')
+      expect(server.asked[0], `after ${ms} ms`).toEqual(['DELETE', PATH, { seen: ['n1'] }])
+    }
+    vi.advanceTimersByTime(1)
     server.answers[`DELETE ${PATH}`] = () => undefined
     server.answers[`GET ${PATH}`] = () => said(null)
     server.asked = []
@@ -390,6 +399,40 @@ describe('whatever lets it in', () => {
     expect(server.asked[0]).toEqual(['DELETE', PATH, { seen: ['n2', 'n1'] }])
     expect(alerts()).toEqual([])
     expect(field('Repository')).toBeDefined()
+  })
+
+  it('counts what stood there as the question was opened as seen, and what came to it only after a moment', async () => {
+    vi.useFakeTimers()
+    const notice = (id: string) => ({ id, ago: 5, notice: { title: '1 change was left out', says: `It is ${id}.`, leftOut: [] }, file: 'kept' })
+    server.answers[`GET ${PATH}/notices`] = () => [notice('n1')]
+    server.answers[`DELETE ${PATH}`] = () => {
+      throw new ApiError(500, 'Not now.')
+    }
+    await opened(said(state(CONNECTED)))
+    const seen = async () => {
+      server.asked = []
+      await click('Disconnect')
+      return server.asked.find(([method]) => method === 'DELETE')?.[2]
+    }
+    expect(await seen()).toBeUndefined()
+    expect(await seen()).toEqual({ seen: ['n1'] })
+    // Another one comes while the question is there: the dialog looks by itself.
+    server.answers[`GET ${PATH}/notices`] = () => [notice('n2'), notice('n1')]
+    server.answers[`GET ${PATH}`] = () => said(state({ ...CONNECTED, commit: 'another' }))
+    await vi.advanceTimersByTimeAsync(15_000)
+    await flushPromises()
+    expect(text()).toContain('It is n2.')
+    expect(await seen()).toEqual({ seen: ['n1'] })
+    vi.advanceTimersByTime(1000)
+    expect(await seen()).toEqual({ seen: ['n2', 'n1'] })
+    // Asked anew, all that is there by then was there before the question.
+    server.answers[`GET ${PATH}/notices`] = () => [notice('n3'), notice('n2'), notice('n1')]
+    server.answers[`GET ${PATH}`] = () => said(state({ ...CONNECTED, commit: 'a third' }))
+    await vi.advanceTimersByTimeAsync(15_000)
+    await flushPromises()
+    await click('Keep it connected')
+    await click('Disconnect')
+    expect(await seen()).toEqual({ seen: ['n3', 'n2', 'n1'] })
   })
 
   it('says so where nothing answers, and can be asked again', async () => {

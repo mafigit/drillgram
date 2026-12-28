@@ -143,6 +143,28 @@ test('J199 A change arrives as a commit, a commit as a change, and what does not
   await dialog.getByRole('button', { name: 'Disconnect' }).click()
   await expect(dialog.getByRole('alert')).toHaveText('A sync left something out that you have not seen yet. Look at it, then disconnect.')
   await expect(dialog).toContainText('Renamed "Payments" to "Wallet"')
+
+  // Another one appears in the question as she is about to press: it stays for her to read, a moment later it was seen.
+  await page.keyboard.press('Escape')
+  await editor.delete('Mail')
+  await editor.waitUntilSaved()
+  await ben.pull()
+  await ben.commit(FILE, adding({ type: 'objectRenamed', object: 'Mail', name: 'Post' }))
+  await ben.push()
+  await editor.openGit()
+  await dialog.getByRole('button', { name: 'Disconnect' }).click()
+  await dialog.evaluate((element) => {
+    new MutationObserver((_, watching) => {
+      if (!element.textContent!.includes('Renamed "Mail" to "Post"')) return
+      watching.disconnect()
+      for (const button of element.querySelectorAll('button')) if (button.textContent!.trim() === 'Disconnect') button.click()
+    }).observe(element, { childList: true, subtree: true, characterData: true })
+  })
+  expect((await page.request.post(`${git}/sync`, { data: {} })).status()).toBe(200)
+  await page.clock.fastForward(15_000)
+  await expect(dialog.getByRole('alert')).toHaveText('A sync left something out that you have not seen yet. Look at it, then disconnect.')
+  await expect(dialog).toContainText('Renamed "Mail" to "Post"')
+  await page.clock.fastForward(1000)
   await dialog.getByRole('button', { name: 'Disconnect' }).click()
   await expect(dialog.getByRole('textbox', { name: 'Repository' })).toBeVisible()
   // The refusal is what the browser itself says of an answer, not the app.

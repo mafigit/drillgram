@@ -3,9 +3,9 @@ import { IDBKeyRange, IDBObjectStore } from 'fake-indexeddb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LogEntry } from '@drillgram/model'
 import { ANYTHING, streamOf, work } from '../../../../../../packages/model/src/diagram/testing/twoSides'
-import { openBoth } from '../../browserDatabase'
+import { got, openBoth } from '../../browserDatabase'
 import { LARGEST_FILE } from '../hosts'
-import { begin, bring, COPIES, disconnect, Ended, logOf, prepare, settle } from '../kept'
+import { begin, bring, COPIES, disconnect, Ended, logOf, prepare, settle, within } from '../kept'
 import { sync } from '../sync'
 import { box, boxesIn, broken, Browser, core, FILE, goOn, objectOf } from './browsers'
 import { GitHub, GitLab } from './standIns'
@@ -688,6 +688,56 @@ describe('beside a tab, or after a time, with the app of before there was git', 
     expect(await sync(await browser.deps(), second)).toBeUndefined()
     expect((await browser.everything()).gitTokens).not.toContain('the-token')
   })
+})
+
+describe('a workspace\'s row', () => {
+  /** An app of today is the older one to the next: what that adds would be lost with the first change made here. */
+  it('keeps the fields that this app does not know, whoever writes it', async () => {
+    const there = new GitHub()
+    there.commit('README.md', 'Diagrams')
+    const browser = await Browser.with(there, { boxes: ['Shop', 'Bank'] })
+    await browser.sync()
+    const { workspaces } = await openBoth(browser.storage)
+    type Row = Record<string, unknown>
+    const rowNow = async () => (await within(workspaces, 'readonly', ['workspaces'], (transaction) => got(transaction.objectStore('workspaces').get(browser.workspace)))) as Row
+    const marked = { ...(await rowNow()), ofALaterApp: 'kept', brought: 'one', dropped: 'another' }
+    await within(workspaces, 'readwrite', ['workspaces'], async (transaction) => got(transaction.objectStore('workspaces').put(marked)))
+    const at = `/workspaces/${browser.workspace}`
+    /** Asks for something that writes the row. */
+    const writes = async (method: string, path: string, body?: unknown) => {
+      const before = await rowNow()
+      expect((await browser.ask(method, path, body)).status, `${method} ${path}`).toBe(200)
+      const row = await rowNow()
+      expect(row, `${method} ${path} writes`).not.toEqual(before)
+      expect(row, `${method} ${path}`).toMatchObject({ ofALaterApp: 'kept', brought: before.brought, dropped: before.dropped })
+    }
+    await writes('PATCH', at, { name: 'Renamed' })
+    await writes('POST', `${at}/opened`)
+    await writes('PUT', `${at}/starred`, { starred: true })
+    await writes('POST', `${at}/log`, { after: (await browser.log()).head, entries: [{ id: 'more', type: 'change', at: '2026-01-01T09:00:00.000Z', event: { type: 'objectAdded', view: 'landscape', kind: 'person', name: 'Clerk' } }] })
+    expect(await browser.sync()).toBeUndefined()
+
+    // A sync that leaves something out, broken off at each step, and the next one, which finishes it or drops it.
+    const seen = new Set<string>()
+    for (let last = 0, steps = 0; last <= steps; last++) {
+      const name = `Box ${last}`
+      await browser.work((side) => side.do(box(side, name)))
+      expect(await browser.sync(), `before step ${last}`).toBeUndefined()
+      await browser.work((side) => side.do({ type: 'objectRenamed', object: objectOf(side, name), name: `${name} here` }))
+      goOn(there, (side) => side.do({ type: 'objectsRemoved', objects: [objectOf(side, name)] }))
+      const run = broken(await browser.deps(), last, 'closed')
+      await Promise.race([sync(run.deps, browser.workspace), run.gone])
+      steps = Math.max(steps, run.steps())
+      for (const when of ['broken off', 'then synced']) {
+        const row = await rowNow()
+        expect(row, `${when} at step ${last}`).toMatchObject({ ofALaterApp: 'kept', starred: true, name: 'Renamed' })
+        for (const field of ['brought', 'dropped']) if (row[field] !== (marked as Row)[field]) seen.add(field)
+        if (when === 'broken off') await browser.sync()
+      }
+    }
+    expect([...seen].sort()).toEqual(['brought', 'dropped'])
+    await writes('DELETE', `${at}/log`)
+  }, 30_000)
 })
 
 describe('the notices that are kept', () => {

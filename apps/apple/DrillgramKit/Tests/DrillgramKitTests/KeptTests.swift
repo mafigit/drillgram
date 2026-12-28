@@ -54,6 +54,26 @@ import Testing
     #expect(await kept.failure == nil)
   }
 
+  /// A clear that fails (the file read only for now) takes nothing away: the next change is written
+  /// after everything of before, and a copy still holds it all.
+  @Test func aClearThatFailsKeepsEveryEntryForTheNextChangeAndACopy() async throws {
+    let place = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    let first = try Keeper.file(named: "Bookshop", entries: [entry("a")])
+    try first.write(to: place)
+    let kept = Kept(keeper: Keeper(url: place, read: first), named: "Bookshop", entries: [entry("a")])
+    await kept.take([entry("b")])
+    await kept.settled()
+    try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: place.path)
+    await #expect(throws: (any Error).self) { try await kept.clear() }
+    try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: place.path)
+    await kept.take([entry("c")])
+    await kept.settled()
+    #expect(await kept.failure == nil)
+    let ids = { (entries: [Data]) in entries.compactMap { (try? JSONSerialization.jsonObject(with: $0) as? [String: Any])?["id"] as? String } }
+    #expect(ids(Keeper.entries(of: try Core.readWorkspaceFile(Data(contentsOf: place)))) == ["a", "b", "c"], "the file")
+    #expect(ids(await kept.everything) == ["a", "b", "c"], "the copy")
+  }
+
   /// One in no file yet: nothing is made for it.
   @Test func clearedBeforeItsFileIsMadeNothingIsMade() async throws {
     let server = server()

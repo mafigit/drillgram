@@ -52,6 +52,12 @@ func (s *socket) begin() bool {
 	return true
 }
 
+func (s *socket) isGone() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gone
+}
+
 // end is the last thing its handler does with it: no write begins after, and none is under way.
 func (s *socket) end() {
 	s.mu.Lock()
@@ -69,6 +75,11 @@ func (s *socket) Send(text []byte) error {
 	defer s.underWay.Done()
 	s.writing.Lock()
 	defer s.writing.Unlock()
+	// It may have gone while this text waited for its turn. Its deadline would undo the one of end,
+	// and the handler would wait for each such text of a browser that takes them slowly.
+	if s.isGone() {
+		return errGone
+	}
 	_ = s.conn.SetWriteDeadline(time.Now().Add(writeLimit))
 	return s.conn.WriteMessage(websocket.TextMessage, text)
 }

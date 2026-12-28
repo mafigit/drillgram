@@ -39,4 +39,18 @@ import Testing
     #expect(shown.workspace.model.objects.contains { $0.name == "Application Load Balancer" })
     #expect(!shown.place.canUndo, "Undo is off: it starts there")
   }
+
+  /// The catalogue is built once and kept for as long as the app runs: Home does not wait for it
+  /// again. Its first build is timed, for the note.
+  @Test func theCatalogueIsKeptOnceBuilt() async throws {
+    let clock = ContinuousClock()
+    let first = clock.now
+    let built = try await Examples.kept()
+    let took = clock.now - first
+    let again = clock.now
+    let kept = try await Examples.kept()
+    #expect(kept == built)
+    #expect(clock.now - again < took, "kept, not built again")
+    print("the catalogue took \(took) to build")
+  }
 }

@@ -56,6 +56,29 @@ import XCTest
     return found
   }
 
+  /// J43 for a file of Files: the question says that the file itself is emptied; cleared, the file
+  /// holds its name and no entry.
+  func testClearingAWorkspaceInAFileEmptiesTheFile() throws {
+    try open()
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled())
+    app.buttons["More"].tap()
+    let clear = app.collectionViews.buttons["Clear workspace"]
+    XCTAssertTrue(clear.waitForExistence(timeout: Journey.patience))
+    clear.tap()
+    let asked = app.alerts["Clear the workspace?"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(asked.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "The file itself is emptied, where it is in Files.")).firstMatch.exists, "said for a file")
+    asked.buttons["Clear everything"].tap()
+    XCTAssertTrue(card("Customer").waitForNonExistence(timeout: Journey.patience), "empty")
+    let file = file!
+    let emptied = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      let read = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+      return read?["name"] as? String == "Bookshop" && (read?["entries"] as? [Any])?.isEmpty == true
+    }, object: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [emptied], timeout: Journey.patience), .completed, (try? String(contentsOf: file, encoding: .utf8)) ?? "")
+  }
+
   func testAChangeIsKeptInTheFileItCameFrom() throws {
     try open()
     rename("Customer", to: "Reader")

@@ -1636,7 +1636,7 @@ them.
 
 ## J43 Clear the workspace
 
-Test: `apps/web/e2e/j43-clear-the-workspace.spec.ts`
+Test: `apps/web/e2e/j43-clear-the-workspace.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/WorkspaceJourney.swift`, `apps/apple/DrillgramUITests/SaveJourney.swift`
 
 1. Open the app, add the software systems "Online Shop" and "Billing", connect them and open
    "Online Shop".

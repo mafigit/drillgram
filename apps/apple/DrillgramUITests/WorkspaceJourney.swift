@@ -72,6 +72,45 @@ import XCTest
     field.typeText("\n")
   }
 
+  /// J43: "Clear workspace", apart at the end of More and not offered for an empty workspace, asks
+  /// first in the web's words; "Cancel" changes nothing; "Clear everything" leaves the workspace as
+  /// on its first day, its name kept and nothing to undo, so after a relaunch too, and it works on.
+  func testClearingTheWorkspaceAsksFirstAndLeavesItEmpty() {
+    launch()
+    new("Harbour map")
+    app.buttons["More"].tap()
+    let clear = app.collectionViews.buttons["Clear workspace"]
+    XCTAssertTrue(clear.waitForExistence(timeout: Journey.patience))
+    XCTAssertFalse(clear.isEnabled, "nothing in it: not offered")
+    // The menu closed by a tap beside it, on the empty canvas.
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+    XCTAssertTrue(clear.waitForNonExistence(timeout: Journey.patience), "the menu closed")
+    addBox()
+    XCTAssertTrue(kept.waitForExistence(timeout: Journey.patience))
+    more("Clear workspace")
+    let asked = app.alerts["Clear the workspace?"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience))
+    let goes = "Every diagram, object and connection of this workspace is deleted, and the change log with them. This cannot be undone. Export first what you want to keep."
+    XCTAssertTrue(asked.staticTexts.matching(NSPredicate(format: "label == %@", goes)).firstMatch.exists, "what goes, in the web's words")
+    XCTAssertTrue(asked.buttons["Export workspace"].exists)
+    asked.buttons["Cancel"].tap()
+    XCTAssertTrue(card("Box").exists, "Cancel changes nothing")
+    more("Clear workspace")
+    asked.buttons["Clear everything"].tap()
+    XCTAssertTrue(card("Box").waitForNonExistence(timeout: Journey.patience), "empty")
+    XCTAssertEqual(workspace.label, "Harbour map", "its name stays")
+    XCTAssertFalse(app.buttons.matching(identifier: "Undo").firstMatch.isEnabled, "nothing to undo")
+    app.terminate()
+    // What was kept is not forgotten this time (`-DrillgramForgetKept`).
+    app.launchArguments.removeAll { $0 == "-DrillgramForgetKept" }
+    app.launch()
+    XCTAssertTrue(workspace.waitForLabel("Harbour map"), "opened again")
+    XCTAssertFalse(card("Box").waitForExistence(timeout: 3), "still empty")
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled())
+    addBox()
+    XCTAssertTrue(card("Box").exists, "it works on")
+  }
+
   func testANewWorkspaceIsEmptyOpenForEditingAndRenamedLater() {
     launch()
     new("Bookshop")

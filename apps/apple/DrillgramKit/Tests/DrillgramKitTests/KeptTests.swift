@@ -21,6 +21,49 @@ import Testing
     return try Keeper.entries(of: file).map { try #require((try JSONSerialization.jsonObject(with: $0) as? [String: Any])?["id"] as? String) }
   }
 
+  /// Cleared (J43): once its writes are done its file in the folder has no entry and its name, by
+  /// the folder's own Clear; what comes after is written after nothing.
+  @Test func clearedInTheFolderItsFileKeepsItsNameAndNothingElse() async throws {
+    let server = server()
+    let kept = Kept(newIn: server, named: "Harbour map", entries: [entry("a")])
+    await kept.take([entry("b")])
+    try await kept.clear()
+    let id = try #require(await kept.id)
+    #expect(try ids(server, id) == [], "no entry")
+    #expect(try await server.workspaces().map(\.name) == ["Harbour map"], "its name, the same workspace")
+    #expect(await kept.everything.isEmpty)
+    await kept.take([entry("c")])
+    await kept.settled()
+    #expect(try ids(server, id) == ["c"], "written after nothing")
+    #expect(await kept.failure == nil)
+  }
+
+  /// A person's file is written anew with its name and no entry, as the core writes a file.
+  @Test func clearedInAFileOfItsOwnTheFileKeepsItsNameAndNothingElse() async throws {
+    let place = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
+    let first = try Keeper.file(named: "Bookshop", entries: [entry("a")])
+    try first.write(to: place)
+    let kept = Kept(keeper: Keeper(url: place, read: first), named: "Bookshop", entries: [entry("a")])
+    await kept.take([entry("b")])
+    try await kept.clear()
+    let read = try Core.readWorkspaceFile(Data(contentsOf: place))
+    #expect(read.name == "Bookshop" && Keeper.entries(of: read).isEmpty)
+    await kept.take([entry("c")])
+    await kept.settled()
+    #expect(Keeper.entries(of: try Core.readWorkspaceFile(Data(contentsOf: place))).count == 1, "written after nothing")
+    #expect(await kept.failure == nil)
+  }
+
+  /// One in no file yet: nothing is made for it.
+  @Test func clearedBeforeItsFileIsMadeNothingIsMade() async throws {
+    let server = server()
+    let kept = Kept(newIn: server, named: "Harbour map", entries: [])
+    try await kept.clear()
+    let listed = try await server.workspaces()
+    #expect(await kept.id == nil)
+    #expect(listed.isEmpty)
+  }
+
   @Test func aSwitchWhileItsFileIsMadeLosesNothing() async throws {
     let server = server()
     let kept = Kept(newIn: server, named: "Harbour map", entries: [entry("a")])

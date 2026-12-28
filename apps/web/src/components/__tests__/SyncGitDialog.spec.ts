@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { writeWorkspaceFile } from '@drillgram/model'
 import SyncGitDialog from '../SyncGitDialog.vue'
 import { clearErrors, useErrors } from '../../composables/useErrors'
+import { gitDialog } from '../../lib/gitDialogArriving'
 import type { GitAnswer, GitState } from '../../composables/useGitSync'
 
 // "Sync with git…" (J199): what it asks for and what it shows. With a server J199 goes through it on a real git host;
@@ -47,6 +48,8 @@ const failed = (code: string, message: string, words = '') => ({ code, message, 
 const said = (git: GitState | null, by: 'key' | 'token' = 'token'): GitAnswer => ({ available: true, with: by, git })
 
 let wrapper: VueWrapper | undefined
+// What is in it comes later than its frame (J199 has it come late, and not at all).
+beforeAll(async () => void (await gitDialog()))
 let pulled = 0
 beforeEach(() => {
   Object.assign(server, { answers: { [`GET ${PATH}/notices`]: () => [] }, asked: [], pushed: [], made: [] })

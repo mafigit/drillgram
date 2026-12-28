@@ -120,6 +120,14 @@ describe('what the page loads before a workspace opens', () => {
   })
 })
 
+describe('"Sync with git…" (J199)', () => {
+  it('is no part of what a workspace opens with but for its frame: its forms come with the File menu', () => {
+    const { files } = firstLoad(join(WEB, 'src/pages/WorkspacePage.vue'))
+    const git = [...files].map((file) => file.slice(WEB.length + 1)).filter((file) => /git/i.test(file)).sort()
+    expect(git).toEqual(['src/components/SyncGitDialog.vue', 'src/composables/useGitSync.ts', 'src/lib/gitDialogArriving.ts'])
+  })
+})
+
 describe('the formats of other tools', () => {
   const loaded = firstLoad(join(WEB, 'src/main.ts'), join(WEB, 'src/pages/WorkspacePage.vue'))
   const later = firstLoad(join(WEB, 'src/lib/otherFormats.ts'))

@@ -201,3 +201,35 @@ test('J199 An address that cannot be used is said at its field, and a file of an
   await expect(editor.element('Billing')).toBeVisible()
   await expect(editor.element('Order Desk')).toHaveCount(0)
 })
+
+test('J199 The dialog comes when it is asked for: on a slow line it is open at once, and one that does not come says so', async ({ page, editor, gitHost, consoleErrors }) => {
+  // No part of the page a workspace opens with (J195).
+  const asked: string[] = []
+  let answer: 'later' | 'never' | 'now' = 'never'
+  let come: () => void = () => {}
+  const there = new Promise<void>((resolve) => (come = resolve))
+  await page.route(/\/assets\/gitDialog-[^/]+\.js$/, async (route) => {
+    asked.push(route.request().url())
+    if (answer === 'never') return route.abort('internetdisconnected')
+    if (answer === 'later') await there
+    return route.fallback()
+  })
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.waitUntilSaved()
+  expect(asked).toEqual([])
+
+  const dialog = await editor.openGit()
+  await expect(dialog.getByRole('alert')).toHaveText('A part of Drillgram did not load. Check the connection, then try again.')
+  answer = 'later'
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(dialog.getByRole('status')).toHaveText('Looking how it stands')
+  await expect(dialog).toHaveAttribute('aria-busy', 'true')
+  come()
+  await expect(dialog.getByRole('textbox', { name: 'Repository' })).toBeFocused()
+  await expect(dialog).toHaveAttribute('aria-busy', 'false')
+  await editor.nameRepository(gitHost.address)
+  await expect(dialog.getByRole('textbox', { name: 'Public key' })).toBeVisible()
+  expect(consoleErrors.filter((text) => !/^Failed to load resource|module script failed|due to access control checks/i.test(text))).toEqual([])
+})

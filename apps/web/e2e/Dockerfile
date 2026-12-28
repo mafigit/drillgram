@@ -38,10 +38,10 @@ COPY packages/core/bin/build bin/
 RUN bin/build && rm -rf target
 RUN cargo metadata --format-version 1 --locked --offline > /core-crates.json
 
-# The git client (packages/git): its tests, against git itself, natively and through the WebAssembly
-# module, and its crates for the licence gate. clang and llvm-ar compile the C of `ring` for that module,
-# which stays in here: the server has the client in a module of its own (the stage below).
-FROM rust:1.99.1-slim AS git
+# The git client (packages/git): its tests, against git itself, and its crates for the licence gate. Then the
+# server's module (packages/sync), which has it and the core's rule that brings two logs together: its tests, and
+# its crates. clang and llvm-ar compile the C of `ring` for that module.
+FROM rust:1.99.1-slim AS sync-build
 RUN rustup target add wasm32-unknown-unknown \
   && apt-get update && apt-get install -y --no-install-recommends git clang llvm && rm -rf /var/lib/apt/lists/*
 WORKDIR /src/packages/git
@@ -49,14 +49,9 @@ COPY packages/git/Cargo.toml packages/git/Cargo.lock packages/git/rust-toolchain
 COPY packages/git/russh-util russh-util
 COPY packages/git/src src
 COPY packages/git/tests tests
-COPY packages/git/bin/build bin/
-RUN bin/build test && rm -rf target
+RUN cargo test --locked && rm -rf target
 # Not --offline as above: it names crates of other systems too, which nothing here has fetched.
 RUN cargo metadata --format-version 1 --locked > /git-crates.json
-
-# The server's module (packages/sync): the git client and the core's rule that brings two logs together, its
-# tests, and its crates for the licence gate.
-FROM git AS sync-build
 # The core's manifest names the layout engine, which is not compiled for this.
 COPY packages/layout/Cargo.toml /src/packages/layout/
 COPY packages/layout/src /src/packages/layout/src
@@ -133,7 +128,7 @@ COPY --from=engine /src/packages/layout/target/wasm32-unknown-unknown/release/ti
 COPY --from=engine /crates.json /crates.json
 COPY --from=core /src/packages/core/pkg packages/core/pkg
 COPY --from=core /core-crates.json /core-crates.json
-COPY --from=git /git-crates.json /git-crates.json
+COPY --from=sync-build /git-crates.json /git-crates.json
 COPY --from=sync-build /sync-crates.json /sync-crates.json
 ENV DRILLGRAM_CRATES=/crates.json DRILLGRAM_CORE_CRATES=/core-crates.json DRILLGRAM_GIT_CRATES=/git-crates.json DRILLGRAM_SYNC_CRATES=/sync-crates.json
 COPY --from=server /go-modules.tsv /go-modules.tsv

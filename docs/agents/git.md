@@ -2,8 +2,8 @@
 
 `packages/git` (`drillgram-git`, Rust, Apache-2.0): one file of a git repository over SSH. It reads the
 file with the commit it is of, writes it as one commit and pushes that. For a workspace kept in a
-repository: natively for the Apple apps, as a WebAssembly module for the browser and for the server (Go,
-through wazero, with the core's rule in a module of its own: "The server's module" below). The server's
+repository: natively for the Apple apps, and for the server in a WebAssembly module (Go, through wazero),
+with the core's rule: "The server's module" below. The server's
 `internal/gitsync` calls it, its API that, and the web app the API ("The dialog and the notices" below). The app without a server uses none of it: "Without a server" below.
 
 ## What it does
@@ -53,10 +53,9 @@ about twice `Limits::all` at the most.
 After that only the file, the commit and its trees are kept. `filter=blob:none` would spare that, but then
 the file needs a second fetch by its name, which not every server allows.
 
-## The module
+## In a module
 
-`bin/build` makes `pkg/drillgram_git.wasm`: 683 kB, 219 kB with Brotli. It needs `clang` and `llvm-ar`,
-for the C in `ring`; the stage `git` of the check's image has them. No wasm-bindgen: `src/wasm.rs` says
+A module that links this crate has its functions (`packages/sync`, below); by itself it is none. No wasm-bindgen: `src/wasm.rs` says
 which five functions the host gives (`send`, `sign`, `answer`, `now`, `random`) and which it calls. One
 connection to a module, one question at a time.
 
@@ -76,7 +75,7 @@ words, exit; `noBranch` name; `notAFile` path; `submodule` path; `tooLarge` what
 `git` why; `unsure` commit; `misuse` why (the host's own mistake).
 
 - **`crate-type`**: with a library for Rust beside the module, cargo leaves link-time optimisation out
-  without a word (785 kB). So `bin/build` asks for `--crate-type cdylib`. For the core's small build the
+  without a word, and the module is a fifth larger. So `packages/sync/bin/build` asks for `--crate-type cdylib`. For the core's small build the
   same gives 11 % less, but 3 % more with Brotli (2026-12-28): not done there.
 - **`russh-util/`** stands in for the crate of that name (`[patch.crates-io]`): the original needs
   wasm-bindgen for its clock and its tasks. A patch holds only for the manifest that is built, so a crate
@@ -92,6 +91,7 @@ with gzip. One, as the two share their memory and Rust's library. `bin/build` ma
 that was compiled without it has none, and keeps no workspace in git. Without `clang`:
 `docker build -f apps/web/e2e/Dockerfile --target sync -o apps/server/internal/gitsync/module .`
 
+- `bin/build` needs `clang` and `llvm-ar`, for the C in `ring`.
 - The git client's functions are those above. The rule's are `bring_together`, `brought_notice` and
   `log_file`: JSON at a place `room` gave, which they free, and an answer in JSON whose place is in the upper
   and whose length is in the lower 32 bits. The host reads it and gives it back with `free`.
@@ -255,13 +255,14 @@ repositories in a folder of the test's own. It can cut the connection after so m
 middle of a push; `src/counted.rs` counts the memory a piece of work takes. No socket and no
 network; `git` has to be there. What a push made git judges: `fsck --strict`, and the trees are those `git add` makes of the same files.
 
-`bin/build test` runs them, builds the module and runs `tests/module.rs`, which plays its host in an
-interpreter (`wasmi`). The check does that while its image is built (`apps/web/e2e/Dockerfile`, stage `git`).
+`packages/sync/bin/build test` builds the server's module and runs its `tests/module.rs`, which plays the host in an
+interpreter (`wasmi`): that both halves are in it. That the client does its work in there, over SSH, the server's
+tests say (`internal/gitsync`) and J199. The check runs those of both crates while its image is built
+(`apps/web/e2e/Dockerfile`, stage `sync-build`).
 
 ## Before something ships it
 
-- `LICENSE` and `NOTICE` lie in the crate and in `russh-util/`, so that `cargo package` takes them in. Whoever
-  gives the module alone to others adds them.
+- `LICENSE` and `NOTICE` lie in the crate and in `russh-util/`, so that `cargo package` takes them in.
 - This is for the client by itself; the server's module has its texts. Its crates' licences are in the gate
   (`DRILLGRAM_GIT_CRATES`), but the texts are in no notices yet: add it to `NOTICES` in `deploy/licences/src/crates-files.ts` ([licences.md](licences.md)). `ring` has its own in
   three files.

@@ -1,6 +1,7 @@
 //! The WebAssembly module (pkg/drillgram_sync.wasm, bin/build), run by a host as small as one can be:
 //! `cargo test --features module`. What its two halves do has tests of its own (packages/core and
-//! packages/git); here, that both are in it, answer as they do there, and nothing else is.
+//! packages/git; the client in here, over SSH, those of apps/server/internal/gitsync); here, that both are in it,
+//! answer as they do there, and nothing else is.
 use drillgram_core::together;
 use serde_json::{Value, json};
 use wasmi::{Caller, Engine, Extern, Instance, Linker, Module, Store};

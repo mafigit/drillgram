@@ -1,7 +1,8 @@
 #!/bin/sh
 # `bin/build` compiles the server's module to WebAssembly, pkg/drillgram_sync.wasm, and puts it where the
 # server takes it in (apps/server/internal/gitsync/module). `bin/build test` runs its tests too, which run
-# that module. Plain sh, and clang and llvm-ar beside Rust, as packages/git/bin/build says. On a machine without:
+# that module. Plain sh, as the core's. It needs clang and llvm-ar beside Rust: `ring` has its arithmetic in C, which
+# it compiles for WebAssembly with them. On a machine without:
 #   docker build -f apps/web/e2e/Dockerfile --target sync -o apps/server/internal/gitsync/module .
 set -eu
 cd "$(dirname "$0")/.."
@@ -15,12 +16,14 @@ for program in cargo clang llvm-ar; do
   command -v "$program" >/dev/null || { echo "bin/build: $program not found (see the top of this file)" >&2; exit 1; }
 done
 
-# The flags are those of packages/git/bin/build.
+# The folders of the machine stay out, as in the core's bin/build. And getrandom asks the host (packages/git/src/wasm.rs).
 root=$(cd ../.. && pwd)
 registry=${CARGO_HOME:-$HOME/.cargo}/registry/src
 std=$(rustc --print sysroot)/lib/rustlib/src/rust
 commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 flags=$(printf '%s\037' '--cfg' 'getrandom_backend="custom"' "--remap-path-prefix=$registry=" "--remap-path-prefix=$root=" "--remap-path-prefix=$std=/rustc/$commit")
+# As a module alone: built as a library for Rust too (Cargo.toml), cargo leaves the whole program's
+# optimisation out without a word, and the module is a fifth larger.
 CARGO_ENCODED_RUSTFLAGS=${flags%?} AR_wasm32_unknown_unknown=llvm-ar CC_wasm32_unknown_unknown=clang \
   cargo rustc --lib --crate-type cdylib --release --locked --target wasm32-unknown-unknown
 mkdir -p pkg

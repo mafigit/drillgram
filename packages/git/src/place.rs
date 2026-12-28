@@ -10,7 +10,7 @@ pub struct Place {
 }
 
 /// Longer than any name is; a line of git's protocol holds 65,516 bytes.
-const LONGEST: usize = 4096;
+pub(crate) const LONGEST: usize = 4096;
 
 impl Place {
     /// `repository`: the path as the server knows it. `branch`: one name, without "refs/heads/".
@@ -55,6 +55,8 @@ fn is_branch(name: &str) -> bool {
 /// One part of a file's path. Not git's own folder either, by none of the names a Mac or Windows takes for it.
 fn is_in_a_folder(name: &str) -> bool {
     let seen: String = name.chars().filter(|c| !matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')).collect();
+    // After a colon Windows has a part of the same file or folder.
+    let seen = seen.split(':').next().unwrap_or_default();
     let seen = seen.trim_end_matches(['.', ' ']).to_ascii_lowercase();
     !matches!(name, "" | "." | "..")
         && !matches!(&seen[..], ".git" | "git~1")

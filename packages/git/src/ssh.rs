@@ -1,9 +1,11 @@
 //! SSH: one connection over the caller's stream, and the commands that run over there.
 use crate::Fail;
+use russh::client::{AuthResult, DisconnectReason, RekeyServerKey};
 use russh::keys::agent::AgentIdentity;
 use russh::keys::ssh_key::public::Ed25519PublicKey;
 use russh::keys::{HashAlg, PublicKey, PublicKeyOrCertificate};
-use russh::{ChannelMsg, client};
+use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf, client};
+use std::pin::pin;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -68,7 +70,28 @@ impl<K: Key> russh::Signer for Signing<'_, K> {
 /// Holds the key the server shows against the one accepted.
 struct Host {
     accepted: Option<String>,
-    seen: Arc<Mutex<Option<String>>>,
+    told: Arc<Mutex<Told>>,
+}
+
+/// What it tells whoever connects.
+#[derive(Default)]
+struct Told {
+    /// The fingerprint of the key the server showed.
+    print: Option<String>,
+    /// The server let us not in and named no other way.
+    refused: bool,
+}
+
+impl Host {
+    fn is_accepted(&self, key: &PublicKeyOrCertificate) -> bool {
+        let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
+            return false;
+        };
+        let print = key.fingerprint(HashAlg::Sha256).to_string();
+        let same = self.accepted.as_ref() == Some(&print);
+        self.told.lock().expect("nobody fails with it").print = Some(print);
+        same
+    }
 }
 
 impl client::Handler for Host {
@@ -78,13 +101,25 @@ impl client::Handler for Host {
         &mut self,
         key: &PublicKeyOrCertificate,
     ) -> Result<bool, russh::Error> {
-        let PublicKeyOrCertificate::PublicKey { key, .. } = key else {
-            return Ok(false);
-        };
-        let print = key.fingerprint(HashAlg::Sha256).to_string();
-        let same = self.accepted.as_ref() == Some(&print);
-        *self.seen.lock().expect("nobody fails with it") = Some(print);
-        Ok(same)
+        Ok(self.is_accepted(key))
+    }
+
+    /// The keys are exchanged again within a connection: the host's stays the accepted one.
+    async fn check_server_key_rekey(
+        &mut self,
+        key: RekeyServerKey<'_>,
+    ) -> Result<bool, russh::Error> {
+        Ok(self.is_accepted(key.presented))
+    }
+
+    async fn disconnected(
+        &mut self,
+        why: DisconnectReason<russh::Error>,
+    ) -> Result<(), russh::Error> {
+        if let DisconnectReason::Error(russh::Error::NoAuthMethod) = why {
+            self.told.lock().expect("nobody fails with it").refused = true;
+        }
+        Ok(())
     }
 }
 
@@ -106,15 +141,15 @@ impl Session {
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
         K: Key,
     {
-        let seen = Arc::new(Mutex::new(None));
+        let told = Arc::new(Mutex::new(Told::default()));
         let host = Host {
             accepted: accepted.map(String::from),
-            seen: seen.clone(),
+            told: told.clone(),
         };
         let connected =
             client::connect_stream(Arc::new(client::Config::default()), stream, host).await;
         let mut handle = connected.map_err(|why| {
-            match (why, seen.lock().expect("nobody fails with it").take()) {
+            match (why, told.lock().expect("nobody fails with it").print.take()) {
                 (russh::Error::UnknownKey, Some(seen)) => Fail::HostKey { seen },
                 (why, _) => why.into(),
             }
@@ -124,7 +159,18 @@ impl Session {
             .authenticate_publickey_with(user, public, None, &mut Signing(key))
             .await
         {
-            Ok(answer) if answer.success() => Ok(Session { handle }),
+            Ok(AuthResult::Success) => Ok(Session { handle }),
+            // Without another way in named, russh ends the connection itself. It says the same when the
+            // connection went before there was an answer: why it ended tells the two apart.
+            Ok(AuthResult::Failure {
+                remaining_methods, ..
+            }) if remaining_methods.is_empty() => {
+                let _ = handle.await;
+                match told.lock().expect("nobody fails with it").refused {
+                    true => Err(Fail::NotLetIn),
+                    false => Err(Fail::Connection("it went while it signed in".into())),
+                }
+            }
             Ok(_) => Err(Fail::NotLetIn),
             Err(NotSigned(why)) => Err(why),
         }
@@ -137,16 +183,16 @@ impl Session {
             .await;
     }
 
-    pub(crate) async fn run(&self, command: &str) -> Result<Running, Fail> {
+    pub(crate) async fn run(&self, command: &str) -> Result<Running<'_>, Fail> {
         let channel = self.handle.channel_open_session().await?;
         channel.exec(true, command).await?;
+        let (from, to) = channel.split();
         Ok(Running {
-            channel,
-            came: vec![],
-            at: 0,
-            said: vec![],
-            exit: None,
-            ended: false,
+            handle: &self.handle,
+            from,
+            to,
+            out: Out::default(),
+            silent: false,
         })
     }
 }
@@ -164,68 +210,121 @@ pub(crate) fn heard(words: &[u8]) -> String {
     String::from_utf8_lossy(words).trim().to_string()
 }
 
-/// A command that runs over there.
-pub(crate) struct Running {
-    channel: russh::Channel<client::Msg>,
+/// How much of a command's output is let come while something is still written to it.
+const AHEAD: usize = 1 << 20;
+
+/// A command that runs over there. Whoever is done with it closes it, whatever came of it: of one only
+/// dropped, the server still sends all it has.
+pub(crate) struct Running<'a> {
+    handle: &'a client::Handle<Host>,
+    from: ChannelReadHalf,
+    to: ChannelWriteHalf<client::Msg>,
+    out: Out,
+    /// Our end was told.
+    silent: bool,
+}
+
+/// What came from it.
+#[derive(Default)]
+struct Out {
     came: Vec<u8>,
     at: usize,
     said: Vec<u8>,
     exit: Option<u32>,
+    /// Its output is at an end; how it went may still come.
+    done: bool,
     ended: bool,
 }
 
-impl Running {
-    pub async fn write(&mut self, data: Vec<u8>) -> Result<(), Fail> {
-        Ok(self.channel.data_bytes(data).await?)
+impl Out {
+    fn hear(&mut self, told: Option<ChannelMsg>) {
+        match told {
+            Some(ChannelMsg::Data { data }) => self.came.extend_from_slice(&data),
+            Some(ChannelMsg::ExtendedData { data, .. }) => hear(&mut self.said, &data),
+            Some(ChannelMsg::ExitStatus { exit_status }) => self.exit = Some(exit_status),
+            Some(ChannelMsg::Eof) => self.done = true,
+            Some(ChannelMsg::Failure) | None => self.ended = true,
+            _ => {}
+        }
     }
 
-    /// Nothing more comes from here.
-    pub async fn eof(&mut self) -> Result<(), Fail> {
-        Ok(self.channel.eof().await?)
+    fn waits(&self) -> usize {
+        self.came.len() - self.at
+    }
+}
+
+impl Running<'_> {
+    /// Writes, for as long as the command listens. Where it ends first, or the connection does, nothing says
+    /// so here: what comes from it, or that nothing does, tells more.
+    pub async fn write(&mut self, data: Vec<u8>) {
+        let (from, out) = (&mut self.from, &mut self.out);
+        let mut writing = pin!(self.to.data_bytes(data));
+        // The write alone would wait for ever for the server to let it send more, once that is gone.
+        while !out.done && !out.ended {
+            tokio::select! {
+                biased;
+                _ = &mut writing => return,
+                told = from.wait() => out.hear(told),
+            }
+            // An answer to what it has not read yet, and without an end.
+            out.ended |= out.waits() > AHEAD;
+        }
     }
 
     /// Waits for more of its output; false when it has ended.
     async fn more(&mut self) -> bool {
-        while !self.ended {
-            match self.channel.wait().await {
-                Some(ChannelMsg::Data { data }) => {
-                    self.came.extend_from_slice(&data);
-                    return true;
-                }
-                Some(ChannelMsg::ExtendedData { data, .. }) => hear(&mut self.said, &data),
-                Some(ChannelMsg::ExitStatus { exit_status }) => self.exit = Some(exit_status),
-                Some(ChannelMsg::Failure) | None => self.ended = true,
-                // The end of its output comes before its exit: until the channel closes there may be more.
-                _ => {}
+        let before = self.out.came.len();
+        while !self.out.ended {
+            // It may wait for our end in turn before it says how it went.
+            if self.out.done {
+                self.eof().await;
+            }
+            self.out.hear(self.from.wait().await);
+            if self.out.came.len() > before {
+                return true;
             }
         }
         false
     }
 
+    async fn eof(&mut self) {
+        if !std::mem::replace(&mut self.silent, true) {
+            let _ = self.to.eof().await;
+        }
+    }
+
     pub async fn take(&mut self, len: usize) -> Result<Vec<u8>, Fail> {
-        while self.came.len() - self.at < len {
+        while self.out.waits() < len {
             if !self.more().await {
-                return Err(Fail::Ended {
-                    said: heard(&self.said),
-                    exit: self.exit,
-                });
+                return Err(self.why_ended());
             }
         }
-        let taken = self.came[self.at..][..len].to_vec();
-        self.at += len;
-        if self.at == self.came.len() || self.at > 1 << 20 {
-            self.came.drain(..self.at);
-            self.at = 0;
+        let out = &mut self.out;
+        let taken = out.came[out.at..][..len].to_vec();
+        out.at += len;
+        if out.at == out.came.len() || out.at > 1 << 20 {
+            out.came.drain(..out.at);
+            out.at = 0;
         }
         Ok(taken)
     }
 
-    /// Until it has ended; what it still says is of no use.
-    pub async fn end(&mut self) {
-        while self.more().await {
-            self.came.clear();
+    fn why_ended(&self) -> Fail {
+        match self.out.exit {
+            None if self.handle.is_closed() => {
+                Fail::Connection("it went before the answer was whole".into())
+            }
+            exit => Fail::Ended {
+                said: heard(&self.out.said),
+                exit,
+            },
         }
-        self.at = 0;
+    }
+
+    /// Nothing more goes there, and nothing more is wanted. It does not wait for the server to agree.
+    pub async fn close(mut self) {
+        self.eof().await;
+        let _ = self.to.close().await;
     }
 }
 

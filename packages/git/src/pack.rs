@@ -37,19 +37,23 @@ fn cut_off() -> Fail {
     broken("it is cut off")
 }
 
+/// What is too large where all of it together is.
+pub const ALL: &str = "the repository";
+
 /// What may still be unpacked: counted before the memory for it is taken.
 struct Room {
     left: usize,
     limit: usize,
 }
 
-/// What an object takes beside its bytes, so that a great many empty ones count too.
-const EACH: usize = 64;
+/// What an object takes beside its bytes, in the tables while they grow, so that a great many empty ones
+/// count too.
+const EACH: usize = 256;
 
 impl Room {
     fn take(&mut self, size: usize) -> Result<(), Fail> {
         let too_large = Fail::TooLarge {
-            what: "the repository".into(),
+            what: ALL.into(),
             limit: self.limit,
         };
         self.left = size
@@ -194,7 +198,7 @@ enum Base {
 }
 
 /// Reads a whole pack into `objects`, where the bases of its changes may be already. `limit`: how many bytes
-/// all of it may be, unpacked.
+/// all of it may be, unpacked, with what is in `objects` before.
 pub fn read(pack: &[u8], objects: &mut Objects, limit: usize) -> Result<(), Fail> {
     if pack.len() < 32 || pack[..8] != *b"PACK\0\0\0\x02" {
         return Err(broken("it is none of version 2"));
@@ -204,6 +208,9 @@ pub fn read(pack: &[u8], objects: &mut Objects, limit: usize) -> Result<(), Fail
         return Err(broken("its sum is wrong"));
     }
     let mut room = Room { left: limit, limit };
+    for (_, data) in objects.values() {
+        room.take(data.len())?;
+    }
     let mut reader = Reader { bytes: body, at: 8 };
     let count = u32::from_be_bytes(reader.take(4)?.try_into().expect("four bytes"));
     let mut places: HashMap<usize, Id> = HashMap::new();

@@ -11,7 +11,7 @@ through wazero). **Nothing calls it yet.**
 | --- | --- |
 | `Session::connect(stream, user, key, accepted)` | SSH over a stream the caller gives (a socket, a WebSocket). The caller signs (`Key`): the private key is never in here. |
 | `tip(session, place)` | Where the branch is, nothing fetched. None in an empty repository. |
-| `fetch(session, place, held, limits)` | The branch's newest commit and the file in it, one commit deep. With what is `held` from before only what is new comes. |
+| `fetch(session, place, held, limits)` | The branch's newest commit and the file in it, one commit deep. With what is `held` from before only what is new comes; where that is more than `Limits::all`, all is fetched anew. `held` is gone where it fails. |
 | `push(session, held, change)` | One commit with the file on top of the one held. `Done`, `Same` (the file is so already, no commit), `MovedOn` (somebody was there first: fetch, bring together, push again) or `Refused` (the server's rules, in its words). |
 
 - A `Place` is a repository's path, **one** branch and one file, its names checked before anything is sent.
@@ -20,24 +20,33 @@ through wazero). **Nothing calls it yet.**
 - After a refusal or a lost answer it asks once more where the branch is, since servers refuse in words of
   their own. If that cannot be told either it is `Fail::Unsure` with the commit's name: connect again and
   ask `tip`.
-- **It has no clock for giving up.** Whoever calls it drops the future, or the module, when it takes too
-  long. `when` in a commit is the caller's too.
+- **`MovedOn` may follow when our own push arrived**: its answer was lost, and somebody pushed on top before
+  it asked again. The commit `now` then has ours below it. Fetching and bringing together is right there too:
+  what we changed is on both sides.
+- **A push without an answer may still arrive later**, also one whose future was dropped. `Held` keeps that in
+  mind until a push from the same commit got through: the same file is then not `Same` before the server
+  said that the branch is still at the commit held.
+- **It has no clock for giving up.** The end of the connection or of the command ends every wait. But a server
+  that stays and says nothing, talks for ever or takes nothing is waited for: whoever calls it drops the
+  future, or the module, when it takes too long, and the `Session` too, since of a command given up on the
+  server still sends all it has. `when` in a commit is the caller's too.
 
 ## What it refuses
 
 | | Fail |
 | --- | --- |
-| A host key other than the accepted one, or none accepted yet. Before anything is signed; the key's fingerprint is told, for a person to compare | `HostKey` |
+| A host key other than the accepted one, or none accepted yet. Before anything is signed; the key's fingerprint is told, for a person to compare. One that changes when the keys are exchanged again ends the connection | `HostKey` |
 | A branch's name that means more than one, or a force (`a*`, `a:b`, `+a`), as `git check-ref-format --branch` and stricter | `Name` |
-| A path out of the repository or into `.git`, also by the names a Mac or Windows takes for it | `Name` |
-| A repository with a submodule anywhere in the commit | `Submodule` |
+| A path out of the repository or into `.git`, also by the names a Mac or Windows takes for it (`.git::$INDEX_ALLOCATION`) | `Name` |
+| A repository with a submodule anywhere in the commit: as in git, whatever is no file, folder or link by its mode, read as a number (old programs wrote `040000`) | `Submodule` |
 | A folder, a link or a submodule where the file should be, or a way through one | `NotAFile` |
-| The file above `Limits::file` (32 MB), all files together above `Limits::all` (256 MB), unpacked. Counted before the memory is taken | `TooLarge` |
+| The file above `Limits::file` (32 MB), all files together above `Limits::all` (256 MB), unpacked. Counted before the memory is taken, 256 bytes more for each object | `TooLarge` |
 | A repository that names its objects by SHA-256; packs that are damaged | `Git` |
 
 A server whose only host key is RSA cannot be reached: russh's `rsa` feature would bring in more crates.
 
-All files of the commit come over the wire and are in memory while they are read, the pack and what is in it.
+All files of the commit come over the wire and are in memory while they are read, the pack and what is in it:
+about twice `Limits::all` at the most.
 After that only the file, the commit and its trees are kept. `filter=blob:none` would spare that, but then
 the file needs a second fetch by its name, which not every server allows.
 
@@ -73,16 +82,19 @@ words, exit; `noBranch` name; `notAFile` path; `submodule` path; `tooLarge` what
 
 ## Tests
 
-`cargo test` in `packages/git`: `tests/sync.rs` and `src/pack/tests.rs`, against a git server inside the
-test (`tests/support/mod.rs`): russh's server on a stream in memory, and behind it the machine's `git` on
-repositories in a folder of the test's own. No socket and no network; `git` has to be there. What a push
-made git judges: `fsck --strict`, and the trees are those `git add` makes of the same files.
+`cargo test` in `packages/git`: `tests/sync.rs` and the `tests.rs` beside the sources, against a git
+server inside the test (`tests/support/mod.rs`): russh's server on a stream in memory, and behind it the machine's `git` on
+repositories in a folder of the test's own. It can cut the connection after so many bytes or stop in the
+middle of a push; `src/counted.rs` counts the memory a piece of work takes. No socket and no
+network; `git` has to be there. What a push made git judges: `fsck --strict`, and the trees are those `git add` makes of the same files.
 
 `bin/build test` runs them, builds the module and runs `tests/module.rs`, which plays its host in an
 interpreter (`wasmi`). The check does that while its image is built (`apps/web/e2e/Dockerfile`, stage `git`).
 
 ## Before something ships it
 
+- `LICENSE` and `NOTICE` lie in the crate and in `russh-util/`, so that `cargo package` takes them in. Whoever
+  gives the module alone to others adds them.
 - Its crates' licences are in the gate (`DRILLGRAM_GIT_CRATES`), but the texts are in no notices yet: add it
   to `NOTICES` in `deploy/licences/src/crates-files.ts` ([licences.md](licences.md)). `ring` has its own in
   three files.

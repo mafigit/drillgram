@@ -1,0 +1,7 @@
+russh-util 0.66.0 (https://github.com/warp-tech/russh)
+Copyright the authors of russh
+
+Changed for Drillgram so that it runs in WebAssembly without wasm-bindgen: src/lib.rs says how.
+Copyright 2026 Maximilian Fischer
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).

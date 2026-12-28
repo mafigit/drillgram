@@ -16,7 +16,7 @@ module = []
 [dependencies]
 # SSH. `ring` for its ciphers: the other choice, aws-lc-rs, does not build for WebAssembly.
 russh = { version = "=0.67.1", default-features = false, features = ["ring"] }
-tokio = { version = "1", default-features = false, features = ["io-util", "sync"] }
+tokio = { version = "1", default-features = false, features = ["io-util", "macros", "sync"] }
 flate2 = "1"
 sha1 = "0.11"
 

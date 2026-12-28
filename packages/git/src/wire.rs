@@ -11,7 +11,7 @@ pub fn line(text: &str) -> Vec<u8> {
 }
 
 /// The next line; none is a pause.
-pub async fn next(from: &mut Running) -> Result<Option<Vec<u8>>, Fail> {
+pub async fn next(from: &mut Running<'_>) -> Result<Option<Vec<u8>>, Fail> {
     let len = from.take(4).await?;
     let digits = len.iter().all(u8::is_ascii_hexdigit);
     match std::str::from_utf8(&len)
@@ -40,7 +40,7 @@ pub fn unexpected(said: &[u8]) -> Fail {
 }
 
 /// Of a line with a band before it: what is for us. The server's words to a person go to `words`.
-pub async fn banded(from: &mut Running, words: &mut Vec<u8>) -> Result<Option<Vec<u8>>, Fail> {
+pub async fn banded(from: &mut Running<'_>, words: &mut Vec<u8>) -> Result<Option<Vec<u8>>, Fail> {
     while let Some(line) = next(from).await? {
         match line.split_first() {
             Some((1, data)) => return Ok(Some(data.to_vec())),
@@ -53,8 +53,8 @@ pub async fn banded(from: &mut Running, words: &mut Vec<u8>) -> Result<Option<Ve
 }
 
 /// Git's part of a fetch or a push over there, after it has said where the branch is.
-pub struct Talk {
-    pub running: Running,
+pub struct Talk<'a> {
+    pub running: Running<'a>,
     pub tip: Option<Id>,
     /// Whether the repository has any branch or tag.
     pub any: bool,
@@ -65,9 +65,13 @@ pub fn branch(place: &Place) -> String {
     format!("refs/heads/{}", place.branch)
 }
 
-impl Talk {
+impl<'a> Talk<'a> {
     /// `command`: git-upload-pack to fetch, git-receive-pack to push.
-    pub async fn open(session: &Session, command: &str, place: &Place) -> Result<Talk, Fail> {
+    pub async fn open(
+        session: &'a Session,
+        command: &str,
+        place: &Place,
+    ) -> Result<Talk<'a>, Fail> {
         // One word to a shell, whatever is in it.
         let quoted = place.repository.replace('\'', "'\\''");
         let running = session.run(&format!("{command} '{quoted}'")).await?;
@@ -77,9 +81,19 @@ impl Talk {
             any: false,
             can: vec![],
         };
-        let ours = branch(place);
+        match talk.listen(&branch(place)).await {
+            Ok(()) => Ok(talk),
+            Err(why) => {
+                talk.running.close().await;
+                Err(why)
+            }
+        }
+    }
+
+    /// What it says first: every branch, and what it can do.
+    async fn listen(&mut self, ours: &str) -> Result<(), Fail> {
         let mut first = true;
-        while let Some(line) = next(&mut talk.running).await? {
+        while let Some(line) = next(&mut self.running).await? {
             let line = line.strip_suffix(b"\n").unwrap_or(&line);
             if line.starts_with(b"shallow ") {
                 continue;
@@ -90,11 +104,11 @@ impl Talk {
                 parts.next().unwrap_or_default(),
             );
             if std::mem::take(&mut first) {
-                talk.can = String::from_utf8_lossy(can)
+                self.can = String::from_utf8_lossy(can)
                     .split_whitespace()
                     .map(String::from)
                     .collect();
-                if talk
+                if self
                     .can
                     .iter()
                     .any(|can| can.starts_with("object-format=") && can != "object-format=sha1")
@@ -112,12 +126,12 @@ impl Talk {
                 return Err(unexpected(line));
             };
             // An empty repository says what it can do in a line of its own.
-            talk.any |= name != b"capabilities^{}";
+            self.any |= name != b"capabilities^{}";
             if name == ours.as_bytes() {
-                talk.tip = Some(id);
+                self.tip = Some(id);
             }
         }
-        Ok(talk)
+        Ok(())
     }
 
     pub fn can(&self, what: &str) -> bool {
@@ -132,10 +146,8 @@ impl Talk {
     }
 
     /// Asks for nothing more: it ends in peace.
-    pub async fn leave(mut self) -> Result<(), Fail> {
-        self.running.write(b"0000".to_vec()).await?;
-        self.running.eof().await?;
-        self.running.end().await;
-        Ok(())
+    pub async fn leave(mut self) {
+        self.running.write(b"0000".to_vec()).await;
+        self.running.close().await;
     }
 }

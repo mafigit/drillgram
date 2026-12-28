@@ -1,23 +1,47 @@
 //! Git's trees, one for each folder: a file found in them, and written.
 use crate::pack::{Kind, Object, Objects, id_of};
+use crate::place::LONGEST;
 use crate::{Fail, Id};
 use std::collections::HashSet;
 
-struct Entry {
-    mode: Vec<u8>,
-    name: Vec<u8>,
+struct Entry<'a> {
+    /// As it is written, which is how it is written back: old programs put a 0 before a folder's.
+    mode: &'a [u8],
+    kind: u32,
+    name: &'a [u8],
     id: Id,
 }
 
-const FOLDER: &[u8] = b"40000";
+const FOLDER: u32 = 0o40000;
+const FILE: u32 = 0o100000;
+const LINK: u32 = 0o120000;
 
-impl Entry {
+impl<'a> Entry<'a> {
+    fn new(mode: &'a [u8], name: &'a [u8], id: Id) -> Option<Entry<'a>> {
+        let digits = !mode.is_empty() && mode.iter().all(|byte| matches!(byte, b'0'..=b'7'));
+        let number = std::str::from_utf8(mode).ok().filter(|_| digits)?;
+        let kind = u32::from_str_radix(number, 8).ok()? & 0o170000;
+        Some(Entry {
+            mode,
+            kind,
+            name,
+            id,
+        })
+    }
     fn is_folder(&self) -> bool {
-        self.mode == FOLDER
+        self.kind == FOLDER
     }
     /// Readable, perhaps a program too: no link, no submodule.
     fn is_file(&self) -> bool {
-        self.mode.starts_with(b"100")
+        self.kind == FILE
+    }
+    /// Whatever is nothing else, as git has it.
+    fn is_submodule(&self) -> bool {
+        !matches!(self.kind, FOLDER | FILE | LINK)
+    }
+    /// Git sorts a folder as if its name ended in a slash.
+    fn sorted_as(&self) -> impl Iterator<Item = &u8> {
+        self.name.iter().chain(self.is_folder().then_some(&b'/'))
     }
 }
 
@@ -31,25 +55,28 @@ fn of_kind(objects: &Objects, id: Id, wanted: Kind) -> Result<&[u8], Fail> {
     }
 }
 
-fn entries(objects: &Objects, tree: Id) -> Result<Vec<Entry>, Fail> {
+/// One after another: a tree may be large.
+fn entries(
+    objects: &Objects,
+    tree: Id,
+) -> Result<impl Iterator<Item = Result<Entry<'_>, Fail>>, Fail> {
     let mut rest = of_kind(objects, tree, Kind::Tree)?;
-    let mut entries = vec![];
-    while !rest.is_empty() {
+    Ok(std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
         let entry = (|| {
             let nul = rest.iter().position(|byte| *byte == 0)?;
             let space = rest[..nul].iter().position(|byte| *byte == b' ')?;
             let id = rest.get(nul + 1..nul + 21)?.try_into().ok()?;
-            let entry = Entry {
-                mode: rest[..space].to_vec(),
-                name: rest[space + 1..nul].to_vec(),
-                id: Id(id),
-            };
-            rest = &rest[nul + 21..];
-            Some(entry)
+            Entry::new(&rest[..space], &rest[space + 1..nul], Id(id))
         })();
-        entries.push(entry.ok_or_else(|| Fail::Git("a broken tree".into()))?);
-    }
-    Ok(entries)
+        // Broken, it ends there.
+        rest = entry.as_ref().map_or(&[], |entry| {
+            &rest[entry.mode.len() + entry.name.len() + 22..]
+        });
+        Some(entry.ok_or_else(|| Fail::Git("a broken tree".into())))
+    }))
 }
 
 /// The tree a commit is of.
@@ -64,24 +91,38 @@ pub fn of(objects: &Objects, commit: Id) -> Result<Id, Fail> {
 /// All trees from this one down. Fails where one has a submodule.
 pub fn all(objects: &Objects, root: Id) -> Result<HashSet<Id>, Fail> {
     let mut seen = HashSet::from([root]);
-    let mut to_do = vec![(String::new(), root)];
-    while let Some((at, tree)) = to_do.pop() {
+    // Every folder by the one it is in and its name there: a path is made of them only for the one that needs
+    // it, since long names above many folders would make far more of them than came.
+    let mut folders: Vec<(usize, &[u8])> = vec![(0, b"")];
+    let mut to_do = vec![(0, root)];
+    while let Some((folder, tree)) = to_do.pop() {
         for entry in entries(objects, tree)? {
-            let path = || format!("{at}{}", String::from_utf8_lossy(&entry.name));
-            if entry.mode == b"160000" {
-                return Err(Fail::Submodule(path()));
+            let entry = entry?;
+            if entry.is_submodule() {
+                return Err(Fail::Submodule(path(&folders, folder, entry.name)));
             }
-            // The same folder at two places is one tree, looked at once.
-            if entry.is_folder() && seen.insert(entry.id) {
-                let path = path() + "/";
-                if path.len() > 1 << 16 {
-                    return Err(Fail::Git("folders too deep in each other".into()));
-                }
-                to_do.push((path, entry.id));
+            // The same folder at two places is one tree, looked at once. One that did not come is told at once.
+            if entry.is_folder() && !seen.contains(&entry.id) {
+                of_kind(objects, entry.id, Kind::Tree)?;
+                seen.insert(entry.id);
+                to_do.push((folders.len(), entry.id));
+                folders.push((folder, entry.name));
             }
         }
     }
     Ok(seen)
+}
+
+/// The path of what is in a folder; of a long one its end.
+fn path(folders: &[(usize, &[u8])], mut folder: usize, name: &[u8]) -> String {
+    let mut parts = vec![name];
+    while folder != 0 {
+        parts.push(folders[folder].1);
+        folder = folders[folder].0;
+    }
+    parts.reverse();
+    let path = parts.join(&b'/');
+    String::from_utf8_lossy(&path[path.len().saturating_sub(LONGEST)..]).into_owned()
 }
 
 /// The file at a path; none where there is none.
@@ -89,10 +130,11 @@ pub fn find(objects: &Objects, root: Id, path: &str) -> Result<Option<Id>, Fail>
     let mut tree = root;
     let mut parts = path.split('/').peekable();
     while let Some(part) = parts.next() {
-        let Some(entry) = entries(objects, tree)?
-            .into_iter()
-            .find(|entry| entry.name == part.as_bytes())
-        else {
+        let named = |entry: &Result<Entry, Fail>| match entry {
+            Ok(entry) => entry.name == part.as_bytes(),
+            Err(_) => true,
+        };
+        let Some(entry) = entries(objects, tree)?.find(named).transpose()? else {
             return Ok(None);
         };
         match parts.peek() {
@@ -117,7 +159,7 @@ pub fn with_file(
     let mut tree = root;
     for part in &parts {
         let mut held = tree
-            .map(|tree| entries(objects, tree))
+            .map(|tree| entries(objects, tree)?.collect::<Result<Vec<_>, _>>())
             .transpose()?
             .unwrap_or_default();
         let there = held
@@ -136,14 +178,10 @@ pub fn with_file(
         let mode = match there {
             // A program stays one.
             Some(there) => there.mode,
-            None if made.is_empty() => b"100644".to_vec(),
-            None => FOLDER.to_vec(),
+            None if made.is_empty() => b"100644",
+            None => b"40000",
         };
-        held.push(Entry {
-            mode,
-            name: part.as_bytes().to_vec(),
-            id,
-        });
+        held.push(Entry::new(mode, part.as_bytes(), id).expect("a mode"));
         let tree = written(held);
         id = id_of(Kind::Tree, &tree);
         made.push((Kind::Tree, tree));
@@ -152,14 +190,14 @@ pub fn with_file(
 }
 
 fn written(mut entries: Vec<Entry>) -> Vec<u8> {
-    // Git sorts a folder as if its name ended in a slash.
-    entries.sort_by_cached_key(|entry| {
-        [&entry.name[..], if entry.is_folder() { b"/" } else { b"" }].concat()
-    });
-    entries
-        .iter()
-        .flat_map(|entry| [&entry.mode[..], b" ", &entry.name, b"\0", &entry.id.0].concat())
-        .collect()
+    entries.sort_by(|one, other| one.sorted_as().cmp(other.sorted_as()));
+    let mut tree = vec![];
+    for entry in entries {
+        for part in [entry.mode, b" ", entry.name, b"\0", &entry.id.0] {
+            tree.extend(part);
+        }
+    }
+    tree
 }
 
 #[cfg(test)]

@@ -31,10 +31,9 @@ impl client::Handler for Changing {
 async fn holds_the_hosts_key_against_the_accepted_one_every_time() {
     let mut server = Server::new();
     server.setup = |config| config.limits.rekey_write_limit = 1_000;
-    let seen = Arc::new(Mutex::new(None));
     let host = Host {
         accepted: Some(server.fingerprint()),
-        seen,
+        told: Default::default(),
     };
     let config = Arc::new(client::Config::default());
     let mut handle = client::connect_stream(config, server.stream(), Changing(host))

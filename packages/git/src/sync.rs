@@ -1,5 +1,5 @@
 //! Fetch and push.
-use crate::pack::{self, Kind, Object, Objects};
+use crate::pack::{self, ALL, Kind, Object, Objects};
 use crate::ssh::{Session, heard};
 use crate::wire::{self, AGENT, Talk, line};
 use crate::{Author, Fail, Id, Place, tree};
@@ -30,6 +30,9 @@ pub struct Held {
     file: Option<Vec<u8>>,
     /// The commit and all its trees. The other files were let go of.
     objects: Objects,
+    /// The branch may be at another commit by what was sent from here, or is known to be: until a push from
+    /// this commit got through, one that was sent before it may still arrive.
+    unsure: bool,
 }
 
 impl Held {
@@ -78,6 +81,7 @@ impl Held {
             commit: Some(commit),
             file,
             objects,
+            unsure: false,
         }))
     }
 
@@ -120,6 +124,13 @@ impl Held {
                 .filter(|(kind, _)| *kind != Kind::Blob)
                 .map(|object| (pack::id_of(object.0, &object.1), object)),
         );
+        self.unsure = false;
+        // The commit before and the trees only it had are of no more use.
+        let trees = tree::of(&self.objects, commit).and_then(|root| tree::all(&self.objects, root));
+        if let Ok(trees) = trees {
+            self.objects
+                .retain(|id, _| *id == commit || trees.contains(id));
+        }
     }
 }
 
@@ -135,10 +146,11 @@ pub struct Change<'a> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pushed {
     Done(Id),
-    /// The file is so already: no commit was made and nobody asked.
+    /// The file is so already: no commit was made. Nobody was asked either, but after a push whose end is not
+    /// known, or that came too late: then the branch is still at the commit held.
     Same,
     /// The branch is at another commit than the one held (`now`; none: it is gone). Fetch, bring the two
-    /// together, push again.
+    /// together, push again. An own push that no answer came to may be in it, under what others pushed since.
     MovedOn {
         now: Option<Id>,
     },
@@ -153,7 +165,7 @@ pub enum Pushed {
 pub async fn tip(session: &Session, place: &Place) -> Result<Option<Id>, Fail> {
     let talk = Talk::open(session, "git-upload-pack", place).await?;
     let (tip, any) = (talk.tip, talk.any);
-    talk.leave().await?;
+    talk.leave().await;
     match tip {
         None if any => Err(Fail::NoBranch(place.branch.clone())),
         tip => Ok(tip),
@@ -161,17 +173,21 @@ pub async fn tip(session: &Session, place: &Place) -> Result<Option<Id>, Fail> {
 }
 
 /// The branch's newest commit and the file in it. `held`: what is here from before, so that only what is new
-/// comes; of another place it is left aside.
+/// comes; of another place it is left aside. It is gone where this fails.
 pub async fn fetch(
     session: &Session,
     place: &Place,
     held: Option<Held>,
     limits: Limits,
 ) -> Result<Held, Fail> {
-    if let Some(held) = held.filter(|held| held.place == *place)
-        && let Some(held) = fetch_on(session, place, Some(held), limits).await?
-    {
-        return Ok(held);
+    if let Some(held) = held.filter(|held| held.place == *place) {
+        match fetch_on(session, place, Some(held), limits).await {
+            Ok(Some(held)) => return Ok(held),
+            // From commit to commit there may be more than in the last one alone.
+            Err(Fail::TooLarge { what, .. }) if what == ALL => {}
+            Ok(None) => {}
+            Err(why) => return Err(why),
+        }
     }
     // The server leaves out what the commit held has, and of that only the one file is still here: when the
     // file is now what another was, all is fetched.
@@ -188,25 +204,44 @@ async fn fetch_on(
     limits: Limits,
 ) -> Result<Option<Held>, Fail> {
     let mut talk = Talk::open(session, "git-upload-pack", place).await?;
-    let (mut objects, have, before) = match held {
-        Some(held) => (held.objects, held.commit, held.file),
+    let (mut objects, have, before, unsure) = match held {
+        Some(held) => (held.objects, held.commit, held.file, held.unsure),
         None => Default::default(),
     };
     let Some(want) = talk.tip.filter(|tip| Some(*tip) != have) else {
         let (tip, any) = (talk.tip, talk.any);
-        talk.leave().await?;
-        return match tip {
-            Some(commit) => Held::keep(place, limits, commit, objects, before),
-            None if any => Err(Fail::NoBranch(place.branch.clone())),
-            None => Ok(Some(Held {
+        talk.leave().await;
+        let held = match tip {
+            Some(commit) => Held::keep(place, limits, commit, objects, before)?,
+            None if any => return Err(Fail::NoBranch(place.branch.clone())),
+            None => Some(Held {
                 place: place.clone(),
                 limits,
                 commit: None,
                 file: None,
                 objects: Objects::new(),
-            })),
+                unsure: false,
+            }),
         };
+        // What was sent from this commit may still arrive.
+        return Ok(held.map(|held| Held {
+            unsure: unsure && have == tip,
+            ..held
+        }));
     };
+    let pack = pack_of(&mut talk, want, have, limits).await;
+    talk.running.close().await;
+    pack::read(&pack?, &mut objects, limits.all)?;
+    Held::keep(place, limits, want, objects, before)
+}
+
+/// The pack with a commit, whole or on top of the one here.
+async fn pack_of(
+    talk: &mut Talk<'_>,
+    want: Id,
+    have: Option<Id>,
+    limits: Limits,
+) -> Result<Vec<u8>, Fail> {
     talk.needs(&["shallow", "side-band-64k", "ofs-delta"])?;
     let mut ask = line(&format!(
         "want {want} side-band-64k ofs-delta no-progress {AGENT}\n"
@@ -218,7 +253,7 @@ async fn fetch_on(
     }
     ask.extend(b"0000");
     let from = &mut talk.running;
-    from.write(ask).await?;
+    from.write(ask).await;
     if have.is_none() {
         while let Some(said) = wire::next(from).await? {
             if !said.starts_with(b"shallow ") && !said.starts_with(b"unshallow ") {
@@ -230,7 +265,7 @@ async fn fetch_on(
         .map(|have| line(&format!("have {have}\n")))
         .unwrap_or_default();
     end.extend(line("done\n"));
-    from.write(end).await?;
+    from.write(end).await;
     let said = wire::next(from).await?.unwrap_or_default();
     if !said.starts_with(b"NAK") && !said.starts_with(b"ACK ") {
         return Err(wire::unexpected(&said));
@@ -239,16 +274,15 @@ async fn fetch_on(
     while let Some(data) = wire::banded(from, &mut words).await? {
         if pack.len() + data.len() > limits.all {
             return Err(Fail::TooLarge {
-                what: "the repository".into(),
+                what: ALL.into(),
                 limit: limits.all,
             });
         }
         pack.extend(data);
     }
-    let _ = from.eof().await;
-    pack::read(&pack, &mut objects, limits.all)?;
-    drop(pack);
-    Held::keep(place, limits, want, objects, before)
+    // It grew by doubling, and stays while as much again is unpacked.
+    pack.shrink_to_fit();
+    Ok(pack)
 }
 
 /// One commit with the file as `change` has it, on top of the one held, pushed. Never forced: the branch moves
@@ -267,44 +301,69 @@ pub async fn push(session: &Session, held: &mut Held, change: &Change<'_>) -> Re
         });
     }
     if held.file() == Some(change.file) {
+        if held.unsure {
+            let now = tip_to_push(session, &held.place).await?;
+            if now != held.commit {
+                return Ok(Pushed::MovedOn { now });
+            }
+        }
         return Ok(Pushed::Same);
     }
     let (commit, new) = held.next(change)?;
+    let before = held.unsure;
     let mut pushed = send(session, held, commit, &new).await;
     // Refused, it asks once more where the branch is: the words servers refuse with differ, that does not. So
     // too where no answer came, if the connection is still there.
     if matches!(
         pushed,
         Ok(Pushed::Refused { .. }) | Err(Fail::Unsure { .. })
-    ) && let Ok(talk) = Talk::open(session, "git-receive-pack", &held.place).await
+    ) && let Ok(now) = tip_to_push(session, &held.place).await
     {
-        let now = talk.tip;
-        let _ = talk.leave().await;
         if now == Some(commit) {
             pushed = Ok(Pushed::Done(commit));
         } else if now != held.commit {
             pushed = Ok(Pushed::MovedOn { now });
         }
     }
-    if let Ok(Pushed::Done(_)) = pushed {
-        held.go_on(commit, change.file, new);
+    match &pushed {
+        Ok(Pushed::Done(_)) => held.go_on(commit, change.file, new),
+        // This one will not arrive. One before it still may.
+        Ok(Pushed::Refused { .. }) => held.unsure = before,
+        Ok(Pushed::MovedOn { .. }) => held.unsure = true,
+        _ => {}
     }
     pushed
 }
 
+/// Where the branch is, from the side that is pushed to: a mirror one fetches from may be behind it.
+async fn tip_to_push(session: &Session, place: &Place) -> Result<Option<Id>, Fail> {
+    let talk = Talk::open(session, "git-receive-pack", place).await?;
+    let tip = talk.tip;
+    talk.leave().await;
+    Ok(tip)
+}
+
+/// Marks what is held as unsure before anything goes that may arrive: whoever waits may give up at any time.
 async fn send(
     session: &Session,
-    held: &Held,
+    held: &mut Held,
     commit: Id,
     new: &[(Kind, Vec<u8>)],
 ) -> Result<Pushed, Fail> {
     let mut talk = Talk::open(session, "git-receive-pack", &held.place).await?;
     let now = talk.tip;
     if now != held.commit {
-        talk.leave().await?;
-        return Ok(Pushed::MovedOn { now });
+        talk.leave().await;
+        return Ok(match now == Some(commit) {
+            // The same was pushed before, and only the answer did not come.
+            true => Pushed::Done(commit),
+            false => Pushed::MovedOn { now },
+        });
     }
-    talk.needs(&["report-status", "side-band-64k"])?;
+    if let Err(why) = talk.needs(&["report-status", "side-band-64k"]) {
+        talk.running.close().await;
+        return Err(why);
+    }
     let quiet = if talk.can("quiet") { " quiet" } else { "" };
     let branch = wire::branch(&held.place);
     let from = held.commit.unwrap_or(Id([0; 20]));
@@ -313,16 +372,15 @@ async fn send(
     ));
     order.extend(b"0000");
     order.extend(pack::write(new));
-    // From here on it may have arrived, whatever happens.
-    let unsure = |_| Fail::Unsure { commit };
+    held.unsure = true;
     let running = &mut talk.running;
-    running.write(order).await.map_err(unsure)?;
+    running.write(order).await;
     let (mut report, mut words) = (vec![], vec![]);
-    while let Some(data) = wire::banded(running, &mut words).await.map_err(unsure)? {
+    // Where it breaks off, what came before may say enough.
+    while let Ok(Some(data)) = wire::banded(running, &mut words).await {
         crate::ssh::hear(&mut report, &data);
     }
-    let _ = running.eof().await;
-    running.end().await;
+    talk.running.close().await;
     let words = heard(&words);
     let refused = |why: &str| {
         Ok(Pushed::Refused {

@@ -1,0 +1,9 @@
+drillgram-git, the git client of Drillgram (https://github.com/mafigit/drillgram)
+Copyright 2026 Maximilian Fischer
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+russh-util, a folder of the repository beside this crate's sources that is not in the crate as cargo packs
+it, is the crate russh-util 0.66.0 (https://github.com/warp-tech/russh), changed so that it runs in
+WebAssembly without wasm-bindgen: Copyright the authors of russh, Apache License 2.0. The module bin/build
+makes has it in it.

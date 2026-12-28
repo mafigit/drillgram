@@ -278,7 +278,8 @@ fn start(workspaces: &[Value], unfolded: bool) -> Value {
 
 /// What is asked of the examples, by `do`: `catalogue` → `{groups: [{group, examples: [{id, name, about,
 /// brief, edition, views, icons, says, preview?, frame?}]}]}`; `preview` `{workspace}` → `{preview?,
-/// frame?}`, the small picture of any workspace's Overview; `start` `{workspaces, unfolded?}` → Home's
+/// frame?}`, the small picture of any workspace's Overview, with `says` where it is asked with its
+/// `name`; `start` `{workspaces, unfolded?}` → Home's
 /// "Start something new" (`start`).
 pub fn rule_json(input: &str) -> String {
     #[derive(Deserialize)]
@@ -287,6 +288,7 @@ pub fn rule_json(input: &str) -> String {
         workspace: Option<Workspace>,
         workspaces: Option<Vec<Value>>,
         unfolded: Option<bool>,
+        name: Option<String>,
     }
     #[derive(Serialize)]
     struct Catalogue {
@@ -302,7 +304,15 @@ pub fn rule_json(input: &str) -> String {
             Ok(groups) => answer_text(&Catalogue { groups }),
             Err(fault) => error(format!("{fault:?}")),
         },
-        ("preview", Some(ws)) => answer_text(&pictured(ws)),
+        ("preview", Some(ws)) => match &asked.name {
+            // Said by its name, as the web's WorkspaceRows.vue says a row's picture (J160).
+            Some(name) => {
+                let mut said: Value = from_text(&answer_text(&pictured(ws))).unwrap_or_default();
+                said["says"] = json!(format!("{name}: its Overview"));
+                said.to_string()
+            }
+            None => answer_text(&pictured(ws)),
+        },
         ("start", _) => start(
             asked.workspaces.as_deref().unwrap_or_default(),
             asked.unfolded.unwrap_or(false),
@@ -318,6 +328,15 @@ mod tests {
     use serde_json::Value;
 
     use crate::examples::EXAMPLE_IDS;
+
+    #[test]
+    fn a_workspace_s_picture_is_said_by_its_name() {
+        let ws = example_workspace("bookshop", None).unwrap().unwrap();
+        let asked = json!({ "do": "preview", "workspace": ws, "name": "Harbour map" }).to_string();
+        let answer: Value = from_text(&rule_json(&asked)).unwrap();
+        assert_eq!(answer["says"], "Harbour map: its Overview");
+        assert!(answer["preview"]["boxes"].as_array().unwrap().len() > 3);
+    }
 
     #[test]
     fn start_something_new_folds_once_a_workspace_was_opened() {

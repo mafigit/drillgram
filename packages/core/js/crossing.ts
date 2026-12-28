@@ -64,7 +64,7 @@ async function instanceOf(source: unknown): Promise<WebAssembly.Instance> {
   return (await WebAssembly.instantiate(bytes)).instance
 }
 
-export async function crossingTo<Exports extends SmallExports>(source: CoreSource): Promise<Crossing<Exports>> {
+export async function crossingTo<Exports extends Pick<SmallExports, 'memory' | 'alloc' | 'dealloc'>>(source: CoreSource): Promise<Crossing<Exports>> {
   const core = (await instanceOf(source)).exports as unknown as Exports
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()

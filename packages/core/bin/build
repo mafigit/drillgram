@@ -1,9 +1,10 @@
 #!/bin/sh
-# `bin/build` compiles the core to WebAssembly into pkg/, three times: the small build the web app
+# `bin/build` compiles the core to WebAssembly into pkg/, four times: the small build the web app
 # loads at once (drillgram_small.wasm), what a page needs beside it to draw a diagram and to edit on it
-# (drillgram_canvas.wasm, the small one in it) and the full one (drillgram_core.wasm);
+# (drillgram_canvas.wasm, the small one in it), the rule for two logs alone, for a workspace kept in a
+# repository (drillgram_together.wasm), and the full one (drillgram_core.wasm);
 # docs/agents/core.md, Build. `bin/build small` makes the small one alone and `bin/build canvas` the
-# first two, for a build of the web app. `bin/build test` runs the Rust tests first. Where an earlier
+# first three, for a build of the web app. `bin/build test` runs the Rust tests first. Where an earlier
 # step has built pkg/ already (a Docker stage), DRILLGRAM_CORE_PREBUILT=1 makes this only check that
 # the files are there. Plain sh, as the engine's.
 set -eu
@@ -11,8 +12,8 @@ cd "$(dirname "$0")/.."
 
 asked=${1:-build}
 case "$asked" in
-  build | test) builds="small canvas core" ;;
-  canvas) builds="small canvas" ;;
+  build | test) builds="small canvas together core" ;;
+  canvas) builds="small canvas together" ;;
   small) builds=small ;;
   *) echo "usage: bin/build [build|canvas|small|test]" >&2; exit 2 ;;
 esac
@@ -56,6 +57,8 @@ for build in $builds; do
   case "$build" in
     small) cargo rustc --lib --release --locked --target wasm32-unknown-unknown --no-default-features --features wasm-exports -- -Cllvm-args=-inline-threshold=10 ;;
     canvas) cargo rustc --lib --release --locked --target wasm32-unknown-unknown --no-default-features --features canvas -- -Cllvm-args=-inline-threshold=25 ;;
+    # Loaded after everything else: small counts more than fast.
+    together) cargo rustc --lib --release --locked --target wasm32-unknown-unknown --no-default-features --features together-exports -- -Cllvm-args=-inline-threshold=10 ;;
     core) cargo build --release --locked --target wasm32-unknown-unknown ;;
   esac
   cp "$built" "pkg/drillgram_$build.wasm"

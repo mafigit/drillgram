@@ -9,9 +9,11 @@
     "./canvas": "./js/canvasCore.ts",
     "./canonical": "./js/canonical.ts",
     "./workspaceLog": "./js/workspaceLog.ts",
+    "./together": "./js/together.ts",
     "./canvas.wasm": "./pkg/drillgram_canvas.wasm",
     "./core.wasm": "./pkg/drillgram_core.wasm",
-    "./small.wasm": "./pkg/drillgram_small.wasm"
+    "./small.wasm": "./pkg/drillgram_small.wasm",
+    "./together.wasm": "./pkg/drillgram_together.wasm"
   },
   "types": "./js/index.ts",
   "scripts": {

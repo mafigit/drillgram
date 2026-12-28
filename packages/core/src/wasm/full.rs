@@ -3,7 +3,7 @@
 //! agent's tools, courses, OCL, SysML's text, imports and the layout engine.
 
 use super::*;
-use crate::boundary::answer;
+use crate::crossing::answer;
 
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
@@ -31,27 +31,6 @@ pub unsafe extern "C" fn keep_copy(ptr: *const u8, len: usize) -> u64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn home_ask(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::keeping::home_json) }
-}
-
-/// # Safety
-/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn bring_together(ptr: *const u8, len: usize) -> u64 {
-    unsafe { ask(ptr, len, crate::together::bring_together_json) }
-}
-
-/// # Safety
-/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn brought_notice(ptr: *const u8, len: usize) -> u64 {
-    unsafe { ask(ptr, len, crate::together::brought_notice_json) }
-}
-
-/// # Safety
-/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn log_file(ptr: *const u8, len: usize) -> u64 {
-    unsafe { ask(ptr, len, crate::together::log_file_json) }
 }
 
 /// # Safety

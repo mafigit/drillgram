@@ -6,9 +6,10 @@
 //! is switched off: `js/__tests__/differential.spec.ts` applies the same events to the same
 //! workspaces in both and compares the workspaces they give.
 //!
-//! Three builds of it: the full one; without a feature the small one the web app loads at once, what
-//! applying events, undo, checking and reading a workspace and its log need; and with the feature
-//! `canvas` that and what a page needs to draw a diagram and to edit on it. A module with no `cfg` is
+//! Four builds of it: the full one; without a feature the small one the web app loads at once, what
+//! applying events, undo, checking and reading a workspace and its log need; with the feature
+//! `canvas` that and what a page needs to draw a diagram and to edit on it; and with
+//! `together-exports` the rule for two logs alone. A module with no `cfg` is
 //! in all, so it uses none that has one. What of a module is in the canvas build's file its exported
 //! functions decide (`wasm.rs`).
 
@@ -32,6 +33,8 @@ pub mod communication;
 #[cfg(feature = "canvas")]
 mod compose;
 pub mod constraint;
+#[cfg(any(feature = "wasm-exports", feature = "together-exports"))]
+pub mod crossing;
 pub mod decisions;
 #[cfg(feature = "canvas")]
 pub mod deleting;
@@ -103,6 +106,8 @@ pub mod text;
 pub mod timing;
 #[cfg(feature = "together")]
 pub mod together;
+#[cfg(feature = "together-exports")]
+pub mod together_wasm;
 #[cfg(feature = "canvas")]
 pub mod tutorial;
 pub mod uml;

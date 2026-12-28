@@ -11,9 +11,10 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["full"]
-# Three builds (docs/agents/core.md). With `wasm-exports` alone the small one, which
+# Four builds (docs/agents/core.md). With `wasm-exports` alone the small one, which
 # the web app loads at once: events, histories, a workspace's log and files. `canvas`: that and what a
-# page needs to draw a diagram and to edit on it, loaded once the page has drawn. `full`: all of it,
+# page needs to draw a diagram and to edit on it, loaded once the page has drawn. `together-exports`: the
+# rule for two logs alone, loaded once a workspace is kept in a repository. `full`: all of it,
 # what the Apple apps link and the tests run on. `canvas` compiles what `full` does but its last few
 # modules and its functions (src/wasm/full.rs): the linker leaves out what no function exported reaches.
 canvas = [
@@ -26,13 +27,14 @@ canvas = [
   "dep:unicode-properties",
   "dep:unicode-segmentation",
 ]
-full = ["canvas", "together"]
+full = ["canvas", "together-exports"]
 # The functions of src/boundary.rs, which are in every build of the core's own. A crate that links the core
 # into a module of its own leaves them out, as they would be exported from that module too.
 wasm-exports = []
 # Two logs that went apart, brought together, and the file such a log is kept in (src/together/): alone it
 # is what the server asks of the core (packages/sync).
 together = []
+together-exports = ["together"]
 
 [dependencies]
 indexmap = { version = "2", features = ["serde"] }

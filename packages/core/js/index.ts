@@ -7,6 +7,8 @@ import { TEXT_ROUNDS, canvasCore, measuredRuns, textRounds, tooMany } from './ca
 import type { CanvasExports } from './canvasCore'
 import { CoreError, crossingTo } from './crossing'
 import type { CoreSource } from './crossing'
+import { togetherCore } from './together'
+import type { TogetherExports } from './together'
 import type { CanvasBox, CanvasFocus, CardDrag, CardPull, CardResized, CardStep, CardsDropped, CardsHeld, ConnectTarget, CoreCanvas, ItemDropped, ItemHeld, ItemPull, KeyAnswered, KeyOpen, KeyWhere, LineDropped, LineHeld, LinePull, LookStep, PressedKey, SameSizes, SeenAsked, SeenPlace, SelectionActs, SelectionDelete, SessionLook } from './canvas'
 import type { CorePictures } from './pictures'
 
@@ -1315,10 +1317,7 @@ export interface Crumb {
 export type WorkspaceFileAnswer = { name: string; entries: unknown[] } | { refused: string } | { unported: string }
 
 /** The functions of the full build's module: those and src/wasm/full.rs's. */
-interface CoreExports extends CanvasExports {
-  bring_together(pointer: number, length: number): bigint
-  brought_notice(pointer: number, length: number): bigint
-  log_file(pointer: number, length: number): bigint
+interface CoreExports extends CanvasExports, TogetherExports {
   keep_ask(pointer: number, length: number): bigint
   keep_rule(pointer: number, length: number): bigint
   keep_copy(pointer: number, length: number): bigint
@@ -1378,12 +1377,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
 
   return {
     ...canvas,
-    bringTogether: (first, second, synced) => answered(ask(core.bring_together, { first, second, synced })),
-    broughtNotice: (second, { leftOut, overwritten }, own) => answered<BroughtNotice | null>(ask(core.brought_notice, { second, leftOut, overwritten, ...(own && { own }) })) ?? undefined,
-    logFile: {
-      write: (name, entries) => answered(ask(core.log_file, { op: 'write', name, entries })),
-      read: (text) => answered(ask(core.log_file, { op: 'read', text })),
-    },
+    ...togetherCore(crossing),
     keeping: {
       ask: (request) => answered<WorkStep>(ask(core.keep_ask, request)),
       first: (start) => answered(ask(core.keep_rule, { op: 'first', ...start })),

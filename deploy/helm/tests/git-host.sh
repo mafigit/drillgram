@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# For a step of the upgrade test, with $NAMESPACE set:
+#
+#   git-host.sh start       a git host in the namespace: OpenSSH's server and git, with one empty repository
+#                           of the user `git`, in the pod and Service `git-host`. It lets nobody in yet. Prints
+#                           the Service's address, which the server has to be allowed.
+#
+# and, run by signed-in.sh with $APP and $COOKIE set too, for the workspace the ConfigMap `kept` names:
+#
+#   git-host.sh connect     keeps the workspace in that repository, as its dialog does: the key it is given is
+#                           let in, and the first commit is there.
+#   git-host.sh again       a change made now arrives as another commit: the workspace's key is still opened by
+#                           the server's secret, and the host's key is still the one accepted.
+set -euo pipefail
+
+fail() {
+  echo "git-host: $*" >&2
+  exit 1
+}
+json() { curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' "${@:2}" "$APP$1"; }
+on_host() { kubectl -n "$NAMESPACE" exec -i git-host -- "$@"; }
+commits() { on_host su git -c 'git -C /home/git/diagrams.git rev-list --count main 2>/dev/null || echo 0'; }
+workspace() { kubectl -n "$NAMESPACE" get configmap kept -o 'jsonpath={.data.workspace}'; }
+
+# sync <workspace>: "Connect" and "Sync now", to the end of a sync that came through.
+sync() {
+  local state
+  state=$(json "/api/workspaces/$1/git/sync" -X POST)
+  jq -e '.git.connected and .git.error == null and (.git.syncing | not)' <<<"$state" >/dev/null || fail "the sync did not come through: $state"
+}
+
+case "${1:-}" in
+  start)
+    kubectl -n "$NAMESPACE" apply -f - >/dev/null <<'EOF'
+apiVersion: v1
+kind: Service
+metadata:
+  name: git-host
+spec:
+  selector:
+    app: git-host
+  ports:
+    - port: 22
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: git-host
+  labels:
+    app: git-host
+spec:
+  containers:
+    - name: host
+      image: alpine:3.24
+      command:
+        - sh
+        - -ec
+        - |
+          apk add -q --no-cache openssh-server git
+          adduser -D git
+          # A user without a password is locked, and gets in with no key either.
+          echo "git:$(head -c 24 /dev/urandom | base64)" | chpasswd 2>/dev/null
+          ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
+          su git -c 'mkdir -m 700 ~/.ssh && touch ~/.ssh/authorized_keys && git init -q --bare -b main ~/diagrams.git'
+          exec /usr/sbin/sshd -D -e -o PasswordAuthentication=no
+      readinessProbe:
+        tcpSocket:
+          port: 22
+        periodSeconds: 2
+EOF
+    kubectl -n "$NAMESPACE" wait pod/git-host --for=condition=Ready --timeout=3m >/dev/null
+    kubectl -n "$NAMESPACE" get service git-host -o 'jsonpath={.spec.clusterIP}'
+    ;;
+  connect)
+    id=$(workspace)
+    state=$(json "/api/workspaces/$id/git" -X PUT \
+      -d "{\"repository\":\"git@git-host.$NAMESPACE.svc.cluster.local:diagrams.git\",\"branch\":\"main\",\"file\":\"kept.drillgram.json\"}")
+    jq -er .git.publicKey <<<"$state" | on_host su git -c 'cat >> ~/.ssh/authorized_keys'
+    shown=$(on_host ssh-keygen -l -E sha256 -f /etc/ssh/ssh_host_ed25519_key.pub | cut -d ' ' -f 2)
+    test "$(jq -r .git.hostKey <<<"$state")" = "$shown" || fail "the server shows another key than the host has: $state"
+    sync "$id"
+    test "$(commits)" = 1 || fail "$(commits) commits after the workspace was connected"
+    ;;
+  again)
+    id=$(workspace)
+    before=$(commits)
+    head=$(json "/api/workspaces/$id" | jq -er .head)
+    json "/api/workspaces/$id/log" -d "{\"after\":$head,\"entries\":[{\"id\":\"git-$head\",\"type\":\"wentTo\",\"position\":0}]}" >/dev/null
+    sync "$id"
+    test "$(commits)" = "$((before + 1))" || fail "$(commits) commits after a change, $before before it"
+    ;;
+  *)
+    fail "start, connect or again, not \"${1:-}\""
+    ;;
+esac

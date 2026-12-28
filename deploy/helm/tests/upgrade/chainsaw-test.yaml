@@ -1,7 +1,9 @@
 # An upgrade from the last release to this chart and image, with the bundled PostgreSQL, as a
 # user would run it: what the last release kept (a workspace, its log, its view and invite
 # links) is all there after the migrations of this version, the links made before still open the
-# workspace, and the upgrade took a backup first that restores. $PREVIOUS_CHART (the last
+# workspace, and the upgrade took a backup first that restores. Then a workspace is kept in a git
+# repository, on a git host of the test's own, and still is after an upgrade that changes the
+# server's secret. $PREVIOUS_CHART (the last
 # release's chart, which runs its own image from GitHub's registry), $CHART, $IMAGE_REPOSITORY
 # and $IMAGE_TAG come from bin/helm-check.
 apiVersion: chainsaw.kyverno.io/v1alpha1
@@ -111,4 +113,39 @@ spec:
               "(contains($stdout, 'dumps: 1'))": true
               (contains($stdout, '-r3.dump')): true
               "(contains($stdout, 'entries: 3'))": true
+      catch: *logs
+    - name: a workspace is kept in a git repository once the server has a secret for it
+      try:
+        - script:
+            timeout: 5m
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              kubectl -n "$NAMESPACE" create secret generic drillgram-git --from-literal=secret="$(head -c 32 /dev/urandom | base64 | tr -d '\n')"
+              address=$(../git-host.sh start)
+              helm upgrade drillgram "$CHART" --namespace "$NAMESPACE" --wait --timeout 4m \
+                --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.tag="$IMAGE_TAG" \
+                --set git.existingSecret=drillgram-git --set "git.privateAddresses={$address}"
+              ../signed-in.sh '../git-host.sh connect'
+      catch: *logs
+    - name: it is still connected after an upgrade that changes the secret
+      try:
+        - script:
+            timeout: 5m
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              # A new secret, with the one before beside it: what that sealed still opens.
+              old=$(kubectl -n "$NAMESPACE" get secret drillgram-git -o 'jsonpath={.data.secret}' | base64 -d)
+              kubectl -n "$NAMESPACE" create secret generic drillgram-git-new \
+                --from-literal=secret="$(head -c 32 /dev/urandom | base64 | tr -d '\n')" --from-literal=old-secret="$old"
+              address=$(kubectl -n "$NAMESPACE" get service git-host -o 'jsonpath={.spec.clusterIP}')
+              helm upgrade drillgram "$CHART" --namespace "$NAMESPACE" --wait --timeout 4m \
+                --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.tag="$IMAGE_TAG" \
+                --set git.existingSecret=drillgram-git-new --set "git.privateAddresses={$address}"
+              ../signed-in.sh '../git-host.sh again'
       catch: *logs

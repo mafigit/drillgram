@@ -148,3 +148,70 @@ spec:
               grep -q 'value: "3"' external.yaml
               kubectl -n "$NAMESPACE" apply --dry-run=server -f external.yaml
               rm bundled.yaml off.yaml external.yaml
+    - name: keeps no workspace in git unless it has a secret for it, and then says what it is told, which the cluster takes
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              helm template drillgram "$CHART" >git.yaml
+              if grep -q 'DRILLGRAM_GIT_\|emptyDir' git.yaml; then exit 1; fi
+              helm template drillgram "$CHART" --set git.existingSecret=drillgram-git >git.yaml
+              grep -A4 'name: DRILLGRAM_GIT_SECRET$' git.yaml | grep -q 'name: "drillgram-git"'
+              grep -A4 'name: DRILLGRAM_GIT_SECRET$' git.yaml | grep -q 'key: secret$'
+              # The one before is there only while it is changed.
+              grep -A5 'name: DRILLGRAM_GIT_SECRET_OLD$' git.yaml | grep -q 'optional: true'
+              # The root of the container is read only: the compiled git client has a place of its own.
+              grep -A1 'name: DRILLGRAM_GIT_CACHE_DIR$' git.yaml | grep -q 'value: /var/cache/drillgram$'
+              grep -q 'mountPath: /var/cache/drillgram$' git.yaml
+              grep -A1 'name: git-cache$' git.yaml | grep -q 'emptyDir:'
+              # The server's own defaults.
+              if grep -q 'DRILLGRAM_GIT_AUTHOR_EMAIL\|DRILLGRAM_GIT_PRIVATE_ADDRESSES' git.yaml; then exit 1; fi
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f git.yaml
+              helm template drillgram "$CHART" --set git.existingSecret=drillgram-git --set git.authorEmail=diagrams@example.org \
+                --set 'git.privateAddresses={127.0.0.7,127.0.1.0/24}' --set postgresql.enabled=false \
+                --set externalDatabase.existingSecret=external-db --set externalDatabase.caSecret=external-ca >git.yaml
+              grep -A1 'name: DRILLGRAM_GIT_AUTHOR_EMAIL$' git.yaml | grep -q 'value: "diagrams@example.org"'
+              grep -A1 'name: DRILLGRAM_GIT_PRIVATE_ADDRESSES$' git.yaml | grep -q 'value: "127.0.0.7 127.0.1.0/24"'
+              # Beside the certificate of an external database, not in its place.
+              grep -q 'mountPath: /etc/drillgram/db-ca$' git.yaml
+              grep -q 'mountPath: /var/cache/drillgram$' git.yaml
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f git.yaml
+              rm git.yaml
+    - name: has a NetworkPolicy only where it is asked for, with what the app needs, which the cluster takes
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              helm template drillgram "$CHART" >policy.yaml
+              if grep -q 'kind: NetworkPolicy' policy.yaml; then exit 1; fi
+              helm template drillgram "$CHART" --set networkPolicy.enabled=true >policy.yaml
+              only() { sed -n '/^kind: NetworkPolicy$/,/^---$/p' policy.yaml; }
+              only | grep -q 'port: 8080$'
+              only | grep -q 'port: 53$'
+              only | grep -q 'port: 5432$'
+              if only | grep -q 'port: 22$'; then exit 1; fi
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f policy.yaml
+              # A git host answers on SSH's port; anything else is said.
+              helm template drillgram "$CHART" --set networkPolicy.enabled=true --set git.existingSecret=drillgram-git \
+                --set-json 'networkPolicy.from=[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}}]' \
+                --set-json 'networkPolicy.egress=[{"ports":[{"port":2222}]}]' >policy.yaml
+              only | grep -q 'port: 22$'
+              only | grep -q 'port: 2222$'
+              only | grep -q 'kubernetes.io/metadata.name: ingress-nginx$'
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f policy.yaml
+              rm policy.yaml
+    - name: refuses a NetworkPolicy that would keep the app from its external database
+      try:
+        - script:
+            content: |
+              helm template drillgram "$CHART" --set networkPolicy.enabled=true --set postgresql.enabled=false \
+                --set externalDatabase.existingSecret=external-db
+            check:
+              ($error != null): true
+              (contains($stderr, 'networkPolicy.egress')): true

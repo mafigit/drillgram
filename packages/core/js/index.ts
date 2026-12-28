@@ -1064,6 +1064,13 @@ export interface CoreSessions extends CanvasSessions {
   shapesFound(handle: number, query: string, asked?: AppIconsGiven): { shapes: (OfferedShape & { library: string })[] } | IconsWanted | { refused: string } | { unported: string }
   /** What "Change kind…" on a card offers for its box (J122, `kindMenu`), `null` for a sticky note and a port. A kind's `to` is what the tool `change_box_kind` takes, beside the box. */
   kindsOffered(handle: number, box: string, asked?: AppIconsGiven): KindsOffered | IconsWanted | null | { refused: string } | { unported: string }
+  /**
+   * What the icon picker of a card offers for its box (J36, J76, #104; apps/web session/iconMenu.ts, `iconMenu`),
+   * `null` for a sticky note: the tabs, the first 72 icons found and its words. `asked`: what is typed, the tab
+   * chosen, the custom sets of the client's libraries (the workspace's own are in it anyway), and the app's
+   * icons where the core has not had them.
+   */
+  iconsOffered(handle: number, box: string, asked?: IconsAsked): IconsOffered | IconsWanted | null | { refused: string } | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
@@ -1157,6 +1164,29 @@ export interface KindsOffered {
   /** `now`: what the box is, which picks nothing; `problem`: why it cannot become it, said when it is picked; `to`: what `change_box_kind` takes for it. */
   groups: { name: string; shapes: (LibraryShape & { says: string; now: boolean; problem?: string; to: Record<string, unknown> })[] }[]
   words: { search: string; list: string; now: string; none: string }
+}
+
+export interface IconsAsked extends AppIconsGiven {
+  text?: string
+  /** The key of a tab; none: all. */
+  set?: string
+  iconSets?: readonly IconLibrarySets[]
+}
+
+export interface IconsOffered {
+  /** The first, all, has no key. */
+  tabs: { set?: string; name: string }[]
+  /** The tab shown; none: all, also where the one asked for is a custom set that is gone. */
+  set?: string
+  /** The custom set shown: whose it is and under which licence, and where it can be taken out of. */
+  chosen?: { prefix: string; says: string; places: ('workspace' | 'browser' | 'space')[] }
+  /** How many were found; `icons` are the first of them. */
+  count: number
+  /** `short`: its name under it; `said`: its whole name, set and licence; `to`: what `set_box_icons` takes as `icons` once it is pressed. */
+  icons: { name: string; title: string; set: string; short: string; said: string; custom: boolean; attached: boolean; to: string[] }[]
+  /** Said where not all are shown. */
+  more?: string
+  words: { title: string; search: string; hint: string; sets: string; import: string; loading: string; none: string; remove: { workspace: string; browser: string; space: string }; licences: string }
 }
 
 /** What "Notation" offers on a view: any shapes or as around it, C4, then a language's in a group, unfolded where it is `used`. */
@@ -1547,6 +1577,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       shapes: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapes' })),
       shapesFound: (handle, query, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'shapesFound', query })),
       kindsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'kinds', box })),
+      iconsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'icons', box })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),

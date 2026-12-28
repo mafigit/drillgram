@@ -1,7 +1,8 @@
 // What a card's actions and "Add shape" offer to pick from (`session_editor`, src/session/box_menus.rs
-// and shape_menus.rs, #105, #119), against what the web's dialogs show (apps/web session/boxMenus.ts and
-// shapeMenus.ts): the places of "Move into…" (J121), the libraries of shapes with the search over them
-// (J53, J76, J89, J117), the kinds of "Change kind…" (J122). For boxes of the corpus's workspaces drawn by each case's own name, and by hand.
+// shape_menus.rs and icon_menu.rs, #105, #119), against what the web's dialogs show (apps/web
+// session/boxMenus.ts, shapeMenus.ts and iconMenu.ts): the places of "Move into…" (J121), the libraries of
+// shapes with the search over them (J53, J76, J89, J117), the kinds of "Change kind…" (J122), the icon
+// picker (J36, J76, #104). For boxes of the corpus's workspaces drawn by each case's own name, and by hand.
 // `BOX_MENU_COUNTS=<file>` writes what was compared there, from which the floors are set.
 import { appendFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
@@ -9,7 +10,9 @@ import techIcons from 'virtual:tech-icons'
 import { VIEW_NOTATIONS } from '@drillgram/model'
 import type { ModelObject, View, Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { catalogueSets } from '../../../../apps/web/src/lib/iconPick'
 import { moveMenu } from '../../../../apps/web/src/session/boxMenus'
+import { ICON_SETS, iconMenu } from '../../../../apps/web/src/session/iconMenu'
 import { kindMenu, shapeLibraries, shapeMenu, shapesFound } from '../../../../apps/web/src/session/shapeMenus'
 import { firstDifference } from '../canonical'
 import { loadCore } from '../index'
@@ -18,6 +21,8 @@ import { among, drawnFor, fewOf, numberOf } from './byName'
 import type { Random } from './byName'
 import { corpusCases, namesAlone } from './corpus'
 import { clientCounting } from './coreMeasure'
+import { heldSet } from './outside'
+import { libraries } from './pictures'
 import { measured } from './sessionWorld'
 
 let core: Core
@@ -303,6 +308,103 @@ describe('what "Change kind…" offers (J122)', () => {
   })
 })
 
+describe('what the icon picker offers (J36, J76, #104)', () => {
+  const around = libraries()
+  const listed = (place: 'browser' | 'space') => ({
+    place,
+    sets: around[place].map(({ icons, ...details }) => ({ ...details, names: Object.keys(icons) })),
+  })
+  const custom = [...around.browser, ...around.space].flatMap(({ prefix, icons }) => Object.keys(icons).map((name) => `${prefix}:${name}`))
+  const tabs = [...Object.keys(ICON_SETS), 'custom:acme', 'custom:zoo', 'custom:ten', 'custom:team', 'custom:empty', 'custom:gone', 'gone', 'All']
+  /** Some of the sets in the workspace itself, and an icon on most boxes, now and then two of an older file. */
+  const withIcons = (ws: Workspace, random: Random): Workspace => ({
+    ...ws,
+    iconSets: [...around.browser.slice(0, 2), around.space[1]!].filter(() => random() < 0.5).map((set) => heldSet(set, Object.keys(set.icons).filter((name) => set.icons[name] !== null && random() < 0.7))),
+    model: {
+      ...ws.model,
+      objects: ws.model.objects.map((o): ModelObject => {
+        const icons = Array.from({ length: random() < 0.2 ? 0 : random() < 0.9 ? 1 : 2 }, () => (random() < 0.7 ? pick(random, techIcons).name : pick(random, custom)))
+        return { ...o, icons, ...(random() < 0.05 && { shape: 'stickyNote' }) } as ModelObject
+      }),
+    },
+  })
+  const typed = (random: Random, attached: readonly string[]): string => {
+    const icon = pick(random, techIcons)
+    const text = pick(random, [icon.title, icon.name, pick(random, custom), attached[0] ?? icon.title])
+    const word = pick(random, text.split(' '))
+    const from = Math.floor(random() * word.length)
+    return pick(random, ['', '', text, word, word.toUpperCase(), word.slice(0, 1), word.slice(0, 2), word.slice(from, from + 3), ` ${word}  ${text.slice(0, 2)}\u00a0`, 'aws', 'a s', '\u0130', 'nothing has this'])
+  }
+
+  it('is the web’s, for boxes of the corpus, whatever is typed, in every tab', () => {
+    inSession({ model: { objects: [], connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] }, (handle) => core.sessions.iconsOffered(handle, 'none', { appIcons: techIcons }))
+    const counts: Counts = { asked: 0, notes: 0, nothing: 0, more: 0, attached: 0, custom: 0, chosen: 0, shortened: 0 }
+    const seen = new Set<string>()
+    for (const { file, name, ws } of workspaces(0.1)) {
+      const random = drawnFor(`icons ${name}`)
+      inSession(withIcons(ws, random), (handle) => {
+        const shown = core.sessions.shown(handle).workspace as Workspace
+        for (const box of fewOf(shown.model.objects, 3, (o) => o.id)) {
+          const attached = box.icons ?? []
+          const places = (['browser', 'space'] as const).filter(() => random() < 0.6).map(listed)
+          const text = typed(random, attached)
+          const set = random() < 0.5 ? undefined : pick(random, tabs)
+          const theirs = box.shape === 'stickyNote' ? null : iconMenu(techIcons, catalogueSets(shown.iconSets, places), attached, text, set)
+          const ours = core.sessions.iconsOffered(handle, box.id, { text, ...(set !== undefined && { set }), ...((places.length > 0 || random() < 0.5) && { iconSets: places }) })
+          const difference = same(ours, theirs)
+          if (difference) expect.fail(`${file}, box ${box.id}, "${text}" in ${set}: ${difference}`)
+          counts['asked']!++
+          if (theirs === null) {
+            counts['notes']!++
+            continue
+          }
+          seen.add(theirs.set ?? 'all')
+          if (theirs.count === 0) counts['nothing']!++
+          if (theirs.more !== undefined) counts['more']!++
+          if (theirs.icons[0]?.attached) counts['attached']!++
+          if (theirs.icons.some((icon) => icon.custom)) counts['custom']!++
+          if (theirs.chosen) counts['chosen']!++
+          if (theirs.icons.some((icon) => !icon.custom && icon.short !== icon.title)) counts['shortened']!++
+        }
+      })
+    }
+    counts['tabs'] = seen.size
+    expectFloors('icons', counts, ICON_FLOORS)
+    expect(core.sessions.kept()).toBe(0)
+  })
+
+  it('wants the app’s icons where it has not had them, once, and refuses what is no question', async () => {
+    const fresh = await loadCore(await readFile(new URL('../../pkg/drillgram_core.wasm', import.meta.url)))
+    const base = { model: { objects: [{ id: 'api', kind: 'container', name: 'API' }], connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] }
+    const handle = fresh.sessions.open({ base } as never) as number
+    expect(fresh.sessions.iconsOffered(handle, 'api')).toEqual({ wants: [{ want: 'appIcons' }] })
+    const offered = fresh.sessions.iconsOffered(handle, 'api', { appIcons: techIcons })
+    expect(offered).toHaveProperty('count', techIcons.length)
+    expect(fresh.sessions.iconsOffered(handle, 'api')).toEqual(offered)
+    expect(fresh.sessions.iconsOffered(handle, 'gone')).toEqual({ refused: 'There is no box gone.' })
+    const ask = fresh.sessions.iconsOffered as (handle: number, box?: unknown, asked?: unknown) => unknown
+    for (const wrong of [[], ['api', { text: 5 }], ['api', { set: 5 }], ['api', { iconSets: 'mine' }]]) expect(ask(handle, ...wrong), JSON.stringify(wrong)).toHaveProperty('refused')
+  })
+
+  it('says what set_box_icons then takes: one icon in place of another, and none once it is pressed again', async () => {
+    const base = { model: { objects: [{ id: 'api', kind: 'container', name: 'API' }], connections: [] }, views: [{ id: 'landscape', positions: {}, connections: [] }] }
+    const handle = core.sessions.open({ base } as never) as number
+    const iconSets = [listed('browser')]
+    const client = { appIcons: () => techIcons, iconSets: () => iconSets, iconPicture: ({ prefix, name }: { prefix: string; name: string }) => around.browser.find((set) => set.prefix === prefix)?.icons[name] ?? undefined }
+    const press = async (text: string) => {
+      const menu = core.sessions.iconsOffered(handle, 'api', { text, iconSets, appIcons: techIcons })
+      if (!menu || !('icons' in menu)) throw new Error(JSON.stringify(menu))
+      const said = await core.sessions.toolLater(handle, 'set_box_icons', { box_id: 'api', icons: menu.icons[0]!.to }, { at: AT }, clientCounting(measured).measure, client)
+      expect(said).toHaveProperty('answer')
+      return (core.sessions.shown(handle).workspace as Workspace).model.objects[0]!.icons ?? []
+    }
+    expect(await press('postgresql')).toEqual(['postgresql'])
+    expect(await press('acme:billing')).toEqual(['acme:billing'])
+    expect(await press('acme:billing')).toEqual([])
+    core.sessions.free(handle)
+  })
+})
+
 // Measured on 2026-12-28, about half of it each: 1,853 views, 1,072 with a notation of their own, 1,185 with
 // libraries picked before; each of the 20 libraries was first somewhere.
 const SHAPE_FLOORS: Counts = { views: 920, notated: 530, picked: 590, firsts: 15 }
@@ -314,3 +416,7 @@ const KIND_FLOORS: Counts = { boxes: 1470, none: 84, now: 1330, problems: 590, c
 // Measured on 2026-12-28: 9,519 boxes, 971 that do not move, 2,439 that can go to the top, 7,848 with places
 // to go to, 700 with none, 2,697 with a place two boxes deep or more. About half of that.
 const MOVE_FLOORS: Counts = { boxes: 4700, none: 480, top: 1200, places: 3900, nowhere: 350, deep: 1300 }
+// Measured on 2026-12-28: 3,001 boxes asked about, 246 of them notes, 1,069 searches that found nothing in
+// their tab, 939 with more than is shown, 444 with the box's own first, 289 that show custom icons, 368 in a
+// custom set's tab, 101 with the set's name left off a name; each of the 15 tabs. About half of that.
+const ICON_FLOORS: Counts = { asked: 1500, notes: 120, nothing: 530, more: 460, attached: 220, custom: 140, chosen: 180, shortened: 50, tabs: 12 }

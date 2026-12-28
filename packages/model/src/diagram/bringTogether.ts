@@ -4,8 +4,8 @@ import { MAX_LOG, record, startHistory } from './history'
 import type { History } from './history'
 import { replay } from './log'
 import type { LogEntry } from './log'
-import { Overwriting, misfitOf } from './together/effect'
-import type { EffectReason } from './together/effect'
+import { Missing, Overwriting, keyOfThing, misfitOf } from './together/effect'
+import type { EffectMisfit, EffectReason } from './together/effect'
 import { canonical, factsOf, keyOf as thingKey, originsAfter, thingOf, withoutWho } from './together/facts'
 import type { Origins, Shot, Thing } from './together/facts'
 import { idIn, isKnownChange, isKnownComment, placedBy, renamed } from './together/ids'
@@ -24,8 +24,16 @@ export type { Thing, ThingKind } from './together/facts'
 // log is the answer. Where both did, the answer is the first side's log as it is, and after it what
 // only the second has, in its order. An entry of the second *fits* if it does the same to the
 // workspace there as it did on its own side. A card it put where the first has another one since goes
-// to the free place nearest, and that is told. One that does not fit, and the two stay two
-// workspaces: nothing is ever left out silently.
+// to the free place nearest, and that is told.
+//
+// One that does not fit is left out, and so is what needs it: the rest comes in without them. Each is
+// told, with the reason and both values, and nothing is ever left out silently. In its place the log
+// says so (`leftOut`), so that it never comes back: not from its own side, nor from a third that has
+// it, nor when what was in its way is gone. The caller keeps the second log as it was beside the
+// workspace, where what was left out is looked up.
+//
+// Two workspaces they stay where there is no rest that says anything: nothing in common, started
+// over, an entry that says two things or cannot be read.
 
 export type MisfitReason =
   | EffectReason
@@ -57,6 +65,15 @@ export interface Misfit {
   second?: unknown
 }
 
+/** An entry of the second side that is not in the log of both. */
+export interface LeftOut extends Misfit {
+  entry: string
+  /** The entry it needs, which was left out too: now, or when these were brought together before. */
+  needs?: string
+  /** Nobody misses it: its own side had undone it since, or it had changed nothing there. */
+  noEffect?: true
+}
+
 /** Something both sides changed: the second side's counts. The first side's stays in the log. */
 export interface Overwritten {
   /** The entry of the second side that says it. */
@@ -80,9 +97,12 @@ export interface Landed {
 
 export interface Together {
   fits: true
-  /** The log both sides have from now on; the first side's is the beginning of it, but where the second alone went on or started over. */
+  /**
+   * The log both sides have from now on; the first side's is the beginning of it, but where the
+   * second alone went on or started over. Where an entry was left out, a `leftOut` stands for it.
+   */
   entries: LogEntry[]
-  /** Which side lacks something of the other's and is to be written. Both `false`: write nothing, whatever the order the two have it in. */
+  /** Which side lacks something of the other's, or has what was left out, and is to be written. Both `false`: write nothing, whatever the order the two have it in. */
   write: { first: boolean; second: boolean }
   /**
    * Only where each has every entry of the other: whether the two workspaces are the same. `false`:
@@ -91,6 +111,8 @@ export interface Together {
   same?: boolean
   /** The side whose "Start over" was taken: its log replaces the other's, which does not go on from there. */
   startedOver?: 'first' | 'second'
+  /** What did not fit, in the second side's order; what was left out before is not told again. */
+  leftOut: LeftOut[]
   overwritten: Overwritten[]
   /** The cards that are near the place the second side put them at, as it was taken. */
   landed: Landed[]
@@ -113,8 +135,11 @@ const sameEntry = (a: LogEntry, b: LogEntry): boolean => a === b || canonical(wi
  * Brings two logs of one workspace together.
  *
  * What the caller hands in:
- * - `first`: the log that stays as it is and goes on. A server gives its own, which only grows; a
- *   device gives the one that came from outside, and takes the answer in place of its own.
+ * - `first`: the log that stays as it is and goes on. A server gives its own, which only grows, and
+ *   writes the answer as the file; a device gives the one that came from outside, and takes the
+ *   answer in place of its own. The same two logs are the same answer, whoever asks and whenever;
+ *   the other way round they are another one, as the first's order counts and the second's entries
+ *   are left out. So a file has one server at most.
  * - `second`: the other log, whole.
  * - `synced`: the log as both sides had it when they were synced last. Needed for "Start over"
  *   alone, and always to be given where it is known: a log that was started over begins anew, and
@@ -125,7 +150,8 @@ const sameEntry = (a: LogEntry, b: LogEntry): boolean => a === b || canonical(wi
  * never loops: a party writes a file only when it has an entry the file lacks, so with N parties and
  * no new changes there are at most N writes, all in the first round, and after the second round
  * nothing changes any more. With `startedOver` the other side's log is cleared and written anew, not
- * appended to. Where the two do not fit, the caller keeps the second whole, as a workspace of its own.
+ * appended to. Where something was left out, and where the two stay two, the caller keeps the second
+ * whole, as a workspace of its own.
  */
 export function bringTogether(first: readonly LogEntry[], second: readonly LogEntry[], synced?: readonly LogEntry[]): Together | Apart {
   const [has, hasToo] = [new Set(first.map(keyOf)), new Set(second.map(keyOf))]
@@ -134,16 +160,18 @@ export function bringTogether(first: readonly LogEntry[], second: readonly LogEn
 
   let shared = 0
   while (shared < first.length && shared < second.length && sameEntry(first[shared]!, second[shared]!)) shared++
-  const alone = (entries: readonly LogEntry[], write: Together['write']): Together => ({ fits: true, entries: [...entries], write, ...(!write.first && !write.second && { same: true }), overwritten: [], landed: [], redoGone: [] })
+  const alone = (entries: readonly LogEntry[], write: Together['write']): Together => ({ fits: true, entries: [...entries], write, ...(!write.first && !write.second && { same: true }), leftOut: [], overwritten: [], landed: [], redoGone: [] })
   if (shared === second.length) return alone(first, { first: false, second: first.length > shared })
-  if (shared === first.length) return alone([...first, ...second.slice(shared)], { first: true, second: false })
+  /** What was left out before: it does not come in again. */
+  const gone = new Set(first.flatMap((entry) => (entry?.type === 'leftOut' && typeof entry.entry === 'string' ? [`id ${entry.entry}`] : [])))
+  if (shared === first.length && !second.slice(shared).some((entry) => gone.has(keyOf(entry)))) return alone([...first, ...second.slice(shared)], { first: true, second: false })
   const cleared = [...first.slice(shared), ...second.slice(shared)].find((entry) => entry?.type === 'cleared')
   if (cleared) return apart('startedOver', second[shared]!)
   if (shared === 0) return apart('noSharedStart')
 
   const own = new Side()
   for (const entry of first.slice(0, shared)) if (!own.play(entry)) return apart('unreadable', entry)
-  const joint = own.copy()
+  let joint = own.copy()
   const theirs = new Overwriting()
   const start = joint.shot
   /** The first side's own entries: the workspace each was made in, and what was applied after it. */
@@ -158,6 +186,24 @@ export function bringTogether(first: readonly LogEntry[], second: readonly LogEn
   const end = joint.shot
 
   const added: LogEntry[] = []
+  const leftOut: LeftOut[] = []
+  const missing = new Missing()
+  /** The entries of the second side that are not in the log of both, those left out before too. */
+  const without = new Set<string>()
+  /** Leaves an entry out, which its own side made in the workspace `before`; `joint` is as if it had never been. */
+  const leave = (entry: LogEntry, before: Shot, { about, ...misfit }: Why): Apart | undefined => {
+    const id = entry.id
+    // Without an id nothing can say that it was left out.
+    if (typeof id !== 'string') return { fits: false, misfit: { ...named(entry), ...misfit } }
+    const needs = about === undefined ? undefined : missing.needed(misfit.reason, about)
+    without.add(keyOf(entry))
+    joint.forget(keyOf(entry))
+    missing.left(before, own.shot, id)
+    if (gone.has(keyOf(entry))) return undefined
+    leftOut.push({ ...named(entry), entry: id, ...misfit, ...(needs !== undefined && { needs }) })
+    added.push({ id: `left ${id}`, type: 'leftOut', entry: id })
+    return undefined
+  }
   const redoGone: string[] = []
   /** The cards that went elsewhere, by view and box as their origins: by which entry, and where they were to be. */
   const elsewhere = new Map<string, { view: string; object: string; entry: LogEntry; wanted: Point }>()
@@ -167,14 +213,28 @@ export function bringTogether(first: readonly LogEntry[], second: readonly LogEn
   const ended = (): Apart | undefined => {
     const over = run
     run = undefined
-    if (over?.wrong) return apart(over.wrong.reason, over.wrong.entry)
-    if (over?.held && !steppedAlike(over.own, own.applied(), over.held.applied)) return apart('otherContent', over.held.entry)
+    // Those from the first wrong one on went nowhere in `joint`: a mark in the place of each.
+    if (over?.wrong) {
+      const { entry: from, reason } = over.wrong
+      const steps = added.splice(added.findIndex((entry) => entry.id === from.id))
+      for (const step of steps) {
+        const wrong = step.type === 'leftOut' ? void added.push(step) : leave(step, own.shot, { reason })
+        if (wrong) return wrong
+      }
+    }
+    if (over?.held && !steppedAlike(over.own, own.applied(), over.held.applied, without)) return apart('otherContent', over.held.entry)
     return undefined
   }
   for (const entry of second.slice(shared)) {
     const key = keyOf(entry)
     const there = played.get(key)
     if (has.has(key) && !there) return apart('otherContent', entry)
+    if (entry.type === 'leftOut') {
+      if (!own.play(entry)) return apart('unreadable', entry)
+      if (there && !sameEntry(entry, there.entry)) return apart('otherContent', entry)
+      if (!there) added.push(entry)
+      continue
+    }
     const moves = entry.type === 'wentTo' || entry.type === 'restored'
     // A row ends with another entry, and where what the first has of it already ends.
     if (!moves || (run?.held && !there)) {
@@ -191,45 +251,66 @@ export function bringTogether(first: readonly LogEntry[], second: readonly LogEn
       if (run) run.held = { entry, applied: there.applied }
       continue
     }
+    if (gone.has(key)) {
+      const wrong = ended() ?? leave(entry, before, { reason: 'otherEffect' })
+      if (wrong) return wrong
+      continue
+    }
     let now: LogEntry
     const lost: Lost[] = []
     const moved: Moved[] = []
     if (moves) {
       const target = joint.placeOf(run!, own.applied())
       if (typeof target === 'number') run!.wrong = undefined
-      else if (entry.type === 'restored') return apart(run!.wrong?.reason ?? target, run!.wrong?.entry ?? entry)
-      else run!.wrong ??= { entry, reason: target }
+      else if (entry.type === 'restored') {
+        const reason = run!.wrong?.reason ?? target
+        const wrong = ended() ?? leave(entry, before, { reason })
+        if (wrong) return wrong
+        continue
+      } else run!.wrong ??= { entry, reason: target }
       now = { ...entry, position: typeof target === 'number' ? target : joint.cursor }
     } else if (entry.type === 'change') now = { ...entry, event: renamedChange(entry.event, { before, after: own.shot, there: joint.shot }, lost, moved) }
     else if (entry.type === 'comment') now = { ...entry, event: renamed(entry.event, before, joint.shot, lost) }
     else return apart('startedOver', entry)
 
     const jointBefore = joint.shot
+    const back = moves ? joint : joint.copy()
     const dropped = joint.play(now)
-    if (!dropped) return apart('otherEffect', entry)
-    added.push(now)
-    for (const one of dropped) if (!cut.includes(one) && one.startsWith('id ')) redoGone.push(one.slice(3))
-    theirs.wrote(jointBefore, joint.shot, named(entry).entry)
-    if (moves) continue
     const gives = placed(entry, own.shot)
+    const elsewhereHere: [string, { view: string; object: string; entry: LogEntry; wanted: Point }][] = []
     for (const { view, object, wanted } of moved) {
       const [on, box] = [own.shot.origins.get(thingKey('view', view)), own.shot.origins.get(thingKey('object', object))]
       if (on === undefined || box === undefined) continue
       gives.delete(box)
-      elsewhere.set(`${on}\n\n${box}`, { view: on, object: box, entry, wanted })
+      elsewhereHere.push([`${on}\n\n${box}`, { view: on, object: box, entry, wanted }])
     }
-    const misfit = misfitOf({ before, after: own.shot }, { before: jointBefore, after: joint.shot }, { lost, placed: gives, theirs })
-    if (misfit) return { fits: false, misfit: { ...named(entry), ...misfit } }
+    const misfit: Why | undefined = !dropped
+      ? { reason: 'otherEffect', ...(lost[0] && { about: keyOfThing(lost[0].origin) }) }
+      : moves ? undefined : misfitOf({ before, after: own.shot }, { before: jointBefore, after: joint.shot }, { lost, placed: gives, theirs })
+    if (!dropped || misfit) {
+      joint = back
+      const wrong = leave(entry, before, misfit!)
+      if (wrong) return wrong
+      continue
+    }
+    added.push(now)
+    for (const one of dropped) if (!cut.includes(one) && one.startsWith('id ')) redoGone.push(one.slice(3))
+    theirs.wrote(jointBefore, joint.shot, named(entry).entry)
+    for (const [key, one] of elsewhereHere) elsewhere.set(key, one)
   }
   const wrong = ended()
   if (wrong) return wrong
 
-  const lacks = first.some((entry) => !hasToo.has(keyOf(entry)))
+  const lacks = without.size > 0 || first.some((entry) => !hasToo.has(keyOf(entry)))
+  const inEffect = own.applied()
+  const changes = new Set(second.flatMap((entry) => (entry.type === 'change' ? [entry.id] : [])))
+  const idle = ({ entry }: LeftOut) => changes.has(entry) && !inEffect.has(`id ${entry}`) && !own.isOld(`id ${entry}`)
   return {
     fits: true,
     entries: [...first, ...added],
     write: { first: added.length > 0, second: lacks },
     ...(added.length === 0 && !lacks && { same: alike(own.shot, joint.shot) }),
+    leftOut: leftOut.map((one) => (idle(one) ? { ...one, noEffect: true } : one)),
     overwritten: theirs.told(end, joint.shot),
     landed: [...elsewhere.values()].flatMap((one) => landing(one, own.shot, joint.shot)),
     redoGone,
@@ -252,6 +333,9 @@ function landing({ view, object, entry, wanted }: { view: string; object: string
   return [{ ...(typeof entry.id === 'string' && { entry: entry.id }), thing: now.thing, wanted, place: { x: now.place.x, y: now.place.y } }]
 }
 
+/** Why an entry is left out; `about`: the fact that differs, where it is one. */
+type Why = Omit<EffectMisfit, 'reason' | 'about'> & { reason: MisfitReason; about?: string }
+
 const NONE: ReadonlySet<string> = new Set()
 const named = (entry: LogEntry): Pick<Misfit, 'entry' | 'change'> => ({
   ...(typeof entry?.id === 'string' && { entry: entry.id }),
@@ -265,8 +349,8 @@ function startOver(first: readonly LogEntry[], second: readonly LogEntry[], has:
   const anew = (entries: readonly LogEntry[], keys: ReadonlySet<string>) => entries.some((entry) => entry?.type === 'cleared') && knew.some((key) => !keys.has(key))
   const unchanged = (keys: ReadonlySet<string>) => keys.size === new Set(knew).size && knew.every((key) => keys.has(key))
   const [one, other] = [anew(first, has), anew(second, hasToo)]
-  if (one && unchanged(hasToo)) return { fits: true, entries: [...first], write: { first: false, second: true }, startedOver: 'first', overwritten: [], landed: [], redoGone: [] }
-  if (other && unchanged(has)) return { fits: true, entries: [...second], write: { first: true, second: false }, startedOver: 'second', overwritten: [], landed: [], redoGone: [] }
+  if (one && unchanged(hasToo)) return { fits: true, entries: [...first], write: { first: false, second: true }, startedOver: 'first', leftOut: [], overwritten: [], landed: [], redoGone: [] }
+  if (other && unchanged(has)) return { fits: true, entries: [...second], write: { first: true, second: false }, startedOver: 'second', leftOut: [], overwritten: [], landed: [], redoGone: [] }
   // Both on the same log that was started over: as any two.
   const together = first.length > 0 && second.length > 0 && sameEntry(first[0]!, second[0]!) && one && other
   return (one || other) && !together ? apart('startedOver', second[0]) : undefined
@@ -313,8 +397,9 @@ function changed(shot: Shot, event: WorkspaceEvent, maker: string): Shot {
   }
 }
 
-/** Whether steps back and forth both have come to the same: their places are each log's own, what they undid and did again is what counts. */
-const steppedAlike = (from: ReadonlySet<string>, to: ReadonlySet<string>, there: ReadonlySet<string>): boolean => [...from].every((key) => to.has(key) || !there.has(key)) && [...to].every((key) => from.has(key) || there.has(key))
+/** Whether steps back and forth both have come to the same: their places are each log's own, what they undid and did again is what counts, but for those that are not there (`without`). */
+const steppedAlike = (from: ReadonlySet<string>, to: ReadonlySet<string>, there: ReadonlySet<string>, without: ReadonlySet<string>): boolean =>
+  [...from].every((key) => to.has(key) || !there.has(key)) && [...to].every((key) => from.has(key) || there.has(key) || without.has(key))
 
 /** Whether two workspaces say the same, their steps, messages and lifelines in the same order. */
 function alike(a: Shot, b: Shot): boolean {
@@ -338,7 +423,7 @@ class Side {
   private origins: Origins[] = [originsAfter(new Map(), this.history.states[0]!, [], '')]
   /** The origins of the threads: no undo reaches them. */
   private threads: Origins = new Map()
-  /** The changes that did nothing, and those older than the log keeps. */
+  /** The changes that did nothing or are not here, and those older than the log keeps. */
   private readonly idle = new Set<string>()
   private readonly old = new Set<string>()
   private seen: { ws: Workspace; threads: History['comments']; origins: Origins; known: Origins; shot: Shot } | undefined
@@ -357,6 +442,16 @@ class Side {
 
   get cursor(): number {
     return this.history.cursor
+  }
+
+  /** An entry that is not here: steps back and forth pass over it. */
+  forget(key: string): void {
+    this.idle.add(key)
+  }
+
+  /** Whether a change is older than the log keeps. */
+  isOld(key: string): boolean {
+    return this.old.has(key)
   }
 
   /** What it is now. The same one while nothing changes. */
@@ -388,6 +483,8 @@ class Side {
         this.origins = [originsAfter(new Map(), this.history.states[0]!, [], '')]
         this.threads = new Map()
         return []
+      case 'leftOut':
+        return typeof entry.entry === 'string' ? [] : undefined
       case 'wentTo':
       case 'restored':
         if (typeof entry.position !== 'number') return undefined

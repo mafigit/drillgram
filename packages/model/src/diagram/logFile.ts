@@ -1,6 +1,6 @@
 import type { LogEntry } from './log'
 import { canonical, withoutWho } from './together/facts'
-import { WORKSPACE_FILE, WorkspaceFileError, workspaceNameOf } from './workspaceFile'
+import { LOG_FILE_MEMBERS, LOG_FILE_VERSION, WORKSPACE_FILE, WorkspaceFileError, readWorkspaceFile, workspaceNameOf, writeWorkspaceFile } from './workspaceFile'
 
 // The whole log of a workspace as a file, for a place where others write it too, such as a git
 // repository: what each has is brought together with it (`bringTogether`) and written back. Version 2
@@ -13,13 +13,9 @@ import { WORKSPACE_FILE, WorkspaceFileError, workspaceNameOf } from './workspace
 // The file may be public, and the name is the server's to say, which keeps it in its own log: one that
 // comes from a file is not believed.
 //
-// What a later version has to add goes into the log, as an entry of a new kind: this version keeps
-// one it does not know, and no log with one is brought together with another that went its own way.
-// So that needs no version 3. A new member beside `entries` does, for this version refuses it.
-
-export const LOG_FILE_VERSION = 2
-/** What a file may say. `exported` is version 1's. */
-const MEMBERS: ReadonlySet<string> = new Set(['format', 'version', 'name', 'exported', 'entries'])
+// What a later version has to add goes into the log, as an entry of a new kind, as `leftOut` did: this
+// version keeps one it does not know, and no log with one is brought together with another that went
+// its own way. So that needs no version 3. A new member beside `entries` does, for this version refuses it.
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -46,9 +42,24 @@ export function readLogFile(text: string): { name: string; entries: LogEntry[] }
     throw new WorkspaceFileError('This file is not a workspace of Drillgram: it cannot be read.')
   }
   if (!isObject(file) || file.format !== WORKSPACE_FILE || !Array.isArray(file.entries)) throw new WorkspaceFileError('This file is not a workspace of Drillgram.')
-  if ((file.version !== 1 && file.version !== LOG_FILE_VERSION) || Object.keys(file).some((member) => !MEMBERS.has(member))) {
+  if ((file.version !== 1 && file.version !== LOG_FILE_VERSION) || Object.keys(file).some((member) => !LOG_FILE_MEMBERS.has(member))) {
     throw new WorkspaceFileError('This workspace was saved by a newer version of Drillgram. Reload the app to get the newest one, then try again.')
   }
   if (!file.entries.every(isObject)) throw new WorkspaceFileError('This file is not a workspace of Drillgram: it holds something that is no change.')
   return { name: nameOf(file.name), entries: (file.entries as unknown as LogEntry[]).map(withoutWho) }
+}
+
+/**
+ * The file of a workspace in a folder, where other programs write too. One of version 2 is kept
+ * `whole`, every entry of it, and written back so; any other is an exported one, as it always was.
+ */
+export function readFolderFile(text: string): { name: string; entries: LogEntry[]; whole: boolean } {
+  const file = readWorkspaceFile(text)
+  const whole = (JSON.parse(text) as { version: number }).version === LOG_FILE_VERSION
+  return { ...(whole ? readLogFile(text) : file), whole }
+}
+
+/** The file of a workspace in a folder, written `at`: whole where it was read so, or says what was left out. */
+export function writeFolderFile(name: string, entries: readonly LogEntry[], { whole, at }: { whole: boolean; at: string }): string {
+  return whole || entries.some((entry) => entry.type === 'leftOut') ? writeLogFile(name, entries) : writeWorkspaceFile(name, entries, at)
 }

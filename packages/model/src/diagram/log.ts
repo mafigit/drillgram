@@ -25,6 +25,12 @@ export type LogEntry =
   | { id: string; type: 'wentTo'; position: number }
   /** A version was restored (J149): the editor is after `position` changes, and the changes after it are dropped. */
   | { id: string; type: 'restored'; position: number }
+  /**
+   * The entry of the id `entry` was left out where this log was brought together with another one
+   * (`bringTogether`), as it does not fit here. It does nothing: whoever still has that entry in
+   * their log knows by this one not to bring it again.
+   */
+  | { id: string; type: 'leftOut'; entry: string }
   /** Everything before was deleted: the workspace starts again, empty. Written by the server. */
   | { id?: string; type: 'cleared' }
 

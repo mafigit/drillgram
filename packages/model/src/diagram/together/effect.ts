@@ -18,6 +18,8 @@ export type EffectReason =
 
 export interface EffectMisfit {
   reason: EffectReason
+  /** The fact that differs, by its key: of a thing that is not here, that it is there. */
+  about: string
   thing?: Thing
   field?: string
   /** What the first side has there, and what the second says. */
@@ -65,9 +67,9 @@ export function misfitOf(own: Change, joint: Change, { lost, placed, theirs }: {
       const gone = lost[0]?.origin ?? fact.names.find((origin) => wasThings.has(origin) && !hadThings.has(origin))
       if (gone !== undefined) {
         const named = is.all.get(keyOfThing(gone)) ?? was.all.get(keyOfThing(gone))
-        return { reason: 'deleted', ...(named && { thing: thingOf(named, is.all.has(keyOfThing(gone)) ? own.after : own.before) }), ...fieldOf(fact) }
+        return { reason: 'deleted', about: keyOfThing(gone), ...(named && { thing: thingOf(named, is.all.has(keyOfThing(gone)) ? own.after : own.before) }), ...fieldOf(fact) }
       }
-      return { reason: 'otherEffect', thing: thingOf(fact, own.after), ...fieldOf(fact), ...rawOf('first', now ?? there), ...rawOf('second', fact) }
+      return { reason: 'otherEffect', about: key, thing: thingOf(fact, own.after), ...fieldOf(fact), ...rawOf('first', now ?? there), ...rawOf('second', fact) }
     }
   }
   for (const [key, fact] of was.all) {
@@ -75,12 +77,12 @@ export function misfitOf(own: Change, joint: Change, { lost, placed, theirs }: {
     const [there, now] = [had.all.get(key), has.all.get(key)]
     if (now) {
       if (AROUND.test(now.field) || viewsOwn(now)) continue
-      return { reason: 'otherEffect', thing: thingOf(now, joint.after), ...fieldOf(now), ...rawOf('first', now) }
+      return { reason: 'otherEffect', about: key, thing: thingOf(now, joint.after), ...fieldOf(now), ...rawOf('first', now) }
     }
     if (!there) continue
     // A card's place goes with the card, and that is told; anything else said of a thing is work that goes with it.
     if (theirs.facts.has(key) && !isPlace(there) && !hasThings.has(there.names[0]!)) {
-      return { reason: 'takesAlong', thing: thingOf(there, joint.before), ...fieldOf(there), ...rawOf('first', there) }
+      return { reason: 'takesAlong', about: key, thing: thingOf(there, joint.before), ...fieldOf(there), ...rawOf('first', there) }
     }
   }
   for (const [key, now] of has.all) {
@@ -90,9 +92,9 @@ export function misfitOf(own: Change, joint: Change, { lost, placed, theirs }: {
     if (mine && mine.value !== was.all.get(key)?.value) continue
     // Moved aside by the view.
     if (viewsOwn(now)) continue
-    if (mine?.value === now.value) return { reason: 'writesBack', thing: thingOf(there ?? now, there ? joint.before : joint.after), ...fieldOf(now), ...rawOf('first', there), ...rawOf('second', now) }
+    if (mine?.value === now.value) return { reason: 'writesBack', about: key, thing: thingOf(there ?? now, there ? joint.before : joint.after), ...fieldOf(now), ...rawOf('first', there), ...rawOf('second', now) }
     if (!there && broughtUp(now)) continue
-    return { reason: 'otherEffect', thing: thingOf(now, joint.after), ...fieldOf(now), ...rawOf('first', there), ...rawOf('second', now) }
+    return { reason: 'otherEffect', about: key, thing: thingOf(now, joint.after), ...fieldOf(now), ...rawOf('first', there), ...rawOf('second', now) }
   }
   for (const [key, there] of had.all) {
     if (has.all.has(key) || passes(there) || (was.all.has(key) && !is.all.has(key))) continue
@@ -100,9 +102,9 @@ export function misfitOf(own: Change, joint: Change, { lost, placed, theirs }: {
     const goes = there.names.some((origin) => !hasThings.has(origin))
     // A card the view had brought itself goes again when nothing brings it any more; its box stays.
     if (!goes && there.view !== undefined && there.field === '') continue
-    if (!goes && is.all.has(key)) return { reason: 'otherEffect', thing: thingOf(there, joint.before), ...fieldOf(there), ...rawOf('first', there) }
+    if (!goes && is.all.has(key)) return { reason: 'otherEffect', about: key, thing: thingOf(there, joint.before), ...fieldOf(there), ...rawOf('first', there) }
     // Of a thing that stays: an empty field said again.
-    return { reason: goes ? 'takesAlong' : 'writesBack', thing: thingOf(there, joint.before), ...fieldOf(there), ...rawOf('first', there) }
+    return { reason: goes ? 'takesAlong' : 'writesBack', about: key, thing: thingOf(there, joint.before), ...fieldOf(there), ...rawOf('first', there) }
   }
   return otherOrder([was, is, had, has], joint.after)
 
@@ -121,7 +123,9 @@ export function misfitOf(own: Change, joint: Change, { lost, placed, theirs }: {
   }
 }
 
-const keyOfThing = (origin: string) => `${origin}\n\n\n\n`
+/** The key of the fact that a thing is there, by its origin. */
+export const keyOfThing = (origin: string) => `${origin}\n\n\n\n`
+const orderOf = (list: string) => `order\n${list}`
 /** The key of the card a fact is about. */
 const cardOf = (key: string, fact: Fact) => key.slice(0, key.length - fact.field.length)
 
@@ -146,7 +150,7 @@ function otherOrder([was, is, had, has]: [Facts, Facts, Facts, Facts], after: Sh
     const [mine, here] = between ? amongAll([now, joint]) : []
     if (d === (a === b ? c : b) && mine === here) continue
     const thing = thingAt(made[0] ?? joint[0], has, after)
-    return { reason: 'otherEffect', ...(thing && { thing }), field: 'order' }
+    return { reason: 'otherEffect', about: orderOf(list), ...(thing && { thing }), field: 'order' }
   }
   return undefined
 }
@@ -165,7 +169,7 @@ export class Overwriting {
 
   /** A step of the first side; `both`: one the second has too, whose doing is no more the first's alone. */
   played(before: Shot, after: Shot, both: boolean): void {
-    this.differences(before, after, (key, was, is) => {
+    differences(before, after, (key, was, is) => {
       if (both) this.facts.delete(key)
       else this.facts.set(key, { fact: (is ?? was)!, value: is?.value })
     }, (list) => void (both ? this.orders.delete(list) : this.orders.add(list)))
@@ -179,7 +183,7 @@ export class Overwriting {
 
   /** A step of the second side here, by the entry of this id. */
   wrote(before: Shot, after: Shot, entry: string | undefined): void {
-    this.differences(before, after, (key) => void (this.facts.has(key) && this.by.set(key, entry)), (list) => void (this.orders.has(list) && this.by.set(`order\n${list}`, entry)))
+    differences(before, after, (key) => void (this.facts.has(key) && this.by.set(key, entry)), (list) => void (this.orders.has(list) && this.by.set(orderOf(list), entry)))
   }
 
   /** What both changed, and the second's counts: `first` is the workspace before the second's entries, `end` the one after. */
@@ -196,19 +200,35 @@ export class Overwriting {
       const [one, two] = [had.orders.get(list) ?? [], has.orders.get(list) ?? []]
       const [a, b] = amongAll([one, two])
       const thing = a === b ? undefined : thingAt(two.find((origin) => one.includes(origin)), has, end)
-      return thing ? [{ ...who(`order\n${list}`), thing, field: 'order' }] : []
+      return thing ? [{ ...who(orderOf(list)), thing, field: 'order' }] : []
     })
     return [...said, ...put]
   }
+}
 
-  private differences(before: Shot, after: Shot, fact: (key: string, was: Fact | undefined, is: Fact | undefined) => void, order: (list: string) => void): void {
-    if (before === after) return
-    const [was, is] = [factsOf(before), factsOf(after)]
-    for (const [key, now] of is.all) if (was.all.get(key)?.value !== now.value) fact(key, was.all.get(key), now)
-    for (const [key, gone] of was.all) if (!is.all.has(key)) fact(key, gone, undefined)
-    for (const [list, now] of is.orders) {
-      const [a, b] = amongAll([was.orders.get(list) ?? [], now])
-      if (a !== b) order(list)
-    }
+/** What the facts and the lists of two moments differ in. */
+function differences(before: Shot, after: Shot, fact: (key: string, was: Fact | undefined, is: Fact | undefined) => void, order: (list: string) => void): void {
+  if (before === after) return
+  const [was, is] = [factsOf(before), factsOf(after)]
+  for (const [key, now] of is.all) if (was.all.get(key)?.value !== now.value) fact(key, was.all.get(key), now)
+  for (const [key, gone] of was.all) if (!is.all.has(key)) fact(key, gone, undefined)
+  for (const [list, now] of is.orders) {
+    const [a, b] = amongAll([was.orders.get(list) ?? [], now])
+    if (a !== b) order(list)
+  }
+}
+
+/** What the entries that were left out made and changed on their own side: what needs them finds it here. */
+export class Missing {
+  private readonly by = new Map<string, string>()
+
+  /** An entry of this id is left out. */
+  left(before: Shot, after: Shot, entry: string): void {
+    differences(before, after, (key) => void this.by.set(key, entry), (list) => void this.by.set(orderOf(list), entry))
+  }
+
+  /** The entry left out that made or changed what a misfit is about. */
+  needed(reason: string, about: string): string | undefined {
+    return reason === 'takesAlong' ? undefined : this.by.get(about)
   }
 }

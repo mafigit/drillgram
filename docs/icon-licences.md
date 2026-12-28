@@ -92,7 +92,8 @@ copied.
 The app for iPad and iPhone (`apps/apple`) carries the same library: `apps/apple/bin/icons`
 takes it from `tech-icons.vite.ts` (the allow-list and `SOURCE.json`, nothing else) and puts
 each file's bytes, unchanged, one after the other into `icons.bin` with an index of where each
-starts, and the web's `NOTICE.txt` beside them. A test reads files back out of it and compares
+starts, the web's `NOTICE.txt` beside them, and each icon's name, title, set and licence in
+`catalogue.json` for the core. A test reads files back out of it and compares
 them byte for byte with theSVG's and Cloudflare's.
 
 - **Unchanged:** packing files one after the other changes none of them; each is read back as

@@ -41,7 +41,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   card.
 - Icons: the app carries the web's library (`bin/icons`, from `apps/web/tech-icons.vite.ts`, so
   `pnpm install` first): every allowed file's bytes as they are, one after the other in
-  `build/icons/icons.bin` with its index `icons.json`, and the web's `NOTICE.txt`, a folder
+  `build/icons/icons.bin` with its index `icons.json`, the web's `NOTICE.txt`, and `catalogue.json`,
+  each icon's name, title, set and licence as the core is given them (`appIcons`), a folder
   reference `icons` in the Resources phase (13 MB in the app, 4.7 MB compressed; one file, as
   6,068 small ones took 28 MB of disk). "Notices" in the bar shows that notice, and beside it
   ("Crates of the core") the licence texts of the crates compiled into the core,

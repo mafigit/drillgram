@@ -1048,6 +1048,11 @@ export interface CoreSessions extends CanvasSessions {
   gatherOffered(handle: number, asked: { guest: boolean; current: string; workspaces: readonly { id: string; name: string }[] }): GatherOffered | null | { refused: string } | { unported: string }
   /** What is said of workspaces that gave nothing, by their names (`gatherSaid`): a card each, and at the field where none was `read`. */
   gatherSaid(handle: number, asked: { read: number; unread: readonly string[]; later?: readonly string[]; broken?: readonly string[] }): { cards: string[]; problem?: string } | { refused: string } | { unported: string }
+  /**
+   * What "Move into…" shows for a box (J121, apps/web session/boxMenus.ts, `moveMenu`); `null` for a
+   * sticky note and a port, which are not offered it. Picking a place is the tool `move_box_into`.
+   */
+  moveOffered(handle: number, box: string): MoveOffered | null | { refused: string } | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
@@ -1081,6 +1086,15 @@ export interface GatherOffered {
   none?: { says: string; make: string }
   sources: { workspace: string; name: string; now: string }[]
   words: { workspaces: string; gathered: string; sources: string; update: string; gather: string; unlisted: string }
+}
+
+/** What "Move into…" shows: out to the `top` where the box stands in one, then every box it may go into, each with the boxes it stands in (`within`, the outermost first), what it is called (`says`) and its kind in words (`about`). */
+export interface MoveOffered {
+  title: string
+  says: string
+  top?: { name: string; says: string; about: string }
+  places: { id: string; name: string; kind: string; within: string[]; says: string; about: string }[]
+  words: { search: string; list: string; none: string }
 }
 
 /** What "Notation" offers on a view: any shapes or as around it, C4, then a language's in a group, unfolded where it is `used`. */
@@ -1467,6 +1481,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       examplesOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'examples' })),
       gatherOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gather' })),
       gatherSaid: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'gatherSaid' })),
+      moveOffered: (handle, box) => answered(ask(core.session_editor, { handle, do: 'moveInto', box })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),

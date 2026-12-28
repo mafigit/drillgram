@@ -11,6 +11,11 @@
 #                           let in, and the first commit is there.
 #   git-host.sh again       a change made now arrives as another commit: the workspace's key is still opened by
 #                           the server's secret, and the host's key is still the one accepted.
+#
+# and, where one of these failed:
+#
+#   git-host.sh tell        the host's side of it: the keys it lets in, since when, who may write there, and
+#                           what sshd says.
 set -euo pipefail
 
 fail() {
@@ -18,15 +23,19 @@ fail() {
   exit 1
 }
 json() { curl -fsS -b "$COOKIE" -H 'Content-Type: application/json' "${@:2}" "$APP$1"; }
+# As the host's log and files give the time.
+now() { date -u +%FT%T.%NZ; }
 on_host() { kubectl -n "$NAMESPACE" exec -i git-host -- "$@"; }
 commits() { on_host su git -c 'git -C /home/git/diagrams.git rev-list --count main 2>/dev/null || echo 0'; }
 workspace() { kubectl -n "$NAMESPACE" get configmap kept -o 'jsonpath={.data.workspace}'; }
 
 # sync <workspace>: "Connect" and "Sync now", to the end of a sync that came through.
 sync() {
-  local state
+  local state asked
+  asked=$(now)
   state=$(json "/api/workspaces/$1/git/sync" -X POST)
-  jq -e '.git.connected and .git.error == null and (.git.syncing | not)' <<<"$state" >/dev/null || fail "the sync did not come through: $state"
+  jq -e '.git.connected and .git.error == null and (.git.syncing | not)' <<<"$state" >/dev/null ||
+    fail "the sync did not come through, asked for at $asked, answered at $(now): $state"
 }
 
 case "${1:-}" in
@@ -62,7 +71,8 @@ spec:
           echo "git:$(head -c 24 /dev/urandom | base64)" | chpasswd 2>/dev/null
           ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
           su git -c 'mkdir -m 700 ~/.ssh && touch ~/.ssh/authorized_keys && git init -q --bare -b main ~/diagrams.git'
-          exec /usr/sbin/sshd -D -e -o PasswordAuthentication=no
+          # Only from this level on it says why it refused a key (`tell`).
+          exec /usr/sbin/sshd -D -e -o PasswordAuthentication=no -o LogLevel=DEBUG1
       readinessProbe:
         tcpSocket:
           port: 22
@@ -89,7 +99,15 @@ EOF
     sync "$id"
     test "$(commits)" = "$((before + 1))" || fail "$(commits) commits after a change, $before before it"
     ;;
+  tell)
+    # Whatever of it there is: this is run where something is broken.
+    set +e
+    on_host sh -c 'cd /home/git; date -u; ls -lad / /home . .ssh; stat .ssh/authorized_keys; cat -A .ssh/authorized_keys' </dev/null 2>&1
+    # Enough for the last two connections and the readiness probe's between them.
+    kubectl -n "$NAMESPACE" logs git-host --timestamps --tail 300 2>&1
+    exit 0
+    ;;
   *)
-    fail "start, connect or again, not \"${1:-}\""
+    fail "start, connect, again or tell, not \"${1:-}\""
     ;;
 esac

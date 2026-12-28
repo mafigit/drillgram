@@ -129,7 +129,16 @@ spec:
                 --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.tag="$IMAGE_TAG" \
                 --set git.existingSecret=drillgram-git --set "git.privateAddresses={$address}"
               ../signed-in.sh '../git-host.sh connect'
-      catch: *logs
+      catch: &both-sides
+        - podLogs:
+            selector: app.kubernetes.io/instance=drillgram
+            tail: 100
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: ../git-host.sh tell
+        - events: {}
     - name: it is still connected after an upgrade that changes the secret
       try:
         - script:
@@ -148,4 +157,4 @@ spec:
                 --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.tag="$IMAGE_TAG" \
                 --set git.existingSecret=drillgram-git-new --set "git.privateAddresses={$address}"
               ../signed-in.sh '../git-host.sh again'
-      catch: *logs
+      catch: *both-sides

@@ -329,7 +329,7 @@ async fn says_what_is_wrong_in_words_a_host_can_tell_apart() {
             b"main",
             b"docs/w.json",
             b"4",
-            b"1000"
+            b"10000"
         ])
         .await,
         ["tooLarge", "docs/w.json", "4"]

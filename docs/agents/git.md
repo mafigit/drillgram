@@ -52,7 +52,7 @@ the file needs a second fetch by its name, which not every server allows.
 
 ## The module
 
-`bin/build` makes `pkg/drillgram_git.wasm`: 672 kB, 216 kB with Brotli. It needs `clang` and `llvm-ar`,
+`bin/build` makes `pkg/drillgram_git.wasm`: 680 kB, 218 kB with Brotli. It needs `clang` and `llvm-ar`,
 for the C in `ring`; the stage `git` of the check's image has them. No wasm-bindgen: `src/wasm.rs` says
 which five functions the host gives (`send`, `sign`, `answer`, `now`, `random`) and which it calls. One
 connection to a module, one question at a time.

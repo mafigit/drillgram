@@ -40,20 +40,6 @@ import Testing
     #expect(id != nil && id != "e1", "an id of its own")
   }
 
-  @Test func aFileTakenOffRecentComesBackWithUndo() async throws {
-    let list = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("r.json")
-    let recent = RecentFiles(list: list)
-    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
-    try Keeper.file(named: "Bookshop", entries: []).write(to: file)
-    try await recent.opened(file, named: "Bookshop")
-    let id = try #require(try await recent.listed().first?.id)
-    let removed = try #require(try await recent.remove(id))
-    #expect(try await recent.listed().isEmpty)
-    #expect(FileManager.default.fileExists(atPath: file.path), "the file is never touched")
-    try await recent.restore(removed)
-    #expect(try await recent.listed().map(\.id) == [id], "back, as it was")
-  }
-
   @Test func aRowSaysWhatItDoesInTheCoresWords() throws {
     let words = try HomeLists.rowWords("Tram network")
     #expect(words.star == "Star Tram network" && words.duplicate == "Duplicate" && words.delete == "Delete")

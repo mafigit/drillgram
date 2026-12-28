@@ -191,6 +191,17 @@ import XCTest
     XCTAssertEqual(undo.label, "Undo")
     undo.tap()
     XCTAssertTrue(copy.waitForExistence(timeout: Journey.patience), "Undo brings it back")
+    // Not undone: gone for good when its note goes, also once Home is opened again.
+    home.buttons["More for Tram network (copy)"].tap()
+    app.buttons["Delete"].tap()
+    app.alerts["Delete the workspace?"].buttons["Delete workspace"].tap()
+    let note = app.staticTexts["Deleted \"Tram network (copy)\"."]
+    XCTAssertTrue(note.waitForExistence(timeout: Journey.patience))
+    XCTAssertTrue(note.waitForNonExistence(timeout: Journey.patience), "its note goes")
+    app.navigationBars["Home"].buttons["Close"].tap()
+    more("Home")
+    XCTAssertTrue(home.buttons["Tram network"].waitForExistence(timeout: Journey.patience))
+    XCTAssertFalse(home.buttons["Tram network (copy)"].exists, "deleted for good")
   }
 
   func new(_ typed: String) {

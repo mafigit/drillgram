@@ -51,13 +51,16 @@ import Testing
   @Test func aSlowFileHoldsUpNoOther() async throws {
     let pictures = Pictures(limit: 4)
     let file = try file([example])
-    let quickDone = DispatchSemaphore(value: 0)
+    let quickDone = DispatchSemaphore(value: 0), slowReading = DispatchSemaphore(value: 0)
     let waited = Count()
     async let slow = pictures.picture(key: "slow", named: "Shop", size: size, scale: 1, theme: .light) {
+      slowReading.signal()
       // Long as a failure only: the quick one, not held up, signals at once.
       if quickDone.wait(timeout: .now() + 30) == .success { waited.add() }
       return try Data(contentsOf: file)
     }
+    // The quick one begins once the slow one is reading.
+    await Task.detached { blockUntil(slowReading) }.value
     _ = await pictures.picture(key: "quick", named: "Shop", size: size, scale: 1, theme: .light) { try Data(contentsOf: file) }
     quickDone.signal()
     _ = await slow
@@ -95,3 +98,6 @@ final class Count: @unchecked Sendable {
   func add() { lock.withLock { counted += 1 } }
   var count: Int { lock.withLock { counted } }
 }
+
+/// Waits for a signal, long as a failure only; outside any async context.
+func blockUntil(_ signal: DispatchSemaphore) { _ = signal.wait(timeout: .now() + 30) }

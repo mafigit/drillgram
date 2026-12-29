@@ -24,8 +24,13 @@ at a time (cargo, `swift build`, `swift test`, `xcodebuild`), each with 4 jobs
 (`CARGO_BUILD_JOBS=4`, `swift build -j 4`, `swift test --no-parallel`, `xcodebuild -jobs 4
 -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1`), the core one
 target after the other, and stop before a step when `memory_pressure` gives 40% free or less.
-The check shuts every simulator down before the journeys and when it ends, failed or not. By
-hand, keep to the same: nothing heavy beside another, one simulator, shut down after use.
+All the journeys are played on two simulators side by side (`bin/shares 1/2` and `2/2`) where 60%
+is free and the Mac has 12 cores, else on one: 23 minutes in place of 38 on the owner's Mac, never
+under 54% free (2026-12-29, Docker off: its virtual machine held 17 GB, and with it the two came to
+38%). While both play, the check looks every 3 seconds and stops at 40%. The second simulator is
+"Drillgram two", made by the check where it is missing. The check shuts every simulator down before
+the journeys and when it ends, failed or not. By hand, keep to one: nothing heavy beside another,
+one simulator, shut down after use.
 
 ## Rules
 

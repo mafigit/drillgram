@@ -11,47 +11,77 @@
 #                                   `build` built
 #
 # One heavy step at a time, each with 4 jobs, and none under 40% free memory (docs/agents/apple.md):
-# the rule of the owner's Mac. GitHub's (CI) have a few gigabytes and run nothing else beside.
+# the rule of the owner's Mac. GitHub's (CI) have a few gigabytes and run nothing else beside. All the
+# journeys are played on two simulators side by side where the Mac has room for them.
 set -eu
 cd "$(dirname "$0")/.."
 export CARGO_BUILD_JOBS=4
+free_memory() { memory_pressure | sed -n 's/^System-wide memory free percentage: \([0-9]*\)%$/\1/p'; }
 enough_memory() {
   [ -z "${CI:-}" ] || return 0
-  free=$(memory_pressure | sed -n 's/^System-wide memory free percentage: \([0-9]*\)%$/\1/p')
+  free=$(free_memory)
   [ "${free:-0}" -gt 40 ] || {
     echo "apps/apple: only ${free:-?}% of memory free, 40% needed before $1; stopped" >&2
     exit 1
   }
 }
 
-# An iPad simulator, booted alone. A simulator whose appearance was never set (new or erased)
-# ignores XCUIDevice's changes of it until simctl has set it once; simctl's change applies at once
-# and sets it. simctl's own answer does not tell which it is: it says "light" for one never set.
-# Its preference file does: it has no UserInterfaceStyleMode until the appearance is set. On
-# GitHub's Macs (`CI`) the simulator is new at every run and thrown away: there it is set always.
-# Here only where never set: each switch writes some 250 MB of the posters, which stay
-# (PRBPosterExtensionDataStore).
+# The simulator the journeys are played on: the first iPad there is.
 ipad() {
-  ipad=$(xcrun simctl list devices available -j | python3 -c 'import json, sys; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPad")))')
-  enough_memory "the journeys"
-  xcrun simctl shutdown all >/dev/null 2>&1 || true
-  xcrun simctl boot "$ipad"
-  xcrun simctl bootstatus "$ipad" >/dev/null
-  style="$HOME/Library/Developer/CoreSimulator/Devices/$ipad/data/Library/Preferences/com.apple.uikitservices.userInterfaceStyleMode.plist"
+  xcrun simctl list devices available -j | python3 -c 'import json, sys; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"].startswith("iPad")))'
+}
+
+# A second one beside it, of the same type and system: "Drillgram two", made where it is missing.
+second() {
+  # shellcheck disable=SC2046 # its id, or a type and a system to make it of
+  set -- $(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+for system, devices in json.load(sys.stdin)["devices"].items():
+    first = next((d for d in devices if d["udid"] == sys.argv[1]), None)
+    if first:
+        two = [d["udid"] for d in devices if d["name"] == "Drillgram two" and d["deviceTypeIdentifier"] == first["deviceTypeIdentifier"]]
+        print(two[0] if two else first["deviceTypeIdentifier"] + " " + system)' "$1")
+  if [ $# -eq 1 ]; then echo "$1"; else xcrun simctl create "Drillgram two" "$1" "$2"; fi
+}
+
+# Boots a simulator. One whose appearance was never set (new or erased) ignores XCUIDevice's changes
+# of it until simctl has set it once; simctl's change applies at once and sets it. simctl's own
+# answer does not tell which it is: it says "light" for one never set. Its preference file does: it
+# has no UserInterfaceStyleMode until the appearance is set. On GitHub's Macs (`CI`) the simulator
+# is new at every run and thrown away: there it is set always. Here only where never set: each
+# switch writes some 250 MB of the posters, which stay (PRBPosterExtensionDataStore).
+boot() {
+  xcrun simctl boot "$1"
+  xcrun simctl bootstatus "$1" >/dev/null
+  style="$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Library/Preferences/com.apple.uikitservices.userInterfaceStyleMode.plist"
   if [ -n "${CI:-}" ] || ! plutil -extract UserInterfaceStyleMode raw "$style" >/dev/null 2>&1; then
-    xcrun simctl ui "$ipad" appearance dark
-    xcrun simctl ui "$ipad" appearance light
+    xcrun simctl ui "$1" appearance dark
+    xcrun simctl ui "$1" appearance light
   fi
+}
+
+# Plays journeys on what was built: on simulator $1, into the result bundle $2, the ones named after
+# it (none, all).
+play() {
+  on=$1 bundle=$2
+  shift 2
+  run=$(find build/DerivedData/Build/Products -maxdepth 1 -name '*.xctestrun' | head -n 1)
+  [ -n "$run" ] || { echo "apps/apple: nothing built for the journeys: bin/check build first" >&2; return 1; }
+  # xcodebuild refuses a bundle that is there already.
+  rm -rf "$bundle"
+  # shellcheck disable=SC2046 # one argument a class or test named
+  exec xcodebuild test-without-building -quiet -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
+    -xctestrun "$run" -destination "platform=iOS Simulator,id=$on" -resultBundlePath "$bundle" $(only "$@")
 }
 
 # How much of the disk the simulator's posters take, said at the end; past 10 GB, plainly.
 posters() {
-  store="$HOME/Library/Developer/CoreSimulator/Devices/$ipad/data/Library/Application Support/PRBPosterExtensionDataStore"
+  store="$HOME/Library/Developer/CoreSimulator/Devices/$1/data/Library/Application Support/PRBPosterExtensionDataStore"
   [ -d "$store" ] || return 0
   kb=$(du -sk "$store" | cut -f1)
-  echo "apps/apple: the iPad simulator's posters take $((kb / 1024)) MB"
+  echo "apps/apple: the simulator's posters take $((kb / 1024)) MB ($1)"
   if [ "$kb" -gt 10485760 ]; then
-    echo "apps/apple: the simulator's posters are past 10 GB: the owner may erase it (xcrun simctl erase $ipad)" >&2
+    echo "apps/apple: the simulator's posters are past 10 GB: the owner may erase it (xcrun simctl erase $1)" >&2
   fi
 }
 
@@ -62,25 +92,22 @@ only() {
 
 if [ "${1:-}" = share ]; then
   [ -n "${2:-}" ] || { echo "usage: bin/check share K/N" >&2; exit 2; }
-  run=$(find build/DerivedData/Build/Products -maxdepth 1 -name '*.xctestrun' | head -n 1)
-  [ -n "$run" ] || { echo "apps/apple: nothing built for the journeys: bin/check build first" >&2; exit 1; }
   trap 'xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
-  ipad
+  enough_memory "the journeys"
+  xcrun simctl shutdown all >/dev/null 2>&1 || true
+  ipad=$(ipad)
+  boot "$ipad"
   bundle="build/journeys-$(echo "$2" | tr / -).xcresult"
-  # xcodebuild refuses a bundle that is there already.
-  rm -rf "$bundle"
   status=0
   # shellcheck disable=SC2046 # one argument a class
-  xcodebuild test-without-building -quiet -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
-    -xctestrun "$run" -destination "platform=iOS Simulator,id=$ipad" \
-    -resultBundlePath "$bundle" $(only $(bin/shares "$2")) || status=$?
+  (play "$ipad" "$bundle" $(bin/shares "$2")) || status=$?
   if [ "$status" -ne 0 ]; then
     # Each failed test with its message, file and line, from the bundle.
     bin/failures "$bundle" >&2 || true
     exit "$status"
   fi
   echo "apps/apple: share $2 of the journeys passed"
-  posters
+  posters "$ipad"
   exit 0
 fi
 
@@ -96,18 +123,49 @@ bin/icons
 enough_memory "swift test"
 (cd DrillgramKit && swift build --build-tests -j 4 --quiet && swift test -j 4 --no-parallel --skip-build --quiet)
 
+# The one built last alone: another SDK's would lie beside it by its own name.
+rm -f build/DerivedData/Build/Products/*.xctestrun
+xcodebuild build-for-testing -quiet -jobs 4 -project Drillgram.xcodeproj -scheme Drillgram \
+  -destination "generic/platform=iOS Simulator" -derivedDataPath build/DerivedData
 if [ "${1:-}" = build ]; then
-  xcodebuild build-for-testing -quiet -jobs 4 -project Drillgram.xcodeproj -scheme Drillgram \
-    -destination "generic/platform=iOS Simulator" -derivedDataPath build/DerivedData
   echo "apps/apple: all but the journeys passed, the app built for them"
   exit 0
 fi
 
-ipad
-# shellcheck disable=SC2046 # one argument a class or test named; none, all
-xcodebuild test -quiet -jobs 4 -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
-  -project Drillgram.xcodeproj -scheme Drillgram -destination "platform=iOS Simulator,id=$ipad" \
-  -derivedDataPath build/DerivedData $(only "$@")
+enough_memory "the journeys"
 xcrun simctl shutdown all >/dev/null 2>&1 || true
+ipad=$(ipad)
+# Two simulators take about 20% of the owner's 48 GB: less than 60% free, or fewer cores, one plays all.
+if [ $# -eq 0 ] && [ "$(free_memory)" -ge 60 ] && [ "$(sysctl -n hw.ncpu)" -ge 12 ]; then
+  second=$(second "$ipad")
+  boot "$ipad"
+  boot "$second"
+  # shellcheck disable=SC2046 # one argument a class
+  (play "$ipad" build/journeys-1-2.xcresult $(bin/shares 1/2)) &
+  one=$!
+  # shellcheck disable=SC2046
+  (play "$second" build/journeys-2-2.xcresult $(bin/shares 2/2)) &
+  two=$!
+  trap 'kill $one $two 2>/dev/null || true; xcrun simctl shutdown all >/dev/null 2>&1 || true' EXIT
+  while kill -0 $one 2>/dev/null || kill -0 $two 2>/dev/null; do
+    enough_memory "the rest of the journeys"
+    sleep 3
+  done
+  status=0
+  wait $one || status=$?
+  wait $two || status=$?
+  bundles="build/journeys-1-2.xcresult build/journeys-2-2.xcresult"
+else
+  second=
+  boot "$ipad"
+  status=0
+  (play "$ipad" build/journeys.xcresult "$@") || status=$?
+  bundles=build/journeys.xcresult
+fi
+xcrun simctl shutdown all >/dev/null 2>&1 || true
+if [ "$status" -ne 0 ]; then
+  for bundle in $bundles; do bin/failures "$bundle" >&2 || true; done
+  exit "$status"
+fi
 if [ $# -gt 0 ]; then echo "apps/apple: all checks passed, of the journeys $*"; else echo "apps/apple: all checks passed"; fi
-posters
+for one in $ipad $second; do posters "$one"; done

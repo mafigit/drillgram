@@ -61,7 +61,6 @@ type Config struct {
 	Git      Git
 }
 
-// Password is sign-in with e-mail and password.
 // AgentWork holds a tool that the server runs to its size and time.
 type AgentWork struct {
 	// LogBytes is how large the log of a workspace may be, ChangeBytes what a call may add to it (as much as
@@ -73,6 +72,7 @@ type AgentWork struct {
 	Timeout     time.Duration
 }
 
+// Password is sign-in with e-mail and password.
 type Password struct {
 	Enabled bool
 }

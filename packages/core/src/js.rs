@@ -288,6 +288,21 @@ fn index_of(key: &str) -> Option<u32> {
     (number != u32::MAX && number.to_string() == key).then_some(number)
 }
 
+/// `Object.keys` of what `JSON.parse` read.
+pub(crate) fn keys(fields: &serde_json::Map<String, Value>) -> Vec<&String> {
+    let mut places: Vec<(u32, &String)> = fields
+        .keys()
+        .filter_map(|key| Some((index_of(key)?, key)))
+        .collect();
+    places.sort_unstable();
+    let named = fields.keys().filter(|key| index_of(key).is_none());
+    places
+        .into_iter()
+        .map(|(_, key)| key)
+        .chain(named)
+        .collect()
+}
+
 /// `JSON.stringify` of what `JSON.parse` read: numbers as JavaScript prints them, and the keys of an
 /// object in its order.
 pub fn stringify(value: &Value) -> String {
@@ -312,15 +327,8 @@ fn write(value: &Value, out: &mut String) {
             out.push(']');
         }
         Value::Object(fields) => {
-            let mut places: Vec<(u32, &String)> = fields
-                .keys()
-                .filter_map(|key| Some((index_of(key)?, key)))
-                .collect();
-            places.sort_unstable();
-            let named = fields.keys().filter(|key| index_of(key).is_none());
             out.push('{');
-            let keys = places.into_iter().map(|(_, key)| key).chain(named);
-            for (at, key) in keys.enumerate() {
+            for (at, key) in keys(fields).into_iter().enumerate() {
                 if at > 0 {
                     out.push(',');
                 }

@@ -511,6 +511,8 @@ pub(crate) fn run_tool(
                 Some("sysml") => {
                     export_menu::written(session, "sysml", "sysml", crate::export::as_sysml)
                 }
+                #[cfg(feature = "full")]
+                Some("xmi") => export_menu::xmi(session, measure),
                 Some(other) => Err(Fault::Unported(format!("export_diagram as {other}"))),
                 None => unreachable!("a format that is none is refused"),
             }

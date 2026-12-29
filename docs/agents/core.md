@@ -1612,6 +1612,11 @@ letter. Full build only: the web app has the writers in its own code. A format n
   (`writing/into_text/`, the model's `sysml/text/export.ts`): its bytes stay but where the diagram differs, the
   changes gathered by `writing/editor.rs`. Where the web's writer stops on an error that is not in words for
   the reader, the core answers `{unported}`.
+- `xmi` (`xmi/`, `xmiFormat.serialize`; J102, J108): the open view as a UML model with its diagram, a file for each
+  of the model's `uml/xmi*.ts`: elements in an arena (`node.rs`), what the mappers ask of each other in
+  `context.rs`, the stereotypes of C4 and of profiles in `profile.rs`, where boxes and lines are drawn in
+  `interchange.rs`. That comes from the scene (`drawn.rs`, the web's `drawnViewOf`), so the answer is null while
+  the client is to measure texts, as SVG's is. A flow is refused.
 
 Boxes inside each other are written with a list of what is left, not by calls in each other.
 
@@ -1623,7 +1628,9 @@ them refused as Mermaid, 1,170 as D2, 2,819 as PlantUML). `js/__tests__/exportSy
 the texts the model's tests read, imported and made models of no text, and the corpus's workspaces, with names, data of
 every metaclass, lines, nesting and views changed by seed (20,484 views, 996 of them refused); and the texts imported,
 then little or much of them changed as in the app, each view written into its text (59,435 views, 27,960 of them with
-a text of their own, 8,069 of those written back as they were read).
+a text of their own, 8,069 of those written back as they were read). `js/__tests__/exportXmi.spec.ts`
+does so for XMI, with the engine's routes, hidden boxes and what XMI alone writes by seed, and on the diagrams the model's
+tests of XMI write and read (8,730 views, 1,152 of them refused).
 
 Ported in slice 2 (`edit.rs`, `edit::TOOLS`): the tools of boxes and lines: add, edit, place,
 resize, move, delete and duplicate boxes, move one into another, change its kind (`kindInWords`,

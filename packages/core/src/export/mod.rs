@@ -2,6 +2,7 @@
 //! web's writers do (`packages/model`). In the full build alone: the web app has these in its own code.
 
 mod d2;
+mod drawn;
 pub(crate) mod llm;
 mod members;
 mod mermaid;
@@ -9,6 +10,7 @@ mod plantuml;
 mod states;
 mod views;
 mod words;
+mod xmi;
 
 use std::collections::HashSet;
 
@@ -16,8 +18,9 @@ use serde_json::Value;
 
 use crate::import::refusal;
 use crate::model::{View, Workspace};
-use crate::scene::sequence::flow_sequence;
-use crate::session::{Fault, diagram::exported_diagram};
+use crate::scene::{SceneInput, sequence::flow_sequence};
+use crate::session::Fault;
+use crate::session::diagram::{exported_diagram, exported_with_ids};
 use words::{list, text};
 
 /// `validateDiagram`: refused in its words what no writer writes.
@@ -110,4 +113,15 @@ pub(crate) fn as_sysml(ws: &Workspace, view: &View) -> Result<String, Fault> {
         return Err(Fault::Refused("SysML v2 is not written for a flow.".into()));
     }
     crate::sysml_text::writing::write(ws, view)
+}
+
+/// `textOf` for XMI: the view as a UML model, with where it draws its boxes and lines.
+pub(crate) fn as_xmi(ws: &Workspace, view: &View, input: &SceneInput) -> Result<String, Fault> {
+    let (diagram, ids) = exported_with_ids(ws, view)?;
+    let drawn = drawn::drawn_view_of(ws, view, input, &|id| ids.of_id(id))?;
+    if view.flow.is_some() {
+        return Err(Fault::Refused("XMI is not written for a flow yet".into()));
+    }
+    checked(&diagram)?;
+    xmi::write(diagram, &drawn)
 }

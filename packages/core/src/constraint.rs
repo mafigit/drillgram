@@ -14,11 +14,11 @@ use crate::js;
 use crate::model::{Point, Workspace};
 use crate::uml_data;
 
-fn is_line_end(c: char) -> bool {
+pub(crate) fn is_line_end(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-fn is_word(c: char) -> bool {
+pub(crate) fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
@@ -96,7 +96,7 @@ fn string_end(text: &[char], mut at: usize) -> Option<usize> {
 
 /// `NAME`: OCL's name, `[A-Za-z_][A-Za-z0-9_]*` or `_'…'`, as the alternatives come; each way it
 /// can match from `at`, the regular expression's first choice first.
-fn names(text: &[char], at: usize) -> Vec<usize> {
+pub(crate) fn names(text: &[char], at: usize) -> Vec<usize> {
     let mut ends = Vec::new();
     if text
         .get(at)
@@ -131,14 +131,14 @@ fn names(text: &[char], at: usize) -> Vec<usize> {
     ends
 }
 
-fn spaces(text: &[char], mut at: usize) -> usize {
+pub(crate) fn spaces(text: &[char], mut at: usize) -> usize {
     while text.get(at).is_some_and(|c| js::is_space(*c)) {
         at += 1;
     }
     at
 }
 
-fn unescaped(name: &[char]) -> String {
+pub(crate) fn unescaped(name: &[char]) -> String {
     let said: String = name.iter().collect();
     if !said.starts_with("_'") {
         return said;

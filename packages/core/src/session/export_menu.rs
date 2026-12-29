@@ -10,6 +10,7 @@ use super::{Answered, Fault, Session, read};
 use crate::boxes::{is_placed, is_sticky_note};
 use crate::model::{View, Workspace};
 use crate::sysml_layout::view_title;
+use crate::text::Measure;
 
 /// `PLANTUML_WRITERS`: the notations PlantUML is written for.
 const PLANTUML: [&str; 13] = [
@@ -101,6 +102,21 @@ pub(super) fn written(
         "format": format,
         "text": write(ws, view)?,
     }))
+}
+
+/// `export_diagram` as XMI, which says where the view draws its boxes and lines too; null while the client is to
+/// measure texts for it.
+pub(super) fn xmi(session: &mut Session, measure: &Measure) -> Answered {
+    let opened = session.opened()?;
+    let (ws, view) = (&opened.workspace, opened.view());
+    let file_name = file_name(&view_title(ws, view), "xmi")?;
+    let text = read::with_scene_input(session, &opened, measure, |input| {
+        crate::export::as_xmi(ws, view, input)
+    });
+    if !measure.needs().is_empty() {
+        return Ok(Value::Null);
+    }
+    Ok(json!({ "file_name": file_name, "format": "xmi", "text": text? }))
 }
 
 /// `exportMenu`.

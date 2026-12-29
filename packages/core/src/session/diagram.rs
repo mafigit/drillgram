@@ -17,7 +17,7 @@ fn unported(what: &str) -> Fault {
 }
 
 /// The ids of a diagram's elements: those that differ from one before only in case get a number.
-struct Ids(HashMap<String, String>);
+pub(crate) struct Ids(HashMap<String, String>);
 
 impl Ids {
     fn of<'w>(objects: impl Iterator<Item = &'w ModelObject>) -> Ids {
@@ -36,7 +36,7 @@ impl Ids {
         Ids(ids)
     }
 
-    fn of_id(&self, id: &str) -> String {
+    pub(crate) fn of_id(&self, id: &str) -> String {
         self.0.get(id).cloned().unwrap_or_else(|| id.to_string())
     }
 
@@ -140,6 +140,12 @@ pub(crate) fn diagram_of_view(ws: &Workspace, view: &View) -> Result<Value, Faul
 /// `diagramOfView` without what the editor draws, as the text formats write it.
 #[cfg(feature = "full")]
 pub(crate) fn exported_diagram(ws: &Workspace, view: &View) -> Result<Value, Fault> {
+    Ok(exported_with_ids(ws, view)?.0)
+}
+
+/// The same with the ids it gives the boxes of the workspace.
+#[cfg(feature = "full")]
+pub(crate) fn exported_with_ids(ws: &Workspace, view: &View) -> Result<(Value, Ids), Fault> {
     let (mut diagram, ids) = with_ids(ws, view)?;
     let interactions = ws.interactions.as_ref();
     let shown = view
@@ -152,7 +158,7 @@ pub(crate) fn exported_diagram(ws: &Workspace, view: &View) -> Result<Value, Fau
         crate::interactions::shaped(interaction)?;
         diagram["interaction"] = interaction_by_ids(interaction, &ids);
     }
-    Ok(diagram)
+    Ok((diagram, ids))
 }
 
 fn with_ids(ws: &Workspace, view: &View) -> Result<(Value, Ids), Fault> {

@@ -83,7 +83,7 @@ fn generalization_cycle(uml: &Layer) -> Vec<Hint> {
 }
 
 /// `parseMultiplicity`: a lower bound and an upper one, none for `*`.
-fn parse_multiplicity(said: &str) -> Option<(u32, Option<u32>)> {
+pub(crate) fn parse_multiplicity(said: &str) -> Option<(u32, Option<u32>)> {
     let bare = js::trim(said);
     let ends_line = |c: char| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
     let inner = bare

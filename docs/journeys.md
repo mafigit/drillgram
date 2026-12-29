@@ -3326,7 +3326,7 @@ sibling containers, D2 nests "Backend" in "Ride Platform". All is kept over a re
 
 ## J97 A flow drawn as a sequence diagram
 
-Test: `apps/web/e2e/j97-flow-as-sequence.spec.ts`
+Test: `apps/web/e2e/j97-flow-as-sequence.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/FlowJourney.swift`
 
 1. Open the app, add the person "Customer" and the software system "Online Shop", connect them;
    open "Online Shop", add the containers "Web App" (Vue) and "API" (Go), connect "Web App" to

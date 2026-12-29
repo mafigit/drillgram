@@ -130,6 +130,24 @@ import XCTest
     XCTAssertLessThan(Pixels.luminance(back), Pixels.luminance(inStep) * 0.8, "the rest stepped back: \(back) beside \(inStep)")
   }
 
+  /// J97: "Flow style" beside the steps, while editing: "Sequence" draws the flow as a sequence
+  /// diagram, one change in the history's words, the cards side by side at the top; "Collaboration"
+  /// draws it back.
+  func testAFlowDrawnAsASequence() {
+    openTheFlow()
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    let sequence = app.buttons["Sequence"]
+    XCTAssertTrue(sequence.waitForExistence(timeout: Journey.patience), "beside the steps")
+    sequence.tap()
+    XCTAssertTrue(app.staticTexts["change"].waitForLabel(beginning: "Drew the flow "), app.staticTexts["change"].label)
+    let row = { [card] in Set(["Checkout", "Basket", "Payments"].map { card($0).frame.minY.rounded() }) }
+    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { row().count == 1 } }, object: nil)], timeout: Journey.patience), .completed, "side by side at the top")
+    keep("as a sequence")
+    app.buttons["Collaboration"].tap()
+    XCTAssertTrue(app.staticTexts["change"].waitForLabel(beginning: "Drew the flow "), app.staticTexts["change"].label)
+  }
+
   func keep(_ name: String) {
     let shot = XCTAttachment(screenshot: app.screenshot())
     shot.name = name

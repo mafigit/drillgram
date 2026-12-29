@@ -279,4 +279,10 @@ extension XCUIElement {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: self)
     return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
   }
+
+  /// Its label beginning so, once it does.
+  func waitForLabel(beginning start: String, timeout: TimeInterval = Journey.patience) -> Bool {
+    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", start), object: self)
+    return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+  }
 }

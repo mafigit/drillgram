@@ -5,8 +5,8 @@
 // workspaces with more said of their boxes. `EXPORT_COUNTS=<file>` writes what was compared, from which the floors are set.
 import { appendFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { DiagramFormatError, VIEW_NOTATIONS, applyEvent, deploymentDiagramOfView, diagramOfView, flowSequence, stateDiagramOfView, viewTitle, workspaceAsMarkdown } from '@drillgram/model'
-import type { Connection, ModelObject, Workspace } from '@drillgram/model'
+import { BOX_SHAPES, CONNECTION_PARTS, DiagramFormatError, PSEUDOSTATE_KINDS, UML_CONNECTION_METACLASSES, UML_METACLASSES, VIEW_NOTATIONS, applyEvent, deploymentDiagramOfView, diagramOfView, elementHas, flowSequence, stateDiagramOfView, viewTitle, workspaceAsMarkdown } from '@drillgram/model'
+import type { Connection, ModelObject, UmlConnection, UmlConnectionMetaclass, UmlConnectionPart, UmlElement, UmlEnd, UmlMetaclass, View, ViewGroup, ViewNotation, Workspace } from '@drillgram/model'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fileName } from '../../../../apps/web/src/export/fileName'
 import type { TextFormat } from '../../../../apps/web/src/export/download'
@@ -101,6 +101,116 @@ function told(ws: Workspace, random: Random): Workspace {
   }
   if ((next.decisions?.length ?? 0) > 1 && random() < 0.5) next = applyEvent(next, { type: 'decisionStatusSet', number: 1, status: 'superseded', by: 2 })
   return next
+}
+
+const WORDS = ['IOrders', 'IStock', 'IOrders', 'Größe & Maß', 'a "quoted" {name}', 'two\nlines']
+const MANY = ['1', '0..1', '1..*', '*']
+const KINDS = UML_METACLASSES.filter((metaclass) => !['Constraint', 'Port', 'Interaction', 'InteractionUse'].includes(metaclass))
+
+/** What a view in some notations is of, that enough of what each writer writes comes up. */
+const THEMES: { notations: ViewNotation[]; boxes: UmlMetaclass[]; lines: UmlConnectionMetaclass[] }[] = [
+  { notations: ['umlClass', 'umlPackage'], boxes: ['Class', 'Interface', 'Enumeration', 'Package'], lines: ['Association', 'Association', 'Generalization', 'Realization', 'PackageImport'] },
+  { notations: ['umlObject'], boxes: ['InstanceSpecification', 'InstanceSpecification', 'Class'], lines: ['Link'] },
+  { notations: ['umlUseCase'], boxes: ['Actor', 'UseCase', 'UseCase'], lines: ['Include', 'Extend', 'Association'] },
+  { notations: ['umlState'], boxes: ['State', 'Pseudostate', 'Pseudostate', 'FinalState'], lines: ['Transition'] },
+  { notations: ['umlActivity', 'umlInteractionOverview'], boxes: ['Action', 'CallBehaviorAction', 'ObjectNode', 'InitialNode', 'ActivityFinalNode', 'DecisionNode', 'DecisionNode', 'MergeNode', 'ForkNode', 'JoinNode', 'InteractionUse'], lines: ['ControlFlow', 'ControlFlow', 'ObjectFlow'] },
+  { notations: ['umlComponent', 'umlCompositeStructure'], boxes: ['Component', 'Component', 'Interface', 'Property'], lines: ['Connector', 'Connector', 'Dependency'] },
+  { notations: ['umlDeployment'], boxes: ['Node', 'ExecutionEnvironment', 'Artifact', 'Component'], lines: ['Manifestation', 'Deployment', 'CommunicationPath'] },
+]
+
+/** Every kind of UML on its boxes and lines, shapes, colours and frames: more than the corpus draws. */
+function drawn(ws: Workspace, random: Random): Workspace {
+  const theme = one(random, THEMES)
+  const interactions = Object.keys(ws.interactions ?? {})
+  const some = <T>(of: T, share = 0.5): Partial<T> => (random() < share ? of : {})
+  const end = (): UmlEnd => ({ ...some({ multiplicity: one(random, MANY) }), ...some({ role: one(random, WORDS) }), ...some({ navigable: random() < 0.5 }), ...some({ aggregation: one(random, ['shared', 'composite'] as const) }, 0.3) })
+  const box = (): UmlElement => {
+    const metaclass = one(random, random() < 0.7 ? theme.boxes : KINDS)
+    const has = (part: 'kind' | 'interaction' | 'type' | 'multiplicity' | 'provided' | 'classifier' | 'slots') => elementHas(metaclass, part)
+    return {
+      metaclass,
+      ...some({ stereotypes: [one(random, WORDS)] }, 0.3),
+      ...(has('kind') && { kind: one(random, PSEUDOSTATE_KINDS) }),
+      ...(has('interaction') && interactions.length > 0 && { interaction: one(random, interactions) }),
+      ...(has('type') && some({ type: one(random, WORDS) })),
+      ...(has('multiplicity') && some({ multiplicity: one(random, MANY) })),
+      ...(has('provided') && { ...some({ provided: ['IOrders', 'IStock'].slice(0, 1 + Math.floor(random() * 2)) }), ...some({ required: ['IOrders', one(random, WORDS)] }) }),
+      ...(has('classifier') && { ...some({ classifier: one(random, WORDS) }), ...some({ slots: [{ feature: 'total', value: one(random, WORDS) }, { feature: 'open' }] }) }),
+      ...some({ taggedValues: { Entity: { table: one(random, WORDS) } } }, 0.1),
+    }
+  }
+  const line = (): UmlConnection => {
+    const metaclass = one(random, random() < 0.7 ? theme.lines : UML_CONNECTION_METACLASSES)
+    const given: Record<UmlConnectionPart, () => object> = {
+      source: () => ({ source: end() }),
+      target: () => ({ target: end() }),
+      trigger: () => ({ trigger: 'paid' }),
+      guard: () => ({ guard: one(random, ['ok; now', 'x > (1)', 'two\nlines']) }),
+      effect: () => ({ effect: 'ship()' }),
+      extensionPoint: () => ({ extensionPoint: 'Discount' }),
+      interrupting: () => ({ interrupting: true }),
+      visibility: () => ({ visibility: 'private' }),
+      association: () => ({ association: one(random, WORDS) }),
+      kind: () => ({ kind: one(random, ['assembly', 'assembly', 'delegation']) }),
+    }
+    return Object.assign({ metaclass }, ...CONNECTION_PARTS[metaclass].map((part) => (random() < 0.5 ? given[part]() : {}))) as UmlConnection
+  }
+  const object = (o: ModelObject): ModelObject => {
+    if (o.shape === 'stickyNote' || o.sysml || o.uml?.metaclass === 'Port') return o
+    const shape = one(random, random() < 0.3 ? (['table'] as const) : BOX_SHAPES.filter((each) => each !== 'stickyNote'))
+    return {
+      ...o,
+      ...some({ uml: box() }, 0.7),
+      ...(o.kind === 'box' && some({ shape, ...(shape === 'table' && { columns: [{ name: 'id', type: 'uuid', key: 'primary' as const }, { name: 'shop', key: 'foreign' as const }, { name: 'code', type: 'text', key: 'unique' as const }, { name: 'a  "name"' }] }) }, 0.3)),
+    }
+  }
+  const connection = (c: Connection): Connection => ({
+    ...c,
+    ...(!c.sysml && some({ uml: line() }, 0.7)),
+    ...(ids.has(`${c.id}Back`) && some({ uml: { metaclass: 'Connector' as const, kind: 'assembly' as const } })),
+    ...some({ colour: one(random, ['red', 'teal'] as const) }, 0.2),
+    ...some({ line: one(random, ['dashed', 'dotted'] as const) }, 0.2),
+    ...some({ label: one(random, ['[ok]', 'pays\n[later]', 'a; b (c)']) }, 0.1),
+  })
+  const framed = (view: View): View => {
+    if (view.groups || view.flow || view.interaction || random() < 0.5) return view
+    const cards = Object.keys(view.positions).filter((id) => !view.attached?.[id])
+    const groups: ViewGroup[] = []
+    for (let i = 1; i <= 4 && cards.length > 0; i++) {
+      const members = cards.splice(Math.floor(random() * cards.length), 1 + Math.floor(random() * 3))
+      groups.push({ id: `group${i}`, name: one(random, WORDS), members, ...some({ style: one(random, ['umlPartition', 'umlPartition', 'umlInterruptibleRegion'] as const) }), ...(i > 1 && some({ parent: `group${1 + Math.floor(random() * (i - 1))}` })) })
+    }
+    return groups.length > 0 ? { ...view, groups } : view
+  }
+  /** Lines that run back beside others, some of them assemblies, which then close a ring. */
+  const back = ws.model.connections.filter((c) => !c.sysml && c.from !== c.to && random() < 0.2).map((c): Connection => ({ id: `${c.id}Back`, from: c.to, to: c.from }))
+  const ids = new Set(back.map((c) => c.id))
+  const shown = (view: View): View => ({ ...view, connections: view.connections.flatMap((id) => (ids.has(`${id}Back`) ? [id, `${id}Back`] : [id])) })
+  /** A constraint on a line, a note beside it (#42), and the notation of what the workspace is of. */
+  const rules: ModelObject[] = []
+  const ruled = (view: View): View => {
+    const about = view.flow || view.interaction ? undefined : view.connections[Math.floor(random() * view.connections.length * 2)]
+    const notation = view.flow || random() < 0.3 ? {} : { notation: one(random, theme.notations) }
+    if (about === undefined) return { ...view, ...notation }
+    const id = `Rule${rules.length + 1}`
+    rules.push({ id, kind: 'box', name: 'Rule', shape: 'stickyNote', ...(view.scope !== undefined && { parent: view.scope }), uml: { metaclass: 'Constraint', specification: 'inv: self.total > 0\n  and "paid"', connection: about } })
+    return { ...view, ...notation, positions: { ...view.positions, [id]: { x: 20, y: -400 } } }
+  }
+  const views = ws.views.map(framed).map(shown).map(ruled)
+  return { ...ws, model: { ...ws.model, objects: [...ws.model.objects.map(object), ...rules], connections: [...ws.model.connections.map(connection), ...back] }, views }
+}
+
+/** Without what no box of its kind has: a diagram that says it is refused, and nothing written. */
+function fitting(ws: Workspace): Workspace {
+  const object = ({ technology, instances, columns, ...o }: ModelObject): ModelObject => ({
+    ...o,
+    ...(technology !== undefined && o.kind !== 'box' && o.kind !== 'person' && o.kind !== 'softwareSystem' && { technology: technology.replace(/\s+/g, ' ') }),
+    ...(instances !== undefined && o.kind === 'deploymentNode' && { instances }),
+    ...(columns !== undefined && o.shape === 'table' && { columns }),
+    name: o.name.replace(/\s+/g, ' '),
+  })
+  const connection = (c: Connection): Connection => ({ ...c, ...(c.technology !== undefined && { technology: c.technology.replace(/\s+/g, ' ') }), ...(c.label !== undefined && !c.uml && { label: c.label.replace(/\s+/g, ' ') }) })
+  return { ...ws, model: { ...ws.model, objects: ws.model.objects.map(object), connections: ws.model.connections.map(connection) } }
 }
 
 const written = (what: string, counts: Record<string, number>, floors: Record<string, number>) => {
@@ -229,10 +339,27 @@ describe('a view as a text of another tool (J5, J15, J89, J91, J105, J106, J107,
       ['communication', /^flowchart LR$/m],
       ['sequence', /^sequenceDiagram$/m],
     ],
+    d2: [
+      ['cards', /^direction: right$/m],
+      ['flows', /^flow: \{$/m],
+      ['interactions', /^sequence: \{$/m],
+      ['boundaries', /stroke-dash: 4; font-color: "#444444"\}$/m],
+      ['frames', /^ *# UML frame/m],
+      ['classes', /^ *shape: class$/m],
+      ['tables', /^ *shape: sql_table$/m],
+      ['notes', /^ *# UML note on /m],
+      ['relationships', /-arrowhead: /m],
+      ['assemblies', /style\.opacity: 0$/m],
+      ['turned', /^ *# UML drawn back$/m],
+      ['lollipops', /-provides-1"/m],
+      ['outlines', /^# UML interaction \{/m],
+      ['sysml', /^ *# SysML /m],
+    ],
   }
   /** Half of what ran on 2026-12-29. */
   const FLOORS: Record<string, Record<string, number>> = {
-    mermaid: { views: 3050, refused: 690, context: 1160, container: 133, component: 554, deployment: 63, classes: 20, states: 19, activity: 33, communication: 33, sequence: 338 },
+    mermaid: { views: 3050, refused: 690, context: 1160, container: 133, component: 554, deployment: 63, classes: 80, states: 120, activity: 93, communication: 42, sequence: 349 },
+    d2: { views: 3050, refused: 588, cards: 2100, flows: 251, interactions: 110, boundaries: 902, frames: 303, classes: 587, tables: 32, notes: 17, relationships: 222, assemblies: 60, turned: 18, lollipops: 96, outlines: 6, sysml: 227 },
   }
 
   it.each(Object.keys(DIALECTS) as TextFormat[])('is what the web writes in %s, to the letter, of the corpus’s views', (format) => {
@@ -240,7 +367,9 @@ describe('a view as a text of another tool (J5, J15, J89, J91, J105, J106, J107,
     for (const { file, name, ws } of workspaces(0.3)) {
       const random = drawnFor(`${format} ${name}`)
       let base = random() < 0.5 ? told(ws, random) : ws
-      for (const view of ws.views) if (random() < 0.25) base = applyEvent(base, { type: 'viewNotationSet', view: view.id, notation: one(random, VIEW_NOTATIONS) })
+      if (random() < 0.5) base = drawn(base, random)
+      if (random() < 0.9) base = fitting(base)
+      for (const view of base.views) if (view.notation === undefined && random() < 0.5) base = applyEvent(base, { type: 'viewNotationSet', view: view.id, notation: one(random, VIEW_NOTATIONS) })
       const handle = core.sessions.open({ base })
       if (typeof handle !== 'number') continue
       try {

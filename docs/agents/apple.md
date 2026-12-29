@@ -585,6 +585,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   (`dropItem`), a refusal on the error card in the core's words, a short move a press. Where
   "Group" takes none of the selection its form says why, the core's `noGroup`. The form of "Group" has the web's style
   (`GroupStyles`, kept equal to groupStyles.ts), colour and opacity.
+- "Flow style" beside a flow's steps while editing (J97, DiagramEditor.vue's words): "Collaboration"
+  or "Sequence", the view's kept style (`flow.style`, `Workspace.View.flowStyle`), `set_flow_style`
+  one change; the core's scene draws the flow as a sequence, the cards side by side.
 - Arrange (J32, J33): `arrange_diagram` on the session's thread, the view or, with two or more
   cards selected ("Select several", Shift or Command), those only; one step of the history, said
   in its words, "Already arranged: every card is in place" where nothing moved. Under "More" on

@@ -1079,7 +1079,9 @@ struct WorkspaceScreen: View {
   @ViewBuilder private var flowPanel: some View {
     if let shown, shown.kinds[view] == "flow" {
       FlowPanel(steps: shown.flows[view] ?? [], names: names, compact: compact, playing: $playing,
-                changing: stepsChangeable, adding: stepsChangeable == nil ? nil : { offerSteps() })
+                changing: stepsChangeable, adding: stepsChangeable == nil ? nil : { offerSteps() },
+                style: shown.workspace.views.first { $0.id == view }?.flowStyle ?? "collaboration",
+                drawAs: editing && changes.waiting == 0 ? { change("set_flow_style", ["style": $0], words: true) } : nil)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("canvas")) } action: { panel = $0 }
         .onDisappear { panel = nil }
     } else if let shown, shown.kinds[view] == "interaction", let sequence {
@@ -3027,6 +3029,10 @@ struct FlowPanel: View {
   var changing: ((Session.Step, StepChange) -> Void)?
   /// "Add step…" under the steps, where they may change and the flow is not played.
   var adding: (() -> Void)?
+  /// The flow's style (J97), the workspace's: "collaboration" or "sequence"; and the flow drawn in
+  /// another, while it may change (`set_flow_style`).
+  var style = "collaboration"
+  var drawAs: ((String) -> Void)?
   @State private var folded = false
 
   var body: some View {
@@ -3042,6 +3048,18 @@ struct FlowPanel: View {
         .accessibilityLabel("Steps")
         .accessibilityHint(folded ? "Shows the steps." : "Folds the steps away.")
         Spacer()
+        // C4's two ways of drawing a dynamic diagram, the same steps (DiagramEditor.vue's "Flow style").
+        if let drawAs, playing == nil {
+          Picker("Flow style", selection: Binding(get: { style }, set: { if $0 != style { drawAs($0) } })) {
+            Label("Collaboration", systemImage: "point.3.connected.trianglepath.dotted").labelStyle(.iconOnly).tag("collaboration")
+              .accessibilityLabel("Collaboration")
+            Label("Sequence", systemImage: "chart.bar.doc.horizontal").labelStyle(.iconOnly).tag("sequence")
+              .accessibilityLabel("Sequence")
+          }
+          .pickerStyle(.segmented)
+          .fixedSize()
+          .accessibilityLabel("Flow style")
+        }
         if playing == nil {
           Button("Play flow", systemImage: "play.fill") { playing = 0 }
             .buttonStyle(.bordered)

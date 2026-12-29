@@ -152,8 +152,11 @@ public struct Workspace: Equatable, Sendable {
     }
     /// None on a view that is no SysML view.
     public let sysml: Sysml?
+    /// A flow's style (J97): "sequence", or none for collaboration, as the workspace keeps it.
+    public let flowStyle: String?
 
-    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections, groups, attached, leftOff, sysml }
+    enum Keys: String, CodingKey { case id, name, scope, positions, sizes, connections, groups, attached, leftOff, sysml, flow }
+    struct FlowKept: Decodable { let style: String? }
     struct XY: Decodable { let x: CGFloat; let y: CGFloat }
     struct WH: Decodable { let width: CGFloat; let height: CGFloat }
 
@@ -169,6 +172,7 @@ public struct Workspace: Equatable, Sendable {
       attached = (try? c.decodeIfPresent([String: String].self, forKey: .attached)) ?? [:]
       leftOff = (try? c.decodeIfPresent([String].self, forKey: .leftOff)) ?? []
       sysml = try? c.decodeIfPresent(Sysml.self, forKey: .sysml)
+      flowStyle = (try? c.decodeIfPresent(FlowKept.self, forKey: .flow))??.style
     }
   }
 }

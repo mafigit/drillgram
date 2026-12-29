@@ -144,6 +144,13 @@ one simulator, shut down after use.
   while a past version is shown. The badges (`decisionBadges`) are the app's, buttons on each
   card's top edge as the web's (`CanvasView.badges`): the display list draws none. A menu in a
   list row fills its row: it opens only where its label is.
+- "Model graph" under View (J98): the whole model as a graph, read-only, also while locked. What it
+  draws is the core's (`modelGraph`: each box a node with its type and size, each connection, part
+  and deployment an edge with what it says, the key), where each node goes too (`graph_layout`, a
+  seeded simulation), asked off the main thread while "Laying out the graph" says so. A press on a
+  node keeps it and its neighbours clear (every edge either way, the client's as on the web) and
+  fades the rest; a pinch zooms, a drag pans, "Fit" shows it all again; "Open on its diagram" opens
+  the box where `find_usages` says it stands. Not yet: the tree, the export of the graph.
 - Hints (J87): the core's `check_diagram` (`Session.hints`), asked off the main thread again after
   every answer: a bulb in the bottom bar with the count as a badge (the item an icon's width: wider,
   it is the first the bar leaves out while the inspector takes room), only while the workspace uses

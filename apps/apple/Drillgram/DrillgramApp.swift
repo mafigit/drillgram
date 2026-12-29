@@ -346,6 +346,8 @@ struct WorkspaceScreen: View {
   /// The title of Delete, the core's.
   @State private var deleteTitleSaid: String?
   @State private var canvasLink = CanvasLink()
+  /// "Model graph" (J98) is up.
+  @State private var modelGraphShown = false
   /// Counts the answers to changes, refused or not: the inspector's fields say the workspace again.
   @State private var answers = 0
   /// The inspector put away on the phone, until another selection.
@@ -697,6 +699,9 @@ struct WorkspaceScreen: View {
           case .delete: threadShown = nil; postComment(.deleted(thread: shown.id))
           }
         }
+      }
+      .sheet(isPresented: $modelGraphShown) {
+        if let session { ModelGraphSheet(session: session, open: openOnItsDiagram, failed: { failed = $0 }) }
       }
       .sheet(item: $decisionsAsk) { asked in
         if let session {
@@ -1526,6 +1531,11 @@ struct WorkspaceScreen: View {
       Button(titled) { show(shown.id) }
         .accessibilityIdentifier("view: \(titled)")
     }
+    // The web's "Model graph" (J98): the whole model as a graph, read-only, also while locked.
+    Divider()
+    Button("Model graph", systemImage: "circle.hexagongrid") { modelGraphShown = true }
+      .disabled(session == nil)
+      .accessibilityIdentifier("Model graph")
     // The web's tabs (J51): a view added, an added one renamed or deleted; the first view is
     // neither, as the core says ("Choose an added view").
     Divider()
@@ -2761,6 +2771,25 @@ struct WorkspaceScreen: View {
       selected = .line(line)
     }
     if form { inspectorAway = false }
+  }
+
+  /// A box of the model graph opened on its diagram (J98): where the core finds it (`find_usages`),
+  /// the view open where it stands there, else the first; its card selected and in sight.
+  private func openOnItsDiagram(_ box: String) {
+    guard let session else { return }
+    let open = view
+    Task {
+      do {
+        let views = try await session.usages(of: box).views.filter { $0.as != "lifted" }
+        guard let there = views.first(where: { $0.viewId == open }) ?? views.first else {
+          failed = "\"\(names[box] ?? box)\" stands on no diagram."
+          return
+        }
+        openWhereItStands(view: there.viewId, box: box)
+      } catch {
+        failed = said(error)
+      }
+    }
   }
 
   /// A box a decision is about, opened where it stands: that view, its card selected and in sight.

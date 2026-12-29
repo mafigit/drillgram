@@ -4761,7 +4761,7 @@ room (J130), until the pointer moves or presses.
 
 ## J124 A new card lands in sight, beside the last one
 
-Test: `apps/web/e2e/j124-new-card-in-sight.spec.ts`; iPad and iPhone (a sticky note beside the card selected): `apps/apple/DrillgramUITests/FramesJourney.swift`
+Test: `apps/web/e2e/j124-new-card-in-sight.spec.ts`; iPad and iPhone (a sticky note beside the card selected, a shape of "+" near it): `apps/apple/DrillgramUITests/FramesJourney.swift`, `AddJourney.swift`
 
 1. On a screen of 1280×720 open the app and add the person "Customer" from "Add shape".
 2. Add the software system "Online Shop".

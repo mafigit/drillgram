@@ -86,6 +86,30 @@ import XCTest
     XCTAssertTrue(app.textFields["Technology"].waitForValue(["Go struct"]), "its language's most usual thing")
   }
 
+  /// J124: a shape of "+" lands in sight, near the card selected, as the core places it (beside it,
+  /// else the nearest free place): the view does not zoom to it. A view fitted and untouched is fitted
+  /// again to what the diagram now holds (the canvas's own rule), so the cards may shift; the zoom stays.
+  func testANewShapeLandsInSightTheViewNotZoomed() {
+    edit()
+    card("Customer").tap()
+    XCTAssertTrue(card("Customer").waitForSelected())
+    let before = card("Customer").frame
+    press("Add")
+    let shape = Journey.shape("Person", in: app)
+    XCTAssertTrue(shape.waitForExistence(timeout: Journey.patience), "Person in +")
+    shape.tap()
+    let person = card("Person")
+    XCTAssertTrue(person.waitForExistence(timeout: Journey.patience), "a person added")
+    XCTAssertTrue(person.waitForSelected(), "selected")
+    // Its name takes the keys; the typing ended, the keyboard that the canvas gives way to goes.
+    let name = app.textFields["Name"]
+    XCTAssertTrue(name.waitForKeys(), "the name takes the keys")
+    name.typeText("\n")
+    XCTAssertEqual(card("Customer").frame.width, before.width, accuracy: 1, "the view did not zoom")
+    XCTAssertTrue(app.windows.firstMatch.frame.contains(person.frame), "in sight: \(person.frame)")
+    XCTAssertLessThan(hypot(person.frame.midX - card("Customer").frame.midX, person.frame.midY - card("Customer").frame.midY), before.width * 4, "near Customer")
+  }
+
   func testABoxAddedIsSelectedItsNameReadyToType() {
     edit()
     add("Software System")

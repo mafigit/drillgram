@@ -208,6 +208,24 @@ import XCTest
     XCTAssertEqual(apart(now), [], "no two cards lie over each other")
   }
 
+  /// Delete with several cards selected (J47): all of them go, as the core says, in one change
+  /// that one undo takes back; its title says how many.
+  func testDeleteTakesEveryCardSelected() {
+    edit()
+    tap(card: "Ad Network")
+    XCTAssertTrue(card("Ad Network").waitForSelected())
+    pressOrMore("Select several")
+    tap(card: "SMS Gateway")
+    XCTAssertTrue(card("SMS Gateway").waitForSelected(), "SMS Gateway added")
+    let delete = app.buttons["Delete"]
+    XCTAssertTrue(delete.waitForLabel("Delete 2 cards"), "the core's title: \(delete.label)")
+    delete.tap()
+    XCTAssertTrue(card("Ad Network").waitForNonExistence(timeout: Journey.patience), "Ad Network gone")
+    XCTAssertFalse(card("SMS Gateway").exists, "SMS Gateway with it")
+    press("Undo")
+    XCTAssertTrue(card("Ad Network").waitForExistence(timeout: Journey.patience) && card("SMS Gateway").exists, "one undo brings both back")
+  }
+
   func testDuplicateABox() {
     edit()
     card("Ad Network").tap()

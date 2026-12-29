@@ -4,6 +4,9 @@
 //! (`readIconFiles` of apps/web lib/iconFiles.ts). Such a text is untrusted: what may run, load
 //! from outside or is no part of the picture is left out, by an allow-list.
 
+use std::collections::HashMap;
+
+use indexmap::IndexMap;
 use serde_json::Value;
 
 use crate::icons::{
@@ -471,6 +474,7 @@ fn close(open: &mut Vec<Element>, at: usize) -> Option<Element> {
 
 /// What came of the files or of a set: the icons by name, in the order of a JavaScript object, and
 /// what was left out and why. A set says its own details.
+#[derive(Default)]
 pub(crate) struct ReadIcons {
     pub icons: serde_json::Map<String, Value>,
     pub skipped: Vec<(String, String)>,
@@ -491,27 +495,52 @@ pub(crate) enum Unread {
     Unported(&'static str),
 }
 
-/// `readIconFiles` of SVG files alone: each named by its file, the icon's name as the agent gave it.
+/// `readIconFiles`: SVG files, one icon each, named by the file, or one set in Iconify's JSON form.
+/// Neither of two files that make one name is taken; what is left out stands in the files' order.
 pub(crate) fn read_icon_files(files: &[(&str, &str)]) -> Result<ReadIcons, Unread> {
-    // Their names are made of the files', where two may meet.
-    let named: Vec<String> = files.iter().map(|(name, _)| slug(name)).collect();
-    let mut icons = Vec::new();
+    let is_set = |name: &str| ends_with(name, ".json");
+    match files {
+        [(name, set)] if is_set(name) => return read_iconify(set, name),
+        _ if files.is_empty() || files.iter().any(|(name, _)| is_set(name)) => {
+            return Err(Unread::Refused(
+                "Choose SVG files, or one Iconify set alone.".into(),
+            ));
+        }
+        _ => {}
+    }
+    let mut named: IndexMap<String, Vec<(&str, &str)>> = IndexMap::new();
     let mut skipped = Vec::new();
-    for ((file, svg), name) in files.iter().zip(&named) {
-        let why = if named.iter().filter(|other| *other == name).count() > 1 {
-            format!("Another file makes the same name, {name}.")
-        } else {
+    for (file, svg) in files {
+        match icon_name_of_file(file) {
+            Some(name) => named.entry(name).or_default().push((file, svg)),
+            None => skipped.push((
+                file.to_string(),
+                "Its name has no letters or digits to name an icon by.".to_string(),
+            )),
+        }
+    }
+    let mut icons = Vec::new();
+    for (name, same) in named {
+        if let [(file, svg)] = same[..] {
             match sanitise_svg(svg) {
-                Ok(svg) => {
-                    icons.push((name.clone(), Value::String(svg)));
-                    continue;
-                }
-                Err(Refused(why)) => why.to_string(),
+                Ok(svg) => icons.push((name, Value::String(svg))),
+                Err(Refused(why)) => skipped.push((file.to_string(), why.to_string())),
                 Err(Unported(why)) => return Err(Unread::Unported(why)),
             }
-        };
-        skipped.push((format!("{file}.svg"), why));
+            continue;
+        }
+        for (file, _) in same {
+            let why = format!("Another file makes the same name, {name}.");
+            skipped.push((file.to_string(), why));
+        }
     }
+    // Files of one name stand where the last of them does.
+    let order: HashMap<&str, usize> = (files.iter().enumerate())
+        .map(|(at, (file, _))| (*file, at))
+        .collect();
+    js::sort_by(&mut skipped, |(a, _), (b, _)| {
+        order.get(a.as_str()).cmp(&order.get(b.as_str()))
+    });
     Ok(ReadIcons {
         icons: js_object(icons),
         skipped,
@@ -519,10 +548,38 @@ pub(crate) fn read_icon_files(files: &[(&str, &str)]) -> Result<ReadIcons, Unrea
     })
 }
 
-/// `slug` of a name that is an icon's already: only its hyphens may be too many.
-fn slug(name: &str) -> String {
-    let parts: Vec<&str> = name.split('-').filter(|part| !part.is_empty()).collect();
-    parts.join("-")
+/// Whether a file's name ends so, whatever its case.
+fn ends_with(name: &str, ending: &str) -> bool {
+    let from = name.len().checked_sub(ending.len());
+    from.and_then(|at| name.get(at..))
+        .is_some_and(|end| end.eq_ignore_ascii_case(ending))
+}
+
+/// `iconNameOfFile`: an icon's name made of a file's, none where that has no letter or digit.
+fn icon_name_of_file(file: &str) -> Option<String> {
+    let base = file.rsplit(['/', '\\']).next().unwrap_or("");
+    let base = if ends_with(base, ".svg") {
+        &base[..base.len() - 4]
+    } else {
+        base
+    };
+    slug(base)
+}
+
+/// `iconPrefixOf`: a prefix for a set of this name.
+#[cfg(feature = "full")]
+pub(crate) fn icon_prefix_of(name: &str) -> Option<String> {
+    // Of ASCII alone.
+    slug(name).map(|made| made[..made.len().min(40)].trim_end_matches('-').to_string())
+}
+
+/// `slug`: lower case, a hyphen for each run of anything but letters and digits, none at the ends.
+fn slug(text: &str) -> Option<String> {
+    let lower = js::lower(text);
+    let parts: Vec<&str> = (lower.split(|c: char| !matches!(c, 'a'..='z' | '0'..='9')))
+        .filter(|part| !part.is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("-"))
 }
 
 /// `text`: a text trimmed, nothing for what is none.
@@ -541,8 +598,8 @@ fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// `readIconFiles` of a set in Iconify's JSON form, given as the file `set.json`.
-pub(crate) fn read_iconify(input: &str) -> Result<ReadIcons, Unread> {
+/// `readIconFiles` of a set in Iconify's JSON form, the text of this file.
+pub(crate) fn read_iconify(input: &str, file: &str) -> Result<ReadIcons, Unread> {
     let json: Value = match serde_json::from_str(input) {
         Ok(json) => json,
         Err(error) => {
@@ -563,7 +620,7 @@ pub(crate) fn read_iconify(input: &str) -> Result<ReadIcons, Unread> {
             Value::Null
         }
     };
-    let refused = |words: String| Err(Unread::Refused(format!("set.json: {words}")));
+    let refused = |words: String| Err(Unread::Refused(format!("{file}: {words}")));
     let (Some(prefix), Some(icons)) = (
         json.get("prefix").and_then(Value::as_str),
         json.get("icons").and_then(Value::as_object),

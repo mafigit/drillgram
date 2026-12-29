@@ -401,8 +401,15 @@ fn set_details(read: Option<&IconSetInfo>, set: Option<&Value>) -> Option<Value>
 fn import_icons(session: &mut Session, args: Option<&Value>, given: &Given) -> Answered {
     let args = Value::Object(parse_args("import_icons", &import_schema(), args)?);
     let read = match args.get("iconify").and_then(Value::as_str) {
-        Some(set) => read_iconify(set),
-        None => read_icon_files(&given_icons(&args)),
+        Some(set) => read_iconify(set, "set.json"),
+        None => {
+            let named = given_icons(&args).into_iter();
+            let files: Vec<(String, &str)> = named
+                .map(|(name, svg)| (format!("{name}.svg"), svg))
+                .collect();
+            let files: Vec<(&str, &str)> = files.iter().map(|(n, svg)| (&**n, *svg)).collect();
+            read_icon_files(&files)
+        }
     };
     let read = read.map_err(|unread| match unread {
         Unread::Refused(words) => Fault::Refused(words),

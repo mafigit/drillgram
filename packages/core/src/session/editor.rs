@@ -4,6 +4,7 @@
 //! SysML view (J147) offer (apps/web `session/menus.ts`), what "Examples" and "From other workspaces"
 //! say (`bring_menus.rs`), where "Move into…" can put a box (`box_menus.rs`), what "Add shape" and
 //! "Change kind…" offer (`shape_menus.rs`), what the icon picker of a card finds (`icon_menu.rs`),
+//! what "Import icons…" says of files (`icon_import.rs`),
 //! what the key asks where a meaning is written (J92, `shape_menus.rs`),
 //! the comments of the open diagram with their pins' places (`session/commentsHere.ts`), a person's
 //! comment, and "Restore this version" (J149). In the full build alone: the web app has these in its own code.
@@ -13,7 +14,10 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value, json};
 
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
-use super::{Fault, Session, box_menus, bring_menus, client, error, icon_menu, shape_menus, with};
+use super::{
+    Fault, Session, box_menus, bring_menus, client, error, icon_import, icon_menu, shape_menus,
+    with,
+};
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
 use crate::event::truthy;
@@ -330,6 +334,10 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     if asked["do"] == "icons" {
         return icon_menu::icons(session.history.now(), asked);
     }
+    // So does what comes into the workspace of files.
+    if asked["do"] == "importIcons" {
+        return icon_import::import(session.history.now(), asked);
+    }
     // The same words on every view.
     if asked["do"] == "key" {
         return Ok(shape_menus::key());
@@ -376,7 +384,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "key" | "comments" | "comment" | "restore", …}` →
+/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view, `{wants}` where it needs the app's icons:

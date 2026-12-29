@@ -2214,7 +2214,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`,
-`iconMenu.ts`, `keyMenu.ts` and `commentsHere.ts`, which its editor shows and the core is compared with.
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts` and `commentsHere.ts`, which its editor shows and the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
   "Any shapes" or "As around it: …" and C4, then UML's and SysML's in groups, `used` where the
@@ -2302,6 +2302,17 @@ own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shap
   It is asked at every key: 0.3 to 0.6 ms with the app's 6,068 icons, 5 ms with a library of 10,000 beside them,
   3 to 21 KB, however big the workspace, for it opens no view (2026-12-28). Given for the first time, the
   app's icons take 11 to 21 ms.
+- `importIcons` `{files?, form?, chosen?}` (`workspaceIconImport`, `session/icon_import.rs`): what "Import icons…"
+  says and allows (J183, #104). `files` are the SVG files chosen or one Iconify set, each its `name` and `text`;
+  `form` the fields as they stand (`name`, `prefix`, `prefixTyped`, `licence`, `author`), empty without; `chosen`
+  where the files were chosen just now: what a set says of itself fills the fields then. `form` in the answer is
+  what the fields show, the prefix made of the name until it is typed: the client keeps it, changes what is typed
+  in it (`prefixTyped` with the prefix) and asks again. `ready` says what came of the files, `skipped` each left
+  out with its `reason`, `licences` those to choose from, `problem` what is wrong once the fields are filled, among
+  it what the workspace holds already and what is more than the tool takes. **`take`: what the tool
+  `import_icons` takes**, there once the set can come in; `tab` the picker's `set` that shows it then. In `words`
+  what stands between backticks is code. The web's dialog puts a set into a library and is told so by
+  `iconImport`, which is the same but for `take`, where it goes and what is in the way there.
 - `key` (`keyMenu`): what the key asks where the meaning of an entry is written (J92). `about`: what C4 means by
   a kind, by the entry's id (`kind:person`) as `read_diagram`'s `key` has it, which the web's field shows until
   the workspace says it in its own words; `asks` ("What it means") for every entry without. So an entry's field
@@ -2341,6 +2352,11 @@ saves is apps/web's `session/__tests__/shapeMenus.spec.ts`. **A shape added to a
 sets in the workspace and in the libraries, a text and a tab by seed, over all the app's icons; and by hand that
 `set_box_icons` takes what each says. **A set of the app's icons added to `ICON_SETS` is a row in
 `icon_menu.rs` too.**
+
+`js/__tests__/iconImport.spec.ts` holds `importIcons` to `session/iconImport.ts`, as JSON text: 4,000 questions
+by seed (files as editors write them and as nobody should, sets, names of files and sets of every kind, fields,
+workspaces that hold sets), and by hand that `import_icons` takes what it says under the names it says.
+`ICON_IMPORT_COUNTS=<file>` writes the counts.
 
 **The catalogue of examples** (`example_rule`, `src/catalogue.rs`, #105; `core.examples`; no session: Home
 shows it too), by `do`:

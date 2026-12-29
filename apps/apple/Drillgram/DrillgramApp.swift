@@ -2892,8 +2892,10 @@ struct KeyPanel: View {
   let fail: (String) -> Void
   @State private var entries: [Session.KeyEntry]?
   @State private var picture: Picture?
-  /// The entry whose meaning is asked for, and what is typed (CanvasKey.vue's `start`).
+  /// The entry whose meaning is asked for, and what is typed (CanvasKey.vue's `start`); what the
+  /// field says until something is typed, the core's (`keyWords`), read once.
   @State private var meaning: Session.KeyEntry?
+  @State private var keyWords: Session.KeyWords?
   @State private var typed = ""
 
   var body: some View {
@@ -2924,6 +2926,7 @@ struct KeyPanel: View {
     .presentationDetents([.medium, .large])
     .task(id: asked) {
       do {
+        if keyWords == nil { keyWords = try? await session.keyWords() }
         let read = try await session.key()
         if !read.isEmpty { picture = await draw() }
         entries = read
@@ -2943,7 +2946,7 @@ struct KeyPanel: View {
       .accessibilityValue(entry.meaning ?? "")
       .accessibilityIdentifier("key: \(entry.label)")
       .alert("Meaning of \(entry.label)", isPresented: asking) {
-        TextField("What it means", text: $typed)
+        TextField(keyWords?.placeholder(of: entry.id) ?? "", text: $typed)
         Button("Cancel", role: .cancel) {}
         Button("Keep") {
           let said = typed.trimmingCharacters(in: .whitespaces)

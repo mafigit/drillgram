@@ -184,9 +184,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   the text (`@ScaledMetric`). Editing, an entry is a button, "What Person means", its words with a
   pencil after them (J92, CanvasKey.vue): a press asks for the meaning ("Meaning of Person"), "Keep"
   says it with `set_key_meaning`, one change in the history's words, empty words take it off; the
-  key is read again with the history's place. Locked, the entries are no buttons. Not yet: what C4
-  means by a kind as the field's placeholder (the web's `KIND_ABOUT` by the entry's sign; the core's
-  key gives no sign or words for it).
+  key is read again with the history's place. Locked, the entries are no buttons. The field says what C4 means by
+  a kind until something is typed, else "What it means" (`session_editor`'s `key`, `KeyWords`, read
+  once: `about[id] ?? asks`).
 - Share (the bar's right): the view open as PNG, PDF or SVG through the system's share sheet,
   made off the main thread, the button a spinner meanwhile. SVG is the core's `export_diagram`
   through the session and its lens; the session is given the page's faces (`Faces.platform`, each

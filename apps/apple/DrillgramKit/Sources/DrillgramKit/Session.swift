@@ -893,6 +893,19 @@ public actor Session {
     public let meaning: String?
   }
 
+  /// What the key asks where an entry's meaning is written (J92, `session_editor`'s `key`): what C4
+  /// means by a kind, by the entry's id, and what it asks of any other. The same on every view.
+  public struct KeyWords: Decodable, Sendable, Equatable {
+    public let about: [String: String]
+    public let asks: String
+    /// The field's placeholder for an entry, as the core says: `about[id] ?? asks`.
+    public func placeholder(of entry: String) -> String { about[entry] ?? asks }
+  }
+
+  public func keyWords() throws -> KeyWords {
+    try JSONDecoder().decode(KeyWords.self, from: try editor("key"))
+  }
+
   /// The key of the view open as the reader sees it (`read_diagram`'s `key`, `keyNow`).
   public func key() throws -> [KeyEntry] {
     struct Read: Decodable { let key: [KeyEntry] }

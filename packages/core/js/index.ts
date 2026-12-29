@@ -1106,6 +1106,8 @@ export interface CoreSessions extends CanvasSessions {
   decisionsFile(handle: number): { name: string; text: string } | { unported: string }
   /** What "Export" offers on the open view (J5; apps/web session/exportMenu.ts, `exportMenu`), as the reader sees it. */
   exportsOffered(handle: number): ExportsOffered | { unported: string }
+  /** The file for the viewer (J15, J80; `writeDiagramFile`): the workspace as it is now, opening on the open view. `at`: when it is written. */
+  viewerFile(handle: number, at: string): { name: string; text: string } | { refused: string } | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
@@ -1716,6 +1718,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       decisionBadges: (handle) => answered(ask(core.session_editor, { handle, do: 'decisionBadges' })),
       decisionsFile: (handle) => answered(ask(core.session_editor, { handle, do: 'decisionsFile' })),
       exportsOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'exports' })),
+      viewerFile: (handle, at) => answered(ask(core.session_editor, { handle, do: 'viewerFile', at })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),

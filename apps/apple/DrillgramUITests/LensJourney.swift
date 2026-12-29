@@ -129,6 +129,36 @@ import XCTest
     XCTAssertTrue(app.staticTexts["Logistics"].exists)
   }
 
+  /// J12 step 7, the other two: a group renamed and a tag deleted in the panel, each a change said in
+  /// the history's words and taken back by undo.
+  func testAGroupRenamedAndATagDeletedInThePanelAreChangesUndone() throws {
+    try launchTagged()
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    app.buttons["Tags"].tap()
+    let rename = app.buttons["Rename the tag group Team"]
+    XCTAssertTrue(rename.waitForExistence(timeout: Journey.patience))
+    rename.tap()
+    let asked = app.alerts["Rename the tag group Team"]
+    XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience))
+    let field = asked.textFields.firstMatch
+    XCTAssertTrue(field.waitForKeys(), "the name takes the keys")
+    // Letters added, no delete key (as the tag's rename above).
+    field.typeText(" A")
+    asked.buttons["Rename"].tap()
+    XCTAssertTrue(app.staticTexts["change"].waitForLabel("Renamed the tag group Team to \"Team A\""))
+    XCTAssertTrue(app.staticTexts["Team A"].waitForExistence(timeout: Journey.patience), "renamed in the panel")
+    app.buttons["Delete the tag Logistics"].tap()
+    XCTAssertTrue(app.staticTexts["change"].waitForLabel("Deleted the tag Logistics"))
+    XCTAssertTrue(app.staticTexts["Logistics"].waitForNonExistence(timeout: Journey.patience), "the tag gone, from every box")
+    XCTAssertTrue(app.staticTexts["Shop"].exists, "the other tag stays")
+    keep("group renamed, tag deleted")
+    app.buttons["Done"].tap()
+    app.buttons.matching(identifier: "Undo").firstMatch.tap()
+    app.buttons["Tags"].tap()
+    XCTAssertTrue(app.staticTexts["Logistics"].waitForExistence(timeout: Journey.patience), "undo brings the tag back")
+  }
+
   /// "Rename" and "Delete" of a tag and of a group are each a finger's size, 44 points both ways,
   /// and lie apart: a delete asks nothing.
   func testRenameAndDeleteInThePanelAreAFingersSizeAndApart() throws {

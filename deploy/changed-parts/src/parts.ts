@@ -38,7 +38,7 @@ const UNIT = { unit: true, projects: [] }
 const NOTHING = { unit: false, projects: [] }
 
 /** The folders of packages/core/src that the core of the web app's page is not asked for; `parts.spec.ts` holds it. `together` is asked in a build of its own, without a server (J200). */
-export const UNCALLED = ['import', 'keeping', 'ocl', 'room', 'sysml_text', 'together', 'tutorial']
+export const UNCALLED = ['export', 'import', 'keeping', 'ocl', 'room', 'sysml_text', 'together', 'tutorial']
 
 /** The first rule that names a file holds. */
 const RULES: readonly Rule[] = [

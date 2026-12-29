@@ -26,6 +26,8 @@ mod client;
 mod compose_tool;
 mod connect;
 mod constraints;
+#[cfg(feature = "full")]
+mod decision_menu;
 pub(crate) mod diagram;
 mod drag;
 mod edit;

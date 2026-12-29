@@ -2214,7 +2214,8 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts` and `commentsHere.ts`, which its editor shows and the core is compared with.
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `decisionMenu.ts` and `commentsHere.ts`, which its editor shows and
+the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
   "Any shapes" or "As around it: …" and C4, then UML's and SysML's in groups, `used` where the
@@ -2317,6 +2318,31 @@ own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shap
   a kind, by the entry's id (`kind:person`) as `read_diagram`'s `key` has it, which the web's field shows until
   the workspace says it in its own words; `asks` ("What it means") for every entry without. So an entry's field
   shows `about[id] ?? asks`. The same on every view: asked once. The agents' `read_diagram` does not say it.
+- **Decisions** (J101; `session/decision_menu.rs`, apps/web `session/decisionMenu.ts`), six questions. What
+  changes something is there only while the session is not locked; while a past version is shown the client
+  leaves it out itself, as with "Import".
+  - `decisions` `{about?, status?}` (`decisionsMenu`): the list. `decisions` by number: `number`, `adr`, `title`,
+    `status` and what it `says` ("Superseded by ADR-002"); `filters`, every status first; `about`, where one box's
+    alone are listed (its badge was pressed), with what lists all again; `none`, what is said where none is
+    listed; `add`; `export`, `ready` where there is a decision.
+  - `decision` `{number}` (`decisionMenu`): one, opened; `null` where it is gone, and the list is shown again.
+    `sections`, each Markdown `text` or `none`; `supersededBy` and `supersedes`, which open that decision; `boxes`,
+    each with the `view` it opens (the open one if it stands there, else the first that has it) or `nowhere`, the
+    words of an error; `connections`, which open nothing. `statuses`: each can follow any other, but superseded
+    only where there is another decision (`can`), and it asks `by` which: picked, "Superseded" changes nothing
+    until that one is. `link`: what it is not about yet. The tools: `edit_decision` with the `status` alone,
+    `supersede_decision`, `link_decision`, `unlink_decision`, `delete_decision`.
+  - `decisionForm` `{day, number?, boxes?, about?}` (`decisionForm`): what stands in the form, its `fields` in order
+    and its buttons: of the decision `number`, else of a new one about `boxes` ("Record decision" on a card), else
+    those selected in the session, else the one the list is `about`. `day` is today. `null` while locked.
+  - `decisionSaved` `{day, written, number?, boxes?}` (`decisionSaved`): the `event` to give `session_event` and the
+    decision it then `opens`; `null` while the title is blank. **No tool**: `add_decision` dates a decision today
+    and refuses a text too long, a person picks the day and the text is cut off.
+  - `decisionBadges` (`decisionBadges`): for each box with decisions the `count` its card's badge has, what it
+    `says` and what it is `about`. The display list draws none.
+  - `decisionsFile` (`decisionsFile`): "Export as Markdown", its `name` and `text`.
+  - With 2,000 boxes, 3,000 lines and 200 decisions the list takes 0.7 ms (18 KB), one opened 7 ms (292 KB, nearly
+    all of it `link`), the form 0.1 ms, the badges 0.7 ms, the document 1 ms (2026-12-29, in Node).
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2335,7 +2361,12 @@ interactions on 2026-12-27, 94 with operations to call, 32 with another for a `r
 165 with a view def that waits), the order of the names on awkward ones, and what each offers given to
 the tools that take it. `MENU_COUNTS=<file>` writes the counts.
 
-`js/__tests__/bringMenus.spec.ts` holds the last three to apps/web's `session/bringMenus.ts` in the
+`js/__tests__/decisions.spec.ts` holds the six of the decisions to apps/web's `session/decisionMenu.ts` as JSON
+text: on two views each of a fifth of the corpus's workspaces, with up to 14 changes of decisions by seed (3,095
+views and 9,603 decisions opened on 2026-12-29), and by hand that the tools and `session_event` take what is
+offered. `DECISION_COUNTS=<file>` writes the counts.
+
+`js/__tests__/bringMenus.spec.ts` holds `examples`, `gather` and `gatherSaid` to apps/web's `session/bringMenus.ts` in the
 same way, as JSON text: on views of the corpus, their boxes and lines given sources by seed, with lists of
 workspaces made by seed (some renamed, some gone, the open one among them), and on every mix of what
 could not be read. `BRING_COUNTS=<file>` writes the counts.

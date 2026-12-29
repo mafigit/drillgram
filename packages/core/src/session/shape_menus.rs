@@ -247,7 +247,7 @@ impl Shape<'_> {
 }
 
 /// The fields that are there, in this order.
-fn said<const N: usize>(fields: [(&str, Option<Value>); N]) -> Map<String, Value> {
+pub(super) fn said<const N: usize>(fields: [(&str, Option<Value>); N]) -> Map<String, Value> {
     (fields.into_iter())
         .filter_map(|(key, value)| value.map(|value| (key.to_string(), value)))
         .collect()

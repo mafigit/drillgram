@@ -5,7 +5,8 @@
 //! say (`bring_menus.rs`), where "Move into…" can put a box (`box_menus.rs`), what "Add shape" and
 //! "Change kind…" offer (`shape_menus.rs`), what the icon picker of a card finds (`icon_menu.rs`),
 //! what "Import icons…" says of files (`icon_import.rs`),
-//! what the key asks where a meaning is written (J92, `shape_menus.rs`),
+//! what the key asks where a meaning is written (J92, `shape_menus.rs`), the panel of decisions (J101,
+//! `decision_menu.rs`),
 //! the comments of the open diagram with their pins' places (`session/commentsHere.ts`), a person's
 //! comment, and "Restore this version" (J149). In the full build alone: the web app has these in its own code.
 
@@ -15,8 +16,8 @@ use serde_json::{Map, Value, json};
 
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
-    Fault, Session, box_menus, bring_menus, client, error, icon_import, icon_menu, shape_menus,
-    with,
+    Fault, Session, box_menus, bring_menus, client, decision_menu, error, icon_import, icon_menu,
+    shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -33,7 +34,7 @@ use crate::sysml::nearest_notation;
 use crate::{locale, sysml_views};
 
 /// `connectionOffer`: a connection by its ends, its label and its technology.
-fn offer(ws: &Workspace, c: &Connection) -> Value {
+pub(super) fn offer(ws: &Workspace, c: &Connection) -> Value {
     let name = |id: &str| object(ws, id).map_or_else(|| id.to_string(), |o| o.name.clone());
     let mut says = format!("{} to {}", name(&c.from), name(&c.to));
     if let Some(label) = c.label.as_deref().filter(|l| !l.is_empty()) {
@@ -344,6 +345,9 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     }
     let opened = session.opened()?;
     let (ws, view) = (&opened.workspace, opened.view());
+    if let Some(answer) = decision_menu::answered(session, ws, view, asked) {
+        return answer;
+    }
     Ok(match asked["do"].as_str() {
         Some("notations") => notations(ws, view),
         Some("steps") => steps(ws, view),
@@ -384,7 +388,8 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "comments" | "comment" | "restore", …}` →
+/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "decisions" |
+/// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view, `{wants}` where it needs the app's icons:

@@ -530,7 +530,7 @@ fn decision_at(ws: &Workspace, number: f64) -> Result<&Decision, Fault> {
 }
 
 /// A number as JSON, an integer as one.
-fn number_json(n: f64) -> Value {
+pub(super) fn number_json(n: f64) -> Value {
     if n.fract() == 0.0 && n.abs() < 9e15 {
         json!(n as i64)
     } else {

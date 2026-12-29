@@ -30,14 +30,13 @@
 //! say so (`line-clamp-2`), but `block` after it wins, in the page and here.
 //!
 //! What the core does not lay out yet answers why (`unported`): Markdown the core does not read as
-//! markdown-it does or lays out otherwise (`blocks`), and text the browsers break by rules the
-//! core does not follow (ideographs, emoji, Thai, a soft hyphen, spaces of a width of their own).
+//! markdown-it does or lays out otherwise (`blocks`).
 
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::blocks::{self, CARD_TEXT, CODE_TEXT, PART_TEXT, Reach, TextLook, run_width};
-use super::flow::{Run, Why, breaks_otherwise, cut, laid, up};
+use super::flow::{Run, Why, cut, laid, up};
 use super::measure::Measure;
 use super::roles::Role;
 use crate::boxes::{CARD, STICKY_NOTE};
@@ -87,7 +86,6 @@ const NO_COLUMNS_PAD: f64 = 10.0;
 const NO_COLUMNS_LINE: f64 = 16.5;
 /// The most a bar takes that scrolls a block of code (Windows and Linux; a Mac's lies over it).
 const SCROLL_BAR: f64 = 17.0;
-const OTHERWISE: Why = "a text the browsers break by rules the core does not follow";
 /// An actor's stick figure over its keyword (`STICK_FIGURE.height + 4`).
 const STICK_FIGURE: f64 = 36.0;
 /// The frame of a case with a subject (`.has-subject`): over the case, beside and under it.
@@ -416,9 +414,6 @@ impl Laying<'_, '_> {
 
     /// The height of a name at a width, `padding` beside it: its lines; none where it says nothing.
     fn name(&self, name: &str, width: f64, padding: f64, anywhere: bool) -> Result<f64, Why> {
-        if breaks_otherwise(name) {
-            return Err(OTHERWISE);
-        }
         let mut over = 0.0;
         let run = [Run::plain(name, Role::Name.font())];
         let widest = self.reach.map(|_| &mut over);
@@ -645,9 +640,6 @@ impl Laying<'_, '_> {
             rows += 1;
             // Its name stands in the room of its key's sign, its words as wide as they are.
             if self.reach.is_some() {
-                if breaks_otherwise(name) {
-                    return Err(OTHERWISE);
-                }
                 self.reaches(COLUMN_LEFT + COLUMN_KEY);
                 self.words(Role::Description, name, COLUMN_LEFT, COLUMN_KEY)?;
             }

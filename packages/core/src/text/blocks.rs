@@ -19,7 +19,9 @@
 //! loaded. How tall a card is made is said only where every browser agrees (`unported` elsewhere):
 //! not with pictures, a table, an empty list item or one whose first block is not text (where its
 //! marker stands then), a block of code wider than a card whose height matters (a scrollbar may
-//! take room under it), nor for a text the browsers break by rules of their own.
+//! take room under it). Lines break where Chromium breaks them (`breaks.rs`), but for the scripts a
+//! browser breaks by a dictionary (Thai, Lao, Khmer, Burmese): there a card may be a step of 20 px
+//! higher or lower than the page's.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -29,10 +31,7 @@ use crate::display::{Font as ItemFont, Item, MUTED, Paint, RunLink, plain_lines,
 use crate::markdown::{self, Align as Column, Block, List, Mark, Span};
 use crate::model::Point;
 
-use super::flow::{
-    Line, Part, Run, RunWidth, Why, breaks_otherwise, collapses, cut, flow, laid, up,
-    widest_cluster,
-};
+use super::flow::{Line, Part, Run, RunWidth, Why, collapses, cut, flow, laid, up, widest_cluster};
 use super::itemise::{Source, blanks, runs};
 use super::measure::Measure;
 use super::roles::{Family, Font, Role};
@@ -446,10 +445,6 @@ impl Layout<'_> {
 
     /// How many lines runs take at a width, `most` and one more at most.
     fn count(&self, runs: &[Run], left: f64, width: f64, most: f64) -> Result<usize, Why> {
-        let joined: String = runs.iter().map(|run| run.text.as_str()).collect();
-        if breaks_otherwise(&joined) {
-            return Err("a text the browsers break by rules the core does not follow");
-        }
         let most = (most.ceil() as usize).saturating_add(1);
         let mut over = 0.0;
         let count = laid(self.measure, runs, width, true, most, Some(&mut over))?;

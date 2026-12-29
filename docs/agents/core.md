@@ -810,9 +810,14 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   letters too: the browser check leaves those texts out for WebKit.
 - **The client's widths** (`ask.rs`, `text_layout` in wasm and the iPad's `dg_ask`): `{asks, widths?,
   forget?}` answers `{answers}` or `{needs: [[role, run]]}`. A run not yet measured counts as
-  infinitely wide, so one round names every run a wrap or cut needs; the client measures them
-  all at once and asks again (`core.text.layout` and `layoutLater` in js/index.ts loop, six rounds
-  at most). The core keeps each width per role and run (thread-local, 100,000 at most).
+  infinitely wide, so one round names every run a wrap or cut needs, and the clusters of a text that
+  may break inside it (`flow.rs`), by which the next round guesses where the lines end; the client
+  measures them all at once and asks again. As many rounds as a text takes, each with all the widths
+  so far (`widthsSoFar` in js/canvasCore.ts, for a layout, a scene, a picture and a tool alike): a round goes
+  on only where the core names a run it was not given yet, else it is an error in plain words, so
+  that it always ends (`textRounds.spec.ts`). It gave up after six until 2026-12-29, on 17 of 60 long
+  descriptions in Khmer, Lao or Burmese; most texts take two or three. What else a tool wants of its client
+  is asked four times at most. The core keeps each width per role and run (thread-local, 100,000 at most).
 - **Lines** (`wrap.rs`): `wrap` and `truncate` as scene/text.ts makes them, between grapheme
   clusters, never inside one: text.ts cut between UTF-16 units until slice 6b, which changed it
   to clusters (`Intl.Segmenter`) so that the two agree (a pair of surrogates was cut in half, a
@@ -837,8 +842,14 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   the browsers' unit, and a line may be one unit over its room. Not yet, `{unported: why}`: a table, a
   picture, an item of a list that starts with neither text nor a list; text slanted in a font no face of the core draws (the
   client measures the upright face; the browser slants another); code in a code
-  element's text (WebKit makes those lines 14.5 px, Chromium 14.4375); text whose breaks
-  are known of Chromium alone (ideographs, emoji, Thai, a soft hyphen, wide spaces).
+  element's text (WebKit makes those lines 14.5 px, Chromium 14.4375).
+- **Other scripts on a card** (`js/__tests__/cardSigns.spec.ts`, 2026-12-29): a card in emoji or with wide
+  spaces has the room Chromium gives it, always. One in Chinese, Japanese, Korean or with soft
+  hyphens has another on a few cards of a hundred at most, and one in Thai, Khmer, Lao or Burmese on more
+  (Thai: about one in six), by one step of 20 px: the browsers break those four between words they find
+  in a dictionary, which the core has not, so it fills each line. Until then such a card had no room at all
+  (`{unported}`), and a box with a tick in its description was not saved: a step off is
+  better. The spec holds each script to a number of cards; it is not to be raised but with a reason.
 - **Whether a card's text shows at a size** (`card_fits`, `core.text.cardFits`, #119): the same five
   layouts at any width and with the room an outline keeps at that size, asked what the page asks its
   probe: nothing that does not break wider than the card by more than a pixel (the probe's
@@ -1749,8 +1760,8 @@ The answer is the view that is open then and, for all but Compose, the report.
 
 - **The size a file gives.** A card is as large as the file says where its text shows whole in that
   size (`cardFits`, Text layout above), as in the page: a small box of a drawing keeps its size. Else it
-  is as large as its text needs at least. Where the core does not lay a text out at a size (an emoji in
-  a name), it asks as the reference's sessions without a page do: whether the room it needs fits in it.
+  is as large as its text needs at least. Where the core does not lay a text out at a size (code in a
+  code element's text), it asks as the reference's sessions without a page do: whether the room it needs fits in it.
 - **`{unported}`** besides what the readers leave: a card whose text the core's layout does not
   take, and more cards than the engine is asked for.
 - **A box may be named as what every JavaScript object has** (`toString`, `__proto__`). The

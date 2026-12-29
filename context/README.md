@@ -999,7 +999,10 @@ Project started 2026-11-03.
   HTML written in the text is shown as text. A card is as tall as its text needs, up to 480 px
   (`canvas/cardRoom.ts` measures it when the card is added or edited; the size goes with that
   change, `objectAdded.size` and `objectEdited.card`), and moves to the nearest free place where
-  it would otherwise reach into another card. Longer text scrolls inside the selected card. A
+  it would otherwise reach into another card. The core (an agent's change without the page, the
+  iPad and iPhone app) gives a card in emoji the same height; in Chinese, Japanese and Korean now and
+  then, in Thai, Khmer, Lao and Burmese more often, one a step of 20 px off: the browsers break those
+  four by a dictionary, which the core has not. Longer text scrolls inside the selected card. A
   double-click on a card (not on its name, which renames) opens the text in place, in a field
   with buttons for the usual marks (`MarkdownField.vue`, GitHub's markdown-toolbar-element,
   MIT; the buttons show while the field has the cursor, J127), at the same size on screen at any

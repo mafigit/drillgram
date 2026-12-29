@@ -10,6 +10,8 @@
 //! of the first, a blank at its end hanging; inline code has its padding where it starts and where
 //! it ends, a task's box is as wide as it is.
 
+use std::cell::Cell;
+
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::breaks::may_break;
@@ -55,22 +57,6 @@ const HYPHEN: char = '-';
 /// Whether a character is a blank CSS collapses and breaks a line at (`white-space: normal`).
 pub(super) fn collapses(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n')
-}
-
-/// Whether a text has what the core knows only of Chromium how a browser breaks lines at it, not
-/// of WebKit: ideographs, Hangul and kana (between any two), emoji (around each), the scripts
-/// broken by a dictionary (Thai, Lao, Khmer, Myanmar), a soft hyphen (a hyphen shows where it
-/// breaks), and spaces of a width of their own (each a place to break that does not collapse). A
-/// picture has them as Chromium does; how tall a card is made for them is not said.
-pub(super) fn breaks_otherwise(text: &str) -> bool {
-    text.chars().any(|c| {
-        matches!(c,
-            '\u{ad}' | '\u{1680}' | '\u{2000}'..='\u{2006}' | '\u{2008}'..='\u{200a}' | '\u{205f}'
-            | '\u{0e00}'..='\u{0eff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}'
-            | '\u{1100}'..='\u{11ff}' | '\u{2600}'..='\u{27bf}' | '\u{2e80}'..='\u{a4cf}' | '\u{a960}'..='\u{a97f}'
-            | '\u{ac00}'..='\u{d7ff}' | '\u{f900}'..='\u{faff}' | '\u{fe30}'..='\u{fe4f}' | '\u{ff00}'..='\u{ffef}'
-            | '\u{1f000}'..='\u{1faff}' | '\u{20000}'..)
-    })
 }
 
 /// A range of a text, in bytes.
@@ -151,6 +137,8 @@ struct Joined<'r> {
     from: Vec<usize>,
     runs: &'r [Run],
     measure: RunWidth<'r>,
+    /// Whether the clusters were asked for (`room_of`).
+    asked: Cell<bool>,
 }
 
 impl<'r> Joined<'r> {
@@ -170,7 +158,26 @@ impl<'r> Joined<'r> {
             from,
             runs,
             measure,
+            asked: Cell::new(false),
         }
+    }
+
+    /// How wide a line is that may be too wide. Where that is not known yet, a client is asked for the
+    /// clusters of all of the text besides, once: from the next round on `Measure` says of any line
+    /// about how wide it is, and all of them are asked for together. Else a text in ideographs has
+    /// one line more in each round.
+    fn room_of(&self, ranges: &[Range]) -> Result<f64, Why> {
+        let width = self.line(ranges, None)?;
+        if width.is_infinite() && !self.asked.replace(true) {
+            for run in self.runs.iter().filter(|run| run.atom.is_none()) {
+                for cluster in run.text.graphemes(true) {
+                    if !cluster.chars().all(collapses) {
+                        (self.measure)(run.font, run.italic, cluster)?;
+                    }
+                }
+            }
+        }
+        Ok(width)
     }
 
     /// How wide a line of ranges of the text is, and, where they are asked for, its parts where
@@ -290,12 +297,12 @@ impl<'r> Joined<'r> {
                 tried.push((blank, blank + 1));
             }
             tried.push(range);
-            if line.is_empty() || fits(self.line(&tried, None)?, width) {
+            if line.is_empty() || fits(self.room_of(&tried)?, width) {
                 line = tried;
             } else {
                 lines.push(std::mem::replace(&mut line, vec![range]));
             }
-            while anywhere && line.len() == 1 && !fits(self.line(&line, None)?, width) {
+            while anywhere && line.len() == 1 && !fits(self.room_of(&line)?, width) {
                 let (start, end) = line[0];
                 let ends: Vec<usize> = self.text[start..end]
                     .grapheme_indices(true)
@@ -307,7 +314,7 @@ impl<'r> Joined<'r> {
                 let (mut fit, mut over) = (1, ends.len());
                 while over - fit > 1 {
                     let middle = (fit + over) / 2;
-                    if fits(self.line(&[(start, ends[middle - 1])], None)?, width) {
+                    if fits(self.room_of(&[(start, ends[middle - 1])])?, width) {
                         fit = middle;
                     } else {
                         over = middle;

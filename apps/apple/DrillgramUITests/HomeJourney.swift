@@ -153,9 +153,12 @@ import XCTest
     XCTAssertTrue(workspace.waitForLabel("Untitled"), "asked nothing")
     more("Home")
     let all = app.collectionViews["Recent"].buttons["All examples"]
-    XCTAssertTrue(all.waitForExistence(timeout: Journey.patience), "folded once one was opened")
+    let untitled = app.collectionViews["Recent"].buttons["Untitled"]
+    XCTAssertTrue(untitled.waitForExistence(timeout: Journey.patience) && start.exists)
+    XCTAssertLessThan(untitled.frame.minY, start.frame.minY, "Recent first")
+    // Below Favourites, Recent and the first examples it may be out of the sheet's sight, and then no element.
+    XCTAssertTrue(Journey.scrolledTo(all, in: app.collectionViews["Recent"]), "folded once one was opened")
     XCTAssertEqual(all.value as? String, "7 examples")
-    XCTAssertLessThan(app.collectionViews["Recent"].buttons["Untitled"].frame.minY, all.frame.minY, "Recent first")
     keep("folded")
     // Below the sheet's edge: tapped there, the tap would land outside the sheet and close it.
     app.collectionViews["Recent"].swipeUp()

@@ -12,6 +12,40 @@ import XCTest
 
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
 
+  /// J36: "Icons" in a box's inspector: the core's picker, a search finds the icon, a press puts it
+  /// on the card, one change in the history's words; pressed again it goes.
+  func testAnIconIsChosenFromThePickerAndTakenOffAgain() {
+    app.launch()
+    XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
+    app.buttons["Edit"].tap()
+    XCTAssertTrue(app.buttons["Add"].waitForEnabled(), "editing")
+    card("Customer").tap()
+    let icons = app.buttons["Icons"]
+    XCTAssertTrue(icons.waitForExistence(timeout: Journey.patience), "in the inspector")
+    icons.tap()
+    XCTAssertTrue(app.navigationBars["Icons"].waitForExistence(timeout: Journey.patience), "the core's title")
+    let search = app.searchFields.firstMatch
+    XCTAssertTrue(search.waitForExistence(timeout: Journey.patience))
+    search.tap()
+    search.typeText("api gateway")
+    let gateway = app.buttons["Amazon API Gateway"]
+    XCTAssertTrue(gateway.waitForExistence(timeout: Journey.patience), "found")
+    keep("found")
+    gateway.tap()
+    XCTAssertTrue(app.staticTexts["change"].waitForLabel("Changed the icons of \"Customer\""))
+    XCTAssertTrue(gateway.wait(for: \.isSelected, toEqual: true, timeout: Journey.patience), "on the card")
+    app.buttons["Done"].tap()
+    let purple = expectation(for: NSPredicate { _, _ in
+      MainActor.assumeIsolated { Pixels(self.app.screenshot().image).all(in: self.card("Customer").frame).contains { $0.near(0x8c, 0x4f, 0xff, by: 6) } }
+    }, evaluatedWith: nil)
+    XCTAssertEqual(XCTWaiter().wait(for: [purple], timeout: Journey.patience), .completed, "the icon drawn on the card")
+    icons.tap()
+    let attached = app.buttons["Amazon API Gateway"]
+    XCTAssertTrue(attached.waitForExistence(timeout: Journey.patience), "what the box has comes first")
+    attached.tap()
+    XCTAssertTrue(attached.wait(for: \.isSelected, toEqual: false, timeout: Journey.patience), "pressed again it goes")
+  }
+
   func testACardsIconIsDrawnInItsOwnColours() throws {
     let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).drillgram.json")
     try Data(#"{"format":"drillgram-workspace","version":1,"name":"Icons","entries":[{"id":"e1","type":"change","at":"2026-12-21T10:00:00.000Z","event":{"type":"exampleLoaded","edition":2}},{"id":"e2","type":"change","at":"2026-12-21T10:01:00.000Z","event":{"type":"objectIconsSet","object":"Customer","icons":["aws-amazon-api-gateway"]}}]}"#.utf8).write(to: file)

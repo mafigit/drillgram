@@ -1434,7 +1434,7 @@ arranged.
 
 ## J36 An icon on a card
 
-Test: `apps/web/e2e/j36-icons-on-cards.spec.ts`
+Test: `apps/web/e2e/j36-icons-on-cards.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/IconJourney.swift`
 
 1. Open the app and add the software system "Orders".
 2. Select the card and press "Icons" on it.

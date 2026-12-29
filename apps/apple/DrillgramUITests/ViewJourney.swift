@@ -138,6 +138,19 @@ import XCTest
     return element
   }
 
+  /// J95: "Open System Context view" in the inspector of a box on the Overview opens its System
+  /// Context view, made the first time and filled by the core with the box and what it is connected
+  /// to; nothing else.
+  func testASystemContextViewOfABoxOnTheOverview() {
+    card("Web Shop").tap()
+    let open = app.buttons["Open System Context view"]
+    XCTAssertTrue(open.waitForExistence(timeout: Journey.patience), "in the inspector of a box on the Overview")
+    open.tap()
+    XCTAssertTrue(card("Support Desk").waitForNonExistence(timeout: Journey.patience), "another view: what Web Shop is not connected to is not on it")
+    XCTAssertTrue(card("Web Shop").exists && card("Customer").exists, "the box and what it is connected to")
+    keep("system context")
+  }
+
   func keep(_ name: String) {
     let shot = XCTAttachment(screenshot: app.screenshot())
     shot.name = name

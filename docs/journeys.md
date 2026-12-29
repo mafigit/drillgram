@@ -3266,7 +3266,7 @@ not among the selected, it acts on that card only and names no count.
 
 ## J95 A System Context diagram of one software system
 
-Test: `apps/web/e2e/j95-system-context.spec.ts`
+Test: `apps/web/e2e/j95-system-context.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/ViewJourney.swift`
 
 1. Open the app and add the person "Customer" and the software systems "Ride Platform",
    "Fleet Registry", "Email Service", "Docking Station" and "Fraud Check". Connect "Customer" to "Ride Platform"

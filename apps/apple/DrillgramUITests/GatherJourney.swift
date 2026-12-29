@@ -15,10 +15,11 @@ import XCTest
   var nameField: XCUIElement { app.textFields["Name"] }
   var undo: XCUIElement { app.buttons.matching(identifier: "Undo").firstMatch }
 
-  /// A team's workspace file: its boxes on the Overview, and the lines between them by the boxes' ids
-  /// (a name without its spaces).
+  /// A team's workspace file: its Overview a C4 diagram, so "+" offers C4's shapes first; its boxes
+  /// there, and the lines between them by the boxes' ids (a name without its spaces).
   func team(_ name: String, _ boxes: [(kind: String, name: String)], _ lines: [(from: String, to: String, label: String)] = []) throws -> String {
-    var entries = boxes.enumerated().map { at, box in
+    var entries = [#"{"id":"\#(UUID().uuidString.lowercased())","type":"change","at":"2026-12-28T10:00:00.000Z","event":{"type":"viewNotationSet","view":"landscape","notation":"c4"}}"#]
+    entries += boxes.enumerated().map { at, box in
       #"{"id":"\#(UUID().uuidString.lowercased())","type":"change","at":"2026-12-28T10:00:00.000Z","event":{"type":"objectAdded","view":"landscape","kind":"\#(box.kind)","name":"\#(box.name)","at":{"x":\#(at * 320),"y":0}}}"#
     }
     entries += lines.map { line in

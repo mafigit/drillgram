@@ -113,7 +113,9 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   catches one, and this server is not built on it. There is no `recover` on purpose, as it would
   hide the fault; a goroutine or timer that outlives its handler needs a test that ends the
   handler first. Run what concerns goroutines with `-race` too
-  (`bin/with-postgres go test -race ./internal/api`).
+  (`bin/with-postgres go test -race ./internal/api`). What is lost only at one moment is
+  asked at many: `git_race_test.go` presses "Disconnect" over the length of a sync, 16 times, and as often as
+  `DRILLGRAM_RACE_TRIES` says (200 take half a minute).
 - `gofmt` and `go vet` must be clean; the check's image fails otherwise.
 
 ## Sign-in, the four ways

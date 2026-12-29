@@ -1,6 +1,6 @@
 # The chart as text: it lints, refuses what cannot work, renders an HTTPS setup that the
 # cluster takes, keeps WebSockets open behind ingress-nginx, names the STUN server it is told and
-# backs up the database before an upgrade where it should. $CHART is the chart (a folder or a
+# backs up the database before an upgrade where it should. An ending pod serves on for a moment. $CHART is the chart (a folder or a
 # packaged archive), set by bin/helm-check.
 apiVersion: chainsaw.kyverno.io/v1alpha1
 kind: Test
@@ -95,6 +95,22 @@ spec:
               grep -q 'nginx.ingress.kubernetes.io/proxy-body-size: 16m$' ingress.yaml
               grep -q 'replicas: 1$' ingress.yaml
               rm ingress.yaml
+    - name: an ending pod serves on for a moment, where the cluster can say so
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              helm template drillgram "$CHART" --kube-version 1.30.0 >ends.yaml
+              grep -A2 'preStop:$' ends.yaml | grep -q 'seconds: 5$'
+              kubectl -n "$NAMESPACE" apply --dry-run=server -f ends.yaml
+              # A provider's version has a suffix; before 1.30 a cluster refuses the setting.
+              helm template drillgram "$CHART" --kube-version 1.30.4-gke.100 | grep -q 'preStop:$'
+              helm template drillgram "$CHART" --kube-version 1.29.9 >ends.yaml
+              if grep -q 'lifecycle' ends.yaml; then exit 1; fi
+              rm ends.yaml
     - name: takes the name and Service port a platform expects, which the cluster takes
       try:
         - script:

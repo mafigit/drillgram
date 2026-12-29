@@ -1,0 +1,113 @@
+# A new version takes the place of the old one while people work: requests to the Service, one
+# right after the other, are all answered as the pod is replaced, three times. The old pod is this
+# chart's too: how it ends is what counts. $CHART, $IMAGE_REPOSITORY and $IMAGE_TAG come from
+# bin/helm-check.
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: rolling
+spec:
+  timeouts:
+    assert: 4m
+    exec: 6m
+  steps:
+    - name: installs
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: drillgram-admin
+              stringData:
+                email: admin@example.org
+                password: helm-test-admin
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: drillgram-postgresql
+              stringData:
+                password: test/db:p@ss%word
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              helm upgrade --install drillgram "$CHART" --namespace "$NAMESPACE" --wait --timeout 4m \
+                --set-string image.repository="$IMAGE_REPOSITORY" --set-string image.tag="$IMAGE_TAG"
+      catch:
+        - podLogs:
+            selector: app.kubernetes.io/instance=drillgram
+            tail: 100
+        - events: {}
+    - name: somebody asks all the while
+      try:
+        # In the cluster, as a port forward holds on to one pod. The database's image, as it is there already.
+        # A connection of its own for every request; one that gets no answer in 10 s has failed.
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: asks
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: asks
+                    image: postgres:17-bookworm
+                    command: [bash, -c]
+                    args:
+                      - |
+                        ask='exec 3<>"/dev/tcp/$DRILLGRAM_SERVICE_HOST/$DRILLGRAM_SERVICE_PORT" &&
+                          printf "GET /api/health HTTP/1.1\r\nHost: drillgram\r\nConnection: close\r\n\r\n" >&3 &&
+                          read -r answer <&3 && [[ $answer == "HTTP/1.1 200"* ]]'
+                        asks() {
+                          asked=0 failed=0
+                          until [ -e /tmp/enough ]; do
+                            asked=$((asked + 1))
+                            timeout 10 bash -c "$ask" || { failed=$((failed + 1)); date +"%T.%3N no answer"; }
+                            touch /tmp/asked
+                          done
+                          echo "asked $asked, failed $failed"
+                        }
+                        for _ in 1 2 3 4; do asks & done
+                        wait
+                    readinessProbe:
+                      exec:
+                        command: [test, -e, /tmp/asked]
+                      periodSeconds: 1
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: asks
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+    - name: every request is answered as the pod is replaced
+      try:
+        - script:
+            env:
+              - name: NAMESPACE
+                value: ($namespace)
+            content: |
+              set -e
+              k() { kubectl -n "$NAMESPACE" "$@"; }
+              for round in 1 2 3; do
+                old=$(k get pods -l app.kubernetes.io/component=app -o name)
+                k rollout restart deployment/drillgram
+                k rollout status deployment/drillgram --timeout=2m
+                k wait --for=delete "$old" --timeout=1m
+              done
+              k exec asks -- touch /tmp/enough
+              k wait --for=jsonpath='{.status.phase}'=Succeeded pod/asks --timeout=1m
+              k logs asks | tail -40
+              [ "$(k logs asks | grep -cE '^asked [1-9][0-9]*, failed 0$')" = 4 ]
+      catch:
+        - podLogs:
+            selector: app.kubernetes.io/instance=drillgram
+            tail: 100
+        - events: {}

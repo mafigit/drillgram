@@ -55,6 +55,11 @@ fn connection_keyword(metaclass: Option<&Value>) -> Option<&'static str> {
 /// `umlLineKeyword` with its guillemets: what a relationship says on its line before its label,
 /// "«extend» (Discount)"; a link its association's name; nothing for any other relationship.
 pub fn uml_line_keyword(uml: Option<&Value>) -> Option<String> {
+    marked_line_keyword(uml, ["«", "»"])
+}
+
+/// `umlLineKeyword` with other marks around the keyword.
+pub(crate) fn marked_line_keyword(uml: Option<&Value>, [open, close]: [&str; 2]) -> Option<String> {
     let uml = uml?;
     let kind = metaclass(uml);
     if kind == Some("Link") {
@@ -72,7 +77,7 @@ pub fn uml_line_keyword(uml: Option<&Value>) -> Option<String> {
     } else {
         connection_keyword(uml.get("metaclass"))?
     };
-    let keyword = format!("«{word}»");
+    let keyword = format!("{open}{word}{close}");
     match uml.get("extensionPoint") {
         Some(point) if kind == Some("Extend") => {
             Some(format!("{keyword} ({})", template(Some(point))))

@@ -5,9 +5,12 @@ mod d2;
 pub(crate) mod llm;
 mod members;
 mod mermaid;
+mod plantuml;
 mod states;
 mod views;
 mod words;
+
+use std::collections::HashSet;
 
 use serde_json::Value;
 
@@ -15,7 +18,7 @@ use crate::import::refusal;
 use crate::model::{View, Workspace};
 use crate::scene::sequence::flow_sequence;
 use crate::session::{Fault, diagram::exported_diagram};
-use words::text;
+use words::{list, text};
 
 /// `validateDiagram`: refused in its words what no writer writes.
 fn checked(diagram: &Value) -> Result<(), Fault> {
@@ -33,6 +36,23 @@ fn no_timing(diagram: &Value, format: &str) -> Result<(), Fault> {
     }
     let words = format!("{format} has no timing diagram: export it as PlantUML");
     Err(Fault::Refused(words))
+}
+
+/// The lifelines a message creates before anything else happens with them.
+fn created<'v>(items: &'v [Value], found: &mut HashSet<&'v str>, seen: &mut HashSet<&'v str>) {
+    for item in items {
+        if item.get("kind").is_none() {
+            for operand in list(item, "operands") {
+                created(list(operand, "fragments"), found, seen);
+            }
+            continue;
+        }
+        let [from, to] = ["from", "to"].map(|end| text(item, end).unwrap_or_default());
+        if text(item, "kind") == Some("create") && !seen.contains(to) && from != to {
+            found.insert(to);
+        }
+        seen.extend([from, to]);
+    }
 }
 
 /// `textOf` (apps/web export/text.ts) for Mermaid: a flow and an interaction as a sequence diagram, a state
@@ -69,4 +89,17 @@ pub(crate) fn as_d2(ws: &Workspace, view: &View) -> Result<String, Fault> {
         return d2::sequence::write(&diagram);
     }
     d2::write(&diagram)
+}
+
+/// `textOf` for PlantUML: a view in a notation it is written for, a state machine with all that is inside it.
+pub(crate) fn as_plantuml(ws: &Workspace, view: &View) -> Result<String, Fault> {
+    if view.flow.is_some() {
+        return Err(Fault::Refused(
+            "PlantUML is not written for a flow yet".into(),
+        ));
+    }
+    match views::state_diagram(ws, view) {
+        Some(states) => plantuml::write(&states),
+        None => plantuml::write(&exported_diagram(ws, view)?),
+    }
 }

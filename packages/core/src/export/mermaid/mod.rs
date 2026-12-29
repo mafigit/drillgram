@@ -8,12 +8,7 @@ pub(super) mod graph;
 pub(super) mod sequence;
 pub(super) mod state;
 
-use super::words::unbroken;
-
-/// `quotable`: a text on one line with no double quote, as Mermaid can write it between quotes.
-fn quotable(text: &str) -> String {
-    crate::js::trim(&unbroken(&text.replace('"', "'"))).to_string()
-}
+use super::words::{quotable, unbroken};
 
 /// `mermaidTitle`: a title as Mermaid's front matter writes it, in double quotes.
 fn title_line(title: &str) -> String {

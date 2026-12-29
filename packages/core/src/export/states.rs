@@ -106,4 +106,10 @@ impl<'v> StateTree<'v> {
             inside,
         }
     }
+
+    /// Whether a state is written by itself: an initial and a final one are where a transition starts or ends.
+    pub fn is_drawn(&self, at: usize) -> bool {
+        let element = Some(&self.elements[at]);
+        !self.inside[at].is_empty() || !(is_start(element) || is_end(element))
+    }
 }

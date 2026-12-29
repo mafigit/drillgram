@@ -1604,14 +1604,16 @@ letter. Full build only: the web app has the writers in its own code. A format n
   refused in the web's words, `validateDiagram`'s (`import::refusal`) among them.
 - `d2` (`d2/`, `serializeD2` and the model's sequence writers): the open view as its cards and lines, with the
   comments an import reads back; a flow and an interaction as a sequence diagram.
+- `plantuml` (`plantuml/`, the model's `uml/plantuml*.ts`): the open view where its notation is one of UML's, each kind
+  in PlantUML's own diagram; any other view and a flow are refused, as on the web.
 
 Boxes inside each other are written with a list of what is left, not by calls in each other.
 
 `js/__tests__/exports.spec.ts` compares each with the model's writer on the corpus's workspaces with more said of their boxes
 by seed: descriptions over lines, names two boxes have, members, columns, tags, decisions (3,249 workspaces
 with 455,985 boxes as Markdown on 2026-12-29), and the views given a notation now and then, half of the workspaces
-with UML on every kind of box and line, shapes, frames and lines that run back (6,100 views each: 1,071 of
-them refused as Mermaid, 1,177 as D2).
+with UML on every kind of box and line, shapes, frames and lines that run back (6,100 views each: 1,066 of
+them refused as Mermaid, 1,170 as D2, 2,819 as PlantUML).
 
 Ported in slice 2 (`edit.rs`, `edit::TOOLS`): the tools of boxes and lines: add, edit, place,
 resize, move, delete and duplicate boxes, move one into another, change its kind (`kindInWords`,

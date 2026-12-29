@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::Value;
 
 use super::super::words::{filled, id, list, text, unbroken};
-use super::super::{checked, no_timing};
+use super::super::{checked, created, no_timing};
 use super::title_line;
 use crate::js::lower;
 use crate::model::{View, Workspace};
@@ -115,23 +115,6 @@ pub(in crate::export) fn flow(
 
 fn is_message(item: &Value) -> bool {
     item.get("kind").is_some()
-}
-
-/// The lifelines a message creates before anything else happens with them.
-fn created<'v>(items: &'v [Value], found: &mut HashSet<&'v str>, seen: &mut HashSet<&'v str>) {
-    for item in items {
-        if !is_message(item) {
-            for operand in list(item, "operands") {
-                created(list(operand, "fragments"), found, seen);
-            }
-            continue;
-        }
-        let [from, to] = ["from", "to"].map(|end| text(item, end).unwrap_or_default());
-        if text(item, "kind") == Some("create") && !seen.contains(to) && from != to {
-            found.insert(to);
-        }
-        seen.extend([from, to]);
-    }
 }
 
 struct Writing<'v> {

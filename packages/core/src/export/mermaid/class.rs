@@ -4,8 +4,8 @@ use serde_json::Value;
 
 use super::super::checked;
 use super::super::members::{quoted_name, sign};
-use super::super::words::{filled, id, is, list, spaced, text, unbroken};
-use super::{quotable, titled};
+use super::super::words::{filled, id, is, list, quotable, spaced, text, unbroken};
+use super::titled;
 use crate::display::notation::classifier_keyword;
 use crate::js::trim;
 use crate::session::Fault;

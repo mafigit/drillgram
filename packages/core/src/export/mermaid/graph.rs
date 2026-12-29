@@ -6,8 +6,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Map, Value};
 
 use super::super::checked;
-use super::super::words::{filled, id, is, list, metaclass, spaced, text};
-use super::quotable;
+use super::super::words::{filled, id, is, list, metaclass, quotable, spaced, text};
 use crate::js::{lower, stringify};
 use crate::session::Fault;
 

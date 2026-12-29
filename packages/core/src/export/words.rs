@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use crate::js::is_space;
+use crate::js::{is_space, trim};
 
 /// A text of a diagram's part; none where it is left out.
 pub(super) fn text<'v>(of: &'v Value, key: &str) -> Option<&'v str> {
@@ -35,20 +35,32 @@ pub(super) fn metaclass(of: &Value) -> Option<&str> {
 
 /// `replace(/\s*[\r\n]+\s*/g, ' ')`: a line break with the space around it one space.
 pub(super) fn unbroken(text: &str) -> String {
+    broken(text, &['\r', '\n'], " ")
+}
+
+/// Every run of space with one of `breaks` in it as `by`.
+fn broken(text: &str, breaks: &[char], by: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find(is_space) {
         out.push_str(&rest[..at]);
         let after = rest[at..].trim_start_matches(is_space);
         let space = &rest[at..rest.len() - after.len()];
-        out.push_str(if space.contains(['\r', '\n']) {
-            " "
-        } else {
-            space
-        });
+        out.push_str(if space.contains(breaks) { by } else { space });
         rest = after;
     }
     out + rest
+}
+
+/// A text on one line with no double quote, as Mermaid (`quotable`) and PlantUML (`plantumlText`) can write it
+/// between quotes.
+pub(super) fn quotable(text: &str) -> String {
+    trim(&unbroken(&text.replace('"', "'"))).to_string()
+}
+
+/// A description as PlantUML's note writes it: its lines kept as `\n`.
+pub(super) fn noted(text: &str) -> String {
+    broken(trim(&text.replace('"', "'")), &['\n'], "\\n")
 }
 
 /// `(what ?? []).filter(Boolean).join(' ')`.

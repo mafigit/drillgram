@@ -6,8 +6,8 @@ use serde_json::Value;
 
 use super::super::checked;
 use super::super::states::{Region, StateTree, is_end, is_start};
-use super::super::words::{id, metaclass, text};
-use super::{quotable, titled};
+use super::super::words::{id, metaclass, quotable, text};
+use super::titled;
 use crate::session::Fault;
 
 /// A transition, `[*]` where it starts at the initial state of its region or ends at a final one.
@@ -75,10 +75,7 @@ pub(in crate::export) fn write(diagram: &Value) -> Result<String, Fault> {
                 left.extend(
                     transitions.map(|t| Next::Line(format!("{indent}{}", transition(t, &here)))),
                 );
-                let drawn = states.iter().rev().filter(|i| {
-                    let element = Some(&tree.elements[**i]);
-                    !tree.inside[**i].is_empty() || !(is_start(element) || is_end(element))
-                });
+                let drawn = states.iter().rev().filter(|i| tree.is_drawn(**i));
                 left.extend(drawn.map(|i| Next::State(*i, depth)));
             }
             Next::State(at, depth) => {

@@ -201,10 +201,11 @@ import XCTest
 }
 
 extension Journey {
-  /// A shape in "+", by its label: its name, then its words ("Box, Anything, …"). A menu's section
-  /// passes no identifier on to the element tree.
+  /// A shape in "+": by the identifier the app sets ("add: Box") and its label, its name alone, as
+  /// iOS 26 has them; on iOS 27 a menu's section passes no identifier on to the element tree, and
+  /// the label is the name, then its words ("Box, Anything, …").
   @MainActor static func shape(_ name: String, in app: XCUIApplication) -> XCUIElement {
-    app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(name), ")).firstMatch
+    app.collectionViews.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@", "add: \(name)", name, "\(name), ")).firstMatch
   }
 
   /// An element of a lazy list brought into sight: the list swiped up, at most so many times, until

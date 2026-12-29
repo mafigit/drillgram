@@ -17,7 +17,7 @@ const SYNC_WITHIN = 5 * 60_000
 const ASK_WITHIN = 45_000
 /** How long the answer to "Sync now" waits for the sync, which goes on after it. */
 const ANSWERS_WITHIN = 25_000
-/** How long "Disconnect" waits for the tab that syncs, which ends at once: longer takes only one that the browser has put to sleep. */
+/** How long "Disconnect" takes at most: the tab that syncs ends at once, and longer takes only one that the browser has put to sleep. It may have a store of the browser's too, which answers nobody then. */
 const ENDS_WITHIN = 10_000
 /** How long a token that was never connected with is kept. */
 const TOKEN_LIFE = 7 * 24 * 60 * 60_000
@@ -329,20 +329,28 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
     let late: ReturnType<typeof setTimeout> | undefined
     let gaveUp = false
     const asleep = new Promise<Answer>((resolve) => (late = setTimeout(() => ((gaveUp = true), resolve(ASLEEP)), ENDS_WITHIN)))
-    const dropped = ended(workspace, async (): Promise<Answer> => {
+    // Asked as the transaction is about to take all away: from there on it is done, whatever the time.
+    const inTime = () => (clearTimeout(late), !gaveUp)
+    const drops = async (): Promise<Answer> => {
+      const known = await there(workspace)
+      // Before a sync is ended that may have begun since.
       if (gaveUp) return ASLEEP
-      clearTimeout(late)
-      return using(async (kept) => {
-        const brought = await settle(kept, workspace)
-        if (brought !== undefined) tellGit({ workspace, brought })
-        const went = await disconnect(kept, workspace, Array.isArray(seen) ? seen : [])
-        if (went === 'unseen') return UNSEEN
-        unkept.delete(workspace)
-        return went === 'done' ? { status: 204, data: undefined } : NOT_IN_GIT
+      if (!known) return NOT_THERE
+      return ended(workspace, async () => {
+        if (gaveUp) return ASLEEP
+        return using(async (kept) => {
+          const brought = await settle(kept, workspace)
+          if (brought !== undefined) tellGit({ workspace, brought })
+          const went = await disconnect(kept, workspace, Array.isArray(seen) ? seen : [], inTime)
+          if (went === 'late') return ASLEEP
+          if (went === 'unseen') return UNSEEN
+          unkept.delete(workspace)
+          return went === 'done' ? { status: 204, data: undefined } : NOT_IN_GIT
+        })
       })
-    })
+    }
     try {
-      return await Promise.race([dropped, asleep])
+      return await Promise.race([drops(), asleep])
     } finally {
       clearTimeout(late)
       tellGit({ workspace, stands: true })
@@ -355,8 +363,8 @@ export function gitPage({ storage, ask, locks, now, online, visible, on }: PageD
     try {
       if (asked === 'PUT') return await put(workspace, body)
       if (asked === 'GET') return await stands(workspace)
-      if (!(await there(workspace))) return NOT_THERE
       if (asked === 'DELETE') return await drop(workspace, body)
+      if (!(await there(workspace))) return NOT_THERE
       if (asked === 'POST sync') return await syncNow(workspace)
       if (asked === 'POST file') return await fileNow(workspace)
       if (asked === 'GET notices') return await notices(workspace)

@@ -232,7 +232,8 @@ call, 2026-12-28). A page cannot open a socket, and the two hosts let a page of 
   `drop`): it finishes a notice that waits (`settle`), then looks whether there is one that is not in `seen`, and takes
   all away in the same transaction, or nothing (409, as on the server). Taking git's rows away before the sync was over lost changes: `bring` had
   kept the notice and still wrote the log. A tab that hears nothing, as a phone put it to sleep, is waited for 10 s; then it is 503,
-  nothing is taken away, and the words say to look at that tab or close it. A workspace that is deleted needs no lock: its log
+  nothing is taken away, and the words say to look at that tab or close it. The 10 s are for all of it, the look whether there is such
+  a workspace too: a tab put to sleep in a transaction keeps its stores from every other (Chromium for 60 s). A workspace that is deleted needs no lock: its log
   goes too, and without its row no step writes anything.
 - A folder (J71) is kept in git by git: there `GET` says `{"available": false}`, and nothing is synced.
 

@@ -362,13 +362,15 @@ export const failed = ({ git }: Databases, workspace: string, failure: GitFailur
 /**
  * Takes away all that is kept of a workspace's repository, unless there is a notice that was not `seen` (their ids):
  * then nothing, as what was left out is told nowhere else. One that still waits counts as well: its log may be
- * written a moment later. Whoever has the workspace's lock settles that first.
+ * written a moment later. Whoever has the workspace's lock settles that first. `inTime`: whether whoever asked still
+ * waits, asked last of all; nothing goes where not.
  */
-export const disconnect = ({ git }: Databases, workspace: string, seen: readonly unknown[] = []): Promise<'done' | 'none' | 'unseen'> =>
+export const disconnect = ({ git }: Databases, workspace: string, seen: readonly unknown[] = [], inTime = () => true): Promise<'done' | 'none' | 'unseen' | 'late'> =>
   within(git, 'readwrite', ALL_OF_GIT, async (transaction) => {
     const there = await rowOf(transaction, workspace)
     const notices = (await got(transaction.objectStore(GIT_NOTICES).getAll(rowsAfter(workspace, -1)))) as NoticeRow[]
     if (notices.some(({ id }) => !seen.includes(id))) return 'unseen'
+    if (!inTime()) return 'late'
     forgetIn(transaction, workspace)
     return there ? 'done' : 'none'
   })

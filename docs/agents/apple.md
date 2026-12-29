@@ -594,6 +594,8 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   the system folds "More" too into that overflow menu, which is also called "More": the journey
   opens ours from there. The journey checks that no two cards overlap, that the cards not
   selected stay, and that Undo brings back each place relative to another card, not coordinates.
+- "Arrange for short lines" under More (J131, the web's `useShortLines`): a tick kept on this device
+  (`@AppStorage`, forgotten with what was kept for the journeys), Arrange's `short_paths`.
 - In the read-through a row scrolled under the inspector's bar is not audited for contrast: the
   system fades it there (its scroll edge), 2.48 : 1 measured on "Name" once the form grew.
 - Groups and frames (E3, J52): "Group" in a box's inspector opens the web's form "Group the

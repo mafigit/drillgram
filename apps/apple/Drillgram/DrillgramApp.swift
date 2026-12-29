@@ -51,6 +51,7 @@ import UniformTypeIdentifiers
       try? Keeper.forget(FolderServer.inThisApp.notes)
       try? Keeper.forget(RecentFiles.inThisApp.list)
       UserDefaults.standard.removeObject(forKey: "DrillgramCommentName")
+      UserDefaults.standard.removeObject(forKey: "DrillgramShortLines")
     }
     #if DEBUG
     // For the journeys: a file put where the app keeps one in no file, as if it had kept it.
@@ -456,6 +457,8 @@ struct WorkspaceScreen: View {
   @State private var cardsWaiting: [String] = []
   /// "Clear workspace" (J43) asks first.
   @State private var clearing = false
+  /// "Arrange for short lines" (J131), the web's `useShortLines`: kept on this device.
+  @AppStorage("DrillgramShortLines") private var shortLines = false
   /// "New sequence diagram…" (J107): its form is up, for UML's or SysML's.
   @State private var addingSequence: SequenceAsk?
   /// "SysML view…" (J147): the form of the SysML view open is up.
@@ -1182,7 +1185,13 @@ struct WorkspaceScreen: View {
         // Arrange (J32, J33), the diagram or the cards selected: here, as the bar has no room
         // for it with the inspector beside the canvas or larger text; there it pushed View and
         // Share into the system's own overflow menu.
-        if unlocked { arrangeButton }
+        if unlocked {
+          arrangeButton
+          // How Arrange lays out (J131), kept on this device as the web keeps it in the browser.
+          Toggle("Arrange for short lines", systemImage: "point.topleft.down.to.point.bottomright.curvepath", isOn: $shortLines)
+            .accessibilityHint("Arrange keeps the lines short rather than putting cards in levels and rows")
+            .accessibilityIdentifier("Arrange for short lines")
+        }
         // In a menu a toggle: ticked while it holds, said "selected" by VoiceOver.
         if compact && unlocked {
           Toggle("Select several", systemImage: "checklist", isOn: $several)
@@ -2429,7 +2438,7 @@ struct WorkspaceScreen: View {
   private func arrangeNow() {
     guard editing, let session, !arranging else { return }
     let chosen = chosenCards
-    var arguments: [String: Any] = ["short_paths": false]
+    var arguments: [String: Any] = ["short_paths": shortLines]
     if chosen.count >= 2 { arguments["box_ids"] = chosen }
     arranging = true
     ask(failing: { said($0) }, keep: true, {

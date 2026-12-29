@@ -13,7 +13,7 @@
 //! classifier's features), `outline` (a communication diagram's interaction), `validate`, `report`,
 //! `xml` (an XML document, for draw.io and XMI) and `drawn` (figures kept as drawn).
 
-mod colours;
+pub(crate) mod colours;
 mod compose;
 mod d2;
 mod drawio;

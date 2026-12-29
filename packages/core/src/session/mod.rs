@@ -501,6 +501,8 @@ pub(crate) fn run_tool(
                 Some("mermaid") => {
                     export_menu::written(session, "mermaid", "mmd", crate::export::as_mermaid)
                 }
+                #[cfg(feature = "full")]
+                Some("d2") => export_menu::written(session, "d2", "d2", crate::export::as_d2),
                 Some(other) => Err(Fault::Unported(format!("export_diagram as {other}"))),
                 None => unreachable!("a format that is none is refused"),
             }

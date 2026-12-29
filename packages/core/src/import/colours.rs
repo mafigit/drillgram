@@ -99,7 +99,7 @@ pub(crate) fn colour_as_hex(colour: &str) -> String {
 }
 
 /// `LINE_COLOUR_HEX`, in the order of `LINE_COLOURS`.
-const LINE_HEX: &[&str] = &[
+pub(crate) const LINE_HEX: &[&str] = &[
     "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0d9488", "#2563eb", "#9333ea", "#db2777",
 ];
 /// `FILL_COLOUR_HEX`, in the order of `FILL_COLOURS`; the last, grey, has no hue.

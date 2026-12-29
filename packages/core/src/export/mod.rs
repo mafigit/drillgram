@@ -1,6 +1,7 @@
 //! What `export_diagram` writes as text (#105): the open view, or the whole workspace, to the letter as the
 //! web's writers do (`packages/model`). In the full build alone: the web app has these in its own code.
 
+mod d2;
 pub(crate) mod llm;
 mod members;
 mod mermaid;
@@ -56,4 +57,16 @@ pub(crate) fn as_mermaid(ws: &Workspace, view: &View) -> Result<String, Fault> {
         Some("umlCommunication") => mermaid::graph::communication(&diagram),
         _ => mermaid::c4::write(&diagram),
     }
+}
+
+/// `textOf` for D2: a flow and an interaction as a sequence diagram, any other view as its cards.
+pub(crate) fn as_d2(ws: &Workspace, view: &View) -> Result<String, Fault> {
+    if let Some((participants, steps)) = flow_sequence(ws, view) {
+        return Ok(d2::sequence::flow(ws, view, &participants, &steps));
+    }
+    let diagram = exported_diagram(ws, view)?;
+    if diagram.get("interaction").is_some() {
+        return d2::sequence::write(&diagram);
+    }
+    d2::write(&diagram)
 }

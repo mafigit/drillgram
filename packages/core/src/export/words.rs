@@ -56,3 +56,22 @@ pub(super) fn spaced(words: &[&str]) -> String {
     let said: Vec<&str> = words.iter().copied().filter(|w| !w.is_empty()).collect();
     said.join(" ")
 }
+
+/// `btoa`.
+pub(super) fn base64(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for three in bytes.chunks(3) {
+        let at = |i: usize| u32::from(three.get(i).copied().unwrap_or(0));
+        let all = at(0) << 16 | at(1) << 8 | at(2);
+        for digit in 0..4 {
+            let sextet = all >> (18 - 6 * digit) & 63;
+            out.push(if digit > three.len() {
+                '='
+            } else {
+                char::from(DIGITS[sextet as usize])
+            });
+        }
+    }
+    out
+}

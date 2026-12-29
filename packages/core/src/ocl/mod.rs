@@ -24,7 +24,7 @@ mod definitions;
 mod evaluate;
 mod lex;
 mod limits;
-mod objects;
+pub(crate) mod objects;
 mod parse;
 mod value;
 

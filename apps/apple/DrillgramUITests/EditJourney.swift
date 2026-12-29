@@ -176,10 +176,11 @@ import XCTest
     let had = (technology.value as? String, about.value as? String)
     retype(technology, "Go")
     XCTAssertTrue(waitFor(technology, value: "Go"))
-    // Lines of their own: Return is a new line, and leaving the field sends it.
-    retype(about, "Serves the shop's pages", return: false)
+    // Lines of their own: Return is a new line, and leaving the field sends it. Signs no font of
+    // the core has (→, ≤, Greek) are measured first and kept, not refused (J7).
+    retype(about, "Serves the shop's pages → ≤ 2 s, λ", return: false)
     nameField.tap()
-    XCTAssertTrue(waitFor(about, value: "Serves the shop's pages"))
+    XCTAssertTrue(waitFor(about, value: "Serves the shop's pages → ≤ 2 s, λ"))
     keep("technology and description")
     press("Undo")
     XCTAssertTrue(waitFor(about, value: had.1 ?? ""), "the description undone")

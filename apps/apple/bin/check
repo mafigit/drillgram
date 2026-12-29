@@ -152,19 +152,19 @@ if [ $# -eq 0 ] && [ "$(free_memory)" -ge 60 ] && [ "$(sysctl -n hw.ncpu)" -ge 1
     sleep 3
   done
   status=0
-  wait $one || status=$?
-  wait $two || status=$?
-  bundles="build/journeys-1-2.xcresult build/journeys-2-2.xcresult"
+  red=
+  wait $one || { status=$?; red=build/journeys-1-2.xcresult; }
+  wait $two || { status=$?; red="$red build/journeys-2-2.xcresult"; }
 else
   second=
   boot "$ipad"
   status=0
   (play "$ipad" build/journeys.xcresult "$@") || status=$?
-  bundles=build/journeys.xcresult
+  red=build/journeys.xcresult
 fi
 xcrun simctl shutdown all >/dev/null 2>&1 || true
 if [ "$status" -ne 0 ]; then
-  for bundle in $bundles; do bin/failures "$bundle" >&2 || true; done
+  for bundle in $red; do bin/failures "$bundle" >&2 || true; done
   exit "$status"
 fi
 if [ $# -gt 0 ]; then echo "apps/apple: all checks passed, of the journeys $*"; else echo "apps/apple: all checks passed"; fi

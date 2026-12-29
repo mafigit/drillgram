@@ -7,7 +7,7 @@ import { accessTokensOpen as open } from '../composables/useAccessTokens'
 import { accessTokens } from '../lib/accessTokensArriving'
 import { PartNotLoaded, tryAgain } from '../lib/partArriving'
 
-// "Access tokens" of the account menu (J201): with one, an agent reads the person's workspaces without an open tab. This is
+// "Access tokens" of the account menu (J201): with one, an agent works in the person's workspaces without an open tab. This is
 // its frame, open at the press; what is in it comes later (AccessTokens.vue).
 
 const inside = shallowRef<Awaited<ReturnType<typeof accessTokens>>>()
@@ -34,7 +34,7 @@ onBeforeUnmount(() => (open.value = false))
       <DialogHeader>
         <DialogTitle>Access tokens</DialogTitle>
         <DialogDescription>
-          With a token, an AI agent reads your workspaces over MCP, also when you do not have Drillgram open. It sees all that you can open, and changes nothing.
+          With a token, an AI agent works in your workspaces over MCP, also when you do not have Drillgram open. It sees all that you can open, and changes something only if you let it.
         </DialogDescription>
       </DialogHeader>
 

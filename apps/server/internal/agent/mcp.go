@@ -41,8 +41,9 @@ type Tools struct {
 var TabTools = NewTools(catalogue)
 
 // NewTools reads a list of tools as MCP writes one. It is built into the server: one that cannot be
-// read ends it at its start.
-func NewTools(list []byte) *Tools {
+// read ends it at its start. known are tools that are not offered, of which forward says why in words: what a
+// client read elsewhere it may call all the same.
+func NewTools(list []byte, known ...string) *Tools {
 	var tools []struct {
 		Name string `json:"name"`
 	}
@@ -52,6 +53,9 @@ func NewTools(list []byte) *Tools {
 	names := map[string]bool{}
 	for _, tool := range tools {
 		names[tool.Name] = true
+	}
+	for _, name := range known {
+		names[name] = true
 	}
 	return &Tools{list: list, names: names}
 }

@@ -3,6 +3,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/api"
 )
@@ -148,12 +150,17 @@ func Prepare() error {
 	return err
 }
 
+// overview is the view of a workspace that no view is named of.
+const overview = "landscape"
+
 // Call is a tool to run.
 type Call struct {
 	// Person is who it is for: one call of theirs runs at a time.
 	Person string
 	// Log reads the workspace's log, once it is the call's turn: its entries in their order.
 	Log func(context.Context) ([]json.RawMessage, error)
+	// Own, for move_history: what the entries say as who made them where the caller did. It moves over no other.
+	Own string
 	// Name is the workspace's, View the view it opens; "" is the Overview.
 	Name string
 	View string
@@ -168,8 +175,12 @@ type Answer struct {
 	Refused string
 	// Needs says that the tool needs what only a browser has, a text measured or a picture painted.
 	Needs bool
-	// Changes: it made a change, which is nowhere but in this answer.
-	Changes bool
+	// Entries are what it changed, for the end of the log: they are nowhere but in this answer.
+	Entries []json.RawMessage
+	// View is where it ended, when that is not where it began.
+	View string
+	// NotOwn: it would have moved over a change that is not the caller's. It says nothing else then.
+	NotOwn bool
 }
 
 // Run runs a tool on a log. What it changes is written nowhere.
@@ -227,9 +238,22 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 			return answer, err
 		}
 	}
+	var before, after struct {
+		Position int `json:"position"`
+	}
+	if call.Own != "" {
+		where, err := i.tool(session, "read_history", json.RawMessage(`{"limit":1}`), call.At)
+		if err != nil || where.Value == nil {
+			return where, err
+		}
+		if err := json.Unmarshal(where.Value, &before); err != nil {
+			return Answer{}, err
+		}
+	}
 	answer, err := i.tool(session, call.Tool, call.Args, call.At)
-	if err != nil {
-		return Answer{}, err
+	if err != nil || answer.Value == nil {
+		// Refused, it changed nothing, whatever the session has of it: that goes with it.
+		return answer, err
 	}
 	var noted struct {
 		Left int `json:"left"`
@@ -237,7 +261,56 @@ func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.Compil
 	if err := i.ask("session_noted", map[string]any{"handle": session}, &noted); err != nil {
 		return Answer{}, err
 	}
-	answer.Changes = noted.Left > 0
+	if noted.Left == 0 && call.Tool != "open_view" {
+		return answer, nil
+	}
+	if noted.Left > 0 {
+		ids := make([]string, noted.Left)
+		for n := range ids {
+			ids[n] = uuid.NewString()
+		}
+		var made struct {
+			Entries []json.RawMessage `json:"entries"`
+			Left    int               `json:"left"`
+		}
+		if err := i.ask("session_noted", map[string]any{"handle": session, "ids": ids}, &made); err != nil {
+			return Answer{}, err
+		}
+		if len(made.Entries) != len(ids) || made.Left != 0 {
+			return Answer{}, fmt.Errorf("the core gave %d of %d changes, and has %d", len(made.Entries), len(ids), made.Left)
+		}
+		answer.Entries = made.Entries
+	}
+	from := 0
+	if call.Own != "" {
+		if err := json.Unmarshal(answer.Value, &after); err != nil {
+			return Answer{}, err
+		}
+		from = min(before.Position, after.Position)
+	}
+	var now struct {
+		View string `json:"view"`
+		Log  []struct {
+			Who string `json:"who"`
+		} `json:"log"`
+	}
+	if err := i.ask("session_state", map[string]any{"handle": session, "from": from}, &now); err != nil {
+		return Answer{}, err
+	}
+	if call.Own != "" {
+		over := max(before.Position, after.Position) - from
+		if over > len(now.Log) {
+			return Answer{}, fmt.Errorf("%d changes were gone over, the core has %d", over, len(now.Log))
+		}
+		for _, one := range now.Log[:over] {
+			if one.Who != call.Own {
+				return Answer{NotOwn: true}, nil
+			}
+		}
+	}
+	if began := cmp.Or(call.View, overview); now.View != began {
+		answer.View = now.View
+	}
 	return answer, nil
 }
 
@@ -252,10 +325,14 @@ func (i instance) tool(session int, name string, args json.RawMessage, at time.T
 		Refused  *string         `json:"refused"`
 		Unported *string         `json:"unported"`
 		Needs    json.RawMessage `json:"needs"`
-		Wants    json.RawMessage `json:"wants"`
-		Error    string          `json:"error"`
+		Wants    []struct {
+			Want string `json:"want"`
+		} `json:"wants"`
+		Error string `json:"error"`
 	}
-	asked := map[string]any{"handle": session, "name": name, "arguments": args, "at": at.UTC().Format("2006-01-02T15:04:05.000Z")}
+	asked := map[string]any{"handle": session, "name": name, "arguments": args, "at": at.UTC().Format("2006-01-02T15:04:05.000Z"),
+		// A comment takes two. How somebody has their own Arrange is their browser's to know: as it is at first.
+		"ids": []string{uuid.NewString(), uuid.NewString()}, "shortPaths": false}
 	if err := i.ask("session_tool", asked, &said); err != nil {
 		return Answer{}, err
 	}
@@ -266,10 +343,25 @@ func (i instance) tool(session int, name string, args json.RawMessage, at time.T
 		return Answer{Refused: *said.Unported, Needs: true}, nil
 	case said.Needs != nil:
 		return Answer{Refused: "a text to be measured in fonts the core does not have", Needs: true}, nil
+	case len(said.Wants) > 0:
+		return Answer{Refused: "it needs " + wanted(said.Wants[0].Want), Needs: true}, nil
 	case said.Answer != nil:
 		return Answer{Value: said.Answer}, nil
 	}
-	return Answer{}, fmt.Errorf("the core's answer to %s: %s%s", name, said.Error, said.Wants)
+	return Answer{}, fmt.Errorf("the core's answer to %s: %s", name, said.Error)
+}
+
+// wanted is what only a client has, in words (packages/core/src/session/client.rs).
+func wanted(want string) string {
+	switch want {
+	case "appIcons", "iconSets", "iconPicture":
+		return "the library of icons"
+	case "workspaces", "landscapes":
+		return "other workspaces of the user"
+	case "courses", "tutorials":
+		return "the courses"
+	}
+	return "something that only a browser has"
 }
 
 func (i instance) call(name string, words ...uint64) (uint64, error) {

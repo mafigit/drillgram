@@ -111,9 +111,13 @@ func TestAnAgentWithATokenIsOfferedWhatTheServerDoes(t *testing.T) {
 	if !names["list_workspaces"] || !names["open_workspace"] || names["add_box"] {
 		t.Fatalf("the tools are %v", names)
 	}
-	// One that is not offered is not there.
+	// One that is not offered is refused in words; one that there is nowhere is not there.
 	got = postMCP(t, address, made.Token, nil, callTool("add_box", `{"name":"Shop"}`))
-	if !strings.Contains(got.body, "Tool add_box not found") {
+	if !strings.Contains(got.body, "This access token only reads.") || !strings.Contains(got.body, `"isError":true`) {
+		t.Fatalf("%s", got.body)
+	}
+	got = postMCP(t, address, made.Token, nil, callTool("add_boat", `{"name":"Shop"}`))
+	if !strings.Contains(got.body, "Tool add_boat not found") {
 		t.Fatalf("%s", got.body)
 	}
 	// And a tab has no such tools.

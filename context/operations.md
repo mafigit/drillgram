@@ -407,16 +407,18 @@ Select **Stop sharing** in Drillgram to end access.
 
 ##### Without an open tab, on your own server
 
-With the server (not the Cloudflare build) an agent can read your workspaces while nobody has Drillgram open (J201).
+With the server (not the Cloudflare build) an agent can work in your workspaces while nobody has Drillgram open (J201).
 
-1. Open **Account**, then **Access tokens**. Give the token a name and the days it is good for (90 are filled in, 365 at most),
-   and select **Make token**.
+1. Open **Account**, then **Access tokens**. Give the token a name, choose whether its agent may **only read** or **read and change**, and the days it is
+   good for (90 are filled in, 365 at most), and select **Make token**.
 2. Copy the **MCP URL** and the **Bearer token**, which is shown this once, and set your client up with them as below.
 3. Ask for a diagram by the name of its workspace, or paste its link.
 
-The agent sees every workspace you can open, and changes nothing. **Revoke** ends a token at once. A new password of
+The agent sees every workspace you can open. One that may change edits those you can edit: its changes are in the history as yours, by an
+agent, show at once wherever the workspace is open, and are undone like any other. It can undo its own changes, and nobody else's.
+For most questions a token that only reads is enough. **Revoke** ends a token at once. A new password of
 your own does not end your tokens; one that an admin sets you does. What it cannot do by itself (a PNG, a text in letters the server has no
-font for, a very large workspace), it says, and a shared tab can.
+font for, an icon from a library, gathering from other workspaces, a course, a very large workspace or arranging a very large diagram), it says, and a shared tab can.
 
 A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
 

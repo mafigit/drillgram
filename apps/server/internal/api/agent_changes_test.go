@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/mafigit/drillgram/apps/server/internal/config"
 )
 
@@ -122,6 +123,10 @@ func TestATokenIsOfferedWhatItMayDo(t *testing.T) {
 	if words := viewer.refused("add_box", box); !strings.Contains(words, "only view") {
 		t.Errorf("a person who may view: %q", words)
 	}
+	// That comes before what else is wrong with the call: it would be mended for nothing.
+	if words := viewer.refused("edit_box", obj{"diagram": "/w/" + id, "box_id": "Nowhere", "name": "A"}); !strings.Contains(words, "only view") {
+		t.Errorf("a person who may view: %q", words)
+	}
 	viewer.shows("/w/"+id, "Shop", "Billing")
 	if got := headOf(ada, id); got != 3 {
 		t.Fatalf("the log went to %v", got)
@@ -131,7 +136,9 @@ func TestATokenIsOfferedWhatItMayDo(t *testing.T) {
 	writes(ada, id, obj{"type": "objectAdded", "view": "landscape", "kind": "box", "name": "Checkout",
 		"details": obj{"uml": obj{"metaclass": "InteractionUse"}}, "at": obj{"x": 0, "y": 400}})
 	open := obj{"diagram": "/w/" + id, "inside_box_id": "Checkout"}
-	viewer.refused("open_view", open)
+	if words := viewer.refused("open_view", open); !strings.Contains(words, "only view") {
+		t.Errorf("a person who may view: %q", words)
+	}
 	var opened struct {
 		Diagram string `json:"diagram"`
 	}
@@ -213,6 +220,20 @@ func TestAnAgentUndoesItsOwnChangesAndNobodyElses(t *testing.T) {
 	notYours(a, obj{"diagram": at, "action": "go_to", "position": 5})
 	a.does("move_history", move("undo"), &struct{}{})
 
+	// A label typed right after a line is drawn belongs to the line's change. Typed by somebody else, it is
+	// theirs, and goes with no undo of the agent's; typed by the agent, it does.
+	var line struct {
+		ID string `json:"id"`
+	}
+	a.does("add_relationship", obj{"diagram": at, "from": "Shop", "to": "Billing"}, &line)
+	a.does("edit_relationship", obj{"diagram": at, "relationship_id": line.ID, "label": "Bills"}, &struct{}{})
+	a.does("move_history", move("undo"), &struct{}{})
+	a.does("add_relationship", obj{"diagram": at, "from": "Shop", "to": "Billing"}, &line)
+	writes(ben, id, obj{"type": "connectionLabelled", "connection": line.ID, "label": "Ben's words"})
+	notYours(a, move("undo"))
+	ben.post("/api/workspaces/"+id+"/log", obj{"after": headOf(ben, id), "entries": []obj{{"id": "line", "type": "wentTo", "position": 6}}}).is(http.StatusOK)
+	notYours(a, move("redo"))
+
 	// A person undoes an agent's change as any other: the app writes where it went to.
 	add(a, "Four")
 	ben.post("/api/workspaces/"+id+"/log", obj{"after": headOf(ben, id), "entries": []obj{{"id": "undone", "type": "wentTo", "position": 6}}}).is(http.StatusOK)
@@ -221,7 +242,7 @@ func TestAnAgentUndoesItsOwnChangesAndNobodyElses(t *testing.T) {
 
 // held runs an agent's call that finds the workspace held by somebody, who does something and lets go once
 // the call waits to write.
-func (s *server) held(workspace string, call, meanwhile func()) {
+func (s *server) held(workspace string, call func(), meanwhile func(pgx.Tx)) {
 	s.t.Helper()
 	ctx := context.Background()
 	holds := s.database()
@@ -238,7 +259,7 @@ func (s *server) held(workspace string, call, meanwhile func()) {
 		call()
 	}()
 	s.waitsToWrite()
-	meanwhile()
+	meanwhile(tx)
 	if err := tx.Commit(ctx); err != nil {
 		s.t.Fatal(err)
 	}
@@ -343,10 +364,24 @@ func TestARightTakenWhileACallRunsIsNotThereWhenItWrites(t *testing.T) {
 	id := shop(ada)
 	ada.post("/api/workspaces/"+id+"/members", obj{"email": "ben@example.org", "role": "editor"}).is(http.StatusCreated)
 	bensID := idOf(t, ben)
-	for what, take := range map[string]func(tokenView){
-		"the token is revoked": func(token tokenView) { ben.delete("/api/me/tokens/" + token.ID).is(http.StatusNoContent) },
-		"the role is lowered": func(tokenView) {
-			ada.patch("/api/workspaces/"+id+"/members/"+bensID, obj{"role": "viewer"}).is(http.StatusOK)
+	makeChangingToken(ben, "Another, which is good all the time")
+	for what, take := range map[string]func(pgx.Tx, tokenView){
+		"the token is revoked": func(_ pgx.Tx, token tokenView) { ben.delete("/api/me/tokens/" + token.ID).is(http.StatusNoContent) },
+		"the token ends": func(tx pgx.Tx, token tokenView) {
+			if _, err := tx.Exec(context.Background(), "UPDATE access_tokens SET expires_at = now() WHERE id = $1", token.ID); err != nil {
+				t.Error(err)
+			}
+		},
+		"the person is disabled": func(tx pgx.Tx, _ tokenView) {
+			if _, err := tx.Exec(context.Background(), "UPDATE users SET disabled_at = now() WHERE id = $1", bensID); err != nil {
+				t.Error(err)
+			}
+		},
+		// To set a role takes the same row, so who holds that does it.
+		"the role is lowered": func(tx pgx.Tx, _ tokenView) {
+			if _, err := tx.Exec(context.Background(), "UPDATE workspace_members SET role = 'viewer' WHERE workspace_id = $1 AND user_id = $2", id, bensID); err != nil {
+				t.Error(err)
+			}
 		},
 	} {
 		token := makeChangingToken(ben, what)
@@ -355,11 +390,14 @@ func TestARightTakenWhileACallRunsIsNotThereWhenItWrites(t *testing.T) {
 			if words := a.refused("add_box", obj{"diagram": "/w/" + id, "name": "Late"}); !strings.Contains(words, "Nothing was changed") {
 				t.Errorf("%s: %q", what, words)
 			}
-		}, func() { take(token) })
+		}, func(tx pgx.Tx) { take(tx, token) })
 		if got := headOf(ada, id); got != 3 {
 			t.Fatalf("%s: the log went to %v", what, got)
 		}
-		ada.patch("/api/workspaces/"+id+"/members/"+bensID, obj{"role": "editor"}).is(http.StatusOK)
+		ada.put("/api/workspaces/"+id+"/members/"+bensID, obj{"role": "editor"}).is(http.StatusOK)
+		if _, err := s.database().Exec(context.Background(), "UPDATE users SET disabled_at = NULL"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -404,7 +442,7 @@ func TestWhatAnAgentCannotChangeWithoutAClientIsSaidInWords(t *testing.T) {
 	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
 	offered := a.offered()
 	for tool, args := range map[string]obj{
-		"search_icons": {"query": "queue"}, "set_box_icons": {"box_id": "Shop", "icons": []string{"brands/redis"}},
+		"search_icons": {"query": "queue"}, "set_box_icons": {"box_id": "Shop", "icons": []string{"redis"}},
 		"gather_workspaces": {"workspaces": []string{"Shop"}}, "update_from_sources": {},
 		"start_tutorial": {"tutorial_id": "c4"}, "list_tutorials": {}, "tutorial_status": {}, "check_tutorial_step": {},
 		"solve_tutorial_step": {}, "load_tutorial_checkpoint": {"module": 1},
@@ -419,8 +457,8 @@ func TestWhatAnAgentCannotChangeWithoutAClientIsSaidInWords(t *testing.T) {
 	}
 	// Tools that work, asked for what only a client has.
 	for tool, args := range map[string]obj{
-		"add_box":  {"name": "Cache", "icons": []string{"brands/redis"}},
-		"edit_box": {"box_id": "Shop", "name": "支払いのお店"},
+		"add_box":         {"name": "Cache", "icons": []string{"redis"}},
+		"change_box_kind": {"box_id": "Shop", "kind": "container", "icon": "redis"},
 	} {
 		args["diagram"] = "/w/" + id
 		if words := a.refused(tool, args); !strings.Contains(words, "browser") {
@@ -485,6 +523,10 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 			name, path, _ := strings.Cut(one, "=")
 			var value any = said
 			for _, field := range strings.Split(path, ".") {
+				if list, is := value.([]any); is && field == "0" && len(list) > 0 {
+					value = list[0]
+					continue
+				}
 				in, _ := value.(obj)
 				value = in[field]
 			}
@@ -506,7 +548,7 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 	do(o, "resize_box", `{"box_id":"$shop","width":300,"height":200}`)
 	do(o, "attach_note", `{"note_id":"$note","box_id":"$shop"}`)
 	do(o, "detach_note", `{"note_id":"$note"}`)
-	do(o, "tag_box", `{"box_id":"$shop","group":"Team","tag":"A"}`, "tag=tag_id", "group=group_id")
+	do(o, "tag_box", `{"box_id":"$shop","group":"Team","tag":"A"}`, "tag=tags.0.tag_id", "group=tags.0.group_id")
 	do(o, "rename_tag", `{"tag_id":"$tag","name":"B"}`)
 	do(o, "rename_tag_group", `{"group_id":"$group","name":"Teams"}`)
 	do(o, "untag_box", `{"box_id":"$shop","tag_id":"$tag"}`)
@@ -522,14 +564,14 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 	do(o, "edit_relationship", `{"relationship_id":"$line","label":"Bills with"}`)
 	do(o, "set_relationship_color", `{"relationship_id":"$line","color":"red"}`)
 	do(o, "set_relationship_line", `{"relationship_id":"$line","line":"dashed"}`)
-	do(o, "group_boxes", `{"box_ids":["$shop"],"name":"Ours"}`, "frame=group_id")
+	do(o, "group_boxes", `{"box_ids":["$shop"],"name":"Ours"}`, "frame=id")
 	do(o, "edit_group", `{"group_id":"$frame","name":"Mine"}`)
 	do(o, "ungroup_boxes", `{"box_ids":["$shop"]}`)
-	do(o, "group_boxes", `{"box_ids":["$billing"],"name":"Theirs"}`, "frame=group_id")
+	do(o, "group_boxes", `{"box_ids":["$billing"],"name":"Theirs"}`, "frame=id")
 	do(o, "delete_group", `{"group_id":"$frame"}`)
 	do(o, "set_key_meaning", `{"entry_id":"line:dashed","meaning":"Now and then"}`)
 	do(o, "arrange_diagram", `{}`)
-	do(o, "add_comment", `{"text":"Why?","box_id":"$shop"}`, "thread=thread_id")
+	do(o, "add_comment", `{"text":"Why?","box_id":"$shop"}`, "thread=id")
 	do(o, "reply_to_comment", `{"thread_id":"$thread","text":"Because."}`)
 	do(o, "resolve_comment", `{"thread_id":"$thread","resolved":true}`)
 	do(o, "delete_comment", `{"thread_id":"$thread"}`)
@@ -545,14 +587,14 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 	do(o, "load_example", `{"example":"aws-serverless"}`)
 
 	// Views of its own: each answers where the next call is to work.
-	do(o, "create_view", `{"name":"Second"}`, "second=diagram", "secondID=view.id")
+	do(o, "create_view", `{"name":"Second"}`, "second=diagram", "secondID=id")
 	do("second", "place_box", `{"box_id":"$shop"}`)
 	do("second", "remove_boxes_from_view", `{"box_ids":["$shop"]}`)
 	do("second", "rename_view", `{"view_id":"$secondID","name":"Other"}`)
 	do("second", "set_view_notation", `{"notation":"umlClass"}`)
 	do("second", "delete_view", `{"view_id":"$secondID"}`)
 	do(o, "create_flow", `{"name":"Order"}`, "flow=diagram")
-	do("flow", "add_flow_step", `{"relationship_id":"$line","text":"One"}`, "step=step_id")
+	do("flow", "add_flow_step", `{"relationship_id":"$line","text":"One"}`, "step=id")
 	do("flow", "add_flow_step", `{"relationship_id":"$line","text":"Two"}`)
 	do("flow", "edit_flow_step", `{"step_id":"$step","text":"First"}`)
 	do("flow", "move_flow_step", `{"step_id":"$step","position":2}`)
@@ -576,25 +618,25 @@ func TestEveryChangingToolRunsOnTheServer(t *testing.T) {
 
 	// UML.
 	do(o, "create_interaction", `{"name":"Pay","lifeline_box_ids":["$shop","$billing"]}`, "pay=diagram", "interaction=interaction_id")
-	do("pay", "add_message", `{"from":"$shop","to":"$billing","kind":"sync","text":"pay"}`, "message=message_id")
+	do("pay", "add_message", `{"from":"$shop","to":"$billing","kind":"sync","text":"pay"}`, "message=id")
 	do("pay", "add_message", `{"from":"$billing","to":"$shop","kind":"reply","text":"paid"}`)
 	do("pay", "edit_message", `{"message_id":"$message","text":"pay()"}`)
-	do("pay", "add_fragment", `{"operator":"opt","operands":[{"guard":"rich","message_ids":["$message"]}]}`, "fragment=fragment_id")
+	do("pay", "add_fragment", `{"operator":"opt","operands":[{"guard":"rich","message_ids":["$message"]}]}`, "fragment=id")
 	do("pay", "edit_fragment", `{"fragment_id":"$fragment","operator":"loop"}`)
 	do("pay", "delete_fragment", `{"fragment_id":"$fragment"}`)
 	do("pay", "move_message", `{"message_id":"$message","position":2}`)
 	do("pay", "delete_message", `{"message_id":"$message"}`)
 	do("pay", "create_view", `{"name":"Times","interaction_id":"$interaction","notation":"umlTiming"}`, "times=diagram")
-	do("times", "add_state_change", `{"lifeline_id":"$shop","at":5,"state":"busy"}`, "state=state_change_id")
+	do("times", "add_state_change", `{"lifeline_id":"$shop","at":5,"state":"busy"}`, "state=id")
 	do("times", "edit_state_change", `{"state_change_id":"$state","state":"idle"}`)
-	do("times", "add_time_constraint", `{"lifeline_id":"$shop","from":0,"to":5,"text":"5 s"}`, "constraint=constraint_id")
+	do("times", "add_time_constraint", `{"lifeline_id":"$shop","from":0,"to":5,"text":"5 s"}`, "constraint=id")
 	do("times", "delete_time_constraint", `{"constraint_id":"$constraint"}`)
 	do("times", "set_timeline", `{"lifeline_id":"$shop","style":"value"}`)
 	do("times", "delete_state_change", `{"state_change_id":"$state"}`)
 	do(o, "add_box", `{"name":"Order","uml":{"metaclass":"Class"}}`, "class=id")
 	do(o, "define_stereotype", `{"profile":"Data","name":"table","extends":["Class"]}`)
 	do(o, "apply_stereotype", `{"box_id":"$class","stereotype":"table"}`)
-	do(o, "add_constraint", `{"box_id":"$class","specification":"inv: true"}`, "ocl=constraint_id")
+	do(o, "add_constraint", `{"box_id":"$class","specification":"inv: true"}`, "ocl=id")
 	do(o, "edit_constraint", `{"constraint_id":"$ocl","name":"always"}`)
 	do(o, "delete_constraint", `{"constraint_id":"$ocl"}`)
 	do(o, "add_box", `{"name":"Engine","uml":{"metaclass":"Component"}}`, "engine=id")

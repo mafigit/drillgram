@@ -13,20 +13,53 @@ import (
 //go:embed server_tools.json
 var serverCatalogue []byte
 
-// Those of a tab's tools that the server runs too: they read, and need nothing that only a browser has.
-var reading = []string{
-	"read_diagram", "read_workspace", "read_model_graph", "find_usages", "read_dependency_matrix", "read_requirements",
-	"open_view", "where_box_lands", "compare_with_compose", "export_diagram", "read_comments", "list_decisions",
-	"read_decision", "check_diagram", "read_history", "check_constraints",
+// NeedsATab are those of a tab's tools that the server does not run: they need what only a browser has, and
+// the courses are a reader's at a screen.
+var NeedsATab = []string{
+	"search_icons", "set_box_icons", "gather_workspaces", "update_from_sources",
+	"list_tutorials", "start_tutorial", "tutorial_status", "check_tutorial_step", "solve_tutorial_step", "load_tutorial_checkpoint",
 }
 
-// ServerTools are the tools an agent with an access token is offered.
-var ServerTools = NewTools(serverList())
+// readingTools and changingTools are the rest of them, by name: those that change nothing, and the others.
+var readingTools, changingTools = sorted()
+
+// ReadingTools are the tools an agent is offered whose access token only reads, ChangingTools those of one
+// that may change. Each knows the others by name, to say in words why it does not run them.
+var (
+	ReadingTools  = NewTools(serverList(readingTools), slices.Concat(changingTools, NeedsATab)...)
+	ChangingTools = NewTools(serverList(slices.Concat(readingTools, changingTools)), NeedsATab...)
+)
+
+// Changes says whether a tool is one that changes a workspace.
+func Changes(tool string) bool { return slices.Contains(changingTools, tool) }
+
+func sorted() (reading, changing []string) {
+	var tabs []struct {
+		Name        string `json:"name"`
+		Annotations struct {
+			ReadOnlyHint bool `json:"readOnlyHint"`
+		} `json:"annotations"`
+	}
+	if err := json.Unmarshal(catalogue, &tabs); err != nil {
+		panic("a list of tools: " + err.Error())
+	}
+	for _, tool := range tabs {
+		switch {
+		case slices.Contains(NeedsATab, tool.Name):
+		// It moves the reader, and changes something only where a node is opened the first time.
+		case tool.Annotations.ReadOnlyHint, tool.Name == "open_view":
+			reading = append(reading, tool.Name)
+		default:
+			changing = append(changing, tool.Name)
+		}
+	}
+	return reading, changing
+}
 
 // whichDiagram is the argument each of them has besides its own.
 var whichDiagram = json.RawMessage(`{"type":"string","minLength":1,"maxLength":2000,"description":"The workspace and the view to work in: diagram as open_workspace or open_view answered it."}`)
 
-func serverList() []byte {
+func serverList(offered []string) []byte {
 	var own, tabs []orderedRaw
 	for list, into := range map[*[]byte]*[]orderedRaw{&serverCatalogue: &own, &catalogue: &tabs} {
 		if err := json.Unmarshal(*list, into); err != nil {
@@ -34,7 +67,7 @@ func serverList() []byte {
 		}
 	}
 	for _, tool := range tabs {
-		if slices.Contains(reading, textOf(tool.get("name"))) {
+		if slices.Contains(offered, textOf(tool.get("name"))) {
 			own = append(own, onTheServer(tool))
 		}
 	}
@@ -56,6 +89,10 @@ func onTheServer(tool orderedRaw) orderedRaw {
 	case "export_diagram":
 		properties.set("format", json.RawMessage(strings.Replace(string(properties.get("format")), `"png",`, "", 1)))
 		tool.set("description", mustJSON(strings.Replace(textOf(tool.get("description")), "SysML v2, SVG, or a PNG image", "SysML v2 or SVG", 1)))
+	case "arrange_diagram":
+		tool.set("description", mustJSON(strings.Replace(textOf(tool.get("description")), "; without it, the user's choice in the editor", "", 1)))
+	case "move_history":
+		tool.set("description", mustJSON("Undo or redo the newest change, or go to a position of the history (0 is the initial workspace), as far as you made every change on the way yourself, with this access token. What somebody else changed is not taken back: ask the user, or change it with the other tools."))
 	case "open_view":
 		tool.set("description", mustJSON(textOf(tool.get("description"))+" Answers diagram: give it to the tools that are to work in that view. Opening moves nobody's screen."))
 		tool.set("annotations", json.RawMessage(`{"readOnlyHint":true,"destructiveHint":false,"openWorldHint":false}`))

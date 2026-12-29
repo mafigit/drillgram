@@ -27,8 +27,8 @@ type refusal string
 
 func (r refusal) Error() string { return string(r) }
 
-// runTool runs a tool of agent.ServerTools for the person an access token is of.
-func (s *server) runTool(c fiber.Ctx, user store.User, name string, args json.RawMessage) agent.Reply {
+// runTool runs a tool of agent.ChangingTools for the person an access token is of.
+func (s *server) runTool(c fiber.Ctx, user store.User, token store.AccessToken, name string, args json.RawMessage) agent.Reply {
 	var answer any
 	var err error
 	switch name {
@@ -37,7 +37,7 @@ func (s *server) runTool(c fiber.Ctx, user store.User, name string, args json.Ra
 	case "open_workspace":
 		answer, err = s.openWorkspace(c, user, args)
 	default:
-		answer, err = s.runOnLog(c, user, name, args)
+		answer, err = s.runOnLog(c, user, token, name, args)
 	}
 	var said refusal
 	if errors.As(err, &said) {

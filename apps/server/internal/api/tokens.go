@@ -70,15 +70,12 @@ func (s *server) createToken(c fiber.Ctx) error {
 	if sent.Days < 1 || sent.Days > maxTokenDays {
 		return refuse(fiber.StatusBadRequest, "A token is good for 1 to 365 days.")
 	}
-	if sent.MayChange {
-		return refuse(fiber.StatusBadRequest, "A token only reads for now.")
-	}
 	secret := make([]byte, 32)
 	if _, err := rand.Read(secret); err != nil {
 		return err
 	}
 	token := tokenPrefix + hex.EncodeToString(secret)
-	made, err := s.store.CreateAccessToken(c.Context(), asking.user.ID, name, token, time.Duration(sent.Days)*24*time.Hour)
+	made, err := s.store.CreateAccessToken(c.Context(), asking.user.ID, name, token, sent.MayChange, time.Duration(sent.Days)*24*time.Hour)
 	if errors.Is(err, store.ErrExists) {
 		return refuse(fiber.StatusConflict, "You have 50 tokens already. Revoke one first.")
 	}
@@ -109,7 +106,7 @@ func (s *server) mcpByToken(c fiber.Ctx) error {
 	if origin := c.Get(fiber.HeaderOrigin); origin != "" && !s.isOwnOrigin(c, origin) {
 		return plain(c, fiber.StatusForbidden, "Origin not allowed.")
 	}
-	user, err := s.store.UserOfAccessToken(c.Context(), sent[1])
+	user, token, err := s.store.UserOfAccessToken(c.Context(), sent[1])
 	if errors.Is(err, store.ErrNotFound) {
 		c.Set(fiber.HeaderWWWAuthenticate, "Bearer")
 		return plain(c, fiber.StatusUnauthorized, "This access token is not valid. It may have ended or been revoked: make a new one in Drillgram, under Account.")
@@ -117,7 +114,11 @@ func (s *server) mcpByToken(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return answerMCP(c, agent.ServerTools, func(name string, args json.RawMessage) func() agent.Reply {
-		return func() agent.Reply { return s.runTool(c, user, name, args) }
+	tools := agent.ReadingTools
+	if token.MayChange {
+		tools = agent.ChangingTools
+	}
+	return answerMCP(c, tools, func(name string, args json.RawMessage) func() agent.Reply {
+		return func() agent.Reply { return s.runTool(c, user, token, name, args) }
 	}, nil)
 }

@@ -12,6 +12,8 @@ import CodeCopy from './CodeCopy.vue'
 interface AccessToken {
   id: string
   name: string
+  /** Else it only reads. */
+  mayChange: boolean
   expiresAt: string
   lastUsedAt: string | null
   /** In the answer to who made it, and never again. */
@@ -32,9 +34,10 @@ const load = () =>
   })
 onMounted(load)
 
-// Which name and how long; the new one stays in sight until the dialog is closed or another is made.
+// Which name, what for and how long; the new one stays in sight until the dialog is closed or another is made.
 const name = ref('')
 const days = ref<number | string>(90)
+const may = ref<'read' | 'change'>('read')
 const wrong = ref('')
 const made = shallowRef<AccessToken>()
 const url = new URL('/mcp', location.href).href
@@ -45,10 +48,11 @@ const make = () =>
   runMaking(async () => {
     wrong.value = ''
     try {
-      const token = await api.post<AccessToken>('/me/tokens', { name: name.value.trim(), days: Number(days.value) })
+      const token = await api.post<AccessToken>('/me/tokens', { name: name.value.trim(), days: Number(days.value), mayChange: may.value === 'change' })
       made.value = token
       tokens.value = [token, ...(tokens.value ?? [])]
       name.value = ''
+      may.value = 'read'
     } catch (failure) {
       wrong.value = failureText(failure)
     }
@@ -87,6 +91,13 @@ const selectAll = (event: FocusEvent) => (event.target as HTMLInputElement).sele
         Name
         <Input v-model="name" v-focus required maxlength="200" placeholder="Agent on my laptop" autocomplete="off" class="h-9" />
       </label>
+      <label class="flex w-40 flex-col gap-1.5 text-sm font-medium">
+        It may
+        <select v-model="may" class="form-select h-9">
+          <option value="read">Only read</option>
+          <option value="change">Read and change</option>
+        </select>
+      </label>
       <label class="flex w-36 flex-col gap-1.5 text-sm font-medium">
         Ends after (days)
         <Input v-model="days" type="number" min="1" max="365" required class="h-9" />
@@ -96,6 +107,9 @@ const selectAll = (event: FocusEvent) => (event.target as HTMLInputElement).sele
         Make token
       </Button>
     </div>
+    <p v-if="may === 'change'" role="status" class="text-muted-foreground text-xs leading-snug">
+      Its agent changes every workspace that you can edit. The history has each change as yours, by an agent, and you can undo it.
+    </p>
     <p v-if="wrong" role="alert" class="text-destructive text-sm leading-snug">{{ wrong }}</p>
   </form>
 
@@ -134,13 +148,13 @@ const selectAll = (event: FocusEvent) => (event.target as HTMLInputElement).sele
           <div class="min-w-0 flex-1">
             <p class="truncate font-medium">{{ token.name }}</p>
             <p class="text-muted-foreground text-xs">
-              {{ Date.parse(token.expiresAt) > Date.now() ? 'Ends' : 'Ended' }} {{ on(token.expiresAt) }} · {{ token.lastUsedAt ? `Last used ${on(token.lastUsedAt)}` : 'Never used' }}
+              {{ token.mayChange ? 'Reads and changes' : 'Only reads' }} · {{ Date.parse(token.expiresAt) > Date.now() ? 'Ends' : 'Ended' }} {{ on(token.expiresAt) }} · {{ token.lastUsedAt ? `Last used ${on(token.lastUsedAt)}` : 'Never used' }}
             </p>
           </div>
           <Button v-if="asked !== token.id" variant="outline" size="sm" :disabled="revoking" :aria-label="`Revoke ${token.name}`" @click="ask(token)">Revoke</Button>
         </div>
         <div v-if="asked === token.id" class="flex flex-wrap items-center gap-2">
-          <p class="min-w-40 flex-1 leading-snug">Once revoked, its agent can read nothing.</p>
+          <p class="min-w-40 flex-1 leading-snug">Once revoked, its agent can do nothing. What it changed stays.</p>
           <Button variant="ghost" size="sm" :disabled="revoking" @click="ask()">Keep</Button>
           <Button variant="destructive" size="sm" :disabled="revoking" :aria-busy="revoking" @click="revoke(token)">
             <LoaderCircleIcon v-if="revoking" class="animate-spin" aria-hidden="true" />

@@ -35,7 +35,7 @@ func (s *Store) AccessTokens(ctx context.Context, userID string) ([]AccessToken,
 
 // CreateAccessToken keeps a token of a user's, of which the table gets the hash: ErrExists when they
 // have MaxAccessTokens already.
-func (s *Store) CreateAccessToken(ctx context.Context, userID, name, token string, life time.Duration) (AccessToken, error) {
+func (s *Store) CreateAccessToken(ctx context.Context, userID, name, token string, mayChange bool, life time.Duration) (AccessToken, error) {
 	var made AccessToken
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// One at a time for a user, so that two together do not go over the most there may be.
@@ -49,8 +49,8 @@ func (s *Store) CreateAccessToken(ctx context.Context, userID, name, token strin
 		if count >= MaxAccessTokens {
 			return ErrExists
 		}
-		return tx.QueryRow(ctx, `INSERT INTO access_tokens (user_id, name, token_hash, expires_at)
-			VALUES ($1, $2, $3, now() + make_interval(secs => $4)) RETURNING `+tokenColumns, userID, name, hashToken(token), life.Seconds()).
+		return tx.QueryRow(ctx, `INSERT INTO access_tokens (user_id, name, token_hash, expires_at, may_change)
+			VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5) RETURNING `+tokenColumns, userID, name, hashToken(token), life.Seconds(), mayChange).
 			Scan(&made.ID, &made.Name, &made.MayChange, &made.CreatedAt, &made.ExpiresAt, &made.LastUsedAt)
 	})
 	return made, err
@@ -68,16 +68,21 @@ func (s *Store) DeleteAccessToken(ctx context.Context, userID, id string) error 
 	return nil
 }
 
-// UserOfAccessToken says whose a token is, and notes that it was used: ErrNotFound when it is unknown
+// UserOfAccessToken says whose a token is and which, and notes that it was used: ErrNotFound when it is unknown
 // or ended, or its user is disabled.
-func (s *Store) UserOfAccessToken(ctx context.Context, token string) (User, error) {
+func (s *Store) UserOfAccessToken(ctx context.Context, token string) (User, AccessToken, error) {
 	hash := hashToken(token)
 	user, err := scanUser(s.pool.QueryRow(ctx, "SELECT "+userColumns+` FROM users WHERE disabled_at IS NULL
 		AND id = (SELECT user_id FROM access_tokens WHERE token_hash = $1 AND expires_at > now())`, hash))
 	if err != nil {
-		return User{}, err
+		return User{}, AccessToken{}, err
+	}
+	var used AccessToken
+	if err := s.pool.QueryRow(ctx, "SELECT "+tokenColumns+" FROM access_tokens WHERE token_hash = $1", hash).
+		Scan(&used.ID, &used.Name, &used.MayChange, &used.CreatedAt, &used.ExpiresAt, &used.LastUsedAt); err != nil {
+		return User{}, AccessToken{}, notFound(err)
 	}
 	// Once a minute at most: an agent calls often.
 	_, err = s.pool.Exec(ctx, "UPDATE access_tokens SET last_used_at = now() WHERE token_hash = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')", hash)
-	return user, err
+	return user, used, err
 }

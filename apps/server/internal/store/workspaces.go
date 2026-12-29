@@ -293,10 +293,12 @@ type LogEntry struct {
 	Entry json.RawMessage
 	// FromGit: it came from the file in a git repository (J199). This says so, never the name.
 	FromGit bool
+	// Token is the access token an agent wrote it with (J201), by its id; empty when none was.
+	Token string
 }
 
 // selectLog reads the log of a workspace ($1) after the entry numbered $2, as LogEntry has it.
-const selectLog = `SELECT l.seq, l.at, coalesce(l.user_id::text, ''), coalesce(nullif(u.name, ''), u.email, ''), l.entry, l.from_git
+const selectLog = `SELECT l.seq, l.at, coalesce(l.user_id::text, ''), coalesce(nullif(u.name, ''), u.email, ''), l.entry, l.from_git, coalesce(l.access_token_id::text, '')
 	FROM workspace_log l LEFT JOIN users u ON u.id = l.user_id
 	WHERE l.workspace_id = $1 AND l.seq > $2 ORDER BY l.seq`
 
@@ -352,6 +354,20 @@ func (s *Store) LogWithin(ctx context.Context, workspaceID string, most int64) (
 // what came since, as ever. kept: the number of the entry after which the new ones begin (so
 // head when nothing was new).
 func (s *Store) Append(ctx context.Context, workspaceID, userID string, after int64, entries []json.RawMessage) (head, kept int64, err error) {
+	return s.append(ctx, workspaceID, userID, nil, after, entries)
+}
+
+// ErrNoRight: who writes may not, or not any more.
+var ErrNoRight = errors.New("no right to change the workspace")
+
+// AppendWithToken is Append by an agent with an access token (J201). Its call began a while ago: in the moment
+// it writes the token must still be good, and its user edit the workspace, else it gives
+// ErrNoRight and nothing is written.
+func (s *Store) AppendWithToken(ctx context.Context, workspaceID, userID, tokenID string, after int64, entries []json.RawMessage) (head, kept int64, err error) {
+	return s.append(ctx, workspaceID, userID, &tokenID, after, entries)
+}
+
+func (s *Store) append(ctx context.Context, workspaceID, userID string, tokenID *string, after int64, entries []json.RawMessage) (head, kept int64, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The row of the workspace is the lock: appends to one log come one after the other.
 		err := tx.QueryRow(ctx, "UPDATE workspaces SET head = head + $3 WHERE id = $1 AND head = $2 RETURNING head", workspaceID, after, len(entries)).Scan(&head)
@@ -382,11 +398,24 @@ func (s *Store) Append(ctx context.Context, workspaceID, userID string, after in
 			return err
 		}
 		kept = from
+		if tokenID != nil {
+			// After the row of the workspace: what was taken away while this waited for it counts.
+			var role string
+			err := tx.QueryRow(ctx, "SELECT m.role FROM "+access+` m WHERE m.id = $2 AND EXISTS (
+				SELECT 1 FROM access_tokens t JOIN users u ON u.id = t.user_id
+				WHERE t.id = $3 AND t.user_id = $1 AND t.expires_at > now() AND u.disabled_at IS NULL)`, userID, workspaceID, *tokenID).Scan(&role)
+			if errors.Is(err, pgx.ErrNoRows) || err == nil && role == RoleViewer {
+				return ErrNoRight
+			}
+			if err != nil {
+				return err
+			}
+		}
 		batch := &pgx.Batch{}
 		for i, entry := range rest {
 			// A string, not []byte: without prepared statements (a pooler in transaction mode)
 			// pgx sends []byte as bytea, which jsonb refuses.
-			batch.Queue("INSERT INTO workspace_log (workspace_id, seq, user_id, entry) VALUES ($1, $2, $3, $4)", workspaceID, from+int64(i)+1, userID, string(entry))
+			batch.Queue("INSERT INTO workspace_log (workspace_id, seq, user_id, entry, access_token_id) VALUES ($1, $2, $3, $4, $5)", workspaceID, from+int64(i)+1, userID, string(entry), tokenID)
 		}
 		if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 			return err

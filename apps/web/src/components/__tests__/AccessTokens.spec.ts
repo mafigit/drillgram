@@ -16,7 +16,7 @@ vi.mock('../../lib/api', async (original) => {
 })
 const { ApiError } = await import('../../lib/api')
 
-const laptop = { id: 't1', name: 'Laptop', expiresAt: '2099-03-01T10:00:00Z', lastUsedAt: null }
+const laptop = { id: 't1', name: 'Laptop', mayChange: false, expiresAt: '2099-03-01T10:00:00Z', lastUsedAt: null }
 let wrapper: VueWrapper | undefined
 beforeEach(() => Object.assign(server, { answers: { 'GET /me/tokens': () => [laptop] }, asked: [] }))
 afterEach(() => wrapper?.unmount())
@@ -63,8 +63,25 @@ describe('access tokens', () => {
     expect(button(at, 'Make token').attributes()).toMatchObject({ 'aria-busy': 'true', disabled: '' })
     answer({ ...laptop, id: 't2', name: 'Desk', token: 'drillgram_x' })
     await flushPromises()
-    expect(sent.mock.calls).toEqual([[{ name: 'Desk', days: 30 }]])
+    expect(sent.mock.calls).toEqual([[{ name: 'Desk', days: 30, mayChange: false }]])
     expect(at.findAll('li')).toHaveLength(2)
+  })
+
+  it('that may change are asked for, each by itself, and told apart', async () => {
+    const sent = vi.fn(async (asked: unknown) => ({ ...laptop, ...(asked as object), id: 't2', token: 'drillgram_x' }))
+    server.answers['POST /me/tokens'] = sent
+    const at = await shown()
+    expect(at.get('li').text()).toContain('Only reads')
+    expect(at.text()).not.toContain('changes every workspace')
+    await at.get('input').setValue('Desk')
+    await at.get('select').setValue('change')
+    expect(at.get('form').text()).toContain('changes every workspace that you can edit')
+    await at.get('form').trigger('submit')
+    await flushPromises()
+    expect(sent.mock.calls).toEqual([[{ name: 'Desk', days: 90, mayChange: true }]])
+    expect(at.get('li').text()).toContain('Reads and changes')
+    // The next is not made so by itself.
+    expect(at.get('select').element.value).toBe('read')
   })
 
   it('are revoked after a second press only, and stay where the server does not do it', async () => {

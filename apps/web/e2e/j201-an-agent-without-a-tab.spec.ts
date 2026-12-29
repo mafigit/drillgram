@@ -109,3 +109,88 @@ test('J201 A new token stays in sight while the window gets narrow and wide agai
   await expect(dialog.getByLabel('Bearer token')).toHaveCount(0)
   expect(consoleErrors).toEqual([])
 })
+
+test('J201 An agent that may change draws in a diagram people have open, and undoes its own changes alone', async ({ editor, page, consoleErrors }) => {
+  await page.request.patch('/api/me', { data: { name: 'Ada' } })
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.drillDown('Online Shop')
+  const inside = page.url()
+
+  // Two tokens: reading is what one gets unless asked for more, and the list tells them apart.
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Access tokens' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Access tokens' })
+  await expect(dialog.getByLabel('It may')).toHaveValue('read')
+  const url = await (async () => {
+    await dialog.getByLabel('Name').fill('Reader')
+    await dialog.getByRole('button', { name: 'Make token' }).click()
+    return dialog.getByLabel('MCP URL').inputValue()
+  })()
+  const reads = await dialog.getByLabel('Bearer token').inputValue()
+  await dialog.getByLabel('Name').fill('Laptop')
+  await dialog.getByLabel('It may').selectOption('Read and change')
+  await dialog.getByRole('button', { name: 'Make token' }).click()
+  await expect(dialog.getByLabel('Bearer token')).not.toHaveValue(reads)
+  const changes = await dialog.getByLabel('Bearer token').inputValue()
+  await expect(dialog.getByRole('listitem')).toContainText([/Laptop\s*Reads and changes/, /Reader\s*Only reads/])
+  // The next one only reads again, unless it is asked for.
+  await expect(dialog.getByLabel('It may')).toHaveValue('read')
+  await page.keyboard.press('Escape')
+  await editor.openHistory()
+
+  const agents: Client[] = []
+  const agentWith = async (token: string) => {
+    const client = new Client({ name: 'drillgram-journey', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } })
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+    agents.push(client)
+    return client
+  }
+  try {
+    const reader = await agentWith(reads)
+    const laptop = await agentWith(changes)
+    const opened = await laptop.callTool({ name: 'open_workspace', arguments: { workspace: new URL(inside).pathname.split('/')[2]! } })
+    const { diagram } = opened.structuredContent as { diagram: string }
+    const refused = await reader.callTool({ name: 'add_box', arguments: { diagram, name: 'Payments' } })
+    expect(refused).toMatchObject({ isError: true })
+    expect(JSON.stringify(refused.content)).toContain('This access token only reads. Nothing was changed.')
+
+    // On the Overview, while the person looks at the inside of a box: what they look at stays, and the history tells.
+    const add = async (name: string, at = diagram) => {
+      expect(await laptop.callTool({ name: 'add_box', arguments: { diagram: at, name, kind: 'softwareSystem' } })).toMatchObject({ structuredContent: { name } })
+    }
+    await add('Payments')
+    await expect(editor.changes).toHaveText([/^Added software system "Online Shop"\s*by Ada/, /^Agent: Added software system "Payments"\s*by Ada/])
+    expect(page.url()).toBe(inside)
+
+    // Where the person is it comes in as they look, and what both draw at one moment is all there.
+    await editor.backTo('Overview')
+    await expect(editor.element('Payments')).toBeVisible()
+    await Promise.all([add('Mailer'), editor.addElement('Person', 'Customer')])
+    for (const name of ['Online Shop', 'Payments', 'Mailer', 'Customer']) await expect(editor.element(name)).toBeVisible()
+    await expect(editor.changes).toHaveCount(4)
+
+    // The person takes back the agent's change as any other; the agent does not take back theirs.
+    await add('Ledger')
+    await expect(editor.element('Ledger')).toBeVisible()
+    await editor.undo()
+    await expect(editor.element('Ledger')).toHaveCount(0)
+    await editor.addElement('Person', 'Clerk')
+    await expect.poll(async () => JSON.stringify(await laptop.callTool({ name: 'read_diagram', arguments: { diagram } }))).toContain('Clerk')
+    const notIts = await laptop.callTool({ name: 'move_history', arguments: { diagram, action: 'undo' } })
+    expect(notIts).toMatchObject({ isError: true })
+    expect(JSON.stringify(notIts.content)).toContain('you did not make')
+    await add('Archive')
+    await expect(editor.element('Archive')).toBeVisible()
+    expect((await laptop.callTool({ name: 'move_history', arguments: { diagram, action: 'undo' } })).isError).toBeFalsy()
+    await expect(editor.element('Archive')).toHaveCount(0)
+    await expect(editor.element('Clerk')).toBeVisible()
+  } finally {
+    for (const client of agents) await client.close()
+  }
+  // As the server has it.
+  await page.reload()
+  for (const name of ['Online Shop', 'Payments', 'Mailer', 'Customer', 'Clerk']) await expect(editor.element(name)).toBeVisible()
+  await expect(editor.errors).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

@@ -15,7 +15,7 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 | `internal/api` | Routes and handlers, and the tests of everything through HTTP (WebSockets on a port of its own: `listen` in `sockets_test.go`). |
 | `internal/seal` | Seals a secret of a workspace for the database with `DRILLGRAM_GIT_SECRET`, bound to the workspace's id: moved to another row it does not open. |
 | `internal/gitsync` | Keeps a workspace and its file in a git repository the same, with the module of `packages/sync` in wazero ([git.md](git.md), "The server's side"). A server built without the module does not start with `DRILLGRAM_GIT_SECRET`. |
-| `internal/agent` | MCP (`Serve`), the relay of an agent's calls to the tab that shares (J7) with `tools.json`, the tools the Worker lists, and what the server offers by itself (J201): `server_tools.json` and those of `tools.json` that read. No HTTP framework. |
+| `internal/agent` | MCP (`Serve`), the relay of an agent's calls to the tab that shares (J7) with `tools.json`, the tools the Worker lists, and what the server offers by itself (J201): `server_tools.json` and those of `tools.json` that need no browser. No HTTP framework. |
 | `internal/core` | Runs a tool of an agent on a workspace's log, with the full core (`packages/core`) as a WebAssembly module in wazero (J201). Without the module (`packages/core/bin/build server`) the server compiles and starts, and says so to who asks for a diagram. |
 | `internal/rooms` | The rooms of shared sessions (J19): `rooms.ts` of the web app in Go, pure. |
 | `internal/testdb` | A database of its own for each test, empty or as an earlier release left it (`Before`). |
@@ -130,16 +130,28 @@ names). Everything else is a tab's agent (J7), as before.
   taken away is gone at the next one, and a workspace of others is answered as one that is not there. It opens `/mcp`
   and nothing else. The database has its SHA-256, and the token is told once. It ends on its day (365 at most), when it is revoked, when its
   person is deleted, and when an admin sets them a new password, and lets nobody in while they are disabled; a new password of their own does not end it, which the dialog says.
-- **It only reads.** What a tool would change is refused (`Answer.Changes`) and written nowhere. `mayChange` is in the table for later.
+- **A token only reads, unless it was made to change too** (`mayChange`, which stays as it was made). It is offered the reading tools alone, and
+  a changing one it calls all the same is refused in words, as is a person who may only view. `ReadingTools` and `ChangingTools` in `server_tools.go`.
+- **What a tool changes goes into the log as the app's own changes do**, all of it or nothing: as its person's, `by` the agent, with the
+  token's id beside it (`access_token_id`, which no answer tells), and at once to who has the workspace open. `store.AppendWithToken` looks once more, under the
+  lock of the workspace, whether the token is good and its person may edit: both may have been taken away while the tool ran.
+- **Nobody's change is overwritten**: a tool runs on the log it read, and is written only right after that. Was somebody else first, it runs again on
+  what is there now, five times at most, then says so in words (`runOnLog`).
+- **An agent undoes its own changes and no others** (`move_history`): every change it would go over has to be made with the same token, else it
+  is refused. A label typed right after a line is drawn joins the line's change in the history: `ownBy` sees to it that somebody else's
+  label on the agent's line is not undone with it.
+- **What needs a browser is refused before it begins** (`NeedsATab`): the icon libraries, gathering from other workspaces, the courses. So is what a tool
+  asks a client for on the way (`Answer.Needs`: an icon of the app in `add_box`).
 - **No call knows of another.** `open_workspace` finds a workspace by its name, its id or a pasted link, and answers `diagram`
   (`/w/<id>/view/<view>`), which every other tool is given. Several that fit are named and asked back, never guessed.
-- **A tool offered here** is one of `reading` in `server_tools.go`: it reads and needs nothing that only a browser has. `diagram`
+- **A tool offered here** is every one of `tools.json` that is not in `NeedsATab` (`server_tools.go`): a new one is offered by itself. `diagram`
   is added to its arguments there and taken away again before the core is asked (`runOnLog`). `TestEveryReadingToolRunsOnTheServer`
-  fails for one that is offered and not asked.
+  and `TestEveryChangingToolRunsOnTheServer` fail for one that is offered and not asked.
 - **Who made a change is the server's word** (`vouched` in `agent_runs.go`), as the app has it.
-- **A call is held to its size and time** (`config.AgentWork`, no settings): 32 MiB of log, 20 seconds, 256 MiB of memory; one call at a
+- **A call is held to its size and time** (`config.AgentWork`, no settings): 32 MiB of log, 16 MB of changes, 20 seconds, 256 MiB of memory; one call at a
   time for a person and two for everybody, and who waits 10 seconds for a turn is told to try again. Each has a fresh
-  instance of the module, which goes with it. The module is compiled once, at the first call: about 3 seconds.
+  instance of the module, which goes with it. A change takes what reading takes (500 boxes 0.2 s, 2,000 boxes 1.6 s); `arrange_diagram` grows much
+  faster (60 boxes without connections 3.5 s, 100 more than the 20), and is then stopped with nothing changed. The module is compiled once, at the first call: about 3 seconds.
 - **What the core passes over, the server does**: a kind of change it does not know. A change it knows and cannot take
   refuses the whole log, in words.
 

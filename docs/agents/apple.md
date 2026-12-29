@@ -639,6 +639,9 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   the main thread (`Icons.icon(named:in:)`), and the licences in the core's words; a press is
   `set_box_icons` with what the core says it sets (the icon in the place of the one there, or none).
   The app's icons are given to the core once, with the first question (`appIcons`, `catalogue.json`).
+- "Open System Context view" in a box's inspector (J95) where the core's scene says the card offers
+  one (`context`: a box that stands on the Overview; locked, one whose view is made): `create_view`
+  with `context_of` makes it the first time and opens it after, filled by the core.
 - "Move into…" in a box's inspector (J121) where the core offers it (`session_editor`'s
   `moveInto`, `Session.moveMenu`; none for a sticky note or a port): a sheet in the core's words,
   the top first where the box stands in a box, then every box it may go into with where it stands,

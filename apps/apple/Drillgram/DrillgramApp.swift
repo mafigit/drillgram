@@ -1387,6 +1387,7 @@ struct WorkspaceScreen: View {
               moveMenu: { [session] id in try? await session?.moveMenu(box: id) }, moveInto: { moveBox($0, into: $1) },
               iconMenu: { [session] id, text, set in try? await session?.iconMenu(box: id, text: text, set: set) },
               setIcons: { change("set_box_icons", ["box_id": $0, "icons": $1], words: true) },
+              contextView: { change("create_view", ["context_of": $0], words: true) },
               grouping: { await groupAsk() }, grouped: { group($0) },
               stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
               takeOff: { change("detach_note", ["note_id": $0], words: true) },
@@ -3358,6 +3359,8 @@ struct Inspector: View {
   /// set to what a press sets.
   let iconMenu: (_ box: String, _ text: String, _ set: String?) async -> Session.IconMenu?
   let setIcons: (_ box: String, _ icons: [String]) -> Void
+  /// "Open System Context view" (J95): the box's view made the first time, opened after.
+  let contextView: (String) -> Void
   /// "Group": what the core says of the cards selected, for the form; and what it came to.
   let grouping: () async -> GroupAsk?
   let grouped: (GroupChoice) -> Void
@@ -3393,6 +3396,11 @@ struct Inspector: View {
               Button("Duplicate", systemImage: "doc.on.doc") { duplicate(box.id) }
                 .accessibilityHint("Copies \(box.name) beside it, with its details.")
                 .accessibilityIdentifier("Duplicate")
+              // The web's card action (J95), where the core's scene says the card offers one.
+              if scene?.cards.first(where: { $0.id == box.id })?.context == true {
+                Button("Open System Context view", systemImage: "scope") { contextView(box.id) }
+                  .accessibilityHint("\(box.name) and what it is connected to, on a view of its own.")
+              }
               // The web's "Icons" on a card (J36), where it carries one: none on a sticky note.
               if iconsFor == box.id {
                 Button("Icons", systemImage: "photo") { choosingIcons = box.id }

@@ -33,6 +33,14 @@ extension Session {
     return (now, box, placed["unseen"] as? Bool ?? false)
   }
 
+  /// A shape of "+" added in sight (J124): its `add` (the core's, `Session.Shape.add`) gives its kind,
+  /// and the rest of it, shape, icons and what else it holds, goes on whole as the form's details.
+  public func addShape(_ add: RawObject, name: String, camera: Camera, canvas: CGSize) throws -> (shown: Shown, box: String?, unseen: Bool) {
+    var details = add.dictionary(adding: [:])
+    let kind = details.removeValue(forKey: "kind") as? String ?? "box"
+    return try addBox(kind: kind, name: name, details: try JSONSerialization.data(withJSONObject: details), camera: camera, canvas: canvas)
+  }
+
   /// `boxSaved` of a new box: the `objectAdded` to give `session_event`, measured as a tool is.
   func boxSaved(kind: String, name: String, details: Data, at: CGPoint?) throws -> Data {
     var asked: [(String, Data)] = [it, ("do", Core.text("boxSaved")), ("kind", Core.text(kind)), ("name", Core.text(name)), ("details", details)]

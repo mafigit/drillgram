@@ -17,6 +17,7 @@ import (
 	"github.com/mafigit/drillgram/apps/server/internal/agent"
 	"github.com/mafigit/drillgram/apps/server/internal/auth"
 	"github.com/mafigit/drillgram/apps/server/internal/config"
+	"github.com/mafigit/drillgram/apps/server/internal/core"
 	"github.com/mafigit/drillgram/apps/server/internal/gitsync"
 	"github.com/mafigit/drillgram/apps/server/internal/store"
 )
@@ -31,7 +32,9 @@ type server struct {
 	sso *auth.SSO
 	// agents are the tabs that share their workspace with an agent (J7), meeting the rooms of
 	// shared sessions (J19). Both in memory.
-	agents  *agent.Relay
+	agents *agent.Relay
+	// core runs the tools of an agent that has an access token and no tab (J201).
+	core    *core.Runner
 	meeting *meetingPoint
 	// live are the rooms of the workspaces that somebody has open (J134), in memory too.
 	live *liveRooms
@@ -53,6 +56,7 @@ func New(ctx context.Context, cfg config.Config, db *store.Store) (*fiber.App, e
 		cfg:     cfg,
 		store:   db,
 		logins:  newTries(cfg.LoginTriesPerMinute),
+		core:    core.New(core.Limits{Wait: cfg.AgentWork.Wait, Timeout: cfg.AgentWork.Timeout}),
 		agents:  agent.NewRelay(cfg.AgentLife, cfg.AgentTimeout),
 		meeting: newMeetingPoint(cfg.StunURL),
 		live:    newLiveRooms(cfg.StunURL),

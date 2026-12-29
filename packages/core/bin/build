@@ -4,7 +4,9 @@
 # (drillgram_canvas.wasm, the small one in it), the rule for two logs alone, for a workspace kept in a
 # repository (drillgram_together.wasm), and the full one (drillgram_core.wasm);
 # docs/agents/core.md, Build. `bin/build small` makes the small one alone and `bin/build canvas` the
-# first three, for a build of the web app. `bin/build test` runs the Rust tests first. Where an earlier
+# first three, for a build of the web app, `bin/build server` the full one alone. Where the full one is
+# built it is put where the server takes it in as well (apps/server/internal/core/module). `bin/build
+# test` runs the Rust tests first. Where an earlier
 # step has built pkg/ already (a Docker stage), DRILLGRAM_CORE_PREBUILT=1 makes this only check that
 # the files are there. Plain sh, as the engine's.
 set -eu
@@ -15,7 +17,8 @@ case "$asked" in
   build | test) builds="small canvas together core" ;;
   canvas) builds="small canvas together" ;;
   small) builds=small ;;
-  *) echo "usage: bin/build [build|canvas|small|test]" >&2; exit 2 ;;
+  server) builds=core ;;
+  *) echo "usage: bin/build [build|canvas|server|small|test]" >&2; exit 2 ;;
 esac
 
 if [ "${DRILLGRAM_CORE_PREBUILT:-}" = 1 ]; then
@@ -63,3 +66,5 @@ for build in $builds; do
   esac
   cp "$built" "pkg/drillgram_$build.wasm"
 done
+server=$root/apps/server/internal/core/module
+if [ -f pkg/drillgram_core.wasm ] && [ -d "$server" ]; then cp pkg/drillgram_core.wasm "$server/"; fi

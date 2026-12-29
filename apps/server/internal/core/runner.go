@@ -1,0 +1,306 @@
+// Package core runs a tool of an agent on a workspace's log (J201), with Drillgram's core
+// (packages/core) as a WebAssembly module in wazero: the same code the apps edit with.
+package core
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
+)
+
+// built holds the module once it is built, and else a file that says so: Go takes in a folder that has
+// a file, so the server compiles without the module.
+//
+//go:embed module
+var built embed.FS
+
+func module() []byte {
+	module, err := built.ReadFile("module/drillgram_core.wasm")
+	if err != nil {
+		return nil
+	}
+	return module
+}
+
+// memoryPages is the most memory a call may take, in pages of 64 KiB: 256 MiB. 2,000 boxes take 32.
+const memoryPages = 4096
+
+// atOnce is how many calls run at a time, for everybody together.
+const atOnce = 2
+
+// Limits is what a call is held to, so that no person, workspace or call holds up the server.
+type Limits struct {
+	// Wait is how long a call waits for its turn, Timeout how long it may take then.
+	Wait    time.Duration
+	Timeout time.Duration
+}
+
+var (
+	// ErrBusy: others had their turn all the time.
+	ErrBusy = errors.New("the core is busy")
+	// ErrTooLong: the call took longer than it may.
+	ErrTooLong = errors.New("the core took too long")
+	// ErrNoModule: this server was built without the core.
+	ErrNoModule = errors.New("this server was built without the core (packages/core/bin/build server)")
+	// ErrUnread: the log holds what this version of the core does not know.
+	ErrUnread = errors.New("the log cannot be read")
+)
+
+// Runner runs tools. One call has a memory of its own, which goes with it: nothing of one workspace is
+// there when the next one is read.
+type Runner struct {
+	limits Limits
+	slots  chan struct{}
+
+	mu     sync.Mutex
+	people map[string]*person
+}
+
+// person is somebody with calls under way or waiting: one at a time has the slot.
+type person struct {
+	slot  chan struct{}
+	calls int
+}
+
+func New(limits Limits) *Runner {
+	return &Runner{limits: limits, slots: make(chan struct{}, atOnce), people: map[string]*person{}}
+}
+
+// turn waits for a person's turn: first for their own calls, then for everybody's, so that the calls of
+// one do not stand in the way of the others. done ends it.
+func (r *Runner) turn(ctx context.Context, who string) (done func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, r.limits.Wait)
+	defer cancel()
+	r.mu.Lock()
+	p := r.people[who]
+	if p == nil {
+		p = &person{slot: make(chan struct{}, 1)}
+		r.people[who] = p
+	}
+	p.calls++
+	r.mu.Unlock()
+	leave := func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if p.calls--; p.calls == 0 {
+			delete(r.people, who)
+		}
+	}
+	select {
+	case p.slot <- struct{}{}:
+	case <-ctx.Done():
+		leave()
+		return nil, ErrBusy
+	}
+	select {
+	case r.slots <- struct{}{}:
+	case <-ctx.Done():
+		<-p.slot
+		leave()
+		return nil, ErrBusy
+	}
+	return func() {
+		<-r.slots
+		<-p.slot
+		leave()
+	}, nil
+}
+
+// engine compiles the module once for the whole program, when it is first needed: that takes seconds.
+var engine struct {
+	mu     sync.Mutex
+	run    wazero.Runtime
+	module wazero.CompiledModule
+}
+
+func compiled() (wazero.Runtime, wazero.CompiledModule, error) {
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if engine.module != nil {
+		return engine.run, engine.module, nil
+	}
+	code := module()
+	if len(code) == 0 {
+		return nil, nil, ErrNoModule
+	}
+	// Not the caller's context: what is compiled is for everybody. That a call ends with its context makes
+	// it up to five times as slow, and is what holds it to its time.
+	ctx := context.Background()
+	run := wazero.NewRuntimeWithConfig(ctx, wazero.NewRuntimeConfig().WithMemoryLimitPages(memoryPages).WithCloseOnContextDone(true))
+	made, err := run.CompileModule(ctx, code)
+	if err != nil {
+		return nil, nil, errors.Join(err, run.Close(ctx))
+	}
+	engine.run, engine.module = run, made
+	return run, made, nil
+}
+
+// Call is a tool to run.
+type Call struct {
+	// Person is who it is for: one call of theirs runs at a time.
+	Person string
+	// Log reads the workspace's log, once it is the call's turn: its entries in their order.
+	Log func(context.Context) ([]json.RawMessage, error)
+	// Name is the workspace's, View the view it opens; "" is the Overview.
+	Name string
+	View string
+	Tool string
+	Args json.RawMessage
+	At   time.Time
+}
+
+// Answer is what a tool said: a value, or in words why it did nothing.
+type Answer struct {
+	Value   json.RawMessage
+	Refused string
+	// Needs says that the tool needs what only a browser has, a text measured or a picture painted.
+	Needs bool
+	// Changes: it made a change, which is nowhere but in this answer.
+	Changes bool
+}
+
+// Run runs a tool on a log. What it changes is written nowhere.
+func (r *Runner) Run(ctx context.Context, call Call) (Answer, error) {
+	done, err := r.turn(ctx, call.Person)
+	if err != nil {
+		return Answer{}, err
+	}
+	defer done()
+	run, code, err := compiled()
+	if err != nil {
+		return Answer{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, r.limits.Timeout)
+	defer cancel()
+	answer, err := r.run(ctx, run, code, call)
+	if err != nil && ctx.Err() != nil {
+		return Answer{}, ErrTooLong
+	}
+	return answer, err
+}
+
+func (r *Runner) run(ctx context.Context, run wazero.Runtime, code wazero.CompiledModule, call Call) (Answer, error) {
+	entries, err := call.Log(ctx)
+	if err != nil {
+		return Answer{}, err
+	}
+	module, err := run.InstantiateModule(ctx, code, wazero.NewModuleConfig().WithName(""))
+	if err != nil {
+		return Answer{}, err
+	}
+	// Not the call's context, which may be over.
+	defer func() { _ = module.Close(context.Background()) }()
+	i := instance{ctx: ctx, module: module}
+
+	var opened struct {
+		Handle   *int   `json:"handle"`
+		Unported string `json:"unported"`
+		Odd      string `json:"odd"`
+		Error    string `json:"error"`
+	}
+	if err := i.ask("session_open", map[string]any{"entries": entries, "notes": true}, &opened); err != nil {
+		return Answer{}, err
+	}
+	if opened.Handle == nil {
+		return Answer{}, fmt.Errorf("%w: %s%s%s", ErrUnread, opened.Unported, opened.Odd, opened.Error)
+	}
+	session := *opened.Handle
+	if err := i.ask("session_set", map[string]any{"handle": session, "name": call.Name}, &struct{}{}); err != nil {
+		return Answer{}, err
+	}
+	if call.View != "" {
+		view, _ := json.Marshal(map[string]string{"view_id": call.View})
+		if answer, err := i.tool(session, "open_view", view, call.At); err != nil || answer.Value == nil {
+			return answer, err
+		}
+	}
+	answer, err := i.tool(session, call.Tool, call.Args, call.At)
+	if err != nil {
+		return Answer{}, err
+	}
+	var noted struct {
+		Left int `json:"left"`
+	}
+	if err := i.ask("session_noted", map[string]any{"handle": session}, &noted); err != nil {
+		return Answer{}, err
+	}
+	answer.Changes = noted.Left > 0
+	return answer, nil
+}
+
+type instance struct {
+	ctx    context.Context
+	module api.Module
+}
+
+func (i instance) tool(session int, name string, args json.RawMessage, at time.Time) (Answer, error) {
+	var said struct {
+		Answer   json.RawMessage `json:"answer"`
+		Refused  *string         `json:"refused"`
+		Unported *string         `json:"unported"`
+		Needs    json.RawMessage `json:"needs"`
+		Wants    json.RawMessage `json:"wants"`
+		Error    string          `json:"error"`
+	}
+	asked := map[string]any{"handle": session, "name": name, "arguments": args, "at": at.UTC().Format("2006-01-02T15:04:05.000Z")}
+	if err := i.ask("session_tool", asked, &said); err != nil {
+		return Answer{}, err
+	}
+	switch {
+	case said.Refused != nil:
+		return Answer{Refused: *said.Refused}, nil
+	case said.Unported != nil:
+		return Answer{Refused: *said.Unported, Needs: true}, nil
+	case said.Needs != nil:
+		return Answer{Refused: "a text to be measured in fonts the core does not have", Needs: true}, nil
+	case said.Answer != nil:
+		return Answer{Value: said.Answer}, nil
+	}
+	return Answer{}, fmt.Errorf("the core's answer to %s: %s%s", name, said.Error, said.Wants)
+}
+
+func (i instance) call(name string, words ...uint64) (uint64, error) {
+	said, err := i.module.ExportedFunction(name).Call(i.ctx, words...)
+	if err != nil {
+		return 0, fmt.Errorf("the core in %s: %w", name, err)
+	}
+	if len(said) == 0 {
+		return 0, nil
+	}
+	return said[0], nil
+}
+
+// ask asks a function of the core, in JSON (packages/core/src/crossing.rs).
+func (i instance) ask(name string, asked, answer any) error {
+	text, err := json.Marshal(asked)
+	if err != nil {
+		return err
+	}
+	at, err := i.call("alloc", uint64(len(text)))
+	if err != nil {
+		return err
+	}
+	if !i.module.Memory().Write(uint32(at), text) {
+		return errors.New("the core gave no room")
+	}
+	where, err := i.call(name, at, uint64(len(text)))
+	if err != nil {
+		return err
+	}
+	said, ok := i.module.Memory().Read(uint32(where>>32), uint32(where))
+	if !ok {
+		return errors.New("the core named no answer")
+	}
+	// It copies what it keeps. Neither text is given back: the memory goes with the call.
+	if err := json.Unmarshal(said, answer); err != nil {
+		return fmt.Errorf("the core's answer to %s: %w", name, err)
+	}
+	return nil
+}

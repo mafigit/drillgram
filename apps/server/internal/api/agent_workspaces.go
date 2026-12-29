@@ -37,7 +37,7 @@ func (s *server) runTool(c fiber.Ctx, user store.User, name string, args json.Ra
 	case "open_workspace":
 		answer, err = s.openWorkspace(c, user, args)
 	default:
-		err = refusal("Tool " + name + " not found")
+		answer, err = s.runOnLog(c, user, name, args)
 	}
 	var said refusal
 	if errors.As(err, &said) {

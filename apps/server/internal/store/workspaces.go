@@ -295,6 +295,11 @@ type LogEntry struct {
 	FromGit bool
 }
 
+// selectLog reads the log of a workspace ($1) after the entry numbered $2, as LogEntry has it.
+const selectLog = `SELECT l.seq, l.at, coalesce(l.user_id::text, ''), coalesce(nullif(u.name, ''), u.email, ''), l.entry, l.from_git
+	FROM workspace_log l LEFT JOIN users u ON u.id = l.user_id
+	WHERE l.workspace_id = $1 AND l.seq > $2 ORDER BY l.seq`
+
 // Log reads the entries of a workspace's log that come after the one numbered after, in
 // order, and the number of the newest entry.
 func (s *Store) Log(ctx context.Context, workspaceID string, after int64) (head int64, entries []LogEntry, err error) {
@@ -303,9 +308,7 @@ func (s *Store) Log(ctx context.Context, workspaceID string, after int64) (head 
 		if err := tx.QueryRow(ctx, "SELECT head FROM workspaces WHERE id = $1", workspaceID).Scan(&head); err != nil {
 			return notFound(err)
 		}
-		rows, err := tx.Query(ctx, `SELECT l.seq, l.at, coalesce(l.user_id::text, ''), coalesce(nullif(u.name, ''), u.email, ''), l.entry, l.from_git
-			FROM workspace_log l LEFT JOIN users u ON u.id = l.user_id
-			WHERE l.workspace_id = $1 AND l.seq > $2 ORDER BY l.seq`, workspaceID, after)
+		rows, err := tx.Query(ctx, selectLog, workspaceID, after)
 		if err != nil {
 			return err
 		}
@@ -313,6 +316,31 @@ func (s *Store) Log(ctx context.Context, workspaceID string, after int64) (head 
 		return err
 	})
 	return head, entries, err
+}
+
+// ErrTooLarge: a log is larger than who asks for it takes.
+var ErrTooLarge = errors.New("the log is too large")
+
+// LogWithin reads the whole log of a workspace, or gives ErrTooLarge once its entries weigh more than
+// that many bytes: it is not in memory by then.
+func (s *Store) LogWithin(ctx context.Context, workspaceID string, most int64) ([]LogEntry, error) {
+	rows, err := s.pool.Query(ctx, selectLog, workspaceID, 0)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	defer rows.Close()
+	var entries []LogEntry
+	for rows.Next() {
+		entry, err := pgx.RowToStructByPos[LogEntry](rows)
+		if err != nil {
+			return nil, err
+		}
+		if most -= int64(len(entry.Entry)); most < 0 {
+			return nil, ErrTooLarge
+		}
+		entries = append(entries, entry)
+	}
+	return entries, rows.Err()
 }
 
 // Append adds entries to a workspace's log, after the entry numbered after. It gives the new

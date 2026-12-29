@@ -44,6 +44,8 @@ type Config struct {
 	// environment; the tests make them shorter.
 	AgentLife    time.Duration
 	AgentTimeout time.Duration
+	// AgentWork is what a call of an agent without a tab is held to (J201). No setting either.
+	AgentWork AgentWork
 	// PingEvery is how often the server says "ping" to each WebSocket (api/sockets.go). No setting
 	// either; the tests make it shorter.
 	PingEvery time.Duration
@@ -60,6 +62,15 @@ type Config struct {
 }
 
 // Password is sign-in with e-mail and password.
+// AgentWork holds a tool that the server runs to its size and time.
+type AgentWork struct {
+	// LogBytes is how large the log of a workspace may be, Wait how long a call waits for its turn, and
+	// Timeout how long it may take then.
+	LogBytes int64
+	Wait     time.Duration
+	Timeout  time.Duration
+}
+
 type Password struct {
 	Enabled bool
 }
@@ -141,6 +152,7 @@ func Default() Config {
 		LoginTriesPerMinute: 10,
 		AgentLife:           time.Hour,
 		AgentTimeout:        30 * time.Second,
+		AgentWork:           AgentWork{LogBytes: 32 << 20, Wait: 10 * time.Second, Timeout: 20 * time.Second},
 		PingEvery:           25 * time.Second,
 		Password:            Password{Enabled: true},
 		OIDC:                OIDC{Scopes: []string{"openid", "email", "profile"}, Name: "Single sign-on", AutoSignUp: true},

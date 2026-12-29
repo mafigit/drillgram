@@ -4568,7 +4568,7 @@ Pod, Lock Gateway Pod". No console errors.
 
 ## J121 Move a box into another, or out to the top
 
-Test: `apps/web/e2e/j121-move-a-box-into-another.spec.ts`
+Test: `apps/web/e2e/j121-move-a-box-into-another.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/MoveIntoJourney.swift`
 
 1. Open the app, add the person "Rider" and the software system "Ride Platform", connect "Rider"
    to it ("Books rides using"). Open "Ride Platform", add the containers "Ride API" and "Billing",

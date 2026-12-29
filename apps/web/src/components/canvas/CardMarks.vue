@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 import { LightbulbIcon, ScrollTextIcon } from '@lucide/vue'
+import { badgeAbout, badgeSays } from '../../session/decisionMenu'
 import { CANVAS_ACTIONS, CANVAS_AGENT_TOUCHED, CANVAS_DECISIONS, CANVAS_HINTS, hintsLabel } from './types'
 
 // What a card has to say of itself: how many decisions are about its box (J101) and which hints
@@ -35,13 +36,13 @@ const agentTouched = computed(() => touchedCards?.value.has(props.id) === true)
     v-if="decisions > 0"
     type="button"
     class="decision-badge absolute -top-5.5 left-1 z-10 flex h-5 items-center gap-1 rounded-full px-1.5 text-[10px] leading-none font-medium shadow-xs"
-    :aria-label="`${decisions} ${decisions === 1 ? 'decision' : 'decisions'}`"
-    :title="`Decisions about ${name}: why it is so`"
+    :aria-label="badgeSays(decisions)"
+    :title="badgeAbout(name)"
     @click.stop="actions?.showDecisions(id)"
     @dblclick.stop
   >
     <ScrollTextIcon class="size-3" aria-hidden="true" />
-    {{ decisions }} {{ decisions === 1 ? 'decision' : 'decisions' }}
+    {{ badgeSays(decisions) }}
   </button>
 
   <!-- Hints (J87): the card breaks a rule of its notation. A marker, never more: top left, beside

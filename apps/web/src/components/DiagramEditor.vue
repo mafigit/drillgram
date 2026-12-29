@@ -48,7 +48,6 @@ import {
   INTERACTION_DIAGRAM,
   dayOf,
   decisionCounts,
-  decisionsMarkdown,
   isStickyNote,
   isPort,
   ownOf,
@@ -261,6 +260,7 @@ import type { Opened } from '../session/places'
 import { moveMenu } from '../session/boxMenus'
 import { examplesMenu, gatherOffered, gatherSaid } from '../session/bringMenus'
 import { connectionOffer, interactionMenu, notationMenu, stepOffers, sysmlViewMenu } from '../session/menus'
+import { boxOpens, decisionsFile } from '../session/decisionMenu'
 import { agentStoreOf, sceneInputOf, viewAfterTravel } from '../session/session'
 import type { Platform, Session } from '../session/session'
 import type { sessionEditor } from '../session/editor'
@@ -1227,28 +1227,16 @@ provide(
     return profilesOf(ws).flatMap((profile) => profile.stereotypes).map((stereotype) => ({ stereotype, available: available.has(stereotype.id) }))
   }),
 )
-const connectionSaid = (id: string) => {
-  const connection = workspace.value.model.connections.find((c) => c.id === id)
-  return connection ? saysConnection(connection).says : id
-}
 /** A box of a decision was pressed: the view where it stands opens, with it selected. */
 function goToDecisionBox(objectId: string) {
-  const on = viewShowing(objectId)
-  if (on === undefined) {
-    showError(`"${objectName(objectId)}" stands on no view yet: add it to one with "Add existing object".`)
-    return
-  }
-  goToCard(on, objectId)
+  const opens = boxOpens(workspace.value, viewId.value, objectId)
+  if ('view' in opens) goToCard(opens.view, objectId)
+  else showError(opens.nowhere)
 }
 /** Every decision as one Markdown document of ADRs (J101), saved as a file. */
 function exportDecisions() {
-  const ws = workspace.value
-  const kind = (id: string) => ws.model.objects.find((o) => o.id === id)?.kind
-  const text = decisionsMarkdown(ws, {
-    box: (id) => (kind(id) ? `${objectName(id)} (${KIND_LABEL[kind(id)!]})` : objectName(id)),
-    connection: connectionSaid,
-  })
-  save(new Blob([text], { type: 'text/markdown' }), 'decisions.md')
+  const { name, text } = decisionsFile(workspace.value)
+  save(new Blob([text], { type: 'text/markdown' }), name)
 }
 
 /** Open a view with a card selected, brought to the middle; an entry of "Where used" was pressed. */
@@ -4790,10 +4778,9 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         v-model:about="decisionsAboutBox"
         class="side-panel absolute top-3 right-3 z-20 max-h-[calc(100%-7.5rem)] overflow-y-auto max-sm:max-h-[55vh] max-sm:w-[calc(100%-1.5rem)]"
         :workspace="workspace"
+        :view="viewId"
         :locked="frozen"
         :selected="selected"
-        :box-name="objectName"
-        :connection-name="connectionSaid"
         :today="() => dayOf(new Date())"
         @dispatch="dispatch"
         @go="goToDecisionBox"

@@ -10,6 +10,8 @@ import { Home } from './pages/home.ts'
 // account (J134, #86): the members who have a workspace open are in it together, and an old
 // link leads to the start.
 const somebodyElse = (server: boolean, account: Account, newAccount: () => Promise<Account>) => (server ? newAccount() : Promise.resolve(account))
+// Once on GitHub one heard nothing back: what they said to each other is kept where a test fails.
+test.use({ keepsWhatWasSaid: true })
 const BY_ACCOUNT = 'With a server, working together is by account: the tests "With a server" below, and J134.'
 
 type Watched = { connections: RTCDataChannel[]; direct: () => RTCDataChannel[] }

@@ -3,6 +3,7 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { DiagramEditor } from './pages/editor.ts'
 import { gitServer } from './support/gitServer.ts'
 import type { GitServer } from './support/gitServer.ts'
+import { keepWhatWasSaid, noteWhatIsSaid } from './support/said.ts'
 
 /** The admin the server of the tests starts with (e2e/serve). */
 export const ADMIN = { email: 'admin@example.org', password: 'the admin of the tests' }
@@ -100,6 +101,8 @@ export type Options = {
   coreLoads: boolean
   /** Whether the core is made to refuse a change that the model takes (J191), which is a difference anywhere else. */
   coreRefuses: boolean
+  /** Whether a test that fails keeps what its browsers said to each other (J19, support/said.ts). */
+  keepsWhatWasSaid: boolean
 }
 
 type Fixtures = Options & {
@@ -174,9 +177,11 @@ let made = 0
 
 export const test = base.extend<Fixtures>({
   deterministic: [
-    async ({ context, page, tour, keyOpened }, use) => {
+    async ({ context, page, tour, keyOpened, keepsWhatWasSaid }, use, testInfo) => {
+      if (keepsWhatWasSaid) await noteWhatIsSaid(context)
       await makeDeterministic(context, page, tour, keyOpened)
       await use()
+      if (keepsWhatWasSaid) await keepWhatWasSaid(context, 'first', testInfo)
     },
     { auto: true },
   ],
@@ -196,6 +201,7 @@ export const test = base.extend<Fixtures>({
   keyOpened: [true, { option: true }],
   coreLoads: [true, { option: true }],
   coreRefuses: [false, { option: true }],
+  keepsWhatWasSaid: [false, { option: true }],
 
   newAccount: async ({ playwright, baseURL, server }, use, testInfo) => {
     if (!server) {
@@ -227,18 +233,22 @@ export const test = base.extend<Fixtures>({
     { auto: true },
   ],
 
-  browserOf: async ({ browser, server, permissions }, use) => {
+  browserOf: async ({ browser, server, permissions, keepsWhatWasSaid }, use, testInfo) => {
     const opened: BrowserContext[] = []
     await use(async (account) => {
       // With what the project allows its browsers (playwright.config.ts).
       const context = await browser.newContext({ permissions })
       opened.push(context)
+      if (keepsWhatWasSaid) await noteWhatIsSaid(context)
       const page = await context.newPage()
       await makeDeterministic(context, page)
       if (server) await signIn(context.request, account)
       return { page, editor: new DiagramEditor(page), context }
     })
-    for (const context of opened) await context.close()
+    for (const [at, context] of opened.entries()) {
+      if (keepsWhatWasSaid) await keepWhatWasSaid(context, `other-${at + 1}`, testInfo)
+      await context.close()
+    }
   },
 
   gitHost: async ({}, use) => {

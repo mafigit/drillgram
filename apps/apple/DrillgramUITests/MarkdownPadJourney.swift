@@ -14,6 +14,10 @@ import XCTest
   func card(_ name: String) -> XCUIElement { app.descendants(matching: .any)["card: \(name)"] }
   /// A key of the bar or the pad, by its name ("Bold"); Link is in both.
   func key(_ name: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: "pad: \(name)").firstMatch }
+  /// Whether a field of Markdown takes the keys: its bar stands over the keyboard. Not the keyboard
+  /// itself: a simulator has one plugged in, and iOS then may keep the one on the screen folded for
+  /// good (2026-12-29).
+  func takesKeys() -> Bool { key("Blocks").waitForExistence(timeout: Journey.patience) }
   func field(_ title: String) -> XCUIElement {
     app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND elementType IN %@", title, [XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue])).firstMatch
   }
@@ -36,7 +40,8 @@ import XCTest
     let about = field("Description")
     XCTAssertTrue(about.waitForExistence(timeout: Journey.patience))
     about.tap()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Journey.patience), "the keyboard first")
+    XCTAssertTrue(takesKeys(), "the keyboard first")
+    XCTAssertFalse(key("Line up").exists, "no pad yet")
     // "+ lines": the second page in the keyboard's place; its keys select all, and delete it.
     press("Blocks")
     XCTAssertTrue(key("Line up").waitForExistence(timeout: Journey.patience), "the pad's second page")
@@ -56,7 +61,8 @@ import XCTest
     // "Aa" is now the one on: pressed, the keyboard back, to type the words.
     XCTAssertTrue(key("Text styles").isSelected && !key("Blocks").isSelected)
     press("Text styles")
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Journey.patience), "the keyboard again")
+    XCTAssertTrue(key("Heading 1").waitForNonExistence(timeout: Journey.patience), "the keyboard again, the pad gone")
+    XCTAssertTrue(takesKeys(), "the keys still the field's")
     about.typeText("Prices")
     press("Text styles")
     keep("page 1")
@@ -194,7 +200,7 @@ import XCTest
     for _ in 0..<6 where !(about.exists && about.isHittable) { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
     XCTAssertTrue(about.waitForExistence(timeout: Journey.patience))
     about.tap()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Journey.patience), "the keyboard")
+    XCTAssertTrue(takesKeys(), "the keyboard")
   }
 
   func keep(_ name: String) {

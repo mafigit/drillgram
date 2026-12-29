@@ -168,8 +168,8 @@ import XCTest
     // A note is its text alone: one field, "Text", taking the keys with its words to type over.
     let text = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'Text' AND elementType IN %@", [XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue])).firstMatch
     XCTAssertTrue(waitUntil { text.exists && (text.value as? String) == "Sticky note" }, "a note, its text ready to type over")
-    // A field of lines of its own does not say `hasFocus`: the keyboard up says it takes the keys.
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Journey.patience), "the field takes the keys")
+    // A field of lines of its own does not say `hasFocus`: its bar over the keyboard says it takes the keys.
+    XCTAssertTrue(app.descendants(matching: .any)["pad: Text styles"].waitForExistence(timeout: Journey.patience), "the field takes the keys")
     text.typeText("Ask legal")
     app.buttons["Done typing"].tap()
     XCTAssertTrue(card("Ask legal").waitForExistence(timeout: Journey.patience), "the note says its text")

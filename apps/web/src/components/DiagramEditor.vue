@@ -309,6 +309,7 @@ import { touchedBy } from '../lib/agentTouched'
 // Types alone: the agent's tools load when an agent connects.
 import type { AgentEditor } from '../lib/agentEditor'
 import { failureText } from '../lib/api'
+import { focusLate } from '../lib/focus'
 import { orGivenUp } from '../lib/givenUp'
 import { agentSharingAvailable } from '../lib/agentSharing'
 import type { AgentTool } from '../lib/agentProtocol'
@@ -864,9 +865,7 @@ async function cardNodeOnScreen(id: string, turns = 3): Promise<HTMLElement | un
 }
 
 /** Give a card the keyboard focus once it is drawn. */
-async function focusCard(id: string) {
-  ;(await cardNodeOnScreen(id))?.focus({ preventScroll: true })
-}
+const focusCard = (id: string) => focusLate(cardNodeOnScreen(id))
 
 // Opening a box and going back up (WCAG 2.4.3): the keyboard goes on from the box's first part (its
 // frame while it is empty), or from the box it came out of; a screen reader hears where it is.

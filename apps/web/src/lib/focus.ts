@@ -29,3 +29,21 @@ export function focusShown(element: HTMLElement, wanted: () => boolean): void {
     if (wanted() && element.isConnected) element.focus()
   })
 }
+
+/**
+ * Gives what is only drawn later the focus, unless the person at the page went on meanwhile, with the
+ * pointer or a key: it would close the menu or the search they opened, or take what they type.
+ */
+export async function focusLate(coming: Promise<HTMLElement | undefined>): Promise<void> {
+  let wentOn = false
+  const hear = () => (wentOn = true)
+  addEventListener('pointerdown', hear, true)
+  addEventListener('keydown', hear, true)
+  try {
+    const element = await coming
+    if (!wentOn) element?.focus({ preventScroll: true })
+  } finally {
+    removeEventListener('pointerdown', hear, true)
+    removeEventListener('keydown', hear, true)
+  }
+}

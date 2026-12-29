@@ -343,6 +343,8 @@ struct WorkspaceScreen: View {
   struct Note: Equatable { let words: String; let count: Int }
   /// A delete that asks first (J88), or a card left off the view instead (J94).
   @State private var deleting: Deleting?
+  /// The title of Delete, the core's.
+  @State private var deleteTitleSaid: String?
   /// Counts the answers to changes, refused or not: the inspector's fields say the workspace again.
   @State private var answers = 0
   /// The inspector put away on the phone, until another selection.
@@ -561,6 +563,13 @@ struct WorkspaceScreen: View {
       if let panel = try? await session.interactionPanel(), let held = try? await session.interaction(), !Task.isCancelled {
         sequence = SequenceShown(panel: panel, interaction: held)
       }
+    }
+    .task(id: "\(openAsked)|\(String(describing: selected))|\(chosenCards)|delete") {
+      guard let session, editing else { return }
+      let (line, cards) = (selected.flatMap { if case .line(let id) = $0 { id } else { nil } }, chosenCards)
+      let said: String?
+      if let line { said = try? await session.deletionTitle(line: line) } else { said = try? await session.deletionTitle(cards: cards) }
+      if !Task.isCancelled { deleteTitleSaid = said }
     }
     .task(id: "\(openAsked)|hints") {
       let read = shown == nil ? nil : try? await session?.hints()
@@ -2427,62 +2436,76 @@ struct WorkspaceScreen: View {
 
   /// A delete that asks first, as the web's (J88, J94).
   struct Deleting: Identifiable {
-    let id: String
+    let id = UUID()
+    /// The cards it is asked of: deleted, or left off this view.
+    let cards: [String]
     let title: String
     let text: String
-    /// Left off this view rather than deleted: a card from outside the box the view is of.
+    /// Left off this view rather than deleted: cards from outside the box the view is of; `rest`,
+    /// the others selected with them, deleted after.
     let leave: Bool
+    var rest: [String] = []
   }
 
-  /// Delete: the selected line, or the selected box, as the web's editor deletes it: the card
-  /// taken off the view open (`cardsRemoved`), which deletes the box where the view is its place.
-  /// Where it takes the box off another view or steps off a flow, what goes with it is said first
-  /// in the web's words (`deletion_impact`, J88); a card from outside the box the view is of is
-  /// offered to be left off instead (J94).
+  /// Delete: the selected line, or every card selected, as the core says (`deletion`, the web's
+  /// canvas/deletion.ts): at once, after a question that says what goes with them, or cards from
+  /// outside the box the view is of offered to be left off this view, the rest deleted after.
   private func delete() {
     guard editing, let session else { return }
     switch selected {
     case .line(let id):
-      guard workspace?.model.connections.contains(where: { $0.id == id }) == true else {
-        failed = "This line stands for lines inside its cards: delete those on the view they are on."
-        return
-      }
-      change("delete_relationships", ["relationship_ids": [id]], words: true)
-    case .card(let id):
-      let name = names[id] ?? id, open = view
-      ask(failing: { said($0) }, keep: true) {
-        let used = try await session.usages(of: id)
-        if used.views.first(where: { $0.viewId == open })?.as == "around" {
-          deleting = Deleting(id: id, title: "Leave \"\(name)\" off this view?", text: "A card outside the frame is deleted on its own diagram. Here it can be left off: the note \"Left off this view\" beside the key names it, and the view no longer brings it. Undo brings it back.", leave: true)
-          return (session, try await session.shown(), nil)
+      Task {
+        guard case .line(let line)? = try? await session.deletion(line: id) else {
+          failed = "This line stands for lines inside its cards: delete those on the view they are on."
+          return
         }
-        let asked = try await session.deleting([id])
-        if asked.asks, let text = asked.text {
-          deleting = Deleting(id: id, title: asked.title, text: "\(text) Undo brings it back.", leave: false)
-          return (session, try await session.shown(), nil)
-        }
-        return try await removeCard(id, from: open, of: session)
+        change("delete_relationships", ["relationship_ids": [line]], words: true)
       }
+    case .card:
+      delete(chosenCards, left: false)
     case nil: break
+    }
+  }
+
+  /// The cards, by the core's answer; `left`: those to be left off already are.
+  private func delete(_ cards: [String], left: Bool) {
+    guard let session, !cards.isEmpty else { return }
+    let open = view
+    ask(failing: { said($0) }, keep: true) {
+      switch try await session.deletion(cards: cards, left: left) {
+      case .remove(let cards)?:
+        return try await removeCards(cards, from: open, of: session)
+      case .ask(let cards, let title, let text)?:
+        deleting = Deleting(cards: cards, title: title, text: "\(text) Undo brings it back.", leave: false)
+      case .leaveOff(let cards, let rest, let title)?:
+        deleting = Deleting(cards: cards, title: title, text: "A card outside the frame is deleted on its own diagram. Here it can be left off: the note \"Left off this view\" beside the key names it, and the view no longer brings it. Undo brings it back.", leave: true, rest: rest)
+      case .line?, nil:
+        break
+      }
+      return (session, try await session.shown(), nil)
     }
   }
 
   private func confirm(_ asked: Deleting) {
     deleting = nil
     guard let session else { return }
-    if asked.leave { change("leave_off_view", ["box_ids": [asked.id]], words: true) }
-    else {
+    if asked.leave {
+      let rest = asked.rest
+      change("leave_off_view", ["box_ids": asked.cards], words: true) { _ in
+        Task { @MainActor in delete(rest, left: true) }
+      }
+    } else {
       let open = view
-      ask(failing: { said($0) }, keep: true) { try await removeCard(asked.id, from: open, of: session) }
+      ask(failing: { said($0) }, keep: true) { try await removeCards(asked.cards, from: open, of: session) }
     }
   }
 
-  /// The card taken off the view (`cardsRemoved`), said in the history's words; one that stays,
+  /// The cards taken off the view (`cardsRemoved`), said in the history's words; one that stays,
   /// a card from outside the frame, is said on the error card in the web's words.
-  private func removeCard(_ id: String, from open: String, of session: Session) async throws -> (Session, Session.Shown, String?) {
-    let now = try await session.removeCards([id], from: open).shown
+  private func removeCards(_ cards: [String], from open: String, of session: Session) async throws -> (Session, Session.Shown, String?) {
+    let now = try await session.removeCards(cards, from: open).shown
     if now.place.cursor > 0, let sentence = try await session.said(at: now.place.cursor) { say(sentence) }
-    if now.workspace.views.first(where: { $0.id == open })?.positions[id] != nil {
+    if let positions = now.workspace.views.first(where: { $0.id == open })?.positions, cards.contains(where: { positions[$0] != nil }) {
       failed = "Cards outside the frame are deleted on their own diagram, not here."
     }
     return (session, now, nil)
@@ -2596,15 +2619,9 @@ struct WorkspaceScreen: View {
     change("place_box", ["box_id": id], words: true) { _ in revealing = id }
   }
 
-  /// What Delete deletes, as the web's title says it.
-  private var deleteTitle: String {
-    switch selected {
-    case .card(let id): "Delete \"\(names[id] ?? id)\""
-    case .line(let id):
-      if let line = workspace?.model.connections.first(where: { $0.id == id }) { "Delete the line \"\(names[line.from] ?? line.from)\" to \"\(names[line.to] ?? line.to)\"" } else { "Delete" }
-    case nil: "Select a card to delete first, or a line"
-    }
-  }
+  /// What Delete deletes, as the core titles it (`deletionTitle`), asked as the selection changes;
+  /// until then the web's words for nothing selected.
+  private var deleteTitle: String { deleteTitleSaid ?? "Select the cards to delete first, or a line" }
 
   /// The words of a refusal as the core says them, else the error.
   private func said(_ error: Error) -> String {

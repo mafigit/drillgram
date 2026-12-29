@@ -174,6 +174,51 @@ extension Session {
     return try JSONDecoder().decode(Focus.self, from: try look("focus", []))
   }
 
+  /// What Delete does with what is selected (`session_look`'s `deletion`, the web's canvas/deletion.ts):
+  /// the cards at once, after a question that says what goes with them, or some left off this view
+  /// (a card from outside the box the view is of) and the rest deleted after; or the line.
+  public enum Deletion: Equatable, Sendable {
+    case remove([String])
+    case ask(cards: [String], title: String, text: String)
+    case leaveOff(cards: [String], rest: [String], title: String)
+    case line(String)
+  }
+
+  /// Of these cards; `left`: those to be left off are, the rest is asked after. None where nothing
+  /// of them is on the view, or while locked.
+  public func deletion(cards: [String], left: Bool = false) throws -> Deletion? {
+    try Self.deletion(try look("deletion", [("cards", try JSONSerialization.data(withJSONObject: cards)), ("left", Data("\(left)".utf8))]))
+  }
+
+  /// Of a line; none for one that stands for lines inside its cards.
+  public func deletion(line: String) throws -> Deletion? {
+    _ = try look("line", [("line", Core.text(line))])
+    return try Self.deletion(try look("deletion", []))
+  }
+
+  static func deletion(_ answer: Data) throws -> Deletion? {
+    guard let said = try JSONSerialization.jsonObject(with: answer, options: .fragmentsAllowed) as? [String: Any] else { return nil }
+    let cards = said["cards"] as? [String] ?? [], title = said["title"] as? String ?? ""
+    switch said["do"] as? String {
+    case "remove": return .remove(cards)
+    case "ask": return .ask(cards: cards, title: title, text: said["text"] as? String ?? "")
+    case "leaveOff": return .leaveOff(cards: cards, rest: said["rest"] as? [String] ?? [], title: title)
+    case "line": return (said["line"] as? String).map(Deletion.line)
+    default: return nil
+    }
+  }
+
+  /// What Delete deletes, in the title of its button (`deletionTitle`): these cards, else the line.
+  public func deletionTitle(cards: [String]) throws -> String {
+    try select(cards)
+    return try JSONDecoder().decode(String.self, from: try look("deletionTitle", []))
+  }
+
+  public func deletionTitle(line: String) throws -> String {
+    _ = try look("line", [("line", Core.text(line))])
+    return try JSONDecoder().decode(String.self, from: try look("deletionTitle", []))
+  }
+
   /// The cards selected on the open view, as the core's look holds them: a drag moves them.
   func select(_ cards: [String]) throws {
     _ = try look("select", [("cards", try JSONSerialization.data(withJSONObject: cards))])

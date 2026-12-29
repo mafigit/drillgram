@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
+import { accessTokensOpen } from '../composables/useAccessTokens'
 import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 import { useSession } from '../composables/useSession'
 import { api, failureText } from '../lib/api'
-import AccessTokensDialog from './AccessTokensDialog.vue'
 
 // Who is signed in, tokens for agents (J201), a new password, the way out, and for an admin the way to the users. Whom a
 // proxy or a token signed in gets neither a password nor a way out here: those are the proxy's.
@@ -42,8 +42,6 @@ const change = () =>
     }
   })
 
-const tokensOpen = ref(false)
-
 async function leave() {
   try {
     await signOut()
@@ -68,7 +66,7 @@ async function leave() {
         align="end"
         :side-offset="4"
         class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-56 rounded-lg p-1 text-sm shadow-md ring-1"
-        @close-auto-focus="(event: Event) => (changing || tokensOpen) && event.preventDefault()"
+        @close-auto-focus="(event: Event) => (changing || accessTokensOpen) && event.preventDefault()"
       >
         <DropdownMenuLabel class="flex flex-col px-2 py-1.5">
           <span class="font-medium">{{ user.name || user.email }}</span>
@@ -79,7 +77,7 @@ async function leave() {
           <UsersIcon class="size-4" aria-hidden="true" />
           Users
         </DropdownMenuItem>
-        <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="tokensOpen = true">
+        <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="accessTokensOpen = true">
           <BotIcon class="size-4" aria-hidden="true" />
           Access tokens
         </DropdownMenuItem>
@@ -94,8 +92,6 @@ async function leave() {
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
-
-  <AccessTokensDialog v-model:open="tokensOpen" />
 
   <Dialog v-model:open="changing">
     <DialogContent class="sm:max-w-md">

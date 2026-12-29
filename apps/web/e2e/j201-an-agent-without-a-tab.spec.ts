@@ -83,3 +83,29 @@ test('J201 The tokens fit a narrow screen, however long a name is', async ({ edi
   await expect(dialog.getByRole('button', { name: `Revoke ${name}` }).first()).toBeInViewport({ ratio: 1 })
   expect(consoleErrors).toEqual([])
 })
+
+test('J201 A new token stays in sight while the window gets narrow and wide again', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Access tokens' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Access tokens' })
+  await dialog.getByLabel('Name').fill('Laptop')
+  await dialog.getByRole('button', { name: 'Make token' }).click()
+  const token = await dialog.getByLabel('Bearer token').inputValue()
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    // Home folds its sidebar to the button "Menu", or shows it again (under the dialog, so no role is asked for).
+    await expect(page.getByLabel('Menu', { exact: true })).toHaveCount(width < 600 ? 1 : 0)
+    await expect(dialog.getByLabel('Bearer token')).toHaveValue(token)
+  }
+  // Closed, it is gone for good, and the page takes presses again.
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Access tokens' }).click()
+  await expect(dialog.getByRole('listitem')).toHaveCount(1)
+  await expect(dialog.getByLabel('Bearer token')).toHaveCount(0)
+  expect(consoleErrors).toEqual([])
+})

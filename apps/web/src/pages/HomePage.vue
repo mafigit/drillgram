@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { DialogOverlay } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { vFocus } from '@/lib/focus'
+import AccessTokensDialog from '../components/AccessTokensDialog.vue'
 import HomeCourses from '../components/home/HomeCourses.vue'
 import HomeSidebar from '../components/home/HomeSidebar.vue'
 import HomeWelcome from '../components/home/HomeWelcome.vue'
@@ -308,6 +309,8 @@ const selectClass =
     <!-- What a press on a row did: "Copied as …", "Deleted …" with Undo (J165). -->
     <NoticeCard />
     <template v-if="!browserOnly">
+      <!-- Here and not beside the menu that opens it, which goes as the window gets narrow. -->
+      <AccessTokensDialog />
       <SpaceNameDialog v-model:open="namingSpace" :save="makeSpace" />
       <MoveToSpaceDialog v-model:open="movingShown" :workspace="movingNow" />
     </template>

@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { shallowRef, watch } from 'vue'
+import { onBeforeUnmount, shallowRef, watch } from 'vue'
 import { LoaderCircleIcon } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { accessTokensOpen as open } from '../composables/useAccessTokens'
 import { accessTokens } from '../lib/accessTokensArriving'
 import { PartNotLoaded, tryAgain } from '../lib/partArriving'
 
 // "Access tokens" of the account menu (J201): with one, an agent reads the person's workspaces without an open tab. This is
 // its frame, open at the press; what is in it comes later (AccessTokens.vue).
-const open = defineModel<boolean>('open', { required: true })
 
 const inside = shallowRef<Awaited<ReturnType<typeof accessTokens>>>()
 const notCome = shallowRef<PartNotLoaded>()
@@ -24,6 +24,8 @@ async function fill() {
 watch(open, (now) => {
   if (now && !inside.value) void fill()
 })
+// The page is left: the next one does not begin with it.
+onBeforeUnmount(() => (open.value = false))
 </script>
 
 <template>

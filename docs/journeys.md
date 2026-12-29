@@ -6975,9 +6975,9 @@ workspaces. What each tool answers, who may read what and what a call is held to
 2. Leave Drillgram. Connect an MCP client with the URL and the token, and have it open "Payments".
 3. Have it open the copied address, and read the diagram.
 4. Open Drillgram and "Access tokens" again. Revoke "Laptop", and use the token once more.
-5. On a phone's width, make a token with a long name.
+5. On a phone's width, make a token with a long name. On Home, make one, and make the window narrow and wide again.
 
 Expected: 1. The cursor is in the name, and 90 days are filled in. The URL and the masked token are there to copy; the
 list has "Laptop", never used. 2. It is asked back which of the two is meant. 3. It reads "Checkout API", in the view the address
 names. 4. The list says when the token was last used, and the token itself is not shown again. Revoking asks once more; then the
-client is refused. 5. Nothing is wider than the dialog, and "Revoke" is in sight.
+client is refused. 5. Nothing is wider than the dialog, and "Revoke" is in sight. The new token stays in the open dialog.

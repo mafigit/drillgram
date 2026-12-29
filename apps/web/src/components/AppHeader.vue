@@ -20,6 +20,7 @@ import { computed } from 'vue'
 import { LINE_COLOUR_HEX } from '@drillgram/model'
 import { RouterLink, useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
+import AccessTokensDialog from './AccessTokensDialog.vue'
 import AccountMenu from './AccountMenu.vue'
 import AboutSite from './AboutSite.vue'
 import WorkspaceMenu from './WorkspaceMenu.vue'
@@ -201,7 +202,10 @@ const about = ref(false)
     <template v-if="!plain && !bare">
       <!-- Without a server there is no account: where the diagrams are, and who runs the site. -->
       <AboutSite v-if="browserOnly" v-model:open="about" />
-      <AccountMenu v-else />
+      <template v-else>
+        <AccountMenu />
+        <AccessTokensDialog />
+      </template>
     </template>
   </header>
 </template>

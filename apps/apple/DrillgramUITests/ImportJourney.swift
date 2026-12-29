@@ -200,10 +200,14 @@ import XCTest
   /// pasted), on 26.5 the system asked first about a paste from the test runner; and text typed by
   /// those keys turns the keyboard to a hardware one's bar, which the next touch turns back, moving
   /// the sheet under it (2026-12-28).
+  /// The press is at a place of the field well away from the tap (more than 60 points) and once the
+  /// field has the keys: else the two can be taken for a double tap and hold, which brings no menu.
   func paste(_ text: String) {
     UIPasteboard.general.string = text
-    field.tap()
-    field.press(forDuration: 1.2)
+    field.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+    XCTAssertTrue(field.waitForKeys(), "the field has the keys")
+    XCTAssertGreaterThan(field.frame.width * 0.8, 60, "the press far enough from the tap")
+    field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).press(forDuration: 1.2)
     let item = app.menuItems["Paste"]
     XCTAssertTrue(item.waitForExistence(timeout: Journey.patience), "the field's menu")
     item.tap()

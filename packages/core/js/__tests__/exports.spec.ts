@@ -108,12 +108,12 @@ const MANY = ['1', '0..1', '1..*', '*']
 const KINDS = UML_METACLASSES.filter((metaclass) => !['Constraint', 'Port', 'Interaction', 'InteractionUse'].includes(metaclass))
 
 /** What a view in some notations is of, that enough of what each writer writes comes up. */
-const THEMES: { notations: ViewNotation[]; boxes: UmlMetaclass[]; lines: UmlConnectionMetaclass[] }[] = [
+const THEMES: { notations: ViewNotation[]; boxes: UmlMetaclass[]; lines: UmlConnectionMetaclass[]; hubs?: UmlElement[] }[] = [
   { notations: ['umlClass', 'umlPackage'], boxes: ['Class', 'Interface', 'Enumeration', 'Package'], lines: ['Association', 'Association', 'Generalization', 'Realization', 'PackageImport'] },
   { notations: ['umlObject'], boxes: ['InstanceSpecification', 'InstanceSpecification', 'Class'], lines: ['Link'] },
   { notations: ['umlUseCase'], boxes: ['Actor', 'UseCase', 'UseCase'], lines: ['Include', 'Extend', 'Association'] },
-  { notations: ['umlState'], boxes: ['State', 'Pseudostate', 'Pseudostate', 'FinalState'], lines: ['Transition'] },
-  { notations: ['umlActivity', 'umlInteractionOverview'], boxes: ['Action', 'CallBehaviorAction', 'ObjectNode', 'InitialNode', 'ActivityFinalNode', 'DecisionNode', 'DecisionNode', 'MergeNode', 'ForkNode', 'JoinNode', 'InteractionUse'], lines: ['ControlFlow', 'ControlFlow', 'ObjectFlow'] },
+  { notations: ['umlState'], boxes: ['State', 'Pseudostate', 'Pseudostate', 'FinalState'], lines: ['Transition'], hubs: [{ metaclass: 'Pseudostate', kind: 'initial' }, { metaclass: 'Pseudostate', kind: 'choice' }] },
+  { notations: ['umlActivity', 'umlInteractionOverview'], boxes: ['Action', 'CallBehaviorAction', 'ObjectNode', 'InitialNode', 'ActivityFinalNode', 'DecisionNode', 'DecisionNode', 'MergeNode', 'ForkNode', 'JoinNode', 'InteractionUse'], lines: ['ControlFlow', 'ControlFlow', 'ObjectFlow'], hubs: [{ metaclass: 'DecisionNode' }, { metaclass: 'ForkNode' }] },
   { notations: ['umlComponent', 'umlCompositeStructure'], boxes: ['Component', 'Component', 'Interface', 'Property'], lines: ['Connector', 'Connector', 'Dependency'] },
   { notations: ['umlDeployment'], boxes: ['Node', 'ExecutionEnvironment', 'Artifact', 'Component'], lines: ['Manifestation', 'Deployment', 'CommunicationPath'] },
 ]
@@ -155,8 +155,22 @@ function drawn(ws: Workspace, random: Random): Workspace {
     }
     return Object.assign({ metaclass }, ...CONNECTION_PARTS[metaclass].map((part) => (random() < 0.5 ? given[part]() : {}))) as UmlConnection
   }
+  const isPlain = (o: ModelObject) => o.shape !== 'stickyNote' && !o.sysml && o.uml?.metaclass !== 'Port'
+  /** On some views a box that lines run from to three others: a start, a choice, a decision or a fork that branches. */
+  const plain = new Set(ws.model.objects.filter(isPlain).map((o) => o.id))
+  const hubs = new Map<string, UmlElement>()
+  const fans = new Map<string, Connection[]>()
+  for (const view of ws.views) {
+    const cards = Object.keys(view.positions).filter((id) => plain.has(id) && !view.attached?.[id] && !hubs.has(id))
+    if (!theme.hubs || view.flow || view.interaction || cards.length < 4 || random() < 0.5) continue
+    const [from] = cards.splice(Math.floor(random() * cards.length), 1) as [string]
+    hubs.set(from, one(random, theme.hubs))
+    fans.set(view.id, cards.slice(0, 3).map((to, i): Connection => ({ id: `${view.id}Fan${i}`, from, to, uml: { metaclass: theme.lines[0] as 'ControlFlow', ...some({ guard: `way ${i}` }) } })))
+  }
   const object = (o: ModelObject): ModelObject => {
-    if (o.shape === 'stickyNote' || o.sysml || o.uml?.metaclass === 'Port') return o
+    if (!isPlain(o)) return o
+    const hub = hubs.get(o.id)
+    if (hub) return { ...o, uml: hub }
     const shape = one(random, random() < 0.3 ? (['table'] as const) : BOX_SHAPES.filter((each) => each !== 'stickyNote'))
     return {
       ...o,
@@ -185,7 +199,7 @@ function drawn(ws: Workspace, random: Random): Workspace {
   /** Lines that run back beside others, some of them assemblies, which then close a ring. */
   const back = ws.model.connections.filter((c) => !c.sysml && c.from !== c.to && random() < 0.2).map((c): Connection => ({ id: `${c.id}Back`, from: c.to, to: c.from }))
   const ids = new Set(back.map((c) => c.id))
-  const shown = (view: View): View => ({ ...view, connections: view.connections.flatMap((id) => (ids.has(`${id}Back`) ? [id, `${id}Back`] : [id])) })
+  const shown = (view: View): View => ({ ...view, connections: [...view.connections.flatMap((id) => (ids.has(`${id}Back`) ? [id, `${id}Back`] : [id])), ...(fans.get(view.id) ?? []).map((c) => c.id)] })
   /** A constraint on a line, a note beside it (#42), and the notation of what the workspace is of. */
   const rules: ModelObject[] = []
   const ruled = (view: View): View => {
@@ -197,7 +211,7 @@ function drawn(ws: Workspace, random: Random): Workspace {
     return { ...view, ...notation, positions: { ...view.positions, [id]: { x: 20, y: -400 } } }
   }
   const views = ws.views.map(framed).map(shown).map(ruled)
-  return { ...ws, model: { ...ws.model, objects: [...ws.model.objects.map(object), ...rules], connections: [...ws.model.connections.map(connection), ...back] }, views }
+  return { ...ws, model: { ...ws.model, objects: [...ws.model.objects.map(object), ...rules], connections: [...ws.model.connections.map(connection), ...back, ...[...fans.values()].flat()] }, views }
 }
 
 /** Without what no box of its kind has: a diagram that says it is refused, and nothing written. */
@@ -355,11 +369,44 @@ describe('a view as a text of another tool (J5, J15, J89, J91, J105, J106, J107,
       ['outlines', /^# UML interaction \{/m],
       ['sysml', /^ *# SysML /m],
     ],
+    plantuml: [
+      ['classes', /^hide circle$/m],
+      ['packages', /^ *package /m],
+      ['objects', /^object /m],
+      ['compartments', /^  --$/m],
+      ['linkNotes', /^note on link : /m],
+      ['notes', /^note bottom of /m],
+      ['ends', /^\w+ ".*" \S*(--|\.\.)/m],
+      ['useCases', /^usecase /m],
+      ['subjects', /^rectangle .* \{$/m],
+      ['components', /^ *component /m],
+      ['ports', /^ *port /m],
+      ['lollipops', /^\(\) /m],
+      ['sockets', / --\( /m],
+      ['assemblies', / -0\)- /m],
+      ['nodes', /^ *node /m],
+      ['sequences', /^participant /m],
+      ['activations', /^ *activate /m],
+      ['refs', /^ *ref over /m],
+      ['timing', /^(robust|concise) /m],
+      ['composites', /^ *state .* \{$/m],
+      ['starts', /\[\*\] -->/m],
+      ['steps', /^ *:.*;/m],
+      ['lanes', /^\|/m],
+      ['decisions', /^ *if \(/m],
+      ['switches', /^ *switch \(/m],
+      ['forks', /^ *fork$/m],
+      ['loops', /^ *' then on to /m],
+      ['unwritten', /^' not written: /m],
+      ['interactions', /^ *:(ref|sd) /m],
+      ['title', /^title /m],
+    ],
   }
   /** Half of what ran on 2026-12-29. */
   const FLOORS: Record<string, Record<string, number>> = {
     mermaid: { views: 3050, refused: 690, context: 1160, container: 133, component: 554, deployment: 63, classes: 80, states: 120, activity: 93, communication: 42, sequence: 349 },
     d2: { views: 3050, refused: 588, cards: 2100, flows: 251, interactions: 110, boundaries: 902, frames: 303, classes: 587, tables: 32, notes: 17, relationships: 222, assemblies: 60, turned: 18, lollipops: 96, outlines: 6, sysml: 227 },
+    plantuml: { views: 3050, refused: 1400, classes: 426, packages: 56, objects: 55, compartments: 29, linkNotes: 10, notes: 246, ends: 41, useCases: 35, subjects: 73, components: 143, ports: 39, lollipops: 61, sockets: 54, assemblies: 38, nodes: 93, sequences: 59, activations: 29, refs: 1, timing: 9, composites: 52, starts: 3, steps: 188, lanes: 41, decisions: 15, switches: 1, forks: 37, loops: 31, unwritten: 8, interactions: 6, title: 1640 },
   }
 
   it.each(Object.keys(DIALECTS) as TextFormat[])('is what the web writes in %s, to the letter, of the corpus’s views', (format) => {
@@ -369,7 +416,7 @@ describe('a view as a text of another tool (J5, J15, J89, J91, J105, J106, J107,
       let base = random() < 0.5 ? told(ws, random) : ws
       if (random() < 0.5) base = drawn(base, random)
       if (random() < 0.9) base = fitting(base)
-      for (const view of base.views) if (view.notation === undefined && random() < 0.5) base = applyEvent(base, { type: 'viewNotationSet', view: view.id, notation: one(random, VIEW_NOTATIONS) })
+      for (const view of base.views) if (view.notation === undefined && random() < (format === 'plantuml' ? 0.9 : 0.5)) base = applyEvent(base, { type: 'viewNotationSet', view: view.id, notation: one(random, VIEW_NOTATIONS) })
       const handle = core.sessions.open({ base })
       if (typeof handle !== 'number') continue
       try {

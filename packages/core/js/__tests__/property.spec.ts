@@ -1853,7 +1853,7 @@ function importsOf(ws: Workspace, only?: { onto: string; of: 'texts' | 'deployme
     .map(strip)
   const made = fc
     .record({
-      level: fc.constantFrom('container', 'component', 'context'),
+      level: fc.constantFrom('container', 'component', 'context', 'deployment'),
       elements: fc.oneof(
         { arbitrary: fc.uniqueArray(plainer, { selector: (e) => (e as { id: unknown }).id, maxLength: 5 }), weight: 8 },
         { arbitrary: fc.array(element, { maxLength: 4 }), weight: 1 },
@@ -2068,8 +2068,22 @@ function importsOf(ws: Workspace, only?: { onto: string; of: 'texts' | 'deployme
         fc.tuple(fc.nat({ max: 8 }), fc.nat({ max: 8 }), maybe(fc.constantFrom('Uses', 'Reads')), maybe(fc.constantFrom('HTTPS', 'SQL')), fc.constantFrom<object>({}, {}, { colour: 'red' }, { line: 'dashed' }), fc.boolean()),
         { maxLength: 5 },
       ),
+      // What a deployment diagram has like any other (J91, J187): a boundary, a frame, UML of its
+      // boxes, its lines and the view, notes and ports on a box; one diagram in two has none.
+      like: fc.option(
+        fc.record({
+          boundary: fc.option(fc.tuple(fc.constantFrom('softwareSystem', 'container'), fc.nat({ max: 511 }), fc.constantFrom('Cloud', ...containers.map((o) => o.name))), { nil: undefined }),
+          framed: fc.option(fc.nat({ max: 511 }), { nil: undefined }),
+          notation: maybe(fc.constantFrom('umlDeployment', 'c4')),
+          uml: fc.array(fc.constantFrom<object | undefined>(undefined, { metaclass: 'Artifact' }, { metaclass: 'Node', stereotypes: ['Ubuntu'] }, { metaclass: 'Component' }), { minLength: 9, maxLength: 9 }),
+          joined: fc.array(fc.constantFrom<object | undefined>(undefined, { metaclass: 'CommunicationPath', source: { multiplicity: '1' } }, { metaclass: 'Deployment' }), { minLength: 10, maxLength: 10 }),
+          stuck: fc.array(fc.record({ on: fc.nat({ max: 8 }), port: fc.boolean(), at: fc.nat({ max: 8 }) }), { maxLength: 3 }),
+          toBoundary: fc.nat({ max: 8 }),
+        }),
+        { nil: undefined, freq: 2 },
+      ),
     })
-    .map(({ nodes, boxes, lines }) => {
+    .map(({ nodes, boxes, lines, like }) => {
       const nodeId = (i: number) => `n${i}`
       const elements: Record<string, unknown>[] = [
         ...nodes.map((node, i) => ({ id: nodeId(i), kind: 'deploymentNode', name: node.name, ...(node.inside < i && { inside: nodeId(node.inside) }), ...(node.instances && { instances: node.instances }), ...(node.external && { external: true }) })),
@@ -2090,7 +2104,28 @@ function importsOf(ws: Workspace, only?: { onto: string; of: 'texts' | 'deployme
           const one = { from: all[a], to: all[b], ...(label && { label }), ...(technology && { technology }), ...look }
           return twice ? [one, { ...one, technology: 'gRPC' }] : [one]
         })
-      return { level: 'deployment', elements, relationships }
+      if (!like) return { level: 'deployment', elements, relationships }
+      const outer = elements.filter((e) => !('inside' in e)).map((e) => e.id as string)
+      const pick = (mask: number) => outer.filter((_, i) => (mask >> i) % 2 === 1)
+      const boundary = like.boundary && { id: 'B', kind: like.boundary[0], name: like.boundary[2], members: pick(like.boundary[1]) }
+      const typed: Record<string, unknown>[] = elements.map((e, i) => ({ ...e, ...(like.uml[i] && e.kind !== 'person' && { uml: like.uml[i] }) }))
+      // Each note or port among the boxes, in the box what it is stuck on stands in.
+      for (const [i, one] of like.stuck.entries()) {
+        const on = elements[one.on % elements.length]!
+        const more = { ...(on.inside !== undefined && { inside: on.inside }), attachedTo: on.id }
+        typed.splice(one.at % (typed.length + 1), 0, { id: `s${i}`, kind: 'box', name: one.port ? 'http' : 'Nightly', ...more, ...(one.port ? { uml: { metaclass: 'Port' } } : { shape: 'stickyNote' }) })
+      }
+      return {
+        level: 'deployment',
+        elements: typed,
+        relationships: [
+          ...relationships.map((one, i) => ({ ...one, ...(like.joined[i] && { uml: like.joined[i] }) })),
+          ...(boundary ? [{ from: all[like.toBoundary % all.length], to: 'B' }] : []),
+        ],
+        ...(boundary && { boundary }),
+        ...(like.framed !== undefined && { frames: [{ id: 'g1', name: 'Zone', members: pick(like.framed) }] }),
+        ...(like.notation && { notation: like.notation }),
+      }
     })
   // An interaction read from a file (#42, #43): lifelines the boxes of their names, messages, fragments
   // and a ref naming an interaction it brings along, what a timing diagram says; one fault in four.
@@ -2743,7 +2778,7 @@ describe('the core against the reference, on random logs', () => {
     // Instances of the start's containers and systems deployed once more, so lines between them
     // come onto the views that hold both ends, flows and boxes opened among them.
     const on = plainStarts.filter((ws) => ws.model.objects.some((o) => o.kind === 'container' || o.kind === 'softwareSystem')).slice(0, 40)
-    const count = { changed: 0, same: 0, unported: 0, elsewhere: 0, instances: 0 }
+    const count = { changed: 0, same: 0, unported: 0, elsewhere: 0, instances: 0, bounded: 0, uml: 0, attached: 0 }
     for (const start of on) {
       // A flow takes no deployment: one of those is enough.
       const views = [...start.views.filter((v) => !v.flow), ...start.views.filter((v) => v.flow).slice(0, 1)].slice(0, 6)
@@ -2766,18 +2801,26 @@ describe('the core against the reference, on random logs', () => {
           if ('workspace' in answer && canonical(answer.workspace) !== canonical(after)) expect.fail(`${firstDifference(after, answer.workspace)} :: ${JSON.stringify(event).slice(0, 400)}`)
           count[after === start ? 'same' : 'changed']++
           if (after === start) continue
+          const { boundary, elements: read } = (event as { diagram: { boundary?: object; elements: { uml?: object; attachedTo?: string }[] } }).diagram
+          if (boundary) count.bounded++
+          if (read.some((e) => e.uml !== undefined)) count.uml++
+          if (read.some((e) => e.attachedTo !== undefined)) count.attached++
           if (after.views.some((v) => v.id !== view.id && v.connections.length > (start.views.find((s) => s.id === v.id)?.connections.length ?? 0))) count.elsewhere++
           if (after.model.objects.length - start.model.objects.length < (event as { diagram: { elements: unknown[] } }).diagram.elements.length) count.instances++
         }
       }
     }
-    // 1292 change the start, 344 of them with instances of its boxes, 26 with lines on other views
-    // than the one imported onto; 367 are refused, all onto a flow; 231 have places with more than
-    // where or not well formed, which the core does not take (2026-12-23; the corpus is recorded
-    // on one seed, so the same everywhere: corpus/record.setup.ts).
+    // 1291 change the start, 233 of them with instances of its boxes, 119 with lines on other views
+    // than the one imported onto, 532 with a boundary, 625 with UML and 461 with notes or ports;
+    // 384 are refused, most onto a flow; 215 have places with more than where or not well formed,
+    // which the core does not take (2026-12-29; the corpus is recorded on one seed, so the same
+    // everywhere: corpus/record.setup.ts).
     expect(count.changed).toBeGreaterThan(400)
     expect(count.instances).toBeGreaterThan(100)
     expect(count.elsewhere).toBeGreaterThan(4)
+    expect(count.bounded).toBeGreaterThan(100)
+    expect(count.uml).toBeGreaterThan(200)
+    expect(count.attached).toBeGreaterThan(100)
     expect(count.same).toBeGreaterThan(200)
     expect(count.unported).toBeLessThan(450)
   }, 600_000)

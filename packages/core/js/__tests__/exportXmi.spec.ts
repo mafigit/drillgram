@@ -331,9 +331,7 @@ function* imported(): Generator<{ name: string; ws: Workspace }> {
     } catch {
       continue // Refused in words: no diagram.
     }
-    const brought = onto(text, read.diagram)
-    // The model leaves a deployment's boundary out and its lines without an end (`importDeployment`): the core opens none such.
-    if (brought.ws.model.connections.every((c) => c.from !== undefined && c.to !== undefined)) yield brought
+    yield onto(text, read.diagram)
   }
 }
 

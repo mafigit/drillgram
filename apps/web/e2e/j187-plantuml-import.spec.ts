@@ -90,6 +90,44 @@ test('J187 A port on a component in a package stands on that component', async (
   expect(consoleErrors).toEqual([])
 })
 
+/** A deployment diagram: a node, an artifact and a component with a port in a node, a deployment, a communication path, a note. */
+const PLATFORM = [
+  '@startuml',
+  'node "App server" as app {',
+  '  node JVM as jvm',
+  '  artifact "shop.war" as war',
+  '  component Orders {',
+  '    port api',
+  '  }',
+  '}',
+  'node "DB server" as db',
+  'war ..> jvm : <<deploy>>',
+  'app "1" -- "*" db : JDBC',
+  'note right of db : Nightly',
+  '@enduml',
+].join('\n')
+
+test('J187 A PlantUML deployment diagram is one of UML: its nodes, its artifact, its lines and its notation', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  await editor.openImport('PlantUML')
+  await page.keyboard.insertText(PLATFORM)
+  await page.getByRole('button', { name: 'Import diagram' }).click()
+  await editor.closeImportReport('PlantUML')
+  await expect(editor.notation).toHaveAccessibleName('Notation: UML deployment diagram')
+  await editor.expectShape(editor.element('App server'), 'cube')
+  await expect(editor.umlRelationship('CommunicationPath')).toHaveAccessibleName(/JDBC/)
+  await expect(page.getByRole('group', { name: 'Nightly' })).toBeVisible()
+
+  await editor.drillDown('App server')
+  await expect(editor.element('shop.war').getByTestId('uml-keywords')).toHaveText('«artifact»')
+  await expect(editor.umlRelationship('Deployment')).toHaveAccessibleName(/«deploy»/)
+  // The port is on its component, not a card of its own beside it.
+  const [port, orders] = [(await editor.element('api').boundingBox())!, (await editor.element('Orders').boundingBox())!]
+  const middle = { x: port.x + port.width / 2, y: port.y + port.height / 2 }
+  expect(middle.x > orders.x - 3 && middle.x < orders.x + orders.width + 3 && middle.y > orders.y - 3 && middle.y < orders.y + orders.height + 3).toBe(true)
+  expect(consoleErrors).toEqual([])
+})
+
 test('J187 A PlantUML sequence diagram is a sequence diagram of its own; C4-PlantUML is refused in words; PlantUML pasted as Mermaid is read as PlantUML', async ({ editor, page, consoleErrors }) => {
   await editor.open()
   const field = await editor.openImport('PlantUML')

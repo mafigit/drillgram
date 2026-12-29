@@ -3100,8 +3100,9 @@ connection left to a frame, and nothing said wrong. An agent loads any of them b
 
 ## J91 One deployment diagram per environment
 
-Test: `apps/web/e2e/j91-deployment-environments.spec.ts`, in four tests: "Development" drawn by hand (steps 1, 2 and
-4) and "Live" beside it (steps 3 and 4), each kept over a reload; one instance deleted (step 5); export and import (step 6).
+Test: `apps/web/e2e/j91-deployment-environments.spec.ts`, in five tests: "Development" drawn by hand (steps 1, 2 and
+4) and "Live" beside it (steps 3 and 4), each kept over a reload; one instance deleted (step 5); export and import (step 6);
+a boundary imported (step 7).
 But for the first, each starts from a workspace's file that holds what the steps before it draw.
 
 1. Open the app, add the software system "Ride Platform" and the external software
@@ -3123,6 +3124,10 @@ But for the first, each starts from a workspace's file that holds what the steps
    Laptop"; undo. Reload.
 6. On "Live" export Mermaid and D2. Add the view "Read back", without cards, and import the
    Mermaid there; open "Amazon Web Services", then "Fargate".
+7. On the Overview with "Development" add the view "From a file", without cards, and import as XMI
+   a deployment diagram with a boundary: the software system "Cloud" around the node "Fargate",
+   which runs "Backend", and outside it the node "Gateway", which forwards to "Cloud". Reload; open
+   "Cloud", then "Fargate".
 
 Expected: C4 draws one deployment diagram per environment, and the same containers are deployed
 in each: a container placed on the diagram inside a node is an instance of it, in as many nodes
@@ -3139,7 +3144,9 @@ technology, nested as they are, the instances inside them as `Container` and `Sy
 relationships between the instances of that environment (none of "registry-dev"). D2 writes
 the cards of the view, as before. Imported onto "Read back", the Mermaid gives new nodes with the
 same names, and in "Fargate" the same "Backend", deployed there once more: "Where used" lists
-three nodes.
+three nodes. A boundary comes in as in every other diagram: "Cloud" is a box beside "Gateway", with
+the line "Forwards to" between them and "Fargate" inside it, and all is there after the reload;
+"Backend" is deployed in "Fargate" as well as in "Developer Laptop".
 
 ## J92 The key explains every colour, shape, icon and line
 
@@ -6489,6 +6496,10 @@ Test: `apps/web/e2e/j187-plantuml-import.spec.ts`
    "Close". Reload the page.
 6. In a new workspace import a package "Shop" with the components "Orders", which has the port
    "api", and "Stock". Open "Shop".
+7. In a new workspace import a deployment diagram: the node "App server" with the node "JVM",
+   the artifact "shop.war", deployed on that (`..>` `<<deploy>>`), and the component "Orders" with the port "api";
+   the node "DB server", joined to "App server" ("JDBC", "1" to "*"); a note "Nightly" on it. Open
+   "App server".
 
 Expected: PlantUML of any tool is read, each of its UML diagrams in the notation of its kind,
 which PlantUML tells by what the text says (class and object, use case, component and deployment,
@@ -6505,7 +6516,9 @@ PlantUML pasted under another format is read as PlantUML. A box or a port the te
 something that stands in or on it stays where it stood first: "Door" comes in at once with "Shop"
 inside, the report says "Left out: 1 port on a box it holds, kept where it stood first.", and
 "Door" is there after the reload. A port stands on its component wherever that is: "api" on the
-border of "Orders" inside "Shop", not on the package. What has no place in Drillgram
+border of "Orders" inside "Shop", not on the package. A deployment diagram is in UML's notation:
+its nodes 3D boxes, "JDBC" a communication path, "shop.war" «artifact» with its line «deploy»,
+"api" on the border of "Orders" inside "App server". What has no place in Drillgram
 (skinparams, styles of outlines and text, hidden links, ends Drillgram does not draw, ...) is
 counted in the report, never dropped without a word. An agent's `import_diagram`, format
 `plantuml`, answers with the same words (J7).

@@ -222,3 +222,47 @@ test('J91 An environment is exported as a deployment diagram, and its Mermaid re
   await expectDeployedIn(editor, 'Backend', ['Developer Laptop', 'Fargate', 'Fargate'])
   expect(consoleErrors).toEqual([])
 })
+
+/** What Drillgram's XMI keeps on an element of its own. */
+const kept = (attributes: string) => `<xmi:Extension extender="Drillgram" extenderID="https://github.com/mafigit/drillgram"><drillgram ${attributes}/></xmi:Extension>`
+
+/** A deployment diagram with a boundary, as Drillgram's XMI writes one (its profile left out): "Cloud" around "Fargate", which runs "Backend", and "Gateway" outside it that forwards to it. */
+const CLOUD = `<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmlns:uml="http://www.omg.org/spec/UML/20161101" xmlns:C4="https://github.com/mafigit/drillgram/xmi/C4">
+  <uml:Model xmi:id="drillgram-model">
+    ${kept('version="1" level="deployment" elements="Fargate Backend Gateway" relationships="Gateway.to.Cloud"')}
+    <packagedElement xmi:type="uml:Class" xmi:id="Fargate" name="Fargate">${kept('uml="none"')}</packagedElement>
+    <packagedElement xmi:type="uml:Class" xmi:id="Backend" name="Backend">${kept('uml="none" inside="Fargate"')}</packagedElement>
+    <packagedElement xmi:type="uml:Class" xmi:id="Gateway" name="Gateway">${kept('uml="none"')}</packagedElement>
+    <packagedElement xmi:type="uml:Class" xmi:id="Cloud" name="Cloud">${kept('role="boundary" members="Fargate" uml="none"')}</packagedElement>
+    <packagedElement xmi:type="uml:Usage" xmi:id="Gateway.to.Cloud" name="Forwards to" client="Gateway" supplier="Cloud">${kept('uml="none"')}</packagedElement>
+  </uml:Model>
+  <C4:DeploymentNode xmi:id="Fargate.C4" base_Element="Fargate" technology="AWS Fargate"/>
+  <C4:Container xmi:id="Backend.C4" base_Element="Backend" technology="Java"/>
+  <C4:DeploymentNode xmi:id="Gateway.C4" base_Element="Gateway"/>
+  <C4:SoftwareSystem xmi:id="Cloud.C4" base_Element="Cloud"/>
+</xmi:XMI>`
+
+test('J91 The boundary of a deployment diagram comes in as a box with its nodes inside, and the line to it', async ({ editor, page, consoleErrors }) => {
+  await openPlatform(editor, { live: false })
+  await editor.addView('From a file', { empty: true })
+  await (await editor.importXmi(CLOUD)).getByRole('button', { name: 'Close' }).click()
+  const expectCloud = async () => {
+    await expect(editor.element('Cloud')).toBeVisible()
+    await expect(editor.element('Gateway')).toBeVisible()
+    await expect(editor.element('Fargate')).toHaveCount(0)
+    await expect(editor.relationships).toHaveAccessibleName('Gateway to Cloud: Forwards to')
+  }
+  await expectCloud()
+
+  // Kept, no end of a line missing: the page opens with it.
+  await page.reload()
+  await expectCloud()
+  await editor.drillDown('Cloud')
+  await expect(editor.element('Fargate')).toBeVisible()
+  await editor.drillDown('Fargate')
+  await expect(editor.element('Backend')).toBeVisible()
+  await editor.whereUsed('Backend')
+  await expectDeployedIn(editor, 'Backend', ['Developer Laptop', 'Fargate'])
+  expect(consoleErrors).toEqual([])
+})

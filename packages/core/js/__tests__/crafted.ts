@@ -827,6 +827,64 @@ export const CRAFTED: Crafted[] = [
     } as WorkspaceEvent,
   },
   {
+    why: 'a deployment diagram with a boundary: a box with its members inside, and the lines to it (J91)',
+    workspace: played(),
+    event: imported('landscape', [el('n', 'deploymentNode', 'Cluster'), el('api', 'container', 'API', { inside: 'n' }), el('e', 'deploymentNode', 'Edge')], [{ from: 'e', to: 'B', label: 'enters' }, { from: 'api', to: 'B' }], {
+      level: 'deployment',
+      boundary: { id: 'B', kind: 'softwareSystem', name: 'Cloud', members: ['n'] },
+    }),
+  },
+  {
+    why: 'a deployment diagram whose boundary is the box the open view is inside: that box, what stands outside it beside it (J91)',
+    workspace: played(added('landscape', 'softwareSystem', 'Cloud'), added('inside-Cloud', 'container', 'API')),
+    event: imported('inside-Cloud', [el('n', 'deploymentNode', 'Cluster'), el('api', 'container', 'API', { inside: 'n' }), el('e', 'deploymentNode', 'Edge')], [{ from: 'e', to: 'B' }, { from: 'B', to: 'B', label: 'itself' }, { from: 'api', to: 'e' }], {
+      level: 'deployment',
+      boundary: { id: 'B', kind: 'softwareSystem', name: 'Shop', members: ['n'] },
+    }),
+  },
+  {
+    why: 'a box deployed in two nodes of a file, with a part in each: each part once (J91)',
+    workspace: played(added('landscape', 'container', 'API')),
+    event: {
+      ...imported(
+        'landscape',
+        [el('n', 'deploymentNode', 'N'), el('m', 'deploymentNode', 'M'), el('a', 'container', 'API', { inside: 'n' }), el('b', 'container', 'API', { inside: 'm' }), el('c', 'component', 'C', { inside: 'a' }), el('d', 'component', 'D', { inside: 'b' })],
+        [{ from: 'c', to: 'd' }],
+        { level: 'deployment' },
+      ),
+      inside: { c: { x: 440, y: 40 } },
+    } as WorkspaceEvent,
+  },
+  {
+    why: 'a UML deployment diagram: its boxes, its lines and the view are UML, a port on its border, notes on a box and on an instance (J187)',
+    workspace: played(added('landscape', 'container', 'API')),
+    event: imported(
+      'landscape',
+      [
+        el('n', 'deploymentNode', 'Server', { shape: 'cube', instances: '3', uml: { metaclass: 'Node', stereotypes: ['Ubuntu'] } }),
+        el('war', 'box', 'shop.war', { inside: 'n', uml: { metaclass: 'Artifact' } }),
+        el('on', 'box', 'Runs twice', { inside: 'n', shape: 'stickyNote', attachedTo: 'api' }),
+        el('api', 'container', 'API', { inside: 'n' }),
+        el('orders', 'component', 'Orders', { inside: 'n', uml: { metaclass: 'Component' } }),
+        el('p', 'box', 'http', { inside: 'n', attachedTo: 'orders', uml: { metaclass: 'Port' } }),
+        el('q', 'box', 'jdbc', { attachedTo: 'orders', uml: { metaclass: 'Port' } }),
+        el('t', 'container', 'Rows', { inside: 'n', shape: 'table', columns: [{ name: 'id', type: 'int' }], icons: ['postgresql'] }),
+        el('db', 'deploymentNode', 'DB', { uml: { metaclass: 'Node' } }),
+        el('nightly', 'box', 'Nightly', { shape: 'stickyNote', attachedTo: 'db', fill: 'yellow' }),
+      ],
+      [
+        { from: 'war', to: 'n', uml: { metaclass: 'Deployment' } },
+        { from: 'n', to: 'db', label: 'JDBC', uml: { metaclass: 'CommunicationPath', source: { multiplicity: '1' }, target: { multiplicity: ' * ' } } },
+        { from: 'n', to: 'db', label: 'JDBC', uml: { metaclass: 'Dependency' } },
+        { from: 'n', to: 'db', label: 'JDBC', uml: { metaclass: 'CommunicationPath', target: { multiplicity: '*' }, source: { multiplicity: '1' } } },
+        { from: 'n', to: 'db', label: 'JDBC' },
+        { from: 'db', to: 'db', label: 'vacuums' },
+        { from: 'q', to: 'api' },
+      ],
+      { level: 'deployment', notation: 'umlDeployment', frames: [{ id: 'g1', name: 'Zone', members: ['n', 'db'], style: 'awsRegion' }] },
+    ),
+  },
+  {
     why: 'frames in frames of the file keep its ids g1 and g2, made innermost first, with their styles',
     workspace: played(),
     event: imported('landscape', [el('a', 'box', 'A'), el('b', 'box', 'B'), el('c', 'box', 'C')], [], {

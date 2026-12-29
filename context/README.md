@@ -1510,6 +1510,10 @@ Project started 2026-11-03.
   there: users, the same diagrams on a second device by themselves (a workspace goes there as
   a file, J64, or is kept on GitHub or GitLab, below). `mise run cloudflare` puts the build on
   Cloudflare (Workers static assets, the free plan; `operations.md`, "Without a server").
+- An agent without an open tab, on a server (J201; the owner's call, December 2026): a person makes an access token under "Account",
+  with an end, and gives it to an MCP client. The agent finds a workspace by its name or a pasted link and reads its diagrams with
+  that person's rights, whoever has it open. It changes nothing yet, and people an MCP portal names without such a token still need a tab
+  ([server](../docs/agents/server.md), "An agent without a tab"). The Cloudflare build keeps the tab.
 - Kept on GitHub or GitLab without a server (J200; the owner's call, 2026-12-28: straight from the browser, no relay): a
   workspace and one file of a repository are kept the same through the hosts' REST APIs, with a token that stays in the
   browser. Changes go out half a minute after the last one, what others commit comes in every five minutes and shows in

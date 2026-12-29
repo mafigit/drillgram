@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { KeyRoundIcon, LoaderCircleIcon, LogOutIcon, UserIcon, UsersIcon } from '@lucide/vue'
+import { BotIcon, KeyRoundIcon, LoaderCircleIcon, LogOutIcon, UserIcon, UsersIcon } from '@lucide/vue'
 import { DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuRoot, DropdownMenuSeparator, DropdownMenuTrigger } from 'reka-ui'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -11,8 +11,9 @@ import { useBusy } from '../composables/useBusy'
 import { showError } from '../composables/useErrors'
 import { useSession } from '../composables/useSession'
 import { api, failureText } from '../lib/api'
+import AccessTokensDialog from './AccessTokensDialog.vue'
 
-// Who is signed in, a new password, the way out, and for an admin the way to the users. Whom a
+// Who is signed in, tokens for agents (J201), a new password, the way out, and for an admin the way to the users. Whom a
 // proxy or a token signed in gets neither a password nor a way out here: those are the proxy's.
 const router = useRouter()
 const { user, isAdmin, signedInElsewhere, signOut } = useSession()
@@ -41,6 +42,8 @@ const change = () =>
     }
   })
 
+const tokensOpen = ref(false)
+
 async function leave() {
   try {
     await signOut()
@@ -59,13 +62,13 @@ async function leave() {
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
-      <!-- "Change password" keeps the cursor in its dialog: the closing menu would give it back to
+      <!-- "Change password" and "Access tokens" keep the cursor in their dialog: the closing menu would give it back to
            its button a moment after the dialog's field took it. -->
       <DropdownMenuContent
         align="end"
         :side-offset="4"
         class="bg-popover text-popover-foreground ring-foreground/10 z-50 min-w-56 rounded-lg p-1 text-sm shadow-md ring-1"
-        @close-auto-focus="(event: Event) => changing && event.preventDefault()"
+        @close-auto-focus="(event: Event) => (changing || tokensOpen) && event.preventDefault()"
       >
         <DropdownMenuLabel class="flex flex-col px-2 py-1.5">
           <span class="font-medium">{{ user.name || user.email }}</span>
@@ -75,6 +78,10 @@ async function leave() {
         <DropdownMenuItem v-if="isAdmin" class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="router.push('/users')">
           <UsersIcon class="size-4" aria-hidden="true" />
           Users
+        </DropdownMenuItem>
+        <DropdownMenuItem class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="tokensOpen = true">
+          <BotIcon class="size-4" aria-hidden="true" />
+          Access tokens
         </DropdownMenuItem>
         <DropdownMenuItem v-if="!signedInElsewhere" class="data-highlighted:bg-accent flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 outline-none" @select="askForPassword">
           <KeyRoundIcon class="size-4" aria-hidden="true" />
@@ -87,6 +94,8 @@ async function leave() {
       </DropdownMenuContent>
     </DropdownMenuPortal>
   </DropdownMenuRoot>
+
+  <AccessTokensDialog v-model:open="tokensOpen" />
 
   <Dialog v-model:open="changing">
     <DialogContent class="sm:max-w-md">

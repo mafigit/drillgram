@@ -195,7 +195,7 @@ Expected: the app loads offline with "Customer", and the new element is shown an
 ## J7 Agent changes the diagram
 
 Test: `apps/web/e2e/j7-agent-changes-the-diagram.spec.ts`. With the server, and on `browser-only`
-in the Cloudflare build: the relay is the server, or the Worker. The tablet plays what a person does
+in the Cloudflare build: the relay is the server, or the Worker. An agent without an open tab is J201. The tablet plays what a person does
 and sees there (the sharing dialog, the chip, the marks, sharing that ends); what the tools do and
 answer, the tests named "J7 An agent …", is played in Chromium and the desktop's WebKit.
 
@@ -6963,3 +6963,21 @@ out. 5. The first is refused, and the notice stays. Then nothing more is sent, t
 9. It opens both times, with nothing new in it. The token and all else of the repository go with the workspace.
 10. It is one step, which says beside the token which right it needs. The wrong token is refused at its field. The dialog says that the
 host does not take the token any more, and the File menu that it needs a new one; with that it syncs again.
+
+## J201 An agent works without an open tab
+
+Test: `apps/web/e2e/j201-an-agent-without-a-tab.spec.ts`, with a server only: without one no server has the
+workspaces. What each tool answers, who may read what and what a call is held to are the server's own tests
+(`apps/server/internal/api/tokens_test.go`, `agent_workspaces_test.go`, `agent_reads_test.go`).
+
+1. Draw "Online Shop", open it, draw "Checkout API" in it and copy the address. Make the workspaces "Payments team" and
+   "Payments archive". Under "Account", open "Access tokens" and make one named "Laptop".
+2. Leave Drillgram. Connect an MCP client with the URL and the token, and have it open "Payments".
+3. Have it open the copied address, and read the diagram.
+4. Open Drillgram and "Access tokens" again. Revoke "Laptop", and use the token once more.
+5. On a phone's width, make a token with a long name.
+
+Expected: 1. The cursor is in the name, and 90 days are filled in. The URL and the masked token are there to copy; the
+list has "Laptop", never used. 2. It is asked back which of the two is meant. 3. It reads "Checkout API", in the view the address
+names. 4. The list says when the token was last used, and the token itself is not shown again. Revoking asks once more; then the
+client is refused. 5. Nothing is wider than the dialog, and "Revoke" is in sight.

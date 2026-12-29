@@ -11,7 +11,8 @@
 # arm64 half of a release took 15 minutes on a runner (2026-11-27).
 #
 # The web app opens workspaces on the core in Rust and has its canvas edit on it (#119, docs/agents/core.md):
-# the two builds of it that takes are compiled here and go along.
+# the two builds of it that takes are compiled here and go along. The server has the full build in it, to run an
+# agent's tools with (J201).
 
 # The layout engine, compiled to WebAssembly.
 FROM --platform=$BUILDPLATFORM rust:1.99.1-slim AS engine
@@ -33,6 +34,8 @@ COPY packages/core/bin/build bin/
 COPY packages/core/fonts fonts
 COPY packages/core/src src
 RUN bin/build canvas && mv pkg /pkg
+# The full one, for the server.
+RUN bin/build server && mv pkg /full
 
 # The module the server keeps workspaces in git repositories with (packages/sync): the core's rule and the git
 # client. clang and llvm-ar compile the C of `ring` for it.
@@ -93,6 +96,7 @@ COPY apps/server/go.mod apps/server/go.sum ./
 RUN go mod download
 COPY apps/server .
 COPY --from=sync /src/packages/sync/pkg/drillgram_sync.wasm internal/gitsync/module/
+COPY --from=core /full/drillgram_core.wasm internal/core/module/
 RUN go run github.com/google/go-licenses/v2@v2.0.1 save ./... --ignore github.com/mafigit/drillgram --save_path /licences/go
 # The one step that differs from platform to platform.
 ARG TARGETOS TARGETARCH
@@ -105,6 +109,9 @@ COPY --from=web /src/apps/web/dist /web
 COPY LICENSE NOTICE /licences/
 COPY --from=server /licences/go /licences/go
 COPY packages/sync/crates.txt /licences/sync-crates.txt
+COPY packages/core/crates.txt /licences/core-crates.txt
+# The texts NOTICE names: the core has the fonts it measures with in it, and code after others'.
+COPY LICENSES /licences/LICENSES
 ENV DRILLGRAM_LISTEN=:8080 DRILLGRAM_WEB_DIR=/web
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=4s --start-period=20s CMD ["/drillgram", "health"]

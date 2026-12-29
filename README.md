@@ -147,7 +147,7 @@ one way in; an Ingress in front of it, with a host name and TLS, is optional and
 - **Working together**: share a workspace under a link. Whoever opens it changes the diagrams
   with you, live, and you see each other's pointers. The browsers talk to each other directly
   (WebRTC).
-- **Agents over MCP**: pair Claude, Codex or any MCP client with the open workspace. It can
+- **Agents over MCP**: on your own server an agent reads your diagrams with an access token, with no tab open. Or pair Claude, Codex or any MCP client with the open workspace. It can
   navigate and edit the diagrams, arrange them, import and export, and undo changes; you see
   each change as it is made.
 - **A workspace as a file**: export a workspace with its history, and import it in another

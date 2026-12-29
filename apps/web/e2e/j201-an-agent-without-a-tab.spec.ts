@@ -1,0 +1,85 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { test, expect } from './fixtures.ts'
+import { Home } from './pages/home.ts'
+
+// J201 An agent works without an open tab: docs/journeys.md#j201-an-agent-works-without-an-open-tab
+test('J201 An agent with an access token finds and reads a diagram with no tab open, until the token is revoked', async ({ editor, page, request, consoleErrors }) => {
+  await editor.open()
+  await editor.addElement('Software System', 'Online Shop')
+  await editor.drillDown('Online Shop')
+  await editor.addElement('Container', 'Checkout API')
+  const link = page.url()
+  for (const name of ['Payments team', 'Payments archive']) expect((await page.request.post('/api/workspaces', { data: { name } })).ok()).toBe(true)
+
+  // A token, under "Account".
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Access tokens' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Access tokens' })
+  await expect(dialog).toContainText('You have no tokens.')
+  await expect(dialog.getByLabel('Name')).toBeFocused()
+  await expect(dialog.getByLabel('Ends after (days)')).toHaveValue('90')
+  await dialog.getByLabel('Name').fill('Laptop')
+  await dialog.getByRole('button', { name: 'Make token' }).click()
+  const url = await dialog.getByLabel('MCP URL').inputValue()
+  const token = await dialog.getByLabel('Bearer token').inputValue()
+  expect(url).toBe(new URL('/mcp', page.url()).href)
+  expect(token).toMatch(/^drillgram_[0-9a-f]{64}$/)
+  await expect(dialog.getByLabel('Bearer token')).toHaveAttribute('type', 'password')
+  await expect(dialog.getByRole('listitem')).toHaveCount(1)
+  await expect(dialog.getByRole('listitem')).toContainText('Laptop')
+  await expect(dialog.getByRole('listitem')).toContainText('Never used')
+
+  // Nobody has Drillgram open: this is an answer of the server, not the app.
+  await page.goto('/api/health')
+  const client = new Client({ name: 'drillgram-journey', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } })
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  try {
+    // Two that fit are asked back, a pasted link is the one it names, with its view.
+    const several = await client.callTool({ name: 'open_workspace', arguments: { workspace: 'Payments' } })
+    expect(several.isError).toBe(true)
+    expect(JSON.stringify(several.content)).toMatch(/Payments team.*Payments archive|Payments archive.*Payments team/)
+    const opened = await client.callTool({ name: 'open_workspace', arguments: { workspace: link } })
+    expect(opened).toMatchObject({ structuredContent: { workspace: { name: 'My workspace' } } })
+    const { diagram } = opened.structuredContent as { diagram: string }
+    expect(await client.callTool({ name: 'read_diagram', arguments: { diagram } })).toMatchObject({
+      structuredContent: { title: 'Online Shop', elements: [expect.objectContaining({ name: 'Checkout API', kind: 'container' })] },
+    })
+  } finally {
+    await client.close()
+  }
+
+  // The token is told once; when it was used is told, and revoked it lets nobody in.
+  await editor.open()
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Access tokens' }).click()
+  await expect(dialog.getByRole('listitem')).toContainText('Last used')
+  await expect(dialog.getByLabel('Bearer token')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Revoke Laptop' }).click()
+  await dialog.getByRole('button', { name: 'Revoke', exact: true }).click()
+  await expect(dialog).toContainText('You have no tokens.')
+  const refused = await request.post(url, {
+    headers: { Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}` },
+    data: { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+  })
+  expect(refused.status()).toBe(401)
+  expect(consoleErrors).toEqual([])
+})
+
+test('J201 The tokens fit a narrow screen, however long a name is', async ({ editor, page, consoleErrors }) => {
+  await editor.open()
+  const name = 'The agent on the workstation in the office on the second floor'
+  expect((await page.request.post('/api/me/tokens', { data: { name, days: 30 } })).ok()).toBe(true)
+  await page.setViewportSize({ width: 390, height: 800 })
+  await page.goto('/')
+  await new Home(page).menu.click()
+  await page.getByRole('button', { name: 'Account' }).click()
+  await page.getByRole('menuitem', { name: 'Access tokens' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Access tokens' })
+  await dialog.getByLabel('Name').fill(name)
+  await dialog.getByRole('button', { name: 'Make token' }).click()
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  await expect(dialog.getByLabel('Bearer token')).toBeVisible()
+  expect(await dialog.evaluate((it) => it.scrollWidth - it.clientWidth)).toBeLessThanOrEqual(0)
+  await expect(dialog.getByRole('button', { name: `Revoke ${name}` }).first()).toBeInViewport({ ratio: 1 })
+  expect(consoleErrors).toEqual([])
+})

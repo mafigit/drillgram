@@ -11,6 +11,7 @@ packages/layout/pkg
 packages/core/pkg
 packages/sync/pkg
 apps/server/internal/gitsync/module/*.wasm
+apps/server/internal/core/module/*.wasm
 packages/core/corpus/out
 packages/core/corpus/scenes
 context/private

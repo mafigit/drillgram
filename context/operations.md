@@ -405,6 +405,24 @@ The tools let it:
 
 Select **Stop sharing** in Drillgram to end access.
 
+##### Without an open tab, on your own server
+
+With the server (not the Cloudflare build) an agent can read your workspaces while nobody has Drillgram open (J201).
+
+1. Open **Account**, then **Access tokens**. Give the token a name and the days it is good for (90 are filled in, 365 at most),
+   and select **Make token**.
+2. Copy the **MCP URL** and the **Bearer token**, which is shown this once, and set your client up with them as below.
+3. Ask for a diagram by the name of its workspace, or paste its link.
+
+The agent sees every workspace you can open, and changes nothing. **Revoke** ends a token at once. A new password of
+your own does not end your tokens; one that an admin sets you does. What it cannot do by itself (a PNG, a text in letters the server has no
+font for, a very large workspace), it says, and a shared tab can.
+
+A proxy that signs people in must let `/mcp` through to the server with its `Authorization` header as it came.
+
+The first call after a start takes some 3 seconds longer, and the server needs about 0.25 GB of memory more from then on. A
+call may take 256 MB on top, two at a time.
+
 ##### Behind a proxy that signs people in (an MCP portal)
 
 When the proxy in front (`AUTH_PROXY_*`) also stands in front of `/mcp` and names the user, as
@@ -603,7 +621,7 @@ themselves, a second or more later, and talk directly again. Past 8 people in on
 and for browsers that find no direct way (a firewall), what they say to each other goes
 through the server's socket: plain over its TLS, a few kilobytes for each change and five
 pointer places a second at most for each pair. Who opens a socket must be signed in; `/mcp` takes
-the bearer token of a tab that shares, and nothing else. See `architecture.md` ("Server").
+the bearer token of a tab that shares, or a person's access token (J201), and nothing else. See `architecture.md` ("Server").
 
 ## CI
 

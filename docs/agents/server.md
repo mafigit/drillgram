@@ -15,7 +15,8 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 | `internal/api` | Routes and handlers, and the tests of everything through HTTP (WebSockets on a port of its own: `listen` in `sockets_test.go`). |
 | `internal/seal` | Seals a secret of a workspace for the database with `DRILLGRAM_GIT_SECRET`, bound to the workspace's id: moved to another row it does not open. |
 | `internal/gitsync` | Keeps a workspace and its file in a git repository the same, with the module of `packages/sync` in wazero ([git.md](git.md), "The server's side"). A server built without the module does not start with `DRILLGRAM_GIT_SECRET`. |
-| `internal/agent` | The relay of an agent's MCP calls to the tab that shares (J7), and `tools.json`, the tools the Worker lists. No HTTP framework. |
+| `internal/agent` | MCP (`Serve`), the relay of an agent's calls to the tab that shares (J7) with `tools.json`, the tools the Worker lists, and what the server offers by itself (J201): `server_tools.json` and those of `tools.json` that read. No HTTP framework. |
+| `internal/core` | Runs a tool of an agent on a workspace's log, with the full core (`packages/core`) as a WebAssembly module in wazero (J201). Without the module (`packages/core/bin/build server`) the server compiles and starts, and says so to who asks for a diagram. |
 | `internal/rooms` | The rooms of shared sessions (J19): `rooms.ts` of the web app in Go, pure. |
 | `internal/testdb` | A database of its own for each test, empty or as an earlier release left it (`Before`). |
 | `internal/testgit` | A git host of its own for a test: an SSH server on 127.0.0.1 and this machine's `git` behind it. |
@@ -61,7 +62,8 @@ What it is told at the start, and how to run it: [operations](../../context/oper
 - **The tests talk to the database as behind a pooler in transaction mode**
   (`default_query_exec_mode=exec`): no prepared statements, so a parameter's type is its Go
   type. JSON goes as a `string`; `[]byte` is `bytea`.
-- **The server does not read a log entry**, but for its id. It keeps what the editor sends and
+- **The server does not read a log entry**, but for its id. Where it has to know what a log adds up to, it asks
+  the core, in a module of its own: `internal/gitsync` (J199) and `internal/core` (J201). It keeps what the editor sends and
   gives it back in order; what an entry means is `@drillgram/model`'s to say (`applyEvent`). The
   server's part is who may append, and that nobody appends after an entry they have not seen
   (`after`, 409). The id tells entries sent again (a reload while they were on their way) from
@@ -117,6 +119,29 @@ What it is told at the start, and how to run it: [operations](../../context/oper
   asked at many: `git_race_test.go` presses "Disconnect" over the length of a sync, 16 times, and as often as
   `DRILLGRAM_RACE_TRIES` says (200 take half a minute).
 - `gofmt` and `go vet` must be clean; the check's image fails otherwise.
+
+## An agent without a tab (J201)
+
+`/mcp` has two ways in. `Authorization: Bearer drillgram_…` is an access token, answered by the server itself
+(`mcpByToken` in `internal/api/tokens.go`, asked before `identify`: who brings a token is its person, whomever a proxy
+names). Everything else is a tab's agent (J7), as before.
+
+- **A token has its person's rights and no more.** Access is looked up at every call (`store.Workspace`), so what is
+  taken away is gone at the next one, and a workspace of others is answered as one that is not there. It opens `/mcp`
+  and nothing else. The database has its SHA-256, and the token is told once. It ends on its day (365 at most), when it is revoked, when its
+  person is deleted, and when an admin sets them a new password, and lets nobody in while they are disabled; a new password of their own does not end it, which the dialog says.
+- **It only reads.** What a tool would change is refused (`Answer.Changes`) and written nowhere. `mayChange` is in the table for later.
+- **No call knows of another.** `open_workspace` finds a workspace by its name, its id or a pasted link, and answers `diagram`
+  (`/w/<id>/view/<view>`), which every other tool is given. Several that fit are named and asked back, never guessed.
+- **A tool offered here** is one of `reading` in `server_tools.go`: it reads and needs nothing that only a browser has. `diagram`
+  is added to its arguments there and taken away again before the core is asked (`runOnLog`). `TestEveryReadingToolRunsOnTheServer`
+  fails for one that is offered and not asked.
+- **Who made a change is the server's word** (`vouched` in `agent_runs.go`), as the app has it.
+- **A call is held to its size and time** (`config.AgentWork`, no settings): 32 MiB of log, 20 seconds, 256 MiB of memory; one call at a
+  time for a person and two for everybody, and who waits 10 seconds for a turn is told to try again. Each has a fresh
+  instance of the module, which goes with it. The module is compiled once, at the first call: about 3 seconds.
+- **What the core passes over, the server does**: a kind of change it does not know. A change it knows and cannot take
+  refuses the whole log, in words.
 
 ## Sign-in, the four ways
 

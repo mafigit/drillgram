@@ -57,6 +57,7 @@ opens on the other, with its undo. `workspaceLog.spec.ts` has pages of both on o
 | The viewer, on npm and in `packages/viewer`: `build:viewer` | no | it changes nothing and has no log: the core would be 540 kB for nothing. It paints its diagrams by the page's own code, on the editor's canvas |
 | The journeys', `pnpm dev` | yes | with the model beside it |
 | The app for iPad and iPhone | | links the whole core in ([apple.md](apple.md)) |
+| The server itself | | has the whole core in it as a module, for an agent without a tab (J201, [server.md](server.md)) |
 
 - **`src/lib/core.ts`** loads the small build, once for the page. `startCore()` in `main.ts` starts
   it. `coreThere()` gives a promise of it: at once when it is there. It throws `CoreNotLoaded`, whose
@@ -2071,7 +2072,7 @@ has `canvas` in it, is on unless left out:
 |---|---|---|---|---|
 | `pkg/drillgram_small.wasm` (`loadSmallCore`, `@drillgram/core/small.wasm`) | `--no-default-features --features wasm-exports` | events applied, histories, a workspace's log, its files, what a change did in words, what it gives a landscape, drilling and the breadcrumb | 1.65 MB | 540 kB |
 | `pkg/drillgram_canvas.wasm` (`loadCanvasCore`, `@drillgram/core/canvas.wasm`) | `--no-default-features --features canvas` | that, and pictures of a view kept and changed, sessions looked at and worked on by hand, the canvas's rules, text | 4.4 MB | 1.4 MB |
-| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one | 11 MB | 3.3 MB |
+| `pkg/drillgram_core.wasm` (`loadCore`, `@drillgram/core/core.wasm`) | | everything; the Apple apps link this one, and the server runs it (J201) | 11 MB | 3.3 MB |
 | `pkg/drillgram_together.wasm` (`loadTogether`, `@drillgram/core/together.wasm`) | `--no-default-features --features together-exports` | the rule for two logs, its notice and the file ([Two logs that went apart](#two-logs-that-went-apart)) | 1.7 MB | 560 kB |
 
 The last one is for the page that syncs with git without a server ([git.md](git.md#without-a-server)): a worker loads it,
@@ -2910,7 +2911,8 @@ two lines of the one card held, on 12 systems as on 48, and none where all are h
 
 `bin/build` (`pnpm --filter @drillgram/core build:core`) compiles `pkg/drillgram_small.wasm`,
 `pkg/drillgram_canvas.wasm`, `pkg/drillgram_together.wasm` and `pkg/drillgram_core.wasm` ([Four builds](#four-builds)); `bin/build small`
-(`build:small`) the first alone and `bin/build canvas` (`build:canvas`) the first three, which is all a
+(`build:small`) the first alone, `bin/build server` the full one alone, which is put into
+`apps/server/internal/core/module` too, and `bin/build canvas` (`build:canvas`) the first three, which is all a
 build of the web app needs: cargo names the files all the same, so one build after another compiles the
 crate again, and the larger two take minutes. `bin/build test` runs the Rust tests of the full and the
 small one first. Rust as in `mise.toml`. The crossing is the engine's:

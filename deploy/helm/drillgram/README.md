@@ -271,6 +271,10 @@ not wait for a server that never takes it, and every other change is kept.
 
 ## Agents and shared sessions
 
+An agent with an access token (**Account**, **Access tokens**) reads the diagrams of its person with no tab open. The
+server does that work itself: it needs about 0.25 GB of memory more from the first such call on, and up to 256 MB for each of
+the two calls that run at a time. If you set a memory limit in `resources`, leave 1Gi for it, on top of what git needs.
+
 Both need WebSockets that stay open for a long time: a tab that shares its workspace with an
 agent keeps one for up to an hour, and so does every browser of a shared session. Drillgram
 pings each one every 25 seconds, so a proxy sees traffic on a quiet connection.

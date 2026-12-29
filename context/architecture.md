@@ -52,6 +52,8 @@
 | `packages/sync` | `drillgram-sync` | The server's module (Apache-2.0): the git client and the core's rule that brings two logs together, with the file they are kept in, in one WebAssembly file (`bin/build`, 2.3 MB), taken into the server when that is compiled (`apps/server/internal/gitsync/module`). Run by `internal/gitsync`. docs/agents/git.md. |
 | `packages/layout` | `tidy-layout` | A git submodule, the engine's own public repository (`github.com/mafigit/tidy-layout`). The layout engine: Rust (`src/`), compiled to WebAssembly (`pkg/`, built by `bin/engine`), with a small JavaScript wrapper (`js/index.ts`), and linked into `packages/core` as a crate without its WebAssembly exports (feature `wasm-exports`). A port of parts of TALA (D2), MPL-2.0, checked against answers recorded from TALA's own code. |
 | `packages/model/src/issues` | | Provider-neutral issue model, read-only `IssueProvider` interface, adapters `gitea.ts`, `github.ts`, `gitlab.ts`, `contract.ts` (shared contract test), recorded fixtures. |
+| `apps/server/internal/core` | Go package | Runs the reading tools of an agent that comes with an access token (J201) on a workspace's log: the full core as a WebAssembly module, compiled into the server (`module/`, built by `packages/core/bin/build server`). docs/agents/server.md, "An agent without a tab". |
+| `apps/web/src/components/AccessTokensDialog.vue` | | "Access tokens" of the account menu (J201): the frame; what is in it comes later (`lib/accessTokensArriving.ts`, `AccessTokens.vue`), over `/api/me/tokens`. |
 | `apps/server` | Go module | The server: users, sign-in, workspaces and the change log of each, in PostgreSQL, under `/api`. Can also give out the built web app. See "Server" below. |
 | `deploy/licences` | `@drillgram/licences` | The licence gate (`pnpm licences`: npm packages and crates against an allow-list) and the REUSE check of every file (`reuse`). See `docs/agents/licences.md`. |
 | `deploy/overlap-check` | `@drillgram/overlap-check` | `bin/overlap-check`: runs of 8 or more words a file shares with a reference text, after case and punctuation, and denylisted phrases. Plain Node; its tests (made-up texts) run in `pnpm test`. See `docs/agents/tutorials.md`. |
@@ -72,7 +74,7 @@ The web app needs it: see "The web app and the server" below.
   checks the same against `main` before a push and in CI.
 - **Tables** (`internal/store/migrations`): `users` (role `admin` or `user`, a password hash or
   none), `identities` (who a user is at an identity provider), `sessions` (the SHA-256 of the
-  cookie's token), `workspaces` (with `head`, the number of the newest log entry),
+  cookie's token), `access_tokens` (J201: the same of a token a person gave an agent, with its end), `workspaces` (with `head`, the number of the newest log entry),
   `workspace_members` (role `owner`, `editor` or `viewer`), `workspace_log`, `workspace_marks`
   (J132: when a member last opened a workspace and since when they starred it, each member's
   own; `0002_workspace_marks.sql`), `spaces` and `space_members` (J133, `0003_spaces.sql`: a

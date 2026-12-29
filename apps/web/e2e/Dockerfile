@@ -83,6 +83,7 @@ RUN go mod download
 COPY bin/with-postgres /src/bin/
 COPY apps/server .
 COPY --from=sync /drillgram_sync.wasm internal/gitsync/module/
+COPY --from=core /src/packages/core/pkg/drillgram_core.wasm internal/core/module/
 RUN unformatted=$(gofmt -l .) && [ -z "$unformatted" ] || { echo "gofmt: not formatted: $unformatted" >&2; exit 1; }
 RUN go vet ./... && /src/bin/with-postgres go test ./... && CGO_ENABLED=0 go build -o /drillgram ./cmd/drillgram
 # The check's image has no Go.

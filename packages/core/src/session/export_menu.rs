@@ -8,6 +8,7 @@ use super::editor::uses;
 use super::svg::file_name;
 use super::{Answered, Fault, Session, read};
 use crate::boxes::{is_placed, is_sticky_note};
+use crate::js;
 use crate::model::{View, Workspace};
 use crate::sysml_layout::view_title;
 use crate::text::Measure;
@@ -117,6 +118,31 @@ pub(super) fn xmi(session: &mut Session, measure: &Measure) -> Answered {
         return Ok(Value::Null);
     }
     Ok(json!({ "file_name": file_name, "format": "xmi", "text": text? }))
+}
+
+/// `writeDiagramFile`: the workspace as it is now, for the viewer (J80), opening on the open view. No agent's, so
+/// no format of `export_diagram`. The model checks no time, but a file without one is no file of its.
+pub(super) fn viewer_file(
+    session: &Session,
+    ws: &Workspace,
+    view: &View,
+    asked: &Value,
+) -> Answered {
+    let Some(at) = asked["at"].as_str() else {
+        return Err(Fault::Refused(
+            "A file for the viewer needs its time.".into(),
+        ));
+    };
+    let file = json!({
+        "format": "drillgram-diagram",
+        "version": 1,
+        "name": called(session, ws, view),
+        "view": view.id,
+        "exported": at,
+        "workspace": ws,
+    });
+    let text = js::stringify(&file);
+    Ok(json!({ "name": file_name(&view_title(ws, view), "json")?, "text": text + "\n" }))
 }
 
 /// `exportMenu`.

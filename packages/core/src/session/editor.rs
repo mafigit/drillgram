@@ -361,6 +361,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         Some("shapesFound") => shape_menus::shapes_found(asked)?,
         Some("kinds") => shape_menus::kinds(ws, view, asked)?,
         Some("exports") => export_menu::exports(session, ws, view)?,
+        Some("viewerFile") => export_menu::viewer_file(session, ws, view, asked)?,
         Some("comments") => comments(session.history.comments(), ws, view),
         // Also while the workspace is locked, as on the web: it is looked at, and talked about.
         Some("comment") => {
@@ -390,8 +391,8 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
 /// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "decisions" |
-/// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "comments" | "comment" |
-/// "restore", …}` →
+/// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
+/// "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view, `{wants}` where it needs the app's icons:

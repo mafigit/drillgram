@@ -2392,6 +2392,8 @@ the core is compared with.
   `export_diagram`'s, but for `llm`, which is its `markdown`, and `viewer`, which is no agent's. **`session_set`
   takes the workspace's `name`**, which only the client knows: the Markdown is of the whole workspace and named
   after it, the other files after the view. Until it is told, the view's title stands for it.
+- `viewerFile` `{at}` (the model's `writeDiagramFile`): the file for the viewer (J80), its `name` and `text`: the
+  workspace as it is now, opening on the open view. `at` is when it is written.
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2417,7 +2419,8 @@ offered. `DECISION_COUNTS=<file>` writes the counts.
 
 `js/__tests__/exports.spec.ts` holds `exports` to apps/web's `session/exportMenu.ts` as JSON text: on three views each
 of a fifth of the corpus's workspaces, with notations, tags the reader hides and awkward names by seed (3,704
-views on 2026-12-29, 271 of them flows). `EXPORT_COUNTS=<file>` writes the counts.
+views on 2026-12-29, 271 of them flows). `js/__tests__/exportViewer.spec.ts`
+holds `viewerFile` to the model's writer to the letter and reads each back (4,589 files). `EXPORT_COUNTS=<file>` writes the counts.
 
 `js/__tests__/bringMenus.spec.ts` holds `examples`, `gather` and `gatherSaid` to apps/web's `session/bringMenus.ts` in the
 same way, as JSON text: on views of the corpus, their boxes and lines given sources by seed, with lists of

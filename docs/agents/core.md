@@ -1592,6 +1592,17 @@ on `displayListOf` of `exportScene`, measured with the core's widths, with the f
 decomposed (NFKD, the crate `unicode-normalization`) and their marks taken off. Describing a hint
 ignored in the history is not ported.
 
+`export_diagram` as text (#105) is written by `src/export/`, a file for each writer of the model, to the
+letter. Full build only: the web app has the writers in its own code. A format not written yet is
+`{unported}`; a PNG is, as the client paints it.
+
+- `markdown` (`llm.rs`, `workspaceAsMarkdown`; J135): the whole workspace, called what `session_set` was given
+  as `name`. Boxes inside each other are written with a list of what is left, not by calls in each other.
+
+`js/__tests__/exports.spec.ts` compares each with the model's writer on the corpus's workspaces with more said of their boxes
+by seed: descriptions over lines, names two boxes have, members, columns, tags, decisions (3,249 workspaces
+with 455,985 boxes as Markdown on 2026-12-29).
+
 Ported in slice 2 (`edit.rs`, `edit::TOOLS`): the tools of boxes and lines: add, edit, place,
 resize, move, delete and duplicate boxes, move one into another, change its kind (`kindInWords`,
 `droppedByKindChange` in `boxes.rs`, and the history's words for it, to any metaclass of UML or

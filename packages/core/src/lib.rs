@@ -44,6 +44,8 @@ pub mod display;
 pub mod event;
 pub mod events;
 pub mod examples;
+#[cfg(feature = "full")]
+mod export;
 #[cfg(feature = "canvas")]
 pub mod flow_lines;
 pub mod frames;

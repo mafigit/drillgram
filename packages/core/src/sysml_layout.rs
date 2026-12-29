@@ -276,7 +276,7 @@ fn holds(ws: &Workspace, outer: &str, inner: &str) -> bool {
 }
 
 /// The keys of a record in the order JavaScript walks them: array indexes first, rising.
-fn in_key_order<T>(mut entries: Vec<(&str, T)>) -> Vec<(&str, T)> {
+pub(crate) fn in_key_order<T>(mut entries: Vec<(&str, T)>) -> Vec<(&str, T)> {
     let index = |key: &str| crate::uml_data::array_index(key);
     js::sort_by(&mut entries, |(a, _), (b, _)| match (index(a), index(b)) {
         (Some(a), Some(b)) => a.cmp(&b),

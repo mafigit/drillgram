@@ -495,6 +495,8 @@ pub(crate) fn run_tool(
             checked.done()?;
             match format {
                 Some("svg") => svg::export_svg(session, measure),
+                #[cfg(feature = "full")]
+                Some("markdown") => export_menu::markdown(session),
                 Some(other) => Err(Fault::Unported(format!("export_diagram as {other}"))),
                 None => unreachable!("a format that is none is refused"),
             }

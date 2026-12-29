@@ -1,12 +1,12 @@
 //! What "Export" offers on the open view (J5), for a native editor (#105), as apps/web
 //! `session/exportMenu.ts` has it: each format with its words, the name of its file and what is said when
-//! that is not made. What writes them is the tool `export_diagram`.
+//! that is not made; and what the tool `export_diagram` answers with a text (`src/export`).
 
 use serde_json::{Value, json};
 
 use super::editor::uses;
 use super::svg::file_name;
-use super::{Fault, Session, read};
+use super::{Answered, Fault, Session, read};
 use crate::boxes::{is_placed, is_sticky_note};
 use crate::model::{View, Workspace};
 use crate::sysml_layout::view_title;
@@ -73,6 +73,18 @@ const DRAWN: [&str; 3] = ["png", "svg", "xmi"];
 /// What the workspace is called: as the client said, else as the open view.
 pub(super) fn called(session: &Session, ws: &Workspace, view: &View) -> String {
     (session.name.clone()).unwrap_or_else(|| view_title(ws, view))
+}
+
+/// `export_diagram` as Markdown (J135): the whole workspace, whatever view is open.
+pub(super) fn markdown(session: &mut Session) -> Answered {
+    let opened = session.opened()?;
+    let ws = &opened.workspace;
+    let name = called(session, ws, opened.view());
+    Ok(json!({
+        "file_name": file_name(&name, "md")?,
+        "format": "markdown",
+        "text": crate::export::llm::workspace_as_markdown(&name, ws),
+    }))
 }
 
 /// `exportMenu`.

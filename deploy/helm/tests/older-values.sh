@@ -23,11 +23,14 @@ on=(--set ingress.enabled=true --set ingress.host=drillgram.example.org --set ne
 external=(--set postgresql.enabled=false --set externalDatabase.existingSecret=db --set backup.enabled=true)
 render() { helm template drillgram "$work/drillgram" "$@"; }
 failed=0
-same() { # <what> <the setup>... ; $work/older is the setup with older values
-  local what=$1
-  shift
-  render "$@" >"$work/newer"
-  if ! diff "$work/newer" "$work/older" >"$work/diff" 2>&1; then
+# What the chart does with its defaults is the same for every value: once for each setup.
+render >"$work/newer-plain"
+render "${on[@]}" >"$work/newer-on"
+render "${external[@]}" >"$work/newer-external"
+same() { # <what> <the setup's name> <the setup>... ; $work/older is the setup with older values
+  local what=$1 newer=$work/newer-$2
+  shift 2
+  if ! diff "$newer" "$work/older" >"$work/diff" 2>&1; then
     failed=1
     echo "Without $what the chart does not do what it does with the default (helm template $*):"
     cat "$work/error" "$work/diff"
@@ -48,7 +51,7 @@ while read -r value; do
     case " $* " in *" $value="* | *" $value."*) continue ;; esac
     # A value of null takes it out.
     render "$@" --set "$value=null" >"$work/older" 2>"$work/error" || true
-    same "$value" "$@"
+    same "$value" "$setup" "$@"
   done
 done <"$work/came"
 
@@ -59,7 +62,9 @@ for setup in plain on external; do
   case $setup in plain) set -- ;; on) set -- "${on[@]}" ;; external) set -- "${external[@]}" ;; esac
   helm template drillgram "$work/older-chart" "$@" >"$work/older" 2>"$work/error" || true
   if [ "$setup" = on ]; then set -- "$@" --set-json 'ingress.annotations={}' --set 'ingress.annotations.nginx\.ingress\.kubernetes\.io/proxy-body-size=null' \
-    --set 'ingress.annotations.nginx\.ingress\.kubernetes\.io/proxy-read-timeout=null' --set 'ingress.annotations.nginx\.ingress\.kubernetes\.io/proxy-send-timeout=null'; fi
-  same "all that came since the first chart" "$@"
+    --set 'ingress.annotations.nginx\.ingress\.kubernetes\.io/proxy-read-timeout=null' --set 'ingress.annotations.nginx\.ingress\.kubernetes\.io/proxy-send-timeout=null'
+    render "$@" >"$work/newer-on"
+  fi
+  same "all that came since the first chart" "$setup" "$@"
 done
 exit "$failed"

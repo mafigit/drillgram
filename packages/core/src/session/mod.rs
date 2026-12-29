@@ -34,6 +34,8 @@ mod edit;
 #[cfg(feature = "full")]
 pub mod editor;
 #[cfg(feature = "full")]
+mod export_menu;
+#[cfg(feature = "full")]
 mod icon_import;
 #[cfg(feature = "full")]
 mod icon_menu;
@@ -237,6 +239,9 @@ pub struct Session {
     pub locked: bool,
     /// Its changes are a person's (`session_set`'s `person`), not logged as an agent's.
     pub person: bool,
+    /// What the workspace is called, which only the client knows: its exports say it.
+    #[cfg(feature = "full")]
+    pub name: Option<String>,
     pub platform: Platform,
     pub(crate) look: look::Look,
     /// The lines that can be drawn from the card one is drawn from (`connect.rs`).
@@ -302,6 +307,8 @@ impl Session {
             notes_hidden: false,
             locked: false,
             person: false,
+            #[cfg(feature = "full")]
+            name: None,
             platform: Platform::default(),
             look: look::Look::default(),
             lines: None,
@@ -811,11 +818,14 @@ struct Settings {
     /// The changes are a person's, not an agent's: a native editor's.
     #[serde(default)]
     person: Option<bool>,
+    #[cfg(feature = "full")]
+    #[serde(default)]
+    name: Option<String>,
     #[serde(default)]
     platform: Option<PlatformGiven>,
 }
 
-/// `{handle, view?, lens?, notesHidden?, locked?, platform?}` → `{}`: what is given is set, what
+/// `{handle, view?, lens?, notesHidden?, locked?, person?, name?, platform?}` → `{}`: what is given is set, what
 /// is left out stays.
 pub fn set_json(input: &str) -> String {
     let settings: Settings = match from_text(input) {
@@ -840,6 +850,10 @@ pub fn set_json(input: &str) -> String {
         }
         if let Some(person) = settings.person {
             session.person = person;
+        }
+        #[cfg(feature = "full")]
+        if let Some(name) = settings.name {
+            session.name = Some(name);
         }
         if let Some(given) = settings.platform {
             let platform = &mut session.platform;

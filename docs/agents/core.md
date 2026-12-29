@@ -2214,7 +2214,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `decisionMenu.ts` and `commentsHere.ts`, which its editor shows and
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `decisionMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
@@ -2343,6 +2343,15 @@ the core is compared with.
   - `decisionsFile` (`decisionsFile`): "Export as Markdown", its `name` and `text`.
   - With 2,000 boxes, 3,000 lines and 200 decisions the list takes 0.7 ms (18 KB), one opened 7 ms (292 KB, nearly
     all of it `link`), the form 0.1 ms, the badges 0.7 ms, the document 1 ms (2026-12-29, in Node).
+- `exports` (`exportMenu`, `session/export_menu.rs`): what "Export" offers on the open view (J5), as the web's File
+  menu does. `formats` in order, each its `label`, `hint` and the `file`'s name: PlantUML on a view in a notation
+  it is written for, XMI where the workspace uses UML, SysML v2 where it uses SysML, on a flow none of the three.
+  `ready`: a card is shown, else there is nothing to export. `lost` is with what says how the lines run: that file
+  waits until they are laid, and `lost` is said where another diagram was opened meanwhile. `failed` is said where
+  a file could not be made, behind it the writer's words and a full stop, else `again`. The formats are
+  `export_diagram`'s, but for `llm`, which is its `markdown`, and `viewer`, which is no agent's. **`session_set`
+  takes the workspace's `name`**, which only the client knows: the Markdown is of the whole workspace and named
+  after it, the other files after the view. Until it is told, the view's title stands for it.
 - `comments` (`commentsHere`): the open threads of the diagram, each with its pin's `place` (on its
   card, where that is now), and the resolved ones.
 - `comment`: a person's comment, `{event, at}`: the web's `CommentEvent` with the author's name (the
@@ -2365,6 +2374,10 @@ the tools that take it. `MENU_COUNTS=<file>` writes the counts.
 text: on two views each of a fifth of the corpus's workspaces, with up to 14 changes of decisions by seed (3,095
 views and 9,603 decisions opened on 2026-12-29), and by hand that the tools and `session_event` take what is
 offered. `DECISION_COUNTS=<file>` writes the counts.
+
+`js/__tests__/exports.spec.ts` holds `exports` to apps/web's `session/exportMenu.ts` as JSON text: on three views each
+of a fifth of the corpus's workspaces, with notations, tags the reader hides and awkward names by seed (3,704
+views on 2026-12-29, 271 of them flows). `EXPORT_COUNTS=<file>` writes the counts.
 
 `js/__tests__/bringMenus.spec.ts` holds `examples`, `gather` and `gatherSaid` to apps/web's `session/bringMenus.ts` in the
 same way, as JSON text: on views of the corpus, their boxes and lines given sources by seed, with lists of

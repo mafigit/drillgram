@@ -6,7 +6,7 @@
 //! "Change kind…" offer (`shape_menus.rs`), what the icon picker of a card finds (`icon_menu.rs`),
 //! what "Import icons…" says of files (`icon_import.rs`),
 //! what the key asks where a meaning is written (J92, `shape_menus.rs`), the panel of decisions (J101,
-//! `decision_menu.rs`),
+//! `decision_menu.rs`), what "Export" offers (J5, `export_menu.rs`),
 //! the comments of the open diagram with their pins' places (`session/commentsHere.ts`), a person's
 //! comment, and "Restore this version" (J149). In the full build alone: the web app has these in its own code.
 
@@ -16,8 +16,8 @@ use serde_json::{Map, Value, json};
 
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
-    Fault, Session, box_menus, bring_menus, client, decision_menu, error, icon_import, icon_menu,
-    shape_menus, with,
+    Fault, Session, box_menus, bring_menus, client, decision_menu, error, export_menu, icon_import,
+    icon_menu, shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -90,7 +90,7 @@ fn is_sysml(notation: &str) -> bool {
 }
 
 /// `usesUml`, `usesSysml`: whether the workspace has a view, a box or a line of the language.
-fn uses(ws: &Workspace, uml: bool) -> bool {
+pub(super) fn uses(ws: &Workspace, uml: bool) -> bool {
     let of = if uml { is_uml } else { is_sysml };
     ws.views
         .iter()
@@ -360,6 +360,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
         Some("shapes") => shape_menus::shapes(ws, view, asked)?,
         Some("shapesFound") => shape_menus::shapes_found(asked)?,
         Some("kinds") => shape_menus::kinds(ws, view, asked)?,
+        Some("exports") => export_menu::exports(session, ws, view)?,
         Some("comments") => comments(session.history.comments(), ws, view),
         // Also while the workspace is locked, as on the web: it is looked at, and talked about.
         Some("comment") => {
@@ -389,7 +390,8 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
 /// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "decisions" |
-/// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "comments" | "comment" | "restore", …}` →
+/// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "comments" | "comment" |
+/// "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,
 /// `view` the open one and `card` the id of the box it is placed on; `{changed}`. `{refused}` in
 /// words, `{unported}` where the core does not open the view, `{wants}` where it needs the app's icons:

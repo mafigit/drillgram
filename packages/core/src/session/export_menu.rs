@@ -1,0 +1,115 @@
+//! What "Export" offers on the open view (J5), for a native editor (#105), as apps/web
+//! `session/exportMenu.ts` has it: each format with its words, the name of its file and what is said when
+//! that is not made. What writes them is the tool `export_diagram`.
+
+use serde_json::{Value, json};
+
+use super::editor::uses;
+use super::svg::file_name;
+use super::{Fault, Session, read};
+use crate::boxes::{is_placed, is_sticky_note};
+use crate::model::{View, Workspace};
+use crate::sysml_layout::view_title;
+
+/// `PLANTUML_WRITERS`: the notations PlantUML is written for.
+const PLANTUML: [&str; 13] = [
+    "umlClass",
+    "umlUseCase",
+    "umlSequence",
+    "umlState",
+    "umlActivity",
+    "umlCommunication",
+    "umlComponent",
+    "umlCompositeStructure",
+    "umlDeployment",
+    "umlPackage",
+    "umlObject",
+    "umlInteractionOverview",
+    "umlTiming",
+];
+
+/// A format: its name, its label, the extension of its file, its hint and the one on a flow.
+type Format = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+);
+
+const FORMATS: [Format; 9] = [
+    ("png", "PNG", "png", "Picture, twice the size", None),
+    ("svg", "SVG", "svg", "Drawing, sharp at any size", None),
+    (
+        "mermaid",
+        "Mermaid",
+        "mmd",
+        "C4 as text, for Markdown",
+        Some("Sequence, for Markdown"),
+    ),
+    (
+        "d2",
+        "D2",
+        "d2",
+        "Diagram as code",
+        Some("Sequence as code"),
+    ),
+    ("plantuml", "PlantUML", "puml", "UML as text", None),
+    (
+        "viewer",
+        "Viewer",
+        "json",
+        "Read-only, in a page of your own",
+        None,
+    ),
+    ("xmi", "XMI", "xmi", "UML model, for UML tools", None),
+    ("sysml", "SysML v2", "sysml", "SysML model as text", None),
+    ("llm", "LLM", "md", "All of it as Markdown, for AI", None),
+];
+
+/// Those that say how the lines run, not only what they join: they wait until the lines are laid.
+const DRAWN: [&str; 3] = ["png", "svg", "xmi"];
+
+/// What the workspace is called: as the client said, else as the open view.
+pub(super) fn called(session: &Session, ws: &Workspace, view: &View) -> String {
+    (session.name.clone()).unwrap_or_else(|| view_title(ws, view))
+}
+
+/// `exportMenu`.
+pub(super) fn exports(session: &Session, ws: &Workspace, view: &View) -> Result<Value, Fault> {
+    let flow = view.flow.is_some();
+    let offered = |format: &str| match format {
+        "plantuml" => !flow && (view.notation.as_deref()).is_some_and(|n| PLANTUML.contains(&n)),
+        "xmi" => !flow && uses(ws, true),
+        "sysml" => !flow && uses(ws, false),
+        _ => true,
+    };
+    let (name, title) = (called(session, ws, view), view_title(ws, view));
+    let mut formats = Vec::new();
+    for (format, label, extension, hint, on_flow) in FORMATS {
+        if !offered(format) {
+            continue;
+        }
+        let of = if format == "llm" { &name } else { &title };
+        let mut one = json!({
+            "format": format,
+            "label": label,
+            "hint": on_flow.filter(|_| flow).unwrap_or(hint),
+            "file": file_name(of, extension)?,
+            "failed": format!("The {label} file could not be made."),
+        });
+        if DRAWN.contains(&format) {
+            one["lost"] = json!(format!(
+                "The {label} file was not made: another diagram was opened while the lines of this one were being laid. Export it again."
+            ));
+        }
+        formats.push(one);
+    }
+    let left_out = read::hidden_of(ws, &session.lens);
+    let ready = ws.model.objects.iter().any(|o| {
+        is_placed(view, &o.id)
+            && !(session.notes_hidden && is_sticky_note(Some(o)))
+            && !left_out.contains(&o.id)
+    });
+    Ok(json!({ "says": "Export", "ready": ready, "formats": formats, "again": "Try again." }))
+}

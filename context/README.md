@@ -1001,7 +1001,7 @@ Project started 2026-11-03.
   change, `objectAdded.size` and `objectEdited.card`), and moves to the nearest free place where
   it would otherwise reach into another card. The core (an agent's change without the page, the
   iPad and iPhone app) gives a card in emoji the same height; in Chinese, Japanese and Korean now and
-  then, in Thai, Khmer, Lao and Burmese more often, one a step of 20 px off: the browsers break those
+  then, in Thai, Khmer, Lao and Burmese more often, one a step or two of 20 px off: the browsers break those
   four by a dictionary, which the core has not. Longer text scrolls inside the selected card. A
   double-click on a card (not on its name, which renames) opens the text in place, in a field
   with buttons for the usual marks (`MarkdownField.vue`, GitHub's markdown-toolbar-element,

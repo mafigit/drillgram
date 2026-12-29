@@ -845,8 +845,8 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   element's text (WebKit makes those lines 14.5 px, Chromium 14.4375).
 - **Other scripts on a card** (`js/__tests__/cardSigns.spec.ts`, 2026-12-29): a card in emoji or with wide
   spaces has the room Chromium gives it, always. One in Chinese, Japanese, Korean or with soft
-  hyphens has another on a few cards of a hundred at most, and one in Thai, Khmer, Lao or Burmese on more
-  (Thai: about one in six), by one step of 20 px: the browsers break those four between words they find
+  hyphens has another on one card in a hundred, by a step of 20 px, and one in Thai (one card in five) or
+  Khmer, Lao or Burmese (one in seventeen) more often, by a step or two: the browsers break those four between words they find
   in a dictionary, which the core has not, so it fills each line. Until then such a card had no room at all
   (`{unported}`), and a box with a tick in its description was not saved: a step off is
   better. The spec holds each script to a number of cards; it is not to be raised but with a reason.

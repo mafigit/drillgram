@@ -2,17 +2,18 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import { LoaderCircleIcon, LocateIcon, MaximizeIcon } from '@lucide/vue'
-import type { ElementKind, ModelGraph } from '@drillgram/model'
+import type { ModelGraph } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { showError } from '../composables/useErrors'
 import { useBusy } from '../composables/useBusy'
-import { KIND_ICON, KIND_LABEL, cardType } from './canvas/kinds'
+import { KIND_ICON } from './canvas/kinds'
 import { textWidth } from './canvas/labelSize'
-import { GRAPH_EDGE_LOOK, GRAPH_FONT, graphEdgeEnds, graphNodeSize, graphSvg } from '../export/graphSvg'
+import { GRAPH_EDGE_LOOK, GRAPH_FONT, graphEdgeEnds, graphSvg } from '../export/graphSvg'
 import type { GraphPicture } from '../export/graphSvg'
 import { fileName, measurer, pngOfSvg, save } from '../export/download'
 import { layoutGraphInBackground } from '../lib/graphLayout'
+import { graphDrawn } from '../session/modelGraph'
 
 // The whole model as a force-directed graph (J98; the book, ch. 12: alternative visualisations).
 // Read-only. Every box a node, every connection an arrow, each part linked to its box and what is
@@ -27,18 +28,9 @@ const props = defineProps<{
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ show: [id: string] }>()
 
-const nodes = computed(() =>
-  props.graph.nodes.map((node) => {
-    const type = cardType({ kind: node.kind, external: node.external === true, technology: node.technology }) || KIND_LABEL[node.kind]
-    return { ...node, type, ...graphNodeSize({ name: node.name, type }, textWidth) }
-  }),
-)
+/** The boxes with their sizes, what the edges say, the key and what is laid out: as the core says it. */
+const drawn = computed(() => graphDrawn(props.graph, textWidth))
 const nameOf = (id: string) => props.graph.nodes.find((node) => node.id === id)?.name ?? id
-const edgeLabel = (edge: ModelGraph['edges'][number]) =>
-  edge.type === 'connection' ? [edge.label, edge.technology && `[${edge.technology}]`].filter(Boolean).join(' ') : ''
-
-/** How long each kind of edge likes to be between its boxes, in px. */
-const LINK_LENGTH: Record<ModelGraph['edges'][number]['type'], number> = { connection: 100, partOf: 40, deployedIn: 60 }
 
 /** Where the simulation put each node's middle; none while it runs. */
 const places = shallowRef<Record<string, { x: number; y: number }>>()
@@ -47,17 +39,17 @@ const laying = ref(false)
 const placed = computed(() => {
   const at = places.value
   if (!at) return []
-  return nodes.value.flatMap((node) => (at[node.id] ? [{ ...node, ...at[node.id]! }] : []))
+  return drawn.value.nodes.flatMap((node) => (at[node.id] ? [{ ...node, ...at[node.id]! }] : []))
 })
 const byId = computed(() => new Map(placed.value.map((node) => [node.id, node])))
 const box = (node: { x: number; y: number; width: number; height: number }) => node
 const lines = computed(() =>
-  props.graph.edges.flatMap((edge, i) => {
+  drawn.value.edges.flatMap((edge, i) => {
     const from = byId.value.get(edge.from)
     const to = byId.value.get(edge.to)
     if (!from || !to) return []
     const ends = graphEdgeEnds(box(from), box(to))
-    return [{ key: `${edge.type} ${i}`, edge, label: edgeLabel(edge), ...ends, path: `M${ends.x1} ${ends.y1}L${ends.x2} ${ends.y2}` }]
+    return [{ key: `${edge.type} ${i}`, edge, label: edge.says, ...ends, path: `M${ends.x1} ${ends.y1}L${ends.x2} ${ends.y2}` }]
   }),
 )
 
@@ -154,9 +146,6 @@ function endPan(event: PointerEvent) {
   panning = undefined
 }
 
-const kindsShown = computed(() => [...new Set(props.graph.nodes.map((node) => node.kind))] as ElementKind[])
-const edgeKinds = computed(() => (['connection', 'partOf', 'deployedIn'] as const).filter((type) => props.graph.edges.some((edge) => edge.type === type)))
-
 // Shown whole when the dialog has its size, and again when it changes, until zoomed or panned by hand.
 watch([size.width, size.height], () => places.value && !moved && fitAll())
 
@@ -170,14 +159,7 @@ watch(
     laying.value = true
     const asked = props.graph
     try {
-      // Each node as large as its box; a part sits close to its box and what is deployed near its
-      // node, so a box and its parts draw as one cluster.
-      const sized = new Map(nodes.value.map((node) => [node.id, node]))
-      const found = await layoutGraphInBackground({
-        nodes: asked.nodes.map(({ id }) => ({ id, width: sized.get(id)?.width, height: sized.get(id)?.height })),
-        links: asked.edges.map((edge) => ({ from: edge.from, to: edge.to, length: LINK_LENGTH[edge.type] })),
-        seed: 1,
-      })
+      const found = await layoutGraphInBackground(drawn.value.layout)
       if (asked !== props.graph || !open.value) return
       places.value = found
       fitAll()
@@ -199,7 +181,7 @@ function picture(): GraphPicture {
   return {
     title: title.value,
     nodes: placed.value.map(({ id, x, y, name, type, kind, external }) => ({ id, x, y, name, type, kind, external: external === true })),
-    edges: props.graph.edges.map((edge) => ({ type: edge.type, from: edge.from, to: edge.to, ...(edgeLabel(edge) && { label: edgeLabel(edge) }) })),
+    edges: drawn.value.edges.map(({ type, from, to, says }) => ({ type, from, to, ...(says && { label: says }) })),
   }
 }
 function exportAs(format: 'SVG' | 'PNG' | 'JSON') {
@@ -315,15 +297,15 @@ function exportAs(format: 'SVG' | 'PNG' | 'JSON') {
           </g>
         </svg>
         <ul aria-label="Graph key" class="bg-popover/90 absolute bottom-2 left-2 flex flex-col gap-1 rounded-lg border px-2.5 py-1.5 text-xs backdrop-blur">
-          <li v-for="kind in kindsShown" :key="kind" class="flex items-center gap-2">
+          <li v-for="{ kind, label } in drawn.key.kinds" :key="kind" class="flex items-center gap-2">
             <component :is="KIND_ICON[kind]" class="size-3.5" :style="{ color: `var(--kind-${kind})` }" aria-hidden="true" />
-            {{ KIND_LABEL[kind] }}
+            {{ label }}
           </li>
-          <li v-for="type in edgeKinds" :key="type" class="flex items-center gap-2">
+          <li v-for="{ type, label, width, dashes } in drawn.key.edges" :key="type" class="flex items-center gap-2">
             <svg class="h-2 w-3.5 shrink-0" viewBox="0 0 14 8" aria-hidden="true">
-              <path d="M0 4h13" stroke="var(--muted-foreground)" :stroke-width="GRAPH_EDGE_LOOK[type].width" :stroke-dasharray="GRAPH_EDGE_LOOK[type].dashes" />
+              <path d="M0 4h13" stroke="var(--muted-foreground)" :stroke-width="width" :stroke-dasharray="dashes" />
             </svg>
-            {{ GRAPH_EDGE_LOOK[type].words }}
+            {{ label }}
           </li>
         </ul>
       </div>

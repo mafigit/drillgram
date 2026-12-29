@@ -125,8 +125,12 @@ fn changed(_: &mut Session) -> Answered {
 
 fn model_graph(session: &mut Session, args: Option<&Value>) -> Answered {
     parse_args("read_model_graph", &object(vec![]), args)?;
-    let opened = session.opened()?;
-    let ws = &opened.workspace;
+    let (nodes, edges) = graph_of(&session.opened()?.workspace);
+    Ok(json!({ "nodes": nodes, "edges": edges }))
+}
+
+/// `modelGraph`: the nodes and the edges.
+pub(super) fn graph_of(ws: &Workspace) -> (Vec<Value>, Vec<Value>) {
     let boxes: Vec<&ModelObject> = ws
         .model
         .objects
@@ -182,7 +186,7 @@ fn model_graph(session: &mut Session, args: Option<&Value>) -> Answered {
             }
         }
     }
-    Ok(json!({ "nodes": nodes, "edges": edges }))
+    (nodes, edges)
 }
 
 /// `boxesIn`: the boxes of a box (of the Overview: those in none), what is deployed in a node too.

@@ -48,6 +48,8 @@ pub mod examples;
 mod export;
 #[cfg(feature = "canvas")]
 pub mod flow_lines;
+#[cfg(feature = "full")]
+pub mod force_layout;
 pub mod frames;
 mod from_text;
 pub mod gather;

@@ -2386,6 +2386,17 @@ the core is compared with.
   **No limits**: a pasted table of 300 columns is kept, as on the web. A new box without `at` has no place:
   `session_look`'s `placeNew` puts it in sight. It measures text: where a run's width is lacking it answers `{needs}` and
   is asked again with the `widths`, as a tool is. The client offers no form while the workspace is locked.
+- `modelGraph` (`graphDrawn` of apps/web `session/modelGraph.ts`; `session/graph_view.rs`): the whole model as a graph
+  (J98), the same on every view. `nodes` as `read_model_graph` has them, each with its `type` as its card says it
+  ("Container: Go", a plain box "Box"), `width` and `height`; `edges`, each with what it `says` ("Reads from [SQL]", `''`
+  for none); `key`: the `kinds` there are and the `edges` with their `label`, `width` and `dashes`; `layout`: what
+  `graph_layout` is asked. It measures text as `boxSaved` does (`{needs}`). The key's icons are the kinds' own.
+  **`graph_layout`** `{nodes, links, seed}` (`src/force_layout.rs`, full build, no session) then says where they go:
+  `places`, the middle of each node in whole px, and `lines`, the ends of each link on the outlines of its boxes
+  (`null` for a link to no node), both in the order asked. It is `forceLayout` step by step: the same places as in the
+  web app. Its time grows with the square of the nodes: the client asks it off the thread its canvas is on and shows
+  that it runs. What stands in focus with its neighbours (every edge either way), zoom and "Fit" are the client's; a
+  box opens where `find_usages` says it stands. Exporting the graph is not in the core yet.
 - **Decisions** (J101; `session/decision_menu.rs`, apps/web `session/decisionMenu.ts`), six questions. What
   changes something is there only while the session is not locked; while a past version is shown the client
   leaves it out itself, as with "Import".
@@ -2452,6 +2463,11 @@ reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<fi
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
 forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.
+
+`js/__tests__/modelGraph.spec.ts` holds `modelGraph` to apps/web's `session/modelGraph.ts` as JSON text, on every
+workspace of the corpus with a deployment and a fifth of the others (2,467 graphs on 2026-12-29), and `graph_layout` to
+the model's `forceLayout` and apps/web's `graphEdgeEnds` to the last digit: on 1,004 of those graphs, 150 by seed (links
+twice, to themselves and to no node) and one of 160 nodes. `GRAPH_COUNTS=<file>` writes the counts.
 
 `js/__tests__/exports.spec.ts` holds `exports` to apps/web's `session/exportMenu.ts` as JSON text: on three views each
 of a fifth of the corpus's workspaces, with notations, tags the reader hides and awkward names by seed (3,704

@@ -465,6 +465,13 @@ export interface Core extends CanvasCore {
   /** Which details a box of a kind takes (`kindDetails`, #105); `{refused}` for what is no kind. */
   kindDetails(kind: string): KindDetails | { refused: string }
   /**
+   * The model's graph laid out (J98; `forceLayout` of the model and `graphEdgeEnds`, apps/web export/graphSvg.ts):
+   * `sessions.modelGraph` says what to ask. The middle of each node and the ends of each link's line on the outlines of
+   * its boxes, `null` for a link to no node, both in the order asked. The same graph and `seed` give the same places.
+   * It asks no session and takes long for a large model: not on the thread the canvas is on.
+   */
+  graphLayout(graph: GraphAsked): GraphLaid
+  /**
    * What "Delete" on cards of a view takes with it (`deletionImpact`) and its words (`impactText`),
    * `workspace` with the view opened; `{unported}` where the core does not take them off yet.
    */
@@ -1104,6 +1111,11 @@ export interface CoreSessions extends CanvasSessions {
    */
   boxSaved(handle: number, form: { name: string; details: object } & ({ box: string } | { kind: string; at?: Point }), measure?: ClientMeasure): { event: unknown } | { refused: string } | { unported: string }
   /**
+   * The whole model as a graph (J98; apps/web session/modelGraph.ts, `graphDrawn`): each box with its size, what each edge
+   * says, the key and what `graphLayout` is asked. The same for every view.
+   */
+  modelGraph(handle: number, measure?: ClientMeasure): GraphDrawn | { unported: string }
+  /**
    * The list of decisions (J101; apps/web session/decisionMenu.ts, `decisionsMenu`): each by its number, of one
    * `status`, `about` one box; what is said where there is none. What changes something is offered while the
    * session is not locked.
@@ -1381,6 +1393,29 @@ export interface PlaceableOffer {
   where: string
 }
 
+/** What `graphLayout` is asked: a node is 120 by 44 px and a link 80 px long where nothing is said. */
+export interface GraphAsked {
+  nodes: readonly { id: string; width?: number; height?: number }[]
+  links: readonly { from: string; to: string; length?: number }[]
+  seed?: number
+}
+export interface GraphLaid {
+  places: Point[]
+  lines: ({ x1: number; y1: number; x2: number; y2: number } | null)[]
+}
+
+/** The model's graph as its dialog draws it (J98; `GraphDrawn`, apps/web session/modelGraph.ts). */
+export interface GraphDrawn {
+  /** Each box with its `type` as its card says it ("Container: Go") and its size. */
+  nodes: { id: string; name: string; kind: string; technology?: string; description?: string; external?: true; parent?: string; type: string; width: number; height: number }[]
+  /** Each edge with what it `says` ("Reads from [SQL]"), '' for none. */
+  edges: { type: 'connection' | 'partOf' | 'deployedIn'; id?: string; from: string; to: string; label?: string; technology?: string; says: string }[]
+  /** The kinds there are and the kinds of edge with how they are drawn. */
+  key: { kinds: { kind: string; label: string }[]; edges: { type: string; label: string; width: number; dashes?: string }[] }
+  /** What `graphLayout` is asked. */
+  layout: GraphAsked
+}
+
 /** Which details a box of a kind takes beside its name and description (`KindDetails` of the model). */
 export interface KindDetails {
   technology: boolean
@@ -1602,6 +1637,7 @@ interface CoreExports extends CanvasExports, TogetherExports {
   text_blocks(pointer: number, length: number): bigint
   plain_lines(pointer: number, length: number): bigint
   kind_details(pointer: number, length: number): bigint
+  graph_layout(pointer: number, length: number): bigint
   deletion_impact(pointer: number, length: number): bigint
   impact_text(pointer: number, length: number): bigint
   session_tool(pointer: number, length: number): bigint
@@ -1677,6 +1713,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
     textBlocks: (said) => answered(ask(core.text_blocks, { text: said })),
     plainLines: (said) => answered<string[]>(ask(core.plain_lines, { text: said })),
     kindDetails: (kind) => answered<KindDetails | { refused: string }>(ask(core.kind_details, { kind })),
+    graphLayout: (graph) => answered(ask(core.graph_layout, graph)),
     deletionImpact: (request) => answered<{ impact: DeletionImpact; text?: string } | { unported: string }>(ask(core.deletion_impact, request)),
     impactText: (impact, cards) => answered<string | null>(ask(core.impact_text, { impact, cards })),
     sessions: {
@@ -1739,6 +1776,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       columnsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columns' })),
       columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
       boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { refused: string } | { unported: string },
+      modelGraph: (handle, measure) => measuredRounds(core.session_editor, { handle, do: 'modelGraph', widths: [] } as object, measure) as GraphDrawn | { unported: string },
       decisionsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisions' })),
       decisionOffered: (handle, number) => answered(ask(core.session_editor, { handle, do: 'decision', number })),
       decisionForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisionForm' })),

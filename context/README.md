@@ -842,7 +842,9 @@ Project started 2026-11-03.
   edges, no two boxes nearer than 24 px; it refines a first drawing by classical MDS of the hop
   distances, each linked part on its own, and keeps the best of three tries by fewest
   crossings) in a web worker
-  (`workers/graph.worker.ts`, `lib/graphLayout.ts`); a press puts a node and its neighbours in
+  (`workers/graph.worker.ts`, `lib/graphLayout.ts`; what each box and edge says, the sizes and the
+  key are `session/modelGraph.ts`, and the core gives the native apps the same graph and the same
+  places, `modelGraph` and `graph_layout`); a press puts a node and its neighbours in
   focus, a double-click or "Open on its diagram" opens the view the box stands on as itself
   (`findUsages`) with it selected; wheel and drag zoom and pan. It saves an SVG or PNG
   (`export/graphSvg.ts`) and the model as JSON nodes and edges for a graph database. The tree

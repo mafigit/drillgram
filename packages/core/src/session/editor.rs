@@ -19,7 +19,7 @@ use super::edit::box_saved;
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
     Fault, Session, box_menus, bring_menus, client, column_menu, decision_menu, error, export_menu,
-    icon_import, icon_menu, shape_menus, with,
+    graph_view, icon_import, icon_menu, shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -373,6 +373,11 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     // A form's card is as large as its text needs: where a width is lacking it is asked for.
     if asked["do"] == "boxSaved" {
         return measuring(asked, |measure| box_saved(session, asked, measure));
+    }
+    // The whole model, on no view.
+    if asked["do"] == "modelGraph" {
+        let ws = session.history.now();
+        return measuring(asked, |measure| Ok(graph_view::drawn(ws, measure)));
     }
     let opened = session.opened()?;
     let (ws, view) = (&opened.workspace, opened.view());

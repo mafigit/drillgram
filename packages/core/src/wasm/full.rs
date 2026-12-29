@@ -169,6 +169,13 @@ pub unsafe extern "C" fn kind_details(ptr: *const u8, len: usize) -> u64 {
 /// # Safety
 /// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn graph_layout(ptr: *const u8, len: usize) -> u64 {
+    unsafe { ask(ptr, len, crate::force_layout::graph_layout_json) }
+}
+
+/// # Safety
+/// `ptr` and `len` must describe a buffer from [`alloc`] holding the request.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn deletion_impact(ptr: *const u8, len: usize) -> u64 {
     unsafe { ask(ptr, len, crate::deleting::deletion_impact_json) }
 }

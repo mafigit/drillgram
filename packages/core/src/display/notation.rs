@@ -31,12 +31,16 @@ fn list(value: Option<&Value>) -> &[Value] {
 /// `cardType`: the last line of a card: the kind, "external" for what is not ours, and the
 /// technology where there is one ("Container: Vue"); nothing for a plain box.
 pub(crate) fn card_type(card: &CardData) -> String {
-    let kind = card.kind.as_str();
+    type_said(&card.kind, card.external, card.technology.as_deref())
+}
+
+/// `cardType` of what it reads of a card.
+pub(crate) fn type_said(kind: &str, external: bool, technology: Option<&str>) -> String {
     if kind == "box" {
         return String::new();
     }
     if kind == "code" {
-        return card.technology.clone().unwrap_or_else(|| "Code".into());
+        return technology.unwrap_or("Code").into();
     }
     let named = match kind {
         "person" => "person",
@@ -47,7 +51,7 @@ pub(crate) fn card_type(card: &CardData) -> String {
         "deploymentNode" => "deployment node",
         _ => "undefined",
     };
-    let said = if card.external {
+    let said = if external {
         format!("external {named}")
     } else if kind == "softwareSystem" {
         "software system".into()
@@ -56,7 +60,7 @@ pub(crate) fn card_type(card: &CardData) -> String {
     };
     // `kind.charAt(0).toUpperCase() + kind.slice(1)`: the words are ASCII.
     let said = format!("{}{}", said[..1].to_uppercase(), &said[1..]);
-    match card.technology.as_deref() {
+    match technology {
         Some(technology) if !technology.is_empty() => format!("{said}: {technology}"),
         _ => said,
     }

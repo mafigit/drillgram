@@ -256,7 +256,8 @@ function editedInApp(ws: Workspace, random: Random, share: number): Workspace {
     if (!interaction.lifelines.every((lifeline) => has.has(lifeline.object))) return []
     const fragments = is(share * 2) ? (editedList(random, interaction.fragments, interaction.fragments.map((fragment, at) => ({ ...fragment, id: `again${at}`, ...(is(0.5) && { text: one(random, ['ping', 'pong of Pong', 'of Ping', "'a b'"]) }), ...(is(0.2) && { sysml: { follows: ['ping'] } }) }))) as Interaction['fragments']) : interaction.fragments
     // One left without what every message has is no message.
-    const messages = fragments.filter((fragment) => !('to' in fragment || 'text' in fragment) || ('from' in fragment && 'to' in fragment && 'text' in fragment))
+    const said = ['kind', 'from', 'to', 'text']
+    const messages = fragments.filter((fragment) => !said.some((each) => each in fragment) || said.every((each) => each in fragment))
     return [[id, { ...interaction, fragments: [...new Map(messages.map((fragment) => [fragment.id, fragment])).values()] }]]
   }))
   const views = ws.views.flatMap((view, index): View[] => {

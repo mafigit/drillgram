@@ -1083,6 +1083,25 @@ export interface CoreSessions extends CanvasSessions {
    * The same for every view and workspace.
    */
   keyAsked(handle: number): { about: Record<string, string>; asks: string } | { unported: string }
+  /**
+   * The list of decisions (J101; apps/web session/decisionMenu.ts, `decisionsMenu`): each by its number, of one
+   * `status`, `about` one box; what is said where there is none. What changes something is offered while the
+   * session is not locked.
+   */
+  decisionsOffered(handle: number, asked?: { about?: string; status?: string }): DecisionsOffered | { unported: string }
+  /** One decision opened, with what can be done to it (`decisionMenu`); `null` where it is gone. */
+  decisionOffered(handle: number, number: number): DecisionOffered | null | { refused: string } | { unported: string }
+  /**
+   * The form of a decision (`decisionForm`), `null` while locked: of `number`, `null` where it is gone; else of a new one,
+   * about `boxes` ("Record decision" on a card), those selected in the session, or the box the list is `about`. `day`: today.
+   */
+  decisionForm(handle: number, asked: { day: string; number?: number; boxes?: readonly string[]; about?: string }): DecisionFormOffered | null | { refused: string } | { unported: string }
+  /** What a form saves (`decisionSaved`): the event to give `event`, and the decision that then opens; `null` while the title is blank. */
+  decisionSaved(handle: number, asked: { day: string; written: DecisionWritten; number?: number; boxes?: readonly string[] }): { event: unknown; opens: number } | null | { refused: string } | { unported: string }
+  /** The badges of the cards whose boxes have decisions (`decisionBadges`). */
+  decisionBadges(handle: number): { badges: { box: string; count: number; says: string; about: string }[] } | { unported: string }
+  /** Every decision as one Markdown document, and the file's name (`decisionsFile`). */
+  decisionsFile(handle: number): { name: string; text: string } | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
@@ -1125,6 +1144,54 @@ export interface MoveOffered {
   top?: { name: string; says: string; about: string }
   places: { id: string; name: string; kind: string; within: string[]; says: string; about: string }[]
   words: { search: string; list: string; none: string }
+}
+
+/** The list of decisions (apps/web session/decisionMenu.ts, `DecisionsMenu`). */
+export interface DecisionsOffered {
+  title: string
+  filters: { status?: string; says: string; picked: boolean }[]
+  about?: { box: string; says: string; all: string; allSays: string }
+  decisions: { number: number; adr: string; title: string; status: string; says: string }[]
+  none?: string
+  add?: { says: string }
+  export: { says: string; about: string; ready: boolean }
+  words: { filter: string; list: string }
+}
+
+/** One decision opened (`DecisionMenu`). */
+export interface DecisionOffered {
+  number: number
+  adr: string
+  title: string
+  says: string
+  status: string
+  statusSays: string
+  date: string
+  statuses?: { status: string; says: string; picked: boolean; can: boolean }[]
+  by?: { label: string; asks: string; choices: { number: number; says: string; picked: boolean }[] }
+  supersededBy?: { number: number; says: string }
+  supersedes: { number: number; says: string }[]
+  sections: { heading: string; text?: string; none?: string }[]
+  boxes: { id: string; name: string; says: string; unlink?: { says: string; about: string }; view?: string; nowhere?: string }[]
+  connections: { id: string; says: string; unlink?: { says: string; about: string } }[]
+  none?: string
+  link?: { label: string; asks: string; boxes: { id: string; name: string }[]; connections: { id: string; says: string }[] }
+  edit?: { says: string }
+  remove?: { says: string }
+  words: { back: string; about: string; boxes: string; connections: string }
+}
+
+/** What a person writes of a decision, its `date` a day; empty: today. */
+export type DecisionWritten = Record<'title' | 'date' | 'context' | 'decision' | 'consequences', string>
+
+/** The form of a decision (`DecisionForm`). */
+export interface DecisionFormOffered {
+  text: DecisionWritten
+  boxes?: string[]
+  about?: string
+  fields: { field: keyof DecisionWritten; label: string; placeholder?: string }[]
+  save: string
+  cancel: string
 }
 
 /** The app's icons, given once: the core keeps them for every session. */
@@ -1627,6 +1694,12 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       iconsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'icons', box })),
       iconImport: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'importIcons' })),
       keyAsked: (handle) => answered(ask(core.session_editor, { handle, do: 'key' })),
+      decisionsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisions' })),
+      decisionOffered: (handle, number) => answered(ask(core.session_editor, { handle, do: 'decision', number })),
+      decisionForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisionForm' })),
+      decisionSaved: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisionSaved' })),
+      decisionBadges: (handle) => answered(ask(core.session_editor, { handle, do: 'decisionBadges' })),
+      decisionsFile: (handle) => answered(ask(core.session_editor, { handle, do: 'decisionsFile' })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),

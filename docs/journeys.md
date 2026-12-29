@@ -3100,9 +3100,9 @@ connection left to a frame, and nothing said wrong. An agent loads any of them b
 
 ## J91 One deployment diagram per environment
 
-Test: `apps/web/e2e/j91-deployment-environments.spec.ts`, in five tests: "Development" drawn by hand (steps 1, 2 and
+Test: `apps/web/e2e/j91-deployment-environments.spec.ts`, in six tests: "Development" drawn by hand (steps 1, 2 and
 4) and "Live" beside it (steps 3 and 4), each kept over a reload; one instance deleted (step 5); export and import (step 6);
-a boundary imported (step 7).
+a boundary imported (step 7); an import onto a flow (step 8).
 But for the first, each starts from a workspace's file that holds what the steps before it draw.
 
 1. Open the app, add the software system "Ride Platform" and the external software
@@ -3128,6 +3128,8 @@ But for the first, each starts from a workspace's file that holds what the steps
    a deployment diagram with a boundary: the software system "Cloud" around the node "Fargate",
    which runs "Backend", and outside it the node "Gateway", which forwards to "Cloud". Reload; open
    "Cloud", then "Fargate".
+8. On the Overview make the flow "Rollout" and import there as Mermaid a deployment diagram: the node
+   "Cluster", which runs "Backend", and the node "Edge". Open "Cluster".
 
 Expected: C4 draws one deployment diagram per environment, and the same containers are deployed
 in each: a container placed on the diagram inside a node is an instance of it, in as many nodes
@@ -3146,7 +3148,8 @@ the cards of the view, as before. Imported onto "Read back", the Mermaid gives n
 same names, and in "Fargate" the same "Backend", deployed there once more: "Where used" lists
 three nodes. A boundary comes in as in every other diagram: "Cloud" is a box beside "Gateway", with
 the line "Forwards to" between them and "Fargate" inside it, and all is there after the reload;
-"Backend" is deployed in "Fargate" as well as in "Developer Laptop".
+"Backend" is deployed in "Fargate" as well as in "Developer Laptop". A flow gets the boxes of a
+deployment diagram as of any other: "Cluster" and "Edge" stand on "Rollout", "Backend" in "Cluster".
 
 ## J92 The key explains every colour, shape, icon and line
 

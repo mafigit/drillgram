@@ -2778,9 +2778,9 @@ describe('the core against the reference, on random logs', () => {
     // Instances of the start's containers and systems deployed once more, so lines between them
     // come onto the views that hold both ends, flows and boxes opened among them.
     const on = plainStarts.filter((ws) => ws.model.objects.some((o) => o.kind === 'container' || o.kind === 'softwareSystem')).slice(0, 40)
-    const count = { changed: 0, same: 0, unported: 0, elsewhere: 0, instances: 0, bounded: 0, uml: 0, attached: 0 }
+    const count = { changed: 0, same: 0, unported: 0, elsewhere: 0, instances: 0, bounded: 0, uml: 0, attached: 0, flows: 0 }
     for (const start of on) {
-      // A flow takes no deployment: one of those is enough.
+      // A flow shows no line: one of those is enough.
       const views = [...start.views.filter((v) => !v.flow), ...start.views.filter((v) => v.flow).slice(0, 1)].slice(0, 6)
       for (const view of views) {
         const events = fc.sample(importsOf(start, { onto: view.id, of: 'deployments' })[0]!, { seed: seedOf('deployments', start, view.id), numRuns: 15 }) as WorkspaceEvent[]
@@ -2803,6 +2803,7 @@ describe('the core against the reference, on random logs', () => {
           if (after === start) continue
           const { boundary, elements: read } = (event as { diagram: { boundary?: object; elements: { uml?: object; attachedTo?: string }[] } }).diagram
           if (boundary) count.bounded++
+          if (view.flow) count.flows++
           if (read.some((e) => e.uml !== undefined)) count.uml++
           if (read.some((e) => e.attachedTo !== undefined)) count.attached++
           if (after.views.some((v) => v.id !== view.id && v.connections.length > (start.views.find((s) => s.id === v.id)?.connections.length ?? 0))) count.elsewhere++
@@ -2821,7 +2822,8 @@ describe('the core against the reference, on random logs', () => {
     expect(count.bounded).toBeGreaterThan(100)
     expect(count.uml).toBeGreaterThan(200)
     expect(count.attached).toBeGreaterThan(100)
-    expect(count.same).toBeGreaterThan(200)
+    // Until 2026-12-29 a flow took none, and these were most of what stayed the same.
+    expect(count.flows).toBeGreaterThan(200)
     expect(count.unported).toBeLessThan(450)
   }, 600_000)
 

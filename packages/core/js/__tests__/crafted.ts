@@ -967,6 +967,11 @@ export const CRAFTED: Crafted[] = [
     event: imported('view-1', [el('a', 'box', 'A'), el('b', 'box', 'B')], [{ from: 'a', to: 'b' }], { frames: [{ id: 'g1', name: 'Zone', members: ['a', 'b'] }] }),
   },
   {
+    why: 'a deployment diagram onto a flow brings its boxes as any other, an instance inside its node (J91)',
+    workspace: played(added('landscape', 'container', 'API'), { type: 'flowAdded', view: 'landscape', name: 'Checkout' }),
+    event: imported('view-1', [el('n', 'deploymentNode', 'N'), el('m', 'deploymentNode', 'M'), el('a', 'container', 'API', { inside: 'n' })], [{ from: 'n', to: 'm', label: 'asks' }, { from: 'a', to: 'm' }], { level: 'deployment' }),
+  },
+  {
     why: 'an empty diagram changes the workspace as the reference sees it: a new one, the same in every part',
     workspace: played(added('landscape', 'box', 'Shop')),
     event: imported('landscape', []),

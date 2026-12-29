@@ -266,3 +266,14 @@ test('J91 The boundary of a deployment diagram comes in as a box with its nodes 
   await expectDeployedIn(editor, 'Backend', ['Developer Laptop', 'Fargate'])
   expect(consoleErrors).toEqual([])
 })
+
+test('J91 A deployment diagram imported onto a flow brings its boxes there, as any other diagram', async ({ editor, consoleErrors }) => {
+  await openPlatform(editor, { live: false })
+  await editor.newFlow('Rollout')
+  await editor.importMermaid('C4Deployment\n  Deployment_Node(cluster, "Cluster") {\n    Container(api, "Backend", "Java")\n  }\n  Deployment_Node(edge, "Edge") {\n  }')
+  await expect(editor.element('Cluster')).toBeVisible()
+  await expect(editor.element('Edge')).toBeVisible()
+  await editor.drillDown('Cluster')
+  await expect(editor.element('Backend')).toBeVisible()
+  expect(consoleErrors).toEqual([])
+})

@@ -422,16 +422,16 @@ describe('import_diagram: a diagram as text or another tool\'s file brought onto
       imported('xmi', '<xmi:XMI'),
       imported('xmi', '<a/>'),
       { name: 'read_history', args: {} },
-      // Of a deployment nothing goes onto a flow.
+      // A flow takes the boxes of a deployment, as of any diagram (J91).
       { name: 'create_flow', args: { name: 'Buying' } },
       imported('mermaid', 'C4Deployment\n  Deployment_Node(a, "A") {\n    Container(b, "B")\n  }\n'),
     ])
-    expect(said.flatMap((one, n) => ('answer' in one ? [n] : []))).toEqual([20, 21])
+    expect(said.flatMap((one, n) => ('answer' in one ? [n] : []))).toEqual([20, 21, 22])
     expect(said[0]).toEqual({ refused: expect.stringMatching(`^${wrong}format: `) })
     expect(said[4]).toEqual({ refused: 'The text is empty: there is nothing to import.' })
     expect(said[7]).toEqual({ refused: 'This is SysML v2 text: import it as SysML v2.' })
     expect(said[9]).toEqual({ refused: expect.stringMatching(/^Line 2: /) })
-    expect(said[22]).toEqual({ refused: 'Nothing of this diagram fits here: its containers or components need a system or container to live in. Open the diagram inside one, or frame them in the file.' })
+    expect(answerOf(said[22])).toMatchObject({ report: '2 boxes came in, laid out by Drillgram. Nothing was left out.' })
     expect(answerOf(said[20])['total']).toBe(2)
   })
 

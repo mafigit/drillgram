@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Diagram, DiagramElement, Relationship } from '../model'
 import { readPlantUml } from '../plantumlRead'
-import { ROOT_VIEW_ID, addObject, addView, emptyWorkspace, findViewInside, importDiagram, parseWorkspace, serializeWorkspace } from '../workspace'
+import { ROOT_VIEW_ID, addFlow, addObject, addView, emptyWorkspace, findViewInside, importDiagram, parseWorkspace, serializeWorkspace } from '../workspace'
 import type { Workspace } from '../workspace'
 
 // A deployment diagram brought onto a view keeps what any other diagram keeps (J91, J187): its
@@ -162,6 +162,17 @@ describe('what a deployment diagram has like any other', () => {
     const ws = importDiagram(start, ROOT_VIEW_ID, diagram, {}, { C: { x: 440, y: 40 } })
     expect(box(ws, 'C').parent).toBe('API')
     expect(inside(ws, 'API').positions).toEqual({ C: { x: 440, y: 40 }, D: { x: 680, y: 40 } })
+  })
+
+  it('its boxes on a flow, which shows no line of the model', () => {
+    let ws = addObject(emptyWorkspace(), ROOT_VIEW_ID, 'container', 'API')
+    ws = addFlow(ws, ROOT_VIEW_ID, 'Checkout')
+    const flow = ws.views.at(-1)!.id
+    const after = onto(ws, deployment([node('N'), node('M'), container('API', { inside: 'N' })], [{ from: 'N', to: 'M', label: 'asks' }]), flow)
+    expect(cards(after, flow)).toEqual(['N', 'M'])
+    expect(after.views.find((v) => v.id === flow)!.connections).toEqual([])
+    expect(lines(after)).toEqual(['N -> M asks'])
+    expect(inside(after, 'N').deployed).toEqual(['API'])
   })
 
   it('and the instance count of a node any diagram has', () => {

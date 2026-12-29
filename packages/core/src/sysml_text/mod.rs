@@ -16,6 +16,8 @@ pub mod lexer;
 pub mod parser;
 pub mod reading;
 pub mod views;
+#[cfg(feature = "full")]
+pub(crate) mod writing;
 
 use std::rc::Rc;
 

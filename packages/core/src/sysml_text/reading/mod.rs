@@ -37,6 +37,8 @@ use crate::scene::frames::sysml_keyword;
 use crate::sysml::is_basic_name;
 use crate::sysml_data;
 pub use files::{File, Refusal, read_files, read_text};
+#[cfg(feature = "full")]
+pub(super) use interconnection::{junction_flows, quoted, same_end, steps_of};
 
 type Fields = Map<String, Value>;
 

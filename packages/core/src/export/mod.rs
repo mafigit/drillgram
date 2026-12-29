@@ -21,7 +21,7 @@ use crate::session::{Fault, diagram::exported_diagram};
 use words::{list, text};
 
 /// `validateDiagram`: refused in its words what no writer writes.
-fn checked(diagram: &Value) -> Result<(), Fault> {
+pub(crate) fn checked(diagram: &Value) -> Result<(), Fault> {
     match refusal(diagram) {
         Ok(None) => Ok(()),
         Ok(Some(words)) => Err(Fault::Refused(words)),
@@ -102,4 +102,12 @@ pub(crate) fn as_plantuml(ws: &Workspace, view: &View) -> Result<String, Fault> 
         Some(states) => plantuml::write(&states),
         None => plantuml::write(&exported_diagram(ws, view)?),
     }
+}
+
+/// `sysmlFormat.serialize(sysmlDiagramOfView(ws, view))`: the model under the boxes of a view as SysML v2 text.
+pub(crate) fn as_sysml(ws: &Workspace, view: &View) -> Result<String, Fault> {
+    if flow_sequence(ws, view).is_some() {
+        return Err(Fault::Refused("SysML v2 is not written for a flow.".into()));
+    }
+    crate::sysml_text::writing::write(ws, view)
 }

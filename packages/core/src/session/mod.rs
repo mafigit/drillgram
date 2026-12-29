@@ -507,6 +507,10 @@ pub(crate) fn run_tool(
                 Some("plantuml") => {
                     export_menu::written(session, "plantuml", "puml", crate::export::as_plantuml)
                 }
+                #[cfg(feature = "full")]
+                Some("sysml") => {
+                    export_menu::written(session, "sysml", "sysml", crate::export::as_sysml)
+                }
                 Some(other) => Err(Fault::Unported(format!("export_diagram as {other}"))),
                 None => unreachable!("a format that is none is refused"),
             }

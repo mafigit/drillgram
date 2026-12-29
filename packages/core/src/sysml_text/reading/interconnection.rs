@@ -185,7 +185,7 @@ pub fn is_junction(document: &Document, id: ElementId) -> bool {
 }
 
 /// `stepsOf`: a chain's steps as written, `a.'b c'.d`.
-fn steps_of(chain: &str) -> Vec<&str> {
+pub fn steps_of(chain: &str) -> Vec<&str> {
     let bytes = chain.as_bytes();
     let mut steps = Vec::new();
     let mut at = 0;
@@ -209,7 +209,7 @@ fn steps_of(chain: &str) -> Vec<&str> {
 }
 
 /// How long the name in quotes at the start of a text is; none where they do not close.
-fn quoted(text: &str) -> Option<usize> {
+pub fn quoted(text: &str) -> Option<usize> {
     let mut chars = text.char_indices().skip(1);
     while let Some((at, c)) = chars.next() {
         match c {
@@ -340,7 +340,7 @@ fn end_box(document: &Document, reference: &Reference, id_of: IdOf) -> Option<St
 }
 
 /// `sameEnd`: two ends on one chain: the same, or one a feature of the other.
-fn same_end(a: &str, b: &str) -> bool {
+pub fn same_end(a: &str, b: &str) -> bool {
     let (one, other) = (steps_of(a), steps_of(b));
     let shorter = one.len().min(other.len());
     shorter > 0 && one[..shorter] == other[..shorter]

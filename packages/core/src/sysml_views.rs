@@ -172,25 +172,50 @@ fn looked_up(name: Option<String>, table: &[(&str, &'static str)]) -> Option<&'s
     found.map(|(_, notation)| *notation)
 }
 
+/// `RENDER_NOTATION` and `VIEW_DEF_NOTATION`: the notations the standard renderings and view definitions stand for.
+const RENDER: &[(&str, &str)] = &[
+    ("asTreeDiagram", "sysmlGeneral"),
+    ("asInterconnectionDiagram", "sysmlInterconnection"),
+];
+const VIEW_DEF: &[(&str, &str)] = &[
+    ("GeneralView", "sysmlGeneral"),
+    ("gv", "sysmlGeneral"),
+    ("InterconnectionView", "sysmlInterconnection"),
+    ("iv", "sysmlInterconnection"),
+    ("ActionFlowView", "sysmlActionFlow"),
+    ("afv", "sysmlActionFlow"),
+    ("StateTransitionView", "sysmlStateTransition"),
+    ("stv", "sysmlStateTransition"),
+    ("SequenceView", "sysmlSequence"),
+    ("sv", "sysmlSequence"),
+];
+
+/// `sysmlViewWritten`: the rendering and the type a view is written with, for its notation: as it says them while
+/// they give that notation; else the notation's rendering, or its standard view definition as the type.
+#[cfg(feature = "full")]
+pub(crate) fn written<'v>(
+    sysml: Option<&'v Value>,
+    notation: Option<&str>,
+) -> [Option<&'v str>; 2] {
+    let wanted = notation.unwrap_or("sysmlGeneral");
+    let [render, typed] = ["render", "type"].map(|key| sysml?.get(key)?.as_str());
+    let said = sysml.map_or("sysmlGeneral", view_notation);
+    if said == wanted || !wanted.starts_with("sysml") {
+        return [render, typed];
+    }
+    let own_type = typed.filter(|_| looked_up(last_name(typed), VIEW_DEF).is_none());
+    match wanted {
+        "sysmlInterconnection" => [Some("Views::asInterconnectionDiagram"), own_type],
+        "sysmlActionFlow" => [None, Some("StandardViewDefinitions::ActionFlowView")],
+        "sysmlStateTransition" => [None, Some("StandardViewDefinitions::StateTransitionView")],
+        "sysmlSequence" => [None, Some("StandardViewDefinitions::SequenceView")],
+        _ => [None, own_type],
+    }
+}
+
 /// `sysmlViewNotation`: the notation a SysML view is drawn in, by its rendering, else by the
 /// standard view definition it is typed by, else the general view.
 pub fn view_notation(sysml: &Value) -> &'static str {
-    const RENDER: &[(&str, &str)] = &[
-        ("asTreeDiagram", "sysmlGeneral"),
-        ("asInterconnectionDiagram", "sysmlInterconnection"),
-    ];
-    const VIEW_DEF: &[(&str, &str)] = &[
-        ("GeneralView", "sysmlGeneral"),
-        ("gv", "sysmlGeneral"),
-        ("InterconnectionView", "sysmlInterconnection"),
-        ("iv", "sysmlInterconnection"),
-        ("ActionFlowView", "sysmlActionFlow"),
-        ("afv", "sysmlActionFlow"),
-        ("StateTransitionView", "sysmlStateTransition"),
-        ("stv", "sysmlStateTransition"),
-        ("SequenceView", "sysmlSequence"),
-        ("sv", "sysmlSequence"),
-    ];
     let text = |key: &str| sysml.get(key).and_then(Value::as_str);
     looked_up(last_name(text("render")), RENDER)
         .or_else(|| looked_up(last_name(text("type")), VIEW_DEF))

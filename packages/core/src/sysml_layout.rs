@@ -19,9 +19,11 @@ use crate::model::{ModelObject, View, Workspace};
 use crate::opened::find_view_inside;
 use crate::quick::{HashMap, HashSet};
 
+type Fields = serde_json::Map<String, Value>;
+
 /// Where a view draws a box: its place and size.
 #[derive(Clone, Copy)]
-struct Place {
+pub(crate) struct Place {
     x: f64,
     y: f64,
     width: f64,
@@ -29,39 +31,40 @@ struct Place {
 }
 
 /// An element of the view's diagram, as `sysmlDiagramOfView` writes it.
-struct Element<'w> {
-    object: &'w ModelObject,
+pub(crate) struct Element<'w> {
+    pub object: &'w ModelObject,
     /// The box it stands in, where that is written too.
-    inside: Option<&'w str>,
+    pub inside: Option<&'w str>,
     view_enclosing: Option<bool>,
 }
 
 /// A SysML view the export writes (`SysmlDiagramView`): what its row of the layout needs.
-struct DiagramView<'w> {
-    name: &'w str,
-    owner: Option<&'w str>,
-    exposes: Vec<&'w str>,
-    within: Option<usize>,
+pub(crate) struct DiagramView<'w> {
+    pub view: &'w View,
+    pub name: &'w str,
+    pub owner: Option<&'w str>,
+    pub exposes: Vec<&'w str>,
+    pub within: Option<usize>,
     origin: Option<&'w Value>,
     places: HashMap<&'w str, Place>,
 }
 
 /// A SysML sequence view's interaction whose lifelines are all written (`sysmlSequencesOf`).
-struct Sequence<'w> {
+pub(crate) struct Sequence<'w> {
     owner: Option<&'w str>,
     lifelines: Vec<&'w str>,
-    /// Each message's ends and kind, top to bottom.
-    messages: Vec<(Option<&'w str>, Option<&'w str>, Option<&'w str>)>,
+    /// Its messages, top to bottom.
+    messages: Vec<&'w Fields>,
 }
 
 /// `sysmlDiagramOfView`, as far as the package at the end of the text reads it.
-struct Diagram<'w> {
+pub(crate) struct Diagram<'w> {
     title: String,
     notation: Option<&'w str>,
-    elements: Vec<Element<'w>>,
-    lines: Vec<(&'w str, &'w str, &'w crate::model::Connection)>,
+    pub elements: Vec<Element<'w>>,
+    pub lines: Vec<(&'w str, &'w str, &'w crate::model::Connection)>,
     places: HashMap<&'w str, Place>,
-    views: Vec<DiagramView<'w>>,
+    pub views: Vec<DiagramView<'w>>,
     referred: Vec<Sequence<'w>>,
 }
 
@@ -122,7 +125,7 @@ fn identity(origin: Option<&Value>, id: &str) -> String {
     }
 }
 
-fn origin_of(sysml: Option<&Value>) -> Option<&Value> {
+pub(crate) fn origin_of(sysml: Option<&Value>) -> Option<&Value> {
     sysml.and_then(|s| s.get("origin"))
 }
 
@@ -232,6 +235,7 @@ fn views_of<'w>(
         written.push((
             view,
             DiagramView {
+                view,
                 name: view.name.as_deref().unwrap_or("view"),
                 owner,
                 exposes,
@@ -321,13 +325,7 @@ fn sequences_of<'w>(ws: &'w Workspace, wanted: &HashSet<&str>) -> Vec<Sequence<'
             .get("fragments")
             .and_then(Value::as_array)
             .map_or(&[][..], Vec::as_slice);
-        let messages = crate::interactions::messages(fragments)
-            .into_iter()
-            .map(|m| {
-                let text = |key: &str| m.get(key).and_then(Value::as_str);
-                (text("from"), text("to"), text("kind"))
-            })
-            .collect();
+        let messages = crate::interactions::messages(fragments);
         let owner = view.scope.as_deref().filter(|scope| {
             wanted.contains(scope) && lifelines.iter().all(|l| holds(ws, scope, l))
         });
@@ -349,7 +347,7 @@ fn sequences_of<'w>(ws: &'w Workspace, wanted: &HashSet<&str>) -> Vec<Sequence<'
 /// `sysmlDiagramOfView`: the boxes placed on the view and every box of the text imported onto it,
 /// with all that stands in them, an owner before its members; the lines between them; where each
 /// view draws them; the SysML views and sequences written with them.
-fn diagram_of_view<'w>(ws: &'w Workspace, view: &'w View) -> Diagram<'w> {
+pub(crate) fn diagram_of_view<'w>(ws: &'w Workspace, view: &'w View) -> Diagram<'w> {
     let source = ws
         .sysml_sources
         .as_deref()
@@ -450,15 +448,15 @@ fn diagram_of_view<'w>(ws: &'w Workspace, view: &'w View) -> Diagram<'w> {
 
 /// `sysmlTree`: each box a member of the box it stands in, a part a line of feature membership
 /// owns a member of its owner; every node, an owner before its members.
-struct Tree {
-    parent: Vec<Option<usize>>,
-    children: Vec<Vec<usize>>,
-    roots: Vec<usize>,
-    order: Vec<usize>,
-    nodes: HashMap<String, usize>,
+pub(crate) struct Tree {
+    pub parent: Vec<Option<usize>>,
+    pub children: Vec<Vec<usize>>,
+    pub roots: Vec<usize>,
+    pub order: Vec<usize>,
+    pub nodes: HashMap<String, usize>,
 }
 
-fn tree(diagram: &Diagram) -> Tree {
+pub(crate) fn tree(diagram: &Diagram) -> Tree {
     let count = diagram.elements.len();
     let mut nodes = HashMap::default();
     for (at, element) in diagram.elements.iter().enumerate() {
@@ -546,7 +544,7 @@ enum Said {
     Number(f64),
 }
 
-/// `sysmlDrawing` by identity: the views' rows, and the usages of `DiagramView`, `DiagramBox`,
+/// `sysmlDrawing`: the views' rows, and the usages of `DiagramView`, `DiagramBox`,
 /// `DiagramLine`, `DiagramRow` and `DiagramMessage`, each its features by name.
 struct Drawing {
     views: Vec<ViewLayout>,
@@ -555,11 +553,10 @@ struct Drawing {
 
 const SYSML_NO_SHAPE: &str = "none";
 
-fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
-    let name_of = |at: usize| {
-        let object = diagram.elements[at].object;
-        identity(origin_of(object.sysml.as_ref()), &object.id)
-    };
+/// What a box is called in the package: none for one its text gives no name, which is in no row.
+type NameOf<'n> = &'n dyn Fn(usize) -> Option<String>;
+
+fn drawing(diagram: &Diagram, tree: &Tree, name_of: NameOf, by_identity: bool) -> Drawing {
     let rows_of = |nodes: &[usize]| -> Vec<Row> {
         nodes
             .iter()
@@ -568,7 +565,7 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
                     .places
                     .get(diagram.elements[at].object.id.as_str())?;
                 Some(Row {
-                    element: name_of(at),
+                    element: name_of(at)?,
                     place,
                 })
             })
@@ -580,11 +577,14 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
         enclosing: None,
     }];
     for &at in &tree.order {
+        let Some(name) = name_of(at) else {
+            continue;
+        };
         let rows = rows_of(&tree.children[at]);
         let enclosing = diagram.elements[at].view_enclosing;
         if !rows.is_empty() || enclosing.is_some() {
             views.push(ViewLayout {
-                view: name_of(at),
+                view: name,
                 boxes: rows,
                 enclosing,
             });
@@ -595,7 +595,7 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
         all: &[DiagramView],
         at: usize,
         tree: &Tree,
-        name_of: &dyn Fn(usize) -> String,
+        name_of: NameOf,
         depth: usize,
     ) -> Option<String> {
         let view = &all[at];
@@ -608,17 +608,17 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
             Some(owner) => tree
                 .nodes
                 .get(owner)
-                .map(|&node| format!("{}::{}", name_of(node), view.name)),
+                .and_then(|&node| Some(format!("{}::{}", name_of(node)?, view.name))),
         }
     }
     for (at, view) in diagram.views.iter().enumerate() {
-        let name = match view.origin {
+        let name = match view.origin.filter(|_| by_identity) {
             Some(origin) => Some(format!(
                 "{}@{}",
                 template(origin.get("source")),
                 path_of(origin)
             )),
-            None => qualified(&diagram.views, at, tree, &name_of, 0),
+            None => qualified(&diagram.views, at, tree, name_of, 0),
         };
         let Some(name) = name else {
             continue;
@@ -630,7 +630,7 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
                 let node = *tree.nodes.get(*id)?;
                 let place = *view.places.get(id)?;
                 Some(Row {
-                    element: name_of(node),
+                    element: name_of(node)?,
                     place,
                 })
             })
@@ -656,6 +656,7 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
         .order
         .iter()
         .filter_map(|&at| {
+            let name = name_of(at)?;
             let object = diagram.elements[at].object;
             let given = crate::sysml_data::shape(object.sysml.as_ref());
             let shape = match object.shape.as_deref() {
@@ -682,7 +683,7 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
             }
             let text = |s: &str| Said::Text(s.to_string());
             let mut said = vec![
-                ("element", Said::Text(name_of(at))),
+                ("element", Said::Text(name)),
                 ("id", text(&object.id)),
                 ("kind", text(&object.kind)),
             ];
@@ -732,8 +733,8 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
             }
             let (source, target) = (*tree.nodes.get(*from)?, *tree.nodes.get(*to)?);
             Some(Line {
-                source: name_of(source),
-                target: name_of(target),
+                source: name_of(source)?,
+                target: name_of(target)?,
                 label: line.label.clone(),
                 technology: line.technology.clone(),
                 metaclass: line
@@ -786,7 +787,9 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
     // A port of the compartment "ports" is written as a port, a parameter of "parameters" as one too.
     let mut row_data = Vec::new();
     for &at in &tree.order {
-        let name = name_of(at);
+        let Some(name) = name_of(at) else {
+            continue;
+        };
         let sysml = diagram.elements[at].object.sysml.as_ref();
         for compartment in ["ports", "parameters"] {
             for row in sysml
@@ -804,7 +807,7 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
             }
         }
     }
-    let message_data = messages(diagram, tree, &name_of);
+    let message_data = messages(diagram, tree, name_of);
     Drawing {
         views,
         usages: [
@@ -818,7 +821,7 @@ fn drawing(diagram: &Diagram, tree: &Tree) -> Drawing {
 }
 
 /// `isAround`: whether a node stands around another, at any depth.
-fn is_around(tree: &Tree, outer: usize, inner: usize) -> bool {
+pub(crate) fn is_around(tree: &Tree, outer: usize, inner: usize) -> bool {
     let mut at = tree.parent[inner];
     let mut steps = 0;
     while let Some(here) = at {
@@ -848,14 +851,13 @@ fn chain(tree: &Tree, node: usize) -> Vec<usize> {
     chain
 }
 
-/// The messages that are no transfer (SysML 7/10), by the sequence they stand in and their place
-/// there (`sysmlSequences`, `sysmlMessagesByOwner`).
-fn messages(
-    diagram: &Diagram,
+/// `sysmlSequences`, `sysmlMessagesByOwner`: the messages of the sequences between boxes of the text, by the
+/// box they stand in (none: the top), the sequences of one box one after the other.
+pub(crate) fn messages_by_owner<'w>(
+    diagram: &Diagram<'w>,
     tree: &Tree,
-    name_of: &dyn Fn(usize) -> String,
-) -> Vec<Vec<(&'static str, Said)>> {
-    let mut by_owner: Vec<(Option<usize>, Vec<&str>)> = Vec::new();
+) -> Vec<(Option<usize>, Vec<&'w Fields>)> {
+    let mut by_owner: Vec<(Option<usize>, Vec<&Fields>)> = Vec::new();
     for one in &diagram.referred {
         let nodes: Option<Vec<usize>> = one
             .lifelines
@@ -881,27 +883,38 @@ fn messages(
                 owner
             }
         };
-        let kinds: Vec<&str> = one
-            .messages
-            .iter()
-            .filter(|(from, to, _)| {
-                from.is_some_and(|f| tree.nodes.contains_key(f))
-                    && to.is_some_and(|t| tree.nodes.contains_key(t))
-            })
-            .map(|(_, _, kind)| kind.unwrap_or(""))
+        let is_end = |message: &Fields, end: &str| {
+            let id = message.get(end).and_then(Value::as_str);
+            id.is_some_and(|id| tree.nodes.contains_key(id))
+        };
+        let messages = one.messages.iter().copied();
+        let between: Vec<&Fields> = messages
+            .filter(|m| is_end(m, "from") && is_end(m, "to"))
             .collect();
-        if kinds.is_empty() {
+        if between.is_empty() {
             continue;
         }
         match by_owner.iter_mut().find(|(o, _)| *o == owner) {
-            Some((_, all)) => all.extend(kinds),
-            None => by_owner.push((owner, kinds)),
+            Some((_, all)) => all.extend(between),
+            None => by_owner.push((owner, between)),
         }
     }
+    by_owner
+}
+
+/// The messages that are no transfer (SysML 7/10), by the sequence they stand in and their place there.
+fn messages(diagram: &Diagram, tree: &Tree, name_of: NameOf) -> Usages {
     let mut out = Vec::new();
-    for (owner, kinds) in by_owner {
-        let sequence = owner.map_or_else(String::new, name_of);
-        for (at, kind) in kinds.into_iter().enumerate() {
+    for (owner, messages) in messages_by_owner(diagram, tree) {
+        let sequence = match owner {
+            None => String::new(),
+            Some(owner) => match name_of(owner) {
+                Some(name) => name,
+                None => continue,
+            },
+        };
+        for (at, message) in messages.into_iter().enumerate() {
+            let kind = message.get("kind").and_then(Value::as_str).unwrap_or("");
             if kind != "async" {
                 out.push(vec![
                     ("sequence", Said::Text(sequence.clone())),
@@ -1103,7 +1116,17 @@ fn drawing_text(drawing: &Drawing) -> String {
 pub fn layout_of(ws: &Workspace, view: &View) -> String {
     let diagram = diagram_of_view(ws, view);
     let tree = tree(&diagram);
-    drawing_text(&drawing(&diagram, &tree))
+    let identity = |at: usize| {
+        let object = diagram.elements[at].object;
+        Some(identity(origin_of(object.sysml.as_ref()), &object.id))
+    };
+    drawing_text(&drawing(&diagram, &tree, &identity, true))
+}
+
+/// `sysmlDrawingOf(diagram)`: the package at the end of the text, each box by its name there.
+#[cfg(feature = "full")]
+pub(crate) fn package(diagram: &Diagram, tree: &Tree, name_of: NameOf) -> String {
+    drawing_text(&drawing(diagram, tree, name_of, false))
 }
 
 /// `withSysmlLayoutsCaptured`: the texts new since `before` with what the export would write at

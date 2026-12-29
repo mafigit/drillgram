@@ -78,6 +78,7 @@ fn worded(diagram: &Value) -> Problem {
         .or_else(|| all().find_map(region_problem))
         .or_else(|| all().find_map(instances_problem))
         .or_else(|| all().find_map(fill_problem))
+        .or_else(|| all().find_map(icons_problem))
         .or_else(|| all().find_map(|one| stuck_problem(&by_id, one)))
         .or_else(|| all().find_map(element_uml_problem))
         .or_else(|| constraints_problem(diagram, &by_id))
@@ -183,6 +184,24 @@ fn fill_problem(element: &Value) -> Problem {
     unknown(FILL_COLOURS, element, "fill").then(|| {
         let (id, fill) = (text(element, "id"), as_said(element, "fill"));
         format!("Element {id} has an unknown fill: {fill}")
+    })
+}
+
+/// Icons are named as the app's own set names them: an icon the workspace holds (`own:…`) is none of a file.
+fn icons_problem(element: &Value) -> Problem {
+    let is_name = |icon: &Value| {
+        let of_name = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+        (icon.as_str()).is_some_and(|name| {
+            !name.is_empty() && !name.starts_with('-') && name.chars().all(of_name)
+        })
+    };
+    let icons = element.get("icons")?;
+    (!icons
+        .as_array()
+        .is_some_and(|icons| icons.iter().all(is_name)))
+    .then(|| {
+        let id = text(element, "id");
+        format!("Element {id} has icons that are no names of icons")
     })
 }
 

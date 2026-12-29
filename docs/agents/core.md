@@ -1606,6 +1606,10 @@ letter. Full build only: the web app has the writers in its own code. A format n
   comments an import reads back; a flow and an interaction as a sequence diagram.
 - `plantuml` (`plantuml/`, the model's `uml/plantuml*.ts`): the open view where its notation is one of UML's, each kind
   in PlantUML's own diagram; any other view and a flow are refused, as on the web.
+- `sysml` (`src/sysml_text/writing/`, `sysmlFormat.serialize` of `sysmlDiagramOfView`; J142): the model under the
+  open view's boxes as SysML v2 text, with the package that keeps where each view draws them
+  (`src/sysml_layout.rs`). A flow is refused. A view with an imported text of its own, which the web edits in
+  place, is `{unported}`.
 
 Boxes inside each other are written with a list of what is left, not by calls in each other.
 
@@ -1613,7 +1617,9 @@ Boxes inside each other are written with a list of what is left, not by calls in
 by seed: descriptions over lines, names two boxes have, members, columns, tags, decisions (3,249 workspaces
 with 455,985 boxes as Markdown on 2026-12-29), and the views given a notation now and then, half of the workspaces
 with UML on every kind of box and line, shapes, frames and lines that run back (6,100 views each: 1,066 of
-them refused as Mermaid, 1,170 as D2, 2,819 as PlantUML).
+them refused as Mermaid, 1,170 as D2, 2,819 as PlantUML). `js/__tests__/exportSysml.spec.ts` does so for SysML v2:
+the texts the model's tests read, imported and made models of no text, and the corpus's workspaces, with names, data of
+every metaclass, lines, nesting and views changed by seed (19,093 views, 965 of them refused).
 
 Ported in slice 2 (`edit.rs`, `edit::TOOLS`): the tools of boxes and lines: add, edit, place,
 resize, move, delete and duplicate boxes, move one into another, change its kind (`kindInWords`,

@@ -1,4 +1,7 @@
+import type { Locator, Page } from '@playwright/test'
 import { test, expect } from './fixtures.ts'
+import type { DiagramEditor } from './pages/editor.ts'
+import { frames } from './support/work.ts'
 
 // J2 First diagram: docs/journeys.md#j2-first-diagram
 test('J2 First diagram survives a reload', async ({ page, editor }) => {
@@ -39,6 +42,36 @@ test('J2 A box without a title is not added, and the form says why', async ({ pa
   // The keyboard goes on from the new card.
   await expect(editor.element('Shop API')).toBeFocused()
 })
+
+for (const [what, open, opened] of [
+  ['menu opened', (editor, page) => editor.fileButton.click(), (page) => page.getByRole('menuitem', { name: 'Share' })],
+  ['search asked for by key', (editor, page) => page.keyboard.press('ControlOrMeta+k'), (page) => page.getByRole('dialog').getByRole('combobox')],
+] as [string, (editor: DiagramEditor, page: Page) => Promise<void>, (page: Page) => Locator][])
+  test(`J2 A new card that is drawn late takes the keyboard from no ${what} meanwhile`, async ({ page, editor }) => {
+    // On a slow line the card waits for its fonts. Held by what the page asks the browser, not by their
+    // files: WebKit says of a font on its way that it is there.
+    await page.addInitScript(() => {
+      const { fonts } = document
+      const [check, load] = [fonts.check.bind(fonts), fonts.load.bind(fonts)]
+      let here = false
+      let come = () => {}
+      const held = new Promise<void>((resolve) => (come = resolve))
+      fonts.check = (...asked) => here && check(...asked)
+      fonts.load = (...asked) => held.then(() => load(...asked))
+      Object.assign(window, { fontsCome: () => ((here = true), come()) })
+    })
+    await editor.open()
+    await editor.addElement('Software System', 'Online Shop')
+    await open(editor, page)
+    await expect(opened(page)).toBeVisible()
+    await expect(editor.element('Online Shop')).toHaveCount(0)
+
+    await page.evaluate(() => (window as unknown as { fontsCome: () => void }).fontsCome())
+    await expect(editor.element('Online Shop')).toHaveCount(1)
+    await frames(page, 5)
+    await expect(opened(page)).toBeVisible()
+    await expect(editor.element('Online Shop')).not.toBeFocused()
+  })
 
 test('J2 The form for a new line\'s label stands beside the line, not on it', async ({ page, editor }) => {
   await editor.open()

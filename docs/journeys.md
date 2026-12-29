@@ -63,6 +63,8 @@ The app opens on the Overview: the boxes that stand inside no other box.
 12. In a fresh app at 1280x720: add "Customer" and "Online Shop", move both to the bottom of the
     canvas, "Online Shop" just right of the key, and draw a line from "Customer" to it. Press
     "Style".
+13. In a fresh app on a line so slow that the fonts are still on their way: add "Online Shop" and
+    open the File menu, or press Ctrl/⌘ K, before the card is drawn.
 
 Expected: both elements and the labelled relationship are still there. In step 6 the form stays
 open with the technology kept, the title field is marked and says "Give it a name.", and the
@@ -88,7 +90,9 @@ next form, over a reload, while the browser is open; closed, it stays closed, bu
 colour, a line style or a UML kind of its own opens it by itself. In step 12 the form keeps
 clear of what floats over the canvas (the key, the toolbar, the zoom buttons, the minimap and the
 title): where its place beside the line is under one of them, it goes to the line's other side
-or up, and every field of it is whole on the screen, those under "Style" too.
+or up, and every field of it is whole on the screen, those under "Style" too. In step 13 the
+card is drawn once its fonts are there, and what was opened meanwhile stays open: the new card
+takes the keyboard only from somebody who has pressed nothing since.
 
 ## J3 Open a box and go back
 

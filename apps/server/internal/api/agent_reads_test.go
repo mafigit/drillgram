@@ -9,10 +9,21 @@ import (
 	"time"
 
 	"github.com/mafigit/drillgram/apps/server/internal/config"
+	"github.com/mafigit/drillgram/apps/server/internal/core"
 )
 
 // J201: an agent without a tab reads the diagrams of its person. The tools are run by the core on the
 // log as it is stored.
+
+// startWithCore starts a server whose first call does not wait for the core to be compiled: that takes
+// seconds, and half a minute with -race, which is longer than a test's client waits.
+func startWithCore(t *testing.T, change ...func(*config.Config)) *server {
+	t.Helper()
+	if err := core.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	return start(t, change...)
+}
 
 // writes appends changes to the end of a workspace's log, as the app does.
 func writes(c *client, workspace string, events ...obj) {
@@ -45,7 +56,7 @@ func headOf(c *client, workspace string) float64 {
 }
 
 func TestAnAgentReadsTheDiagramWithoutATab(t *testing.T) {
-	s := start(t)
+	s := startWithCore(t)
 	ada := s.user("ada@example.org")
 	id := shop(ada)
 	a := agentOf{t, s.listen(), makeToken(ada, "Laptop").Token}
@@ -110,7 +121,7 @@ func TestAnAgentReadsTheDiagramWithoutATab(t *testing.T) {
 }
 
 func TestEveryReadingToolRunsOnTheServer(t *testing.T) {
-	s := start(t)
+	s := startWithCore(t)
 	ada := s.user("ada@example.org")
 	id := shop(ada)
 	address := s.listen()
@@ -181,7 +192,7 @@ func TestEveryReadingToolRunsOnTheServer(t *testing.T) {
 }
 
 func TestAToolIsToldWhichDiagramAndHeldToWhatItsPersonMaySee(t *testing.T) {
-	s := start(t)
+	s := startWithCore(t)
 	ada, ben := s.user("ada@example.org"), s.user("ben@example.org")
 	id, bens := shop(ada), shop(ben)
 	a := agentOf{t, s.listen(), makeToken(ada, "Laptop").Token}
@@ -217,7 +228,7 @@ func TestAToolIsToldWhichDiagramAndHeldToWhatItsPersonMaySee(t *testing.T) {
 // Opening a node of an interaction overview makes its sequence diagram the first time: a change, which
 // an agent that only reads does not make.
 func TestAnAgentThatOnlyReadsChangesNothingByOpening(t *testing.T) {
-	s := start(t)
+	s := startWithCore(t)
 	ada := s.user("ada@example.org")
 	id := newWorkspace(ada, "Overview of interactions", "")
 	writes(ada, id, obj{"type": "objectAdded", "view": "landscape", "kind": "box", "name": "Checkout",
@@ -233,7 +244,7 @@ func TestAnAgentThatOnlyReadsChangesNothingByOpening(t *testing.T) {
 }
 
 func TestWhatTheServerCannotDoIsSaidInWords(t *testing.T) {
-	s := start(t)
+	s := startWithCore(t)
 	ada := s.user("ada@example.org")
 	id := newWorkspace(ada, "Names", "")
 	writes(ada, id, drawnBox("支払い", 0))
@@ -261,7 +272,7 @@ func TestWhatTheServerCannotDoIsSaidInWords(t *testing.T) {
 
 func TestACallOfAnAgentIsHeldToItsTimeAndSize(t *testing.T) {
 	limits := config.Default().AgentWork
-	s := start(t, func(cfg *config.Config) { cfg.AgentWork.LogBytes = 2000 })
+	s := startWithCore(t, func(cfg *config.Config) { cfg.AgentWork.LogBytes = 2000 })
 	ada := s.user("ada@example.org")
 	id := shop(ada)
 	address := s.listen()

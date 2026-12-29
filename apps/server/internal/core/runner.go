@@ -142,6 +142,12 @@ func compiled() (wazero.Runtime, wazero.CompiledModule, error) {
 	return run, made, nil
 }
 
+// Prepare compiles the module now and not at the first call, for a test whose client does not wait that long.
+func Prepare() error {
+	_, _, err := compiled()
+	return err
+}
+
 // Call is a tool to run.
 type Call struct {
 	// Person is who it is for: one call of theirs runs at a time.

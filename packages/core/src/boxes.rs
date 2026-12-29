@@ -485,7 +485,7 @@ pub(crate) fn tidy_instances(value: Option<&Value>) -> Option<String> {
 }
 
 /// `tidyColumns`: `null` or `undefined` for none; a list; each row as its form has it.
-fn tidy_columns(value: Option<&Value>) -> Applied<Vec<TableColumn>> {
+pub(crate) fn tidy_columns(value: Option<&Value>) -> Applied<Vec<TableColumn>> {
     let rows = match value {
         None | Some(Value::Null) => return Ok(Vec::new()),
         Some(Value::Array(rows)) => rows,

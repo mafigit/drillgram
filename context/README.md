@@ -223,7 +223,8 @@ Project started 2026-11-03.
   unique), in their order. The card is a card of its own make (`.object-card.is-table`), not an
   outline: the name over a line, a row per column; `cardRoom` measures it with the same classes.
   The form's column editor is `ColumnsField.vue`; `columnsFromText` (`canvas/columns.ts`) turns
-  pasted lines, a CREATE TABLE too, into columns. D2 writes `sql_table`. Not yet: connections
+  pasted lines, a CREATE TABLE too, into columns, `columnsPasted` (`session/columnMenu.ts`) puts them among the rows;
+  the core answers both for the native apps (`session_editor`). D2 writes `sql_table`. Not yet: connections
   between columns.
 - Neighbours of a frame (J42): "Arrange" lays the cards inside out, then the frame as one card
   among its neighbours, then moves each neighbour to the side nearest to the cards it connects

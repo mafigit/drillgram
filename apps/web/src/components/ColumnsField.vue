@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
 import { PlusIcon, XIcon } from '@lucide/vue'
-import { COLUMN_KEYS } from '@drillgram/model'
 import { Button } from '@/components/ui/button'
-import { COLUMN_TYPES, KEY_SIGN, columnsFromText } from './canvas/columns'
+import { columnsMenu, columnsPasted } from '@/session/columnMenu'
 import type { ColumnRow } from './canvas/columns'
 
 // The columns of a table, in its form: a row each with its key, name and type. Made for the
@@ -13,6 +12,7 @@ import type { ColumnRow } from './canvas/columns'
 const columns = defineModel<ColumnRow[]>({ required: true })
 const emit = defineEmits<{ save: [] }>()
 
+const { keys, types } = columnsMenu()
 const names = ref<HTMLInputElement[]>([])
 const focus = async (at: number) => {
   await nextTick()
@@ -46,15 +46,11 @@ function onBackspace(event: KeyboardEvent, at: number) {
 
 /** Several lines pasted into a name: each a column, in place of this row when it is empty. */
 function onPaste(event: ClipboardEvent, at: number) {
-  const text = event.clipboardData?.getData('text/plain') ?? ''
-  if (!/[\r\n]/.test(text.trim())) return
-  const pasted = columnsFromText(text)
-  if (pasted.length === 0) return
+  const pasted = columnsPasted({ text: event.clipboardData?.getData('text/plain') ?? '', at, columns: columns.value })
+  if (!pasted) return
   event.preventDefault()
-  const row = columns.value[at]!
-  const empty = row.name === '' && row.type === ''
-  columns.value.splice(empty ? at : at + 1, empty ? 1 : 0, ...pasted)
-  focus((empty ? at : at + 1) + pasted.length - 1)
+  columns.value.splice(0, columns.value.length, ...pasted.columns)
+  focus(pasted.focus)
 }
 </script>
 
@@ -65,8 +61,7 @@ function onPaste(event: ClipboardEvent, at: number) {
     <div class="flex max-h-48 flex-col gap-1 overflow-y-auto pr-0.5">
       <div v-for="(column, at) in columns" :key="at" class="flex items-center gap-1">
         <select v-model="column.key" :aria-label="`Key of ${column.name || `column ${at + 1}`}`" title="Key" class="form-select h-8 w-16 shrink-0 px-1.5 text-xs">
-          <option value="">–</option>
-          <option v-for="key in COLUMN_KEYS" :key="key" :value="key">{{ KEY_SIGN[key] }}</option>
+          <option v-for="{ key, sign } in keys" :key="key" :value="key">{{ sign }}</option>
         </select>
         <input
           ref="names"
@@ -102,7 +97,7 @@ function onPaste(event: ClipboardEvent, at: number) {
       </div>
     </div>
     <datalist id="column-types">
-      <option v-for="type in COLUMN_TYPES" :key="type" :value="type" />
+      <option v-for="type in types" :key="type" :value="type" />
     </datalist>
     <Button type="button" variant="ghost" size="sm" class="text-muted-foreground self-start" @click="addAfter(columns.length - 1)">
       <PlusIcon aria-hidden="true" />

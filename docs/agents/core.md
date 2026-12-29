@@ -2265,7 +2265,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `decisionMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `decisionMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
@@ -2369,6 +2369,15 @@ the core is compared with.
   a kind, by the entry's id (`kind:person`) as `read_diagram`'s `key` has it, which the web's field shows until
   the workspace says it in its own words; `asks` ("What it means") for every entry without. So an entry's field
   shows `about[id] ?? asks`. The same on every view: asked once. The agents' `read_diagram` does not say it.
+- `columns` `{columns?}` (`columnsMenu`, `session/column_menu.rs`): what a row of a table's form offers (J56): its
+  `keys`, none first, each by its `sign`, and the `types` beside any typed. The same on every view: asked once. With
+  the form's rows (`name`, `type`, `key`, a text each, `''` where nothing is said) also `take`: what `add_box` and
+  `edit_box` take of them as `columns`, no row without a name, nothing empty. The tools take 100 columns, and 200
+  characters in a name and a type, and refuse more in their words; the web's form has no such limit.
+- `columnsPasted` `{text, at, columns}` (`columnsPasted`): text pasted into the name of the row `at`: the `columns`
+  then and the row to `focus`, or `null` where the field takes the text itself (one line, or none that is a column). The
+  columns are `columnsFromText`'s: a line each, of a CREATE TABLE or a list, in place of the row while it has no name and
+  no type, else after it. An agent needs neither: it gives `columns` as they are.
 - **Decisions** (J101; `session/decision_menu.rs`, apps/web `session/decisionMenu.ts`), six questions. What
   changes something is there only while the session is not locked; while a past version is shown the client
   leaves it out itself, as with "Import".
@@ -2427,6 +2436,10 @@ the tools that take it. `MENU_COUNTS=<file>` writes the counts.
 text: on two views each of a fifth of the corpus's workspaces, with up to 14 changes of decisions by seed (3,095
 views and 9,603 decisions opened on 2026-12-29), and by hand that the tools and `session_event` take what is
 offered. `DECISION_COUNTS=<file>` writes the counts.
+
+`js/__tests__/tableColumns.spec.ts` holds `columns` and `columnsPasted` to apps/web's `session/columnMenu.ts` as JSON
+text: 6,000 pastes by seed on 2026-12-29 (8,217 columns, 2,200 with a key), quotes, spaces and capitals as JavaScript
+reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<file>` writes the counts.
 
 `js/__tests__/exports.spec.ts` holds `exports` to apps/web's `session/exportMenu.ts` as JSON text: on three views each
 of a fifth of the corpus's workspaces, with notations, tags the reader hides and awkward names by seed (3,704

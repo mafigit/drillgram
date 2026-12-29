@@ -2340,7 +2340,7 @@ fn table_card(card: &SceneCard, drawing: &Drawing) -> Vec<Item> {
 }
 
 /// What a column's key says before its name (`KEY_SIGN`).
-fn key_sign(key: &str) -> Option<&'static str> {
+pub(crate) fn key_sign(key: &str) -> Option<&'static str> {
     match key {
         "primary" => Some("PK"),
         "foreign" => Some("FK"),

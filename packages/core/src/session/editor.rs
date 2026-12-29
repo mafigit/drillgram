@@ -6,7 +6,7 @@
 //! "Change kind…" offer (`shape_menus.rs`), what the icon picker of a card finds (`icon_menu.rs`),
 //! what "Import icons…" says of files (`icon_import.rs`),
 //! what the key asks where a meaning is written (J92, `shape_menus.rs`), the panel of decisions (J101,
-//! `decision_menu.rs`), what "Export" offers (J5, `export_menu.rs`),
+//! `decision_menu.rs`), the columns of a table's form (J56, `column_menu.rs`), what "Export" offers (J5, `export_menu.rs`),
 //! the comments of the open diagram with their pins' places (`session/commentsHere.ts`), a person's
 //! comment, and "Restore this version" (J149). In the full build alone: the web app has these in its own code.
 
@@ -16,8 +16,8 @@ use serde_json::{Map, Value, json};
 
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
-    Fault, Session, box_menus, bring_menus, client, decision_menu, error, export_menu, icon_import,
-    icon_menu, shape_menus, with,
+    Fault, Session, box_menus, bring_menus, client, column_menu, decision_menu, error, export_menu,
+    icon_import, icon_menu, shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -343,6 +343,13 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     if asked["do"] == "key" {
         return Ok(shape_menus::key());
     }
+    // Nor does a form's row hang on a view.
+    if asked["do"] == "columns" {
+        return column_menu::columns(asked);
+    }
+    if asked["do"] == "columnsPasted" {
+        return column_menu::pasted(asked);
+    }
     let opened = session.opened()?;
     let (ws, view) = (&opened.workspace, opened.view());
     if let Some(answer) = decision_menu::answered(session, ws, view, asked) {
@@ -390,7 +397,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "decisions" |
+/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "columns" | "columnsPasted" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
 /// "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,

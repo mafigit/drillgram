@@ -1086,6 +1086,17 @@ export interface CoreSessions extends CanvasSessions {
    */
   keyAsked(handle: number): { about: Record<string, string>; asks: string } | { unported: string }
   /**
+   * What the form of a table offers in a row of its columns (J56; apps/web session/columnMenu.ts, `columnsMenu`): the
+   * keys, none first, and the types beside any typed. With the form's rows, `take`: what `add_box` and `edit_box` take
+   * of them as `columns`. The same for every view and workspace.
+   */
+  columnsOffered(handle: number, asked?: { columns?: readonly ColumnTyped[] }): { keys: { key: string; sign: string }[]; types: string[]; take?: { name: string; type?: string; key?: string }[] } | { refused: string } | { unported: string }
+  /**
+   * Text pasted into the name of the row `at` (`columnsPasted`): the rows then and the one whose name gets the cursor;
+   * `null` where the field takes the text itself, for one line or lines that hold no column.
+   */
+  columnsPasted(handle: number, asked: { text: string; at: number; columns: readonly ColumnTyped[] }): { columns: ColumnTyped[]; focus: number } | null | { refused: string } | { unported: string }
+  /**
    * The list of decisions (J101; apps/web session/decisionMenu.ts, `decisionsMenu`): each by its number, of one
    * `status`, `about` one box; what is said where there is none. What changes something is offered while the
    * session is not locked.
@@ -1161,6 +1172,13 @@ export interface ExportsOffered {
   formats: { format: 'png' | 'svg' | 'mermaid' | 'd2' | 'plantuml' | 'viewer' | 'xmi' | 'sysml' | 'llm'; label: string; hint: string; file: string; failed: string; lost?: string }[]
   /** Behind `failed` where nobody says why. */
   again: string
+}
+
+/** A column as a table's form holds it: a text each, `''` where nothing is said. */
+export interface ColumnTyped {
+  name: string
+  type: string
+  key: string
 }
 
 /** The list of decisions (apps/web session/decisionMenu.ts, `DecisionsMenu`). */
@@ -1711,6 +1729,8 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       iconsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'icons', box })),
       iconImport: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'importIcons' })),
       keyAsked: (handle) => answered(ask(core.session_editor, { handle, do: 'key' })),
+      columnsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columns' })),
+      columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
       decisionsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisions' })),
       decisionOffered: (handle, number) => answered(ask(core.session_editor, { handle, do: 'decision', number })),
       decisionForm: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisionForm' })),

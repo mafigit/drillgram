@@ -23,6 +23,8 @@ mod bring_menus;
 mod by_hand;
 pub(crate) mod checks;
 mod client;
+#[cfg(feature = "full")]
+mod column_menu;
 mod compose_tool;
 mod connect;
 mod constraints;

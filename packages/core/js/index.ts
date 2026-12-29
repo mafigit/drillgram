@@ -726,6 +726,8 @@ export interface SessionSettings {
   locked?: boolean
   /** The changes are a person's, not an agent's: a native editor's (#105). */
   person?: boolean
+  /** What the workspace is called, which is the client's to know: its exports say it. Until it is told, the open view's title. */
+  name?: string
   platform?: SessionPlatform
 }
 
@@ -1102,6 +1104,8 @@ export interface CoreSessions extends CanvasSessions {
   decisionBadges(handle: number): { badges: { box: string; count: number; says: string; about: string }[] } | { unported: string }
   /** Every decision as one Markdown document, and the file's name (`decisionsFile`). */
   decisionsFile(handle: number): { name: string; text: string } | { unported: string }
+  /** What "Export" offers on the open view (J5; apps/web session/exportMenu.ts, `exportMenu`), as the reader sees it. */
+  exportsOffered(handle: number): ExportsOffered | { unported: string }
   /** The comments of the open diagram (J17, session/commentsHere.ts): the open threads, each where its pin is now, and the resolved. */
   comments(handle: number): { pins: (CommentThread & { place: Point })[]; resolved: CommentThread[] } | { unported: string }
   /** A person's comment, also on a locked workspace: a `CommentEvent` without its `view`, the open one; `card`: the id of the box it is placed on. */
@@ -1144,6 +1148,17 @@ export interface MoveOffered {
   top?: { name: string; says: string; about: string }
   places: { id: string; name: string; kind: string; within: string[]; says: string; about: string }[]
   words: { search: string; list: string; none: string }
+}
+
+/** What "Export" offers (apps/web session/exportMenu.ts, `ExportMenu`). */
+export interface ExportsOffered {
+  says: string
+  /** A card is shown: without one there is nothing to export. */
+  ready: boolean
+  /** `lost`: the file waits until the lines are laid, and this is said where another diagram was opened meanwhile. */
+  formats: { format: 'png' | 'svg' | 'mermaid' | 'd2' | 'plantuml' | 'viewer' | 'xmi' | 'sysml' | 'llm'; label: string; hint: string; file: string; failed: string; lost?: string }[]
+  /** Behind `failed` where nobody says why. */
+  again: string
 }
 
 /** The list of decisions (apps/web session/decisionMenu.ts, `DecisionsMenu`). */
@@ -1700,6 +1715,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       decisionSaved: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'decisionSaved' })),
       decisionBadges: (handle) => answered(ask(core.session_editor, { handle, do: 'decisionBadges' })),
       decisionsFile: (handle) => answered(ask(core.session_editor, { handle, do: 'decisionsFile' })),
+      exportsOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'exports' })),
       comments: (handle) => answered(ask(core.session_editor, { handle, do: 'comments' })),
       comment: (handle, event, at) => answered(ask(core.session_editor, { handle, do: 'comment', event, at })),
       restore: (handle) => answered(ask(core.session_editor, { handle, do: 'restore' })),

@@ -237,6 +237,38 @@ extension Session {
     try JSONDecoder().decode(StepPicked.self, from: try look("connected", [("card", Core.text(from)), ("onto", Core.text(onto))]))
   }
 
+  /// A line in the hand from a card's handle (J194, `LineHeld`): from the handle to the middle of
+  /// the card that takes it, else to the hand; `left`, it has left its own card, given back at the
+  /// next step; `makes` "line", "step" or "message", or `refused` in the core's words.
+  public struct LineHeld: Decodable, Sendable, Equatable {
+    public let from: Point
+    public let to: Point
+    public let left: Bool
+    public let over: String?
+    public let makes: String?
+    public let refused: String?
+  }
+
+  /// None where no line starts at `card`: not shown, or locked. `to` in the canvas's pixels.
+  public func lineHeld(_ card: String, to: CGPoint, left: Bool) throws -> LineHeld? {
+    try JSONDecoder().decode(LineHeld?.self, from: try look("connect", [("card", Core.text(card)), ("to", Self.point(to)), ("left", Data("\(left)".utf8))]))
+  }
+
+  /// What letting the line go made (`LineDropped`): the line, one change with the clock; on a flow
+  /// the connection a step goes along, nothing changed; or why none, in the core's words.
+  public struct LineDropped: Decodable, Sendable, Equatable {
+    public struct Message: Decodable, Sendable, Equatable { public let from: String; public let to: String }
+    public let line: String?
+    public let step: StepPicked.Step?
+    public let message: Message?
+    public let refused: String?
+  }
+
+  public func lineDropped(_ card: String, to: CGPoint, left: Bool) throws -> LineDropped {
+    let answer = try look("connected", [("card", Core.text(card)), ("to", Self.point(to)), ("left", Data("\(left)".utf8)), clock])
+    return try JSONDecoder().decode(LineDropped?.self, from: answer) ?? LineDropped(line: nil, step: nil, message: nil, refused: nil)
+  }
+
   /// A step of `session_look`, in the rounds of `text_layout`; `{unported}` and an error are thrown.
   func look(_ step: String, _ members: [(String, Data)]) throws -> Data {
     let answer = try Core.measured("session_look", [it, ("do", Core.text(step))] + members, measure: Core.measuredWith(Faces.bundled))

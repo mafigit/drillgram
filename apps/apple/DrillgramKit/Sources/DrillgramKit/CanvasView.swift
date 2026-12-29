@@ -463,25 +463,18 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     }
   }
 
-  /// The first tap of a pair: where it was on the scene and on the screen, at which zoom, and when.
-  private var firstTap: (point: CGPoint, screen: CGPoint, zoom: Double, at: CFTimeInterval)?
-  /// How soon and how near a second tap is one of a pair with the first: the system's double tap
-  /// is quicker, and its taps nearer each other than a finger's width.
-  private static let tapPair: CFTimeInterval = 0.5
-  private static let tapNear: CGFloat = 44
+  /// The last tap that was its own place (`Taps`), and the views shown so far.
+  private var firstTap: Taps.Tap?
+  private var viewsShown = 0
 
-  /// Where a tap was on the scene, and the zoom it was at. The second tap of a pair, and the double
-  /// tap they make, are where the first was: what the first selected may move the canvas meanwhile
-  /// (its inspector comes up beside it and a view fitted is fitted again), and the second lands on
-  /// what was under the finger before.
+  /// Where a tap is reckoned on the scene, and at which zoom (`Taps.place`): the second tap of a
+  /// pair is where the first was only where the canvas moved under the finger meanwhile.
   private func tapPlace(_ tap: UITapGestureRecognizer) -> (point: CGPoint, zoom: Double) {
-    let now = CACurrentMediaTime(), screen = tap.location(in: nil)
-    if let first = firstTap, now - first.at < Self.tapPair, hypot(screen.x - first.screen.x, screen.y - first.screen.y) < Self.tapNear {
-      return (first.point, first.zoom)
-    }
-    let place = (point: inScene(tap.location(in: content)), zoom: Double(scroll.zoomScale))
-    if tap.numberOfTapsRequired == 1 { firstTap = (place.point, screen, place.zoom, now) }
-    return place
+    let now = Taps.Tap(point: inScene(tap.location(in: content)), screen: tap.location(in: nil), zoom: Double(scroll.zoomScale),
+                       at: CACurrentMediaTime(), view: viewsShown, origin: content.convert(CGPoint.zero, to: nil))
+    let place = Taps.place(of: now, after: firstTap)
+    if tap.numberOfTapsRequired == 1, place.point == now.point { firstTap = now }
+    return (place.point, place.zoom)
   }
 
   /// A tap selects at once and a double tap opens: neither waits for the other.
@@ -821,6 +814,7 @@ public final class CanvasView: UIView, UIScrollViewDelegate, UIGestureRecognizer
   /// Shows another view of the workspace: drills into the card of the box it looks into, or out
   /// of the card the old one looked into, else fades across (`Motion`). A press during it lands.
   public func show(_ new: Scene) {
+    viewsShown += 1
     finishDrill()
     let motion = Motion(reduced: UIAccessibility.isReduceMotionEnabled), drill = Motion.Drill(from: scene, to: new)
     guard window != nil, bounds.width > 0, scene.bounds.width > 0 else {

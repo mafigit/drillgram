@@ -138,9 +138,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   its neighbours around it).
   A double tap, because the first tap must keep selecting at once (design.md): neither
   recognizer waits for the other, so the card is selected before it opens. The second tap and the
-  double tap are where the first tap was on the scene (within half a second and 44 points): what the
-  first selects brings up its inspector while editing, and a view fitted is fitted again to the
-  narrower canvas before the second tap lands. A long press stays
+  double tap are where the first tap was on the scene (within half a second and 44 points) only
+  where the canvas moved under the finger meanwhile on the same view (`Taps`): what the first
+  selects brings up its inspector while editing, and a view fitted is fitted again to the narrower
+  canvas before the second tap lands. Where nothing moved, or on another view, a tap is where it
+  lands: two quick taps on small cards side by side are each their own. A long press stays
   free for a menu, and VoiceOver, which cannot double-tap a card, has "Open <name>" in the bar for
   the selected card. The breadcrumb leads back out (`Core.breadcrumb`), at the left of the bar,
   every crumb a button, `crumb: <label>`, the last one the view shown (selected). A view added

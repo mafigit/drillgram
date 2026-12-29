@@ -68,6 +68,7 @@ type InPage = typeof window & {
   cardRoom: (card: CardText) => Size
   cardFits: (card: CardText, size: Size) => boolean
   measureIn: (role: RoleFont) => (text: string) => number
+  renderMarkdown: (text: string) => string
 }
 
 /** A page of a browser with the app's stylesheet, every face of its fonts loaded, cardRoom.ts and a canvas to measure in. */
@@ -193,8 +194,8 @@ export async function coreFits(core: Core, page: Page, asked: readonly { card: C
 /** Which probe of cardRoom.ts lays a card out, by what it is: as the probe picks it. */
 export type CardKind = 'plain' | 'markdown' | 'uml' | 'sysml' | 'code' | 'table'
 
-/** The cards the core and the page give another room, and how many of each kind were compared. */
-export async function compareRooms(core: Core, page: Page, cards: readonly CardText[], kindOf: (card: CardText) => CardKind): Promise<{ compared: Map<CardKind, number>; unported: Map<string, number>; differ: string[] }> {
+/** The cards the core and the page give another room, those of `slantedElsewhere` by themselves, and how many of each kind were compared. */
+export async function compareRooms(core: Core, page: Page, cards: readonly CardText[], kindOf: (card: CardText) => CardKind): Promise<{ compared: Map<CardKind, number>; unported: Map<string, number>; differ: string[]; slanted: string[] }> {
   const answers = await coreRooms(core, page, cards)
   const ported = cards.filter((_, i) => !('unported' in answers[i]!))
   const ours = answers.filter((answer): answer is Size => !('unported' in answer))
@@ -203,10 +204,31 @@ export async function compareRooms(core: Core, page: Page, cards: readonly CardT
   const unported = new Map<string, number>()
   for (const answer of answers) if ('unported' in answer) unported.set(answer.unported, (unported.get(answer.unported) ?? 0) + 1)
   const differ: string[] = []
+  const slanted: string[] = []
+  const isSlanted = await slantedElsewhere(core, page, ported)
   ported.forEach((card, i) => {
     const kind = kindOf(card)
     compared.set(kind, (compared.get(kind) ?? 0) + 1)
-    if (ours[i]!.width !== theirs[i]!.width || ours[i]!.height !== theirs[i]!.height) differ.push(`${kind} ${JSON.stringify(card).slice(0, 300)}: the core ${ours[i]!.height}, the probe ${theirs[i]!.height}`)
+    if (ours[i]!.width !== theirs[i]!.width || ours[i]!.height !== theirs[i]!.height) (isSlanted(card) ? slanted : differ).push(`${kind} ${JSON.stringify(card).slice(0, 300)}: the core ${ours[i]!.height}, the probe ${theirs[i]!.height}`)
   })
-  return { compared, unported, differ }
+  return { compared, unported, differ, slanted }
+}
+
+/**
+ * Cards with a text slanted in a font the core does not draw: Greek in `*…*` or in a quote, which
+ * main.css slants. The client measures it upright, and a browser that has a slanted face of the font it falls back to draws it in that, a little
+ * narrower or wider: the core's room and answer may be another then, on some cards.
+ */
+export async function slantedElsewhere(core: Core, page: Page, cards: readonly CardText[]): Promise<(card: CardText) => boolean> {
+  const said = [...new Set(cards.flatMap(({ description }) => (description?.trim() ? [description] : [])))]
+  const slanted = await page.evaluate((said) => {
+    const { renderMarkdown } = window as InPage
+    return said.map((text) => {
+      const box = document.createElement('div')
+      box.innerHTML = renderMarkdown(text)
+      return Array.from(box.querySelectorAll('em, blockquote'), (em) => em.textContent ?? '')
+    })
+  }, said)
+  const elsewhere = new Set(said.filter((_, i) => slanted[i]!.some((text) => core.text.runs('description', text).some((run) => run.client))))
+  return ({ description }) => description !== undefined && elsewhere.has(description)
 }

@@ -618,13 +618,18 @@ fn signs_and_notes_keep_their_size_and_what_the_core_does_not_lay_out_says_so() 
             .iter()
             .all(|(role, _)| *role == Role::Strong)
     );
-    // A picture, a table, a text slanted in a font no face of the core draws, code in a code
-    // element's text: the core says what it does not lay out.
+    // A text slanted in a font no face of the core draws is as wide as upright.
+    let slanted = "to _Αθήνα_ ".repeat(40);
+    assert_eq!(
+        room(&card("Shop", "box", Some(&slanted))),
+        room(&card("Shop", "box", Some(&slanted.replace('_', ""))))
+    );
+    // Code in a code element's text.
+    assert!(room(&card("Shop", "code", Some("calls `pay()` once"))).is_ok());
+    // A picture, a table: the core says what it does not lay out.
     for (what, kind, text) in [
         ("a picture", "box", "See ![the plan](/plan.png)"),
         ("a table", "box", "a | b\n--|--"),
-        ("slanted", "box", "to _Αθήνα_"),
-        ("code in a code element", "code", "calls `pay()` once"),
     ] {
         let said = room(&card("Shop", kind, Some(text)));
         assert!(

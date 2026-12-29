@@ -88,8 +88,7 @@ const CARD_STARTS: Partial<Record<Cards, Prepare>> = {
 /**
  * The fewest calls compared per family of slice 3c, about half of 2026-12-23's (cards 3249, cardsMixed
  * 4658, of 6200 each): never lowered. A sequence stops where a
- * card's text is one the core does not lay out (textBrowser.spec.ts lists what): a text slanted in
- * a font the core does not draw, code in a code element's text.
+ * card's text is one the core does not lay out (textBrowser.spec.ts lists what).
  */
 const CARD_FLOORS: Record<Cards, number> = { cards: 1530, cardsMixed: 1980 }
 
@@ -104,9 +103,10 @@ describe('the session in the core against sessionEditor, slice 3c (#119)', () =>
     expect(Object.fromEntries(compared), 'calls compared per family').toEqual(Object.fromEntries(families.map((family) => [family, expect.any(Number)])))
     for (const [family, floor] of Object.entries(CARD_FLOORS)) expect(compared.get(family as Cards), family).toBeGreaterThan(floor)
     for (const tool of ['add_box', 'edit_box', 'resize_box', 'change_box_kind', 'apply_stereotype', 'duplicate_boxes']) expect(answered.get(tool) ?? 0, tool).toBeGreaterThan(10)
-    const { compared: rooms, differ } = await roomsAsTheWebApp(from)
+    const { compared: rooms, differ, slanted } = await roomsAsTheWebApp(from)
     console.log(`session cards: rooms compared with cardRoom.ts by kind ${JSON.stringify(Object.fromEntries(rooms))}`)
     expect(differ, 'rooms the core gives otherwise than cardRoom.ts in Chromium').toEqual([])
+    expect(slanted.length, slanted.join('\n')).toBeLessThanOrEqual(5)
     for (const [kind, floor] of Object.entries(CARD_ROOM_FLOORS)) expect(rooms.get(kind as CardKind) ?? 0, kind).toBeGreaterThan(floor)
     expect(core.sessions.kept(), 'every session freed').toBe(0)
   }, 600_000)
@@ -245,7 +245,5 @@ describe('each kind of card by hand, placed, resized and added (#119, slice 3c)'
 
   it('says it does not size a card whose text the core does not lay out, the session left as it was', () => {
     expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', description: 'See ![the plan](/plan.png)' })).toContain('a picture')
-    expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', kind: 'code', description: 'calls `pay()` once' })).toContain('code in a code element')
-    expect(coreUnported(emptyWorkspace(), 'add_box', { name: 'A', description: 'to _Αθήνα_' })).toContain('slanted')
   })
 })

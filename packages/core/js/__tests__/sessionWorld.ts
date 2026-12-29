@@ -549,8 +549,8 @@ export const answerOf = (said: Said | undefined) => (said as Answered).answer
 
 /** The cards sized since `from` are the rooms cardRoom.ts gives them in Chromium, each kind named sized at least once. */
 export async function expectWebAppRooms(from: number, kinds: readonly CardKind[]) {
-  const { compared, unported, differ } = await roomsAsTheWebApp(from)
-  expect(differ, 'rooms the core gives otherwise than cardRoom.ts in Chromium').toEqual([])
+  const { compared, unported, differ, slanted } = await roomsAsTheWebApp(from)
+  expect([...differ, ...slanted], 'rooms the core gives otherwise than cardRoom.ts in Chromium').toEqual([])
   expect(Object.fromEntries(unported), 'cards the core did not size').toEqual({})
   for (const kind of kinds) expect(compared.get(kind) ?? 0, `cards of ${kind} sized`).toBeGreaterThan(0)
 }

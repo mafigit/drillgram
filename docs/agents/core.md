@@ -842,17 +842,22 @@ Chrome, Core Text and `rustybuzz`. `src/text/` is what came of it; apps/web does
   between (`breaks.rs`, a table measured there, the same as apps/web `scene/lineBreaks.ts`); a word
   too long anywhere where the probe says so. The text of each font in a line is made up to 1/64 px,
   the browsers' unit, and a line may be one unit over its room. Not yet, `{unported: why}`: a table, a
-  picture, an item of a list that starts with neither text nor a list; text slanted in a font no face of the core draws (the
-  client measures the upright face; the browser slants another); code in a code
-  element's text (WebKit makes those lines 14.5 px, Chromium 14.4375).
+  picture, an item of a list that starts with neither text nor a list. A text
+  slanted in a font no face of the core draws is measured upright, as in the picture; the browsers
+  draw Greek so (in a quote too) in a slanted face of the font they fall back to, and 4 cards of 5,173 are a step of 20 px
+  lower there. Code in a code element's text is as high as in Chromium (14.4375 px a line; WebKit's are 14.5).
 - **Other scripts on a card** (`js/__tests__/cardSigns.spec.ts`, 2026-12-29): a card in emoji or with wide
-  spaces has the room Chromium gives it, always. One in Chinese, Japanese, Korean or with soft
-  hyphens has another on one card in a hundred, by a step of 20 px, and one in Thai (one card in four) or
-  Khmer, Lao or Burmese (one in twelve) more often, by up to three steps: the browsers break those four
+  spaces has the room Chromium gives it, but for the slash below. One in Chinese, Japanese, Korean or with soft
+  hyphens has another on one card in a hundred, by a step of 20 px (Japanese up to two), and one in Thai (one card in four, by up to
+  four steps) or Khmer, Lao or Burmese (one in eight, by up to two) more often: the browsers break those four
   between words they find in a dictionary, which the core has not, so it fills each line. No font of the
   app draws them, so the numbers differ with the machine's fonts: these are the higher of a desktop's and the check image's. Until then such a card had no room at all
   (`{unported}`), and a box with a tick in its description was not saved: a step off is
   better. The spec holds each script to a number of cards; it is not to be raised but with a reason.
+- **Known to differ, and left so**: a slash before a Latin letter, with only signs since a letter of another script
+  ("Москва ✔️://example.com", "数/a"). Chromium shapes the signs with that letter's script, so the slash is not kerned
+  with the letter after it (up to 0.49 px wider); the core shapes what one font draws together. A line that just
+  fits then breaks in the page: a step of 20 px on 1 of 900 cards. WebKit does it otherwise again.
 - **Whether a card's text shows at a size** (`card_fits`, `core.text.cardFits`, #119): the same five
   layouts at any width and with the room an outline keeps at that size, asked what the page asks its
   probe: nothing that does not break wider than the card by more than a pixel (the probe's
@@ -1763,8 +1768,8 @@ The answer is the view that is open then and, for all but Compose, the report.
 
 - **The size a file gives.** A card is as large as the file says where its text shows whole in that
   size (`cardFits`, Text layout above), as in the page: a small box of a drawing keeps its size. Else it
-  is as large as its text needs at least. Where the core does not lay a text out at a size (code in a
-  code element's text), it asks as the reference's sessions without a page do: whether the room it needs fits in it.
+  is as large as its text needs at least. Where the core does not lay a text out at a size (a picture in
+  it), it asks as the reference's sessions without a page do: whether the room it needs fits in it.
 - **`{unported}`** besides what the readers leave: a card whose text the core's layout does not
   take, and more cards than the engine is asked for.
 - **A box may be named as what every JavaScript object has** (`toString`, `__proto__`). The

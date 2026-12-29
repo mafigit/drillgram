@@ -32,7 +32,6 @@ use crate::markdown::{self, Align as Column, Block, List, Mark, Span};
 use crate::model::Point;
 
 use super::flow::{Line, Part, Run, RunWidth, Why, collapses, cut, flow, laid, up, widest_cluster};
-use super::itemise::{Source, blanks, runs};
 use super::measure::Measure;
 use super::roles::{Family, Font, Role};
 
@@ -208,8 +207,6 @@ struct Heights<'m> {
     most: f64,
     /// How far it reaches, where the card may be smaller than its text.
     reach: Option<&'m Reach>,
-    /// The text is a code element's.
-    members: bool,
 }
 
 /// A block laid out: how tall it is, and where the letters of its first line stand.
@@ -358,7 +355,6 @@ impl Layout<'_> {
             match span {
                 Span::Text(said) => line.push(said, &style, 0.0),
                 Span::Code(said) => {
-                    self.refused_in_members()?;
                     line.push(said, &Rc::new(style.code()), CODE_PAD);
                 }
                 Span::Picture(words) => {
@@ -384,17 +380,6 @@ impl Layout<'_> {
             }
         }
         Ok(lines)
-    }
-
-    /// Measured 2026-12-21: 10 px code in 10.5 px Geist Mono makes WebKit's lines 0.16 px taller
-    /// than their line height, Chromium's not.
-    fn refused_in_members(&self) -> Result<(), Why> {
-        match self.heights {
-            Some(Heights { members: true, .. }) => Err(
-                "code in a code element's text, whose lines WebKit makes taller than Chromium does",
-            ),
-            _ => Ok(()),
-        }
     }
 
     /// A text in lines `tall` times its font's size; `task`: of the item it begins, whether that
@@ -552,7 +537,6 @@ impl Layout<'_> {
 
     /// Lines of code as they are, which do not break.
     fn code(&mut self, text: &str, at: Point, width: f64, style: &Style) -> Result<Laid, Why> {
-        self.refused_in_members()?;
         self.reaches(at.x + 2.0 * BLOCK_PAD_X);
         let line = LINE * style.font.size;
         let letters = BLOCK_PAD_Y + baseline(style.font.size, line);
@@ -975,25 +959,13 @@ pub(super) struct Room<'r> {
     pub reach: Option<&'r Reach>,
 }
 
-/// Whether the core's fonts draw all of a text in a font: no run of it is the client's.
-fn drawn_by_the_core(font: Font, text: &str) -> bool {
-    runs(font.family, &blanks(text))
-        .iter()
-        .all(|(source, _)| *source != Source::Client)
-}
-
-/// What a text of a card whose height is asked is measured with.
+/// What a text of a card whose height is asked is measured with. A client measures a run upright in
+/// its role's font, slanted too, as for the picture: a browser that has a slanted face of the font it
+/// falls back to (Greek) draws it in that, and one card in a thousand has a step of 20 px less there.
 pub(super) fn run_width<'m>(
     measure: &'m Measure,
 ) -> impl Fn(Font, bool, &str) -> Result<f64, Why> + 'm {
-    |font, italic, said| {
-        // The client measures a run upright in its role's font; slanted, the page draws it in
-        // another face of the font it falls back to (measured: Greek, 2026-12-21).
-        if italic && !drawn_by_the_core(font, said) {
-            return Err("a text slanted in what the core's fonts do not draw");
-        }
-        Ok(measure.width(role(font), said))
-    }
+    |font, _slanted, said| Ok(measure.width(role(font), said))
 }
 
 /// The height of a card's text laid out at its place in a look. `Err` says what the core does not
@@ -1005,7 +977,6 @@ pub(super) fn height(measure: &Measure, text: &str, look: &TextLook, at: Room) -
         heights: Some(Heights {
             most: at.most,
             reach: at.reach,
-            members: look.family == Family::Mono,
         }),
         rule_out: 0.0,
         items: Vec::new(),

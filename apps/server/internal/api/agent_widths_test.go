@@ -4,17 +4,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
-// What agents write that no font of the core draws. A browser measures it and gives the core its width; the
-// server has none.
+// What agents write that no font of the core draws. A browser measures it and gives the core its width; for the
+// server the core guesses it.
 var strangeTexts = map[string]string{
 	"an arrow":  "Orders → bank, when paid ≤ 3 days ✓",
 	"Greek":     "Πληρώνει τις παραγγελίες μέσω της τράπεζας",
 	"Japanese":  "注文を受け付けて、銀行で支払いを処理し、発送します。",
 	"emoji":     "Ships it 🚀 by 👩‍💻 in 🇩🇪",
 	"Arabic":    "يعالج الطلبات ويدفع عبر البنك",
+	"Thai":      "ประมวลผลคำสั่งซื้อและชำระเงินผ่านธนาคาร",
+	"Lao":       "ປະມວນຜົນການສັ່ງຊື້",
+	"Khmer":     "ដំណើរការការបញ្ជាទិញ",
+	"Burmese":   "အော်ဒါများကို လုပ်ဆောင်သည်",
 	"a mark":    "क्षि, x\u0302\u0301 and \u2067אב\u2069",
 	"all of it": "→ Ω 注 🚀 ي",
 }
@@ -75,5 +80,46 @@ func TestAnAgentWritesTextsNoFontOfTheCoreDraws(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Undone like any other: the change that made the card, whole.
+func TestAnAgentUndoesACardWithSignsNoFontOfTheCoreDraws(t *testing.T) {
+	s := startWithCore(t)
+	ada := s.user("ada@example.org")
+	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
+	at := "/w/" + shop(ada)
+	text := "Orders → bank, ≤ 3 days ✓ 🚀 注文を受け付けて発送します。"
+	a.does("add_box", obj{"diagram": at, "name": "Bank", "kind": "container", "description": text}, &struct{}{})
+	if said, failed := a.call("read_diagram", obj{"diagram": at}); failed || !strings.Contains(said, text) {
+		t.Fatalf("%s", said)
+	}
+	a.does("move_history", obj{"diagram": at, "action": "undo"}, &struct{}{})
+	if said, failed := a.call("read_diagram", obj{"diagram": at}); failed || strings.Contains(said, text) {
+		t.Fatalf("%s", said)
+	}
+}
+
+// An SVG is a finished picture that nobody lays out again, so the server guesses nothing in it: it says so in
+// words a person understands, and what to ask for instead.
+func TestAPictureWithSignsNoFontOfTheCoreDrawsIsRefusedInWords(t *testing.T) {
+	s := startWithCore(t)
+	ada := s.user("ada@example.org")
+	a := agentOf{t, s.listen(), makeChangingToken(ada, "Laptop").Token}
+	at := "/w/" + shop(ada)
+	if said, failed := a.call("export_diagram", obj{"diagram": at, "format": "svg"}); failed || !strings.Contains(said, "<svg") {
+		t.Fatalf("a picture of plain letters: %s", said)
+	}
+	a.does("add_box", obj{"diagram": at, "name": "Pays → bank", "kind": "container"}, &struct{}{})
+	words := a.refused("export_diagram", obj{"diagram": at, "format": "svg"})
+	for _, said := range []string{"SVG", "Mermaid", "D2", "browser"} {
+		if !strings.Contains(words, said) {
+			t.Errorf("nothing of %s: %q", said, words)
+		}
+	}
+	for _, format := range []string{"mermaid", "d2"} {
+		if said, failed := a.call("export_diagram", obj{"diagram": at, "format": format}); failed || !strings.Contains(said, "→") {
+			t.Errorf("%s: %s", format, said)
+		}
 	}
 }

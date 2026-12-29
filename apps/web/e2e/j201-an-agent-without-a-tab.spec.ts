@@ -186,6 +186,16 @@ test('J201 An agent that may change draws in a diagram people have open, and und
     expect((await laptop.callTool({ name: 'move_history', arguments: { diagram, action: 'undo' } })).isError).toBeFalsy()
     await expect(editor.element('Archive')).toHaveCount(0)
     await expect(editor.element('Clerk')).toBeVisible()
+
+    // Signs the server has no font for: written as they were said, and undone.
+    const description = 'Orders → bank, ≤ 3 days ✓ 🚀 注文を受け付けて発送します。'
+    const signs = await laptop.callTool({ name: 'add_box', arguments: { diagram, name: 'Bank', kind: 'softwareSystem', description } })
+    expect(signs).toMatchObject({ structuredContent: { name: 'Bank' } })
+    const read = await laptop.callTool({ name: 'read_diagram', arguments: { diagram } })
+    expect((read.structuredContent as { elements: { name: string; description?: string }[] }).elements.find((box) => box.name === 'Bank')?.description).toBe(description)
+    await expect(editor.element('Bank')).toContainText(description)
+    expect((await laptop.callTool({ name: 'move_history', arguments: { diagram, action: 'undo' } })).isError).toBeFalsy()
+    await expect(editor.element('Bank')).toHaveCount(0)
   } finally {
     for (const client of agents) await client.close()
   }

@@ -7,9 +7,6 @@ import type { CoreSource, Crossing, SmallExports } from './crossing'
 import type { CanvasCore, CanvasLogs, CanvasSessions, CardFitsAnswer, CardRoomAnswer, ClientMeasure, ClientMeasureLater, ClientWidthsGiven, CoreText, RoleFont, SessionShown, SessionState, TextAsk, TextRole, TextRun } from './index'
 import type { CorePictures } from './pictures'
 
-/** How many times a layout asks the client for widths before it gives up. */
-export const TEXT_ROUNDS = 6
-
 /** A text without lone surrogates (half of a character, which JSON for the core cannot carry): each one U+FFFD, as a browser draws it. */
 const wellFormed = (text: string) => text.replace(/\p{Cs}/gu, '\ufffd')
 
@@ -45,46 +42,68 @@ export interface CanvasExports extends SmallExports {
 }
 
 /** The widths a client measured of the runs the core needs, as the core takes them. */
-export const measuredRuns = (needs: [TextRole, string][], measured: readonly number[]) => needs.map(([role, run], i) => [role, run, measured[i]!] as const)
-export const tooMany = () => new CoreError(`the core still needs widths after ${TEXT_ROUNDS} rounds`)
+const measuredRuns = (needs: [TextRole, string][], measured: readonly number[]) => needs.map(([role, run], i) => [role, run, measured[i]!] as const)
 
-/** The rounds of src/text/ask.rs: ask; where the core needs widths of runs, measure them and ask again. */
+/**
+ * The widths of a call, in the rounds of src/text/ask.rs: ask; where the core needs widths of runs,
+ * measure them and ask again with every width so far. There is no most of rounds: a round goes on
+ * only where the core names a run it was not given the width of yet, and a text has only so many, so
+ * it ends. A core that asks for none but those it has would ask for ever: that is an error.
+ */
+export function widthsSoFar(first: ClientWidthsGiven['widths'] = []) {
+  const widths = [...first]
+  const known = new Set(widths.map(([role, run]) => `${role} ${run}`))
+  return {
+    widths,
+    /** The runs the client is to measure: all the core names, one of them new at least. */
+    lacking(needs: [TextRole, string][]): [TextRole, string][] {
+      if (needs.every(([role, run]) => known.has(`${role} ${run}`)))
+        throw new CoreError('The text could not be laid out: the core asked again for the widths of texts it had just been given.')
+      return needs
+    },
+    take(needs: [TextRole, string][], measured: readonly number[]) {
+      for (const [role, run] of needs) known.add(`${role} ${run}`)
+      widths.push(...measuredRuns(needs, measured))
+    },
+  }
+}
+
+/** The rounds of a layout, a scene and a display list. */
 export function textRounds({ core, ask, answered }: Crossing<CanvasExports>) {
   type Laid = { answers: unknown[] } | { needs: [TextRole, string][] }
   function layout(given: readonly TextAsk[], measure: ClientMeasure): unknown[] {
     const asks = given.map(wellFormedAsk)
-    let widths: (readonly [TextRole, string, number])[] = []
-    for (let round = 0; round < TEXT_ROUNDS; round++) {
-      const answer = answered<Laid>(ask(core.text_layout, { asks, widths }))
+    const so = widthsSoFar()
+    for (;;) {
+      const answer = answered<Laid>(ask(core.text_layout, { asks, widths: so.widths }))
       if ('answers' in answer) return answer.answers
-      widths = measuredRuns(answer.needs, measure(answer.needs))
+      const needs = so.lacking(answer.needs)
+      so.take(needs, measure(needs))
     }
-    throw tooMany()
   }
   async function layoutLater(given: readonly TextAsk[], measure: ClientMeasureLater): Promise<unknown[]> {
     const asks = given.map(wellFormedAsk)
-    let widths: (readonly [TextRole, string, number])[] = []
-    for (let round = 0; round < TEXT_ROUNDS; round++) {
-      const answer = answered<Laid>(ask(core.text_layout, { asks, widths }))
+    const so = widthsSoFar()
+    for (;;) {
+      const answer = answered<Laid>(ask(core.text_layout, { asks, widths: so.widths }))
       if ('answers' in answer) return answer.answers
-      widths = measuredRuns(answer.needs, await measure(answer.needs))
+      const needs = so.lacking(answer.needs)
+      so.take(needs, await measure(needs))
     }
-    throw tooMany()
   }
 
   // A scene or a display list the core measures, in the rounds of text_layout: where it needs widths
   // of runs and the caller gave a client, measure them and ask again; without one, its `{needs}`.
   function measuredRounds(asked: (pointer: number, length: number) => bigint, request: ClientWidthsGiven, measure?: ClientMeasure): unknown {
-    let widths = request.widths ?? []
+    const so = widthsSoFar(request.widths)
     let forget = request.forget
-    for (let round = 0; round < TEXT_ROUNDS; round++) {
-      const answer = answered<unknown>(ask(asked, { ...request, widths, ...(forget && { forget }) }))
+    for (;;) {
+      const answer = answered<unknown>(ask(asked, { ...request, widths: so.widths, ...(forget && { forget }) }))
       const needs = typeof answer === 'object' && answer !== null && 'needs' in answer ? (answer as { needs: [TextRole, string][] }).needs : undefined
       if (!needs || !measure) return answer
-      widths = measuredRuns(needs, measure(needs))
+      so.take(so.lacking(needs), measure(needs))
       forget = undefined
     }
-    throw tooMany()
   }
 
   return { layout, layoutLater, measuredRounds }

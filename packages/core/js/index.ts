@@ -3,7 +3,7 @@
 import type { Apart, BroughtNotice, CommentThread, GatheredSource, LogEntry, Point, Together, View, Workspace, WorkspaceEvent } from '@drillgram/model'
 import type { ArrangeRequest, ArrangeResponse, RouteRequest, Routes, SnapPlace, SnapRequest } from '../../layout/js/index'
 import type { ConstraintCheck, OclDocument, OclExpression, OclParsed, OclSyntaxError } from '@drillgram/model/ocl'
-import { TEXT_ROUNDS, canvasCore, measuredRuns, textRounds, tooMany } from './canvasCore'
+import { canvasCore, textRounds, widthsSoFar } from './canvasCore'
 import type { CanvasExports } from './canvasCore'
 import { CoreError, crossingTo } from './crossing'
 import type { CoreSource } from './crossing'
@@ -1721,28 +1721,30 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       // The rounds of text_layout: a tool that draws asks for the widths it lacks, and is asked again.
       tool: (handle, name, args, options = {}, measure) => {
         const given = withClock(options)
-        let widths: (readonly [TextRole, string, number])[] = []
-        for (let round = 0; round < TEXT_ROUNDS; round++) {
-          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), ...given, widths }))
+        const so = widthsSoFar()
+        for (;;) {
+          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), ...given, widths: so.widths }))
           if (!('needs' in answer) || !measure) return answer
-          widths = measuredRuns(answer.needs, measure(answer.needs))
+          const needs = so.lacking(answer.needs)
+          so.take(needs, measure(needs))
         }
-        throw tooMany()
       },
       toolLater: async (handle, name, args, options, measure, client = {}) => {
         const { appIcons, courses, ...given } = withClock(options)
         let icons = appIcons
         let file = courses
-        let widths: (readonly [TextRole, string, number])[] = []
-        for (let round = 0; round < TEXT_ROUNDS + WANT_ROUNDS; round++) {
-          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), ...given, ...(icons && { appIcons: icons }), ...(file !== undefined && { courses: file }), widths }))
-          // The core keeps the app's icons, the courses and the widths of a round: each goes across once.
+        const so = widthsSoFar()
+        for (let wanted = 0; wanted <= WANT_ROUNDS; ) {
+          const answer = answered<ToolAnswer>(ask(core.session_tool, { handle, name, ...(args !== undefined && { arguments: args }), ...given, ...(icons && { appIcons: icons }), ...(file !== undefined && { courses: file }), widths: so.widths }))
+          // The core keeps the app's icons and the courses: each goes across once.
           icons = undefined
           file = undefined
-          widths = []
-          if ('needs' in answer) widths = measuredRuns(answer.needs, await measure(answer.needs))
-          else if (!('wants' in answer)) return answer
+          if ('needs' in answer) {
+            const needs = so.lacking(answer.needs)
+            so.take(needs, await measure(needs))
+          } else if (!('wants' in answer)) return answer
           else {
+            wanted++
             for (const one of answer.wants) {
               if (one.want === 'workspaces') given.workspaces = (await client.otherWorkspaces?.()) ?? []
               else if (one.want === 'landscapes') given.landscapes = (await client.readLandscapes?.(one.chosen)) ?? { sources: [], unread: one.chosen.map((chosen) => chosen.name) }
@@ -1756,7 +1758,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
             }
           }
         }
-        throw new CoreError(`the tool ${name} still wants something of its client after ${TEXT_ROUNDS + WANT_ROUNDS} rounds`)
+        throw new CoreError(`the tool ${name} still wants something of its client after ${WANT_ROUNDS} rounds`)
       },
       ported: () => answered<string[]>(ask(core.session_tools, '')),
       notations: (handle) => answered(ask(core.session_editor, { handle, do: 'notations' })),

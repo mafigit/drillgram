@@ -451,6 +451,28 @@ public actor Session {
     return try JSONDecoder().decode(GatherMenu.self, from: answer)
   }
 
+  /// What "Move into…" offers for a box (J121, `session_editor`'s `moveInto`), in the core's words:
+  /// the top where it stands in a box, then every box it may go into. None for a sticky note or a port.
+  public struct MoveMenu: Decodable, Sendable, Equatable {
+    public struct Top: Decodable, Sendable, Equatable { public let name, says, about: String }
+    public struct Place: Decodable, Sendable, Equatable, Identifiable {
+      public let id, name, kind, says, about: String
+      public let within: [String]
+    }
+    public struct Words: Decodable, Sendable, Equatable { public let search, list, none: String }
+    public let title: String
+    public let says: String
+    public let top: Top?
+    public let places: [Place]
+    public let words: Words
+  }
+
+  public func moveMenu(box: String) throws -> MoveMenu? {
+    let answer = try editor("moveInto", [("box", Core.text(box))])
+    if String(decoding: answer, as: UTF8.self) == "null" { return nil }
+    return try JSONDecoder().decode(MoveMenu.self, from: answer)
+  }
+
   /// What is said after a gather (`gatherSaid`): a card for each way a workspace was not read, and
   /// the problem where none was.
   public struct GatherSaid: Decodable, Sendable, Equatable {

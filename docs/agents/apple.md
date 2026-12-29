@@ -626,6 +626,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   away while it holds, as it would lie over the cards still to be tapped. Locking lets it go.
   XCUITest's `perform(withKeyModifiers:)` reaches no tap's `modifierFlags` on the simulator: the
   journeys use this button.
+- "Move into…" in a box's inspector (J121) where the core offers it (`session_editor`'s
+  `moveInto`, `Session.moveMenu`; none for a sticky note or a port): a sheet in the core's words,
+  the top first where the box stands in a box, then every box it may go into with where it stands,
+  found by what each says; a pick is `move_box_into` (no `into_box_id` for the top), one change said
+  in the history's words. No rule of it in Swift.
 - "Duplicate" in a box's inspector (`duplicate_boxes`, the cards selected): the copy is the
   core's, "Ad Network copy". "Add existing object" first under "+": the core's offers
   (`session_look`'s `placeable`, core.md) in a list found by name, the Overview's first, then

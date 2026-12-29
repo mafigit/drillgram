@@ -1373,6 +1373,7 @@ struct WorkspaceScreen: View {
     Inspector(selected: selected, workspace: workspace, scene: scene, answers: answers, deleting: deleteTitle, delete: delete,
               history: (undo: shown?.place.canUndo == true && changes.waiting == 0, redo: shown?.place.canRedo == true && changes.waiting == 0, move: { move(back: $0) }),
               connect: { connecting = $0; inspectorAway = true }, duplicate: { duplicate($0) },
+              moveMenu: { [session] id in try? await session?.moveMenu(box: id) }, moveInto: { moveBox($0, into: $1) },
               grouping: { await groupAsk() }, grouped: { group($0) },
               stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
               takeOff: { change("detach_note", ["note_id": $0], words: true) },
@@ -1382,6 +1383,13 @@ struct WorkspaceScreen: View {
       // On the phone a sheet that leaves the canvas and the bar at the top to be pressed.
       .presentationDetents([.fraction(0.45), .large])
       .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
+  }
+
+  /// A box chosen in "Move into…": moved as one change, said in the history's words.
+  private func moveBox(_ box: String, into: String?) {
+    var arguments: [String: Any] = ["box_id": box]
+    if let into { arguments["into_box_id"] = into }
+    change("move_box_into", arguments, words: true)
   }
 
   private var searchPanel: some View {
@@ -3309,6 +3317,10 @@ struct Inspector: View {
   let connect: (String) -> Void
   /// "Duplicate": the box copied beside it, with those selected beside it.
   let duplicate: (String) -> Void
+  /// "Move into…" (J121): what the core offers for a box, none for a note or a port; and a pick
+  /// (a box's id, nil for the top).
+  let moveMenu: (String) async -> Session.MoveMenu?
+  let moveInto: (_ box: String, _ into: String?) -> Void
   /// "Group": what the core says of the cards selected, for the form; and what it came to.
   let grouping: () async -> GroupAsk?
   let grouped: (GroupChoice) -> Void
@@ -3321,6 +3333,10 @@ struct Inspector: View {
   @Binding var naming: String?
   let change: (String, [String: Any]) -> Void
   @State private var groupForm: GroupAsk?
+  /// What "Move into…" offers for the selected box, asked again with every answer; its sheet.
+  @State private var moveOffer: (box: String, menu: Session.MoveMenu)?
+  @State private var moving = false
+  private var selectedBox: String? { if case .card(let id)? = selected { id } else { nil } }
   /// The note "Stick on…" asks a card for.
   @State private var stickingOn: String?
 
@@ -3336,6 +3352,11 @@ struct Inspector: View {
               Button("Duplicate", systemImage: "doc.on.doc") { duplicate(box.id) }
                 .accessibilityHint("Copies \(box.name) beside it, with its details.")
                 .accessibilityIdentifier("Duplicate")
+              // The web's "Move into…" (J121), where the core offers it for this box.
+              if let offer = moveOffer, offer.box == box.id {
+                Button("Move into…", systemImage: "arrow.down.right.square") { moving = true }
+                  .accessibilityHint(offer.menu.says)
+              }
               // The web's "Group" (J52): the cards selected in a frame, or out of theirs.
               Button("Group", systemImage: "square.on.square.dashed") { Task { groupForm = await grouping() } }
                 .accessibilityHint("Puts the selected cards in a frame with a name.")
@@ -3383,6 +3404,20 @@ struct Inspector: View {
           groupForm = nil
           if let choice { grouped(choice) }
         }
+      }
+      .sheet(isPresented: $moving) {
+        if let offer = moveOffer {
+          MoveIntoSheet(menu: offer.menu) { into in
+            moving = false
+            moveInto(offer.box, into)
+          }
+        }
+      }
+      // Asked off the main thread for the box selected, again after every answer.
+      .task(id: "\(selectedBox ?? "")|\(answers)") {
+        guard let id = selectedBox else { moveOffer = nil; return }
+        let menu = await moveMenu(id)
+        moveOffer = menu.map { (id, $0) }
       }
       .toolbar {
         if width == .compact {
@@ -4497,6 +4532,45 @@ struct ExamplePicture: View {
   nonisolated static func picture(_ example: Examples.Example, scale: CGFloat, theme: Theme) async -> Pictures.Drawn? {
     guard !Task.isCancelled, let image = Examples.picture(of: example, size: HomeSheet.picture, scale: scale, theme: theme) else { return nil }
     return Pictures.Drawn(image: image, says: example.says.preview)
+  }
+}
+
+/// "Move into…" (J121), as the web's dialog: the core's title and words, the top first where the box
+/// stands in a box, then every box it may go into with where it stands, found by typing what each says.
+struct MoveIntoSheet: View {
+  let menu: Session.MoveMenu
+  let pick: (String?) -> Void
+  @State private var typed = ""
+  @Environment(\.dismiss) private var dismiss
+
+  /// What is typed, without spaces round it: a space alone hides nothing.
+  private var words: String { typed.trimmingCharacters(in: .whitespaces) }
+
+  private var found: [Session.MoveMenu.Place] {
+    words.isEmpty ? menu.places : menu.places.filter { $0.says.localizedCaseInsensitiveContains(words) }
+  }
+
+  var body: some View {
+    NavigationStack {
+      List {
+        Section { Text(menu.says).foregroundStyle(.secondary) }
+        Section(menu.words.list) {
+          if let top = menu.top, words.isEmpty || top.says.localizedCaseInsensitiveContains(words) {
+            Button { pick(nil) } label: { LabeledContent(top.name, value: top.about) }
+              .accessibilityLabel(top.says)
+          }
+          ForEach(found) { place in
+            Button { pick(place.id) } label: { LabeledContent(place.says, value: place.about) }
+              .accessibilityLabel(place.says)
+          }
+          if found.isEmpty, menu.top == nil || !words.isEmpty { Text(menu.words.none).foregroundStyle(.secondary) }
+        }
+      }
+      .searchable(text: $typed, placement: .navigationBarDrawer(displayMode: .always), prompt: menu.words.search)
+      .navigationTitle(menu.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+    }
   }
 }
 

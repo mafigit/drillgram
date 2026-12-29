@@ -3382,7 +3382,7 @@ draws the lines again; undo brings the sequence back. Locked, the switch cannot 
 
 ## J98 See the model as a graph and as a tree
 
-Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`
+Test: `apps/web/e2e/j98-model-graph-and-tree.spec.ts`; iPad and iPhone (the graph, a box opened on its diagram): `apps/apple/DrillgramUITests/ModelGraphJourney.swift`
 
 1. Open the app, add "Customer", "Online Shop" and the external system "Payments"; inside "Online
    Shop" the containers "Web App" (Vue), "API" (Go, "Takes the orders") and "Database"

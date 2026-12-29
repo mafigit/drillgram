@@ -58,7 +58,7 @@ import XCTest
     XCTAssertTrue(app.staticTexts["Logistics"].exists)
     flip(app.switches["Perspective Team"])
     let tagged = NSPredicate(format: "label CONTAINS 'Team: Shop'")
-    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: tagged, evaluatedWith: card("Customer"))], timeout: Journey.patience), .completed, card("Customer").label)
+    XCTAssertEqual(Waiter().wait(for: [Expected(predicate: tagged, object: card("Customer"))], timeout: Journey.patience), .completed, card("Customer").label)
     XCTAssertTrue(card("Warehouse").label.contains("Team: Logistics"), card("Warehouse").label)
     XCTAssertFalse(card("Payments").label.contains("Team"))
     keep("perspective")
@@ -229,8 +229,8 @@ import XCTest
   func flip(_ toggle: XCUIElement) {
     let before = toggle.value as? String
     toggle.switches.firstMatch.press(forDuration: 0.3)
-    let turned = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { toggle.value as? String != before } }, object: nil)
-    if XCTWaiter().wait(for: [turned], timeout: Journey.patience) == .completed { return }
+    let turned = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { toggle.value as? String != before } }, object: nil)
+    if Waiter().wait(for: [turned], timeout: Journey.patience) == .completed { return }
     let touches = app.descendants(matching: .any)["touches report"].label
     let last = touches.range(of: "began", options: .backwards).map { String(touches[$0.lowerBound...]) } ?? ""
     XCTFail("\(toggle.label) turned; touches: \(last)")

@@ -55,8 +55,8 @@ import XCTest
     XCTAssertTrue(app.staticTexts["selection"].waitForLabel("Selected: Web Shop"))
     let was = ada.frame
     shop.press(forDuration: 0.3, thenDragTo: shop.withOffset(CGVector(dx: 120, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.2)
-    let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { ada.frame.minX > was.minX + 40 } }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: Journey.patience), .completed, "where the card goes: \(was) to \(ada.frame)")
+    let moved = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { ada.frame.minX > was.minX + 40 } }, object: nil)
+    XCTAssertEqual(Waiter().wait(for: [moved], timeout: Journey.patience), .completed, "where the card goes: \(was) to \(ada.frame)")
   }
 
   /// A comment not taken (`-DrillgramRefuseComments started`, a debug build alone reads it: the
@@ -110,8 +110,8 @@ import XCTest
     reply.typeText("The shop team.\n")
     XCTAssertTrue(app.staticTexts["The shop team."].waitForExistence(timeout: Journey.patience))
     app.buttons["Done"].tap()
-    let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '2 comments, on Web Shop'"), object: onCard)
-    XCTAssertEqual(XCTWaiter().wait(for: [counted], timeout: Journey.patience), .completed, "said: \(String(describing: onCard.value))")
+    let counted = Expected(predicate: NSPredicate(format: "value == '2 comments, on Web Shop'"), object: onCard)
+    XCTAssertEqual(Waiter().wait(for: [counted], timeout: Journey.patience), .completed, "said: \(String(describing: onCard.value))")
   }
 
   func testAThreadIsRepliedResolvedReopenedAndDeleted() {

@@ -26,8 +26,8 @@ import XCTest
   }
 
   func until(_ element: XCUIElement, value: String) -> Bool {
-    let met = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
-    return XCTWaiter().wait(for: [met], timeout: Journey.patience) == .completed
+    let met = Expected(predicate: NSPredicate(format: "value == %@", value), object: element)
+    return Waiter().wait(for: [met], timeout: Journey.patience) == .completed
   }
 
   func testADescriptionWrittenWithThePadIsReadOnTheCard() {
@@ -50,8 +50,8 @@ import XCTest
     // Swiped across the pad above its dots, where no key is.
     let dots = app.descendants(matching: .any)["pad: page"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     dots.withOffset(CGVector(dx: -150, dy: -24)).press(forDuration: 0.05, thenDragTo: dots.withOffset(CGVector(dx: 250, dy: -24)), withVelocity: .fast, thenHoldForDuration: 0)
-    let swiped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Page 1 of 2'"), object: app.descendants(matching: .any)["pad: page"])
-    XCTAssertEqual(XCTWaiter().wait(for: [swiped], timeout: Journey.patience), .completed, "page 1 by a swipe")
+    let swiped = Expected(predicate: NSPredicate(format: "label == 'Page 1 of 2'"), object: app.descendants(matching: .any)["pad: page"])
+    XCTAssertEqual(Waiter().wait(for: [swiped], timeout: Journey.patience), .completed, "page 1 by a swipe")
     XCTAssertTrue(key("Heading 1").isHittable)
     // "Aa" is now the one on: pressed, the keyboard back, to type the words.
     XCTAssertTrue(key("Text styles").isSelected && !key("Blocks").isSelected)
@@ -88,8 +88,8 @@ import XCTest
     keep("written")
     app.buttons["Done typing"].tap()
     // On the card, as the canvas reads it: the words, none of their marks.
-    let read = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Prices\nFast delivery\none\ntwo\nOur site"), object: card("Ad Network"))
-    XCTAssertEqual(XCTWaiter().wait(for: [read], timeout: Journey.patience), .completed, "read on the card: \(String(describing: card("Ad Network").value))")
+    let read = Expected(predicate: NSPredicate(format: "value == %@", "Prices\nFast delivery\none\ntwo\nOur site"), object: card("Ad Network"))
+    XCTAssertEqual(Waiter().wait(for: [read], timeout: Journey.patience), .completed, "read on the card: \(String(describing: card("Ad Network").value))")
     keep("on the card")
   }
 
@@ -157,8 +157,8 @@ import XCTest
     keep("page 2, largest text, dark")
     // Turned, then light and dark, the pad up: the canvas's tiles drawing meanwhile.
     XCUIDevice.shared.orientation = .landscapeLeft
-    let across = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [across], timeout: Journey.patience), .completed, "on its side")
+    let across = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }, object: nil)
+    XCTAssertEqual(Waiter().wait(for: [across], timeout: Journey.patience), .completed, "on its side")
     XCUIDevice.shared.orientation = .portrait
     XCUIDevice.shared.appearance = .light
     XCUIDevice.shared.appearance = .dark
@@ -173,8 +173,8 @@ import XCTest
     press("Blocks")
     XCTAssertTrue(key("Line up").waitForExistence(timeout: Journey.patience))
     XCUIDevice.shared.orientation = .landscapeLeft
-    let across = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [across], timeout: Journey.patience), .completed, "on its side")
+    let across = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }, object: nil)
+    XCTAssertEqual(Waiter().wait(for: [across], timeout: Journey.patience), .completed, "on its side")
     XCTAssertTrue(key("Line up").waitForExistence(timeout: Journey.patience))
     everyKey(Self.pageTwo, "page 2 on its side")
     keep("page 2 on its side")

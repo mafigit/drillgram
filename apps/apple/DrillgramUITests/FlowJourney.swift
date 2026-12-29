@@ -81,8 +81,8 @@ import XCTest
     app.buttons["Stop playing"].tap()
     XCTAssertTrue(status.waitForNonExistence(timeout: Journey.patience), "Stop ends the play")
     XCTAssertTrue(app.buttons["Play flow"].exists)
-    let out = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.card("Checkout").value as? String != "In step 1" } }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [out], timeout: Journey.patience), .completed, "out of the step: \(String(describing: card("Checkout").value))")
+    let out = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.card("Checkout").value as? String != "In step 1" } }, object: nil)
+    XCTAssertEqual(Waiter().wait(for: [out], timeout: Journey.patience), .completed, "out of the step: \(String(describing: card("Checkout").value))")
   }
 
   func testTheLastStepGoesNoFurtherAndStopEndsThePlay() {
@@ -142,7 +142,7 @@ import XCTest
     sequence.tap()
     XCTAssertTrue(app.staticTexts["change"].waitForLabel(beginning: "Drew the flow "), app.staticTexts["change"].label)
     let row = { [card] in Set(["Checkout", "Basket", "Payments"].map { card($0).frame.minY.rounded() }) }
-    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { row().count == 1 } }, object: nil)], timeout: Journey.patience), .completed, "side by side at the top")
+    XCTAssertEqual(Waiter().wait(for: [Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { row().count == 1 } }, object: nil)], timeout: Journey.patience), .completed, "side by side at the top")
     keep("as a sequence")
     app.buttons["Collaboration"].tap()
     XCTAssertTrue(app.staticTexts["change"].waitForLabel(beginning: "Drew the flow "), app.staticTexts["change"].label)

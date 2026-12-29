@@ -35,10 +35,10 @@ import XCTest
     XCTAssertTrue(app.staticTexts["change"].waitForLabel("Changed the icons of \"Customer\""))
     XCTAssertTrue(gateway.wait(for: \.isSelected, toEqual: true, timeout: Journey.patience), "on the card")
     app.buttons["Done"].tap()
-    let purple = expectation(for: NSPredicate { _, _ in
+    let purple = Expected(predicate: NSPredicate { _, _ in
       MainActor.assumeIsolated { Pixels(self.app.screenshot().image).all(in: self.card("Customer").frame).contains { $0.near(0x8c, 0x4f, 0xff, by: 6) } }
-    }, evaluatedWith: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [purple], timeout: Journey.patience), .completed, "the icon drawn on the card")
+    }, object: nil)
+    XCTAssertEqual(Waiter().wait(for: [purple], timeout: Journey.patience), .completed, "the icon drawn on the card")
     icons.tap()
     let attached = app.buttons["Amazon API Gateway"]
     XCTAssertTrue(attached.waitForExistence(timeout: Journey.patience), "what the box has comes first")
@@ -55,10 +55,10 @@ import XCTest
     XCTAssertTrue(app.staticTexts["workspace"].wait(for: \.label, toEqual: "Icons", timeout: Journey.patience))
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     // The AWS icon's purple ground (#8C4FFF) on the card, nowhere else in this view.
-    let purple = expectation(for: NSPredicate { _, _ in
+    let purple = Expected(predicate: NSPredicate { _, _ in
       MainActor.assumeIsolated { Pixels(self.app.screenshot().image).all(in: self.card("Customer").frame).contains { $0.near(0x8c, 0x4f, 0xff, by: 6) } }
-    }, evaluatedWith: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [purple], timeout: Journey.patience), .completed, "the icon on the card")
+    }, object: nil)
+    XCTAssertEqual(Waiter().wait(for: [purple], timeout: Journey.patience), .completed, "the icon on the card")
     keep("icon")
   }
 

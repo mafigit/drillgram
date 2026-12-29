@@ -42,9 +42,9 @@ import XCTest
     start.press(forDuration: 0.3, thenDragTo: start.withOffset(CGVector(dx: 0, dy: second.frame.midY - first.frame.midY + 2)), withVelocity: .slow, thenHoldForDuration: 0.3)
     XCTAssertTrue(saidLast(app, #"Moved message 1 of the sequence diagram "Checkout" to 2"#), lastSaid(app))
     let moved = NSPredicate { _, _ in MainActor.assumeIsolated { first.frame.midY > second.frame.midY } }
-    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: Journey.patience), .completed, "new first now")
+    XCTAssertEqual(Waiter().wait(for: [Expected(predicate: moved, object: nil)], timeout: Journey.patience), .completed, "new first now")
     app.buttons["Undo"].tap()
     let back = NSPredicate { _, _ in MainActor.assumeIsolated { first.frame.midY < second.frame.midY } }
-    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: nil)], timeout: Journey.patience), .completed, "one step back")
+    XCTAssertEqual(Waiter().wait(for: [Expected(predicate: back, object: nil)], timeout: Journey.patience), .completed, "one step back")
   }
 }

@@ -37,7 +37,7 @@ import XCTest
     let before = card("Customer").frame
     minimap.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.85)).tap()
     let tapped = NSPredicate { _, _ in MainActor.assumeIsolated { abs(self.card("Customer").frame.minX - before.minX) > 50 } }
-    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: tapped, evaluatedWith: nil)], timeout: Journey.patience), .completed, "a tap moves the view there")
+    XCTAssertEqual(Waiter().wait(for: [Expected(predicate: tapped, object: nil)], timeout: Journey.patience), .completed, "a tap moves the view there")
     let afterTap = card("Customer").frame
     let from = minimap.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     from.press(forDuration: 0.1, thenDragTo: minimap.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.3)))

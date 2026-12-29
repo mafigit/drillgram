@@ -23,7 +23,7 @@ import XCTest
   func pick(_ place: String, for name: String) {
     let row = app.buttons[place]
     XCTAssertTrue(row.waitForExistence(timeout: Journey.patience), place)
-    XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: row)], timeout: Journey.patience) == .completed, "\(place) can be pressed")
+    XCTAssertTrue(Waiter().wait(for: [Expected(predicate: NSPredicate(format: "isHittable == true"), object: row)], timeout: Journey.patience) == .completed, "\(place) can be pressed")
     row.tap()
     XCTAssertTrue(app.navigationBars["Move \"\(name)\" into"].waitForNonExistence(timeout: Journey.patience), "the sheet went with the pick")
   }

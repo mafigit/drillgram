@@ -43,8 +43,8 @@ import XCTest
     keep("light")
     XCUIDevice.shared.appearance = .dark
     // The dark theme's card (oklch(0.205 0 0)) and its ink (oklch(0.985 0 0)), redrawn without a new scene.
-    let dark = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { self.look(of: "Customer")?.paper.near(0x17, 0x17, 0x17) ?? false } }, evaluatedWith: nil)
-    let waited = XCTWaiter().wait(for: [dark], timeout: Journey.patience)
+    let dark = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.look(of: "Customer")?.paper.near(0x17, 0x17, 0x17) ?? false } }, object: nil)
+    let waited = Waiter().wait(for: [dark], timeout: Journey.patience)
     let seen = look(of: "Customer")
     if waited != .completed { keep("not dark") }
     // The bar is UIKit's (black in dark), not the canvas's: light, the app was never told the system is dark.
@@ -59,8 +59,8 @@ import XCTest
     app.terminate()
     app.launch()
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
-    let started = expectation(for: NSPredicate { _, _ in MainActor.assumeIsolated { self.look(of: "Customer")?.paper.near(0x17, 0x17, 0x17) ?? false } }, evaluatedWith: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [started], timeout: Journey.patience), .completed, "started dark: \(said(look(of: "Customer")) { $0.paper })")
+    let started = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { self.look(of: "Customer")?.paper.near(0x17, 0x17, 0x17) ?? false } }, object: nil)
+    XCTAssertEqual(Waiter().wait(for: [started], timeout: Journey.patience), .completed, "started dark: \(said(look(of: "Customer")) { $0.paper })")
     keep("started dark")
   }
 

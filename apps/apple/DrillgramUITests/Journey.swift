@@ -5,6 +5,77 @@ enum Journey {
   /// holds, so a green run is no slower; GitHub's Macs stall for seconds at a time (one element's
   /// snapshot took 8 s there), and a deadline of 5 s spoke of the machine, not the app.
   static let patience: TimeInterval = 30
+
+  /// Whether this comes true in time: asked at once, then after 0.05 s, each pause half as long
+  /// again up to half a second, so that a slow Mac is not kept busy with being asked. XCTest's own
+  /// waits ask for the first time after a whole second, and then once a second, true at once or not:
+  /// that was over a quarter of the journeys' time (2026-12-29).
+  @MainActor static func until(within timeout: TimeInterval = patience, _ holds: () -> Bool) -> Bool {
+    let end = Date(timeIntervalSinceNow: timeout)
+    var pause = 0.05
+    while !holds() {
+      guard Date() < end else { return false }
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: pause))
+      pause = min(pause * 1.5, 0.5)
+    }
+    return true
+  }
+}
+
+/// What a journey waits for, as XCTNSPredicateExpectation takes it, for `Waiter`.
+@MainActor struct Expected {
+  let predicate: NSPredicate
+  let object: Any?
+
+  /// What is asked of an element that is not there is not so yet, as XCTest's own waits have it:
+  /// reading its label would fail the journey at once. A label is read from a snapshot, which an
+  /// element gone meanwhile only throws at; a value from the element, as a snapshot says none of a
+  /// field that is empty.
+  var met: Bool {
+    guard let element = object as? XCUIElement else { return predicate.evaluate(with: object) }
+    let asked = predicate.predicateFormat
+    if asked.hasPrefix("exists ") { return predicate.evaluate(with: element) }
+    guard element.exists else { return false }
+    if ["value", "isHittable", "hasKeyboardFocus"].contains(where: asked.contains) { return predicate.evaluate(with: element) }
+    guard let seen = try? element.snapshot() else { return false }
+    return predicate.evaluate(with: seen)
+  }
+}
+
+/// XCTWaiter for what is expected of the app, asked as `Journey.until` asks. Whether something
+/// stands still stays with XCTest's own (XCTNSPredicateExpectation): that compares two looks, and
+/// they must lie a second apart.
+@MainActor struct Waiter {
+  func wait(for expected: [Expected], timeout: TimeInterval) -> XCTWaiter.Result {
+    Journey.until(within: timeout) { expected.allSatisfy(\.met) } ? .completed : .timedOut
+  }
+}
+
+extension XCUIElement {
+  /// XCTest's own by the same name, asked as `Journey.until` asks: a journey that calls it gets this.
+  func waitForExistence(timeout: TimeInterval) -> Bool { Journey.until(within: timeout) { exists } }
+  func waitForNonExistence(timeout: TimeInterval) -> Bool { Journey.until(within: timeout) { !exists } }
+
+  /// XCTest's own by the same name, and then until the keyboard is back. XCUITest types as keys of
+  /// a keyboard plugged in: the one on the screen goes with the first key and comes back about a
+  /// second after the last, and a form slides down and up with it (70 points on the iPad,
+  /// 2026-12-29), so a tap at once lands where its row was. A return ends most fields, and the
+  /// keyboard with them: nothing is waited for then.
+  func typeText(_ text: String) {
+    let keyboard = XCUIApplication().keyboards.firstMatch
+    let shown = keyboard.exists
+    perform(NSSelectorFromString("typeText:"), with: text)
+    guard shown, !text.hasSuffix("\n") else { return }
+    _ = Journey.until(within: 3) { keyboard.exists }
+    var last: [CGRect] = []
+    _ = Journey.until(within: 3) {
+      let now = [self, keyboard].map { $0.exists ? $0.frame : .zero }
+      defer { last = now }
+      if now == last { return true }
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2))
+      return false
+    }
+  }
 }
 
 extension XCUIElement {
@@ -13,19 +84,19 @@ extension XCUIElement {
   /// field's value is its prompt, given here by its words.
   func waitForValue(_ values: [String]) -> Bool {
     let element = self
-    let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { values.contains(element.value as? String ?? "") } }, object: nil)
-    return XCTWaiter().wait(for: [shown], timeout: Journey.patience) == .completed
+    let shown = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { element.exists && values.contains(element.value as? String ?? "") } }, object: nil)
+    return Waiter().wait(for: [shown], timeout: Journey.patience) == .completed
   }
 
   /// Until this field has the keys: typed into before that, XCUITest fails ("Neither element nor
   /// any descendant has keyboard focus"). A field of lines does not say so; it is left out.
   func waitForKeys() -> Bool {
-    let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: self)
-    return XCTWaiter().wait(for: [focused], timeout: Journey.patience) == .completed
+    let focused = Expected(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: self)
+    return Waiter().wait(for: [focused], timeout: Journey.patience) == .completed
   }
 }
 
-extension XCTestCase {
+@MainActor extension XCTestCase {
   /// Why a key did not come through, for a journey that presses keys and launched the app with
   /// `-DrillgramKeysReport` (a debug build alone reads it): what holds the keys, whether the window
   /// is the key one, which keys reached the canvas and when after the launch, whether Search can be
@@ -57,15 +128,15 @@ extension XCTestCase {
   func saidLast(_ app: XCUIApplication, _ words: String, prefix: Bool = false) -> Bool {
     let report = app.descendants(matching: .any)["said report"]
     let format = prefix ? "label BEGINSWITH %@" : "label == %@"
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: format, words), object: report)
-    return XCTWaiter().wait(for: [done], timeout: Journey.patience) == .completed
+    let done = Expected(predicate: NSPredicate(format: format, words), object: report)
+    return Waiter().wait(for: [done], timeout: Journey.patience) == .completed
   }
 
   /// Whether the app has said one of these last, within the patience.
   func saidLast(_ app: XCUIApplication, oneOf words: [String]) -> Bool {
     let report = app.descendants(matching: .any)["said report"]
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label IN %@", words), object: report)
-    return XCTWaiter().wait(for: [done], timeout: Journey.patience) == .completed
+    let done = Expected(predicate: NSPredicate(format: "label IN %@", words), object: report)
+    return Waiter().wait(for: [done], timeout: Journey.patience) == .completed
   }
 
   /// What the app said last, for a failure's words.
@@ -74,8 +145,8 @@ extension XCTestCase {
   /// Until the keys report says the canvas holds the keys.
   func canvasHoldsKeys(_ app: XCUIApplication) -> Bool {
     let report = app.descendants(matching: .any)["keys report"]
-    let held = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'first responder: CanvasView'"), object: report)
-    return XCTWaiter().wait(for: [held], timeout: Journey.patience) == .completed
+    let held = Expected(predicate: NSPredicate(format: "label BEGINSWITH 'first responder: CanvasView'"), object: report)
+    return Waiter().wait(for: [held], timeout: Journey.patience) == .completed
   }
 }
 

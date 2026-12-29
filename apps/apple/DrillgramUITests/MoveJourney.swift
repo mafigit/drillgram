@@ -30,7 +30,7 @@ import XCTest
     let button = byId.count > 0 ? byId.firstMatch : app.buttons[id]
     if !button.isHittable, let sheet = [app.navigationBars["Box"], app.navigationBars["Line"]].first(where: \.exists) {
       sheet.swipeDown()
-      _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
+      _ = Waiter().wait(for: [Expected(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
     }
     button.tap()
   }
@@ -55,8 +55,8 @@ import XCTest
     XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the sheet stands still")
     let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
     bar.press(forDuration: 0.1, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: app.windows.firstMatch.frame.maxY - sheet.frame.midY)))
-    let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: sheet)
-    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: Journey.patience), .completed, "the sheet put away")
+    let gone = Expected(predicate: NSPredicate(format: "exists == false"), object: sheet)
+    XCTAssertEqual(Waiter().wait(for: [gone], timeout: Journey.patience), .completed, "the sheet put away")
   }
 
   /// A card's frame in units of Customer's card, from its top left: a view fitted and untouched is
@@ -69,11 +69,11 @@ import XCTest
 
   /// Until a card is no longer where it was, in Customer's units.
   func moved(_ element: XCUIElement, from was: CGRect) -> Bool {
-    let changed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+    let changed = Expected(predicate: NSPredicate { _, _ in
       let now = self.relative(element)
       return abs(now.minX - was.minX) + abs(now.minY - was.minY) + abs(now.width - was.width) + abs(now.height - was.height) > 0.01
     }, object: nil)
-    return XCTWaiter().wait(for: [changed], timeout: Journey.patience) == .completed
+    return Waiter().wait(for: [changed], timeout: Journey.patience) == .completed
   }
 
   func testADraggedCardLandsAndIsUndoneInOneStep() {
@@ -145,8 +145,8 @@ import XCTest
     // it moved too, for a few seconds that XCUITest's key held down outlasts before it returns.
     let after = relative(ad)
     app.buttons.matching(identifier: "Undo").firstMatch.tap()
-    let words = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", #"Moved "Ad Network""#), object: status)
-    XCTAssertEqual(XCTWaiter().wait(for: [words], timeout: Journey.patience), .completed, "the undo says the move")
+    let words = Expected(predicate: NSPredicate(format: "label CONTAINS %@", #"Moved "Ad Network""#), object: status)
+    XCTAssertEqual(Waiter().wait(for: [words], timeout: Journey.patience), .completed, "the undo says the move")
     XCTAssertTrue(moved(ad, from: after), "one undo takes it back")
     XCTAssertEqual(relative(ad).minX, was.minX, accuracy: 0.01)
   }

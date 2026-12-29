@@ -57,7 +57,7 @@ import XCTest
   func press(_ button: XCUIElement) {
     if !button.isHittable, app.navigationBars["Box"].exists {
       app.navigationBars["Box"].swipeDown()
-      _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
+      _ = Waiter().wait(for: [Expected(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
     }
     button.tap()
   }
@@ -276,13 +276,13 @@ import XCTest
 
 extension XCUIElement {
   func waitForLabel(_ label: String, timeout: TimeInterval = Journey.patience) -> Bool {
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: self)
-    return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+    let done = Expected(predicate: NSPredicate(format: "label == %@", label), object: self)
+    return Waiter().wait(for: [done], timeout: timeout) == .completed
   }
 
   /// Its label beginning so, once it does.
   func waitForLabel(beginning start: String, timeout: TimeInterval = Journey.patience) -> Bool {
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH %@", start), object: self)
-    return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+    let done = Expected(predicate: NSPredicate(format: "label BEGINSWITH %@", start), object: self)
+    return Waiter().wait(for: [done], timeout: timeout) == .completed
   }
 }

@@ -159,7 +159,7 @@ import XCTest
     keep("folded")
     // Below the sheet's edge: tapped there, the tap would land outside the sheet and close it.
     app.collectionViews["Recent"].swipeUp()
-    XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: all)], timeout: Journey.patience), .completed, "in sight")
+    XCTAssertEqual(Waiter().wait(for: [Expected(predicate: NSPredicate(format: "isHittable == true"), object: all)], timeout: Journey.patience), .completed, "in sight")
     all.tap()
     // Unfolded: "All examples" gone (the last of the seven is below, made as it comes into sight).
     XCTAssertTrue(all.waitForNonExistence(timeout: Journey.patience), "all seven")
@@ -213,11 +213,12 @@ import XCTest
     XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience), "asked first")
     asked.buttons["Delete workspace"].tap()
     XCTAssertTrue(copy.waitForNonExistence(timeout: Journey.patience), "gone from Recent at once")
-    // The note's own button: the bar has an Undo of its own.
-    let undo = app.buttons["note action"]
+    // The note's own button: the bar has an Undo of its own, and the copy's note, with Open, may
+    // still stand above this one.
+    let undo = app.buttons.matching(identifier: "note action").matching(NSPredicate(format: "label == 'Undo'")).firstMatch
     XCTAssertTrue(app.staticTexts["Deleted \"Tram network (copy)\"."].waitForExistence(timeout: Journey.patience))
     keep("deleted")
-    XCTAssertEqual(undo.label, "Undo")
+    XCTAssertTrue(undo.exists, "with Undo")
     undo.tap()
     XCTAssertTrue(copy.waitForExistence(timeout: Journey.patience), "Undo brings it back")
     // Not undone: gone for good when its note goes, also once Home is opened again.

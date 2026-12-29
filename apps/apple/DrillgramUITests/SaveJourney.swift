@@ -72,11 +72,11 @@ import XCTest
     asked.buttons["Clear everything"].tap()
     XCTAssertTrue(card("Customer").waitForNonExistence(timeout: Journey.patience), "empty")
     let file = file!
-    let emptied = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+    let emptied = Expected(predicate: NSPredicate { _, _ in
       let read = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
       return read?["name"] as? String == "Bookshop" && (read?["entries"] as? [Any])?.isEmpty == true
     }, object: nil)
-    XCTAssertEqual(XCTWaiter().wait(for: [emptied], timeout: Journey.patience), .completed, (try? String(contentsOf: file, encoding: .utf8)) ?? "")
+    XCTAssertEqual(Waiter().wait(for: [emptied], timeout: Journey.patience), .completed, (try? String(contentsOf: file, encoding: .utf8)) ?? "")
   }
 
   func testAChangeIsKeptInTheFileItCameFrom() throws {

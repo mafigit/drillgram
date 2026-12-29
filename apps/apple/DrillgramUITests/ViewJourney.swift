@@ -100,8 +100,8 @@ import XCTest
 
   /// Whether the element's words come to have these in them, within the patience.
   func said(_ element: XCUIElement, _ words: String) -> Bool {
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", words), object: element)
-    return XCTWaiter().wait(for: [done], timeout: Journey.patience) == .completed
+    let done = Expected(predicate: NSPredicate(format: "label CONTAINS %@", words), object: element)
+    return Waiter().wait(for: [done], timeout: Journey.patience) == .completed
   }
 
   func openViewMenu() {

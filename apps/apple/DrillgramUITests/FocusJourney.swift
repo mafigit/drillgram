@@ -22,7 +22,7 @@ import XCTest
   /// Waits until `holds` says yes of the card's ink, for the veil comes once the core answered.
   func waitForInk(_ name: String, _ holds: @escaping (Double) -> Bool) -> Bool {
     let met = NSPredicate { _, _ in MainActor.assumeIsolated { (try? self.ink(name)).map(holds) ?? false } }
-    return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: met, object: nil)], timeout: Journey.patience) == .completed
+    return Waiter().wait(for: [Expected(predicate: met, object: nil)], timeout: Journey.patience) == .completed
   }
 
   func testASelectedCardKeepsWhatItIsConnectedToClearAndStepsTheRestBack() throws {

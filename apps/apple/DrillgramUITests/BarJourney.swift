@@ -59,7 +59,7 @@ import XCTest
     expectEveryControl("upright")
     XCUIDevice.shared.orientation = .landscapeLeft
     let across = NSPredicate { _, _ in MainActor.assumeIsolated { self.app.windows.firstMatch.frame.width > self.app.windows.firstMatch.frame.height } }
-    XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: across, evaluatedWith: nil)], timeout: Journey.patience), .completed, "the app lies on its side")
+    XCTAssertEqual(Waiter().wait(for: [Expected(predicate: across, object: nil)], timeout: Journey.patience), .completed, "the app lies on its side")
     XCTAssertTrue(card("Customer").waitForExistence(timeout: Journey.patience))
     expectEveryControl("on its side")
     // A view that was fitted, untouched since, is fitted again on its side: whole on the screen.

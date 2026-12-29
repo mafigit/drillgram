@@ -41,10 +41,10 @@ import XCTest
       XCTAssertEqual(XCTWaiter().wait(for: [still], timeout: Journey.patience), .completed, "the sheet stands still")
       let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       bar.press(forDuration: 0.1, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: app.windows.firstMatch.frame.maxY - sheet.frame.midY)))
-      let clear = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      let clear = Expected(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { element.isHittable && (!sheet.exists || sheet.frame.minY > element.frame.maxY) }
       }, object: nil)
-      XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: Journey.patience), .completed, "the sheet pulled down below \(element.identifier)")
+      XCTAssertEqual(Waiter().wait(for: [clear], timeout: Journey.patience), .completed, "the sheet pulled down below \(element.identifier)")
     }
     return element
   }
@@ -56,7 +56,7 @@ import XCTest
     for _ in 0..<2 where sheet.exists {
       let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       bar.press(forDuration: 0.1, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: app.windows.firstMatch.frame.maxY - sheet.frame.midY)))
-      _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: sheet)], timeout: 3)
+      _ = Waiter().wait(for: [Expected(predicate: NSPredicate(format: "exists == false"), object: sheet)], timeout: 3)
     }
     XCTAssertFalse(sheet.exists, "the sheet put away")
   }
@@ -76,8 +76,8 @@ import XCTest
       XCTAssertTrue(app.collectionViews.buttons[id].waitForExistence(timeout: Journey.patience), "\(id) under More")
     }
     app.collectionViews.buttons[id].tap()
-    let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.collectionViews.buttons[id])
-    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: Journey.patience), .completed, "the menu closed")
+    let gone = Expected(predicate: NSPredicate(format: "exists == false"), object: app.collectionViews.buttons[id])
+    XCTAssertEqual(Waiter().wait(for: [gone], timeout: Journey.patience), .completed, "the menu closed")
   }
 
   /// An element of the inspector brought into sight: on the phone its sheet's rows scrolled.
@@ -97,8 +97,8 @@ import XCTest
   }
 
   func waitUntil(_ condition: @escaping @MainActor () -> Bool) -> Bool {
-    let met = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }, object: nil)
-    return XCTWaiter().wait(for: [met], timeout: Journey.patience) == .completed
+    let met = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }, object: nil)
+    return Waiter().wait(for: [met], timeout: Journey.patience) == .completed
   }
 
   /// A point at a card's left edge, half way down: clear of a note stuck over its middle and of the
@@ -249,8 +249,8 @@ import XCTest
     shown(app.sliders["Opacity"]).adjust(toNormalizedSliderPosition: 0.3)
     // The value follows the slider a moment later: read on a slow Mac at once, it still said "Usual".
     let value = app.staticTexts["Opacity value"]
-    let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label ENDSWITH %@", "%"), object: value)
-    XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: Journey.patience), .completed, "a percentage once the slider moved: \(value.label)")
+    let moved = Expected(predicate: NSPredicate(format: "label ENDSWITH %@", "%"), object: value)
+    XCTAssertEqual(Waiter().wait(for: [moved], timeout: Journey.patience), .completed, "a percentage once the slider moved: \(value.label)")
     let opacity = value.label
     let percent = try XCTUnwrap(Int(opacity.dropLast()), "a percentage: \(opacity)")
     XCTAssertTrue(opacity.hasSuffix("%") && (5...95).contains(percent), opacity)

@@ -49,10 +49,10 @@ import XCTest
       // now and then not taken, the sheet staying where it stood (1 of 4, 2026-12-23).
       let bar = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
       bar.press(forDuration: 0.1, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: app.windows.firstMatch.frame.maxY - sheet.frame.midY)))
-      let clear = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      let clear = Expected(predicate: NSPredicate { _, _ in
         MainActor.assumeIsolated { element.isHittable && (!sheet.exists || sheet.frame.minY > element.frame.maxY) }
       }, object: nil)
-      XCTAssertEqual(XCTWaiter().wait(for: [clear], timeout: Journey.patience), .completed, "the sheet pulled down below \(element.identifier)")
+      XCTAssertEqual(Waiter().wait(for: [clear], timeout: Journey.patience), .completed, "the sheet pulled down below \(element.identifier)")
     }
     return element
   }
@@ -75,8 +75,8 @@ import XCTest
     }
     app.collectionViews.buttons[id].tap()
     // A swipe while the menu still closes is lost: the next step waits for it to be gone.
-    let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.collectionViews.buttons[id])
-    XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: Journey.patience), .completed, "the menu closed")
+    let gone = Expected(predicate: NSPredicate(format: "exists == false"), object: app.collectionViews.buttons[id])
+    XCTAssertEqual(Waiter().wait(for: [gone], timeout: Journey.patience), .completed, "the menu closed")
   }
 
   /// Arrange: under "More".
@@ -114,8 +114,8 @@ import XCTest
 
   /// Until the places are not `was` any more.
   func changed(from was: [String: CGRect]) -> Bool {
-    let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { !self.same(self.places(), was) } }, object: nil)
-    return XCTWaiter().wait(for: [moved], timeout: Journey.patience) == .completed
+    let moved = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { !self.same(self.places(), was) } }, object: nil)
+    return Waiter().wait(for: [moved], timeout: Journey.patience) == .completed
   }
 
   func same(_ a: [String: CGRect], _ b: [String: CGRect]) -> Bool {
@@ -259,7 +259,7 @@ import XCTest
   }
 
   func waitUntil(_ condition: @escaping @MainActor () -> Bool) -> Bool {
-    let met = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }, object: nil)
-    return XCTWaiter().wait(for: [met], timeout: Journey.patience) == .completed
+    let met = Expected(predicate: NSPredicate { _, _ in MainActor.assumeIsolated { condition() } }, object: nil)
+    return Waiter().wait(for: [met], timeout: Journey.patience) == .completed
   }
 }

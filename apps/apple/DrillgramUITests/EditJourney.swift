@@ -46,7 +46,7 @@ import XCTest
     if !button.isHittable, let sheet = [app.navigationBars["Box"], app.navigationBars["Line"]].first(where: \.exists) {
       sheet.swipeDown()
       // Once the sheet has come to rest below it.
-      _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
+      _ = Waiter().wait(for: [Expected(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
     }
     button.tap()
   }
@@ -328,13 +328,13 @@ import XCTest
   }
 
   func waitFor(_ element: XCUIElement, label: String, timeout: TimeInterval = Journey.patience) -> Bool {
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
-    return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+    let done = Expected(predicate: NSPredicate(format: "label == %@", label), object: element)
+    return Waiter().wait(for: [done], timeout: timeout) == .completed
   }
 
   func waitFor(_ element: XCUIElement, value: String, timeout: TimeInterval = Journey.patience) -> Bool {
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
-    return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+    let done = Expected(predicate: NSPredicate(format: "value == %@", value), object: element)
+    return Waiter().wait(for: [done], timeout: timeout) == .completed
   }
 
   func keep(_ name: String) {
@@ -347,12 +347,12 @@ import XCTest
 
 extension XCUIElement {
   func waitForEnabled(timeout: TimeInterval = Journey.patience) -> Bool {
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: self)
-    return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+    let done = Expected(predicate: NSPredicate(format: "isEnabled == true"), object: self)
+    return Waiter().wait(for: [done], timeout: timeout) == .completed
   }
 
   func waitForSelected(timeout: TimeInterval = Journey.patience) -> Bool {
-    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: self)
-    return XCTWaiter().wait(for: [done], timeout: timeout) == .completed
+    let done = Expected(predicate: NSPredicate(format: "isSelected == true"), object: self)
+    return Waiter().wait(for: [done], timeout: timeout) == .completed
   }
 }

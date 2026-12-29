@@ -30,7 +30,7 @@ import XCTest
     if !button.isHittable, let sheet = [app.navigationBars["Box"], app.navigationBars["Line"]].first(where: \.exists) {
       sheet.swipeDown()
       // Once the sheet has come to rest below it.
-      _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
+      _ = Waiter().wait(for: [Expected(predicate: NSPredicate(format: "isHittable == true"), object: button)], timeout: 5)
     }
     button.tap()
   }
@@ -140,11 +140,12 @@ import XCTest
     app.typeText("Shows ads for\n")
     XCTAssertTrue(until(label, "value == 'Shows ads for'"), "what was typed is the line's label")
     press("Undo")
-    XCTAssertTrue(until(label, "value != 'Shows ads for'"), "the label undone")
+    // The label typed right after drawing a line belongs to that change (the core's history).
+    XCTAssertTrue(line("Ad Network → Inventory").waitForNonExistence(timeout: Journey.patience), "one undo takes the line with its label")
   }
 
   func until(_ element: XCUIElement, _ predicate: String, timeout: TimeInterval = Journey.patience) -> Bool {
-    XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: predicate), object: element)], timeout: timeout) == .completed
+    Waiter().wait(for: [Expected(predicate: NSPredicate(format: predicate), object: element)], timeout: timeout) == .completed
   }
 
   /// On the phone the inspector's sheet lies over the bar: Undo and Redo are in the sheet too.

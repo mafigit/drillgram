@@ -207,7 +207,9 @@ import XCTest
     XCTAssertTrue(app.textViews["Description"].exists)
     XCTAssertFalse(app.textFields["Technology"].exists, "a person takes no technology")
     shown(app.buttons["Kind"]).tap()
-    app.buttons["Container"].tap()
+    // Basic's kinds first: C4's are scrolled into sight.
+    XCTAssertTrue(Journey.scrolledTo(app.buttons["Container (C4)"], in: app.collectionViews.firstMatch))
+    app.buttons["Container (C4)"].tap()
     XCTAssertTrue(app.textFields["Technology"].waitForExistence(timeout: Journey.patience), "a container takes one")
     keep("a container's details")
     press("Undo")
@@ -220,7 +222,9 @@ import XCTest
     card("Customer").tap()
     XCTAssertTrue(nameField.waitForExistence(timeout: Journey.patience))
     shown(app.buttons["Kind"]).tap()
-    app.buttons["Software System"].tap()
+    // Basic's kinds first: C4's are scrolled into sight.
+    XCTAssertTrue(Journey.scrolledTo(app.buttons["Software System (C4)"], in: app.collectionViews.firstMatch))
+    app.buttons["Software System (C4)"].tap()
     XCTAssertTrue(app.buttons["Kind"].waitForExistence(timeout: Journey.patience))
     XCTAssertTrue(waitFor(app.buttons["Kind"], label: "Kind, Software System"))
     shown(app.buttons["Red"]).tap()

@@ -58,13 +58,28 @@ import XCTest
     keep("locked bar")
   }
 
+  /// The core's libraries and tabs, as the web's "+" (J46): on a C4 view Basic and C4. Code is a
+  /// library of its own, a shape a language: under "More libraries", where a Go struct is added.
   func testTheWebsPaletteOfKinds() {
     edit()
     press("Add")
-    for kind in ["Box", "Person", "Software System", "Container", "Component", "Code", "Infrastructure Node", "Deployment Node"] {
-      XCTAssertTrue(app.buttons["add: \(kind)"].exists, kind)
+    // The core's first library (C4) first, Basic after it: a row out of the menu's sight is no element
+    // until it is scrolled into sight.
+    XCTAssertTrue(app.buttons["add: Person"].waitForExistence(timeout: Journey.patience), "the menu")
+    let menu = app.collectionViews.containing(.button, identifier: "add: Person").firstMatch
+    for kind in ["Person", "Software System", "Container", "Component", "Infrastructure Node", "Deployment Node", "Box"] {
+      XCTAssertTrue(Journey.scrolledTo(app.buttons["add: \(kind)"], in: menu), kind)
     }
     keep("palette")
+    app.buttons["More libraries"].tap()
+    XCTAssertTrue(app.navigationBars["Shapes"].waitForExistence(timeout: Journey.patience), "the core's title")
+    app.buttons["library: Code"].tap()
+    let go = app.buttons["Add Go"]
+    XCTAssertTrue(go.waitForExistence(timeout: Journey.patience), "a language")
+    XCTAssertTrue(app.buttons["Add Other"].exists)
+    go.tap()
+    XCTAssertTrue(card("Go").waitForExistence(timeout: Journey.patience), "a piece of code added")
+    XCTAssertTrue(app.textFields["Technology"].waitForValue(["Go struct"]), "its language's most usual thing")
   }
 
   func testABoxAddedIsSelectedItsNameReadyToType() {
@@ -177,5 +192,14 @@ import XCTest
     shot.name = name
     shot.lifetime = .keepAlways
     add(shot)
+  }
+}
+
+extension Journey {
+  /// An element of a lazy list brought into sight: the list swiped up, at most so many times, until
+  /// it can be pressed (a row out of sight is no element).
+  @MainActor static func scrolledTo(_ element: XCUIElement, in list: XCUIElement, swipes: Int = 8) -> Bool {
+    for _ in 0..<swipes where !(element.exists && element.isHittable) { list.swipeUp(velocity: .slow) }
+    return element.exists && element.isHittable
   }
 }

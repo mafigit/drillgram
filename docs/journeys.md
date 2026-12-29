@@ -1561,7 +1561,7 @@ bar ("To Web Shop: …").
 
 ## J41 Add a shape from a library
 
-Test: `apps/web/e2e/j41-add-a-shape.spec.ts`
+Test: `apps/web/e2e/j41-add-a-shape.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/AddJourney.swift`
 
 1. Open the app and press "Add shape" in the toolbar.
 2. Look at the tabs, press "More libraries", pick "Kubernetes"; open "Add shape" again and look
@@ -1708,7 +1708,7 @@ marks (J73) keeps its minimap, which carries them.
 
 ## J46 Code elements
 
-Test: `apps/web/e2e/j46-code-elements.spec.ts`
+Test: `apps/web/e2e/j46-code-elements.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/AddJourney.swift`
 
 1. Open the app, press "Add shape" and look at the "Code" tab.
 2. Pick "Go". Choose "struct", name it "Order" and write two fields, a line `---` and two methods.
@@ -4603,7 +4603,7 @@ inside it is refused (`canMoveInto`). An agent moves boxes with `move_box_into` 
 
 ## J122 Change a box's kind, keeping its id, name and lines
 
-Test: `apps/web/e2e/j122-change-a-box-kind.spec.ts`
+Test: `apps/web/e2e/j122-change-a-box-kind.spec.ts`; iPad and iPhone: `apps/apple/DrillgramUITests/EditJourney.swift`
 
 1. Open the app, add the plain boxes "Staff" and "Admin" and connect "Staff" to "Admin"
    ("Repairs bikes using").

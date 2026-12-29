@@ -53,6 +53,7 @@ import XCTest
     XCTAssertTrue(asked.waitForExistence(timeout: Journey.patience))
     let field = asked.textFields.firstMatch
     XCTAssertTrue(field.waitForKeys(), "the field takes the keys")
+    XCTAssertEqual(field.placeholderValue, "A user, actor or role", "what C4 means by it, the core's words")
     field.typeText("A reader of the shop")
     asked.buttons["Keep"].tap()
     XCTAssertTrue(app.staticTexts["A reader of the shop"].waitForExistence(timeout: Journey.patience), "under the entry")

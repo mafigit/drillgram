@@ -64,11 +64,13 @@ type Config struct {
 // Password is sign-in with e-mail and password.
 // AgentWork holds a tool that the server runs to its size and time.
 type AgentWork struct {
-	// LogBytes is how large the log of a workspace may be, Wait how long a call waits for its turn, and
+	// LogBytes is how large the log of a workspace may be, ChangeBytes what a call may add to it (as much as
+	// the app does at once, LARGEST_CHANGE of the web app's largeChange.ts), Wait how long a call waits for its turn, and
 	// Timeout how long it may take then.
-	LogBytes int64
-	Wait     time.Duration
-	Timeout  time.Duration
+	LogBytes    int64
+	ChangeBytes int64
+	Wait        time.Duration
+	Timeout     time.Duration
 }
 
 type Password struct {
@@ -152,7 +154,7 @@ func Default() Config {
 		LoginTriesPerMinute: 10,
 		AgentLife:           time.Hour,
 		AgentTimeout:        30 * time.Second,
-		AgentWork:           AgentWork{LogBytes: 32 << 20, Wait: 10 * time.Second, Timeout: 20 * time.Second},
+		AgentWork:           AgentWork{LogBytes: 32 << 20, ChangeBytes: 16_000_000, Wait: 10 * time.Second, Timeout: 20 * time.Second},
 		PingEvery:           25 * time.Second,
 		Password:            Password{Enabled: true},
 		OIDC:                OIDC{Scopes: []string{"openid", "email", "profile"}, Name: "Single sign-on", AutoSignUp: true},

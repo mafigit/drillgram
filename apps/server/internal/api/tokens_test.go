@@ -96,8 +96,6 @@ func TestAnAccessTokenHasANameAndAnEnd(t *testing.T) {
 		"no end":      {"name": "Laptop"},
 		"ended":       {"name": "Laptop", "days": 0},
 		"too long":    {"name": "Laptop", "days": 366},
-		// Until an agent can change something, no token says that it may.
-		"may change": {"name": "Laptop", "days": 30, "mayChange": true},
 	} {
 		if got := ada.post("/api/me/tokens", sent); got.status != http.StatusBadRequest {
 			t.Errorf("%s: %d %s", name, got.status, got.body)

@@ -19,7 +19,7 @@ use super::edit::box_saved;
 use super::story::{INTERACTION_OPERATORS, MESSAGE_KINDS, callable_operations};
 use super::{
     Fault, Session, box_menus, bring_menus, client, column_menu, decision_menu, error, export_menu,
-    graph_view, icon_import, icon_menu, shape_menus, with,
+    graph_view, hint_menu, icon_import, icon_menu, shape_menus, with,
 };
 use crate::boxes::{VIEW_NOTATIONS, find_view, is_placed, object};
 use crate::describe::notation_label;
@@ -374,6 +374,10 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
     if asked["do"] == "boxSaved" {
         return measuring(asked, |measure| box_saved(session, asked, measure));
     }
+    // Every hint of the workspace, on any view.
+    if asked["do"] == "hints" {
+        return hint_menu::hints(session);
+    }
     // The whole model, on no view.
     if asked["do"] == "modelGraph" {
         let ws = session.history.now();
@@ -426,7 +430,7 @@ fn answered(session: &mut Session, asked: &Value) -> Result<Value, Fault> {
 }
 
 /// `{handle, do: "notations" | "steps" | "interaction" | "sysmlView" | "examples" | "gather" |
-/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "columns" | "columnsPasted" | "boxSaved" | "decisions" |
+/// "gatherSaid" | "moveInto" | "shapes" | "shapesFound" | "kinds" | "icons" | "importIcons" | "key" | "hints" | "columns" | "columnsPasted" | "boxSaved" | "decisions" |
 /// "decision" | "decisionForm" | "decisionSaved" | "decisionBadges" | "decisionsFile" | "exports" | "viewerFile" |
 /// "comments" | "comment" | "restore", …}` →
 /// what it offers, shows or changed. `comment`: `{event, at}`, an event of a comment as the web's `CommentEvent`,

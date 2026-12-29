@@ -40,6 +40,8 @@ mod export_menu;
 #[cfg(feature = "full")]
 mod graph_view;
 #[cfg(feature = "full")]
+mod hint_menu;
+#[cfg(feature = "full")]
 mod icon_import;
 #[cfg(feature = "full")]
 mod icon_menu;

@@ -318,7 +318,8 @@ Project started 2026-11-03.
   "No hints"), the panel
   "Hints" with one line each (a press opens the view and selects the card, or opens the line's
   label), "Ignore here" per element (and view), a switch per rule set. Both are events
-  (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared. Worked out in
+  (`hintIgnored`, `hintsSwitched`) kept in `Workspace.hints`: undone, kept, shared; what the panel says and
+  changes is `session/hintMenu.ts`, which the core answers alike for the iPad and iPhone app. Worked out in
   a worker a moment after an edit. A new hint waits until its card's or line's form has closed
   and 2 s have passed (`lib/holdHints.ts`, J128); one shown stays. An agent asks `check_diagram`. UML's rules (`UML_RULES`),
   OCL's and SysML's (`SYSML_RULES`, docs/agents/sysml.md) register into the same engine; the hints of each UML diagram are in `docs/agents/uml.md`.

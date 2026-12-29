@@ -1093,6 +1093,12 @@ export interface CoreSessions extends CanvasSessions {
    */
   keyAsked(handle: number): { about: Record<string, string>; asks: string } | { unported: string }
   /**
+   * The panel of the hints (J87; apps/web session/hintMenu.ts, `hintsMenu`): every hint of the workspace and the rule
+   * sets it uses, each with its words and, while the session is not locked, the `event` to give `event`: "Ignore here"
+   * and the switch. What `check_diagram` finds, for a person.
+   */
+  hintsOffered(handle: number): HintsOffered | { refused: string } | { unported: string }
+  /**
    * What the form of a table offers in a row of its columns (J56; apps/web session/columnMenu.ts, `columnsMenu`): the
    * keys, none first, and the types beside any typed. With the form's rows, `take`: what `add_box` and `edit_box` take
    * of them as `columns`. The same for every view and workspace.
@@ -1198,6 +1204,26 @@ export interface ColumnTyped {
   name: string
   type: string
   key: string
+}
+
+/** The panel of the hints (apps/web session/hintMenu.ts, `HintsMenu`). */
+export interface HintsOffered {
+  title: string
+  says: string
+  count: string
+  ruleSets: { id: string; name: string; on: boolean; says: string; about: string; event?: object }[]
+  hints: {
+    ruleSet: string
+    rule: string
+    severity: 'info' | 'warning'
+    element: { kind: 'object' | 'connection'; id: string }
+    view?: string
+    message: string
+    go: string
+    edit?: { says: string; about: string }
+    ignore?: { says: string; about: string; event: object }
+  }[]
+  none?: string
 }
 
 /** The list of decisions (apps/web session/decisionMenu.ts, `DecisionsMenu`). */
@@ -1775,6 +1801,7 @@ export async function loadCore(source: CoreSource): Promise<Core> {
       iconsOffered: (handle, box, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'icons', box })),
       iconImport: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'importIcons' })),
       keyAsked: (handle) => answered(ask(core.session_editor, { handle, do: 'key' })),
+      hintsOffered: (handle) => answered(ask(core.session_editor, { handle, do: 'hints' })),
       columnsOffered: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columns' })),
       columnsPasted: (handle, asked) => answered(ask(core.session_editor, { ...asked, handle, do: 'columnsPasted' })),
       boxSaved: (handle, form, measure) => measuredRounds(core.session_editor, { ...form, handle, do: 'boxSaved', widths: [] } as object, measure) as { event: unknown } | { refused: string } | { unported: string },

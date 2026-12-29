@@ -2299,7 +2299,7 @@ writes the counts), and by hand.
 `src/session/editor.rs` (#105), `session_editor` with `do`: what a native editor asks of a session
 beside its canvas and does on it that is no agent's tool. Full build only: the web has these in its
 own code, `apps/web/src/session/menus.ts`, `bringMenus.ts`, `boxMenus.ts`, `shapeMenus.ts`,
-`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `decisionMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
+`iconMenu.ts`, `iconImport.ts`, `keyMenu.ts`, `columnMenu.ts`, `decisionMenu.ts`, `hintMenu.ts`, `exportMenu.ts` and `commentsHere.ts`, which its editor shows and
 the core is compared with.
 
 - `notations` (`notationMenu`): what "Notation" offers on the open view (J89), in the web's words:
@@ -2433,6 +2433,17 @@ the core is compared with.
   web app. Its time grows with the square of the nodes: the client asks it off the thread its canvas is on and shows
   that it runs. What stands in focus with its neighbours (every edge either way), zoom and "Fit" are the client's; a
   box opens where `find_usages` says it stands. Exporting the graph is not in the core yet.
+- `hints` (J87; `hintsMenu` of apps/web `session/hintMenu.ts`, `session/hint_menu.rs`): the panel of the hints, the same
+  on every view. `says`, on the button that opens it ("3 hints", "No hints", "Hints off"), and `count`; the `ruleSets`
+  the workspace uses, each with its switch, which `says` and is `about`; the `hints` as `check_diagram` finds them,
+  each with its `element`, its `view` where it is about a place, what a press does (`go`), `edit` (its form is the
+  client's) and `ignore`; `none`, what is said without any. A switch and `ignore` have the `event` to give
+  `session_event` (`hintsSwitched`, `hintIgnored`), so no client puts a hint's key together. While the session is
+  locked no event is offered, and neither `edit` nor `ignore`; the client locks a session that shows the past, as
+  `session_event` itself refuses neither. Without a rule set in use the web shows no button at all.
+  **Ignored is for good, as on the web**: nothing lists or counts what was ignored, and only an undo brings a hint back; a box
+  or line that is deleted takes its ignored hints along. The web holds a new hint back until its element's form has
+  closed and 2 s have passed (`lib/holdHints.ts`, J128): that is the client's. No tool of an agent makes either event yet.
 - **Decisions** (J101; `session/decision_menu.rs`, apps/web `session/decisionMenu.ts`), six questions. What
   changes something is there only while the session is not locked; while a past version is shown the client
   leaves it out itself, as with "Import".
@@ -2499,6 +2510,11 @@ reads them among them; `take` to the columns the model keeps. `COLUMN_COUNTS=<fi
 `js/__tests__/boxForm.spec.ts` holds `boxSaved` to apps/web's `session/boxes.ts` as JSON text, on views of the corpus with
 forms by seed (406 added and 494 edited on 2026-12-29, 552 of them tables, 132 with an icon), and by hand that the form keeps what the
 tools refuse. `BOX_FORM_COUNTS=<file>` writes the counts.
+
+`js/__tests__/hintMenu.spec.ts` holds `hints` to apps/web's `session/hintMenu.ts` as JSON text, on a tenth of the
+corpus's workspaces and 1,500 seeded ones of C4, UML, OCL and SysML (24,662 panels on 2026-12-30, 85,524 hints), and
+presses what it offers: 3,010 hints ignored, 3,482 switches, each with the workspace after it, the history's sentence, an
+undo and a redo as the reference has them. `HINT_MENU_COUNTS=<file>` writes the counts.
 
 `js/__tests__/modelGraph.spec.ts` holds `modelGraph` to apps/web's `session/modelGraph.ts` as JSON text, on every
 workspace of the corpus with a deployment and a fifth of the others (2,467 graphs on 2026-12-29), and `graph_layout` to

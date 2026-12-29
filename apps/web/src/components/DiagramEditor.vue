@@ -249,6 +249,7 @@ import { movedWords } from './canvas/movedWords'
 import type { Standing } from './canvas/movedWords'
 import { cardFits, cardRoom } from './canvas/cardRoom'
 import { addBoxEvent as addBoxOf, editBoxEvent as editBoxOf } from '../session/boxes'
+import { hintsMenu } from '../session/hintMenu'
 import { connectTargets as connectTargetsOf, lineDrawn } from '../session/connect'
 import { cardUnderNote, droppedCards, notesAlong } from '../session/drag'
 import type { Held, Placed } from '../session/drag'
@@ -2637,12 +2638,8 @@ watchEffect(() => {
 onScopeDispose(() => clearTimeout(hintsTimer))
 /** The words the count says before any hint: its button is never narrower than these (its digits all as wide). */
 const HINT_COUNT_WIDEST = ['Hints off', 'No hints', '0 hints']
-const hintCount = computed(() => {
-  if (hintRuleSets.value.every((set) => !set.on)) return 'Hints off'
-  const n = hintsShown.value.length
-  // None: the icon alone, named so (J87).
-  return n === 0 ? 'No hints' : n === 1 ? '1 hint' : `${n} hints`
-})
+/** What it says now; at none its icon stands alone, named so (J87). */
+const hintCount = computed(() => hintsMenu(hintsShown.value, hintRuleSets.value, frozen.value).says)
 const showHints = ref(false)
 /** Open the hints, in the corner the history and the comments take; `open` false closes them. */
 function openHints(open = !showHints.value) {
@@ -4767,8 +4764,7 @@ function onPickPress(event: PointerEvent | MouseEvent) {
         :locked="frozen"
         @go="showHint"
         @edit="editHint"
-        @ignore="(hint: Hint) => dispatch({ type: 'hintIgnored', hint: hintKey(hint) })"
-        @switch="(ruleSet: string, on: boolean) => dispatch({ type: 'hintsSwitched', ruleSet, on })"
+        @change="dispatch"
         @close="showHints = false"
       />
       <DecisionsPanel

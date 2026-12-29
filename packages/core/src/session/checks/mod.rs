@@ -55,8 +55,7 @@ fn check_diagram(session: &mut Session, args: Option<&Value>) -> Answered {
             return refused("That view is not in this workspace.");
         }
     }
-    let sets = RuleSet::ALL.iter().filter(|set| set.used(&ws));
-    let sets: Vec<Value> = sets
+    let sets: Vec<Value> = RuleSet::in_use(&ws)
         .map(|set| json!({ "id": set.id(), "name": set.name(), "on": !set.off(&ws) }))
         .collect();
     let mut found = check_workspace(&ws)?;
@@ -99,7 +98,12 @@ impl RuleSet {
     /// In the reference's order: C4's first, then UML's, OCL's and SysML's.
     const ALL: [RuleSet; 4] = [RuleSet::C4, RuleSet::Uml, RuleSet::Ocl, RuleSet::Sysml];
 
-    fn id(self) -> &'static str {
+    /// Those the workspace uses, switched off or not (`ruleSetsOf`).
+    pub(super) fn in_use(ws: &Workspace) -> impl Iterator<Item = RuleSet> + '_ {
+        Self::ALL.into_iter().filter(|set| set.used(ws))
+    }
+
+    pub(super) fn id(self) -> &'static str {
         match self {
             RuleSet::C4 => "c4",
             RuleSet::Uml => "uml",
@@ -108,7 +112,7 @@ impl RuleSet {
         }
     }
 
-    fn name(self) -> &'static str {
+    pub(super) fn name(self) -> &'static str {
         crate::describe::rule_set_name(self.id())
     }
 
@@ -166,7 +170,7 @@ pub(crate) fn c4_rules(ws: &Workspace) -> Vec<Hint> {
 
 /// `checkWorkspace`: every hint of the rule sets in use and not switched off, each about a shape of
 /// its own library, without the ones ignored, in the order of the rule sets and their rules.
-fn check_workspace(ws: &Workspace) -> Result<Vec<(RuleSet, Hint)>, Fault> {
+pub(super) fn check_workspace(ws: &Workspace) -> Result<Vec<(RuleSet, Hint)>, Fault> {
     let mut found = Vec::new();
     for set in RuleSet::ALL {
         if set.off(ws) || !set.used(ws) {

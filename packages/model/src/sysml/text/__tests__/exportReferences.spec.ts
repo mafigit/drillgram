@@ -466,3 +466,42 @@ package P {
     expect(resolved(written, 'P::R::Van', 'specialization')).toBe('P::Vehicle')
   })
 })
+
+describe('a name in a header written anew, two of whose steps are renamed', () => {
+  it('has both new names, and stays as qualified as it was', () => {
+    const diagram = imported(`action steer :>> steer::perform1::perform2::drive {
+    action perform1 :>> perform1::perform2::drive {
+        action perform2 :> steer::perform1 {
+            action drive :> steer::perform1;
+        }
+    }
+}
+action start;
+`)
+    named(diagram, 'perform2').name = 'one'
+    named(diagram, 'drive').name = 'two'
+    diagram.relationships.push({ from: named(diagram, 'perform1').id, to: named(diagram, 'start').id, sysml: { metaclass: 'Redefinition' } })
+    expect(sysmlFormat.serialize(diagram)).toContain('    action perform1 :>> perform1::one::two, start {\n')
+  })
+
+  it('has no old name left in a ring of headers, where no name is looked for again', () => {
+    const box = (id: string, name: string, sysml?: SysmlElement, inside?: string): DiagramElement => ({ id, kind: 'box', name, ...(inside !== undefined && { inside }), ...(sysml && { sysml }) })
+    const text = sysmlFormat.serialize({
+      level: 'context',
+      notation: 'sysmlGeneral',
+      elements: [
+        box('steer', 'steer'),
+        box('perform1', 'perform1', { metaclass: 'PerformActionUsage' }, 'steer'),
+        box('perform2', 'entry', { metaclass: 'PerformActionUsage', origin: { source: 's1', path: [0, 0, 0] } }),
+        box('drive', 'entry', { metaclass: 'ActionUsage', origin: { source: 's1', path: [0, 0, 0, 0] } }),
+        box('start', 'start'),
+      ],
+      relationships: [
+        { from: 'perform1', to: 'drive', sysml: { metaclass: 'Redefinition' } },
+        { from: 'perform1', to: 'start', sysml: { metaclass: 'Redefinition' } },
+      ],
+      sysmlSource: { id: 's1', text: 'action steer :>> steer::perform1::perform2::drive {perform action perform1 :>> perform1::perform2::drive ::> $::steer {perform action perform2 :> steer::perform1 ::> steer {action drive :> steer::perform1 :>> steer::perform1;}}}' },
+    })
+    expect(text).not.toContain('perform1::perform2::drive')
+  })
+})

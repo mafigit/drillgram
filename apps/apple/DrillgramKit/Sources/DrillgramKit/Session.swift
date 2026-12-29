@@ -583,6 +583,39 @@ public actor Session {
     return try JSONDecoder().decode(KindMenu.self, from: answer)
   }
 
+  /// What "Import icons…" says and allows (J183, `session_editor`'s `importIcons`): what came of the
+  /// files, each left out with why, the fields as they show (the prefix made of the set's name until
+  /// it is typed), the licences to choose from, what is wrong, and once the set can come in what
+  /// `import_icons` takes (`take`) and the picker's tab that shows it (`tab`).
+  public struct IconImport: Decodable, Sendable, Equatable {
+    public struct Form: Codable, Sendable, Equatable {
+      public var name, prefix: String
+      public var prefixTyped: Bool
+      public var licence, author: String
+    }
+    public struct Skipped: Decodable, Sendable, Equatable { public let name, reason: String }
+    public struct Words: Decodable, Sendable, Equatable {
+      public let title, about, files, reading, skipped, name, prefix, licence, licences, author, authorHint, cleaned, cancel, `import`: String
+    }
+    public let form: Form
+    public let ready: String?
+    public let skipped: [Skipped]
+    public let licences: [String]
+    public let problem: String?
+    public let take: RawObject?
+    public let tab: String?
+    public let words: Words
+  }
+
+  /// `files`: each by its own name and its text, as read; `form`: the fields as they stand, none at
+  /// first; `chosen`: the files were chosen just now (what a set says of itself fills the fields).
+  public func importIcons(files: [(name: String, text: String)], form: IconImport.Form?, chosen: Bool) throws -> IconImport {
+    let given = try JSONSerialization.data(withJSONObject: files.map { ["name": $0.name, "text": $0.text] })
+    var asked = [("files", given), ("chosen", Data((chosen ? "true" : "false").utf8))]
+    if let form { asked.append(("form", try JSONEncoder().encode(form))) }
+    return try JSONDecoder().decode(IconImport.self, from: try editor("importIcons", asked))
+  }
+
   /// What is said after a gather (`gatherSaid`): a card for each way a workspace was not read, and
   /// the problem where none was.
   public struct GatherSaid: Decodable, Sendable, Equatable {
@@ -1055,8 +1088,8 @@ extension ISO8601DateFormatter {
   }
 }
 
-/// A JSON object of the core's answer passed on whole to a tool (what `add_box` or
-/// `change_box_kind` takes for a shape): nothing of it is read in Swift.
+/// A JSON object of the core's answer passed on whole to a tool (what `add_box`, `change_box_kind`
+/// or `import_icons` takes for a shape or a set): nothing of it is read in Swift.
 public struct RawObject: Decodable, Sendable, Equatable {
   public let json: Data
 

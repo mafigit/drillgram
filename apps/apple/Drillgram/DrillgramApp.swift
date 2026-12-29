@@ -1445,6 +1445,13 @@ struct WorkspaceScreen: View {
               setIcons: { change("set_box_icons", ["box_id": $0, "icons": $1], words: true) },
               contextView: { change("create_view", ["context_of": $0], words: true) },
               kindMenu: { [session] id in try? await session?.kindMenu(box: id) },
+              importIcons: { [session] files, form, chosen in
+                guard let session else { throw CoreError.refused("No workspace is open.") }
+                return try await session.importIcons(files: files, form: form, chosen: chosen)
+              },
+              bringIcons: { change("import_icons", $0.dictionary(adding: [:]), words: true) },
+              removeIconSet: { change("remove_icon_set", ["prefix": $0], words: true) },
+              fail: { failed = $0 },
               grouping: { await groupAsk() }, grouped: { group($0) },
               stuck: shown.map { now in now.workspace.views.first { $0.id == now.view }?.attached ?? [:] } ?? [:],
               takeOff: { change("detach_note", ["note_id": $0], words: true) },
@@ -3518,6 +3525,12 @@ struct Inspector: View {
   let contextView: (String) -> Void
   /// "Change kind…" (J122): what the core offers for a box.
   let kindMenu: (String) async -> Session.KindMenu?
+  /// "Import icons…" (J183): what the core says of the files and the fields; the set brought in
+  /// (`import_icons` with what the core says it takes); a set taken out of the workspace.
+  let importIcons: IconSheet.ImportAsk
+  let bringIcons: (RawObject) -> Void
+  let removeIconSet: (String) -> Void
+  let fail: (String) -> Void
   /// "Group": what the core says of the cards selected, for the form; and what it came to.
   let grouping: () async -> GroupAsk?
   let grouped: (GroupChoice) -> Void
@@ -3617,7 +3630,7 @@ struct Inspector: View {
         }
       }
       .sheet(item: Binding(get: { choosingIcons.map { Chosen(id: $0) } }, set: { choosingIcons = $0?.id })) { chosen in
-        IconSheet(box: chosen.id, workspace: workspace, answers: answers, ask: iconMenu) { setIcons(chosen.id, $0) }
+        IconSheet(box: chosen.id, workspace: workspace, answers: answers, ask: iconMenu, importAsk: importIcons, bring: bringIcons, remove: removeIconSet, fail: fail) { setIcons(chosen.id, $0) }
       }
       .sheet(isPresented: $moving) {
         if let offer = moveOffer {
@@ -4769,13 +4782,26 @@ struct ExamplePicture: View {
 /// thread; a press sets what the core says it sets: the icon in the place of the one there, or none
 /// where it was there. Asked again at every key and after every answer.
 struct IconSheet: View {
+  typealias ImportAsk = (_ files: [(name: String, text: String)], _ form: Session.IconImport.Form?, _ chosen: Bool) async throws -> Session.IconImport
   let box: String
   let workspace: Workspace?
   let answers: Int
   let ask: (_ box: String, _ text: String, _ set: String?) async -> Session.IconMenu?
+  let importAsk: ImportAsk
+  let bring: (RawObject) -> Void
+  let remove: (String) -> Void
+  /// What went wrong, said on a card (design.md).
+  let fail: (String) -> Void
   let set: ([String]) -> Void
+  /// "Import icons…" (J183): the files chosen, read, for its form; Files' picker.
+  @State private var importing: ImportFiles?
+  @State private var picking = false
+  struct ImportFiles: Identifiable { let id = UUID(); let files: [(name: String, text: String)] }
   @State private var text = ""
   @State private var tab: String?
+  /// The tab of a set being imported, shown once the change is answered (`answers` moves on, the
+  /// import done or refused): asked before, the core knows no such set yet and says "All".
+  @State private var wanted: (tab: String?, at: Int)?
   @State private var menu: Session.IconMenu?
   @State private var pictures: [String: CGImage] = [:]
   @Environment(\.dismiss) private var dismiss
@@ -4802,6 +4828,16 @@ struct IconSheet: View {
               }
             }
             .accessibilityLabel(menu.words.sets)
+            HStack {
+              Button(menu.words.import, systemImage: "square.and.arrow.down") { pick() }
+              // A set of the workspace's own, chosen: it can be taken out again. A browser's or a
+              // space's library is none of the device's.
+              if let chosen = menu.chosen, chosen.places.contains("workspace") {
+                Spacer()
+                Button(menu.words.remove.workspace, role: .destructive) { remove(chosen.prefix) }
+              }
+            }
+            if let chosen = menu.chosen { Text(chosen.says).font(.footnote).foregroundStyle(.secondary) }
             if menu.icons.isEmpty { Text(menu.words.none).foregroundStyle(.secondary) }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], spacing: 8) {
               ForEach(menu.icons) { icon in
@@ -4837,13 +4873,65 @@ struct IconSheet: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
       .task(id: "\(text)\u{0}\(tab ?? "")\u{0}\(answers)") { await read() }
+      .onChange(of: answers) { _, now in
+        if let wanted, now != wanted.at { tab = wanted.tab; self.wanted = nil }
+      }
+      .fileImporter(isPresented: $picking, allowedContentTypes: [.svg, .json], allowsMultipleSelection: true) { result in
+        switch result {
+        case .success(let urls): open(urls)
+        case .failure(let error): fail("The files could not be chosen: \(error.localizedDescription)")
+        }
+      }
+      .sheet(item: $importing) { chosen in
+        ImportIconsSheet(files: chosen.files, ask: importAsk, fail: fail) { take, tab in
+          importing = nil
+          wanted = (tab, answers)
+          bring(take)
+        }
+      }
+    }
+  }
+
+  /// The files to import: Files' picker, or for the journeys their paths (`DRILLGRAM_ICON_FILES`).
+  private func pick() {
+    #if DEBUG
+    if let paths = ProcessInfo.processInfo.environment["DRILLGRAM_ICON_FILES"] {
+      return open(paths.split(separator: "\n").map { URL(fileURLWithPath: String($0)) })
+    }
+    #endif
+    picking = true
+  }
+
+  /// The files read off the main thread, each by its own name, their access held while they are read;
+  /// one that does not read as text is named on a card, and the others go on.
+  private func open(_ urls: [URL]) {
+    Task {
+      struct Read: Sendable { var files: [(name: String, text: String)] = []; var unread: [String] = [] }
+      let read = await Task.detached { () -> Read in
+        var read = Read()
+        for url in urls {
+          let scoped = url.startAccessingSecurityScopedResource()
+          defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+          do { read.files.append((url.lastPathComponent, try String(contentsOf: url, encoding: .utf8))) } catch {
+            read.unread.append("\"\(url.lastPathComponent)\": \(error.localizedDescription)")
+          }
+        }
+        return read
+      }.value
+      if !read.unread.isEmpty { fail("Drillgram could not read \(read.unread.joined(separator: "; "))") }
+      if !read.files.isEmpty { importing = ImportFiles(files: read.files) }
     }
   }
 
   /// The menu for what is typed and the tab, then the pictures it lacks, drawn off the main thread.
+  /// An answer that comes after its question was replaced (another key, tab or answer) is dropped.
   private func read() async {
-    guard let read = await ask(box, text, tab) else { return dismiss() }
+    guard let read = await ask(box, text, tab) else { if !Task.isCancelled { dismiss() }; return }
+    guard !Task.isCancelled else { return }
     menu = read
+    // A set that is there no more (taken out of the workspace while its tab was open) is none: the
+    // tab is the one the core shows.
+    if tab != read.set { tab = read.set }
     let names = read.icons.map(\.name).filter { pictures[$0] == nil }
     guard !names.isEmpty, let library = Icons.bundled else { return }
     let scale = scale, side = Self.side, workspace = workspace
@@ -4860,6 +4948,7 @@ struct IconSheet: View {
       }
       return Drawn(images: images)
     }.value
+    guard !Task.isCancelled else { return }
     pictures.merge(drawn.images) { _, new in new }
   }
 }
@@ -4956,6 +5045,103 @@ struct KindsSheet: View {
       .navigationTitle(menu.title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+    }
+  }
+}
+
+/// "Import icons…" (J183), as the web's dialog: the core's words, what came of the files and what was
+/// left out with why, the set's fields (its prefix made of its name until it is typed, the core's), its
+/// licence from the core's list, what is wrong; "Import" once the core says what the tool takes.
+/// Asked off the main thread at every change of a field.
+struct ImportIconsSheet: View {
+  let files: [(name: String, text: String)]
+  let ask: IconSheet.ImportAsk
+  let fail: (String) -> Void
+  let bring: (_ take: RawObject, _ tab: String) -> Void
+  @State private var answer: Session.IconImport?
+  @State private var form: Session.IconImport.Form?
+  @Environment(\.dismiss) private var dismiss
+
+  private func field(_ key: WritableKeyPath<Session.IconImport.Form, String>, typed: Bool = false) -> Binding<String> {
+    Binding(get: { form?[keyPath: key] ?? "" }, set: { value in
+      guard var now = form else { return }
+      now[keyPath: key] = value
+      if typed { now.prefixTyped = true }
+      form = now
+    })
+  }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        if let answer {
+          Section {
+            Self.code(answer.words.about).foregroundStyle(.secondary)
+            if let ready = answer.ready { Text(ready) }
+          }
+          if !answer.skipped.isEmpty {
+            Section(answer.words.skipped) {
+              ForEach(answer.skipped, id: \.name) { one in Text("\(one.name): \(one.reason)") }
+            }
+          }
+          Section {
+            TextField(answer.words.name, text: field(\.name))
+            TextField(answer.words.prefix, text: field(\.prefix, typed: true))
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+            Picker(answer.words.licence, selection: field(\.licence)) {
+              Text(answer.words.licences).tag("")
+              ForEach(answer.licences, id: \.self) { Text($0).tag($0) }
+            }
+            .accessibilityIdentifier(answer.words.licence)
+            // Its hint stands in the field: its name said for VoiceOver.
+            TextField(answer.words.author, text: field(\.author), prompt: Text(answer.words.authorHint))
+              .accessibilityLabel(answer.words.author)
+          }
+          if let problem = answer.problem { Text(problem).foregroundStyle(.red) }
+          Section { Self.code(answer.words.cleaned).font(.footnote).foregroundStyle(.secondary) }
+        } else {
+          // The core's `words.reading`, which comes with its first answer: until then its words here.
+          ProgressView().accessibilityLabel("Reading and cleaning…")
+        }
+      }
+      .navigationTitle(answer?.words.title ?? "")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button(answer?.words.cancel ?? "Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          // What the core says it takes is of the fields it was asked with: off until it has
+          // answered the form as it stands, the last key's too.
+          Button(answer?.words.import ?? "") { if let take = answer?.take, let tab = answer?.tab, answer?.form == form { bring(take, tab) } }
+            .disabled(answer?.take == nil || answer?.form != form)
+        }
+      }
+      .task(id: form) { await read() }
+    }
+  }
+
+  /// The core's words with what stands between backticks drawn as code, every other part.
+  static func code(_ words: String) -> Text {
+    words.split(separator: "`", omittingEmptySubsequences: false).enumerated().reduce(Text("")) { text, part in
+      text + (part.offset % 2 == 1 ? Text(String(part.element)).font(.body.monospaced()) : Text(String(part.element)))
+    }
+  }
+
+  /// What the core says of the files and the fields as they stand; the first answer fills the fields,
+  /// later ones the prefix while it is not typed. No answer: said on a card, and the sheet goes.
+  private func read() async {
+    let first = form == nil
+    let read: Session.IconImport
+    do { read = try await ask(files, form, first) } catch {
+      guard !Task.isCancelled else { return }
+      fail("The icons could not be imported: \(error.localizedDescription)")
+      return dismiss()
+    }
+    guard !Task.isCancelled else { return }
+    answer = read
+    if first { form = read.form } else if var now = form, !now.prefixTyped, now.prefix != read.form.prefix {
+      now.prefix = read.form.prefix
+      form = now
     }
   }
 }

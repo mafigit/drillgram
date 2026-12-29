@@ -668,6 +668,11 @@ hand, keep to the same: nothing heavy beside another, one simulator, shut down a
   the main thread (`Icons.icon(named:in:)`), and the licences in the core's words; a press is
   `set_box_icons` with what the core says it sets (the icon in the place of the one there, or none).
   The app's icons are given to the core once, with the first question (`appIcons`, `catalogue.json`).
+  "Import icons…" there (J183): SVG files from Files read off the main thread, the core's dialog
+  (`importIcons`, `Session.importIcons`) asked at each change of a field, what was left out with
+  why, the licence from the core's list; "Import" once the core says what `import_icons` takes, its
+  tab then shown. "Remove from the workspace" on a set where the core's `chosen.places` has the
+  workspace (`remove_icon_set`). An error is a card.
 - "Open System Context view" in a box's inspector (J95) where the core's scene says the card offers
   one (`context`: a box that stands on the Overview; locked, one whose view is made): `create_view`
   with `context_of` makes it the first time and opens it after, filled by the core.
